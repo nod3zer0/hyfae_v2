@@ -35,7 +35,23 @@ class WikiHomeController extends Notifier<List<WikiArticleSummary>> {
     _subscription = ref.read(engineProvider).events.listen(_onEvent);
     ref.onDispose(() => _subscription?.cancel());
     unawaited(_requestTrending());
-    return const <WikiArticleSummary>[];
+    return const <WikiArticleSummary>[
+      WikiArticleSummary(
+        id: 'dummy-wiki-1',
+        title: 'Getting started with Hyfae trust model',
+        wotScore: 4.7,
+      ),
+      WikiArticleSummary(
+        id: 'dummy-wiki-2',
+        title: 'How WoT ratings affect feed ranking',
+        wotScore: 4.3,
+      ),
+      WikiArticleSummary(
+        id: 'dummy-wiki-3',
+        title: 'Moderation guidelines for community spaces',
+        wotScore: 3.9,
+      ),
+    ];
   }
 
   Future<void> search(String query) async {

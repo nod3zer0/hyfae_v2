@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../shared/theme/app_theme.dart';
 import 'wiki_article_screen.dart';
 import 'wiki_providers.dart';
 
@@ -28,27 +29,27 @@ class _WikiHomeScreenState extends ConsumerState<WikiHomeScreen> {
     );
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Wiki')),
+      appBar: AppBar(title: const Text('wiki')),
       body: Column(
         children: <Widget>[
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+            padding: const EdgeInsets.fromLTRB(10, 8, 10, 6),
             child: SearchBar(
               controller: _searchController,
               hintText: 'Search articles',
-              leading: const Icon(Icons.search),
+              leading: const Icon(Icons.search, size: 18),
               onSubmitted: controller.search,
             ),
           ),
           Expanded(
             child: ListView.builder(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
               itemCount: articles.length,
               itemBuilder: (BuildContext context, int index) {
                 final WikiArticleSummary article = articles[index];
-                return ListTile(
-                  title: Text(article.title),
-                  subtitle: Text('WoT ${article.wotScore.toStringAsFixed(1)}'),
-                  trailing: const Icon(Icons.chevron_right),
+                return _WikiCard(
+                  title: article.title,
+                  wotScore: article.wotScore,
                   onTap: () {
                     Navigator.of(context).push(
                       MaterialPageRoute<void>(
@@ -62,6 +63,93 @@ class _WikiHomeScreenState extends ConsumerState<WikiHomeScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _WikiCard extends StatelessWidget {
+  const _WikiCard({
+    required this.title,
+    required this.wotScore,
+    required this.onTap,
+  });
+
+  final String title;
+  final double wotScore;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final Color barColor = wotScore >= 4
+        ? HyfaeColors.accent
+        : wotScore >= 3
+            ? HyfaeColors.amber
+            : HyfaeColors.red;
+
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 8),
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: HyfaeColors.card,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: HyfaeColors.border, width: 0.5),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(
+              title,
+              style: const TextStyle(
+                color: HyfaeColors.text,
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            const SizedBox(height: 6),
+
+            // Network accuracy bar
+            Row(
+              children: <Widget>[
+                const Text(
+                  'network accuracy',
+                  style: TextStyle(color: HyfaeColors.textMuted, fontSize: 10),
+                ),
+                const Spacer(),
+                Text(
+                  '${wotScore.toStringAsFixed(1)} / 5',
+                  style: TextStyle(color: barColor, fontSize: 10),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(2),
+              child: SizedBox(
+                height: 4,
+                child: LinearProgressIndicator(
+                  value: wotScore / 5,
+                  backgroundColor: HyfaeColors.spore,
+                  color: barColor,
+                  minHeight: 4,
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Tap to read article...',
+              style: const TextStyle(
+                color: HyfaeColors.textDim,
+                fontSize: 11,
+                height: 1.5,
+              ),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+        ),
       ),
     );
   }

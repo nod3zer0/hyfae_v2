@@ -1,0 +1,1129 @@
+
+<style>
+  :root {
+    --hyfae-bg: #0e0f0d;
+    --hyfae-surface: #161814;
+    --hyfae-card: #1c1f1a;
+    --hyfae-border: rgba(120,160,90,0.18);
+    --hyfae-border-active: rgba(120,160,90,0.45);
+    --hyfae-accent: #7aa35a;
+    --hyfae-accent-dim: #4a6836;
+    --hyfae-accent-glow: rgba(122,163,90,0.12);
+    --hyfae-amber: #c9933a;
+    --hyfae-red: #b85050;
+    --hyfae-text: #d8ddd2;
+    --hyfae-text-dim: #7a8572;
+    --hyfae-text-muted: #4a5244;
+    --hyfae-spore: #2a3328;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  .mockup-wrap {
+    background: #1a1d18;
+    padding: 24px 16px;
+    font-family: var(--font-sans, system-ui, sans-serif);
+    color: var(--hyfae-text);
+  }
+
+  .section-label {
+    font-size: 11px;
+    color: var(--hyfae-text-muted);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    margin-bottom: 12px;
+    padding-left: 2px;
+  }
+
+  .screens-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 16px;
+    margin-bottom: 28px;
+  }
+
+  .phone {
+    background: var(--hyfae-bg);
+    border-radius: 20px;
+    border: 1px solid var(--hyfae-border);
+    overflow: hidden;
+    min-height: 380px;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .phone-bar {
+    height: 28px;
+    background: var(--hyfae-surface);
+    border-bottom: 0.5px solid var(--hyfae-border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 12px;
+  }
+
+  .phone-bar-title {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--hyfae-text);
+    letter-spacing: 0.03em;
+  }
+
+  .phone-bar-icons {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+  }
+
+  .relay-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--hyfae-accent);
+  }
+
+  .relay-dot.amber { background: var(--hyfae-amber); }
+  .relay-dot.dim { background: var(--hyfae-text-muted); }
+
+  .phone-content {
+    flex: 1;
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    overflow: hidden;
+  }
+
+  .stories-row {
+    display: flex;
+    gap: 8px;
+    padding-bottom: 2px;
+    overflow: hidden;
+  }
+
+  .story-bubble {
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    border: 1.5px solid var(--hyfae-accent);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--hyfae-accent);
+    background: var(--hyfae-spore);
+  }
+
+  .story-bubble.unseen {
+    border-color: var(--hyfae-text-muted);
+    color: var(--hyfae-text-muted);
+  }
+
+  .post-card {
+    background: var(--hyfae-card);
+    border-radius: 10px;
+    border: 0.5px solid var(--hyfae-border);
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .post-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .avatar {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: var(--hyfae-spore);
+    border: 1px solid var(--hyfae-border-active);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    font-weight: 500;
+    color: var(--hyfae-accent);
+    flex-shrink: 0;
+  }
+
+  .post-meta {
+    flex: 1;
+  }
+
+  .post-name {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--hyfae-text);
+    line-height: 1.2;
+  }
+
+  .post-time {
+    font-size: 10px;
+    color: var(--hyfae-text-muted);
+  }
+
+  .wot-badge {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    background: var(--hyfae-spore);
+    border: 0.5px solid var(--hyfae-accent-dim);
+    border-radius: 6px;
+    padding: 2px 6px;
+    font-size: 10px;
+    color: var(--hyfae-accent);
+  }
+
+  .wot-star {
+    color: var(--hyfae-accent);
+    font-size: 9px;
+  }
+
+  .post-text {
+    font-size: 12px;
+    color: var(--hyfae-text);
+    line-height: 1.5;
+  }
+
+  .post-actions {
+    display: flex;
+    gap: 12px;
+    padding-top: 4px;
+    border-top: 0.5px solid var(--hyfae-border);
+  }
+
+  .action-btn {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 10px;
+    color: var(--hyfae-text-dim);
+  }
+
+  .action-icon {
+    width: 12px;
+    height: 12px;
+    opacity: 0.6;
+  }
+
+  .ranked-label {
+    font-size: 10px;
+    color: var(--hyfae-accent);
+    display: flex;
+    align-items: center;
+    gap: 3px;
+  }
+
+  .bottom-nav {
+    height: 44px;
+    background: var(--hyfae-surface);
+    border-top: 0.5px solid var(--hyfae-border);
+    display: flex;
+    align-items: center;
+    justify-content: space-around;
+    padding: 0 8px;
+  }
+
+  .nav-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    padding: 4px 8px;
+    border-radius: 8px;
+  }
+
+  .nav-item.active {
+    background: var(--hyfae-accent-glow);
+  }
+
+  .nav-dot {
+    width: 18px;
+    height: 3px;
+    border-radius: 2px;
+    background: var(--hyfae-text-muted);
+  }
+
+  .nav-dot.active { background: var(--hyfae-accent); }
+
+  .nav-label {
+    font-size: 8px;
+    color: var(--hyfae-text-muted);
+  }
+
+  .nav-label.active { color: var(--hyfae-accent); }
+
+  .nav-icon-shape {
+    width: 16px;
+    height: 16px;
+  }
+
+  .divider {
+    height: 0.5px;
+    background: var(--hyfae-border);
+    margin: 20px 0;
+  }
+
+  .reddit-post {
+    background: var(--hyfae-card);
+    border-radius: 10px;
+    border: 0.5px solid var(--hyfae-border);
+    padding: 10px;
+    display: flex;
+    gap: 8px;
+  }
+
+  .vote-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    width: 22px;
+    flex-shrink: 0;
+  }
+
+  .vote-arrow {
+    width: 0;
+    height: 0;
+    border-left: 5px solid transparent;
+    border-right: 5px solid transparent;
+  }
+
+  .vote-up { border-bottom: 8px solid var(--hyfae-accent); }
+  .vote-down { border-top: 8px solid var(--hyfae-text-muted); }
+
+  .vote-count {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--hyfae-accent);
+  }
+
+  .reddit-body { flex: 1; }
+
+  .reddit-community {
+    font-size: 9px;
+    color: var(--hyfae-accent);
+    margin-bottom: 3px;
+  }
+
+  .reddit-title {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--hyfae-text);
+    line-height: 1.3;
+    margin-bottom: 5px;
+  }
+
+  .reddit-meta {
+    font-size: 10px;
+    color: var(--hyfae-text-muted);
+  }
+
+  .wiki-card {
+    background: var(--hyfae-card);
+    border-radius: 10px;
+    border: 0.5px solid var(--hyfae-border);
+    padding: 10px;
+  }
+
+  .wiki-title {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--hyfae-text);
+    margin-bottom: 6px;
+  }
+
+  .wot-bar-wrap {
+    margin-bottom: 8px;
+  }
+
+  .wot-bar-label {
+    font-size: 10px;
+    color: var(--hyfae-text-muted);
+    margin-bottom: 4px;
+    display: flex;
+    justify-content: space-between;
+  }
+
+  .wot-bar-track {
+    height: 4px;
+    background: var(--hyfae-spore);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .wot-bar-fill {
+    height: 100%;
+    border-radius: 2px;
+    background: var(--hyfae-accent);
+  }
+
+  .wot-bar-fill.amber { background: var(--hyfae-amber); }
+  .wot-bar-fill.red { background: var(--hyfae-red); }
+
+  .wiki-excerpt {
+    font-size: 11px;
+    color: var(--hyfae-text-dim);
+    line-height: 1.5;
+  }
+
+  .market-card {
+    background: var(--hyfae-card);
+    border-radius: 10px;
+    border: 0.5px solid var(--hyfae-border);
+    padding: 10px;
+    display: flex;
+    gap: 10px;
+  }
+
+  .market-img {
+    width: 52px;
+    height: 52px;
+    border-radius: 8px;
+    background: var(--hyfae-spore);
+    border: 0.5px solid var(--hyfae-border);
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+  }
+
+  .market-body { flex: 1; }
+
+  .market-title {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--hyfae-text);
+    margin-bottom: 3px;
+  }
+
+  .market-seller {
+    font-size: 10px;
+    color: var(--hyfae-text-muted);
+    margin-bottom: 5px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .trust-chip {
+    background: var(--hyfae-spore);
+    border: 0.5px solid var(--hyfae-accent-dim);
+    border-radius: 4px;
+    padding: 1px 5px;
+    font-size: 9px;
+    color: var(--hyfae-accent);
+  }
+
+  .market-price {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--hyfae-amber);
+  }
+
+  .overlay-wrap {
+    background: rgba(10,12,9,0.85);
+    border-radius: 16px;
+    padding: 16px;
+    border: 0.5px solid var(--hyfae-border);
+    position: relative;
+  }
+
+  .sheet-handle {
+    width: 32px;
+    height: 3px;
+    background: var(--hyfae-text-muted);
+    border-radius: 2px;
+    margin: 0 auto 12px;
+  }
+
+  .sheet-title {
+    font-size: 12px;
+    color: var(--hyfae-text-dim);
+    margin-bottom: 10px;
+    text-align: center;
+  }
+
+  .preview-strip {
+    background: var(--hyfae-spore);
+    border-radius: 8px;
+    padding: 8px 10px;
+    margin-bottom: 12px;
+    border: 0.5px solid var(--hyfae-border);
+    display: flex;
+    gap: 8px;
+    align-items: flex-start;
+  }
+
+  .preview-text {
+    font-size: 11px;
+    color: var(--hyfae-text-dim);
+    line-height: 1.4;
+    flex: 1;
+  }
+
+  .rating-chips {
+    display: flex;
+    gap: 6px;
+    justify-content: center;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+  }
+
+  .rating-chip {
+    background: var(--hyfae-spore);
+    border: 1px solid var(--hyfae-border);
+    border-radius: 20px;
+    padding: 6px 12px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    cursor: pointer;
+    min-width: 52px;
+  }
+
+  .rating-chip.selected {
+    border-color: var(--hyfae-accent);
+    background: var(--hyfae-accent-glow);
+  }
+
+  .chip-icon {
+    font-size: 14px;
+    line-height: 1;
+  }
+
+  .chip-label {
+    font-size: 9px;
+    color: var(--hyfae-text-dim);
+  }
+
+  .rating-chip.selected .chip-label {
+    color: var(--hyfae-accent);
+  }
+
+  .sheet-actions {
+    display: flex;
+    gap: 8px;
+    justify-content: flex-end;
+  }
+
+  .btn-skip {
+    background: transparent;
+    border: 0.5px solid var(--hyfae-border);
+    border-radius: 8px;
+    padding: 7px 14px;
+    font-size: 12px;
+    color: var(--hyfae-text-dim);
+    cursor: pointer;
+  }
+
+  .btn-submit {
+    background: var(--hyfae-accent-dim);
+    border: 0.5px solid var(--hyfae-accent);
+    border-radius: 8px;
+    padding: 7px 16px;
+    font-size: 12px;
+    color: var(--hyfae-accent);
+    cursor: pointer;
+    font-weight: 500;
+  }
+
+  .relay-panel {
+    background: var(--hyfae-card);
+    border-radius: 10px;
+    border: 0.5px solid var(--hyfae-border);
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .relay-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .relay-url {
+    flex: 1;
+    font-size: 11px;
+    color: var(--hyfae-text-dim);
+    font-family: var(--font-mono, monospace);
+  }
+
+  .relay-stat {
+    font-size: 10px;
+    color: var(--hyfae-text-muted);
+    text-align: right;
+    min-width: 38px;
+  }
+
+  .relay-bar-mini {
+    width: 48px;
+    height: 3px;
+    background: var(--hyfae-spore);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .relay-bar-fill {
+    height: 100%;
+    border-radius: 2px;
+    background: var(--hyfae-accent);
+  }
+
+  .relay-bar-fill.warn { background: var(--hyfae-amber); }
+  .relay-bar-fill.crit { background: var(--hyfae-red); }
+
+  .tag-row {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-bottom: 4px;
+  }
+
+  .tag {
+    background: var(--hyfae-spore);
+    border: 0.5px solid var(--hyfae-border);
+    border-radius: 12px;
+    padding: 3px 9px;
+    font-size: 10px;
+    color: var(--hyfae-text-dim);
+  }
+
+  .tag.active {
+    border-color: var(--hyfae-accent-dim);
+    color: var(--hyfae-accent);
+  }
+
+  .compose-box {
+    background: var(--hyfae-card);
+    border-radius: 10px;
+    border: 0.5px solid var(--hyfae-border-active);
+    padding: 10px;
+  }
+
+  .compose-input {
+    font-size: 12px;
+    color: var(--hyfae-text);
+    line-height: 1.5;
+    margin-bottom: 8px;
+  }
+
+  .compose-cursor {
+    display: inline-block;
+    width: 1px;
+    height: 13px;
+    background: var(--hyfae-accent);
+    vertical-align: text-bottom;
+    animation: blink 1s step-end infinite;
+  }
+
+  @keyframes blink { 50% { opacity: 0; } }
+
+  .compose-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .compose-counter {
+    font-size: 10px;
+    color: var(--hyfae-text-muted);
+  }
+
+  .compose-post-btn {
+    background: var(--hyfae-accent-dim);
+    border: 0.5px solid var(--hyfae-accent);
+    border-radius: 8px;
+    padding: 5px 14px;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--hyfae-accent);
+  }
+
+  .node-status-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    background: var(--hyfae-spore);
+    border: 0.5px solid var(--hyfae-accent-dim);
+    border-radius: 10px;
+    padding: 3px 8px;
+    font-size: 10px;
+    color: var(--hyfae-accent);
+    margin-bottom: 10px;
+  }
+
+  .peer-count {
+    font-size: 10px;
+    color: var(--hyfae-text-muted);
+    margin-left: 4px;
+  }
+
+  h3.screen-name {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--hyfae-text-muted);
+    text-align: center;
+    margin-bottom: 8px;
+    letter-spacing: 0.04em;
+  }
+</style>
+
+<div class="mockup-wrap">
+
+  <div class="section-label">Feed · Communities · Stories</div>
+  <div class="screens-row">
+
+    <div>
+      <h3 class="screen-name">Feed (Twitter module)</h3>
+      <div class="phone">
+        <div class="phone-bar">
+          <span class="phone-bar-title">hyfae</span>
+          <div class="phone-bar-icons">
+            <div class="relay-dot"></div>
+            <div class="relay-dot"></div>
+            <div class="relay-dot amber"></div>
+            <div class="relay-dot dim"></div>
+          </div>
+        </div>
+        <div class="phone-content">
+          <div class="stories-row">
+            <div class="story-bubble">MK</div>
+            <div class="story-bubble">FZ</div>
+            <div class="story-bubble unseen">PL</div>
+            <div class="story-bubble unseen">VN</div>
+            <div class="story-bubble unseen">RD</div>
+          </div>
+
+          <div class="post-card">
+            <div class="post-header">
+              <div class="avatar">MK</div>
+              <div class="post-meta">
+                <div class="post-name">mycelium_king</div>
+                <div class="post-time">12 min ago</div>
+              </div>
+              <div class="wot-badge">
+                <span class="wot-star">★</span>
+                <span>4.8</span>
+              </div>
+            </div>
+            <div class="post-text">Fascinating new research on fungal networks — they may respond to electrical signals faster than previously thought.</div>
+            <div class="ranked-label">↑ ranked by your network</div>
+            <div class="post-actions">
+              <div class="action-btn">
+                <svg class="action-icon" viewBox="0 0 12 12" fill="none">
+                  <path d="M6 1 L6 8 M6 1 L3 4 M6 1 L9 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                  <path d="M1 9 L1 11 L11 11 L11 9" stroke="currentColor" stroke-width="1" stroke-linecap="round"/>
+                </svg>
+                24
+              </div>
+              <div class="action-btn">
+                <svg class="action-icon" viewBox="0 0 12 12" fill="none">
+                  <path d="M2 6 C2 3.8 3.8 2 6 2 C8.2 2 10 3.8 10 6 C10 8.2 8.2 10 6 10 L2 10 L3 8" stroke="currentColor" stroke-width="1" stroke-linecap="round"/>
+                </svg>
+                7
+              </div>
+              <div class="action-btn">
+                <svg class="action-icon" viewBox="0 0 12 12" fill="none">
+                  <path d="M2 5 L6 2 L10 5 L10 10 L2 10 Z" stroke="currentColor" stroke-width="1" stroke-linecap="round"/>
+                </svg>
+                3
+              </div>
+            </div>
+          </div>
+
+          <div class="post-card">
+            <div class="post-header">
+              <div class="avatar">FZ</div>
+              <div class="post-meta">
+                <div class="post-name">fungi_zone</div>
+                <div class="post-time">1 hr ago</div>
+              </div>
+              <div class="wot-badge" style="border-color: rgba(201,147,58,0.4); color: var(--hyfae-amber);">
+                <span style="color: var(--hyfae-amber);">?</span>
+                <span>2.1</span>
+              </div>
+            </div>
+            <div class="post-text">Underground markets will replace surface commerce within 5 years.</div>
+            <div class="post-actions">
+              <div class="action-btn">
+                <svg class="action-icon" viewBox="0 0 12 12" fill="none">
+                  <path d="M6 1 L6 8 M6 1 L3 4 M6 1 L9 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                  <path d="M1 9 L1 11 L11 11 L11 9" stroke="currentColor" stroke-width="1" stroke-linecap="round"/>
+                </svg>
+                5
+              </div>
+              <div class="action-btn">
+                <svg class="action-icon" viewBox="0 0 12 12" fill="none">
+                  <path d="M2 6 C2 3.8 3.8 2 6 2 C8.2 2 10 3.8 10 6 C10 8.2 8.2 10 6 10 L2 10 L3 8" stroke="currentColor" stroke-width="1" stroke-linecap="round"/>
+                </svg>
+                2
+              </div>
+            </div>
+          </div>
+
+          <div class="compose-box">
+            <div class="compose-input">What's growing?<span class="compose-cursor"></span></div>
+            <div class="compose-footer">
+              <span class="compose-counter">0 / 280</span>
+              <div class="compose-post-btn">Sprout</div>
+            </div>
+          </div>
+        </div>
+        <div class="bottom-nav">
+          <div class="nav-item active">
+            <div class="nav-dot active"></div>
+            <div class="nav-label active">feed</div>
+          </div>
+          <div class="nav-item">
+            <div class="nav-dot"></div>
+            <div class="nav-label">boards</div>
+          </div>
+          <div class="nav-item">
+            <div class="nav-dot"></div>
+            <div class="nav-label">wiki</div>
+          </div>
+          <div class="nav-item">
+            <div class="nav-dot"></div>
+            <div class="nav-label">market</div>
+          </div>
+          <div class="nav-item">
+            <div class="nav-dot"></div>
+            <div class="nav-label">profile</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <h3 class="screen-name">Communities (Reddit module)</h3>
+      <div class="phone">
+        <div class="phone-bar">
+          <span class="phone-bar-title">boards</span>
+          <div class="phone-bar-icons">
+            <div class="relay-dot"></div>
+            <div class="relay-dot"></div>
+          </div>
+        </div>
+        <div class="phone-content">
+          <div class="tag-row">
+            <div class="tag active">mycology</div>
+            <div class="tag">p2p</div>
+            <div class="tag">science</div>
+            <div class="tag">local</div>
+          </div>
+
+          <div class="reddit-post">
+            <div class="vote-col">
+              <div class="vote-arrow vote-up"></div>
+              <div class="vote-count">847</div>
+              <div class="vote-arrow vote-down"></div>
+            </div>
+            <div class="reddit-body">
+              <div class="reddit-community">n/mycology</div>
+              <div class="reddit-title">Identifying this cluster found near oak roots — any help?</div>
+              <div class="reddit-meta">
+                spore_hunter · 4h · 63 comments
+              </div>
+            </div>
+            <div class="wot-badge" style="align-self: flex-start; margin-top: 4px;">
+              <span class="wot-star">★</span>
+              <span>4.5</span>
+            </div>
+          </div>
+
+          <div class="reddit-post">
+            <div class="vote-col">
+              <div class="vote-arrow vote-up"></div>
+              <div class="vote-count" style="color: var(--hyfae-amber);">312</div>
+              <div class="vote-arrow vote-down"></div>
+            </div>
+            <div class="reddit-body">
+              <div class="reddit-community">n/p2p</div>
+              <div class="reddit-title">Yggdrasil node setup guide for beginners — tested on Android</div>
+              <div class="reddit-meta">
+                mesh_grower · 11h · 28 comments
+              </div>
+            </div>
+            <div class="wot-badge" style="align-self: flex-start; margin-top: 4px; border-color: rgba(201,147,58,0.4); color: var(--hyfae-amber);">
+              <span style="color: var(--hyfae-amber);">★</span>
+              <span>3.9</span>
+            </div>
+          </div>
+
+          <div class="reddit-post">
+            <div class="vote-col">
+              <div class="vote-arrow vote-up"></div>
+              <div class="vote-count" style="color: var(--hyfae-red);">-44</div>
+              <div class="vote-arrow vote-down" style="border-top-color: var(--hyfae-red);"></div>
+            </div>
+            <div class="reddit-body">
+              <div class="reddit-community">n/science</div>
+              <div class="reddit-title">Scientists PROVE fungi cure all disease (no sources)</div>
+              <div class="reddit-meta">
+                truther99 · 2h · 5 comments
+              </div>
+            </div>
+            <div class="wot-badge" style="align-self: flex-start; margin-top: 4px; border-color: rgba(184,80,80,0.4); color: var(--hyfae-red);">
+              <span style="color: var(--hyfae-red);">✗</span>
+              <span>1.2</span>
+            </div>
+          </div>
+        </div>
+        <div class="bottom-nav">
+          <div class="nav-item">
+            <div class="nav-dot"></div>
+            <div class="nav-label">feed</div>
+          </div>
+          <div class="nav-item active">
+            <div class="nav-dot active"></div>
+            <div class="nav-label active">boards</div>
+          </div>
+          <div class="nav-item">
+            <div class="nav-dot"></div>
+            <div class="nav-label">wiki</div>
+          </div>
+          <div class="nav-item">
+            <div class="nav-dot"></div>
+            <div class="nav-label">market</div>
+          </div>
+          <div class="nav-item">
+            <div class="nav-dot"></div>
+            <div class="nav-label">profile</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <h3 class="screen-name">Wiki · Market</h3>
+      <div class="phone">
+        <div class="phone-bar">
+          <span class="phone-bar-title">wiki</span>
+        </div>
+        <div class="phone-content">
+          <div class="wiki-card">
+            <div class="wiki-title">Armillaria ostoyae</div>
+            <div class="wot-bar-wrap">
+              <div class="wot-bar-label">
+                <span>network accuracy</span>
+                <span style="color: var(--hyfae-accent);">4.7 / 5</span>
+              </div>
+              <div class="wot-bar-track">
+                <div class="wot-bar-fill" style="width: 94%"></div>
+              </div>
+            </div>
+            <div class="wiki-excerpt">The honey fungus, possibly the world's largest organism. Covers 2,385 acres in Oregon's Blue Mountains. Estimated age 8,650 years.</div>
+          </div>
+
+          <div class="wiki-card">
+            <div class="wiki-title">Relay negotiation protocol</div>
+            <div class="wot-bar-wrap">
+              <div class="wot-bar-label">
+                <span>network accuracy</span>
+                <span style="color: var(--hyfae-amber);">3.1 / 5</span>
+              </div>
+              <div class="wot-bar-track">
+                <div class="wot-bar-fill amber" style="width: 62%"></div>
+              </div>
+            </div>
+            <div class="wiki-excerpt">Draft specification for peer-to-peer relay selection using greedy set cover. Community review ongoing.</div>
+          </div>
+
+          <div style="height: 0.5px; background: var(--hyfae-border); margin: 4px 0;"></div>
+
+          <div class="market-card">
+            <div class="market-img">🍄</div>
+            <div class="market-body">
+              <div class="market-title">Lion's Mane — 500g fresh</div>
+              <div class="market-seller">
+                <span>forest_lab</span>
+                <div class="trust-chip">3 contacts trust</div>
+              </div>
+              <div class="market-price">⚡ 4,800 sats</div>
+            </div>
+          </div>
+
+          <div class="market-card">
+            <div class="market-img">🌿</div>
+            <div class="market-body">
+              <div class="market-title">Reishi extract tincture</div>
+              <div class="market-seller">
+                <span>myco_apothecary</span>
+                <div class="trust-chip" style="border-color: var(--hyfae-border); color: var(--hyfae-text-muted);">unverified</div>
+              </div>
+              <div class="market-price">⚡ 12,000 sats</div>
+            </div>
+          </div>
+        </div>
+        <div class="bottom-nav">
+          <div class="nav-item">
+            <div class="nav-dot"></div>
+            <div class="nav-label">feed</div>
+          </div>
+          <div class="nav-item">
+            <div class="nav-dot"></div>
+            <div class="nav-label">boards</div>
+          </div>
+          <div class="nav-item active">
+            <div class="nav-dot active"></div>
+            <div class="nav-label active">wiki</div>
+          </div>
+          <div class="nav-item">
+            <div class="nav-dot"></div>
+            <div class="nav-label">market</div>
+          </div>
+          <div class="nav-item">
+            <div class="nav-dot"></div>
+            <div class="nav-label">profile</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="divider"></div>
+
+  <div class="section-label">WoT rating sheet · Relay status</div>
+  <div class="screens-row">
+
+    <div>
+      <h3 class="screen-name">WoT rating popup</h3>
+      <div class="phone" style="min-height: 340px;">
+        <div class="phone-bar">
+          <span class="phone-bar-title">feed</span>
+        </div>
+        <div class="phone-content" style="justify-content: flex-end; padding: 0;">
+          <div style="padding: 8px 8px 0; flex: 1; opacity: 0.35;">
+            <div class="post-card" style="margin-bottom: 6px;">
+              <div class="post-header">
+                <div class="avatar">MK</div>
+                <div class="post-meta">
+                  <div class="post-name">mycelium_king</div>
+                </div>
+              </div>
+              <div class="post-text">Fascinating new research on fungal networks...</div>
+            </div>
+          </div>
+          <div class="overlay-wrap" style="margin: 0; border-radius: 14px 14px 0 0; border-bottom: none;">
+            <div class="sheet-handle"></div>
+            <div class="sheet-title">Rate the quality of this content</div>
+            <div class="preview-strip">
+              <div class="avatar" style="width: 22px; height: 22px; font-size: 9px;">MK</div>
+              <div class="preview-text">Fascinating new research on fungal networks — they may respond to electrical signals...</div>
+            </div>
+            <div class="rating-chips">
+              <div class="rating-chip">
+                <span class="chip-icon">🗑</span>
+                <span class="chip-label">spam</span>
+              </div>
+              <div class="rating-chip">
+                <span class="chip-icon">✗</span>
+                <span class="chip-label">wrong</span>
+              </div>
+              <div class="rating-chip">
+                <span class="chip-icon">?</span>
+                <span class="chip-label">unsure</span>
+              </div>
+              <div class="rating-chip selected">
+                <span class="chip-icon">✓</span>
+                <span class="chip-label">correct</span>
+              </div>
+              <div class="rating-chip">
+                <span class="chip-icon">★</span>
+                <span class="chip-label">insight</span>
+              </div>
+            </div>
+            <div class="sheet-actions">
+              <div class="btn-skip">Skip</div>
+              <div class="btn-submit">Submit</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <h3 class="screen-name">Node / Relay status</h3>
+      <div class="phone" style="min-height: 340px;">
+        <div class="phone-bar">
+          <span class="phone-bar-title">node status</span>
+        </div>
+        <div class="phone-content">
+          <div class="node-status-chip">
+            <div class="relay-dot"></div>
+            <span>Yggdrasil connected</span>
+            <span class="peer-count">· 6 peers</span>
+          </div>
+
+          <div class="relay-panel">
+            <div style="font-size: 11px; color: var(--hyfae-text-dim); margin-bottom: 2px; font-weight: 500;">active relays</div>
+
+            <div class="relay-row">
+              <div class="relay-dot"></div>
+              <div class="relay-url">relay.snort.social</div>
+              <div class="relay-bar-mini"><div class="relay-bar-fill" style="width: 34%"></div></div>
+              <div class="relay-stat">34ms</div>
+            </div>
+            <div class="relay-row">
+              <div class="relay-dot"></div>
+              <div class="relay-url">nos.lol</div>
+              <div class="relay-bar-mini"><div class="relay-bar-fill" style="width: 51%"></div></div>
+              <div class="relay-stat">51ms</div>
+            </div>
+            <div class="relay-row">
+              <div class="relay-dot amber"></div>
+              <div class="relay-url">relay.damus.io</div>
+              <div class="relay-bar-mini"><div class="relay-bar-fill warn" style="width: 78%"></div></div>
+              <div class="relay-stat">78ms</div>
+            </div>
+            <div class="relay-row">
+              <div class="relay-dot dim"></div>
+              <div class="relay-url">relay.nostr.band</div>
+              <div class="relay-bar-mini"><div class="relay-bar-fill crit" style="width: 95%"></div></div>
+              <div class="relay-stat" style="color: var(--hyfae-red);">✗ down</div>
+            </div>
+          </div>
+
+          <div class="relay-panel" style="margin-top: 2px;">
+            <div style="font-size: 11px; color: var(--hyfae-text-dim); margin-bottom: 2px; font-weight: 500;">rendezvous</div>
+            <div style="font-size: 11px; color: var(--hyfae-text-muted);">4 / 7 friends reachable</div>
+            <div style="font-size: 11px; color: var(--hyfae-text-muted);">2 negotiations pending</div>
+            <div style="font-size: 11px; color: var(--hyfae-accent); margin-top: 2px;">set cover: relay1, nos.lol, relay3</div>
+          </div>
+
+          <div class="relay-panel" style="margin-top: 2px;">
+            <div style="font-size: 11px; color: var(--hyfae-text-dim); margin-bottom: 4px; font-weight: 500;">wot scores this session</div>
+            <div style="display: flex; justify-content: space-between;">
+              <div style="text-align: center;">
+                <div style="font-size: 18px; font-weight: 500; color: var(--hyfae-accent);">142</div>
+                <div style="font-size: 9px; color: var(--hyfae-text-muted);">ratings given</div>
+              </div>
+              <div style="text-align: center;">
+                <div style="font-size: 18px; font-weight: 500; color: var(--hyfae-amber);">4.2</div>
+                <div style="font-size: 9px; color: var(--hyfae-text-muted);">avg score</div>
+              </div>
+              <div style="text-align: center;">
+                <div style="font-size: 18px; font-weight: 500; color: var(--hyfae-red);">7</div>
+                <div style="font-size: 9px; color: var(--hyfae-text-muted);">flagged</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+</div>

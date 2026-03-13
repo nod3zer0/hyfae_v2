@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../shared/theme/app_theme.dart';
 import '../stories/stories_bar_provider.dart';
 import '../stories/stories_bar_widget.dart';
 import '../stories/story_view_screen.dart';
@@ -9,6 +10,7 @@ import '../../shared/widgets/post_preview_widget.dart';
 import '../../shared/widgets/wot_rating_sheet.dart';
 import 'twitter_compose_screen.dart';
 import 'twitter_feed_provider.dart';
+import 'twitter_post_screen.dart';
 import 'widgets/twitter_post_card.dart';
 
 class TwitterFeedScreen extends ConsumerWidget {
@@ -23,9 +25,31 @@ class TwitterFeedScreen extends ConsumerWidget {
     final List<StoryBarItem> stories = ref.watch(storiesBarProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Hyfae Feed')),
-      body: feedState.loading
-          ? const Center(child: CircularProgressIndicator())
+      appBar: AppBar(
+        title: const Text('hyfae'),
+        actions: <Widget>[
+          // Relay status dots
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                _relayDot(HyfaeColors.accent),
+                const SizedBox(width: 6),
+                _relayDot(HyfaeColors.accent),
+                const SizedBox(width: 6),
+                _relayDot(HyfaeColors.amber),
+                const SizedBox(width: 6),
+                _relayDot(HyfaeColors.textMuted),
+              ],
+            ),
+          ),
+        ],
+      ),
+      body: feedState.loading && feedState.posts.isEmpty
+          ? const Center(
+              child: CircularProgressIndicator(color: HyfaeColors.accent),
+            )
           : CustomScrollView(
               slivers: <Widget>[
                 SliverToBoxAdapter(
@@ -40,6 +64,16 @@ class TwitterFeedScreen extends ConsumerWidget {
                     },
                   ),
                 ),
+                if (feedState.posts.isEmpty)
+                  const SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: Center(
+                      child: Text(
+                        'No posts yet. Tap Compose to post.',
+                        style: TextStyle(color: HyfaeColors.textDim),
+                      ),
+                    ),
+                  ),
                 SliverList(
                   delegate: SliverChildBuilderDelegate((
                     BuildContext context,
@@ -48,6 +82,11 @@ class TwitterFeedScreen extends ConsumerWidget {
                     final post = feedState.posts[index];
                     return TwitterPostCard(
                       post: post,
+                      onOpen: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => TwitterPostScreen(postId: post.id),
+                        ),
+                      ),
                       onAction: (WotAction action) async {
                         final WotRatingValue? rating =
                             await WotRatingSheet.show(
@@ -81,19 +120,89 @@ class TwitterFeedScreen extends ConsumerWidget {
                     );
                   }, childCount: feedState.posts.length),
                 ),
+
+                // Compose box at bottom of feed
+                SliverToBoxAdapter(
+                  child: GestureDetector(
+                    onTap: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const TwitterComposeScreen(),
+                        ),
+                      );
+                    },
+                    child: Container(
+                      margin: const EdgeInsets.all(10),
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: HyfaeColors.card,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: HyfaeColors.borderActive,
+                          width: 0.5,
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          const Text(
+                            "What's growing?",
+                            style: TextStyle(
+                              color: HyfaeColors.text,
+                              fontSize: 12,
+                              height: 1.5,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: <Widget>[
+                              const Text(
+                                '0 / 280',
+                                style: TextStyle(
+                                  color: HyfaeColors.textMuted,
+                                  fontSize: 10,
+                                ),
+                              ),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: HyfaeColors.accentDim,
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(
+                                    color: HyfaeColors.accent,
+                                    width: 0.5,
+                                  ),
+                                ),
+                                child: const Text(
+                                  'Sprout',
+                                  style: TextStyle(
+                                    color: HyfaeColors.accent,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
               ],
             ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () {
-          Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => const TwitterComposeScreen(),
-            ),
-          );
-        },
-        icon: const Icon(Icons.edit),
-        label: const Text('Compose'),
-      ),
+    );
+  }
+
+  static Widget _relayDot(Color color) {
+    return Container(
+      width: 6,
+      height: 6,
+      decoration: BoxDecoration(shape: BoxShape.circle, color: color),
     );
   }
 

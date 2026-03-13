@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import '../theme/app_theme.dart';
 import 'avatar_widget.dart';
 
 class PostPreviewWidget extends StatelessWidget {
@@ -15,31 +17,26 @@ class PostPreviewWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Derive initials from nickname.
+    final String initials = nickname.length >= 2
+        ? nickname.substring(0, 2).toUpperCase()
+        : nickname.toUpperCase();
+
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        AvatarWidget(url: avatarUrl, radius: 16),
-        const SizedBox(width: 12),
+        AvatarWidget(url: avatarUrl, radius: 11, initials: initials),
+        const SizedBox(width: 8),
         Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Text(
-                nickname,
-                style: Theme.of(
-                  context,
-                ).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.bold),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              const SizedBox(height: 4),
-              Text(
-                contentSnippet,
-                style: Theme.of(context).textTheme.bodyMedium,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ],
+          child: Text(
+            contentSnippet,
+            style: const TextStyle(
+              color: HyfaeColors.textDim,
+              fontSize: 11,
+              height: 1.4,
+            ),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
           ),
         ),
       ],

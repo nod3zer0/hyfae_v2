@@ -26,20 +26,24 @@ class RedditCommunitiesController extends Notifier<List<String>> {
     _subscription = ref.read(engineProvider).events.listen(_onEvent);
     ref.onDispose(() => _subscription?.cancel());
     unawaited(_requestCommunities());
-    return const <String>[];
+    return const <String>['nostr', 'flutter', 'privacy', 'hyfae'];
   }
 
   Future<void> _requestCommunities() async {
-    await ref
-        .read(engineProvider)
-        .send(
-          EngineRequest(
-            requestId: _nextRequestId(),
-            module: 'reddit',
-            operation: 'communities.list',
-            type: EngineOperationType.query,
-          ),
-        );
+    try {
+      await ref
+          .read(engineProvider)
+          .send(
+            EngineRequest(
+              requestId: _nextRequestId(),
+              module: 'reddit',
+              operation: 'communities.list',
+              type: EngineOperationType.query,
+            ),
+          );
+    } catch (_) {
+      // keep fallback communities
+    }
   }
 
   void _onEvent(EngineEvent event) {
@@ -70,7 +74,7 @@ class RedditFeedController extends Notifier<List<Post>> {
     _subscription = ref.read(engineProvider).events.listen(_onEvent);
     ref.onDispose(() => _subscription?.cancel());
     unawaited(_requestFeed());
-    return const <Post>[];
+    return _dummyPostsForCommunity(community);
   }
 
   Future<void> vote({
@@ -78,57 +82,99 @@ class RedditFeedController extends Notifier<List<Post>> {
     required String direction,
     int? rating,
   }) async {
-    await ref
-        .read(engineProvider)
-        .send(
-          EngineRequest(
-            requestId: _nextRequestId(),
-            module: 'reddit',
-            operation: 'post.vote',
-            type: EngineOperationType.command,
-            payload: <String, Object?>{
-              'community': community,
-              'postId': postId,
-              'direction': direction,
-              if (rating != null) 'wotRating': rating,
-            },
-          ),
-        );
+    try {
+      await ref
+          .read(engineProvider)
+          .send(
+            EngineRequest(
+              requestId: _nextRequestId(),
+              module: 'reddit',
+              operation: 'post.vote',
+              type: EngineOperationType.command,
+              payload: <String, Object?>{
+                'community': community,
+                'postId': postId,
+                'direction': direction,
+                if (rating != null) 'wotRating': rating,
+              },
+            ),
+          );
+    } catch (_) {
+      // local-first demo mode
+    }
   }
 
   Future<void> _requestFeed() async {
-    await ref
-        .read(engineProvider)
-        .send(
-          EngineRequest(
-            requestId: _nextRequestId(),
-            module: 'reddit',
-            operation: 'feed.get',
-            type: EngineOperationType.query,
-            payload: <String, Object?>{'community': community, 'limit': 50},
-          ),
-        );
+    try {
+      await ref
+          .read(engineProvider)
+          .send(
+            EngineRequest(
+              requestId: _nextRequestId(),
+              module: 'reddit',
+              operation: 'feed.get',
+              type: EngineOperationType.query,
+              payload: <String, Object?>{'community': community, 'limit': 50},
+            ),
+          );
+    } catch (_) {
+      // keep fallback feed
+    }
   }
 
   void _onEvent(EngineEvent event) {
-    if (event.module != 'reddit') {
+    if (event.module != 'reddit' || event.operation != 'feed.get') {
       return;
     }
 
-    if (event.operation == 'feed.get') {
-      final Object? payloadCommunity = event.payload['community'];
-      if (payloadCommunity?.toString() != community) {
-        return;
-      }
-      final Object? items = event.payload['items'];
-      if (items is! List) {
-        return;
-      }
-      state = items
-          .whereType<Map>()
-          .map((Map item) => _fromPayload(item.cast<String, Object?>()))
-          .toList(growable: false);
+    final Object? payloadCommunity = event.payload['community'];
+    if (payloadCommunity?.toString() != community) {
+      return;
     }
+
+    final Object? items = event.payload['items'];
+    if (items is! List) {
+      return;
+    }
+
+    final List<Post> parsed = items
+        .whereType<Map>()
+        .map((Map item) => _fromPayload(item.cast<String, Object?>()))
+        .toList(growable: false);
+
+    state = parsed.isEmpty ? state : parsed;
+  }
+
+  List<Post> _dummyPostsForCommunity(String community) {
+    final DateTime now = DateTime.now();
+    return <Post>[
+      Post(
+        id: 'dummy-r-$community-1',
+        author: const Profile(pubkey: 'hyfae:mod', nickname: 'mod_bot'),
+        content:
+            'Welcome to r/$community. Share ideas and rate content with WoT.',
+        timestamp: now.subtract(const Duration(minutes: 20)),
+        wotScore: 4.4,
+        replyCount: 12,
+      ),
+      Post(
+        id: 'dummy-r-$community-2',
+        author: const Profile(pubkey: 'hyfae:dev', nickname: 'dev_dana'),
+        content:
+            'Pinned thread: What should we improve in this community this week?',
+        timestamp: now.subtract(const Duration(hours: 1, minutes: 15)),
+        wotScore: 3.9,
+        replyCount: 7,
+      ),
+      Post(
+        id: 'dummy-r-$community-3',
+        author: const Profile(pubkey: 'hyfae:user', nickname: 'linux_fox'),
+        content: 'Showcase your favorite trust-first UX patterns.',
+        timestamp: now.subtract(const Duration(hours: 4)),
+        wotScore: 4.1,
+        replyCount: 4,
+      ),
+    ];
   }
 
   Post _fromPayload(Map<String, Object?> json) {

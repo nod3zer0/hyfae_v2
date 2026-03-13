@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../shared/models/post.dart';
 import '../../shared/models/wot_rating.dart';
+import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/post_preview_widget.dart';
 import '../../shared/widgets/wot_rating_sheet.dart';
 import 'reddit_post_screen.dart';
@@ -22,28 +23,79 @@ class RedditFeedScreen extends ConsumerWidget {
     );
 
     return Scaffold(
-      appBar: AppBar(title: Text('r/$community')),
+      appBar: AppBar(title: Text('n/$community')),
       body: Column(
         children: <Widget>[
+          // Filter chips
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+            padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
             child: Row(
               children: <Widget>[
-                const Chip(
-                  avatar: Icon(Icons.trending_up, size: 16),
-                  label: Text('Sorted by WoT'),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: HyfaeColors.spore,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: HyfaeColors.accentDim,
+                      width: 0.5,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: const <Widget>[
+                      Icon(
+                        Icons.trending_up,
+                        size: 12,
+                        color: HyfaeColors.accent,
+                      ),
+                      SizedBox(width: 4),
+                      Text(
+                        'Sorted by WoT',
+                        style: TextStyle(
+                          color: HyfaeColors.accent,
+                          fontSize: 10,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
                 const SizedBox(width: 8),
-                Chip(
-                  avatar: const Icon(Icons.people_alt_outlined, size: 16),
-                  label: Text('r/$community'),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: HyfaeColors.spore,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: HyfaeColors.border,
+                      width: 0.5,
+                    ),
+                  ),
+                  child: Text(
+                    'n/$community',
+                    style: const TextStyle(
+                      color: HyfaeColors.textDim,
+                      fontSize: 10,
+                    ),
+                  ),
                 ),
               ],
             ),
           ),
           Expanded(
             child: posts.isEmpty
-                ? const Center(child: Text('No posts in this community yet'))
+                ? const Center(
+                    child: Text(
+                      'No posts in this community yet',
+                      style: TextStyle(color: HyfaeColors.textDim),
+                    ),
+                  )
                 : ListView.builder(
                     itemCount: posts.length,
                     itemBuilder: (BuildContext context, int index) {
@@ -53,11 +105,13 @@ class RedditFeedScreen extends ConsumerWidget {
                         author: post.author.nickname ?? 'anon',
                         community: community,
                         comments: post.replyCount,
+                        voteCount: post.likeCount,
                         wotScore: post.wotScore,
                         onOpen: () {
                           Navigator.of(context).push(
                             MaterialPageRoute<void>(
-                              builder: (_) => RedditPostScreen(postId: post.id),
+                              builder: (_) =>
+                                  RedditPostScreen(postId: post.id),
                             ),
                           );
                         },

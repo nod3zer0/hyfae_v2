@@ -1,0 +1,115 @@
+import 'package:flutter/material.dart';
+
+import '../../shared/theme/app_theme.dart';
+
+class SettingsScreen extends StatelessWidget {
+  const SettingsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Settings')),
+      body: ListView(
+        children: <Widget>[
+          _SettingsSection(
+            title: 'Network',
+            children: <Widget>[
+              ListTile(
+                leading: const Icon(Icons.hub_outlined, color: HyfaeColors.accent),
+                title: const Text('Relays & Peers'),
+                subtitle: const Text('Manage connected Yggdrasil nodes'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () {},
+              ),
+              ListTile(
+                leading: const Icon(Icons.sync, color: HyfaeColors.accent),
+                title: const Text('Data Sync'),
+                subtitle: const Text('Configure background sync intervals'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () {},
+              ),
+            ],
+          ),
+          _SettingsSection(
+            title: 'Identity',
+            children: <Widget>[
+              ListTile(
+                leading: const Icon(Icons.vpn_key_outlined, color: HyfaeColors.accent),
+                title: const Text('Keys & Security'),
+                subtitle: const Text('Manage your cryptographic identity'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () {},
+              ),
+              ListTile(
+                leading: const Icon(Icons.account_circle_outlined, color: HyfaeColors.accent),
+                title: const Text('Profile Details'),
+                subtitle: const Text('Update nickname and avatar'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () {},
+              ),
+            ],
+          ),
+          _SettingsSection(
+            title: 'Web of Trust (WoT)',
+            children: <Widget>[
+              ListTile(
+                leading: const Icon(Icons.balance, color: HyfaeColors.accent),
+                title: const Text('Trust Thresholds'),
+                subtitle: const Text('Filter content by minimum network accuracy'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () {},
+              ),
+              ListTile(
+                leading: const Icon(Icons.people_outline, color: HyfaeColors.accent),
+                title: const Text('Trusted Contacts'),
+                subtitle: const Text('Manage your direct trust graph'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () {},
+              ),
+            ],
+          ),
+          _SettingsSection(
+            title: 'About',
+            children: <Widget>[
+              ListTile(
+                leading: const Icon(Icons.info_outline, color: HyfaeColors.textDim),
+                title: const Text('Hyfae version'),
+                subtitle: const Text('v0.2.0-alpha'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SettingsSection extends StatelessWidget {
+  const _SettingsSection({required this.title, required this.children});
+
+  final String title;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
+          child: Text(
+            title,
+            style: const TextStyle(
+              color: HyfaeColors.textDim,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 0.5,
+            ),
+          ),
+        ),
+        ...children,
+        const Divider(height: 1),
+      ],
+    );
+  }
+}

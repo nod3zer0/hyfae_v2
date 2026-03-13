@@ -20,7 +20,7 @@ class StoriesBarController extends Notifier<List<StoryBarItem>> {
     _subscription = ref.read(engineProvider).events.listen(_onEvent);
     ref.onDispose(() => _subscription?.cancel());
     unawaited(_requestStories());
-    return const <StoryBarItem>[];
+    return _dummyStories();
   }
 
   Future<void> _requestStories() async {
@@ -94,5 +94,29 @@ class StoriesBarController extends Notifier<List<StoryBarItem>> {
       return double.tryParse(value);
     }
     return null;
+  }
+
+  List<StoryBarItem> _dummyStories() {
+    final DateTime now = DateTime.now();
+    return <StoryBarItem>[
+      StoryBarItem(
+        id: 'dummy-story-1',
+        nickname: 'alice',
+        expiresAt: now.add(const Duration(hours: 12)),
+        wotScore: 4.7,
+      ),
+      StoryBarItem(
+        id: 'dummy-story-2',
+        nickname: 'bob',
+        expiresAt: now.add(const Duration(hours: 8)),
+        wotScore: 3.8,
+      ),
+      StoryBarItem(
+        id: 'dummy-story-3',
+        nickname: 'carol',
+        expiresAt: now.add(const Duration(hours: 22)),
+        wotScore: 4.2,
+      ),
+    ];
   }
 }

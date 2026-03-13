@@ -43,7 +43,14 @@ class _StoryViewScreenState extends ConsumerState<StoryViewScreen> {
                 backgroundColor: Colors.white.withValues(alpha: 0.2),
                 color: Colors.white,
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerRight,
+                child: IconButton(
+                  icon: const Icon(Icons.close, color: Colors.white),
+                  onPressed: () => Navigator.of(context).pop(),
+                ),
+              ),
               Expanded(
                 child: Center(
                   child: Text(
@@ -80,8 +87,8 @@ class _StoryViewScreenState extends ConsumerState<StoryViewScreen> {
                           ),
                   ),
                   IconButton(
-                    color: Colors.pinkAccent,
-                    icon: const Icon(Icons.favorite_border),
+                    color: Colors.white70,
+                    icon: const Icon(Icons.thumbs_up_down_outlined),
                     onPressed: loading
                         ? null
                         : () async {

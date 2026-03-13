@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/wot_score_badge.dart';
 import 'wiki_edit_screen.dart';
 import 'wiki_revision_screen.dart';
@@ -12,15 +13,15 @@ class WikiArticleScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const double wot = 4.2;
-    final Color indicatorColor = wot < 3
-        ? Colors.red
-        : wot < 4
-        ? Colors.orange
-        : Colors.green;
+    final Color barColor = wot >= 4
+        ? HyfaeColors.accent
+        : wot >= 3
+            ? HyfaeColors.amber
+            : HyfaeColors.red;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Article'),
+        title: const Text('article'),
         actions: <Widget>[
           IconButton(
             tooltip: 'Revision history',
@@ -51,34 +52,63 @@ class WikiArticleScreen extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            Tooltip(
-              message: 'Accuracy score from your network',
-              child: Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(12),
-                  color: indicatorColor.withValues(alpha: 0.14),
-                ),
-                child: Row(
-                  children: <Widget>[
-                    Expanded(
+            // Accuracy bar
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: HyfaeColors.card,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: HyfaeColors.border, width: 0.5),
+              ),
+              child: Column(
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      const Text(
+                        'network accuracy',
+                        style: TextStyle(
+                          color: HyfaeColors.textMuted,
+                          fontSize: 10,
+                        ),
+                      ),
+                      const Spacer(),
+                      Text(
+                        '${wot.toStringAsFixed(1)} / 5',
+                        style: TextStyle(color: barColor, fontSize: 10),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(2),
+                    child: SizedBox(
+                      height: 4,
                       child: LinearProgressIndicator(
                         value: wot / 5,
-                        minHeight: 8,
-                        color: indicatorColor,
-                        backgroundColor: indicatorColor.withValues(alpha: 0.2),
+                        backgroundColor: HyfaeColors.spore,
+                        color: barColor,
+                        minHeight: 4,
                       ),
                     ),
-                    const SizedBox(width: 12),
-                    const WotScoreBadge(score: wot),
-                  ],
-                ),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: const <Widget>[
+                      WotScoreBadge(score: wot),
+                    ],
+                  ),
+                ],
               ),
             ),
             const SizedBox(height: 16),
             Text(
               'Article $articleId',
-              style: Theme.of(context).textTheme.headlineSmall,
+              style: const TextStyle(
+                color: HyfaeColors.text,
+                fontSize: 16,
+                fontWeight: FontWeight.w500,
+              ),
             ),
             const SizedBox(height: 12),
             const Expanded(
@@ -86,6 +116,11 @@ class WikiArticleScreen extends StatelessWidget {
                 child: Text(
                   'Markdown-rendered article body goes here.\n\n'
                   'This screen now includes trust indicator, revisions, and edit entry points.',
+                  style: TextStyle(
+                    color: HyfaeColors.textDim,
+                    fontSize: 12,
+                    height: 1.5,
+                  ),
                 ),
               ),
             ),

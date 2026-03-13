@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../theme/app_theme.dart';
+
 class WotScoreBadge extends StatelessWidget {
   const WotScoreBadge({super.key, required this.score});
 
@@ -7,29 +9,36 @@ class WotScoreBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // 1-2: Red, 3: Yellow, 4-5: Green
-    final Color scoreColor = score < 3
-        ? Colors.red
-        : score < 4
-        ? Colors.orange
-        : Colors.green;
+    final Color scoreColor = score >= 4
+        ? HyfaeColors.accent
+        : score >= 3
+            ? HyfaeColors.amber
+            : HyfaeColors.red;
+
+    final String icon = score >= 4
+        ? '★'
+        : score >= 3
+            ? '?'
+            : '✗';
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6.0, vertical: 2.0),
       decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(12.0),
+        color: HyfaeColors.spore,
+        borderRadius: BorderRadius.circular(6.0),
+        border: Border.all(color: scoreColor.withValues(alpha: 0.4), width: 0.5),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          Icon(Icons.star, size: 12, color: scoreColor),
-          const SizedBox(width: 4),
+          Text(icon, style: TextStyle(color: scoreColor, fontSize: 9)),
+          const SizedBox(width: 3),
           Text(
             score.toStringAsFixed(1),
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+            style: TextStyle(
               color: scoreColor,
-              fontWeight: FontWeight.bold,
+              fontSize: 10,
+              fontWeight: FontWeight.w500,
             ),
           ),
         ],

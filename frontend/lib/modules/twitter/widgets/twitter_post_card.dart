@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../shared/models/post.dart';
 import '../../../shared/models/wot_rating.dart';
+import '../../../shared/theme/app_theme.dart';
 import '../../../shared/widgets/avatar_widget.dart';
 import '../../../shared/widgets/wot_score_badge.dart';
 
@@ -10,97 +11,135 @@ class TwitterPostCard extends StatelessWidget {
     super.key,
     required this.post,
     required this.onAction,
+    this.onOpen,
   });
 
   final Post post;
   final Future<void> Function(WotAction action) onAction;
+  final VoidCallback? onOpen;
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      child: Padding(
-        padding: const EdgeInsets.all(12.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                AvatarWidget(url: post.author.avatarUrl),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Text(
-                        post.author.nickname ?? 'anon',
-                        style: Theme.of(context).textTheme.titleSmall,
+    final String initials = (post.author.nickname ?? 'AN').length >= 2
+        ? (post.author.nickname ?? 'AN').substring(0, 2).toUpperCase()
+        : (post.author.nickname ?? 'AN').toUpperCase();
+
+    return GestureDetector(
+      onTap: onOpen,
+      child: Container(
+        margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: HyfaeColors.card,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: HyfaeColors.border, width: 0.5),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          // Header: avatar, name+time, WoT badge
+          Row(
+            children: <Widget>[
+              AvatarWidget(
+                url: post.author.avatarUrl,
+                radius: 14,
+                initials: initials,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      post.author.nickname ?? 'anon',
+                      style: const TextStyle(
+                        color: HyfaeColors.text,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        height: 1.2,
                       ),
-                      Text(
-                        _timeAgo(post.timestamp),
-                        style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    Text(
+                      _timeAgo(post.timestamp),
+                      style: const TextStyle(
+                        color: HyfaeColors.textMuted,
+                        fontSize: 10,
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-                if (post.wotScore != null) WotScoreBadge(score: post.wotScore!),
-              ],
+              ),
+              if (post.wotScore != null)
+                WotScoreBadge(score: post.wotScore!),
+            ],
+          ),
+          const SizedBox(height: 7),
+
+          // Post text
+          Text(
+            post.content,
+            style: const TextStyle(
+              color: HyfaeColors.text,
+              fontSize: 12,
+              height: 1.5,
             ),
-            const SizedBox(height: 10),
-            Text(post.content),
-            if (post.imageUrl != null) ...<Widget>[
-              const SizedBox(height: 10),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: Image.network(
-                  post.imageUrl!,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-                ),
-              ),
-            ],
-            if (post.isBoostedByNetwork) ...<Widget>[
-              const SizedBox(height: 8),
-              Text(
-                '↑ ranked by your network',
-                style: Theme.of(context).textTheme.labelSmall,
-              ),
-            ],
+          ),
+
+          // Optional image
+          if (post.imageUrl != null) ...<Widget>[
             const SizedBox(height: 8),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
-              children: <Widget>[
-                IconButton(
-                  tooltip: 'Reply',
-                  icon: const Icon(Icons.reply_outlined),
-                  onPressed: () => onAction(WotAction.reply),
-                ),
-                IconButton(
-                  tooltip: 'Repost',
-                  icon: const Icon(Icons.repeat),
-                  onPressed: () => onAction(WotAction.repost),
-                ),
-                IconButton(
-                  tooltip: 'Like',
-                  icon: const Icon(Icons.favorite_border),
-                  onPressed: () => onAction(WotAction.like),
-                ),
-                IconButton(
-                  tooltip: 'Share',
-                  icon: const Icon(Icons.share_outlined),
-                  onPressed: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Share not implemented yet'),
-                      ),
-                    );
-                  },
-                ),
-              ],
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: Image.network(
+                post.imageUrl!,
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+              ),
             ),
           ],
-        ),
+
+          // Boosted label
+          if (post.isBoostedByNetwork) ...<Widget>[
+            const SizedBox(height: 6),
+            const Text(
+              '↑ ranked by your network',
+              style: TextStyle(color: HyfaeColors.accent, fontSize: 10),
+            ),
+          ],
+
+          // Actions row
+          const SizedBox(height: 4),
+          Container(
+            padding: const EdgeInsets.only(top: 4),
+            decoration: const BoxDecoration(
+              border: Border(
+                top: BorderSide(color: HyfaeColors.border, width: 0.5),
+              ),
+            ),
+            child: Row(
+              children: <Widget>[
+                _ActionButton(
+                  icon: Icons.arrow_upward_rounded,
+                  label: '${post.likeCount}',
+                  onTap: () => onAction(WotAction.like),
+                ),
+                const SizedBox(width: 12),
+                _ActionButton(
+                  icon: Icons.chat_bubble_outline,
+                  label: '${post.replyCount}',
+                  onTap: () => onAction(WotAction.reply),
+                ),
+                const SizedBox(width: 12),
+                _ActionButton(
+                  icon: Icons.repeat,
+                  label: '${post.repostCount}',
+                  onTap: () => onAction(WotAction.repost),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
       ),
     );
   }
@@ -111,11 +150,44 @@ class TwitterPostCard extends StatelessWidget {
       return 'now';
     }
     if (difference.inHours < 1) {
-      return '${difference.inMinutes}m';
+      return '${difference.inMinutes} min ago';
     }
     if (difference.inDays < 1) {
-      return '${difference.inHours}h';
+      return '${difference.inHours} hr ago';
     }
-    return '${difference.inDays}d';
+    return '${difference.inDays}d ago';
+  }
+}
+
+class _ActionButton extends StatelessWidget {
+  const _ActionButton({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Icon(icon, size: 12, color: HyfaeColors.textDim),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: const TextStyle(
+              color: HyfaeColors.textDim,
+              fontSize: 10,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
