@@ -6,6 +6,7 @@ import '../../shared/engine_provider.dart';
 import '../../shared/models/post.dart';
 import '../../shared/models/profile.dart';
 import '../../src/core/contracts/backend_contracts.dart';
+import '../../src/core/contracts/backend_endpoints.dart';
 
 final redditCommunitiesProvider =
     NotifierProvider.autoDispose<RedditCommunitiesController, List<String>>(
@@ -37,7 +38,7 @@ class RedditCommunitiesController extends Notifier<List<String>> {
             EngineRequest(
               requestId: _nextRequestId(),
               module: 'reddit',
-              operation: 'communities.list',
+              operation: BackendEndpoints.redditCommunitiesList,
               type: EngineOperationType.query,
             ),
           );
@@ -47,7 +48,7 @@ class RedditCommunitiesController extends Notifier<List<String>> {
   }
 
   void _onEvent(EngineEvent event) {
-    if (event.module != 'reddit' || event.operation != 'communities.list') {
+    if (event.module != 'reddit' || event.operation != BackendEndpoints.redditCommunitiesList) {
       return;
     }
     final Object? communities = event.payload['items'];
@@ -89,7 +90,7 @@ class RedditFeedController extends Notifier<List<Post>> {
             EngineRequest(
               requestId: _nextRequestId(),
               module: 'reddit',
-              operation: 'post.vote',
+              operation: BackendEndpoints.redditPostVote,
               type: EngineOperationType.command,
               payload: <String, Object?>{
                 'community': community,
@@ -112,7 +113,7 @@ class RedditFeedController extends Notifier<List<Post>> {
             EngineRequest(
               requestId: _nextRequestId(),
               module: 'reddit',
-              operation: 'feed.get',
+              operation: BackendEndpoints.redditFeedGet,
               type: EngineOperationType.query,
               payload: <String, Object?>{'community': community, 'limit': 50},
             ),
@@ -123,7 +124,7 @@ class RedditFeedController extends Notifier<List<Post>> {
   }
 
   void _onEvent(EngineEvent event) {
-    if (event.module != 'reddit' || event.operation != 'feed.get') {
+    if (event.module != 'reddit' || event.operation != BackendEndpoints.redditFeedGet) {
       return;
     }
 

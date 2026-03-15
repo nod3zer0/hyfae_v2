@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../shared/models/wot_rating.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/post_preview_widget.dart';
+import '../../shared/widgets/wot_rating_hold_wrapper.dart';
 import '../../shared/widgets/wot_rating_sheet.dart';
 import '../reddit/widgets/reddit_comment_widget.dart';
 import 'twitter_feed_provider.dart';
@@ -35,21 +36,46 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
       appBar: AppBar(title: const Text('Thread')),
       body: Column(
         children: <Widget>[
-          ListTile(
-            title: Text(
-              'Post ${widget.postId}',
-              style: const TextStyle(
-                color: HyfaeColors.text,
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
+          // Original post
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: const BoxDecoration(
+              border: Border(
+                bottom: BorderSide(color: HyfaeColors.border, width: 0.5),
               ),
             ),
-            subtitle: const Text(
-              'Thread and nested replies',
-              style: TextStyle(color: HyfaeColors.textMuted, fontSize: 11),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  'Post ${widget.postId}',
+                  style: const TextStyle(
+                    color: HyfaeColors.text,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'The WoT-first approach fundamentally changes how we evaluate information quality in decentralized networks. Instead of popularity metrics, we rely on trust chains.',
+                  style: TextStyle(
+                    color: HyfaeColors.textDim,
+                    fontSize: 12,
+                    height: 1.5,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Replies',
+                  style: TextStyle(
+                    color: HyfaeColors.textMuted,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
             ),
           ),
-          const Divider(height: 1),
           const Expanded(
             child: SingleChildScrollView(
               child: Column(
@@ -86,51 +112,76 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
                   ),
                 ),
                 const SizedBox(width: 8),
-                FilledButton(
-                  onPressed: _submitting
-                      ? null
-                      : () async {
-                          if (_replyController.text.trim().isEmpty) return;
+                WotRatingHoldWrapper(
+                  onRatingSelected: (rating) async {
+                    if (_replyController.text.trim().isEmpty) return;
+                    setState(() => _submitting = true);
+                    try {
+                      await controller.sendAction(
+                        postId: widget.postId,
+                        operation: 'post.reply',
+                        content: _replyController.text,
+                        rating: rating.score,
+                      );
+                      if (context.mounted) {
+                        _replyController.clear();
+                        FocusScope.of(context).unfocus();
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Reply sent')),
+                        );
+                      }
+                    } finally {
+                      if (context.mounted) {
+                        setState(() => _submitting = false);
+                      }
+                    }
+                  },
+                  child: FilledButton(
+                    onPressed: _submitting
+                        ? null
+                        : () async {
+                            if (_replyController.text.trim().isEmpty) return;
 
-                          final WotRatingValue? rating =
-                              await WotRatingSheet.show(
-                                context,
-                                action: WotAction.reply,
-                                targetPreview: PostPreviewWidget(
-                                  nickname: 'Thread',
-                                  contentSnippet: 'Replying to post ${widget.postId}',
-                                ),
-                              );
-                          
-                          if (!context.mounted) {
-                            return;
-                          }
+                            final WotRatingValue? rating =
+                                await WotRatingSheet.show(
+                                  context,
+                                  action: WotAction.reply,
+                                  targetPreview: PostPreviewWidget(
+                                    nickname: 'Thread',
+                                    contentSnippet: 'Replying to post ${widget.postId}',
+                                  ),
+                                );
+                            
+                            if (!context.mounted) {
+                              return;
+                            }
 
-                          setState(() => _submitting = true);
-                          
-                          try {
-                            await controller.sendAction(
-                              postId: widget.postId,
-                              operation: 'post.reply',
-                              content: _replyController.text,
-                              rating: rating?.score,
-                            );
-                            if (context.mounted) {
-                              _replyController.clear();
-                              FocusScope.of(context).unfocus();
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text('Reply sent')),
+                            setState(() => _submitting = true);
+                            
+                            try {
+                              await controller.sendAction(
+                                postId: widget.postId,
+                                operation: 'post.reply',
+                                content: _replyController.text,
+                                rating: rating?.score,
                               );
+                              if (context.mounted) {
+                                _replyController.clear();
+                                FocusScope.of(context).unfocus();
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(content: Text('Reply sent')),
+                                );
+                              }
+                            } finally {
+                              if (context.mounted) {
+                                setState(() => _submitting = false);
+                              }
                             }
-                          } finally {
-                            if (context.mounted) {
-                              setState(() => _submitting = false);
-                            }
-                          }
-                        },
-                  child: _submitting 
-                    ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: HyfaeColors.accent))
-                    : const Text('Reply'),
+                          },
+                    child: _submitting 
+                      ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: HyfaeColors.accent))
+                      : const Text('Reply'),
+                  ),
                 ),
               ],
             ),

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../shared/models/wot_rating.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/post_preview_widget.dart';
+import '../../shared/widgets/wot_rating_hold_wrapper.dart';
 import '../../shared/widgets/wot_rating_sheet.dart';
 import 'reddit_post_provider.dart';
 import 'widgets/reddit_comment_widget.dart';
@@ -86,47 +87,69 @@ class _RedditPostScreenState extends ConsumerState<RedditPostScreen> {
                   ),
                 ),
                 const SizedBox(width: 8),
-                FilledButton(
-                  onPressed: loading
-                      ? null
-                      : () async {
-                          if (_commentController.text.trim().isEmpty) return;
+                WotRatingHoldWrapper(
+                  onRatingSelected: (rating) async {
+                    if (_commentController.text.trim().isEmpty) return;
+                    await controller.sendAction(
+                      postId: widget.postId,
+                      operation: 'post.comment',
+                      content: _commentController.text,
+                      rating: rating.score,
+                    );
+                    if (context.mounted) {
+                      setState(() {
+                        _comments.add({
+                          'author': 'you',
+                          'content': _commentController.text,
+                          'depth': 0,
+                        });
+                        _commentController.clear();
+                        FocusScope.of(context).unfocus();
+                      });
+                    }
+                  },
+                  child: FilledButton(
+                    onPressed: loading
+                        ? null
+                        : () async {
+                            if (_commentController.text.trim().isEmpty) return;
 
-                          final WotRatingValue? rating =
-                              await WotRatingSheet.show(
-                                context,
-                                action: WotAction.comment,
-                                targetPreview: PostPreviewWidget(
-                                  nickname: 'Thread',
-                                  contentSnippet: 'Replying to post ${widget.postId}',
-                                ),
-                              );
-                          if (!context.mounted) {
-                            return;
-                          }
-                          
-                          await controller.sendAction(
-                            postId: widget.postId,
-                            operation: 'post.comment',
-                            content: _commentController.text,
-                            rating: rating?.score,
-                          );
-                          
-                          if (context.mounted) {
-                            setState(() {
-                              _comments.add({
-                                'author': 'you',
-                                'content': _commentController.text,
-                                'depth': 0,
+                            final WotRatingValue? rating =
+                                await WotRatingSheet.show(
+                                  context,
+                                  action: WotAction.comment,
+                                  targetPreview: PostPreviewWidget(
+                                    nickname: 'Thread',
+                                    contentSnippet: 'Replying to post ${widget.postId}',
+                                  ),
+                                );
+                            if (!context.mounted) {
+                              return;
+                            }
+                            
+                            await controller.sendAction(
+                              postId: widget.postId,
+                              operation: 'post.comment',
+                              content: _commentController.text,
+                              rating: rating?.score,
+                            );
+                            
+                            if (context.mounted) {
+                              setState(() {
+                                _comments.add({
+                                  'author': 'you',
+                                  'content': _commentController.text,
+                                  'depth': 0,
+                                });
+                                _commentController.clear();
+                                FocusScope.of(context).unfocus();
                               });
-                              _commentController.clear();
-                              FocusScope.of(context).unfocus();
-                            });
-                          }
-                        },
-                  child: loading 
-                    ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: HyfaeColors.accent))
-                    : const Text('Comment'),
+                            }
+                          },
+                    child: loading 
+                      ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: HyfaeColors.accent))
+                      : const Text('Comment'),
+                  ),
                 ),
               ],
             ),

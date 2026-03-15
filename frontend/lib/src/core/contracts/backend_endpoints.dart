@@ -1,22 +1,64 @@
 abstract final class BackendEndpoints {
+  // Twitter / Feed
+  static const String twitterFeedGet = 'feed.get';
+  static const String twitterPostCreate = 'post.create';
+  static const String twitterPostLike = 'post.like';
+  static const String twitterPostRepost = 'post.repost';
+  static const String twitterPostReply = 'post.reply';
+  static const String twitterPostContext = 'post.context';
+
+  // Reddit / Boards
+  static const String redditCommunitiesList = 'communities.list';
+  static const String redditFeedGet = 'feed.get';
+  static const String redditPostVote = 'post.vote';
+  static const String redditPostComment = 'post.comment';
+
+  // Stories
+  static const String storiesList = 'stories.list';
+  static const String storyReact = 'story.react';
+  static const String storyReply = 'story.reply';
+
+  // Wiki
+  static const String wikiArticlesTrending = 'articles.trending';
+  static const String wikiArticlesSearch = 'articles.search';
+  static const String wikiArticleEdit = 'article.edit';
+  static const String wikiAcceptVersion = 'accept_wiki_version';
+  static const String wikiCreateFromPost = 'create_wiki_from_post';
+  static const String wikiGetVersions = 'get_wiki_versions';
+
+  // Cross-module
+  static const String postAttachWikiContext = 'attach_wiki_context';
+  static const String coreGetTopicTree = 'get_topic_tree';
+
+  // Market
+  static const String marketOrderComplete = 'order.complete';
+
+  // Network / Profile
+  static const String networkGraphGet = 'graph.get';
+
+  // Relay
+  static const String relayBootstrap = 'bootstrap';
+
+  // Event Push Types
+  static const String eventNew = 'event.new';
+  static const String relayNegotiationUpdate = 'relay.negotiation.update';
+
+  // Legacy/unused endpoints remaining from before (kept for compat)
   static const String storiesRefresh = 'feed.refresh';
   static const String storiesPublish = 'story.publish';
   static const String storiesUploadVideo = 'story.video.attach';
-
   static const String twitterRefresh = 'feed.refresh';
   static const String twitterProfileOpen = 'profile.open';
   static const String twitterPostByTag = 'post.publish.by_tag';
   static const String twitterFollowTag = 'tag.follow';
-
   static const String redditRefresh = 'feed.refresh';
   static const String redditThreadOpen = 'thread.open';
   static const String redditForumAdd = 'forum.add';
   static const String redditForumSubscribe = 'forum.subscribe';
   static const String redditForumSearch = 'forum.search';
   static const String redditPostCreate = 'post.create';
-
-  static const String wikiSearch = 'page.search';
-  static const String wikiEdit = 'page.edit';
-  static const String wikiCreate = 'page.create';
+  static const String wikiSearch = 'page.search'; // replaced by articles.search
+  static const String wikiEdit = 'page.edit'; // replaced by article.edit
+  static const String wikiCreate = 'page.create'; // replaced by create_wiki_from_post
   static const String wikiHistory = 'page.history';
 }

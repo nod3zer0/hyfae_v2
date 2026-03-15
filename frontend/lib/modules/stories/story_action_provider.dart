@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../shared/engine_provider.dart';
 import '../../src/core/contracts/backend_contracts.dart';
+import '../../src/core/contracts/backend_endpoints.dart';
 
 final storyActionProvider =
     NotifierProvider.autoDispose<StoryActionController, bool>(
@@ -23,7 +24,7 @@ class StoryActionController extends Notifier<bool> {
             EngineRequest(
               requestId: ++_requestId,
               module: 'stories',
-              operation: 'story.react',
+              operation: BackendEndpoints.storyReact,
               type: EngineOperationType.command,
               payload: <String, Object?>{
                 'storyId': storyId,
@@ -45,7 +46,7 @@ class StoryActionController extends Notifier<bool> {
             EngineRequest(
               requestId: ++_requestId,
               module: 'stories',
-              operation: 'story.reply',
+              operation: BackendEndpoints.storyReply,
               type: EngineOperationType.command,
               payload: <String, Object?>{
                 'storyId': storyId,

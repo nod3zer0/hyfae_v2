@@ -61,7 +61,17 @@ class MarketHomeScreen extends StatelessWidget {
               decoration: BoxDecoration(
                 color: HyfaeColors.card,
                 borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: HyfaeColors.border, width: 0.5),
+                border: Border.all(
+                  color: item.trusted ? HyfaeColors.accent : HyfaeColors.border,
+                  width: 0.5,
+                ),
+                boxShadow: item.trusted ? [
+                  BoxShadow(
+                    color: HyfaeColors.accent.withValues(alpha: 0.05),
+                    blurRadius: 8,
+                    spreadRadius: 1,
+                  )
+                ] : null,
               ),
               child: Row(
                 children: <Widget>[
@@ -115,7 +125,7 @@ class MarketHomeScreen extends StatelessWidget {
                                 vertical: 1,
                               ),
                               decoration: BoxDecoration(
-                                color: HyfaeColors.spore,
+                                color: item.trusted ? HyfaeColors.accentGlow : HyfaeColors.spore,
                                 borderRadius: BorderRadius.circular(4),
                                 border: Border.all(
                                   color: item.trusted
@@ -131,6 +141,7 @@ class MarketHomeScreen extends StatelessWidget {
                                       ? HyfaeColors.accent
                                       : HyfaeColors.textMuted,
                                   fontSize: 9,
+                                  fontWeight: FontWeight.w500,
                                 ),
                               ),
                             ),

@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../shared/engine_provider.dart';
+import '../../shared/models/wiki_version.dart';
 import '../../src/core/contracts/backend_contracts.dart';
+import '../../src/core/contracts/backend_endpoints.dart';
 
 class WikiArticleSummary {
   const WikiArticleSummary({
@@ -61,7 +63,7 @@ class WikiHomeController extends Notifier<List<WikiArticleSummary>> {
           EngineRequest(
             requestId: _nextRequestId(),
             module: 'wiki',
-            operation: 'articles.search',
+            operation: BackendEndpoints.wikiArticlesSearch,
             type: EngineOperationType.query,
             payload: <String, Object?>{'query': query, 'limit': 40},
           ),
@@ -75,7 +77,7 @@ class WikiHomeController extends Notifier<List<WikiArticleSummary>> {
           EngineRequest(
             requestId: _nextRequestId(),
             module: 'wiki',
-            operation: 'articles.trending',
+            operation: BackendEndpoints.wikiArticlesTrending,
             type: EngineOperationType.query,
           ),
         );
@@ -85,8 +87,8 @@ class WikiHomeController extends Notifier<List<WikiArticleSummary>> {
     if (event.module != 'wiki') {
       return;
     }
-    if (event.operation != 'articles.trending' &&
-        event.operation != 'articles.search') {
+    if (event.operation != BackendEndpoints.wikiArticlesTrending &&
+        event.operation != BackendEndpoints.wikiArticlesSearch) {
       return;
     }
     final Object? items = event.payload['items'];
@@ -141,7 +143,7 @@ class WikiEditController extends Notifier<bool> {
             EngineRequest(
               requestId: ++_requestId,
               module: 'wiki',
-              operation: 'article.edit',
+              operation: BackendEndpoints.wikiArticleEdit,
               type: EngineOperationType.command,
               payload: <String, Object?>{
                 'articleId': articleId,
@@ -153,5 +155,55 @@ class WikiEditController extends Notifier<bool> {
     } finally {
       state = false;
     }
+  }
+}
+
+final wikiVersionsProvider =
+    NotifierProvider.autoDispose<WikiVersionController, List<WikiVersion>>(
+      WikiVersionController.new,
+    );
+
+class WikiVersionController extends Notifier<List<WikiVersion>> {
+  @override
+  List<WikiVersion> build() => [];
+
+  Future<void> fetchVersions(String dTag) async {
+    // Stub: in real world would send engine request and listen for event
+    state = [
+      WikiVersion(
+        authorPub: 'pub1',
+        authorNickname: 'Alice',
+        dTag: dTag,
+        content: 'Alternate content 1',
+        wotScore: 4.5,
+        createdAt: DateTime.now(),
+        sections: [],
+      ),
+      WikiVersion(
+        authorPub: 'pub2',
+        authorNickname: 'Bob',
+        dTag: dTag,
+        content: 'Alternate content 2',
+        wotScore: 2.1,
+        createdAt: DateTime.now(),
+        sections: [],
+      ),
+    ];
+  }
+
+  Future<void> acceptVersion(String authorPub, String dTag, int score) async {
+    await ref.read(engineProvider).send(
+      EngineRequest(
+        requestId: DateTime.now().millisecondsSinceEpoch,
+        module: 'wiki',
+        operation: BackendEndpoints.wikiAcceptVersion,
+        type: EngineOperationType.command,
+        payload: {
+          'authorPub': authorPub,
+          'dTag': dTag,
+          'score': score,
+        },
+      ),
+    );
   }
 }

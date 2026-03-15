@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../shared/engine_provider.dart';
 import '../../src/core/contracts/backend_contracts.dart';
+import '../../src/core/contracts/backend_endpoints.dart';
 
 final marketOrderProvider =
     NotifierProvider.autoDispose<MarketOrderController, bool>(
@@ -27,7 +28,7 @@ class MarketOrderController extends Notifier<bool> {
             EngineRequest(
               requestId: ++_requestId,
               module: 'market',
-              operation: 'order.complete',
+              operation: BackendEndpoints.marketOrderComplete,
               type: EngineOperationType.command,
               payload: <String, Object?>{
                 'listingId': listingId,

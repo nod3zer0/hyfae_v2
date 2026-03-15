@@ -87,34 +87,38 @@ class TwitterFeedScreen extends ConsumerWidget {
                           builder: (_) => TwitterPostScreen(postId: post.id),
                         ),
                       ),
-                      onAction: (WotAction action) async {
-                        final WotRatingValue? rating =
-                            await WotRatingSheet.show(
-                              context,
-                              action: action,
-                              targetPreview: PostPreviewWidget(
-                                nickname: post.author.nickname ?? 'anon',
-                                avatarUrl: post.author.avatarUrl,
-                                contentSnippet: _snippet(post.content),
-                              ),
-                            );
+                      onAction: (WotAction action, {WotRatingValue? rating}) async {
+                        WotRatingValue? finalRating = rating;
+                        if (finalRating == null) {
+                          finalRating = await WotRatingSheet.show(
+                            context,
+                            action: action,
+                            targetPreview: PostPreviewWidget(
+                              nickname: post.author.nickname ?? 'anon',
+                              avatarUrl: post.author.avatarUrl,
+                              contentSnippet: _snippet(post.content),
+                            ),
+                          );
+                        }
 
                         if (context.mounted) {
                           await controller.sendAction(
                             operation: _actionToOperation(action),
                             postId: post.id,
-                            rating: rating?.score,
+                            rating: finalRating?.score,
                           );
 
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              duration: const Duration(milliseconds: 900),
-                              content: Text(
-                                '${_labelForAction(action)} sent'
-                                '${rating != null ? ' • WoT ${rating.score}' : ''}',
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                duration: const Duration(milliseconds: 900),
+                                content: Text(
+                                  '${_labelForAction(action)} sent'
+                                  '${finalRating != null ? ' • WoT ${finalRating.score}' : ''}',
+                                ),
                               ),
-                            ),
-                          );
+                            );
+                          }
                         }
                       },
                     );

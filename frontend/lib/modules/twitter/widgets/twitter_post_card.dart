@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import '../../../shared/models/post.dart';
 import '../../../shared/models/wot_rating.dart';
 import '../../../shared/theme/app_theme.dart';
+import '../../../shared/widgets/add_context_sheet.dart';
 import '../../../shared/widgets/avatar_widget.dart';
+import '../../../shared/widgets/wot_rating_hold_wrapper.dart';
 import '../../../shared/widgets/wot_score_badge.dart';
 
 class TwitterPostCard extends StatelessWidget {
@@ -15,7 +17,7 @@ class TwitterPostCard extends StatelessWidget {
   });
 
   final Post post;
-  final Future<void> Function(WotAction action) onAction;
+  final Future<void> Function(WotAction action, {WotRatingValue? rating}) onAction;
   final VoidCallback? onOpen;
 
   @override
@@ -118,22 +120,39 @@ class TwitterPostCard extends StatelessWidget {
             ),
             child: Row(
               children: <Widget>[
-                _ActionButton(
-                  icon: Icons.arrow_upward_rounded,
-                  label: '${post.likeCount}',
-                  onTap: () => onAction(WotAction.like),
+                WotRatingHoldWrapper(
+                  onRatingSelected: (rating) => onAction(WotAction.like, rating: rating),
+                  child: _ActionButton(
+                    icon: Icons.verified_outlined,
+                    label: '${post.likeCount}',
+                    onTap: () => onAction(WotAction.like),
+                  ),
                 ),
                 const SizedBox(width: 12),
                 _ActionButton(
                   icon: Icons.chat_bubble_outline,
                   label: '${post.replyCount}',
-                  onTap: () => onAction(WotAction.reply),
+                  onTap: () => onOpen?.call(),
+                ),
+                const SizedBox(width: 12),
+                WotRatingHoldWrapper(
+                  onRatingSelected: (rating) => onAction(WotAction.repost, rating: rating),
+                  child: _ActionButton(
+                    icon: Icons.repeat,
+                    label: '${post.repostCount}',
+                    onTap: () => onAction(WotAction.repost),
+                  ),
                 ),
                 const SizedBox(width: 12),
                 _ActionButton(
-                  icon: Icons.repeat,
-                  label: '${post.repostCount}',
-                  onTap: () => onAction(WotAction.repost),
+                  icon: Icons.add_comment_outlined,
+                  label: 'Add Context',
+                  onTap: () => AddContextSheet.show(
+                    context,
+                    targetId: post.id,
+                    targetNickname: post.author.nickname ?? 'anon',
+                    targetContent: post.content,
+                  ),
                 ),
               ],
             ),

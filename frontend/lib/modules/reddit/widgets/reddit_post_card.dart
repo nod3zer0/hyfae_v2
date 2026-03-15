@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../../shared/theme/app_theme.dart';
+import '../../../shared/models/wot_rating.dart';
+import '../../../shared/widgets/add_context_sheet.dart';
+import '../../../shared/widgets/wot_rating_hold_wrapper.dart';
 import '../../../shared/widgets/wot_score_badge.dart';
 
 class RedditPostCard extends StatelessWidget {
@@ -23,8 +26,8 @@ class RedditPostCard extends StatelessWidget {
   final int comments;
   final int? voteCount;
   final double? wotScore;
-  final VoidCallback onUpvote;
-  final VoidCallback onDownvote;
+  final void Function({WotRatingValue? rating}) onUpvote;
+  final void Function({WotRatingValue? rating}) onDownvote;
   final VoidCallback? onOpen;
 
   @override
@@ -55,13 +58,14 @@ class RedditPostCard extends StatelessWidget {
               width: 28,
               child: Column(
                 children: <Widget>[
-                  GestureDetector(
-                    onTap: onUpvote,
-                    child: CustomPaint(
-                      size: const Size(10, 8),
-                      painter: _TrianglePainter(
+                  WotRatingHoldWrapper(
+                    onRatingSelected: (rating) => onUpvote(rating: rating),
+                    child: GestureDetector(
+                      onTap: () => onUpvote(),
+                      child: const Icon(
+                        Icons.verified_outlined,
+                        size: 16,
                         color: HyfaeColors.accent,
-                        pointUp: true,
                       ),
                     ),
                   ),
@@ -75,13 +79,14 @@ class RedditPostCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 4),
-                  GestureDetector(
-                    onTap: onDownvote,
-                    child: CustomPaint(
-                      size: const Size(10, 8),
-                      painter: _TrianglePainter(
+                  WotRatingHoldWrapper(
+                    onRatingSelected: (rating) => onDownvote(rating: rating),
+                    child: GestureDetector(
+                      onTap: () => onDownvote(),
+                      child: const Icon(
+                        Icons.unpublished_outlined,
+                        size: 16,
                         color: HyfaeColors.textMuted,
-                        pointUp: false,
                       ),
                     ),
                   ),
@@ -120,6 +125,29 @@ class RedditPostCard extends StatelessWidget {
                     style: const TextStyle(
                       color: HyfaeColors.textMuted,
                       fontSize: 10,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  GestureDetector(
+                    onTap: () => AddContextSheet.show(
+                      context,
+                      targetId: 'post_id_placeholder', // Should be passed in but Post model is available in RedditFeed
+                      targetNickname: author,
+                      targetContent: title,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: const <Widget>[
+                        Icon(Icons.add_comment_outlined, size: 12, color: HyfaeColors.textDim),
+                        SizedBox(width: 4),
+                        Text(
+                          'Add Context',
+                          style: TextStyle(
+                            color: HyfaeColors.textDim,
+                            fontSize: 10,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],

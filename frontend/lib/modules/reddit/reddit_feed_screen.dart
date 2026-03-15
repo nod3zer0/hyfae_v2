@@ -115,17 +115,19 @@ class RedditFeedScreen extends ConsumerWidget {
                             ),
                           );
                         },
-                        onUpvote: () async {
-                          final WotRatingValue? rating =
-                              await WotRatingSheet.show(
-                                context,
-                                action: WotAction.like,
-                                targetPreview: PostPreviewWidget(
-                                  nickname: post.author.nickname ?? 'anon',
-                                  avatarUrl: post.author.avatarUrl,
-                                  contentSnippet: _snippet(post.content),
-                                ),
-                              );
+                        onUpvote: ({WotRatingValue? rating}) async {
+                          WotRatingValue? finalRating = rating;
+                          if (finalRating == null) {
+                            finalRating = await WotRatingSheet.show(
+                              context,
+                              action: WotAction.like,
+                              targetPreview: PostPreviewWidget(
+                                nickname: post.author.nickname ?? 'anon',
+                                avatarUrl: post.author.avatarUrl,
+                                contentSnippet: _snippet(post.content),
+                              ),
+                            );
+                          }
 
                           if (!context.mounted) {
                             return;
@@ -134,7 +136,7 @@ class RedditFeedScreen extends ConsumerWidget {
                           await controller.vote(
                             postId: post.id,
                             direction: 'up',
-                            rating: rating?.score,
+                            rating: finalRating?.score,
                           );
 
                           if (!context.mounted) {
@@ -145,22 +147,24 @@ class RedditFeedScreen extends ConsumerWidget {
                             SnackBar(
                               duration: const Duration(milliseconds: 900),
                               content: Text(
-                                'Vote sent${rating != null ? ' • WoT ${rating.score}' : ''}',
+                                'Vote sent${finalRating != null ? ' • WoT ${finalRating.score}' : ''}',
                               ),
                             ),
                           );
                         },
-                        onDownvote: () async {
-                          final WotRatingValue? rating =
-                              await WotRatingSheet.show(
-                                context,
-                                action: WotAction.reply,
-                                targetPreview: PostPreviewWidget(
-                                  nickname: post.author.nickname ?? 'anon',
-                                  avatarUrl: post.author.avatarUrl,
-                                  contentSnippet: _snippet(post.content),
-                                ),
-                              );
+                        onDownvote: ({WotRatingValue? rating}) async {
+                          WotRatingValue? finalRating = rating;
+                          if (finalRating == null) {
+                            finalRating = await WotRatingSheet.show(
+                              context,
+                              action: WotAction.like,
+                              targetPreview: PostPreviewWidget(
+                                nickname: post.author.nickname ?? 'anon',
+                                avatarUrl: post.author.avatarUrl,
+                                contentSnippet: _snippet(post.content),
+                              ),
+                            );
+                          }
 
                           if (!context.mounted) {
                             return;
@@ -169,7 +173,7 @@ class RedditFeedScreen extends ConsumerWidget {
                           await controller.vote(
                             postId: post.id,
                             direction: 'down',
-                            rating: rating?.score,
+                            rating: finalRating?.score,
                           );
 
                           if (!context.mounted) {
@@ -180,7 +184,7 @@ class RedditFeedScreen extends ConsumerWidget {
                             SnackBar(
                               duration: const Duration(milliseconds: 900),
                               content: Text(
-                                'Vote sent${rating != null ? ' • WoT ${rating.score}' : ''}',
+                                'Vote sent${finalRating != null ? ' • WoT ${finalRating.score}' : ''}',
                               ),
                             ),
                           );

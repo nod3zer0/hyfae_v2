@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../shared/models/wot_rating.dart';
 import '../../shared/widgets/post_preview_widget.dart';
+import '../../shared/widgets/wot_rating_hold_wrapper.dart';
 import '../../shared/widgets/wot_rating_sheet.dart';
 import 'story_action_provider.dart';
 
@@ -86,29 +87,23 @@ class _StoryViewScreenState extends ConsumerState<StoryViewScreen> {
                             message: _replyController.text,
                           ),
                   ),
-                  IconButton(
-                    color: Colors.white70,
-                    icon: const Icon(Icons.thumbs_up_down_outlined),
-                    onPressed: loading
-                        ? null
-                        : () async {
-                            final WotRatingValue? rating =
-                                await WotRatingSheet.show(
-                                  context,
-                                  action: WotAction.like,
-                                  targetPreview: PostPreviewWidget(
-                                    nickname: 'Story author',
-                                    contentSnippet: 'Story ${widget.storyId}',
-                                  ),
-                                );
-                            if (!context.mounted) {
-                              return;
-                            }
-                            await controller.react(
+                  WotRatingHoldWrapper(
+                    onRatingSelected: (rating) async {
+                      await controller.react(
+                        storyId: widget.storyId,
+                        rating: rating.score,
+                      );
+                    },
+                    child: IconButton(
+                      color: Colors.white,
+                      icon: const Icon(Icons.rate_review_outlined),
+                      onPressed: loading
+                          ? null
+                          : () => controller.react(
                               storyId: widget.storyId,
-                              rating: rating?.score,
-                            );
-                          },
+                              rating: null, // Tap fires immediately, no sheet
+                            ),
+                    ),
                   ),
                 ],
               ),

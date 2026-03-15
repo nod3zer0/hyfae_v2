@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../shared/models/wot_rating.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/post_preview_widget.dart';
+import '../../shared/widgets/wot_rating_hold_wrapper.dart';
 import '../../shared/widgets/wot_rating_sheet.dart';
 import 'market_home_screen.dart';
 import 'market_order_provider.dart';
@@ -167,46 +168,62 @@ class _MarketOrderScreenState extends ConsumerState<MarketOrderScreen> {
             const SizedBox(height: 32),
 
             // Action Button
-            FilledButton.icon(
-              onPressed: submitting
-                  ? null
-                  : () async {
-                      final WotRatingValue? rating = await WotRatingSheet.show(
-                        context,
-                        action: WotAction.reply,
-                        targetPreview: PostPreviewWidget(
-                          nickname: widget.item.seller,
-                          contentSnippet: 'Purchasing: ${widget.item.title}',
-                        ),
-                      );
+            WotRatingHoldWrapper(
+              onRatingSelected: (rating) async {
+                await controller.completeOrder(
+                  listingId: widget.item.id,
+                  notes: _notesController.text,
+                  rating: rating.score,
+                );
+                
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Order placed successfully')),
+                  );
+                  Navigator.of(context).pop();
+                }
+              },
+              child: FilledButton.icon(
+                onPressed: submitting
+                    ? null
+                    : () async {
+                        final WotRatingValue? rating = await WotRatingSheet.show(
+                          context,
+                          action: WotAction.reply,
+                          targetPreview: PostPreviewWidget(
+                            nickname: widget.item.seller,
+                            contentSnippet: 'Purchasing: ${widget.item.title}',
+                          ),
+                        );
 
-                      if (!context.mounted) {
-                        return;
-                      }
+                        if (!context.mounted) {
+                          return;
+                        }
 
-                      await controller.completeOrder(
-                        listingId: widget.item.id,
-                        notes: _notesController.text,
-                        rating: rating?.score,
-                      );
-                      
-                      if (context.mounted) {
-                         ScaffoldMessenger.of(context).showSnackBar(
-                           const SnackBar(content: Text('Order placed successfully')),
-                         );
-                         Navigator.of(context).pop();
-                      }
-                    },
-              icon: submitting
-                  ? const SizedBox(
-                      height: 16,
-                      width: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: HyfaeColors.accent),
-                    )
-                  : const Icon(Icons.flash_on),
-              label: const Text('Pay Invoice'),
-              style: FilledButton.styleFrom(
-                padding: const EdgeInsets.symmetric(vertical: 16),
+                        await controller.completeOrder(
+                          listingId: widget.item.id,
+                          notes: _notesController.text,
+                          rating: rating?.score,
+                        );
+                        
+                        if (context.mounted) {
+                           ScaffoldMessenger.of(context).showSnackBar(
+                             const SnackBar(content: Text('Order placed successfully')),
+                           );
+                           Navigator.of(context).pop();
+                        }
+                      },
+                icon: submitting
+                    ? const SizedBox(
+                        height: 16,
+                        width: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: HyfaeColors.accent),
+                      )
+                    : const Icon(Icons.flash_on),
+                label: const Text('Pay Invoice'),
+                style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                ),
               ),
             ),
           ],

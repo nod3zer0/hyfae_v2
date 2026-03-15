@@ -6,6 +6,7 @@ import '../../shared/engine_provider.dart';
 import '../../shared/models/post.dart';
 import '../../shared/models/profile.dart';
 import '../../src/core/contracts/backend_contracts.dart';
+import '../../src/core/contracts/backend_endpoints.dart';
 
 class TwitterFeedState {
   const TwitterFeedState({this.posts = const <Post>[], this.loading = false});
@@ -46,7 +47,7 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
             EngineRequest(
               requestId: _nextRequestId(),
               module: 'twitter',
-              operation: 'feed.get',
+              operation: BackendEndpoints.twitterFeedGet,
               type: EngineOperationType.query,
               payload: const <String, Object?>{'limit': 40},
             ),
@@ -106,7 +107,7 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
             EngineRequest(
               requestId: _nextRequestId(),
               module: 'twitter',
-              operation: 'post.create',
+              operation: BackendEndpoints.twitterPostCreate,
               type: EngineOperationType.command,
               payload: <String, Object?>{'content': content},
             ),
@@ -121,7 +122,7 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
       return;
     }
 
-    if (event.operation == 'feed.get' && event.type == 'result') {
+    if (event.operation == BackendEndpoints.twitterFeedGet && event.type == 'result') {
       final Object? items = event.payload['items'];
       if (items is List) {
         final List<Post> parsed = items
@@ -135,7 +136,7 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
       }
     }
 
-    if (event.operation == 'event.new' && event.type == 'event') {
+    if (event.operation == BackendEndpoints.eventNew && event.type == 'event') {
       final Object? raw = event.payload['item'];
       if (raw is Map<String, Object?>) {
         final Post post = _postFromPayload(raw);
@@ -207,14 +208,14 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
             return post;
           }
 
-          if (operation == 'post.like') {
+          if (operation == BackendEndpoints.twitterPostLike) {
             return post.copyWith(
               likeCount: post.likeCount + 1,
               wotScore: _nextWot(post.wotScore, rating),
             );
           }
 
-          if (operation == 'post.repost') {
+          if (operation == BackendEndpoints.twitterPostRepost) {
             return post.copyWith(
               repostCount: post.repostCount + 1,
               wotScore: _nextWot(post.wotScore, rating),
@@ -222,7 +223,7 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
             );
           }
 
-          if (operation == 'post.reply' || operation == 'post.comment') {
+          if (operation == BackendEndpoints.twitterPostReply || operation == BackendEndpoints.redditPostComment) {
             return post.copyWith(
               replyCount: post.replyCount + 1,
               wotScore: _nextWot(post.wotScore, rating),

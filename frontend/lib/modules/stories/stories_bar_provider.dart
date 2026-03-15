@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../shared/engine_provider.dart';
 import '../../src/core/contracts/backend_contracts.dart';
+import '../../src/core/contracts/backend_endpoints.dart';
 import 'stories_bar_widget.dart';
 
 final storiesBarProvider =
@@ -30,7 +31,7 @@ class StoriesBarController extends Notifier<List<StoryBarItem>> {
           EngineRequest(
             requestId: _nextRequestId(),
             module: 'stories',
-            operation: 'stories.list',
+            operation: BackendEndpoints.storiesList,
             type: EngineOperationType.query,
             payload: const <String, Object?>{'limit': 30},
           ),
@@ -38,7 +39,7 @@ class StoriesBarController extends Notifier<List<StoryBarItem>> {
   }
 
   void _onEvent(EngineEvent event) {
-    if (event.module != 'stories' || event.operation != 'stories.list') {
+    if (event.module != 'stories' || event.operation != BackendEndpoints.storiesList) {
       return;
     }
 

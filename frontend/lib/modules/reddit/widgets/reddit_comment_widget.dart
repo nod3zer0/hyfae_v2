@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../shared/theme/app_theme.dart';
+
 class RedditCommentWidget extends StatelessWidget {
   const RedditCommentWidget({
     super.key,
@@ -30,6 +32,48 @@ class RedditCommentWidget extends StatelessWidget {
           Text('u/$author', style: Theme.of(context).textTheme.labelMedium),
           const SizedBox(height: 2),
           Text(content),
+          const SizedBox(height: 4),
+          Row(
+            children: <Widget>[
+              GestureDetector(
+                onTap: () {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      duration: const Duration(milliseconds: 600),
+                      content: Text('Upvoted u/$author'),
+                    ),
+                  );
+                },
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.verified_outlined, size: 14, color: HyfaeColors.textDim),
+                    SizedBox(width: 2),
+                    Text('Rate', style: TextStyle(color: HyfaeColors.textDim, fontSize: 10)),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 16),
+              GestureDetector(
+                onTap: () {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      duration: const Duration(milliseconds: 600),
+                      content: Text('Reply to u/$author'),
+                    ),
+                  );
+                },
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.reply, size: 14, color: HyfaeColors.textDim),
+                    SizedBox(width: 2),
+                    Text('Reply', style: TextStyle(color: HyfaeColors.textDim, fontSize: 10)),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ],
       ),
     );

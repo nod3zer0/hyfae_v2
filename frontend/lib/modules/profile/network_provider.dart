@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../shared/engine_provider.dart';
 import '../../src/core/contracts/backend_contracts.dart';
+import '../../src/core/contracts/backend_endpoints.dart';
 
 class NetworkNode {
   const NetworkNode({
@@ -68,7 +69,7 @@ final networkGraphProvider = FutureProvider<NetworkGraphData>((ref) async {
   final request = EngineRequest(
     requestId: requestId,
     module: 'network',
-    operation: 'graph.get',
+    operation: BackendEndpoints.networkGraphGet,
     type: EngineOperationType.query,
   );
 
@@ -78,7 +79,7 @@ final networkGraphProvider = FutureProvider<NetworkGraphData>((ref) async {
     // Wait for the specific result event mapping to our request ID
     final event = await engine.events.firstWhere(
       (e) => e.requestId == requestId || 
-            (e.module == 'network' && e.operation == 'graph.get' && e.type == 'result'),
+            (e.module == 'network' && e.operation == BackendEndpoints.networkGraphGet && e.type == 'result'),
     ).timeout(
       const Duration(seconds: 2), // Short timeout for fallback
     );
