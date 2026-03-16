@@ -343,11 +343,9 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
                           final WotRatingValue? rating =
                               await WotRatingSheet.show(
                             context,
-                            action: WotAction.comment,
-                            targetPreview: PostPreviewWidget(
-                              nickname: 'You',
-                              contentSnippet: _markdownController.text,
-                            ),
+                            targetId: widget.articleId,
+                            targetNickname: 'You',
+                            targetContent: _markdownController.text,
                           );
                           if (!context.mounted) return;
                           await controller.submitEdit(

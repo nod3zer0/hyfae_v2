@@ -1,0 +1,152 @@
+package main
+
+import (
+	"encoding/json"
+	"log"
+
+	"nod3zer0/hyfae-v2/backend/pkg/core"
+	"nod3zer0/hyfae-v2/backend/pkg/market"
+	"nod3zer0/hyfae-v2/backend/pkg/network"
+	"nod3zer0/hyfae-v2/backend/pkg/reddit"
+	"nod3zer0/hyfae-v2/backend/pkg/relay"
+	"nod3zer0/hyfae-v2/backend/pkg/router"
+	"nod3zer0/hyfae-v2/backend/pkg/store"
+	"nod3zer0/hyfae-v2/backend/pkg/stories"
+	"nod3zer0/hyfae-v2/backend/pkg/twitter"
+	"nod3zer0/hyfae-v2/backend/pkg/wiki"
+)
+
+type EngineRequest struct {
+	RequestID int             `json:"requestId"`
+	Module    string          `json:"module"`
+	Operation string          `json:"operation"`
+	Type      string          `json:"type"`
+	Payload   json.RawMessage `json:"payload"`
+}
+
+type EngineEvent struct {
+	Type      string          `json:"type"`
+	Module    string          `json:"module"`
+	Operation string          `json:"operation"`
+	RequestID int             `json:"requestId"`
+	JobID     *int            `json:"jobId"`
+	Payload   json.RawMessage `json:"payload"`
+}
+
+var reqQueue chan string
+var done chan struct{}
+var db *store.DB
+var reqRouter *router.EngineRouter
+
+func InitEngine() {
+	var err error
+	db, err = store.Open("local.db")
+	if err != nil {
+		log.Fatalf("Failed to initialize database: %v\n", err)
+	}
+
+	reqRouter = router.NewEngineRouter()
+	
+	// Register Core Modules
+	reqRouter.Register("core", core.NewService(db))
+	reqRouter.Register("network", network.NewService(db))
+	reqRouter.Register("relay", relay.NewService(db))
+	
+	// Register Feature Modules
+	reqRouter.Register("twitter", twitter.NewService(db))
+	reqRouter.Register("reddit", reddit.NewService(db))
+	reqRouter.Register("wiki", wiki.NewService(db))
+	reqRouter.Register("stories", stories.NewService(db))
+	
+	// Register Marketplace Modules
+	reqRouter.Register("market", market.NewService(db))
+	
+	reqQueue = make(chan string, 100)
+	done = make(chan struct{})
+
+	go eventLoop()
+}
+
+func EnqueueRequest(reqJSON string) {
+	if reqQueue != nil {
+		select {
+		case reqQueue <- reqJSON:
+		default:
+			log.Println("Request queue full, dropping request")
+		}
+	}
+}
+
+func ShutdownEngine() {
+	if done != nil {
+		close(done)
+	}
+	if db != nil {
+		db.Close()
+	}
+}
+
+func eventLoop() {
+	for {
+		select {
+		case <-done:
+			return
+		case reqRaw := <-reqQueue:
+			var req EngineRequest
+			if err := json.Unmarshal([]byte(reqRaw), &req); err != nil {
+				log.Printf("Failed to parse request: %v\n", err)
+				continue
+			}
+
+			go handleRequest(req)
+		}
+	}
+}
+
+func handleRequest(req EngineRequest) {
+	respPayload, err := reqRouter.Handle(req.Module, req.Operation, req.Payload)
+
+	if err != nil {
+		emitError(req, err.Error())
+		return
+	}
+
+	if respPayload != nil {
+		evt := EngineEvent{
+			Type:      "result",
+			Module:    req.Module,
+			Operation: req.Operation,
+			RequestID: req.RequestID,
+			Payload:   respPayload,
+		}
+
+		evtBytes, err := json.Marshal(evt)
+		if err == nil {
+			emitEvent(evtBytes)
+		} else {
+			emitError(req, "Failed to encode response JSON")
+		}
+	} else if req.Type == "command" {
+		evt := EngineEvent{
+			Type:      "ack",
+			Module:    req.Module,
+			Operation: req.Operation,
+			RequestID: req.RequestID,
+		}
+		evtBytes, _ := json.Marshal(evt)
+		emitEvent(evtBytes)
+	}
+}
+
+func emitError(req EngineRequest, msg string) {
+	errPayload, _ := json.Marshal(map[string]string{"message": msg})
+	evt := EngineEvent{
+		Type:      "error",
+		Module:    req.Module,
+		Operation: req.Operation,
+		RequestID: req.RequestID,
+		Payload:   errPayload,
+	}
+	evtBytes, _ := json.Marshal(evt)
+	emitEvent(evtBytes)
+}

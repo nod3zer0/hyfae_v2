@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../shared/theme/app_theme.dart';
+
 import '../../shared/widgets/topic_autocomplete_overlay.dart';
-import 'reddit_providers.dart';
+
 
 class RedditComposeScreen extends ConsumerStatefulWidget {
   const RedditComposeScreen({super.key});

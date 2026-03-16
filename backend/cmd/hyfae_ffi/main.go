@@ -1,0 +1,72 @@
+package main
+
+/*
+#include <stdlib.h>
+
+typedef void (*EventCallback)(const char* event_json);
+
+static void call_event_callback(EventCallback cb, const char* json) {
+	if (cb != NULL) {
+		cb(json);
+	}
+}
+*/
+import "C"
+import (
+	"log"
+	"unsafe"
+)
+
+var globalCb C.EventCallback
+
+//export hy_init
+func hy_init(config_json *C.char) C.int {
+	log.Println("Hyfae engine initialized")
+	InitEngine()
+	return 0
+}
+
+//export hy_send_json
+func hy_send_json(json *C.char) C.int {
+	goStr := C.GoString(json)
+	EnqueueRequest(goStr)
+	return 0
+}
+
+//export hy_set_event_callback
+func hy_set_event_callback(cb C.EventCallback) C.int {
+	globalCb = cb
+	log.Println("Dart event callback registered")
+	return 0
+}
+
+//export hy_poll_event_json
+func hy_poll_event_json() *C.char {
+	// Deprecated, keeping just for ABI compat
+	return nil
+}
+
+//export hy_free_string
+func hy_free_string(ptr *C.char) {
+	if ptr != nil {
+		C.free(unsafe.Pointer(ptr))
+	}
+}
+
+//export hy_shutdown
+func hy_shutdown() C.int {
+	log.Println("Hyfae engine shutting down")
+	ShutdownEngine()
+	return 0
+}
+
+func emitEvent(jsonBytes []byte) {
+	if globalCb == nil {
+		return
+	}
+	cs := C.CString(string(jsonBytes))
+	C.call_event_callback(globalCb, cs)
+	C.free(unsafe.Pointer(cs))
+}
+
+func main() {}

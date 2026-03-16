@@ -1,34 +1,64 @@
-import 'dart:async';
+import 'dart:ffi';
 import 'dart:convert';
+import 'dart:async';
 
+import 'package:ffi/ffi.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
 import 'package:frontend/src/core/ffi/hyfae_bindings.dart';
 
+/// Callback type the Go backend will invoke on every outgoing event.
+///
+/// C signature exposed by the backend:
+///   int hy_set_event_callback(void (*callback)(const char* event_json))
+typedef _EventCallbackNative = Void Function(Pointer<Utf8>);
+
+/// Pushes events from the Go engine straight into the Dart [Stream]
+/// using [NativeCallable.listener] — zero added latency, no polling timer.
+///
+/// [NativeCallable.listener] is thread-safe: the Go runtime can invoke the
+/// callback from any goroutine-bound OS thread. Dart posts the call onto the
+/// owning isolate's event loop automatically.
+///
+/// **Memory note**: the pointer passed to [_onNativeEvent] is owned by the
+/// Go CGo runtime. Dart must NOT free it.
 class HyfaeEventBridge {
-  HyfaeEventBridge(
-    this._bindings, {
-    Duration pollInterval = const Duration(milliseconds: 120),
-    int maxEventsPerTick = 64,
-  }) : _pollInterval = pollInterval,
-       _maxEventsPerTick = maxEventsPerTick;
+  HyfaeEventBridge(this._bindings);
 
   final HyfaeBindings _bindings;
-  final Duration _pollInterval;
-  final int _maxEventsPerTick;
+
   final StreamController<EngineEvent> _controller =
       StreamController<EngineEvent>.broadcast();
-  Timer? _timer;
-  bool _draining = false;
+
+  /// Must be kept alive for as long as we want to receive callbacks.
+  /// Closing it de-registers the Dart side; the Go side will crash if it
+  /// still tries to call an invalidated pointer.
+  NativeCallable<_EventCallbackNative>? _nativeCallable;
 
   Stream<EngineEvent> get stream => _controller.stream;
 
+  /// Register the native callback with the engine.
+  /// Must be called once after [HyfaeEngine.initialize].
   void start() {
-    _timer ??= Timer.periodic(_pollInterval, (_) => _drainEvents());
+    if (_nativeCallable != null) return; // idempotent
+
+    _nativeCallable = NativeCallable<_EventCallbackNative>.listener(
+      _onNativeEvent,
+    );
+
+    // Pass the function pointer to Go. Returns 0 on success.
+    final int status = _bindings.setEventCallback(
+      _nativeCallable!.nativeFunction,
+    );
+    if (status != 0) {
+      _nativeCallable?.close();
+      _nativeCallable = null;
+      throw StateError('hy_set_event_callback failed with status: $status');
+    }
   }
 
   void stop() {
-    _timer?.cancel();
-    _timer = null;
+    _nativeCallable?.close();
+    _nativeCallable = null;
   }
 
   Future<void> close() async {
@@ -36,49 +66,31 @@ class HyfaeEventBridge {
     await _controller.close();
   }
 
-  void _drainEvents() {
-    if (_draining || _controller.isClosed) {
-      return;
-    }
+  // ----- private -----
 
-    _draining = true;
-    int processed = 0;
+  void _onNativeEvent(Pointer<Utf8> ptr) {
+    if (_controller.isClosed) return;
 
-    while (processed < _maxEventsPerTick) {
-      final String? eventJson = _bindings.pollEventJson();
-      if (eventJson == null || eventJson.isEmpty) {
-        break;
-      }
+    final String rawJson = ptr.toDartString();
+    // Do NOT free ptr — it belongs to Go's CGo allocator.
 
-      try {
-        final Map<String, Object?> decoded = (jsonDecode(eventJson) as Map)
-            .cast<String, Object?>();
-        _controller.add(EngineEvent.fromJson(decoded));
-      } on Object catch (error, stackTrace) {
-        _controller.add(
-          EngineEvent(
-            type: 'decode_error',
-            module: 'core',
-            operation: 'poll_event',
-            payload: <String, Object?>{
-              'raw': eventJson,
-              'error': error.toString(),
-              'stack': stackTrace.toString(),
-            },
-          ),
-        );
-      }
-
-      processed++;
-    }
-
-    _draining = false;
-
-    // If we hit the per-tick cap, continue draining soon without waiting for
-    // the next timer tick to reduce burst latency while avoiding long
-    // synchronous loops on the UI isolate.
-    if (processed >= _maxEventsPerTick) {
-      scheduleMicrotask(_drainEvents);
+    try {
+      final Map<String, Object?> decoded =
+          (jsonDecode(rawJson) as Map).cast<String, Object?>();
+      _controller.add(EngineEvent.fromJson(decoded));
+    } on Object catch (error, stackTrace) {
+      _controller.add(
+        EngineEvent(
+          type: 'decode_error',
+          module: 'core',
+          operation: 'event_callback',
+          payload: <String, Object?>{
+            'raw': rawJson,
+            'error': error.toString(),
+            'stack': stackTrace.toString(),
+          },
+        ),
+      );
     }
   }
 }

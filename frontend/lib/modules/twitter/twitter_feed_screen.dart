@@ -6,7 +6,7 @@ import '../stories/stories_bar_provider.dart';
 import '../stories/stories_bar_widget.dart';
 import '../stories/story_view_screen.dart';
 import '../../shared/models/wot_rating.dart';
-import '../../shared/widgets/post_preview_widget.dart';
+
 import '../../shared/widgets/wot_rating_sheet.dart';
 import 'twitter_compose_screen.dart';
 import 'twitter_feed_provider.dart';
@@ -92,12 +92,9 @@ class TwitterFeedScreen extends ConsumerWidget {
                         if (finalRating == null) {
                           finalRating = await WotRatingSheet.show(
                             context,
-                            action: action,
-                            targetPreview: PostPreviewWidget(
-                              nickname: post.author.nickname ?? 'anon',
-                              avatarUrl: post.author.avatarUrl,
-                              contentSnippet: _snippet(post.content),
-                            ),
+                            targetId: post.id,
+                            targetNickname: post.author.nickname ?? 'anon',
+                            targetContent: _snippet(post.content),
                           );
                         }
 

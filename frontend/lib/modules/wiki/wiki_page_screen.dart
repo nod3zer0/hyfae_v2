@@ -5,8 +5,8 @@ import '../../shared/theme/app_theme.dart';
 import 'models/wiki_block.dart';
 import 'widgets/wiki_paragraph_block.dart';
 import '../../shared/widgets/wot_rating_sheet.dart';
-import '../../shared/models/wot_rating.dart';
-import '../../shared/widgets/avatar_widget.dart';
+
+
 
 // Dummy data provider for now
 final wikiPageProvider = NotifierProvider<WikiPageController, List<WikiBlock>>(WikiPageController.new);
@@ -92,27 +92,9 @@ class WikiPageScreen extends ConsumerWidget {
               // Standard action - view history or secondary actions via WotRatingSheet
               WotRatingSheet.show(
                 context,
-                action: WotAction.comment,
-                targetPreview: Row(
-                  children: [
-                    AvatarWidget(
-                      initials: block.author.substring(0, 1).toUpperCase(),
-                      radius: 12,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        block.content,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: HyfaeColors.textDim,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+                targetId: block.id,
+                targetNickname: block.author,
+                targetContent: block.content,
               );
             },
           );

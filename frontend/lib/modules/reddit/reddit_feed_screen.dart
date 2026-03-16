@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../shared/models/post.dart';
 import '../../shared/models/wot_rating.dart';
 import '../../shared/theme/app_theme.dart';
-import '../../shared/widgets/post_preview_widget.dart';
+
 import '../../shared/widgets/wot_rating_sheet.dart';
 import 'reddit_post_screen.dart';
 import 'reddit_providers.dart';
@@ -101,6 +101,7 @@ class RedditFeedScreen extends ConsumerWidget {
                     itemBuilder: (BuildContext context, int index) {
                       final Post post = posts[index];
                       return RedditPostCard(
+                        postId: post.id,
                         title: post.content,
                         author: post.author.nickname ?? 'anon',
                         community: community,
@@ -120,12 +121,9 @@ class RedditFeedScreen extends ConsumerWidget {
                           if (finalRating == null) {
                             finalRating = await WotRatingSheet.show(
                               context,
-                              action: WotAction.like,
-                              targetPreview: PostPreviewWidget(
-                                nickname: post.author.nickname ?? 'anon',
-                                avatarUrl: post.author.avatarUrl,
-                                contentSnippet: _snippet(post.content),
-                              ),
+                              targetId: post.id,
+                              targetNickname: post.author.nickname ?? 'anon',
+                              targetContent: _snippet(post.content),
                             );
                           }
 
@@ -157,12 +155,9 @@ class RedditFeedScreen extends ConsumerWidget {
                           if (finalRating == null) {
                             finalRating = await WotRatingSheet.show(
                               context,
-                              action: WotAction.like,
-                              targetPreview: PostPreviewWidget(
-                                nickname: post.author.nickname ?? 'anon',
-                                avatarUrl: post.author.avatarUrl,
-                                contentSnippet: _snippet(post.content),
-                              ),
+                              targetId: post.id,
+                              targetNickname: post.author.nickname ?? 'anon',
+                              targetContent: _snippet(post.content),
                             );
                           }
 

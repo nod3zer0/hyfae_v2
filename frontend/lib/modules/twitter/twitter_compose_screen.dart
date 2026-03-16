@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/topic_autocomplete_overlay.dart';
-import '../../shared/providers/topic_provider.dart';
+
 import 'twitter_feed_provider.dart';
 
 class TwitterComposeScreen extends ConsumerStatefulWidget {

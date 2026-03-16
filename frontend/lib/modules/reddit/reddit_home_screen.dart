@@ -180,7 +180,7 @@ class _CommunityPreviewTile extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
                   Text(
-                    'n/$community',
+                    'b/$community',
                     style: const TextStyle(
                       color: HyfaeColors.accent,
                       fontSize: 11,

@@ -164,37 +164,75 @@ final wikiVersionsProvider =
     );
 
 class WikiVersionController extends Notifier<List<WikiVersion>> {
+  StreamSubscription<EngineEvent>? _subscription;
+  int _requestId = 0;
+
   @override
-  List<WikiVersion> build() => [];
+  List<WikiVersion> build() {
+    _subscription = ref.read(engineProvider).events.listen(_onEvent);
+    ref.onDispose(() => _subscription?.cancel());
+    return [];
+  }
 
   Future<void> fetchVersions(String dTag) async {
-    // Stub: in real world would send engine request and listen for event
-    state = [
-      WikiVersion(
-        authorPub: 'pub1',
-        authorNickname: 'Alice',
-        dTag: dTag,
-        content: 'Alternate content 1',
-        wotScore: 4.5,
-        createdAt: DateTime.now(),
-        sections: [],
+    await ref.read(engineProvider).send(
+      EngineRequest(
+        requestId: ++_requestId,
+        module: 'wiki',
+        operation: BackendEndpoints.wikiGetVersions,
+        type: EngineOperationType.query,
+        payload: {'dTag': dTag},
       ),
-      WikiVersion(
-        authorPub: 'pub2',
-        authorNickname: 'Bob',
-        dTag: dTag,
-        content: 'Alternate content 2',
-        wotScore: 2.1,
-        createdAt: DateTime.now(),
-        sections: [],
-      ),
-    ];
+    );
+    // Fallback stub while backend isn't implemented
+    if (state.isEmpty) {
+      state = [
+        WikiVersion(
+          authorPub: 'pub1',
+          authorNickname: 'Alice',
+          dTag: dTag,
+          content: 'Alternate content 1',
+          wotScore: 4.5,
+          createdAt: DateTime.now(),
+          sections: [],
+        ),
+        WikiVersion(
+          authorPub: 'pub2',
+          authorNickname: 'Bob',
+          dTag: dTag,
+          content: 'Alternate content 2',
+          wotScore: 2.1,
+          createdAt: DateTime.now(),
+          sections: [],
+        ),
+      ];
+    }
+  }
+
+  void _onEvent(EngineEvent event) {
+    if (event.module != 'wiki' || event.operation != BackendEndpoints.wikiGetVersions || event.type != 'result') {
+      return;
+    }
+    final Object? items = event.payload['items'];
+    if (items is! List) return;
+    state = items.whereType<Map>().map((Map item) {
+      final Map<String, Object?> m = item.cast<String, Object?>();
+      return WikiVersion(
+        authorPub: m['authorPub']?.toString() ?? '',
+        authorNickname: m['authorNickname']?.toString() ?? 'anon',
+        dTag: m['dTag']?.toString() ?? '',
+        content: m['content']?.toString() ?? '',
+        wotScore: _asDouble(m['wotScore']) ?? 3.0,
+        createdAt: DateTime.tryParse(m['createdAt']?.toString() ?? '') ?? DateTime.now(),
+        sections: const [],
+      );
+    }).toList(growable: false);
   }
 
   Future<void> acceptVersion(String authorPub, String dTag, int score) async {
     await ref.read(engineProvider).send(
       EngineRequest(
-        requestId: DateTime.now().millisecondsSinceEpoch,
+        requestId: ++_requestId,
         module: 'wiki',
         operation: BackendEndpoints.wikiAcceptVersion,
         type: EngineOperationType.command,
@@ -205,5 +243,12 @@ class WikiVersionController extends Notifier<List<WikiVersion>> {
         },
       ),
     );
+  }
+
+  double? _asDouble(Object? value) {
+    if (value is double) return value;
+    if (value is int) return value.toDouble();
+    if (value is String) return double.tryParse(value);
+    return null;
   }
 }

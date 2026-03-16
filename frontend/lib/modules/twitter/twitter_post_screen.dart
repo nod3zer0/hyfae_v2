@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../shared/models/wot_rating.dart';
 import '../../shared/theme/app_theme.dart';
-import '../../shared/widgets/post_preview_widget.dart';
+import '../../src/core/contracts/backend_endpoints.dart';
 import '../../shared/widgets/wot_rating_hold_wrapper.dart';
 import '../../shared/widgets/wot_rating_sheet.dart';
 import '../reddit/widgets/reddit_comment_widget.dart';
@@ -119,7 +119,7 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
                     try {
                       await controller.sendAction(
                         postId: widget.postId,
-                        operation: 'post.reply',
+                        operation: BackendEndpoints.twitterPostReply,
                         content: _replyController.text,
                         rating: rating.score,
                       );
@@ -145,11 +145,9 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
                             final WotRatingValue? rating =
                                 await WotRatingSheet.show(
                                   context,
-                                  action: WotAction.reply,
-                                  targetPreview: PostPreviewWidget(
-                                    nickname: 'Thread',
-                                    contentSnippet: 'Replying to post ${widget.postId}',
-                                  ),
+                                  targetId: widget.postId,
+                                  targetNickname: 'Thread',
+                                  targetContent: 'Replying to post ${widget.postId}',
                                 );
                             
                             if (!context.mounted) {
@@ -161,7 +159,7 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
                             try {
                               await controller.sendAction(
                                 postId: widget.postId,
-                                operation: 'post.reply',
+                                operation: BackendEndpoints.twitterPostReply,
                                 content: _replyController.text,
                                 rating: rating?.score,
                               );

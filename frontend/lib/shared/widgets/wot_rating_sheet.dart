@@ -2,23 +2,28 @@ import 'package:flutter/material.dart';
 
 import '../models/wot_rating.dart';
 import '../theme/app_theme.dart';
+import 'post_preview_widget.dart';
+import 'add_context_sheet.dart';
 
 class WotRatingSheet extends StatefulWidget {
   const WotRatingSheet({
     super.key,
-    required this.action,
+    required this.targetId,
+    required this.targetNickname,
+    required this.targetContent,
     required this.onSubmit,
-    required this.targetPreview,
   });
 
-  final WotAction action;
+  final String targetId;
+  final String targetNickname;
+  final String targetContent;
   final void Function(WotRatingValue? rating) onSubmit;
-  final Widget targetPreview;
 
   static Future<WotRatingValue?> show(
     BuildContext context, {
-    required WotAction action,
-    required Widget targetPreview,
+    required String targetId,
+    required String targetNickname,
+    required String targetContent,
   }) {
     return showModalBottomSheet<WotRatingValue?>(
       context: context,
@@ -26,8 +31,9 @@ class WotRatingSheet extends StatefulWidget {
       enableDrag: true,
       builder: (BuildContext context) {
         return WotRatingSheet(
-          action: action,
-          targetPreview: targetPreview,
+          targetId: targetId,
+          targetNickname: targetNickname,
+          targetContent: targetContent,
           onSubmit: (WotRatingValue? value) {
             Navigator.of(context).pop(value);
           },
@@ -75,7 +81,12 @@ class _WotRatingSheetState extends State<WotRatingSheet> {
                   width: 0.5,
                 ),
               ),
-              child: widget.targetPreview,
+              child: PostPreviewWidget(
+                nickname: widget.targetNickname,
+                contentSnippet: widget.targetContent.length > 80 
+                    ? '${widget.targetContent.substring(0, 80)}...' 
+                    : widget.targetContent,
+              ),
             ),
             const SizedBox(height: 12),
 
@@ -136,9 +147,39 @@ class _WotRatingSheetState extends State<WotRatingSheet> {
                   })
                   .toList(growable: false),
             ),
+            const SizedBox(height: 16),
+
+            // Primary Attach Context Button
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: () {
+                  Navigator.of(context).pop(); // Close rating sheet
+                  AddContextSheet.show(
+                    context,
+                    targetId: widget.targetId,
+                    targetNickname: widget.targetNickname,
+                    targetContent: widget.targetContent,
+                  );
+                },
+                style: FilledButton.styleFrom(
+                  backgroundColor: HyfaeColors.accent,
+                  foregroundColor: HyfaeColors.bg, // Dark text on light green
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+                icon: const Icon(Icons.note_add_outlined, size: 20),
+                label: const Text(
+                  'Attach Federated Wiki Context',
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                ),
+              ),
+            ),
             const SizedBox(height: 12),
 
-            // Buttons
+            // Action Buttons
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: <Widget>[
@@ -157,7 +198,7 @@ class _WotRatingSheetState extends State<WotRatingSheet> {
                       ),
                     ),
                     child: const Text(
-                      'Skip',
+                      'Cancel',
                       style: TextStyle(
                         color: HyfaeColors.textDim,
                         fontSize: 12,
@@ -182,7 +223,7 @@ class _WotRatingSheetState extends State<WotRatingSheet> {
                       ),
                     ),
                     child: const Text(
-                      'Submit',
+                      'Submit Rating',
                       style: TextStyle(
                         color: HyfaeColors.accent,
                         fontSize: 12,

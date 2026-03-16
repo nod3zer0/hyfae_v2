@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../shared/models/wot_rating.dart';
-import '../../shared/widgets/post_preview_widget.dart';
+
+
 import '../../shared/widgets/wot_rating_hold_wrapper.dart';
-import '../../shared/widgets/wot_rating_sheet.dart';
+
 import 'story_action_provider.dart';
 
 class StoryViewScreen extends ConsumerStatefulWidget {

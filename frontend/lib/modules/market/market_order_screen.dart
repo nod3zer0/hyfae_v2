@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../shared/models/wot_rating.dart';
 import '../../shared/theme/app_theme.dart';
-import '../../shared/widgets/post_preview_widget.dart';
+
 import '../../shared/widgets/wot_rating_hold_wrapper.dart';
 import '../../shared/widgets/wot_rating_sheet.dart';
 import 'market_home_screen.dart';
@@ -189,11 +189,9 @@ class _MarketOrderScreenState extends ConsumerState<MarketOrderScreen> {
                     : () async {
                         final WotRatingValue? rating = await WotRatingSheet.show(
                           context,
-                          action: WotAction.reply,
-                          targetPreview: PostPreviewWidget(
-                            nickname: widget.item.seller,
-                            contentSnippet: 'Purchasing: ${widget.item.title}',
-                          ),
+                          targetId: widget.item.id,
+                          targetNickname: widget.item.seller,
+                          targetContent: 'Purchasing: ${widget.item.title}',
                         );
 
                         if (!context.mounted) {

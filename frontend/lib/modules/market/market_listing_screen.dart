@@ -92,7 +92,11 @@ class MarketListingScreen extends StatelessWidget {
         padding: const EdgeInsets.all(16),
         child: SafeArea(
           child: FilledButton(
-            onPressed: () {},
+            onPressed: () {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Checkout coming soon')),
+              );
+            },
             child: const Text('Proceed to Checkout'),
           ),
         ),

@@ -7,8 +7,11 @@ import '../../../shared/widgets/add_context_sheet.dart';
 import '../../../shared/widgets/avatar_widget.dart';
 import '../../../shared/widgets/wot_rating_hold_wrapper.dart';
 import '../../../shared/widgets/wot_score_badge.dart';
+import '../../../shared/widgets/accuracy_slider.dart';
+import '../../../shared/widgets/context_list_widget.dart';
+import '../../wiki/models/wiki_block.dart';
 
-class TwitterPostCard extends StatelessWidget {
+class TwitterPostCard extends StatefulWidget {
   const TwitterPostCard({
     super.key,
     required this.post,
@@ -21,144 +24,202 @@ class TwitterPostCard extends StatelessWidget {
   final VoidCallback? onOpen;
 
   @override
+  State<TwitterPostCard> createState() => _TwitterPostCardState();
+}
+
+class _TwitterPostCardState extends State<TwitterPostCard> {
+  bool _isRating = false;
+  double _currentRating = 3.0;
+
+  @override
   Widget build(BuildContext context) {
-    final String initials = (post.author.nickname ?? 'AN').length >= 2
-        ? (post.author.nickname ?? 'AN').substring(0, 2).toUpperCase()
-        : (post.author.nickname ?? 'AN').toUpperCase();
+    final String initials = (widget.post.author.nickname ?? 'AN').length >= 2
+        ? (widget.post.author.nickname ?? 'AN').substring(0, 2).toUpperCase()
+        : (widget.post.author.nickname ?? 'AN').toUpperCase();
+
+    // Dummy context blocks for demonstration
+    final List<WikiBlock> dummyContext = widget.post.id.hashCode % 3 == 0
+        ? [
+            const WikiBlock(
+              id: 'ctx_1',
+              author: 'network_auditor',
+              content: 'This claim is missing crucial context about the background of the event.',
+              wotScore: 4.8,
+            )
+          ]
+        : [];
 
     return GestureDetector(
-      onTap: onOpen,
+      onTap: () {
+        if (_isRating) {
+          setState(() => _isRating = false);
+        } else {
+          widget.onOpen?.call();
+        }
+      },
+      onLongPress: () {
+        setState(() {
+          _isRating = true;
+          _currentRating = widget.post.wotScore?.clamp(1.0, 5.0) ?? 3.0;
+        });
+      },
       child: Container(
         margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: HyfaeColors.card,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: HyfaeColors.border, width: 0.5),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          // Header: avatar, name+time, WoT badge
-          Row(
-            children: <Widget>[
-              AvatarWidget(
-                url: post.author.avatarUrl,
-                radius: 14,
-                initials: initials,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      post.author.nickname ?? 'anon',
-                      style: const TextStyle(
-                        color: HyfaeColors.text,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                        height: 1.2,
-                      ),
-                    ),
-                    Text(
-                      _timeAgo(post.timestamp),
-                      style: const TextStyle(
-                        color: HyfaeColors.textMuted,
-                        fontSize: 10,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (post.wotScore != null)
-                WotScoreBadge(score: post.wotScore!),
-            ],
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: HyfaeColors.card,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: _isRating ? HyfaeColors.accent : HyfaeColors.border, 
+            width: _isRating ? 1.0 : 0.5
           ),
-          const SizedBox(height: 7),
-
-          // Post text
-          Text(
-            post.content,
-            style: const TextStyle(
-              color: HyfaeColors.text,
-              fontSize: 12,
-              height: 1.5,
-            ),
-          ),
-
-          // Optional image
-          if (post.imageUrl != null) ...<Widget>[
-            const SizedBox(height: 8),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: Image.network(
-                post.imageUrl!,
-                fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-              ),
-            ),
-          ],
-
-          // Boosted label
-          if (post.isBoostedByNetwork) ...<Widget>[
-            const SizedBox(height: 6),
-            const Text(
-              '↑ ranked by your network',
-              style: TextStyle(color: HyfaeColors.accent, fontSize: 10),
-            ),
-          ],
-
-          // Actions row
-          const SizedBox(height: 4),
-          Container(
-            padding: const EdgeInsets.only(top: 4),
-            decoration: const BoxDecoration(
-              border: Border(
-                top: BorderSide(color: HyfaeColors.border, width: 0.5),
-              ),
-            ),
-            child: Row(
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            // Header: avatar, name+time, WoT badge
+            Row(
               children: <Widget>[
-                WotRatingHoldWrapper(
-                  onRatingSelected: (rating) => onAction(WotAction.like, rating: rating),
-                  child: _ActionButton(
-                    icon: Icons.verified_outlined,
-                    label: '${post.likeCount}',
-                    onTap: () => onAction(WotAction.like),
+                AvatarWidget(
+                  url: widget.post.author.avatarUrl,
+                  radius: 14,
+                  initials: initials,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        widget.post.author.nickname ?? 'anon',
+                        style: const TextStyle(
+                          color: HyfaeColors.text,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                          height: 1.2,
+                        ),
+                      ),
+                      Text(
+                        _timeAgo(widget.post.timestamp),
+                        style: const TextStyle(
+                          color: HyfaeColors.textMuted,
+                          fontSize: 10,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(width: 12),
-                _ActionButton(
-                  icon: Icons.chat_bubble_outline,
-                  label: '${post.replyCount}',
-                  onTap: () => onOpen?.call(),
-                ),
-                const SizedBox(width: 12),
-                WotRatingHoldWrapper(
-                  onRatingSelected: (rating) => onAction(WotAction.repost, rating: rating),
-                  child: _ActionButton(
-                    icon: Icons.repeat,
-                    label: '${post.repostCount}',
-                    onTap: () => onAction(WotAction.repost),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                _ActionButton(
-                  icon: Icons.add_comment_outlined,
-                  label: 'Add Context',
-                  onTap: () => AddContextSheet.show(
-                    context,
-                    targetId: post.id,
-                    targetNickname: post.author.nickname ?? 'anon',
-                    targetContent: post.content,
-                  ),
-                ),
+                if (widget.post.wotScore != null && !_isRating)
+                  WotScoreBadge(score: widget.post.wotScore!),
               ],
             ),
-          ),
-        ],
-      ),
+            const SizedBox(height: 7),
+
+            // Post text
+            Text(
+              widget.post.content,
+              style: const TextStyle(
+                color: HyfaeColors.text,
+                fontSize: 12,
+                height: 1.5,
+              ),
+            ),
+
+            // Optional image
+            if (widget.post.imageUrl != null) ...<Widget>[
+              const SizedBox(height: 8),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: Image.network(
+                  widget.post.imageUrl!,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                ),
+              ),
+            ],
+
+            // Boosted label
+            if (widget.post.isBoostedByNetwork) ...<Widget>[
+              const SizedBox(height: 6),
+              const Text(
+                '↑ ranked by your network',
+                style: TextStyle(color: HyfaeColors.accent, fontSize: 10),
+              ),
+            ],
+            
+            // Inline Accuracy Slider
+            if (_isRating) ...<Widget>[
+              const SizedBox(height: 12),
+              AccuracySlider(
+                initialValue: _currentRating,
+                onChanged: (val) {
+                  setState(() => _currentRating = val);
+                },
+                onSubmit: () {
+                  setState(() => _isRating = false);
+                  // In a real app we'd map this precise slider value back to the WotRatingValue enum
+                  // or expand WotRatingValue to handle doubles. For now, we simulate success.
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('Rated post ${_currentRating.toStringAsFixed(1)} stars.')),
+                  );
+                },
+              ),
+            ],
+
+            // Attached Context List
+            if (!_isRating && dummyContext.isNotEmpty)
+              ContextListWidget(blocks: dummyContext),
+
+            // Actions row
+            const SizedBox(height: 4),
+            Container(
+              padding: const EdgeInsets.only(top: 4),
+              decoration: const BoxDecoration(
+                border: Border(
+                  top: BorderSide(color: HyfaeColors.border, width: 0.5),
+                ),
+              ),
+              child: Row(
+                children: <Widget>[
+                  WotRatingHoldWrapper(
+                    onRatingSelected: (rating) => widget.onAction(WotAction.like, rating: rating),
+                    child: _ActionButton(
+                      icon: Icons.verified_outlined,
+                      label: '${widget.post.likeCount}',
+                      onTap: () => widget.onAction(WotAction.like),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  _ActionButton(
+                    icon: Icons.chat_bubble_outline,
+                    label: '${widget.post.replyCount}',
+                    onTap: () => widget.onOpen?.call(),
+                  ),
+                  const SizedBox(width: 12),
+                  WotRatingHoldWrapper(
+                    onRatingSelected: (rating) => widget.onAction(WotAction.repost, rating: rating),
+                    child: _ActionButton(
+                      icon: Icons.repeat,
+                      label: '${widget.post.repostCount}',
+                      onTap: () => widget.onAction(WotAction.repost),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  _ActionButton(
+                    icon: Icons.add_comment_outlined,
+                    label: 'Add Context',
+                    onTap: () => AddContextSheet.show(
+                      context,
+                      targetId: widget.post.id,
+                      targetNickname: widget.post.author.nickname ?? 'anon',
+                      targetContent: widget.post.content,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

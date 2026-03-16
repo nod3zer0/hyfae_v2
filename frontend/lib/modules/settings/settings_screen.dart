@@ -33,7 +33,11 @@ class SettingsScreen extends StatelessWidget {
                 title: const Text('Data Sync'),
                 subtitle: const Text('Configure background sync intervals'),
                 trailing: const Icon(Icons.chevron_right),
-                onTap: () {},
+                onTap: () {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Data Sync settings coming soon')),
+                  );
+                },
               ),
             ],
           ),
@@ -45,14 +49,22 @@ class SettingsScreen extends StatelessWidget {
                 title: const Text('Keys & Security'),
                 subtitle: const Text('Manage your cryptographic identity'),
                 trailing: const Icon(Icons.chevron_right),
-                onTap: () {},
+                onTap: () {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Key management coming soon')),
+                  );
+                },
               ),
               ListTile(
                 leading: const Icon(Icons.account_circle_outlined, color: HyfaeColors.accent),
                 title: const Text('Profile Details'),
                 subtitle: const Text('Update nickname and avatar'),
                 trailing: const Icon(Icons.chevron_right),
-                onTap: () {},
+                onTap: () {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Profile editor coming soon')),
+                  );
+                },
               ),
             ],
           ),
@@ -64,14 +76,22 @@ class SettingsScreen extends StatelessWidget {
                 title: const Text('Trust Thresholds'),
                 subtitle: const Text('Filter content by minimum network accuracy'),
                 trailing: const Icon(Icons.chevron_right),
-                onTap: () {},
+                onTap: () {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Trust threshold settings coming soon')),
+                  );
+                },
               ),
               ListTile(
                 leading: const Icon(Icons.people_outline, color: HyfaeColors.accent),
                 title: const Text('Trusted Contacts'),
                 subtitle: const Text('Manage your direct trust graph'),
                 trailing: const Icon(Icons.chevron_right),
-                onTap: () {},
+                onTap: () {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Trusted contacts management coming soon')),
+                  );
+                },
               ),
             ],
           ),

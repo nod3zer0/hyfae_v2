@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../shared/models/wot_rating.dart';
 import '../../shared/theme/app_theme.dart';
-import '../../shared/widgets/post_preview_widget.dart';
+import '../../src/core/contracts/backend_endpoints.dart';
 import '../../shared/widgets/wot_rating_hold_wrapper.dart';
 import '../../shared/widgets/wot_rating_sheet.dart';
 import 'reddit_post_provider.dart';
@@ -92,7 +92,7 @@ class _RedditPostScreenState extends ConsumerState<RedditPostScreen> {
                     if (_commentController.text.trim().isEmpty) return;
                     await controller.sendAction(
                       postId: widget.postId,
-                      operation: 'post.comment',
+                      operation: BackendEndpoints.redditPostComment,
                       content: _commentController.text,
                       rating: rating.score,
                     );
@@ -117,11 +117,9 @@ class _RedditPostScreenState extends ConsumerState<RedditPostScreen> {
                             final WotRatingValue? rating =
                                 await WotRatingSheet.show(
                                   context,
-                                  action: WotAction.comment,
-                                  targetPreview: PostPreviewWidget(
-                                    nickname: 'Thread',
-                                    contentSnippet: 'Replying to post ${widget.postId}',
-                                  ),
+                                  targetId: widget.postId,
+                                  targetNickname: 'Thread',
+                                  targetContent: 'Replying to post ${widget.postId}',
                                 );
                             if (!context.mounted) {
                               return;
@@ -129,7 +127,7 @@ class _RedditPostScreenState extends ConsumerState<RedditPostScreen> {
                             
                             await controller.sendAction(
                               postId: widget.postId,
-                              operation: 'post.comment',
+                              operation: BackendEndpoints.redditPostComment,
                               content: _commentController.text,
                               rating: rating?.score,
                             );

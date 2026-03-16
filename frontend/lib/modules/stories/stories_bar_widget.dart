@@ -26,12 +26,20 @@ class StoriesBarWidget extends StatelessWidget {
         itemBuilder: (BuildContext context, int index) {
           final StoryBarItem item = items[index];
           final Duration remaining = item.expiresAt.difference(DateTime.now());
-          final bool unseen = remaining.inMinutes <= 30;
+          final bool expiringSoon = remaining.inMinutes <= 30;
+          final bool hasPassed = remaining.isNegative;
 
           // Derive initials from the nickname.
           final String initials = item.nickname.length >= 2
               ? item.nickname.substring(0, 2).toUpperCase()
               : item.nickname.toUpperCase();
+
+          // Determine ring color: expired = muted, expiring soon = amber, fresh = accent
+          final Color ringColor = hasPassed
+              ? HyfaeColors.textMuted
+              : expiringSoon
+                  ? HyfaeColors.amber
+                  : HyfaeColors.accent;
 
           return GestureDetector(
             onTap: () => onTapStory(item),
@@ -42,7 +50,7 @@ class StoriesBarWidget extends StatelessWidget {
                 shape: BoxShape.circle,
                 color: HyfaeColors.spore,
                 border: Border.all(
-                  color: unseen ? HyfaeColors.textMuted : HyfaeColors.accent,
+                  color: ringColor,
                   width: 1.5,
                 ),
               ),
@@ -57,9 +65,7 @@ class StoriesBarWidget extends StatelessWidget {
                           errorBuilder: (_, __, ___) => Text(
                             initials,
                             style: TextStyle(
-                              color: unseen
-                                  ? HyfaeColors.textMuted
-                                  : HyfaeColors.accent,
+                              color: ringColor,
                               fontSize: 11,
                               fontWeight: FontWeight.w500,
                             ),
@@ -69,9 +75,7 @@ class StoriesBarWidget extends StatelessWidget {
                     : Text(
                         initials,
                         style: TextStyle(
-                          color: unseen
-                              ? HyfaeColors.textMuted
-                              : HyfaeColors.accent,
+                          color: ringColor,
                           fontSize: 11,
                           fontWeight: FontWeight.w500,
                         ),
