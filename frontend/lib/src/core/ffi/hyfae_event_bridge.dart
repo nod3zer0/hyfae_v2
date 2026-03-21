@@ -72,7 +72,7 @@ class HyfaeEventBridge {
     if (_controller.isClosed) return;
 
     final String rawJson = ptr.toDartString();
-    // Do NOT free ptr — it belongs to Go's CGo allocator.
+    _bindings.freeString(ptr);
 
     try {
       final Map<String, Object?> decoded =

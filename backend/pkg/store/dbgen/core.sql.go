@@ -9,6 +9,92 @@ import (
 	"context"
 )
 
+const getFriends = `-- name: GetFriends :many
+SELECT to_pub FROM relationship WHERE from_pub = ? AND kind = 'friend'
+`
+
+func (q *Queries) GetFriends(ctx context.Context, fromPub string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, getFriends, fromPub)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var to_pub string
+		if err := rows.Scan(&to_pub); err != nil {
+			return nil, err
+		}
+		items = append(items, to_pub)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getGraphEdges = `-- name: GetGraphEdges :many
+SELECT from_pub, to_pub, kind, created_at FROM relationship
+`
+
+func (q *Queries) GetGraphEdges(ctx context.Context) ([]Relationship, error) {
+	rows, err := q.db.QueryContext(ctx, getGraphEdges)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Relationship
+	for rows.Next() {
+		var i Relationship
+		if err := rows.Scan(
+			&i.FromPub,
+			&i.ToPub,
+			&i.Kind,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getGraphNodes = `-- name: GetGraphNodes :many
+SELECT nostr_pub, nickname, last_seen FROM node
+`
+
+func (q *Queries) GetGraphNodes(ctx context.Context) ([]Node, error) {
+	rows, err := q.db.QueryContext(ctx, getGraphNodes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Node
+	for rows.Next() {
+		var i Node
+		if err := rows.Scan(&i.NostrPub, &i.Nickname, &i.LastSeen); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getUser = `-- name: GetUser :one
 SELECT nostr_pub, encrypted_nostr_priv, nickname FROM user LIMIT 1
 `
@@ -18,6 +104,33 @@ func (q *Queries) GetUser(ctx context.Context) (User, error) {
 	var i User
 	err := row.Scan(&i.NostrPub, &i.EncryptedNostrPriv, &i.Nickname)
 	return i, err
+}
+
+const insertNode = `-- name: InsertNode :exec
+INSERT INTO node (nostr_pub) VALUES (?) ON CONFLICT DO NOTHING
+`
+
+func (q *Queries) InsertNode(ctx context.Context, nostrPub string) error {
+	_, err := q.db.ExecContext(ctx, insertNode, nostrPub)
+	return err
+}
+
+const insertRelationship = `-- name: InsertRelationship :exec
+INSERT INTO relationship (from_pub, to_pub, kind, created_at)
+VALUES (?, ?, ?, strftime('%s', 'now'))
+ON CONFLICT(from_pub, to_pub) DO UPDATE SET
+    kind = excluded.kind
+`
+
+type InsertRelationshipParams struct {
+	FromPub string
+	ToPub   string
+	Kind    string
+}
+
+func (q *Queries) InsertRelationship(ctx context.Context, arg InsertRelationshipParams) error {
+	_, err := q.db.ExecContext(ctx, insertRelationship, arg.FromPub, arg.ToPub, arg.Kind)
+	return err
 }
 
 const upsertUser = `-- name: UpsertUser :exec

@@ -66,7 +66,8 @@ func emitEvent(jsonBytes []byte) {
 	}
 	cs := C.CString(string(jsonBytes))
 	C.call_event_callback(globalCb, cs)
-	C.free(unsafe.Pointer(cs))
+	// Do NOT free here! NativeCallable.listener is async.
+	// Dart will call hy_free_string when it's done copying.
 }
 
 func main() {}

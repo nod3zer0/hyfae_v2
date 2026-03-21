@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'modules/bazaar/bazaar_home_screen.dart';
 import 'modules/dm/dm_home_screen.dart';
 import 'modules/market/market_home_screen.dart';
 import 'modules/profile/profile_screen.dart';
@@ -9,7 +10,9 @@ import 'modules/twitter/twitter_feed_screen.dart';
 import 'modules/wiki/wiki_home_screen.dart';
 import 'shared/engine_provider.dart';
 import 'shared/theme/app_theme.dart';
+import 'src/app/onboarding_screen.dart';
 import 'src/core/ffi/hyfae_engine.dart';
+import 'src/core/identity/identity_provider.dart';
 
 class HyfaeApp extends ConsumerWidget {
   const HyfaeApp({super.key, required this.engine});
@@ -20,12 +23,44 @@ class HyfaeApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return ProviderScope(
       overrides: [engineProvider.overrideWithValue(engine)],
-      child: MaterialApp(
-        title: 'hyfae',
-        theme: AppTheme.darkTheme,
-        darkTheme: AppTheme.darkTheme,
-        themeMode: ThemeMode.dark,
-        home: const _NavigationShell(),
+      child: const _HyfaeMaterialApp(),
+    );
+  }
+}
+
+class _HyfaeMaterialApp extends ConsumerWidget {
+  const _HyfaeMaterialApp();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final identityState = ref.watch(identityProvider);
+
+    return MaterialApp(
+      title: 'hyfae',
+      theme: AppTheme.darkTheme,
+      darkTheme: AppTheme.darkTheme,
+      themeMode: ThemeMode.dark,
+      home: identityState.when(
+        data: (identity) {
+          if (identity == null) {
+            return const OnboardingScreen();
+          }
+          return const _NavigationShell();
+        },
+        loading: () => const Scaffold(
+          backgroundColor: Colors.black,
+          body: Center(child: CircularProgressIndicator(color: Colors.greenAccent)),
+        ),
+        error: (err, st) => Scaffold(
+          backgroundColor: Colors.black,
+          body: Center(
+            child: Text(
+              'Error loading identity:\n$err',
+              style: const TextStyle(color: Colors.redAccent),
+              textAlign: TextAlign.center,
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -46,6 +81,7 @@ class _NavigationShellState extends State<_NavigationShell> {
     RedditHomeScreen(),
     WikiHomeScreen(),
     MarketHomeScreen(),
+    BazaarHomeScreen(),
     DmHomeScreen(),
     ProfileScreen(),
   ];
@@ -71,6 +107,11 @@ class _NavigationShellState extends State<_NavigationShell> {
       icon: Icon(Icons.storefront_outlined),
       selectedIcon: Icon(Icons.storefront),
       label: 'market',
+    ),
+    NavigationDestination(
+      icon: Icon(Icons.handshake_outlined),
+      selectedIcon: Icon(Icons.handshake),
+      label: 'bazaar',
     ),
     NavigationDestination(
       icon: Icon(Icons.chat_bubble_outline),

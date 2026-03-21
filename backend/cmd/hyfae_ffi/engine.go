@@ -5,6 +5,7 @@ import (
 	"log"
 
 	"nod3zer0/hyfae-v2/backend/pkg/core"
+	"nod3zer0/hyfae-v2/backend/pkg/identity"
 	"nod3zer0/hyfae-v2/backend/pkg/market"
 	"nod3zer0/hyfae-v2/backend/pkg/network"
 	"nod3zer0/hyfae-v2/backend/pkg/reddit"
@@ -14,6 +15,7 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/stories"
 	"nod3zer0/hyfae-v2/backend/pkg/twitter"
 	"nod3zer0/hyfae-v2/backend/pkg/wiki"
+	"nod3zer0/hyfae-v2/backend/pkg/bazaar"
 )
 
 type EngineRequest struct {
@@ -51,6 +53,7 @@ func InitEngine() {
 	reqRouter.Register("core", core.NewService(db))
 	reqRouter.Register("network", network.NewService(db))
 	reqRouter.Register("relay", relay.NewService(db))
+	reqRouter.Register("identity", identity.NewService(db))
 	
 	// Register Feature Modules
 	reqRouter.Register("twitter", twitter.NewService(db))
@@ -60,6 +63,7 @@ func InitEngine() {
 	
 	// Register Marketplace Modules
 	reqRouter.Register("market", market.NewService(db))
+	reqRouter.Register("bazaar", bazaar.NewService(db))
 	
 	reqQueue = make(chan string, 100)
 	done = make(chan struct{})

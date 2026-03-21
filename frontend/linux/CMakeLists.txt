@@ -106,6 +106,13 @@ foreach(bundled_library ${PLUGIN_BUNDLED_LIBRARIES})
     COMPONENT Runtime)
 endforeach(bundled_library)
 
+# Bundle the Go Backend FFI Library
+if(EXISTS "${CMAKE_SOURCE_DIR}/libhyfae.so")
+  install(FILES "${CMAKE_SOURCE_DIR}/libhyfae.so" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}" COMPONENT Runtime)
+else()
+  message(WARNING "libhyfae.so not found in linux/. Please run 'make all' in the backend directory.")
+endif()
+
 # Copy the native assets provided by the build.dart from all packages.
 set(NATIVE_ASSETS_DIR "${PROJECT_BUILD_DIR}native_assets/linux/")
 install(DIRECTORY "${NATIVE_ASSETS_DIR}"

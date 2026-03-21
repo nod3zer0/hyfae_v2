@@ -101,8 +101,18 @@ class _NetworkVisualizationWidgetState extends State<NetworkVisualizationWidget>
     super.dispose();
   }
 
-  void _initGraph(double w, double h) {
-    if (_nodes.isNotEmpty && (_width - w).abs() < 10 && (_height - h).abs() < 10) return;
+  @override
+  void didUpdateWidget(NetworkVisualizationWidget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialNodes != oldWidget.initialNodes || widget.initialEdges != oldWidget.initialEdges) {
+      if (_width > 0 && _height > 0) {
+        _initGraph(_width, _height, force: true);
+      }
+    }
+  }
+
+  void _initGraph(double w, double h, {bool force = false}) {
+    if (!force && _nodes.isNotEmpty && (_width - w).abs() < 10 && (_height - h).abs() < 10) return;
     
     _width = w;
     _height = h;
@@ -299,7 +309,9 @@ class _NetworkVisualizationWidgetState extends State<NetworkVisualizationWidget>
     return LayoutBuilder(
       builder: (context, constraints) {
         if (constraints.maxWidth > 0 && constraints.maxHeight > 0) {
-          _initGraph(constraints.maxWidth, constraints.maxHeight);
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _initGraph(constraints.maxWidth, constraints.maxHeight);
+          });
         }
         
         return Container(

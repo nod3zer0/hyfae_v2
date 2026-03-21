@@ -587,3 +587,21 @@ data from your backend.
 
 > **No polling required.** The old `hy_poll_event_json` path is retained only for debugging. Production builds must use `hy_set_event_callback`.
 
+
+## Module: `identity` — Account Management
+
+### `generate` · command
+Generate a deterministic dual-key identity from a fresh 24-word BIP39 mnemonic. Returns a Yggdrasil Ed25519 public key and Nostr secp256k1 keypair.
+```json
+{}
+```
+
+**Response event** (`type: "result"`, `operation: "generate"`)
+```json
+{
+  "mnemonic":  "word word word...",
+  "nostrNpub": "npub1...",
+  "nostrPriv": "nsec1...",
+  "yggPubKey": "hex..."
+}
+```

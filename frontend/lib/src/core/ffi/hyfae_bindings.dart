@@ -104,5 +104,10 @@ class HyfaeBindings {
     }
   }
 
+  // ── Resource Management ─────────────────────────────────────────────────────
+
+  /// Frees a string pointer allocated by the Go backend (C.CString).
+  void freeString(Pointer<Utf8> ptr) => _hyFreeString(ptr);
+
   void shutdown() => _hyShutdown();
 }

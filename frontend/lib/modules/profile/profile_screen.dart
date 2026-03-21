@@ -4,6 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/avatar_widget.dart';
 import '../settings/settings_screen.dart';
+import '../../src/core/contracts/backend_contracts.dart';
+import '../../src/core/identity/identity_provider.dart';
+import '../../shared/engine_provider.dart';
 import 'network_provider.dart';
 import 'widgets/network_visualization_widget.dart';
 
@@ -13,6 +16,7 @@ class ProfileScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final AsyncValue<NetworkGraphData> graphAsync = ref.watch(networkGraphProvider);
+    final identityState = ref.watch(identityProvider);
 
     return Scaffold(
       appBar: AppBar(
@@ -220,6 +224,122 @@ class ProfileScreen extends ConsumerWidget {
           );
         },
       ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => _showAddFriendModal(context, ref, identityState),
+        backgroundColor: HyfaeColors.accent,
+        foregroundColor: Colors.white,
+        icon: const Icon(Icons.hub),
+        label: const Text('Connect Node', style: TextStyle(fontWeight: FontWeight.bold)),
+      ),
+    );
+  }
+
+  void _showAddFriendModal(BuildContext context, WidgetRef ref, AsyncValue<Map<String, dynamic>?> identityState) {
+    final TextEditingController npubController = TextEditingController();
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (BuildContext ctx) {
+        return Padding(
+          padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
+          child: Container(
+            decoration: BoxDecoration(
+              color: HyfaeColors.bg,
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+              border: Border.all(color: HyfaeColors.border, width: 0.5),
+            ),
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'Extend the Network',
+                  style: TextStyle(color: HyfaeColors.text, fontSize: 22, fontWeight: FontWeight.bold),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Connect with another node to grow your local Web of Trust. You need their public identifier (npub).',
+                  style: TextStyle(color: HyfaeColors.textMuted, fontSize: 13),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 24),
+                TextField(
+                  controller: npubController,
+                  style: const TextStyle(color: HyfaeColors.text),
+                  decoration: InputDecoration(
+                    labelText: 'Target Node Identifier (npub)',
+                    labelStyle: const TextStyle(color: HyfaeColors.textDim),
+                    prefixIcon: const Icon(Icons.qr_code_scanner, color: HyfaeColors.accentDim),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: const BorderSide(color: HyfaeColors.border),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: const BorderSide(color: HyfaeColors.accent),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 24),
+                ElevatedButton(
+                  onPressed: () async {
+                    final targetNpub = npubController.text.trim();
+                    if (targetNpub.isEmpty) return;
+                    
+                    final identity = identityState.value;
+                    if (identity == null) {
+                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No Local Identity found')));
+                      return;
+                    }
+
+                    // Send payload via engine
+                    final engine = ref.read(engineProvider);
+                    final req = EngineRequest(
+                      module: 'network',
+                      operation: 'add_friend',
+                      requestId: DateTime.now().millisecondsSinceEpoch,
+                      type: EngineOperationType.command,
+                      payload: {
+                        'npub': targetNpub,
+                        'activePriv': identity['nostrPriv'],
+                      },
+                    );
+
+                    try {
+                      await engine.send(req);
+                      if (context.mounted) {
+                        Navigator.pop(ctx);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('Trust link created. Broadcast queued.', style: const TextStyle(color: HyfaeColors.accent))),
+                        );
+                        // Refresh the graph
+                        ref.invalidate(networkGraphProvider);
+                      }
+                    } catch (e) {
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('Failed to extend network: $e', style: const TextStyle(color: HyfaeColors.red))),
+                        );
+                      }
+                    }
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: HyfaeColors.accent,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  child: const Text('Initiate Trust Link', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }
