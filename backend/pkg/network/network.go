@@ -9,6 +9,7 @@ import (
 	"github.com/nbd-wtf/go-nostr"
 	"github.com/nbd-wtf/go-nostr/nip19"
 
+	"nod3zer0/hyfae-v2/backend/pkg/relay"
 	"nod3zer0/hyfae-v2/backend/pkg/store"
 	"nod3zer0/hyfae-v2/backend/pkg/store/dbgen"
 )
@@ -27,6 +28,8 @@ func (s *Service) Handle(operation string, payload json.RawMessage) (json.RawMes
 		return s.graphGet(payload)
 	case "add_friend":
 		return s.addFriend(payload)
+	case "remove_friend":
+		return s.removeFriend(payload)
 	}
 	return nil, fmt.Errorf("unknown network operation: %s", operation)
 }
@@ -101,6 +104,27 @@ func (s *Service) graphGet(payload json.RawMessage) (json.RawMessage, error) {
 			"b":    e.ToPub,
 			"kind": e.Kind,
 		})
+	}
+
+	// Dynamic Relay edges!
+	relays, _ := s.db.Q.GetRelays(ctx)
+	for _, r := range relays {
+		// Use URL as unique node ID natively
+		urlStr := r.Url
+		nodes = append(nodes, map[string]interface{}{
+			"id":      urlStr,
+			"kind":    "relay",
+			"label":   urlStr,
+			"sub":     "network relay",
+			"trusted": true,
+		})
+		if activePub != "" {
+			edges = append(edges, map[string]interface{}{
+				"a":    activePub,
+				"b":    urlStr,
+				"kind": "relay_conn",
+			})
+		}
 	}
 
 	if nodes == nil {
@@ -190,6 +214,18 @@ func (s *Service) addFriend(payload json.RawMessage) (json.RawMessage, error) {
 	}
 	log.Printf("[network] Generated NIP-02 Kind 3 Contact List Event (ID: %s) containing %d p-tags.", evt.ID, len(friends))
 
+	// Broadcast universally
+	if relay.GlobalPool != nil {
+		relays, _ := s.db.Q.GetRelays(ctx)
+		var urls []string
+		for _, r := range relays {
+			urls = append(urls, r.Url)
+		}
+		if len(urls) > 0 {
+			relay.GlobalPool.PublishMany(ctx, urls, *evt)
+		}
+	}
+
 	// Serialize result
 	// Emitting the newly generated nostr event so the frontend or relay syncer can broadcast it
 	return json.Marshal(map[string]interface{}{
@@ -197,3 +233,80 @@ func (s *Service) addFriend(payload json.RawMessage) (json.RawMessage, error) {
 		"event":  evt,
 	})
 }
+
+func (s *Service) removeFriend(payload json.RawMessage) (json.RawMessage, error) {
+	log.Printf("[network] Initiating remove_friend protocol...")
+	var req struct {
+		Npub       string `json:"npub"`
+		ActivePriv string `json:"activePriv"`
+	}
+	if err := json.Unmarshal(payload, &req); err != nil {
+		return nil, fmt.Errorf("network: invalid remove_friend payload: %w", err)
+	}
+
+	_, privHex, err := nip19.Decode(req.ActivePriv)
+	if err != nil {
+		return nil, fmt.Errorf("network: invalid private key: %w", err)
+	}
+	activePrivKeyStr := privHex.(string)
+
+	activePubKeyStr, err := nostr.GetPublicKey(activePrivKeyStr)
+	if err != nil {
+		return nil, fmt.Errorf("network: could not derive local pubkey: %w", err)
+	}
+
+	targetPubKeyStr := req.Npub
+	if _, pubHex, err := nip19.Decode(req.Npub); err == nil {
+		targetPubKeyStr = pubHex.(string)
+	}
+
+	ctx := context.Background()
+
+	err = s.db.Q.DeleteRelationship(ctx, dbgen.DeleteRelationshipParams{
+		FromPub: activePubKeyStr,
+		ToPub:   targetPubKeyStr,
+		Kind:    "friend",
+	})
+	if err != nil {
+		return nil, fmt.Errorf("network: db relationship delete failed: %w", err)
+	}
+
+	friends, err := s.db.Q.GetFriends(ctx, activePubKeyStr)
+	if err != nil {
+		return nil, fmt.Errorf("network: db fetch friends failed: %w", err)
+	}
+	log.Printf("[network] Removed. %d friend records remain.", len(friends))
+
+	evt := &nostr.Event{
+		PubKey:    activePubKeyStr,
+		CreatedAt: nostr.Now(),
+		Kind:      3,
+		Tags:      nostr.Tags{},
+		Content:   "",
+	}
+
+	for _, f := range friends {
+		evt.Tags = append(evt.Tags, nostr.Tag{"p", f})
+	}
+
+	if err := evt.Sign(activePrivKeyStr); err != nil {
+		return nil, fmt.Errorf("network: failed to sign contact list event: %w", err)
+	}
+
+	if relay.GlobalPool != nil {
+		relays, _ := s.db.Q.GetRelays(ctx)
+		var urls []string
+		for _, r := range relays {
+			urls = append(urls, r.Url)
+		}
+		if len(urls) > 0 {
+			relay.GlobalPool.PublishMany(ctx, urls, *evt)
+		}
+	}
+
+	return json.Marshal(map[string]interface{}{
+		"status": "success",
+		"event":  evt,
+	})
+}
+

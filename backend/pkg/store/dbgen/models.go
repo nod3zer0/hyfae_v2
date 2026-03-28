@@ -10,6 +10,14 @@ type Config struct {
 	UpdatedAt int64
 }
 
+type DirectMessage struct {
+	ID               string
+	SenderPub        string
+	ReceiverPub      string
+	EncryptedContent string
+	CreatedAt        int64
+}
+
 type Node struct {
 	NostrPub string
 	Nickname string

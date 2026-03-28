@@ -9,6 +9,68 @@ import (
 	"context"
 )
 
+const deleteRelationship = `-- name: DeleteRelationship :exec
+DELETE FROM relationship WHERE from_pub = ? AND to_pub = ? AND kind = ?
+`
+
+type DeleteRelationshipParams struct {
+	FromPub string
+	ToPub   string
+	Kind    string
+}
+
+func (q *Queries) DeleteRelationship(ctx context.Context, arg DeleteRelationshipParams) error {
+	_, err := q.db.ExecContext(ctx, deleteRelationship, arg.FromPub, arg.ToPub, arg.Kind)
+	return err
+}
+
+const deleteRelay = `-- name: DeleteRelay :exec
+DELETE FROM relay WHERE url = ?
+`
+
+func (q *Queries) DeleteRelay(ctx context.Context, url string) error {
+	_, err := q.db.ExecContext(ctx, deleteRelay, url)
+	return err
+}
+
+const getConversations = `-- name: GetConversations :many
+SELECT
+    CASE WHEN sender_pub = ?1 THEN receiver_pub ELSE sender_pub END as peer_pub,
+    MAX(created_at) as last_activity
+FROM direct_message
+WHERE sender_pub = ?1 OR receiver_pub = ?1
+GROUP BY peer_pub
+ORDER BY last_activity DESC
+`
+
+type GetConversationsRow struct {
+	PeerPub      interface{}
+	LastActivity interface{}
+}
+
+func (q *Queries) GetConversations(ctx context.Context, currentPub string) ([]GetConversationsRow, error) {
+	rows, err := q.db.QueryContext(ctx, getConversations, currentPub)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetConversationsRow
+	for rows.Next() {
+		var i GetConversationsRow
+		if err := rows.Scan(&i.PeerPub, &i.LastActivity); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getFriends = `-- name: GetFriends :many
 SELECT to_pub FROM relationship WHERE from_pub = ? AND kind = 'friend'
 `
@@ -95,6 +157,74 @@ func (q *Queries) GetGraphNodes(ctx context.Context) ([]Node, error) {
 	return items, nil
 }
 
+const getMessagesWithNode = `-- name: GetMessagesWithNode :many
+SELECT id, sender_pub, receiver_pub, encrypted_content, created_at FROM direct_message 
+WHERE (sender_pub = ?1 AND receiver_pub = ?2) 
+   OR (sender_pub = ?2 AND receiver_pub = ?1)
+ORDER BY created_at ASC
+`
+
+type GetMessagesWithNodeParams struct {
+	SenderPub   string
+	ReceiverPub string
+}
+
+func (q *Queries) GetMessagesWithNode(ctx context.Context, arg GetMessagesWithNodeParams) ([]DirectMessage, error) {
+	rows, err := q.db.QueryContext(ctx, getMessagesWithNode, arg.SenderPub, arg.ReceiverPub)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DirectMessage
+	for rows.Next() {
+		var i DirectMessage
+		if err := rows.Scan(
+			&i.ID,
+			&i.SenderPub,
+			&i.ReceiverPub,
+			&i.EncryptedContent,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getRelays = `-- name: GetRelays :many
+SELECT url, is_custom FROM relay ORDER BY url ASC
+`
+
+func (q *Queries) GetRelays(ctx context.Context) ([]Relay, error) {
+	rows, err := q.db.QueryContext(ctx, getRelays)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Relay
+	for rows.Next() {
+		var i Relay
+		if err := rows.Scan(&i.Url, &i.IsCustom); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getUser = `-- name: GetUser :one
 SELECT nostr_pub, encrypted_nostr_priv, nickname FROM user LIMIT 1
 `
@@ -104,6 +234,31 @@ func (q *Queries) GetUser(ctx context.Context) (User, error) {
 	var i User
 	err := row.Scan(&i.NostrPub, &i.EncryptedNostrPriv, &i.Nickname)
 	return i, err
+}
+
+const insertDirectMessage = `-- name: InsertDirectMessage :exec
+INSERT INTO direct_message (id, sender_pub, receiver_pub, encrypted_content, created_at)
+VALUES (?, ?, ?, ?, ?)
+ON CONFLICT DO NOTHING
+`
+
+type InsertDirectMessageParams struct {
+	ID               string
+	SenderPub        string
+	ReceiverPub      string
+	EncryptedContent string
+	CreatedAt        int64
+}
+
+func (q *Queries) InsertDirectMessage(ctx context.Context, arg InsertDirectMessageParams) error {
+	_, err := q.db.ExecContext(ctx, insertDirectMessage,
+		arg.ID,
+		arg.SenderPub,
+		arg.ReceiverPub,
+		arg.EncryptedContent,
+		arg.CreatedAt,
+	)
+	return err
 }
 
 const insertNode = `-- name: InsertNode :exec
@@ -130,6 +285,20 @@ type InsertRelationshipParams struct {
 
 func (q *Queries) InsertRelationship(ctx context.Context, arg InsertRelationshipParams) error {
 	_, err := q.db.ExecContext(ctx, insertRelationship, arg.FromPub, arg.ToPub, arg.Kind)
+	return err
+}
+
+const insertRelay = `-- name: InsertRelay :exec
+INSERT INTO relay (url, is_custom) VALUES (?, ?) ON CONFLICT DO NOTHING
+`
+
+type InsertRelayParams struct {
+	Url      string
+	IsCustom int64
+}
+
+func (q *Queries) InsertRelay(ctx context.Context, arg InsertRelayParams) error {
+	_, err := q.db.ExecContext(ctx, insertRelay, arg.Url, arg.IsCustom)
 	return err
 }
 

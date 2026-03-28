@@ -62,6 +62,7 @@ class _BazaarHomeScreenState extends ConsumerState<BazaarHomeScreen> with Single
         error: (err, st) => Center(child: Text('Failed to load mycelial network: \n$err', style: const TextStyle(color: Colors.redAccent))),
       ),
       floatingActionButton: FloatingActionButton.extended(
+        heroTag: 'bazaar_fab',
         onPressed: () {
           ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Listing tool FFI skeleton not attached yet.')));
         },

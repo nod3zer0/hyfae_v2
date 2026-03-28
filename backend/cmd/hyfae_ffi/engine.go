@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"log"
 
@@ -15,6 +16,7 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/stories"
 	"nod3zer0/hyfae-v2/backend/pkg/twitter"
 	"nod3zer0/hyfae-v2/backend/pkg/wiki"
+	uchat "nod3zer0/hyfae-v2/backend/pkg/chat"
 	"nod3zer0/hyfae-v2/backend/pkg/bazaar"
 )
 
@@ -61,12 +63,35 @@ func InitEngine() {
 	reqRouter.Register("wiki", wiki.NewService(db))
 	reqRouter.Register("stories", stories.NewService(db))
 	
-	// Register Marketplace Modules
-	reqRouter.Register("market", market.NewService(db))
-	reqRouter.Register("bazaar", bazaar.NewService(db))
-	
 	reqQueue = make(chan string, 100)
 	done = make(chan struct{})
+
+	ctx := context.Background()
+	relay.InitPool(ctx)
+
+	// Shared emitter: converts backend events to EngineEvents sent to Flutter.
+	emitToUI := func(typ, mod, op string, payload []byte) {
+		evt := EngineEvent{
+			Type:      typ,
+			Module:    mod,
+			Operation: op,
+			Payload:   payload,
+		}
+		evtBytes, err := json.Marshal(evt)
+		if err == nil {
+			emitEvent(evtBytes)
+		}
+	}
+
+	// Register Marketplace Modules — after emitToUI is defined.
+	reqRouter.Register("market", market.NewService(db))
+	reqRouter.Register("bazaar", bazaar.NewService(db))
+	reqRouter.Register("chat", uchat.NewService(db, emitToUI))
+
+	// Each module registers its own Nostr subscription before the pool starts.
+	uchat.RegisterSync(db, emitToUI)
+
+	relay.StartupSync(ctx, db)
 
 	go eventLoop()
 }

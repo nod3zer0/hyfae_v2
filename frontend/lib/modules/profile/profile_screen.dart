@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../shared/theme/app_theme.dart';
@@ -85,6 +86,57 @@ class ProfileScreen extends ConsumerWidget {
                       ),
                     ],
                   ),
+                ),
+
+                // Pubkey card
+                identityState.when(
+                  data: (identity) {
+                    final npub = identity?['nostrNpub'] as String? ?? '';
+                    if (npub.isEmpty) return const SizedBox.shrink();
+                    final short = '${npub.substring(0, 10)}...${npub.substring(npub.length - 6)}';
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                      child: InkWell(
+                        onTap: () {
+                          Clipboard.setData(ClipboardData(text: npub));
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Public key copied to clipboard'),
+                              duration: Duration(seconds: 2),
+                            ),
+                          );
+                        },
+                        borderRadius: BorderRadius.circular(8),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: HyfaeColors.card,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: HyfaeColors.border, width: 0.5),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.key_outlined, size: 14, color: HyfaeColors.textMuted),
+                              const SizedBox(width: 6),
+                              Text(
+                                short,
+                                style: const TextStyle(
+                                  color: HyfaeColors.textDim,
+                                  fontSize: 12,
+                                  fontFamily: 'monospace',
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              const Icon(Icons.copy_outlined, size: 12, color: HyfaeColors.accent),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                  loading: () => const SizedBox.shrink(),
+                  error: (_, __) => const SizedBox.shrink(),
                 ),
                 
                 // Network Visualization section
@@ -213,6 +265,43 @@ class ProfileScreen extends ConsumerWidget {
                                 ),
                               ),
                             ),
+                            const SizedBox(width: 4),
+                            IconButton(
+                              icon: const Icon(Icons.link_off, color: Colors.redAccent, size: 18),
+                              tooltip: 'Sever Link',
+                              visualDensity: VisualDensity.compact,
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(),
+                              onPressed: () async {
+                                final identity = identityState.value;
+                                if (identity == null) return;
+                                
+                                final engine = ref.read(engineProvider);
+                                final req = EngineRequest(
+                                  module: 'network',
+                                  operation: 'remove_friend',
+                                  requestId: DateTime.now().millisecondsSinceEpoch,
+                                  type: EngineOperationType.command,
+                                  payload: {
+                                    'npub': friend.id,
+                                    'activePriv': identity['nostrPriv'],
+                                  },
+                                );
+                                
+                                try {
+                                  await engine.send(req);
+                                  Future.delayed(const Duration(milliseconds: 300), () {
+                                    ref.invalidate(networkGraphProvider);
+                                  });
+                                } catch (e) {
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(content: Text('Failed: $e', style: const TextStyle(color: HyfaeColors.red))),
+                                    );
+                                  }
+                                }
+                              },
+                            ),
                           ],
                         ),
                       );
@@ -225,6 +314,7 @@ class ProfileScreen extends ConsumerWidget {
         },
       ),
       floatingActionButton: FloatingActionButton.extended(
+        heroTag: 'profile_fab',
         onPressed: () => _showAddFriendModal(context, ref, identityState),
         backgroundColor: HyfaeColors.accent,
         foregroundColor: Colors.white,

@@ -20,7 +20,8 @@ func TestRelay_Bootstrap(t *testing.T) {
 	resp, err := svc.Handle("bootstrap", reqPayload)
 	
 	require.NoError(t, err)
-	assert.Nil(t, resp)
+	expected := []byte(`{"success":true}`)
+	assert.JSONEq(t, string(expected), string(resp))
 }
 
 func TestRelay_UnknownOperation(t *testing.T) {

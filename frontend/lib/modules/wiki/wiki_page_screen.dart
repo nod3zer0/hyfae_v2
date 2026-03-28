@@ -101,6 +101,7 @@ class WikiPageScreen extends ConsumerWidget {
         },
       ),
       floatingActionButton: FloatingActionButton.extended(
+        heroTag: 'wiki_fab',
         onPressed: () {
           // Add new block
           final newBlock = WikiBlock(
