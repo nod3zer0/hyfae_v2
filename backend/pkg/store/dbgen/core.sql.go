@@ -320,3 +320,72 @@ func (q *Queries) UpsertUser(ctx context.Context, arg UpsertUserParams) error {
 	_, err := q.db.ExecContext(ctx, upsertUser, arg.NostrPub, arg.EncryptedNostrPriv, arg.Nickname)
 	return err
 }
+
+const insertPost = `-- name: InsertPost :exec
+INSERT INTO post (event_id, author_pub, content, signature, created_at)
+VALUES (?, ?, ?, ?, ?)
+ON CONFLICT DO NOTHING
+`
+
+type InsertPostParams struct {
+	EventID   string
+	AuthorPub string
+	Content   string
+	Signature string
+	CreatedAt int64
+}
+
+func (q *Queries) InsertPost(ctx context.Context, arg InsertPostParams) error {
+	_, err := q.db.ExecContext(ctx, insertPost,
+		arg.EventID, arg.AuthorPub, arg.Content, arg.Signature, arg.CreatedAt,
+	)
+	return err
+}
+
+const getFeedPosts = `-- name: GetFeedPosts :many
+SELECT event_id, author_pub, content, signature, created_at FROM post ORDER BY created_at DESC LIMIT ?
+`
+
+func (q *Queries) GetFeedPosts(ctx context.Context, limit int64) ([]Post, error) {
+	rows, err := q.db.QueryContext(ctx, getFeedPosts, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Post
+	for rows.Next() {
+		var i Post
+		if err := rows.Scan(&i.EventID, &i.AuthorPub, &i.Content, &i.Signature, &i.CreatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	return items, rows.Err()
+}
+
+const getPostsByAuthor = `-- name: GetPostsByAuthor :many
+SELECT event_id, author_pub, content, signature, created_at FROM post WHERE author_pub = ? ORDER BY created_at DESC LIMIT ?
+`
+
+type GetPostsByAuthorParams struct {
+	AuthorPub string
+	Limit     int64
+}
+
+func (q *Queries) GetPostsByAuthor(ctx context.Context, arg GetPostsByAuthorParams) ([]Post, error) {
+	rows, err := q.db.QueryContext(ctx, getPostsByAuthor, arg.AuthorPub, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Post
+	for rows.Next() {
+		var i Post
+		if err := rows.Scan(&i.EventID, &i.AuthorPub, &i.Content, &i.Signature, &i.CreatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	return items, rows.Err()
+}
+

@@ -37,6 +37,8 @@ CREATE TABLE IF NOT EXISTS post (
     created_at INTEGER NOT NULL DEFAULT 0
 );
 
+CREATE INDEX IF NOT EXISTS idx_post_author ON post(author_pub);
+
 CREATE TABLE IF NOT EXISTS direct_message (
     id                TEXT    PRIMARY KEY,
     sender_pub        TEXT    NOT NULL REFERENCES node(nostr_pub) ON DELETE CASCADE,

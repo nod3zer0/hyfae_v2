@@ -41,6 +41,8 @@ var reqQueue chan string
 var done chan struct{}
 var db *store.DB
 var reqRouter *router.EngineRouter
+var globalCtx context.Context
+var globalCancel context.CancelFunc
 
 func InitEngine() {
 	var err error
@@ -66,8 +68,8 @@ func InitEngine() {
 	reqQueue = make(chan string, 100)
 	done = make(chan struct{})
 
-	ctx := context.Background()
-	relay.InitPool(ctx)
+	globalCtx, globalCancel = context.WithCancel(context.Background())
+	relay.InitPool(globalCtx)
 
 	// Shared emitter: converts backend events to EngineEvents sent to Flutter.
 	emitToUI := func(typ, mod, op string, payload []byte) {
@@ -89,9 +91,10 @@ func InitEngine() {
 	reqRouter.Register("chat", uchat.NewService(db, emitToUI))
 
 	// Each module registers its own Nostr subscription before the pool starts.
-	uchat.RegisterSync(db, emitToUI)
+	uchat.RegisterSync(globalCtx, db, emitToUI)
+	twitter.RegisterSync(globalCtx, db, emitToUI)
 
-	relay.StartupSync(ctx, db)
+	relay.StartupSync(globalCtx, db)
 
 	go eventLoop()
 }
@@ -107,6 +110,9 @@ func EnqueueRequest(reqJSON string) {
 }
 
 func ShutdownEngine() {
+	if globalCancel != nil {
+		globalCancel()
+	}
 	if done != nil {
 		close(done)
 	}

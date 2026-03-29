@@ -14,8 +14,7 @@ import (
 // RegisterSync registers the chat module's live Nostr subscription and kicks
 // off a historical backfill to populate old messages into SQLite.
 // Must be called before relay.StartupSync.
-func RegisterSync(db *store.DB, onUiEvent func(typ, mod, op string, payload []byte)) {
-	ctx := context.Background()
+func RegisterSync(ctx context.Context, db *store.DB, onUiEvent func(typ, mod, op string, payload []byte)) {
 
 	me, err := db.Q.GetUser(ctx)
 	if err != nil || me.NostrPub == "" {
@@ -54,8 +53,14 @@ func RegisterSync(db *store.DB, onUiEvent func(typ, mod, op string, payload []by
 		sub := relay.GlobalPool.SubManyEose(ctx, relayUrls, incomingFilter)
 		newCount := 0
 		for ev := range sub {
-			if storeDM(ctx, db, ev.Event, me.NostrPub) {
-				newCount++
+			select {
+			case <-ctx.Done():
+				log.Printf("[chat] Backfill cancelled")
+				return
+			default:
+				if storeDM(ctx, db, ev.Event, me.NostrPub) {
+					newCount++
+				}
 			}
 		}
 		log.Printf("[chat] Historical backfill complete: %d new message(s) stored.", newCount)

@@ -35,7 +35,7 @@ func (s *Service) list(payload json.RawMessage) (json.RawMessage, error) {
 	ctx := context.Background()
 	relays, err := s.db.Q.GetRelays(ctx)
 	if err != nil {
-		return json.Marshal(map[string]interface{}{"items": []interface{}{}})
+		return nil, fmt.Errorf("failed to list relays: %w", err)
 	}
 
 	var items []map[string]interface{}

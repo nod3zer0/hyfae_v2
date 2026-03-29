@@ -57,3 +57,15 @@ DELETE FROM relay WHERE url = ?;
 
 -- name: DeleteRelationship :exec
 DELETE FROM relationship WHERE from_pub = ? AND to_pub = ? AND kind = ?;
+
+-- name: InsertPost :exec
+INSERT INTO post (event_id, author_pub, content, signature, created_at)
+VALUES (?, ?, ?, ?, ?)
+ON CONFLICT DO NOTHING;
+
+-- name: GetFeedPosts :many
+SELECT * FROM post ORDER BY created_at DESC LIMIT ?;
+
+-- name: GetPostsByAuthor :many
+SELECT * FROM post WHERE author_pub = ? ORDER BY created_at DESC LIMIT ?;
+
