@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/avatar_widget.dart';
+import '../../shared/widgets/reputation_radar_chart.dart';
 import '../settings/settings_screen.dart';
 import '../../src/core/contracts/backend_contracts.dart';
 import '../../src/core/identity/identity_provider.dart';
@@ -19,312 +20,88 @@ class ProfileScreen extends ConsumerWidget {
     final AsyncValue<NetworkGraphData> graphAsync = ref.watch(networkGraphProvider);
     final identityState = ref.watch(identityProvider);
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('profile'),
-        actions: <Widget>[
-          IconButton(
-            icon: const Icon(Icons.settings_outlined),
-            onPressed: () {
-              Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const SettingsScreen(),
-                ),
-              );
-            },
-          ),
-        ],
-      ),
-      body: graphAsync.when(
-        loading: () => const Center(
-          child: CircularProgressIndicator(color: HyfaeColors.accent),
-        ),
-        error: (error, stack) => Center(
-          child: Text(
-            'Failed to load network: $error',
-            style: const TextStyle(color: HyfaeColors.red),
-          ),
-        ),
-        data: (NetworkGraphData data) {
-          final List<NetworkNode> friends = data.nodes.where((n) => n.kind == 'friend').toList();
-
-          return SingleChildScrollView(
-            child: Column(
-              children: <Widget>[
-                // User Header
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 24.0),
-                  child: Column(
-                    children: [
-                      Container(
-                        width: 72,
-                        height: 72,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: HyfaeColors.spore,
-                          border: Border.all(color: HyfaeColors.accent, width: 2),
-                        ),
-                        child: const Icon(
-                          Icons.person,
-                          size: 36,
-                          color: HyfaeColors.accent,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      const Text(
-                        'you', // Matches the local node name
-                        style: TextStyle(
-                          color: HyfaeColors.text,
-                          fontSize: 18,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      const Text(
-                        'local node',
-                        style: TextStyle(color: HyfaeColors.textMuted, fontSize: 13),
-                      ),
-                    ],
+    return DefaultTabController(
+      length: 3,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('profile'),
+          actions: <Widget>[
+            IconButton(
+              icon: const Icon(Icons.settings_outlined),
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const SettingsScreen(),
                   ),
-                ),
-
-                // Pubkey card
-                identityState.when(
-                  data: (identity) {
-                    final npub = identity?['nostrNpub'] as String? ?? '';
-                    if (npub.isEmpty) return const SizedBox.shrink();
-                    final short = '${npub.substring(0, 10)}...${npub.substring(npub.length - 6)}';
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                      child: InkWell(
-                        onTap: () {
-                          Clipboard.setData(ClipboardData(text: npub));
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Public key copied to clipboard'),
-                              duration: Duration(seconds: 2),
-                            ),
-                          );
-                        },
-                        borderRadius: BorderRadius.circular(8),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                          decoration: BoxDecoration(
-                            color: HyfaeColors.card,
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: HyfaeColors.border, width: 0.5),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(Icons.key_outlined, size: 14, color: HyfaeColors.textMuted),
-                              const SizedBox(width: 6),
-                              Text(
-                                short,
-                                style: const TextStyle(
-                                  color: HyfaeColors.textDim,
-                                  fontSize: 12,
-                                  fontFamily: 'monospace',
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              const Icon(Icons.copy_outlined, size: 12, color: HyfaeColors.accent),
-                            ],
-                          ),
-                        ),
-                      ),
-                    );
-                  },
-                  loading: () => const SizedBox.shrink(),
-                  error: (_, __) => const SizedBox.shrink(),
-                ),
-                
-                // Network Visualization section
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      'Network Map',
-                      style: TextStyle(
-                        color: HyfaeColors.textDim,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: 0.5,
-                      ),
-                    ),
-                  ),
-                ),
-                
-                Container(
-                  height: 320,
-                  width: double.infinity,
-                  margin: const EdgeInsets.symmetric(horizontal: 16),
-                  clipBehavior: Clip.antiAlias,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: HyfaeColors.border, width: 0.5),
-                  ),
-                  child: NetworkVisualizationWidget(
-                    initialNodes: data.nodes,
-                    initialEdges: data.edges,
-                  ),
-                ),
-                
-                const SizedBox(height: 24),
-                
-                // Friendlist section
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      'Friends',
-                      style: TextStyle(
-                        color: HyfaeColors.textDim,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: 0.5,
-                      ),
-                    ),
-                  ),
-                ),
-                
-                if (friends.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.all(32.0),
-                    child: Center(
-                      child: Text(
-                        'No direct connections yet.',
-                        style: TextStyle(color: HyfaeColors.textMuted),
-                      ),
-                    ),
-                  )
-                else
-                  ListView.builder(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    itemCount: friends.length,
-                    itemBuilder: (context, index) {
-                      final friend = friends[index];
-                      final String initial = friend.label.substring(0, 1).toUpperCase();
-                      final bool trusted = friend.trusted;
-                      
-                      return Container(
-                        margin: const EdgeInsets.only(bottom: 8),
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: HyfaeColors.card,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: HyfaeColors.border, width: 0.5),
-                        ),
-                        child: Row(
-                          children: <Widget>[
-                            AvatarWidget(radius: 20, initials: initial),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: <Widget>[
-                                  Text(
-                                    friend.label,
-                                    style: const TextStyle(
-                                      color: HyfaeColors.text,
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 3),
-                                  Text(
-                                    friend.sub,
-                                    style: const TextStyle(
-                                      color: HyfaeColors.textMuted,
-                                      fontSize: 11,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: trusted ? HyfaeColors.accentGlow : HyfaeColors.spore,
-                                borderRadius: BorderRadius.circular(4),
-                                border: Border.all(
-                                  color: trusted ? HyfaeColors.accentDim : HyfaeColors.border,
-                                  width: 0.5,
-                                ),
-                              ),
-                              child: Text(
-                                trusted ? 'trusted' : 'verifying',
-                                style: TextStyle(
-                                  color: trusted ? HyfaeColors.accent : HyfaeColors.textDim,
-                                  fontSize: 9,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 4),
-                            IconButton(
-                              icon: const Icon(Icons.link_off, color: Colors.redAccent, size: 18),
-                              tooltip: 'Sever Link',
-                              visualDensity: VisualDensity.compact,
-                              padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints(),
-                              onPressed: () async {
-                                final identity = identityState.value;
-                                if (identity == null) return;
-                                
-                                final engine = ref.read(engineProvider);
-                                final req = EngineRequest(
-                                  module: 'network',
-                                  operation: 'remove_friend',
-                                  requestId: DateTime.now().millisecondsSinceEpoch,
-                                  type: EngineOperationType.command,
-                                  payload: {
-                                    'npub': friend.id,
-                                    'activePriv': identity['nostrPriv'],
-                                  },
-                                );
-                                
-                                try {
-                                  await engine.send(req);
-                                  Future.delayed(const Duration(milliseconds: 300), () {
-                                    ref.invalidate(networkGraphProvider);
-                                  });
-                                } catch (e) {
-                                  if (context.mounted) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(content: Text('Failed: $e', style: const TextStyle(color: HyfaeColors.red))),
-                                    );
-                                  }
-                                }
-                              },
-                            ),
-                          ],
-                        ),
-                      );
-                    },
-                  ),
-                const SizedBox(height: 32),
-              ],
+                );
+              },
             ),
-          );
-        },
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        heroTag: 'profile_fab',
-        onPressed: () => _showAddFriendModal(context, ref, identityState),
-        backgroundColor: HyfaeColors.accent,
-        foregroundColor: Colors.white,
-        icon: const Icon(Icons.hub),
-        label: const Text('Connect Node', style: TextStyle(fontWeight: FontWeight.bold)),
+          ],
+          // Tab bar pinned to the AppBar bottom.
+          bottom: const TabBar(
+            tabs: <Tab>[
+              Tab(text: 'Posts'),
+              Tab(text: 'Corrections'),
+              Tab(text: 'Reputation'),
+            ],
+            labelColor: HyfaeColors.accent,
+            unselectedLabelColor: HyfaeColors.textMuted,
+            indicatorColor: HyfaeColors.accent,
+            indicatorWeight: 1.5,
+            labelStyle: TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
+            unselectedLabelStyle: TextStyle(fontSize: 12),
+          ),
+        ),
+        body: graphAsync.when(
+          loading: () => const Center(
+            child: CircularProgressIndicator(color: HyfaeColors.accent),
+          ),
+          error: (error, stack) => Center(
+            child: Text(
+              'Failed to load network: $error',
+              style: const TextStyle(color: HyfaeColors.red),
+            ),
+          ),
+          data: (NetworkGraphData data) {
+            final List<NetworkNode> friends =
+                data.nodes.where((n) => n.kind == 'friend').toList();
+
+            return TabBarView(
+              children: <Widget>[
+                // ── Tab 1: Posts ───────────────────────────────────────
+                _PostsTab(
+                  data: data,
+                  friends: friends,
+                  identityState: identityState,
+                  ref: ref,
+                ),
+
+                // ── Tab 2: Corrections ────────────────────────────────
+                const _CorrectionsTab(),
+
+                // ── Tab 3: Reputation ─────────────────────────────────
+                const _ReputationTab(),
+              ],
+            );
+          },
+        ),
+        floatingActionButton: FloatingActionButton.extended(
+          heroTag: 'profile_fab',
+          onPressed: () => _showAddFriendModal(context, ref, identityState),
+          backgroundColor: HyfaeColors.accent,
+          foregroundColor: Colors.white,
+          icon: const Icon(Icons.hub),
+          label: const Text('Connect Node', style: TextStyle(fontWeight: FontWeight.bold)),
+        ),
       ),
     );
   }
 
-  void _showAddFriendModal(BuildContext context, WidgetRef ref, AsyncValue<Map<String, dynamic>?> identityState) {
+  void _showAddFriendModal(
+    BuildContext context,
+    WidgetRef ref,
+    AsyncValue<Map<String, dynamic>?> identityState,
+  ) {
     final TextEditingController npubController = TextEditingController();
 
     showModalBottomSheet<void>(
@@ -347,7 +124,10 @@ class ProfileScreen extends ConsumerWidget {
               children: [
                 const Text(
                   'Extend the Network',
-                  style: TextStyle(color: HyfaeColors.text, fontSize: 22, fontWeight: FontWeight.bold),
+                  style: TextStyle(
+                      color: HyfaeColors.text,
+                      fontSize: 22,
+                      fontWeight: FontWeight.bold),
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 8),
@@ -363,7 +143,8 @@ class ProfileScreen extends ConsumerWidget {
                   decoration: InputDecoration(
                     labelText: 'Target Node Identifier (npub)',
                     labelStyle: const TextStyle(color: HyfaeColors.textDim),
-                    prefixIcon: const Icon(Icons.qr_code_scanner, color: HyfaeColors.accentDim),
+                    prefixIcon: const Icon(Icons.qr_code_scanner,
+                        color: HyfaeColors.accentDim),
                     enabledBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
                       borderSide: const BorderSide(color: HyfaeColors.border),
@@ -379,14 +160,16 @@ class ProfileScreen extends ConsumerWidget {
                   onPressed: () async {
                     final targetNpub = npubController.text.trim();
                     if (targetNpub.isEmpty) return;
-                    
+
                     final identity = identityState.value;
                     if (identity == null) {
-                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No Local Identity found')));
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                            content: Text('No Local Identity found')),
+                      );
                       return;
                     }
 
-                    // Send payload via engine
                     final engine = ref.read(engineProvider);
                     final req = EngineRequest(
                       module: 'network',
@@ -404,15 +187,22 @@ class ProfileScreen extends ConsumerWidget {
                       if (context.mounted) {
                         Navigator.pop(ctx);
                         ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text('Trust link created. Broadcast queued.', style: const TextStyle(color: HyfaeColors.accent))),
+                          const SnackBar(
+                              content: Text(
+                            'Trust link created. Broadcast queued.',
+                            style: TextStyle(color: HyfaeColors.accent),
+                          )),
                         );
-                        // Refresh the graph
                         ref.invalidate(networkGraphProvider);
                       }
                     } catch (e) {
                       if (context.mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text('Failed to extend network: $e', style: const TextStyle(color: HyfaeColors.red))),
+                          SnackBar(
+                              content: Text(
+                            'Failed to extend network: $e',
+                            style: const TextStyle(color: HyfaeColors.red),
+                          )),
                         );
                       }
                     }
@@ -421,15 +211,592 @@ class ProfileScreen extends ConsumerWidget {
                     backgroundColor: HyfaeColors.accent,
                     foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(vertical: 16),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12)),
                   ),
-                  child: const Text('Initiate Trust Link', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                  child: const Text('Initiate Trust Link',
+                      style:
+                          TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                 ),
               ],
             ),
           ),
         );
       },
+    );
+  }
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// Tab 1 – Posts (existing profile content)
+// ════════════════════════════════════════════════════════════════════════════
+
+class _PostsTab extends ConsumerWidget {
+  const _PostsTab({
+    required this.data,
+    required this.friends,
+    required this.identityState,
+    required this.ref,
+  });
+
+  final NetworkGraphData data;
+  final List<NetworkNode> friends;
+  final AsyncValue<Map<String, dynamic>?> identityState;
+  final WidgetRef ref;
+
+  @override
+  Widget build(BuildContext context, WidgetRef watchRef) {
+    return SingleChildScrollView(
+      child: Column(
+        children: <Widget>[
+          // User Header
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 24.0),
+            child: Column(
+              children: [
+                Container(
+                  width: 72,
+                  height: 72,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: HyfaeColors.spore,
+                    border: Border.all(color: HyfaeColors.accent, width: 2),
+                  ),
+                  child: const Icon(Icons.person, size: 36, color: HyfaeColors.accent),
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'you',
+                  style: TextStyle(
+                      color: HyfaeColors.text,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'local node',
+                  style: TextStyle(color: HyfaeColors.textMuted, fontSize: 13),
+                ),
+              ],
+            ),
+          ),
+
+          // Pubkey card
+          identityState.when(
+            data: (identity) {
+              final npub = identity?['nostrNpub'] as String? ?? '';
+              if (npub.isEmpty) return const SizedBox.shrink();
+              final short =
+                  '${npub.substring(0, 10)}...${npub.substring(npub.length - 6)}';
+              return Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                child: InkWell(
+                  onTap: () {
+                    Clipboard.setData(ClipboardData(text: npub));
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Public key copied to clipboard'),
+                        duration: Duration(seconds: 2),
+                      ),
+                    );
+                  },
+                  borderRadius: BorderRadius.circular(8),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: HyfaeColors.card,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: HyfaeColors.border, width: 0.5),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.key_outlined,
+                            size: 14, color: HyfaeColors.textMuted),
+                        const SizedBox(width: 6),
+                        Text(
+                          short,
+                          style: const TextStyle(
+                            color: HyfaeColors.textDim,
+                            fontSize: 12,
+                            fontFamily: 'monospace',
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        const Icon(Icons.copy_outlined,
+                            size: 12, color: HyfaeColors.accent),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+            loading: () => const SizedBox.shrink(),
+            error: (_, __) => const SizedBox.shrink(),
+          ),
+
+          // Network Visualization
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'Network Map',
+                style: TextStyle(
+                  color: HyfaeColors.textDim,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 0.5,
+                ),
+              ),
+            ),
+          ),
+          Container(
+            height: 320,
+            width: double.infinity,
+            margin: const EdgeInsets.symmetric(horizontal: 16),
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: HyfaeColors.border, width: 0.5),
+            ),
+            child: NetworkVisualizationWidget(
+              initialNodes: data.nodes,
+              initialEdges: data.edges,
+            ),
+          ),
+
+          const SizedBox(height: 24),
+
+          // Friends list
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'Friends',
+                style: TextStyle(
+                  color: HyfaeColors.textDim,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 0.5,
+                ),
+              ),
+            ),
+          ),
+
+          if (friends.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(32.0),
+              child: Center(
+                child: Text(
+                  'No direct connections yet.',
+                  style: TextStyle(color: HyfaeColors.textMuted),
+                ),
+              ),
+            )
+          else
+            ListView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              itemCount: friends.length,
+              itemBuilder: (context, index) {
+                final friend = friends[index];
+                final String initial =
+                    friend.label.substring(0, 1).toUpperCase();
+                final bool trusted = friend.trusted;
+
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: HyfaeColors.card,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: HyfaeColors.border, width: 0.5),
+                  ),
+                  child: Row(
+                    children: <Widget>[
+                      AvatarWidget(radius: 20, initials: initial),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
+                              friend.label,
+                              style: const TextStyle(
+                                color: HyfaeColors.text,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              friend.sub,
+                              style: const TextStyle(
+                                color: HyfaeColors.textMuted,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: trusted
+                              ? HyfaeColors.accentGlow
+                              : HyfaeColors.spore,
+                          borderRadius: BorderRadius.circular(4),
+                          border: Border.all(
+                            color: trusted
+                                ? HyfaeColors.accentDim
+                                : HyfaeColors.border,
+                            width: 0.5,
+                          ),
+                        ),
+                        child: Text(
+                          trusted ? 'trusted' : 'verifying',
+                          style: TextStyle(
+                            color: trusted
+                                ? HyfaeColors.accent
+                                : HyfaeColors.textDim,
+                            fontSize: 9,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      IconButton(
+                        icon: const Icon(Icons.link_off,
+                            color: Colors.redAccent, size: 18),
+                        tooltip: 'Sever Link',
+                        visualDensity: VisualDensity.compact,
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(),
+                        onPressed: () async {
+                          final identity = identityState.value;
+                          if (identity == null) return;
+
+                          final engine = watchRef.read(engineProvider);
+                          final req = EngineRequest(
+                            module: 'network',
+                            operation: 'remove_friend',
+                            requestId: DateTime.now().millisecondsSinceEpoch,
+                            type: EngineOperationType.command,
+                            payload: {
+                              'npub': friend.id,
+                              'activePriv': identity['nostrPriv'],
+                            },
+                          );
+
+                          try {
+                            await engine.send(req);
+                            Future.delayed(const Duration(milliseconds: 300), () {
+                              watchRef.invalidate(networkGraphProvider);
+                            });
+                          } catch (e) {
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                    content: Text('Failed: $e',
+                                        style: const TextStyle(
+                                            color: HyfaeColors.red))),
+                              );
+                            }
+                          }
+                        },
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+
+          // TODO: Add your own posts below.
+          // Backend hook: watch twitterFeedProvider and filter by local npub,
+          // e.g.:  final myPosts = ref.watch(twitterFeedProvider).posts
+          //             .where((p) => p.author.id == localNpub).toList();
+          // Then render TwitterPostCard for each.
+          const Padding(
+            padding: EdgeInsets.all(24.0),
+            child: Center(
+              child: Text(
+                '— your posts will appear here —',
+                style: TextStyle(color: HyfaeColors.textMuted, fontSize: 12),
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 80), // FAB clearance
+        ],
+      ),
+    );
+  }
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// Tab 2 – Corrections
+// ════════════════════════════════════════════════════════════════════════════
+
+class _CorrectionsTab extends StatelessWidget {
+  const _CorrectionsTab();
+
+  @override
+  Widget build(BuildContext context) {
+    // TODO: fetch posts the user has shared with y < 0 from your backend.
+    // Backend hook: GET /wot/evaluations?userId=<localNpub>&maxY=0
+    //   → render each post with its TrustCompassResult.contextNote shown
+    //     prominently in an amber border box.
+
+    // Sample correction items for UI demonstration.
+    final List<Map<String, String>> samples = [
+      {
+        'post': 'Breaking: Scientists confirm that chocolate cures all diseases.',
+        'correction': 'This study was retracted. The sample size was 3 people.',
+        'author': 'fact_checker',
+      },
+      {
+        'post': 'Government announces unlimited free energy by 2025.',
+        'correction': 'No such announcement was made. Source is satirical.',
+        'author': 'network_auditor',
+      },
+    ];
+
+    if (samples.isEmpty) {
+      return const Center(
+        child: Text(
+          'No corrections shared yet.',
+          style: TextStyle(color: HyfaeColors.textMuted),
+        ),
+      );
+    }
+
+    return ListView.separated(
+      padding: const EdgeInsets.all(12),
+      itemCount: samples.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 8),
+      itemBuilder: (context, index) {
+        final item = samples[index];
+        return Container(
+          decoration: BoxDecoration(
+            color: HyfaeColors.card,
+            borderRadius: BorderRadius.circular(10),
+            border: Border(
+              left: const BorderSide(color: HyfaeColors.amber, width: 3),
+              top: const BorderSide(color: HyfaeColors.border, width: 0.5),
+              right: const BorderSide(color: HyfaeColors.border, width: 0.5),
+              bottom: const BorderSide(color: HyfaeColors.border, width: 0.5),
+            ),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                // Original post snippet
+                Text(
+                  item['post'] ?? '',
+                  style: const TextStyle(
+                    color: HyfaeColors.textDim,
+                    fontSize: 12,
+                    fontStyle: FontStyle.italic,
+                    height: 1.4,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                const Divider(height: 1, color: HyfaeColors.border),
+                const SizedBox(height: 8),
+                // Debunking note
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    const Icon(Icons.edit_note,
+                        size: 14, color: HyfaeColors.amber),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            item['author'] ?? '',
+                            style: const TextStyle(
+                                color: HyfaeColors.amber,
+                                fontSize: 10,
+                                fontWeight: FontWeight.w600),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            item['correction'] ?? '',
+                            style: const TextStyle(
+                                color: HyfaeColors.text,
+                                fontSize: 12,
+                                height: 1.4),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// Tab 3 – Reputation
+// ════════════════════════════════════════════════════════════════════════════
+
+class _ReputationTab extends StatelessWidget {
+  const _ReputationTab();
+
+  @override
+  Widget build(BuildContext context) {
+    // TODO: Replace sample axes with real data from your backend.
+    // Backend hook: GET /wot/reputation/<localNpub>/radar
+    //   → deserialise into List<RadarAxis> and pass to ReputationRadarChart.
+    const List<RadarAxis> sampleAxes = [
+      RadarAxis(label: 'Tech', value: 0.82),
+      RadarAxis(label: 'Politics', value: 0.41),
+      RadarAxis(label: 'History', value: 0.67),
+      RadarAxis(label: 'Science', value: 0.75),
+      RadarAxis(label: 'Art', value: 0.55),
+    ];
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          const Text(
+            'Trust Reputation',
+            style: TextStyle(
+              color: HyfaeColors.textDim,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 0.5,
+            ),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'How much your Web‑of‑Trust network trusts your evaluations per topic.',
+            style: TextStyle(color: HyfaeColors.textMuted, fontSize: 11),
+          ),
+          const SizedBox(height: 24),
+
+          // Radar chart, centred.
+          Center(
+            child: Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: HyfaeColors.card,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: HyfaeColors.border, width: 0.5),
+              ),
+              child: ReputationRadarChart(axes: sampleAxes, size: 240),
+            ),
+          ),
+
+          const SizedBox(height: 24),
+
+          // Legend
+          const Text(
+            'Legend',
+            style: TextStyle(
+              color: HyfaeColors.textDim,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 8),
+          const _LegendRow(
+            color: HyfaeColors.accent,
+            label: 'Your trust score',
+          ),
+          const SizedBox(height: 4),
+          const _LegendRow(
+            color: HyfaeColors.border,
+            label: 'Scale rings (0.25 increments)',
+          ),
+
+          const SizedBox(height: 24),
+
+          // Per-axis breakdown list
+          ...sampleAxes.map(
+            (axis) => Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: _AxisRow(axis: axis),
+            ),
+          ),
+
+          const SizedBox(height: 80), // FAB clearance
+        ],
+      ),
+    );
+  }
+}
+
+class _LegendRow extends StatelessWidget {
+  const _LegendRow({required this.color, required this.label});
+
+  final Color color;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: <Widget>[
+        Container(width: 12, height: 3, color: color),
+        const SizedBox(width: 8),
+        Text(label, style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 11)),
+      ],
+    );
+  }
+}
+
+class _AxisRow extends StatelessWidget {
+  const _AxisRow({required this.axis});
+
+  final RadarAxis axis;
+
+  @override
+  Widget build(BuildContext context) {
+    final double pct = (axis.value * 100).roundToDouble();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: <Widget>[
+            Text(
+              axis.label,
+              style: const TextStyle(
+                  color: HyfaeColors.textDim, fontSize: 12, fontWeight: FontWeight.w500),
+            ),
+            Text(
+              '${pct.toStringAsFixed(0)}%',
+              style: const TextStyle(color: HyfaeColors.accent, fontSize: 11),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(4),
+          child: LinearProgressIndicator(
+            value: axis.value,
+            backgroundColor: HyfaeColors.spore,
+            valueColor: const AlwaysStoppedAnimation<Color>(HyfaeColors.accent),
+            minHeight: 4,
+          ),
+        ),
+      ],
     );
   }
 }

@@ -1,15 +1,16 @@
 import 'package:flutter/material.dart';
 
+import '../../../shared/models/context_note.dart';
 import '../../../shared/models/post.dart';
 import '../../../shared/models/wot_rating.dart';
 import '../../../shared/theme/app_theme.dart';
 import '../../../shared/widgets/add_context_sheet.dart';
+import '../../../shared/widgets/aggregated_context_box.dart';
 import '../../../shared/widgets/avatar_widget.dart';
+import '../../../shared/widgets/trust_compass_sheet.dart';
 import '../../../shared/widgets/wot_rating_hold_wrapper.dart';
 import '../../../shared/widgets/wot_score_badge.dart';
 import '../../../shared/widgets/accuracy_slider.dart';
-import '../../../shared/widgets/context_list_widget.dart';
-import '../../wiki/models/wiki_block.dart';
 
 class TwitterPostCard extends StatefulWidget {
   const TwitterPostCard({
@@ -17,11 +18,16 @@ class TwitterPostCard extends StatefulWidget {
     required this.post,
     required this.onAction,
     this.onOpen,
+    this.aggregatedContext,
   });
 
   final Post post;
   final Future<void> Function(WotAction action, {WotRatingValue? rating}) onAction;
   final VoidCallback? onOpen;
+
+  /// Optional community context from the WoT network.
+  /// Backend hook: pass the result of `GET /wot/context/:postId` here.
+  final AggregatedContext? aggregatedContext;
 
   @override
   State<TwitterPostCard> createState() => _TwitterPostCardState();
@@ -37,17 +43,37 @@ class _TwitterPostCardState extends State<TwitterPostCard> {
         ? (widget.post.author.nickname ?? 'AN').substring(0, 2).toUpperCase()
         : (widget.post.author.nickname ?? 'AN').toUpperCase();
 
-    // Dummy context blocks for demonstration
-    final List<WikiBlock> dummyContext = widget.post.id.hashCode % 3 == 0
-        ? [
-            const WikiBlock(
-              id: 'ctx_1',
-              author: 'network_auditor',
-              content: 'This claim is missing crucial context about the background of the event.',
-              wotScore: 4.8,
-            )
-          ]
-        : [];
+    // Demo: synthesise a sample AggregatedContext for every 3rd post so the
+    // widget is visible without a live backend.
+    // Backend hook: remove this and instead pass real data from your provider.
+    final AggregatedContext? effectiveContext =
+        widget.aggregatedContext ??
+        (widget.post.id.hashCode % 3 == 0
+            ? AggregatedContext(
+                dominantLabel: 'Destructive',
+                count: 4,
+                notes: const [
+                  ContextNote(
+                    authorId: 'demo_auditor',
+                    authorName: 'network_auditor',
+                    text: 'This claim is missing crucial context about the background of the event.',
+                    trustScore: 0.85,
+                  ),
+                  ContextNote(
+                    authorId: 'demo_user2',
+                    authorName: 'fact_checker',
+                    text: 'The original source contradicts this headline.',
+                    trustScore: 0.72,
+                  ),
+                  ContextNote(
+                    authorId: 'demo_user3',
+                    authorName: 'skeptic42',
+                    text: 'See linked correction below.',
+                    trustScore: 0.5,
+                  ),
+                ],
+              )
+            : null);
 
     return GestureDetector(
       onTap: () {
@@ -166,9 +192,14 @@ class _TwitterPostCardState extends State<TwitterPostCard> {
               ),
             ],
 
-            // Attached Context List
-            if (!_isRating && dummyContext.isNotEmpty)
-              ContextListWidget(blocks: dummyContext),
+            // Aggregated WoT context from the user's network.
+            if (!_isRating && effectiveContext != null)
+              AggregatedContextBox(
+                aggregatedContext: effectiveContext,
+                onHelpful: () {
+                  // TODO: POST /wot/context/<topNote.authorId>/helpful
+                },
+              ),
 
             // Actions row
             const SizedBox(height: 4),
@@ -182,11 +213,29 @@ class _TwitterPostCardState extends State<TwitterPostCard> {
               child: Row(
                 children: <Widget>[
                   WotRatingHoldWrapper(
-                    onRatingSelected: (rating) => widget.onAction(WotAction.like, rating: rating),
+                    onRatingSelected: (result) {
+                      // TODO: wire TrustCompassResult to backend POST /wot/evaluate
+                      widget.onAction(WotAction.like);
+                    },
                     child: _ActionButton(
                       icon: Icons.verified_outlined,
                       label: '${widget.post.likeCount}',
-                      onTap: () => widget.onAction(WotAction.like),
+                      onTap: () async {
+                        // Task 2: open the Trust Compass before liking, no context field.
+                        // ignore: unused_local_variable
+                        final result = await TrustCompassSheet.show(
+                          context,
+                          targetId: widget.post.id,
+                          targetNickname:
+                              widget.post.author.nickname ?? 'anon',
+                          showContextField: false,
+                        );
+                        // TODO: wire result to your backend:
+                        //   if (result != null) { ... }
+                        if (context.mounted) {
+                          await widget.onAction(WotAction.like);
+                        }
+                      },
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -197,11 +246,28 @@ class _TwitterPostCardState extends State<TwitterPostCard> {
                   ),
                   const SizedBox(width: 12),
                   WotRatingHoldWrapper(
-                    onRatingSelected: (rating) => widget.onAction(WotAction.repost, rating: rating),
+                    onRatingSelected: (result) {
+                      // TODO: wire TrustCompassResult to backend POST /wot/evaluate
+                      widget.onAction(WotAction.repost);
+                    },
                     child: _ActionButton(
                       icon: Icons.repeat,
                       label: '${widget.post.repostCount}',
-                      onTap: () => widget.onAction(WotAction.repost),
+                      onTap: () async {
+                        // Task 2: open the Trust Compass before reposting.
+                        // ignore: unused_local_variable
+                        final result = await TrustCompassSheet.show(
+                          context,
+                          targetId: widget.post.id,
+                          targetNickname:
+                              widget.post.author.nickname ?? 'anon',
+                        );
+                        // TODO: wire result to your backend:
+                        //   if (result != null) { ... }
+                        if (context.mounted) {
+                          await widget.onAction(WotAction.repost);
+                        }
+                      },
                     ),
                   ),
                   const SizedBox(width: 12),

@@ -100,7 +100,7 @@ class _RedditPostCardState extends State<RedditPostCard> {
               child: Column(
                 children: <Widget>[
                   WotRatingHoldWrapper(
-                    onRatingSelected: (rating) => widget.onUpvote(rating: rating),
+                    onRatingSelected: (rating) => widget.onUpvote(rating: rating.asWotRating),
                     child: GestureDetector(
                       onTap: () => widget.onUpvote(),
                       child: const Icon(
@@ -121,7 +121,7 @@ class _RedditPostCardState extends State<RedditPostCard> {
                   ),
                   const SizedBox(height: 4),
                   WotRatingHoldWrapper(
-                    onRatingSelected: (rating) => widget.onDownvote(rating: rating),
+                    onRatingSelected: (rating) => widget.onDownvote(rating: rating.asWotRating),
                     child: GestureDetector(
                       onTap: () => widget.onDownvote(),
                       child: const Icon(
