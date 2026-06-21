@@ -46,3 +46,30 @@ CREATE TABLE IF NOT EXISTS direct_message (
     encrypted_content TEXT    NOT NULL,
     created_at        INTEGER NOT NULL DEFAULT (unixepoch())
 );
+
+-- Tag-specific trust evaluations
+-- Trust is topic-dependent: you may trust someone on science but not politics
+CREATE TABLE IF NOT EXISTS trust_evaluation (
+    id          TEXT PRIMARY KEY,
+    subject_pub TEXT NOT NULL REFERENCES node(nostr_pub) ON DELETE CASCADE,
+    tag         TEXT NOT NULL,
+    weight      REAL NOT NULL CHECK(weight >= 0.0 AND weight <= 1.0),
+    source      TEXT NOT NULL CHECK(source IN ('manual', 'compass')),
+    note        TEXT,
+    created_at  INTEGER NOT NULL DEFAULT (unixepoch()),
+    updated_at  INTEGER NOT NULL DEFAULT (unixepoch()),
+    UNIQUE(subject_pub, tag)
+);
+
+CREATE INDEX IF NOT EXISTS idx_trust_eval_subject ON trust_evaluation(subject_pub);
+CREATE INDEX IF NOT EXISTS idx_trust_eval_tag ON trust_evaluation(tag);
+
+-- Track which post is a reply to which parent (for Twitter-style threads)
+CREATE TABLE IF NOT EXISTS post_reply (
+    id              TEXT PRIMARY KEY,
+    reply_event_id  TEXT NOT NULL UNIQUE REFERENCES post(event_id),
+    parent_event_id TEXT NOT NULL REFERENCES post(event_id),
+    created_at      INTEGER NOT NULL DEFAULT (unixepoch())
+);
+
+CREATE INDEX IF NOT EXISTS idx_post_reply_parent ON post_reply(parent_event_id);

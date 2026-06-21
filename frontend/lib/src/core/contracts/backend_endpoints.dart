@@ -5,6 +5,8 @@ abstract final class BackendEndpoints {
   static const String twitterPostLike = 'post.like';
   static const String twitterPostRepost = 'post.repost';
   static const String twitterPostReply = 'post.reply';
+  static const String twitterPostGet = 'post.get';
+  static const String twitterPostGetReplies = 'post.get_replies';
   static const String twitterPostContext = 'post.context';
 
   // Reddit / Boards

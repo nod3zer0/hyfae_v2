@@ -4,6 +4,10 @@
 
 package dbgen
 
+import (
+	"database/sql"
+)
+
 type Config struct {
 	Key       string
 	Value     string
@@ -32,6 +36,13 @@ type Post struct {
 	CreatedAt int64
 }
 
+type PostReply struct {
+	ID            string
+	ReplyEventID  string
+	ParentEventID string
+	CreatedAt     int64
+}
+
 type Relationship struct {
 	FromPub   string
 	ToPub     string
@@ -42,6 +53,17 @@ type Relationship struct {
 type Relay struct {
 	Url      string
 	IsCustom int64
+}
+
+type TrustEvaluation struct {
+	ID         string
+	SubjectPub string
+	Tag        string
+	Weight     float64
+	Source     string
+	Note       sql.NullString
+	CreatedAt  int64
+	UpdatedAt  int64
 }
 
 type User struct {

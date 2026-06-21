@@ -270,7 +270,15 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
       repostCount: _asInt(json['repostCount']) ?? 0,
       likeCount: _asInt(json['likeCount']) ?? 0,
       isBoostedByNetwork: json['boostedByNetwork'] == true,
+      tags: _asStringList(json['tags']),
     );
+  }
+
+  List<String> _asStringList(Object? value) {
+    if (value is List) {
+      return value.whereType<String>().toList();
+    }
+    return const [];
   }
 
   int _nextRequestId() => ++_requestCounter;

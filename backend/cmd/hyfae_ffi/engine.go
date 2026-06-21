@@ -59,9 +59,13 @@ func InitEngine() {
 	reqRouter.Register("relay", relay.NewService(db))
 	reqRouter.Register("identity", identity.NewService(db))
 	
-	// Register Feature Modules
-	reqRouter.Register("twitter", twitter.NewService(db))
-	reqRouter.Register("reddit", reddit.NewService(db))
+	// Get network service for WoT calculations (it's already registered above)
+	// We need to create it separately to pass to other modules
+	netSvc := network.NewService(db)
+
+	// Register Feature Modules with trust service for WoT scores
+	reqRouter.Register("twitter", twitter.NewService(db, netSvc))
+	reqRouter.Register("reddit", reddit.NewService(db, netSvc))
 	reqRouter.Register("wiki", wiki.NewService(db))
 	reqRouter.Register("stories", stories.NewService(db))
 	

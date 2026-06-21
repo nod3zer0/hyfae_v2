@@ -12,7 +12,7 @@ import (
 
 //go:generate sqlc generate
 
-const schemaVersion = 2
+const schemaVersion = 4
 
 type DB struct {
 	sql *sql.DB
@@ -83,6 +83,22 @@ func (db *DB) migrate() error {
 		}
 	}
 
+	// Version 2 -> 3: add trust_evaluation table for tag-specific WoT.
+	if version < 3 {
+		if _, err := tx.Exec(migrationV3SQL); err != nil {
+			tx.Rollback()
+			return fmt.Errorf("store: schema migration v3 failed: %w", err)
+		}
+	}
+
+	// Version 3 -> 4: add post_reply table for Twitter-style threads.
+	if version < 4 {
+		if _, err := tx.Exec(migrationV4SQL); err != nil {
+			tx.Rollback()
+			return fmt.Errorf("store: schema migration v4 failed: %w", err)
+		}
+	}
+
 	if _, err := tx.Exec(fmt.Sprintf("PRAGMA user_version = %d", schemaVersion)); err != nil {
 		tx.Rollback()
 		return fmt.Errorf("store: set user_version: %w", err)
@@ -142,4 +158,34 @@ CREATE TABLE IF NOT EXISTS direct_message (
     encrypted_content TEXT    NOT NULL,
     created_at        INTEGER NOT NULL DEFAULT (unixepoch())
 );
+`
+
+// migrationV3SQL adds the trust_evaluation table for tag-specific WoT scores.
+const migrationV3SQL = `
+CREATE TABLE IF NOT EXISTS trust_evaluation (
+    id          TEXT PRIMARY KEY,
+    subject_pub TEXT NOT NULL REFERENCES node(nostr_pub) ON DELETE CASCADE,
+    tag         TEXT NOT NULL,
+    weight      REAL NOT NULL CHECK(weight >= 0.0 AND weight <= 1.0),
+    source      TEXT NOT NULL CHECK(source IN ('manual', 'compass')),
+    note        TEXT,
+    created_at  INTEGER NOT NULL DEFAULT (unixepoch()),
+    updated_at  INTEGER NOT NULL DEFAULT (unixepoch()),
+    UNIQUE(subject_pub, tag)
+);
+
+CREATE INDEX IF NOT EXISTS idx_trust_eval_subject ON trust_evaluation(subject_pub);
+CREATE INDEX IF NOT EXISTS idx_trust_eval_tag ON trust_evaluation(tag);
+`
+
+// migrationV4SQL adds the post_reply table for Twitter-style thread replies.
+const migrationV4SQL = `
+CREATE TABLE IF NOT EXISTS post_reply (
+    id              TEXT PRIMARY KEY,
+    reply_event_id  TEXT NOT NULL UNIQUE REFERENCES post(event_id),
+    parent_event_id TEXT NOT NULL REFERENCES post(event_id),
+    created_at      INTEGER NOT NULL DEFAULT (unixepoch())
+);
+
+CREATE INDEX IF NOT EXISTS idx_post_reply_parent ON post_reply(parent_event_id);
 `

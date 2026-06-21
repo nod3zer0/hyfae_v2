@@ -7,9 +7,9 @@ import '../stories/stories_bar_widget.dart';
 import '../stories/story_view_screen.dart';
 import '../../shared/models/wot_rating.dart';
 
-import '../../shared/widgets/wot_rating_sheet.dart';
 import 'twitter_compose_screen.dart';
 import 'twitter_feed_provider.dart';
+import '../profile/profile_screen.dart';
 import 'twitter_post_screen.dart';
 import 'widgets/twitter_post_card.dart';
 
@@ -87,22 +87,20 @@ class TwitterFeedScreen extends ConsumerWidget {
                           builder: (_) => TwitterPostScreen(postId: post.id),
                         ),
                       ),
+                      onTapAuthor: (author) {
+                        // Navigate to profile screen for this author
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => ProfileScreen(authorPubkey: author.pubkey),
+                          ),
+                        );
+                      },
                       onAction: (WotAction action, {WotRatingValue? rating}) async {
-                        WotRatingValue? finalRating = rating;
-                        if (finalRating == null) {
-                          finalRating = await WotRatingSheet.show(
-                            context,
-                            targetId: post.id,
-                            targetNickname: post.author.nickname ?? 'anon',
-                            targetContent: _snippet(post.content),
-                          );
-                        }
-
                         if (context.mounted) {
                           await controller.sendAction(
                             operation: _actionToOperation(action),
                             postId: post.id,
-                            rating: finalRating?.score,
+                            rating: rating?.score,
                           );
 
                           if (context.mounted) {
@@ -111,7 +109,7 @@ class TwitterFeedScreen extends ConsumerWidget {
                                 duration: const Duration(milliseconds: 900),
                                 content: Text(
                                   '${_labelForAction(action)} sent'
-                                  '${finalRating != null ? ' • WoT ${finalRating.score}' : ''}',
+                                  '${rating != null ? ' • WoT ${rating.score}' : ''}',
                                 ),
                               ),
                             );
@@ -205,13 +203,6 @@ class TwitterFeedScreen extends ConsumerWidget {
       height: 6,
       decoration: BoxDecoration(shape: BoxShape.circle, color: color),
     );
-  }
-
-  String _snippet(String text) {
-    if (text.length <= 80) {
-      return text;
-    }
-    return '${text.substring(0, 80)}...';
   }
 
   String _actionToOperation(WotAction action) {

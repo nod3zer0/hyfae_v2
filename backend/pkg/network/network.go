@@ -2,10 +2,13 @@ package network
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"log"
+	"strings"
 
+	"github.com/google/uuid"
 	"github.com/nbd-wtf/go-nostr"
 	"github.com/nbd-wtf/go-nostr/nip19"
 
@@ -30,6 +33,18 @@ func (s *Service) Handle(operation string, payload json.RawMessage) (json.RawMes
 		return s.addFriend(payload)
 	case "remove_friend":
 		return s.removeFriend(payload)
+	case "trust.evaluate":
+		return s.trustEvaluate(payload)
+	case "trust.get":
+		return s.trustGet(payload)
+	case "trust.get_all":
+		return s.trustGetAll(payload)
+	case "trust.bulk_get":
+		return s.trustBulkGet(payload)
+	case "trust.get_profile":
+		return s.trustGetProfile(payload)
+	case "trust.get_my_evaluations":
+		return s.trustGetMyEvaluations(payload)
 	}
 	return nil, fmt.Errorf("unknown network operation: %s", operation)
 }
@@ -308,5 +323,318 @@ func (s *Service) removeFriend(payload json.RawMessage) (json.RawMessage, error)
 		"status": "success",
 		"event":  evt,
 	})
+}
+
+// trustEvaluate sets or updates a tag-specific trust evaluation for an author.
+// Payload: {subjectPub, tag, weight (0-1), source (manual|compass), note?}
+func (s *Service) trustEvaluate(payload json.RawMessage) (json.RawMessage, error) {
+	var req struct {
+		SubjectPub string  `json:"subjectPub"`
+		Tag        string  `json:"tag"`
+		Weight     float64 `json:"weight"`
+		Source     string  `json:"source"`
+		Note       string  `json:"note,omitempty"`
+	}
+	if err := json.Unmarshal(payload, &req); err != nil {
+		return nil, fmt.Errorf("network: invalid trust.evaluate payload: %w", err)
+	}
+
+	// Validate weight range
+	if req.Weight < 0.0 || req.Weight > 1.0 {
+		return nil, fmt.Errorf("network: weight must be between 0.0 and 1.0")
+	}
+
+	// Validate source
+	if req.Source != "manual" && req.Source != "compass" {
+		return nil, fmt.Errorf("network: source must be 'manual' or 'compass'")
+	}
+
+	// Decode npub if needed
+	subjectPub := req.SubjectPub
+	if _, hex, err := nip19.Decode(req.SubjectPub); err == nil {
+		subjectPub = hex.(string)
+	}
+
+	ctx := context.Background()
+
+	// Ensure subject node exists
+	_ = s.db.Q.InsertNode(ctx, subjectPub)
+
+	// Upsert the trust evaluation
+	id := uuid.New().String()
+	err := s.db.Q.UpsertTrustEvaluation(ctx, dbgen.UpsertTrustEvaluationParams{
+		ID:         id,
+		SubjectPub: subjectPub,
+		Tag:        req.Tag,
+		Weight:     req.Weight,
+		Source:     req.Source,
+		Note:       sql.NullString{String: req.Note, Valid: req.Note != ""},
+	})
+	if err != nil {
+		return nil, fmt.Errorf("network: failed to upsert trust evaluation: %w", err)
+	}
+
+	log.Printf("[network] Trust evaluation: %s on tag '%s' = %.2f (source: %s)", subjectPub[:8], req.Tag, req.Weight, req.Source)
+
+	return json.Marshal(map[string]interface{}{
+		"success": true,
+		"subject": subjectPub,
+		"tag":     req.Tag,
+		"weight":  req.Weight,
+	})
+}
+
+// trustGet retrieves the trust score for a specific author+tag combination.
+// Payload: {subjectPub, tag}
+func (s *Service) trustGet(payload json.RawMessage) (json.RawMessage, error) {
+	var req struct {
+		SubjectPub string `json:"subjectPub"`
+		Tag        string `json:"tag"`
+	}
+	if err := json.Unmarshal(payload, &req); err != nil {
+		return nil, fmt.Errorf("network: invalid trust.get payload: %w", err)
+	}
+
+	subjectPub := req.SubjectPub
+	if _, hex, err := nip19.Decode(req.SubjectPub); err == nil {
+		subjectPub = hex.(string)
+	}
+
+	ctx := context.Background()
+	eval, err := s.db.Q.GetTrustEvaluation(ctx, dbgen.GetTrustEvaluationParams{
+		SubjectPub: subjectPub,
+		Tag:        req.Tag,
+	})
+	if err != nil {
+		// No evaluation found - return neutral score
+		return json.Marshal(map[string]interface{}{
+			"subject": subjectPub,
+			"tag":     req.Tag,
+			"weight":  0.5, // Neutral
+			"score":   2.5, // Neutral WoT score (0-5 scale)
+		})
+	}
+
+	return json.Marshal(map[string]interface{}{
+		"subject": subjectPub,
+		"tag":     eval.Tag,
+		"weight":  eval.Weight,
+		"score":   eval.Weight * 5.0,
+		"source":  eval.Source,
+	})
+}
+
+// trustGetAll retrieves all trust evaluations for a specific author.
+// Payload: {subjectPub}
+func (s *Service) trustGetAll(payload json.RawMessage) (json.RawMessage, error) {
+	var req struct {
+		SubjectPub string `json:"subjectPub"`
+	}
+	if err := json.Unmarshal(payload, &req); err != nil {
+		return nil, fmt.Errorf("network: invalid trust.get_all payload: %w", err)
+	}
+
+	subjectPub := req.SubjectPub
+	if _, hex, err := nip19.Decode(req.SubjectPub); err == nil {
+		subjectPub = hex.(string)
+	}
+
+	ctx := context.Background()
+	evals, err := s.db.Q.GetTrustEvaluationsBySubject(ctx, subjectPub)
+	if err != nil {
+		return json.Marshal(map[string]interface{}{"items": []interface{}{}})
+	}
+
+	items := make([]map[string]interface{}, len(evals))
+	for i, e := range evals {
+		items[i] = map[string]interface{}{
+			"tag":    e.Tag,
+			"weight": e.Weight,
+			"score":  e.Weight * 5.0,
+			"source": e.Source,
+		}
+	}
+
+	return json.Marshal(map[string]interface{}{
+		"subject": subjectPub,
+		"items":   items,
+	})
+}
+
+// trustBulkGet retrieves trust scores for multiple author+tag combinations in one query.
+// Used by feed rendering to avoid N individual queries.
+// Payload: {evaluations: [{subjectPub, tag}, ...]}
+func (s *Service) trustBulkGet(payload json.RawMessage) (json.RawMessage, error) {
+	var req struct {
+		Evaluations []struct {
+			SubjectPub string `json:"subjectPub"`
+			Tag        string `json:"tag"`
+		} `json:"evaluations"`
+	}
+	if err := json.Unmarshal(payload, &req); err != nil {
+		return nil, fmt.Errorf("network: invalid trust.bulk_get payload: %w", err)
+	}
+
+	if len(req.Evaluations) == 0 {
+		return json.Marshal(map[string]interface{}{"results": []interface{}{}})
+	}
+
+	ctx := context.Background()
+	results := make([]map[string]interface{}, len(req.Evaluations))
+
+	for i, ev := range req.Evaluations {
+		subjectPub := ev.SubjectPub
+		if _, hex, err := nip19.Decode(ev.SubjectPub); err == nil {
+			subjectPub = hex.(string)
+		}
+
+		// Try exact tag match first
+		eval, err := s.db.Q.GetTrustEvaluation(ctx, dbgen.GetTrustEvaluationParams{
+			SubjectPub: subjectPub,
+			Tag:        ev.Tag,
+		})
+
+		var weight float64
+		if err == nil {
+			weight = eval.Weight
+		} else {
+			// Fallback to parent tag
+			weight = s.calculateWoTScoreRecursive(ctx, subjectPub, getParentTag(ev.Tag))
+		}
+
+		results[i] = map[string]interface{}{
+			"subject": subjectPub,
+			"tag":     ev.Tag,
+			"weight":  weight,
+			"score":   weight * 5.0,
+		}
+	}
+
+	return json.Marshal(map[string]interface{}{"results": results})
+}
+
+// calculateWoTScoreRecursive computes WoT score with tag hierarchy fallback.
+func (s *Service) calculateWoTScoreRecursive(ctx context.Context, subjectPub, tag string) float64 {
+	if tag == "" {
+		return 0.5 // Neutral default when no parent tags exist
+	}
+
+	eval, err := s.db.Q.GetTrustEvaluation(ctx, dbgen.GetTrustEvaluationParams{
+		SubjectPub: subjectPub,
+		Tag:        tag,
+	})
+	if err == nil {
+		return eval.Weight
+	}
+
+	// Recurse to parent tag
+	return s.calculateWoTScoreRecursive(ctx, subjectPub, getParentTag(tag))
+}
+
+// getParentTag extracts the parent tag from a hierarchical tag.
+// e.g., "tech/programming/dart" → "tech/programming"
+func getParentTag(tag string) string {
+	idx := strings.LastIndex(tag, "/")
+	if idx == -1 {
+		return "" // Root level, no parent
+	}
+	return tag[:idx]
+}
+
+// CalculateWoTScore computes a 0.0-5.0 WoT score for an author on a specific tag.
+// This is the public API used by other modules (twitter, reddit) to get WoT scores.
+func (s *Service) CalculateWoTScore(ctx context.Context, authorPub, tag string) float64 {
+	weight := s.calculateWoTScoreRecursive(ctx, authorPub, tag)
+	return weight * 5.0
+}
+
+// CalculateOverallWoT averages trust scores across all tags for an author.
+func (s *Service) CalculateOverallWoT(ctx context.Context, authorPub string) float64 {
+	evals, err := s.db.Q.GetTrustEvaluationsBySubject(ctx, authorPub)
+	if err != nil || len(evals) == 0 {
+		return 2.5 // Neutral default
+	}
+
+	var sum float64
+	for _, e := range evals {
+		sum += e.Weight
+	}
+	return (sum / float64(len(evals))) * 5.0
+}
+
+// trustGetProfile returns all trust evaluations for an author with their overall WoT score.
+// Payload: {subjectPub}
+func (s *Service) trustGetProfile(payload json.RawMessage) (json.RawMessage, error) {
+	var req struct {
+		SubjectPub string `json:"subjectPub"`
+	}
+	if err := json.Unmarshal(payload, &req); err != nil {
+		return nil, fmt.Errorf("network: invalid trust.get_profile payload: %w", err)
+	}
+
+	subjectPub := req.SubjectPub
+	if _, hex, err := nip19.Decode(req.SubjectPub); err == nil {
+		subjectPub = hex.(string)
+	}
+
+	ctx := context.Background()
+	evals, err := s.db.Q.GetTrustEvaluationsBySubject(ctx, subjectPub)
+	if err != nil {
+		return json.Marshal(map[string]interface{}{
+			"subject":      subjectPub,
+			"overallScore": 2.5,
+			"tags":         []interface{}{},
+		})
+	}
+
+	// Build tag breakdown
+	tags := make([]map[string]interface{}, len(evals))
+	for i, e := range evals {
+		tags[i] = map[string]interface{}{
+			"tag":    e.Tag,
+			"weight": e.Weight,
+			"score":  e.Weight * 5.0,
+			"source": e.Source,
+			"note":   e.Note.String,
+		}
+	}
+
+	overallScore := s.CalculateOverallWoT(ctx, subjectPub)
+
+	return json.Marshal(map[string]interface{}{
+		"subject":      subjectPub,
+		"overallScore": overallScore,
+		"tags":         tags,
+	})
+}
+
+// trustGetMyEvaluations returns all trust evaluations made by the current user.
+// Payload: {} (empty)
+func (s *Service) trustGetMyEvaluations(payload json.RawMessage) (json.RawMessage, error) {
+	ctx := context.Background()
+
+	// Get all trust evaluations with optional post context
+	evals, err := s.db.Q.GetMyTrustEvaluations(ctx)
+	if err != nil {
+		return json.Marshal(map[string]interface{}{"items": []interface{}{}})
+	}
+
+	items := make([]map[string]interface{}, len(evals))
+	for i, e := range evals {
+		items[i] = map[string]interface{}{
+			"subjectPub":     e.SubjectPub,
+			"tag":            e.Tag,
+			"weight":         e.Weight,
+			"score":          e.Weight * 5.0,
+			"source":         e.Source,
+			"note":           e.Note.String,
+			"postContent":    e.PostContent.String,
+			"postAuthorPub":  e.PostAuthorPub.String,
+			"postCreatedAt":  e.PostCreatedAt.Int64,
+			"evaluatedAt":    e.UpdatedAt,
+		}
+	}
+
+	return json.Marshal(map[string]interface{}{"items": items})
 }
 

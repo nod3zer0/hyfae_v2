@@ -4,15 +4,17 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"nod3zer0/hyfae-v2/backend/pkg/network"
 	"nod3zer0/hyfae-v2/backend/pkg/store"
 )
 
 type Service struct {
-	db *store.DB
+	db         *store.DB
+	trustSvc   *network.Service
 }
 
-func NewService(db *store.DB) *Service {
-	return &Service{db: db}
+func NewService(db *store.DB, trustSvc *network.Service) *Service {
+	return &Service{db: db, trustSvc: trustSvc}
 }
 
 func (s *Service) Handle(operation string, payload json.RawMessage) (json.RawMessage, error) {

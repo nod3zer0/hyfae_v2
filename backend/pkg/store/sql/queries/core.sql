@@ -23,6 +23,9 @@ SELECT to_pub FROM relationship WHERE from_pub = ? AND kind = 'friend';
 -- name: GetGraphNodes :many
 SELECT * FROM node;
 
+-- name: GetNodeByPub :one
+SELECT * FROM node WHERE nostr_pub = ?;
+
 -- name: GetGraphEdges :many
 SELECT * FROM relationship;
 
@@ -68,4 +71,60 @@ SELECT * FROM post ORDER BY created_at DESC LIMIT ?;
 
 -- name: GetPostsByAuthor :many
 SELECT * FROM post WHERE author_pub = ? ORDER BY created_at DESC LIMIT ?;
+
+-- Trust Evaluation Queries
+
+-- name: UpsertTrustEvaluation :exec
+INSERT INTO trust_evaluation (id, subject_pub, tag, weight, source, note, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, strftime('%s', 'now'), strftime('%s', 'now'))
+ON CONFLICT(subject_pub, tag) DO UPDATE SET
+    weight = excluded.weight,
+    source = excluded.source,
+    note = excluded.note,
+    updated_at = strftime('%s', 'now');
+
+-- name: GetTrustEvaluation :one
+SELECT * FROM trust_evaluation WHERE subject_pub = ? AND tag = ?;
+
+-- name: GetTrustEvaluationsBySubject :many
+SELECT * FROM trust_evaluation WHERE subject_pub = ? ORDER BY tag ASC;
+
+-- name: GetTrustEvaluationsByTag :many
+SELECT * FROM trust_evaluation WHERE tag = ? ORDER BY subject_pub ASC;
+
+-- name: DeleteTrustEvaluation :exec
+DELETE FROM trust_evaluation WHERE subject_pub = ? AND tag = ?;
+
+-- name: BulkGetTrustEvaluations :many
+SELECT * FROM trust_evaluation
+WHERE (subject_pub, tag) IN (
+    SELECT value->>'$[0]', value->>'$[1]'
+    FROM json_each(?)
+);
+
+-- Post replies queries
+
+-- name: GetPostReplies :many
+SELECT p.* FROM post p
+JOIN post_reply pr ON p.event_id = pr.reply_event_id
+WHERE pr.parent_event_id = ?
+ORDER BY p.created_at ASC;
+
+-- name: InsertPostReply :exec
+INSERT INTO post_reply (id, reply_event_id, parent_event_id, created_at)
+VALUES (?, ?, ?, strftime('%s', 'now'))
+ON CONFLICT(reply_event_id) DO NOTHING;
+
+-- name: GetPostById :one
+SELECT * FROM post WHERE event_id = ?;
+
+-- name: GetMyTrustEvaluations :many
+SELECT
+    te.*,
+    p.content as post_content,
+    p.author_pub as post_author_pub,
+    p.created_at as post_created_at
+FROM trust_evaluation te
+LEFT JOIN post p ON te.subject_pub = p.author_pub
+ORDER BY te.updated_at DESC;
 

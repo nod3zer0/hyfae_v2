@@ -7,7 +7,48 @@ package dbgen
 
 import (
 	"context"
+	"database/sql"
 )
+
+const bulkGetTrustEvaluations = `-- name: BulkGetTrustEvaluations :many
+SELECT id, subject_pub, tag, weight, source, note, created_at, updated_at FROM trust_evaluation
+WHERE (subject_pub, tag) IN (
+    SELECT value->>'$[0]', value->>'$[1]'
+    FROM json_each(?)
+)
+`
+
+func (q *Queries) BulkGetTrustEvaluations(ctx context.Context) ([]TrustEvaluation, error) {
+	rows, err := q.db.QueryContext(ctx, bulkGetTrustEvaluations)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TrustEvaluation
+	for rows.Next() {
+		var i TrustEvaluation
+		if err := rows.Scan(
+			&i.ID,
+			&i.SubjectPub,
+			&i.Tag,
+			&i.Weight,
+			&i.Source,
+			&i.Note,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
 
 const deleteRelationship = `-- name: DeleteRelationship :exec
 DELETE FROM relationship WHERE from_pub = ? AND to_pub = ? AND kind = ?
@@ -30,6 +71,20 @@ DELETE FROM relay WHERE url = ?
 
 func (q *Queries) DeleteRelay(ctx context.Context, url string) error {
 	_, err := q.db.ExecContext(ctx, deleteRelay, url)
+	return err
+}
+
+const deleteTrustEvaluation = `-- name: DeleteTrustEvaluation :exec
+DELETE FROM trust_evaluation WHERE subject_pub = ? AND tag = ?
+`
+
+type DeleteTrustEvaluationParams struct {
+	SubjectPub string
+	Tag        string
+}
+
+func (q *Queries) DeleteTrustEvaluation(ctx context.Context, arg DeleteTrustEvaluationParams) error {
+	_, err := q.db.ExecContext(ctx, deleteTrustEvaluation, arg.SubjectPub, arg.Tag)
 	return err
 }
 
@@ -58,6 +113,39 @@ func (q *Queries) GetConversations(ctx context.Context, currentPub string) ([]Ge
 	for rows.Next() {
 		var i GetConversationsRow
 		if err := rows.Scan(&i.PeerPub, &i.LastActivity); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getFeedPosts = `-- name: GetFeedPosts :many
+SELECT event_id, author_pub, content, signature, created_at FROM post ORDER BY created_at DESC LIMIT ?
+`
+
+func (q *Queries) GetFeedPosts(ctx context.Context, limit int64) ([]Post, error) {
+	rows, err := q.db.QueryContext(ctx, getFeedPosts, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Post
+	for rows.Next() {
+		var i Post
+		if err := rows.Scan(
+			&i.EventID,
+			&i.AuthorPub,
+			&i.Content,
+			&i.Signature,
+			&i.CreatedAt,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -198,6 +286,170 @@ func (q *Queries) GetMessagesWithNode(ctx context.Context, arg GetMessagesWithNo
 	return items, nil
 }
 
+const getMyTrustEvaluations = `-- name: GetMyTrustEvaluations :many
+SELECT
+    te.id, te.subject_pub, te.tag, te.weight, te.source, te.note, te.created_at, te.updated_at,
+    p.content as post_content,
+    p.author_pub as post_author_pub,
+    p.created_at as post_created_at
+FROM trust_evaluation te
+LEFT JOIN post p ON te.subject_pub = p.author_pub
+ORDER BY te.updated_at DESC
+`
+
+type GetMyTrustEvaluationsRow struct {
+	ID            string
+	SubjectPub    string
+	Tag           string
+	Weight        float64
+	Source        string
+	Note          sql.NullString
+	CreatedAt     int64
+	UpdatedAt     int64
+	PostContent   sql.NullString
+	PostAuthorPub sql.NullString
+	PostCreatedAt sql.NullInt64
+}
+
+func (q *Queries) GetMyTrustEvaluations(ctx context.Context) ([]GetMyTrustEvaluationsRow, error) {
+	rows, err := q.db.QueryContext(ctx, getMyTrustEvaluations)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetMyTrustEvaluationsRow
+	for rows.Next() {
+		var i GetMyTrustEvaluationsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.SubjectPub,
+			&i.Tag,
+			&i.Weight,
+			&i.Source,
+			&i.Note,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.PostContent,
+			&i.PostAuthorPub,
+			&i.PostCreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getNodeByPub = `-- name: GetNodeByPub :one
+SELECT nostr_pub, nickname, last_seen FROM node WHERE nostr_pub = ?
+`
+
+func (q *Queries) GetNodeByPub(ctx context.Context, nostrPub string) (Node, error) {
+	row := q.db.QueryRowContext(ctx, getNodeByPub, nostrPub)
+	var i Node
+	err := row.Scan(&i.NostrPub, &i.Nickname, &i.LastSeen)
+	return i, err
+}
+
+const getPostById = `-- name: GetPostById :one
+SELECT event_id, author_pub, content, signature, created_at FROM post WHERE event_id = ?
+`
+
+func (q *Queries) GetPostById(ctx context.Context, eventID string) (Post, error) {
+	row := q.db.QueryRowContext(ctx, getPostById, eventID)
+	var i Post
+	err := row.Scan(
+		&i.EventID,
+		&i.AuthorPub,
+		&i.Content,
+		&i.Signature,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const getPostReplies = `-- name: GetPostReplies :many
+
+SELECT p.event_id, p.author_pub, p.content, p.signature, p.created_at FROM post p
+JOIN post_reply pr ON p.event_id = pr.reply_event_id
+WHERE pr.parent_event_id = ?
+ORDER BY p.created_at ASC
+`
+
+// Post replies queries
+func (q *Queries) GetPostReplies(ctx context.Context, parentEventID string) ([]Post, error) {
+	rows, err := q.db.QueryContext(ctx, getPostReplies, parentEventID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Post
+	for rows.Next() {
+		var i Post
+		if err := rows.Scan(
+			&i.EventID,
+			&i.AuthorPub,
+			&i.Content,
+			&i.Signature,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getPostsByAuthor = `-- name: GetPostsByAuthor :many
+SELECT event_id, author_pub, content, signature, created_at FROM post WHERE author_pub = ? ORDER BY created_at DESC LIMIT ?
+`
+
+type GetPostsByAuthorParams struct {
+	AuthorPub string
+	Limit     int64
+}
+
+func (q *Queries) GetPostsByAuthor(ctx context.Context, arg GetPostsByAuthorParams) ([]Post, error) {
+	rows, err := q.db.QueryContext(ctx, getPostsByAuthor, arg.AuthorPub, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Post
+	for rows.Next() {
+		var i Post
+		if err := rows.Scan(
+			&i.EventID,
+			&i.AuthorPub,
+			&i.Content,
+			&i.Signature,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getRelays = `-- name: GetRelays :many
 SELECT url, is_custom FROM relay ORDER BY url ASC
 `
@@ -212,6 +464,103 @@ func (q *Queries) GetRelays(ctx context.Context) ([]Relay, error) {
 	for rows.Next() {
 		var i Relay
 		if err := rows.Scan(&i.Url, &i.IsCustom); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getTrustEvaluation = `-- name: GetTrustEvaluation :one
+SELECT id, subject_pub, tag, weight, source, note, created_at, updated_at FROM trust_evaluation WHERE subject_pub = ? AND tag = ?
+`
+
+type GetTrustEvaluationParams struct {
+	SubjectPub string
+	Tag        string
+}
+
+func (q *Queries) GetTrustEvaluation(ctx context.Context, arg GetTrustEvaluationParams) (TrustEvaluation, error) {
+	row := q.db.QueryRowContext(ctx, getTrustEvaluation, arg.SubjectPub, arg.Tag)
+	var i TrustEvaluation
+	err := row.Scan(
+		&i.ID,
+		&i.SubjectPub,
+		&i.Tag,
+		&i.Weight,
+		&i.Source,
+		&i.Note,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getTrustEvaluationsBySubject = `-- name: GetTrustEvaluationsBySubject :many
+SELECT id, subject_pub, tag, weight, source, note, created_at, updated_at FROM trust_evaluation WHERE subject_pub = ? ORDER BY tag ASC
+`
+
+func (q *Queries) GetTrustEvaluationsBySubject(ctx context.Context, subjectPub string) ([]TrustEvaluation, error) {
+	rows, err := q.db.QueryContext(ctx, getTrustEvaluationsBySubject, subjectPub)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TrustEvaluation
+	for rows.Next() {
+		var i TrustEvaluation
+		if err := rows.Scan(
+			&i.ID,
+			&i.SubjectPub,
+			&i.Tag,
+			&i.Weight,
+			&i.Source,
+			&i.Note,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getTrustEvaluationsByTag = `-- name: GetTrustEvaluationsByTag :many
+SELECT id, subject_pub, tag, weight, source, note, created_at, updated_at FROM trust_evaluation WHERE tag = ? ORDER BY subject_pub ASC
+`
+
+func (q *Queries) GetTrustEvaluationsByTag(ctx context.Context, tag string) ([]TrustEvaluation, error) {
+	rows, err := q.db.QueryContext(ctx, getTrustEvaluationsByTag, tag)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TrustEvaluation
+	for rows.Next() {
+		var i TrustEvaluation
+		if err := rows.Scan(
+			&i.ID,
+			&i.SubjectPub,
+			&i.Tag,
+			&i.Weight,
+			&i.Source,
+			&i.Note,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -270,6 +619,48 @@ func (q *Queries) InsertNode(ctx context.Context, nostrPub string) error {
 	return err
 }
 
+const insertPost = `-- name: InsertPost :exec
+INSERT INTO post (event_id, author_pub, content, signature, created_at)
+VALUES (?, ?, ?, ?, ?)
+ON CONFLICT DO NOTHING
+`
+
+type InsertPostParams struct {
+	EventID   string
+	AuthorPub string
+	Content   string
+	Signature string
+	CreatedAt int64
+}
+
+func (q *Queries) InsertPost(ctx context.Context, arg InsertPostParams) error {
+	_, err := q.db.ExecContext(ctx, insertPost,
+		arg.EventID,
+		arg.AuthorPub,
+		arg.Content,
+		arg.Signature,
+		arg.CreatedAt,
+	)
+	return err
+}
+
+const insertPostReply = `-- name: InsertPostReply :exec
+INSERT INTO post_reply (id, reply_event_id, parent_event_id, created_at)
+VALUES (?, ?, ?, strftime('%s', 'now'))
+ON CONFLICT(reply_event_id) DO NOTHING
+`
+
+type InsertPostReplyParams struct {
+	ID            string
+	ReplyEventID  string
+	ParentEventID string
+}
+
+func (q *Queries) InsertPostReply(ctx context.Context, arg InsertPostReplyParams) error {
+	_, err := q.db.ExecContext(ctx, insertPostReply, arg.ID, arg.ReplyEventID, arg.ParentEventID)
+	return err
+}
+
 const insertRelationship = `-- name: InsertRelationship :exec
 INSERT INTO relationship (from_pub, to_pub, kind, created_at)
 VALUES (?, ?, ?, strftime('%s', 'now'))
@@ -302,6 +693,39 @@ func (q *Queries) InsertRelay(ctx context.Context, arg InsertRelayParams) error 
 	return err
 }
 
+const upsertTrustEvaluation = `-- name: UpsertTrustEvaluation :exec
+
+INSERT INTO trust_evaluation (id, subject_pub, tag, weight, source, note, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, strftime('%s', 'now'), strftime('%s', 'now'))
+ON CONFLICT(subject_pub, tag) DO UPDATE SET
+    weight = excluded.weight,
+    source = excluded.source,
+    note = excluded.note,
+    updated_at = strftime('%s', 'now')
+`
+
+type UpsertTrustEvaluationParams struct {
+	ID         string
+	SubjectPub string
+	Tag        string
+	Weight     float64
+	Source     string
+	Note       sql.NullString
+}
+
+// Trust Evaluation Queries
+func (q *Queries) UpsertTrustEvaluation(ctx context.Context, arg UpsertTrustEvaluationParams) error {
+	_, err := q.db.ExecContext(ctx, upsertTrustEvaluation,
+		arg.ID,
+		arg.SubjectPub,
+		arg.Tag,
+		arg.Weight,
+		arg.Source,
+		arg.Note,
+	)
+	return err
+}
+
 const upsertUser = `-- name: UpsertUser :exec
 INSERT INTO user (nostr_pub, encrypted_nostr_priv, nickname)
 VALUES (?, ?, ?)
@@ -320,72 +744,3 @@ func (q *Queries) UpsertUser(ctx context.Context, arg UpsertUserParams) error {
 	_, err := q.db.ExecContext(ctx, upsertUser, arg.NostrPub, arg.EncryptedNostrPriv, arg.Nickname)
 	return err
 }
-
-const insertPost = `-- name: InsertPost :exec
-INSERT INTO post (event_id, author_pub, content, signature, created_at)
-VALUES (?, ?, ?, ?, ?)
-ON CONFLICT DO NOTHING
-`
-
-type InsertPostParams struct {
-	EventID   string
-	AuthorPub string
-	Content   string
-	Signature string
-	CreatedAt int64
-}
-
-func (q *Queries) InsertPost(ctx context.Context, arg InsertPostParams) error {
-	_, err := q.db.ExecContext(ctx, insertPost,
-		arg.EventID, arg.AuthorPub, arg.Content, arg.Signature, arg.CreatedAt,
-	)
-	return err
-}
-
-const getFeedPosts = `-- name: GetFeedPosts :many
-SELECT event_id, author_pub, content, signature, created_at FROM post ORDER BY created_at DESC LIMIT ?
-`
-
-func (q *Queries) GetFeedPosts(ctx context.Context, limit int64) ([]Post, error) {
-	rows, err := q.db.QueryContext(ctx, getFeedPosts, limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []Post
-	for rows.Next() {
-		var i Post
-		if err := rows.Scan(&i.EventID, &i.AuthorPub, &i.Content, &i.Signature, &i.CreatedAt); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	return items, rows.Err()
-}
-
-const getPostsByAuthor = `-- name: GetPostsByAuthor :many
-SELECT event_id, author_pub, content, signature, created_at FROM post WHERE author_pub = ? ORDER BY created_at DESC LIMIT ?
-`
-
-type GetPostsByAuthorParams struct {
-	AuthorPub string
-	Limit     int64
-}
-
-func (q *Queries) GetPostsByAuthor(ctx context.Context, arg GetPostsByAuthorParams) ([]Post, error) {
-	rows, err := q.db.QueryContext(ctx, getPostsByAuthor, arg.AuthorPub, arg.Limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []Post
-	for rows.Next() {
-		var i Post
-		if err := rows.Scan(&i.EventID, &i.AuthorPub, &i.Content, &i.Signature, &i.CreatedAt); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	return items, rows.Err()
-}
-

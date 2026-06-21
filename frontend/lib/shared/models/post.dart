@@ -12,6 +12,7 @@ class Post {
     this.repostCount = 0,
     this.likeCount = 0,
     this.isBoostedByNetwork = false,
+    this.tags = const [],
   });
 
   final String id;
@@ -24,6 +25,7 @@ class Post {
   final int repostCount;
   final int likeCount;
   final bool isBoostedByNetwork;
+  final List<String> tags;
 
   Post copyWith({
     String? id,
@@ -36,6 +38,7 @@ class Post {
     int? repostCount,
     int? likeCount,
     bool? isBoostedByNetwork,
+    List<String>? tags,
   }) {
     return Post(
       id: id ?? this.id,
@@ -48,6 +51,7 @@ class Post {
       repostCount: repostCount ?? this.repostCount,
       likeCount: likeCount ?? this.likeCount,
       isBoostedByNetwork: isBoostedByNetwork ?? this.isBoostedByNetwork,
+      tags: tags ?? this.tags,
     );
   }
 }
