@@ -53,15 +53,21 @@ func RegisterSync(ctx context.Context, db *store.DB, onUiEvent func(typ, mod, op
 	})
 
 
-	// Historical backfill: fetch recent Kind 1 posts from all relays.
+	// Historical backfill: fetch recent Kind 1 posts from all relays (limited to last 24h).
 	go func() {
 		relayUrls := loadRelayUrls(ctx, db)
 		if len(relayUrls) == 0 {
 			return
 		}
 
-		log.Printf("[twitter] Starting historical feed backfill across %d relay(s)...", len(relayUrls))
-		sub := relay.GlobalPool.SubManyEose(ctx, relayUrls, feedFilter)
+		// Limit to posts from last 24 hours to avoid flooding the DB
+		since := nostr.Timestamp(time.Now().Unix() - 24*60*60)
+		limitedFilter := nostr.Filters{
+			{Kinds: []int{1, 6, 7}, Since: &since},
+		}
+
+		log.Printf("[twitter] Starting historical feed backfill (last 24h) across %d relay(s)...", len(relayUrls))
+		sub := relay.GlobalPool.SubManyEose(ctx, relayUrls, limitedFilter)
 		newCount := 0
 		for ev := range sub {
 			select {

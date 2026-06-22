@@ -66,7 +66,7 @@ class _RedditPostCardState extends State<RedditPostCard> {
           ]
         : [];
 
-    return GestureDetector(
+    return InkWell(
       onTap: () {
         if (_isRating) {
           setState(() => _isRating = false);

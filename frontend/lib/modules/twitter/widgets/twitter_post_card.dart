@@ -131,7 +131,7 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard> {
               )
             : null);
 
-    return GestureDetector(
+    return InkWell(
       onTap: () {
         if (_isRating) {
           setState(() => _isRating = false);
@@ -175,15 +175,15 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard> {
                   ),
                 ),
                 const SizedBox(width: 8),
-                InkWell(
-                  onTap: () {
-                    if (widget.onTapAuthor != null) {
-                      widget.onTapAuthor!(widget.post.author);
-                    } else {
-                      _showAuthorTrustSheet();
-                    }
-                  },
-                  child: Expanded(
+                Expanded(
+                  child: InkWell(
+                    onTap: () {
+                      if (widget.onTapAuthor != null) {
+                        widget.onTapAuthor!(widget.post.author);
+                      } else {
+                        _showAuthorTrustSheet();
+                      }
+                    },
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[

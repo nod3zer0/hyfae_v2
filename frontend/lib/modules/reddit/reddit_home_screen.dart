@@ -59,7 +59,7 @@ class RedditHomeScreen extends ConsumerWidget {
               separatorBuilder: (_, __) => const SizedBox(width: 6),
               itemBuilder: (BuildContext context, int index) {
                 final String community = visibleCommunities[index];
-                return GestureDetector(
+                return InkWell(
                   onTap: () {
                     Navigator.of(context).push(
                       MaterialPageRoute<void>(
@@ -161,7 +161,7 @@ class _CommunityPreviewTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
+    return InkWell(
       onTap: onTap,
       child: Container(
         margin: const EdgeInsets.only(bottom: 8),
@@ -173,7 +173,7 @@ class _CommunityPreviewTile extends StatelessWidget {
         ),
         child: Row(
           children: <Widget>[
-            Icon(Icons.forum_outlined        , size: 18, color: HyfaeColors.accent),
+            Icon(Icons.forum_outlined, size: 18, color: HyfaeColors.accent),
             const SizedBox(width: 8),
             Expanded(
               child: Column(

@@ -36,7 +36,7 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
     _subscription = ref.read(engineProvider).events.listen(_onEvent);
     ref.onDispose(() => _subscription?.cancel());
     unawaited(_requestInitialFeed());
-    return TwitterFeedState(posts: _dummyPosts(), loading: false);
+    return const TwitterFeedState(posts: <Post>[], loading: true);
   }
 
   Future<void> _requestInitialFeed() async {
@@ -124,16 +124,14 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
 
     if (event.operation == BackendEndpoints.twitterFeedGet && event.type == 'result') {
       final Object? items = event.payload['items'];
-      if (items is List) {
-        final List<Post> parsed = items
-            .whereType<Map>()
-            .map((Map item) => _postFromPayload(item.cast<String, Object?>()))
-            .toList(growable: false);
-        state = state.copyWith(
-          loading: false,
-          posts: parsed.isEmpty ? state.posts : parsed,
-        );
-      }
+      final List<Post> parsed = (items as List?)?.whereType<Map>()
+              .map((Map item) => _postFromPayload(item.cast<String, Object?>()))
+              .toList(growable: false) ??
+          <Post>[];
+      state = state.copyWith(
+        loading: false,
+        posts: parsed,
+      );
     }
 
     if (event.operation == BackendEndpoints.eventNew && event.type == 'event') {
@@ -143,58 +141,6 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
         state = state.copyWith(posts: <Post>[post, ...state.posts]);
       }
     }
-  }
-
-  List<Post> _dummyPosts() {
-    final DateTime now = DateTime.now();
-    return <Post>[
-      Post(
-        id: 'dummy-tw-1',
-        author: const Profile(
-          pubkey: 'hyfae:alice',
-          nickname: 'alice',
-          wotScore: 4.8,
-        ),
-        content:
-            'Testing a local Hyfae build. WoT-first social UX is coming together nicely 👀',
-        timestamp: now.subtract(const Duration(minutes: 8)),
-        wotScore: 4.6,
-        replyCount: 3,
-        repostCount: 2,
-        likeCount: 11,
-      ),
-      Post(
-        id: 'dummy-tw-2',
-        author: const Profile(
-          pubkey: 'hyfae:bob',
-          nickname: 'bob',
-          wotScore: 3.9,
-        ),
-        content:
-            'Reminder: every like/repost asks for WoT rating so trust graph stays fresh.',
-        timestamp: now.subtract(const Duration(minutes: 42)),
-        wotScore: 3.8,
-        replyCount: 5,
-        repostCount: 1,
-        likeCount: 7,
-      ),
-      Post(
-        id: 'dummy-tw-3',
-        author: const Profile(
-          pubkey: 'hyfae:carol',
-          nickname: 'carol',
-          wotScore: 4.2,
-        ),
-        content:
-            'Anyone else using Linux desktop target for fast Flutter iteration?',
-        timestamp: now.subtract(const Duration(hours: 2)),
-        wotScore: 4.1,
-        replyCount: 9,
-        repostCount: 4,
-        likeCount: 24,
-        isBoostedByNetwork: true,
-      ),
-    ];
   }
 
   void _applyOptimisticAction({
