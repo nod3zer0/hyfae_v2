@@ -6,14 +6,18 @@ import '../../../shared/models/post.dart';
 import '../../../shared/models/profile.dart';
 import '../../../shared/models/wot_rating.dart';
 import '../../../shared/theme/app_theme.dart';
+import '../../../shared/utils/datetime_utils.dart';
+import '../../../shared/widgets/action_button.dart';
 import '../../../shared/widgets/add_context_sheet.dart';
 import '../../../shared/widgets/aggregated_context_box.dart';
 import '../../../shared/widgets/avatar_widget.dart';
+import '../../../shared/widgets/tag_chip.dart';
 import '../../../shared/widgets/trust_compass_sheet.dart';
 import '../../../shared/widgets/wot_rating_hold_wrapper.dart';
 import '../../../shared/widgets/wot_score_badge.dart';
 import '../../../shared/widgets/accuracy_slider.dart';
 import '../../profile/profile_screen.dart';
+import '../../trust/trust_service.dart';
 import '../../../src/core/contracts/backend_contracts.dart';
 import '../../../shared/engine_provider.dart';
 
@@ -59,22 +63,13 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard> {
         : ['general'];
 
     try {
-      // Send evaluation for EACH tag in the post
-      for (final tag in tagsToEvaluate) {
-        await ref.read(engineProvider).send(EngineRequest(
-          requestId: DateTime.now().millisecondsSinceEpoch,
-          module: 'network',
-          operation: 'trust.evaluate',
-          type: EngineOperationType.command,
-          payload: {
-            'subjectPub': authorPub,
-            'tag': tag,
-            'weight': trustWeight,
-            'source': 'compass',
-            if (note != null && note.isNotEmpty) 'note': note,
-          },
-        ));
-      }
+      await TrustService.evaluateTrust(
+        engine: ref.read(engineProvider),
+        subjectPub: authorPub,
+        tags: tagsToEvaluate,
+        weight: trustWeight,
+        note: note,
+      );
 
       if (mounted) {
         final String tagsList = tagsToEvaluate.map((t) => '#$t').join(' ');
@@ -201,7 +196,7 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard> {
                           ),
                         ),
                         Text(
-                          _timeAgo(widget.post.timestamp),
+                          DateTimeUtils.timeAgo(widget.post.timestamp),
                           style: const TextStyle(
                             color: HyfaeColors.textMuted,
                             fontSize: 10,
@@ -255,24 +250,9 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard> {
               Wrap(
                 spacing: 4,
                 runSpacing: 4,
-                children: widget.post.tags.map((tag) {
-                  return Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: HyfaeColors.spore,
-                      borderRadius: BorderRadius.circular(4),
-                      border: Border.all(color: HyfaeColors.border, width: 0.5),
-                    ),
-                    child: Text(
-                      '#$tag',
-                      style: const TextStyle(
-                        color: HyfaeColors.accent,
-                        fontSize: 9,
-                        fontFamily: 'monospace',
-                      ),
-                    ),
-                  );
-                }).toList(),
+                children: widget.post.tags
+                    .map((tag) => TagChip(tag: tag))
+                    .toList(),
               ),
             ],
 
@@ -326,10 +306,10 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard> {
                       );
                       widget.onAction(WotAction.like);
                     },
-                    child: _ActionButton(
+                    child: ActionButton(
                       icon: Icons.verified_outlined,
                       label: '${widget.post.likeCount}',
-                      onTap: () async {
+                      onPressed: () async {
                         final result = await TrustCompassSheet.show(
                           context,
                           targetId: widget.post.id,
@@ -350,10 +330,10 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard> {
                     ),
                   ),
                   const SizedBox(width: 12),
-                  _ActionButton(
+                  ActionButton(
                     icon: Icons.chat_bubble_outline,
                     label: '${widget.post.replyCount}',
-                    onTap: () => widget.onOpen?.call(),
+                    onPressed: () => widget.onOpen?.call(),
                   ),
                   const SizedBox(width: 12),
                   WotRatingHoldWrapper(
@@ -366,10 +346,10 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard> {
                       );
                       widget.onAction(WotAction.repost);
                     },
-                    child: _ActionButton(
+                    child: ActionButton(
                       icon: Icons.repeat,
                       label: '${widget.post.repostCount}',
-                      onTap: () async {
+                      onPressed: () async {
                         final result = await TrustCompassSheet.show(
                           context,
                           targetId: widget.post.id,
@@ -389,10 +369,10 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard> {
                     ),
                   ),
                   const SizedBox(width: 12),
-                  _ActionButton(
+                  ActionButton(
                     icon: Icons.add_comment_outlined,
                     label: 'Add Context',
-                    onTap: () => AddContextSheet.show(
+                    onPressed: () => AddContextSheet.show(
                       context,
                       targetId: widget.post.id,
                       targetNickname: widget.post.author.nickname ?? 'anon',
@@ -408,19 +388,6 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard> {
     );
   }
 
-  String _timeAgo(DateTime timestamp) {
-    final Duration difference = DateTime.now().difference(timestamp);
-    if (difference.inMinutes < 1) {
-      return 'now';
-    }
-    if (difference.inHours < 1) {
-      return '${difference.inMinutes} min ago';
-    }
-    if (difference.inDays < 1) {
-      return '${difference.inHours} hr ago';
-    }
-    return '${difference.inDays}d ago';
-  }
 
   void _showAuthorTrustSheet() {
     showModalBottomSheet(
@@ -431,39 +398,6 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard> {
           author: widget.post.author,
           postContent: widget.post.content,
         ),
-      ),
-    );
-  }
-}
-
-class _ActionButton extends StatelessWidget {
-  const _ActionButton({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          Icon(icon, size: 12, color: HyfaeColors.textDim),
-          const SizedBox(width: 4),
-          Text(
-            label,
-            style: const TextStyle(
-              color: HyfaeColors.textDim,
-              fontSize: 10,
-            ),
-          ),
-        ],
       ),
     );
   }

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/avatar_widget.dart';
+import '../../shared/widgets/empty_state_placeholder.dart';
 import '../profile/network_provider.dart';
 import '../profile/profile_screen.dart';
 import 'dm_chat_screen.dart';
@@ -27,11 +28,9 @@ class DmHomeScreen extends ConsumerWidget {
               final friends = graphData.nodes.where((n) => n.kind == 'friend').toList();
               
               if (dms.isEmpty && friends.isEmpty) {
-                return const Center(
-                  child: Text(
-                    'No active network connections or messages.',
-                    style: TextStyle(color: HyfaeColors.textMuted),
-                  ),
+                return const EmptyStatePlaceholder(
+                  message: 'No active network connections or messages.',
+                  icon: Icons.chat_bubble_outline,
                 );
               }
 
@@ -115,11 +114,21 @@ class DmHomeScreen extends ConsumerWidget {
               );
             },
             loading: () => const Center(child: CircularProgressIndicator(color: HyfaeColors.accent)),
-            error: (e, st) => Center(child: Text('Error resolving friends natively: $e', style: const TextStyle(color: Colors.redAccent))),
+            error: (e, st) => Center(
+              child: Text(
+                'Error resolving friends: $e',
+                style: const TextStyle(color: HyfaeColors.red),
+              ),
+            ),
           );
         },
         loading: () => const Center(child: CircularProgressIndicator(color: HyfaeColors.accent)),
-        error: (e, st) => Center(child: Text('Error connecting to engine: $e', style: const TextStyle(color: Colors.redAccent))),
+        error: (e, st) => Center(
+          child: Text(
+            'Error connecting to engine: $e',
+            style: const TextStyle(color: HyfaeColors.red),
+          ),
+        ),
       ),
       floatingActionButton: FloatingActionButton(
         heroTag: 'dm_fab',

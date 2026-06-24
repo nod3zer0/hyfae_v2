@@ -169,7 +169,12 @@ class _DmChatScreenState extends ConsumerState<DmChatScreen> {
                 );
               },
               loading: () => const Center(child: CircularProgressIndicator(color: HyfaeColors.accent)),
-              error: (e, st) => Center(child: Text('Error: $e', style: const TextStyle(color: Colors.redAccent))),
+              error: (e, st) => Center(
+                child: Text(
+                  'Error: $e',
+                  style: const TextStyle(color: HyfaeColors.red),
+                ),
+              ),
             ),
           ),
           Container(

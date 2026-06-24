@@ -2,7 +2,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../shared/engine_provider.dart';
 import '../../shared/models/post.dart';
-import '../../shared/models/profile.dart';
+import '../../shared/models/serializers/post_serializer.dart';
 import '../../src/core/contracts/backend_contracts.dart';
 import 'twitter_feed_provider.dart';
 
@@ -46,59 +46,13 @@ class TwitterFriendsFeedController extends Notifier<TwitterFeedState> {
     if (event.operation == 'feed.friends' && event.type == 'result') {
       final List<dynamic> rawItems = event.payload['items'] as List? ?? [];
       final List<Post> posts = rawItems
-          .map((raw) => _postFromPayload(raw as Map<String, Object?>))
+          .map((raw) => PostSerializer.fromJson(raw as Map<String, Object?>))
           .toList();
       state = state.copyWith(posts: posts, loading: false);
     }
   }
 
   int _nextRequestId() => ++_requestCounter;
-
-  Post _postFromPayload(Map<String, Object?> json) {
-    final Map<String, Object?> authorJson =
-        (json['author'] as Map?)?.cast<String, Object?>() ??
-        <String, Object?>{};
-    final String pubkey = authorJson['pubkey']?.toString() ?? '';
-    final String? nickname = authorJson['nickname']?.toString();
-
-    return Post(
-      id: json['id']?.toString() ?? '',
-      author: Profile(
-        pubkey: pubkey,
-        nickname: nickname ?? (pubkey.length > 8 ? pubkey.substring(0, 8) : 'anon'),
-        avatarUrl: authorJson['avatarUrl']?.toString(),
-        wotScore: _asDouble(authorJson['wotScore']),
-      ),
-      content: json['content']?.toString() ?? '',
-      timestamp:
-          DateTime.tryParse(json['timestamp']?.toString() ?? '') ??
-          DateTime.now(),
-      imageUrl: json['imageUrl']?.toString(),
-      wotScore: _asDouble(json['wotScore']),
-      replyCount: _asInt(json['replyCount']) ?? 0,
-      repostCount: _asInt(json['repostCount']) ?? 0,
-      likeCount: _asInt(json['likeCount']) ?? 0,
-      isBoostedByNetwork: json['boostedByNetwork'] == true,
-      tags: _asStringList(json['tags']),
-    );
-  }
-
-  List<String> _asStringList(Object? value) {
-    if (value is List) {
-      return value.whereType<String>().toList();
-    }
-    return const [];
-  }
-
-  double? _asDouble(Object? value) {
-    if (value is double) return value;
-    if (value is int) return value.toDouble();
-    if (value is num) return value.toDouble();
-    return null;
-  }
-
-  int? _asInt(Object? value) =>
-      value is int ? value : (value is num ? value.toInt() : null);
 
   // Action handler for post interactions
   Future<void> sendAction({

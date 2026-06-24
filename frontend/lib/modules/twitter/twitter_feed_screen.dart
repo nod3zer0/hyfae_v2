@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../shared/theme/app_theme.dart';
+import '../../shared/widgets/empty_state_placeholder.dart';
+import '../../shared/widgets/error_handler.dart';
 import '../stories/stories_bar_provider.dart';
 import '../stories/stories_bar_widget.dart';
 import '../stories/story_view_screen.dart';
@@ -107,14 +109,10 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> with Sing
                 if (filteredPosts.isEmpty)
                   SliverFillRemaining(
                     hasScrollBody: false,
-                    child: Center(
-                      child: Text(
-                        _tabController.index == 0
-                            ? 'No posts yet. Tap + to post.'
-                            : 'No posts from friends yet.\nAdd friends to see their posts.',
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(color: HyfaeColors.textDim),
-                      ),
+                    child: EmptyStatePlaceholder(
+                      message: _tabController.index == 0
+                          ? 'No posts yet. Tap + to post.'
+                          : 'No posts from friends yet.\nAdd friends to see their posts.',
                     ),
                   ),
                 SliverList(
@@ -162,33 +160,15 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> with Sing
                             );
                           }
                         } catch (e, stack) {
-                          final errorMsg = 'Error: $e\nStack: $stack';
-                          print('[Feed] ERROR sending action: $errorMsg');
+                          print('[Feed] ERROR sending action: $e\n$stack');
 
                           if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                duration: const Duration(seconds: 10),
-                                backgroundColor: HyfaeColors.red,
-                                content: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text('Failed to ${_labelForAction(action)}: $e'),
-                                    const SizedBox(height: 4),
-                                    TextButton.icon(
-                                      onPressed: () {
-                                        Clipboard.setData(ClipboardData(text: errorMsg));
-                                        ScaffoldMessenger.of(context).showSnackBar(
-                                          const SnackBar(content: Text('Error copied to clipboard')),
-                                        );
-                                      },
-                                      icon: const Icon(Icons.copy, size: 16, color: Colors.white),
-                                      label: const Text('Copy error', style: TextStyle(color: Colors.white)),
-                                    ),
-                                  ],
-                                ),
-                              ),
+                            ErrorHandler.showError(
+                              context,
+                              'Failed to ${_labelForAction(action)}',
+                              e,
+                              stackTrace: stack,
+                              allowCopy: true,
                             );
                           }
                         }

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/avatar_widget.dart';
+import '../../shared/widgets/error_handler.dart';
 import '../../shared/widgets/reputation_radar_chart.dart';
 import '../settings/settings_screen.dart';
 import '../wot_history/wot_history_screen.dart';
@@ -210,12 +211,10 @@ class ProfileScreen extends ConsumerWidget {
                       }
                     } catch (e) {
                       if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                              content: Text(
-                            'Failed to extend network: $e',
-                            style: const TextStyle(color: HyfaeColors.red),
-                          )),
+                        ErrorHandler.showError(
+                          context,
+                          'Failed to extend network',
+                          e,
                         );
                       }
                     }

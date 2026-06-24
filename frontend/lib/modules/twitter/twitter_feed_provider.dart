@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../shared/engine_provider.dart';
 import '../../shared/models/post.dart';
 import '../../shared/models/profile.dart';
+import '../../shared/models/serializers/post_serializer.dart';
 import '../../src/core/contracts/backend_contracts.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 
@@ -125,7 +126,7 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
     if (event.operation == BackendEndpoints.twitterFeedGet && event.type == 'result') {
       final Object? items = event.payload['items'];
       final List<Post> parsed = (items as List?)?.whereType<Map>()
-              .map((Map item) => _postFromPayload(item.cast<String, Object?>()))
+              .map((Map item) => PostSerializer.fromJson(item.cast<String, Object?>()))
               .toList(growable: false) ??
           <Post>[];
       state = state.copyWith(
@@ -139,7 +140,7 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
     // if (event.operation == BackendEndpoints.eventNew && event.type == 'event') {
     //   final Object? raw = event.payload['item'];
     //   if (raw is Map<String, Object?>) {
-    //     final Post post = _postFromPayload(raw);
+    //     final Post post = PostSerializer.fromJson(raw);
     //     state = state.copyWith(posts: <Post>[post, ...state.posts]);
     //   }
     // }
@@ -195,65 +196,5 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
     return (current + rating) / 2;
   }
 
-  Post _postFromPayload(Map<String, Object?> json) {
-    final Map<String, Object?> authorJson =
-        (json['author'] as Map?)?.cast<String, Object?>() ??
-        <String, Object?>{};
-
-    final String pubkey = authorJson['pubkey']?.toString() ?? '';
-    final String? nickname = authorJson['nickname']?.toString();
-
-    return Post(
-      id: json['id']?.toString() ?? '',
-      author: Profile(
-        pubkey: pubkey,
-        nickname: nickname ?? (pubkey.length > 8 ? pubkey.substring(0, 8) : 'anon'),
-        avatarUrl: authorJson['avatarUrl']?.toString(),
-        wotScore: _asDouble(authorJson['wotScore']),
-      ),
-      content: json['content']?.toString() ?? '',
-      timestamp:
-          DateTime.tryParse(json['timestamp']?.toString() ?? '') ??
-          DateTime.now(),
-      imageUrl: json['imageUrl']?.toString(),
-      wotScore: _asDouble(json['wotScore']),
-      replyCount: _asInt(json['replyCount']) ?? 0,
-      repostCount: _asInt(json['repostCount']) ?? 0,
-      likeCount: _asInt(json['likeCount']) ?? 0,
-      isBoostedByNetwork: json['boostedByNetwork'] == true,
-      tags: _asStringList(json['tags']),
-    );
-  }
-
-  List<String> _asStringList(Object? value) {
-    if (value is List) {
-      return value.whereType<String>().toList();
-    }
-    return const [];
-  }
-
   int _nextRequestId() => ++_requestCounter;
-
-  int? _asInt(Object? value) {
-    if (value is int) {
-      return value;
-    }
-    if (value is String) {
-      return int.tryParse(value);
-    }
-    return null;
-  }
-
-  double? _asDouble(Object? value) {
-    if (value is double) {
-      return value;
-    }
-    if (value is int) {
-      return value.toDouble();
-    }
-    if (value is String) {
-      return double.tryParse(value);
-    }
-    return null;
-  }
 }

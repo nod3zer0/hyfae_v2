@@ -267,4 +267,31 @@ class AppTheme {
       ),
     );
   }
+
+  // Common text style constants to reduce inline style definitions
+  static const TextStyle captionMuted = TextStyle(
+    fontSize: 12,
+    color: HyfaeColors.textMuted,
+  );
+
+  static const TextStyle authorName = TextStyle(
+    fontSize: 13,
+    fontWeight: FontWeight.w500,
+    color: HyfaeColors.text,
+  );
+
+  static const TextStyle timestamp = TextStyle(
+    fontSize: 11,
+    color: HyfaeColors.textMuted,
+  );
+
+  static const TextStyle tagLabel = TextStyle(
+    fontSize: 11,
+    color: HyfaeColors.accent,
+  );
+
+  static const TextStyle subtitle = TextStyle(
+    fontSize: 13,
+    color: HyfaeColors.textDim,
+  );
 }
