@@ -67,7 +67,16 @@ VALUES (?, ?, ?, ?, ?)
 ON CONFLICT DO NOTHING;
 
 -- name: GetFeedPosts :many
-SELECT * FROM post ORDER BY created_at DESC LIMIT ?;
+SELECT * FROM post
+WHERE event_id NOT IN (SELECT reply_event_id FROM post_reply)
+ORDER BY created_at DESC LIMIT ?;
+
+-- name: GetFriendsPosts :many
+SELECT p.* FROM post p
+INNER JOIN relationship r ON p.author_pub = r.to_pub
+WHERE r.from_pub = ? AND r.kind = 'friend'
+AND p.event_id NOT IN (SELECT reply_event_id FROM post_reply)
+ORDER BY p.created_at DESC LIMIT ?;
 
 -- name: GetPostsByAuthor :many
 SELECT * FROM post WHERE author_pub = ? ORDER BY created_at DESC LIMIT ?;
@@ -127,4 +136,28 @@ SELECT
 FROM trust_evaluation te
 LEFT JOIN post p ON te.subject_pub = p.author_pub
 ORDER BY te.updated_at DESC;
+
+-- name: GetPostEngagementCounts :one
+SELECT
+    (SELECT COUNT(*) FROM post_reply WHERE parent_event_id = ?) as reply_count,
+    (SELECT COUNT(*) FROM post_repost WHERE original_event_id = ?) as repost_count,
+    (SELECT COUNT(*) FROM post_like WHERE target_event_id = ? AND content = '+') as like_count;
+
+-- name: InsertPostRepost :exec
+INSERT INTO post_repost (id, repost_event_id, original_event_id, reposter_pub, created_at)
+VALUES (?, ?, ?, ?, ?);
+
+-- name: InsertPostLike :exec
+INSERT INTO post_like (id, reaction_event_id, target_event_id, liker_pub, content, created_at)
+VALUES (?, ?, ?, ?, ?, ?);
+
+-- name: InsertContextNote :exec
+INSERT INTO context_note (id, post_id, author_pub, note, x_coord, y_coord, created_at)
+VALUES (?, ?, ?, ?, ?, ?, ?);
+
+-- name: GetContextNotes :many
+SELECT author_pub, note, x_coord, y_coord, created_at
+FROM context_note
+WHERE post_id = ?
+ORDER BY created_at DESC;
 

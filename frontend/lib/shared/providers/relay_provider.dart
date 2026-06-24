@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../engine_provider.dart';
 import '../../src/core/contracts/backend_contracts.dart';
@@ -10,8 +11,22 @@ final relayNegotiationsProvider =
     );
 
 class RelayController extends Notifier<List<NegotiationStatus>> {
+  StreamSubscription<EngineEvent>? _subscription;
+
   @override
-  List<NegotiationStatus> build() => [];
+  List<NegotiationStatus> build() {
+    _subscription = ref.read(engineProvider).events.listen(_onEvent);
+    ref.onDispose(() => _subscription?.cancel());
+    return [];
+  }
+
+  void _onEvent(EngineEvent event) {
+    if (event.module != 'relay') return;
+    if (event.operation == 'negotiation.update' && event.type == 'result') {
+      final List<dynamic> updates = event.payload['negotiations'] ?? [];
+      state = updates.map((n) => NegotiationStatus.fromJson(n)).toList();
+    }
+  }
 
   Future<void> triggerBootstrap() async {
     await ref.read(engineProvider).send(
@@ -22,10 +37,5 @@ class RelayController extends Notifier<List<NegotiationStatus>> {
         type: EngineOperationType.command,
       ),
     );
-  }
-
-  // Logic to update negotiations would go here, listening to engine events
-  void updateNegotiations(List<NegotiationStatus> newNegotiations) {
-    state = newNegotiations;
   }
 }

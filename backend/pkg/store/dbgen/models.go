@@ -23,9 +23,10 @@ type DirectMessage struct {
 }
 
 type Node struct {
-	NostrPub string
-	Nickname string
-	LastSeen int64
+	NostrPub  string
+	Nickname  string
+	AvatarUrl string
+	LastSeen  int64
 }
 
 type Post struct {

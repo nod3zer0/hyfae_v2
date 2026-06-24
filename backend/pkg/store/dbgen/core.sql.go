@@ -127,7 +127,17 @@ func (q *Queries) GetConversations(ctx context.Context, currentPub string) ([]Ge
 }
 
 const getFeedPosts = `-- name: GetFeedPosts :many
-SELECT event_id, author_pub, content, signature, created_at FROM post ORDER BY created_at DESC LIMIT ?
+SELECT event_id, author_pub, content, signature, created_at FROM post
+WHERE event_id NOT IN (SELECT reply_event_id FROM post_reply)
+ORDER BY created_at DESC LIMIT ?
+`
+
+const getFriendsPosts = `-- name: GetFriendsPosts :many
+SELECT p.event_id, p.author_pub, p.content, p.signature, p.created_at FROM post p
+INNER JOIN relationship r ON p.author_pub = r.to_pub
+WHERE r.from_pub = ? AND r.kind = 'friend'
+AND p.event_id NOT IN (SELECT reply_event_id FROM post_reply)
+ORDER BY p.created_at DESC LIMIT ?
 `
 
 func (q *Queries) GetFeedPosts(ctx context.Context, limit int64) ([]Post, error) {
@@ -186,6 +196,35 @@ func (q *Queries) GetFriends(ctx context.Context, fromPub string) ([]string, err
 	return items, nil
 }
 
+func (q *Queries) GetFriendsPosts(ctx context.Context, fromPub string, limit int64) ([]Post, error) {
+	rows, err := q.db.QueryContext(ctx, getFriendsPosts, fromPub, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Post
+	for rows.Next() {
+		var i Post
+		if err := rows.Scan(
+			&i.EventID,
+			&i.AuthorPub,
+			&i.Content,
+			&i.Signature,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getGraphEdges = `-- name: GetGraphEdges :many
 SELECT from_pub, to_pub, kind, created_at FROM relationship
 `
@@ -219,7 +258,7 @@ func (q *Queries) GetGraphEdges(ctx context.Context) ([]Relationship, error) {
 }
 
 const getGraphNodes = `-- name: GetGraphNodes :many
-SELECT nostr_pub, nickname, last_seen FROM node
+SELECT nostr_pub, nickname, avatar_url, last_seen FROM node
 `
 
 func (q *Queries) GetGraphNodes(ctx context.Context) ([]Node, error) {
@@ -231,7 +270,7 @@ func (q *Queries) GetGraphNodes(ctx context.Context) ([]Node, error) {
 	var items []Node
 	for rows.Next() {
 		var i Node
-		if err := rows.Scan(&i.NostrPub, &i.Nickname, &i.LastSeen); err != nil {
+		if err := rows.Scan(&i.NostrPub, &i.Nickname, &i.AvatarUrl, &i.LastSeen); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -347,13 +386,13 @@ func (q *Queries) GetMyTrustEvaluations(ctx context.Context) ([]GetMyTrustEvalua
 }
 
 const getNodeByPub = `-- name: GetNodeByPub :one
-SELECT nostr_pub, nickname, last_seen FROM node WHERE nostr_pub = ?
+SELECT nostr_pub, nickname, avatar_url, last_seen FROM node WHERE nostr_pub = ?
 `
 
 func (q *Queries) GetNodeByPub(ctx context.Context, nostrPub string) (Node, error) {
 	row := q.db.QueryRowContext(ctx, getNodeByPub, nostrPub)
 	var i Node
-	err := row.Scan(&i.NostrPub, &i.Nickname, &i.LastSeen)
+	err := row.Scan(&i.NostrPub, &i.Nickname, &i.AvatarUrl, &i.LastSeen)
 	return i, err
 }
 
@@ -743,4 +782,119 @@ type UpsertUserParams struct {
 func (q *Queries) UpsertUser(ctx context.Context, arg UpsertUserParams) error {
 	_, err := q.db.ExecContext(ctx, upsertUser, arg.NostrPub, arg.EncryptedNostrPriv, arg.Nickname)
 	return err
+}
+
+const getPostEngagementCounts = `-- name: GetPostEngagementCounts :one
+SELECT
+    (SELECT COUNT(*) FROM post_reply WHERE parent_event_id = ?) as reply_count,
+    (SELECT COUNT(*) FROM post_repost WHERE original_event_id = ?) as repost_count,
+    (SELECT COUNT(*) FROM post_like WHERE target_event_id = ? AND content = '+') as like_count
+`
+
+type GetPostEngagementCountsRow struct {
+	ReplyCount  int64
+	RepostCount int64
+	LikeCount   int64
+}
+
+func (q *Queries) GetPostEngagementCounts(ctx context.Context, arg1, arg2, arg3 string) (GetPostEngagementCountsRow, error) {
+	row := q.db.QueryRowContext(ctx, getPostEngagementCounts, arg1, arg2, arg3)
+	var i GetPostEngagementCountsRow
+	err := row.Scan(&i.ReplyCount, &i.RepostCount, &i.LikeCount)
+	return i, err
+}
+
+const insertPostRepost = `-- name: InsertPostRepost :exec
+INSERT INTO post_repost (id, repost_event_id, original_event_id, reposter_pub, created_at)
+VALUES (?, ?, ?, ?, ?)
+`
+
+type InsertPostRepostParams struct {
+	ID              string
+	RepostEventID   string
+	OriginalEventID string
+	ReposterPub     string
+	CreatedAt       int64
+}
+
+func (q *Queries) InsertPostRepost(ctx context.Context, arg InsertPostRepostParams) error {
+	_, err := q.db.ExecContext(ctx, insertPostRepost, arg.ID, arg.RepostEventID, arg.OriginalEventID, arg.ReposterPub, arg.CreatedAt)
+	return err
+}
+
+const insertPostLike = `-- name: InsertPostLike :exec
+INSERT INTO post_like (id, reaction_event_id, target_event_id, liker_pub, content, created_at)
+VALUES (?, ?, ?, ?, ?, ?)
+`
+
+type InsertPostLikeParams struct {
+	ID              string
+	ReactionEventID string
+	TargetEventID   string
+	LikerPub        string
+	Content         string
+	CreatedAt       int64
+}
+
+func (q *Queries) InsertPostLike(ctx context.Context, arg InsertPostLikeParams) error {
+	_, err := q.db.ExecContext(ctx, insertPostLike, arg.ID, arg.ReactionEventID, arg.TargetEventID, arg.LikerPub, arg.Content, arg.CreatedAt)
+	return err
+}
+
+const insertContextNote = `-- name: InsertContextNote :exec
+INSERT INTO context_note (id, post_id, author_pub, note, x_coord, y_coord, created_at)
+VALUES (?, ?, ?, ?, ?, ?, ?)
+`
+
+type InsertContextNoteParams struct {
+	ID        string
+	PostID    string
+	AuthorPub string
+	Note      string
+	XCoord    float64
+	YCoord    float64
+	CreatedAt int64
+}
+
+func (q *Queries) InsertContextNote(ctx context.Context, arg InsertContextNoteParams) error {
+	_, err := q.db.ExecContext(ctx, insertContextNote, arg.ID, arg.PostID, arg.AuthorPub, arg.Note, arg.XCoord, arg.YCoord, arg.CreatedAt)
+	return err
+}
+
+const getContextNotes = `-- name: GetContextNotes :many
+SELECT author_pub, note, x_coord, y_coord, created_at
+FROM context_note
+WHERE post_id = ?
+ORDER BY created_at DESC
+`
+
+type GetContextNotesRow struct {
+	AuthorPub string
+	Note      string
+	XCoord    float64
+	YCoord    float64
+	CreatedAt int64
+}
+
+func (q *Queries) GetContextNotes(ctx context.Context, postID string) ([]GetContextNotesRow, error) {
+	rows, err := q.db.QueryContext(ctx, getContextNotes, postID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetContextNotesRow
+	for rows.Next() {
+		var i GetContextNotesRow
+		if err := rows.Scan(&i.AuthorPub, &i.Note, &i.XCoord, &i.YCoord, &i.CreatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

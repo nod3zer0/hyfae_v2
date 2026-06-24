@@ -3,6 +3,7 @@ package twitter
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log"
 	"time"
 
@@ -105,6 +106,39 @@ func storePost(ctx context.Context, db *store.DB, ev *nostr.Event) bool {
 		log.Printf("[twitter] Failed to store post: %v", err)
 		return false
 	}
+
+	// Parse NIP-10 reply tags to establish thread relationships
+	var replyTo string
+	for _, tag := range ev.Tags {
+		if len(tag) >= 2 && tag[0] == "e" {
+			marker := ""
+			if len(tag) >= 4 {
+				marker = tag[3]
+			}
+			// Prefer "reply" marker, fall back to first e tag
+			if marker == "reply" {
+				replyTo = tag[1]
+				break
+			} else if marker == "" && replyTo == "" {
+				replyTo = tag[1]
+			}
+		}
+	}
+
+	// Store reply relationship if this is a reply
+	// Track ALL replies, even if parent is missing - this ensures they get filtered from feeds
+	if replyTo != "" {
+		if err := db.Q.InsertPostReply(ctx, dbgen.InsertPostReplyParams{
+			ID:            fmt.Sprintf("reply_%s", ev.ID[:8]),
+			ReplyEventID:  ev.ID,
+			ParentEventID: replyTo,
+		}); err != nil {
+			log.Printf("[twitter] ERROR: Failed to track incoming reply relationship: %v", err)
+		} else {
+			log.Printf("[twitter] Successfully tracked incoming reply: %s -> %s", ev.ID[:8], replyTo[:8])
+		}
+	}
+
 	return true
 }
 

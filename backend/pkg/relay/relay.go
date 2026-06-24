@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
 
 	"nod3zer0/hyfae-v2/backend/pkg/store"
 	"nod3zer0/hyfae-v2/backend/pkg/store/dbgen"
@@ -63,13 +64,19 @@ func (s *Service) add(payload json.RawMessage) (json.RawMessage, error) {
 		return nil, err
 	}
 
+	// Validate URL format
+	parsedUrl, err := url.Parse(req.Url)
+	if err != nil || (parsedUrl.Scheme != "ws" && parsedUrl.Scheme != "wss") {
+		return nil, fmt.Errorf("invalid relay URL: must be ws:// or wss://")
+	}
+
 	ctx := context.Background()
 	isC := int64(0)
 	if req.IsCustom {
 		isC = 1
 	}
 
-	err := s.db.Q.InsertRelay(ctx, dbgen.InsertRelayParams{
+	err = s.db.Q.InsertRelay(ctx, dbgen.InsertRelayParams{
 		Url:      req.Url,
 		IsCustom: isC,
 	})

@@ -11,9 +11,10 @@ CREATE TABLE IF NOT EXISTS user (
 );
 
 CREATE TABLE IF NOT EXISTS node (
-    nostr_pub TEXT    PRIMARY KEY,
-    nickname  TEXT    NOT NULL DEFAULT '',
-    last_seen INTEGER NOT NULL DEFAULT 0
+    nostr_pub  TEXT    PRIMARY KEY,
+    nickname   TEXT    NOT NULL DEFAULT '',
+    avatar_url TEXT    NOT NULL DEFAULT '',
+    last_seen  INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS relationship (
@@ -65,11 +66,48 @@ CREATE INDEX IF NOT EXISTS idx_trust_eval_subject ON trust_evaluation(subject_pu
 CREATE INDEX IF NOT EXISTS idx_trust_eval_tag ON trust_evaluation(tag);
 
 -- Track which post is a reply to which parent (for Twitter-style threads)
+-- Note: parent_event_id has no foreign key constraint to allow tracking replies
+-- even when the parent post isn't in our local database
 CREATE TABLE IF NOT EXISTS post_reply (
     id              TEXT PRIMARY KEY,
     reply_event_id  TEXT NOT NULL UNIQUE REFERENCES post(event_id),
-    parent_event_id TEXT NOT NULL REFERENCES post(event_id),
+    parent_event_id TEXT NOT NULL,  -- No REFERENCES constraint
     created_at      INTEGER NOT NULL DEFAULT (unixepoch())
 );
 
 CREATE INDEX IF NOT EXISTS idx_post_reply_parent ON post_reply(parent_event_id);
+
+-- Engagement tables for post interactions
+CREATE TABLE IF NOT EXISTS post_repost (
+    id                TEXT PRIMARY KEY,
+    repost_event_id   TEXT NOT NULL UNIQUE REFERENCES post(event_id),
+    original_event_id TEXT NOT NULL REFERENCES post(event_id),
+    reposter_pub      TEXT NOT NULL REFERENCES node(nostr_pub),
+    created_at        INTEGER NOT NULL DEFAULT (unixepoch())
+);
+
+CREATE TABLE IF NOT EXISTS post_like (
+    id                TEXT PRIMARY KEY,
+    reaction_event_id TEXT NOT NULL UNIQUE REFERENCES post(event_id),
+    target_event_id   TEXT NOT NULL REFERENCES post(event_id),
+    liker_pub         TEXT NOT NULL REFERENCES node(nostr_pub),
+    content           TEXT NOT NULL,  -- "+" | "-" | emoji
+    created_at        INTEGER NOT NULL DEFAULT (unixepoch())
+);
+
+CREATE TABLE IF NOT EXISTS context_note (
+    id          TEXT PRIMARY KEY,
+    post_id     TEXT NOT NULL REFERENCES post(event_id),
+    author_pub  TEXT NOT NULL REFERENCES node(nostr_pub),
+    note        TEXT NOT NULL,
+    x_coord     REAL NOT NULL,  -- Trust compass X coordinate
+    y_coord     REAL NOT NULL,  -- Trust compass Y coordinate
+    created_at  INTEGER NOT NULL DEFAULT (unixepoch())
+);
+
+-- Performance indices
+CREATE INDEX IF NOT EXISTS idx_post_created_at ON post(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_relationship_from_to ON relationship(from_pub, to_pub);
+CREATE INDEX IF NOT EXISTS idx_repost_original ON post_repost(original_event_id);
+CREATE INDEX IF NOT EXISTS idx_like_target ON post_like(target_event_id);
+CREATE INDEX IF NOT EXISTS idx_context_post ON context_note(post_id);

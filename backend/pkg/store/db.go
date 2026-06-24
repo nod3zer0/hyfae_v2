@@ -12,7 +12,7 @@ import (
 
 //go:generate sqlc generate
 
-const schemaVersion = 4
+const schemaVersion = 6
 
 type DB struct {
 	sql *sql.DB
@@ -96,6 +96,23 @@ func (db *DB) migrate() error {
 		if _, err := tx.Exec(migrationV4SQL); err != nil {
 			tx.Rollback()
 			return fmt.Errorf("store: schema migration v4 failed: %w", err)
+		}
+	}
+
+	// Version 4 -> 5: add avatar_url to node, add engagement tables
+	if version < 5 {
+		if _, err := tx.Exec(migrationV5SQL); err != nil {
+			tx.Rollback()
+			return fmt.Errorf("store: schema migration v5 failed: %w", err)
+		}
+	}
+
+	// Version 5 -> 6: remove foreign key constraint on post_reply.parent_event_id
+	// This allows tracking replies even when the parent post isn't in our database
+	if version < 6 {
+		if _, err := tx.Exec(migrationV6SQL); err != nil {
+			tx.Rollback()
+			return fmt.Errorf("store: schema migration v6 failed: %w", err)
 		}
 	}
 
@@ -187,5 +204,72 @@ CREATE TABLE IF NOT EXISTS post_reply (
     created_at      INTEGER NOT NULL DEFAULT (unixepoch())
 );
 
+CREATE INDEX IF NOT EXISTS idx_post_reply_parent ON post_reply(parent_event_id);
+`
+
+// migrationV5SQL adds avatar_url to node table and engagement tracking tables.
+const migrationV5SQL = `
+-- Add avatar_url column to node table
+ALTER TABLE node ADD COLUMN avatar_url TEXT NOT NULL DEFAULT '';
+
+-- Engagement tables for post interactions
+CREATE TABLE IF NOT EXISTS post_repost (
+    id                TEXT PRIMARY KEY,
+    repost_event_id   TEXT NOT NULL UNIQUE REFERENCES post(event_id),
+    original_event_id TEXT NOT NULL REFERENCES post(event_id),
+    reposter_pub      TEXT NOT NULL REFERENCES node(nostr_pub),
+    created_at        INTEGER NOT NULL DEFAULT (unixepoch())
+);
+
+CREATE TABLE IF NOT EXISTS post_like (
+    id                TEXT PRIMARY KEY,
+    reaction_event_id TEXT NOT NULL UNIQUE REFERENCES post(event_id),
+    target_event_id   TEXT NOT NULL REFERENCES post(event_id),
+    liker_pub         TEXT NOT NULL REFERENCES node(nostr_pub),
+    content           TEXT NOT NULL,
+    created_at        INTEGER NOT NULL DEFAULT (unixepoch())
+);
+
+CREATE TABLE IF NOT EXISTS context_note (
+    id          TEXT PRIMARY KEY,
+    post_id     TEXT NOT NULL REFERENCES post(event_id),
+    author_pub  TEXT NOT NULL REFERENCES node(nostr_pub),
+    note        TEXT NOT NULL,
+    x_coord     REAL NOT NULL,
+    y_coord     REAL NOT NULL,
+    created_at  INTEGER NOT NULL DEFAULT (unixepoch())
+);
+
+-- Performance indices
+CREATE INDEX IF NOT EXISTS idx_post_created_at ON post(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_relationship_from_to ON relationship(from_pub, to_pub);
+CREATE INDEX IF NOT EXISTS idx_repost_original ON post_repost(original_event_id);
+CREATE INDEX IF NOT EXISTS idx_like_target ON post_like(target_event_id);
+CREATE INDEX IF NOT EXISTS idx_context_post ON context_note(post_id);
+CREATE INDEX IF NOT EXISTS idx_post_author ON post(author_pub);
+`
+
+// migrationV6SQL removes the foreign key constraint on post_reply.parent_event_id
+// to allow tracking replies even when the parent post isn't in our local database.
+const migrationV6SQL = `
+-- SQLite doesn't support ALTER TABLE DROP CONSTRAINT, so we recreate the table
+-- 1. Create new table without the foreign key constraint on parent_event_id
+CREATE TABLE post_reply_new (
+    id              TEXT PRIMARY KEY,
+    reply_event_id  TEXT NOT NULL UNIQUE REFERENCES post(event_id),
+    parent_event_id TEXT NOT NULL,  -- No REFERENCES constraint
+    created_at      INTEGER NOT NULL DEFAULT (unixepoch())
+);
+
+-- 2. Copy existing data
+INSERT INTO post_reply_new SELECT * FROM post_reply;
+
+-- 3. Drop old table
+DROP TABLE post_reply;
+
+-- 4. Rename new table
+ALTER TABLE post_reply_new RENAME TO post_reply;
+
+-- 5. Recreate index
 CREATE INDEX IF NOT EXISTS idx_post_reply_parent ON post_reply(parent_event_id);
 `

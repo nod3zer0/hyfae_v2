@@ -52,28 +52,29 @@ func InitEngine() {
 	}
 
 	reqRouter = router.NewEngineRouter()
-	
+
+	reqQueue = make(chan string, 100)
+	done = make(chan struct{})
+
+	globalCtx, globalCancel = context.WithCancel(context.Background())
+
+	// Initialize relay pool BEFORE module registration to avoid race condition
+	relay.InitPool(globalCtx)
+
+	// Create network service once and reuse it (avoid duplicate instances)
+	netSvc := network.NewService(db)
+
 	// Register Core Modules
 	reqRouter.Register("core", core.NewService(db))
-	reqRouter.Register("network", network.NewService(db))
+	reqRouter.Register("network", netSvc)  // Use the same instance
 	reqRouter.Register("relay", relay.NewService(db))
 	reqRouter.Register("identity", identity.NewService(db))
-	
-	// Get network service for WoT calculations (it's already registered above)
-	// We need to create it separately to pass to other modules
-	netSvc := network.NewService(db)
 
 	// Register Feature Modules with trust service for WoT scores
 	reqRouter.Register("twitter", twitter.NewService(db, netSvc))
 	reqRouter.Register("reddit", reddit.NewService(db, netSvc))
 	reqRouter.Register("wiki", wiki.NewService(db))
 	reqRouter.Register("stories", stories.NewService(db))
-	
-	reqQueue = make(chan string, 100)
-	done = make(chan struct{})
-
-	globalCtx, globalCancel = context.WithCancel(context.Background())
-	relay.InitPool(globalCtx)
 
 	// Shared emitter: converts backend events to EngineEvents sent to Flutter.
 	emitToUI := func(typ, mod, op string, payload []byte) {

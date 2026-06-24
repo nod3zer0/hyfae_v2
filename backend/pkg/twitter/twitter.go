@@ -31,6 +31,10 @@ func (s *Service) Handle(operation string, payload json.RawMessage) (json.RawMes
 	switch operation {
 	case "feed.get":
 		return s.feedGet(payload)
+	case "feed.friends":
+		return s.feedGetFriends(payload)
+	case "feed.by_author":
+		return s.feedGetByAuthor(payload)
 	case "post.create":
 		return s.postCreate(payload)
 	case "post.like":
@@ -43,6 +47,8 @@ func (s *Service) Handle(operation string, payload json.RawMessage) (json.RawMes
 		return s.postGet(payload)
 	case "post.get_replies":
 		return s.postGetReplies(payload)
+	case "post.context":
+		return s.postAddContext(payload)
 	}
 	return nil, fmt.Errorf("unknown twitter operation: %s", operation)
 }
@@ -63,6 +69,12 @@ func extractTagsFromContent(content string) []string {
 	for tag := range tagSet {
 		tags = append(tags, tag)
 	}
+
+	// Debug logging
+	if len(tags) > 0 {
+		log.Printf("[twitter] Extracted %d tags from content: %v", len(tags), tags)
+	}
+
 	return tags
 }
 
@@ -71,7 +83,9 @@ func (s *Service) feedGet(payload json.RawMessage) (json.RawMessage, error) {
 	var req struct {
 		Limit int64 `json:"limit"`
 	}
-	_ = json.Unmarshal(payload, &req)
+	if err := json.Unmarshal(payload, &req); err != nil {
+		return nil, fmt.Errorf("invalid feed request: %w", err)
+	}
 	if req.Limit <= 0 {
 		req.Limit = 40
 	}
@@ -88,11 +102,15 @@ func (s *Service) feedGet(payload json.RawMessage) (json.RawMessage, error) {
 		// Extract tags from post content
 		tags := extractTagsFromContent(p.Content)
 
-		// Calculate WoT score based on tags
+		// Calculate WoT score based on all tags (average if multiple)
 		var wotScore float64
 		if len(tags) > 0 && s.trustSvc != nil {
-			// Use primary tag (first one) for WoT calculation
-			wotScore = s.trustSvc.CalculateWoTScore(ctx, p.AuthorPub, tags[0])
+			// Average WoT score across all tags in the post
+			var totalScore float64
+			for _, tag := range tags {
+				totalScore += s.trustSvc.CalculateWoTScore(ctx, p.AuthorPub, tag)
+			}
+			wotScore = totalScore / float64(len(tags))
 		} else {
 			// No tags or no trust service - use overall WoT or neutral
 			if s.trustSvc != nil {
@@ -102,23 +120,222 @@ func (s *Service) feedGet(payload json.RawMessage) (json.RawMessage, error) {
 			}
 		}
 
+		// Get author profile info
+		var authorNick, authorAvatar string
+		authorNode, err := s.db.Q.GetNodeByPub(ctx, p.AuthorPub)
+		if err == nil {
+			authorNick = authorNode.Nickname
+			authorAvatar = authorNode.AvatarUrl
+		}
+
+		// Get real engagement counts from database
+		counts, err := s.db.Q.GetPostEngagementCounts(ctx, p.EventID, p.EventID, p.EventID)
+		var replyCount, repostCount, likeCount int64
+		if err == nil {
+			replyCount = counts.ReplyCount
+			repostCount = counts.RepostCount
+			likeCount = counts.LikeCount
+		}
+
+		// Build author object with proper null handling for empty fields
+		author := map[string]interface{}{
+			"pubkey":   p.AuthorPub,
+			"wotScore": wotScore,
+		}
+		if authorNick != "" {
+			author["nickname"] = authorNick
+		}
+		if authorAvatar != "" {
+			author["avatarUrl"] = authorAvatar
+		}
+
 		items = append(items, map[string]interface{}{
-			"id":        p.EventID,
-			"content":   p.Content,
-			"timestamp": time.Unix(p.CreatedAt, 0).Format(time.RFC3339),
-			"imageUrl":  nil,
-			// Counts are not yet persisted; default to zero so frontend renders correctly.
-			"replyCount":        0,
-			"repostCount":       0,
-			"likeCount":         0,
-			"wotScore":          wotScore,
-			"boostedByNetwork":  false,
-			"tags":              tags,
-			"author": map[string]interface{}{
-				"pubkey":   p.AuthorPub,
-				"nickname": "",
-				"wotScore": wotScore,
-			},
+			"id":               p.EventID,
+			"content":          p.Content,
+			"timestamp":        time.Unix(p.CreatedAt, 0).Format(time.RFC3339),
+			"imageUrl":         nil,
+			"replyCount":       replyCount,
+			"repostCount":      repostCount,
+			"likeCount":        likeCount,
+			"wotScore":         wotScore,
+			"boostedByNetwork": false,
+			"tags":             tags,
+			"author":           author,
+		})
+	}
+
+	return json.Marshal(map[string]interface{}{"items": items})
+}
+
+// feedGetFriends returns posts only from friends, ordered newest first.
+func (s *Service) feedGetFriends(payload json.RawMessage) (json.RawMessage, error) {
+	var req struct {
+		Limit int64 `json:"limit"`
+	}
+	if err := json.Unmarshal(payload, &req); err != nil {
+		return nil, fmt.Errorf("invalid feed request: %w", err)
+	}
+	if req.Limit <= 0 {
+		req.Limit = 40
+	}
+
+	ctx := context.Background()
+	me, err := s.db.Q.GetUser(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("no active user")
+	}
+
+	posts, err := s.db.Q.GetFriendsPosts(ctx, me.NostrPub, req.Limit)
+	if err != nil {
+		log.Printf("[twitter] feedGetFriends: db error: %v", err)
+		posts = nil
+	}
+
+	log.Printf("[twitter] feedGetFriends: found %d posts from friends", len(posts))
+
+	items := make([]map[string]interface{}, 0, len(posts))
+	for _, p := range posts {
+		tags := extractTagsFromContent(p.Content)
+		var wotScore float64
+		if len(tags) > 0 && s.trustSvc != nil {
+			var totalScore float64
+			for _, tag := range tags {
+				totalScore += s.trustSvc.CalculateWoTScore(ctx, p.AuthorPub, tag)
+			}
+			wotScore = totalScore / float64(len(tags))
+		} else {
+			if s.trustSvc != nil {
+				wotScore = s.trustSvc.CalculateOverallWoT(ctx, p.AuthorPub)
+			} else {
+				wotScore = 2.5
+			}
+		}
+
+		var authorNick, authorAvatar string
+		authorNode, err := s.db.Q.GetNodeByPub(ctx, p.AuthorPub)
+		if err == nil {
+			authorNick = authorNode.Nickname
+			authorAvatar = authorNode.AvatarUrl
+		}
+
+		counts, err := s.db.Q.GetPostEngagementCounts(ctx, p.EventID, p.EventID, p.EventID)
+		var replyCount, repostCount, likeCount int64
+		if err == nil {
+			replyCount = counts.ReplyCount
+			repostCount = counts.RepostCount
+			likeCount = counts.LikeCount
+		}
+
+		author := map[string]interface{}{
+			"pubkey":   p.AuthorPub,
+			"wotScore": wotScore,
+		}
+		if authorNick != "" {
+			author["nickname"] = authorNick
+		}
+		if authorAvatar != "" {
+			author["avatarUrl"] = authorAvatar
+		}
+
+		items = append(items, map[string]interface{}{
+			"id":               p.EventID,
+			"content":          p.Content,
+			"timestamp":        time.Unix(p.CreatedAt, 0).Format(time.RFC3339),
+			"imageUrl":         nil,
+			"replyCount":       replyCount,
+			"repostCount":      repostCount,
+			"likeCount":        likeCount,
+			"wotScore":         wotScore,
+			"boostedByNetwork": false,
+			"tags":             tags,
+			"author":           author,
+		})
+	}
+
+	return json.Marshal(map[string]interface{}{"items": items})
+}
+
+// feedGetByAuthor returns posts from a specific author, ordered newest first.
+func (s *Service) feedGetByAuthor(payload json.RawMessage) (json.RawMessage, error) {
+	var req struct {
+		AuthorPub string `json:"authorPub"`
+		Limit     int64  `json:"limit"`
+	}
+	if err := json.Unmarshal(payload, &req); err != nil {
+		return nil, fmt.Errorf("invalid feed request: %w", err)
+	}
+	if req.Limit <= 0 {
+		req.Limit = 40
+	}
+
+	ctx := context.Background()
+	posts, err := s.db.Q.GetPostsByAuthor(ctx, dbgen.GetPostsByAuthorParams{
+		AuthorPub: req.AuthorPub,
+		Limit:     req.Limit,
+	})
+	if err != nil {
+		log.Printf("[twitter] feedGetByAuthor: db error: %v", err)
+		posts = nil
+	}
+
+	log.Printf("[twitter] feedGetByAuthor: found %d posts from author %s", len(posts), req.AuthorPub[:8])
+
+	items := make([]map[string]interface{}, 0, len(posts))
+	for _, p := range posts {
+		tags := extractTagsFromContent(p.Content)
+		var wotScore float64
+		if len(tags) > 0 && s.trustSvc != nil {
+			var totalScore float64
+			for _, tag := range tags {
+				totalScore += s.trustSvc.CalculateWoTScore(ctx, p.AuthorPub, tag)
+			}
+			wotScore = totalScore / float64(len(tags))
+		} else {
+			if s.trustSvc != nil {
+				wotScore = s.trustSvc.CalculateOverallWoT(ctx, p.AuthorPub)
+			} else {
+				wotScore = 2.5
+			}
+		}
+
+		var authorNick, authorAvatar string
+		authorNode, err := s.db.Q.GetNodeByPub(ctx, p.AuthorPub)
+		if err == nil {
+			authorNick = authorNode.Nickname
+			authorAvatar = authorNode.AvatarUrl
+		}
+
+		counts, err := s.db.Q.GetPostEngagementCounts(ctx, p.EventID, p.EventID, p.EventID)
+		var replyCount, repostCount, likeCount int64
+		if err == nil {
+			replyCount = counts.ReplyCount
+			repostCount = counts.RepostCount
+			likeCount = counts.LikeCount
+		}
+
+		author := map[string]interface{}{
+			"pubkey":   p.AuthorPub,
+			"wotScore": wotScore,
+		}
+		if authorNick != "" {
+			author["nickname"] = authorNick
+		}
+		if authorAvatar != "" {
+			author["avatarUrl"] = authorAvatar
+		}
+
+		items = append(items, map[string]interface{}{
+			"id":               p.EventID,
+			"content":          p.Content,
+			"timestamp":        time.Unix(p.CreatedAt, 0).Format(time.RFC3339),
+			"imageUrl":         nil,
+			"replyCount":       replyCount,
+			"repostCount":      repostCount,
+			"likeCount":        likeCount,
+			"wotScore":         wotScore,
+			"boostedByNetwork": false,
+			"tags":             tags,
+			"author":           author,
 		})
 	}
 
@@ -160,7 +377,9 @@ func (s *Service) postCreate(payload json.RawMessage) (json.RawMessage, error) {
 		return nil, fmt.Errorf("sign failed: %w", err)
 	}
 
-	_ = s.db.Q.InsertNode(ctx, me.NostrPub)
+	if err := s.db.Q.InsertNode(ctx, me.NostrPub); err != nil {
+		log.Printf("[twitter] InsertNode warning: %v", err)
+	}
 	if err := s.db.Q.InsertPost(ctx, dbgen.InsertPostParams{
 		EventID:   evt.ID,
 		AuthorPub: me.NostrPub,
@@ -224,11 +443,16 @@ func (s *Service) postReply(payload json.RawMessage) (json.RawMessage, error) {
 	}
 
 	// Track the reply relationship for easy fetching of thread replies
-	_ = s.db.Q.InsertPostReply(ctx, dbgen.InsertPostReplyParams{
-		ID:          evt.ID,
-		ReplyEventID: evt.ID,
+	if err := s.db.Q.InsertPostReply(ctx, dbgen.InsertPostReplyParams{
+		ID:            evt.ID,
+		ReplyEventID:  evt.ID,
 		ParentEventID: req.PostID,
-	})
+	}); err != nil {
+		log.Printf("[twitter] ERROR: Failed to track reply relationship: %v", err)
+		// Don't fail the whole operation, but log it prominently
+	} else {
+		log.Printf("[twitter] Successfully tracked reply relationship: %s -> %s", evt.ID, req.PostID)
+	}
 
 	publishToRelays(ctx, s.db, evt)
 	log.Printf("[twitter] postReply: published reply=%s to parent=%s", evt.ID, req.PostID)
@@ -327,21 +551,39 @@ func (s *Service) postGet(payload json.RawMessage) (json.RawMessage, error) {
 	}
 
 	// Get author node info
-	var authorNick string
+	var authorNick, authorAvatar string
 	authorNode, err := s.db.Q.GetNodeByPub(ctx, post.AuthorPub)
 	if err == nil {
 		authorNick = authorNode.Nickname
+		authorAvatar = authorNode.AvatarUrl
 	}
 
-	// Calculate WoT score
+	// Calculate WoT score based on all tags (average if multiple)
 	var wotScore float64
 	tags := extractTagsFromContent(post.Content)
 	if len(tags) > 0 && s.trustSvc != nil {
-		wotScore = s.trustSvc.CalculateWoTScore(ctx, post.AuthorPub, tags[0])
+		// Average WoT score across all tags in the post
+		var totalScore float64
+		for _, tag := range tags {
+			totalScore += s.trustSvc.CalculateWoTScore(ctx, post.AuthorPub, tag)
+		}
+		wotScore = totalScore / float64(len(tags))
 	} else if s.trustSvc != nil {
 		wotScore = s.trustSvc.CalculateOverallWoT(ctx, post.AuthorPub)
 	} else {
 		wotScore = 2.5
+	}
+
+	// Build author object with proper null handling for empty fields
+	author := map[string]interface{}{
+		"pubkey":   post.AuthorPub,
+		"wotScore": wotScore,
+	}
+	if authorNick != "" {
+		author["nickname"] = authorNick
+	}
+	if authorAvatar != "" {
+		author["avatarUrl"] = authorAvatar
 	}
 
 	return json.Marshal(map[string]interface{}{
@@ -350,11 +592,7 @@ func (s *Service) postGet(payload json.RawMessage) (json.RawMessage, error) {
 		"timestamp": time.Unix(post.CreatedAt, 0).Format(time.RFC3339),
 		"wotScore":  wotScore,
 		"tags":      tags,
-		"author": map[string]interface{}{
-			"pubkey":   post.AuthorPub,
-			"nickname": authorNick,
-			"wotScore": wotScore,
-		},
+		"author":    author,
 	})
 }
 
@@ -380,21 +618,39 @@ func (s *Service) postGetReplies(payload json.RawMessage) (json.RawMessage, erro
 	items := make([]map[string]interface{}, 0, len(replies))
 	for _, reply := range replies {
 		// Get author info
-		var authorNick string
+		var authorNick, authorAvatar string
 		authorNode, err := s.db.Q.GetNodeByPub(ctx, reply.AuthorPub)
 		if err == nil {
 			authorNick = authorNode.Nickname
+			authorAvatar = authorNode.AvatarUrl
 		}
 
-		// Calculate WoT score for reply author
+		// Calculate WoT score for reply author based on all tags
 		var wotScore float64
 		tags := extractTagsFromContent(reply.Content)
 		if len(tags) > 0 && s.trustSvc != nil {
-			wotScore = s.trustSvc.CalculateWoTScore(ctx, reply.AuthorPub, tags[0])
+			// Average WoT score across all tags in the reply
+			var totalScore float64
+			for _, tag := range tags {
+				totalScore += s.trustSvc.CalculateWoTScore(ctx, reply.AuthorPub, tag)
+			}
+			wotScore = totalScore / float64(len(tags))
 		} else if s.trustSvc != nil {
 			wotScore = s.trustSvc.CalculateOverallWoT(ctx, reply.AuthorPub)
 		} else {
 			wotScore = 2.5
+		}
+
+		// Build author object with proper null handling for empty fields
+		author := map[string]interface{}{
+			"pubkey":   reply.AuthorPub,
+			"wotScore": wotScore,
+		}
+		if authorNick != "" {
+			author["nickname"] = authorNick
+		}
+		if authorAvatar != "" {
+			author["avatarUrl"] = authorAvatar
 		}
 
 		items = append(items, map[string]interface{}{
@@ -402,15 +658,52 @@ func (s *Service) postGetReplies(payload json.RawMessage) (json.RawMessage, erro
 			"content":   reply.Content,
 			"timestamp": time.Unix(reply.CreatedAt, 0).Format(time.RFC3339),
 			"wotScore":  wotScore,
-			"author": map[string]interface{}{
-				"pubkey":   reply.AuthorPub,
-				"nickname": authorNick,
-				"wotScore": wotScore,
-			},
+			"author":    author,
 		})
 	}
 
 	return json.Marshal(map[string]interface{}{"items": items})
+}
+
+// postAddContext stores a context note for a post (community notes style).
+func (s *Service) postAddContext(payload json.RawMessage) (json.RawMessage, error) {
+	var req struct {
+		PostID      string  `json:"postId"`
+		ContextNote string  `json:"contextNote"`
+		X           float64 `json:"x"`
+		Y           float64 `json:"y"`
+	}
+	if err := json.Unmarshal(payload, &req); err != nil {
+		return nil, fmt.Errorf("invalid context request: %w", err)
+	}
+
+	if req.PostID == "" || req.ContextNote == "" {
+		return nil, fmt.Errorf("postId and contextNote are required")
+	}
+
+	ctx := context.Background()
+	me, err := s.db.Q.GetUser(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("no active user")
+	}
+
+	// Store context note in database
+	err = s.db.Q.InsertContextNote(ctx, dbgen.InsertContextNoteParams{
+		ID:        fmt.Sprintf("ctx_%d", time.Now().UnixNano()),
+		PostID:    req.PostID,
+		AuthorPub: me.NostrPub,
+		Note:      req.ContextNote,
+		XCoord:    req.X,
+		YCoord:    req.Y,
+		CreatedAt: time.Now().Unix(),
+	})
+
+	if err != nil {
+		return nil, fmt.Errorf("store context: %w", err)
+	}
+
+	log.Printf("[twitter] postAddContext: stored context note for post=%s", req.PostID)
+	return json.Marshal(map[string]interface{}{"success": true})
 }
 
 // publishToRelays broadcasts a signed event to all configured relays. Fire-and-forget.

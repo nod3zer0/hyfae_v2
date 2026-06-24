@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../shared/theme/app_theme.dart';
@@ -9,24 +10,63 @@ import '../../shared/models/wot_rating.dart';
 
 import 'twitter_compose_screen.dart';
 import 'twitter_feed_provider.dart';
+import 'twitter_friends_feed_provider.dart';
 import '../profile/profile_screen.dart';
 import 'twitter_post_screen.dart';
 import 'widgets/twitter_post_card.dart';
 
-class TwitterFeedScreen extends ConsumerWidget {
+class TwitterFeedScreen extends ConsumerStatefulWidget {
   const TwitterFeedScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final TwitterFeedState feedState = ref.watch(twitterFeedProvider);
-    final TwitterFeedController controller = ref.read(
-      twitterFeedProvider.notifier,
+  ConsumerState<TwitterFeedScreen> createState() => _TwitterFeedScreenState();
+}
+
+class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> with SingleTickerProviderStateMixin {
+  late TabController _tabController;
+
+  @override
+  void initState() {
+    super.initState();
+    _tabController = TabController(length: 2, vsync: this);
+  }
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Use different provider based on active tab
+    final bool showingFriends = _tabController.index == 1;
+    final TwitterFeedState feedState = ref.watch(
+      showingFriends ? twitterFriendsFeedProvider : twitterFeedProvider
     );
+
+    // Always use main feed controller for actions (actions don't depend on filtering)
+    final TwitterFeedController controller = ref.read(twitterFeedProvider.notifier);
+
     final List<StoryBarItem> stories = ref.watch(storiesBarProvider);
+
+    // No client-side filtering needed anymore - backend handles it
+    final filteredPosts = feedState.posts;
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('hyfae'),
+        bottom: TabBar(
+          controller: _tabController,
+          indicatorColor: HyfaeColors.accent,
+          labelColor: HyfaeColors.accent,
+          unselectedLabelColor: HyfaeColors.textMuted,
+          onTap: (_) => setState(() {}), // Trigger rebuild on tab change
+          tabs: const [
+            Tab(text: 'All'),
+            Tab(text: 'Friends'),
+          ],
+        ),
         actions: <Widget>[
           // Relay status dots
           Padding(
@@ -64,13 +104,16 @@ class TwitterFeedScreen extends ConsumerWidget {
                     },
                   ),
                 ),
-                if (feedState.posts.isEmpty)
-                  const SliverFillRemaining(
+                if (filteredPosts.isEmpty)
+                  SliverFillRemaining(
                     hasScrollBody: false,
                     child: Center(
                       child: Text(
-                        'No posts yet. Tap Compose to post.',
-                        style: TextStyle(color: HyfaeColors.textDim),
+                        _tabController.index == 0
+                            ? 'No posts yet. Tap + to post.'
+                            : 'No posts from friends yet.\nAdd friends to see their posts.',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: HyfaeColors.textDim),
                       ),
                     ),
                   ),
@@ -79,7 +122,7 @@ class TwitterFeedScreen extends ConsumerWidget {
                     BuildContext context,
                     int index,
                   ) {
-                    final post = feedState.posts[index];
+                    final post = filteredPosts[index];
                     return TwitterPostCard(
                       post: post,
                       onOpen: () => Navigator.of(context).push(
@@ -96,12 +139,16 @@ class TwitterFeedScreen extends ConsumerWidget {
                         );
                       },
                       onAction: (WotAction action, {WotRatingValue? rating}) async {
-                        if (context.mounted) {
+                        if (!context.mounted) return;
+
+                        try {
+                          print('[Feed] Sending action: ${_actionToOperation(action)} for post ${post.id}');
                           await controller.sendAction(
                             operation: _actionToOperation(action),
                             postId: post.id,
                             rating: rating?.score,
                           );
+                          print('[Feed] Action sent successfully');
 
                           if (context.mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
@@ -114,86 +161,54 @@ class TwitterFeedScreen extends ConsumerWidget {
                               ),
                             );
                           }
+                        } catch (e, stack) {
+                          final errorMsg = 'Error: $e\nStack: $stack';
+                          print('[Feed] ERROR sending action: $errorMsg');
+
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                duration: const Duration(seconds: 10),
+                                backgroundColor: HyfaeColors.red,
+                                content: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text('Failed to ${_labelForAction(action)}: $e'),
+                                    const SizedBox(height: 4),
+                                    TextButton.icon(
+                                      onPressed: () {
+                                        Clipboard.setData(ClipboardData(text: errorMsg));
+                                        ScaffoldMessenger.of(context).showSnackBar(
+                                          const SnackBar(content: Text('Error copied to clipboard')),
+                                        );
+                                      },
+                                      icon: const Icon(Icons.copy, size: 16, color: Colors.white),
+                                      label: const Text('Copy error', style: TextStyle(color: Colors.white)),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          }
                         }
                       },
                     );
-                  }, childCount: feedState.posts.length),
-                ),
-
-                // Compose box at bottom of feed
-                SliverToBoxAdapter(
-                  child: GestureDetector(
-                    onTap: () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const TwitterComposeScreen(),
-                        ),
-                      );
-                    },
-                    child: Container(
-                      margin: const EdgeInsets.all(10),
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: HyfaeColors.card,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                          color: HyfaeColors.borderActive,
-                          width: 0.5,
-                        ),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          const Text(
-                            "What's growing?",
-                            style: TextStyle(
-                              color: HyfaeColors.text,
-                              fontSize: 12,
-                              height: 1.5,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: <Widget>[
-                              const Text(
-                                '0 / 280',
-                                style: TextStyle(
-                                  color: HyfaeColors.textMuted,
-                                  fontSize: 10,
-                                ),
-                              ),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                  vertical: 5,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: HyfaeColors.accentDim,
-                                  borderRadius: BorderRadius.circular(8),
-                                  border: Border.all(
-                                    color: HyfaeColors.accent,
-                                    width: 0.5,
-                                  ),
-                                ),
-                                child: const Text(
-                                  'Sprout',
-                                  style: TextStyle(
-                                    color: HyfaeColors.accent,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
+                  }, childCount: filteredPosts.length),
                 ),
               ],
             ),
+      floatingActionButton: FloatingActionButton(
+        onPressed: () {
+          Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => const TwitterComposeScreen(),
+            ),
+          );
+        },
+        backgroundColor: HyfaeColors.accent,
+        child: const Icon(Icons.add, color: HyfaeColors.bg),
+      ),
     );
   }
 

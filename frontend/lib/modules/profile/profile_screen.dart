@@ -429,17 +429,25 @@ class _PostsTab extends ConsumerWidget {
                       friend.label.substring(0, 1).toUpperCase();
                   final bool trusted = friend.trusted;
 
-                  return Container(
-                    margin: const EdgeInsets.only(bottom: 8),
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: HyfaeColors.card,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: HyfaeColors.border, width: 0.5),
-                    ),
-                    child: Row(
-                      children: <Widget>[
-                        AvatarWidget(radius: 20, initials: initial),
+                  return InkWell(
+                    onTap: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => ProfileScreen(authorPubkey: friend.id),
+                        ),
+                      );
+                    },
+                    child: Container(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: HyfaeColors.card,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: HyfaeColors.border, width: 0.5),
+                      ),
+                      child: Row(
+                        children: <Widget>[
+                          AvatarWidget(radius: 20, initials: initial),
                         const SizedBox(width: 12),
                         Expanded(
                           child: Column(
@@ -533,6 +541,7 @@ class _PostsTab extends ConsumerWidget {
                         ),
                       ],
                     ),
+                  ),
                   );
                 },
               ),
@@ -604,7 +613,7 @@ class _CorrectionsTab extends StatelessWidget {
         return Container(
           decoration: BoxDecoration(
             color: HyfaeColors.card,
-            borderRadius: BorderRadius.circular(10),
+            // Cannot use borderRadius with non-uniform border colors
             border: Border(
               left: const BorderSide(color: HyfaeColors.amber, width: 3),
               top: const BorderSide(color: HyfaeColors.border, width: 0.5),
@@ -862,8 +871,8 @@ class _ReputationTabState extends ConsumerState<_ReputationTab> {
 
           const SizedBox(height: 24),
 
-          // Radar chart if we have enough axes
-          if (displayAxes.length >= 2) ...[
+          // Radar chart if we have enough axes (need at least 3 for radar)
+          if (displayAxes.length >= 3) ...[
             const Text(
               'Trust by Topic',
               style: TextStyle(

@@ -30,7 +30,8 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
   void _onEvent(EngineEvent event) {
     if (event.module != 'twitter') return;
 
-    if (event.requestId == _pendingRequestId) {
+    // Accept both requestId and requestId + 1 (replies use +1)
+    if (event.requestId == _pendingRequestId || event.requestId == (_pendingRequestId ?? 0) + 1) {
       if (event.operation == BackendEndpoints.twitterPostGet && event.type == 'result') {
         setState(() => _postDetails = event.payload);
       } else if (event.operation == BackendEndpoints.twitterPostGetReplies && event.type == 'result') {
@@ -104,6 +105,7 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
 
     return Scaffold(
       appBar: AppBar(title: const Text('Thread')),
+      resizeToAvoidBottomInset: true,
       body: Column(
         children: <Widget>[
           // Original post
@@ -280,21 +282,28 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
                       if (_replyController.text.trim().isEmpty) return;
                       setState(() => _submitting = true);
                       try {
-                        // Send trust evaluation via engine
-                        await ref.read(engineProvider).send(EngineRequest(
-                          requestId: DateTime.now().millisecondsSinceEpoch,
-                          module: 'network',
-                          operation: 'trust.evaluate',
-                          type: EngineOperationType.command,
-                          payload: {
-                            'subjectPub': _postDetails?['author']?['pubkey']?.toString() ?? widget.postId,
-                            'tag': 'general',
-                            'weight': (result.y + 1.0) / 2.0,
-                            'source': 'compass',
-                            if (result.contextNote != null && result.contextNote!.isNotEmpty)
-                              'note': result.contextNote,
-                          },
-                        ));
+                        // Extract tags from the post being replied to
+                        final List<String> tags = (_postDetails?['tags'] as List?)
+                            ?.whereType<String>()
+                            .toList() ?? ['general'];
+
+                        // Send trust evaluation for all tags in the post
+                        for (final tag in tags) {
+                          await ref.read(engineProvider).send(EngineRequest(
+                            requestId: DateTime.now().millisecondsSinceEpoch,
+                            module: 'network',
+                            operation: 'trust.evaluate',
+                            type: EngineOperationType.command,
+                            payload: {
+                              'subjectPub': _postDetails?['author']?['pubkey']?.toString() ?? widget.postId,
+                              'tag': tag,
+                              'weight': (result.y + 1.0) / 2.0,
+                              'source': 'compass',
+                              if (result.contextNote != null && result.contextNote!.isNotEmpty)
+                                'note': result.contextNote,
+                            },
+                          ));
+                        }
 
                         await controller.sendAction(
                           postId: widget.postId,
@@ -342,21 +351,28 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
                               setState(() => _submitting = true);
 
                               try {
-                                // Send trust evaluation via engine
-                                await ref.read(engineProvider).send(EngineRequest(
-                                  requestId: DateTime.now().millisecondsSinceEpoch,
-                                  module: 'network',
-                                  operation: 'trust.evaluate',
-                                  type: EngineOperationType.command,
-                                  payload: {
-                                    'subjectPub': _postDetails?['author']?['pubkey']?.toString() ?? widget.postId,
-                                    'tag': 'general',
-                                    'weight': (result.y + 1.0) / 2.0,
-                                    'source': 'compass',
-                                    if (result.contextNote != null && result.contextNote!.isNotEmpty)
-                                      'note': result.contextNote,
-                                  },
-                                ));
+                                // Extract tags from the post being replied to
+                                final List<String> tags = (_postDetails?['tags'] as List?)
+                                    ?.whereType<String>()
+                                    .toList() ?? ['general'];
+
+                                // Send trust evaluation for all tags in the post
+                                for (final tag in tags) {
+                                  await ref.read(engineProvider).send(EngineRequest(
+                                    requestId: DateTime.now().millisecondsSinceEpoch,
+                                    module: 'network',
+                                    operation: 'trust.evaluate',
+                                    type: EngineOperationType.command,
+                                    payload: {
+                                      'subjectPub': _postDetails?['author']?['pubkey']?.toString() ?? widget.postId,
+                                      'tag': tag,
+                                      'weight': (result.y + 1.0) / 2.0,
+                                      'source': 'compass',
+                                      if (result.contextNote != null && result.contextNote!.isNotEmpty)
+                                        'note': result.contextNote,
+                                    },
+                                  ));
+                                }
 
                                 await controller.sendAction(
                                   postId: widget.postId,

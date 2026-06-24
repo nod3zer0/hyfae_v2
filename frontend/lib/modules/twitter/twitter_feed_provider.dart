@@ -23,7 +23,7 @@ class TwitterFeedState {
 }
 
 final twitterFeedProvider =
-    NotifierProvider.autoDispose<TwitterFeedController, TwitterFeedState>(
+    NotifierProvider<TwitterFeedController, TwitterFeedState>(
       TwitterFeedController.new,
     );
 
@@ -134,13 +134,15 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
       );
     }
 
-    if (event.operation == BackendEndpoints.eventNew && event.type == 'event') {
-      final Object? raw = event.payload['item'];
-      if (raw is Map<String, Object?>) {
-        final Post post = _postFromPayload(raw);
-        state = state.copyWith(posts: <Post>[post, ...state.posts]);
-      }
-    }
+    // Disabled auto-insertion of new posts to avoid disrupting reading
+    // TODO: Add a "New posts available" banner with manual refresh instead
+    // if (event.operation == BackendEndpoints.eventNew && event.type == 'event') {
+    //   final Object? raw = event.payload['item'];
+    //   if (raw is Map<String, Object?>) {
+    //     final Post post = _postFromPayload(raw);
+    //     state = state.copyWith(posts: <Post>[post, ...state.posts]);
+    //   }
+    // }
   }
 
   void _applyOptimisticAction({
@@ -198,11 +200,14 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
         (json['author'] as Map?)?.cast<String, Object?>() ??
         <String, Object?>{};
 
+    final String pubkey = authorJson['pubkey']?.toString() ?? '';
+    final String? nickname = authorJson['nickname']?.toString();
+
     return Post(
       id: json['id']?.toString() ?? '',
       author: Profile(
-        pubkey: authorJson['pubkey']?.toString() ?? '',
-        nickname: authorJson['nickname']?.toString() ?? 'anon',
+        pubkey: pubkey,
+        nickname: nickname ?? (pubkey.length > 8 ? pubkey.substring(0, 8) : 'anon'),
         avatarUrl: authorJson['avatarUrl']?.toString(),
         wotScore: _asDouble(authorJson['wotScore']),
       ),

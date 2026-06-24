@@ -47,11 +47,16 @@ class TrustCompassSheet extends StatefulWidget {
       context: context,
       isScrollControlled: true,
       enableDrag: true,
-      builder: (_) => TrustCompassSheet(
+      builder: (builderContext) => TrustCompassSheet(
         targetId: targetId,
         targetNickname: targetNickname,
         showContextField: showContextField,
-        onSubmit: (result) => Navigator.of(context).pop(result),
+        onSubmit: (result) {
+          // Use the builder context which is guaranteed to be valid
+          if (builderContext.mounted) {
+            Navigator.of(builderContext).pop(result);
+          }
+        },
       ),
     );
   }

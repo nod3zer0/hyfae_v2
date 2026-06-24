@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/avatar_widget.dart';
 import '../profile/network_provider.dart';
+import '../profile/profile_screen.dart';
 import 'dm_chat_screen.dart';
 import 'dm_provider.dart';
 
@@ -40,7 +41,7 @@ class DmHomeScreen extends ConsumerWidget {
 
               for (final dm in dms) {
                 allPeers.add(dm.peerPub);
-                consolidated.add({ 'peer': dm.peerPub, 'isDm': true, 'name': dm.peerPub.length > 15 ? '\${dm.peerPub.substring(0, 12)}...' : dm.peerPub });
+                consolidated.add({ 'peer': dm.peerPub, 'isDm': true, 'name': dm.peerPub.length > 15 ? '${dm.peerPub.substring(0, 12)}...' : dm.peerPub });
               }
 
               for (final friend in friends) {
@@ -57,7 +58,7 @@ class DmHomeScreen extends ConsumerWidget {
                   final String peer = data['peer'];
                   final String name = data['name'];
                   final bool isDm = data['isDm'];
-                  final String initial = name.substring(0, 1).toUpperCase();
+                  final String initial = name.isNotEmpty ? name.substring(0, 1).toUpperCase() : 'A';
                   
                   return ListTile(
                     contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -79,14 +80,33 @@ class DmHomeScreen extends ConsumerWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    trailing: const Icon(Icons.arrow_forward_ios, size: 14, color: HyfaeColors.textDim),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (!isDm)
+                          IconButton(
+                            icon: const Icon(Icons.chat_bubble_outline, size: 16, color: HyfaeColors.accent),
+                            onPressed: () {
+                              Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => DmChatScreen(
+                                    peer: peer,
+                                    initial: initial,
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        const Icon(Icons.arrow_forward_ios, size: 14, color: HyfaeColors.textDim),
+                      ],
+                    ),
                     onTap: () {
+                      // Navigate to profile for friends, DM chat for active conversations
                       Navigator.of(context).push(
                         MaterialPageRoute<void>(
-                          builder: (_) => DmChatScreen(
-                            peer: peer,
-                            initial: initial,
-                          ),
+                          builder: (_) => isDm
+                            ? DmChatScreen(peer: peer, initial: initial)
+                            : ProfileScreen(authorPubkey: peer),
                         ),
                       );
                     },

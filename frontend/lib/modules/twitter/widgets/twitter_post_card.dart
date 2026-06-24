@@ -53,30 +53,34 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard> {
     // Convert Y axis (constructive/destructive) to trust weight 0-1
     final double trustWeight = (y + 1.0) / 2.0;
 
-    // Extract primary tag from post (first hashtag or 'general')
-    final RegExp tagRegex = RegExp(r'#(\w+)');
-    final match = tagRegex.firstMatch(widget.post.content);
-    final String tag = match != null ? match.group(1)!.toLowerCase() : 'general';
+    // Use all tags from the post, or 'general' if none
+    final List<String> tagsToEvaluate = widget.post.tags.isNotEmpty
+        ? widget.post.tags
+        : ['general'];
 
     try {
-      await ref.read(engineProvider).send(EngineRequest(
-        requestId: DateTime.now().millisecondsSinceEpoch,
-        module: 'network',
-        operation: 'trust.evaluate',
-        type: EngineOperationType.command,
-        payload: {
-          'subjectPub': authorPub,
-          'tag': tag,
-          'weight': trustWeight,
-          'source': 'compass',
-          if (note != null && note.isNotEmpty) 'note': note,
-        },
-      ));
+      // Send evaluation for EACH tag in the post
+      for (final tag in tagsToEvaluate) {
+        await ref.read(engineProvider).send(EngineRequest(
+          requestId: DateTime.now().millisecondsSinceEpoch,
+          module: 'network',
+          operation: 'trust.evaluate',
+          type: EngineOperationType.command,
+          payload: {
+            'subjectPub': authorPub,
+            'tag': tag,
+            'weight': trustWeight,
+            'source': 'compass',
+            if (note != null && note.isNotEmpty) 'note': note,
+          },
+        ));
+      }
 
       if (mounted) {
+        final String tagsList = tagsToEvaluate.map((t) => '#$t').join(' ');
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Trust evaluation sent for #${tag == 'general' ? 'general' : tag}'),
+            content: Text('Trust evaluation sent for $tagsList'),
             duration: const Duration(seconds: 1),
           ),
         );

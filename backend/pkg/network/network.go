@@ -51,6 +51,7 @@ func (s *Service) Handle(operation string, payload json.RawMessage) (json.RawMes
 
 func (s *Service) graphGet(payload json.RawMessage) (json.RawMessage, error) {
 	ctx := context.Background()
+	log.Printf("[network] graphGet: fetching network graph...")
 
 	var activePub string
 	usr, err := s.db.Q.GetUser(ctx)
@@ -60,6 +61,7 @@ func (s *Service) graphGet(payload json.RawMessage) (json.RawMessage, error) {
 
 	dbNodes, _ := s.db.Q.GetGraphNodes(ctx)
 	dbEdges, _ := s.db.Q.GetGraphEdges(ctx)
+	log.Printf("[network] graphGet: found %d nodes, %d edges", len(dbNodes), len(dbEdges))
 
 	var nodes []map[string]interface{}
 	for _, n := range dbNodes {
@@ -149,6 +151,7 @@ func (s *Service) graphGet(payload json.RawMessage) (json.RawMessage, error) {
 		edges = []map[string]interface{}{}
 	}
 
+	log.Printf("[network] graphGet: returning %d nodes, %d edges", len(nodes), len(edges))
 	return json.Marshal(map[string]interface{}{
 		"nodes": nodes,
 		"edges": edges,
@@ -191,8 +194,12 @@ func (s *Service) addFriend(payload json.RawMessage) (json.RawMessage, error) {
 	ctx := context.Background()
 
 	// Ensure active user exists and target node exists in DB
-	_ = s.db.Q.InsertNode(ctx, activePubKeyStr)
-	_ = s.db.Q.InsertNode(ctx, targetPubKeyStr)
+	if err := s.db.Q.InsertNode(ctx, activePubKeyStr); err != nil {
+		log.Printf("[network] WARNING: InsertNode failed for active user %s: %v", activePubKeyStr[:8], err)
+	}
+	if err := s.db.Q.InsertNode(ctx, targetPubKeyStr); err != nil {
+		log.Printf("[network] WARNING: InsertNode failed for target %s: %v", targetPubKeyStr[:8], err)
+	}
 
 	// Create relationship
 	err = s.db.Q.InsertRelationship(ctx, dbgen.InsertRelationshipParams{
@@ -229,15 +236,31 @@ func (s *Service) addFriend(payload json.RawMessage) (json.RawMessage, error) {
 	}
 	log.Printf("[network] Generated NIP-02 Kind 3 Contact List Event (ID: %s) containing %d p-tags.", evt.ID, len(friends))
 
-	// Broadcast universally
-	if relay.GlobalPool != nil {
-		relays, _ := s.db.Q.GetRelays(ctx)
-		var urls []string
-		for _, r := range relays {
-			urls = append(urls, r.Url)
-		}
-		if len(urls) > 0 {
-			relay.GlobalPool.PublishMany(ctx, urls, *evt)
+	// Broadcast to all relays
+	if relay.GlobalPool == nil {
+		log.Printf("[network] WARNING: GlobalPool is nil, cannot publish contact list event")
+	} else {
+		relays, err := s.db.Q.GetRelays(ctx)
+		if err != nil {
+			log.Printf("[network] WARNING: Failed to fetch relays: %v", err)
+		} else if len(relays) == 0 {
+			log.Printf("[network] WARNING: No relays configured, contact list event not published")
+		} else {
+			var urls []string
+			for _, r := range relays {
+				urls = append(urls, r.Url)
+			}
+			log.Printf("[network] Publishing contact list to %d relays: %v", len(urls), urls)
+			resultsCh := relay.GlobalPool.PublishMany(ctx, urls, *evt)
+			go func() {
+				for result := range resultsCh {
+					if result.Error != nil {
+						log.Printf("[network] Relay %s FAILED to publish contact list: %v", result.RelayURL, result.Error)
+					} else {
+						log.Printf("[network] Relay %s SUCCESS: contact list published", result.RelayURL)
+					}
+				}
+			}()
 		}
 	}
 
@@ -308,14 +331,31 @@ func (s *Service) removeFriend(payload json.RawMessage) (json.RawMessage, error)
 		return nil, fmt.Errorf("network: failed to sign contact list event: %w", err)
 	}
 
-	if relay.GlobalPool != nil {
-		relays, _ := s.db.Q.GetRelays(ctx)
-		var urls []string
-		for _, r := range relays {
-			urls = append(urls, r.Url)
-		}
-		if len(urls) > 0 {
-			relay.GlobalPool.PublishMany(ctx, urls, *evt)
+	// Broadcast to all relays
+	if relay.GlobalPool == nil {
+		log.Printf("[network] WARNING: GlobalPool is nil, cannot publish contact list event")
+	} else {
+		relays, err := s.db.Q.GetRelays(ctx)
+		if err != nil {
+			log.Printf("[network] WARNING: Failed to fetch relays: %v", err)
+		} else if len(relays) == 0 {
+			log.Printf("[network] WARNING: No relays configured, contact list event not published")
+		} else {
+			var urls []string
+			for _, r := range relays {
+				urls = append(urls, r.Url)
+			}
+			log.Printf("[network] Publishing updated contact list to %d relays: %v", len(urls), urls)
+			resultsCh := relay.GlobalPool.PublishMany(ctx, urls, *evt)
+			go func() {
+				for result := range resultsCh {
+					if result.Error != nil {
+						log.Printf("[network] Relay %s FAILED to publish contact list: %v", result.RelayURL, result.Error)
+					} else {
+						log.Printf("[network] Relay %s SUCCESS: contact list published", result.RelayURL)
+					}
+				}
+			}()
 		}
 	}
 
