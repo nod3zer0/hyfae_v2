@@ -156,6 +156,30 @@ func storePost(ctx context.Context, db *store.DB, ev *nostr.Event) bool {
 		}
 	}
 
+	// Check for "q" tag indicating this is a quote post (Kind 1 with quoted event)
+	var quotedEvent string
+	for _, tag := range ev.Tags {
+		if len(tag) >= 2 && tag[0] == "q" {
+			quotedEvent = tag[1]
+			break
+		}
+	}
+
+	// If this is a quote post, store the repost relationship
+	if quotedEvent != "" {
+		if err := db.Q.InsertPostRepost(ctx, dbgen.InsertPostRepostParams{
+			ID:              fmt.Sprintf("quote_%s", ev.ID[:8]),
+			RepostEventID:   ev.ID,
+			OriginalEventID: quotedEvent,
+			ReposterPub:     ev.PubKey,
+			CreatedAt:       int64(ev.CreatedAt),
+		}); err != nil {
+			log.Printf("[twitter] Failed to track quote post: %v", err)
+		} else {
+			log.Printf("[twitter] Stored quote post: %s quoted %s", ev.PubKey[:8], quotedEvent[:8])
+		}
+	}
+
 	return true
 }
 

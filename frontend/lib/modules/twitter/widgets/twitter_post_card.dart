@@ -19,6 +19,7 @@ import '../../../shared/widgets/accuracy_slider.dart';
 import '../../profile/profile_screen.dart';
 import '../../trust/trust_service.dart';
 import '../../../src/core/contracts/backend_contracts.dart';
+import '../../../src/core/contracts/backend_endpoints.dart';
 import '../../../shared/engine_provider.dart';
 
 class TwitterPostCard extends ConsumerStatefulWidget {
@@ -47,6 +48,33 @@ class TwitterPostCard extends ConsumerStatefulWidget {
 class _TwitterPostCardState extends ConsumerState<TwitterPostCard> {
   bool _isRating = false;
   double _currentRating = 3.0;
+
+  Future<void> _sendRepostWithContent(String? content) async {
+    try {
+      await ref.read(engineProvider).send(
+        EngineRequest(
+          requestId: DateTime.now().millisecondsSinceEpoch,
+          module: 'twitter',
+          operation: BackendEndpoints.twitterPostRepost,
+          type: EngineOperationType.command,
+          payload: <String, Object?>{
+            'postId': widget.post.id,
+            if (content != null && content.isNotEmpty) 'content': content,
+          },
+        ),
+      );
+      // Success - the sync daemon will pick up the quote post and it will appear in the feed
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Failed to repost: $e'),
+            backgroundColor: HyfaeColors.red,
+          ),
+        );
+      }
+    }
+  }
 
   void _sendTrustEvaluation({
     required String authorPub,
@@ -98,10 +126,8 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard> {
         ? (widget.post.author.nickname ?? 'AN').substring(0, 2).toUpperCase()
         : (widget.post.author.nickname ?? 'AN').toUpperCase();
 
-    // Demo: synthesise a sample AggregatedContext for every 3rd post so the
-    // widget is visible without a live backend.
-    // Use real aggregated context from backend, no demo data
-    final AggregatedContext? effectiveContext = widget.aggregatedContext;
+    // Use aggregatedContext from post if available, otherwise from widget parameter
+    final AggregatedContext? effectiveContext = widget.post.aggregatedContext ?? widget.aggregatedContext;
 
     return InkWell(
       onTap: () {
@@ -311,13 +337,13 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard> {
                   const SizedBox(width: 12),
                   WotRatingHoldWrapper(
                     onRatingSelected: (result) {
+                      // Hold-to-rate only sends trust evaluation, not repost
                       _sendTrustEvaluation(
                         authorPub: widget.post.author.pubkey,
                         x: result.x,
                         y: result.y,
                         note: result.contextNote,
                       );
-                      widget.onAction(WotAction.repost);
                     },
                     child: ActionButton(
                       icon: Icons.repeat,
@@ -336,7 +362,9 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard> {
                             y: result.y,
                             note: result.contextNote,
                           );
-                          await widget.onAction(WotAction.repost);
+                          // Pass context note as quote content if provided
+                          final String? quoteContent = result.contextNote?.isNotEmpty == true ? result.contextNote : null;
+                          await _sendRepostWithContent(quoteContent);
                         }
                       },
                     ),

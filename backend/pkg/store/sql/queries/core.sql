@@ -73,9 +73,18 @@ WHERE event_id NOT IN (SELECT reply_event_id FROM post_reply)
 ORDER BY created_at DESC LIMIT ?;
 
 -- name: GetFriendsPosts :many
-SELECT p.* FROM post p
-INNER JOIN relationship r ON p.author_pub = r.to_pub
-WHERE r.from_pub = ? AND r.kind = 'friend'
+SELECT DISTINCT p.* FROM post p
+WHERE p.event_id IN (
+  -- Posts authored by friends
+  SELECT p2.event_id FROM post p2
+  INNER JOIN relationship r ON p2.author_pub = r.to_pub
+  WHERE r.from_pub = ? AND r.kind = 'friend'
+  UNION
+  -- Original posts that friends reposted or quoted
+  SELECT pr.original_event_id FROM post_repost pr
+  INNER JOIN relationship r ON pr.reposter_pub = r.to_pub
+  WHERE r.from_pub = ? AND r.kind = 'friend'
+)
 AND p.event_id NOT IN (SELECT reply_event_id FROM post_reply)
 AND p.event_id NOT IN (SELECT repost_event_id FROM post_repost)
 ORDER BY p.created_at DESC LIMIT ?;

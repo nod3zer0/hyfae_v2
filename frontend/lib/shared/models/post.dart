@@ -1,3 +1,4 @@
+import 'context_note.dart';
 import 'profile.dart';
 
 class Post {
@@ -13,6 +14,7 @@ class Post {
     this.likeCount = 0,
     this.isBoostedByNetwork = false,
     this.tags = const [],
+    this.aggregatedContext,
   });
 
   final String id;
@@ -26,6 +28,7 @@ class Post {
   final int likeCount;
   final bool isBoostedByNetwork;
   final List<String> tags;
+  final AggregatedContext? aggregatedContext;
 
   Post copyWith({
     String? id,
@@ -39,6 +42,7 @@ class Post {
     int? likeCount,
     bool? isBoostedByNetwork,
     List<String>? tags,
+    AggregatedContext? aggregatedContext,
   }) {
     return Post(
       id: id ?? this.id,
@@ -52,6 +56,7 @@ class Post {
       likeCount: likeCount ?? this.likeCount,
       isBoostedByNetwork: isBoostedByNetwork ?? this.isBoostedByNetwork,
       tags: tags ?? this.tags,
+      aggregatedContext: aggregatedContext ?? this.aggregatedContext,
     );
   }
 }

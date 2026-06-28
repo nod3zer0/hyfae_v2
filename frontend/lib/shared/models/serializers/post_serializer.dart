@@ -1,4 +1,5 @@
 import '../../utils/type_casting.dart';
+import '../context_note.dart';
 import '../post.dart';
 import '../profile.dart';
 
@@ -11,6 +12,28 @@ class PostSerializer {
 
     final String pubkey = authorJson['pubkey']?.toString() ?? '';
     final String? nickname = authorJson['nickname']?.toString();
+
+    // Parse quotes into AggregatedContext
+    AggregatedContext? aggregatedContext;
+    final quotesData = json['quotes'];
+    if (quotesData is List && quotesData.isNotEmpty) {
+      final notes = quotesData.whereType<Map<String, dynamic>>().map((q) {
+        final quotePubkey = q['pubkey']?.toString() ?? '';
+        return ContextNote(
+          authorId: quotePubkey,
+          authorName: q['nickname']?.toString() ??
+            (quotePubkey.length > 8 ? quotePubkey.substring(0, 8) : 'anon'),
+          text: q['text']?.toString() ?? '',
+          trustScore: 1.0,
+        );
+      }).toList();
+
+      aggregatedContext = AggregatedContext(
+        dominantLabel: 'Quote',
+        count: notes.length,
+        notes: notes,
+      );
+    }
 
     return Post(
       id: json['id']?.toString() ?? '',
@@ -31,6 +54,7 @@ class PostSerializer {
         avatarUrl: authorJson['avatarUrl']?.toString(),
         wotScore: TypeCasting.asDouble(authorJson['wotScore']),
       ),
+      aggregatedContext: aggregatedContext,
     );
   }
 

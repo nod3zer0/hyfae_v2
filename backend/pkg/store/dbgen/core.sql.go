@@ -286,21 +286,31 @@ func (q *Queries) GetFriends(ctx context.Context, fromPub string) ([]string, err
 }
 
 const getFriendsPosts = `-- name: GetFriendsPosts :many
-SELECT p.event_id, p.author_pub, p.content, p.signature, p.created_at FROM post p
-INNER JOIN relationship r ON p.author_pub = r.to_pub
-WHERE r.from_pub = ? AND r.kind = 'friend'
+SELECT DISTINCT p.event_id, p.author_pub, p.content, p.signature, p.created_at FROM post p
+WHERE p.event_id IN (
+  -- Posts authored by friends
+  SELECT p2.event_id FROM post p2
+  INNER JOIN relationship r ON p2.author_pub = r.to_pub
+  WHERE r.from_pub = ? AND r.kind = 'friend'
+  UNION
+  -- Original posts that friends reposted or quoted
+  SELECT pr.original_event_id FROM post_repost pr
+  INNER JOIN relationship r ON pr.reposter_pub = r.to_pub
+  WHERE r.from_pub = ? AND r.kind = 'friend'
+)
 AND p.event_id NOT IN (SELECT reply_event_id FROM post_reply)
 AND p.event_id NOT IN (SELECT repost_event_id FROM post_repost)
 ORDER BY p.created_at DESC LIMIT ?
 `
 
 type GetFriendsPostsParams struct {
-	FromPub string
-	Limit   int64
+	FromPub   string
+	FromPub_2 string
+	Limit     int64
 }
 
 func (q *Queries) GetFriendsPosts(ctx context.Context, arg GetFriendsPostsParams) ([]Post, error) {
-	rows, err := q.db.QueryContext(ctx, getFriendsPosts, arg.FromPub, arg.Limit)
+	rows, err := q.db.QueryContext(ctx, getFriendsPosts, arg.FromPub, arg.FromPub_2, arg.Limit)
 	if err != nil {
 		return nil, err
 	}

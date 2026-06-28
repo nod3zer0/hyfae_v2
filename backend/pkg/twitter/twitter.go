@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/nbd-wtf/go-nostr"
+	"github.com/nbd-wtf/go-nostr/nip19"
 
 	"nod3zer0/hyfae-v2/backend/pkg/network"
 	"nod3zer0/hyfae-v2/backend/pkg/relay"
@@ -158,7 +159,8 @@ func (s *Service) feedGet(payload json.RawMessage) (json.RawMessage, error) {
 			author["avatarUrl"] = authorAvatar
 		}
 
-		items = append(items, map[string]interface{}{
+		// Build post item
+		item := map[string]interface{}{
 			"id":               p.EventID,
 			"content":          p.Content,
 			"timestamp":        time.Unix(p.CreatedAt, 0).Format(time.RFC3339),
@@ -170,7 +172,15 @@ func (s *Service) feedGet(payload json.RawMessage) (json.RawMessage, error) {
 			"boostedByNetwork": false,
 			"tags":             tags,
 			"author":           author,
-		})
+		}
+
+		// Fetch and attach quote posts for this post
+		quotes, err := s.getQuotesForPost(ctx, p.EventID)
+		if err == nil && len(quotes) > 0 {
+			item["quotes"] = quotes
+		}
+
+		items = append(items, item)
 	}
 
 	return json.Marshal(map[string]interface{}{"items": items})
@@ -195,8 +205,9 @@ func (s *Service) feedGetFriends(payload json.RawMessage) (json.RawMessage, erro
 	}
 
 	posts, err := s.db.Q.GetFriendsPosts(ctx, dbgen.GetFriendsPostsParams{
-		FromPub: me.NostrPub,
-		Limit:   req.Limit,
+		FromPub:   me.NostrPub,
+		FromPub_2: me.NostrPub,
+		Limit:     req.Limit,
 	})
 	if err != nil {
 		log.Printf("[twitter] feedGetFriends: db error: %v", err)
@@ -249,7 +260,8 @@ func (s *Service) feedGetFriends(payload json.RawMessage) (json.RawMessage, erro
 			author["avatarUrl"] = authorAvatar
 		}
 
-		items = append(items, map[string]interface{}{
+		// Build post item
+		item := map[string]interface{}{
 			"id":               p.EventID,
 			"content":          p.Content,
 			"timestamp":        time.Unix(p.CreatedAt, 0).Format(time.RFC3339),
@@ -261,7 +273,15 @@ func (s *Service) feedGetFriends(payload json.RawMessage) (json.RawMessage, erro
 			"boostedByNetwork": false,
 			"tags":             tags,
 			"author":           author,
-		})
+		}
+
+		// Fetch and attach quote posts for this post
+		quotes, err := s.getQuotesForPost(ctx, p.EventID)
+		if err == nil && len(quotes) > 0 {
+			item["quotes"] = quotes
+		}
+
+		items = append(items, item)
 	}
 
 	return json.Marshal(map[string]interface{}{"items": items})
@@ -472,9 +492,11 @@ func (s *Service) postReply(payload json.RawMessage) (json.RawMessage, error) {
 }
 
 // postRepost publishes a Kind 6 repost (NIP-18).
+// If Content is provided, creates a quote post (repost with commentary).
 func (s *Service) postRepost(payload json.RawMessage) (json.RawMessage, error) {
 	var req struct {
-		PostID string `json:"postId"`
+		PostID  string `json:"postId"`
+		Content string `json:"content"` // Optional: if provided, creates a quote post
 	}
 	if err := json.Unmarshal(payload, &req); err != nil {
 		return nil, err
@@ -496,16 +518,54 @@ func (s *Service) postRepost(payload json.RawMessage) (json.RawMessage, error) {
 		return nil, fmt.Errorf("original post not found: %w", err)
 	}
 
-	// NIP-18: Kind 6 repost requires both e-tag (post) and p-tag (author)
-	evt := nostr.Event{
-		PubKey:    me.NostrPub,
-		CreatedAt: nostr.Timestamp(time.Now().Unix()),
-		Kind:      6,
-		Tags: nostr.Tags{
-			{"e", req.PostID},
-			{"p", originalPost.AuthorPub},
-		},
-		Content: "", // Empty for pure repost, or original post JSON for quote post
+	log.Printf("[twitter] postRepost: received content=%q for post=%s", req.Content, req.PostID[:8])
+
+	var evt nostr.Event
+	if req.Content == "" {
+		// Pure repost: Kind 6 with empty content (NIP-18)
+		evt = nostr.Event{
+			PubKey:    me.NostrPub,
+			CreatedAt: nostr.Timestamp(time.Now().Unix()),
+			Kind:      6,
+			Tags: nostr.Tags{
+				{"e", req.PostID},
+				{"p", originalPost.AuthorPub},
+			},
+			Content: "",
+		}
+	} else {
+		// Quote post: Kind 1 note with "q" tag (Amethyst/Damus compatible)
+		// Format matches Amethyst: ["q", event_id, relay_hint, author_pubkey]
+		relayHint := ""
+		relays, err := s.db.Q.GetRelays(ctx)
+		if err == nil && len(relays) > 0 {
+			relayHint = relays[0].Url
+		}
+
+		// Create NIP-19 nevent reference for the quoted post
+		nevent, err := nip19.EncodeEvent(req.PostID, []string{relayHint}, originalPost.AuthorPub)
+		if err != nil {
+			log.Printf("[twitter] Failed to encode nevent: %v", err)
+			nevent = req.PostID // fallback to raw event ID
+		}
+
+		// Content format: "user's commentary nostr:nevent1..."
+		content := req.Content
+		if !strings.Contains(content, "nostr:") {
+			content = fmt.Sprintf("%s nostr:%s", req.Content, nevent)
+		}
+
+		evt = nostr.Event{
+			PubKey:    me.NostrPub,
+			CreatedAt: nostr.Timestamp(time.Now().Unix()),
+			Kind:      1,
+			Tags: nostr.Tags{
+				{"q", req.PostID, relayHint, originalPost.AuthorPub},
+				{"p", originalPost.AuthorPub, relayHint},
+			},
+			Content: content,
+		}
+		log.Printf("[twitter] postRepost: creating Kind 1 quote with nevent reference")
 	}
 	if err := evt.Sign(me.EncryptedNostrPriv); err != nil {
 		return nil, fmt.Errorf("sign failed: %w", err)
@@ -850,5 +910,74 @@ func (s *Service) postGetReactions(payload json.RawMessage) (json.RawMessage, er
 	}
 
 	return json.Marshal(map[string]interface{}{"reactions": reactions})
+}
+
+// getQuotesForPost returns parsed quote posts for a given post
+func (s *Service) getQuotesForPost(ctx context.Context, postID string) ([]map[string]interface{}, error) {
+	rows, err := s.db.SQL().QueryContext(ctx, `
+		SELECT pr.reposter_pub, n.nickname, n.avatar_url, p.content, pr.created_at
+		FROM post_repost pr
+		LEFT JOIN node n ON pr.reposter_pub = n.nostr_pub
+		LEFT JOIN post p ON pr.repost_event_id = p.event_id
+		WHERE pr.original_event_id = ?
+		  AND p.content IS NOT NULL
+		  AND p.content != ''
+		ORDER BY pr.created_at DESC
+		LIMIT 10
+	`, postID)
+
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var quotes []map[string]interface{}
+	for rows.Next() {
+		var pub, nick, avatar, content sql.NullString
+		var createdAt int64
+		if err := rows.Scan(&pub, &nick, &avatar, &content, &createdAt); err != nil {
+			continue
+		}
+
+		// Parse content to extract quoted text
+		var quotedText string
+		if content.Valid && content.String != "" {
+			if strings.HasPrefix(strings.TrimSpace(content.String), "{") {
+				// NIP-18 JSON format - parse it
+				var quotedPost map[string]interface{}
+				if err := json.Unmarshal([]byte(content.String), &quotedPost); err == nil {
+					if qContent, ok := quotedPost["content"].(string); ok {
+						quotedText = qContent
+					}
+				}
+			} else {
+				// Plain text quote - strip nostr:nevent1... reference
+				quotedText = content.String
+				// Remove nostr:nevent1... at the end
+				if idx := strings.Index(quotedText, "nostr:nevent1"); idx != -1 {
+					quotedText = strings.TrimSpace(quotedText[:idx])
+				} else if idx := strings.Index(quotedText, "nostr:note1"); idx != -1 {
+					// Also handle nostr:note1 references
+					quotedText = strings.TrimSpace(quotedText[:idx])
+				}
+			}
+		}
+
+		if quotedText == "" {
+			quotedText = "[Quote with no text]"
+		}
+
+		quote := map[string]interface{}{
+			"pubkey":  pub.String,
+			"text":    quotedText,
+			"created": time.Unix(createdAt, 0).Format(time.RFC3339),
+		}
+		if nick.Valid && nick.String != "" {
+			quote["nickname"] = nick.String
+		}
+		quotes = append(quotes, quote)
+	}
+
+	return quotes, nil
 }
 
