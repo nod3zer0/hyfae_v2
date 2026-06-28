@@ -301,7 +301,17 @@ CREATE TABLE context_evaluations (
 - Event bridge pushes updates to frontend
 - E2E tests verify sync behavior
 
-### Needed Improvements
+### Proposed Replacement
+
+See [[09-Data-Routing-Sync-Architecture]] for comprehensive two-tier synchronization model:
+- **Tier 1:** Negentropy (NIP-77) for efficient client-to-relay delta sync
+- **Tier 2:** Ephemeral wantlists for peer-assisted gap filling
+- **DAG Chaining:** `prev` tags for precise gap detection
+- **Altruistic Routing:** NIP-65 inbox/outbox for reduced connection overhead
+
+Current basic historical backfill will be superseded by this architecture.
+
+### Needed Improvements (Current System)
 
 1. **Incremental Sync**
    - Track last seen event ID per peer
@@ -317,6 +327,7 @@ CREATE TABLE context_evaluations (
    - Batch small requests
 
 ### Links
+- [[09-Data-Routing-Sync-Architecture]] - Full protocol specification
 - [[Event Bridge]] - FFI callback system
 - [[SimplePool]] - Nostr subscription management
 

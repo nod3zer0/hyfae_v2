@@ -62,7 +62,13 @@ Foundation layer: identity generation, relay management, peer networking, and di
 - `add` - Add custom relay
 - `remove` - Remove relay
 
+### Planned Upgrades
+- **NIP-65:** Inbox/outbox relay metadata (prerequisite for [[09-Data-Routing-Sync-Architecture]])
+- **NIP-77:** Negentropy-based efficient synchronization
+- **Altruistic Routing:** WoT-based peer forwarding to reduce connection overhead
+
 ### Links
+- [[09-Data-Routing-Sync-Architecture]] - Negentropy + gossip upgrade (planned)
 - [[Rendezvous System]] - Ad-hoc relay selection (TODO)
 - [[Relay Pool]] - Connection pooling implementation
 

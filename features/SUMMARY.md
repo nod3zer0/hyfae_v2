@@ -56,6 +56,7 @@ Quick status overview of all features for your diploma thesis.
 7. ❌ Distributed reporting system
 8. ❌ Rendezvous system
 9. ❌ Content request protocol
+10. ❌ Data routing & sync protocol (Negentropy + wantlists + DAG + gossip)
 
 ---
 
@@ -72,8 +73,13 @@ Quick status overview of all features for your diploma thesis.
 | Distributed Reporting | 40h | High |
 | Rendezvous Protocol | 32h | High |
 | Content Request System | 32h | High |
+| NIP-65 Implementation | 20h | Medium |
+| Negentropy Integration | 32h | High |
+| Wantlist Protocol | 24h | High |
+| DAG Enhancement | 16h | Medium |
+| Altruistic Routing | 28h | High |
 
-**Total Estimated:** ~204 hours (~25 working days)
+**Total Estimated:** ~328 hours (~41 working days)
 
 ---
 
@@ -87,6 +93,10 @@ Relays    Network Graph  Trust Compass  Feed Filter
 DMs      Distributed Reporting ←─────────┘
    ↓
 Content Request System
+
+NIP-65 → Negentropy + Wantlists → Altruistic Routing
+   ↓
+DAG Enhancement → Content-Specific Routing
 
 Wiki Module (standalone, can be parallel)
 Reddit Module (depends on WoT Scoring)
@@ -103,6 +113,10 @@ Stories Module (standalone, can be parallel)
 - `backend/pkg/stories/stories.go` - Implement stubs
 - `backend/pkg/network/network.go` - Add filtering ops
 - `backend/pkg/chat/sync.go` - Optimize sync
+- `backend/pkg/relay/negentropy.go` - Implement NIP-77 sync
+- `backend/pkg/network/gossip.go` - Altruistic routing logic
+- `backend/pkg/network/wantlist.go` - Ephemeral request/response
+- `backend/pkg/store/sql/schema.sql` - Add `prev_event_id` columns
 
 ### Frontend
 - `frontend/lib/modules/wiki/*` - Hook up to real backend
@@ -130,3 +144,4 @@ See individual feature files for detailed breakdowns:
 - [[06-Marketplace]]
 - [[07-Web-of-Trust-Filtering]]
 - [[08-Advanced-Features]]
+- [[09-Data-Routing-Sync-Architecture]]
