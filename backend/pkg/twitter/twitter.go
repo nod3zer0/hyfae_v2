@@ -2,6 +2,7 @@ package twitter
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -47,6 +48,10 @@ func (s *Service) Handle(operation string, payload json.RawMessage) (json.RawMes
 		return s.postGet(payload)
 	case "post.get_replies":
 		return s.postGetReplies(payload)
+	case "post.get_reposts":
+		return s.postGetReposts(payload)
+	case "post.get_reactions":
+		return s.postGetReactions(payload)
 	case "post.context":
 		return s.postAddContext(payload)
 	}
@@ -397,7 +402,7 @@ func (s *Service) postCreate(payload json.RawMessage) (json.RawMessage, error) {
 		return nil, fmt.Errorf("store post: %w", err)
 	}
 
-	publishToRelays(ctx, s.db, evt)
+	relay.PublishToRelays(ctx, s.db, &evt)
 	log.Printf("[twitter] postCreate: published event=%s", evt.ID)
 	return json.Marshal(map[string]interface{}{"success": true, "eventId": evt.ID})
 }
@@ -461,7 +466,7 @@ func (s *Service) postReply(payload json.RawMessage) (json.RawMessage, error) {
 		log.Printf("[twitter] Successfully tracked reply relationship: %s -> %s", evt.ID, req.PostID)
 	}
 
-	publishToRelays(ctx, s.db, evt)
+	relay.PublishToRelays(ctx, s.db, &evt)
 	log.Printf("[twitter] postReply: published reply=%s to parent=%s", evt.ID, req.PostID)
 	return json.Marshal(map[string]interface{}{"success": true, "eventId": evt.ID})
 }
@@ -484,19 +489,30 @@ func (s *Service) postRepost(payload json.RawMessage) (json.RawMessage, error) {
 		return nil, fmt.Errorf("no active user")
 	}
 
+	// Get the original post to find its author (required by NIP-18)
+	originalPost, err := s.db.Q.GetPostById(ctx, req.PostID)
+	if err != nil {
+		log.Printf("[twitter] postRepost FAILED: original post %s not found: %v", req.PostID, err)
+		return nil, fmt.Errorf("original post not found: %w", err)
+	}
+
+	// NIP-18: Kind 6 repost requires both e-tag (post) and p-tag (author)
 	evt := nostr.Event{
 		PubKey:    me.NostrPub,
 		CreatedAt: nostr.Timestamp(time.Now().Unix()),
 		Kind:      6,
-		Tags:      nostr.Tags{{"e", req.PostID}},
-		Content:   "",
+		Tags: nostr.Tags{
+			{"e", req.PostID},
+			{"p", originalPost.AuthorPub},
+		},
+		Content: "", // Empty for pure repost, or original post JSON for quote post
 	}
 	if err := evt.Sign(me.EncryptedNostrPriv); err != nil {
 		return nil, fmt.Errorf("sign failed: %w", err)
 	}
 
-	publishToRelays(ctx, s.db, evt)
-	log.Printf("[twitter] postRepost: published repost=%s of=%s", evt.ID, req.PostID)
+	relay.PublishToRelays(ctx, s.db, &evt)
+	log.Printf("[twitter] postRepost: published repost=%s of=%s (author=%s)", evt.ID, req.PostID, originalPost.AuthorPub[:8])
 	return json.Marshal(map[string]interface{}{"success": true, "eventId": evt.ID})
 }
 
@@ -522,18 +538,29 @@ func (s *Service) postLike(payload json.RawMessage) (json.RawMessage, error) {
 		return nil, fmt.Errorf("no active user")
 	}
 
+	// Get the target post to find its author (required by NIP-25)
+	targetPost, err := s.db.Q.GetPostById(ctx, req.PostID)
+	if err != nil {
+		log.Printf("[twitter] postLike FAILED: target post %s not found: %v", req.PostID, err)
+		return nil, fmt.Errorf("target post not found: %w", err)
+	}
+
+	// NIP-25: Kind 7 reaction requires both e-tag (post) and p-tag (author)
 	evt := nostr.Event{
 		PubKey:    me.NostrPub,
 		CreatedAt: nostr.Timestamp(time.Now().Unix()),
 		Kind:      7,
-		Tags:      nostr.Tags{{"e", req.PostID}},
-		Content:   req.Content,
+		Tags: nostr.Tags{
+			{"e", req.PostID},
+			{"p", targetPost.AuthorPub},
+		},
+		Content: req.Content,
 	}
 	if err := evt.Sign(me.EncryptedNostrPriv); err != nil {
 		return nil, fmt.Errorf("sign failed: %w", err)
 	}
 
-	publishToRelays(ctx, s.db, evt)
+	relay.PublishToRelays(ctx, s.db, &evt)
 	log.Printf("[twitter] postLike: published reaction=%s on=%s", evt.ID, req.PostID)
 	return json.Marshal(map[string]interface{}{"success": true, "eventId": evt.ID})
 }
@@ -713,25 +740,115 @@ func (s *Service) postAddContext(payload json.RawMessage) (json.RawMessage, erro
 	return json.Marshal(map[string]interface{}{"success": true})
 }
 
-// publishToRelays broadcasts a signed event to all configured relays. Fire-and-forget.
-func publishToRelays(ctx context.Context, db *store.DB, evt nostr.Event) {
-	if relay.GlobalPool == nil {
-		return
+// postGetReposts returns list of users who reposted a post
+func (s *Service) postGetReposts(payload json.RawMessage) (json.RawMessage, error) {
+	var req struct {
+		PostID string `json:"postId"`
 	}
-	relays, err := db.Q.GetRelays(ctx)
-	if err != nil || len(relays) == 0 {
-		return
+	if err := json.Unmarshal(payload, &req); err != nil {
+		return nil, err
 	}
-	urls := make([]string, 0, len(relays))
-	for _, r := range relays {
-		urls = append(urls, r.Url)
+
+	ctx := context.Background()
+
+	// Query reposters from database, including quote post content
+	rows, err := s.db.SQL().QueryContext(ctx, `
+		SELECT pr.reposter_pub, n.nickname, n.avatar_url, pr.created_at, p.content
+		FROM post_repost pr
+		LEFT JOIN node n ON pr.reposter_pub = n.nostr_pub
+		LEFT JOIN post p ON pr.repost_event_id = p.event_id
+		WHERE pr.original_event_id = ?
+		ORDER BY pr.created_at DESC
+	`, req.PostID)
+
+	if err != nil {
+		return nil, fmt.Errorf("query reposts: %w", err)
 	}
-	resultsCh := relay.GlobalPool.PublishMany(ctx, urls, evt)
-	go func() {
-		for result := range resultsCh {
-			if result.Error != nil {
-				log.Printf("[twitter] relay %s FAILED: %v", result.RelayURL, result.Error)
-			}
+	defer rows.Close()
+
+	var reposts []map[string]interface{}
+	var quotes []map[string]interface{}
+
+	for rows.Next() {
+		var pub, nick, avatar, content sql.NullString
+		var createdAt int64
+		if err := rows.Scan(&pub, &nick, &avatar, &createdAt, &content); err != nil {
+			continue
 		}
-	}()
+
+		item := map[string]interface{}{
+			"pubkey":    pub.String,
+			"timestamp": time.Unix(createdAt, 0).Format(time.RFC3339),
+		}
+		if nick.Valid && nick.String != "" {
+			item["nickname"] = nick.String
+		}
+		if avatar.Valid && avatar.String != "" {
+			item["avatarUrl"] = avatar.String
+		}
+
+		// If content exists and is non-empty, it's a quote post
+		if content.Valid && content.String != "" {
+			item["content"] = content.String
+			quotes = append(quotes, item)
+		} else {
+			reposts = append(reposts, item)
+		}
+	}
+
+	return json.Marshal(map[string]interface{}{
+		"reposts": reposts,
+		"quotes":  quotes,
+	})
 }
+
+// postGetReactions returns list of users who reacted to a post
+func (s *Service) postGetReactions(payload json.RawMessage) (json.RawMessage, error) {
+	var req struct {
+		PostID string `json:"postId"`
+	}
+	if err := json.Unmarshal(payload, &req); err != nil {
+		return nil, err
+	}
+
+	ctx := context.Background()
+
+	// Query reactors from database
+	rows, err := s.db.SQL().QueryContext(ctx, `
+		SELECT pl.liker_pub, pl.content, n.nickname, n.avatar_url, pl.created_at
+		FROM post_like pl
+		LEFT JOIN node n ON pl.liker_pub = n.nostr_pub
+		WHERE pl.target_event_id = ?
+		ORDER BY pl.created_at DESC
+	`, req.PostID)
+
+	if err != nil {
+		return nil, fmt.Errorf("query reactions: %w", err)
+	}
+	defer rows.Close()
+
+	var reactions []map[string]interface{}
+	for rows.Next() {
+		var pub, content, nick, avatar sql.NullString
+		var createdAt int64
+		if err := rows.Scan(&pub, &content, &nick, &avatar, &createdAt); err != nil {
+			continue
+		}
+
+		reaction := map[string]interface{}{
+			"pubkey":    pub.String,
+			"content":   content.String, // The emoji or "+" sign
+			"timestamp": time.Unix(createdAt, 0).Format(time.RFC3339),
+		}
+		if nick.Valid && nick.String != "" {
+			reaction["nickname"] = nick.String
+		}
+		if avatar.Valid && avatar.String != "" {
+			reaction["avatarUrl"] = avatar.String
+		}
+		reactions = append(reactions, reaction)
+	}
+
+	return json.Marshal(map[string]interface{}{"reactions": reactions})
+}
+

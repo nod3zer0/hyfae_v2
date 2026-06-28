@@ -26,11 +26,19 @@ func RegisterSync(ctx context.Context, db *store.DB, onUiEvent func(typ, mod, op
 		Name:    "twitter/feed",
 		Filters: feedFilter,
 		Handler: func(ctx context.Context, ev *nostr.Event) {
-			if ev.Kind != 1 {
-				return
+			switch ev.Kind {
+			case 1:
+				storePost(ctx, db, ev)
+			case 6:
+				storeRepost(ctx, db, ev)
+			case 7:
+				storeReaction(ctx, db, ev)
+			default:
+				return // Ignore other kinds
 			}
-			storePost(ctx, db, ev)
-			if onUiEvent != nil {
+
+			// Send UI notification only for Kind 1 notes
+			if ev.Kind == 1 && onUiEvent != nil {
 				item := map[string]interface{}{
 					"id":              ev.ID,
 					"content":         ev.Content,
@@ -109,20 +117,29 @@ func storePost(ctx context.Context, db *store.DB, ev *nostr.Event) bool {
 
 	// Parse NIP-10 reply tags to establish thread relationships
 	var replyTo string
+	var rootPost string
 	for _, tag := range ev.Tags {
 		if len(tag) >= 2 && tag[0] == "e" {
 			marker := ""
 			if len(tag) >= 4 {
 				marker = tag[3]
 			}
-			// Prefer "reply" marker, fall back to first e tag
+			// NIP-10: Prefer "reply" marker, fall back to root, then first e-tag
 			if marker == "reply" {
 				replyTo = tag[1]
 				break
-			} else if marker == "" && replyTo == "" {
+			} else if marker == "root" {
+				rootPost = tag[1]
+			} else if marker == "" && replyTo == "" && rootPost == "" {
+				// Unmarked e-tag - use as fallback
 				replyTo = tag[1]
 			}
 		}
+	}
+
+	// If no explicit reply marker, use root as the parent
+	if replyTo == "" && rootPost != "" {
+		replyTo = rootPost
 	}
 
 	// Store reply relationship if this is a reply
@@ -140,6 +157,96 @@ func storePost(ctx context.Context, db *store.DB, ev *nostr.Event) bool {
 	}
 
 	return true
+}
+
+// storeRepost handles incoming Kind 6 repost events (NIP-18)
+func storeRepost(ctx context.Context, db *store.DB, ev *nostr.Event) {
+	// Ensure the reposter exists in node table
+	if err := db.Q.InsertNode(ctx, ev.PubKey); err != nil {
+		log.Printf("[twitter] Failed to insert reposter node: %v", err)
+	}
+
+	// Only store as post if it has content (quote tweet)
+	// Pure reposts (empty content) should only exist in post_repost table
+	if ev.Content != "" {
+		if err := db.Q.InsertPost(ctx, dbgen.InsertPostParams{
+			EventID:   ev.ID,
+			AuthorPub: ev.PubKey,
+			Content:   ev.Content,
+			Signature: ev.Sig,
+			CreatedAt: int64(ev.CreatedAt),
+		}); err != nil {
+			log.Printf("[twitter] Failed to store quote post: %v", err)
+			return
+		}
+	}
+
+	// Find the original post being reposted (first e-tag)
+	var originalEventID string
+	for _, tag := range ev.Tags {
+		if len(tag) >= 2 && tag[0] == "e" {
+			originalEventID = tag[1]
+			break
+		}
+	}
+
+	if originalEventID == "" {
+		log.Printf("[twitter] Repost %s has no e-tag", ev.ID[:8])
+		return
+	}
+
+	// Store the repost relationship
+	if err := db.Q.InsertPostRepost(ctx, dbgen.InsertPostRepostParams{
+		ID:              fmt.Sprintf("repost_%s", ev.ID[:8]),
+		RepostEventID:   ev.ID,
+		OriginalEventID: originalEventID,
+		ReposterPub:     ev.PubKey,
+		CreatedAt:       int64(ev.CreatedAt),
+	}); err != nil {
+		log.Printf("[twitter] Failed to track repost relationship: %v", err)
+	} else {
+		log.Printf("[twitter] Stored repost: %s reposted %s", ev.PubKey[:8], originalEventID[:8])
+	}
+}
+
+// storeReaction handles incoming Kind 7 reaction events (NIP-25)
+func storeReaction(ctx context.Context, db *store.DB, ev *nostr.Event) {
+	// Ensure the reactor exists in node table
+	if err := db.Q.InsertNode(ctx, ev.PubKey); err != nil {
+		log.Printf("[twitter] Failed to insert reactor node: %v", err)
+	}
+
+	// NOTE: Do NOT store reactions as posts - they should only exist in post_like table
+	// Otherwise they show up in the feed as separate posts
+
+	// Find the target post being reacted to (last e-tag in NIP-25)
+	var targetEventID string
+	for i := len(ev.Tags) - 1; i >= 0; i-- {
+		tag := ev.Tags[i]
+		if len(tag) >= 2 && tag[0] == "e" {
+			targetEventID = tag[1]
+			break
+		}
+	}
+
+	if targetEventID == "" {
+		log.Printf("[twitter] Reaction %s has no e-tag", ev.ID[:8])
+		return
+	}
+
+	// Store the reaction relationship
+	if err := db.Q.InsertPostLike(ctx, dbgen.InsertPostLikeParams{
+		ID:              fmt.Sprintf("like_%s", ev.ID[:8]),
+		ReactionEventID: ev.ID,
+		TargetEventID:   targetEventID,
+		LikerPub:        ev.PubKey,
+		Content:         ev.Content, // "+" or emoji or custom
+		CreatedAt:       int64(ev.CreatedAt),
+	}); err != nil {
+		log.Printf("[twitter] Failed to track reaction relationship: %v", err)
+	} else {
+		log.Printf("[twitter] Stored reaction: %s reacted '%s' to %s", ev.PubKey[:8], ev.Content, targetEventID[:8])
+	}
 }
 
 // loadRelayUrls fetches all configured relay URLs from the database.

@@ -225,6 +225,7 @@ func (q *Queries) GetConversations(ctx context.Context, currentPub string) ([]Ge
 const getFeedPosts = `-- name: GetFeedPosts :many
 SELECT event_id, author_pub, content, signature, created_at FROM post
 WHERE event_id NOT IN (SELECT reply_event_id FROM post_reply)
+  AND event_id NOT IN (SELECT repost_event_id FROM post_repost)
 ORDER BY created_at DESC LIMIT ?
 `
 
@@ -289,6 +290,7 @@ SELECT p.event_id, p.author_pub, p.content, p.signature, p.created_at FROM post 
 INNER JOIN relationship r ON p.author_pub = r.to_pub
 WHERE r.from_pub = ? AND r.kind = 'friend'
 AND p.event_id NOT IN (SELECT reply_event_id FROM post_reply)
+AND p.event_id NOT IN (SELECT repost_event_id FROM post_repost)
 ORDER BY p.created_at DESC LIMIT ?
 `
 

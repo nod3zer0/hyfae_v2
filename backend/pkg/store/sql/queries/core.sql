@@ -69,6 +69,7 @@ ON CONFLICT DO NOTHING;
 -- name: GetFeedPosts :many
 SELECT * FROM post
 WHERE event_id NOT IN (SELECT reply_event_id FROM post_reply)
+  AND event_id NOT IN (SELECT repost_event_id FROM post_repost)
 ORDER BY created_at DESC LIMIT ?;
 
 -- name: GetFriendsPosts :many
@@ -76,6 +77,7 @@ SELECT p.* FROM post p
 INNER JOIN relationship r ON p.author_pub = r.to_pub
 WHERE r.from_pub = ? AND r.kind = 'friend'
 AND p.event_id NOT IN (SELECT reply_event_id FROM post_reply)
+AND p.event_id NOT IN (SELECT repost_event_id FROM post_repost)
 ORDER BY p.created_at DESC LIMIT ?;
 
 -- name: GetPostsByAuthor :many

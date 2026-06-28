@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/nbd-wtf/go-nostr"
@@ -415,6 +416,85 @@ func (s *Service) trustEvaluate(payload json.RawMessage) (json.RawMessage, error
 	}
 
 	log.Printf("[network] Trust evaluation: %s on tag '%s' = %.2f (source: %s)", subjectPub[:8], req.Tag, req.Weight, req.Source)
+
+	// Also publish as a Kind 7 reaction event (NIP-25) for Nostr compatibility
+	// This allows other clients to see the trust evaluation as a reaction
+	me, err := s.db.Q.GetUser(ctx)
+	if err != nil {
+		log.Printf("[network] Cannot publish trust reaction: no user: %v", err)
+		return json.Marshal(map[string]interface{}{
+			"success": true,
+			"subject": subjectPub,
+			"tag":     req.Tag,
+			"weight":  req.Weight,
+		})
+	}
+
+	// Convert trust weight (0-1) to emoji reaction content
+	// Map to scale: 0.0-0.2="👎", 0.2-0.4="😐", 0.4-0.6="👍", 0.6-0.8="❤️", 0.8-1.0="⭐"
+	var reactionContent string
+	switch {
+	case req.Weight < 0.2:
+		reactionContent = "👎" // Low trust
+	case req.Weight < 0.4:
+		reactionContent = "😐" // Neutral-low
+	case req.Weight < 0.6:
+		reactionContent = "👍" // Neutral-high
+	case req.Weight < 0.8:
+		reactionContent = "❤️" // High trust
+	default:
+		reactionContent = "⭐" // Very high trust
+	}
+
+	// Find the most recent post by the subject to react to
+	posts, err := s.db.Q.GetPostsByAuthor(ctx, dbgen.GetPostsByAuthorParams{
+		AuthorPub: subjectPub,
+		Limit:     1,
+	})
+
+	if err != nil || len(posts) == 0 {
+		// Subject has no posts yet - can't publish reaction without a target
+		// This is normal for new users or non-pubkey subjects like "hyfae:me"
+		log.Printf("[network] No posts found for subject %s, skipping reaction publish", subjectPub)
+		return json.Marshal(map[string]interface{}{
+			"success": true,
+			"subject": subjectPub,
+			"tag":     req.Tag,
+			"weight":  req.Weight,
+		})
+	}
+
+	targetPost := posts[0]
+
+	// Create Kind 7 reaction event
+	evt := nostr.Event{
+		PubKey:    me.NostrPub,
+		CreatedAt: nostr.Timestamp(time.Now().Unix()),
+		Kind:      7, // Reaction
+		Tags: nostr.Tags{
+			{"e", targetPost.EventID},                         // Target post
+			{"p", subjectPub},                                 // Target person
+			{"k", "1"},                                        // Kind of target (note)
+			{"trust-weight", fmt.Sprintf("%.2f", req.Weight)}, // Custom tag for full precision
+			{"tag", req.Tag},                                  // Trust tag context
+		},
+		Content: reactionContent,
+	}
+
+	if err := evt.Sign(me.EncryptedNostrPriv); err != nil {
+		log.Printf("[network] Failed to sign trust reaction: %v", err)
+		return json.Marshal(map[string]interface{}{
+			"success": true,
+			"subject": subjectPub,
+			"tag":     req.Tag,
+			"weight":  req.Weight,
+		})
+	}
+
+	// Publish to all relays
+	relay.PublishToRelays(ctx, s.db, &evt)
+	log.Printf("[network] Published trust reaction: %s → %s (weight=%.2f, emoji=%s)",
+		me.NostrPub[:8], subjectPub[:8], req.Weight, reactionContent)
 
 	return json.Marshal(map[string]interface{}{
 		"success": true,

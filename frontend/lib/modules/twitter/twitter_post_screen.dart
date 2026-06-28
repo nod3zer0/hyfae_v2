@@ -229,7 +229,10 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
                                         crossAxisAlignment: CrossAxisAlignment.start,
                                         children: <Widget>[
                                           Text(
-                                            author['nickname']?.toString() ?? 'anon',
+                                            author['nickname']?.toString() ??
+                                              (author['pubkey']?.toString().isNotEmpty ?? false
+                                                  ? author['pubkey'].toString().substring(0, 8)
+                                                  : 'anon'),
                                             style: const TextStyle(
                                               color: HyfaeColors.text,
                                               fontSize: 13,

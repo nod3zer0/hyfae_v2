@@ -100,35 +100,8 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard> {
 
     // Demo: synthesise a sample AggregatedContext for every 3rd post so the
     // widget is visible without a live backend.
-    // Backend hook: remove this and instead pass real data from your provider.
-    final AggregatedContext? effectiveContext =
-        widget.aggregatedContext ??
-        (widget.post.id.hashCode % 3 == 0
-            ? AggregatedContext(
-                dominantLabel: 'Destructive',
-                count: 4,
-                notes: const [
-                  ContextNote(
-                    authorId: 'demo_auditor',
-                    authorName: 'network_auditor',
-                    text: 'This claim is missing crucial context about the background of the event.',
-                    trustScore: 0.85,
-                  ),
-                  ContextNote(
-                    authorId: 'demo_user2',
-                    authorName: 'fact_checker',
-                    text: 'The original source contradicts this headline.',
-                    trustScore: 0.72,
-                  ),
-                  ContextNote(
-                    authorId: 'demo_user3',
-                    authorName: 'skeptic42',
-                    text: 'See linked correction below.',
-                    trustScore: 0.5,
-                  ),
-                ],
-              )
-            : null);
+    // Use real aggregated context from backend, no demo data
+    final AggregatedContext? effectiveContext = widget.aggregatedContext;
 
     return InkWell(
       onTap: () {

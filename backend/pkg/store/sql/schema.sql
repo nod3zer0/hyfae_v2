@@ -80,16 +80,16 @@ CREATE INDEX IF NOT EXISTS idx_post_reply_parent ON post_reply(parent_event_id);
 -- Engagement tables for post interactions
 CREATE TABLE IF NOT EXISTS post_repost (
     id                TEXT PRIMARY KEY,
-    repost_event_id   TEXT NOT NULL UNIQUE REFERENCES post(event_id),
-    original_event_id TEXT NOT NULL REFERENCES post(event_id),
+    repost_event_id   TEXT NOT NULL UNIQUE,
+    original_event_id TEXT NOT NULL,  -- Target might not be in DB yet
     reposter_pub      TEXT NOT NULL REFERENCES node(nostr_pub),
     created_at        INTEGER NOT NULL DEFAULT (unixepoch())
 );
 
 CREATE TABLE IF NOT EXISTS post_like (
     id                TEXT PRIMARY KEY,
-    reaction_event_id TEXT NOT NULL UNIQUE REFERENCES post(event_id),
-    target_event_id   TEXT NOT NULL REFERENCES post(event_id),
+    reaction_event_id TEXT NOT NULL UNIQUE,  -- Reaction events not stored as posts
+    target_event_id   TEXT NOT NULL,  -- Target might not be in DB yet
     liker_pub         TEXT NOT NULL REFERENCES node(nostr_pub),
     content           TEXT NOT NULL,  -- "+" | "-" | emoji
     created_at        INTEGER NOT NULL DEFAULT (unixepoch())
