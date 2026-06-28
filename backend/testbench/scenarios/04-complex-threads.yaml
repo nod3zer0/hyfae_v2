@@ -1,0 +1,176 @@
+name: "complex-threads"
+description: "Multi-level reply threads with engagement"
+
+setup:
+  database: ":memory:"
+
+users:
+  - id: alice
+    nickname: "Alice"
+    archetype: trusted
+  - id: bob
+    nickname: "Bob"
+    archetype: regular
+  - id: charlie
+    nickname: "Charlie"
+    archetype: regular
+  - id: dave
+    nickname: "Dave"
+    archetype: regular
+  - id: eve
+    nickname: "Eve"
+    archetype: prolific
+
+relationships:
+  - from: alice
+    to: bob
+    type: friend
+  - from: alice
+    to: charlie
+    type: friend
+  - from: bob
+    to: charlie
+    type: friend
+  - from: charlie
+    to: dave
+    type: friend
+  - from: dave
+    to: eve
+    type: friend
+
+steps:
+  # Alice starts a discussion thread
+  - name: "Alice posts a question"
+    user: alice
+    action: post
+    params:
+      content: "What's everyone's favorite thing about Nostr? I'm curious to hear different perspectives. #nostr #discussion"
+      tags: ["nostr", "discussion"]
+    save_as: root_post
+
+  # Bob responds to Alice (Level 1 reply)
+  - name: "Bob replies to Alice"
+    user: bob
+    action: reply
+    params:
+      post_id: "{{steps.root_post.result.eventId}}"
+      content: "For me, it's the censorship resistance. No single entity can control what I see or say. That's powerful!"
+    save_as: bob_reply
+
+  # Charlie also responds to Alice (Level 1 reply)
+  - name: "Charlie replies to Alice"
+    user: charlie
+    action: reply
+    params:
+      post_id: "{{steps.root_post.result.eventId}}"
+      content: "I love the relay model. You can run your own relay and have full control over your data."
+    save_as: charlie_reply
+
+  # Dave responds to Alice (Level 1 reply)
+  - name: "Dave replies to Alice"
+    user: dave
+    action: reply
+    params:
+      post_id: "{{steps.root_post.result.eventId}}"
+      content: "The key management is interesting. Your identity follows you across clients."
+    save_as: dave_reply
+
+  # Eve responds to Bob's reply (Level 2 reply)
+  - name: "Eve replies to Bob"
+    user: eve
+    action: reply
+    params:
+      post_id: "{{steps.bob_reply.result.eventId}}"
+      content: "Exactly! And the Web of Trust layer adds another dimension. You can filter by trust scores."
+
+  # Charlie responds to Bob's reply (Level 2 reply)
+  - name: "Charlie replies to Bob's point"
+    user: charlie
+    action: reply
+    params:
+      post_id: "{{steps.bob_reply.result.eventId}}"
+      content: "True, though we need to be careful. Censorship resistance doesn't mean no moderation at all."
+
+  # Alice replies to Charlie's original response (Level 2 reply)
+  - name: "Alice replies to Charlie"
+    user: alice
+    action: reply
+    params:
+      post_id: "{{steps.charlie_reply.result.eventId}}"
+      content: "Good point about relays! Have you tried running your own?"
+
+  # Dave likes Alice's original post
+  - name: "Dave likes original post"
+    user: dave
+    action: like
+    params:
+      post_id: "{{steps.root_post.result.eventId}}"
+      reaction: "+"
+
+  # Eve likes Alice's original post
+  - name: "Eve likes original post"
+    user: eve
+    action: like
+    params:
+      post_id: "{{steps.root_post.result.eventId}}"
+      reaction: "❤️"
+
+  # Bob likes Charlie's reply
+  - name: "Bob likes Charlie's reply"
+    user: bob
+    action: like
+    params:
+      post_id: "{{steps.charlie_reply.result.eventId}}"
+      reaction: "+"
+
+  # Alice posts a follow-up
+  - name: "Alice posts follow-up"
+    user: alice
+    action: post
+    params:
+      content: "Thanks everyone for the great responses! This is why I love this community. #nostr"
+      tags: ["nostr"]
+    save_as: followup_post
+
+  # Multiple people like the follow-up
+  - name: "Bob likes follow-up"
+    user: bob
+    action: like
+    params:
+      post_id: "{{steps.followup_post.result.eventId}}"
+      reaction: "+"
+
+  - name: "Charlie likes follow-up"
+    user: charlie
+    action: like
+    params:
+      post_id: "{{steps.followup_post.result.eventId}}"
+      reaction: "+"
+
+  - name: "Dave likes follow-up"
+    user: dave
+    action: like
+    params:
+      post_id: "{{steps.followup_post.result.eventId}}"
+      reaction: "+"
+
+assertions:
+  - description: "Should have 2 root posts (not replies)"
+    query: "SELECT COUNT(*) FROM post WHERE event_id NOT IN (SELECT reply_event_id FROM post_reply)"
+    expected: 2
+
+  - description: "Original post should have 3 direct replies"
+    query: "SELECT COUNT(*) FROM post_reply WHERE parent_event_id = (SELECT event_id FROM post WHERE content LIKE '%favorite thing about Nostr%')"
+    expected: 3
+
+  - description: "Should have at least 7 total replies/posts in thread"
+    query: "SELECT COUNT(*) FROM post"
+    expected: 7
+
+  - description: "Original post should have at least 2 likes"
+    query: "SELECT COUNT(*) FROM post_like WHERE target_event_id = (SELECT event_id FROM post WHERE content LIKE '%favorite thing about Nostr%')"
+    expected: 2
+
+  - description: "Follow-up post should have 3 likes"
+    query: "SELECT COUNT(*) FROM post_like WHERE target_event_id = (SELECT event_id FROM post WHERE content LIKE '%Thanks everyone%')"
+    expected: 3

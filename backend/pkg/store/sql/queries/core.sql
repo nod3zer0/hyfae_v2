@@ -161,3 +161,19 @@ FROM context_note
 WHERE post_id = ?
 ORDER BY created_at DESC;
 
+-- name: SetConfig :exec
+INSERT INTO config (key, value, updated_at)
+VALUES (?, ?, strftime('%s', 'now'))
+ON CONFLICT(key) DO UPDATE SET
+    value = excluded.value,
+    updated_at = strftime('%s', 'now');
+
+-- name: GetConfig :one
+SELECT value FROM config WHERE key = ?;
+
+-- name: DeleteConfig :exec
+DELETE FROM config WHERE key = ?;
+
+-- name: GetConfigsByPrefix :many
+SELECT key, value FROM config WHERE key LIKE ? || '%' ORDER BY key;
+

@@ -50,6 +50,15 @@ func (q *Queries) BulkGetTrustEvaluations(ctx context.Context) ([]TrustEvaluatio
 	return items, nil
 }
 
+const deleteConfig = `-- name: DeleteConfig :exec
+DELETE FROM config WHERE key = ?
+`
+
+func (q *Queries) DeleteConfig(ctx context.Context, key string) error {
+	_, err := q.db.ExecContext(ctx, deleteConfig, key)
+	return err
+}
+
 const deleteRelationship = `-- name: DeleteRelationship :exec
 DELETE FROM relationship WHERE from_pub = ? AND to_pub = ? AND kind = ?
 `
@@ -86,6 +95,93 @@ type DeleteTrustEvaluationParams struct {
 func (q *Queries) DeleteTrustEvaluation(ctx context.Context, arg DeleteTrustEvaluationParams) error {
 	_, err := q.db.ExecContext(ctx, deleteTrustEvaluation, arg.SubjectPub, arg.Tag)
 	return err
+}
+
+const getConfig = `-- name: GetConfig :one
+SELECT value FROM config WHERE key = ?
+`
+
+func (q *Queries) GetConfig(ctx context.Context, key string) (string, error) {
+	row := q.db.QueryRowContext(ctx, getConfig, key)
+	var value string
+	err := row.Scan(&value)
+	return value, err
+}
+
+const getConfigsByPrefix = `-- name: GetConfigsByPrefix :many
+SELECT key, value FROM config WHERE key LIKE ? || '%' ORDER BY key
+`
+
+type GetConfigsByPrefixRow struct {
+	Key   string
+	Value string
+}
+
+func (q *Queries) GetConfigsByPrefix(ctx context.Context, dollar_1 sql.NullString) ([]GetConfigsByPrefixRow, error) {
+	rows, err := q.db.QueryContext(ctx, getConfigsByPrefix, dollar_1)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetConfigsByPrefixRow
+	for rows.Next() {
+		var i GetConfigsByPrefixRow
+		if err := rows.Scan(&i.Key, &i.Value); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getContextNotes = `-- name: GetContextNotes :many
+SELECT author_pub, note, x_coord, y_coord, created_at
+FROM context_note
+WHERE post_id = ?
+ORDER BY created_at DESC
+`
+
+type GetContextNotesRow struct {
+	AuthorPub string
+	Note      string
+	XCoord    float64
+	YCoord    float64
+	CreatedAt int64
+}
+
+func (q *Queries) GetContextNotes(ctx context.Context, postID string) ([]GetContextNotesRow, error) {
+	rows, err := q.db.QueryContext(ctx, getContextNotes, postID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetContextNotesRow
+	for rows.Next() {
+		var i GetContextNotesRow
+		if err := rows.Scan(
+			&i.AuthorPub,
+			&i.Note,
+			&i.XCoord,
+			&i.YCoord,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const getConversations = `-- name: GetConversations :many
@@ -130,14 +226,6 @@ const getFeedPosts = `-- name: GetFeedPosts :many
 SELECT event_id, author_pub, content, signature, created_at FROM post
 WHERE event_id NOT IN (SELECT reply_event_id FROM post_reply)
 ORDER BY created_at DESC LIMIT ?
-`
-
-const getFriendsPosts = `-- name: GetFriendsPosts :many
-SELECT p.event_id, p.author_pub, p.content, p.signature, p.created_at FROM post p
-INNER JOIN relationship r ON p.author_pub = r.to_pub
-WHERE r.from_pub = ? AND r.kind = 'friend'
-AND p.event_id NOT IN (SELECT reply_event_id FROM post_reply)
-ORDER BY p.created_at DESC LIMIT ?
 `
 
 func (q *Queries) GetFeedPosts(ctx context.Context, limit int64) ([]Post, error) {
@@ -196,8 +284,21 @@ func (q *Queries) GetFriends(ctx context.Context, fromPub string) ([]string, err
 	return items, nil
 }
 
-func (q *Queries) GetFriendsPosts(ctx context.Context, fromPub string, limit int64) ([]Post, error) {
-	rows, err := q.db.QueryContext(ctx, getFriendsPosts, fromPub, limit)
+const getFriendsPosts = `-- name: GetFriendsPosts :many
+SELECT p.event_id, p.author_pub, p.content, p.signature, p.created_at FROM post p
+INNER JOIN relationship r ON p.author_pub = r.to_pub
+WHERE r.from_pub = ? AND r.kind = 'friend'
+AND p.event_id NOT IN (SELECT reply_event_id FROM post_reply)
+ORDER BY p.created_at DESC LIMIT ?
+`
+
+type GetFriendsPostsParams struct {
+	FromPub string
+	Limit   int64
+}
+
+func (q *Queries) GetFriendsPosts(ctx context.Context, arg GetFriendsPostsParams) ([]Post, error) {
+	rows, err := q.db.QueryContext(ctx, getFriendsPosts, arg.FromPub, arg.Limit)
 	if err != nil {
 		return nil, err
 	}
@@ -270,7 +371,12 @@ func (q *Queries) GetGraphNodes(ctx context.Context) ([]Node, error) {
 	var items []Node
 	for rows.Next() {
 		var i Node
-		if err := rows.Scan(&i.NostrPub, &i.Nickname, &i.AvatarUrl, &i.LastSeen); err != nil {
+		if err := rows.Scan(
+			&i.NostrPub,
+			&i.Nickname,
+			&i.AvatarUrl,
+			&i.LastSeen,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -392,7 +498,12 @@ SELECT nostr_pub, nickname, avatar_url, last_seen FROM node WHERE nostr_pub = ?
 func (q *Queries) GetNodeByPub(ctx context.Context, nostrPub string) (Node, error) {
 	row := q.db.QueryRowContext(ctx, getNodeByPub, nostrPub)
 	var i Node
-	err := row.Scan(&i.NostrPub, &i.Nickname, &i.AvatarUrl, &i.LastSeen)
+	err := row.Scan(
+		&i.NostrPub,
+		&i.Nickname,
+		&i.AvatarUrl,
+		&i.LastSeen,
+	)
 	return i, err
 }
 
@@ -410,6 +521,32 @@ func (q *Queries) GetPostById(ctx context.Context, eventID string) (Post, error)
 		&i.Signature,
 		&i.CreatedAt,
 	)
+	return i, err
+}
+
+const getPostEngagementCounts = `-- name: GetPostEngagementCounts :one
+SELECT
+    (SELECT COUNT(*) FROM post_reply WHERE parent_event_id = ?) as reply_count,
+    (SELECT COUNT(*) FROM post_repost WHERE original_event_id = ?) as repost_count,
+    (SELECT COUNT(*) FROM post_like WHERE target_event_id = ? AND content = '+') as like_count
+`
+
+type GetPostEngagementCountsParams struct {
+	ParentEventID   string
+	OriginalEventID string
+	TargetEventID   string
+}
+
+type GetPostEngagementCountsRow struct {
+	ReplyCount  int64
+	RepostCount int64
+	LikeCount   int64
+}
+
+func (q *Queries) GetPostEngagementCounts(ctx context.Context, arg GetPostEngagementCountsParams) (GetPostEngagementCountsRow, error) {
+	row := q.db.QueryRowContext(ctx, getPostEngagementCounts, arg.ParentEventID, arg.OriginalEventID, arg.TargetEventID)
+	var i GetPostEngagementCountsRow
+	err := row.Scan(&i.ReplyCount, &i.RepostCount, &i.LikeCount)
 	return i, err
 }
 
@@ -624,6 +761,34 @@ func (q *Queries) GetUser(ctx context.Context) (User, error) {
 	return i, err
 }
 
+const insertContextNote = `-- name: InsertContextNote :exec
+INSERT INTO context_note (id, post_id, author_pub, note, x_coord, y_coord, created_at)
+VALUES (?, ?, ?, ?, ?, ?, ?)
+`
+
+type InsertContextNoteParams struct {
+	ID        string
+	PostID    string
+	AuthorPub string
+	Note      string
+	XCoord    float64
+	YCoord    float64
+	CreatedAt int64
+}
+
+func (q *Queries) InsertContextNote(ctx context.Context, arg InsertContextNoteParams) error {
+	_, err := q.db.ExecContext(ctx, insertContextNote,
+		arg.ID,
+		arg.PostID,
+		arg.AuthorPub,
+		arg.Note,
+		arg.XCoord,
+		arg.YCoord,
+		arg.CreatedAt,
+	)
+	return err
+}
+
 const insertDirectMessage = `-- name: InsertDirectMessage :exec
 INSERT INTO direct_message (id, sender_pub, receiver_pub, encrypted_content, created_at)
 VALUES (?, ?, ?, ?, ?)
@@ -683,6 +848,32 @@ func (q *Queries) InsertPost(ctx context.Context, arg InsertPostParams) error {
 	return err
 }
 
+const insertPostLike = `-- name: InsertPostLike :exec
+INSERT INTO post_like (id, reaction_event_id, target_event_id, liker_pub, content, created_at)
+VALUES (?, ?, ?, ?, ?, ?)
+`
+
+type InsertPostLikeParams struct {
+	ID              string
+	ReactionEventID string
+	TargetEventID   string
+	LikerPub        string
+	Content         string
+	CreatedAt       int64
+}
+
+func (q *Queries) InsertPostLike(ctx context.Context, arg InsertPostLikeParams) error {
+	_, err := q.db.ExecContext(ctx, insertPostLike,
+		arg.ID,
+		arg.ReactionEventID,
+		arg.TargetEventID,
+		arg.LikerPub,
+		arg.Content,
+		arg.CreatedAt,
+	)
+	return err
+}
+
 const insertPostReply = `-- name: InsertPostReply :exec
 INSERT INTO post_reply (id, reply_event_id, parent_event_id, created_at)
 VALUES (?, ?, ?, strftime('%s', 'now'))
@@ -697,6 +888,30 @@ type InsertPostReplyParams struct {
 
 func (q *Queries) InsertPostReply(ctx context.Context, arg InsertPostReplyParams) error {
 	_, err := q.db.ExecContext(ctx, insertPostReply, arg.ID, arg.ReplyEventID, arg.ParentEventID)
+	return err
+}
+
+const insertPostRepost = `-- name: InsertPostRepost :exec
+INSERT INTO post_repost (id, repost_event_id, original_event_id, reposter_pub, created_at)
+VALUES (?, ?, ?, ?, ?)
+`
+
+type InsertPostRepostParams struct {
+	ID              string
+	RepostEventID   string
+	OriginalEventID string
+	ReposterPub     string
+	CreatedAt       int64
+}
+
+func (q *Queries) InsertPostRepost(ctx context.Context, arg InsertPostRepostParams) error {
+	_, err := q.db.ExecContext(ctx, insertPostRepost,
+		arg.ID,
+		arg.RepostEventID,
+		arg.OriginalEventID,
+		arg.ReposterPub,
+		arg.CreatedAt,
+	)
 	return err
 }
 
@@ -729,6 +944,24 @@ type InsertRelayParams struct {
 
 func (q *Queries) InsertRelay(ctx context.Context, arg InsertRelayParams) error {
 	_, err := q.db.ExecContext(ctx, insertRelay, arg.Url, arg.IsCustom)
+	return err
+}
+
+const setConfig = `-- name: SetConfig :exec
+INSERT INTO config (key, value, updated_at)
+VALUES (?, ?, strftime('%s', 'now'))
+ON CONFLICT(key) DO UPDATE SET
+    value = excluded.value,
+    updated_at = strftime('%s', 'now')
+`
+
+type SetConfigParams struct {
+	Key   string
+	Value string
+}
+
+func (q *Queries) SetConfig(ctx context.Context, arg SetConfigParams) error {
+	_, err := q.db.ExecContext(ctx, setConfig, arg.Key, arg.Value)
 	return err
 }
 
@@ -782,119 +1015,4 @@ type UpsertUserParams struct {
 func (q *Queries) UpsertUser(ctx context.Context, arg UpsertUserParams) error {
 	_, err := q.db.ExecContext(ctx, upsertUser, arg.NostrPub, arg.EncryptedNostrPriv, arg.Nickname)
 	return err
-}
-
-const getPostEngagementCounts = `-- name: GetPostEngagementCounts :one
-SELECT
-    (SELECT COUNT(*) FROM post_reply WHERE parent_event_id = ?) as reply_count,
-    (SELECT COUNT(*) FROM post_repost WHERE original_event_id = ?) as repost_count,
-    (SELECT COUNT(*) FROM post_like WHERE target_event_id = ? AND content = '+') as like_count
-`
-
-type GetPostEngagementCountsRow struct {
-	ReplyCount  int64
-	RepostCount int64
-	LikeCount   int64
-}
-
-func (q *Queries) GetPostEngagementCounts(ctx context.Context, arg1, arg2, arg3 string) (GetPostEngagementCountsRow, error) {
-	row := q.db.QueryRowContext(ctx, getPostEngagementCounts, arg1, arg2, arg3)
-	var i GetPostEngagementCountsRow
-	err := row.Scan(&i.ReplyCount, &i.RepostCount, &i.LikeCount)
-	return i, err
-}
-
-const insertPostRepost = `-- name: InsertPostRepost :exec
-INSERT INTO post_repost (id, repost_event_id, original_event_id, reposter_pub, created_at)
-VALUES (?, ?, ?, ?, ?)
-`
-
-type InsertPostRepostParams struct {
-	ID              string
-	RepostEventID   string
-	OriginalEventID string
-	ReposterPub     string
-	CreatedAt       int64
-}
-
-func (q *Queries) InsertPostRepost(ctx context.Context, arg InsertPostRepostParams) error {
-	_, err := q.db.ExecContext(ctx, insertPostRepost, arg.ID, arg.RepostEventID, arg.OriginalEventID, arg.ReposterPub, arg.CreatedAt)
-	return err
-}
-
-const insertPostLike = `-- name: InsertPostLike :exec
-INSERT INTO post_like (id, reaction_event_id, target_event_id, liker_pub, content, created_at)
-VALUES (?, ?, ?, ?, ?, ?)
-`
-
-type InsertPostLikeParams struct {
-	ID              string
-	ReactionEventID string
-	TargetEventID   string
-	LikerPub        string
-	Content         string
-	CreatedAt       int64
-}
-
-func (q *Queries) InsertPostLike(ctx context.Context, arg InsertPostLikeParams) error {
-	_, err := q.db.ExecContext(ctx, insertPostLike, arg.ID, arg.ReactionEventID, arg.TargetEventID, arg.LikerPub, arg.Content, arg.CreatedAt)
-	return err
-}
-
-const insertContextNote = `-- name: InsertContextNote :exec
-INSERT INTO context_note (id, post_id, author_pub, note, x_coord, y_coord, created_at)
-VALUES (?, ?, ?, ?, ?, ?, ?)
-`
-
-type InsertContextNoteParams struct {
-	ID        string
-	PostID    string
-	AuthorPub string
-	Note      string
-	XCoord    float64
-	YCoord    float64
-	CreatedAt int64
-}
-
-func (q *Queries) InsertContextNote(ctx context.Context, arg InsertContextNoteParams) error {
-	_, err := q.db.ExecContext(ctx, insertContextNote, arg.ID, arg.PostID, arg.AuthorPub, arg.Note, arg.XCoord, arg.YCoord, arg.CreatedAt)
-	return err
-}
-
-const getContextNotes = `-- name: GetContextNotes :many
-SELECT author_pub, note, x_coord, y_coord, created_at
-FROM context_note
-WHERE post_id = ?
-ORDER BY created_at DESC
-`
-
-type GetContextNotesRow struct {
-	AuthorPub string
-	Note      string
-	XCoord    float64
-	YCoord    float64
-	CreatedAt int64
-}
-
-func (q *Queries) GetContextNotes(ctx context.Context, postID string) ([]GetContextNotesRow, error) {
-	rows, err := q.db.QueryContext(ctx, getContextNotes, postID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []GetContextNotesRow
-	for rows.Next() {
-		var i GetContextNotesRow
-		if err := rows.Scan(&i.AuthorPub, &i.Note, &i.XCoord, &i.YCoord, &i.CreatedAt); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }

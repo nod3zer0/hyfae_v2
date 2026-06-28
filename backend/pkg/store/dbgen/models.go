@@ -14,6 +14,16 @@ type Config struct {
 	UpdatedAt int64
 }
 
+type ContextNote struct {
+	ID        string
+	PostID    string
+	AuthorPub string
+	Note      string
+	XCoord    float64
+	YCoord    float64
+	CreatedAt int64
+}
+
 type DirectMessage struct {
 	ID               string
 	SenderPub        string
@@ -37,11 +47,28 @@ type Post struct {
 	CreatedAt int64
 }
 
+type PostLike struct {
+	ID              string
+	ReactionEventID string
+	TargetEventID   string
+	LikerPub        string
+	Content         string
+	CreatedAt       int64
+}
+
 type PostReply struct {
 	ID            string
 	ReplyEventID  string
 	ParentEventID string
 	CreatedAt     int64
+}
+
+type PostRepost struct {
+	ID              string
+	RepostEventID   string
+	OriginalEventID string
+	ReposterPub     string
+	CreatedAt       int64
 }
 
 type Relationship struct {

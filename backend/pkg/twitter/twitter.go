@@ -129,7 +129,11 @@ func (s *Service) feedGet(payload json.RawMessage) (json.RawMessage, error) {
 		}
 
 		// Get real engagement counts from database
-		counts, err := s.db.Q.GetPostEngagementCounts(ctx, p.EventID, p.EventID, p.EventID)
+		counts, err := s.db.Q.GetPostEngagementCounts(ctx, dbgen.GetPostEngagementCountsParams{
+			ParentEventID:   p.EventID,
+			OriginalEventID: p.EventID,
+			TargetEventID:   p.EventID,
+		})
 		var replyCount, repostCount, likeCount int64
 		if err == nil {
 			replyCount = counts.ReplyCount
@@ -185,7 +189,10 @@ func (s *Service) feedGetFriends(payload json.RawMessage) (json.RawMessage, erro
 		return nil, fmt.Errorf("no active user")
 	}
 
-	posts, err := s.db.Q.GetFriendsPosts(ctx, me.NostrPub, req.Limit)
+	posts, err := s.db.Q.GetFriendsPosts(ctx, dbgen.GetFriendsPostsParams{
+		FromPub: me.NostrPub,
+		Limit:   req.Limit,
+	})
 	if err != nil {
 		log.Printf("[twitter] feedGetFriends: db error: %v", err)
 		posts = nil
@@ -218,7 +225,7 @@ func (s *Service) feedGetFriends(payload json.RawMessage) (json.RawMessage, erro
 			authorAvatar = authorNode.AvatarUrl
 		}
 
-		counts, err := s.db.Q.GetPostEngagementCounts(ctx, p.EventID, p.EventID, p.EventID)
+		counts, err := s.db.Q.GetPostEngagementCounts(ctx, dbgen.GetPostEngagementCountsParams{ParentEventID: p.EventID, OriginalEventID: p.EventID, TargetEventID: p.EventID})
 		var replyCount, repostCount, likeCount int64
 		if err == nil {
 			replyCount = counts.ReplyCount
@@ -305,7 +312,7 @@ func (s *Service) feedGetByAuthor(payload json.RawMessage) (json.RawMessage, err
 			authorAvatar = authorNode.AvatarUrl
 		}
 
-		counts, err := s.db.Q.GetPostEngagementCounts(ctx, p.EventID, p.EventID, p.EventID)
+		counts, err := s.db.Q.GetPostEngagementCounts(ctx, dbgen.GetPostEngagementCountsParams{ParentEventID: p.EventID, OriginalEventID: p.EventID, TargetEventID: p.EventID})
 		var replyCount, repostCount, likeCount int64
 		if err == nil {
 			replyCount = counts.ReplyCount
