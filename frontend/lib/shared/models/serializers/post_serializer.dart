@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 import '../../utils/type_casting.dart';
 import '../context_note.dart';
 import '../post.dart';
@@ -17,22 +19,29 @@ class PostSerializer {
     AggregatedContext? aggregatedContext;
     final quotesData = json['quotes'];
     if (quotesData is List && quotesData.isNotEmpty) {
-      final notes = quotesData.whereType<Map<String, dynamic>>().map((q) {
-        final quotePubkey = q['pubkey']?.toString() ?? '';
-        return ContextNote(
-          authorId: quotePubkey,
-          authorName: q['nickname']?.toString() ??
-            (quotePubkey.length > 8 ? quotePubkey.substring(0, 8) : 'anon'),
-          text: q['text']?.toString() ?? '',
-          trustScore: 1.0,
-        );
-      }).toList();
+      try {
+        final notes = quotesData.whereType<Map<String, dynamic>>().map((q) {
+          final quotePubkey = q['pubkey']?.toString() ?? '';
+          if (quotePubkey.isEmpty) {
+            debugPrint('Warning: Quote missing pubkey in post ${json['id']}');
+          }
+          return ContextNote(
+            authorId: quotePubkey,
+            authorName: q['nickname']?.toString() ??
+              (quotePubkey.length > 8 ? quotePubkey.substring(0, 8) : 'anon'),
+            text: q['text']?.toString() ?? '',
+            trustScore: 1.0,
+          );
+        }).toList();
 
-      aggregatedContext = AggregatedContext(
-        dominantLabel: 'Quote',
-        count: notes.length,
-        notes: notes,
-      );
+        aggregatedContext = AggregatedContext(
+          dominantLabel: notes.length == 1 ? 'Quoted' : 'Quoted by ${notes.length} users',
+          count: notes.length,
+          notes: notes,
+        );
+      } catch (e) {
+        debugPrint('Failed to parse quotes for post ${json['id']}: $e');
+      }
     }
 
     return Post(
