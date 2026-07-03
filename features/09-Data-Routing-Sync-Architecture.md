@@ -9,7 +9,7 @@ Hybrid gossip and synchronization model: Negentropy + ephemeral wantlists + DAG 
 | Negentropy (NIP-77) | ❌ Missing | Tier 1: Client-to-relay set reconciliation |
 | Ephemeral Wantlists | ❌ Missing | Tier 2: Peer-to-peer gap filling |
 | DAG Chaining | 🚧 Partial | Thread `prev` tags (current parent-only in `post_reply`) |
-| Altruistic Routing | ❌ Missing | NIP-65 inbox/outbox required first |
+| Altruistic Routing | 🚧 Partial | Algorithms validated in simulation; Go implementation pending |
 | Content-Specific Routing | 📋 Planned | Tags (firehose) vs Stories (ephemeral gossip) |
 
 ---
@@ -461,6 +461,8 @@ func shouldForwardToRecipient(authorPub, recipientPub string) bool {
 }
 ```
 
+See **Simulation-Validated Algorithms** below for the specific relay selection and bridging algorithms validated through agent-based simulation.
+
 ### Links
 - [[Rendezvous System]] - Relay discovery and selection
 - [[WoT Filtering]] - Trust score calculation
@@ -570,6 +572,94 @@ Wiki articles require perfect replication:
 
 ---
 
+## ✅ Simulation-Validated Algorithms
+
+The following algorithms were validated through agent-based simulation (`models/simulation.py`) and should guide the Go implementation. The simulation models agents with limited relay connection budgets, NIP-65 inbox/outbox relays, and community-driven content bridging.
+
+### Relay Selection: Greedy Set Cover
+
+**Problem:** Each client has a limited connection budget (e.g., 4 relays). Two slots are fixed (inbox + outbox). The remaining topic slots must maximize follow coverage — the fraction of followed authors whose content is reachable.
+
+**Algorithm:**
+1. Pre-cover: compute follows reachable via inbox/outbox relays (outbox direct match OR fresh bridged content)
+2. For each candidate relay, compute coverage set: which follows have their outbox there, or have freshly bridged content there
+3. Greedy selection: pick the relay covering the most uncovered follows, break ties by topic-match quality score
+4. Repeat until topic slots are filled
+
+**Incremental variant** (prevents thrashing):
+- Before greedy fill, evaluate current topic relays
+- Sort by marginal coverage (descending)
+- Keep relays that cover ≥1 unique follow not covered by home relays + other kept relays
+- Only disconnect and re-pick dead-weight slots (0 marginal coverage)
+- Run every 3 ticks (cheap with incremental — usually 0-1 swaps)
+
+**Key insight:** Full teardown every N ticks destroys bridge freshness. Incremental reconnect preserves good relay choices and the bridging state built on top of them.
+
+**Go implementation notes:**
+- The "tick" maps to a periodic relay evaluation timer (e.g., every 30-60 seconds)
+- Coverage check = query relay for NIP-65 relay lists of followed authors, or check if relay has recent events by them
+- Topic-match tiebreaker = relay event history overlap with user's interest tags
+
+### Multi-Hop Community Bridging
+
+**Problem:** With limited connections, most clients can't directly reach all their follows' outbox relays. Single-hop bridging (requiring the bridger to be connected to the outbox) leaves ~40% of follows unreachable.
+
+**Algorithm:**
+1. Pre-build author→relay index: for each connected relay, scan events and record which authors have content there
+2. For each relay, compute follow demand: which follows do connected agents want to see?
+3. Sort demanded follows by popularity (most-wanted first)
+4. For each demanded follow:
+   a. Find ALL relays with their content (not just outbox — includes previously bridged copies)
+   b. Skip if target relay already has content
+   c. Find a bridger: any agent connected to BOTH the target relay AND any source relay with the content
+   d. Copy events from source → target relay
+   e. Update bridge freshness timestamp (heartbeat)
+5. **Heartbeat:** When content is already present on the target relay, refresh the bridge timestamp anyway — prevents freshness expiry when the author hasn't posted recently
+
+**Key insight:** Content ripples across the network: Author → outbox → relay A (hop 1) → relay B (hop 2). Each evaluation cycle spreads one more hop. Without heartbeats, bridge freshness goes stale between posts and coverage oscillates.
+
+**Go implementation notes:**
+- Bridging is altruistic: clients check their connected relays for commonly-followed authors and repost content they find
+- NIP-02 contact lists are public — any client can see who is followed and bridge accordingly
+- Loop prevention: maintain LRU cache of recently-forwarded event IDs (same as proposed in Altruistic Routing section above)
+- Budget: each client limits bridging to N events per cycle to prevent bandwidth abuse
+
+### Freshness-Based Coverage Metrics
+
+**Problem:** Counting any historical event as "coverage" makes coverage look artificially high. Real coverage requires ongoing content delivery.
+
+**Metrics validated in simulation:**
+- **Topic coverage:** For each recent post (within freshness window), what fraction of interested users have it on a connected relay? User-centric — measures actual content reach per post.
+- **Follow coverage:** For each (user, follow) pair, is the follow freshly reachable? Either: outbox relay directly connected, OR content by that author present on a connected relay and updated within the freshness window.
+- **Demand fulfillment:** For each (user, topic) pair, did at least one recent post reach them?
+
+**Freshness window:** 5 evaluation cycles balances sensitivity vs stability. Too short = coverage jitters as posts arrive unevenly. Too long = stale content counts as "reachable."
+
+### Scale-Free Follow Graph
+
+The simulation uses preferential attachment to produce realistic hub-and-spoke topology, matching observed Nostr network structure:
+- Follow weight = (follower_count + 1) × (topic_similarity + 0.1) × hub_attractiveness
+- Hub attractiveness = 4× for hub accounts, 1× for normal
+- Hubs follow 2-5 others; normal users follow 5 to N/5
+- ~10% of accounts are hubs: fewer topics (1-2), higher post rate (80%), higher follow attractiveness
+
+### Simulation Parameters and Observed Behavior
+
+| Parameter | Default | Effect |
+|-----------|---------|--------|
+| max_connections | 4 | 2 topic slots; coverage reaches ~0.7-0.9 with bridging |
+| max_connections | 6+ | Coverage reaches ~1.0 quickly (enough direct outbox coverage) |
+| max_connections | 3 | Coverage improves slowly; bridging is critical |
+| reconnect_interval | 3 cycles | Fast enough to adapt; cheap with incremental reconnect |
+| freshness_window | 5 cycles | Balances sensitivity vs stability |
+| hub_fraction | 10% | Matches real social network power-law distribution |
+
+### Simulation Source
+
+Full simulation code: `models/simulation.py` (marimo notebook). Run with `marimo edit models/simulation.py` to explore parameter sensitivity interactively.
+
+---
+
 ## Implementation Roadmap
 
 ### Phase 1: Foundation (NIP-65 Implementation)
@@ -609,6 +699,7 @@ Wiki articles require perfect replication:
 - Implement WoT-based forwarding logic
 - Add `gossip_forward_cache` table
 - Integrate with NIP-65 inbox/outbox relays
+- Use greedy set cover for relay selection and multi-hop bridging as validated in simulation — see Simulation-Validated Algorithms section
 - Test loop prevention and cache eviction
 - Monitor bandwidth impact
 
