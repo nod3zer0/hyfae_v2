@@ -581,10 +581,11 @@ The following algorithms were validated through agent-based simulation (`models/
 **Problem:** Each client has a limited connection budget (e.g., 4 relays). Two slots are fixed (inbox + outbox). The remaining topic slots must maximize follow coverage — the fraction of followed authors whose content is reachable.
 
 **Algorithm:**
-1. Pre-cover: compute follows reachable via inbox/outbox relays (outbox direct match OR fresh bridged content)
-2. For each candidate relay, compute coverage set: which follows have their outbox there, or have freshly bridged content there
-3. Greedy selection: pick the relay covering the most uncovered follows, break ties by topic-match quality score
-4. Repeat until topic slots are filled
+1. **Discover candidates** via relay profile notes (for topic interest) and follows' outbox relays (for follow coverage) — see Relay Profile Notes section
+2. Pre-cover: compute follows reachable via inbox/outbox relays (outbox direct match OR fresh bridged content)
+3. For each candidate relay, compute coverage set: which follows have their outbox there, or have freshly bridged content there
+4. Greedy selection: pick the relay covering the most uncovered follows, break ties by candidate score (topic match + follow coverage + bridge availability)
+5. Repeat until topic slots are filled
 
 **Incremental variant** (prevents thrashing):
 - Before greedy fill, evaluate current topic relays
@@ -600,29 +601,73 @@ The following algorithms were validated through agent-based simulation (`models/
 - Coverage check = query relay for NIP-65 relay lists of followed authors, or check if relay has recent events by them
 - Topic-match tiebreaker = relay event history overlap with user's interest tags
 
-### Multi-Hop Community Bridging
+### Announcement-Based Follow Bridging
 
-**Problem:** With limited connections, most clients can't directly reach all their follows' outbox relays. Single-hop bridging (requiring the bridger to be connected to the outbox) leaves ~40% of follows unreachable.
+**Problem:** With limited connections, most clients can't directly reach all their follows' outbox relays. Implicit bridging (where any client copies content it finds) leads to redundant work and doesn't reflect realistic protocol coordination.
 
-**Algorithm:**
-1. Pre-build author→relay index: for each connected relay, scan events and record which authors have content there
-2. For each relay, compute follow demand: which follows do connected agents want to see?
-3. Sort demanded follows by popularity (most-wanted first)
-4. For each demanded follow:
-   a. Find ALL relays with their content (not just outbox — includes previously bridged copies)
-   b. Skip if target relay already has content
-   c. Find a bridger: any agent connected to BOTH the target relay AND any source relay with the content
-   d. Copy events from source → target relay
-   e. Update bridge freshness timestamp (heartbeat)
-5. **Heartbeat:** When content is already present on the target relay, refresh the bridge timestamp anyway — prevents freshness expiry when the author hasn't posted recently
+**Design:** Clients use **replaceable Nostr notes with expiration** (NIP-40) to coordinate who bridges what. Each announcement says "I am bridging author X's content from their outbox relay to this relay."
 
-**Key insight:** Content ripples across the network: Author → outbox → relay A (hop 1) → relay B (hop 2). Each evaluation cycle spreads one more hop. Without heartbeats, bridge freshness goes stale between posts and coverage oscillates.
+**Algorithm — Announcement Phase:**
+1. Each client checks their own follow list (NIP-02, `agent.friends`)
+2. For each relay they're connected to, check each follow: is the follow's outbox a *different* relay they're also connected to?
+3. If yes → they CAN bridge this author here from the outbox
+4. Check existing announcements on the relay: count active (non-expired) announcements for this author. If ≥3 bridgers already, skip (avoid redundancy).
+5. Publish/renew a replaceable announcement note with TTL expiration (e.g., 5 evaluation cycles)
+
+**Algorithm — Bridging Phase:**
+1. For each relay, collect active (non-expired) bridge announcements
+2. Group announcements by bridger
+3. Each bridger fulfills their announcements: copy events from the author's **outbox relay only** (single-hop, no multi-hop) to the target relay
+4. Respect per-relay bandwidth limits and per-agent replication budget
+5. Update bridge freshness timestamp as heartbeat (even when no new events to copy)
+
+**Key constraints:**
+- **Single-hop only:** Content is sourced exclusively from the author's outbox relay, not from intermediate relays
+- **Max 3 bridgers per author per relay:** Prevents redundant bandwidth usage
+- **Only bridge own follows:** Each client only bridges authors they personally follow (not all users on the relay)
+- **Expiring announcements:** Announcements must be renewed periodically (TTL = 5 cycles). If a bridger disconnects or stops renewing, the slot opens for another client.
 
 **Go implementation notes:**
-- Bridging is altruistic: clients check their connected relays for commonly-followed authors and repost content they find
-- NIP-02 contact lists are public — any client can see who is followed and bridge accordingly
-- Loop prevention: maintain LRU cache of recently-forwarded event IDs (same as proposed in Altruistic Routing section above)
+- Announcements are replaceable Nostr events (NIP-16, kind 3xxxx) with NIP-40 expiration tags
+- Clients scan `bridge_announcements` on connected relays before publishing their own
+- NIP-02 contact lists determine what each client can bridge
 - Budget: each client limits bridging to N events per cycle to prevent bandwidth abuse
+- The 3-bridger cap is a soft coordination signal, not enforced by relays
+
+### Relay Profile Notes (Gossip-Based Discovery)
+
+**Problem:** Greedy set cover requires evaluating candidate relays, but clients can't realistically know about all relays. Global knowledge is unrealistic. Clients need a decentralized way to discover which relays carry content relevant to their interests.
+
+**Design:** Each client publishes **replaceable notes** on their connected relays describing what topics are available on their OTHER connected relays. Format: "relay X has N posts about topic Y." This creates a decentralized map of relay content, spread through gossip — each relay accumulates profile notes from its connected users, building up a picture of the broader relay network.
+
+**Algorithm — Publishing:**
+1. For each relay a client is connected to (the "hosting relay"):
+2. For each OTHER relay the client is connected to (the "described relay"):
+3. Collect topic→event_count data from the described relay
+4. Publish a replaceable note on the hosting relay: `(reporter_id, described_relay_id) → {topic: count, ...}`
+
+**Algorithm — Discovery (used by relay selection):**
+1. Collect relay profile notes from all connected relays → set of candidate relay IDs (for topics)
+2. Collect outbox relays of all follows via NIP-02/NIP-65 → set of candidate relay IDs (for follow coverage)
+3. Union = candidate set for greedy set cover evaluation
+
+**Scoring candidates:**
+- **Topic interest match:** For each topic in the profile note, multiply the agent's interest in that topic by the (capped) post count. Sum across topics.
+- **Follow coverage:** Count how many follows have their outbox on this candidate relay.
+- **Bridge availability:** Count active bridge announcements for the agent's follows on this candidate.
+- Combined score used as tiebreaker when marginal follow coverage is equal.
+
+**Key properties:**
+- Profile notes are for **topics only** — follow coverage comes from NIP-02/NIP-65 (public follow lists with outbox relay hints)
+- Information spreads organically: a well-connected user who visits relay A and relay B becomes a bridge of knowledge between them
+- Notes are replaceable (one per reporter per described relay), keeping storage bounded
+- Cold start: early in the simulation (or for new users), few profile notes exist → small candidate set → coverage builds gradually as the gossip map fills in
+
+**Go implementation notes:**
+- Profile notes are replaceable events (NIP-16) — one per described relay, tagged with relay URL and topic counts
+- Clients read profile notes from connected relays using subscription filters
+- Stale notes from disconnected users naturally get overwritten when they reconnect elsewhere
+- Topic counts are approximate — exact counts aren't needed for relay selection heuristics
 
 ### Freshness-Based Coverage Metrics
 
@@ -630,7 +675,7 @@ The following algorithms were validated through agent-based simulation (`models/
 
 **Metrics validated in simulation:**
 - **Topic coverage:** For each recent post (within freshness window), what fraction of interested users have it on a connected relay? User-centric — measures actual content reach per post.
-- **Follow coverage:** For each (user, follow) pair, is the follow freshly reachable? Either: outbox relay directly connected, OR content by that author present on a connected relay and updated within the freshness window.
+- **Follow coverage:** For each (user, follow) pair, is the follow freshly reachable? Either: outbox relay directly connected, OR content by that author bridged on a connected relay within the freshness window, OR an active bridge announcement exists for that author on a connected relay.
 - **Demand fulfillment:** For each (user, topic) pair, did at least one recent post reach them?
 
 **Freshness window:** 5 evaluation cycles balances sensitivity vs stability. Too short = coverage jitters as posts arrive unevenly. Too long = stale content counts as "reachable."

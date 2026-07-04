@@ -155,6 +155,8 @@ def _(Agent, defaultdict):
     HUB_FOLLOW_ATTRACTIVENESS = 4.0
     RECONNECT_INTERVAL = 3
     SEED_INTERVAL = 3
+    BRIDGE_ANNOUNCEMENT_TTL = 5
+    MAX_BRIDGERS_PER_AUTHOR = 3
 
     class HyfaeNetwork:
         """Decentralized Hyfae network simulator with demand-driven replication."""
@@ -220,6 +222,8 @@ def _(Agent, defaultdict):
                     "topic_events": defaultdict(set),
                     "topic_demands": defaultdict(int),
                     "bridge_status": {},
+                    "bridge_announcements": {},
+                    "relay_profile_notes": {},
                 }
 
             self._setup_scale_free_topology()
@@ -363,6 +367,10 @@ def _(Agent, defaultdict):
             for (bridger, author), last_tick in relay["bridge_status"].items():
                 if author == friend_id and self.current_tick - last_tick <= FRESHNESS_WINDOW:
                     return True
+            # Also reachable if someone is actively announcing they bridge this author here
+            for (bridger, author), expiry in relay["bridge_announcements"].items():
+                if author == friend_id and expiry > self.current_tick:
+                    return True
             return False
 
         def _relay_follow_coverage(self, agent, relay_id):
@@ -391,7 +399,7 @@ def _(Agent, defaultdict):
                     continue
 
                 home_relays = {agent.inbox_relay, agent.outbox_relay}
-                candidates = [r_id for r_id in self.relays if r_id not in home_relays]
+                candidates = list(self._discover_candidate_relays(agent) - set(home_relays))
 
                 relay_coverage = {r_id: self._relay_follow_coverage(agent, r_id) for r_id in candidates}
 
@@ -443,8 +451,10 @@ def _(Agent, defaultdict):
                     for r_id in candidates:
                         if r_id in selected:
                             continue
+                        if r_id not in relay_coverage:
+                            continue
                         marginal = len(relay_coverage[r_id] - covered_so_far)
-                        tiebreak = self._topic_score_for_agent(agent, r_id)
+                        tiebreak = self._score_candidate_relay(agent, r_id)
                         if marginal > best_marginal or (marginal == best_marginal and tiebreak > best_tiebreak):
                             best_marginal = marginal
                             best_relay = r_id
@@ -667,112 +677,198 @@ def _(Agent, defaultdict):
 
             return replication_count
 
+        def publish_relay_profiles(self):
+            """Each agent publishes replaceable notes on connected relays describing
+            what topics are available on their OTHER connected relays.
+            Creates a decentralized map of relay content for discovery."""
+            for agent_id, agent in self.agents.items():
+                for hosting_relay_id in agent.connection_pool:
+                    hosting_relay = self.relays[hosting_relay_id]
+                    for described_relay_id in agent.connection_pool:
+                        if described_relay_id == hosting_relay_id:
+                            continue
+                        described = self.relays[described_relay_id]
+                        profile = {}
+                        for topic, evts in described["topic_events"].items():
+                            if evts:
+                                profile[topic] = len(evts)
+                        if profile:
+                            hosting_relay["relay_profile_notes"][(agent_id, described_relay_id)] = profile
+
+        def _discover_candidate_relays(self, agent):
+            """Discover relay candidates from profile notes on connected relays
+            and outbox relays of follows. Returns set of relay_ids."""
+            candidates = set()
+            # From relay profile notes on connected relays
+            for r_id in agent.connection_pool:
+                relay = self.relays[r_id]
+                for (reporter, described_relay), profile in relay["relay_profile_notes"].items():
+                    candidates.add(described_relay)
+            # From follows' outbox relays (NIP-65 is public)
+            for friend_id in agent.friends:
+                friend = self.agents.get(friend_id)
+                if friend and friend.outbox_relay:
+                    candidates.add(friend.outbox_relay)
+            # Remove home relays and already-connected relays
+            candidates -= {agent.inbox_relay, agent.outbox_relay}
+            return candidates
+
+        def _score_candidate_relay(self, agent, relay_id):
+            """Score a candidate relay using discovered profile notes and follow coverage.
+            Higher = better match for this agent's interests and follows."""
+            # Aggregate topic profiles from all reporters the agent can see
+            topic_counts = defaultdict(int)
+            for r_id in agent.connection_pool:
+                relay = self.relays[r_id]
+                for (reporter, described), profile in relay["relay_profile_notes"].items():
+                    if described == relay_id:
+                        for topic, count in profile.items():
+                            topic_counts[topic] = max(topic_counts[topic], count)
+
+            # Topic interest match
+            topic_score = sum(
+                agent.topic_interests.get(topic, 0) * min(count, 20) / 20
+                for topic, count in topic_counts.items()
+            )
+
+            # Follow coverage: how many follows have their outbox here?
+            follow_score = sum(
+                1 for f_id in agent.friends
+                if self.agents.get(f_id) and self.agents[f_id].outbox_relay == relay_id
+            )
+
+            # Active bridge announcements for agent's follows
+            relay = self.relays[relay_id]
+            bridge_score = sum(
+                1 for (bridger, author), expiry in relay["bridge_announcements"].items()
+                if author in agent.friends and expiry > self.current_tick
+            )
+
+            return topic_score + follow_score * 2 + bridge_score
+
+        def publish_bridge_announcements(self):
+            """Each agent announces which authors they can bridge to each connected relay.
+            Announcements are replaceable notes with expiration (TTL ticks).
+            Max MAX_BRIDGERS_PER_AUTHOR bridgers per author per relay."""
+            # Prune expired announcements
+            for relay in self.relays.values():
+                relay["bridge_announcements"] = {
+                    k: v for k, v in relay["bridge_announcements"].items()
+                    if v > self.current_tick
+                }
+
+            for agent_id, agent in self.agents.items():
+                for relay_id in agent.connection_pool:
+                    relay = self.relays[relay_id]
+
+                    for friend_id in agent.friends:
+                        friend = self.agents.get(friend_id)
+                        if not friend:
+                            continue
+                        outbox_id = friend.outbox_relay
+                        # Can only bridge if connected to the outbox AND it's a different relay
+                        if outbox_id == relay_id or outbox_id not in agent.connection_pool:
+                            continue
+
+                        # Already announcing this?
+                        key = (agent_id, friend_id)
+                        if key in relay["bridge_announcements"] and relay["bridge_announcements"][key] > self.current_tick:
+                            # Renew
+                            relay["bridge_announcements"][key] = self.current_tick + BRIDGE_ANNOUNCEMENT_TTL
+                            continue
+
+                        # Check how many active bridgers for this author on this relay
+                        active_count = sum(
+                            1 for (b, a), exp in relay["bridge_announcements"].items()
+                            if a == friend_id and exp > self.current_tick
+                        )
+                        if active_count >= MAX_BRIDGERS_PER_AUTHOR:
+                            continue
+
+                        relay["bridge_announcements"][key] = self.current_tick + BRIDGE_ANNOUNCEMENT_TTL
+
         def process_follow_bridging(self):
-            """Multi-hop community bridging: on each relay, find demanded authors
-            and bridge their content from ANY relay that has it (not just outbox).
-            Content ripples across the network — each tick spreads one more hop."""
+            """Announcement-driven single-hop bridging: each bridger fulfills
+            their active announcements by copying from outbox relays only."""
             bridge_count = 0
             agent_budget_used = defaultdict(int)
-
-            # Pre-build index: author_id -> set of relay_ids that have their events
-            author_relays = defaultdict(set)
-            for r_id, r in self.relays.items():
-                for evts in r["topic_events"].values():
-                    for e in evts:
-                        author = self.event_authors.get(e)
-                        if author:
-                            author_relays[author].add(r_id)
 
             for relay_id, relay in self.relays.items():
                 if relay["bandwidth_used"] >= relay["bandwidth"]:
                     continue
 
-                connected = [
-                    a_id for a_id, a in self.agents.items()
-                    if relay_id in a.connection_pool
-                ]
-                if len(connected) < 2:
+                # Collect active bridge announcements for this relay
+                active = {
+                    (bridger, author): expiry
+                    for (bridger, author), expiry in relay["bridge_announcements"].items()
+                    if expiry > self.current_tick
+                }
+                if not active:
                     continue
 
-                follow_demand = defaultdict(set)
-                for a_id in connected:
-                    for f_id in self.agents[a_id].friends:
-                        follow_demand[f_id].add(a_id)
+                # Group by bridger
+                bridger_authors = defaultdict(set)
+                for (bridger, author), _ in active.items():
+                    bridger_authors[bridger].add(author)
 
-                demanded = sorted(follow_demand.items(), key=lambda x: len(x[1]), reverse=True)
-
-                for follow_id, followers_here in demanded:
-                    if relay["bandwidth_used"] >= relay["bandwidth"]:
-                        break
-
-                    # Find source relays that have this author's content (multi-hop)
-                    source_relays = author_relays.get(follow_id, set())
-                    if relay_id in source_relays:
-                        # Content already here — refresh bridge_status as heartbeat
-                        for a_id in connected:
-                            if follow_id in self.agents[a_id].friends:
-                                relay["bridge_status"][(a_id, follow_id)] = self.current_tick
-                                break
+                for bridger_id, authors in bridger_authors.items():
+                    agent = self.agents.get(bridger_id)
+                    if not agent:
+                        continue
+                    if agent_budget_used[bridger_id] >= self.agent_replication_budget:
                         continue
 
-                    if not source_relays:
-                        continue
-
-                    # Find a bridger: any agent on this relay also connected to a source relay
-                    bridger_id = None
-                    source_relay_id = None
-                    for a_id in connected:
-                        if agent_budget_used[a_id] >= self.agent_replication_budget:
-                            continue
-                        overlap = self.agents[a_id].connection_pool & source_relays
-                        if overlap:
-                            bridger_id = a_id
-                            source_relay_id = next(iter(overlap))
-                            break
-                    if not bridger_id:
-                        continue
-
-                    # Collect follow's events from the source relay
-                    source = self.relays[source_relay_id]
-                    follow_events = [
-                        (e, topic)
-                        for topic, evts in source["topic_events"].items()
-                        for e in evts
-                        if self.event_authors.get(e) == follow_id
-                    ]
-                    if not follow_events:
-                        continue
-
-                    copies = 0
-                    for event_id, topic in follow_events:
-                        if agent_budget_used[bridger_id] >= self.agent_replication_budget:
-                            break
+                    for author_id in authors:
                         if relay["bandwidth_used"] >= relay["bandwidth"]:
                             break
-                        if not self._relay_can_accept_topic(relay, topic):
+                        if agent_budget_used[bridger_id] >= self.agent_replication_budget:
+                            break
+
+                        author_agent = self.agents.get(author_id)
+                        if not author_agent:
                             continue
-                        if event_id in relay["topic_events"].get(topic, set()):
+                        outbox_id = author_agent.outbox_relay
+                        if outbox_id not in agent.connection_pool:
                             continue
 
-                        relay["topic_events"][topic].add(event_id)
-                        relay["bandwidth_used"] += 1
-                        agent_budget_used[bridger_id] += 1
-                        bridge_count += 1
-                        copies += 1
+                        source = self.relays[outbox_id]
+                        follow_events = [
+                            (e, topic)
+                            for topic, evts in source["topic_events"].items()
+                            for e in evts
+                            if self.event_authors.get(e) == author_id
+                        ]
 
-                        relay["bridge_status"][(bridger_id, follow_id)] = self.current_tick
+                        copies = 0
+                        for event_id, topic in follow_events:
+                            if agent_budget_used[bridger_id] >= self.agent_replication_budget:
+                                break
+                            if relay["bandwidth_used"] >= relay["bandwidth"]:
+                                break
+                            if not self._relay_can_accept_topic(relay, topic):
+                                continue
+                            if event_id in relay["topic_events"].get(topic, set()):
+                                continue
 
-                    if copies > 0:
-                        self.event_log.append({
-                            "tick": self.current_tick,
-                            "type": "follow_bridging",
-                            "bridge_agent": bridger_id,
-                            "follow_author": follow_id,
-                            "source_relay": source_relay_id,
-                            "target_relay": relay_id,
-                            "events_copied": copies,
-                            "demand": len(followers_here),
-                        })
+                            relay["topic_events"][topic].add(event_id)
+                            relay["bandwidth_used"] += 1
+                            agent_budget_used[bridger_id] += 1
+                            bridge_count += 1
+                            copies += 1
+
+                        # Heartbeat: update bridge_status even if no new copies
+                        relay["bridge_status"][(bridger_id, author_id)] = self.current_tick
+
+                        if copies > 0:
+                            self.event_log.append({
+                                "tick": self.current_tick,
+                                "type": "follow_bridging",
+                                "bridge_agent": bridger_id,
+                                "follow_author": author_id,
+                                "source_relay": outbox_id,
+                                "target_relay": relay_id,
+                                "events_copied": copies,
+                            })
 
             return bridge_count
 
@@ -855,6 +951,10 @@ def _(Agent, defaultdict):
             self.publish_all_demands()
 
             self.process_replication()
+
+            self.publish_relay_profiles()
+
+            self.publish_bridge_announcements()
 
             self.process_follow_bridging()
 
@@ -1104,6 +1204,18 @@ def _(
                     author: last_tick
                     for (bridger, author), last_tick in relay["bridge_status"].items()
                 }
+                for r_id, relay in _network.relays.items()
+            },
+            "bridge_announcements": {
+                r_id: {
+                    author: sum(1 for (b, a), exp in relay["bridge_announcements"].items()
+                                if a == author and exp > _network.current_tick)
+                    for author in set(a for (b, a) in relay["bridge_announcements"])
+                }
+                for r_id, relay in _network.relays.items()
+            },
+            "relay_profiles": {
+                r_id: len(relay["relay_profile_notes"])
                 for r_id, relay in _network.relays.items()
             },
             "agents": {
