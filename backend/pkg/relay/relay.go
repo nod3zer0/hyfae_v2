@@ -28,13 +28,17 @@ func (s *Service) Handle(operation string, payload json.RawMessage) (json.RawMes
 		return s.add(payload)
 	case "remove":
 		return s.remove(payload)
+	case "set_type":
+		return s.setType(payload)
+	case "status":
+		return s.status(payload)
 	}
 	return nil, fmt.Errorf("unknown relay operation: %s", operation)
 }
 
 func (s *Service) list(payload json.RawMessage) (json.RawMessage, error) {
 	ctx := context.Background()
-	relays, err := s.db.Q.GetRelays(ctx)
+	relays, err := s.db.Q.GetRelaysWithType(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list relays: %w", err)
 	}
@@ -42,8 +46,9 @@ func (s *Service) list(payload json.RawMessage) (json.RawMessage, error) {
 	var items []map[string]interface{}
 	for _, r := range relays {
 		items = append(items, map[string]interface{}{
-			"url":      r.Url,
-			"isCustom": r.IsCustom == 1,
+			"url":       r.Url,
+			"isCustom":  r.IsCustom == 1,
+			"relayType": r.RelayType,
 		})
 	}
 	if items == nil {
@@ -102,6 +107,52 @@ func (s *Service) remove(payload json.RawMessage) (json.RawMessage, error) {
 	}
 
 	return json.Marshal(map[string]interface{}{"success": true})
+}
+
+func (s *Service) setType(payload json.RawMessage) (json.RawMessage, error) {
+	var req struct {
+		Url       string `json:"url"`
+		RelayType string `json:"relayType"`
+	}
+	if err := json.Unmarshal(payload, &req); err != nil {
+		return nil, err
+	}
+
+	valid := map[string]bool{"inbox": true, "outbox": true, "general": true, "topic": true}
+	if !valid[req.RelayType] {
+		return nil, fmt.Errorf("invalid relay type: %s", req.RelayType)
+	}
+
+	ctx := context.Background()
+	err := s.db.Q.UpdateRelayType(ctx, dbgen.UpdateRelayTypeParams{
+		RelayType: req.RelayType,
+		Url:       req.Url,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to update relay type: %w", err)
+	}
+
+	return json.Marshal(map[string]interface{}{"success": true})
+}
+
+func (s *Service) status(payload json.RawMessage) (json.RawMessage, error) {
+	var items []map[string]interface{}
+
+	if GlobalManager != nil {
+		for _, mr := range GlobalManager.GetConnectedRelays() {
+			items = append(items, map[string]interface{}{
+				"url":         mr.URL,
+				"role":        string(mr.Role),
+				"connectedAt": mr.ConnectedAt.Unix(),
+			})
+		}
+	}
+
+	if items == nil {
+		items = []map[string]interface{}{}
+	}
+
+	return json.Marshal(map[string]interface{}{"relays": items})
 }
 
 func (s *Service) bootstrap(payload json.RawMessage) (json.RawMessage, error) {

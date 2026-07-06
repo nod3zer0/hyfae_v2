@@ -79,8 +79,9 @@ type Relationship struct {
 }
 
 type Relay struct {
-	Url      string
-	IsCustom int64
+	Url       string
+	IsCustom  int64
+	RelayType string
 }
 
 type TrustEvaluation struct {
@@ -98,4 +99,11 @@ type User struct {
 	NostrPub           string
 	EncryptedNostrPriv string
 	Nickname           string
+}
+
+type UserRelay struct {
+	Pubkey    string
+	RelayUrl  string
+	Role      string
+	UpdatedAt int64
 }

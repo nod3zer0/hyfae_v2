@@ -33,49 +33,40 @@ func InitPool(ctx context.Context) {
 	GlobalPool = nostr.NewSimplePool(ctx)
 }
 
-// StartupSync connects to all configured relays and dispatches incoming
-// events to each registered module handler. It is generic — it has no
-// knowledge of any specific Nostr kind or application logic.
+// StartupSync connects to all configured relays via the Manager and dispatches
+// incoming events to each registered module handler.
 func StartupSync(ctx context.Context, db *store.DB) {
 	if GlobalPool == nil {
 		InitPool(ctx)
 	}
+
+	mgr := NewManager(ctx, GlobalPool, db)
+	mgr.SetHandlers(registrations)
 
 	if len(registrations) == 0 {
 		log.Println("[relay] No subscriptions registered, skipping sync daemon.")
 		return
 	}
 
-	relays, err := db.Q.GetRelays(ctx)
+	relays, err := db.Q.GetRelaysWithType(ctx)
 	if err != nil || len(relays) == 0 {
 		log.Println("[relay] No configured relays, skipping sync daemon.")
 		return
 	}
 
-	var relayUrls []string
-	for _, r := range relays {
-		relayUrls = append(relayUrls, r.Url)
-	}
-
-	// Merge all registered filters into a single subscription to avoid
-	// opening redundant WebSocket subscriptions to the same relay.
 	var merged nostr.Filters
 	for _, reg := range registrations {
 		merged = append(merged, reg.Filters...)
 	}
 
-	sub := GlobalPool.SubMany(ctx, relayUrls, merged)
-	go func() {
-		for ev := range sub {
-			for _, reg := range registrations {
-				if filtersMatch(reg.Filters, ev.Event) {
-					reg.Handler(ctx, ev.Event)
-				}
-			}
+	for _, r := range relays {
+		role := roleFromString(r.RelayType)
+		if err := mgr.ConnectRelay(r.Url, role, merged); err != nil {
+			log.Printf("[relay] Failed to connect %s: %v", r.Url, err)
 		}
-	}()
+	}
 
-	log.Printf("[relay] Sync daemon started: %d subscription(s) across %d relay(s)", len(registrations), len(relayUrls))
+	log.Printf("[relay] Sync daemon started: %d subscription(s) across %d relay(s)", len(registrations), len(relays))
 }
 
 // filtersMatch reports whether an event satisfies any filter in the slice.

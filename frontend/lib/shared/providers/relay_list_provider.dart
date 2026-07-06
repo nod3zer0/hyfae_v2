@@ -6,7 +6,8 @@ import '../engine_provider.dart';
 class RelayModel {
   final String url;
   final bool isCustom;
-  RelayModel({required this.url, required this.isCustom});
+  final String relayType;
+  RelayModel({required this.url, required this.isCustom, this.relayType = 'general'});
 }
 
 final relayListProvider = AsyncNotifierProvider<RelayListNotifier, List<RelayModel>>(RelayListNotifier.new);
@@ -29,8 +30,9 @@ class RelayListNotifier extends AsyncNotifier<List<RelayModel>> {
 
       final items = event.payload['items'] as List<dynamic>? ?? [];
       return items.map((e) => RelayModel(
-        url: e['url'] as String, 
-        isCustom: e['isCustom'] == true
+        url: e['url'] as String,
+        isCustom: e['isCustom'] == true,
+        relayType: e['relayType'] as String? ?? 'general',
       )).toList();
     } on TimeoutException {
       return [];
@@ -56,11 +58,25 @@ class RelayListNotifier extends AsyncNotifier<List<RelayModel>> {
   Future<void> removeRelay(String url) async {
     final engine = ref.read(engineProvider);
     engine.send(EngineRequest(
-      module: 'relay', 
-      operation: 'remove', 
-      requestId: 3, 
-      type: EngineOperationType.command, 
+      module: 'relay',
+      operation: 'remove',
+      requestId: 3,
+      type: EngineOperationType.command,
       payload: {'url': url}
+    ));
+
+    await Future.delayed(const Duration(milliseconds: 300));
+    ref.invalidateSelf();
+  }
+
+  Future<void> setRelayType(String url, String relayType) async {
+    final engine = ref.read(engineProvider);
+    engine.send(EngineRequest(
+      module: 'relay',
+      operation: 'set_type',
+      requestId: 4,
+      type: EngineOperationType.command,
+      payload: {'url': url, 'relayType': relayType},
     ));
 
     await Future.delayed(const Duration(milliseconds: 300));

@@ -58,6 +58,39 @@ INSERT INTO relay (url, is_custom) VALUES (?, ?) ON CONFLICT DO NOTHING;
 -- name: DeleteRelay :exec
 DELETE FROM relay WHERE url = ?;
 
+-- name: UpdateRelayType :exec
+UPDATE relay SET relay_type = ? WHERE url = ?;
+
+-- name: GetRelaysByType :many
+SELECT url, is_custom, relay_type FROM relay WHERE relay_type = ? ORDER BY url;
+
+-- name: GetRelaysWithType :many
+SELECT url, is_custom, relay_type FROM relay ORDER BY url ASC;
+
+-- NIP-65 user relay list queries
+
+-- name: UpsertUserRelay :exec
+INSERT INTO user_relay (pubkey, relay_url, role, updated_at)
+VALUES (?, ?, ?, unixepoch())
+ON CONFLICT(pubkey, relay_url) DO UPDATE SET
+    role = excluded.role,
+    updated_at = unixepoch();
+
+-- name: DeleteUserRelaysByPubkey :exec
+DELETE FROM user_relay WHERE pubkey = ?;
+
+-- name: GetUserRelays :many
+SELECT relay_url, role FROM user_relay WHERE pubkey = ? ORDER BY relay_url;
+
+-- name: GetUserOutboxRelays :many
+SELECT relay_url FROM user_relay WHERE pubkey = ? AND role IN ('outbox', 'both');
+
+-- name: GetUserInboxRelays :many
+SELECT relay_url FROM user_relay WHERE pubkey = ? AND role IN ('inbox', 'both');
+
+-- name: GetRelayUsers :many
+SELECT pubkey, role FROM user_relay WHERE relay_url = ?;
+
 -- name: DeleteRelationship :exec
 DELETE FROM relationship WHERE from_pub = ? AND to_pub = ? AND kind = ?;
 

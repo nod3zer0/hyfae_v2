@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/providers/relay_list_provider.dart';
+import '../../shared/providers/coverage_provider.dart';
 
 class NodeStatusScreen extends ConsumerWidget {
   const NodeStatusScreen({super.key});
@@ -25,6 +26,18 @@ class NodeStatusScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 12),
           _ActiveRelayList(),
+          const SizedBox(height: 24),
+          const Text(
+            'Relay Intelligence',
+            style: TextStyle(
+              color: HyfaeColors.textDim,
+              fontSize: 12,
+              fontWeight: FontWeight.bold,
+              letterSpacing: 0.5,
+            ),
+          ),
+          const SizedBox(height: 12),
+          _CoverageSection(),
           const SizedBox(height: 24),
         ],
       ),
@@ -79,11 +92,30 @@ class _ActiveRelayListState extends ConsumerState<_ActiveRelayList> {
                 children: relays.map((r) => ListTile(
                   dense: true,
                   contentPadding: EdgeInsets.zero,
-                  title: Text(r.url, style: const TextStyle(color: HyfaeColors.text, fontSize: 14)),
+                  title: Row(
+                    children: [
+                      Expanded(child: Text(r.url, style: const TextStyle(color: HyfaeColors.text, fontSize: 14))),
+                      _RelayTypeBadge(relayType: r.relayType),
+                    ],
+                  ),
                   subtitle: Text(r.isCustom ? "Custom Relay" : "Bootstrapped Relay", style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 11)),
-                  trailing: IconButton(
-                    icon: const Icon(Icons.delete_outline, color: Colors.redAccent, size: 18),
-                    onPressed: () => ref.read(relayListProvider.notifier).removeRelay(r.url),
+                  trailing: PopupMenuButton<String>(
+                    icon: const Icon(Icons.more_vert, color: HyfaeColors.textMuted, size: 18),
+                    color: HyfaeColors.card,
+                    onSelected: (value) {
+                      if (value == 'delete') {
+                        ref.read(relayListProvider.notifier).removeRelay(r.url);
+                      } else {
+                        ref.read(relayListProvider.notifier).setRelayType(r.url, value);
+                      }
+                    },
+                    itemBuilder: (context) => [
+                      const PopupMenuItem(value: 'general', child: Text('General', style: TextStyle(color: HyfaeColors.text, fontSize: 13))),
+                      const PopupMenuItem(value: 'inbox', child: Text('Inbox (read)', style: TextStyle(color: HyfaeColors.text, fontSize: 13))),
+                      const PopupMenuItem(value: 'outbox', child: Text('Outbox (write)', style: TextStyle(color: HyfaeColors.text, fontSize: 13))),
+                      const PopupMenuDivider(),
+                      const PopupMenuItem(value: 'delete', child: Text('Remove', style: TextStyle(color: Colors.redAccent, fontSize: 13))),
+                    ],
                   ),
                 )).toList(),
               );
@@ -119,6 +151,108 @@ class _ActiveRelayListState extends ConsumerState<_ActiveRelayList> {
   }
 }
 
+class _CoverageSection extends ConsumerWidget {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final coverageAsync = ref.watch(coverageProvider);
 
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: HyfaeColors.card,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: HyfaeColors.border, width: 0.5),
+      ),
+      child: coverageAsync.when(
+        data: (coverage) {
+          if (coverage.totalFollows == 0) {
+            return const Text(
+              'Add friends to see relay coverage.',
+              style: TextStyle(color: HyfaeColors.textMuted, fontSize: 12),
+            );
+          }
+          final pct = (coverage.coverageRatio * 100).toStringAsFixed(0);
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Reachable: ${coverage.reachableFollows}/${coverage.totalFollows} follows ($pct%)',
+                      style: const TextStyle(color: HyfaeColors.text, fontSize: 14),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => ref.invalidate(coverageProvider),
+                    child: const Text('Refresh', style: TextStyle(fontSize: 12)),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: LinearProgressIndicator(
+                  value: coverage.coverageRatio,
+                  backgroundColor: HyfaeColors.border,
+                  valueColor: AlwaysStoppedAnimation<Color>(
+                    coverage.coverageRatio > 0.8 ? Colors.green : coverage.coverageRatio > 0.5 ? Colors.orange : Colors.red,
+                  ),
+                  minHeight: 6,
+                ),
+              ),
+              if (coverage.perRelay.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                ...coverage.perRelay.map((r) => Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          r.relayUrl,
+                          style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 11),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      Text(
+                        '${r.coveredCount} covers (${r.uniqueCount} unique)',
+                        style: const TextStyle(color: HyfaeColors.textDim, fontSize: 11),
+                      ),
+                    ],
+                  ),
+                )),
+              ],
+            ],
+          );
+        },
+        loading: () => const Center(child: CircularProgressIndicator(color: HyfaeColors.accent)),
+        error: (err, st) => Text('Error: $err', style: const TextStyle(color: Colors.redAccent, fontSize: 12)),
+      ),
+    );
+  }
+}
 
+class _RelayTypeBadge extends StatelessWidget {
+  const _RelayTypeBadge({required this.relayType});
+  final String relayType;
 
+  @override
+  Widget build(BuildContext context) {
+    final (label, color) = switch (relayType) {
+      'inbox' => ('IN', Colors.green),
+      'outbox' => ('OUT', Colors.orange),
+      'topic' => ('TOPIC', Colors.blue),
+      _ => ('GEN', HyfaeColors.textMuted),
+    };
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.15),
+        borderRadius: BorderRadius.circular(4),
+        border: Border.all(color: color.withValues(alpha: 0.4), width: 0.5),
+      ),
+      child: Text(label, style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.bold)),
+    );
+  }
+}

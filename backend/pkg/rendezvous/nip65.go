@@ -1,0 +1,128 @@
+package rendezvous
+
+import (
+	"context"
+	"log"
+
+	"github.com/nbd-wtf/go-nostr"
+	"nod3zer0/hyfae-v2/backend/pkg/relay"
+	"nod3zer0/hyfae-v2/backend/pkg/store"
+	"nod3zer0/hyfae-v2/backend/pkg/store/dbgen"
+)
+
+// PublishRelayList builds and publishes a NIP-65 Kind 10002 event from the local relay config.
+func PublishRelayList(ctx context.Context, db *store.DB, mgr *relay.Manager, privKey string) error {
+	pubKey, err := nostr.GetPublicKey(privKey)
+	if err != nil {
+		return err
+	}
+
+	relays, err := db.Q.GetRelaysWithType(ctx)
+	if err != nil {
+		return err
+	}
+
+	evt := &nostr.Event{
+		PubKey:    pubKey,
+		CreatedAt: nostr.Now(),
+		Kind:      10002,
+		Tags:      nostr.Tags{},
+		Content:   "",
+	}
+
+	for _, r := range relays {
+		switch r.RelayType {
+		case "inbox":
+			evt.Tags = append(evt.Tags, nostr.Tag{"r", r.Url, "read"})
+		case "outbox":
+			evt.Tags = append(evt.Tags, nostr.Tag{"r", r.Url, "write"})
+		default:
+			evt.Tags = append(evt.Tags, nostr.Tag{"r", r.Url})
+		}
+	}
+
+	if err := evt.Sign(privKey); err != nil {
+		return err
+	}
+
+	mgr.PublishToAll(ctx, *evt)
+	log.Printf("[rendezvous] Published Kind 10002 relay list with %d relays", len(relays))
+	return nil
+}
+
+// IngestRelayList parses a Kind 10002 event and stores the relay list in the user_relay table.
+func IngestRelayList(ctx context.Context, db *store.DB, ev *nostr.Event) error {
+	if ev.Kind != 10002 {
+		return nil
+	}
+
+	if err := db.Q.DeleteUserRelaysByPubkey(ctx, ev.PubKey); err != nil {
+		return err
+	}
+
+	for _, tag := range ev.Tags {
+		if len(tag) < 2 || tag[0] != "r" {
+			continue
+		}
+		url := tag[1]
+		if !nostr.IsValidRelayURL(url) {
+			continue
+		}
+		url = nostr.NormalizeURL(url)
+
+		role := "both"
+		if len(tag) >= 3 {
+			switch tag[2] {
+			case "read":
+				role = "inbox"
+			case "write":
+				role = "outbox"
+			}
+		}
+
+		if err := db.Q.UpsertUserRelay(ctx, dbgen.UpsertUserRelayParams{
+			Pubkey:   ev.PubKey,
+			RelayUrl: url,
+			Role:     role,
+		}); err != nil {
+			log.Printf("[rendezvous] Failed to upsert user relay %s for %s: %v", url, ev.PubKey[:8], err)
+		}
+	}
+
+	log.Printf("[rendezvous] Ingested Kind 10002 from %s", ev.PubKey[:8])
+	return nil
+}
+
+// RegisterSync registers a Kind 10002 subscription to ingest relay lists from contacts.
+func RegisterSync(ctx context.Context, db *store.DB) {
+	friends, err := db.Q.GetFriends(ctx, getLocalPubkey(ctx, db))
+	if err != nil || len(friends) == 0 {
+		log.Println("[rendezvous] No friends found, skipping Kind 10002 subscription")
+		return
+	}
+
+	relay.Register(relay.Subscription{
+		Name: "rendezvous-nip65",
+		Filters: nostr.Filters{
+			{
+				Kinds:   []int{10002},
+				Authors: friends,
+			},
+		},
+		Handler: func(ctx context.Context, ev *nostr.Event) {
+			if err := IngestRelayList(ctx, db, ev); err != nil {
+				log.Printf("[rendezvous] Error ingesting relay list: %v", err)
+			}
+		},
+	})
+
+	log.Printf("[rendezvous] Registered Kind 10002 subscription for %d contacts", len(friends))
+}
+
+func getLocalPubkey(ctx context.Context, db *store.DB) string {
+	user, err := db.Q.GetUser(ctx)
+	if err != nil {
+		return ""
+	}
+	return user.NostrPub
+}

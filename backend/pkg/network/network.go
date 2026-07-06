@@ -219,17 +219,22 @@ func (s *Service) addFriend(payload json.RawMessage) (json.RawMessage, error) {
 	}
 	log.Printf("[network] Successfully retrieved %d friend records from database for node %s", len(friends), activePubKeyStr)
 
-	// Build NIP-02 Contact List Event
+	// Build NIP-02 Contact List Event with relay hints (NIP-65)
 	evt := &nostr.Event{
 		PubKey:    activePubKeyStr,
 		CreatedAt: nostr.Now(),
 		Kind:      3,
 		Tags:      nostr.Tags{},
-		Content:   "", // Relays typically expected empty or JSON relay format
+		Content:   "",
 	}
 
 	for _, f := range friends {
-		evt.Tags = append(evt.Tags, nostr.Tag{"p", f})
+		outboxRelays, _ := s.db.Q.GetUserOutboxRelays(ctx, f)
+		relayHint := ""
+		if len(outboxRelays) > 0 {
+			relayHint = outboxRelays[0]
+		}
+		evt.Tags = append(evt.Tags, nostr.Tag{"p", f, relayHint})
 	}
 
 	if err := evt.Sign(activePrivKeyStr); err != nil {
@@ -325,7 +330,12 @@ func (s *Service) removeFriend(payload json.RawMessage) (json.RawMessage, error)
 	}
 
 	for _, f := range friends {
-		evt.Tags = append(evt.Tags, nostr.Tag{"p", f})
+		outboxRelays, _ := s.db.Q.GetUserOutboxRelays(ctx, f)
+		relayHint := ""
+		if len(outboxRelays) > 0 {
+			relayHint = outboxRelays[0]
+		}
+		evt.Tags = append(evt.Tags, nostr.Tag{"p", f, relayHint})
 	}
 
 	if err := evt.Sign(activePrivKeyStr); err != nil {
@@ -756,5 +766,60 @@ func (s *Service) trustGetMyEvaluations(payload json.RawMessage) (json.RawMessag
 	}
 
 	return json.Marshal(map[string]interface{}{"items": items})
+}
+
+// RegisterSync registers a Kind 3 subscription to ingest contact lists from friends.
+func RegisterSync(ctx context.Context, db *store.DB) {
+	user, err := db.Q.GetUser(ctx)
+	if err != nil {
+		log.Println("[network] No local user, skipping Kind 3 subscription")
+		return
+	}
+
+	friends, err := db.Q.GetFriends(ctx, user.NostrPub)
+	if err != nil || len(friends) == 0 {
+		log.Println("[network] No friends, skipping Kind 3 subscription")
+		return
+	}
+
+	relay.Register(relay.Subscription{
+		Name: "network-contacts",
+		Filters: nostr.Filters{
+			{
+				Kinds:   []int{3},
+				Authors: friends,
+			},
+		},
+		Handler: func(ctx context.Context, ev *nostr.Event) {
+			ingestContactList(ctx, db, user.NostrPub, ev)
+		},
+	})
+
+	log.Printf("[network] Registered Kind 3 subscription for %d contacts", len(friends))
+}
+
+func ingestContactList(ctx context.Context, db *store.DB, localPub string, ev *nostr.Event) {
+	if ev.Kind != 3 {
+		return
+	}
+
+	for _, tag := range ev.Tags {
+		if len(tag) < 2 || tag[0] != "p" {
+			continue
+		}
+		contactPub := tag[1]
+		if contactPub == localPub || contactPub == ev.PubKey {
+			continue
+		}
+
+		_ = db.Q.InsertNode(ctx, contactPub)
+		_ = db.Q.InsertRelationship(ctx, dbgen.InsertRelationshipParams{
+			FromPub: ev.PubKey,
+			ToPub:   contactPub,
+			Kind:    "extended",
+		})
+	}
+
+	log.Printf("[network] Ingested Kind 3 contact list from %s (%d contacts)", ev.PubKey[:8], len(ev.Tags))
 }
 

@@ -97,6 +97,15 @@ func (q *Queries) DeleteTrustEvaluation(ctx context.Context, arg DeleteTrustEval
 	return err
 }
 
+const deleteUserRelaysByPubkey = `-- name: DeleteUserRelaysByPubkey :exec
+DELETE FROM user_relay WHERE pubkey = ?
+`
+
+func (q *Queries) DeleteUserRelaysByPubkey(ctx context.Context, pubkey string) error {
+	_, err := q.db.ExecContext(ctx, deleteUserRelaysByPubkey, pubkey)
+	return err
+}
+
 const getConfig = `-- name: GetConfig :one
 SELECT value FROM config WHERE key = ?
 `
@@ -638,8 +647,40 @@ func (q *Queries) GetPostsByAuthor(ctx context.Context, arg GetPostsByAuthorPara
 	return items, nil
 }
 
+const getRelayUsers = `-- name: GetRelayUsers :many
+SELECT pubkey, role FROM user_relay WHERE relay_url = ?
+`
+
+type GetRelayUsersRow struct {
+	Pubkey string
+	Role   string
+}
+
+func (q *Queries) GetRelayUsers(ctx context.Context, relayUrl string) ([]GetRelayUsersRow, error) {
+	rows, err := q.db.QueryContext(ctx, getRelayUsers, relayUrl)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetRelayUsersRow
+	for rows.Next() {
+		var i GetRelayUsersRow
+		if err := rows.Scan(&i.Pubkey, &i.Role); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getRelays = `-- name: GetRelays :many
-SELECT url, is_custom FROM relay ORDER BY url ASC
+SELECT url, is_custom, relay_type FROM relay ORDER BY url ASC
 `
 
 func (q *Queries) GetRelays(ctx context.Context) ([]Relay, error) {
@@ -651,7 +692,61 @@ func (q *Queries) GetRelays(ctx context.Context) ([]Relay, error) {
 	var items []Relay
 	for rows.Next() {
 		var i Relay
-		if err := rows.Scan(&i.Url, &i.IsCustom); err != nil {
+		if err := rows.Scan(&i.Url, &i.IsCustom, &i.RelayType); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getRelaysByType = `-- name: GetRelaysByType :many
+SELECT url, is_custom, relay_type FROM relay WHERE relay_type = ? ORDER BY url
+`
+
+func (q *Queries) GetRelaysByType(ctx context.Context, relayType string) ([]Relay, error) {
+	rows, err := q.db.QueryContext(ctx, getRelaysByType, relayType)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Relay
+	for rows.Next() {
+		var i Relay
+		if err := rows.Scan(&i.Url, &i.IsCustom, &i.RelayType); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getRelaysWithType = `-- name: GetRelaysWithType :many
+SELECT url, is_custom, relay_type FROM relay ORDER BY url ASC
+`
+
+func (q *Queries) GetRelaysWithType(ctx context.Context) ([]Relay, error) {
+	rows, err := q.db.QueryContext(ctx, getRelaysWithType)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Relay
+	for rows.Next() {
+		var i Relay
+		if err := rows.Scan(&i.Url, &i.IsCustom, &i.RelayType); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -771,6 +866,92 @@ func (q *Queries) GetUser(ctx context.Context) (User, error) {
 	var i User
 	err := row.Scan(&i.NostrPub, &i.EncryptedNostrPriv, &i.Nickname)
 	return i, err
+}
+
+const getUserInboxRelays = `-- name: GetUserInboxRelays :many
+SELECT relay_url FROM user_relay WHERE pubkey = ? AND role IN ('inbox', 'both')
+`
+
+func (q *Queries) GetUserInboxRelays(ctx context.Context, pubkey string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, getUserInboxRelays, pubkey)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var relay_url string
+		if err := rows.Scan(&relay_url); err != nil {
+			return nil, err
+		}
+		items = append(items, relay_url)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getUserOutboxRelays = `-- name: GetUserOutboxRelays :many
+SELECT relay_url FROM user_relay WHERE pubkey = ? AND role IN ('outbox', 'both')
+`
+
+func (q *Queries) GetUserOutboxRelays(ctx context.Context, pubkey string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, getUserOutboxRelays, pubkey)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var relay_url string
+		if err := rows.Scan(&relay_url); err != nil {
+			return nil, err
+		}
+		items = append(items, relay_url)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getUserRelays = `-- name: GetUserRelays :many
+SELECT relay_url, role FROM user_relay WHERE pubkey = ? ORDER BY relay_url
+`
+
+type GetUserRelaysRow struct {
+	RelayUrl string
+	Role     string
+}
+
+func (q *Queries) GetUserRelays(ctx context.Context, pubkey string) ([]GetUserRelaysRow, error) {
+	rows, err := q.db.QueryContext(ctx, getUserRelays, pubkey)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetUserRelaysRow
+	for rows.Next() {
+		var i GetUserRelaysRow
+		if err := rows.Scan(&i.RelayUrl, &i.Role); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const insertContextNote = `-- name: InsertContextNote :exec
@@ -977,6 +1158,20 @@ func (q *Queries) SetConfig(ctx context.Context, arg SetConfigParams) error {
 	return err
 }
 
+const updateRelayType = `-- name: UpdateRelayType :exec
+UPDATE relay SET relay_type = ? WHERE url = ?
+`
+
+type UpdateRelayTypeParams struct {
+	RelayType string
+	Url       string
+}
+
+func (q *Queries) UpdateRelayType(ctx context.Context, arg UpdateRelayTypeParams) error {
+	_, err := q.db.ExecContext(ctx, updateRelayType, arg.RelayType, arg.Url)
+	return err
+}
+
 const upsertTrustEvaluation = `-- name: UpsertTrustEvaluation :exec
 
 INSERT INTO trust_evaluation (id, subject_pub, tag, weight, source, note, created_at, updated_at)
@@ -1026,5 +1221,26 @@ type UpsertUserParams struct {
 
 func (q *Queries) UpsertUser(ctx context.Context, arg UpsertUserParams) error {
 	_, err := q.db.ExecContext(ctx, upsertUser, arg.NostrPub, arg.EncryptedNostrPriv, arg.Nickname)
+	return err
+}
+
+const upsertUserRelay = `-- name: UpsertUserRelay :exec
+
+INSERT INTO user_relay (pubkey, relay_url, role, updated_at)
+VALUES (?, ?, ?, unixepoch())
+ON CONFLICT(pubkey, relay_url) DO UPDATE SET
+    role = excluded.role,
+    updated_at = unixepoch()
+`
+
+type UpsertUserRelayParams struct {
+	Pubkey   string
+	RelayUrl string
+	Role     string
+}
+
+// NIP-65 user relay list queries
+func (q *Queries) UpsertUserRelay(ctx context.Context, arg UpsertUserRelayParams) error {
+	_, err := q.db.ExecContext(ctx, upsertUserRelay, arg.Pubkey, arg.RelayUrl, arg.Role)
 	return err
 }

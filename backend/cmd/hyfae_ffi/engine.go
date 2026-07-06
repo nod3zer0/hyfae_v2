@@ -11,6 +11,7 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/network"
 	"nod3zer0/hyfae-v2/backend/pkg/reddit"
 	"nod3zer0/hyfae-v2/backend/pkg/relay"
+	"nod3zer0/hyfae-v2/backend/pkg/rendezvous"
 	"nod3zer0/hyfae-v2/backend/pkg/router"
 	"nod3zer0/hyfae-v2/backend/pkg/store"
 	"nod3zer0/hyfae-v2/backend/pkg/stories"
@@ -95,11 +96,20 @@ func InitEngine() {
 	reqRouter.Register("bazaar", bazaar.NewService(db))
 	reqRouter.Register("chat", uchat.NewService(db, emitToUI))
 
+	// Register rendezvous module
+	rendezvousSvc := rendezvous.NewService(db, relay.GlobalManager)
+	reqRouter.Register("rendezvous", rendezvousSvc)
+
 	// Each module registers its own Nostr subscription before the pool starts.
 	uchat.RegisterSync(globalCtx, db, emitToUI)
 	twitter.RegisterSync(globalCtx, db, emitToUI)
+	network.RegisterSync(globalCtx, db)
+	rendezvous.RegisterSync(globalCtx, db)
 
 	relay.StartupSync(globalCtx, db)
+
+	// Start rendezvous evaluator after relay pool is up
+	rendezvousSvc.StartEvaluator(globalCtx, emitToUI)
 
 	go eventLoop()
 }

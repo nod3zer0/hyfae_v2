@@ -12,7 +12,7 @@ import (
 
 //go:generate sqlc generate
 
-const schemaVersion = 6
+const schemaVersion = 7
 
 type DB struct {
 	sql *sql.DB
@@ -113,6 +113,14 @@ func (db *DB) migrate() error {
 		if _, err := tx.Exec(migrationV6SQL); err != nil {
 			tx.Rollback()
 			return fmt.Errorf("store: schema migration v6 failed: %w", err)
+		}
+	}
+
+	// Version 6 -> 7: add user_relay table (NIP-65) and relay_type column
+	if version < 7 {
+		if _, err := tx.Exec(migrationV7SQL); err != nil {
+			tx.Rollback()
+			return fmt.Errorf("store: schema migration v7 failed: %w", err)
 		}
 	}
 
@@ -247,6 +255,22 @@ CREATE INDEX IF NOT EXISTS idx_repost_original ON post_repost(original_event_id)
 CREATE INDEX IF NOT EXISTS idx_like_target ON post_like(target_event_id);
 CREATE INDEX IF NOT EXISTS idx_context_post ON context_note(post_id);
 CREATE INDEX IF NOT EXISTS idx_post_author ON post(author_pub);
+`
+
+// migrationV7SQL adds NIP-65 relay list metadata table and relay_type column.
+const migrationV7SQL = `
+CREATE TABLE IF NOT EXISTS user_relay (
+    pubkey     TEXT    NOT NULL,
+    relay_url  TEXT    NOT NULL,
+    role       TEXT    NOT NULL CHECK(role IN ('inbox', 'outbox', 'both')),
+    updated_at INTEGER NOT NULL DEFAULT (unixepoch()),
+    PRIMARY KEY (pubkey, relay_url)
+);
+
+CREATE INDEX IF NOT EXISTS idx_user_relay_pubkey ON user_relay(pubkey);
+CREATE INDEX IF NOT EXISTS idx_user_relay_url ON user_relay(relay_url);
+
+ALTER TABLE relay ADD COLUMN relay_type TEXT NOT NULL DEFAULT 'general';
 `
 
 // migrationV6SQL removes the foreign key constraint on post_reply.parent_event_id

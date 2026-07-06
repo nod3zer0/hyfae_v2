@@ -26,9 +26,22 @@ CREATE TABLE IF NOT EXISTS relationship (
 );
 
 CREATE TABLE IF NOT EXISTS relay (
-    url       TEXT    PRIMARY KEY,
-    is_custom INTEGER NOT NULL DEFAULT 0
+    url        TEXT    PRIMARY KEY,
+    is_custom  INTEGER NOT NULL DEFAULT 0,
+    relay_type TEXT    NOT NULL DEFAULT 'general'
 );
+
+-- NIP-65 relay list metadata for all known pubkeys (local + remote)
+CREATE TABLE IF NOT EXISTS user_relay (
+    pubkey     TEXT    NOT NULL,
+    relay_url  TEXT    NOT NULL,
+    role       TEXT    NOT NULL CHECK(role IN ('inbox', 'outbox', 'both')),
+    updated_at INTEGER NOT NULL DEFAULT (unixepoch()),
+    PRIMARY KEY (pubkey, relay_url)
+);
+
+CREATE INDEX IF NOT EXISTS idx_user_relay_pubkey ON user_relay(pubkey);
+CREATE INDEX IF NOT EXISTS idx_user_relay_url ON user_relay(relay_url);
 
 CREATE TABLE IF NOT EXISTS post (
     event_id   TEXT    PRIMARY KEY,
