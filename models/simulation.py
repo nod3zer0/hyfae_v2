@@ -21,7 +21,6 @@ def _():
     import matplotlib
     import matplotlib.pyplot as plt
     import numpy as np
-    import sqlite3
     import random
     from collections import defaultdict
     from dataclasses import dataclass, field
@@ -41,7 +40,6 @@ def _():
         nx,
         plt,
         random,
-        sqlite3,
         dataclass,
         field,
     )
@@ -49,25 +47,15 @@ def _():
 
 @app.cell
 def _():
-    """
-    Agent class representing a node in the decentralized Hyfae network.
-    Each agent maintains local state including cache, knowledge map, and connections.
-    """
+    """Agent class representing a node in the decentralized Hyfae network."""
 
     @dataclass
     class Agent:
-        """Represents an independent node in the Hyfae decentralized network."""
-
         id: str
-        agent_type: str = "normal"  # "hub" or "normal"
+        agent_type: str = "normal"
         post_probability: float = 0.15
-        cache_db_path: str = field(default="")
         knowledge_map: Dict[str, Set[str]] = field(default_factory=dict)
         connection_pool: Set[str] = field(default_factory=set)
-        want_queue: Dict[str, Set[str]] = field(default_factory=dict)
-        relay_stability: Dict[str, float] = field(default_factory=dict)
-        churn_rate: float = 0.05
-        active_relays: Dict[str, float] = field(default_factory=dict)
         topic_interests: Dict[str, float] = field(default_factory=dict)
         friends: Set[str] = field(default_factory=set)
         inbox_relay: Optional[str] = None
@@ -75,79 +63,25 @@ def _():
         topic_relays: Set[str] = field(default_factory=set)
         demands: Dict[str, Set[str]] = field(default_factory=dict)
 
-        def __post_init__(self):
-            if not self.cache_db_path:
-                self.cache_db_path = f"/tmp/agent_{self.id}.db"
-            self._init_cache_db()
-
-        def _init_cache_db(self):
-            conn = sqlite3.connect(self.cache_db_path)
-            cursor = conn.cursor()
-            cursor.execute("""
-                CREATE TABLE IF NOT EXISTS events (
-                    id TEXT PRIMARY KEY,
-                    topic TEXT,
-                    timestamp REAL
-                )
-            """)
-            conn.commit()
-            conn.close()
-
         def add_event_to_cache(self, event_id: str, topic: str):
-            conn = sqlite3.connect(self.cache_db_path)
-            cursor = conn.cursor()
-            cursor.execute(
-                "INSERT OR IGNORE INTO events (id, topic, timestamp) VALUES (?, ?, ?)",
-                (event_id, topic, random.random()),
-            )
-            conn.commit()
-            conn.close()
-            if topic not in self.knowledge_map:
-                self.knowledge_map[topic] = set()
-            self.knowledge_map[topic].add(event_id)
+            self.knowledge_map.setdefault(topic, set()).add(event_id)
 
         def publish_demand(self, topic: str, relay_id: str):
-            """Publish ephemeral demand: 'replicate this topic to this relay'."""
             if relay_id not in self.connection_pool:
                 return
-            if topic not in self.demands:
-                self.demands[topic] = set()
-            self.demands[topic].add(relay_id)
+            self.demands.setdefault(topic, set()).add(relay_id)
 
         def withdraw_demand(self, relay_id: str):
-            """Remove all demands for a relay (called on disconnect)."""
             for topic in list(self.demands.keys()):
                 self.demands[topic].discard(relay_id)
                 if not self.demands[topic]:
                     del self.demands[topic]
 
-        def check_relay_migration_needed(self, threshold: float = 0.5) -> Optional[str]:
-            for relay_id, stability in self.relay_stability.items():
-                if stability < threshold:
-                    return relay_id
-            return None
-
-        def simulate_churn(self) -> Optional[str]:
-            """Simulate disconnection from a topic relay. Inbox/outbox are stable."""
-            if random.random() < self.churn_rate:
-                if self.topic_relays:
-                    disconnected = self.topic_relays.pop()
-                    self.connection_pool.discard(disconnected)
-                    self.withdraw_demand(disconnected)
-                    self.active_relays.pop(disconnected, None)
-                    self.relay_stability.pop(disconnected, None)
-                    return disconnected
-            return None
-
     return Agent
 
 
 @app.cell
-def _(Agent, defaultdict):
-    """
-    HyfaeNetwork class - orchestrates the rendezvous relay negotiation simulation.
-    """
-
+def _():
     FRESHNESS_WINDOW = 5
     HUB_FRACTION = 0.1
     HUB_POST_PROB = 0.8
@@ -157,6 +91,23 @@ def _(Agent, defaultdict):
     SEED_INTERVAL = 3
     BRIDGE_ANNOUNCEMENT_TTL = 5
     MAX_BRIDGERS_PER_AUTHOR = 3
+    return (
+        BRIDGE_ANNOUNCEMENT_TTL,
+        FRESHNESS_WINDOW,
+        HUB_FOLLOW_ATTRACTIVENESS,
+        HUB_FRACTION,
+        HUB_POST_PROB,
+        MAX_BRIDGERS_PER_AUTHOR,
+        NORMAL_POST_PROB,
+        RECONNECT_INTERVAL,
+        SEED_INTERVAL,
+    )
+
+
+@app.cell
+def _(Agent, BRIDGE_ANNOUNCEMENT_TTL, FRESHNESS_WINDOW, HUB_FOLLOW_ATTRACTIVENESS,
+      HUB_FRACTION, HUB_POST_PROB, MAX_BRIDGERS_PER_AUTHOR, NORMAL_POST_PROB,
+      RECONNECT_INTERVAL, SEED_INTERVAL, defaultdict, np, nx, random):
 
     class HyfaeNetwork:
         """Decentralized Hyfae network simulator with demand-driven replication."""
@@ -221,7 +172,6 @@ def _(Agent, defaultdict):
                     "bandwidth_used": 0,
                     "topic_events": defaultdict(set),
                     "topic_demands": defaultdict(int),
-                    "bridge_status": {},
                     "bridge_announcements": {},
                     "relay_profile_notes": {},
                 }
@@ -259,10 +209,6 @@ def _(Agent, defaultdict):
 
                 agent.connection_pool.add(agent.outbox_relay)
                 agent.connection_pool.add(agent.inbox_relay)
-                agent.active_relays[agent.outbox_relay] = self.relays[agent.outbox_relay]["latency"]
-                agent.active_relays[agent.inbox_relay] = self.relays[agent.inbox_relay]["latency"]
-                agent.relay_stability[agent.outbox_relay] = self.relays[agent.outbox_relay]["stability"]
-                agent.relay_stability[agent.inbox_relay] = self.relays[agent.inbox_relay]["stability"]
 
                 self.relays[agent.outbox_relay]["current_load"] += 1
                 self.relays[agent.inbox_relay]["current_load"] += 1
@@ -337,38 +283,34 @@ def _(Agent, defaultdict):
                     continue
                 picked = random.sample(candidates, min(topic_slots, len(candidates)))
                 for r_id in picked:
-                    agent.topic_relays.add(r_id)
-                    agent.connection_pool.add(r_id)
-                    agent.active_relays[r_id] = self.relays[r_id]["latency"]
-                    agent.relay_stability[r_id] = self.relays[r_id]["stability"]
-                    self.relays[r_id]["current_load"] += 1
-                    self.network_graph.add_edge(agent_id, r_id, weight=0.5, edge_type="topic")
+                    self._connect_topic_relay(agent_id, agent, r_id)
 
-        def _topic_score_for_agent(self, agent, relay_id):
-            """Topic-match + quality score, used as tiebreaker in set cover."""
-            relay = self.relays[relay_id]
-            score = 0.0
-            for topic, evts in relay["topic_events"].items():
-                if evts:
-                    score += agent.topic_interests.get(topic, 0)
-            quality = relay["stability"] * 0.3 + (1 - relay["latency"] / 300) * 0.2
-            load_ratio = relay["current_load"] / max(1, relay["capacity"])
-            quality += (1 - min(1, load_ratio)) * 0.1
-            return score + quality
+
+        def _connect_topic_relay(self, agent_id, agent, relay_id):
+            agent.topic_relays.add(relay_id)
+            agent.connection_pool.add(relay_id)
+            self.relays[relay_id]["current_load"] += 1
+            self.network_graph.add_edge(
+                agent_id, relay_id,
+                weight=self.relays[relay_id]["stability"],
+                edge_type="topic"
+            )
+
+        def _disconnect_topic_relay(self, agent_id, agent, relay_id):
+            agent.topic_relays.discard(relay_id)
+            agent.connection_pool.discard(relay_id)
+            agent.withdraw_demand(relay_id)
+            self.relays[relay_id]["current_load"] = max(0, self.relays[relay_id]["current_load"] - 1)
+            if self.network_graph.has_edge(agent_id, relay_id):
+                self.network_graph.remove_edge(agent_id, relay_id)
 
         def _friend_reachable_on_relay(self, friend_id, relay_id):
-            """Check if friend's content is freshly reachable on this relay."""
             friend = self.agents.get(friend_id)
             if not friend:
                 return False
             if friend.outbox_relay == relay_id:
                 return True
-            relay = self.relays[relay_id]
-            for (bridger, author), last_tick in relay["bridge_status"].items():
-                if author == friend_id and self.current_tick - last_tick <= FRESHNESS_WINDOW:
-                    return True
-            # Also reachable if someone is actively announcing they bridge this author here
-            for (bridger, author), expiry in relay["bridge_announcements"].items():
+            for (bridger, author), expiry in self.relays[relay_id]["bridge_announcements"].items():
                 if author == friend_id and expiry > self.current_tick:
                     return True
             return False
@@ -429,13 +371,8 @@ def _(Agent, defaultdict):
                     else:
                         drop.append(r_id)
 
-                # Disconnect dead-weight relays
                 for r_id in drop:
-                    if self.network_graph.has_edge(agent_id, r_id):
-                        self.network_graph.remove_edge(agent_id, r_id)
-                    agent.connection_pool.discard(r_id)
-                    agent.topic_relays.discard(r_id)
-                    self.relays[r_id]["current_load"] = max(0, self.relays[r_id]["current_load"] - 1)
+                    self._disconnect_topic_relay(agent_id, agent, r_id)
 
                 # Update covered_so_far with kept relays
                 covered_so_far = kept_coverage
@@ -465,21 +402,10 @@ def _(Agent, defaultdict):
                     selected.append(best_relay)
                     covered_so_far |= relay_coverage[best_relay]
 
-                # Connect to newly selected relays (skip already-connected kept ones)
                 for relay_id in selected:
                     if relay_id in keep:
                         continue
-                    agent.topic_relays.add(relay_id)
-                    agent.connection_pool.add(relay_id)
-                    agent.active_relays[relay_id] = self.relays[relay_id]["latency"]
-                    agent.relay_stability[relay_id] = self.relays[relay_id]["stability"]
-                    self.relays[relay_id]["current_load"] += 1
-
-                    self.network_graph.add_edge(
-                        agent_id, relay_id,
-                        weight=self.relays[relay_id]["stability"],
-                        edge_type="topic"
-                    )
+                    self._connect_topic_relay(agent_id, agent, relay_id)
 
         def _relay_can_accept_topic(self, relay, topic):
             """Check if relay has room for this topic (already carries it, or has a free slot)."""
@@ -596,62 +522,59 @@ def _(Agent, defaultdict):
                                         self.relays[relay_id]["topic_demands"][topic] += 1
 
         def process_replication(self):
-            """Bridge agents replicate demanded topics between relays using jitter.
-            Enforces relay max_topics, relay bandwidth, and agent replication budget."""
             replication_count = 0
             agent_budget_used = defaultdict(int)
 
             for relay in self.relays.values():
                 relay["bandwidth_used"] = 0
 
+            relay_to_agents = defaultdict(list)
+            for agent_id, agent in self.agents.items():
+                for r_id in agent.connection_pool:
+                    relay_to_agents[r_id].append(agent_id)
+
             for target_id, target_relay in self.relays.items():
                 if target_relay["bandwidth_used"] >= target_relay["bandwidth"]:
                     continue
 
-                demanded_topics = [t for t, c in target_relay["topic_demands"].items() if c > 0]
-                demanded_topics.sort(key=lambda t: target_relay["topic_demands"][t], reverse=True)
+                demanded_topics = sorted(
+                    [t for t, c in target_relay["topic_demands"].items() if c > 0],
+                    key=lambda t: target_relay["topic_demands"][t], reverse=True
+                )
 
                 for topic in demanded_topics:
                     if target_relay["bandwidth_used"] >= target_relay["bandwidth"]:
                         break
-
                     if not self._relay_can_accept_topic(target_relay, topic):
                         continue
 
                     target_events = target_relay["topic_events"].get(topic, set())
-
-                    source_relays = [
+                    source_relays = {
                         r_id for r_id, r in self.relays.items()
-                        if r_id != target_id and len(r["topic_events"].get(topic, set()) - target_events) > 0
-                    ]
-
+                        if r_id != target_id and (r["topic_events"].get(topic, set()) - target_events)
+                    }
                     if not source_relays:
                         continue
 
-                    bridge_agents = []
-                    for agent_id, agent in self.agents.items():
-                        if agent_budget_used[agent_id] >= self.agent_replication_budget:
-                            continue
-                        if not agent.connection_pool or target_id not in agent.connection_pool:
-                            continue
-                        for src_id in source_relays:
-                            if src_id in agent.connection_pool:
-                                bridge_agents.append((agent_id, src_id))
-                                break
-
+                    bridge_agents = [
+                        (a_id, src_id)
+                        for a_id in relay_to_agents[target_id]
+                        if agent_budget_used[a_id] < self.agent_replication_budget
+                        for src_id in source_relays & self.agents[a_id].connection_pool
+                    ]
                     if not bridge_agents:
                         continue
 
-                    jittered = [(random.random(), a_id, s_id) for a_id, s_id in bridge_agents]
-                    jittered.sort()
-                    _, winner_id, winner_source = jittered[0]
+                    _, winner_id, winner_source = min(
+                        (random.random(), a_id, s_id) for a_id, s_id in bridge_agents
+                    )
 
-                    source_events = self.relays[winner_source]["topic_events"].get(topic, set())
-                    new_events = source_events - target_events
-
-                    relay_remaining = target_relay["bandwidth"] - target_relay["bandwidth_used"]
-                    agent_remaining = self.agent_replication_budget - agent_budget_used[winner_id]
-                    budget = min(relay_remaining, agent_remaining, len(new_events))
+                    new_events = self.relays[winner_source]["topic_events"].get(topic, set()) - target_events
+                    budget = min(
+                        target_relay["bandwidth"] - target_relay["bandwidth_used"],
+                        self.agent_replication_budget - agent_budget_used[winner_id],
+                        len(new_events)
+                    )
 
                     copied = 0
                     for event_id in list(new_events)[:budget]:
@@ -672,7 +595,6 @@ def _(Agent, defaultdict):
                             "target_relay": target_id,
                             "bridge_agent": winner_id,
                             "events_copied": copied,
-                            "candidates": len(bridge_agents),
                         })
 
             return replication_count
@@ -856,9 +778,6 @@ def _(Agent, defaultdict):
                             bridge_count += 1
                             copies += 1
 
-                        # Heartbeat: update bridge_status even if no new copies
-                        relay["bridge_status"][(bridger_id, author_id)] = self.current_tick
-
                         if copies > 0:
                             self.event_log.append({
                                 "tick": self.current_tick,
@@ -872,35 +791,14 @@ def _(Agent, defaultdict):
 
             return bridge_count
 
-        def process_wantlist_backfill(self):
-            """Agents check connected relays for events in their want queue."""
-            for agent_id, agent in self.agents.items():
-                for topic in list(agent.want_queue.keys()):
-                    wanted = agent.want_queue[topic]
-                    if not wanted:
-                        continue
-                    for relay_id in agent.connection_pool:
-                        relay_events = self.relays[relay_id]["topic_events"].get(topic, set())
-                        available = wanted & relay_events
-                        for event_id in available:
-                            agent.add_event_to_cache(event_id, topic)
-                        wanted -= available
-                    if not wanted:
-                        del agent.want_queue[topic]
-
         def check_relay_migrations(self):
-            """Migrate unstable topic relays. Inbox/outbox are stable and never migrate."""
             threshold = 0.5
             for agent_id, agent in self.agents.items():
                 for relay_id in list(agent.topic_relays):
-                    if agent.relay_stability.get(relay_id, 1.0) >= threshold:
+                    if self.relays[relay_id]["stability"] >= threshold:
                         continue
                     if len(agent.connection_pool) > self.max_connections:
-                        # Over cap — just drop the unstable relay
-                        agent.topic_relays.discard(relay_id)
-                        agent.connection_pool.discard(relay_id)
-                        agent.withdraw_demand(relay_id)
-                        self.relays[relay_id]["current_load"] = max(0, self.relays[relay_id]["current_load"] - 1)
+                        self._disconnect_topic_relay(agent_id, agent, relay_id)
                         continue
 
                     home_relays = {agent.inbox_relay, agent.outbox_relay}
@@ -910,17 +808,8 @@ def _(Agent, defaultdict):
                     ]
                     if better_relays:
                         new_relay = max(better_relays, key=lambda x: x[1]["stability"])[0]
-                        agent.topic_relays.discard(relay_id)
-                        agent.connection_pool.discard(relay_id)
-                        agent.withdraw_demand(relay_id)
-                        self.relays[relay_id]["current_load"] = max(0, self.relays[relay_id]["current_load"] - 1)
-
-                        agent.topic_relays.add(new_relay)
-                        agent.connection_pool.add(new_relay)
-                        agent.active_relays[new_relay] = self.relays[new_relay]["latency"]
-                        agent.relay_stability[new_relay] = self.relays[new_relay]["stability"]
-                        self.relays[new_relay]["current_load"] += 1
-
+                        self._disconnect_topic_relay(agent_id, agent, relay_id)
+                        self._connect_topic_relay(agent_id, agent, new_relay)
                         self.event_log.append({
                             "tick": self.current_tick,
                             "type": "migration",
@@ -931,9 +820,9 @@ def _(Agent, defaultdict):
 
         def apply_churn(self, churn_rate: float):
             for agent_id, agent in self.agents.items():
-                agent.churn_rate = churn_rate
-                disconnected = agent.simulate_churn()
-                if disconnected:
+                if random.random() < churn_rate and agent.topic_relays:
+                    disconnected = random.choice(list(agent.topic_relays))
+                    self._disconnect_topic_relay(agent_id, agent, disconnected)
                     self.event_log.append({
                         "tick": self.current_tick,
                         "type": "churn",
@@ -957,8 +846,6 @@ def _(Agent, defaultdict):
             self.publish_bridge_announcements()
 
             self.process_follow_bridging()
-
-            self.process_wantlist_backfill()
 
             self.check_relay_migrations()
 
@@ -1043,11 +930,12 @@ def _(Agent, defaultdict):
             total_connections = sum(
                 len(agent.connection_pool) for agent in self.agents.values()
             )
-            avg_stability = np.mean([
-                np.mean(list(agent.relay_stability.values()))
+            stabilities = [
+                np.mean([self.relays[r]["stability"] for r in agent.connection_pool if r in self.relays])
                 for agent in self.agents.values()
-                if agent.relay_stability
-            ]) if self.agents else 0
+                if agent.connection_pool
+            ]
+            avg_stability = np.mean(stabilities) if stabilities else 0
 
             topic_interested = {
                 topic: [a for a in self.agents.values()
@@ -1095,7 +983,7 @@ def _(Agent, defaultdict):
                 "bridging_agents": bridging_agents,
             }
 
-    return (FRESHNESS_WINDOW, HyfaeNetwork,)
+    return (HyfaeNetwork,)
 
 
 @app.cell
@@ -1199,10 +1087,11 @@ def _(
                 }
                 for r_id, relay in _network.relays.items()
             },
-            "bridge_freshness": {
+            "bridge_active": {
                 r_id: {
-                    author: last_tick
-                    for (bridger, author), last_tick in relay["bridge_status"].items()
+                    author
+                    for (bridger, author), expiry in relay["bridge_announcements"].items()
+                    if expiry > _network.current_tick
                 }
                 for r_id, relay in _network.relays.items()
             },
@@ -1258,7 +1147,7 @@ def _(mo, sim_snapshots):
 
 
 @app.cell
-def _(BoundaryNorm, FRESHNESS_WINDOW, ListedColormap, np, nx, plt):
+def _(BoundaryNorm, ListedColormap, np, nx, plt):
     """Rendering helpers for each visualization panel."""
 
     def render_network_graph(ax, snap, pos, nx_mod):
@@ -1324,28 +1213,34 @@ def _(BoundaryNorm, FRESHNESS_WINDOW, ListedColormap, np, nx, plt):
         ax.set_title(f"Network (tick {snap['tick']})\nOrangeNode=Hub BlueNode=Normal | Green=Inbox Red=Outbox Blue=Topic", fontsize=9)
         ax.axis("off")
 
-    def render_relay_heatmap(ax, snap, topics, relay_names):
-        spec_data = np.zeros((len(topics), len(relay_names)))
-        for j, relay_id in enumerate(relay_names):
-            for i, topic in enumerate(topics):
-                spec_data[i, j] = snap["relays"][relay_id]["topic_events_count"].get(topic, 0)
-        rf = max(4, 8 - len(relay_names) // 6)
-        im = ax.imshow(spec_data, cmap="YlOrRd", aspect="auto", interpolation="nearest")
-        ax.set_xticks(np.arange(len(relay_names)))
-        ax.set_xticklabels([r.replace("relay_", "R") for r in relay_names], fontsize=rf,
-                           rotation=45 if len(relay_names) > 15 else 0,
-                           ha="right" if len(relay_names) > 15 else "center")
-        ax.set_yticks(np.arange(len(topics)))
-        ax.set_yticklabels([t[:6] for t in topics], fontsize=rf)
-        if len(relay_names) <= 20:
-            for i in range(len(topics)):
-                for j in range(len(relay_names)):
-                    val = int(spec_data[i, j])
+    def _render_heatmap(ax, data, row_labels, col_labels, cmap, title, cbar_label, text_color_fn=None):
+        rf = max(4, 8 - len(col_labels) // 6)
+        im = ax.imshow(data, cmap=cmap, aspect="auto", interpolation="nearest")
+        ax.set_xticks(np.arange(len(col_labels)))
+        ax.set_xticklabels(col_labels, fontsize=rf,
+                           rotation=45 if len(col_labels) > 15 else 0,
+                           ha="right" if len(col_labels) > 15 else "center")
+        ax.set_yticks(np.arange(len(row_labels)))
+        ax.set_yticklabels(row_labels, fontsize=rf)
+        if len(col_labels) <= 20:
+            for i in range(data.shape[0]):
+                for j in range(data.shape[1]):
+                    val = int(data[i, j])
                     if val > 0:
-                        ax.text(j, i, str(val), ha="center", va="center", color="black",
-                                fontsize=max(5, 7 - len(relay_names) // 6))
-        plt.colorbar(im, ax=ax, shrink=0.8, label="Events")
-        ax.set_title("Relay Topic Specialization", fontsize=10)
+                        color = text_color_fn(val, data.max()) if text_color_fn else "black"
+                        ax.text(j, i, str(val), ha="center", va="center",
+                                color=color, fontsize=max(5, 7 - len(col_labels) // 6))
+        plt.colorbar(im, ax=ax, shrink=0.8, label=cbar_label)
+        ax.set_title(title, fontsize=10)
+
+    def render_relay_heatmap(ax, snap, topics, relay_names):
+        data = np.zeros((len(topics), len(relay_names)))
+        for j, r_id in enumerate(relay_names):
+            for i, topic in enumerate(topics):
+                data[i, j] = snap["relays"][r_id]["topic_events_count"].get(topic, 0)
+        _render_heatmap(ax, data, [t[:6] for t in topics],
+                        [r.replace("relay_", "R") for r in relay_names],
+                        "YlOrRd", "Relay Topic Specialization", "Events")
 
     def render_convergence(ax, display_stats):
         ticks_x = [s["tick"] for s in display_stats]
@@ -1382,28 +1277,14 @@ def _(BoundaryNorm, FRESHNESS_WINDOW, ListedColormap, np, nx, plt):
         ax.set_title("Demand Distribution per Relay", fontsize=10)
 
     def render_demand_heatmap(ax, snap, topics, relay_names):
-        demand_data = np.zeros((len(topics), len(relay_names)))
-        for j, relay_id in enumerate(relay_names):
+        data = np.zeros((len(topics), len(relay_names)))
+        for j, r_id in enumerate(relay_names):
             for i, topic in enumerate(topics):
-                demand_data[i, j] = snap["relays"][relay_id]["topic_demands"].get(topic, 0)
-        rf = max(4, 8 - len(relay_names) // 6)
-        im = ax.imshow(demand_data, cmap="BuPu", aspect="auto", interpolation="nearest")
-        ax.set_xticks(np.arange(len(relay_names)))
-        ax.set_xticklabels([r.replace("relay_", "R") for r in relay_names], fontsize=rf,
-                           rotation=45 if len(relay_names) > 15 else 0,
-                           ha="right" if len(relay_names) > 15 else "center")
-        ax.set_yticks(np.arange(len(topics)))
-        ax.set_yticklabels([t[:6] for t in topics], fontsize=rf)
-        if len(relay_names) <= 20:
-            for i in range(len(topics)):
-                for j in range(len(relay_names)):
-                    val = int(demand_data[i, j])
-                    if val > 0:
-                        ax.text(j, i, str(val), ha="center", va="center",
-                                color="white" if val > demand_data.max() * 0.6 else "black",
-                                fontsize=max(5, 7 - len(relay_names) // 6))
-        plt.colorbar(im, ax=ax, shrink=0.8, label="Demand Count")
-        ax.set_title("Relay Demands Heatmap (who wants what where)", fontsize=10)
+                data[i, j] = snap["relays"][r_id]["topic_demands"].get(topic, 0)
+        _render_heatmap(ax, data, [t[:6] for t in topics],
+                        [r.replace("relay_", "R") for r in relay_names],
+                        "BuPu", "Relay Demands Heatmap", "Demand Count",
+                        text_color_fn=lambda v, m: "white" if v > m * 0.6 else "black")
 
     def render_agent_demands(ax, snap, topics, agent_names):
         max_display = min(len(agent_names), 30)
@@ -1463,13 +1344,10 @@ def _(BoundaryNorm, FRESHNESS_WINDOW, ListedColormap, np, nx, plt):
                 if f_data["outbox_relay"] in a_data["connection_pool"]:
                     data[i, j] = 2
                     continue
-                found = False
-                for r_id in a_data["connection_pool"]:
-                    bridge_info = snap["bridge_freshness"].get(r_id, {})
-                    last_bridge = bridge_info.get(f_id)
-                    if last_bridge is not None and current_tick - last_bridge <= FRESHNESS_WINDOW:
-                        found = True
-                        break
+                found = any(
+                    f_id in snap["bridge_active"].get(r_id, set())
+                    for r_id in a_data["connection_pool"]
+                )
                 data[i, j] = 2 if found else 1
         im = ax.imshow(data, cmap=cmap, norm=norm, aspect="auto", interpolation="nearest")
         ax.set_xticks(np.arange(len(agents)))
