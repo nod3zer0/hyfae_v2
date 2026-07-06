@@ -7,7 +7,7 @@ import (
 
 	"nod3zer0/hyfae-v2/backend/pkg/store/dbgen"
 
-	_ "modernc.org/sqlite"
+	_ "github.com/mattn/go-sqlite3"
 )
 
 //go:generate sqlc generate
@@ -20,7 +20,7 @@ type DB struct {
 }
 
 func Open(path string) (*DB, error) {
-	sqldb, err := sql.Open("sqlite", path+"?_journal_mode=WAL")
+	sqldb, err := sql.Open("sqlite3", path+"?_journal_mode=WAL")
 	if err != nil {
 		return nil, fmt.Errorf("store: open %q: %w", path, err)
 	}

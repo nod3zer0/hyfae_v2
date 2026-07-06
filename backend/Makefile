@@ -1,4 +1,11 @@
-.PHONY: all build clean copy
+.PHONY: all build clean copy android android-arm64 android-x86_64 android-copy
+
+NDK_ROOT ?= $(HOME)/Android/Sdk/ndk/28.2.13676358
+NDK_TOOLCHAIN = $(NDK_ROOT)/toolchains/llvm/prebuilt/linux-x86_64
+ANDROID_API ?= 30
+JNILIBS = ../frontend/android/app/src/main/jniLibs
+
+# === Linux (desktop) ===
 
 all: build copy
 
@@ -9,5 +16,29 @@ copy: build
 	mkdir -p ../frontend/linux
 	cp libhyfae.so ../frontend/linux/libhyfae.so
 
+# === Android ===
+
+android: android-arm64 android-x86_64 android-copy
+
+android-arm64:
+	CGO_ENABLED=1 \
+	GOOS=android \
+	GOARCH=arm64 \
+	CC=$(NDK_TOOLCHAIN)/bin/aarch64-linux-android$(ANDROID_API)-clang \
+	go build -buildmode=c-shared -o build/android/arm64-v8a/libhyfae.so ./cmd/hyfae_ffi
+
+android-x86_64:
+	CGO_ENABLED=1 \
+	GOOS=android \
+	GOARCH=amd64 \
+	CC=$(NDK_TOOLCHAIN)/bin/x86_64-linux-android$(ANDROID_API)-clang \
+	go build -buildmode=c-shared -o build/android/x86_64/libhyfae.so ./cmd/hyfae_ffi
+
+android-copy:
+	mkdir -p $(JNILIBS)/arm64-v8a $(JNILIBS)/x86_64
+	cp build/android/arm64-v8a/libhyfae.so $(JNILIBS)/arm64-v8a/libhyfae.so
+	cp build/android/x86_64/libhyfae.so $(JNILIBS)/x86_64/libhyfae.so
+
 clean:
 	rm -f libhyfae.so libhyfae.h
+	rm -rf build/android

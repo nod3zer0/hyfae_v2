@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"sync"
 )
 
 // Module represents any feature/plugin that can handle FFI requests.
@@ -15,6 +16,7 @@ type Module interface {
 
 // EngineRouter maintains a registry of dynamic modules.
 type EngineRouter struct {
+	mu      sync.RWMutex
 	modules map[string]Module
 }
 
@@ -24,9 +26,9 @@ func NewEngineRouter() *EngineRouter {
 	}
 }
 
-// Register adds a new module to the router.
-// If a module with the same name already exists, it will panic to prevent silent overwrites.
 func (r *EngineRouter) Register(name string, m Module) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	if _, exists := r.modules[name]; exists {
 		log.Fatalf("Module '%s' is already registered", name)
 	}
@@ -34,12 +36,12 @@ func (r *EngineRouter) Register(name string, m Module) {
 	log.Printf("Registered module: %s\n", name)
 }
 
-// Handle routes the incoming request to the dynamically registered module.
 func (r *EngineRouter) Handle(moduleName string, operation string, payload json.RawMessage) (json.RawMessage, error) {
+	r.mu.RLock()
 	module, exists := r.modules[moduleName]
+	r.mu.RUnlock()
 	if !exists {
 		return nil, fmt.Errorf("unknown module: %s", moduleName)
 	}
-	
 	return module.Handle(operation, payload)
 }

@@ -21,8 +21,9 @@ var globalCb C.EventCallback
 
 //export hy_init
 func hy_init(config_json *C.char) C.int {
-	log.Println("Hyfae engine initialized")
-	InitEngine()
+	configStr := C.GoString(config_json)
+	log.Printf("Hyfae engine initializing with config: %s", configStr)
+	InitEngine(configStr)
 	return 0
 }
 

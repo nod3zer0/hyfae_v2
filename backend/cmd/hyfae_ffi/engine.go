@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"log"
+	"path/filepath"
 
 	"nod3zer0/hyfae-v2/backend/pkg/core"
 	"nod3zer0/hyfae-v2/backend/pkg/identity"
@@ -45,9 +46,20 @@ var reqRouter *router.EngineRouter
 var globalCtx context.Context
 var globalCancel context.CancelFunc
 
-func InitEngine() {
+func InitEngine(configJSON string) {
+	var config struct {
+		DataDir string `json:"dataDir"`
+	}
+	_ = json.Unmarshal([]byte(configJSON), &config)
+
+	dbPath := "local.db"
+	if config.DataDir != "" {
+		dbPath = filepath.Join(config.DataDir, "hyfae.db")
+	}
+	log.Printf("Opening database at: %s", dbPath)
+
 	var err error
-	db, err = store.Open("local.db")
+	db, err = store.Open(dbPath)
 	if err != nil {
 		log.Fatalf("Failed to initialize database: %v\n", err)
 	}
@@ -96,22 +108,24 @@ func InitEngine() {
 	reqRouter.Register("bazaar", bazaar.NewService(db))
 	reqRouter.Register("chat", uchat.NewService(db, emitToUI))
 
-	// Register rendezvous module
-	rendezvousSvc := rendezvous.NewService(db, relay.GlobalManager)
-	reqRouter.Register("rendezvous", rendezvousSvc)
-
 	// Each module registers its own Nostr subscription before the pool starts.
 	uchat.RegisterSync(globalCtx, db, emitToUI)
 	twitter.RegisterSync(globalCtx, db, emitToUI)
 	network.RegisterSync(globalCtx, db)
 	rendezvous.RegisterSync(globalCtx, db)
 
-	relay.StartupSync(globalCtx, db)
-
-	// Start rendezvous evaluator after relay pool is up
-	rendezvousSvc.StartEvaluator(globalCtx, emitToUI)
-
 	go eventLoop()
+
+	// Run relay connections in background to avoid blocking the FFI caller's main thread
+	go func() {
+		relay.StartupSync(globalCtx, db)
+
+		rendezvousSvc := rendezvous.NewService(db, relay.GlobalManager)
+		reqRouter.Register("rendezvous", rendezvousSvc)
+
+		rendezvousSvc.StartEvaluator(globalCtx, emitToUI)
+		log.Println("Backend relay sync started")
+	}()
 }
 
 func EnqueueRequest(reqJSON string) {

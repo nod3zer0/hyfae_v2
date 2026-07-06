@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:path_provider/path_provider.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
 import 'package:frontend/src/core/ffi/hyfae_bindings.dart';
 import 'package:frontend/src/core/ffi/hyfae_event_bridge.dart';
@@ -27,7 +28,9 @@ class FfiHyfaeEngine implements HyfaeEngine {
 
   @override
   Future<void> initialize() async {
-    final int status = _bindings.init('hyfae');
+    final dir = await getApplicationDocumentsDirectory();
+    final config = jsonEncode({'dataDir': dir.path});
+    final int status = _bindings.init(config);
     if (status != 0) {
       throw StateError('hy_init failed with status: $status');
     }
