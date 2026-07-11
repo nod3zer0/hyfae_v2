@@ -10,7 +10,12 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/store"
 )
 
+var syncRegistered bool
+
 func RegisterSync(ctx context.Context, db *store.DB, emitToUI EmitFunc) {
+	if syncRegistered {
+		return
+	}
 	user, err := db.Q.GetUser(ctx)
 	if err != nil {
 		log.Println("[friendship] No local user, skipping Kind 1059 subscription")
@@ -18,6 +23,7 @@ func RegisterSync(ctx context.Context, db *store.DB, emitToUI EmitFunc) {
 	}
 
 	privKey := user.EncryptedNostrPriv
+	syncRegistered = true
 
 	relay.Register(relay.Subscription{
 		Name: "friendship-giftwrap",

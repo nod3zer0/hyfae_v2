@@ -69,6 +69,17 @@ func StartupSync(ctx context.Context, db *store.DB) {
 	log.Printf("[relay] Sync daemon started: %d subscription(s) across %d relay(s)", len(registrations), len(relays))
 }
 
+func RegistrationCount() int {
+	return len(registrations)
+}
+
+func RegistrationsSince(start int) []Subscription {
+	if start >= len(registrations) {
+		return nil
+	}
+	return registrations[start:]
+}
+
 // filtersMatch reports whether an event satisfies any filter in the slice.
 func filtersMatch(filters nostr.Filters, ev *nostr.Event) bool {
 	for _, f := range filters {

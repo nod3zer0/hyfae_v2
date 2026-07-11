@@ -151,6 +151,38 @@ func (q *Queries) GetAcceptedFriends(ctx context.Context) ([]string, error) {
 	return items, nil
 }
 
+const getAllFriendRequests = `-- name: GetAllFriendRequests :many
+SELECT counterpart_pub, direction, status, created_at FROM friend_request ORDER BY created_at DESC
+`
+
+func (q *Queries) GetAllFriendRequests(ctx context.Context) ([]FriendRequest, error) {
+	rows, err := q.db.QueryContext(ctx, getAllFriendRequests)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []FriendRequest
+	for rows.Next() {
+		var i FriendRequest
+		if err := rows.Scan(
+			&i.CounterpartPub,
+			&i.Direction,
+			&i.Status,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getConfig = `-- name: GetConfig :one
 SELECT value FROM config WHERE key = ?
 `

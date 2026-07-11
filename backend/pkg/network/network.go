@@ -58,11 +58,16 @@ func (s *Service) graphGet(payload json.RawMessage) (json.RawMessage, error) {
 	usr, err := s.db.Q.GetUser(ctx)
 	if err == nil {
 		activePub = usr.NostrPub
+	} else {
+		log.Printf("[network] graphGet: WARNING GetUser failed: %v", err)
 	}
 
 	dbNodes, _ := s.db.Q.GetGraphNodes(ctx)
 	dbEdges, _ := s.db.Q.GetGraphEdges(ctx)
-	log.Printf("[network] graphGet: found %d nodes, %d edges", len(dbNodes), len(dbEdges))
+	log.Printf("[network] graphGet: activePub=%s nodes=%d edges=%d", activePub, len(dbNodes), len(dbEdges))
+	for _, e := range dbEdges {
+		log.Printf("[network] graphGet:   edge %s -> %s kind=%s", e.FromPub[:8], e.ToPub[:8], e.Kind)
+	}
 
 	var nodes []map[string]interface{}
 	for _, n := range dbNodes {
@@ -182,17 +187,20 @@ func (s *Service) addFollow(payload json.RawMessage) (json.RawMessage, error) {
 		return nil, fmt.Errorf("network: could not derive local pubkey: %w", err)
 	}
 
-	// Decode target Npub to hex
-	_, pubHex, err := nip19.Decode(req.Npub)
-	if err != nil {
-		return nil, fmt.Errorf("network: invalid npub: %w", err)
+	// Decode target — accept both npub and raw hex
+	targetPubKeyStr := req.Npub
+	if _, pubHex, err := nip19.Decode(req.Npub); err == nil {
+		targetPubKeyStr = pubHex.(string)
 	}
-	targetPubKeyStr := pubHex.(string)
-
-	log.Printf("[network] Decoded Local PubKey: %s", activePubKeyStr)
-	log.Printf("[network] Decoded Target PubKey: %s", targetPubKeyStr)
 
 	ctx := context.Background()
+
+	// Check if derived pubkey matches stored user pubkey
+	storedUser, _ := s.db.Q.GetUser(ctx)
+	if storedUser.NostrPub != "" && storedUser.NostrPub != activePubKeyStr {
+		log.Printf("[network] WARNING: pubkey mismatch! stored=%s derived=%s", storedUser.NostrPub, activePubKeyStr)
+	}
+	log.Printf("[network] addFollow: derivedPub=%s targetPub=%s", activePubKeyStr, targetPubKeyStr)
 
 	// Ensure active user exists and target node exists in DB
 	if err := s.db.Q.InsertNode(ctx, activePubKeyStr); err != nil {
@@ -763,13 +771,19 @@ func (s *Service) trustGetMyEvaluations(payload json.RawMessage) (json.RawMessag
 	return json.Marshal(map[string]interface{}{"items": items})
 }
 
+var networkSyncRegistered bool
+
 // RegisterSync registers a Kind 3 subscription to ingest contact lists from friends.
 func RegisterSync(ctx context.Context, db *store.DB) {
+	if networkSyncRegistered {
+		return
+	}
 	user, err := db.Q.GetUser(ctx)
 	if err != nil {
 		log.Println("[network] No local user, skipping Kind 3 subscription")
 		return
 	}
+	networkSyncRegistered = true
 
 	follows, err := db.Q.GetFollows(ctx, user.NostrPub)
 	if err != nil || len(follows) == 0 {

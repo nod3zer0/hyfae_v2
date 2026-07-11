@@ -102,7 +102,7 @@ func (s *Service) requestReject(payload json.RawMessage) (json.RawMessage, error
 
 func (s *Service) requestList(payload json.RawMessage) (json.RawMessage, error) {
 	ctx := context.Background()
-	requests, err := s.db.Q.GetPendingFriendRequests(ctx)
+	requests, err := s.db.Q.GetAllFriendRequests(ctx)
 	if err != nil {
 		return json.Marshal(map[string]interface{}{"requests": []interface{}{}})
 	}

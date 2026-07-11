@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -199,16 +201,37 @@ class ProfileScreen extends ConsumerWidget {
 
                     try {
                       await engine.send(req);
-                      if (context.mounted) {
-                        Navigator.pop(ctx);
+                      final response = await engine.events.firstWhere(
+                        (e) => e.requestId == req.requestId &&
+                            (e.type == 'result' || e.type == 'error' || e.type == 'ack'),
+                      ).timeout(const Duration(seconds: 5));
+
+                      if (!context.mounted) return;
+
+                      if (response.type == 'error') {
+                        final msg = response.payload['message'] as String? ?? 'Unknown error';
                         ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                              content: Text(
-                            'Followed. Contact list broadcast queued.',
-                            style: TextStyle(color: HyfaeColors.accent),
-                          )),
+                          SnackBar(content: Text('Follow failed: $msg',
+                            style: const TextStyle(color: HyfaeColors.red))),
                         );
-                        ref.invalidate(networkGraphProvider);
+                        return;
+                      }
+
+                      Navigator.pop(ctx);
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                            content: Text(
+                          'Followed. Contact list broadcast queued.',
+                          style: TextStyle(color: HyfaeColors.accent),
+                        )),
+                      );
+                      ref.invalidate(networkGraphProvider);
+                    } on TimeoutException {
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Follow timed out — check backend logs',
+                            style: TextStyle(color: HyfaeColors.red))),
+                        );
                       }
                     } catch (e) {
                       if (context.mounted) {

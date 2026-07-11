@@ -234,6 +234,9 @@ SELECT * FROM friend_request WHERE counterpart_pub = ?;
 -- name: GetPendingFriendRequests :many
 SELECT * FROM friend_request WHERE status = 'pending' ORDER BY created_at DESC;
 
+-- name: GetAllFriendRequests :many
+SELECT * FROM friend_request ORDER BY created_at DESC;
+
 -- name: GetAcceptedFriends :many
 SELECT counterpart_pub FROM friend_request WHERE status = 'accepted';
 

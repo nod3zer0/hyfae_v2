@@ -1,4 +1,4 @@
-.PHONY: all build clean copy android android-arm64 android-x86_64 android-copy
+.PHONY: all build clean copy android android-arm64 android-x86_64 android-copy testbench
 
 NDK_ROOT ?= $(HOME)/Android/Sdk/ndk/28.2.13676358
 NDK_TOOLCHAIN = $(NDK_ROOT)/toolchains/llvm/prebuilt/linux-x86_64
@@ -39,6 +39,11 @@ android-copy:
 	cp build/android/arm64-v8a/libhyfae.so $(JNILIBS)/arm64-v8a/libhyfae.so
 	cp build/android/x86_64/libhyfae.so $(JNILIBS)/x86_64/libhyfae.so
 
+# === Testbench ===
+
+testbench:
+	go build -o testbench-cli ./cmd/testbench
+
 clean:
-	rm -f libhyfae.so libhyfae.h
+	rm -f libhyfae.so libhyfae.h testbench-cli
 	rm -rf build/android

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../shared/engine_provider.dart';
+import '../../src/core/contracts/backend_contracts.dart';
 
 class FriendRequest {
   final String counterpartPub;
@@ -60,7 +61,7 @@ final friendshipProvider =
       FriendshipController.new,
     );
 
-class FriendshipController extends AutoDisposeNotifier<FriendshipState> {
+class FriendshipController extends Notifier<FriendshipState> {
   StreamSubscription<EngineEvent>? _subscription;
   int _requestCounter = 0;
 

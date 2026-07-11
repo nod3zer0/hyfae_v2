@@ -10,6 +10,7 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/testbench/engine"
 	"nod3zer0/hyfae-v2/backend/pkg/testbench/inspect"
 	"nod3zer0/hyfae-v2/backend/pkg/testbench/scenarios"
+	"nod3zer0/hyfae-v2/backend/pkg/testbench/sim"
 	"nod3zer0/hyfae-v2/backend/pkg/testbench/tui"
 	"nod3zer0/hyfae-v2/backend/pkg/testbench/users"
 )
@@ -38,6 +39,7 @@ func main() {
 	rootCmd.AddCommand(scenarioCmd())
 	rootCmd.AddCommand(inspectCmd())
 	rootCmd.AddCommand(tuiCmd())
+	rootCmd.AddCommand(simCmd())
 
 	if err := rootCmd.Execute(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -629,4 +631,44 @@ func tuiCmd() *cobra.Command {
 			return tui.Run(eng, userMgr, actionExec, inspector)
 		},
 	}
+}
+
+func simCmd() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "sim",
+		Short: "Run friendship protocol simulation with local relays",
+		Long:  "Starts embedded Nostr relays and simulated users for testing the bilateral friendship handshake",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			addr, _ := cmd.Flags().GetString("relay-addr")
+			port, _ := cmd.Flags().GetInt("relay-port")
+			relays, _ := cmd.Flags().GetInt("relays")
+			count, _ := cmd.Flags().GetInt("users")
+			hyfaeDB, _ := cmd.Flags().GetString("hyfae-db")
+
+			coord, err := sim.NewCoordinatorWithDB(addr, port, relays, count, hyfaeDB)
+			if err != nil {
+				return err
+			}
+			coord.Start()
+			defer coord.Stop()
+
+			fmt.Printf("Relays (%d):\n", relays)
+			for _, url := range coord.RelayURLs() {
+				fmt.Printf("  %s\n", url)
+			}
+			fmt.Printf("\nUsers (%d):\n", count)
+			for i, u := range coord.Users() {
+				fmt.Printf("  %d. %-8s  pub: %s\n", i+1, u.Nickname, u.PubKeyHex)
+			}
+			fmt.Println()
+
+			return tui.RunSim(coord)
+		},
+	}
+	cmd.Flags().String("relay-addr", "[::1]", "Local relay bind address")
+	cmd.Flags().Int("relay-port", 6970, "Base port for relays (increments for each)")
+	cmd.Flags().Int("relays", 1, "Number of local relays to start")
+	cmd.Flags().Int("users", 5, "Number of simulated users")
+	cmd.Flags().String("hyfae-db", "", "Path to Hyfae DB to seed sim user nodes into (e.g. ~/Documents/hyfae.db)")
+	return cmd
 }

@@ -122,8 +122,19 @@ class _NetworkVisualizationWidgetState extends State<NetworkVisualizationWidget>
     final nodes = <_Node>[];
     _nodeMap.clear();
 
-    for (int i = 0; i < widget.initialNodes.length; i++) {
-       final n = widget.initialNodes[i];
+    // Collect connected node IDs — skip unconnected nodes to avoid O(n^2) blowup
+    final connectedIds = <String>{};
+    for (final e in widget.initialEdges) {
+      connectedIds.add(e.a);
+      connectedIds.add(e.b);
+    }
+
+    final visibleNodes = widget.initialNodes.where((n) =>
+      n.kind == 'self' || connectedIds.contains(n.id.isEmpty ? '' : n.id)
+    ).toList();
+
+    for (int i = 0; i < visibleNodes.length; i++) {
+       final n = visibleNodes[i];
        
        double x, y, r;
        double? fx, fy;
@@ -132,16 +143,16 @@ class _NetworkVisualizationWidgetState extends State<NetworkVisualizationWidget>
        if (n.kind == 'self') {
          x = cx; y = cy; r = 14; fx = cx; fy = cy;
        } else if (n.kind == 'follow') {
-         final a = (i / widget.initialNodes.length) * pi * 2;
+         final a = (i / visibleNodes.length) * pi * 2;
          final rad = min(w, h) * 0.28;
          x = cx + cos(a) * rad; y = cy + sin(a) * rad; r = 9;
        } else if (n.kind == 'relay') {
-         final a = (i / widget.initialNodes.length) * pi * 2;
+         final a = (i / visibleNodes.length) * pi * 2;
          final rad = min(w, h) * 0.36;
          x = cx + cos(a) * rad; y = cy + sin(a) * rad; r = 11;
          load = 0.2 + _random.nextDouble() * 0.7; // simulate relay load
        } else {
-         final a = (i / widget.initialNodes.length) * pi * 2;
+         final a = (i / visibleNodes.length) * pi * 2;
          final rad = min(w, h) * 0.44;
          x = cx + cos(a) * rad; y = cy + sin(a) * rad; r = 6;
        }

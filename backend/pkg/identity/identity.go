@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 
 	secp "github.com/decred/dcrd/dcrec/secp256k1/v4"
 	"github.com/nbd-wtf/go-nostr/nip19"
@@ -28,7 +29,8 @@ const (
 )
 
 type Service struct {
-	db *store.DB
+	db        *store.DB
+	OnRestore func()
 }
 
 func NewService(db *store.DB) *Service {
@@ -39,6 +41,8 @@ func (s *Service) Handle(operation string, payload json.RawMessage) (json.RawMes
 	switch operation {
 	case "generate":
 		return s.generate(payload)
+	case "restore":
+		return s.restore(payload)
 	}
 	return nil, fmt.Errorf("unknown identity operation: %s", operation)
 }
@@ -89,6 +93,53 @@ func (s *Service) generate(payload json.RawMessage) (json.RawMessage, error) {
 		"nostrPriv": nsec,
 		"yggPubKey": hex.EncodeToString(edPub[:]),
 	})
+}
+
+func (s *Service) restore(payload json.RawMessage) (json.RawMessage, error) {
+	var req struct {
+		Nsec string `json:"nsec"`
+	}
+	if err := json.Unmarshal(payload, &req); err != nil {
+		return nil, fmt.Errorf("identity.restore: %w", err)
+	}
+	if req.Nsec == "" {
+		return nil, fmt.Errorf("identity.restore: nsec is required")
+	}
+
+	_, privHex, err := nip19.Decode(req.Nsec)
+	if err != nil {
+		return nil, fmt.Errorf("identity.restore: invalid nsec: %w", err)
+	}
+
+	privBytes, err := hex.DecodeString(privHex.(string))
+	if err != nil {
+		return nil, fmt.Errorf("identity.restore: %w", err)
+	}
+
+	var priv [32]byte
+	copy(priv[:], privBytes)
+	pubKey := secp.PrivKeyFromBytes(priv[:]).PubKey().SerializeCompressed()[1:]
+	pubHex := hex.EncodeToString(pubKey)
+
+	ctx := context.Background()
+	if err := s.db.Q.UpsertUser(ctx, dbgen.UpsertUserParams{
+		NostrPub:           pubHex,
+		EncryptedNostrPriv: privHex.(string),
+		Nickname:           "You",
+	}); err != nil {
+		log.Printf("[identity] restore: UpsertUser failed: %v", err)
+	}
+	_ = s.db.Q.InsertNode(ctx, pubHex)
+	log.Printf("[identity] restore: user restored pub=%s", pubHex[:8])
+
+	if s.OnRestore != nil {
+		log.Printf("[identity] restore: calling OnRestore callback")
+		s.OnRestore()
+	} else {
+		log.Printf("[identity] restore: WARNING OnRestore callback is nil")
+	}
+
+	return json.Marshal(map[string]string{"status": "ok"})
 }
 
 func deriveEd25519(seed []byte, account uint32) (priv, pub [32]byte, err error) {

@@ -82,7 +82,8 @@ func InitEngine(configJSON string) {
 	reqRouter.Register("core", core.NewService(db))
 	reqRouter.Register("network", netSvc)  // Use the same instance
 	reqRouter.Register("relay", relay.NewService(db))
-	reqRouter.Register("identity", identity.NewService(db))
+	identitySvc := identity.NewService(db)
+	reqRouter.Register("identity", identitySvc)
 
 	// Register Feature Modules with trust service for WoT scores
 	reqRouter.Register("twitter", twitter.NewService(db, netSvc))
@@ -116,6 +117,22 @@ func InitEngine(configJSON string) {
 	network.RegisterSync(globalCtx, db)
 	rendezvous.RegisterSync(globalCtx, db)
 	friendship.RegisterSync(globalCtx, db, emitToUI)
+
+	identitySvc.OnRestore = func() {
+		before := relay.RegistrationCount()
+		log.Printf("[identity] OnRestore: re-registering subscriptions (existing=%d)", before)
+		friendship.RegisterSync(globalCtx, db, emitToUI)
+		network.RegisterSync(globalCtx, db)
+		rendezvous.RegisterSync(globalCtx, db)
+		newSubs := relay.RegistrationsSince(before)
+		log.Printf("[identity] OnRestore: %d new subscription(s) registered", len(newSubs))
+		if mgr := relay.GlobalManager; mgr != nil && len(newSubs) > 0 {
+			mgr.AddLateSubscriptions(newSubs)
+			log.Printf("[identity] OnRestore: late subscriptions added to relay manager")
+		} else if mgr == nil {
+			log.Printf("[identity] OnRestore: WARNING relay.GlobalManager is nil, subscriptions not added")
+		}
+	}
 
 	go eventLoop()
 

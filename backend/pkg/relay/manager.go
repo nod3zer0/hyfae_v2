@@ -106,6 +106,30 @@ func (m *Manager) subscribeRelay(ctx context.Context, url string, filters nostr.
 	}
 }
 
+func (m *Manager) AddLateSubscriptions(subs []Subscription) {
+	if len(subs) == 0 {
+		return
+	}
+
+	m.mu.Lock()
+	m.handlers = append(m.handlers, subs...)
+	var urls []string
+	for u := range m.relays {
+		urls = append(urls, u)
+	}
+	m.mu.Unlock()
+
+	var filters nostr.Filters
+	for _, s := range subs {
+		filters = append(filters, s.Filters...)
+		log.Printf("[relay] late-registered subscription: %s", s.Name)
+	}
+
+	for _, url := range urls {
+		go m.subscribeRelay(m.ctx, url, filters)
+	}
+}
+
 func (m *Manager) DisconnectRelay(url string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

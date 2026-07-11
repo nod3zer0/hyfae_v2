@@ -23,6 +23,17 @@ class IdentityNotifier extends AsyncNotifier<Map<String, dynamic>?> {
     final yggPub = prefs.getString(_yggPubKey);
 
     if (mnemonic != null && nostrNpub != null) {
+      if (nostrPriv != null) {
+        final engine = ref.read(engineProvider);
+        final req = EngineRequest(
+          module: 'identity',
+          operation: 'restore',
+          requestId: DateTime.now().microsecondsSinceEpoch,
+          type: EngineOperationType.command,
+          payload: {'nsec': nostrPriv},
+        );
+        await engine.send(req);
+      }
       return {
         'mnemonic': mnemonic,
         'nostrNpub': nostrNpub,
