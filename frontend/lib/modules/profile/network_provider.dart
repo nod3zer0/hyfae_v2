@@ -119,11 +119,11 @@ final networkGraphProvider = FutureProvider<NetworkGraphData>((ref) async {
     // Return dummy data if backend is not yet implemented
     final nodes = <NetworkNode>[
       const NetworkNode(id: '0', kind: 'self', label: 'you', sub: 'local node'),
-      const NetworkNode(id: '1', kind: 'friend', label: 'mycelium_king', sub: 'relay1, nos.lol', trusted: true),
-      const NetworkNode(id: '2', kind: 'friend', label: 'fungi_zone', sub: 'nos.lol, relay3', trusted: false),
-      const NetworkNode(id: '3', kind: 'friend', label: 'spore_hunter', sub: 'relay1, relay2', trusted: true),
-      const NetworkNode(id: '4', kind: 'friend', label: 'mesh_grower', sub: 'relay2, relay3', trusted: true),
-      const NetworkNode(id: '5', kind: 'friend', label: 'forest_lab', sub: 'relay1, relay4', trusted: true),
+      const NetworkNode(id: '1', kind: 'follow', label: 'mycelium_king', sub: 'relay1, nos.lol', trusted: true),
+      const NetworkNode(id: '2', kind: 'follow', label: 'fungi_zone', sub: 'nos.lol, relay3', trusted: false),
+      const NetworkNode(id: '3', kind: 'follow', label: 'spore_hunter', sub: 'relay1, relay2', trusted: true),
+      const NetworkNode(id: '4', kind: 'follow', label: 'mesh_grower', sub: 'relay2, relay3', trusted: true),
+      const NetworkNode(id: '5', kind: 'follow', label: 'forest_lab', sub: 'relay1, relay4', trusted: true),
     ];
 
     final extended = [
@@ -140,12 +140,12 @@ final networkGraphProvider = FutureProvider<NetworkGraphData>((ref) async {
     }
 
     final edges = <NetworkEdge>[];
-    final fNodes = nodes.where((n) => n.kind == 'friend').toList();
+    final fNodes = nodes.where((n) => n.kind == 'follow').toList();
     final eNodes = nodes.where((n) => n.kind == 'extended').toList();
     final rNodes = nodes.where((n) => n.kind == 'relay').toList();
 
     for (final f in fNodes) {
-      edges.add(NetworkEdge(a: '0', b: f.id, kind: 'friend'));
+      edges.add(NetworkEdge(a: '0', b: f.id, kind: 'follow'));
     }
 
     for (int i = 0; i < fNodes.length; i++) {

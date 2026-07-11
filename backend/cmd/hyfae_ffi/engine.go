@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 
 	"nod3zer0/hyfae-v2/backend/pkg/core"
+	"nod3zer0/hyfae-v2/backend/pkg/friendship"
 	"nod3zer0/hyfae-v2/backend/pkg/identity"
 	"nod3zer0/hyfae-v2/backend/pkg/market"
 	"nod3zer0/hyfae-v2/backend/pkg/network"
@@ -107,12 +108,14 @@ func InitEngine(configJSON string) {
 	reqRouter.Register("market", market.NewService(db))
 	reqRouter.Register("bazaar", bazaar.NewService(db))
 	reqRouter.Register("chat", uchat.NewService(db, emitToUI))
+	reqRouter.Register("friendship", friendship.NewService(db, emitToUI))
 
 	// Each module registers its own Nostr subscription before the pool starts.
 	uchat.RegisterSync(globalCtx, db, emitToUI)
 	twitter.RegisterSync(globalCtx, db, emitToUI)
 	network.RegisterSync(globalCtx, db)
 	rendezvous.RegisterSync(globalCtx, db)
+	friendship.RegisterSync(globalCtx, db, emitToUI)
 
 	go eventLoop()
 

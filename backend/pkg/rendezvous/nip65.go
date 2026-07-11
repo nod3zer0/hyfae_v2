@@ -95,9 +95,9 @@ func IngestRelayList(ctx context.Context, db *store.DB, ev *nostr.Event) error {
 
 // RegisterSync registers a Kind 10002 subscription to ingest relay lists from contacts.
 func RegisterSync(ctx context.Context, db *store.DB) {
-	friends, err := db.Q.GetFriends(ctx, getLocalPubkey(ctx, db))
-	if err != nil || len(friends) == 0 {
-		log.Println("[rendezvous] No friends found, skipping Kind 10002 subscription")
+	follows, err := db.Q.GetFollows(ctx, getLocalPubkey(ctx, db))
+	if err != nil || len(follows) == 0 {
+		log.Println("[rendezvous] No follows found, skipping Kind 10002 subscription")
 		return
 	}
 
@@ -106,7 +106,7 @@ func RegisterSync(ctx context.Context, db *store.DB) {
 		Filters: nostr.Filters{
 			{
 				Kinds:   []int{10002},
-				Authors: friends,
+				Authors: follows,
 			},
 		},
 		Handler: func(ctx context.Context, ev *nostr.Event) {
@@ -116,7 +116,7 @@ func RegisterSync(ctx context.Context, db *store.DB) {
 		},
 	})
 
-	log.Printf("[rendezvous] Registered Kind 10002 subscription for %d contacts", len(friends))
+	log.Printf("[rendezvous] Registered Kind 10002 subscription for %d contacts", len(follows))
 }
 
 func getLocalPubkey(ctx context.Context, db *store.DB) string {

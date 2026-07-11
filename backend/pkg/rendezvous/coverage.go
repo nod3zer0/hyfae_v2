@@ -20,19 +20,19 @@ type FollowCoverage struct {
 }
 
 func ComputeFollowCoverage(ctx context.Context, db *store.DB, myPub string) (*FollowCoverage, error) {
-	friends, err := db.Q.GetFriends(ctx, myPub)
+	follows, err := db.Q.GetFollows(ctx, myPub)
 	if err != nil {
 		return nil, err
 	}
 
 	coverage := &FollowCoverage{
-		TotalFollows: len(friends),
+		TotalFollows: len(follows),
 		PerRelay:     make(map[string]*RelayCoverage),
 	}
 
 	reachable := make(map[string]bool)
 
-	for _, friendPub := range friends {
+	for _, friendPub := range follows {
 		outboxRelays, err := db.Q.GetUserOutboxRelays(ctx, friendPub)
 		if err != nil || len(outboxRelays) == 0 {
 			continue

@@ -147,7 +147,7 @@ class _BazaarHomeScreenState extends ConsumerState<BazaarHomeScreen> with Single
                     TextButton(
                       onPressed: () {},
                       style: TextButton.styleFrom(foregroundColor: primaryColor),
-                      child: const Text('Connect Node'),
+                      child: const Text('Follow'),
                     ),
                   ],
                 ),

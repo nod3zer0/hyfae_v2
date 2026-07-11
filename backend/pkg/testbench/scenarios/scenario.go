@@ -121,10 +121,10 @@ func (e *Engine) ExecuteScenario(ctx context.Context, scenario *Scenario) (*Scen
 			return result, fmt.Errorf("invalid relationship: user not found")
 		}
 
-		action := actions.NewAddFriendAction(e.actionExec, toUser.Npub)
+		action := actions.NewFollowAction(e.actionExec, toUser.Npub)
 		_, err := e.actionExec.Execute(ctx, fromUser, action)
 		if err != nil {
-			return result, fmt.Errorf("failed to add friend: %w", err)
+			return result, fmt.Errorf("failed to follow: %w", err)
 		}
 		fmt.Printf("  ✓ %s → %s (%s)\n", fromUser.Nickname, toUser.Nickname, rel.Type)
 	}

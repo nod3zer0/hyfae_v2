@@ -70,15 +70,13 @@ func SelectRelays(ctx context.Context, db *store.DB, mgr *relay.Manager, cfg Sel
 		fixedRelays[selection.OutboxRelay] = true
 	}
 
-	// Get friends and their outbox relays
-	friends, err := db.Q.GetFriends(ctx, user.NostrPub)
+	follows, err := db.Q.GetFollows(ctx, user.NostrPub)
 	if err != nil {
 		return nil, err
 	}
 
-	// Build relay -> covered friends index
 	relayCoverage := make(map[string]map[string]bool)
-	for _, friendPub := range friends {
+	for _, friendPub := range follows {
 		outboxURLs, err := db.Q.GetUserOutboxRelays(ctx, friendPub)
 		if err != nil {
 			continue
@@ -149,7 +147,7 @@ func SelectRelays(ctx context.Context, db *store.DB, mgr *relay.Manager, cfg Sel
 	selection.Coverage, _ = ComputeFollowCoverage(ctx, db, user.NostrPub)
 
 	log.Printf("[rendezvous] Selected %d topic relays, covering %d/%d follows",
-		len(selection.TopicRelays), len(coveredSoFar), len(friends))
+		len(selection.TopicRelays), len(coveredSoFar), len(follows))
 
 	return selection, nil
 }
@@ -161,14 +159,13 @@ func IncrementalReselect(ctx context.Context, db *store.DB, mgr *relay.Manager, 
 		return nil, err
 	}
 
-	friends, err := db.Q.GetFriends(ctx, user.NostrPub)
+	follows, err := db.Q.GetFollows(ctx, user.NostrPub)
 	if err != nil {
 		return nil, err
 	}
 
-	// Build relay -> covered friends index
 	relayCoverage := make(map[string]map[string]bool)
-	for _, friendPub := range friends {
+	for _, friendPub := range follows {
 		outboxURLs, err := db.Q.GetUserOutboxRelays(ctx, friendPub)
 		if err != nil {
 			continue
@@ -316,7 +313,7 @@ func IncrementalReselect(ctx context.Context, db *store.DB, mgr *relay.Manager, 
 	newSelection.Coverage, _ = ComputeFollowCoverage(ctx, db, user.NostrPub)
 
 	log.Printf("[rendezvous] Incremental reselect: %d topic relays, %d/%d follows covered",
-		len(newSelection.TopicRelays), len(coveredSoFar), len(friends))
+		len(newSelection.TopicRelays), len(coveredSoFar), len(follows))
 
 	return newSelection, nil
 }

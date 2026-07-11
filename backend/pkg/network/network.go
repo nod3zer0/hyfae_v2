@@ -30,10 +30,10 @@ func (s *Service) Handle(operation string, payload json.RawMessage) (json.RawMes
 	switch operation {
 	case "graph.get":
 		return s.graphGet(payload)
-	case "add_friend":
-		return s.addFriend(payload)
-	case "remove_friend":
-		return s.removeFriend(payload)
+	case "follow":
+		return s.addFollow(payload)
+	case "unfollow":
+		return s.removeFollow(payload)
 	case "trust.evaluate":
 		return s.trustEvaluate(payload)
 	case "trust.get":
@@ -90,7 +90,7 @@ func (s *Service) graphGet(payload json.RawMessage) (json.RawMessage, error) {
 			"kind":    kind,
 			"label":   label,
 			"sub":     "nostr node",
-			"trusted": kind == "friend" || kind == "self",
+			"trusted": kind == "follow" || kind == "self",
 		})
 	}
 
@@ -159,14 +159,14 @@ func (s *Service) graphGet(payload json.RawMessage) (json.RawMessage, error) {
 	})
 }
 
-func (s *Service) addFriend(payload json.RawMessage) (json.RawMessage, error) {
-	log.Printf("[network] Initiating add_friend protocol...")
+func (s *Service) addFollow(payload json.RawMessage) (json.RawMessage, error) {
+	log.Printf("[network] Initiating follow protocol...")
 	var req struct {
 		Npub       string `json:"npub"`
 		ActivePriv string `json:"activePriv"`
 	}
 	if err := json.Unmarshal(payload, &req); err != nil {
-		return nil, fmt.Errorf("network: invalid add_friend payload: %w", err)
+		return nil, fmt.Errorf("network: invalid follow payload: %w", err)
 	}
 
 	// Decode Nsec to hex
@@ -206,18 +206,17 @@ func (s *Service) addFriend(payload json.RawMessage) (json.RawMessage, error) {
 	err = s.db.Q.InsertRelationship(ctx, dbgen.InsertRelationshipParams{
 		FromPub: activePubKeyStr,
 		ToPub:   targetPubKeyStr,
-		Kind:    "friend",
+		Kind:    "follow",
 	})
 	if err != nil {
 		return nil, fmt.Errorf("network: db relationship insert failed: %w", err)
 	}
 
-	// Fetch all friends
-	friends, err := s.db.Q.GetFriends(ctx, activePubKeyStr)
+	follows, err := s.db.Q.GetFollows(ctx, activePubKeyStr)
 	if err != nil {
-		return nil, fmt.Errorf("network: db fetch friends failed: %w", err)
+		return nil, fmt.Errorf("network: db fetch follows failed: %w", err)
 	}
-	log.Printf("[network] Successfully retrieved %d friend records from database for node %s", len(friends), activePubKeyStr)
+	log.Printf("[network] Successfully retrieved %d follow records from database for node %s", len(follows), activePubKeyStr)
 
 	// Build NIP-02 Contact List Event with relay hints (NIP-65)
 	evt := &nostr.Event{
@@ -228,7 +227,7 @@ func (s *Service) addFriend(payload json.RawMessage) (json.RawMessage, error) {
 		Content:   "",
 	}
 
-	for _, f := range friends {
+	for _, f := range follows {
 		outboxRelays, _ := s.db.Q.GetUserOutboxRelays(ctx, f)
 		relayHint := ""
 		if len(outboxRelays) > 0 {
@@ -240,9 +239,8 @@ func (s *Service) addFriend(payload json.RawMessage) (json.RawMessage, error) {
 	if err := evt.Sign(activePrivKeyStr); err != nil {
 		return nil, fmt.Errorf("network: failed to sign contact list event: %w", err)
 	}
-	log.Printf("[network] Generated NIP-02 Kind 3 Contact List Event (ID: %s) containing %d p-tags.", evt.ID, len(friends))
+	log.Printf("[network] Generated NIP-02 Kind 3 Contact List Event (ID: %s) containing %d p-tags.", evt.ID, len(follows))
 
-	// Broadcast to all relays
 	if relay.GlobalPool == nil {
 		log.Printf("[network] WARNING: GlobalPool is nil, cannot publish contact list event")
 	} else {
@@ -270,22 +268,20 @@ func (s *Service) addFriend(payload json.RawMessage) (json.RawMessage, error) {
 		}
 	}
 
-	// Serialize result
-	// Emitting the newly generated nostr event so the frontend or relay syncer can broadcast it
 	return json.Marshal(map[string]interface{}{
 		"status": "success",
 		"event":  evt,
 	})
 }
 
-func (s *Service) removeFriend(payload json.RawMessage) (json.RawMessage, error) {
-	log.Printf("[network] Initiating remove_friend protocol...")
+func (s *Service) removeFollow(payload json.RawMessage) (json.RawMessage, error) {
+	log.Printf("[network] Initiating unfollow protocol...")
 	var req struct {
 		Npub       string `json:"npub"`
 		ActivePriv string `json:"activePriv"`
 	}
 	if err := json.Unmarshal(payload, &req); err != nil {
-		return nil, fmt.Errorf("network: invalid remove_friend payload: %w", err)
+		return nil, fmt.Errorf("network: invalid unfollow payload: %w", err)
 	}
 
 	_, privHex, err := nip19.Decode(req.ActivePriv)
@@ -309,17 +305,17 @@ func (s *Service) removeFriend(payload json.RawMessage) (json.RawMessage, error)
 	err = s.db.Q.DeleteRelationship(ctx, dbgen.DeleteRelationshipParams{
 		FromPub: activePubKeyStr,
 		ToPub:   targetPubKeyStr,
-		Kind:    "friend",
+		Kind:    "follow",
 	})
 	if err != nil {
 		return nil, fmt.Errorf("network: db relationship delete failed: %w", err)
 	}
 
-	friends, err := s.db.Q.GetFriends(ctx, activePubKeyStr)
+	follows, err := s.db.Q.GetFollows(ctx, activePubKeyStr)
 	if err != nil {
-		return nil, fmt.Errorf("network: db fetch friends failed: %w", err)
+		return nil, fmt.Errorf("network: db fetch follows failed: %w", err)
 	}
-	log.Printf("[network] Removed. %d friend records remain.", len(friends))
+	log.Printf("[network] Removed. %d follow records remain.", len(follows))
 
 	evt := &nostr.Event{
 		PubKey:    activePubKeyStr,
@@ -329,7 +325,7 @@ func (s *Service) removeFriend(payload json.RawMessage) (json.RawMessage, error)
 		Content:   "",
 	}
 
-	for _, f := range friends {
+	for _, f := range follows {
 		outboxRelays, _ := s.db.Q.GetUserOutboxRelays(ctx, f)
 		relayHint := ""
 		if len(outboxRelays) > 0 {
@@ -342,7 +338,6 @@ func (s *Service) removeFriend(payload json.RawMessage) (json.RawMessage, error)
 		return nil, fmt.Errorf("network: failed to sign contact list event: %w", err)
 	}
 
-	// Broadcast to all relays
 	if relay.GlobalPool == nil {
 		log.Printf("[network] WARNING: GlobalPool is nil, cannot publish contact list event")
 	} else {
@@ -776,9 +771,9 @@ func RegisterSync(ctx context.Context, db *store.DB) {
 		return
 	}
 
-	friends, err := db.Q.GetFriends(ctx, user.NostrPub)
-	if err != nil || len(friends) == 0 {
-		log.Println("[network] No friends, skipping Kind 3 subscription")
+	follows, err := db.Q.GetFollows(ctx, user.NostrPub)
+	if err != nil || len(follows) == 0 {
+		log.Println("[network] No follows, skipping Kind 3 subscription")
 		return
 	}
 
@@ -787,7 +782,7 @@ func RegisterSync(ctx context.Context, db *store.DB) {
 		Filters: nostr.Filters{
 			{
 				Kinds:   []int{3},
-				Authors: friends,
+				Authors: follows,
 			},
 		},
 		Handler: func(ctx context.Context, ev *nostr.Event) {
@@ -795,7 +790,7 @@ func RegisterSync(ctx context.Context, db *store.DB) {
 		},
 	})
 
-	log.Printf("[network] Registered Kind 3 subscription for %d contacts", len(friends))
+	log.Printf("[network] Registered Kind 3 subscription for %d contacts", len(follows))
 }
 
 func ingestContactList(ctx context.Context, db *store.DB, localPub string, ev *nostr.Event) {

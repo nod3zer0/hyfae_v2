@@ -25,7 +25,7 @@ class DmHomeScreen extends ConsumerWidget {
         data: (dms) {
           return graphAsync.when(
             data: (graphData) {
-              final friends = graphData.nodes.where((n) => n.kind == 'friend').toList();
+              final friends = graphData.nodes.where((n) => n.kind == 'follow').toList();
               
               if (dms.isEmpty && friends.isEmpty) {
                 return const EmptyStatePlaceholder(

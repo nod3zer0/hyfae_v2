@@ -131,7 +131,7 @@ class _NetworkVisualizationWidgetState extends State<NetworkVisualizationWidget>
        
        if (n.kind == 'self') {
          x = cx; y = cy; r = 14; fx = cx; fy = cy;
-       } else if (n.kind == 'friend') {
+       } else if (n.kind == 'follow') {
          final a = (i / widget.initialNodes.length) * pi * 2;
          final rad = min(w, h) * 0.28;
          x = cx + cos(a) * rad; y = cy + sin(a) * rad; r = 9;
@@ -184,7 +184,7 @@ class _NetworkVisualizationWidgetState extends State<NetworkVisualizationWidget>
     const damp = 0.75;
     const wall = 0.04;
     const cent = 0.0018;
-    const rest = {'friend': 120.0, 'relay': 150.0, 'extended': 120.0};
+    const rest = {'follow': 120.0, 'relay': 150.0, 'extended': 120.0};
 
     // Forces
     for (final n in _nodes) {
@@ -357,7 +357,7 @@ class _NetworkVisualizationWidgetState extends State<NetworkVisualizationWidget>
                   children: [
                     _LegendItem(color: const Color(0xFF7AA35A), label: 'you', shadow: true),
                     const SizedBox(height: 6),
-                    _LegendItem(color: const Color(0xFF4A7838), label: 'friends'),
+                    _LegendItem(color: const Color(0xFF4A7838), label: 'follows'),
                     const SizedBox(height: 6),
                     _LegendItem(color: const Color(0xFF2A4828), label: 'extended'),
                     const SizedBox(height: 6),
@@ -560,7 +560,7 @@ class _NetworkPainter extends CustomPainter {
         );
       } else {
         final r = n.r + (isHov ? 2 : 0);
-        final col = n.kind == 'self' ? const Color(0xFF7AA35A) : n.kind == 'friend' ? const Color(0xFF4A7838) : const Color(0xFF2D5028);
+        final col = n.kind == 'self' ? const Color(0xFF7AA35A) : n.kind == 'follow' ? const Color(0xFF4A7838) : const Color(0xFF2D5028);
         
         canvas.drawCircle(Offset(n.x, n.y), r, Paint()..color = col..style = PaintingStyle.fill);
         canvas.drawCircle(
@@ -588,7 +588,7 @@ class _NetworkPainter extends CustomPainter {
         }
       }
 
-      final showLabel = n.kind == 'self' || n.kind == 'friend' || n.kind == 'relay' || isHov;
+      final showLabel = n.kind == 'self' || n.kind == 'follow' || n.kind == 'relay' || isHov;
       if (showLabel) {
         final textStyle = TextStyle(
           color: n.kind == 'self' ? const Color(0xFFD8F0B8) : n.kind == 'relay' ? const Color(0xFFD8B870) : const Color(0xFF90B878),

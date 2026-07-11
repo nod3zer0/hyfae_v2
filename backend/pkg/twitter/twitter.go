@@ -41,7 +41,7 @@ func (s *Service) Handle(operation string, payload json.RawMessage) (json.RawMes
 	case "feed.get":
 		return s.feedGet(payload)
 	case "feed.friends":
-		return s.feedGetFriends(payload)
+		return s.feedGetFollows(payload)
 	case "feed.by_author":
 		return s.feedGetByAuthor(payload)
 	case "post.create":
@@ -192,8 +192,7 @@ func (s *Service) feedGet(payload json.RawMessage) (json.RawMessage, error) {
 	return json.Marshal(map[string]interface{}{"items": items})
 }
 
-// feedGetFriends returns posts only from friends, ordered newest first.
-func (s *Service) feedGetFriends(payload json.RawMessage) (json.RawMessage, error) {
+func (s *Service) feedGetFollows(payload json.RawMessage) (json.RawMessage, error) {
 	var req struct {
 		Limit int64 `json:"limit"`
 	}
@@ -210,23 +209,23 @@ func (s *Service) feedGetFriends(payload json.RawMessage) (json.RawMessage, erro
 		return nil, fmt.Errorf("no active user")
 	}
 
-	posts, err := s.db.Q.GetFriendsPosts(ctx, dbgen.GetFriendsPostsParams{
+	posts, err := s.db.Q.GetFollowsPosts(ctx, dbgen.GetFollowsPostsParams{
 		FromPub:   me.NostrPub,
 		FromPub_2: me.NostrPub,
 		Limit:     req.Limit,
 	})
 	if err != nil {
-		log.Printf("[twitter] feedGetFriends: db error: %v", err)
+		log.Printf("[twitter] feedGetFollows: db error: %v", err)
 		posts = nil
 	}
 
-	log.Printf("[twitter] feedGetFriends: found %d posts from friends", len(posts))
+	log.Printf("[twitter] feedGetFollows: found %d posts from follows", len(posts))
 
 	items := make([]map[string]interface{}, 0, len(posts))
 	for _, p := range posts {
 		item, err := s.buildFeedItem(ctx, p)
 		if err != nil {
-			log.Printf("[twitter] feedGetFriends: failed to build item for %s: %v", p.EventID[:8], err)
+			log.Printf("[twitter] feedGetFollows: failed to build item for %s: %v", p.EventID[:8], err)
 			continue
 		}
 		items = append(items, item)

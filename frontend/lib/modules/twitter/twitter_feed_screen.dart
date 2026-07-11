@@ -112,7 +112,7 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> with Sing
                     child: EmptyStatePlaceholder(
                       message: _tabController.index == 0
                           ? 'No posts yet. Tap + to post.'
-                          : 'No posts from friends yet.\nAdd friends to see their posts.',
+                          : 'No posts from follows yet.\nFollow people to see their posts.',
                     ),
                   ),
                 SliverList(

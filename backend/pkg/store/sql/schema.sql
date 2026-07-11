@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS node (
 CREATE TABLE IF NOT EXISTS relationship (
     from_pub   TEXT    NOT NULL REFERENCES node(nostr_pub) ON DELETE CASCADE,
     to_pub     TEXT    NOT NULL REFERENCES node(nostr_pub) ON DELETE CASCADE,
-    kind       TEXT    NOT NULL CHECK(kind IN ('friend', 'extended', 'relay')),
+    kind       TEXT    NOT NULL CHECK(kind IN ('follow', 'extended', 'relay')),
     created_at INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (from_pub, to_pub)
 );
@@ -116,6 +116,22 @@ CREATE TABLE IF NOT EXISTS context_note (
     x_coord     REAL NOT NULL,  -- Trust compass X coordinate
     y_coord     REAL NOT NULL,  -- Trust compass Y coordinate
     created_at  INTEGER NOT NULL DEFAULT (unixepoch())
+);
+
+CREATE TABLE IF NOT EXISTS friend_request (
+    counterpart_pub TEXT PRIMARY KEY,
+    direction       TEXT NOT NULL CHECK(direction IN ('sent', 'received')),
+    status          TEXT NOT NULL CHECK(status IN ('pending', 'accepted')),
+    created_at      INTEGER NOT NULL DEFAULT (unixepoch())
+);
+
+CREATE TABLE IF NOT EXISTS friend_trust (
+    friend_pub  TEXT NOT NULL,
+    subject_pub TEXT NOT NULL,
+    tag         TEXT NOT NULL,
+    weight      REAL NOT NULL CHECK(weight >= 0.0 AND weight <= 1.0),
+    updated_at  INTEGER NOT NULL DEFAULT (unixepoch()),
+    PRIMARY KEY (friend_pub, subject_pub, tag)
 );
 
 -- Performance indices

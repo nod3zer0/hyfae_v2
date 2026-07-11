@@ -12,7 +12,7 @@ import (
 
 //go:generate sqlc generate
 
-const schemaVersion = 7
+const schemaVersion = 8
 
 type DB struct {
 	sql *sql.DB
@@ -124,6 +124,14 @@ func (db *DB) migrate() error {
 		}
 	}
 
+	// Version 7 -> 8: rename 'friend' to 'follow', add friend_request + friend_trust tables
+	if version < 8 {
+		if _, err := tx.Exec(migrationV8SQL); err != nil {
+			tx.Rollback()
+			return fmt.Errorf("store: schema migration v8 failed: %w", err)
+		}
+	}
+
 	if _, err := tx.Exec(fmt.Sprintf("PRAGMA user_version = %d", schemaVersion)); err != nil {
 		tx.Rollback()
 		return fmt.Errorf("store: set user_version: %w", err)
@@ -154,7 +162,7 @@ CREATE TABLE IF NOT EXISTS node (
 CREATE TABLE IF NOT EXISTS relationship (
     from_pub   TEXT    NOT NULL REFERENCES node(nostr_pub) ON DELETE CASCADE,
     to_pub     TEXT    NOT NULL REFERENCES node(nostr_pub) ON DELETE CASCADE,
-    kind       TEXT    NOT NULL CHECK(kind IN ('friend', 'extended', 'relay')),
+    kind       TEXT    NOT NULL CHECK(kind IN ('follow', 'extended', 'relay')),
     created_at INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (from_pub, to_pub)
 );
@@ -271,6 +279,27 @@ CREATE INDEX IF NOT EXISTS idx_user_relay_pubkey ON user_relay(pubkey);
 CREATE INDEX IF NOT EXISTS idx_user_relay_url ON user_relay(relay_url);
 
 ALTER TABLE relay ADD COLUMN relay_type TEXT NOT NULL DEFAULT 'general';
+`
+
+// migrationV8SQL renames 'friend' to 'follow' in relationships and adds friendship tables.
+const migrationV8SQL = `
+UPDATE relationship SET kind = 'follow' WHERE kind = 'friend';
+
+CREATE TABLE IF NOT EXISTS friend_request (
+    counterpart_pub TEXT PRIMARY KEY,
+    direction       TEXT NOT NULL CHECK(direction IN ('sent', 'received')),
+    status          TEXT NOT NULL CHECK(status IN ('pending', 'accepted')),
+    created_at      INTEGER NOT NULL DEFAULT (unixepoch())
+);
+
+CREATE TABLE IF NOT EXISTS friend_trust (
+    friend_pub  TEXT NOT NULL,
+    subject_pub TEXT NOT NULL,
+    tag         TEXT NOT NULL,
+    weight      REAL NOT NULL CHECK(weight >= 0.0 AND weight <= 1.0),
+    updated_at  INTEGER NOT NULL DEFAULT (unixepoch()),
+    PRIMARY KEY (friend_pub, subject_pub, tag)
+);
 `
 
 // migrationV6SQL removes the foreign key constraint on post_reply.parent_event_id

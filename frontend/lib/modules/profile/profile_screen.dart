@@ -11,6 +11,7 @@ import '../wot_history/wot_history_screen.dart';
 import '../../src/core/contracts/backend_contracts.dart';
 import '../../src/core/identity/identity_provider.dart';
 import '../../shared/engine_provider.dart';
+import '../friendship/friendship_provider.dart';
 import 'network_provider.dart';
 import 'widgets/network_visualization_widget.dart';
 
@@ -69,15 +70,15 @@ class ProfileScreen extends ConsumerWidget {
             ),
           ),
           data: (NetworkGraphData data) {
-            final List<NetworkNode> friends =
-                data.nodes.where((n) => n.kind == 'friend').toList();
+            final List<NetworkNode> follows =
+                data.nodes.where((n) => n.kind == 'follow').toList();
 
             return TabBarView(
               children: <Widget>[
                 // ── Tab 1: Posts ───────────────────────────────────────
                 _PostsTab(
                   data: data,
-                  friends: friends,
+                  follows: follows,
                   identityState: identityState,
                   authorPubkey: authorPubkey,
                   viewingOther: viewingOther,
@@ -101,17 +102,17 @@ class ProfileScreen extends ConsumerWidget {
             ? null
             : FloatingActionButton.extended(
                 heroTag: 'profile_fab',
-                onPressed: () => _showAddFriendModal(context, ref, identityState),
+                onPressed: () => _showFollowModal(context, ref, identityState),
                 backgroundColor: HyfaeColors.accent,
                 foregroundColor: Colors.white,
-                icon: const Icon(Icons.hub),
-                label: const Text('Connect Node', style: TextStyle(fontWeight: FontWeight.bold)),
+                icon: const Icon(Icons.person_add),
+                label: const Text('Follow', style: TextStyle(fontWeight: FontWeight.bold)),
               ),
       ),
     );
   }
 
-  void _showAddFriendModal(
+  void _showFollowModal(
     BuildContext context,
     WidgetRef ref,
     AsyncValue<Map<String, dynamic>?> identityState,
@@ -187,7 +188,7 @@ class ProfileScreen extends ConsumerWidget {
                     final engine = ref.read(engineProvider);
                     final req = EngineRequest(
                       module: 'network',
-                      operation: 'add_friend',
+                      operation: 'follow',
                       requestId: DateTime.now().millisecondsSinceEpoch,
                       type: EngineOperationType.command,
                       payload: {
@@ -203,7 +204,7 @@ class ProfileScreen extends ConsumerWidget {
                         ScaffoldMessenger.of(context).showSnackBar(
                           const SnackBar(
                               content: Text(
-                            'Trust link created. Broadcast queued.',
+                            'Followed. Contact list broadcast queued.',
                             style: TextStyle(color: HyfaeColors.accent),
                           )),
                         );
@@ -226,7 +227,7 @@ class ProfileScreen extends ConsumerWidget {
                     shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12)),
                   ),
-                  child: const Text('Initiate Trust Link',
+                  child: const Text('Follow',
                       style:
                           TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                 ),
@@ -246,7 +247,7 @@ class ProfileScreen extends ConsumerWidget {
 class _PostsTab extends ConsumerWidget {
   const _PostsTab({
     required this.data,
-    required this.friends,
+    required this.follows,
     required this.identityState,
     this.authorPubkey,
     this.viewingOther = false,
@@ -254,7 +255,7 @@ class _PostsTab extends ConsumerWidget {
   });
 
   final NetworkGraphData data;
-  final List<NetworkNode> friends;
+  final List<NetworkNode> follows;
   final AsyncValue<Map<String, dynamic>?> identityState;
   final String? authorPubkey;
   final bool viewingOther;
@@ -392,7 +393,7 @@ class _PostsTab extends ConsumerWidget {
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: Text(
-                  'Friends',
+                  'Follows',
                   style: TextStyle(
                     color: HyfaeColors.textDim,
                     fontSize: 13,
@@ -404,9 +405,13 @@ class _PostsTab extends ConsumerWidget {
             ),
           ],
 
-          // Friends list (only for local user)
+          // Pending friend requests (only for local user)
+          if (!viewingOther)
+            _PendingFriendRequests(identityState: identityState),
+
+          // Follows list (only for local user)
           if (!viewingOther) ...[
-            if (friends.isEmpty)
+            if (follows.isEmpty)
               const Padding(
                 padding: EdgeInsets.all(32.0),
                 child: Center(
@@ -421,18 +426,18 @@ class _PostsTab extends ConsumerWidget {
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
                 padding: const EdgeInsets.symmetric(horizontal: 16),
-                itemCount: friends.length,
+                itemCount: follows.length,
                 itemBuilder: (context, index) {
-                  final friend = friends[index];
+                  final follow = follows[index];
                   final String initial =
-                      friend.label.substring(0, 1).toUpperCase();
-                  final bool trusted = friend.trusted;
+                      follow.label.substring(0, 1).toUpperCase();
+                  final bool trusted = follow.trusted;
 
                   return InkWell(
                     onTap: () {
                       Navigator.of(context).push(
                         MaterialPageRoute<void>(
-                          builder: (_) => ProfileScreen(authorPubkey: friend.id),
+                          builder: (_) => ProfileScreen(authorPubkey: follow.id),
                         ),
                       );
                     },
@@ -453,7 +458,7 @@ class _PostsTab extends ConsumerWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: <Widget>[
                               Text(
-                                friend.label,
+                                follow.label,
                                 style: const TextStyle(
                                   color: HyfaeColors.text,
                                   fontSize: 14,
@@ -462,7 +467,7 @@ class _PostsTab extends ConsumerWidget {
                               ),
                               const SizedBox(height: 3),
                               Text(
-                                friend.sub,
+                                follow.sub,
                                 style: const TextStyle(
                                   color: HyfaeColors.textMuted,
                                   fontSize: 11,
@@ -501,7 +506,7 @@ class _PostsTab extends ConsumerWidget {
                         IconButton(
                           icon: const Icon(Icons.link_off,
                               color: Colors.redAccent, size: 18),
-                          tooltip: 'Sever Link',
+                          tooltip: 'Unfollow',
                           visualDensity: VisualDensity.compact,
                           padding: EdgeInsets.zero,
                           constraints: const BoxConstraints(),
@@ -512,11 +517,11 @@ class _PostsTab extends ConsumerWidget {
                             final engine = watchRef.read(engineProvider);
                             final req = EngineRequest(
                               module: 'network',
-                              operation: 'remove_friend',
+                              operation: 'unfollow',
                               requestId: DateTime.now().millisecondsSinceEpoch,
                               type: EngineOperationType.command,
                               payload: {
-                                'npub': friend.id,
+                                'npub': follow.id,
                                 'activePriv': identity['nostrPriv'],
                               },
                             );
@@ -557,6 +562,13 @@ class _PostsTab extends ConsumerWidget {
                   style: TextStyle(color: HyfaeColors.textMuted, fontSize: 12),
                 ),
               ),
+            ),
+
+          // Send Friend Request button (when viewing another user)
+          if (viewingOther)
+            _SendFriendRequestButton(
+              targetPub: authorPubkey!,
+              identityState: identityState,
             ),
 
           const SizedBox(height: 80), // FAB clearance
@@ -1017,6 +1029,180 @@ class _ReputationTabState extends ConsumerState<_ReputationTab> {
 
           const SizedBox(height: 80), // FAB clearance
         ],
+      ),
+    );
+  }
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// Pending Friend Requests
+// ════════════════════════════════════════════════════════════════════════════
+
+class _PendingFriendRequests extends ConsumerWidget {
+  const _PendingFriendRequests({required this.identityState});
+
+  final AsyncValue<Map<String, dynamic>?> identityState;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final state = ref.watch(friendshipProvider);
+    final pending = state.pendingIncoming;
+
+    if (pending.isEmpty) return const SizedBox.shrink();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Padding(
+          padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
+          child: Row(
+            children: [
+              Icon(Icons.person_add, color: HyfaeColors.accent, size: 16),
+              SizedBox(width: 8),
+              Text(
+                'Friend Requests',
+                style: TextStyle(
+                  color: HyfaeColors.accent,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
+        ListView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          itemCount: pending.length,
+          itemBuilder: (context, index) {
+            final request = pending[index];
+            final shortPub = '${request.counterpartPub.substring(0, 8)}...';
+
+            return Card(
+              color: HyfaeColors.surface,
+              margin: const EdgeInsets.only(bottom: 8),
+              child: ListTile(
+                leading: CircleAvatar(
+                  backgroundColor: HyfaeColors.accent.withValues(alpha: 0.2),
+                  child: const Icon(Icons.person, color: HyfaeColors.accent, size: 20),
+                ),
+                title: Text(shortPub, style: const TextStyle(color: HyfaeColors.text, fontSize: 14)),
+                subtitle: const Text('wants to be friends', style: TextStyle(color: HyfaeColors.textMuted, fontSize: 12)),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      icon: const Icon(Icons.check_circle, color: HyfaeColors.accent),
+                      onPressed: () async {
+                        final identity = identityState.value;
+                        if (identity == null) return;
+                        await ref.read(friendshipProvider.notifier).acceptRequest(
+                          request.counterpartPub,
+                          identity['nostrPriv'] as String,
+                        );
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('Friend request accepted!')),
+                          );
+                        }
+                      },
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.cancel, color: Colors.redAccent),
+                      onPressed: () async {
+                        await ref.read(friendshipProvider.notifier).rejectRequest(
+                          request.counterpartPub,
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// Send Friend Request Button (shown on other users' profiles)
+// ════════════════════════════════════════════════════════════════════════════
+
+class _SendFriendRequestButton extends ConsumerWidget {
+  const _SendFriendRequestButton({
+    required this.targetPub,
+    required this.identityState,
+  });
+
+  final String targetPub;
+  final AsyncValue<Map<String, dynamic>?> identityState;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final state = ref.watch(friendshipProvider);
+    final existing = state.requests.where((r) => r.counterpartPub == targetPub).toList();
+
+    if (existing.isNotEmpty) {
+      final req = existing.first;
+      if (req.status == 'accepted') {
+        return const Padding(
+          padding: EdgeInsets.all(16),
+          child: Chip(
+            avatar: Icon(Icons.handshake, color: HyfaeColors.accent, size: 18),
+            label: Text('Friends', style: TextStyle(color: HyfaeColors.accent)),
+            backgroundColor: HyfaeColors.surface,
+          ),
+        );
+      }
+      return const Padding(
+        padding: EdgeInsets.all(16),
+        child: Chip(
+          avatar: Icon(Icons.hourglass_top, color: HyfaeColors.textMuted, size: 18),
+          label: Text('Request Pending', style: TextStyle(color: HyfaeColors.textMuted)),
+          backgroundColor: HyfaeColors.surface,
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: OutlinedButton.icon(
+        icon: const Icon(Icons.handshake, size: 18),
+        label: const Text('Send Friend Request'),
+        style: OutlinedButton.styleFrom(
+          foregroundColor: HyfaeColors.accent,
+          side: const BorderSide(color: HyfaeColors.accent),
+          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+        ),
+        onPressed: () async {
+          final identity = identityState.value;
+          if (identity == null) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('No identity found')),
+            );
+            return;
+          }
+          try {
+            await ref.read(friendshipProvider.notifier).sendRequest(
+              targetPub,
+              identity['nostrPriv'] as String,
+            );
+            if (context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Friend request sent!')),
+              );
+            }
+          } catch (e) {
+            if (context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text('Failed: $e')),
+              );
+            }
+          }
+        },
       ),
     );
   }

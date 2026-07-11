@@ -249,24 +249,23 @@ func (a *TrustEvaluateAction) Execute(ctx context.Context, user *users.TestUser)
 	}, nil
 }
 
-// AddFriendAction adds a friend
-type AddFriendAction struct {
+type FollowAction struct {
 	executor  *Executor
 	TargetPub string
 }
 
-func NewAddFriendAction(executor *Executor, targetPub string) *AddFriendAction {
-	return &AddFriendAction{
+func NewFollowAction(executor *Executor, targetPub string) *FollowAction {
+	return &FollowAction{
 		executor:  executor,
 		TargetPub: targetPub,
 	}
 }
 
-func (a *AddFriendAction) Describe() string {
-	return fmt.Sprintf("Add friend %s", a.TargetPub[:8])
+func (a *FollowAction) Describe() string {
+	return fmt.Sprintf("Follow %s", a.TargetPub[:8])
 }
 
-func (a *AddFriendAction) Execute(ctx context.Context, user *users.TestUser) (ActionResult, error) {
+func (a *FollowAction) Execute(ctx context.Context, user *users.TestUser) (ActionResult, error) {
 	payload := map[string]interface{}{
 		"npub":       a.TargetPub,
 		"activePriv": user.NostrPriv,
@@ -277,7 +276,7 @@ func (a *AddFriendAction) Execute(ctx context.Context, user *users.TestUser) (Ac
 		return ActionResult{Success: false, Error: err}, err
 	}
 
-	resp, err := a.executor.networkSvc.Handle("add_friend", payloadJSON)
+	resp, err := a.executor.networkSvc.Handle("follow", payloadJSON)
 	if err != nil {
 		return ActionResult{Success: false, Error: err}, err
 	}

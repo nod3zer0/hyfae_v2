@@ -17,8 +17,8 @@ VALUES (?, ?, ?, strftime('%s', 'now'))
 ON CONFLICT(from_pub, to_pub) DO UPDATE SET
     kind = excluded.kind;
 
--- name: GetFriends :many
-SELECT to_pub FROM relationship WHERE from_pub = ? AND kind = 'friend';
+-- name: GetFollows :many
+SELECT to_pub FROM relationship WHERE from_pub = ? AND kind = 'follow';
 
 -- name: GetGraphNodes :many
 SELECT * FROM node;
@@ -105,18 +105,16 @@ WHERE event_id NOT IN (SELECT reply_event_id FROM post_reply)
   AND event_id NOT IN (SELECT repost_event_id FROM post_repost)
 ORDER BY created_at DESC LIMIT ?;
 
--- name: GetFriendsPosts :many
+-- name: GetFollowsPosts :many
 SELECT DISTINCT p.* FROM post p
 WHERE p.event_id IN (
-  -- Posts authored by friends
   SELECT p2.event_id FROM post p2
   INNER JOIN relationship r ON p2.author_pub = r.to_pub
-  WHERE r.from_pub = ? AND r.kind = 'friend'
+  WHERE r.from_pub = ? AND r.kind = 'follow'
   UNION
-  -- Original posts that friends reposted or quoted
   SELECT pr.original_event_id FROM post_repost pr
   INNER JOIN relationship r ON pr.reposter_pub = r.to_pub
-  WHERE r.from_pub = ? AND r.kind = 'friend'
+  WHERE r.from_pub = ? AND r.kind = 'follow'
 )
 AND p.event_id NOT IN (SELECT reply_event_id FROM post_reply)
 AND p.event_id NOT IN (SELECT repost_event_id FROM post_repost)
@@ -220,4 +218,46 @@ DELETE FROM config WHERE key = ?;
 
 -- name: GetConfigsByPrefix :many
 SELECT key, value FROM config WHERE key LIKE ? || '%' ORDER BY key;
+
+-- Friend request queries
+
+-- name: InsertFriendRequest :exec
+INSERT INTO friend_request (counterpart_pub, direction, status, created_at)
+VALUES (?, ?, ?, unixepoch())
+ON CONFLICT(counterpart_pub) DO UPDATE SET
+    direction = excluded.direction,
+    status = excluded.status;
+
+-- name: GetFriendRequest :one
+SELECT * FROM friend_request WHERE counterpart_pub = ?;
+
+-- name: GetPendingFriendRequests :many
+SELECT * FROM friend_request WHERE status = 'pending' ORDER BY created_at DESC;
+
+-- name: GetAcceptedFriends :many
+SELECT counterpart_pub FROM friend_request WHERE status = 'accepted';
+
+-- name: UpdateFriendRequestStatus :exec
+UPDATE friend_request SET status = ? WHERE counterpart_pub = ?;
+
+-- name: DeleteFriendRequest :exec
+DELETE FROM friend_request WHERE counterpart_pub = ?;
+
+-- Friend trust queries
+
+-- name: UpsertFriendTrust :exec
+INSERT INTO friend_trust (friend_pub, subject_pub, tag, weight, updated_at)
+VALUES (?, ?, ?, ?, unixepoch())
+ON CONFLICT(friend_pub, subject_pub, tag) DO UPDATE SET
+    weight = excluded.weight,
+    updated_at = unixepoch();
+
+-- name: GetFriendTrustByFriend :many
+SELECT * FROM friend_trust WHERE friend_pub = ? ORDER BY subject_pub, tag;
+
+-- name: GetFriendTrustForSubject :many
+SELECT * FROM friend_trust WHERE subject_pub = ? AND tag = ? ORDER BY friend_pub;
+
+-- name: DeleteFriendTrust :exec
+DELETE FROM friend_trust WHERE friend_pub = ?;
 

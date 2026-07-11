@@ -66,7 +66,7 @@ func TestNetwork_AddFriend(t *testing.T) {
 	}
 	payloadBytes, _ := json.Marshal(payload)
 
-	resp, err := svc.Handle("add_friend", payloadBytes)
+	resp, err := svc.Handle("follow", payloadBytes)
 	require.NoError(t, err)
 
 	var result map[string]interface{}

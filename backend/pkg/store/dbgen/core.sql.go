@@ -59,6 +59,24 @@ func (q *Queries) DeleteConfig(ctx context.Context, key string) error {
 	return err
 }
 
+const deleteFriendRequest = `-- name: DeleteFriendRequest :exec
+DELETE FROM friend_request WHERE counterpart_pub = ?
+`
+
+func (q *Queries) DeleteFriendRequest(ctx context.Context, counterpartPub string) error {
+	_, err := q.db.ExecContext(ctx, deleteFriendRequest, counterpartPub)
+	return err
+}
+
+const deleteFriendTrust = `-- name: DeleteFriendTrust :exec
+DELETE FROM friend_trust WHERE friend_pub = ?
+`
+
+func (q *Queries) DeleteFriendTrust(ctx context.Context, friendPub string) error {
+	_, err := q.db.ExecContext(ctx, deleteFriendTrust, friendPub)
+	return err
+}
+
 const deleteRelationship = `-- name: DeleteRelationship :exec
 DELETE FROM relationship WHERE from_pub = ? AND to_pub = ? AND kind = ?
 `
@@ -104,6 +122,33 @@ DELETE FROM user_relay WHERE pubkey = ?
 func (q *Queries) DeleteUserRelaysByPubkey(ctx context.Context, pubkey string) error {
 	_, err := q.db.ExecContext(ctx, deleteUserRelaysByPubkey, pubkey)
 	return err
+}
+
+const getAcceptedFriends = `-- name: GetAcceptedFriends :many
+SELECT counterpart_pub FROM friend_request WHERE status = 'accepted'
+`
+
+func (q *Queries) GetAcceptedFriends(ctx context.Context) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, getAcceptedFriends)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var counterpart_pub string
+		if err := rows.Scan(&counterpart_pub); err != nil {
+			return nil, err
+		}
+		items = append(items, counterpart_pub)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const getConfig = `-- name: GetConfig :one
@@ -267,12 +312,12 @@ func (q *Queries) GetFeedPosts(ctx context.Context, limit int64) ([]Post, error)
 	return items, nil
 }
 
-const getFriends = `-- name: GetFriends :many
-SELECT to_pub FROM relationship WHERE from_pub = ? AND kind = 'friend'
+const getFollows = `-- name: GetFollows :many
+SELECT to_pub FROM relationship WHERE from_pub = ? AND kind = 'follow'
 `
 
-func (q *Queries) GetFriends(ctx context.Context, fromPub string) ([]string, error) {
-	rows, err := q.db.QueryContext(ctx, getFriends, fromPub)
+func (q *Queries) GetFollows(ctx context.Context, fromPub string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, getFollows, fromPub)
 	if err != nil {
 		return nil, err
 	}
@@ -294,32 +339,30 @@ func (q *Queries) GetFriends(ctx context.Context, fromPub string) ([]string, err
 	return items, nil
 }
 
-const getFriendsPosts = `-- name: GetFriendsPosts :many
+const getFollowsPosts = `-- name: GetFollowsPosts :many
 SELECT DISTINCT p.event_id, p.author_pub, p.content, p.signature, p.created_at FROM post p
 WHERE p.event_id IN (
-  -- Posts authored by friends
   SELECT p2.event_id FROM post p2
   INNER JOIN relationship r ON p2.author_pub = r.to_pub
-  WHERE r.from_pub = ? AND r.kind = 'friend'
+  WHERE r.from_pub = ? AND r.kind = 'follow'
   UNION
-  -- Original posts that friends reposted or quoted
   SELECT pr.original_event_id FROM post_repost pr
   INNER JOIN relationship r ON pr.reposter_pub = r.to_pub
-  WHERE r.from_pub = ? AND r.kind = 'friend'
+  WHERE r.from_pub = ? AND r.kind = 'follow'
 )
 AND p.event_id NOT IN (SELECT reply_event_id FROM post_reply)
 AND p.event_id NOT IN (SELECT repost_event_id FROM post_repost)
 ORDER BY p.created_at DESC LIMIT ?
 `
 
-type GetFriendsPostsParams struct {
+type GetFollowsPostsParams struct {
 	FromPub   string
 	FromPub_2 string
 	Limit     int64
 }
 
-func (q *Queries) GetFriendsPosts(ctx context.Context, arg GetFriendsPostsParams) ([]Post, error) {
-	rows, err := q.db.QueryContext(ctx, getFriendsPosts, arg.FromPub, arg.FromPub_2, arg.Limit)
+func (q *Queries) GetFollowsPosts(ctx context.Context, arg GetFollowsPostsParams) ([]Post, error) {
+	rows, err := q.db.QueryContext(ctx, getFollowsPosts, arg.FromPub, arg.FromPub_2, arg.Limit)
 	if err != nil {
 		return nil, err
 	}
@@ -333,6 +376,93 @@ func (q *Queries) GetFriendsPosts(ctx context.Context, arg GetFriendsPostsParams
 			&i.Content,
 			&i.Signature,
 			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getFriendRequest = `-- name: GetFriendRequest :one
+SELECT counterpart_pub, direction, status, created_at FROM friend_request WHERE counterpart_pub = ?
+`
+
+func (q *Queries) GetFriendRequest(ctx context.Context, counterpartPub string) (FriendRequest, error) {
+	row := q.db.QueryRowContext(ctx, getFriendRequest, counterpartPub)
+	var i FriendRequest
+	err := row.Scan(
+		&i.CounterpartPub,
+		&i.Direction,
+		&i.Status,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const getFriendTrustByFriend = `-- name: GetFriendTrustByFriend :many
+SELECT friend_pub, subject_pub, tag, weight, updated_at FROM friend_trust WHERE friend_pub = ? ORDER BY subject_pub, tag
+`
+
+func (q *Queries) GetFriendTrustByFriend(ctx context.Context, friendPub string) ([]FriendTrust, error) {
+	rows, err := q.db.QueryContext(ctx, getFriendTrustByFriend, friendPub)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []FriendTrust
+	for rows.Next() {
+		var i FriendTrust
+		if err := rows.Scan(
+			&i.FriendPub,
+			&i.SubjectPub,
+			&i.Tag,
+			&i.Weight,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getFriendTrustForSubject = `-- name: GetFriendTrustForSubject :many
+SELECT friend_pub, subject_pub, tag, weight, updated_at FROM friend_trust WHERE subject_pub = ? AND tag = ? ORDER BY friend_pub
+`
+
+type GetFriendTrustForSubjectParams struct {
+	SubjectPub string
+	Tag        string
+}
+
+func (q *Queries) GetFriendTrustForSubject(ctx context.Context, arg GetFriendTrustForSubjectParams) ([]FriendTrust, error) {
+	rows, err := q.db.QueryContext(ctx, getFriendTrustForSubject, arg.SubjectPub, arg.Tag)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []FriendTrust
+	for rows.Next() {
+		var i FriendTrust
+		if err := rows.Scan(
+			&i.FriendPub,
+			&i.SubjectPub,
+			&i.Tag,
+			&i.Weight,
+			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -526,6 +656,38 @@ func (q *Queries) GetNodeByPub(ctx context.Context, nostrPub string) (Node, erro
 		&i.LastSeen,
 	)
 	return i, err
+}
+
+const getPendingFriendRequests = `-- name: GetPendingFriendRequests :many
+SELECT counterpart_pub, direction, status, created_at FROM friend_request WHERE status = 'pending' ORDER BY created_at DESC
+`
+
+func (q *Queries) GetPendingFriendRequests(ctx context.Context) ([]FriendRequest, error) {
+	rows, err := q.db.QueryContext(ctx, getPendingFriendRequests)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []FriendRequest
+	for rows.Next() {
+		var i FriendRequest
+		if err := rows.Scan(
+			&i.CounterpartPub,
+			&i.Direction,
+			&i.Status,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const getPostById = `-- name: GetPostById :one
@@ -1007,6 +1169,27 @@ func (q *Queries) InsertDirectMessage(ctx context.Context, arg InsertDirectMessa
 	return err
 }
 
+const insertFriendRequest = `-- name: InsertFriendRequest :exec
+
+INSERT INTO friend_request (counterpart_pub, direction, status, created_at)
+VALUES (?, ?, ?, unixepoch())
+ON CONFLICT(counterpart_pub) DO UPDATE SET
+    direction = excluded.direction,
+    status = excluded.status
+`
+
+type InsertFriendRequestParams struct {
+	CounterpartPub string
+	Direction      string
+	Status         string
+}
+
+// Friend request queries
+func (q *Queries) InsertFriendRequest(ctx context.Context, arg InsertFriendRequestParams) error {
+	_, err := q.db.ExecContext(ctx, insertFriendRequest, arg.CounterpartPub, arg.Direction, arg.Status)
+	return err
+}
+
 const insertNode = `-- name: InsertNode :exec
 INSERT INTO node (nostr_pub) VALUES (?) ON CONFLICT DO NOTHING
 `
@@ -1158,6 +1341,20 @@ func (q *Queries) SetConfig(ctx context.Context, arg SetConfigParams) error {
 	return err
 }
 
+const updateFriendRequestStatus = `-- name: UpdateFriendRequestStatus :exec
+UPDATE friend_request SET status = ? WHERE counterpart_pub = ?
+`
+
+type UpdateFriendRequestStatusParams struct {
+	Status         string
+	CounterpartPub string
+}
+
+func (q *Queries) UpdateFriendRequestStatus(ctx context.Context, arg UpdateFriendRequestStatusParams) error {
+	_, err := q.db.ExecContext(ctx, updateFriendRequestStatus, arg.Status, arg.CounterpartPub)
+	return err
+}
+
 const updateRelayType = `-- name: UpdateRelayType :exec
 UPDATE relay SET relay_type = ? WHERE url = ?
 `
@@ -1169,6 +1366,33 @@ type UpdateRelayTypeParams struct {
 
 func (q *Queries) UpdateRelayType(ctx context.Context, arg UpdateRelayTypeParams) error {
 	_, err := q.db.ExecContext(ctx, updateRelayType, arg.RelayType, arg.Url)
+	return err
+}
+
+const upsertFriendTrust = `-- name: UpsertFriendTrust :exec
+
+INSERT INTO friend_trust (friend_pub, subject_pub, tag, weight, updated_at)
+VALUES (?, ?, ?, ?, unixepoch())
+ON CONFLICT(friend_pub, subject_pub, tag) DO UPDATE SET
+    weight = excluded.weight,
+    updated_at = unixepoch()
+`
+
+type UpsertFriendTrustParams struct {
+	FriendPub  string
+	SubjectPub string
+	Tag        string
+	Weight     float64
+}
+
+// Friend trust queries
+func (q *Queries) UpsertFriendTrust(ctx context.Context, arg UpsertFriendTrustParams) error {
+	_, err := q.db.ExecContext(ctx, upsertFriendTrust,
+		arg.FriendPub,
+		arg.SubjectPub,
+		arg.Tag,
+		arg.Weight,
+	)
 	return err
 }
 

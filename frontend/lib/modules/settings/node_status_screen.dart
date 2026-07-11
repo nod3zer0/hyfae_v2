@@ -167,7 +167,7 @@ class _CoverageSection extends ConsumerWidget {
         data: (coverage) {
           if (coverage.totalFollows == 0) {
             return const Text(
-              'Add friends to see relay coverage.',
+              'Follow people to see relay coverage.',
               style: TextStyle(color: HyfaeColors.textMuted, fontSize: 12),
             );
           }

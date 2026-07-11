@@ -34,9 +34,9 @@ func TestActionCreation(t *testing.T) {
 			desc:   "Trust pubkey12 on tech: 0.80",
 		},
 		{
-			name:   "AddFriendAction",
-			action: NewAddFriendAction(executor, "npub1234567890"),
-			desc:   "Add friend npub1234",
+			name:   "FollowAction",
+			action: NewFollowAction(executor, "npub1234567890"),
+			desc:   "Follow npub1234",
 		},
 	}
 

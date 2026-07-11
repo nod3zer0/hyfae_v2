@@ -192,8 +192,7 @@ func (i *Inspector) GetUserProfile(userPub string) (*UserProfile, error) {
 		return nil, err
 	}
 
-	// Get friend count
-	friends, _ := i.db.Q.GetFriends(ctx, userPub)
+	follows, _ := i.db.Q.GetFollows(ctx, userPub)
 
 	// Get post count
 	posts, _ := i.db.Q.GetPostsByAuthor(ctx, dbgen.GetPostsByAuthorParams{
@@ -211,7 +210,7 @@ func (i *Inspector) GetUserProfile(userPub string) (*UserProfile, error) {
 	return &UserProfile{
 		Pubkey:      node.NostrPub,
 		Nickname:    node.Nickname,
-		FriendCount: len(friends),
+		FriendCount: len(follows),
 		PostCount:   len(posts),
 		TrustScores: trustScores,
 	}, nil

@@ -335,7 +335,7 @@ func actionCmd() *cobra.Command {
 				return err
 			}
 
-			action := actions.NewAddFriendAction(actionExec, target)
+			action := actions.NewFollowAction(actionExec, target)
 			_, err = actionExec.Execute(eng.Context(), user, action)
 			if err != nil {
 				return err

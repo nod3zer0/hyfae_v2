@@ -32,6 +32,21 @@ type DirectMessage struct {
 	CreatedAt        int64
 }
 
+type FriendRequest struct {
+	CounterpartPub string
+	Direction      string
+	Status         string
+	CreatedAt      int64
+}
+
+type FriendTrust struct {
+	FriendPub  string
+	SubjectPub string
+	Tag        string
+	Weight     float64
+	UpdatedAt  int64
+}
+
 type Node struct {
 	NostrPub  string
 	Nickname  string
