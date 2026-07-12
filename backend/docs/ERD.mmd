@@ -1,0 +1,108 @@
+erDiagram
+    Node ||--o{ NodeNode : Friend
+    Node ||--o{ NodeNode : Friend
+    NodeNode ||--o{ NodeNodeTag : Opinion
+    NodeNodeTag }o--|| Tag : Opinion
+
+    Node ||--o{ Post : Author
+    Node ||--o{ Comment: Author
+    User ||--o{ Post : Author
+    User ||--o{ Comment: Author
+    Post ||--o{ Comment: belongs
+
+    Post }o--o{ Tag: Has
+
+
+    QuotePost ||--|| Post : Qotes
+    QuotePost }o--|| Node: Author
+    QuotePost }o--|| User: Author
+
+    Post ||--o{ Rating: has
+    Comment ||--o{ Rating: has
+    Rating }o--o{ Tag: Has
+
+
+    Rating }o--|| Node: Author
+    Rating }o--|| User: Author
+
+
+    User ||--o{ Relationship : Friend
+    Relationship ||--|| Node : Opinion
+    Relationship }o--|| Tag : Opinion
+
+
+
+    Node ||--o{ NodeRelay: uses
+    NodeRelay }o--|| Relay: uses
+    User ||--o{ UserRelay: uses
+    UserRelay }o--|| Relay: uses
+
+    Tag ||--o{ TagRelay: IsOn
+    TagRelay }o--|| Relay: IsOn
+
+    TagRelay{
+        int activity
+    }
+
+    Node {
+        string npub
+    }
+    NodeNode{
+
+    }
+    NodeNodeTag{
+        int opinion
+    }
+    Relationship{
+        int opinion
+        RelType relType
+    }
+    RelType {
+        string know
+        string follow
+        string friend
+        string blocked
+    }
+
+    Tag{
+        string name
+    }
+    Relay {
+        string address
+%% relay stats and other info
+    }
+    NodeRelay {
+        relay_type type
+    }
+    relay_type{
+        string Inbox
+        string Outbox
+        string Both
+        string Temp
+        string knows
+    }
+    User {
+
+    }
+    UserRelay {
+        relay_type type
+    }
+    Post {
+        Intent intent
+    }
+    QuotePost{
+        Intent intent
+    }
+
+    Intent{
+        int x
+        int y
+    }
+
+    Comment {
+        Intent intent
+    }
+
+    Rating{
+
+    }
