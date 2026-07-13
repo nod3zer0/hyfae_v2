@@ -1,108 +1,189 @@
 erDiagram
-    Node ||--o{ NodeNode : Friend
-    Node ||--o{ NodeNode : Friend
-    NodeNode ||--o{ NodeNodeTag : Opinion
-    NodeNodeTag }o--|| Tag : Opinion
+    %% === Social Graph ===
+    %% NodeNode = trust between nodes (friend_trust in DB)
+    %% Relationship = user's structural edges only (follow/friend/blocked/know)
+    Node ||--o{ NodeNode : "trusts"
+    Node ||--o{ NodeNode : "is trusted by"
+    NodeNode ||--o{ NodeNodeTag : "scoped opinion"
+    NodeNodeTag }o--|| Tag : "on topic"
 
+    %% === Content ===
     Node ||--o{ Post : Author
-    Node ||--o{ Comment: Author
     User ||--o{ Post : Author
-    User ||--o{ Comment: Author
-    Post ||--o{ Comment: belongs
+    Post ||--o{ PostReply : "has replies"
+    PostReply ||--|| Post : "reply is a"
 
-    Post }o--o{ Tag: Has
+    Post }o--o{ Tag : Has
 
+    %% QuotePost = context note (quote + optional compass intent)
+    QuotePost ||--|| Post : "quotes"
+    QuotePost }o--|| Node : Author
+    QuotePost }o--|| User : Author
 
-    QuotePost ||--|| Post : Qotes
-    QuotePost }o--|| Node: Author
-    QuotePost }o--|| User: Author
+    Repost ||--|| Post : "reposts"
+    Repost }o--|| Node : "reposter"
 
-    Post ||--o{ Rating: has
-    Comment ||--o{ Rating: has
-    Rating }o--o{ Tag: Has
+    %% === Engagement ===
+    Post ||--o{ Reaction : has
+    Reaction }o--|| Node : Author
 
+    %% Rating = per-post trust evaluation, aggregated to author per tag
+    Post ||--o{ Rating : has
+    Rating }o--o{ Tag : Has
+    Rating }o--|| Node : Author
+    Rating }o--|| User : Author
 
-    Rating }o--|| Node: Author
-    Rating }o--|| User: Author
+    %% === Relationships (User-to-Node only) ===
+    User ||--o{ Relationship : has
+    Relationship ||--|| Node : "target"
 
+    User ||--o{ FriendRequest : has
+    FriendRequest ||--|| Node : "with"
 
-    User ||--o{ Relationship : Friend
-    Relationship ||--|| Node : Opinion
-    Relationship }o--|| Tag : Opinion
+    %% === Messaging ===
+    Node ||--o{ DirectMessage : sends
+    Node ||--o{ DirectMessage : receives
 
+    %% === Relay Infrastructure ===
+    Node ||--o{ NodeRelay : uses
+    NodeRelay }o--|| Relay : uses
+    User ||--o{ UserRelay : uses
+    UserRelay }o--|| Relay : uses
 
+    Tag ||--o{ TagRelay : IsOn
+    TagRelay }o--|| Relay : IsOn
 
-    Node ||--o{ NodeRelay: uses
-    NodeRelay }o--|| Relay: uses
-    User ||--o{ UserRelay: uses
-    UserRelay }o--|| Relay: uses
-
-    Tag ||--o{ TagRelay: IsOn
-    TagRelay }o--|| Relay: IsOn
-
-    TagRelay{
-        int activity
-    }
+    %% === Entity Definitions ===
 
     Node {
         string npub
+        string nickname
+        string avatar_url
+        int last_seen "staleness detection"
     }
-    NodeNode{
 
+    User {
+        string npub
+        string encrypted_priv
+        string nickname
     }
-    NodeNodeTag{
-        int opinion
+
+    NodeNode {
+        string from_pub
+        string to_pub
     }
-    Relationship{
-        int opinion
-        RelType relType
+
+    NodeNodeTag {
+        float weight
+        int updated_at "staleness detection"
     }
+
+    Post {
+        string event_id PK
+        string content
+        int created_at
+        Intent intent "joke, serious, etc"
+    }
+
+    PostReply {
+        string reply_event_id
+        string parent_event_id
+    }
+
+    QuotePost {
+        string repost_event_id
+        string original_event_id
+        Intent intent "compass position"
+    }
+
+    Repost {
+        string repost_event_id
+        string original_event_id
+        string reposter_pub
+    }
+
+    Reaction {
+        string event_id
+        string content "emoji or +"
+    }
+
+    Rating {
+        float weight
+        string source "manual or compass"
+    }
+
+    Relationship {
+        RelType kind
+        int updated_at "staleness detection"
+    }
+
     RelType {
-        string know
         string follow
         string friend
         string blocked
+        string know
     }
 
-    Tag{
+    FriendRequest {
+        string counterpart_pub
+        Direction direction
+        Status status
+    }
+
+    Direction {
+        string sent
+        string received
+    }
+
+    Status {
+        string pending
+        string accepted
+    }
+
+    DirectMessage {
+        string sender_pub
+        string receiver_pub
+        string encrypted_content
+    }
+
+    Tag {
         string name
     }
+
     Relay {
-        string address
-%% relay stats and other info
+        string url
+        string relay_type
     }
+
     NodeRelay {
         relay_type type
+        int updated_at "staleness detection"
     }
-    relay_type{
+
+    relay_type {
         string Inbox
         string Outbox
         string Both
         string Temp
-        string knows
+        string Knows "aware of but not using"
     }
-    User {
 
-    }
     UserRelay {
         relay_type type
-    }
-    Post {
-        Intent intent
-    }
-    QuotePost{
-        Intent intent
+        int updated_at "staleness detection"
     }
 
-    Intent{
-        int x
-        int y
+    TagRelay {
+        int activity "aggregated - no per-source tracking"
+        int updated_at "staleness detection"
     }
 
-    Comment {
-        Intent intent
+    Intent {
+        float x
+        float y
     }
 
-    Rating{
-
+    Config {
+        string key PK
+        string value
     }
