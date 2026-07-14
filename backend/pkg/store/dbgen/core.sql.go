@@ -309,7 +309,7 @@ func (q *Queries) GetConversations(ctx context.Context, currentPub string) ([]Ge
 }
 
 const getFeedPosts = `-- name: GetFeedPosts :many
-SELECT event_id, author_pub, content, signature, created_at FROM post
+SELECT event_id, author_pub, content, signature, created_at, intent_x, intent_y FROM post
 WHERE event_id NOT IN (SELECT reply_event_id FROM post_reply)
   AND event_id NOT IN (SELECT repost_event_id FROM post_repost)
 ORDER BY created_at DESC LIMIT ?
@@ -330,6 +330,8 @@ func (q *Queries) GetFeedPosts(ctx context.Context, limit int64) ([]Post, error)
 			&i.Content,
 			&i.Signature,
 			&i.CreatedAt,
+			&i.IntentX,
+			&i.IntentY,
 		); err != nil {
 			return nil, err
 		}
@@ -372,7 +374,7 @@ func (q *Queries) GetFollows(ctx context.Context, fromPub string) ([]string, err
 }
 
 const getFollowsPosts = `-- name: GetFollowsPosts :many
-SELECT DISTINCT p.event_id, p.author_pub, p.content, p.signature, p.created_at FROM post p
+SELECT DISTINCT p.event_id, p.author_pub, p.content, p.signature, p.created_at, p.intent_x, p.intent_y FROM post p
 WHERE p.event_id IN (
   SELECT p2.event_id FROM post p2
   INNER JOIN relationship r ON p2.author_pub = r.to_pub
@@ -408,6 +410,8 @@ func (q *Queries) GetFollowsPosts(ctx context.Context, arg GetFollowsPostsParams
 			&i.Content,
 			&i.Signature,
 			&i.CreatedAt,
+			&i.IntentX,
+			&i.IntentY,
 		); err != nil {
 			return nil, err
 		}
@@ -723,7 +727,7 @@ func (q *Queries) GetPendingFriendRequests(ctx context.Context) ([]FriendRequest
 }
 
 const getPostById = `-- name: GetPostById :one
-SELECT event_id, author_pub, content, signature, created_at FROM post WHERE event_id = ?
+SELECT event_id, author_pub, content, signature, created_at, intent_x, intent_y FROM post WHERE event_id = ?
 `
 
 func (q *Queries) GetPostById(ctx context.Context, eventID string) (Post, error) {
@@ -735,6 +739,8 @@ func (q *Queries) GetPostById(ctx context.Context, eventID string) (Post, error)
 		&i.Content,
 		&i.Signature,
 		&i.CreatedAt,
+		&i.IntentX,
+		&i.IntentY,
 	)
 	return i, err
 }
@@ -767,7 +773,7 @@ func (q *Queries) GetPostEngagementCounts(ctx context.Context, arg GetPostEngage
 
 const getPostReplies = `-- name: GetPostReplies :many
 
-SELECT p.event_id, p.author_pub, p.content, p.signature, p.created_at FROM post p
+SELECT p.event_id, p.author_pub, p.content, p.signature, p.created_at, p.intent_x, p.intent_y FROM post p
 JOIN post_reply pr ON p.event_id = pr.reply_event_id
 WHERE pr.parent_event_id = ?
 ORDER BY p.created_at ASC
@@ -789,6 +795,8 @@ func (q *Queries) GetPostReplies(ctx context.Context, parentEventID string) ([]P
 			&i.Content,
 			&i.Signature,
 			&i.CreatedAt,
+			&i.IntentX,
+			&i.IntentY,
 		); err != nil {
 			return nil, err
 		}
@@ -804,7 +812,7 @@ func (q *Queries) GetPostReplies(ctx context.Context, parentEventID string) ([]P
 }
 
 const getPostsByAuthor = `-- name: GetPostsByAuthor :many
-SELECT event_id, author_pub, content, signature, created_at FROM post WHERE author_pub = ? ORDER BY created_at DESC LIMIT ?
+SELECT event_id, author_pub, content, signature, created_at, intent_x, intent_y FROM post WHERE author_pub = ? ORDER BY created_at DESC LIMIT ?
 `
 
 type GetPostsByAuthorParams struct {
@@ -827,6 +835,8 @@ func (q *Queries) GetPostsByAuthor(ctx context.Context, arg GetPostsByAuthorPara
 			&i.Content,
 			&i.Signature,
 			&i.CreatedAt,
+			&i.IntentX,
+			&i.IntentY,
 		); err != nil {
 			return nil, err
 		}
@@ -1232,8 +1242,8 @@ func (q *Queries) InsertNode(ctx context.Context, nostrPub string) error {
 }
 
 const insertPost = `-- name: InsertPost :exec
-INSERT INTO post (event_id, author_pub, content, signature, created_at)
-VALUES (?, ?, ?, ?, ?)
+INSERT INTO post (event_id, author_pub, content, signature, created_at, intent_x, intent_y)
+VALUES (?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT DO NOTHING
 `
 
@@ -1243,6 +1253,8 @@ type InsertPostParams struct {
 	Content   string
 	Signature string
 	CreatedAt int64
+	IntentX   sql.NullFloat64
+	IntentY   sql.NullFloat64
 }
 
 func (q *Queries) InsertPost(ctx context.Context, arg InsertPostParams) error {
@@ -1252,6 +1264,8 @@ func (q *Queries) InsertPost(ctx context.Context, arg InsertPostParams) error {
 		arg.Content,
 		arg.Signature,
 		arg.CreatedAt,
+		arg.IntentX,
+		arg.IntentY,
 	)
 	return err
 }

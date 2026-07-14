@@ -60,6 +60,8 @@ type Post struct {
 	Content   string
 	Signature string
 	CreatedAt int64
+	IntentX   sql.NullFloat64
+	IntentY   sql.NullFloat64
 }
 
 type PostLike struct {

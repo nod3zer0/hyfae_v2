@@ -4,18 +4,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../shared/models/context_note.dart';
 import '../../../shared/models/post.dart';
 import '../../../shared/models/profile.dart';
-import '../../../shared/models/wot_rating.dart';
 import '../../../shared/theme/app_theme.dart';
 import '../../../shared/utils/datetime_utils.dart';
 import '../../../shared/widgets/action_button.dart';
 import '../../../shared/widgets/add_context_sheet.dart';
 import '../../../shared/widgets/aggregated_context_box.dart';
 import '../../../shared/widgets/avatar_widget.dart';
+import '../../../shared/widgets/compass_grid.dart';
 import '../../../shared/widgets/tag_chip.dart';
-import '../../../shared/widgets/trust_compass_sheet.dart';
-import '../../../shared/widgets/wot_rating_hold_wrapper.dart';
 import '../../../shared/widgets/wot_score_badge.dart';
-import '../../../shared/widgets/accuracy_slider.dart';
 import '../../profile/profile_screen.dart';
 import '../../trust/trust_service.dart';
 import '../../../src/core/contracts/backend_contracts.dart';
@@ -26,19 +23,14 @@ class TwitterPostCard extends ConsumerStatefulWidget {
   const TwitterPostCard({
     super.key,
     required this.post,
-    required this.onAction,
     this.onOpen,
     this.aggregatedContext,
     this.onTapAuthor,
   });
 
   final Post post;
-  final Future<void> Function(WotAction action, {WotRatingValue? rating}) onAction;
   final VoidCallback? onOpen;
   final void Function(Profile author)? onTapAuthor;
-
-  /// Optional community context from the WoT network.
-  /// Backend hook: pass the result of `GET /wot/context/:postId` here.
   final AggregatedContext? aggregatedContext;
 
   @override
@@ -46,10 +38,44 @@ class TwitterPostCard extends ConsumerStatefulWidget {
 }
 
 class _TwitterPostCardState extends ConsumerState<TwitterPostCard> {
-  bool _isRating = false;
-  double _currentRating = 3.0;
+  bool _showSlider = false;
+  double _sliderValue = 0.5;
 
-  Future<void> _sendRepostWithContent(String? content) async {
+  Future<void> _sendTrustEvaluation(double weight) async {
+    final List<String> tags = widget.post.tags.isNotEmpty
+        ? widget.post.tags
+        : ['general'];
+
+    try {
+      await TrustService.evaluateTrust(
+        engine: ref.read(engineProvider),
+        subjectPub: widget.post.author.pubkey,
+        tags: tags,
+        weight: weight,
+      );
+
+      if (mounted) {
+        final String tagsList = tags.map((t) => '#$t').join(' ');
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Evaluated $tagsList'),
+            duration: const Duration(seconds: 1),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Failed: $e'),
+            backgroundColor: HyfaeColors.red,
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _sendRepostWithContent(String? content, {double? intentX, double? intentY}) async {
     try {
       await ref.read(engineProvider).send(
         EngineRequest(
@@ -60,10 +86,11 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard> {
           payload: <String, Object?>{
             'postId': widget.post.id,
             if (content != null && content.isNotEmpty) 'content': content,
+            if (intentX != null && intentY != null) 'intentX': intentX,
+            if (intentX != null && intentY != null) 'intentY': intentY,
           },
         ),
       );
-      // Success - the sync daemon will pick up the quote post and it will appear in the feed
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -76,48 +103,132 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard> {
     }
   }
 
-  void _sendTrustEvaluation({
-    required String authorPub,
-    required double x,
-    required double y,
-    String? note,
-  }) async {
-    // Convert Y axis (constructive/destructive) to trust weight 0-1
-    final double trustWeight = (y + 1.0) / 2.0;
+  void _showQuoteDialog() {
+    final textController = TextEditingController();
+    bool showIntent = false;
+    double intentX = 0.0;
+    double intentY = 0.0;
 
-    // Use all tags from the post, or 'general' if none
-    final List<String> tagsToEvaluate = widget.post.tags.isNotEmpty
-        ? widget.post.tags
-        : ['general'];
-
-    try {
-      await TrustService.evaluateTrust(
-        engine: ref.read(engineProvider),
-        subjectPub: authorPub,
-        tags: tagsToEvaluate,
-        weight: trustWeight,
-        note: note,
-      );
-
-      if (mounted) {
-        final String tagsList = tagsToEvaluate.map((t) => '#$t').join(' ');
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Trust evaluation sent for $tagsList'),
-            duration: const Duration(seconds: 1),
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) => Padding(
+          padding: EdgeInsets.only(
+            left: 16, right: 16, top: 16,
+            bottom: MediaQuery.of(ctx).viewInsets.bottom + 16,
           ),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to send evaluation: $e'),
-            backgroundColor: HyfaeColors.red,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Quote Post',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: HyfaeColors.text,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: HyfaeColors.spore,
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(color: HyfaeColors.border, width: 0.5),
+                ),
+                child: Text(
+                  widget.post.content.length > 100
+                      ? '${widget.post.content.substring(0, 100)}...'
+                      : widget.post.content,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: HyfaeColors.textDim,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: textController,
+                maxLines: 3,
+                autofocus: true,
+                style: const TextStyle(color: HyfaeColors.text, fontSize: 13),
+                decoration: const InputDecoration(
+                  hintText: 'Add your commentary (optional)',
+                  hintStyle: TextStyle(color: HyfaeColors.textMuted),
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 8),
+              // Intent toggle
+              GestureDetector(
+                onTap: () => setSheetState(() => showIntent = !showIntent),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      showIntent ? Icons.compass_calibration : Icons.compass_calibration_outlined,
+                      size: 16,
+                      color: showIntent ? HyfaeColors.accent : HyfaeColors.textMuted,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      showIntent ? 'Intent set' : 'Add intent',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: showIntent ? HyfaeColors.accent : HyfaeColors.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (showIntent) ...[
+                const SizedBox(height: 8),
+                CompassGrid(
+                  x: intentX,
+                  y: intentY,
+                  size: 160,
+                  onPositionChanged: (x, y) => setSheetState(() {
+                    intentX = x;
+                    intentY = y;
+                  }),
+                ),
+              ],
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        _sendRepostWithContent(null);
+                      },
+                      child: const Text('Boost'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        final text = textController.text.trim();
+                        _sendRepostWithContent(
+                          text.isEmpty ? null : text,
+                          intentX: showIntent ? intentX : null,
+                          intentY: showIntent ? intentY : null,
+                        );
+                      },
+                      child: const Text('Quote'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ),
-        );
-      }
-    }
+        ),
+      ),
+    );
   }
 
   @override
@@ -126,22 +237,15 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard> {
         ? (widget.post.author.nickname ?? 'AN').substring(0, 2).toUpperCase()
         : (widget.post.author.nickname ?? 'AN').toUpperCase();
 
-    // Use aggregatedContext from post if available, otherwise from widget parameter
     final AggregatedContext? effectiveContext = widget.post.aggregatedContext ?? widget.aggregatedContext;
 
     return InkWell(
       onTap: () {
-        if (_isRating) {
-          setState(() => _isRating = false);
+        if (_showSlider) {
+          setState(() => _showSlider = false);
         } else {
           widget.onOpen?.call();
         }
-      },
-      onLongPress: () {
-        setState(() {
-          _isRating = true;
-          _currentRating = widget.post.wotScore?.clamp(1.0, 5.0) ?? 3.0;
-        });
       },
       child: Container(
         margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -150,14 +254,14 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard> {
           color: HyfaeColors.card,
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
-            color: _isRating ? HyfaeColors.accent : HyfaeColors.border, 
-            width: _isRating ? 1.0 : 0.5
+            color: _showSlider ? HyfaeColors.accent : HyfaeColors.border,
+            width: _showSlider ? 1.0 : 0.5,
           ),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            // Header: avatar, name+time, WoT badge
+            // Header
             Row(
               children: <Widget>[
                 InkWell(
@@ -205,7 +309,7 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard> {
                     ),
                   ),
                 ),
-                if (widget.post.wotScore != null && !_isRating)
+                if (widget.post.wotScore != null && !_showSlider)
                   WotScoreBadge(score: widget.post.wotScore!),
               ],
             ),
@@ -221,7 +325,6 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard> {
               ),
             ),
 
-            // Optional image
             if (widget.post.imageUrl != null) ...<Widget>[
               const SizedBox(height: 8),
               ClipRRect(
@@ -234,7 +337,6 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard> {
               ),
             ],
 
-            // Boosted label
             if (widget.post.isBoostedByNetwork) ...<Widget>[
               const SizedBox(height: 6),
               const Text(
@@ -243,7 +345,6 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard> {
               ),
             ],
 
-            // Tags
             if (widget.post.tags.isNotEmpty) ...<Widget>[
               const SizedBox(height: 6),
               Wrap(
@@ -255,32 +356,44 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard> {
               ),
             ],
 
-            // Inline Accuracy Slider
-            if (_isRating) ...<Widget>[
+            // Inline evaluation slider
+            if (_showSlider) ...<Widget>[
               const SizedBox(height: 12),
-              AccuracySlider(
-                initialValue: _currentRating,
-                onChanged: (val) {
-                  setState(() => _currentRating = val);
-                },
-                onSubmit: () {
-                  setState(() => _isRating = false);
-                  // In a real app we'd map this precise slider value back to the WotRatingValue enum
-                  // or expand WotRatingValue to handle doubles. For now, we simulate success.
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Rated post ${_currentRating.toStringAsFixed(1)} stars.')),
-                  );
-                },
+              Row(
+                children: [
+                  const Text('👎', style: TextStyle(fontSize: 14)),
+                  Expanded(
+                    child: Slider(
+                      value: _sliderValue,
+                      onChanged: (v) => setState(() => _sliderValue = v),
+                      activeColor: Color.lerp(HyfaeColors.red, HyfaeColors.accent, _sliderValue),
+                    ),
+                  ),
+                  const Text('⭐', style: TextStyle(fontSize: 14)),
+                  const SizedBox(width: 8),
+                  SizedBox(
+                    height: 28,
+                    child: FilledButton(
+                      style: FilledButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        textStyle: const TextStyle(fontSize: 11),
+                      ),
+                      onPressed: () {
+                        setState(() => _showSlider = false);
+                        _sendTrustEvaluation(_sliderValue);
+                      },
+                      child: const Text('Send'),
+                    ),
+                  ),
+                ],
               ),
             ],
 
-            // Aggregated WoT context from the user's network.
-            if (!_isRating && effectiveContext != null)
+            // Aggregated context (quote posts as fact-check boxes)
+            if (!_showSlider && effectiveContext != null)
               AggregatedContextBox(
                 aggregatedContext: effectiveContext,
-                onHelpful: () {
-                  // TODO: POST /wot/context/<topNote.authorId>/helpful
-                },
+                onHelpful: () {},
               ),
 
             // Actions row
@@ -294,85 +407,38 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard> {
               ),
               child: Row(
                 children: <Widget>[
-                  WotRatingHoldWrapper(
-                    onRatingSelected: (result) {
-                      // Send Trust Compass result to backend
-                      _sendTrustEvaluation(
-                        authorPub: widget.post.author.pubkey,
-                        x: result.x,
-                        y: result.y,
-                        note: result.contextNote,
-                      );
-                      widget.onAction(WotAction.like);
+                  // Evaluate button (opens slider)
+                  ActionButton(
+                    icon: Icons.tune,
+                    label: 'Evaluate',
+                    onPressed: () {
+                      setState(() {
+                        _showSlider = !_showSlider;
+                        _sliderValue = widget.post.wotScore != null
+                            ? (widget.post.wotScore! / 5.0).clamp(0.0, 1.0)
+                            : 0.5;
+                      });
                     },
-                    child: ActionButton(
-                      icon: Icons.verified_outlined,
-                      label: '${widget.post.likeCount}',
-                      onPressed: () async {
-                        final result = await TrustCompassSheet.show(
-                          context,
-                          targetId: widget.post.id,
-                          targetNickname: widget.post.author.nickname ?? 'anon',
-                          showContextField: false,
-                        );
-                        if (result != null && context.mounted) {
-                          // Send Trust Compass result to backend
-                          _sendTrustEvaluation(
-                            authorPub: widget.post.author.pubkey,
-                            x: result.x,
-                            y: result.y,
-                            note: result.contextNote,
-                          );
-                          await widget.onAction(WotAction.like);
-                        }
-                      },
-                    ),
                   ),
                   const SizedBox(width: 12),
+                  // Reply
                   ActionButton(
                     icon: Icons.chat_bubble_outline,
                     label: '${widget.post.replyCount}',
                     onPressed: () => widget.onOpen?.call(),
                   ),
                   const SizedBox(width: 12),
-                  WotRatingHoldWrapper(
-                    onRatingSelected: (result) {
-                      // Hold-to-rate only sends trust evaluation, not repost
-                      _sendTrustEvaluation(
-                        authorPub: widget.post.author.pubkey,
-                        x: result.x,
-                        y: result.y,
-                        note: result.contextNote,
-                      );
-                    },
-                    child: ActionButton(
-                      icon: Icons.repeat,
-                      label: '${widget.post.repostCount}',
-                      onPressed: () async {
-                        final result = await TrustCompassSheet.show(
-                          context,
-                          targetId: widget.post.id,
-                          targetNickname: widget.post.author.nickname ?? 'anon',
-                          showContextField: true,
-                        );
-                        if (result != null && context.mounted) {
-                          _sendTrustEvaluation(
-                            authorPub: widget.post.author.pubkey,
-                            x: result.x,
-                            y: result.y,
-                            note: result.contextNote,
-                          );
-                          // Pass context note as quote content if provided
-                          final String? quoteContent = result.contextNote?.isNotEmpty == true ? result.contextNote : null;
-                          await _sendRepostWithContent(quoteContent);
-                        }
-                      },
-                    ),
+                  // Quote/Repost
+                  ActionButton(
+                    icon: Icons.repeat,
+                    label: '${widget.post.repostCount}',
+                    onPressed: _showQuoteDialog,
                   ),
                   const SizedBox(width: 12),
+                  // Add Context
                   ActionButton(
                     icon: Icons.add_comment_outlined,
-                    label: 'Add Context',
+                    label: 'Context',
                     onPressed: () => AddContextSheet.show(
                       context,
                       targetId: widget.post.id,
@@ -389,33 +455,22 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard> {
     );
   }
 
-
   void _showAuthorTrustSheet() {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      builder: (context) => Consumer(
-        builder: (context, ref, _) => _AuthorTrustSheet(
-          author: widget.post.author,
-          postContent: widget.post.content,
-        ),
-      ),
+      builder: (context) => _AuthorTrustSheet(author: widget.post.author),
     );
   }
 }
 
-/// Bottom sheet showing trust information about an author.
-class _AuthorTrustSheet extends ConsumerWidget {
-  const _AuthorTrustSheet({
-    required this.author,
-    required this.postContent,
-  });
+class _AuthorTrustSheet extends StatelessWidget {
+  const _AuthorTrustSheet({required this.author});
 
   final Profile author;
-  final String postContent;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -423,7 +478,6 @@ class _AuthorTrustSheet extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Header
             Row(
               children: [
                 CircleAvatar(
@@ -463,8 +517,6 @@ class _AuthorTrustSheet extends ConsumerWidget {
               ],
             ),
             const SizedBox(height: 16),
-
-            // Overall WoT Score
             const Text(
               'Overall Trust Score',
               style: TextStyle(
@@ -499,242 +551,17 @@ class _AuthorTrustSheet extends ConsumerWidget {
               ),
             ),
             const SizedBox(height: 16),
-
-            // Trust by Topic (placeholder for future implementation)
-            const Text(
-              'Trust by Topic',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: HyfaeColors.textDim,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: HyfaeColors.card,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: HyfaeColors.border, width: 0.5),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _TopicTrustRow(
-                    topic: 'tech',
-                    score: 4.2,
-                    authorPubkey: author.pubkey,
-                    postContent: postContent,
+            FilledButton.icon(
+              onPressed: () {
+                Navigator.pop(context);
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => ProfileScreen(authorPubkey: author.pubkey),
                   ),
-                  const SizedBox(height: 8),
-                  _TopicTrustRow(
-                    topic: 'science',
-                    score: 3.8,
-                    authorPubkey: author.pubkey,
-                    postContent: postContent,
-                  ),
-                  const SizedBox(height: 8),
-                  _TopicTrustRow(
-                    topic: 'politics',
-                    score: 2.1,
-                    authorPubkey: author.pubkey,
-                    postContent: postContent,
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 8),
-
-            const Text(
-              'Tap a topic to adjust your trust in this author on that topic.',
-              style: TextStyle(
-                fontSize: 10,
-                color: HyfaeColors.textMuted,
-                fontStyle: FontStyle.italic,
-              ),
-            ),
-            const SizedBox(height: 16),
-
-            // Action buttons
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () async {
-                      Navigator.pop(context);
-
-                      // Extract primary tag from post content
-                      final RegExp tagRegex = RegExp(r'#(\w+)');
-                      final match = tagRegex.firstMatch(postContent);
-                      final String tag = match != null ? match.group(1)!.toLowerCase() : 'general';
-
-                      final result = await TrustCompassSheet.show(
-                        context,
-                        targetId: author.pubkey,
-                        targetNickname: author.nickname ?? 'anon',
-                        showContextField: true,
-                      );
-
-                      if (result != null && context.mounted) {
-                        final double trustWeight = (result.y + 1.0) / 2.0;
-
-                        try {
-                          await ref.read(engineProvider).send(EngineRequest(
-                            requestId: DateTime.now().millisecondsSinceEpoch,
-                            module: 'network',
-                            operation: 'trust.evaluate',
-                            type: EngineOperationType.command,
-                            payload: {
-                              'subjectPub': author.pubkey,
-                              'tag': tag,
-                              'weight': trustWeight,
-                              'source': 'compass',
-                              if (result.contextNote != null && result.contextNote!.isNotEmpty)
-                                'note': result.contextNote,
-                            },
-                          ));
-
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text('Trust updated for #${tag == 'general' ? 'general' : tag}'),
-                                duration: const Duration(seconds: 1),
-                              ),
-                            );
-                          }
-                        } catch (e) {
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text('Failed: $e'),
-                                backgroundColor: HyfaeColors.red,
-                              ),
-                            );
-                          }
-                        }
-                      }
-                    },
-                    icon: const Icon(Icons.compass_calibration, size: 18),
-                    label: const Text('Rate'),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: FilledButton.icon(
-                    onPressed: () {
-                      Navigator.pop(context);
-                      Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => ProfileScreen(authorPubkey: author.pubkey),
-                        ),
-                      );
-                    },
-                    icon: const Icon(Icons.person_outline, size: 18),
-                    label: const Text('View Profile'),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _TopicTrustRow extends ConsumerWidget {
-  const _TopicTrustRow({
-    required this.topic,
-    required this.score,
-    required this.authorPubkey,
-    required this.postContent,
-  });
-
-  final String topic;
-  final double score;
-  final String authorPubkey;
-  final String postContent;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return InkWell(
-      onTap: () async {
-        final result = await TrustCompassSheet.show(
-          context,
-          targetId: authorPubkey,
-          targetNickname: '#$topic',
-          showContextField: true,
-        );
-
-        if (result != null && context.mounted) {
-          final double trustWeight = (result.y + 1.0) / 2.0;
-
-          try {
-            await ref.read(engineProvider).send(EngineRequest(
-              requestId: DateTime.now().millisecondsSinceEpoch,
-              module: 'network',
-              operation: 'trust.evaluate',
-              type: EngineOperationType.command,
-              payload: {
-                'subjectPub': authorPubkey,
-                'tag': topic,
-                'weight': trustWeight,
-                'source': 'compass',
-                if (result.contextNote != null && result.contextNote!.isNotEmpty)
-                  'note': result.contextNote,
+                );
               },
-            ));
-
-            if (context.mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text('Trust updated for #$topic'),
-                  duration: const Duration(seconds: 1),
-                ),
-              );
-            }
-          } catch (e) {
-            if (context.mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text('Failed: $e'),
-                  backgroundColor: HyfaeColors.red,
-                ),
-              );
-            }
-          }
-        }
-      },
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        decoration: BoxDecoration(
-          border: Border(
-            bottom: BorderSide(color: HyfaeColors.border, width: 0.5),
-          ),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(
-              '#$topic',
-              style: const TextStyle(
-                fontSize: 12,
-                color: HyfaeColors.text,
-              ),
-            ),
-            Row(
-              children: [
-                Text(
-                  score.toStringAsFixed(1),
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: HyfaeColors.accent,
-                  ),
-                ),
-                const SizedBox(width: 4),
-                const Icon(Icons.star, color: HyfaeColors.accent, size: 16),
-              ],
+              icon: const Icon(Icons.person_outline, size: 18),
+              label: const Text('View Profile'),
             ),
           ],
         ),

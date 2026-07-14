@@ -2,9 +2,11 @@ package twitter
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"log"
+	"strconv"
 	"time"
 
 	"github.com/nbd-wtf/go-nostr"
@@ -103,12 +105,28 @@ func storePost(ctx context.Context, db *store.DB, ev *nostr.Event) bool {
 	if err := db.Q.InsertNode(ctx, ev.PubKey); err != nil {
 		log.Printf("[twitter] Failed to insert node: %v", err)
 	}
+	// Parse intent tag if present: ["intent", "x_value", "y_value"]
+	var intentX, intentY sql.NullFloat64
+	for _, tag := range ev.Tags {
+		if len(tag) >= 3 && tag[0] == "intent" {
+			if x, err := strconv.ParseFloat(tag[1], 64); err == nil {
+				if y, err := strconv.ParseFloat(tag[2], 64); err == nil {
+					intentX = sql.NullFloat64{Float64: x, Valid: true}
+					intentY = sql.NullFloat64{Float64: y, Valid: true}
+				}
+			}
+			break
+		}
+	}
+
 	err := db.Q.InsertPost(ctx, dbgen.InsertPostParams{
 		EventID:   ev.ID,
 		AuthorPub: ev.PubKey,
 		Content:   ev.Content,
 		Signature: ev.Sig,
 		CreatedAt: int64(ev.CreatedAt),
+		IntentX:   intentX,
+		IntentY:   intentY,
 	})
 	if err != nil {
 		log.Printf("[twitter] Failed to store post: %v", err)

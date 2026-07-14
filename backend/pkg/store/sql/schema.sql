@@ -48,7 +48,9 @@ CREATE TABLE IF NOT EXISTS post (
     author_pub TEXT    NOT NULL REFERENCES node(nostr_pub) ON DELETE CASCADE,
     content    TEXT    NOT NULL DEFAULT '',
     signature  TEXT    NOT NULL DEFAULT '',
-    created_at INTEGER NOT NULL DEFAULT 0
+    created_at INTEGER NOT NULL DEFAULT 0,
+    intent_x   REAL,
+    intent_y   REAL
 );
 
 CREATE INDEX IF NOT EXISTS idx_post_author ON post(author_pub);

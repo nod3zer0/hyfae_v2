@@ -111,6 +111,19 @@ func (s *Service) calculateWoTScore(ctx context.Context, pubkey string, tags []s
 	return s.trustSvc.CalculateOverallWoT(ctx, pubkey)
 }
 
+type intentSQL struct {
+	x, y sql.NullFloat64
+}
+
+func intentToSQL(x, y *float64) intentSQL {
+	var r intentSQL
+	if x != nil && y != nil {
+		r.x = sql.NullFloat64{Float64: *x, Valid: true}
+		r.y = sql.NullFloat64{Float64: *y, Valid: true}
+	}
+	return r
+}
+
 // buildFeedItem creates a feed item map from a post with all metadata
 func (s *Service) buildFeedItem(ctx context.Context, p dbgen.Post) (map[string]interface{}, error) {
 	tags := extractTagsFromContent(p.Content)
@@ -155,6 +168,13 @@ func (s *Service) buildFeedItem(ctx context.Context, p dbgen.Post) (map[string]i
 
 	if quotes, err := s.getQuotesForPost(ctx, p.EventID); err == nil && len(quotes) > 0 {
 		item["quotes"] = quotes
+	}
+
+	if p.IntentX.Valid && p.IntentY.Valid {
+		item["intent"] = map[string]interface{}{
+			"x": p.IntentX.Float64,
+			"y": p.IntentY.Float64,
+		}
 	}
 
 	return item, nil
@@ -275,8 +295,10 @@ func (s *Service) feedGetByAuthor(payload json.RawMessage) (json.RawMessage, err
 // postCreate publishes a new Kind 1 short text note (tweet).
 func (s *Service) postCreate(payload json.RawMessage) (json.RawMessage, error) {
 	var req struct {
-		Content string   `json:"content"`
-		Tags    []string `json:"tags"` // optional hashtags
+		Content string    `json:"content"`
+		Tags    []string  `json:"tags"`
+		IntentX *float64  `json:"intentX"`
+		IntentY *float64  `json:"intentY"`
 	}
 	if err := json.Unmarshal(payload, &req); err != nil {
 		return nil, err
@@ -294,6 +316,11 @@ func (s *Service) postCreate(payload json.RawMessage) (json.RawMessage, error) {
 	tags := nostr.Tags{}
 	for _, t := range req.Tags {
 		tags = append(tags, nostr.Tag{"t", t})
+	}
+
+	intentParams := intentToSQL(req.IntentX, req.IntentY)
+	if req.IntentX != nil && req.IntentY != nil {
+		tags = append(tags, nostr.Tag{"intent", fmt.Sprintf("%.2f", *req.IntentX), fmt.Sprintf("%.2f", *req.IntentY)})
 	}
 
 	evt := nostr.Event{
@@ -316,6 +343,8 @@ func (s *Service) postCreate(payload json.RawMessage) (json.RawMessage, error) {
 		Content:   evt.Content,
 		Signature: evt.Sig,
 		CreatedAt: int64(evt.CreatedAt),
+		IntentX:   intentParams.x,
+		IntentY:   intentParams.y,
 	}); err != nil {
 		return nil, fmt.Errorf("store post: %w", err)
 	}
@@ -328,8 +357,10 @@ func (s *Service) postCreate(payload json.RawMessage) (json.RawMessage, error) {
 // postReply publishes a Kind 1 reply referencing the parent event (NIP-10).
 func (s *Service) postReply(payload json.RawMessage) (json.RawMessage, error) {
 	var req struct {
-		PostID  string `json:"postId"`
-		Content string `json:"content"`
+		PostID  string   `json:"postId"`
+		Content string   `json:"content"`
+		IntentX *float64 `json:"intentX"`
+		IntentY *float64 `json:"intentY"`
 	}
 	if err := json.Unmarshal(payload, &req); err != nil {
 		return nil, err
@@ -345,20 +376,26 @@ func (s *Service) postReply(payload json.RawMessage) (json.RawMessage, error) {
 	}
 
 	// NIP-10: root marker for the parent event, reply marker for this event
+	replyTags := nostr.Tags{
+		{"e", req.PostID, "", "root"},
+		{"e", req.PostID, "", "reply"},
+	}
+	if req.IntentX != nil && req.IntentY != nil {
+		replyTags = append(replyTags, nostr.Tag{"intent", fmt.Sprintf("%.2f", *req.IntentX), fmt.Sprintf("%.2f", *req.IntentY)})
+	}
+
 	evt := nostr.Event{
 		PubKey:    me.NostrPub,
 		CreatedAt: nostr.Timestamp(time.Now().Unix()),
 		Kind:      1,
-		Tags: nostr.Tags{
-			{"e", req.PostID, "", "root"},
-			{"e", req.PostID, "", "reply"},
-		},
-		Content: req.Content,
+		Tags:      replyTags,
+		Content:   req.Content,
 	}
 	if err := evt.Sign(me.EncryptedNostrPriv); err != nil {
 		return nil, fmt.Errorf("sign failed: %w", err)
 	}
 
+	intentParams := intentToSQL(req.IntentX, req.IntentY)
 	if err := s.db.Q.InsertNode(ctx, me.NostrPub); err != nil {
 		log.Printf("[twitter] Failed to insert node: %v", err)
 	}
@@ -368,6 +405,8 @@ func (s *Service) postReply(payload json.RawMessage) (json.RawMessage, error) {
 		Content:   evt.Content,
 		Signature: evt.Sig,
 		CreatedAt: int64(evt.CreatedAt),
+		IntentX:   intentParams.x,
+		IntentY:   intentParams.y,
 	}); err != nil {
 		return nil, fmt.Errorf("store reply: %w", err)
 	}
@@ -393,8 +432,10 @@ func (s *Service) postReply(payload json.RawMessage) (json.RawMessage, error) {
 // If Content is provided, creates a quote post (repost with commentary).
 func (s *Service) postRepost(payload json.RawMessage) (json.RawMessage, error) {
 	var req struct {
-		PostID  string `json:"postId"`
-		Content string `json:"content"` // Optional: if provided, creates a quote post
+		PostID  string   `json:"postId"`
+		Content string   `json:"content"`
+		IntentX *float64 `json:"intentX"`
+		IntentY *float64 `json:"intentY"`
 	}
 	if err := json.Unmarshal(payload, &req); err != nil {
 		return nil, err
@@ -453,15 +494,20 @@ func (s *Service) postRepost(payload json.RawMessage) (json.RawMessage, error) {
 			content = fmt.Sprintf("%s nostr:%s", req.Content, nevent)
 		}
 
+		quoteTags := nostr.Tags{
+			{"q", req.PostID, relayHint, originalPost.AuthorPub},
+			{"p", originalPost.AuthorPub, relayHint},
+		}
+		if req.IntentX != nil && req.IntentY != nil {
+			quoteTags = append(quoteTags, nostr.Tag{"intent", fmt.Sprintf("%.2f", *req.IntentX), fmt.Sprintf("%.2f", *req.IntentY)})
+		}
+
 		evt = nostr.Event{
 			PubKey:    me.NostrPub,
 			CreatedAt: nostr.Timestamp(time.Now().Unix()),
 			Kind:      1,
-			Tags: nostr.Tags{
-				{"q", req.PostID, relayHint, originalPost.AuthorPub},
-				{"p", originalPost.AuthorPub, relayHint},
-			},
-			Content: content,
+			Tags:      quoteTags,
+			Content:   content,
 		}
 		log.Printf("[twitter] postRepost: creating Kind 1 quote with nevent reference")
 	}

@@ -63,6 +63,8 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
     required String postId,
     int? rating,
     String? content,
+    double? intentX,
+    double? intentY,
   }) async {
     _applyOptimisticAction(
       operation: operation,
@@ -83,6 +85,8 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
                 'postId': postId,
                 if (rating != null) 'wotRating': rating,
                 if (content != null) 'content': content,
+                if (intentX != null && intentY != null) 'intentX': intentX,
+                if (intentX != null && intentY != null) 'intentY': intentY,
               },
             ),
           );
@@ -91,13 +95,19 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
     }
   }
 
-  Future<void> createPost({required String content}) async {
+  Future<void> createPost({
+    required String content,
+    List<String>? tags,
+    double? intentX,
+    double? intentY,
+  }) async {
     final Post localPost = Post(
       id: 'local-${DateTime.now().microsecondsSinceEpoch}',
       author: const Profile(pubkey: 'hyfae:me', nickname: 'you', wotScore: 4.0),
       content: content,
       timestamp: DateTime.now(),
       wotScore: 4.0,
+      tags: tags ?? const [],
     );
     state = state.copyWith(posts: <Post>[localPost, ...state.posts]);
 
@@ -110,7 +120,12 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
               module: 'twitter',
               operation: BackendEndpoints.twitterPostCreate,
               type: EngineOperationType.command,
-              payload: <String, Object?>{'content': content},
+              payload: <String, Object?>{
+                'content': content,
+                if (tags != null && tags.isNotEmpty) 'tags': tags,
+                if (intentX != null && intentY != null) 'intentX': intentX,
+                if (intentX != null && intentY != null) 'intentY': intentY,
+              },
             ),
           );
     } catch (_) {

@@ -95,8 +95,8 @@ SELECT pubkey, role FROM user_relay WHERE relay_url = ?;
 DELETE FROM relationship WHERE from_pub = ? AND to_pub = ? AND kind = ?;
 
 -- name: InsertPost :exec
-INSERT INTO post (event_id, author_pub, content, signature, created_at)
-VALUES (?, ?, ?, ?, ?)
+INSERT INTO post (event_id, author_pub, content, signature, created_at, intent_x, intent_y)
+VALUES (?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT DO NOTHING;
 
 -- name: GetFeedPosts :many

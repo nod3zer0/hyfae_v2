@@ -8,6 +8,7 @@ erDiagram
     NodeNodeTag }o--|| Tag : "on topic"
 
     %% === Content ===
+    %% All content carries optional Intent (author's tone signal)
     Node ||--o{ Post : Author
     User ||--o{ Post : Author
     Post ||--o{ PostReply : "has replies"
@@ -15,7 +16,7 @@ erDiagram
 
     Post }o--o{ Tag : Has
 
-    %% QuotePost = context note (quote + optional compass intent)
+    %% QuotePost = community note (quote + intent)
     QuotePost ||--|| Post : "quotes"
     QuotePost }o--|| Node : Author
     QuotePost }o--|| User : Author
@@ -24,10 +25,8 @@ erDiagram
     Repost }o--|| Node : "reposter"
 
     %% === Engagement ===
-    Post ||--o{ Reaction : has
-    Reaction }o--|| Node : Author
-
-    %% Rating = per-post trust evaluation, aggregated to author per tag
+    %% Rating = 1D slider per post, scoped by tags, aggregated to author
+    %% No separate like/reaction -- the slider IS the engagement signal
     Post ||--o{ Rating : has
     Rating }o--o{ Tag : Has
     Rating }o--|| Node : Author
@@ -82,18 +81,19 @@ erDiagram
         string event_id PK
         string content
         int created_at
-        Intent intent "joke, serious, etc"
+        Intent intent "optional tone signal"
     }
 
     PostReply {
         string reply_event_id
         string parent_event_id
+        Intent intent "optional tone signal"
     }
 
     QuotePost {
         string repost_event_id
         string original_event_id
-        Intent intent "compass position"
+        Intent intent "tone of the community note"
     }
 
     Repost {
@@ -102,14 +102,9 @@ erDiagram
         string reposter_pub
     }
 
-    Reaction {
-        string event_id
-        string content "emoji or +"
-    }
-
     Rating {
-        float weight
-        string source "manual or compass"
+        float weight "0-1 slider value"
+        int updated_at "staleness detection"
     }
 
     Relationship {
@@ -179,8 +174,8 @@ erDiagram
     }
 
     Intent {
-        float x
-        float y
+        float x "playful to serious"
+        float y "destructive to constructive"
     }
 
     Config {

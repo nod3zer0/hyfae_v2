@@ -2,12 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../shared/theme/app_theme.dart';
+import '../../shared/widgets/compass_grid.dart';
 import '../../src/core/contracts/backend_contracts.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import '../../shared/engine_provider.dart';
-import '../../shared/models/trust_compass_result.dart';
-import '../../shared/widgets/wot_rating_hold_wrapper.dart';
-import '../../shared/widgets/trust_compass_sheet.dart';
 import 'twitter_feed_provider.dart';
 
 class TwitterPostScreen extends ConsumerStatefulWidget {
@@ -26,11 +24,13 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
   List<dynamic> _replies = [];
   bool _loading = true;
   int? _pendingRequestId;
+  bool _showIntent = false;
+  double _intentX = 0.0;
+  double _intentY = 0.0;
 
   void _onEvent(EngineEvent event) {
     if (event.module != 'twitter') return;
 
-    // Accept both requestId and requestId + 1 (replies use +1)
     if (event.requestId == _pendingRequestId || event.requestId == (_pendingRequestId ?? 0) + 1) {
       if (event.operation == BackendEndpoints.twitterPostGet && event.type == 'result') {
         setState(() => _postDetails = event.payload);
@@ -58,10 +58,8 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
     try {
       final engine = ref.read(engineProvider);
 
-      // Listen for events
       final subscription = engine.events.listen(_onEvent);
 
-      // Fetch post details
       await engine.send(EngineRequest(
         requestId: requestId,
         module: 'twitter',
@@ -70,7 +68,6 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
         payload: {'postId': widget.postId},
       ));
 
-      // Fetch replies (use requestId + 1 to differentiate)
       await engine.send(EngineRequest(
         requestId: requestId + 1,
         module: 'twitter',
@@ -79,17 +76,54 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
         payload: {'postId': widget.postId},
       ));
 
-      // Wait a bit for responses, then timeout
       await Future.delayed(const Duration(seconds: 3));
       subscription.cancel();
 
-      // If still loading after timeout, stop loading anyway
       if (mounted && _loading) {
         setState(() => _loading = false);
       }
     } catch (e) {
       debugPrint('Failed to fetch post/replies: $e');
       setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _sendReply() async {
+    if (_replyController.text.trim().isEmpty) return;
+
+    setState(() => _submitting = true);
+    try {
+      final controller = ref.read(twitterFeedProvider.notifier);
+      await controller.sendAction(
+        postId: widget.postId,
+        operation: BackendEndpoints.twitterPostReply,
+        content: _replyController.text,
+        intentX: _showIntent ? _intentX : null,
+        intentY: _showIntent ? _intentY : null,
+      );
+      if (mounted) {
+        _replyController.clear();
+        setState(() {
+          _showIntent = false;
+          _intentX = 0.0;
+          _intentY = 0.0;
+        });
+        FocusScope.of(context).unfocus();
+        await _fetchPostAndReplies();
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Reply sent')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed: $e')),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _submitting = false);
+      }
     }
   }
 
@@ -101,8 +135,6 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final TwitterFeedController controller = ref.read(twitterFeedProvider.notifier);
-
     return Scaffold(
       appBar: AppBar(title: const Text('Thread')),
       resizeToAvoidBottomInset: true,
@@ -266,10 +298,61 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
                         },
                       ),
           ),
+
+          // Intent compass (collapsible, above reply bar)
+          if (_showIntent) ...[
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: const BoxDecoration(
+                border: Border(
+                  top: BorderSide(color: HyfaeColors.border, width: 0.5),
+                ),
+              ),
+              child: Column(
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        'Reply intent',
+                        style: TextStyle(fontSize: 10, color: HyfaeColors.textMuted),
+                      ),
+                      GestureDetector(
+                        onTap: () => setState(() => _showIntent = false),
+                        child: const Icon(Icons.close, size: 16, color: HyfaeColors.textMuted),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  CompassGrid(
+                    x: _intentX,
+                    y: _intentY,
+                    size: 160,
+                    onPositionChanged: (x, y) => setState(() {
+                      _intentX = x;
+                      _intentY = y;
+                    }),
+                  ),
+                ],
+              ),
+            ),
+          ],
+
+          // Reply bar
           Padding(
             padding: const EdgeInsets.all(12.0),
             child: Row(
               children: <Widget>[
+                // Intent toggle button
+                GestureDetector(
+                  onTap: () => setState(() => _showIntent = !_showIntent),
+                  child: Icon(
+                    _showIntent ? Icons.compass_calibration : Icons.compass_calibration_outlined,
+                    size: 20,
+                    color: _showIntent ? HyfaeColors.accent : HyfaeColors.textMuted,
+                  ),
+                ),
+                const SizedBox(width: 8),
                 Expanded(
                   child: TextField(
                     controller: _replyController,
@@ -279,134 +362,11 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
                   ),
                 ),
                 const SizedBox(width: 8),
-                Consumer(
-                  builder: (context, ref, _) => WotRatingHoldWrapper(
-                    onRatingSelected: (result) async {
-                      if (_replyController.text.trim().isEmpty) return;
-                      setState(() => _submitting = true);
-                      try {
-                        // Extract tags from the post being replied to
-                        final List<String> tags = (_postDetails?['tags'] as List?)
-                            ?.whereType<String>()
-                            .toList() ?? ['general'];
-
-                        // Send trust evaluation for all tags in the post
-                        for (final tag in tags) {
-                          await ref.read(engineProvider).send(EngineRequest(
-                            requestId: DateTime.now().millisecondsSinceEpoch,
-                            module: 'network',
-                            operation: 'trust.evaluate',
-                            type: EngineOperationType.command,
-                            payload: {
-                              'subjectPub': _postDetails?['author']?['pubkey']?.toString() ?? widget.postId,
-                              'tag': tag,
-                              'weight': (result.y + 1.0) / 2.0,
-                              'source': 'compass',
-                              if (result.contextNote != null && result.contextNote!.isNotEmpty)
-                                'note': result.contextNote,
-                            },
-                          ));
-                        }
-
-                        await controller.sendAction(
-                          postId: widget.postId,
-                          operation: BackendEndpoints.twitterPostReply,
-                          content: _replyController.text,
-                        );
-                        if (context.mounted) {
-                          _replyController.clear();
-                          FocusScope.of(context).unfocus();
-                          await _fetchPostAndReplies(); // Refresh replies
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Reply sent')),
-                          );
-                        }
-                      } catch (e) {
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text('Failed: $e')),
-                          );
-                        }
-                      } finally {
-                        if (context.mounted) {
-                          setState(() => _submitting = false);
-                        }
-                      }
-                    },
-                    child: FilledButton(
-                      onPressed: _submitting
-                          ? null
-                          : () async {
-                              if (_replyController.text.trim().isEmpty) return;
-
-                              final TrustCompassResult? result =
-                                  await TrustCompassSheet.show(
-                                    context,
-                                    targetId: widget.postId,
-                                    targetNickname: 'Thread',
-                                    showContextField: true,
-                                  );
-
-                              if (!context.mounted || result == null) {
-                                return;
-                              }
-
-                              setState(() => _submitting = true);
-
-                              try {
-                                // Extract tags from the post being replied to
-                                final List<String> tags = (_postDetails?['tags'] as List?)
-                                    ?.whereType<String>()
-                                    .toList() ?? ['general'];
-
-                                // Send trust evaluation for all tags in the post
-                                for (final tag in tags) {
-                                  await ref.read(engineProvider).send(EngineRequest(
-                                    requestId: DateTime.now().millisecondsSinceEpoch,
-                                    module: 'network',
-                                    operation: 'trust.evaluate',
-                                    type: EngineOperationType.command,
-                                    payload: {
-                                      'subjectPub': _postDetails?['author']?['pubkey']?.toString() ?? widget.postId,
-                                      'tag': tag,
-                                      'weight': (result.y + 1.0) / 2.0,
-                                      'source': 'compass',
-                                      if (result.contextNote != null && result.contextNote!.isNotEmpty)
-                                        'note': result.contextNote,
-                                    },
-                                  ));
-                                }
-
-                                await controller.sendAction(
-                                  postId: widget.postId,
-                                  operation: BackendEndpoints.twitterPostReply,
-                                  content: _replyController.text,
-                                );
-                                if (context.mounted) {
-                                  _replyController.clear();
-                                  FocusScope.of(context).unfocus();
-                                  await _fetchPostAndReplies(); // Refresh replies
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(content: Text('Reply sent')),
-                                  );
-                                }
-                              } catch (e) {
-                                if (context.mounted) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(content: Text('Failed: $e')),
-                                  );
-                                }
-                              } finally {
-                                if (context.mounted) {
-                                  setState(() => _submitting = false);
-                                }
-                              }
-                            },
-                      child: _submitting
-                          ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: HyfaeColors.accent))
-                          : const Text('Reply'),
-                    ),
-                  ),
+                FilledButton(
+                  onPressed: _submitting ? null : _sendReply,
+                  child: _submitting
+                      ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: HyfaeColors.accent))
+                      : const Text('Reply'),
                 ),
               ],
             ),

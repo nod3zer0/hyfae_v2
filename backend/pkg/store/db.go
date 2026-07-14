@@ -12,7 +12,7 @@ import (
 
 //go:generate sqlc generate
 
-const schemaVersion = 8
+const schemaVersion = 9
 
 type DB struct {
 	sql *sql.DB
@@ -129,6 +129,14 @@ func (db *DB) migrate() error {
 		if _, err := tx.Exec(migrationV8SQL); err != nil {
 			tx.Rollback()
 			return fmt.Errorf("store: schema migration v8 failed: %w", err)
+		}
+	}
+
+	// Version 8 -> 9: add intent columns to post table
+	if version < 9 {
+		if _, err := tx.Exec(migrationV9SQL); err != nil {
+			tx.Rollback()
+			return fmt.Errorf("store: schema migration v9 failed: %w", err)
 		}
 	}
 
@@ -300,6 +308,12 @@ CREATE TABLE IF NOT EXISTS friend_trust (
     updated_at  INTEGER NOT NULL DEFAULT (unixepoch()),
     PRIMARY KEY (friend_pub, subject_pub, tag)
 );
+`
+
+// migrationV9SQL adds intent compass coordinates to the post table.
+const migrationV9SQL = `
+ALTER TABLE post ADD COLUMN intent_x REAL;
+ALTER TABLE post ADD COLUMN intent_y REAL;
 `
 
 // migrationV6SQL removes the foreign key constraint on post_reply.parent_event_id

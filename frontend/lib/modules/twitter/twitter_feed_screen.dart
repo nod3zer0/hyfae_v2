@@ -1,14 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/empty_state_placeholder.dart';
-import '../../shared/widgets/error_handler.dart';
 import '../stories/stories_bar_provider.dart';
 import '../stories/stories_bar_widget.dart';
 import '../stories/story_view_screen.dart';
-import '../../shared/models/wot_rating.dart';
 
 import 'twitter_compose_screen.dart';
 import 'twitter_feed_provider.dart';
@@ -46,9 +43,6 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> with Sing
     final TwitterFeedState feedState = ref.watch(
       showingFriends ? twitterFriendsFeedProvider : twitterFeedProvider
     );
-
-    // Always use main feed controller for actions (actions don't depend on filtering)
-    final TwitterFeedController controller = ref.read(twitterFeedProvider.notifier);
 
     final List<StoryBarItem> stories = ref.watch(storiesBarProvider);
 
@@ -129,49 +123,11 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> with Sing
                         ),
                       ),
                       onTapAuthor: (author) {
-                        // Navigate to profile screen for this author
                         Navigator.of(context).push(
                           MaterialPageRoute<void>(
                             builder: (_) => ProfileScreen(authorPubkey: author.pubkey),
                           ),
                         );
-                      },
-                      onAction: (WotAction action, {WotRatingValue? rating}) async {
-                        if (!context.mounted) return;
-
-                        try {
-                          print('[Feed] Sending action: ${_actionToOperation(action)} for post ${post.id}');
-                          await controller.sendAction(
-                            operation: _actionToOperation(action),
-                            postId: post.id,
-                            rating: rating?.score,
-                          );
-                          print('[Feed] Action sent successfully');
-
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                duration: const Duration(milliseconds: 900),
-                                content: Text(
-                                  '${_labelForAction(action)} sent'
-                                  '${rating != null ? ' • WoT ${rating.score}' : ''}',
-                                ),
-                              ),
-                            );
-                          }
-                        } catch (e, stack) {
-                          print('[Feed] ERROR sending action: $e\n$stack');
-
-                          if (context.mounted) {
-                            ErrorHandler.showError(
-                              context,
-                              'Failed to ${_labelForAction(action)}',
-                              e,
-                              stackTrace: stack,
-                              allowCopy: true,
-                            );
-                          }
-                        }
                       },
                     );
                   }, childCount: filteredPosts.length),
@@ -200,29 +156,4 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> with Sing
     );
   }
 
-  String _actionToOperation(WotAction action) {
-    switch (action) {
-      case WotAction.like:
-        return 'post.like';
-      case WotAction.repost:
-        return 'post.repost';
-      case WotAction.comment:
-        return 'post.comment';
-      case WotAction.reply:
-        return 'post.reply';
-    }
-  }
-
-  String _labelForAction(WotAction action) {
-    switch (action) {
-      case WotAction.like:
-        return 'Like';
-      case WotAction.repost:
-        return 'Repost';
-      case WotAction.comment:
-        return 'Comment';
-      case WotAction.reply:
-        return 'Reply';
-    }
-  }
 }
