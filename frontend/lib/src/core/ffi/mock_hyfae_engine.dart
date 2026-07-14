@@ -4,6 +4,11 @@ import 'package:frontend/src/core/contracts/backend_contracts.dart';
 import 'package:frontend/src/core/ffi/hyfae_engine.dart';
 
 class MockHyfaeEngine implements HyfaeEngine {
+  MockHyfaeEngine({Map<String, Map<String, Object?>>? responses})
+      : _responses = responses ?? const {};
+
+  final Map<String, Map<String, Object?>> _responses;
+
   final StreamController<EngineEvent> _controller =
       StreamController<EngineEvent>.broadcast();
 
@@ -24,15 +29,30 @@ class MockHyfaeEngine implements HyfaeEngine {
 
   @override
   Future<int> send(EngineRequest request) async {
-    _controller.add(
-      EngineEvent(
-        type: 'ack',
-        module: request.module,
-        operation: request.operation,
-        requestId: request.requestId,
-        payload: request.payload,
-      ),
-    );
+    final key = '${request.module}.${request.operation}';
+    final response = _responses[key];
+
+    if (response != null) {
+      _controller.add(
+        EngineEvent(
+          type: 'result',
+          module: request.module,
+          operation: request.operation,
+          requestId: request.requestId,
+          payload: response,
+        ),
+      );
+    } else {
+      _controller.add(
+        EngineEvent(
+          type: 'ack',
+          module: request.module,
+          operation: request.operation,
+          requestId: request.requestId,
+          payload: request.payload,
+        ),
+      );
+    }
     return 0;
   }
 

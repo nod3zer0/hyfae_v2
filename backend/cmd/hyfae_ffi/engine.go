@@ -47,6 +47,10 @@ var reqRouter *router.EngineRouter
 var globalCtx context.Context
 var globalCancel context.CancelFunc
 
+// eventSink is called to deliver events. In production, main.go sets this to
+// the CGo callback path. Tests replace it with a channel-based collector.
+var eventSink func([]byte)
+
 func InitEngine(configJSON string) {
 	var config struct {
 		DataDir string `json:"dataDir"`
@@ -101,7 +105,7 @@ func InitEngine(configJSON string) {
 		}
 		evtBytes, err := json.Marshal(evt)
 		if err == nil {
-			emitEvent(evtBytes)
+			sinkEvent(evtBytes)
 		}
 	}
 
@@ -206,7 +210,7 @@ func handleRequest(req EngineRequest) {
 
 		evtBytes, err := json.Marshal(evt)
 		if err == nil {
-			emitEvent(evtBytes)
+			sinkEvent(evtBytes)
 		} else {
 			emitError(req, "Failed to encode response JSON")
 		}
@@ -218,7 +222,13 @@ func handleRequest(req EngineRequest) {
 			RequestID: req.RequestID,
 		}
 		evtBytes, _ := json.Marshal(evt)
-		emitEvent(evtBytes)
+		sinkEvent(evtBytes)
+	}
+}
+
+func sinkEvent(jsonBytes []byte) {
+	if eventSink != nil {
+		eventSink(jsonBytes)
 	}
 }
 
@@ -232,5 +242,5 @@ func emitError(req EngineRequest, msg string) {
 		Payload:   errPayload,
 	}
 	evtBytes, _ := json.Marshal(evt)
-	emitEvent(evtBytes)
+	sinkEvent(evtBytes)
 }

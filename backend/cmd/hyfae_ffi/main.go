@@ -37,6 +37,7 @@ func hy_send_json(json *C.char) C.int {
 //export hy_set_event_callback
 func hy_set_event_callback(cb C.EventCallback) C.int {
 	globalCb = cb
+	eventSink = emitEventCGo
 	log.Println("Dart event callback registered")
 	return 0
 }
@@ -61,7 +62,7 @@ func hy_shutdown() C.int {
 	return 0
 }
 
-func emitEvent(jsonBytes []byte) {
+func emitEventCGo(jsonBytes []byte) {
 	if globalCb == nil {
 		return
 	}

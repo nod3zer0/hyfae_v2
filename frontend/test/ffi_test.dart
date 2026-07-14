@@ -1,38 +1,102 @@
 import 'dart:convert';
-import 'package:flutter_test/flutter_test.dart';
-import 'package:frontend/src/core/contracts/backend_contracts.dart';
-import 'package:frontend/src/core/ffi/hyfae_bindings.dart';
-import 'package:frontend/src/core/ffi/hyfae_engine.dart';
 import 'dart:ffi';
 import 'dart:io';
 
+import 'package:flutter_test/flutter_test.dart';
+import 'package:frontend/src/core/contracts/backend_contracts.dart';
+import 'package:frontend/src/core/ffi/hyfae_bindings.dart';
+import 'package:frontend/src/core/ffi/hyfae_event_bridge.dart';
+
+late HyfaeBindings _bindings;
+late HyfaeEventBridge _bridge;
+
+void _initEngine(String dataDir) {
+  final config = jsonEncode({'dataDir': dataDir});
+  _bindings.init(config);
+  _bridge.start();
+}
+
 void main() {
-  test('Test Identity Generation via FFI', () async {
-    // Load libhyfae.so directly from the linux build path
-    final dylib = DynamicLibrary.open('${Directory.current.path}/linux/libhyfae.so');
-    final bindings = HyfaeBindings(dylib);
-    final engine = FfiHyfaeEngine(bindings: bindings);
-    
-    await engine.initialize();
-    
-    // Listen to all events and print them
-    engine.events.listen((event) {
-      print('RCV: ${event.type} | ${event.module}.${event.operation} | payload: ${event.payload}');
+  late Directory tmpDir;
+
+  setUp(() {
+    final dylib =
+        DynamicLibrary.open('${Directory.current.path}/linux/libhyfae.so');
+    _bindings = HyfaeBindings(dylib);
+    tmpDir = Directory.systemTemp.createTempSync('ffi_test_');
+  });
+
+  tearDown(() async {
+    await _bridge.close();
+    _bindings.shutdown();
+    if (tmpDir.existsSync()) {
+      tmpDir.deleteSync(recursive: true);
+    }
+  });
+
+  test('identity.generate returns a result event', () async {
+    _bridge = HyfaeEventBridge(_bindings);
+    _initEngine(tmpDir.path);
+
+    const req = EngineRequest(
+      requestId: 1,
+      module: 'identity',
+      operation: 'generate',
+      type: EngineOperationType.command,
+    );
+    _bindings.sendJson(jsonEncode(req.toJson()));
+
+    final event = await _bridge.stream
+        .firstWhere((e) => e.requestId == 1)
+        .timeout(const Duration(seconds: 5));
+
+    expect(event.type, anyOf('result', 'ack'));
+    expect(event.module, equals('identity'));
+    expect(event.operation, equals('generate'));
+  });
+
+  test('unknown module returns an error event', () async {
+    _bridge = HyfaeEventBridge(_bindings);
+    _initEngine(tmpDir.path);
+
+    const req = EngineRequest(
+      requestId: 2,
+      module: 'nonexistent_module',
+      operation: 'do_something',
+      type: EngineOperationType.query,
+    );
+    _bindings.sendJson(jsonEncode(req.toJson()));
+
+    final event = await _bridge.stream
+        .firstWhere((e) => e.requestId == 2)
+        .timeout(const Duration(seconds: 5));
+
+    expect(event.type, equals('error'));
+    expect(event.requestId, equals(2));
+  });
+
+  test('multiple requests get distinct responses', () async {
+    _bridge = HyfaeEventBridge(_bindings);
+    _initEngine(tmpDir.path);
+
+    final receivedIds = <int>{};
+    final sub = _bridge.stream.listen((e) {
+      if (e.requestId != null) receivedIds.add(e.requestId!);
     });
-    
-    final req = const EngineRequest(
+
+    for (var i = 10; i < 13; i++) {
+      final req = EngineRequest(
+        requestId: i,
         module: 'identity',
         operation: 'generate',
-        requestId: 123,
         type: EngineOperationType.command,
-        payload: {},
-    );
-    
-    print('Sending request...');
-    final status = await engine.send(req);
-    print('Send status: $status');
-    
-    await Future.delayed(const Duration(seconds: 2));
-    await engine.shutdown();
+      );
+      _bindings.sendJson(jsonEncode(req.toJson()));
+    }
+
+    await Future<void>.delayed(const Duration(seconds: 2));
+    await sub.cancel();
+
+    expect(receivedIds, containsAll([10, 11, 12]));
   });
 }
