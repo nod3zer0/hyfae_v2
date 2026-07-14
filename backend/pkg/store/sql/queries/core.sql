@@ -12,10 +12,11 @@ ON CONFLICT(nostr_pub) DO UPDATE SET
 INSERT INTO node (nostr_pub) VALUES (?) ON CONFLICT DO NOTHING;
 
 -- name: InsertRelationship :exec
-INSERT INTO relationship (from_pub, to_pub, kind, created_at)
-VALUES (?, ?, ?, strftime('%s', 'now'))
+INSERT INTO relationship (from_pub, to_pub, kind, created_at, updated_at)
+VALUES (?, ?, ?, strftime('%s', 'now'), strftime('%s', 'now'))
 ON CONFLICT(from_pub, to_pub) DO UPDATE SET
-    kind = excluded.kind;
+    kind = excluded.kind,
+    updated_at = strftime('%s', 'now');
 
 -- name: GetFollows :many
 SELECT to_pub FROM relationship WHERE from_pub = ? AND kind = 'follow';

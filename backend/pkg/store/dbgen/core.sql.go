@@ -514,7 +514,7 @@ func (q *Queries) GetFriendTrustForSubject(ctx context.Context, arg GetFriendTru
 }
 
 const getGraphEdges = `-- name: GetGraphEdges :many
-SELECT from_pub, to_pub, kind, created_at FROM relationship
+SELECT from_pub, to_pub, kind, created_at, updated_at FROM relationship
 `
 
 func (q *Queries) GetGraphEdges(ctx context.Context) ([]Relationship, error) {
@@ -531,6 +531,7 @@ func (q *Queries) GetGraphEdges(ctx context.Context) ([]Relationship, error) {
 			&i.ToPub,
 			&i.Kind,
 			&i.CreatedAt,
+			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -1338,10 +1339,11 @@ func (q *Queries) InsertPostRepost(ctx context.Context, arg InsertPostRepostPara
 }
 
 const insertRelationship = `-- name: InsertRelationship :exec
-INSERT INTO relationship (from_pub, to_pub, kind, created_at)
-VALUES (?, ?, ?, strftime('%s', 'now'))
+INSERT INTO relationship (from_pub, to_pub, kind, created_at, updated_at)
+VALUES (?, ?, ?, strftime('%s', 'now'), strftime('%s', 'now'))
 ON CONFLICT(from_pub, to_pub) DO UPDATE SET
-    kind = excluded.kind
+    kind = excluded.kind,
+    updated_at = strftime('%s', 'now')
 `
 
 type InsertRelationshipParams struct {

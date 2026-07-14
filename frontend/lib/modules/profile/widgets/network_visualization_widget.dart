@@ -195,7 +195,7 @@ class _NetworkVisualizationWidgetState extends State<NetworkVisualizationWidget>
     const damp = 0.75;
     const wall = 0.04;
     const cent = 0.0018;
-    const rest = {'follow': 120.0, 'relay': 150.0, 'extended': 120.0};
+    const rest = {'follow': 120.0, 'relay': 150.0, 'know': 120.0};
 
     // Forces
     for (final n in _nodes) {
@@ -270,7 +270,7 @@ class _NetworkVisualizationWidgetState extends State<NetworkVisualizationWidget>
     }
 
     if (_random.nextDouble() < 0.04 && _settled > 80) {
-      final pool = _edges.where((e) => e.kind != 'extended').toList();
+      final pool = _edges.where((e) => e.kind != 'know').toList();
       if (pool.isNotEmpty) {
         final e = pool[_random.nextInt(pool.length)];
         final a = _nodeMap[e.a];
@@ -370,7 +370,7 @@ class _NetworkVisualizationWidgetState extends State<NetworkVisualizationWidget>
                     const SizedBox(height: 6),
                     _LegendItem(color: const Color(0xFF4A7838), label: 'follows'),
                     const SizedBox(height: 6),
-                    _LegendItem(color: const Color(0xFF2A4828), label: 'extended'),
+                    _LegendItem(color: const Color(0xFF2A4828), label: 'know'),
                     const SizedBox(height: 6),
                     _LegendItem(color: const Color(0xFFC9933A), label: 'relay', isRelay: true),
                   ],
@@ -515,7 +515,7 @@ class _NetworkPainter extends CustomPainter {
       } else if (e.kind == 'relay') {
         col = const Color.fromRGBO(140, 100, 40, 0.35);
         strokeWidth = 0.7;
-      } else if (e.kind == 'extended') {
+      } else if (e.kind == 'know') {
         col = const Color.fromRGBO(50, 80, 35, 0.3);
         strokeWidth = 0.5;
       } else {

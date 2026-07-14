@@ -93,6 +93,7 @@ type Relationship struct {
 	ToPub     string
 	Kind      string
 	CreatedAt int64
+	UpdatedAt int64
 }
 
 type Relay struct {

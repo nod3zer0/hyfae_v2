@@ -131,7 +131,7 @@ final networkGraphProvider = FutureProvider<NetworkGraphData>((ref) async {
       'nod3zer0', 'spore_42', 'hyphae_net', 'wood_wide'
     ];
     for (int i = 0; i < extended.length; i++) {
-       nodes.add(NetworkNode(id: 'e$i', kind: 'extended', label: extended[i], sub: 'depth-2 peer'));
+       nodes.add(NetworkNode(id: 'e$i', kind: 'know', label: extended[i], sub: 'depth-2 peer'));
     }
 
     final relays = ['relay1', 'nos.lol', 'relay2', 'relay3', 'relay4'];
@@ -141,7 +141,7 @@ final networkGraphProvider = FutureProvider<NetworkGraphData>((ref) async {
 
     final edges = <NetworkEdge>[];
     final fNodes = nodes.where((n) => n.kind == 'follow').toList();
-    final eNodes = nodes.where((n) => n.kind == 'extended').toList();
+    final eNodes = nodes.where((n) => n.kind == 'know').toList();
     final rNodes = nodes.where((n) => n.kind == 'relay').toList();
 
     for (final f in fNodes) {
@@ -160,7 +160,7 @@ final networkGraphProvider = FutureProvider<NetworkGraphData>((ref) async {
     for (int i = 0; i < eNodes.length; i++) {
       final e = eNodes[i];
       final f = fNodes[i % fNodes.length];
-      edges.add(NetworkEdge(a: f.id, b: e.id, kind: 'extended'));
+      edges.add(NetworkEdge(a: f.id, b: e.id, kind: 'know'));
       if (i % 3 == 0) {
         final r = rNodes[i % rNodes.length];
         edges.add(NetworkEdge(a: e.id, b: r.id, kind: 'relay'));

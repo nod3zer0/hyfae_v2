@@ -25,7 +25,7 @@ class TrustService {
           'subjectPub': subjectPub,
           'tag': tag,
           'weight': weight,
-          'source': 'compass',
+          'source': 'slider',
           if (note != null && note.isNotEmpty) 'note': note,
         },
       );

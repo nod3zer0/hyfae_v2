@@ -20,8 +20,9 @@ CREATE TABLE IF NOT EXISTS node (
 CREATE TABLE IF NOT EXISTS relationship (
     from_pub   TEXT    NOT NULL REFERENCES node(nostr_pub) ON DELETE CASCADE,
     to_pub     TEXT    NOT NULL REFERENCES node(nostr_pub) ON DELETE CASCADE,
-    kind       TEXT    NOT NULL CHECK(kind IN ('follow', 'extended', 'relay')),
+    kind       TEXT    NOT NULL CHECK(kind IN ('follow', 'friend', 'blocked', 'know')),
     created_at INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (from_pub, to_pub)
 );
 
@@ -70,7 +71,7 @@ CREATE TABLE IF NOT EXISTS trust_evaluation (
     subject_pub TEXT NOT NULL REFERENCES node(nostr_pub) ON DELETE CASCADE,
     tag         TEXT NOT NULL,
     weight      REAL NOT NULL CHECK(weight >= 0.0 AND weight <= 1.0),
-    source      TEXT NOT NULL CHECK(source IN ('manual', 'compass')),
+    source      TEXT NOT NULL DEFAULT 'slider',
     note        TEXT,
     created_at  INTEGER NOT NULL DEFAULT (unixepoch()),
     updated_at  INTEGER NOT NULL DEFAULT (unixepoch()),

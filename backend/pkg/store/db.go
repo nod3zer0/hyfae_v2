@@ -12,7 +12,7 @@ import (
 
 //go:generate sqlc generate
 
-const schemaVersion = 9
+const schemaVersion = 10
 
 type DB struct {
 	sql *sql.DB
@@ -137,6 +137,14 @@ func (db *DB) migrate() error {
 		if _, err := tx.Exec(migrationV9SQL); err != nil {
 			tx.Rollback()
 			return fmt.Errorf("store: schema migration v9 failed: %w", err)
+		}
+	}
+
+	// Version 9 -> 10: align relationship and trust_evaluation with ERD
+	if version < 10 {
+		if _, err := tx.Exec(migrationV10SQL); err != nil {
+			tx.Rollback()
+			return fmt.Errorf("store: schema migration v10 failed: %w", err)
 		}
 	}
 
@@ -314,6 +322,51 @@ CREATE TABLE IF NOT EXISTS friend_trust (
 const migrationV9SQL = `
 ALTER TABLE post ADD COLUMN intent_x REAL;
 ALTER TABLE post ADD COLUMN intent_y REAL;
+`
+
+// migrationV10SQL aligns relationship and trust_evaluation tables with the ERD.
+// - relationship: CHECK updated to ('follow','friend','blocked','know'), 'extended'->'know', add updated_at
+// - trust_evaluation: source CHECK removed (was 'manual'|'compass', now any string with default 'slider')
+const migrationV10SQL = `
+-- 1. Recreate relationship with correct CHECK and updated_at column
+CREATE TABLE relationship_new (
+    from_pub   TEXT    NOT NULL REFERENCES node(nostr_pub) ON DELETE CASCADE,
+    to_pub     TEXT    NOT NULL REFERENCES node(nostr_pub) ON DELETE CASCADE,
+    kind       TEXT    NOT NULL CHECK(kind IN ('follow', 'friend', 'blocked', 'know')),
+    created_at INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (from_pub, to_pub)
+);
+
+INSERT INTO relationship_new (from_pub, to_pub, kind, created_at, updated_at)
+SELECT from_pub, to_pub,
+    CASE WHEN kind = 'extended' THEN 'know' ELSE kind END,
+    created_at, created_at
+FROM relationship
+WHERE kind IN ('follow', 'extended');
+
+DROP TABLE relationship;
+ALTER TABLE relationship_new RENAME TO relationship;
+CREATE INDEX IF NOT EXISTS idx_relationship_from_to ON relationship(from_pub, to_pub);
+
+-- 2. Recreate trust_evaluation without source CHECK constraint
+CREATE TABLE trust_evaluation_new (
+    id          TEXT PRIMARY KEY,
+    subject_pub TEXT NOT NULL REFERENCES node(nostr_pub) ON DELETE CASCADE,
+    tag         TEXT NOT NULL,
+    weight      REAL NOT NULL CHECK(weight >= 0.0 AND weight <= 1.0),
+    source      TEXT NOT NULL DEFAULT 'slider',
+    note        TEXT,
+    created_at  INTEGER NOT NULL DEFAULT (unixepoch()),
+    updated_at  INTEGER NOT NULL DEFAULT (unixepoch()),
+    UNIQUE(subject_pub, tag)
+);
+
+INSERT INTO trust_evaluation_new SELECT * FROM trust_evaluation;
+DROP TABLE trust_evaluation;
+ALTER TABLE trust_evaluation_new RENAME TO trust_evaluation;
+CREATE INDEX IF NOT EXISTS idx_trust_eval_subject ON trust_evaluation(subject_pub);
+CREATE INDEX IF NOT EXISTS idx_trust_eval_tag ON trust_evaluation(tag);
 `
 
 // migrationV6SQL removes the foreign key constraint on post_reply.parent_event_id

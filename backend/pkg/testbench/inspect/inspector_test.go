@@ -55,7 +55,7 @@ func TestFormatTrustGraph(t *testing.T) {
 		Nodes: []TrustNode{
 			{Pubkey: "pubkey1abc", Nickname: "Alice", Kind: "self"},
 			{Pubkey: "pubkey2def", Nickname: "Bob", Kind: "follow"},
-			{Pubkey: "pubkey3ghi", Nickname: "Charlie", Kind: "extended"},
+			{Pubkey: "pubkey3ghi", Nickname: "Charlie", Kind: "know"},
 		},
 		Edges: []TrustEdge{
 			{From: "pubkey1abc", To: "pubkey2def", Weight: 0.8, Tag: "tech"},

@@ -71,7 +71,7 @@ func (s *Service) graphGet(payload json.RawMessage) (json.RawMessage, error) {
 
 	var nodes []map[string]interface{}
 	for _, n := range dbNodes {
-		kind := "extended"
+		kind := "know"
 		label := n.Nickname
 		if label == "" {
 			label = n.NostrPub[:8] // fallback to short pubkey
@@ -95,7 +95,7 @@ func (s *Service) graphGet(payload json.RawMessage) (json.RawMessage, error) {
 			"kind":    kind,
 			"label":   label,
 			"sub":     "nostr node",
-			"trusted": kind == "follow" || kind == "self",
+			"trusted": kind == "follow" || kind == "friend" || kind == "self",
 		})
 	}
 
@@ -398,9 +398,8 @@ func (s *Service) trustEvaluate(payload json.RawMessage) (json.RawMessage, error
 		return nil, fmt.Errorf("network: weight must be between 0.0 and 1.0")
 	}
 
-	// Validate source
-	if req.Source != "manual" && req.Source != "compass" {
-		return nil, fmt.Errorf("network: source must be 'manual' or 'compass'")
+	if req.Source == "" {
+		req.Source = "slider"
 	}
 
 	// Decode npub if needed
@@ -825,7 +824,7 @@ func ingestContactList(ctx context.Context, db *store.DB, localPub string, ev *n
 		_ = db.Q.InsertRelationship(ctx, dbgen.InsertRelationshipParams{
 			FromPub: ev.PubKey,
 			ToPub:   contactPub,
-			Kind:    "extended",
+			Kind:    "know",
 		})
 	}
 

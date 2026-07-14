@@ -16,7 +16,12 @@ erDiagram
 
     Post }o--o{ Tag : Has
 
-    %% QuotePost = community note (quote + intent)
+    %% ContextNote = community note added to a post
+    Post ||--o{ ContextNote : "has context"
+    ContextNote }o--|| Node : Author
+    ContextNote }o--|| User : Author
+
+    %% QuotePost = quote post (quote + intent)
     QuotePost ||--|| Post : "quotes"
     QuotePost }o--|| Node : Author
     QuotePost }o--|| User : Author
@@ -94,6 +99,15 @@ erDiagram
         string repost_event_id
         string original_event_id
         Intent intent "tone of the community note"
+    }
+
+    ContextNote {
+        string post_id
+        string author_pub
+        string note
+        float x_coord "compass X"
+        float y_coord "compass Y"
+        int created_at
     }
 
     Repost {
