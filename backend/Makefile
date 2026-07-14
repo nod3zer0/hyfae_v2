@@ -1,4 +1,4 @@
-.PHONY: all build clean copy android android-arm64 android-x86_64 android-copy testbench
+.PHONY: all build clean copy android android-arm64 android-x86_64 android-copy testbench docs
 
 NDK_ROOT ?= $(HOME)/Android/Sdk/ndk/28.2.13676358
 NDK_TOOLCHAIN = $(NDK_ROOT)/toolchains/llvm/prebuilt/linux-x86_64
@@ -43,6 +43,12 @@ android-copy:
 
 testbench:
 	go build -o testbench-cli ./cmd/testbench
+
+# === Docs ===
+
+docs:
+	PUPPETEER_EXECUTABLE_PATH=$$(which google-chrome-stable || which chromium-browser || echo chrome) \
+		mmdc -i docs/schema-erd.mmd -o docs/schema-erd.png -b white -w 2048
 
 clean:
 	rm -f libhyfae.so libhyfae.h testbench-cli
