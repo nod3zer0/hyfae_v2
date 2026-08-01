@@ -3,10 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/compass_grid.dart';
+import '../../shared/widgets/tag_chip.dart';
 import '../../src/core/contracts/backend_contracts.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import '../../shared/engine_provider.dart';
 import 'twitter_feed_provider.dart';
+import 'widgets/tag_repair_sheet.dart';
 
 class TwitterPostScreen extends ConsumerStatefulWidget {
   const TwitterPostScreen({super.key, required this.postId});
@@ -22,6 +24,7 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
   bool _submitting = false;
   Map<String, dynamic>? _postDetails;
   List<dynamic> _replies = [];
+  List<dynamic> _tagRepairs = [];
   bool _loading = true;
   int? _pendingRequestId;
   bool _showIntent = false;
@@ -31,7 +34,8 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
   void _onEvent(EngineEvent event) {
     if (event.module != 'twitter') return;
 
-    if (event.requestId == _pendingRequestId || event.requestId == (_pendingRequestId ?? 0) + 1) {
+    final baseId = _pendingRequestId ?? 0;
+    if (event.requestId == baseId || event.requestId == baseId + 1 || event.requestId == baseId + 2) {
       if (event.operation == BackendEndpoints.twitterPostGet && event.type == 'result') {
         setState(() => _postDetails = event.payload);
       } else if (event.operation == BackendEndpoints.twitterPostGetReplies && event.type == 'result') {
@@ -40,6 +44,10 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
         }
         setState(() => _loading = false);
         _pendingRequestId = null;
+      } else if (event.operation == BackendEndpoints.twitterPostGetTagRepairs && event.type == 'result') {
+        if (event.payload['items'] != null) {
+          setState(() => _tagRepairs = event.payload['items'] as List<dynamic>);
+        }
       }
     }
   }
@@ -72,6 +80,14 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
         requestId: requestId + 1,
         module: 'twitter',
         operation: BackendEndpoints.twitterPostGetReplies,
+        type: EngineOperationType.query,
+        payload: {'postId': widget.postId},
+      ));
+
+      await engine.send(EngineRequest(
+        requestId: requestId + 2,
+        module: 'twitter',
+        operation: BackendEndpoints.twitterPostGetTagRepairs,
         type: EngineOperationType.query,
         payload: {'postId': widget.postId},
       ));
@@ -213,6 +229,88 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
                           ],
                         ),
                       ],
+                      // Tags
+                      if (_postDetails?['tags'] != null && (_postDetails!['tags'] as List).isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 4,
+                          runSpacing: 4,
+                          children: (_postDetails!['tags'] as List)
+                              .map((t) => TagChip(tag: t.toString()))
+                              .toList(),
+                        ),
+                      ],
+                      // Tag repair suggestions
+                      if (_tagRepairs.isNotEmpty) ...[
+                        const SizedBox(height: 12),
+                        const Text(
+                          'Tag Repair Suggestions',
+                          style: TextStyle(
+                            color: HyfaeColors.textMuted,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        ..._tagRepairs.map((repair) {
+                          final r = repair as Map<String, dynamic>;
+                          final suggestedTags = (r['suggestedTags'] as List?)
+                              ?.map((t) => t.toString())
+                              .toList() ?? [];
+                          final reason = r['reason']?.toString() ?? '';
+                          final author = r['authorNickname']?.toString() ??
+                              (r['authorPub']?.toString().substring(0, 8) ?? 'anon');
+                          return Container(
+                            margin: const EdgeInsets.only(bottom: 4),
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: HyfaeColors.card,
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(color: HyfaeColors.border, width: 0.5),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    const Icon(Icons.label_outline, size: 12, color: HyfaeColors.accent),
+                                    const SizedBox(width: 4),
+                                    Text(author, style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 10)),
+                                    const Text(' suggests: ', style: TextStyle(color: HyfaeColors.textMuted, fontSize: 10)),
+                                  ],
+                                ),
+                                const SizedBox(height: 4),
+                                Wrap(
+                                  spacing: 4,
+                                  runSpacing: 2,
+                                  children: suggestedTags
+                                      .map((t) => TagChip(tag: t))
+                                      .toList(),
+                                ),
+                                if (reason.isNotEmpty) ...[
+                                  const SizedBox(height: 4),
+                                  Text(reason, style: const TextStyle(color: HyfaeColors.textDim, fontSize: 11)),
+                                ],
+                              ],
+                            ),
+                          );
+                        }),
+                      ],
+                      // Tag repair action
+                      const SizedBox(height: 8),
+                      GestureDetector(
+                        onTap: () => TagRepairSheet.show(
+                          context,
+                          postId: widget.postId,
+                          currentTags: (_postDetails?['tags'] as List?)
+                              ?.map((t) => t.toString())
+                              .toList() ?? [],
+                        ),
+                        child: const Text(
+                          'Suggest tag repair',
+                          style: TextStyle(color: HyfaeColors.accent, fontSize: 11),
+                        ),
+                      ),
                     ],
                   ),
           ),

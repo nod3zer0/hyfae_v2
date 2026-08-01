@@ -137,6 +137,62 @@ CREATE TABLE IF NOT EXISTS friend_trust (
     PRIMARY KEY (friend_pub, subject_pub, tag)
 );
 
+-- Tag system
+CREATE TABLE IF NOT EXISTS tag (
+    name       TEXT PRIMARY KEY,
+    parent     TEXT,
+    created_at INTEGER NOT NULL DEFAULT (unixepoch())
+);
+
+CREATE INDEX IF NOT EXISTS idx_tag_parent ON tag(parent);
+
+CREATE TABLE IF NOT EXISTS post_tag (
+    post_event_id TEXT NOT NULL REFERENCES post(event_id) ON DELETE CASCADE,
+    tag_name      TEXT NOT NULL REFERENCES tag(name) ON DELETE CASCADE,
+    source        TEXT NOT NULL DEFAULT 'author',
+    created_at    INTEGER NOT NULL DEFAULT (unixepoch()),
+    PRIMARY KEY (post_event_id, tag_name)
+);
+
+CREATE INDEX IF NOT EXISTS idx_post_tag_tag ON post_tag(tag_name);
+CREATE INDEX IF NOT EXISTS idx_post_tag_post ON post_tag(post_event_id);
+
+CREATE TABLE IF NOT EXISTS tag_repair (
+    id             TEXT PRIMARY KEY,
+    post_event_id  TEXT NOT NULL,
+    author_pub     TEXT NOT NULL REFERENCES node(nostr_pub),
+    suggested_tags TEXT NOT NULL,
+    reason         TEXT NOT NULL DEFAULT '',
+    event_id       TEXT,
+    created_at     INTEGER NOT NULL DEFAULT (unixepoch())
+);
+
+CREATE INDEX IF NOT EXISTS idx_tag_repair_post ON tag_repair(post_event_id);
+
+-- Seed canonical tags
+INSERT OR IGNORE INTO tag (name, parent) VALUES
+    ('tech', NULL),
+    ('tech/programming', 'tech'),
+    ('tech/programming/dart', 'tech/programming'),
+    ('tech/programming/rust', 'tech/programming'),
+    ('tech/programming/go', 'tech/programming'),
+    ('tech/ai', 'tech'),
+    ('tech/security', 'tech'),
+    ('politics', NULL),
+    ('politics/policy', 'politics'),
+    ('politics/activism', 'politics'),
+    ('art', NULL),
+    ('art/music', 'art'),
+    ('art/visual', 'art'),
+    ('science', NULL),
+    ('science/physics', 'science'),
+    ('science/biology', 'science'),
+    ('nostr', NULL),
+    ('nostr/nips', 'nostr'),
+    ('nostr/clients', 'nostr'),
+    ('hyfae', NULL),
+    ('general', NULL);
+
 -- Performance indices
 CREATE INDEX IF NOT EXISTS idx_post_created_at ON post(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_relationship_from_to ON relationship(from_pub, to_pub);

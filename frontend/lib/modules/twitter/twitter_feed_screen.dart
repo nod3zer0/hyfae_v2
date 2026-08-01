@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/empty_state_placeholder.dart';
+import '../../shared/providers/pinned_tags_provider.dart';
+import '../../shared/providers/topic_provider.dart';
 import '../stories/stories_bar_provider.dart';
 import '../stories/stories_bar_widget.dart';
 import '../stories/story_view_screen.dart';
@@ -10,6 +12,7 @@ import '../stories/story_view_screen.dart';
 import 'twitter_compose_screen.dart';
 import 'twitter_feed_provider.dart';
 import 'twitter_friends_feed_provider.dart';
+import 'twitter_tag_feed_provider.dart';
 import '../profile/profile_screen.dart';
 import 'twitter_post_screen.dart';
 import 'widgets/twitter_post_card.dart';
@@ -21,32 +24,49 @@ class TwitterFeedScreen extends ConsumerStatefulWidget {
   ConsumerState<TwitterFeedScreen> createState() => _TwitterFeedScreenState();
 }
 
-class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> with SingleTickerProviderStateMixin {
-  late TabController _tabController;
+class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen>
+    with TickerProviderStateMixin {
+  TabController? _tabController;
+  int _prevTabCount = 0;
 
-  @override
-  void initState() {
-    super.initState();
-    _tabController = TabController(length: 2, vsync: this);
+  void _rebuildTabController(int tabCount) {
+    if (_tabController != null && _prevTabCount == tabCount) return;
+    final oldIndex = _tabController?.index ?? 0;
+    _tabController?.dispose();
+    _tabController = TabController(
+      length: tabCount,
+      vsync: this,
+      initialIndex: oldIndex.clamp(0, tabCount - 1),
+    );
+    _prevTabCount = tabCount;
   }
 
   @override
   void dispose() {
-    _tabController.dispose();
+    _tabController?.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    // Use different provider based on active tab
-    final bool showingFriends = _tabController.index == 1;
-    final TwitterFeedState feedState = ref.watch(
-      showingFriends ? twitterFriendsFeedProvider : twitterFeedProvider
-    );
+    final pinnedTags = ref.watch(pinnedTagsProvider);
+    final totalTabs = 2 + pinnedTags.length;
+    _rebuildTabController(totalTabs);
+
+    final tabIndex = _tabController!.index;
+
+    // Select the right feed state based on active tab
+    TwitterFeedState feedState;
+    if (tabIndex == 0) {
+      feedState = ref.watch(twitterFeedProvider);
+    } else if (tabIndex == 1) {
+      feedState = ref.watch(twitterFriendsFeedProvider);
+    } else {
+      final tag = pinnedTags[tabIndex - 2];
+      feedState = ref.watch(twitterTagFeedProvider(tag));
+    }
 
     final List<StoryBarItem> stories = ref.watch(storiesBarProvider);
-
-    // No client-side filtering needed anymore - backend handles it
     final filteredPosts = feedState.posts;
 
     return Scaffold(
@@ -54,17 +74,25 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> with Sing
         title: const Text('hyfae'),
         bottom: TabBar(
           controller: _tabController,
+          isScrollable: true,
           indicatorColor: HyfaeColors.accent,
           labelColor: HyfaeColors.accent,
           unselectedLabelColor: HyfaeColors.textMuted,
-          onTap: (_) => setState(() {}), // Trigger rebuild on tab change
-          tabs: const [
-            Tab(text: 'All'),
-            Tab(text: 'Friends'),
+          onTap: (_) => setState(() {}),
+          tabAlignment: TabAlignment.start,
+          tabs: [
+            const Tab(text: 'All'),
+            const Tab(text: 'Friends'),
+            ...pinnedTags.map((tag) => Tab(text: '#$tag')),
           ],
         ),
         actions: <Widget>[
-          // Relay status dots
+          IconButton(
+            icon: const Icon(Icons.add_circle_outline, size: 20),
+            color: HyfaeColors.textMuted,
+            tooltip: 'Join universe',
+            onPressed: () => _showTagBrowser(context),
+          ),
           Padding(
             padding: const EdgeInsets.only(right: 12),
             child: Row(
@@ -88,49 +116,51 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> with Sing
             )
           : CustomScrollView(
               slivers: <Widget>[
-                SliverToBoxAdapter(
-                  child: StoriesBarWidget(
-                    items: stories,
-                    onTapStory: (StoryBarItem item) {
-                      Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => StoryViewScreen(storyId: item.id),
-                        ),
-                      );
-                    },
+                if (tabIndex <= 1)
+                  SliverToBoxAdapter(
+                    child: StoriesBarWidget(
+                      items: stories,
+                      onTapStory: (StoryBarItem item) {
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => StoryViewScreen(storyId: item.id),
+                          ),
+                        );
+                      },
+                    ),
                   ),
-                ),
                 if (filteredPosts.isEmpty)
                   SliverFillRemaining(
                     hasScrollBody: false,
                     child: EmptyStatePlaceholder(
-                      message: _tabController.index == 0
-                          ? 'No posts yet. Tap + to post.'
-                          : 'No posts from follows yet.\nFollow people to see their posts.',
+                      message: _emptyMessage(tabIndex, pinnedTags),
                     ),
                   ),
                 SliverList(
-                  delegate: SliverChildBuilderDelegate((
-                    BuildContext context,
-                    int index,
-                  ) {
-                    final post = filteredPosts[index];
-                    return TwitterPostCard(
-                      post: post,
-                      onOpen: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => TwitterPostScreen(postId: post.id),
-                        ),
-                      ),
-                      onTapAuthor: (author) {
-                        Navigator.of(context).push(
+                  delegate: SliverChildBuilderDelegate(
+                    (BuildContext context, int index) {
+                      final post = filteredPosts[index];
+                      return TwitterPostCard(
+                        post: post,
+                        onOpen: () => Navigator.of(context).push(
                           MaterialPageRoute<void>(
-                            builder: (_) => ProfileScreen(authorPubkey: author.pubkey),
+                            builder: (_) =>
+                                TwitterPostScreen(postId: post.id),
                           ),
-                        );
-                      },
-                    );
-                  }, childCount: filteredPosts.length),
+                        ),
+                        onTapAuthor: (author) {
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) =>
+                                  ProfileScreen(authorPubkey: author.pubkey),
+                            ),
+                          );
+                        },
+                        onTapTag: (tag) => _pinAndSwitchToTag(tag, pinnedTags),
+                      );
+                    },
+                    childCount: filteredPosts.length,
+                  ),
                 ),
               ],
             ),
@@ -148,6 +178,50 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> with Sing
     );
   }
 
+  String _emptyMessage(int tabIndex, List<String> pinnedTags) {
+    if (tabIndex == 0) return 'No posts yet. Tap + to post.';
+    if (tabIndex == 1) {
+      return 'No posts from follows yet.\nFollow people to see their posts.';
+    }
+    final tag = pinnedTags[tabIndex - 2];
+    return 'No posts in #$tag yet.\nBe the first to post here.';
+  }
+
+  void _pinAndSwitchToTag(String tag, List<String> pinnedTags) {
+    final existingIndex = pinnedTags.indexOf(tag);
+    if (existingIndex >= 0) {
+      _tabController?.animateTo(existingIndex + 2);
+      setState(() {});
+    } else {
+      ref.read(pinnedTagsProvider.notifier).pinTag(tag);
+    }
+  }
+
+  void _showTagBrowser(BuildContext context) {
+    final topics = ref.read(topicTreeProvider);
+    final pinned = ref.read(pinnedTagsProvider);
+
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: HyfaeColors.card,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (context) => _TagBrowserSheet(
+        topics: topics,
+        pinned: pinned,
+        onPin: (tag) {
+          ref.read(pinnedTagsProvider.notifier).pinTag(tag);
+          Navigator.of(context).pop();
+        },
+        onUnpin: (tag) {
+          ref.read(pinnedTagsProvider.notifier).unpinTag(tag);
+          Navigator.of(context).pop();
+        },
+      ),
+    );
+  }
+
   static Widget _relayDot(Color color) {
     return Container(
       width: 6,
@@ -155,5 +229,111 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> with Sing
       decoration: BoxDecoration(shape: BoxShape.circle, color: color),
     );
   }
+}
 
+class _TagBrowserSheet extends StatefulWidget {
+  const _TagBrowserSheet({
+    required this.topics,
+    required this.pinned,
+    required this.onPin,
+    required this.onUnpin,
+  });
+
+  final List<String> topics;
+  final List<String> pinned;
+  final void Function(String) onPin;
+  final void Function(String) onUnpin;
+
+  @override
+  State<_TagBrowserSheet> createState() => _TagBrowserSheetState();
+}
+
+class _TagBrowserSheetState extends State<_TagBrowserSheet> {
+  String _query = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final filtered = _query.isEmpty
+        ? widget.topics
+        : widget.topics.where((t) => t.contains(_query.toLowerCase())).toList();
+
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Discover Universes',
+            style: TextStyle(
+              color: HyfaeColors.text,
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            onChanged: (v) => setState(() => _query = v),
+            style: const TextStyle(color: HyfaeColors.text, fontSize: 12),
+            decoration: InputDecoration(
+              hintText: 'Search tags...',
+              hintStyle: TextStyle(color: HyfaeColors.textMuted, fontSize: 12),
+              prefixIcon: const Icon(Icons.search, size: 16, color: HyfaeColors.textMuted),
+              isDense: true,
+              contentPadding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+                borderSide: BorderSide(color: HyfaeColors.border),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Flexible(
+            child: Material(
+              color: Colors.transparent,
+              child: ListView.builder(
+                shrinkWrap: true,
+                itemCount: filtered.length,
+                itemBuilder: (context, index) {
+                  final tag = filtered[index];
+                  final isPinned = widget.pinned.contains(tag);
+                  return ListTile(
+                  dense: true,
+                  visualDensity: VisualDensity.compact,
+                  leading: Icon(
+                    isPinned ? Icons.push_pin : Icons.tag,
+                    size: 16,
+                    color: isPinned ? HyfaeColors.accent : HyfaeColors.textMuted,
+                  ),
+                  title: Text(
+                    '#$tag',
+                    style: TextStyle(
+                      color: isPinned ? HyfaeColors.accent : HyfaeColors.text,
+                      fontSize: 13,
+                    ),
+                  ),
+                  trailing: isPinned
+                      ? TextButton(
+                          onPressed: () => widget.onUnpin(tag),
+                          child: const Text(
+                            'Leave',
+                            style: TextStyle(color: HyfaeColors.textMuted, fontSize: 11),
+                          ),
+                        )
+                      : TextButton(
+                          onPressed: () => widget.onPin(tag),
+                          child: const Text(
+                            'Join',
+                            style: TextStyle(color: HyfaeColors.accent, fontSize: 11),
+                          ),
+                        ),
+                );
+              },
+            ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

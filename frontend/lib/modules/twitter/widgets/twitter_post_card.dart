@@ -8,6 +8,7 @@ import '../../../shared/theme/app_theme.dart';
 import '../../../shared/utils/datetime_utils.dart';
 import '../../../shared/widgets/action_button.dart';
 import '../../../shared/widgets/add_context_sheet.dart';
+import 'tag_repair_sheet.dart';
 import '../../../shared/widgets/aggregated_context_box.dart';
 import '../../../shared/widgets/avatar_widget.dart';
 import '../../../shared/widgets/compass_grid.dart';
@@ -26,11 +27,13 @@ class TwitterPostCard extends ConsumerStatefulWidget {
     this.onOpen,
     this.aggregatedContext,
     this.onTapAuthor,
+    this.onTapTag,
   });
 
   final Post post;
   final VoidCallback? onOpen;
   final void Function(Profile author)? onTapAuthor;
+  final void Function(String tag)? onTapTag;
   final AggregatedContext? aggregatedContext;
 
   @override
@@ -351,7 +354,12 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard> {
                 spacing: 4,
                 runSpacing: 4,
                 children: widget.post.tags
-                    .map((tag) => TagChip(tag: tag))
+                    .map((tag) => TagChip(
+                          tag: tag,
+                          onTap: widget.onTapTag != null
+                              ? () => widget.onTapTag!(tag)
+                              : null,
+                        ))
                     .toList(),
               ),
             ],
@@ -444,6 +452,17 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard> {
                       targetId: widget.post.id,
                       targetNickname: widget.post.author.nickname ?? 'anon',
                       targetContent: widget.post.content,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  // Tag Repair
+                  ActionButton(
+                    icon: Icons.label_outline,
+                    label: 'Tags',
+                    onPressed: () => TagRepairSheet.show(
+                      context,
+                      postId: widget.post.id,
+                      currentTags: widget.post.tags,
                     ),
                   ),
                 ],

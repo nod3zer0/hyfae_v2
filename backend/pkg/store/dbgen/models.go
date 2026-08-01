@@ -88,6 +88,13 @@ type PostRepost struct {
 	CreatedAt       int64
 }
 
+type PostTag struct {
+	PostEventID string
+	TagName     string
+	Source      string
+	CreatedAt   int64
+}
+
 type Relationship struct {
 	FromPub   string
 	ToPub     string
@@ -100,6 +107,22 @@ type Relay struct {
 	Url       string
 	IsCustom  int64
 	RelayType string
+}
+
+type Tag struct {
+	Name      string
+	Parent    sql.NullString
+	CreatedAt int64
+}
+
+type TagRepair struct {
+	ID            string
+	PostEventID   string
+	AuthorPub     string
+	SuggestedTags string
+	Reason        string
+	EventID       sql.NullString
+	CreatedAt     int64
 }
 
 type TrustEvaluation struct {

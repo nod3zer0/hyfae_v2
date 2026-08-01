@@ -28,6 +28,15 @@ abstract final class BackendEndpoints {
   static const String wikiCreateFromPost = 'create_wiki_from_post';
   static const String wikiGetVersions = 'get_wiki_versions';
 
+  // Tags
+  static const String twitterFeedByTag = 'feed.by_tag';
+  static const String twitterPostTagRepair = 'post.tag_repair';
+  static const String twitterPostGetTagRepairs = 'post.get_tag_repairs';
+  static const String coreTagCreate = 'tag.create';
+  static const String coreTagSearch = 'tag.search';
+  static const String coreConfigSet = 'config.set';
+  static const String coreConfigGetPrefix = 'config.get_prefix';
+
   // Cross-module
   static const String postAttachWikiContext = 'attach_wiki_context';
   static const String coreGetTopicTree = 'get_topic_tree';

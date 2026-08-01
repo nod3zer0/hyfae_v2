@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/nbd-wtf/go-nostr"
@@ -19,9 +20,9 @@ import (
 // RegisterSync registers the twitter module's live subscriptions and kicks off
 // a historical backfill. Must be called before relay.StartupSync.
 func RegisterSync(ctx context.Context, db *store.DB, onUiEvent func(typ, mod, op string, payload []byte)) {
-	// Subscribe to Kind 1 (notes), Kind 6 (reposts), Kind 7 (reactions).
+	// Subscribe to Kind 1 (notes), Kind 6 (reposts), Kind 7 (reactions), Kind 1985 (labels/tag repairs).
 	feedFilter := nostr.Filters{
-		{Kinds: []int{1, 6, 7}},
+		{Kinds: []int{1, 6, 7, 1985}},
 	}
 
 	relay.Register(relay.Subscription{
@@ -35,8 +36,10 @@ func RegisterSync(ctx context.Context, db *store.DB, onUiEvent func(typ, mod, op
 				storeRepost(ctx, db, ev)
 			case 7:
 				storeReaction(ctx, db, ev)
+			case 1985:
+				storeTagRepairEvent(ctx, db, ev)
 			default:
-				return // Ignore other kinds
+				return
 			}
 
 			// Send UI notification only for Kind 1 notes
@@ -131,6 +134,24 @@ func storePost(ctx context.Context, db *store.DB, ev *nostr.Event) bool {
 	if err != nil {
 		log.Printf("[twitter] Failed to store post: %v", err)
 		return false
+	}
+
+	// Extract and store tags from Nostr "t" tags
+	for _, tag := range ev.Tags {
+		if len(tag) >= 2 && tag[0] == "t" {
+			_ = db.Q.InsertPostTag(ctx, dbgen.InsertPostTagParams{
+				PostEventID: ev.ID,
+				TagName:     strings.ToLower(tag[1]),
+				Source:      "author",
+			})
+		}
+	}
+	for _, ct := range extractTagsFromContent(ev.Content) {
+		_ = db.Q.InsertPostTag(ctx, dbgen.InsertPostTagParams{
+			PostEventID: ev.ID,
+			TagName:     ct,
+			Source:      "content",
+		})
 	}
 
 	// Parse NIP-10 reply tags to establish thread relationships
@@ -289,6 +310,60 @@ func storeReaction(ctx context.Context, db *store.DB, ev *nostr.Event) {
 	} else {
 		log.Printf("[twitter] Stored reaction: %s reacted '%s' to %s", ev.PubKey[:8], ev.Content, targetEventID[:8])
 	}
+}
+
+// storeTagRepairEvent handles incoming Kind 1985 label events (NIP-32) for tag repairs.
+func storeTagRepairEvent(ctx context.Context, db *store.DB, ev *nostr.Event) {
+	// Only process events in the hyfae/tag-repair namespace
+	hasNamespace := false
+	for _, tag := range ev.Tags {
+		if len(tag) >= 2 && tag[0] == "L" && tag[1] == "hyfae/tag-repair" {
+			hasNamespace = true
+			break
+		}
+	}
+	if !hasNamespace {
+		return
+	}
+
+	// Find target post from "e" tag
+	var targetPost string
+	for _, tag := range ev.Tags {
+		if len(tag) >= 2 && tag[0] == "e" {
+			targetPost = tag[1]
+			break
+		}
+	}
+	if targetPost == "" {
+		return
+	}
+
+	// Extract suggested tags from "l" tags
+	var suggestedTags []string
+	for _, tag := range ev.Tags {
+		if len(tag) >= 3 && tag[0] == "l" && tag[2] == "hyfae/tag-repair" {
+			suggestedTags = append(suggestedTags, tag[1])
+		}
+	}
+	if len(suggestedTags) == 0 {
+		return
+	}
+
+	if err := db.Q.InsertNode(ctx, ev.PubKey); err != nil {
+		log.Printf("[twitter] Failed to insert repair author node: %v", err)
+	}
+
+	suggestedJSON, _ := json.Marshal(suggestedTags)
+	_ = db.Q.InsertTagRepair(ctx, dbgen.InsertTagRepairParams{
+		ID:            fmt.Sprintf("repair_%s", ev.ID[:8]),
+		PostEventID:   targetPost,
+		AuthorPub:     ev.PubKey,
+		SuggestedTags: string(suggestedJSON),
+		Reason:        ev.Content,
+		EventID:       sql.NullString{String: ev.ID, Valid: true},
+	})
+
+	log.Printf("[twitter] Stored tag repair from %s for post %s", ev.PubKey[:8], targetPost[:8])
 }
 
 // loadRelayUrls fetches all configured relay URLs from the database.

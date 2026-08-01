@@ -1,4 +1,4 @@
-.PHONY: all build clean copy android android-arm64 android-x86_64 android-copy testbench docs
+.PHONY: all build clean copy android android-arm64 android-x86_64 android-copy testbench docs resetdb
 
 NDK_ROOT ?= $(HOME)/Android/Sdk/ndk/28.2.13676358
 NDK_TOOLCHAIN = $(NDK_ROOT)/toolchains/llvm/prebuilt/linux-x86_64
@@ -49,6 +49,11 @@ testbench:
 docs:
 	PUPPETEER_EXECUTABLE_PATH=$$(which google-chrome-stable || which chromium-browser || echo chrome) \
 		mmdc -i docs/schema-erd.mmd -o docs/schema-erd.png -b white -w 2048
+
+resetdb:
+	rm -f local.db local.db-wal local.db-shm
+	rm -f $(HOME)/Documents/hyfae.db $(HOME)/Documents/hyfae.db-wal $(HOME)/Documents/hyfae.db-shm
+	@echo "Database deleted (local + ~/Documents). It will be recreated on next run."
 
 clean:
 	rm -f libhyfae.so libhyfae.h testbench-cli

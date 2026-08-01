@@ -1,0 +1,274 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../shared/theme/app_theme.dart';
+import '../../../shared/providers/topic_provider.dart';
+import '../../../shared/widgets/tag_chip.dart';
+import '../../../src/core/contracts/backend_contracts.dart';
+import '../../../src/core/contracts/backend_endpoints.dart';
+import '../../../shared/engine_provider.dart';
+
+class TagRepairSheet extends ConsumerStatefulWidget {
+  const TagRepairSheet({
+    super.key,
+    required this.postId,
+    required this.currentTags,
+  });
+
+  final String postId;
+  final List<String> currentTags;
+
+  static Future<void> show(
+    BuildContext context, {
+    required String postId,
+    required List<String> currentTags,
+  }) {
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => TagRepairSheet(
+        postId: postId,
+        currentTags: currentTags,
+      ),
+    );
+  }
+
+  @override
+  ConsumerState<TagRepairSheet> createState() => _TagRepairSheetState();
+}
+
+class _TagRepairSheetState extends ConsumerState<TagRepairSheet> {
+  final TextEditingController _searchController = TextEditingController();
+  final TextEditingController _reasonController = TextEditingController();
+  final List<String> _suggestedTags = [];
+  bool _submitting = false;
+  bool _showSearch = false;
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    _reasonController.dispose();
+    super.dispose();
+  }
+
+  void _addTag(String tag) {
+    final normalized = tag.trim().toLowerCase();
+    if (normalized.isNotEmpty && !_suggestedTags.contains(normalized)) {
+      setState(() {
+        _suggestedTags.add(normalized);
+        _searchController.clear();
+        _showSearch = false;
+      });
+    }
+  }
+
+  void _removeTag(String tag) {
+    setState(() => _suggestedTags.remove(tag));
+  }
+
+  Future<void> _submit() async {
+    if (_suggestedTags.isEmpty) return;
+    setState(() => _submitting = true);
+    try {
+      await ref.read(engineProvider).send(
+            EngineRequest(
+              requestId: DateTime.now().millisecondsSinceEpoch,
+              module: 'twitter',
+              operation: BackendEndpoints.twitterPostTagRepair,
+              type: EngineOperationType.command,
+              payload: <String, Object?>{
+                'postId': widget.postId,
+                'suggestedTags': _suggestedTags,
+                'reason': _reasonController.text.trim(),
+              },
+            ),
+          );
+      if (mounted) {
+        Navigator.of(context).pop();
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Tag repair submitted')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final topics = ref.watch(topicTreeProvider);
+    final query = _searchController.text.toLowerCase();
+    final filtered = query.isEmpty
+        ? topics
+        : topics.where((t) => t.contains(query)).toList();
+    final keyboardHeight = MediaQuery.of(context).viewInsets.bottom;
+
+    return Container(
+      decoration: const BoxDecoration(
+        color: HyfaeColors.bg,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      padding: EdgeInsets.only(
+        bottom: keyboardHeight + 20,
+        top: 20,
+        left: 20,
+        right: 20,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Text(
+                'Suggest Tag Repair',
+                style: TextStyle(
+                  color: HyfaeColors.text,
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const Spacer(),
+              IconButton(
+                onPressed: () => Navigator.of(context).pop(),
+                icon: const Icon(Icons.close, color: HyfaeColors.textMuted),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+
+          // Current tags
+          if (widget.currentTags.isNotEmpty) ...[
+            const Text(
+              'Current tags:',
+              style: TextStyle(color: HyfaeColors.textMuted, fontSize: 11),
+            ),
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: 4,
+              runSpacing: 4,
+              children: widget.currentTags
+                  .map((tag) => TagChip(tag: tag))
+                  .toList(),
+            ),
+            const SizedBox(height: 12),
+          ],
+
+          // Suggested tags
+          const Text(
+            'Suggested tags:',
+            style: TextStyle(color: HyfaeColors.text, fontSize: 12),
+          ),
+          const SizedBox(height: 4),
+          if (_suggestedTags.isNotEmpty)
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: _suggestedTags.map((tag) {
+                return Chip(
+                  label: Text(
+                    '#$tag',
+                    style: const TextStyle(color: HyfaeColors.accent, fontSize: 11),
+                  ),
+                  deleteIcon: const Icon(Icons.close, size: 14),
+                  deleteIconColor: HyfaeColors.textMuted,
+                  onDeleted: () => _removeTag(tag),
+                  backgroundColor: HyfaeColors.accentDim,
+                  side: BorderSide(
+                    color: HyfaeColors.accent.withValues(alpha: 0.3),
+                  ),
+                  visualDensity: VisualDensity.compact,
+                );
+              }).toList(),
+            ),
+          const SizedBox(height: 8),
+
+          // Tag search
+          if (_showSearch) ...[
+            TextField(
+              controller: _searchController,
+              autofocus: true,
+              onChanged: (_) => setState(() {}),
+              onSubmitted: (value) {
+                if (value.trim().isNotEmpty) {
+                  _addTag(value);
+                }
+              },
+              style: const TextStyle(color: HyfaeColors.text, fontSize: 12),
+              decoration: InputDecoration(
+                hintText: 'Search tags...',
+                hintStyle: TextStyle(color: HyfaeColors.textMuted, fontSize: 12),
+                prefixIcon: const Icon(Icons.tag, size: 16, color: HyfaeColors.textMuted),
+                isDense: true,
+                contentPadding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+              ),
+            ),
+            if (filtered.isNotEmpty)
+              Material(
+                color: Colors.transparent,
+                child: Container(
+                  constraints: const BoxConstraints(maxHeight: 120),
+                  child: ListView(
+                    shrinkWrap: true,
+                    padding: EdgeInsets.zero,
+                    children: filtered
+                        .where((t) => !_suggestedTags.contains(t))
+                        .take(6)
+                        .map((tag) => ListTile(
+                              dense: true,
+                              visualDensity: VisualDensity.compact,
+                              title: Text('#$tag',
+                                  style: const TextStyle(
+                                      color: HyfaeColors.text, fontSize: 12)),
+                              onTap: () => _addTag(tag),
+                            ))
+                        .toList(),
+                  ),
+                ),
+              ),
+          ] else
+            TextButton.icon(
+              onPressed: () => setState(() => _showSearch = true),
+              icon: const Icon(Icons.add, size: 14),
+              label: const Text('Add tag', style: TextStyle(fontSize: 11)),
+            ),
+
+          const SizedBox(height: 12),
+
+          // Reason
+          TextField(
+            controller: _reasonController,
+            maxLines: 2,
+            style: const TextStyle(color: HyfaeColors.text, fontSize: 12),
+            decoration: InputDecoration(
+              hintText: 'Why should the tags be different? (optional)',
+              hintStyle: TextStyle(color: HyfaeColors.textMuted, fontSize: 12),
+              isDense: true,
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+            ),
+          ),
+          const SizedBox(height: 16),
+
+          // Submit
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: _suggestedTags.isEmpty || _submitting ? null : _submit,
+              icon: _submitting
+                  ? const SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2, color: HyfaeColors.accent),
+                    )
+                  : const Icon(Icons.send, size: 16),
+              label: const Text('Submit Repair'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

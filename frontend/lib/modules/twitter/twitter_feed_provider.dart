@@ -138,6 +138,21 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
       return;
     }
 
+    if (event.operation == BackendEndpoints.twitterPostCreate && event.type == 'result') {
+      final eventId = event.payload['eventId']?.toString();
+      if (eventId != null) {
+        final posts = state.posts.map((p) {
+          if (p.id.startsWith('local-')) return p.copyWith(id: eventId);
+          return p;
+        }).toList();
+        state = state.copyWith(posts: posts);
+      }
+    }
+
+    if (event.operation == BackendEndpoints.twitterPostRepost && event.type == 'result') {
+      _requestInitialFeed();
+    }
+
     if (event.operation == BackendEndpoints.twitterFeedGet && event.type == 'result') {
       final Object? items = event.payload['items'];
       final List<Post> parsed = (items as List?)?.whereType<Map>()

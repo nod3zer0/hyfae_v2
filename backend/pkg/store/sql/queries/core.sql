@@ -265,3 +265,75 @@ SELECT * FROM friend_trust WHERE subject_pub = ? AND tag = ? ORDER BY friend_pub
 -- name: DeleteFriendTrust :exec
 DELETE FROM friend_trust WHERE friend_pub = ?;
 
+-- Tag queries
+
+-- name: GetAllTags :many
+SELECT name, parent, created_at FROM tag ORDER BY name;
+
+-- name: GetRootTags :many
+SELECT name, parent, created_at FROM tag WHERE parent IS NULL ORDER BY name;
+
+-- name: GetTagsByParent :many
+SELECT name, parent, created_at FROM tag WHERE parent = ? ORDER BY name;
+
+-- name: InsertTag :exec
+INSERT INTO tag (name, parent) VALUES (?, ?) ON CONFLICT DO NOTHING;
+
+-- name: DeleteTag :exec
+DELETE FROM tag WHERE name = ?;
+
+-- name: GetTagByName :one
+SELECT name, parent, created_at FROM tag WHERE name = ?;
+
+-- name: SearchTags :many
+SELECT name, parent, created_at FROM tag WHERE name LIKE '%' || ? || '%' ORDER BY name LIMIT ?;
+
+-- Post-tag junction queries
+
+-- name: InsertPostTag :exec
+INSERT INTO post_tag (post_event_id, tag_name, source)
+VALUES (?, ?, ?)
+ON CONFLICT DO NOTHING;
+
+-- name: GetPostTags :many
+SELECT tag_name, source, created_at FROM post_tag WHERE post_event_id = ? ORDER BY tag_name;
+
+-- name: GetPostsByTag :many
+SELECT p.event_id, p.author_pub, p.content, p.signature, p.created_at, p.intent_x, p.intent_y FROM post p
+JOIN post_tag pt ON p.event_id = pt.post_event_id
+WHERE pt.tag_name = ?
+  AND p.event_id NOT IN (SELECT reply_event_id FROM post_reply)
+  AND p.event_id NOT IN (SELECT repost_event_id FROM post_repost)
+ORDER BY p.created_at DESC
+LIMIT ?;
+
+-- name: GetPostsByTagWithDescendants :many
+SELECT p.event_id, p.author_pub, p.content, p.signature, p.created_at, p.intent_x, p.intent_y FROM post p
+JOIN post_tag pt ON p.event_id = pt.post_event_id
+WHERE (pt.tag_name = ?1 OR pt.tag_name LIKE ?1 || '/%')
+  AND p.event_id NOT IN (SELECT reply_event_id FROM post_reply)
+  AND p.event_id NOT IN (SELECT repost_event_id FROM post_repost)
+ORDER BY p.created_at DESC
+LIMIT ?2;
+
+-- name: DeletePostTag :exec
+DELETE FROM post_tag WHERE post_event_id = ? AND tag_name = ?;
+
+-- name: GetTagPostCount :one
+SELECT COUNT(*) as count FROM post_tag WHERE tag_name = ?;
+
+-- Tag repair queries
+
+-- name: InsertTagRepair :exec
+INSERT INTO tag_repair (id, post_event_id, author_pub, suggested_tags, reason, event_id, created_at)
+VALUES (?, ?, ?, ?, ?, ?, strftime('%s', 'now'))
+ON CONFLICT DO NOTHING;
+
+-- name: GetTagRepairsForPost :many
+SELECT id, post_event_id, author_pub, suggested_tags, reason, event_id, created_at
+FROM tag_repair WHERE post_event_id = ? ORDER BY created_at DESC;
+
+-- name: GetTagRepairsByAuthor :many
+SELECT id, post_event_id, author_pub, suggested_tags, reason, event_id, created_at
+FROM tag_repair WHERE author_pub = ? ORDER BY created_at DESC;
+

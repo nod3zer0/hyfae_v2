@@ -44,6 +44,8 @@ func (s *Service) Handle(operation string, payload json.RawMessage) (json.RawMes
 		return s.feedGetFollows(payload)
 	case "feed.by_author":
 		return s.feedGetByAuthor(payload)
+	case "feed.by_tag":
+		return s.feedGetByTag(payload)
 	case "post.create":
 		return s.postCreate(payload)
 	case "post.like":
@@ -62,6 +64,10 @@ func (s *Service) Handle(operation string, payload json.RawMessage) (json.RawMes
 		return s.postGetReactions(payload)
 	case "post.context":
 		return s.postAddContext(payload)
+	case "post.tag_repair":
+		return s.postTagRepair(payload)
+	case "post.get_tag_repairs":
+		return s.postGetTagRepairs(payload)
 	}
 	return nil, fmt.Errorf("unknown twitter operation: %s", operation)
 }
@@ -126,7 +132,14 @@ func intentToSQL(x, y *float64) intentSQL {
 
 // buildFeedItem creates a feed item map from a post with all metadata
 func (s *Service) buildFeedItem(ctx context.Context, p dbgen.Post) (map[string]interface{}, error) {
-	tags := extractTagsFromContent(p.Content)
+	var tags []string
+	if storedTags, err := s.db.Q.GetPostTags(ctx, p.EventID); err == nil && len(storedTags) > 0 {
+		for _, st := range storedTags {
+			tags = append(tags, st.TagName)
+		}
+	} else {
+		tags = extractTagsFromContent(p.Content)
+	}
 	wotScore := s.calculateWoTScore(ctx, p.AuthorPub, tags)
 
 	var authorNick, authorAvatar string
@@ -349,6 +362,25 @@ func (s *Service) postCreate(payload json.RawMessage) (json.RawMessage, error) {
 		return nil, fmt.Errorf("store post: %w", err)
 	}
 
+	// Store tag associations in post_tag junction table
+	for _, t := range req.Tags {
+		if err := s.db.Q.InsertPostTag(ctx, dbgen.InsertPostTagParams{
+			PostEventID: evt.ID,
+			TagName:     t,
+			Source:      "author",
+		}); err != nil {
+			log.Printf("[twitter] postCreate: failed to insert post_tag %s: %v", t, err)
+		}
+	}
+	contentTags := extractTagsFromContent(req.Content)
+	for _, ct := range contentTags {
+		_ = s.db.Q.InsertPostTag(ctx, dbgen.InsertPostTagParams{
+			PostEventID: evt.ID,
+			TagName:     ct,
+			Source:      "content",
+		})
+	}
+
 	relay.PublishToRelays(ctx, s.db, &evt)
 	log.Printf("[twitter] postCreate: published event=%s", evt.ID)
 	return json.Marshal(map[string]interface{}{"success": true, "eventId": evt.ID})
@@ -513,6 +545,30 @@ func (s *Service) postRepost(payload json.RawMessage) (json.RawMessage, error) {
 	}
 	if err := evt.Sign(me.EncryptedNostrPriv); err != nil {
 		return nil, fmt.Errorf("sign failed: %w", err)
+	}
+
+	// Store locally
+	if err := s.db.Q.InsertNode(ctx, me.NostrPub); err != nil {
+		log.Printf("[twitter] InsertNode warning: %v", err)
+	}
+	if err := s.db.Q.InsertPost(ctx, dbgen.InsertPostParams{
+		EventID:   evt.ID,
+		AuthorPub: me.NostrPub,
+		Content:   evt.Content,
+		Signature: evt.Sig,
+		CreatedAt: int64(evt.CreatedAt),
+	}); err != nil {
+		log.Printf("[twitter] postRepost: failed to store locally: %v", err)
+	}
+
+	if err := s.db.Q.InsertPostRepost(ctx, dbgen.InsertPostRepostParams{
+		ID:              evt.ID + "-repost",
+		RepostEventID:   evt.ID,
+		OriginalEventID: req.PostID,
+		ReposterPub:     me.NostrPub,
+		CreatedAt:       int64(evt.CreatedAt),
+	}); err != nil {
+		log.Printf("[twitter] postRepost: failed to track repost: %v", err)
 	}
 
 	relay.PublishToRelays(ctx, s.db, &evt)
@@ -921,5 +977,157 @@ func (s *Service) getQuotesForPost(ctx context.Context, postID string) ([]map[st
 	}
 
 	return quotes, nil
+}
+
+// feedGetByTag returns posts matching a specific tag, optionally including child tags.
+func (s *Service) feedGetByTag(payload json.RawMessage) (json.RawMessage, error) {
+	var req struct {
+		Tag             string `json:"tag"`
+		IncludeChildren bool   `json:"includeChildren"`
+		Limit           int64  `json:"limit"`
+	}
+	if err := json.Unmarshal(payload, &req); err != nil {
+		return nil, fmt.Errorf("invalid feed.by_tag request: %w", err)
+	}
+	if req.Tag == "" {
+		return nil, fmt.Errorf("tag is required")
+	}
+	if req.Limit <= 0 {
+		req.Limit = DefaultFeedLimit
+	}
+
+	ctx := context.Background()
+	var posts []dbgen.Post
+	var err error
+	if req.IncludeChildren {
+		posts, err = s.db.Q.GetPostsByTagWithDescendants(ctx, dbgen.GetPostsByTagWithDescendantsParams{
+			TagName: req.Tag,
+			Limit:   req.Limit,
+		})
+	} else {
+		posts, err = s.db.Q.GetPostsByTag(ctx, dbgen.GetPostsByTagParams{
+			TagName: req.Tag,
+			Limit:   req.Limit,
+		})
+	}
+	if err != nil {
+		log.Printf("[twitter] feedGetByTag: db error: %v", err)
+		posts = nil
+	}
+
+	log.Printf("[twitter] feedGetByTag: found %d posts for tag %q", len(posts), req.Tag)
+
+	items := make([]map[string]interface{}, 0, len(posts))
+	for _, p := range posts {
+		item, err := s.buildFeedItem(ctx, p)
+		if err != nil {
+			continue
+		}
+		items = append(items, item)
+	}
+	return json.Marshal(map[string]interface{}{"items": items})
+}
+
+// postTagRepair submits a tag repair suggestion and publishes as NIP-32 Kind 1985.
+func (s *Service) postTagRepair(payload json.RawMessage) (json.RawMessage, error) {
+	var req struct {
+		PostID        string   `json:"postId"`
+		SuggestedTags []string `json:"suggestedTags"`
+		Reason        string   `json:"reason"`
+	}
+	if err := json.Unmarshal(payload, &req); err != nil {
+		return nil, err
+	}
+	if req.PostID == "" || len(req.SuggestedTags) == 0 {
+		return nil, fmt.Errorf("postId and suggestedTags are required")
+	}
+
+	ctx := context.Background()
+	me, err := s.db.Q.GetUser(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("no active user")
+	}
+
+	// Build NIP-32 Kind 1985 label event
+	tags := nostr.Tags{
+		{"e", req.PostID},
+		{"L", "hyfae/tag-repair"},
+	}
+	for _, t := range req.SuggestedTags {
+		tags = append(tags, nostr.Tag{"l", t, "hyfae/tag-repair"})
+	}
+
+	evt := nostr.Event{
+		PubKey:    me.NostrPub,
+		CreatedAt: nostr.Timestamp(time.Now().Unix()),
+		Kind:      1985,
+		Tags:      tags,
+		Content:   req.Reason,
+	}
+	if err := evt.Sign(me.EncryptedNostrPriv); err != nil {
+		return nil, fmt.Errorf("sign failed: %w", err)
+	}
+
+	// Store locally
+	suggestedJSON, _ := json.Marshal(req.SuggestedTags)
+	repairID := fmt.Sprintf("repair_%d", time.Now().UnixNano())
+	if err := s.db.Q.InsertTagRepair(ctx, dbgen.InsertTagRepairParams{
+		ID:            repairID,
+		PostEventID:   req.PostID,
+		AuthorPub:     me.NostrPub,
+		SuggestedTags: string(suggestedJSON),
+		Reason:        req.Reason,
+		EventID:       sql.NullString{String: evt.ID, Valid: true},
+	}); err != nil {
+		log.Printf("[twitter] postTagRepair: failed to store: %v", err)
+	}
+
+	relay.PublishToRelays(ctx, s.db, &evt)
+	log.Printf("[twitter] postTagRepair: published Kind 1985 event=%s for post=%s", evt.ID, req.PostID)
+	return json.Marshal(map[string]interface{}{"success": true, "eventId": evt.ID})
+}
+
+// postGetTagRepairs returns tag repair suggestions for a post.
+func (s *Service) postGetTagRepairs(payload json.RawMessage) (json.RawMessage, error) {
+	var req struct {
+		PostID string `json:"postId"`
+	}
+	if err := json.Unmarshal(payload, &req); err != nil {
+		return nil, err
+	}
+	if req.PostID == "" {
+		return nil, fmt.Errorf("postId is required")
+	}
+
+	ctx := context.Background()
+	repairs, err := s.db.Q.GetTagRepairsForPost(ctx, req.PostID)
+	if err != nil {
+		return json.Marshal(map[string]interface{}{"items": []interface{}{}})
+	}
+
+	items := make([]map[string]interface{}, 0, len(repairs))
+	for _, r := range repairs {
+		var suggestedTags []string
+		_ = json.Unmarshal([]byte(r.SuggestedTags), &suggestedTags)
+
+		var authorNick string
+		if node, err := s.db.Q.GetNodeByPub(ctx, r.AuthorPub); err == nil {
+			authorNick = node.Nickname
+		}
+
+		item := map[string]interface{}{
+			"id":            r.ID,
+			"authorPub":     r.AuthorPub,
+			"suggestedTags": suggestedTags,
+			"reason":        r.Reason,
+			"timestamp":     time.Unix(r.CreatedAt, 0).Format(time.RFC3339),
+		}
+		if authorNick != "" {
+			item["authorNickname"] = authorNick
+		}
+		items = append(items, item)
+	}
+
+	return json.Marshal(map[string]interface{}{"items": items})
 }
 

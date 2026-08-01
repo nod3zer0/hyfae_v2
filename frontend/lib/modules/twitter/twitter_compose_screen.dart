@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/compass_grid.dart';
-import '../../shared/widgets/topic_autocomplete_overlay.dart';
+import '../../shared/providers/topic_provider.dart';
 
 import 'twitter_feed_provider.dart';
 
@@ -17,103 +17,51 @@ class TwitterComposeScreen extends ConsumerStatefulWidget {
 
 class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
   final TextEditingController _contentController = TextEditingController();
-  final TextEditingController _tagsController = TextEditingController();
+  final TextEditingController _tagSearchController = TextEditingController();
   bool _posting = false;
   bool _showIntent = false;
   double _intentX = 0.0;
   double _intentY = 0.0;
-
-  OverlayEntry? _overlayEntry;
-  final LayerLink _layerLink = LayerLink();
-  String _currentQuery = '';
-
-  @override
-  void initState() {
-    super.initState();
-    _contentController.addListener(_onTextChanged);
-  }
-
-  void _onTextChanged() {
-    final text = _contentController.text;
-    final selection = _contentController.selection;
-    if (selection.start < 0) return;
-
-    final cursorPosition = selection.start;
-    final textBeforeCursor = text.substring(0, cursorPosition);
-
-    final hashtagIndex = textBeforeCursor.lastIndexOf('#');
-    if (hashtagIndex != -1) {
-      final query = textBeforeCursor.substring(hashtagIndex + 1);
-      if (!query.contains(' ')) {
-        _showOverlay(query);
-        return;
-      }
-    }
-    _hideOverlay();
-  }
-
-  void _showOverlay(String query) {
-    _currentQuery = query;
-    if (_overlayEntry == null) {
-      _overlayEntry = OverlayEntry(
-        builder: (context) => TopicAutocompleteOverlay(
-          query: _currentQuery,
-          layerLink: _layerLink,
-          onSelected: _onTopicSelected,
-        ),
-      );
-      Overlay.of(context).insert(_overlayEntry!);
-    } else {
-      _overlayEntry!.markNeedsBuild();
-    }
-  }
-
-  void _hideOverlay() {
-    _overlayEntry?.remove();
-    _overlayEntry = null;
-  }
-
-  void _onTopicSelected(String topic) {
-    final text = _contentController.text;
-    final selection = _contentController.selection;
-    final textBeforeCursor = text.substring(0, selection.start);
-    final textAfterCursor = text.substring(selection.start);
-
-    final hashtagIndex = textBeforeCursor.lastIndexOf('#');
-    final newTextBeforeCursor = textBeforeCursor.substring(0, hashtagIndex + 1) + topic + ' ';
-
-    _contentController.text = newTextBeforeCursor + textAfterCursor;
-    _contentController.selection = TextSelection.fromPosition(
-      TextPosition(offset: newTextBeforeCursor.length),
-    );
-    _hideOverlay();
-  }
-
-  List<String> _parseTags() {
-    final raw = _tagsController.text.trim();
-    if (raw.isEmpty) return [];
-    return raw
-        .split(',')
-        .map((t) => t.trim().toLowerCase())
-        .where((t) => t.isNotEmpty)
-        .toList();
-  }
+  final List<String> _selectedTags = [];
+  bool _showTagSearch = false;
 
   @override
   void dispose() {
     _contentController.dispose();
-    _tagsController.dispose();
+    _tagSearchController.dispose();
     super.dispose();
+  }
+
+  void _addTag(String tag) {
+    final normalized = tag.trim().toLowerCase();
+    if (normalized.isNotEmpty && !_selectedTags.contains(normalized)) {
+      setState(() {
+        _selectedTags.add(normalized);
+        _tagSearchController.clear();
+        _showTagSearch = false;
+      });
+    }
+  }
+
+  void _removeTag(String tag) {
+    setState(() => _selectedTags.remove(tag));
   }
 
   @override
   Widget build(BuildContext context) {
+    final topics = ref.watch(topicTreeProvider);
+    final query = _tagSearchController.text.toLowerCase();
+    final filtered = query.isEmpty
+        ? topics
+        : topics.where((t) => t.contains(query)).toList();
+
     return Scaffold(
       appBar: AppBar(title: const Text('compose')),
       body: Padding(
         padding: const EdgeInsets.all(16.0),
         child: SingleChildScrollView(
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               Container(
                 padding: const EdgeInsets.all(10),
@@ -125,34 +73,184 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
                     width: 0.5,
                   ),
                 ),
-                child: CompositedTransformTarget(
-                  link: _layerLink,
-                  child: TextField(
-                    controller: _contentController,
-                    maxLines: 6,
-                    style: const TextStyle(
-                      color: HyfaeColors.text,
-                      fontSize: 12,
-                      height: 1.5,
-                    ),
-                    decoration: const InputDecoration(
-                      hintText: "What's growing?",
-                      border: InputBorder.none,
-                      enabledBorder: InputBorder.none,
-                      focusedBorder: InputBorder.none,
-                      filled: false,
-                      contentPadding: EdgeInsets.zero,
-                    ),
+                child: TextField(
+                  controller: _contentController,
+                  maxLines: 6,
+                  style: const TextStyle(
+                    color: HyfaeColors.text,
+                    fontSize: 12,
+                    height: 1.5,
+                  ),
+                  decoration: const InputDecoration(
+                    hintText: "What's growing?",
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    filled: false,
+                    contentPadding: EdgeInsets.zero,
                   ),
                 ),
               ),
               const SizedBox(height: 12),
-              TextField(
-                controller: _tagsController,
-                decoration: const InputDecoration(
-                  hintText: 'Tags (comma separated)',
+
+              // Selected tags as chips
+              if (_selectedTags.isNotEmpty) ...[
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: _selectedTags.map((tag) {
+                    return Chip(
+                      label: Text(
+                        '#$tag',
+                        style: const TextStyle(
+                          color: HyfaeColors.accent,
+                          fontSize: 11,
+                        ),
+                      ),
+                      deleteIcon: const Icon(Icons.close, size: 14),
+                      deleteIconColor: HyfaeColors.textMuted,
+                      onDeleted: () => _removeTag(tag),
+                      backgroundColor: HyfaeColors.accentDim,
+                      side: BorderSide(
+                        color: HyfaeColors.accent.withValues(alpha: 0.3),
+                      ),
+                      visualDensity: VisualDensity.compact,
+                    );
+                  }).toList(),
                 ),
-              ),
+                const SizedBox(height: 8),
+              ],
+
+              // Tag search / add
+              if (_showTagSearch) ...[
+                TextField(
+                  controller: _tagSearchController,
+                  autofocus: true,
+                  onChanged: (_) => setState(() {}),
+                  onSubmitted: (value) {
+                    if (value.trim().isNotEmpty) {
+                      final normalized = value.trim().toLowerCase();
+                      if (!topics.contains(normalized)) {
+                        ref.read(topicTreeProvider.notifier).createTag(normalized);
+                      }
+                      _addTag(normalized);
+                    }
+                  },
+                  style: const TextStyle(
+                    color: HyfaeColors.text,
+                    fontSize: 12,
+                  ),
+                  decoration: InputDecoration(
+                    hintText: 'Search or create tag...',
+                    hintStyle: TextStyle(
+                      color: HyfaeColors.textMuted,
+                      fontSize: 12,
+                    ),
+                    prefixIcon: const Icon(Icons.tag, size: 16, color: HyfaeColors.textMuted),
+                    suffixIcon: IconButton(
+                      icon: const Icon(Icons.close, size: 16),
+                      onPressed: () => setState(() {
+                        _showTagSearch = false;
+                        _tagSearchController.clear();
+                      }),
+                    ),
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      borderSide: BorderSide(color: HyfaeColors.border),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      borderSide: BorderSide(color: HyfaeColors.border),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      borderSide: BorderSide(color: HyfaeColors.accent),
+                    ),
+                  ),
+                ),
+                if (filtered.isNotEmpty || query.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Container(
+                    constraints: const BoxConstraints(maxHeight: 150),
+                    decoration: BoxDecoration(
+                      color: HyfaeColors.card,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: HyfaeColors.border, width: 0.5),
+                    ),
+                    child: Material(
+                      color: Colors.transparent,
+                      child: ListView(
+                        shrinkWrap: true,
+                        padding: EdgeInsets.zero,
+                        children: [
+                          ...filtered
+                              .where((t) => !_selectedTags.contains(t))
+                              .take(8)
+                              .map((tag) => ListTile(
+                                    dense: true,
+                                    visualDensity: VisualDensity.compact,
+                                    title: Text(
+                                      '#$tag',
+                                      style: const TextStyle(
+                                        color: HyfaeColors.text,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                    onTap: () => _addTag(tag),
+                                  )),
+                          if (query.isNotEmpty && !topics.contains(query))
+                            ListTile(
+                              dense: true,
+                              visualDensity: VisualDensity.compact,
+                              leading: const Icon(Icons.add, size: 14, color: HyfaeColors.accent),
+                              title: Text(
+                                'Create #$query',
+                                style: const TextStyle(
+                                  color: HyfaeColors.accent,
+                                  fontSize: 12,
+                                ),
+                              ),
+                              onTap: () {
+                                ref.read(topicTreeProvider.notifier).createTag(query);
+                                _addTag(query);
+                              },
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 8),
+              ] else
+                InkWell(
+                  onTap: () => setState(() => _showTagSearch = true),
+                  borderRadius: BorderRadius.circular(8),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: HyfaeColors.card,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: HyfaeColors.border, width: 0.5),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: const [
+                        Icon(Icons.tag, size: 14, color: HyfaeColors.textMuted),
+                        SizedBox(width: 6),
+                        Text(
+                          'Add tags',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: HyfaeColors.textMuted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+
               const SizedBox(height: 12),
 
               // Intent toggle
@@ -230,12 +328,11 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
                           }
 
                           setState(() => _posting = true);
-                          final tags = _parseTags();
                           await ref
                               .read(twitterFeedProvider.notifier)
                               .createPost(
                                 content: text,
-                                tags: tags.isNotEmpty ? tags : null,
+                                tags: _selectedTags.isNotEmpty ? _selectedTags : null,
                                 intentX: _showIntent ? _intentX : null,
                                 intentY: _showIntent ? _intentY : null,
                               );

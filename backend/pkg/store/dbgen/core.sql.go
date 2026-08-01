@@ -77,6 +77,20 @@ func (q *Queries) DeleteFriendTrust(ctx context.Context, friendPub string) error
 	return err
 }
 
+const deletePostTag = `-- name: DeletePostTag :exec
+DELETE FROM post_tag WHERE post_event_id = ? AND tag_name = ?
+`
+
+type DeletePostTagParams struct {
+	PostEventID string
+	TagName     string
+}
+
+func (q *Queries) DeletePostTag(ctx context.Context, arg DeletePostTagParams) error {
+	_, err := q.db.ExecContext(ctx, deletePostTag, arg.PostEventID, arg.TagName)
+	return err
+}
+
 const deleteRelationship = `-- name: DeleteRelationship :exec
 DELETE FROM relationship WHERE from_pub = ? AND to_pub = ? AND kind = ?
 `
@@ -98,6 +112,15 @@ DELETE FROM relay WHERE url = ?
 
 func (q *Queries) DeleteRelay(ctx context.Context, url string) error {
 	_, err := q.db.ExecContext(ctx, deleteRelay, url)
+	return err
+}
+
+const deleteTag = `-- name: DeleteTag :exec
+DELETE FROM tag WHERE name = ?
+`
+
+func (q *Queries) DeleteTag(ctx context.Context, name string) error {
+	_, err := q.db.ExecContext(ctx, deleteTag, name)
 	return err
 }
 
@@ -170,6 +193,35 @@ func (q *Queries) GetAllFriendRequests(ctx context.Context) ([]FriendRequest, er
 			&i.Status,
 			&i.CreatedAt,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getAllTags = `-- name: GetAllTags :many
+
+SELECT name, parent, created_at FROM tag ORDER BY name
+`
+
+// Tag queries
+func (q *Queries) GetAllTags(ctx context.Context) ([]Tag, error) {
+	rows, err := q.db.QueryContext(ctx, getAllTags)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Tag
+	for rows.Next() {
+		var i Tag
+		if err := rows.Scan(&i.Name, &i.Parent, &i.CreatedAt); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -812,6 +864,39 @@ func (q *Queries) GetPostReplies(ctx context.Context, parentEventID string) ([]P
 	return items, nil
 }
 
+const getPostTags = `-- name: GetPostTags :many
+SELECT tag_name, source, created_at FROM post_tag WHERE post_event_id = ? ORDER BY tag_name
+`
+
+type GetPostTagsRow struct {
+	TagName   string
+	Source    string
+	CreatedAt int64
+}
+
+func (q *Queries) GetPostTags(ctx context.Context, postEventID string) ([]GetPostTagsRow, error) {
+	rows, err := q.db.QueryContext(ctx, getPostTags, postEventID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetPostTagsRow
+	for rows.Next() {
+		var i GetPostTagsRow
+		if err := rows.Scan(&i.TagName, &i.Source, &i.CreatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getPostsByAuthor = `-- name: GetPostsByAuthor :many
 SELECT event_id, author_pub, content, signature, created_at, intent_x, intent_y FROM post WHERE author_pub = ? ORDER BY created_at DESC LIMIT ?
 `
@@ -823,6 +908,98 @@ type GetPostsByAuthorParams struct {
 
 func (q *Queries) GetPostsByAuthor(ctx context.Context, arg GetPostsByAuthorParams) ([]Post, error) {
 	rows, err := q.db.QueryContext(ctx, getPostsByAuthor, arg.AuthorPub, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Post
+	for rows.Next() {
+		var i Post
+		if err := rows.Scan(
+			&i.EventID,
+			&i.AuthorPub,
+			&i.Content,
+			&i.Signature,
+			&i.CreatedAt,
+			&i.IntentX,
+			&i.IntentY,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getPostsByTag = `-- name: GetPostsByTag :many
+SELECT p.event_id, p.author_pub, p.content, p.signature, p.created_at, p.intent_x, p.intent_y FROM post p
+JOIN post_tag pt ON p.event_id = pt.post_event_id
+WHERE pt.tag_name = ?
+  AND p.event_id NOT IN (SELECT reply_event_id FROM post_reply)
+  AND p.event_id NOT IN (SELECT repost_event_id FROM post_repost)
+ORDER BY p.created_at DESC
+LIMIT ?
+`
+
+type GetPostsByTagParams struct {
+	TagName string
+	Limit   int64
+}
+
+func (q *Queries) GetPostsByTag(ctx context.Context, arg GetPostsByTagParams) ([]Post, error) {
+	rows, err := q.db.QueryContext(ctx, getPostsByTag, arg.TagName, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Post
+	for rows.Next() {
+		var i Post
+		if err := rows.Scan(
+			&i.EventID,
+			&i.AuthorPub,
+			&i.Content,
+			&i.Signature,
+			&i.CreatedAt,
+			&i.IntentX,
+			&i.IntentY,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getPostsByTagWithDescendants = `-- name: GetPostsByTagWithDescendants :many
+SELECT p.event_id, p.author_pub, p.content, p.signature, p.created_at, p.intent_x, p.intent_y FROM post p
+JOIN post_tag pt ON p.event_id = pt.post_event_id
+WHERE (pt.tag_name = ?1 OR pt.tag_name LIKE ?1 || '/%')
+  AND p.event_id NOT IN (SELECT reply_event_id FROM post_reply)
+  AND p.event_id NOT IN (SELECT repost_event_id FROM post_repost)
+ORDER BY p.created_at DESC
+LIMIT ?2
+`
+
+type GetPostsByTagWithDescendantsParams struct {
+	TagName string
+	Limit   int64
+}
+
+func (q *Queries) GetPostsByTagWithDescendants(ctx context.Context, arg GetPostsByTagWithDescendantsParams) ([]Post, error) {
+	rows, err := q.db.QueryContext(ctx, getPostsByTagWithDescendants, arg.TagName, arg.Limit)
 	if err != nil {
 		return nil, err
 	}
@@ -952,6 +1129,154 @@ func (q *Queries) GetRelaysWithType(ctx context.Context) ([]Relay, error) {
 	for rows.Next() {
 		var i Relay
 		if err := rows.Scan(&i.Url, &i.IsCustom, &i.RelayType); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getRootTags = `-- name: GetRootTags :many
+SELECT name, parent, created_at FROM tag WHERE parent IS NULL ORDER BY name
+`
+
+func (q *Queries) GetRootTags(ctx context.Context) ([]Tag, error) {
+	rows, err := q.db.QueryContext(ctx, getRootTags)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Tag
+	for rows.Next() {
+		var i Tag
+		if err := rows.Scan(&i.Name, &i.Parent, &i.CreatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getTagByName = `-- name: GetTagByName :one
+SELECT name, parent, created_at FROM tag WHERE name = ?
+`
+
+func (q *Queries) GetTagByName(ctx context.Context, name string) (Tag, error) {
+	row := q.db.QueryRowContext(ctx, getTagByName, name)
+	var i Tag
+	err := row.Scan(&i.Name, &i.Parent, &i.CreatedAt)
+	return i, err
+}
+
+const getTagPostCount = `-- name: GetTagPostCount :one
+SELECT COUNT(*) as count FROM post_tag WHERE tag_name = ?
+`
+
+func (q *Queries) GetTagPostCount(ctx context.Context, tagName string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, getTagPostCount, tagName)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const getTagRepairsByAuthor = `-- name: GetTagRepairsByAuthor :many
+SELECT id, post_event_id, author_pub, suggested_tags, reason, event_id, created_at
+FROM tag_repair WHERE author_pub = ? ORDER BY created_at DESC
+`
+
+func (q *Queries) GetTagRepairsByAuthor(ctx context.Context, authorPub string) ([]TagRepair, error) {
+	rows, err := q.db.QueryContext(ctx, getTagRepairsByAuthor, authorPub)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TagRepair
+	for rows.Next() {
+		var i TagRepair
+		if err := rows.Scan(
+			&i.ID,
+			&i.PostEventID,
+			&i.AuthorPub,
+			&i.SuggestedTags,
+			&i.Reason,
+			&i.EventID,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getTagRepairsForPost = `-- name: GetTagRepairsForPost :many
+SELECT id, post_event_id, author_pub, suggested_tags, reason, event_id, created_at
+FROM tag_repair WHERE post_event_id = ? ORDER BY created_at DESC
+`
+
+func (q *Queries) GetTagRepairsForPost(ctx context.Context, postEventID string) ([]TagRepair, error) {
+	rows, err := q.db.QueryContext(ctx, getTagRepairsForPost, postEventID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TagRepair
+	for rows.Next() {
+		var i TagRepair
+		if err := rows.Scan(
+			&i.ID,
+			&i.PostEventID,
+			&i.AuthorPub,
+			&i.SuggestedTags,
+			&i.Reason,
+			&i.EventID,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getTagsByParent = `-- name: GetTagsByParent :many
+SELECT name, parent, created_at FROM tag WHERE parent = ? ORDER BY name
+`
+
+func (q *Queries) GetTagsByParent(ctx context.Context, parent sql.NullString) ([]Tag, error) {
+	rows, err := q.db.QueryContext(ctx, getTagsByParent, parent)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Tag
+	for rows.Next() {
+		var i Tag
+		if err := rows.Scan(&i.Name, &i.Parent, &i.CreatedAt); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -1338,6 +1663,25 @@ func (q *Queries) InsertPostRepost(ctx context.Context, arg InsertPostRepostPara
 	return err
 }
 
+const insertPostTag = `-- name: InsertPostTag :exec
+
+INSERT INTO post_tag (post_event_id, tag_name, source)
+VALUES (?, ?, ?)
+ON CONFLICT DO NOTHING
+`
+
+type InsertPostTagParams struct {
+	PostEventID string
+	TagName     string
+	Source      string
+}
+
+// Post-tag junction queries
+func (q *Queries) InsertPostTag(ctx context.Context, arg InsertPostTagParams) error {
+	_, err := q.db.ExecContext(ctx, insertPostTag, arg.PostEventID, arg.TagName, arg.Source)
+	return err
+}
+
 const insertRelationship = `-- name: InsertRelationship :exec
 INSERT INTO relationship (from_pub, to_pub, kind, created_at, updated_at)
 VALUES (?, ?, ?, strftime('%s', 'now'), strftime('%s', 'now'))
@@ -1369,6 +1713,81 @@ type InsertRelayParams struct {
 func (q *Queries) InsertRelay(ctx context.Context, arg InsertRelayParams) error {
 	_, err := q.db.ExecContext(ctx, insertRelay, arg.Url, arg.IsCustom)
 	return err
+}
+
+const insertTag = `-- name: InsertTag :exec
+INSERT INTO tag (name, parent) VALUES (?, ?) ON CONFLICT DO NOTHING
+`
+
+type InsertTagParams struct {
+	Name   string
+	Parent sql.NullString
+}
+
+func (q *Queries) InsertTag(ctx context.Context, arg InsertTagParams) error {
+	_, err := q.db.ExecContext(ctx, insertTag, arg.Name, arg.Parent)
+	return err
+}
+
+const insertTagRepair = `-- name: InsertTagRepair :exec
+
+INSERT INTO tag_repair (id, post_event_id, author_pub, suggested_tags, reason, event_id, created_at)
+VALUES (?, ?, ?, ?, ?, ?, strftime('%s', 'now'))
+ON CONFLICT DO NOTHING
+`
+
+type InsertTagRepairParams struct {
+	ID            string
+	PostEventID   string
+	AuthorPub     string
+	SuggestedTags string
+	Reason        string
+	EventID       sql.NullString
+}
+
+// Tag repair queries
+func (q *Queries) InsertTagRepair(ctx context.Context, arg InsertTagRepairParams) error {
+	_, err := q.db.ExecContext(ctx, insertTagRepair,
+		arg.ID,
+		arg.PostEventID,
+		arg.AuthorPub,
+		arg.SuggestedTags,
+		arg.Reason,
+		arg.EventID,
+	)
+	return err
+}
+
+const searchTags = `-- name: SearchTags :many
+SELECT name, parent, created_at FROM tag WHERE name LIKE '%' || ? || '%' ORDER BY name LIMIT ?
+`
+
+type SearchTagsParams struct {
+	Column1 sql.NullString
+	Limit   int64
+}
+
+func (q *Queries) SearchTags(ctx context.Context, arg SearchTagsParams) ([]Tag, error) {
+	rows, err := q.db.QueryContext(ctx, searchTags, arg.Column1, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Tag
+	for rows.Next() {
+		var i Tag
+		if err := rows.Scan(&i.Name, &i.Parent, &i.CreatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const setConfig = `-- name: SetConfig :exec
