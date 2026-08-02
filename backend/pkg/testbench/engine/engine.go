@@ -3,12 +3,15 @@ package engine
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 
 	"nod3zer0/hyfae-v2/backend/pkg/chat"
 	"nod3zer0/hyfae-v2/backend/pkg/identity"
 	"nod3zer0/hyfae-v2/backend/pkg/network"
 	"nod3zer0/hyfae-v2/backend/pkg/relay"
+	"nod3zer0/hyfae-v2/backend/pkg/router"
 	"nod3zer0/hyfae-v2/backend/pkg/store"
+	"nod3zer0/hyfae-v2/backend/pkg/swarm"
 	"nod3zer0/hyfae-v2/backend/pkg/twitter"
 )
 
@@ -20,6 +23,7 @@ type Engine struct {
 	networkSvc  *network.Service
 	chatSvc     *chat.Service
 	relaySvc    *relay.Service
+	swarmSvc    router.Module
 }
 
 // NewEngine creates a new testbench engine with the specified database path.
@@ -52,6 +56,13 @@ func NewEngine(dbPath string) (*Engine, error) {
 	}
 	chatSvc := chat.NewService(db, emitFunc)
 
+	// Swarm service — dataDir is the directory containing the database
+	dataDir := filepath.Dir(dbPath)
+	if dbPath == ":memory:" {
+		dataDir = "."
+	}
+	swarmSvc := swarm.NewService(db, dataDir)
+
 	return &Engine{
 		db:          db,
 		ctx:         ctx,
@@ -60,6 +71,7 @@ func NewEngine(dbPath string) (*Engine, error) {
 		networkSvc:  networkSvc,
 		chatSvc:     chatSvc,
 		relaySvc:    relaySvc,
+		swarmSvc:    swarmSvc,
 	}, nil
 }
 
@@ -99,6 +111,11 @@ func (e *Engine) ChatService() *chat.Service {
 // RelayService returns the relay service
 func (e *Engine) RelayService() *relay.Service {
 	return e.relaySvc
+}
+
+// SwarmService returns the swarm service as a router.Module
+func (e *Engine) SwarmService() router.Module {
+	return e.swarmSvc
 }
 
 // Context returns the engine context

@@ -1,0 +1,152 @@
+//go:build nop2p
+
+package swarm
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+
+	"nod3zer0/hyfae-v2/backend/pkg/store"
+)
+
+type Service struct {
+	db *store.DB
+}
+
+func NewService(db *store.DB, dataDir string) *Service {
+	return &Service{db: db}
+}
+
+func (s *Service) Handle(operation string, payload json.RawMessage) (json.RawMessage, error) {
+	switch operation {
+	case "status":
+		return json.Marshal(map[string]any{
+			"running": false,
+			"p2p":     false,
+			"message": "P2P not available on this platform",
+		})
+	case "config.get":
+		return json.Marshal(map[string]any{
+			"p2p":     false,
+			"message": "P2P not available on this platform",
+		})
+	case "seeders.find":
+		return s.seedersFind(payload)
+	case "stats.community":
+		return s.statsCommunity()
+	case "upload.request":
+		return json.Marshal(map[string]any{
+			"source":  "none",
+			"message": "P2P not available on this platform, use Blossom",
+		})
+	case "uploads.list":
+		return json.Marshal([]any{})
+	case "routes.list":
+		return s.routesList(payload)
+	case "routes.stats":
+		return s.routesStats()
+	case "peers.addrs":
+		return s.peersAddrs()
+	case "ygg.status":
+		return json.Marshal(map[string]any{"available": false})
+	default:
+		return nil, fmt.Errorf("P2P not available on this platform (operation: %s)", operation)
+	}
+}
+
+func (s *Service) seedersFind(payload json.RawMessage) (json.RawMessage, error) {
+	var req struct {
+		SHA256 string `json:"sha256"`
+	}
+	if err := json.Unmarshal(payload, &req); err != nil {
+		return nil, err
+	}
+
+	ctx := context.Background()
+	seeders, err := FindSeeders(ctx, s.db, req.SHA256)
+	if err != nil {
+		return json.Marshal([]any{})
+	}
+	return json.Marshal(seeders)
+}
+
+func (s *Service) routesList(payload json.RawMessage) (json.RawMessage, error) {
+	var req struct {
+		SHA256 string `json:"sha256"`
+	}
+	if payload != nil {
+		json.Unmarshal(payload, &req)
+	}
+
+	ctx := context.Background()
+	if req.SHA256 != "" {
+		routes, err := s.db.Q.GetRoutesForBlock(ctx, req.SHA256)
+		if err != nil {
+			return json.Marshal([]any{})
+		}
+		result := make([]map[string]any, 0, len(routes))
+		for _, r := range routes {
+			result = append(result, map[string]any{
+				"sha256":      r.Sha256Hash,
+				"peerPub":     r.PeerPub,
+				"source":      r.Source,
+				"confidence":  r.Confidence,
+				"httpGateway": r.AddrHttpGateway,
+			})
+		}
+		return json.Marshal(result)
+	}
+
+	count, _ := s.db.Q.CountRoutes(ctx)
+	return json.Marshal(map[string]any{"totalRoutes": count})
+}
+
+func (s *Service) routesStats() (json.RawMessage, error) {
+	ctx := context.Background()
+	count, _ := s.db.Q.CountRoutes(ctx)
+	addrs, _ := s.db.Q.GetFriendAddrs(ctx)
+	return json.Marshal(map[string]any{
+		"totalRoutes":     count,
+		"friendsWithAddr": len(addrs),
+	})
+}
+
+func (s *Service) peersAddrs() (json.RawMessage, error) {
+	ctx := context.Background()
+	addrs, err := s.db.Q.GetFriendAddrs(ctx)
+	if err != nil {
+		return json.Marshal([]any{})
+	}
+
+	result := make([]map[string]any, 0, len(addrs))
+	for _, a := range addrs {
+		result = append(result, map[string]any{
+			"nostrPub":    a.NostrPub,
+			"peerId":      a.PeerID,
+			"httpGateway": a.HttpGateway,
+			"yggAddr":     a.YggAddr,
+			"updatedAt":   a.UpdatedAt,
+		})
+	}
+	return json.Marshal(result)
+}
+
+func (s *Service) statsCommunity() (json.RawMessage, error) {
+	ctx := context.Background()
+	reps, err := s.db.Q.ListP2PReputation(ctx, 50)
+	if err != nil {
+		return json.Marshal([]any{})
+	}
+
+	result := make([]map[string]any, 0, len(reps))
+	for _, r := range reps {
+		result = append(result, map[string]any{
+			"nostrPub":     r.NostrPub,
+			"bytesServed":  r.BytesServed,
+			"blocksServed": r.BlocksServed,
+			"attesters":    r.Attesters,
+		})
+	}
+	return json.Marshal(result)
+}

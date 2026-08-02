@@ -337,3 +337,256 @@ FROM tag_repair WHERE post_event_id = ? ORDER BY created_at DESC;
 SELECT id, post_event_id, author_pub, suggested_tags, reason, event_id, created_at
 FROM tag_repair WHERE author_pub = ? ORDER BY created_at DESC;
 
+-- P2P block queries
+
+-- name: UpsertP2PBlock :exec
+INSERT INTO p2p_block (cid, sha256_hash, data_path, size_bytes, pinned)
+VALUES (?, ?, ?, ?, ?)
+ON CONFLICT(cid) DO UPDATE SET
+    data_path = excluded.data_path,
+    size_bytes = excluded.size_bytes,
+    pinned = excluded.pinned;
+
+-- name: GetP2PBlock :one
+SELECT * FROM p2p_block WHERE cid = ?;
+
+-- name: GetP2PBlockBySHA256 :one
+SELECT * FROM p2p_block WHERE sha256_hash = ?;
+
+-- name: ListP2PBlocks :many
+SELECT * FROM p2p_block ORDER BY created_at DESC LIMIT ?;
+
+-- name: DeleteP2PBlock :exec
+DELETE FROM p2p_block WHERE cid = ?;
+
+-- name: GetUnpinnedP2PBlocks :many
+SELECT * FROM p2p_block WHERE pinned = 0 ORDER BY created_at ASC LIMIT ?;
+
+-- P2P identity queries
+
+-- name: GetP2PIdentity :one
+SELECT * FROM p2p_identity WHERE id = 1;
+
+-- name: UpsertP2PIdentity :exec
+INSERT INTO p2p_identity (id, peer_id, private_key, ygg_private_key)
+VALUES (1, ?, ?, ?)
+ON CONFLICT(id) DO UPDATE SET
+    peer_id = excluded.peer_id,
+    private_key = excluded.private_key,
+    ygg_private_key = COALESCE(excluded.ygg_private_key, p2p_identity.ygg_private_key);
+
+-- name: SetYggPrivateKey :exec
+UPDATE p2p_identity SET ygg_private_key = ? WHERE id = 1;
+
+-- P2P peer queries
+
+-- name: UpsertP2PPeer :exec
+INSERT INTO p2p_peer (peer_id, nostr_pub, multiaddr, http_gateway, role, last_seen)
+VALUES (?, ?, ?, ?, ?, unixepoch())
+ON CONFLICT(peer_id) DO UPDATE SET
+    nostr_pub = excluded.nostr_pub,
+    multiaddr = excluded.multiaddr,
+    http_gateway = excluded.http_gateway,
+    role = excluded.role,
+    last_seen = unixepoch();
+
+-- name: GetP2PPeer :one
+SELECT * FROM p2p_peer WHERE peer_id = ?;
+
+-- name: ListP2PPeers :many
+SELECT * FROM p2p_peer ORDER BY last_seen DESC LIMIT ?;
+
+-- name: DeleteP2PPeer :exec
+DELETE FROM p2p_peer WHERE peer_id = ?;
+
+-- P2P seeder queries
+
+-- name: UpsertP2PSeeder :exec
+INSERT INTO p2p_seeder (cid, peer_id, http_gateway, announced_at, expires_at)
+VALUES (?, ?, ?, ?, ?)
+ON CONFLICT(cid, peer_id) DO UPDATE SET
+    http_gateway = excluded.http_gateway,
+    announced_at = excluded.announced_at,
+    expires_at = excluded.expires_at;
+
+-- name: GetSeedersForCID :many
+SELECT * FROM p2p_seeder WHERE cid = ? AND expires_at > unixepoch() ORDER BY announced_at DESC;
+
+-- name: DeleteExpiredSeeders :exec
+DELETE FROM p2p_seeder WHERE expires_at > 0 AND expires_at < unixepoch();
+
+-- name: DeleteSeeder :exec
+DELETE FROM p2p_seeder WHERE cid = ? AND peer_id = ?;
+
+-- P2P ledger queries
+
+-- name: UpsertP2PLedger :exec
+INSERT INTO p2p_ledger (peer_id, bytes_sent, bytes_received, blocks_sent, blocks_received, last_exchange)
+VALUES (?, ?, ?, ?, ?, unixepoch())
+ON CONFLICT(peer_id) DO UPDATE SET
+    bytes_sent = p2p_ledger.bytes_sent + excluded.bytes_sent,
+    bytes_received = p2p_ledger.bytes_received + excluded.bytes_received,
+    blocks_sent = p2p_ledger.blocks_sent + excluded.blocks_sent,
+    blocks_received = p2p_ledger.blocks_received + excluded.blocks_received,
+    last_exchange = unixepoch();
+
+-- name: GetP2PLedger :one
+SELECT * FROM p2p_ledger WHERE peer_id = ?;
+
+-- name: ListP2PLedgers :many
+SELECT * FROM p2p_ledger ORDER BY bytes_received DESC LIMIT ?;
+
+-- name: GetP2PLedgerSummary :one
+SELECT
+    COALESCE(SUM(bytes_sent), 0) as total_bytes_sent,
+    COALESCE(SUM(bytes_received), 0) as total_bytes_received,
+    COALESCE(SUM(blocks_sent), 0) as total_blocks_sent,
+    COALESCE(SUM(blocks_received), 0) as total_blocks_received,
+    COUNT(*) as peer_count
+FROM p2p_ledger;
+
+-- P2P reputation queries (peer-attested)
+
+-- name: UpsertP2PReputation :exec
+INSERT INTO p2p_reputation (subject_pub, attester_pub, bytes_received, blocks_received, event_id)
+VALUES (?, ?, ?, ?, ?)
+ON CONFLICT(subject_pub, attester_pub) DO UPDATE SET
+    bytes_received = excluded.bytes_received,
+    blocks_received = excluded.blocks_received,
+    event_id = excluded.event_id,
+    updated_at = unixepoch();
+
+-- name: ListP2PReputation :many
+SELECT
+    subject_pub AS nostr_pub,
+    COALESCE(SUM(bytes_received), 0) AS bytes_served,
+    COALESCE(SUM(blocks_received), 0) AS blocks_served,
+    COUNT(DISTINCT attester_pub) AS attesters
+FROM p2p_reputation
+GROUP BY subject_pub
+ORDER BY bytes_served DESC
+LIMIT ?;
+
+-- P2P upload queries
+
+-- name: InsertP2PUpload :exec
+INSERT INTO p2p_upload (id, sha256_hash, file_size, mime_type, status)
+VALUES (?, ?, ?, ?, 'pending');
+
+-- name: GetP2PUpload :one
+SELECT * FROM p2p_upload WHERE id = ?;
+
+-- name: GetP2PUploadBySHA256 :one
+SELECT * FROM p2p_upload WHERE sha256_hash = ? ORDER BY created_at DESC LIMIT 1;
+
+-- name: ListP2PUploads :many
+SELECT * FROM p2p_upload ORDER BY created_at DESC LIMIT ?;
+
+-- name: ListP2PUploadsByStatus :many
+SELECT * FROM p2p_upload WHERE status = ? ORDER BY created_at DESC LIMIT ?;
+
+-- name: UpdateP2PUploadStatus :exec
+UPDATE p2p_upload SET status = ?, error_message = '', updated_at = unixepoch() WHERE id = ?;
+
+-- name: UpdateP2PUploadVolunteer :exec
+UPDATE p2p_upload SET
+    status = 'accepted',
+    volunteer_pub = ?,
+    volunteer_peer = ?,
+    upload_url = ?,
+    upload_token = ?,
+    updated_at = unixepoch()
+WHERE id = ?;
+
+-- name: UpdateP2PUploadComplete :exec
+UPDATE p2p_upload SET
+    status = 'complete',
+    nip94_event_id = ?,
+    updated_at = unixepoch()
+WHERE id = ?;
+
+-- name: UpdateP2PUploadFailed :exec
+UPDATE p2p_upload SET
+    status = 'failed',
+    error_message = ?,
+    updated_at = unixepoch()
+WHERE id = ?;
+
+-- name: DeleteP2PUpload :exec
+DELETE FROM p2p_upload WHERE id = ?;
+
+-- name: DeleteOldP2PUploads :exec
+DELETE FROM p2p_upload WHERE status IN ('complete', 'failed') AND created_at < unixepoch() - ?;
+
+-- Post media queries
+
+-- name: InsertPostMedia :exec
+INSERT INTO post_media (post_event_id, url, sha256_hash, mime_type, width, height, blurhash, file_size, sort_order)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT DO NOTHING;
+
+-- name: GetPostMedia :many
+SELECT * FROM post_media WHERE post_event_id = ? ORDER BY sort_order;
+
+-- name: GetPostsMedia :many
+SELECT * FROM post_media WHERE post_event_id IN (
+    SELECT value FROM json_each(?)
+) ORDER BY post_event_id, sort_order;
+
+-- Content routing queries
+
+-- name: UpsertP2PRoute :exec
+INSERT INTO p2p_route (sha256_hash, peer_pub, source, confidence, learned_at, expires_at)
+VALUES (?, ?, ?, ?, unixepoch(), ?)
+ON CONFLICT(sha256_hash, peer_pub) DO UPDATE SET
+    source = CASE WHEN excluded.confidence > p2p_route.confidence THEN excluded.source ELSE p2p_route.source END,
+    confidence = MAX(p2p_route.confidence, excluded.confidence),
+    learned_at = unixepoch(),
+    expires_at = MAX(p2p_route.expires_at, excluded.expires_at);
+
+-- name: GetRoutesForBlock :many
+SELECT r.sha256_hash, r.peer_pub, r.source, r.confidence,
+       COALESCE(a.peer_id, '') as addr_peer_id,
+       COALESCE(a.multiaddrs, '') as addr_multiaddrs,
+       COALESCE(a.http_gateway, '') as addr_http_gateway,
+       COALESCE(a.ygg_addr, '') as addr_ygg_addr
+FROM p2p_route r
+LEFT JOIN p2p_peer_addr a ON r.peer_pub = a.nostr_pub
+WHERE r.sha256_hash = ? AND r.expires_at > unixepoch()
+ORDER BY r.confidence DESC;
+
+-- name: DeleteExpiredRoutes :exec
+DELETE FROM p2p_route WHERE expires_at > 0 AND expires_at < unixepoch();
+
+-- name: CountRoutes :one
+SELECT COUNT(*) FROM p2p_route WHERE expires_at > unixepoch();
+
+-- name: ListLocalRoutes :many
+SELECT DISTINCT sha256_hash FROM p2p_route
+WHERE peer_pub = ? AND source = 'download' AND expires_at > unixepoch()
+ORDER BY learned_at DESC LIMIT ?;
+
+-- Peer address queries
+
+-- name: UpsertPeerAddr :exec
+INSERT INTO p2p_peer_addr (nostr_pub, peer_id, multiaddrs, http_gateway, ygg_addr, updated_at, expires_at)
+VALUES (?, ?, ?, ?, ?, unixepoch(), ?)
+ON CONFLICT(nostr_pub) DO UPDATE SET
+    peer_id = excluded.peer_id,
+    multiaddrs = excluded.multiaddrs,
+    http_gateway = excluded.http_gateway,
+    ygg_addr = excluded.ygg_addr,
+    updated_at = unixepoch(),
+    expires_at = excluded.expires_at;
+
+-- name: GetPeerAddr :one
+SELECT * FROM p2p_peer_addr WHERE nostr_pub = ?;
+
+-- name: GetFriendAddrs :many
+SELECT a.* FROM p2p_peer_addr a
+INNER JOIN friend_request f ON a.nostr_pub = f.counterpart_pub
+WHERE f.status = 'accepted' AND a.expires_at > unixepoch();
+
+-- name: DeleteExpiredPeerAddrs :exec
+DELETE FROM p2p_peer_addr WHERE expires_at > 0 AND expires_at < unixepoch();
+

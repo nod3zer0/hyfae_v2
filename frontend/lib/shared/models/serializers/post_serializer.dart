@@ -44,12 +44,36 @@ class PostSerializer {
       }
     }
 
+    // Parse media attachments
+    List<MediaAttachment> media = [];
+    final mediaData = json['media'];
+    if (mediaData is List) {
+      media = mediaData.whereType<Map>().map((m) {
+        return MediaAttachment(
+          url: m['url']?.toString() ?? '',
+          fallbackUrl: m['fallbackUrl']?.toString(),
+          sha256: m['sha256']?.toString(),
+          mimeType: m['mimeType']?.toString(),
+          width: TypeCasting.asIntOrNull(m['width']),
+          height: TypeCasting.asIntOrNull(m['height']),
+          blurhash: m['blurhash']?.toString(),
+        );
+      }).where((m) => m.url.isNotEmpty).toList();
+    }
+    // Fallback: if no media array but imageUrl exists
+    if (media.isEmpty && json['imageUrl'] != null) {
+      final url = json['imageUrl'].toString();
+      if (url.isNotEmpty) {
+        media = [MediaAttachment(url: url)];
+      }
+    }
+
     return Post(
       id: json['id']?.toString() ?? '',
       content: json['content']?.toString() ?? '',
       timestamp: DateTime.tryParse(json['timestamp']?.toString() ?? '')
         ?? DateTime.now(),
-      imageUrl: json['imageUrl']?.toString(),
+      media: media,
       replyCount: TypeCasting.asInt(json['replyCount']),
       repostCount: TypeCasting.asInt(json['repostCount']),
       likeCount: TypeCasting.asInt(json['likeCount']),

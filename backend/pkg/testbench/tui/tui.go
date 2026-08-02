@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -21,6 +22,7 @@ const (
 	viewUsers
 	viewFeed
 	viewActions
+	viewSwarm
 	viewHelp
 )
 
@@ -31,6 +33,8 @@ const (
 	inputPostContent
 	inputReplyContent
 	inputTrustWeight
+	inputSwarmConnect
+	inputSwarmPort
 )
 
 type Model struct {
@@ -53,6 +57,10 @@ type Model struct {
 	inputMode    inputMode
 	selectedPost *inspect.FeedItem
 	selectedUser *users.TestUser
+
+	// Swarm state
+	swarmStatus map[string]any
+	swarmStats  map[string]any
 }
 
 type clearMessageMsg struct{}
@@ -159,6 +167,18 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.currentView = viewActions
 			m.cursor = 0
 
+		case "s":
+			m.currentView = viewSwarm
+			m.cursor = 0
+			m.refreshSwarmState()
+
+		case "R":
+			if m.currentView == viewSwarm {
+				m.refreshSwarmState()
+				m.message = "Swarm state refreshed"
+				return m, clearMessageAfter(2 * time.Second)
+			}
+
 		case "up", "k":
 			if m.cursor > 0 {
 				m.cursor--
@@ -168,13 +188,15 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			maxCursor := 0
 			switch m.currentView {
 			case viewMain:
-				maxCursor = 4
+				maxCursor = 5
 			case viewUsers:
 				maxCursor = len(m.users) - 1
 			case viewFeed:
 				maxCursor = len(m.feedItems) - 1
 			case viewActions:
 				maxCursor = 4
+			case viewSwarm:
+				maxCursor = 6
 			}
 			if m.cursor < maxCursor {
 				m.cursor++
@@ -233,8 +255,12 @@ func (m *Model) handleEnter() (tea.Model, tea.Cmd) {
 		case 2:
 			m.currentView = viewActions
 		case 3:
-			m.currentView = viewHelp
+			m.currentView = viewSwarm
+			m.cursor = 0
+			m.refreshSwarmState()
 		case 4:
+			m.currentView = viewHelp
+		case 5:
 			return *m, tea.Quit
 		}
 
@@ -295,6 +321,9 @@ func (m *Model) handleEnter() (tea.Model, tea.Cmd) {
 			m.selectedUser = m.userMgr.ActiveUser()
 			return *m, nil
 		}
+
+	case viewSwarm:
+		return m.handleSwarmAction()
 
 	case viewFeed:
 		if m.cursor < len(m.feedItems) {
@@ -375,12 +404,37 @@ func (m *Model) handleInputSubmit() (tea.Model, tea.Cmd) {
 			}
 		}
 		m.selectedUser = nil
+
+	case inputSwarmConnect:
+		_, err := m.swarmCall("peers.connect", map[string]string{"multiaddr": value})
+		if err != nil {
+			m.message = fmt.Sprintf("Connect failed: %v", err)
+		} else {
+			m.message = "Connected to peer"
+			m.refreshSwarmState()
+		}
+
+	case inputSwarmPort:
+		var port int
+		fmt.Sscanf(value, "%d", &port)
+		if port <= 0 || port > 65535 {
+			m.message = "Invalid port number"
+			return *m, clearMessageAfter(2 * time.Second)
+		}
+		_, err := m.swarmCall("start", map[string]any{"port": port})
+		if err != nil {
+			m.message = fmt.Sprintf("Start failed: %v", err)
+		} else {
+			m.message = fmt.Sprintf("Swarm started on port %d", port)
+			m.refreshSwarmState()
+		}
 	}
 
 	// Reset input state
 	m.inputMode = inputNone
 	m.textInput.Blur()
 	m.textInput.SetValue("")
+	m.textInput.CharLimit = 280
 
 	return *m, clearMessageAfter(3 * time.Second)
 }
@@ -429,6 +483,10 @@ func (m Model) View() string {
 			promptText = "Reply to Post"
 		case inputTrustWeight:
 			promptText = "Set Trust Score (0-5)"
+		case inputSwarmConnect:
+			promptText = "Connect to Peer"
+		case inputSwarmPort:
+			promptText = "Start Swarm"
 		}
 
 		s.WriteString(promptStyle.Render(promptText) + "\n\n")
@@ -450,6 +508,8 @@ func (m Model) View() string {
 			s.WriteString(m.renderFeed())
 		case viewActions:
 			s.WriteString(m.renderActions())
+		case viewSwarm:
+			s.WriteString(m.renderSwarm())
 		case viewHelp:
 			s.WriteString(m.renderHelp())
 		}
@@ -469,10 +529,13 @@ func (m Model) View() string {
 	footerStyle := lipgloss.NewStyle().
 		Foreground(lipgloss.Color("241"))
 
-	if m.currentView == viewFeed {
+	switch m.currentView {
+	case viewFeed:
 		s.WriteString(footerStyle.Render("q: quit | h: help | m: menu | ↑/↓: navigate | r: reply | l: like | enter: info"))
-	} else {
-		s.WriteString(footerStyle.Render("q: quit | h: help | m: menu | u: users | f: feed | a: actions | ↑/↓: navigate | enter: select"))
+	case viewSwarm:
+		s.WriteString(footerStyle.Render("q: quit | m: menu | ↑/↓: navigate | enter: select action | R: refresh"))
+	default:
+		s.WriteString(footerStyle.Render("q: quit | h: help | m: menu | u: users | f: feed | a: actions | s: swarm | ↑/↓: navigate"))
 	}
 
 	return s.String()
@@ -490,6 +553,7 @@ func (m Model) renderMain() string {
 		"👥 Users - View and switch users",
 		"📰 Feed - View posts and interact",
 		"⚡ Actions - Create posts, evaluate trust",
+		"🌐 Swarm - P2P node management",
 		"❓ Help - Keyboard shortcuts",
 		"🚪 Quit",
 	}
@@ -688,17 +752,202 @@ func (m Model) renderHelp() string {
 	s.WriteString("  u           Users\n")
 	s.WriteString("  f           Feed\n")
 	s.WriteString("  a           Actions\n")
+	s.WriteString("  s           Swarm (P2P)\n")
 	s.WriteString("  h           Help\n\n")
 
 	s.WriteString(helpStyle.Render("Feed Quick Actions:") + "\n")
 	s.WriteString("  r           Reply to selected post\n")
 	s.WriteString("  l           Like selected post\n\n")
 
+	s.WriteString(helpStyle.Render("Swarm Quick Actions:") + "\n")
+	s.WriteString("  R           Refresh swarm state\n\n")
+
 	s.WriteString(helpStyle.Render("How To Use:") + "\n")
 	s.WriteString("  1. Press 'u' to select and activate a user\n")
 	s.WriteString("  2. Press 'a' to create posts or evaluate trust\n")
 	s.WriteString("  3. Press 'f' to view feed and interact with posts\n")
 	s.WriteString("  4. Use 'r' and 'l' in feed for quick reply/like\n")
+
+	return s.String()
+}
+
+func (m *Model) swarmCall(operation string, payload any) (map[string]any, error) {
+	var raw json.RawMessage
+	if payload != nil {
+		b, err := json.Marshal(payload)
+		if err != nil {
+			return nil, err
+		}
+		raw = b
+	} else {
+		raw = json.RawMessage(`{}`)
+	}
+	result, err := m.eng.SwarmService().Handle(operation, raw)
+	if err != nil {
+		return nil, err
+	}
+	var out map[string]any
+	json.Unmarshal(result, &out)
+	return out, nil
+}
+
+func (m *Model) refreshSwarmState() {
+	status, _ := m.swarmCall("status", nil)
+	if status != nil {
+		m.swarmStatus = status
+	}
+	stats, _ := m.swarmCall("stats.local", nil)
+	if stats != nil {
+		m.swarmStats = stats
+	}
+}
+
+func (m *Model) handleSwarmAction() (tea.Model, tea.Cmd) {
+	switch m.cursor {
+	case 0: // Start
+		m.inputMode = inputSwarmPort
+		m.textInput.Placeholder = "Port (e.g. 4001)..."
+		m.textInput.SetValue("4001")
+		m.textInput.Focus()
+		m.message = "Enter listen port (ESC to cancel)"
+		return *m, textinput.Blink
+
+	case 1: // Stop
+		_, err := m.swarmCall("stop", nil)
+		if err != nil {
+			m.message = fmt.Sprintf("Stop failed: %v", err)
+		} else {
+			m.message = "Swarm stopped"
+			m.refreshSwarmState()
+		}
+		return *m, clearMessageAfter(3 * time.Second)
+
+	case 2: // Connect
+		m.inputMode = inputSwarmConnect
+		m.textInput.Placeholder = "/ip4/.../tcp/.../p2p/12D3KooW..."
+		m.textInput.SetValue("")
+		m.textInput.CharLimit = 512
+		m.textInput.Focus()
+		m.message = "Enter peer multiaddr (ESC to cancel)"
+		return *m, textinput.Blink
+
+	case 3: // Volunteer Start
+		_, err := m.swarmCall("volunteer.start", nil)
+		if err != nil {
+			m.message = fmt.Sprintf("Volunteer failed: %v", err)
+		} else {
+			m.message = "Volunteering started"
+		}
+		return *m, clearMessageAfter(3 * time.Second)
+
+	case 4: // Config
+		config, err := m.swarmCall("config.get", nil)
+		if err != nil {
+			m.message = fmt.Sprintf("Config error: %v", err)
+		} else {
+			m.message = fmt.Sprintf("port=%v role=%v enabled=%v", config["port"], config["role"], config["enabled"])
+		}
+		return *m, clearMessageAfter(5 * time.Second)
+
+	case 5: // Community Stats
+		result, _ := m.eng.SwarmService().Handle("stats.community", json.RawMessage(`{}`))
+		m.message = string(result)
+		return *m, clearMessageAfter(5 * time.Second)
+
+	case 6: // Refresh
+		m.refreshSwarmState()
+		m.message = "Refreshed"
+		return *m, clearMessageAfter(2 * time.Second)
+	}
+
+	return *m, nil
+}
+
+func (m Model) renderSwarm() string {
+	titleStyle := lipgloss.NewStyle().
+		Bold(true).
+		Foreground(lipgloss.Color("99"))
+
+	dimStyle := lipgloss.NewStyle().
+		Foreground(lipgloss.Color("242"))
+
+	valStyle := lipgloss.NewStyle().
+		Foreground(lipgloss.Color("42")).
+		Bold(true)
+
+	var s strings.Builder
+	s.WriteString(titleStyle.Render("P2P Swarm") + "\n\n")
+
+	// Status panel
+	s.WriteString(dimStyle.Render("Status:") + "\n")
+	if m.swarmStatus != nil {
+		running := m.swarmStatus["running"] == true
+		p2p := m.swarmStatus["p2p"] == true
+
+		if running {
+			s.WriteString("  State:   " + valStyle.Render("RUNNING") + "\n")
+		} else {
+			offStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("196")).Bold(true)
+			s.WriteString("  State:   " + offStyle.Render("STOPPED") + "\n")
+		}
+		s.WriteString(fmt.Sprintf("  P2P:     %v\n", p2p))
+
+		if peerID, ok := m.swarmStatus["peerId"]; ok && peerID != nil {
+			id := fmt.Sprintf("%v", peerID)
+			if len(id) > 20 {
+				id = id[:12] + "..." + id[len(id)-6:]
+			}
+			s.WriteString("  PeerID:  " + valStyle.Render(id) + "\n")
+		}
+		if peers, ok := m.swarmStatus["connectedPeers"]; ok {
+			s.WriteString(fmt.Sprintf("  Peers:   %v\n", peers))
+		}
+		if addrs, ok := m.swarmStatus["listenAddrs"]; ok {
+			if addrList, ok := addrs.([]any); ok {
+				for _, a := range addrList {
+					s.WriteString(fmt.Sprintf("  Listen:  %v\n", a))
+				}
+			}
+		}
+	} else {
+		s.WriteString("  (no data - press R to refresh)\n")
+	}
+
+	// Stats panel
+	s.WriteString("\n" + dimStyle.Render("Local Stats:") + "\n")
+	if m.swarmStats != nil {
+		s.WriteString(fmt.Sprintf("  Sent:     %v bytes / %v blocks\n",
+			m.swarmStats["bytesSent"], m.swarmStats["blocksSent"]))
+		s.WriteString(fmt.Sprintf("  Received: %v bytes / %v blocks\n",
+			m.swarmStats["bytesReceived"], m.swarmStats["blocksReceived"]))
+		s.WriteString(fmt.Sprintf("  Local:    %v blocks stored\n",
+			m.swarmStats["localBlocks"]))
+	}
+
+	// Actions
+	s.WriteString("\n" + dimStyle.Render("Actions:") + "\n")
+
+	swarmActions := []string{
+		"Start swarm node",
+		"Stop swarm node",
+		"Connect to peer",
+		"Start volunteering",
+		"Show config",
+		"Community leaderboard",
+		"Refresh",
+	}
+
+	for i, a := range swarmActions {
+		cursor := "  "
+		if m.cursor == i {
+			cursor = "> "
+		}
+		style := lipgloss.NewStyle()
+		if m.cursor == i {
+			style = style.Foreground(lipgloss.Color("42")).Bold(true)
+		}
+		s.WriteString(fmt.Sprintf("%s%s\n", cursor, style.Render(a)))
+	}
 
 	return s.String()
 }

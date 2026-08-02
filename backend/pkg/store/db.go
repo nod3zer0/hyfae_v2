@@ -14,7 +14,7 @@ import (
 
 //go:generate sqlc generate
 
-const schemaVersion = 14
+const schemaVersion = 21
 
 //go:embed sql/schema.sql
 var schemaSQL string

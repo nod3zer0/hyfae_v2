@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../shared/theme/app_theme.dart';
 import 'node_status_screen.dart';
+import 'swarm_settings_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -36,6 +37,19 @@ class SettingsScreen extends StatelessWidget {
                 onTap: () {
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(content: Text('Data Sync settings coming soon')),
+                  );
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.hub, color: HyfaeColors.accent),
+                title: const Text('P2P Swarm'),
+                subtitle: const Text('Bitswap media sharing & community stats'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const SwarmSettingsScreen(),
+                    ),
                   );
                 },
               ),

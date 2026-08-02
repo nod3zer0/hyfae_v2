@@ -25,14 +25,14 @@ android-arm64:
 	GOOS=android \
 	GOARCH=arm64 \
 	CC=$(NDK_TOOLCHAIN)/bin/aarch64-linux-android$(ANDROID_API)-clang \
-	go build -buildmode=c-shared -o build/android/arm64-v8a/libhyfae.so ./cmd/hyfae_ffi
+	go build -ldflags "-checklinkname=0" -buildmode=c-shared -o build/android/arm64-v8a/libhyfae.so ./cmd/hyfae_ffi
 
 android-x86_64:
 	CGO_ENABLED=1 \
 	GOOS=android \
 	GOARCH=amd64 \
 	CC=$(NDK_TOOLCHAIN)/bin/x86_64-linux-android$(ANDROID_API)-clang \
-	go build -buildmode=c-shared -o build/android/x86_64/libhyfae.so ./cmd/hyfae_ffi
+	go build -ldflags "-checklinkname=0" -buildmode=c-shared -o build/android/x86_64/libhyfae.so ./cmd/hyfae_ffi
 
 android-copy:
 	mkdir -p $(JNILIBS)/arm64-v8a $(JNILIBS)/x86_64

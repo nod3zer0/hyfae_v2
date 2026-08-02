@@ -100,6 +100,7 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
     List<String>? tags,
     double? intentX,
     double? intentY,
+    List<MediaAttachment>? media,
   }) async {
     final Post localPost = Post(
       id: 'local-${DateTime.now().microsecondsSinceEpoch}',
@@ -108,6 +109,7 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
       timestamp: DateTime.now(),
       wotScore: 4.0,
       tags: tags ?? const [],
+      media: media ?? const [],
     );
     state = state.copyWith(posts: <Post>[localPost, ...state.posts]);
 
@@ -125,6 +127,8 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
                 if (tags != null && tags.isNotEmpty) 'tags': tags,
                 if (intentX != null && intentY != null) 'intentX': intentX,
                 if (intentX != null && intentY != null) 'intentY': intentY,
+                if (media != null && media.isNotEmpty)
+                  'media': media.map((m) => m.toJson()).toList(),
               },
             ),
           );

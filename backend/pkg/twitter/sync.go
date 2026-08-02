@@ -49,6 +49,7 @@ func RegisterSync(ctx context.Context, db *store.DB, onUiEvent func(typ, mod, op
 					"content":         ev.Content,
 					"timestamp":       time.Unix(int64(ev.CreatedAt), 0).Format(time.RFC3339),
 					"imageUrl":        nil,
+					"media":           []interface{}{},
 					"replyCount":      0,
 					"repostCount":     0,
 					"likeCount":       0,
@@ -152,6 +153,47 @@ func storePost(ctx context.Context, db *store.DB, ev *nostr.Event) bool {
 			TagName:     ct,
 			Source:      "content",
 		})
+	}
+
+	// Parse NIP-92 imeta tags for media attachments
+	imetaOrder := 0
+	for _, tag := range ev.Tags {
+		if len(tag) >= 2 && tag[0] == "imeta" {
+			var url, mimeType, hash, blurhash string
+			var width, height int
+			for _, part := range tag[1:] {
+				if strings.HasPrefix(part, "url ") {
+					url = strings.TrimPrefix(part, "url ")
+				} else if strings.HasPrefix(part, "m ") {
+					mimeType = strings.TrimPrefix(part, "m ")
+				} else if strings.HasPrefix(part, "x ") {
+					hash = strings.TrimPrefix(part, "x ")
+				} else if strings.HasPrefix(part, "dim ") {
+					dim := strings.TrimPrefix(part, "dim ")
+					if parts := strings.SplitN(dim, "x", 2); len(parts) == 2 {
+						w, _ := strconv.Atoi(parts[0])
+						h, _ := strconv.Atoi(parts[1])
+						width = w
+						height = h
+					}
+				} else if strings.HasPrefix(part, "blurhash ") {
+					blurhash = strings.TrimPrefix(part, "blurhash ")
+				}
+			}
+			if url != "" {
+				_ = db.Q.InsertPostMedia(ctx, dbgen.InsertPostMediaParams{
+					PostEventID: ev.ID,
+					Url:         url,
+					Sha256Hash:  hash,
+					MimeType:    mimeType,
+					Width:       sqlNullInt(width),
+					Height:      sqlNullInt(height),
+					Blurhash:    blurhash,
+					SortOrder:   int64(imetaOrder),
+				})
+				imetaOrder++
+			}
+		}
 	}
 
 	// Parse NIP-10 reply tags to establish thread relationships

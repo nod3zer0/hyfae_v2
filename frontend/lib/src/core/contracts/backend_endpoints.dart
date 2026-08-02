@@ -37,6 +37,22 @@ abstract final class BackendEndpoints {
   static const String coreConfigSet = 'config.set';
   static const String coreConfigGetPrefix = 'config.get_prefix';
 
+  // Media
+  static const String mediaUpload = 'upload';
+
+  // Swarm / P2P
+  static const String swarmStatus = 'status';
+  static const String swarmStart = 'start';
+  static const String swarmStop = 'stop';
+  static const String swarmConfigGet = 'config.get';
+  static const String swarmConfigSet = 'config.set';
+  static const String swarmPeersList = 'peers.list';
+  static const String swarmStatsLocal = 'stats.local';
+  static const String swarmStatsCommunity = 'stats.community';
+  static const String swarmVolunteerStart = 'volunteer.start';
+  static const String swarmUploadRequest = 'upload.request';
+  static const String swarmUploadsList = 'uploads.list';
+
   // Cross-module
   static const String postAttachWikiContext = 'attach_wiki_context';
   static const String coreGetTopicTree = 'get_topic_tree';

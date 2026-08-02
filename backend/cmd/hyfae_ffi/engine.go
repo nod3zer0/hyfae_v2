@@ -7,9 +7,11 @@ import (
 	"path/filepath"
 
 	"nod3zer0/hyfae-v2/backend/pkg/core"
+	"nod3zer0/hyfae-v2/backend/pkg/swarm"
 	"nod3zer0/hyfae-v2/backend/pkg/friendship"
 	"nod3zer0/hyfae-v2/backend/pkg/identity"
 	"nod3zer0/hyfae-v2/backend/pkg/market"
+	"nod3zer0/hyfae-v2/backend/pkg/media"
 	"nod3zer0/hyfae-v2/backend/pkg/network"
 	"nod3zer0/hyfae-v2/backend/pkg/reddit"
 	"nod3zer0/hyfae-v2/backend/pkg/relay"
@@ -90,6 +92,8 @@ func InitEngine(configJSON string) {
 	reqRouter.Register("identity", identitySvc)
 
 	// Register Feature Modules with trust service for WoT scores
+	reqRouter.Register("media", media.NewService(db))
+	reqRouter.Register("swarm", swarm.NewService(db, config.DataDir))
 	reqRouter.Register("twitter", twitter.NewService(db, netSvc))
 	reqRouter.Register("reddit", reddit.NewService(db, netSvc))
 	reqRouter.Register("wiki", wiki.NewService(db))
@@ -121,6 +125,7 @@ func InitEngine(configJSON string) {
 	network.RegisterSync(globalCtx, db)
 	rendezvous.RegisterSync(globalCtx, db)
 	friendship.RegisterSync(globalCtx, db, emitToUI)
+	swarm.RegisterSync(globalCtx, db, emitToUI)
 
 	identitySvc.OnRestore = func() {
 		before := relay.RegistrationCount()
@@ -128,6 +133,7 @@ func InitEngine(configJSON string) {
 		friendship.RegisterSync(globalCtx, db, emitToUI)
 		network.RegisterSync(globalCtx, db)
 		rendezvous.RegisterSync(globalCtx, db)
+		swarm.RegisterSync(globalCtx, db, emitToUI)
 		newSubs := relay.RegistrationsSince(before)
 		log.Printf("[identity] OnRestore: %d new subscription(s) registered", len(newSubs))
 		if mgr := relay.GlobalManager; mgr != nil && len(newSubs) > 0 {

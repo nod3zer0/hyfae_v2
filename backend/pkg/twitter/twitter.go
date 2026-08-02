@@ -5,9 +5,12 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log"
+	"net/http"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/nbd-wtf/go-nostr"
@@ -17,6 +20,7 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/relay"
 	"nod3zer0/hyfae-v2/backend/pkg/store"
 	"nod3zer0/hyfae-v2/backend/pkg/store/dbgen"
+	"nod3zer0/hyfae-v2/backend/pkg/swarm"
 )
 
 const (
@@ -25,7 +29,10 @@ const (
 	MaxQuotesPerPost = 10
 )
 
-var nostrRefRegex = regexp.MustCompile(`nostr:(nevent1|note1|npub1|nprofile1|naddr1)\S+`)
+var (
+	nostrRefRegex    = regexp.MustCompile(`nostr:(nevent1|note1|npub1|nprofile1|naddr1)\S+`)
+	cachingInFlight  sync.Map
+)
 
 type Service struct {
 	db         *store.DB
@@ -117,8 +124,24 @@ func (s *Service) calculateWoTScore(ctx context.Context, pubkey string, tags []s
 	return s.trustSvc.CalculateOverallWoT(ctx, pubkey)
 }
 
+type mediaAttachment struct {
+	URL      string `json:"url"`
+	SHA256   string `json:"sha256"`
+	MimeType string `json:"mimeType"`
+	Width    int    `json:"width,omitempty"`
+	Height   int    `json:"height,omitempty"`
+	FileSize int    `json:"fileSize,omitempty"`
+}
+
 type intentSQL struct {
 	x, y sql.NullFloat64
+}
+
+func sqlNullInt(v int) sql.NullInt64 {
+	if v == 0 {
+		return sql.NullInt64{}
+	}
+	return sql.NullInt64{Int64: int64(v), Valid: true}
 }
 
 func intentToSQL(x, y *float64) intentSQL {
@@ -128,6 +151,48 @@ func intentToSQL(x, y *float64) intentSQL {
 		r.y = sql.NullFloat64{Float64: *y, Valid: true}
 	}
 	return r
+}
+
+func (s *Service) resolveMediaURL(ctx context.Context, sha256, originalURL string) string {
+	resolved := swarm.ResolveBlock(ctx, s.db, sha256, originalURL)
+	if resolved == originalURL && sha256 != "" {
+		if gwURL, _ := s.db.Q.GetConfig(ctx, "swarm.gateway_url"); gwURL != "" {
+			s.backgroundCache(sha256, originalURL)
+		}
+	}
+	return resolved
+}
+
+func (s *Service) backgroundCache(sha256, url string) {
+	if _, loaded := cachingInFlight.LoadOrStore(sha256, true); loaded {
+		return
+	}
+	go func() {
+		defer cachingInFlight.Delete(sha256)
+
+		ctx := context.Background()
+		dataDir, _ := s.db.Q.GetConfig(ctx, "swarm.data_dir")
+		if dataDir == "" {
+			return
+		}
+
+		resp, err := http.Get(url)
+		if err != nil {
+			log.Printf("[media-cache] Download failed for %s: %v", sha256[:min(8, len(sha256))], err)
+			return
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != 200 {
+			return
+		}
+		data, err := io.ReadAll(io.LimitReader(resp.Body, 50*1024*1024))
+		if err != nil {
+			return
+		}
+		if err := swarm.CacheAndAnnounce(ctx, s.db, dataDir, sha256, data); err != nil {
+			log.Printf("[media-cache] Cache failed for %s: %v", sha256[:min(8, len(sha256))], err)
+		}
+	}()
 }
 
 // buildFeedItem creates a feed item map from a post with all metadata
@@ -165,11 +230,38 @@ func (s *Service) buildFeedItem(ctx context.Context, p dbgen.Post) (map[string]i
 		author["avatarUrl"] = authorAvatar
 	}
 
+	// Fetch media attachments
+	var imageUrl interface{}
+	mediaList := []map[string]interface{}{}
+	if mediaRows, err := s.db.Q.GetPostMedia(ctx, p.EventID); err == nil && len(mediaRows) > 0 {
+		for _, m := range mediaRows {
+			resolved := s.resolveMediaURL(ctx, m.Sha256Hash, m.Url)
+			entry := map[string]interface{}{
+				"url":         resolved,
+				"fallbackUrl": m.Url,
+				"sha256":      m.Sha256Hash,
+				"mimeType":    m.MimeType,
+			}
+			if m.Width.Valid {
+				entry["width"] = m.Width.Int64
+			}
+			if m.Height.Valid {
+				entry["height"] = m.Height.Int64
+			}
+			if m.Blurhash != "" {
+				entry["blurhash"] = m.Blurhash
+			}
+			mediaList = append(mediaList, entry)
+		}
+		imageUrl = s.resolveMediaURL(ctx, mediaRows[0].Sha256Hash, mediaRows[0].Url)
+	}
+
 	item := map[string]interface{}{
 		"id":               p.EventID,
 		"content":          p.Content,
 		"timestamp":        time.Unix(p.CreatedAt, 0).Format(time.RFC3339),
-		"imageUrl":         nil,
+		"imageUrl":         imageUrl,
+		"media":            mediaList,
 		"replyCount":       counts.ReplyCount,
 		"repostCount":      counts.RepostCount,
 		"likeCount":        counts.LikeCount,
@@ -308,10 +400,11 @@ func (s *Service) feedGetByAuthor(payload json.RawMessage) (json.RawMessage, err
 // postCreate publishes a new Kind 1 short text note (tweet).
 func (s *Service) postCreate(payload json.RawMessage) (json.RawMessage, error) {
 	var req struct {
-		Content string    `json:"content"`
-		Tags    []string  `json:"tags"`
-		IntentX *float64  `json:"intentX"`
-		IntentY *float64  `json:"intentY"`
+		Content string             `json:"content"`
+		Tags    []string           `json:"tags"`
+		IntentX *float64           `json:"intentX"`
+		IntentY *float64           `json:"intentY"`
+		Media   []mediaAttachment  `json:"media"`
 	}
 	if err := json.Unmarshal(payload, &req); err != nil {
 		return nil, err
@@ -336,12 +429,31 @@ func (s *Service) postCreate(payload json.RawMessage) (json.RawMessage, error) {
 		tags = append(tags, nostr.Tag{"intent", fmt.Sprintf("%.2f", *req.IntentX), fmt.Sprintf("%.2f", *req.IntentY)})
 	}
 
+	// NIP-92: append media URLs to content and build imeta tags
+	content := req.Content
+	for _, m := range req.Media {
+		content += "\n" + m.URL
+		imetaParts := []string{
+			fmt.Sprintf("url %s", m.URL),
+			fmt.Sprintf("m %s", m.MimeType),
+			fmt.Sprintf("x %s", m.SHA256),
+		}
+		if m.Width > 0 && m.Height > 0 {
+			imetaParts = append(imetaParts, fmt.Sprintf("dim %dx%d", m.Width, m.Height))
+		}
+		if m.FileSize > 0 {
+			imetaParts = append(imetaParts, fmt.Sprintf("size %d", m.FileSize))
+		}
+		tag := append([]string{"imeta"}, imetaParts...)
+		tags = append(tags, nostr.Tag(tag))
+	}
+
 	evt := nostr.Event{
 		PubKey:    me.NostrPub,
 		CreatedAt: nostr.Timestamp(time.Now().Unix()),
 		Kind:      1,
 		Tags:      tags,
-		Content:   req.Content,
+		Content:   content,
 	}
 	if err := evt.Sign(me.EncryptedNostrPriv); err != nil {
 		return nil, fmt.Errorf("sign failed: %w", err)
@@ -360,6 +472,20 @@ func (s *Service) postCreate(payload json.RawMessage) (json.RawMessage, error) {
 		IntentY:   intentParams.y,
 	}); err != nil {
 		return nil, fmt.Errorf("store post: %w", err)
+	}
+
+	// Store media attachments
+	for i, m := range req.Media {
+		_ = s.db.Q.InsertPostMedia(ctx, dbgen.InsertPostMediaParams{
+			PostEventID: evt.ID,
+			Url:         m.URL,
+			Sha256Hash:  m.SHA256,
+			MimeType:    m.MimeType,
+			Width:       sqlNullInt(m.Width),
+			Height:      sqlNullInt(m.Height),
+			FileSize:    int64(m.FileSize),
+			SortOrder:   int64(i),
+		})
 	}
 
 	// Store tag associations in post_tag junction table
@@ -383,6 +509,26 @@ func (s *Service) postCreate(payload json.RawMessage) (json.RawMessage, error) {
 
 	relay.PublishToRelays(ctx, s.db, &evt)
 	log.Printf("[twitter] postCreate: published event=%s", evt.ID)
+
+	// Publish NIP-94 file metadata for each media attachment
+	for _, m := range req.Media {
+		if m.SHA256 == "" {
+			continue
+		}
+		dim := ""
+		if m.Width > 0 && m.Height > 0 {
+			dim = fmt.Sprintf("%dx%d", m.Width, m.Height)
+		}
+		swarm.PublishNIP94(ctx, s.db, swarm.NIP94Manifest{
+			URL:      m.URL,
+			MimeType: m.MimeType,
+			SHA256:   m.SHA256,
+			Size:     int64(m.FileSize),
+			Dim:      dim,
+			Fallback: m.URL,
+		})
+	}
+
 	return json.Marshal(map[string]interface{}{"success": true, "eventId": evt.ID})
 }
 

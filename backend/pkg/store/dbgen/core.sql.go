@@ -50,12 +50,50 @@ func (q *Queries) BulkGetTrustEvaluations(ctx context.Context) ([]TrustEvaluatio
 	return items, nil
 }
 
+const countRoutes = `-- name: CountRoutes :one
+SELECT COUNT(*) FROM p2p_route WHERE expires_at > unixepoch()
+`
+
+func (q *Queries) CountRoutes(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countRoutes)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const deleteConfig = `-- name: DeleteConfig :exec
 DELETE FROM config WHERE key = ?
 `
 
 func (q *Queries) DeleteConfig(ctx context.Context, key string) error {
 	_, err := q.db.ExecContext(ctx, deleteConfig, key)
+	return err
+}
+
+const deleteExpiredPeerAddrs = `-- name: DeleteExpiredPeerAddrs :exec
+DELETE FROM p2p_peer_addr WHERE expires_at > 0 AND expires_at < unixepoch()
+`
+
+func (q *Queries) DeleteExpiredPeerAddrs(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, deleteExpiredPeerAddrs)
+	return err
+}
+
+const deleteExpiredRoutes = `-- name: DeleteExpiredRoutes :exec
+DELETE FROM p2p_route WHERE expires_at > 0 AND expires_at < unixepoch()
+`
+
+func (q *Queries) DeleteExpiredRoutes(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, deleteExpiredRoutes)
+	return err
+}
+
+const deleteExpiredSeeders = `-- name: DeleteExpiredSeeders :exec
+DELETE FROM p2p_seeder WHERE expires_at > 0 AND expires_at < unixepoch()
+`
+
+func (q *Queries) DeleteExpiredSeeders(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, deleteExpiredSeeders)
 	return err
 }
 
@@ -74,6 +112,42 @@ DELETE FROM friend_trust WHERE friend_pub = ?
 
 func (q *Queries) DeleteFriendTrust(ctx context.Context, friendPub string) error {
 	_, err := q.db.ExecContext(ctx, deleteFriendTrust, friendPub)
+	return err
+}
+
+const deleteOldP2PUploads = `-- name: DeleteOldP2PUploads :exec
+DELETE FROM p2p_upload WHERE status IN ('complete', 'failed') AND created_at < unixepoch() - ?
+`
+
+func (q *Queries) DeleteOldP2PUploads(ctx context.Context, dollar_1 interface{}) error {
+	_, err := q.db.ExecContext(ctx, deleteOldP2PUploads, dollar_1)
+	return err
+}
+
+const deleteP2PBlock = `-- name: DeleteP2PBlock :exec
+DELETE FROM p2p_block WHERE cid = ?
+`
+
+func (q *Queries) DeleteP2PBlock(ctx context.Context, cid string) error {
+	_, err := q.db.ExecContext(ctx, deleteP2PBlock, cid)
+	return err
+}
+
+const deleteP2PPeer = `-- name: DeleteP2PPeer :exec
+DELETE FROM p2p_peer WHERE peer_id = ?
+`
+
+func (q *Queries) DeleteP2PPeer(ctx context.Context, peerID string) error {
+	_, err := q.db.ExecContext(ctx, deleteP2PPeer, peerID)
+	return err
+}
+
+const deleteP2PUpload = `-- name: DeleteP2PUpload :exec
+DELETE FROM p2p_upload WHERE id = ?
+`
+
+func (q *Queries) DeleteP2PUpload(ctx context.Context, id string) error {
+	_, err := q.db.ExecContext(ctx, deleteP2PUpload, id)
 	return err
 }
 
@@ -112,6 +186,20 @@ DELETE FROM relay WHERE url = ?
 
 func (q *Queries) DeleteRelay(ctx context.Context, url string) error {
 	_, err := q.db.ExecContext(ctx, deleteRelay, url)
+	return err
+}
+
+const deleteSeeder = `-- name: DeleteSeeder :exec
+DELETE FROM p2p_seeder WHERE cid = ? AND peer_id = ?
+`
+
+type DeleteSeederParams struct {
+	Cid    string
+	PeerID string
+}
+
+func (q *Queries) DeleteSeeder(ctx context.Context, arg DeleteSeederParams) error {
+	_, err := q.db.ExecContext(ctx, deleteSeeder, arg.Cid, arg.PeerID)
 	return err
 }
 
@@ -478,6 +566,43 @@ func (q *Queries) GetFollowsPosts(ctx context.Context, arg GetFollowsPostsParams
 	return items, nil
 }
 
+const getFriendAddrs = `-- name: GetFriendAddrs :many
+SELECT a.nostr_pub, a.peer_id, a.multiaddrs, a.http_gateway, a.ygg_addr, a.updated_at, a.expires_at FROM p2p_peer_addr a
+INNER JOIN friend_request f ON a.nostr_pub = f.counterpart_pub
+WHERE f.status = 'accepted' AND a.expires_at > unixepoch()
+`
+
+func (q *Queries) GetFriendAddrs(ctx context.Context) ([]P2pPeerAddr, error) {
+	rows, err := q.db.QueryContext(ctx, getFriendAddrs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []P2pPeerAddr
+	for rows.Next() {
+		var i P2pPeerAddr
+		if err := rows.Scan(
+			&i.NostrPub,
+			&i.PeerID,
+			&i.Multiaddrs,
+			&i.HttpGateway,
+			&i.YggAddr,
+			&i.UpdatedAt,
+			&i.ExpiresAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getFriendRequest = `-- name: GetFriendRequest :one
 SELECT counterpart_pub, direction, status, created_at FROM friend_request WHERE counterpart_pub = ?
 `
@@ -747,6 +872,198 @@ func (q *Queries) GetNodeByPub(ctx context.Context, nostrPub string) (Node, erro
 	return i, err
 }
 
+const getP2PBlock = `-- name: GetP2PBlock :one
+SELECT cid, sha256_hash, data_path, size_bytes, pinned, created_at FROM p2p_block WHERE cid = ?
+`
+
+func (q *Queries) GetP2PBlock(ctx context.Context, cid string) (P2pBlock, error) {
+	row := q.db.QueryRowContext(ctx, getP2PBlock, cid)
+	var i P2pBlock
+	err := row.Scan(
+		&i.Cid,
+		&i.Sha256Hash,
+		&i.DataPath,
+		&i.SizeBytes,
+		&i.Pinned,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const getP2PBlockBySHA256 = `-- name: GetP2PBlockBySHA256 :one
+SELECT cid, sha256_hash, data_path, size_bytes, pinned, created_at FROM p2p_block WHERE sha256_hash = ?
+`
+
+func (q *Queries) GetP2PBlockBySHA256(ctx context.Context, sha256Hash string) (P2pBlock, error) {
+	row := q.db.QueryRowContext(ctx, getP2PBlockBySHA256, sha256Hash)
+	var i P2pBlock
+	err := row.Scan(
+		&i.Cid,
+		&i.Sha256Hash,
+		&i.DataPath,
+		&i.SizeBytes,
+		&i.Pinned,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const getP2PIdentity = `-- name: GetP2PIdentity :one
+
+SELECT id, peer_id, private_key, ygg_private_key, created_at FROM p2p_identity WHERE id = 1
+`
+
+// P2P identity queries
+func (q *Queries) GetP2PIdentity(ctx context.Context) (P2pIdentity, error) {
+	row := q.db.QueryRowContext(ctx, getP2PIdentity)
+	var i P2pIdentity
+	err := row.Scan(
+		&i.ID,
+		&i.PeerID,
+		&i.PrivateKey,
+		&i.YggPrivateKey,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const getP2PLedger = `-- name: GetP2PLedger :one
+SELECT peer_id, bytes_sent, bytes_received, blocks_sent, blocks_received, last_exchange FROM p2p_ledger WHERE peer_id = ?
+`
+
+func (q *Queries) GetP2PLedger(ctx context.Context, peerID string) (P2pLedger, error) {
+	row := q.db.QueryRowContext(ctx, getP2PLedger, peerID)
+	var i P2pLedger
+	err := row.Scan(
+		&i.PeerID,
+		&i.BytesSent,
+		&i.BytesReceived,
+		&i.BlocksSent,
+		&i.BlocksReceived,
+		&i.LastExchange,
+	)
+	return i, err
+}
+
+const getP2PLedgerSummary = `-- name: GetP2PLedgerSummary :one
+SELECT
+    COALESCE(SUM(bytes_sent), 0) as total_bytes_sent,
+    COALESCE(SUM(bytes_received), 0) as total_bytes_received,
+    COALESCE(SUM(blocks_sent), 0) as total_blocks_sent,
+    COALESCE(SUM(blocks_received), 0) as total_blocks_received,
+    COUNT(*) as peer_count
+FROM p2p_ledger
+`
+
+type GetP2PLedgerSummaryRow struct {
+	TotalBytesSent      interface{}
+	TotalBytesReceived  interface{}
+	TotalBlocksSent     interface{}
+	TotalBlocksReceived interface{}
+	PeerCount           int64
+}
+
+func (q *Queries) GetP2PLedgerSummary(ctx context.Context) (GetP2PLedgerSummaryRow, error) {
+	row := q.db.QueryRowContext(ctx, getP2PLedgerSummary)
+	var i GetP2PLedgerSummaryRow
+	err := row.Scan(
+		&i.TotalBytesSent,
+		&i.TotalBytesReceived,
+		&i.TotalBlocksSent,
+		&i.TotalBlocksReceived,
+		&i.PeerCount,
+	)
+	return i, err
+}
+
+const getP2PPeer = `-- name: GetP2PPeer :one
+SELECT peer_id, nostr_pub, multiaddr, http_gateway, role, last_seen, created_at FROM p2p_peer WHERE peer_id = ?
+`
+
+func (q *Queries) GetP2PPeer(ctx context.Context, peerID string) (P2pPeer, error) {
+	row := q.db.QueryRowContext(ctx, getP2PPeer, peerID)
+	var i P2pPeer
+	err := row.Scan(
+		&i.PeerID,
+		&i.NostrPub,
+		&i.Multiaddr,
+		&i.HttpGateway,
+		&i.Role,
+		&i.LastSeen,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const getP2PUpload = `-- name: GetP2PUpload :one
+SELECT id, sha256_hash, file_size, mime_type, status, volunteer_pub, volunteer_peer, upload_url, upload_token, nip94_event_id, error_message, created_at, updated_at FROM p2p_upload WHERE id = ?
+`
+
+func (q *Queries) GetP2PUpload(ctx context.Context, id string) (P2pUpload, error) {
+	row := q.db.QueryRowContext(ctx, getP2PUpload, id)
+	var i P2pUpload
+	err := row.Scan(
+		&i.ID,
+		&i.Sha256Hash,
+		&i.FileSize,
+		&i.MimeType,
+		&i.Status,
+		&i.VolunteerPub,
+		&i.VolunteerPeer,
+		&i.UploadUrl,
+		&i.UploadToken,
+		&i.Nip94EventID,
+		&i.ErrorMessage,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getP2PUploadBySHA256 = `-- name: GetP2PUploadBySHA256 :one
+SELECT id, sha256_hash, file_size, mime_type, status, volunteer_pub, volunteer_peer, upload_url, upload_token, nip94_event_id, error_message, created_at, updated_at FROM p2p_upload WHERE sha256_hash = ? ORDER BY created_at DESC LIMIT 1
+`
+
+func (q *Queries) GetP2PUploadBySHA256(ctx context.Context, sha256Hash string) (P2pUpload, error) {
+	row := q.db.QueryRowContext(ctx, getP2PUploadBySHA256, sha256Hash)
+	var i P2pUpload
+	err := row.Scan(
+		&i.ID,
+		&i.Sha256Hash,
+		&i.FileSize,
+		&i.MimeType,
+		&i.Status,
+		&i.VolunteerPub,
+		&i.VolunteerPeer,
+		&i.UploadUrl,
+		&i.UploadToken,
+		&i.Nip94EventID,
+		&i.ErrorMessage,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getPeerAddr = `-- name: GetPeerAddr :one
+SELECT nostr_pub, peer_id, multiaddrs, http_gateway, ygg_addr, updated_at, expires_at FROM p2p_peer_addr WHERE nostr_pub = ?
+`
+
+func (q *Queries) GetPeerAddr(ctx context.Context, nostrPub string) (P2pPeerAddr, error) {
+	row := q.db.QueryRowContext(ctx, getPeerAddr, nostrPub)
+	var i P2pPeerAddr
+	err := row.Scan(
+		&i.NostrPub,
+		&i.PeerID,
+		&i.Multiaddrs,
+		&i.HttpGateway,
+		&i.YggAddr,
+		&i.UpdatedAt,
+		&i.ExpiresAt,
+	)
+	return i, err
+}
+
 const getPendingFriendRequests = `-- name: GetPendingFriendRequests :many
 SELECT counterpart_pub, direction, status, created_at FROM friend_request WHERE status = 'pending' ORDER BY created_at DESC
 `
@@ -822,6 +1139,44 @@ func (q *Queries) GetPostEngagementCounts(ctx context.Context, arg GetPostEngage
 	var i GetPostEngagementCountsRow
 	err := row.Scan(&i.ReplyCount, &i.RepostCount, &i.LikeCount)
 	return i, err
+}
+
+const getPostMedia = `-- name: GetPostMedia :many
+SELECT id, post_event_id, url, sha256_hash, mime_type, width, height, blurhash, file_size, sort_order FROM post_media WHERE post_event_id = ? ORDER BY sort_order
+`
+
+func (q *Queries) GetPostMedia(ctx context.Context, postEventID string) ([]PostMedium, error) {
+	rows, err := q.db.QueryContext(ctx, getPostMedia, postEventID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PostMedium
+	for rows.Next() {
+		var i PostMedium
+		if err := rows.Scan(
+			&i.ID,
+			&i.PostEventID,
+			&i.Url,
+			&i.Sha256Hash,
+			&i.MimeType,
+			&i.Width,
+			&i.Height,
+			&i.Blurhash,
+			&i.FileSize,
+			&i.SortOrder,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const getPostReplies = `-- name: GetPostReplies :many
@@ -1029,6 +1384,46 @@ func (q *Queries) GetPostsByTagWithDescendants(ctx context.Context, arg GetPosts
 	return items, nil
 }
 
+const getPostsMedia = `-- name: GetPostsMedia :many
+SELECT id, post_event_id, url, sha256_hash, mime_type, width, height, blurhash, file_size, sort_order FROM post_media WHERE post_event_id IN (
+    SELECT value FROM json_each(?)
+) ORDER BY post_event_id, sort_order
+`
+
+func (q *Queries) GetPostsMedia(ctx context.Context) ([]PostMedium, error) {
+	rows, err := q.db.QueryContext(ctx, getPostsMedia)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PostMedium
+	for rows.Next() {
+		var i PostMedium
+		if err := rows.Scan(
+			&i.ID,
+			&i.PostEventID,
+			&i.Url,
+			&i.Sha256Hash,
+			&i.MimeType,
+			&i.Width,
+			&i.Height,
+			&i.Blurhash,
+			&i.FileSize,
+			&i.SortOrder,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getRelayUsers = `-- name: GetRelayUsers :many
 SELECT pubkey, role FROM user_relay WHERE relay_url = ?
 `
@@ -1156,6 +1551,94 @@ func (q *Queries) GetRootTags(ctx context.Context) ([]Tag, error) {
 	for rows.Next() {
 		var i Tag
 		if err := rows.Scan(&i.Name, &i.Parent, &i.CreatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getRoutesForBlock = `-- name: GetRoutesForBlock :many
+SELECT r.sha256_hash, r.peer_pub, r.source, r.confidence,
+       COALESCE(a.peer_id, '') as addr_peer_id,
+       COALESCE(a.multiaddrs, '') as addr_multiaddrs,
+       COALESCE(a.http_gateway, '') as addr_http_gateway,
+       COALESCE(a.ygg_addr, '') as addr_ygg_addr
+FROM p2p_route r
+LEFT JOIN p2p_peer_addr a ON r.peer_pub = a.nostr_pub
+WHERE r.sha256_hash = ? AND r.expires_at > unixepoch()
+ORDER BY r.confidence DESC
+`
+
+type GetRoutesForBlockRow struct {
+	Sha256Hash      string
+	PeerPub         string
+	Source          string
+	Confidence      float64
+	AddrPeerID      string
+	AddrMultiaddrs  string
+	AddrHttpGateway string
+	AddrYggAddr     string
+}
+
+func (q *Queries) GetRoutesForBlock(ctx context.Context, sha256Hash string) ([]GetRoutesForBlockRow, error) {
+	rows, err := q.db.QueryContext(ctx, getRoutesForBlock, sha256Hash)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetRoutesForBlockRow
+	for rows.Next() {
+		var i GetRoutesForBlockRow
+		if err := rows.Scan(
+			&i.Sha256Hash,
+			&i.PeerPub,
+			&i.Source,
+			&i.Confidence,
+			&i.AddrPeerID,
+			&i.AddrMultiaddrs,
+			&i.AddrHttpGateway,
+			&i.AddrYggAddr,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getSeedersForCID = `-- name: GetSeedersForCID :many
+SELECT cid, peer_id, http_gateway, announced_at, expires_at FROM p2p_seeder WHERE cid = ? AND expires_at > unixepoch() ORDER BY announced_at DESC
+`
+
+func (q *Queries) GetSeedersForCID(ctx context.Context, cid string) ([]P2pSeeder, error) {
+	rows, err := q.db.QueryContext(ctx, getSeedersForCID, cid)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []P2pSeeder
+	for rows.Next() {
+		var i P2pSeeder
+		if err := rows.Scan(
+			&i.Cid,
+			&i.PeerID,
+			&i.HttpGateway,
+			&i.AnnouncedAt,
+			&i.ExpiresAt,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -1387,6 +1870,40 @@ func (q *Queries) GetTrustEvaluationsByTag(ctx context.Context, tag string) ([]T
 	return items, nil
 }
 
+const getUnpinnedP2PBlocks = `-- name: GetUnpinnedP2PBlocks :many
+SELECT cid, sha256_hash, data_path, size_bytes, pinned, created_at FROM p2p_block WHERE pinned = 0 ORDER BY created_at ASC LIMIT ?
+`
+
+func (q *Queries) GetUnpinnedP2PBlocks(ctx context.Context, limit int64) ([]P2pBlock, error) {
+	rows, err := q.db.QueryContext(ctx, getUnpinnedP2PBlocks, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []P2pBlock
+	for rows.Next() {
+		var i P2pBlock
+		if err := rows.Scan(
+			&i.Cid,
+			&i.Sha256Hash,
+			&i.DataPath,
+			&i.SizeBytes,
+			&i.Pinned,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getUser = `-- name: GetUser :one
 SELECT nostr_pub, encrypted_nostr_priv, nickname FROM user LIMIT 1
 `
@@ -1567,6 +2084,30 @@ func (q *Queries) InsertNode(ctx context.Context, nostrPub string) error {
 	return err
 }
 
+const insertP2PUpload = `-- name: InsertP2PUpload :exec
+
+INSERT INTO p2p_upload (id, sha256_hash, file_size, mime_type, status)
+VALUES (?, ?, ?, ?, 'pending')
+`
+
+type InsertP2PUploadParams struct {
+	ID         string
+	Sha256Hash string
+	FileSize   int64
+	MimeType   string
+}
+
+// P2P upload queries
+func (q *Queries) InsertP2PUpload(ctx context.Context, arg InsertP2PUploadParams) error {
+	_, err := q.db.ExecContext(ctx, insertP2PUpload,
+		arg.ID,
+		arg.Sha256Hash,
+		arg.FileSize,
+		arg.MimeType,
+	)
+	return err
+}
+
 const insertPost = `-- name: InsertPost :exec
 INSERT INTO post (event_id, author_pub, content, signature, created_at, intent_x, intent_y)
 VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -1618,6 +2159,41 @@ func (q *Queries) InsertPostLike(ctx context.Context, arg InsertPostLikeParams) 
 		arg.LikerPub,
 		arg.Content,
 		arg.CreatedAt,
+	)
+	return err
+}
+
+const insertPostMedia = `-- name: InsertPostMedia :exec
+
+INSERT INTO post_media (post_event_id, url, sha256_hash, mime_type, width, height, blurhash, file_size, sort_order)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT DO NOTHING
+`
+
+type InsertPostMediaParams struct {
+	PostEventID string
+	Url         string
+	Sha256Hash  string
+	MimeType    string
+	Width       sql.NullInt64
+	Height      sql.NullInt64
+	Blurhash    string
+	FileSize    int64
+	SortOrder   int64
+}
+
+// Post media queries
+func (q *Queries) InsertPostMedia(ctx context.Context, arg InsertPostMediaParams) error {
+	_, err := q.db.ExecContext(ctx, insertPostMedia,
+		arg.PostEventID,
+		arg.Url,
+		arg.Sha256Hash,
+		arg.MimeType,
+		arg.Width,
+		arg.Height,
+		arg.Blurhash,
+		arg.FileSize,
+		arg.SortOrder,
 	)
 	return err
 }
@@ -1758,6 +2334,277 @@ func (q *Queries) InsertTagRepair(ctx context.Context, arg InsertTagRepairParams
 	return err
 }
 
+const listLocalRoutes = `-- name: ListLocalRoutes :many
+SELECT DISTINCT sha256_hash FROM p2p_route
+WHERE peer_pub = ? AND source = 'download' AND expires_at > unixepoch()
+ORDER BY learned_at DESC LIMIT ?
+`
+
+type ListLocalRoutesParams struct {
+	PeerPub string
+	Limit   int64
+}
+
+func (q *Queries) ListLocalRoutes(ctx context.Context, arg ListLocalRoutesParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listLocalRoutes, arg.PeerPub, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var sha256_hash string
+		if err := rows.Scan(&sha256_hash); err != nil {
+			return nil, err
+		}
+		items = append(items, sha256_hash)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listP2PBlocks = `-- name: ListP2PBlocks :many
+SELECT cid, sha256_hash, data_path, size_bytes, pinned, created_at FROM p2p_block ORDER BY created_at DESC LIMIT ?
+`
+
+func (q *Queries) ListP2PBlocks(ctx context.Context, limit int64) ([]P2pBlock, error) {
+	rows, err := q.db.QueryContext(ctx, listP2PBlocks, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []P2pBlock
+	for rows.Next() {
+		var i P2pBlock
+		if err := rows.Scan(
+			&i.Cid,
+			&i.Sha256Hash,
+			&i.DataPath,
+			&i.SizeBytes,
+			&i.Pinned,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listP2PLedgers = `-- name: ListP2PLedgers :many
+SELECT peer_id, bytes_sent, bytes_received, blocks_sent, blocks_received, last_exchange FROM p2p_ledger ORDER BY bytes_received DESC LIMIT ?
+`
+
+func (q *Queries) ListP2PLedgers(ctx context.Context, limit int64) ([]P2pLedger, error) {
+	rows, err := q.db.QueryContext(ctx, listP2PLedgers, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []P2pLedger
+	for rows.Next() {
+		var i P2pLedger
+		if err := rows.Scan(
+			&i.PeerID,
+			&i.BytesSent,
+			&i.BytesReceived,
+			&i.BlocksSent,
+			&i.BlocksReceived,
+			&i.LastExchange,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listP2PPeers = `-- name: ListP2PPeers :many
+SELECT peer_id, nostr_pub, multiaddr, http_gateway, role, last_seen, created_at FROM p2p_peer ORDER BY last_seen DESC LIMIT ?
+`
+
+func (q *Queries) ListP2PPeers(ctx context.Context, limit int64) ([]P2pPeer, error) {
+	rows, err := q.db.QueryContext(ctx, listP2PPeers, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []P2pPeer
+	for rows.Next() {
+		var i P2pPeer
+		if err := rows.Scan(
+			&i.PeerID,
+			&i.NostrPub,
+			&i.Multiaddr,
+			&i.HttpGateway,
+			&i.Role,
+			&i.LastSeen,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listP2PReputation = `-- name: ListP2PReputation :many
+SELECT
+    subject_pub AS nostr_pub,
+    COALESCE(SUM(bytes_received), 0) AS bytes_served,
+    COALESCE(SUM(blocks_received), 0) AS blocks_served,
+    COUNT(DISTINCT attester_pub) AS attesters
+FROM p2p_reputation
+GROUP BY subject_pub
+ORDER BY bytes_served DESC
+LIMIT ?
+`
+
+type ListP2PReputationRow struct {
+	NostrPub     string
+	BytesServed  interface{}
+	BlocksServed interface{}
+	Attesters    int64
+}
+
+func (q *Queries) ListP2PReputation(ctx context.Context, limit int64) ([]ListP2PReputationRow, error) {
+	rows, err := q.db.QueryContext(ctx, listP2PReputation, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListP2PReputationRow
+	for rows.Next() {
+		var i ListP2PReputationRow
+		if err := rows.Scan(
+			&i.NostrPub,
+			&i.BytesServed,
+			&i.BlocksServed,
+			&i.Attesters,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listP2PUploads = `-- name: ListP2PUploads :many
+SELECT id, sha256_hash, file_size, mime_type, status, volunteer_pub, volunteer_peer, upload_url, upload_token, nip94_event_id, error_message, created_at, updated_at FROM p2p_upload ORDER BY created_at DESC LIMIT ?
+`
+
+func (q *Queries) ListP2PUploads(ctx context.Context, limit int64) ([]P2pUpload, error) {
+	rows, err := q.db.QueryContext(ctx, listP2PUploads, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []P2pUpload
+	for rows.Next() {
+		var i P2pUpload
+		if err := rows.Scan(
+			&i.ID,
+			&i.Sha256Hash,
+			&i.FileSize,
+			&i.MimeType,
+			&i.Status,
+			&i.VolunteerPub,
+			&i.VolunteerPeer,
+			&i.UploadUrl,
+			&i.UploadToken,
+			&i.Nip94EventID,
+			&i.ErrorMessage,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listP2PUploadsByStatus = `-- name: ListP2PUploadsByStatus :many
+SELECT id, sha256_hash, file_size, mime_type, status, volunteer_pub, volunteer_peer, upload_url, upload_token, nip94_event_id, error_message, created_at, updated_at FROM p2p_upload WHERE status = ? ORDER BY created_at DESC LIMIT ?
+`
+
+type ListP2PUploadsByStatusParams struct {
+	Status string
+	Limit  int64
+}
+
+func (q *Queries) ListP2PUploadsByStatus(ctx context.Context, arg ListP2PUploadsByStatusParams) ([]P2pUpload, error) {
+	rows, err := q.db.QueryContext(ctx, listP2PUploadsByStatus, arg.Status, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []P2pUpload
+	for rows.Next() {
+		var i P2pUpload
+		if err := rows.Scan(
+			&i.ID,
+			&i.Sha256Hash,
+			&i.FileSize,
+			&i.MimeType,
+			&i.Status,
+			&i.VolunteerPub,
+			&i.VolunteerPeer,
+			&i.UploadUrl,
+			&i.UploadToken,
+			&i.Nip94EventID,
+			&i.ErrorMessage,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const searchTags = `-- name: SearchTags :many
 SELECT name, parent, created_at FROM tag WHERE name LIKE '%' || ? || '%' ORDER BY name LIMIT ?
 `
@@ -1808,6 +2655,15 @@ func (q *Queries) SetConfig(ctx context.Context, arg SetConfigParams) error {
 	return err
 }
 
+const setYggPrivateKey = `-- name: SetYggPrivateKey :exec
+UPDATE p2p_identity SET ygg_private_key = ? WHERE id = 1
+`
+
+func (q *Queries) SetYggPrivateKey(ctx context.Context, yggPrivateKey []byte) error {
+	_, err := q.db.ExecContext(ctx, setYggPrivateKey, yggPrivateKey)
+	return err
+}
+
 const updateFriendRequestStatus = `-- name: UpdateFriendRequestStatus :exec
 UPDATE friend_request SET status = ? WHERE counterpart_pub = ?
 `
@@ -1819,6 +2675,86 @@ type UpdateFriendRequestStatusParams struct {
 
 func (q *Queries) UpdateFriendRequestStatus(ctx context.Context, arg UpdateFriendRequestStatusParams) error {
 	_, err := q.db.ExecContext(ctx, updateFriendRequestStatus, arg.Status, arg.CounterpartPub)
+	return err
+}
+
+const updateP2PUploadComplete = `-- name: UpdateP2PUploadComplete :exec
+UPDATE p2p_upload SET
+    status = 'complete',
+    nip94_event_id = ?,
+    updated_at = unixepoch()
+WHERE id = ?
+`
+
+type UpdateP2PUploadCompleteParams struct {
+	Nip94EventID string
+	ID           string
+}
+
+func (q *Queries) UpdateP2PUploadComplete(ctx context.Context, arg UpdateP2PUploadCompleteParams) error {
+	_, err := q.db.ExecContext(ctx, updateP2PUploadComplete, arg.Nip94EventID, arg.ID)
+	return err
+}
+
+const updateP2PUploadFailed = `-- name: UpdateP2PUploadFailed :exec
+UPDATE p2p_upload SET
+    status = 'failed',
+    error_message = ?,
+    updated_at = unixepoch()
+WHERE id = ?
+`
+
+type UpdateP2PUploadFailedParams struct {
+	ErrorMessage string
+	ID           string
+}
+
+func (q *Queries) UpdateP2PUploadFailed(ctx context.Context, arg UpdateP2PUploadFailedParams) error {
+	_, err := q.db.ExecContext(ctx, updateP2PUploadFailed, arg.ErrorMessage, arg.ID)
+	return err
+}
+
+const updateP2PUploadStatus = `-- name: UpdateP2PUploadStatus :exec
+UPDATE p2p_upload SET status = ?, error_message = '', updated_at = unixepoch() WHERE id = ?
+`
+
+type UpdateP2PUploadStatusParams struct {
+	Status string
+	ID     string
+}
+
+func (q *Queries) UpdateP2PUploadStatus(ctx context.Context, arg UpdateP2PUploadStatusParams) error {
+	_, err := q.db.ExecContext(ctx, updateP2PUploadStatus, arg.Status, arg.ID)
+	return err
+}
+
+const updateP2PUploadVolunteer = `-- name: UpdateP2PUploadVolunteer :exec
+UPDATE p2p_upload SET
+    status = 'accepted',
+    volunteer_pub = ?,
+    volunteer_peer = ?,
+    upload_url = ?,
+    upload_token = ?,
+    updated_at = unixepoch()
+WHERE id = ?
+`
+
+type UpdateP2PUploadVolunteerParams struct {
+	VolunteerPub  sql.NullString
+	VolunteerPeer sql.NullString
+	UploadUrl     string
+	UploadToken   string
+	ID            string
+}
+
+func (q *Queries) UpdateP2PUploadVolunteer(ctx context.Context, arg UpdateP2PUploadVolunteerParams) error {
+	_, err := q.db.ExecContext(ctx, updateP2PUploadVolunteer,
+		arg.VolunteerPub,
+		arg.VolunteerPeer,
+		arg.UploadUrl,
+		arg.UploadToken,
+		arg.ID,
+	)
 	return err
 }
 
@@ -1859,6 +2795,247 @@ func (q *Queries) UpsertFriendTrust(ctx context.Context, arg UpsertFriendTrustPa
 		arg.SubjectPub,
 		arg.Tag,
 		arg.Weight,
+	)
+	return err
+}
+
+const upsertP2PBlock = `-- name: UpsertP2PBlock :exec
+
+INSERT INTO p2p_block (cid, sha256_hash, data_path, size_bytes, pinned)
+VALUES (?, ?, ?, ?, ?)
+ON CONFLICT(cid) DO UPDATE SET
+    data_path = excluded.data_path,
+    size_bytes = excluded.size_bytes,
+    pinned = excluded.pinned
+`
+
+type UpsertP2PBlockParams struct {
+	Cid        string
+	Sha256Hash string
+	DataPath   string
+	SizeBytes  int64
+	Pinned     int64
+}
+
+// P2P block queries
+func (q *Queries) UpsertP2PBlock(ctx context.Context, arg UpsertP2PBlockParams) error {
+	_, err := q.db.ExecContext(ctx, upsertP2PBlock,
+		arg.Cid,
+		arg.Sha256Hash,
+		arg.DataPath,
+		arg.SizeBytes,
+		arg.Pinned,
+	)
+	return err
+}
+
+const upsertP2PIdentity = `-- name: UpsertP2PIdentity :exec
+INSERT INTO p2p_identity (id, peer_id, private_key, ygg_private_key)
+VALUES (1, ?, ?, ?)
+ON CONFLICT(id) DO UPDATE SET
+    peer_id = excluded.peer_id,
+    private_key = excluded.private_key,
+    ygg_private_key = COALESCE(excluded.ygg_private_key, p2p_identity.ygg_private_key)
+`
+
+type UpsertP2PIdentityParams struct {
+	PeerID        string
+	PrivateKey    []byte
+	YggPrivateKey []byte
+}
+
+func (q *Queries) UpsertP2PIdentity(ctx context.Context, arg UpsertP2PIdentityParams) error {
+	_, err := q.db.ExecContext(ctx, upsertP2PIdentity, arg.PeerID, arg.PrivateKey, arg.YggPrivateKey)
+	return err
+}
+
+const upsertP2PLedger = `-- name: UpsertP2PLedger :exec
+
+INSERT INTO p2p_ledger (peer_id, bytes_sent, bytes_received, blocks_sent, blocks_received, last_exchange)
+VALUES (?, ?, ?, ?, ?, unixepoch())
+ON CONFLICT(peer_id) DO UPDATE SET
+    bytes_sent = p2p_ledger.bytes_sent + excluded.bytes_sent,
+    bytes_received = p2p_ledger.bytes_received + excluded.bytes_received,
+    blocks_sent = p2p_ledger.blocks_sent + excluded.blocks_sent,
+    blocks_received = p2p_ledger.blocks_received + excluded.blocks_received,
+    last_exchange = unixepoch()
+`
+
+type UpsertP2PLedgerParams struct {
+	PeerID         string
+	BytesSent      int64
+	BytesReceived  int64
+	BlocksSent     int64
+	BlocksReceived int64
+}
+
+// P2P ledger queries
+func (q *Queries) UpsertP2PLedger(ctx context.Context, arg UpsertP2PLedgerParams) error {
+	_, err := q.db.ExecContext(ctx, upsertP2PLedger,
+		arg.PeerID,
+		arg.BytesSent,
+		arg.BytesReceived,
+		arg.BlocksSent,
+		arg.BlocksReceived,
+	)
+	return err
+}
+
+const upsertP2PPeer = `-- name: UpsertP2PPeer :exec
+
+INSERT INTO p2p_peer (peer_id, nostr_pub, multiaddr, http_gateway, role, last_seen)
+VALUES (?, ?, ?, ?, ?, unixepoch())
+ON CONFLICT(peer_id) DO UPDATE SET
+    nostr_pub = excluded.nostr_pub,
+    multiaddr = excluded.multiaddr,
+    http_gateway = excluded.http_gateway,
+    role = excluded.role,
+    last_seen = unixepoch()
+`
+
+type UpsertP2PPeerParams struct {
+	PeerID      string
+	NostrPub    string
+	Multiaddr   string
+	HttpGateway string
+	Role        string
+}
+
+// P2P peer queries
+func (q *Queries) UpsertP2PPeer(ctx context.Context, arg UpsertP2PPeerParams) error {
+	_, err := q.db.ExecContext(ctx, upsertP2PPeer,
+		arg.PeerID,
+		arg.NostrPub,
+		arg.Multiaddr,
+		arg.HttpGateway,
+		arg.Role,
+	)
+	return err
+}
+
+const upsertP2PReputation = `-- name: UpsertP2PReputation :exec
+
+INSERT INTO p2p_reputation (subject_pub, attester_pub, bytes_received, blocks_received, event_id)
+VALUES (?, ?, ?, ?, ?)
+ON CONFLICT(subject_pub, attester_pub) DO UPDATE SET
+    bytes_received = excluded.bytes_received,
+    blocks_received = excluded.blocks_received,
+    event_id = excluded.event_id,
+    updated_at = unixepoch()
+`
+
+type UpsertP2PReputationParams struct {
+	SubjectPub     string
+	AttesterPub    string
+	BytesReceived  int64
+	BlocksReceived int64
+	EventID        string
+}
+
+// P2P reputation queries (peer-attested)
+func (q *Queries) UpsertP2PReputation(ctx context.Context, arg UpsertP2PReputationParams) error {
+	_, err := q.db.ExecContext(ctx, upsertP2PReputation,
+		arg.SubjectPub,
+		arg.AttesterPub,
+		arg.BytesReceived,
+		arg.BlocksReceived,
+		arg.EventID,
+	)
+	return err
+}
+
+const upsertP2PRoute = `-- name: UpsertP2PRoute :exec
+
+INSERT INTO p2p_route (sha256_hash, peer_pub, source, confidence, learned_at, expires_at)
+VALUES (?, ?, ?, ?, unixepoch(), ?)
+ON CONFLICT(sha256_hash, peer_pub) DO UPDATE SET
+    source = CASE WHEN excluded.confidence > p2p_route.confidence THEN excluded.source ELSE p2p_route.source END,
+    confidence = MAX(p2p_route.confidence, excluded.confidence),
+    learned_at = unixepoch(),
+    expires_at = MAX(p2p_route.expires_at, excluded.expires_at)
+`
+
+type UpsertP2PRouteParams struct {
+	Sha256Hash string
+	PeerPub    string
+	Source     string
+	Confidence float64
+	ExpiresAt  int64
+}
+
+// Content routing queries
+func (q *Queries) UpsertP2PRoute(ctx context.Context, arg UpsertP2PRouteParams) error {
+	_, err := q.db.ExecContext(ctx, upsertP2PRoute,
+		arg.Sha256Hash,
+		arg.PeerPub,
+		arg.Source,
+		arg.Confidence,
+		arg.ExpiresAt,
+	)
+	return err
+}
+
+const upsertP2PSeeder = `-- name: UpsertP2PSeeder :exec
+
+INSERT INTO p2p_seeder (cid, peer_id, http_gateway, announced_at, expires_at)
+VALUES (?, ?, ?, ?, ?)
+ON CONFLICT(cid, peer_id) DO UPDATE SET
+    http_gateway = excluded.http_gateway,
+    announced_at = excluded.announced_at,
+    expires_at = excluded.expires_at
+`
+
+type UpsertP2PSeederParams struct {
+	Cid         string
+	PeerID      string
+	HttpGateway string
+	AnnouncedAt int64
+	ExpiresAt   int64
+}
+
+// P2P seeder queries
+func (q *Queries) UpsertP2PSeeder(ctx context.Context, arg UpsertP2PSeederParams) error {
+	_, err := q.db.ExecContext(ctx, upsertP2PSeeder,
+		arg.Cid,
+		arg.PeerID,
+		arg.HttpGateway,
+		arg.AnnouncedAt,
+		arg.ExpiresAt,
+	)
+	return err
+}
+
+const upsertPeerAddr = `-- name: UpsertPeerAddr :exec
+
+INSERT INTO p2p_peer_addr (nostr_pub, peer_id, multiaddrs, http_gateway, ygg_addr, updated_at, expires_at)
+VALUES (?, ?, ?, ?, ?, unixepoch(), ?)
+ON CONFLICT(nostr_pub) DO UPDATE SET
+    peer_id = excluded.peer_id,
+    multiaddrs = excluded.multiaddrs,
+    http_gateway = excluded.http_gateway,
+    ygg_addr = excluded.ygg_addr,
+    updated_at = unixepoch(),
+    expires_at = excluded.expires_at
+`
+
+type UpsertPeerAddrParams struct {
+	NostrPub    string
+	PeerID      string
+	Multiaddrs  string
+	HttpGateway string
+	YggAddr     string
+	ExpiresAt   int64
+}
+
+// Peer address queries
+func (q *Queries) UpsertPeerAddr(ctx context.Context, arg UpsertPeerAddrParams) error {
+	_, err := q.db.ExecContext(ctx, upsertPeerAddr,
+		arg.NostrPub,
+		arg.PeerID,
+		arg.Multiaddrs,
+		arg.HttpGateway,
+		arg.YggAddr,
+		arg.ExpiresAt,
 	)
 	return err
 }

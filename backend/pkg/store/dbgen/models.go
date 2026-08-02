@@ -54,6 +54,94 @@ type Node struct {
 	LastSeen  int64
 }
 
+type P2pBlock struct {
+	Cid        string
+	Sha256Hash string
+	DataPath   string
+	SizeBytes  int64
+	Pinned     int64
+	CreatedAt  int64
+}
+
+type P2pIdentity struct {
+	ID            int64
+	PeerID        string
+	PrivateKey    []byte
+	YggPrivateKey []byte
+	CreatedAt     int64
+}
+
+type P2pLedger struct {
+	PeerID         string
+	BytesSent      int64
+	BytesReceived  int64
+	BlocksSent     int64
+	BlocksReceived int64
+	LastExchange   int64
+}
+
+type P2pPeer struct {
+	PeerID      string
+	NostrPub    string
+	Multiaddr   string
+	HttpGateway string
+	Role        string
+	LastSeen    int64
+	CreatedAt   int64
+}
+
+type P2pPeerAddr struct {
+	NostrPub    string
+	PeerID      string
+	Multiaddrs  string
+	HttpGateway string
+	YggAddr     string
+	UpdatedAt   int64
+	ExpiresAt   int64
+}
+
+type P2pReputation struct {
+	SubjectPub     string
+	AttesterPub    string
+	BytesReceived  int64
+	BlocksReceived int64
+	EventID        string
+	UpdatedAt      int64
+}
+
+type P2pRoute struct {
+	Sha256Hash string
+	PeerPub    string
+	Source     string
+	Confidence float64
+	LearnedAt  int64
+	ExpiresAt  int64
+}
+
+type P2pSeeder struct {
+	Cid         string
+	PeerID      string
+	HttpGateway string
+	AnnouncedAt int64
+	ExpiresAt   int64
+}
+
+type P2pUpload struct {
+	ID            string
+	Sha256Hash    string
+	FileSize      int64
+	MimeType      string
+	Status        string
+	VolunteerPub  sql.NullString
+	VolunteerPeer sql.NullString
+	UploadUrl     string
+	UploadToken   string
+	Nip94EventID  string
+	ErrorMessage  string
+	CreatedAt     int64
+	UpdatedAt     int64
+}
+
 type Post struct {
 	EventID   string
 	AuthorPub string
@@ -71,6 +159,19 @@ type PostLike struct {
 	LikerPub        string
 	Content         string
 	CreatedAt       int64
+}
+
+type PostMedium struct {
+	ID          int64
+	PostEventID string
+	Url         string
+	Sha256Hash  string
+	MimeType    string
+	Width       sql.NullInt64
+	Height      sql.NullInt64
+	Blurhash    string
+	FileSize    int64
+	SortOrder   int64
 }
 
 type PostReply struct {

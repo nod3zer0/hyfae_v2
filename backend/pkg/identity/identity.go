@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha512"
 	"encoding/binary"
 	"encoding/hex"
@@ -43,6 +44,10 @@ func (s *Service) Handle(operation string, payload json.RawMessage) (json.RawMes
 		return s.generate(payload)
 	case "restore":
 		return s.restore(payload)
+	case "restore_mnemonic":
+		return s.restoreMnemonic(payload)
+	case "ygg_seed":
+		return s.yggSeed()
 	}
 	return nil, fmt.Errorf("unknown identity operation: %s", operation)
 }
@@ -61,7 +66,7 @@ func (s *Service) generate(payload json.RawMessage) (json.RawMessage, error) {
 	seed := bip39.NewSeed(mnemonic, "")
 	
 	// Derive Ed25519 (Yggdrasil)
-	_, edPub, err := deriveEd25519(seed, 0)
+	edPriv, edPub, err := deriveEd25519(seed, 0)
 	if err != nil {
 		return nil, fmt.Errorf("identity: Ed25519: %w", err)
 	}
@@ -86,6 +91,10 @@ func (s *Service) generate(payload json.RawMessage) (json.RawMessage, error) {
 		Nickname:           "You",
 	})
 	_ = s.db.Q.InsertNode(ctx, pubHex)
+	_ = s.db.Q.SetConfig(ctx, dbgen.SetConfigParams{
+		Key:   "ygg.ed25519_seed",
+		Value: hex.EncodeToString(edPriv[:]),
+	})
 
 	return json.Marshal(map[string]interface{}{
 		"mnemonic":  mnemonic,
@@ -130,6 +139,18 @@ func (s *Service) restore(payload json.RawMessage) (json.RawMessage, error) {
 		log.Printf("[identity] restore: UpsertUser failed: %v", err)
 	}
 	_ = s.db.Q.InsertNode(ctx, pubHex)
+
+	if _, err := s.db.Q.GetConfig(ctx, "ygg.ed25519_seed"); err != nil {
+		var yggSeed [32]byte
+		if _, err := rand.Read(yggSeed[:]); err == nil {
+			_ = s.db.Q.SetConfig(ctx, dbgen.SetConfigParams{
+				Key:   "ygg.ed25519_seed",
+				Value: hex.EncodeToString(yggSeed[:]),
+			})
+			log.Printf("[identity] restore: generated standalone Yggdrasil key")
+		}
+	}
+
 	log.Printf("[identity] restore: user restored pub=%s", pubHex[:8])
 
 	if s.OnRestore != nil {
@@ -178,6 +199,79 @@ func slip10Child(priv, chain []byte, index uint32) ([]byte, []byte, error) {
 	h.Write(data)
 	I := h.Sum(nil)
 	return I[:32], I[32:], nil
+}
+
+func (s *Service) restoreMnemonic(payload json.RawMessage) (json.RawMessage, error) {
+	var req struct {
+		Mnemonic string `json:"mnemonic"`
+	}
+	if err := json.Unmarshal(payload, &req); err != nil {
+		return nil, fmt.Errorf("identity.restore_mnemonic: %w", err)
+	}
+	if req.Mnemonic == "" {
+		return nil, fmt.Errorf("identity.restore_mnemonic: mnemonic is required")
+	}
+
+	if !bip39.IsMnemonicValid(req.Mnemonic) {
+		return nil, fmt.Errorf("identity.restore_mnemonic: invalid mnemonic")
+	}
+
+	seed := bip39.NewSeed(req.Mnemonic, "")
+
+	edPriv, _, err := deriveEd25519(seed, 0)
+	if err != nil {
+		return nil, fmt.Errorf("identity.restore_mnemonic: Ed25519: %w", err)
+	}
+
+	secpPriv, secpPub, err := deriveSecp256k1(seed, 0)
+	if err != nil {
+		return nil, fmt.Errorf("identity.restore_mnemonic: secp256k1: %w", err)
+	}
+
+	pubHex := hex.EncodeToString(secpPub[:])
+	privHex := hex.EncodeToString(secpPriv[:])
+
+	ctx := context.Background()
+	if err := s.db.Q.UpsertUser(ctx, dbgen.UpsertUserParams{
+		NostrPub:           pubHex,
+		EncryptedNostrPriv: privHex,
+		Nickname:           "You",
+	}); err != nil {
+		log.Printf("[identity] restore_mnemonic: UpsertUser failed: %v", err)
+	}
+	_ = s.db.Q.InsertNode(ctx, pubHex)
+	_ = s.db.Q.SetConfig(ctx, dbgen.SetConfigParams{
+		Key:   "ygg.ed25519_seed",
+		Value: hex.EncodeToString(edPriv[:]),
+	})
+
+	log.Printf("[identity] restore_mnemonic: user restored pub=%s with ygg key", pubHex[:8])
+
+	if s.OnRestore != nil {
+		s.OnRestore()
+	}
+
+	return json.Marshal(map[string]string{"status": "ok"})
+}
+
+func (s *Service) yggSeed() (json.RawMessage, error) {
+	ctx := context.Background()
+	seedHex, err := s.db.Q.GetConfig(ctx, "ygg.ed25519_seed")
+	if err != nil || seedHex == "" {
+		return json.Marshal(map[string]any{"available": false})
+	}
+
+	seedBytes, err := hex.DecodeString(seedHex)
+	if err != nil {
+		return json.Marshal(map[string]any{"available": false})
+	}
+
+	pub := ed25519.NewKeyFromSeed(seedBytes).Public().(ed25519.PublicKey)
+
+	return json.Marshal(map[string]any{
+		"available": true,
+		"publicKey": hex.EncodeToString(pub),
+	})
 }
 
 func deriveSecp256k1(seed []byte, account uint32) (priv, pub [32]byte, err error) {

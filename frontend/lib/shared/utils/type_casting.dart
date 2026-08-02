@@ -9,6 +9,14 @@ class TypeCasting {
     return int.tryParse(str ?? '') ?? fallback;
   }
 
+  /// Safely converts a value to int or null
+  static int? asIntOrNull(Object? value) {
+    if (value == null) return null;
+    if (value is int) return value;
+    if (value is double) return value.toInt();
+    return int.tryParse(value.toString());
+  }
+
   /// Safely converts a value to double with fallback
   static double asDouble(Object? value, {double fallback = 0.0}) {
     if (value is double) return value;

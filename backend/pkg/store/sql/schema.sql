@@ -56,6 +56,21 @@ CREATE TABLE IF NOT EXISTS post (
 
 CREATE INDEX IF NOT EXISTS idx_post_author ON post(author_pub);
 
+CREATE TABLE IF NOT EXISTS post_media (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    post_event_id TEXT    NOT NULL REFERENCES post(event_id) ON DELETE CASCADE,
+    url           TEXT    NOT NULL,
+    sha256_hash   TEXT    NOT NULL DEFAULT '',
+    mime_type     TEXT    NOT NULL DEFAULT '',
+    width         INTEGER,
+    height        INTEGER,
+    blurhash      TEXT    NOT NULL DEFAULT '',
+    file_size     INTEGER NOT NULL DEFAULT 0,
+    sort_order    INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS idx_post_media_post ON post_media(post_event_id);
+
 CREATE TABLE IF NOT EXISTS direct_message (
     id                TEXT    PRIMARY KEY,
     sender_pub        TEXT    NOT NULL REFERENCES node(nostr_pub) ON DELETE CASCADE,
@@ -192,6 +207,120 @@ INSERT OR IGNORE INTO tag (name, parent) VALUES
     ('nostr/clients', 'nostr'),
     ('hyfae', NULL),
     ('general', NULL);
+
+-- P2P block storage metadata (actual bytes on filesystem)
+CREATE TABLE IF NOT EXISTS p2p_block (
+    cid         TEXT PRIMARY KEY,
+    sha256_hash TEXT NOT NULL,
+    data_path   TEXT NOT NULL,
+    size_bytes  INTEGER NOT NULL DEFAULT 0,
+    pinned      INTEGER NOT NULL DEFAULT 0,
+    created_at  INTEGER NOT NULL DEFAULT (unixepoch())
+);
+
+CREATE INDEX IF NOT EXISTS idx_p2p_block_sha256 ON p2p_block(sha256_hash);
+
+-- Persistent libp2p peer identity (singleton)
+CREATE TABLE IF NOT EXISTS p2p_identity (
+    id              INTEGER PRIMARY KEY CHECK (id = 1),
+    peer_id         TEXT NOT NULL,
+    private_key     BLOB NOT NULL,
+    ygg_private_key BLOB,
+    created_at      INTEGER NOT NULL DEFAULT (unixepoch())
+);
+
+-- Known peers in the Hyfae swarm (discovered via Nostr)
+CREATE TABLE IF NOT EXISTS p2p_peer (
+    peer_id      TEXT PRIMARY KEY,
+    nostr_pub    TEXT NOT NULL,
+    multiaddr    TEXT NOT NULL DEFAULT '',
+    http_gateway TEXT NOT NULL DEFAULT '',
+    role         TEXT NOT NULL DEFAULT 'desktop',
+    last_seen    INTEGER NOT NULL DEFAULT 0,
+    created_at   INTEGER NOT NULL DEFAULT (unixepoch())
+);
+
+CREATE INDEX IF NOT EXISTS idx_p2p_peer_nostr ON p2p_peer(nostr_pub);
+
+-- Which peers are seeding which CIDs (from ephemeral Nostr events)
+CREATE TABLE IF NOT EXISTS p2p_seeder (
+    cid          TEXT NOT NULL,
+    peer_id      TEXT NOT NULL,
+    http_gateway TEXT NOT NULL DEFAULT '',
+    announced_at INTEGER NOT NULL DEFAULT 0,
+    expires_at   INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (cid, peer_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_p2p_seeder_cid ON p2p_seeder(cid);
+
+-- Local Bitswap ledger (bytes sent/received per peer)
+CREATE TABLE IF NOT EXISTS p2p_ledger (
+    peer_id         TEXT PRIMARY KEY,
+    bytes_sent      INTEGER NOT NULL DEFAULT 0,
+    bytes_received  INTEGER NOT NULL DEFAULT 0,
+    blocks_sent     INTEGER NOT NULL DEFAULT 0,
+    blocks_received INTEGER NOT NULL DEFAULT 0,
+    last_exchange   INTEGER NOT NULL DEFAULT 0
+);
+
+-- Peer attestations: "I (attester) received X from pubkey Y (subject)"
+CREATE TABLE IF NOT EXISTS p2p_reputation (
+    subject_pub     TEXT NOT NULL,
+    attester_pub    TEXT NOT NULL,
+    bytes_received  INTEGER NOT NULL DEFAULT 0,
+    blocks_received INTEGER NOT NULL DEFAULT 0,
+    event_id        TEXT NOT NULL DEFAULT '',
+    updated_at      INTEGER NOT NULL DEFAULT (unixepoch()),
+    PRIMARY KEY (subject_pub, attester_pub)
+);
+
+-- Cooperative upload tracking (mobile → volunteer PC)
+CREATE TABLE IF NOT EXISTS p2p_upload (
+    id              TEXT PRIMARY KEY,
+    sha256_hash     TEXT NOT NULL,
+    file_size       INTEGER NOT NULL DEFAULT 0,
+    mime_type       TEXT NOT NULL DEFAULT '',
+    status          TEXT NOT NULL DEFAULT 'pending'
+                    CHECK(status IN ('pending', 'requesting', 'accepted', 'uploading', 'complete', 'failed')),
+    volunteer_pub   TEXT,
+    volunteer_peer  TEXT,
+    upload_url      TEXT NOT NULL DEFAULT '',
+    upload_token    TEXT NOT NULL DEFAULT '',
+    nip94_event_id  TEXT NOT NULL DEFAULT '',
+    error_message   TEXT NOT NULL DEFAULT '',
+    created_at      INTEGER NOT NULL DEFAULT (unixepoch()),
+    updated_at      INTEGER NOT NULL DEFAULT (unixepoch())
+);
+
+CREATE INDEX IF NOT EXISTS idx_p2p_upload_status ON p2p_upload(status);
+CREATE INDEX IF NOT EXISTS idx_p2p_upload_sha256 ON p2p_upload(sha256_hash);
+
+-- Content routing table: who has which blocks (learned from downloads, gossip, redirects)
+CREATE TABLE IF NOT EXISTS p2p_route (
+    sha256_hash  TEXT    NOT NULL,
+    peer_pub     TEXT    NOT NULL,
+    source       TEXT    NOT NULL DEFAULT 'download'
+                 CHECK(source IN ('download', 'gossip', 'redirect')),
+    confidence   REAL    NOT NULL DEFAULT 1.0,
+    learned_at   INTEGER NOT NULL DEFAULT (unixepoch()),
+    expires_at   INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (sha256_hash, peer_pub)
+);
+
+CREATE INDEX IF NOT EXISTS idx_p2p_route_sha256 ON p2p_route(sha256_hash);
+CREATE INDEX IF NOT EXISTS idx_p2p_route_expires ON p2p_route(expires_at);
+
+-- Friend network addresses (from Nostr Kind 10094 replaceable events)
+CREATE TABLE IF NOT EXISTS p2p_peer_addr (
+    nostr_pub    TEXT    PRIMARY KEY,
+    peer_id      TEXT    NOT NULL DEFAULT '',
+    multiaddrs   TEXT    NOT NULL DEFAULT '',
+    http_gateway TEXT    NOT NULL DEFAULT '',
+    ygg_addr     TEXT    NOT NULL DEFAULT '',
+    updated_at   INTEGER NOT NULL DEFAULT (unixepoch()),
+    expires_at   INTEGER NOT NULL DEFAULT 0
+);
 
 -- Performance indices
 CREATE INDEX IF NOT EXISTS idx_post_created_at ON post(created_at DESC);

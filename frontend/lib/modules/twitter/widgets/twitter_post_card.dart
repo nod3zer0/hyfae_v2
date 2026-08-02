@@ -328,16 +328,51 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard> {
               ),
             ),
 
-            if (widget.post.imageUrl != null) ...<Widget>[
+            if (widget.post.media.isNotEmpty) ...<Widget>[
               const SizedBox(height: 8),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: Image.network(
-                  widget.post.imageUrl!,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+              if (widget.post.media.length == 1)
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 300),
+                    child: _buildMediaImage(widget.post.media.first),
+                  ),
+                )
+              else
+                SizedBox(
+                  height: 160,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: widget.post.media.length,
+                    separatorBuilder: (_, __) => const SizedBox(width: 6),
+                    itemBuilder: (_, i) => ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: _buildMediaImage(
+                        widget.post.media[i],
+                        width: 160,
+                        height: 160,
+                      ),
+                    ),
+                  ),
                 ),
-              ),
+              if (widget.post.media.any((m) => m.sha256 != null && m.sha256!.isNotEmpty))
+                const Padding(
+                  padding: EdgeInsets.only(top: 4),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.hub, size: 10, color: HyfaeColors.textMuted),
+                      SizedBox(width: 3),
+                      Text(
+                        'P2P addressable',
+                        style: TextStyle(
+                          color: HyfaeColors.textMuted,
+                          fontSize: 9,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
             ],
 
             if (widget.post.isBoostedByNetwork) ...<Widget>[
@@ -471,6 +506,28 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard> {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildMediaImage(MediaAttachment media, {double? width, double? height}) {
+    return Image.network(
+      media.url,
+      fit: BoxFit.cover,
+      width: width ?? double.infinity,
+      height: height,
+      errorBuilder: (_, __, ___) {
+        final fallback = media.fallbackUrl;
+        if (fallback != null && fallback != media.url) {
+          return Image.network(
+            fallback,
+            fit: BoxFit.cover,
+            width: width ?? double.infinity,
+            height: height,
+            errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+          );
+        }
+        return const SizedBox.shrink();
+      },
     );
   }
 

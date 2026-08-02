@@ -1,13 +1,45 @@
 import 'context_note.dart';
 import 'profile.dart';
 
+class MediaAttachment {
+  const MediaAttachment({
+    required this.url,
+    this.fallbackUrl,
+    this.sha256,
+    this.mimeType,
+    this.width,
+    this.height,
+    this.blurhash,
+  });
+
+  final String url;
+  final String? fallbackUrl;
+  final String? sha256;
+  final String? mimeType;
+  final int? width;
+  final int? height;
+  final String? blurhash;
+
+  bool get isVideo => mimeType?.startsWith('video/') ?? false;
+
+  Map<String, Object?> toJson() => {
+    'url': url,
+    if (fallbackUrl != null) 'fallbackUrl': fallbackUrl,
+    if (sha256 != null) 'sha256': sha256,
+    if (mimeType != null) 'mimeType': mimeType,
+    if (width != null) 'width': width,
+    if (height != null) 'height': height,
+    if (blurhash != null) 'blurhash': blurhash,
+  };
+}
+
 class Post {
   const Post({
     required this.id,
     required this.author,
     required this.content,
     required this.timestamp,
-    this.imageUrl,
+    this.media = const [],
     this.wotScore,
     this.replyCount = 0,
     this.repostCount = 0,
@@ -21,7 +53,7 @@ class Post {
   final Profile author;
   final String content;
   final DateTime timestamp;
-  final String? imageUrl;
+  final List<MediaAttachment> media;
   final double? wotScore;
   final int replyCount;
   final int repostCount;
@@ -30,12 +62,14 @@ class Post {
   final List<String> tags;
   final AggregatedContext? aggregatedContext;
 
+  String? get imageUrl => media.isNotEmpty ? media.first.url : null;
+
   Post copyWith({
     String? id,
     Profile? author,
     String? content,
     DateTime? timestamp,
-    String? imageUrl,
+    List<MediaAttachment>? media,
     double? wotScore,
     int? replyCount,
     int? repostCount,
@@ -49,7 +83,7 @@ class Post {
       author: author ?? this.author,
       content: content ?? this.content,
       timestamp: timestamp ?? this.timestamp,
-      imageUrl: imageUrl ?? this.imageUrl,
+      media: media ?? this.media,
       wotScore: wotScore ?? this.wotScore,
       replyCount: replyCount ?? this.replyCount,
       repostCount: repostCount ?? this.repostCount,

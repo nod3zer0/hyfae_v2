@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"strings"
@@ -40,6 +41,7 @@ func main() {
 	rootCmd.AddCommand(inspectCmd())
 	rootCmd.AddCommand(tuiCmd())
 	rootCmd.AddCommand(simCmd())
+	rootCmd.AddCommand(swarmCmd())
 
 	if err := rootCmd.Execute(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -670,5 +672,229 @@ func simCmd() *cobra.Command {
 	cmd.Flags().Int("relays", 1, "Number of local relays to start")
 	cmd.Flags().Int("users", 5, "Number of simulated users")
 	cmd.Flags().String("hyfae-db", "", "Path to Hyfae DB to seed sim user nodes into (e.g. ~/Documents/hyfae.db)")
+	return cmd
+}
+
+func swarmCall(operation string, payload interface{}) error {
+	if err := initEngine(); err != nil {
+		return err
+	}
+	var raw json.RawMessage
+	if payload != nil {
+		b, err := json.Marshal(payload)
+		if err != nil {
+			return err
+		}
+		raw = b
+	} else {
+		raw = json.RawMessage(`{}`)
+	}
+	result, err := eng.SwarmService().Handle(operation, raw)
+	if err != nil {
+		return err
+	}
+	var pretty json.RawMessage
+	if err := json.Unmarshal(result, &pretty); err == nil {
+		out, _ := json.MarshalIndent(pretty, "", "  ")
+		fmt.Println(string(out))
+	} else {
+		fmt.Println(string(result))
+	}
+	return nil
+}
+
+func swarmCmd() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "swarm",
+		Short: "P2P swarm commands",
+	}
+
+	statusCmd := &cobra.Command{
+		Use:   "status",
+		Short: "Show swarm status",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return swarmCall("status", nil)
+		},
+	}
+
+	startCmd := &cobra.Command{
+		Use:   "start",
+		Short: "Start the swarm node",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			port, _ := cmd.Flags().GetInt("port")
+			payload := map[string]interface{}{}
+			if port > 0 {
+				payload["port"] = port
+			}
+			return swarmCall("start", payload)
+		},
+	}
+	startCmd.Flags().Int("port", 0, "Listen port (default from config)")
+
+	stopCmd := &cobra.Command{
+		Use:   "stop",
+		Short: "Stop the swarm node",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return swarmCall("stop", nil)
+		},
+	}
+
+	peersCmd := &cobra.Command{
+		Use:   "peers",
+		Short: "List connected peers",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return swarmCall("peers.list", nil)
+		},
+	}
+
+	configGetCmd := &cobra.Command{
+		Use:   "config-get",
+		Short: "Get swarm configuration",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return swarmCall("config.get", nil)
+		},
+	}
+
+	configSetCmd := &cobra.Command{
+		Use:   "config-set",
+		Short: "Set swarm configuration",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			port, _ := cmd.Flags().GetString("port")
+			role, _ := cmd.Flags().GetString("role")
+			enabled, _ := cmd.Flags().GetString("enabled")
+			payload := map[string]string{}
+			if port != "" {
+				payload["port"] = port
+			}
+			if role != "" {
+				payload["role"] = role
+			}
+			if enabled != "" {
+				payload["enabled"] = enabled
+			}
+			return swarmCall("config.set", payload)
+		},
+	}
+	configSetCmd.Flags().String("port", "", "Listen port")
+	configSetCmd.Flags().String("role", "", "Node role (desktop, server, mobile)")
+	configSetCmd.Flags().String("enabled", "", "Enable P2P (true/false)")
+
+	volunteerStartCmd := &cobra.Command{
+		Use:   "volunteer-start",
+		Short: "Start volunteering as upload relay",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return swarmCall("volunteer.start", nil)
+		},
+	}
+
+	volunteerStopCmd := &cobra.Command{
+		Use:   "volunteer-stop",
+		Short: "Stop volunteering",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return swarmCall("volunteer.stop", nil)
+		},
+	}
+
+	statsLocalCmd := &cobra.Command{
+		Use:   "stats-local",
+		Short: "Show local node statistics",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return swarmCall("stats.local", nil)
+		},
+	}
+
+	statsCommunityCmd := &cobra.Command{
+		Use:   "stats-community",
+		Short: "Show community leaderboard (peer-attested)",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return swarmCall("stats.community", nil)
+		},
+	}
+
+	connectCmd := &cobra.Command{
+		Use:   "connect <multiaddr>",
+		Short: "Connect to a peer by multiaddr",
+		Long:  "Connect to another swarm node (e.g. the Flutter app).\nExample: testbench swarm connect /ip4/192.168.1.5/tcp/4001/p2p/12D3KooW...",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return swarmCall("peers.connect", map[string]string{"multiaddr": args[0]})
+		},
+	}
+
+	seedersCmd := &cobra.Command{
+		Use:   "seeders <sha256>",
+		Short: "Find seeders for a file hash",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return swarmCall("seeders.find", map[string]string{"sha256": args[0]})
+		},
+	}
+
+	uploadRequestCmd := &cobra.Command{
+		Use:   "upload-request",
+		Short: "Request a volunteer to accept an upload",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			sha256, _ := cmd.Flags().GetString("sha256")
+			size, _ := cmd.Flags().GetInt64("size")
+			mime, _ := cmd.Flags().GetString("mime")
+			return swarmCall("upload.request", map[string]interface{}{
+				"sha256":   sha256,
+				"fileSize": size,
+				"mimeType": mime,
+			})
+		},
+	}
+	uploadRequestCmd.Flags().String("sha256", "", "File SHA256 hash (required)")
+	uploadRequestCmd.Flags().Int64("size", 0, "File size in bytes")
+	uploadRequestCmd.Flags().String("mime", "", "MIME type")
+	uploadRequestCmd.MarkFlagRequired("sha256")
+
+	uploadStatusCmd := &cobra.Command{
+		Use:   "upload-status <upload-id>",
+		Short: "Check upload status",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return swarmCall("upload.status", map[string]string{"uploadId": args[0]})
+		},
+	}
+
+	uploadsListCmd := &cobra.Command{
+		Use:   "uploads",
+		Short: "List all uploads",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return swarmCall("uploads.list", nil)
+		},
+	}
+
+	storeCmd := &cobra.Command{
+		Use:   "store <filepath>",
+		Short: "Store a local file into the blockstore for seeding",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := initEngine(); err != nil {
+				return err
+			}
+			data, err := os.ReadFile(args[0])
+			if err != nil {
+				return fmt.Errorf("failed to read file: %w", err)
+			}
+			payload := map[string]interface{}{
+				"filePath": args[0],
+				"size":     len(data),
+			}
+			fmt.Printf("Storing %s (%d bytes)...\n", args[0], len(data))
+			return swarmCall("store", payload)
+		},
+	}
+
+	cmd.AddCommand(
+		statusCmd, startCmd, stopCmd, peersCmd, connectCmd,
+		configGetCmd, configSetCmd,
+		volunteerStartCmd, volunteerStopCmd,
+		statsLocalCmd, statsCommunityCmd,
+		seedersCmd,
+		uploadRequestCmd, uploadStatusCmd, uploadsListCmd,
+		storeCmd,
+	)
 	return cmd
 }
