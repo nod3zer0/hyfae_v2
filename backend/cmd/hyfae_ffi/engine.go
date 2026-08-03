@@ -92,8 +92,9 @@ func InitEngine(configJSON string) {
 	reqRouter.Register("identity", identitySvc)
 
 	// Register Feature Modules with trust service for WoT scores
-	reqRouter.Register("media", media.NewService(db))
-	reqRouter.Register("swarm", swarm.NewService(db, config.DataDir))
+	reqRouter.Register("media", media.NewService(db, config.DataDir))
+	swarmSvc := swarm.NewService(db, config.DataDir)
+	reqRouter.Register("swarm", swarmSvc)
 	reqRouter.Register("twitter", twitter.NewService(db, netSvc))
 	reqRouter.Register("reddit", reddit.NewService(db, netSvc))
 	reqRouter.Register("wiki", wiki.NewService(db))
@@ -155,6 +156,15 @@ func InitEngine(configJSON string) {
 
 		rendezvousSvc.StartEvaluator(globalCtx, emitToUI)
 		log.Println("Backend relay sync started")
+
+		enabled, err := db.Q.GetConfig(globalCtx, "swarm.enabled")
+		if err != nil || enabled != "false" {
+			if _, err := swarmSvc.Handle("start", nil); err != nil {
+				log.Printf("[engine] Swarm auto-start failed: %v", err)
+			} else {
+				log.Println("[engine] Swarm auto-started")
+			}
+		}
 	}()
 }
 

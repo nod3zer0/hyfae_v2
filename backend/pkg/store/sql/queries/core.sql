@@ -521,8 +521,8 @@ DELETE FROM p2p_upload WHERE status IN ('complete', 'failed') AND created_at < u
 -- Post media queries
 
 -- name: InsertPostMedia :exec
-INSERT INTO post_media (post_event_id, url, sha256_hash, mime_type, width, height, blurhash, file_size, sort_order)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO post_media (post_event_id, url, sha256_hash, cid, mime_type, width, height, blurhash, file_size, sort_order)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT DO NOTHING;
 
 -- name: GetPostMedia :many
@@ -582,6 +582,12 @@ ON CONFLICT(nostr_pub) DO UPDATE SET
 -- name: GetPeerAddr :one
 SELECT * FROM p2p_peer_addr WHERE nostr_pub = ?;
 
+-- name: GetPeerAddrIfOnline :one
+SELECT * FROM p2p_peer_addr
+WHERE nostr_pub = ?
+  AND (http_gateway != '' OR ygg_addr != '')
+  AND expires_at > unixepoch();
+
 -- name: GetFriendAddrs :many
 SELECT a.* FROM p2p_peer_addr a
 INNER JOIN friend_request f ON a.nostr_pub = f.counterpart_pub
@@ -589,4 +595,23 @@ WHERE f.status = 'accepted' AND a.expires_at > unixepoch();
 
 -- name: DeleteExpiredPeerAddrs :exec
 DELETE FROM p2p_peer_addr WHERE expires_at > 0 AND expires_at < unixepoch();
+
+-- name: GetCommonFollowsWithAddrs :many
+SELECT pa.* FROM p2p_peer_addr pa
+INNER JOIN relationship r1 ON r1.to_pub = pa.nostr_pub
+INNER JOIN relationship r2 ON r2.to_pub = pa.nostr_pub
+WHERE r1.from_pub = ? AND r2.from_pub = ?
+  AND r1.kind IN ('follow', 'know')
+  AND r2.kind IN ('follow', 'know')
+  AND (pa.http_gateway != '' OR pa.ygg_addr != '')
+  AND pa.expires_at > unixepoch();
+
+-- name: GetPendingP2PMedia :many
+SELECT pm.cid, pm.sha256_hash, pm.url, p.author_pub
+FROM post_media pm
+JOIN post p ON p.event_id = pm.post_event_id
+LEFT JOIN p2p_block pb ON pb.sha256_hash = pm.sha256_hash
+WHERE pm.cid != '' AND pb.cid IS NULL
+ORDER BY p.created_at DESC
+LIMIT ?;
 

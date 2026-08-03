@@ -1,0 +1,75 @@
+---
+title: Content Resolution / Download Flow
+---
+sequenceDiagram
+    participant App as Flutter App
+    participant Resolve as swarm.ResolveBlock
+    participant DB as SQLite
+    participant Author as Author Gateway
+    participant Blossom as Blossom CDN
+    participant Prefetch as Background Prefetcher
+
+    Note over Resolve: Synchronous, on-demand path — runs inline<br/>while building feed responses. Must stay fast:<br/>NO common-follower / store-and-forward fan-out here.
+
+    App->>Resolve: ResolveBlock(sha256, authorPub, fallbackURL)
+
+    Note over Resolve,DB: Tier 1: Local cache
+    Resolve->>DB: GetP2PBlockBySHA256(sha256)
+    alt Block found locally
+        DB-->>Resolve: block record
+        Resolve->>Resolve: URL = own_gateway/blocks/sha256
+        Resolve-->>App: local gateway URL
+    else Not local
+        DB-->>Resolve: not found
+
+        Note over Resolve,Author: Tier 2: Author's P2P gateway
+        Resolve->>DB: GetPeerAddr(authorPub)
+        Resolve->>Resolve: peerGatewayURL(addr)
+        Note over Resolve: HttpGateway or http://[YggAddr]:4002
+        Resolve->>Author: HTTP HEAD /blocks/sha256 (fast, 2s timeout)
+
+        alt Author online
+            Author-->>Resolve: 200 OK
+            Resolve-->>App: author gateway URL
+        else Author unavailable
+            Note over Resolve,Blossom: Tier 3: Blossom fallback
+            Resolve-->>App: fallbackURL (original Blossom URL)
+        end
+    end
+
+    Note over Prefetch: Runs every 30s — peer-batched smart prefetcher.<br/>Independent of ResolveBlock; this is the only place<br/>common-follower (and future store-and-forward) fan-out happens.
+
+    rect rgb(240, 248, 255)
+        Note over Prefetch: Stage 1: Gather
+        Prefetch->>DB: GetPendingP2PMedia(limit=50)
+
+        Note over Prefetch: Stage 2: Discover peers (common followers included — OK here, latency doesn't matter)
+        Prefetch->>DB: GetPeerAddrIfOnline(author) per unique author
+        Prefetch->>DB: GetCommonFollowsWithAddrs(me, author)
+        Note over Prefetch: Build peer→items map, skip offline-cooldown peers
+
+        Note over Prefetch: Stage 3: Score peers
+        Note over Prefetch: score = itemCount + authorBonus(+2)<br/>Extensible: WoT, stability, device type
+
+        Note over Prefetch: Stage 4: Assign (greedy-then-spread)
+        Note over Prefetch: Sort by score, cap 5 items/peer/tick,<br/>multi-pass to spread load
+
+        Note over Prefetch: Stage 5: Execute (max 3 concurrent peers)
+        loop Each peer assignment (parallel, max 3)
+            Prefetch->>Author: Probe once (HEAD first item, 4s)
+            alt Online
+                loop Each assigned item (sequential, keep-alive)
+                    Prefetch->>Author: GET /blocks/sha256
+                    Prefetch->>DB: CacheAndAnnounce
+                end
+            else Offline
+                Note over Prefetch: Mark offline (5min cooldown)
+            end
+        end
+
+        alt Unresolved items with Blossom URLs
+            Prefetch->>Blossom: Download fallback (max 3 concurrent)
+            Prefetch->>DB: CacheAndAnnounce
+        end
+    end
+    Note over Prefetch: Next ResolveBlock hits Tier 1 (local cache)

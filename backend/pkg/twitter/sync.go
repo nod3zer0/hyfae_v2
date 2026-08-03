@@ -159,7 +159,7 @@ func storePost(ctx context.Context, db *store.DB, ev *nostr.Event) bool {
 	imetaOrder := 0
 	for _, tag := range ev.Tags {
 		if len(tag) >= 2 && tag[0] == "imeta" {
-			var url, mimeType, hash, blurhash string
+			var url, mimeType, hash, cidStr, blurhash string
 			var width, height int
 			for _, part := range tag[1:] {
 				if strings.HasPrefix(part, "url ") {
@@ -168,6 +168,8 @@ func storePost(ctx context.Context, db *store.DB, ev *nostr.Event) bool {
 					mimeType = strings.TrimPrefix(part, "m ")
 				} else if strings.HasPrefix(part, "x ") {
 					hash = strings.TrimPrefix(part, "x ")
+				} else if strings.HasPrefix(part, "cid ") {
+					cidStr = strings.TrimPrefix(part, "cid ")
 				} else if strings.HasPrefix(part, "dim ") {
 					dim := strings.TrimPrefix(part, "dim ")
 					if parts := strings.SplitN(dim, "x", 2); len(parts) == 2 {
@@ -180,11 +182,12 @@ func storePost(ctx context.Context, db *store.DB, ev *nostr.Event) bool {
 					blurhash = strings.TrimPrefix(part, "blurhash ")
 				}
 			}
-			if url != "" {
+			if url != "" || cidStr != "" {
 				_ = db.Q.InsertPostMedia(ctx, dbgen.InsertPostMediaParams{
 					PostEventID: ev.ID,
 					Url:         url,
 					Sha256Hash:  hash,
+					Cid:         cidStr,
 					MimeType:    mimeType,
 					Width:       sqlNullInt(width),
 					Height:      sqlNullInt(height),

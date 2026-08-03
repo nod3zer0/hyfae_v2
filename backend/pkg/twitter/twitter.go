@@ -126,6 +126,7 @@ func (s *Service) calculateWoTScore(ctx context.Context, pubkey string, tags []s
 
 type mediaAttachment struct {
 	URL      string `json:"url"`
+	CID      string `json:"cid"`
 	SHA256   string `json:"sha256"`
 	MimeType string `json:"mimeType"`
 	Width    int    `json:"width,omitempty"`
@@ -153,8 +154,8 @@ func intentToSQL(x, y *float64) intentSQL {
 	return r
 }
 
-func (s *Service) resolveMediaURL(ctx context.Context, sha256, originalURL string) string {
-	resolved := swarm.ResolveBlock(ctx, s.db, sha256, originalURL)
+func (s *Service) resolveMediaURL(ctx context.Context, sha256, authorPub, originalURL string) string {
+	resolved := swarm.ResolveBlock(ctx, s.db, sha256, authorPub, originalURL)
 	if resolved == originalURL && sha256 != "" {
 		if gwURL, _ := s.db.Q.GetConfig(ctx, "swarm.gateway_url"); gwURL != "" {
 			s.backgroundCache(sha256, originalURL)
@@ -235,12 +236,15 @@ func (s *Service) buildFeedItem(ctx context.Context, p dbgen.Post) (map[string]i
 	mediaList := []map[string]interface{}{}
 	if mediaRows, err := s.db.Q.GetPostMedia(ctx, p.EventID); err == nil && len(mediaRows) > 0 {
 		for _, m := range mediaRows {
-			resolved := s.resolveMediaURL(ctx, m.Sha256Hash, m.Url)
+			resolved := s.resolveMediaURL(ctx, m.Sha256Hash, p.AuthorPub, m.Url)
 			entry := map[string]interface{}{
 				"url":         resolved,
 				"fallbackUrl": m.Url,
 				"sha256":      m.Sha256Hash,
 				"mimeType":    m.MimeType,
+			}
+			if m.Cid != "" {
+				entry["cid"] = m.Cid
 			}
 			if m.Width.Valid {
 				entry["width"] = m.Width.Int64
@@ -253,7 +257,7 @@ func (s *Service) buildFeedItem(ctx context.Context, p dbgen.Post) (map[string]i
 			}
 			mediaList = append(mediaList, entry)
 		}
-		imageUrl = s.resolveMediaURL(ctx, mediaRows[0].Sha256Hash, mediaRows[0].Url)
+		imageUrl = s.resolveMediaURL(ctx, mediaRows[0].Sha256Hash, p.AuthorPub, mediaRows[0].Url)
 	}
 
 	item := map[string]interface{}{
@@ -429,14 +433,25 @@ func (s *Service) postCreate(payload json.RawMessage) (json.RawMessage, error) {
 		tags = append(tags, nostr.Tag{"intent", fmt.Sprintf("%.2f", *req.IntentX), fmt.Sprintf("%.2f", *req.IntentY)})
 	}
 
-	// NIP-92: append media URLs to content and build imeta tags
+	// NIP-92: append media references to content and build imeta tags
 	content := req.Content
 	for _, m := range req.Media {
-		content += "\n" + m.URL
-		imetaParts := []string{
-			fmt.Sprintf("url %s", m.URL),
+		if m.URL != "" {
+			content += "\n" + m.URL
+		} else if m.CID != "" {
+			content += "\n" + "cid:" + m.CID
+		}
+
+		var imetaParts []string
+		if m.URL != "" {
+			imetaParts = append(imetaParts, fmt.Sprintf("url %s", m.URL))
+		}
+		imetaParts = append(imetaParts,
 			fmt.Sprintf("m %s", m.MimeType),
 			fmt.Sprintf("x %s", m.SHA256),
+		)
+		if m.CID != "" {
+			imetaParts = append(imetaParts, fmt.Sprintf("cid %s", m.CID))
 		}
 		if m.Width > 0 && m.Height > 0 {
 			imetaParts = append(imetaParts, fmt.Sprintf("dim %dx%d", m.Width, m.Height))
@@ -480,6 +495,7 @@ func (s *Service) postCreate(payload json.RawMessage) (json.RawMessage, error) {
 			PostEventID: evt.ID,
 			Url:         m.URL,
 			Sha256Hash:  m.SHA256,
+			Cid:         m.CID,
 			MimeType:    m.MimeType,
 			Width:       sqlNullInt(m.Width),
 			Height:      sqlNullInt(m.Height),
@@ -525,6 +541,7 @@ func (s *Service) postCreate(payload json.RawMessage) (json.RawMessage, error) {
 			SHA256:   m.SHA256,
 			Size:     int64(m.FileSize),
 			Dim:      dim,
+			CID:      m.CID,
 			Fallback: m.URL,
 		})
 	}

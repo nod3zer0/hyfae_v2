@@ -1,0 +1,28 @@
+---
+title: P2P Routing Protocol (/hyfae/route/1.0.0)
+---
+sequenceDiagram
+    participant A as Node A
+    participant B as Node B
+
+    Note over A,B: On libp2p connection (after 2s delay)
+
+    rect rgb(240, 248, 255)
+        Note over A,B: Gossip Exchange
+        A->>B: RouteMessage{type:"gossip", routes:[{sha256, peerPub}, ...]}
+        Note over B: For each route:<br/>1. Validate peerPub in social graph<br/>2. UpsertP2PRoute(source:gossip, conf:0.5, TTL:4h)
+    end
+
+    Note over A,B: Content Query (on demand)
+
+    rect rgb(255, 248, 240)
+        Note over A,B: WANT / HAVE
+        A->>B: RouteMessage{type:"want", sha256:"abc..."}
+        alt B has block locally
+            B-->>A: RouteMessage{type:"have", sha256:"abc..."}
+        else B knows a route
+            B-->>A: RouteMessage{type:"redirect", sha256:"abc...",<br/>redirectPub:"...", redirectGw:"http://..."}
+        else B has no info
+            B-->>A: RouteMessage{type:"nope", sha256:"abc..."}
+        end
+    end

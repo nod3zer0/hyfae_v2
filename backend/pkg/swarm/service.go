@@ -19,13 +19,14 @@ import (
 )
 
 type Service struct {
-	db      *store.DB
-	dataDir string
-	mu      sync.RWMutex
-	host    *SwarmHost
-	gateway *Gateway
-	running bool
-	cancel  context.CancelFunc
+	db         *store.DB
+	dataDir    string
+	mu         sync.RWMutex
+	host       *SwarmHost
+	gateway    *Gateway
+	prefetcher *Prefetcher
+	running    bool
+	cancel     context.CancelFunc
 }
 
 func NewService(db *store.DB, dataDir string) *Service {
@@ -54,16 +55,6 @@ func (s *Service) Handle(operation string, payload json.RawMessage) (json.RawMes
 		return s.configGet()
 	case "config.set":
 		return s.configSet(payload)
-	case "volunteer.start":
-		return s.volunteerStart(payload)
-	case "volunteer.stop":
-		return s.volunteerStop()
-	case "upload.request":
-		return s.uploadRequest(payload)
-	case "upload.status":
-		return s.uploadStatus(payload)
-	case "uploads.list":
-		return s.uploadsList()
 	case "routes.list":
 		return s.routesList(payload)
 	case "routes.stats":
@@ -178,6 +169,9 @@ func (s *Service) start(payload json.RawMessage) (json.RawMessage, error) {
 
 	go StartAnnouncer(ctx, s.db, peerID, multiaddr, gatewayAddr, yggAddr)
 
+	s.prefetcher = NewPrefetcher(s.db, s.dataDir)
+	s.prefetcher.Start()
+
 	log.Printf("[swarm] Service started on port %d (gateway on %d)", req.Port, gatewayPort)
 	return json.Marshal(map[string]any{
 		"status": "started",
@@ -196,6 +190,11 @@ func (s *Service) stop() (json.RawMessage, error) {
 	if s.cancel != nil {
 		s.cancel()
 		s.cancel = nil
+	}
+
+	if s.prefetcher != nil {
+		s.prefetcher.Stop()
+		s.prefetcher = nil
 	}
 
 	if s.gateway != nil {
@@ -293,7 +292,7 @@ func (s *Service) configGet() (json.RawMessage, error) {
 	if val, err := s.db.Q.GetConfig(ctx, "swarm.role"); err == nil && val != "" {
 		role = val
 	}
-	enabled := "false"
+	enabled := "true"
 	if val, err := s.db.Q.GetConfig(ctx, "swarm.enabled"); err == nil && val != "" {
 		enabled = val
 	}
@@ -380,114 +379,6 @@ func (s *Service) statsCommunity() (json.RawMessage, error) {
 			"bytesServed":  toInt64(r.BytesServed),
 			"blocksServed": toInt64(r.BlocksServed),
 			"attesters":    r.Attesters,
-		})
-	}
-	return json.Marshal(result)
-}
-
-func (s *Service) volunteerStart(payload json.RawMessage) (json.RawMessage, error) {
-	s.mu.RLock()
-	host := s.host
-	gw := s.gateway
-	running := s.running
-	s.mu.RUnlock()
-
-	if !running || host == nil {
-		return nil, fmt.Errorf("swarm must be running before starting volunteer mode")
-	}
-	if gw == nil {
-		return nil, fmt.Errorf("HTTP gateway not available")
-	}
-
-	ctx, cancel := context.WithCancel(context.Background())
-	go StartVolunteer(ctx, s.db, gw, host.PeerID.String())
-
-	s.mu.Lock()
-	if s.cancel != nil {
-		oldCancel := s.cancel
-		s.cancel = func() {
-			cancel()
-			oldCancel()
-		}
-	} else {
-		s.cancel = cancel
-	}
-	s.mu.Unlock()
-
-	log.Printf("[swarm] Volunteer mode started")
-	return json.Marshal(map[string]any{"status": "volunteering"})
-}
-
-func (s *Service) volunteerStop() (json.RawMessage, error) {
-	return json.Marshal(map[string]any{"status": "volunteer mode stops with swarm.stop"})
-}
-
-func (s *Service) uploadRequest(payload json.RawMessage) (json.RawMessage, error) {
-	var req struct {
-		FilePath string `json:"filePath"`
-	}
-	if err := json.Unmarshal(payload, &req); err != nil {
-		return nil, err
-	}
-	if req.FilePath == "" {
-		return nil, fmt.Errorf("filePath is required")
-	}
-
-	ctx := context.Background()
-	result, err := RequestCooperativeUpload(ctx, s.db, req.FilePath)
-	if err != nil {
-		return nil, fmt.Errorf("cooperative upload: %w", err)
-	}
-	if result == nil {
-		return json.Marshal(map[string]any{
-			"source":  "none",
-			"message": "no volunteer available, use Blossom fallback",
-		})
-	}
-
-	return json.Marshal(result)
-}
-
-func (s *Service) uploadStatus(payload json.RawMessage) (json.RawMessage, error) {
-	var req struct {
-		ID string `json:"id"`
-	}
-	if err := json.Unmarshal(payload, &req); err != nil {
-		return nil, err
-	}
-
-	ctx := context.Background()
-	upload, err := s.db.Q.GetP2PUpload(ctx, req.ID)
-	if err != nil {
-		return nil, fmt.Errorf("upload not found: %w", err)
-	}
-
-	return json.Marshal(map[string]any{
-		"id":         upload.ID,
-		"sha256":     upload.Sha256Hash,
-		"status":     upload.Status,
-		"fileSize":   upload.FileSize,
-		"mimeType":   upload.MimeType,
-		"createdAt":  upload.CreatedAt,
-		"updatedAt":  upload.UpdatedAt,
-	})
-}
-
-func (s *Service) uploadsList() (json.RawMessage, error) {
-	ctx := context.Background()
-	uploads, err := s.db.Q.ListP2PUploads(ctx, 50)
-	if err != nil {
-		return json.Marshal([]any{})
-	}
-
-	result := make([]map[string]any, 0, len(uploads))
-	for _, u := range uploads {
-		result = append(result, map[string]any{
-			"id":       u.ID,
-			"sha256":   u.Sha256Hash,
-			"status":   u.Status,
-			"fileSize": u.FileSize,
-			"mimeType": u.MimeType,
 		})
 	}
 	return json.Marshal(result)

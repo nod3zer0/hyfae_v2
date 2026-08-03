@@ -1,0 +1,29 @@
+---
+title: File Upload Flow (Activity Diagram)
+---
+flowchart TD
+    Start([Start: media.upload]) --> ReadFile[Read file, compute SHA256, detect MIME]
+    ReadFile --> Dimensions[Get image dimensions]
+    Dimensions --> StoreLocal[Store locally: PutFile to SQLiteBlockstore]
+    StoreLocal --> GetCID[Get CIDv1 raw/sha256]
+
+    GetCID --> BlossomCheck{Blossom enabled?<br/>config: blossom.enabled}
+    BlossomCheck -->|yes| BlossomAuth[Build Kind 24242 auth event<br/>BUD-01, expiration=now+60s]
+    BlossomAuth --> BlossomPut[HTTP PUT to Blossom server]
+    BlossomPut --> ReturnWithURL[Return: CID + URL + SHA256 + mimeType]
+    BlossomCheck -->|no| ReturnNoURL[Return: CID + SHA256 + mimeType, no URL]
+
+    ReturnWithURL --> BuildEvent[Build Kind 1 event]
+    ReturnNoURL --> BuildEvent
+
+    BuildEvent --> HasURL{Has Blossom URL?}
+    HasURL -->|yes| ImetaWithURL[Build imeta tag:<br/>url + cid + x + m + dim + blurhash]
+    ImetaWithURL --> AppendURL[Append URL to content body]
+    HasURL -->|no| ImetaNoCID[Build imeta tag:<br/>cid + x + m + dim + blurhash]
+    ImetaNoCID --> AppendCID[Append cid:CID URI to content body]
+
+    AppendURL --> Publish[Publish Kind 1 to relays]
+    AppendCID --> Publish
+    Publish --> NIP94[Publish Kind 1063 NIP-94<br/>with cid tag]
+    NIP94 --> InsertMedia[InsertPostMedia<br/>url + cid + sha256 + mime]
+    InsertMedia --> End([End])

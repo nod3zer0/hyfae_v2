@@ -2,6 +2,8 @@ package media
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"image"
@@ -9,6 +11,7 @@ import (
 	_ "image/jpeg"
 	_ "image/png"
 	"log"
+	"net/http"
 	"os"
 
 	"github.com/nbd-wtf/go-nostr/keyer"
@@ -22,15 +25,17 @@ import (
 const defaultBlossomServer = "https://blossom.primal.net"
 
 type Service struct {
-	db *store.DB
+	db      *store.DB
+	dataDir string
 }
 
-func NewService(db *store.DB) *Service {
-	return &Service{db: db}
+func NewService(db *store.DB, dataDir string) *Service {
+	return &Service{db: db, dataDir: dataDir}
 }
 
 type MediaAttachment struct {
-	URL      string `json:"url"`
+	URL      string `json:"url,omitempty"`
+	CID      string `json:"cid,omitempty"`
 	SHA256   string `json:"sha256"`
 	MimeType string `json:"mimeType"`
 	Width    int    `json:"width,omitempty"`
@@ -54,7 +59,6 @@ func (s *Service) Handle(operation string, payload json.RawMessage) (json.RawMes
 func (s *Service) upload(payload json.RawMessage) (json.RawMessage, error) {
 	var req struct {
 		FilePath string `json:"filePath"`
-		UseP2P   bool   `json:"useP2P"`
 	}
 	if err := json.Unmarshal(payload, &req); err != nil {
 		return nil, err
@@ -65,92 +69,122 @@ func (s *Service) upload(payload json.RawMessage) (json.RawMessage, error) {
 
 	ctx := context.Background()
 
-	if req.UseP2P {
-		if p2pEnabled, _ := s.db.Q.GetConfig(ctx, "swarm.enabled"); p2pEnabled == "true" {
-			p2pResult, err := swarm.RequestCooperativeUpload(ctx, s.db, req.FilePath)
-			if err != nil {
-				log.Printf("[media] P2P upload attempt failed: %v, falling back to Blossom", err)
-			} else if p2pResult != nil {
-				width, height := getImageDimensions(req.FilePath)
-				url := p2pResult.CID
-				if gwURL, err := s.db.Q.GetConfig(ctx, "swarm.gateway_url"); err == nil && gwURL != "" {
-					url = gwURL + "/blocks/" + p2pResult.SHA256
-				}
-				result := MediaAttachment{
-					URL:      url,
-					SHA256:   p2pResult.SHA256,
-					MimeType: "",
-					Width:    width,
-					Height:   height,
-				}
-				log.Printf("[media] P2P upload complete: sha256=%s source=%s", p2pResult.SHA256, p2pResult.Source)
-				return json.Marshal(result)
-			}
-			log.Printf("[media] No P2P volunteer available, falling back to Blossom")
+	data, err := os.ReadFile(req.FilePath)
+	if err != nil {
+		return nil, fmt.Errorf("read file: %w", err)
+	}
+
+	hash := sha256.Sum256(data)
+	sha256Hex := hex.EncodeToString(hash[:])
+	mimeType := http.DetectContentType(data)
+	width, height := getImageDimensions(req.FilePath)
+
+	bs, err := swarm.NewSQLiteBlockstore(s.db, s.dataDir)
+	if err != nil {
+		return nil, fmt.Errorf("blockstore: %w", err)
+	}
+
+	c, err := bs.PutFile(ctx, req.FilePath, sha256Hex)
+	if err != nil {
+		return nil, fmt.Errorf("store block: %w", err)
+	}
+
+	log.Printf("[media] Stored locally: cid=%s sha256=%s size=%d", c.String(), sha256Hex, len(data))
+
+	result := MediaAttachment{
+		CID:      c.String(),
+		SHA256:   sha256Hex,
+		MimeType: mimeType,
+		Width:    width,
+		Height:   height,
+		FileSize: len(data),
+	}
+
+	if s.isBlossomEnabled(ctx) {
+		url, err := s.uploadToBlossom(ctx, req.FilePath)
+		if err != nil {
+			log.Printf("[media] Blossom upload failed (local-only): %v", err)
+		} else {
+			result.URL = url
 		}
 	}
 
+	log.Printf("[media] Upload complete: cid=%s url=%s sha256=%s", c.String(), result.URL, sha256Hex)
+	return json.Marshal(result)
+}
+
+func (s *Service) uploadToBlossom(ctx context.Context, filePath string) (string, error) {
 	me, err := s.db.Q.GetUser(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("no active user")
+		return "", fmt.Errorf("no active user: %w", err)
 	}
 
 	serverURL := s.getBlossomServer(ctx)
-
 	ks, err := keyer.NewPlainKeySigner(me.EncryptedNostrPriv)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create signer: %w", err)
+		return "", fmt.Errorf("create signer: %w", err)
 	}
 
 	client := blossom.NewClient(serverURL, &ks)
+	log.Printf("[media] Uploading to Blossom: %s → %s", filePath, serverURL)
 
-	log.Printf("[media] Uploading %s to %s", req.FilePath, serverURL)
-	bd, err := client.UploadFile(ctx, req.FilePath)
+	bd, err := client.UploadFile(ctx, filePath)
 	if err != nil {
-		return nil, fmt.Errorf("blossom upload failed: %w", err)
+		return "", fmt.Errorf("blossom upload: %w", err)
 	}
 
-	width, height := getImageDimensions(req.FilePath)
+	return bd.URL, nil
+}
 
-	result := MediaAttachment{
-		URL:      bd.URL,
-		SHA256:   bd.SHA256,
-		MimeType: bd.Type,
-		Width:    width,
-		Height:   height,
-		FileSize: bd.Size,
+func (s *Service) isBlossomEnabled(ctx context.Context) bool {
+	val, err := s.db.Q.GetConfig(ctx, "blossom.enabled")
+	if err != nil || val == "" {
+		return true
 	}
-
-	log.Printf("[media] Upload complete: url=%s sha256=%s", bd.URL, bd.SHA256)
-	return json.Marshal(result)
+	return val != "false"
 }
 
 func (s *Service) configGet() (json.RawMessage, error) {
 	ctx := context.Background()
-	url := s.getBlossomServer(ctx)
-	return json.Marshal(map[string]string{"blossomServer": url})
+	blossomServer := s.getBlossomServer(ctx)
+	blossomEnabled := s.isBlossomEnabled(ctx)
+	return json.Marshal(map[string]any{
+		"blossomServer":  blossomServer,
+		"blossomEnabled": blossomEnabled,
+	})
 }
 
 func (s *Service) configSet(payload json.RawMessage) (json.RawMessage, error) {
 	var req struct {
-		BlossomServer string `json:"blossomServer"`
+		BlossomServer  *string `json:"blossomServer"`
+		BlossomEnabled *string `json:"blossomEnabled"`
 	}
 	if err := json.Unmarshal(payload, &req); err != nil {
 		return nil, err
 	}
-	if req.BlossomServer == "" {
-		return nil, fmt.Errorf("blossomServer is required")
-	}
 
 	ctx := context.Background()
-	if err := s.db.Q.SetConfig(ctx, dbgen.SetConfigParams{
-		Key:   "blossom.server_url",
-		Value: req.BlossomServer,
-	}); err != nil {
-		return nil, fmt.Errorf("failed to save config: %w", err)
+
+	if req.BlossomServer != nil && *req.BlossomServer != "" {
+		if err := s.db.Q.SetConfig(ctx, dbgen.SetConfigParams{
+			Key:   "blossom.server_url",
+			Value: *req.BlossomServer,
+		}); err != nil {
+			return nil, fmt.Errorf("save blossom server: %w", err)
+		}
+		log.Printf("[media] Blossom server set to: %s", *req.BlossomServer)
 	}
 
-	log.Printf("[media] Blossom server set to: %s", req.BlossomServer)
+	if req.BlossomEnabled != nil {
+		if err := s.db.Q.SetConfig(ctx, dbgen.SetConfigParams{
+			Key:   "blossom.enabled",
+			Value: *req.BlossomEnabled,
+		}); err != nil {
+			return nil, fmt.Errorf("save blossom enabled: %w", err)
+		}
+		log.Printf("[media] Blossom enabled set to: %s", *req.BlossomEnabled)
+	}
+
 	return json.Marshal(map[string]any{"success": true})
 }
 

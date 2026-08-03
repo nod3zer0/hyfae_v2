@@ -59,8 +59,9 @@ CREATE INDEX IF NOT EXISTS idx_post_author ON post(author_pub);
 CREATE TABLE IF NOT EXISTS post_media (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
     post_event_id TEXT    NOT NULL REFERENCES post(event_id) ON DELETE CASCADE,
-    url           TEXT    NOT NULL,
+    url           TEXT    NOT NULL DEFAULT '',
     sha256_hash   TEXT    NOT NULL DEFAULT '',
+    cid           TEXT    NOT NULL DEFAULT '',
     mime_type     TEXT    NOT NULL DEFAULT '',
     width         INTEGER,
     height        INTEGER,

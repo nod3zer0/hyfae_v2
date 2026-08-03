@@ -166,6 +166,7 @@ type PostMedium struct {
 	PostEventID string
 	Url         string
 	Sha256Hash  string
+	Cid         string
 	MimeType    string
 	Width       sql.NullInt64
 	Height      sql.NullInt64

@@ -323,6 +323,53 @@ func (q *Queries) GetAllTags(ctx context.Context) ([]Tag, error) {
 	return items, nil
 }
 
+const getCommonFollowsWithAddrs = `-- name: GetCommonFollowsWithAddrs :many
+SELECT pa.nostr_pub, pa.peer_id, pa.multiaddrs, pa.http_gateway, pa.ygg_addr, pa.updated_at, pa.expires_at FROM p2p_peer_addr pa
+INNER JOIN relationship r1 ON r1.to_pub = pa.nostr_pub
+INNER JOIN relationship r2 ON r2.to_pub = pa.nostr_pub
+WHERE r1.from_pub = ? AND r2.from_pub = ?
+  AND r1.kind IN ('follow', 'know')
+  AND r2.kind IN ('follow', 'know')
+  AND (pa.http_gateway != '' OR pa.ygg_addr != '')
+  AND pa.expires_at > unixepoch()
+`
+
+type GetCommonFollowsWithAddrsParams struct {
+	FromPub   string
+	FromPub_2 string
+}
+
+func (q *Queries) GetCommonFollowsWithAddrs(ctx context.Context, arg GetCommonFollowsWithAddrsParams) ([]P2pPeerAddr, error) {
+	rows, err := q.db.QueryContext(ctx, getCommonFollowsWithAddrs, arg.FromPub, arg.FromPub_2)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []P2pPeerAddr
+	for rows.Next() {
+		var i P2pPeerAddr
+		if err := rows.Scan(
+			&i.NostrPub,
+			&i.PeerID,
+			&i.Multiaddrs,
+			&i.HttpGateway,
+			&i.YggAddr,
+			&i.UpdatedAt,
+			&i.ExpiresAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getConfig = `-- name: GetConfig :one
 SELECT value FROM config WHERE key = ?
 `
@@ -1064,6 +1111,28 @@ func (q *Queries) GetPeerAddr(ctx context.Context, nostrPub string) (P2pPeerAddr
 	return i, err
 }
 
+const getPeerAddrIfOnline = `-- name: GetPeerAddrIfOnline :one
+SELECT nostr_pub, peer_id, multiaddrs, http_gateway, ygg_addr, updated_at, expires_at FROM p2p_peer_addr
+WHERE nostr_pub = ?
+  AND (http_gateway != '' OR ygg_addr != '')
+  AND expires_at > unixepoch()
+`
+
+func (q *Queries) GetPeerAddrIfOnline(ctx context.Context, nostrPub string) (P2pPeerAddr, error) {
+	row := q.db.QueryRowContext(ctx, getPeerAddrIfOnline, nostrPub)
+	var i P2pPeerAddr
+	err := row.Scan(
+		&i.NostrPub,
+		&i.PeerID,
+		&i.Multiaddrs,
+		&i.HttpGateway,
+		&i.YggAddr,
+		&i.UpdatedAt,
+		&i.ExpiresAt,
+	)
+	return i, err
+}
+
 const getPendingFriendRequests = `-- name: GetPendingFriendRequests :many
 SELECT counterpart_pub, direction, status, created_at FROM friend_request WHERE status = 'pending' ORDER BY created_at DESC
 `
@@ -1082,6 +1151,51 @@ func (q *Queries) GetPendingFriendRequests(ctx context.Context) ([]FriendRequest
 			&i.Direction,
 			&i.Status,
 			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getPendingP2PMedia = `-- name: GetPendingP2PMedia :many
+SELECT pm.cid, pm.sha256_hash, pm.url, p.author_pub
+FROM post_media pm
+JOIN post p ON p.event_id = pm.post_event_id
+LEFT JOIN p2p_block pb ON pb.sha256_hash = pm.sha256_hash
+WHERE pm.cid != '' AND pb.cid IS NULL
+ORDER BY p.created_at DESC
+LIMIT ?
+`
+
+type GetPendingP2PMediaRow struct {
+	Cid        string
+	Sha256Hash string
+	Url        string
+	AuthorPub  string
+}
+
+func (q *Queries) GetPendingP2PMedia(ctx context.Context, limit int64) ([]GetPendingP2PMediaRow, error) {
+	rows, err := q.db.QueryContext(ctx, getPendingP2PMedia, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetPendingP2PMediaRow
+	for rows.Next() {
+		var i GetPendingP2PMediaRow
+		if err := rows.Scan(
+			&i.Cid,
+			&i.Sha256Hash,
+			&i.Url,
+			&i.AuthorPub,
 		); err != nil {
 			return nil, err
 		}
@@ -1142,7 +1256,7 @@ func (q *Queries) GetPostEngagementCounts(ctx context.Context, arg GetPostEngage
 }
 
 const getPostMedia = `-- name: GetPostMedia :many
-SELECT id, post_event_id, url, sha256_hash, mime_type, width, height, blurhash, file_size, sort_order FROM post_media WHERE post_event_id = ? ORDER BY sort_order
+SELECT id, post_event_id, url, sha256_hash, cid, mime_type, width, height, blurhash, file_size, sort_order FROM post_media WHERE post_event_id = ? ORDER BY sort_order
 `
 
 func (q *Queries) GetPostMedia(ctx context.Context, postEventID string) ([]PostMedium, error) {
@@ -1159,6 +1273,7 @@ func (q *Queries) GetPostMedia(ctx context.Context, postEventID string) ([]PostM
 			&i.PostEventID,
 			&i.Url,
 			&i.Sha256Hash,
+			&i.Cid,
 			&i.MimeType,
 			&i.Width,
 			&i.Height,
@@ -1385,7 +1500,7 @@ func (q *Queries) GetPostsByTagWithDescendants(ctx context.Context, arg GetPosts
 }
 
 const getPostsMedia = `-- name: GetPostsMedia :many
-SELECT id, post_event_id, url, sha256_hash, mime_type, width, height, blurhash, file_size, sort_order FROM post_media WHERE post_event_id IN (
+SELECT id, post_event_id, url, sha256_hash, cid, mime_type, width, height, blurhash, file_size, sort_order FROM post_media WHERE post_event_id IN (
     SELECT value FROM json_each(?)
 ) ORDER BY post_event_id, sort_order
 `
@@ -1404,6 +1519,7 @@ func (q *Queries) GetPostsMedia(ctx context.Context) ([]PostMedium, error) {
 			&i.PostEventID,
 			&i.Url,
 			&i.Sha256Hash,
+			&i.Cid,
 			&i.MimeType,
 			&i.Width,
 			&i.Height,
@@ -2165,8 +2281,8 @@ func (q *Queries) InsertPostLike(ctx context.Context, arg InsertPostLikeParams) 
 
 const insertPostMedia = `-- name: InsertPostMedia :exec
 
-INSERT INTO post_media (post_event_id, url, sha256_hash, mime_type, width, height, blurhash, file_size, sort_order)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO post_media (post_event_id, url, sha256_hash, cid, mime_type, width, height, blurhash, file_size, sort_order)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT DO NOTHING
 `
 
@@ -2174,6 +2290,7 @@ type InsertPostMediaParams struct {
 	PostEventID string
 	Url         string
 	Sha256Hash  string
+	Cid         string
 	MimeType    string
 	Width       sql.NullInt64
 	Height      sql.NullInt64
@@ -2188,6 +2305,7 @@ func (q *Queries) InsertPostMedia(ctx context.Context, arg InsertPostMediaParams
 		arg.PostEventID,
 		arg.Url,
 		arg.Sha256Hash,
+		arg.Cid,
 		arg.MimeType,
 		arg.Width,
 		arg.Height,

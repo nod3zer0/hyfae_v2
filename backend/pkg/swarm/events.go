@@ -10,17 +10,14 @@ import (
 )
 
 const (
-	KindNIP94FileMetadata   = 1063
-	KindSeederAnnouncement  = 20094
-	KindVolunteerOffer      = 20095
-	KindUploadRequest       = 20096
-	KindUploadAccept        = 20097
-	KindPeerAddress         = 10094
-	KindSeedingReport       = 30094
+	KindNIP94FileMetadata  = 1063
+	KindSeederAnnouncement = 20094
+	KindPeerAddress        = 10094
+	KindSeedingReport      = 30094
 
-	SeederAnnounceTTL       = 5 * time.Minute
-	PeerAddressTTL          = 1 * time.Hour
-	PeerAddressInterval     = 30 * time.Minute
+	SeederAnnounceTTL   = 5 * time.Minute
+	PeerAddressTTL      = 1 * time.Hour
+	PeerAddressInterval = 30 * time.Minute
 )
 
 // NIP94Manifest represents a parsed Kind 1063 file metadata event.
@@ -309,184 +306,6 @@ func ParsePeerAttestation(ev *nostr.Event) (*PeerAttestation, error) {
 	return a, nil
 }
 
-// VolunteerOffer represents a parsed Kind 20095 ephemeral event.
-// A desktop/server node announces it can accept uploads from mobile nodes.
-type VolunteerOffer struct {
-	PeerID       string
-	HTTPGateway  string
-	MaxFileSize  int64
-	AcceptedMIME string // comma-separated MIME types, or "*" for all
-	ExpiresAt    int64
-	AuthorPub    string
-}
-
-func BuildVolunteerOffer(v VolunteerOffer) nostr.Event {
-	expiration := time.Now().Add(SeederAnnounceTTL).Unix()
-	if v.ExpiresAt > 0 {
-		expiration = v.ExpiresAt
-	}
-
-	tags := nostr.Tags{
-		{"expiration", strconv.FormatInt(expiration, 10)},
-	}
-	if v.PeerID != "" {
-		tags = append(tags, nostr.Tag{"peer_id", v.PeerID})
-	}
-	if v.HTTPGateway != "" {
-		tags = append(tags, nostr.Tag{"http_gateway", v.HTTPGateway})
-	}
-	if v.MaxFileSize > 0 {
-		tags = append(tags, nostr.Tag{"max_file_size", strconv.FormatInt(v.MaxFileSize, 10)})
-	}
-	if v.AcceptedMIME != "" {
-		tags = append(tags, nostr.Tag{"accepted_mime", v.AcceptedMIME})
-	}
-
-	return nostr.Event{
-		Kind:      KindVolunteerOffer,
-		CreatedAt: nostr.Now(),
-		Tags:      tags,
-	}
-}
-
-func ParseVolunteerOffer(ev *nostr.Event) (*VolunteerOffer, error) {
-	if ev.Kind != KindVolunteerOffer {
-		return nil, fmt.Errorf("expected kind %d, got %d", KindVolunteerOffer, ev.Kind)
-	}
-
-	v := &VolunteerOffer{AuthorPub: ev.PubKey}
-	for _, tag := range ev.Tags {
-		if len(tag) < 2 {
-			continue
-		}
-		switch tag[0] {
-		case "peer_id":
-			v.PeerID = tag[1]
-		case "http_gateway":
-			v.HTTPGateway = tag[1]
-		case "max_file_size":
-			v.MaxFileSize, _ = strconv.ParseInt(tag[1], 10, 64)
-		case "accepted_mime":
-			v.AcceptedMIME = tag[1]
-		case "expiration":
-			v.ExpiresAt, _ = strconv.ParseInt(tag[1], 10, 64)
-		}
-	}
-	return v, nil
-}
-
-// UploadRequest represents a parsed Kind 20096 ephemeral event.
-// A mobile node requests a volunteer to accept an upload.
-type UploadRequest struct {
-	SHA256   string
-	FileSize int64
-	MimeType string
-	UploadID string
-	// p-tag targets a specific volunteer pubkey
-	TargetPub string
-	AuthorPub string
-}
-
-func BuildUploadRequest(u UploadRequest) nostr.Event {
-	tags := nostr.Tags{
-		{"x", u.SHA256},
-		{"size", strconv.FormatInt(u.FileSize, 10)},
-		{"m", u.MimeType},
-		{"upload_id", u.UploadID},
-	}
-	if u.TargetPub != "" {
-		tags = append(tags, nostr.Tag{"p", u.TargetPub})
-	}
-
-	return nostr.Event{
-		Kind:      KindUploadRequest,
-		CreatedAt: nostr.Now(),
-		Tags:      tags,
-	}
-}
-
-func ParseUploadRequest(ev *nostr.Event) (*UploadRequest, error) {
-	if ev.Kind != KindUploadRequest {
-		return nil, fmt.Errorf("expected kind %d, got %d", KindUploadRequest, ev.Kind)
-	}
-
-	u := &UploadRequest{AuthorPub: ev.PubKey}
-	for _, tag := range ev.Tags {
-		if len(tag) < 2 {
-			continue
-		}
-		switch tag[0] {
-		case "x":
-			u.SHA256 = tag[1]
-		case "size":
-			u.FileSize, _ = strconv.ParseInt(tag[1], 10, 64)
-		case "m":
-			u.MimeType = tag[1]
-		case "upload_id":
-			u.UploadID = tag[1]
-		case "p":
-			u.TargetPub = tag[1]
-		}
-	}
-	if u.SHA256 == "" {
-		return nil, fmt.Errorf("upload request missing x (sha256) tag")
-	}
-	return u, nil
-}
-
-// UploadAccept represents a parsed Kind 20097 ephemeral event.
-// A volunteer accepts an upload request, providing URL and token.
-type UploadAccept struct {
-	UploadID    string
-	UploadURL   string
-	UploadToken string
-	TargetPub   string
-	AuthorPub   string
-}
-
-func BuildUploadAccept(a UploadAccept) nostr.Event {
-	tags := nostr.Tags{
-		{"upload_id", a.UploadID},
-		{"upload_url", a.UploadURL},
-		{"upload_token", a.UploadToken},
-	}
-	if a.TargetPub != "" {
-		tags = append(tags, nostr.Tag{"p", a.TargetPub})
-	}
-
-	return nostr.Event{
-		Kind:      KindUploadAccept,
-		CreatedAt: nostr.Now(),
-		Tags:      tags,
-	}
-}
-
-func ParseUploadAccept(ev *nostr.Event) (*UploadAccept, error) {
-	if ev.Kind != KindUploadAccept {
-		return nil, fmt.Errorf("expected kind %d, got %d", KindUploadAccept, ev.Kind)
-	}
-
-	a := &UploadAccept{AuthorPub: ev.PubKey}
-	for _, tag := range ev.Tags {
-		if len(tag) < 2 {
-			continue
-		}
-		switch tag[0] {
-		case "upload_id":
-			a.UploadID = tag[1]
-		case "upload_url":
-			a.UploadURL = tag[1]
-		case "upload_token":
-			a.UploadToken = tag[1]
-		case "p":
-			a.TargetPub = tag[1]
-		}
-	}
-	if a.UploadID == "" {
-		return nil, fmt.Errorf("upload accept missing upload_id tag")
-	}
-	return a, nil
-}
 
 // ParseDim parses a "WxH" dimension string into width and height.
 func ParseDim(dim string) (int, int) {

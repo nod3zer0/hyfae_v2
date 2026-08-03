@@ -1,0 +1,50 @@
+---
+title: Content Resolution / Download Flow (Activity Diagram)
+---
+flowchart TD
+    Note0[["Synchronous on-demand path — runs inline while<br/>building feed responses. Must stay fast: no<br/>common-follower / store-and-forward fan-out here."]]
+    Note0 -.-> Start
+
+    Start([Start: ResolveBlock&#40;sha256, authorPub, fallbackURL&#41;]) --> EmptyCheck{sha256 empty?}
+    EmptyCheck -->|yes| ReturnFallback0[Return fallbackURL immediately]
+    ReturnFallback0 --> End([End])
+
+    EmptyCheck -->|no| Tier1[Tier 1: GetP2PBlockBySHA256]
+    Tier1 --> LocalFound{Block found<br/>locally?}
+    LocalFound -->|yes| URL1[URL = own_gateway/blocks/sha256]
+    URL1 --> Return1[Return local gateway URL]
+    Return1 --> End
+
+    LocalFound -->|no| Tier2[Tier 2: GetPeerAddr&#40;authorPub&#41;]
+    Tier2 --> AuthorAddr{Author has<br/>gateway or ygg addr?}
+    AuthorAddr -->|no| Tier3
+    AuthorAddr -->|yes| BuildGW[peerGatewayURL: HttpGateway<br/>or http://YggAddr:4002]
+    BuildGW --> ProbeAuthor[HTTP HEAD /blocks/sha256<br/>fast 2s timeout]
+    ProbeAuthor --> AuthorUp{Author online?}
+    AuthorUp -->|yes| Return2[Return author gateway URL]
+    Return2 --> End
+    AuthorUp -->|no| Tier3
+
+    Tier3[Tier 3: Blossom fallback] --> ReturnBlossom[Return fallbackURL]
+    ReturnBlossom --> End
+
+    subgraph Prefetcher ["Background Prefetcher (peer-batched, independent of ResolveBlock)"]
+        PF0[["Only place common-follower / future<br/>store-and-forward fan-out happens —<br/>latency doesn't matter here"]]
+        PF1([Every 30s]) --> PF2[Stage 1: Gather<br/>GetPendingP2PMedia limit=50<br/>dedup via sync.Map]
+        PF2 --> PF3{Any pending?}
+        PF3 -->|no| PFEnd([Sleep 30s])
+        PF3 -->|yes| PF4[Stage 2: Discover peers<br/>GetPeerAddrIfOnline per author<br/>GetCommonFollowsWithAddrs<br/>Skip offline-cooldown peers]
+        PF4 --> PF5[Stage 3: Score<br/>itemCount + authorBonus &#40;+2&#41;<br/>Extensible: WoT, stability]
+        PF5 --> PF6[Stage 4: Assign<br/>Sort by score desc<br/>Cap 5 items/peer/tick<br/>Multi-pass spread]
+        PF6 --> PF7[Stage 5: Execute<br/>Max 3 peers in parallel]
+        PF7 --> PF8[Probe peer once &#40;HEAD 4s&#41;]
+        PF8 --> PF9{Online?}
+        PF9 -->|yes| PF10[Download assigned items<br/>sequential, HTTP keep-alive]
+        PF10 --> PF11[CacheAndAnnounce each]
+        PF9 -->|no| PF12[Mark offline &#40;5min cooldown&#41;<br/>Items go to fallback]
+        PF11 --> PF13{Unresolved items<br/>with Blossom URLs?}
+        PF12 --> PF13
+        PF13 -->|yes| PF14[Blossom fallback<br/>max 3 concurrent]
+        PF13 -->|no| PFEnd
+        PF14 --> PFEnd
+    end

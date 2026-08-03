@@ -16,27 +16,6 @@ import (
 
 type EmitFunc func(typ, mod, op string, payload []byte)
 
-// UploadRequestHandler is set by the volunteer service when active.
-// When non-nil, incoming Kind 20096 events are routed to it.
-var activeUploadHandler struct {
-	sync.RWMutex
-	handler func(ctx context.Context, db *store.DB, req *UploadRequest)
-}
-
-// SetUploadRequestHandler registers a callback for handling incoming upload requests.
-func SetUploadRequestHandler(h func(ctx context.Context, db *store.DB, req *UploadRequest)) {
-	activeUploadHandler.Lock()
-	activeUploadHandler.handler = h
-	activeUploadHandler.Unlock()
-}
-
-// ClearUploadRequestHandler removes the upload request handler.
-func ClearUploadRequestHandler() {
-	activeUploadHandler.Lock()
-	activeUploadHandler.handler = nil
-	activeUploadHandler.Unlock()
-}
-
 // rateLimiter tracks announcement rates per pubkey.
 type rateLimiter struct {
 	mu     sync.Mutex
@@ -100,30 +79,6 @@ func RegisterSync(ctx context.Context, db *store.DB, onUiEvent EmitFunc) {
 	})
 
 	relay.Register(relay.Subscription{
-		Name:    "swarm/volunteer",
-		Filters: nostr.Filters{{Kinds: []int{KindVolunteerOffer}}},
-		Handler: func(ctx context.Context, ev *nostr.Event) {
-			storeVolunteerOffer(ctx, db, ev)
-		},
-	})
-
-	relay.Register(relay.Subscription{
-		Name:    "swarm/upload-request",
-		Filters: nostr.Filters{{Kinds: []int{KindUploadRequest}}},
-		Handler: func(ctx context.Context, ev *nostr.Event) {
-			handleUploadRequest(ctx, db, ev)
-		},
-	})
-
-	relay.Register(relay.Subscription{
-		Name:    "swarm/upload-accept",
-		Filters: nostr.Filters{{Kinds: []int{KindUploadAccept}}},
-		Handler: func(ctx context.Context, ev *nostr.Event) {
-			handleUploadAccept(ctx, db, ev)
-		},
-	})
-
-	relay.Register(relay.Subscription{
 		Name:    "swarm/peer-addr",
 		Filters: nostr.Filters{{Kinds: []int{KindPeerAddress}}},
 		Handler: func(ctx context.Context, ev *nostr.Event) {
@@ -134,7 +89,7 @@ func RegisterSync(ctx context.Context, db *store.DB, onUiEvent EmitFunc) {
 	go seederPruneLoop(ctx, db)
 	go routePruneLoop(ctx, db)
 
-	log.Println("[swarm] Registered P2P subscriptions (Kind 1063/10094/20094/20095/20096/20097/30094).")
+	log.Println("[swarm] Registered P2P subscriptions (Kind 1063/10094/20094/30094).")
 }
 
 func storeNIP94Manifest(ctx context.Context, db *store.DB, ev *nostr.Event) {
@@ -235,82 +190,6 @@ func storePeerAttestation(ctx context.Context, db *store.DB, ev *nostr.Event) {
 
 	log.Printf("[swarm] Stored peer attestation from %s about %s: %d bytes, %d blocks",
 		ev.PubKey[:8], a.SubjectPub[:min(8, len(a.SubjectPub))], a.BytesReceived, a.BlocksReceived)
-}
-
-func storeVolunteerOffer(ctx context.Context, db *store.DB, ev *nostr.Event) {
-	v, err := ParseVolunteerOffer(ev)
-	if err != nil {
-		log.Printf("[swarm] Failed to parse volunteer offer: %v", err)
-		return
-	}
-
-	if v.ExpiresAt > 0 && v.ExpiresAt < time.Now().Unix() {
-		return
-	}
-
-	if v.PeerID != "" {
-		db.Q.UpsertP2PPeer(ctx, dbgen.UpsertP2PPeerParams{
-			PeerID:      v.PeerID,
-			NostrPub:    ev.PubKey,
-			Multiaddr:   "",
-			HttpGateway: v.HTTPGateway,
-			Role:        "desktop",
-		})
-	}
-
-	log.Printf("[swarm] Received volunteer offer from %s (peer=%s gateway=%s)",
-		ev.PubKey[:min(8, len(ev.PubKey))], v.PeerID[:min(8, len(v.PeerID))], v.HTTPGateway)
-}
-
-func handleUploadRequest(ctx context.Context, db *store.DB, ev *nostr.Event) {
-	activeUploadHandler.RLock()
-	handler := activeUploadHandler.handler
-	activeUploadHandler.RUnlock()
-
-	if handler == nil {
-		return
-	}
-
-	me, err := db.Q.GetUser(ctx)
-	if err != nil {
-		return
-	}
-	if ev.PubKey == me.NostrPub {
-		return
-	}
-
-	req, err := ParseUploadRequest(ev)
-	if err != nil {
-		log.Printf("[swarm] Failed to parse upload request: %v", err)
-		return
-	}
-
-	if req.TargetPub != "" && req.TargetPub != me.NostrPub {
-		return
-	}
-
-	log.Printf("[swarm] Received upload request %s from %s (sha256=%s)",
-		req.UploadID, ev.PubKey[:min(8, len(ev.PubKey))], req.SHA256[:min(8, len(req.SHA256))])
-	handler(ctx, db, req)
-}
-
-func handleUploadAccept(ctx context.Context, db *store.DB, ev *nostr.Event) {
-	a, err := ParseUploadAccept(ev)
-	if err != nil {
-		log.Printf("[swarm] Failed to parse upload accept: %v", err)
-		return
-	}
-
-	me, meErr := db.Q.GetUser(ctx)
-	if meErr != nil {
-		return
-	}
-	if a.TargetPub != "" && a.TargetPub != me.NostrPub {
-		return
-	}
-
-	DeliverAccept(a)
-	log.Printf("[swarm] Received upload accept for %s from %s", a.UploadID, ev.PubKey[:min(8, len(ev.PubKey))])
 }
 
 func storePeerAddress(ctx context.Context, db *store.DB, ev *nostr.Event) {

@@ -1,0 +1,37 @@
+---
+title: File Upload Flow
+---
+sequenceDiagram
+    participant App as Flutter App
+    participant Media as media.Service
+    participant BS as SQLiteBlockstore
+    participant Blossom as Blossom Server
+    participant Nostr as Nostr Relays
+
+    App->>Media: upload(filePath)
+    Media->>Media: Read file, SHA256, detect MIME, dimensions
+
+    Note over Media,BS: Always store locally
+    Media->>BS: PutFile(filePath, sha256)
+    BS-->>Media: CID (CIDv1 raw/sha256)
+
+    alt Blossom enabled (default)
+        Media->>Blossom: BUD-01 upload (Kind 24242 auth)
+        Blossom-->>Media: Blossom URL
+        Media-->>App: {cid, url, sha256, mimeType, ...}
+    else Blossom disabled
+        Media-->>App: {cid, sha256, mimeType, ...} (no URL)
+    end
+
+    App->>App: Build Kind 1 event with imeta tag
+
+    alt Has URL
+        Note over App: imeta includes url + cid + x + m
+        App->>App: Append URL to content
+    else CID only (no Blossom)
+        Note over App: imeta includes cid + x + m (no url)
+        App->>App: Append cid:CID URI to content
+    end
+
+    App->>Nostr: Publish Kind 1 event
+    App->>Nostr: Publish Kind 1063 (NIP-94) with cid tag

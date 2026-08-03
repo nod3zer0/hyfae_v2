@@ -1,0 +1,44 @@
+---
+title: Route Discovery & Gossip
+---
+flowchart TB
+    subgraph sources["Route Sources"]
+        direction TB
+        gossip["Gossip on Connect<br/><i>confidence: 0.5, TTL: 4h</i>"]
+        seeder["Kind 20094 Seeder Announcement<br/><i>confidence: 0.5, TTL: event expiry</i>"]
+        download["Local Download Cache<br/><i>confidence: 1.0, TTL: 24h</i>"]
+        peeraddr["Kind 10094 Peer Address<br/><i>multiaddr, HTTP gateway, ygg addr</i>"]
+    end
+
+    subgraph storage["Storage"]
+        routes[("p2p_route<br/>sha256 + peer_pub<br/>source, confidence, expires")]
+        addrs[("p2p_peer_addr<br/>nostr_pub<br/>peer_id, multiaddrs,<br/>http_gateway, ygg_addr")]
+        seeders[("p2p_seeder<br/>sha256 + peer_id<br/>gateway, expires")]
+    end
+
+    subgraph resolution["Resolution Query"]
+        resolve["GetRoutesForBlock(sha256)<br/><b>JOIN route + peer_addr</b><br/>ORDER BY confidence DESC"]
+    end
+
+    gossip -->|UpsertP2PRoute| routes
+    seeder -->|UpsertP2PRoute| routes
+    seeder -->|UpsertP2PSeeder| seeders
+    download -->|UpsertP2PRoute| routes
+    peeraddr -->|UpsertPeerAddr| addrs
+
+    routes --> resolve
+    addrs --> resolve
+
+    subgraph pruning["Background Pruning (every 5 min)"]
+        prune["Delete expired routes<br/>Delete expired peer addrs<br/>Delete expired seeders"]
+    end
+
+    routes -.->|expires_at < now| prune
+    addrs -.->|expires_at < now| prune
+    seeders -.->|expires_at < now| prune
+
+    subgraph conflict["Conflict Resolution"]
+        upsert["ON CONFLICT(sha256, peer_pub):<br/>confidence = MAX(old, new)<br/>expires_at = MAX(old, new)<br/>source = highest-confidence source"]
+    end
+
+    routes -.-> upsert

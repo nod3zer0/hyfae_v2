@@ -31,7 +31,7 @@ func (s *Service) Handle(operation string, payload json.RawMessage) (json.RawMes
 			"p2p":     false,
 			"message": "P2P not available on this platform",
 		})
-	case "start", "stop", "peers.connect", "volunteer.start", "volunteer.stop":
+	case "start", "stop", "peers.connect":
 		return json.Marshal(map[string]any{
 			"status":  "unavailable",
 			"message": "P2P not available on this platform",
@@ -50,15 +50,6 @@ func (s *Service) Handle(operation string, payload json.RawMessage) (json.RawMes
 		return s.statsCommunity()
 	case "config.set":
 		return json.Marshal(map[string]any{"success": true})
-	case "upload.request":
-		return json.Marshal(map[string]any{
-			"source":  "none",
-			"message": "P2P not available on this platform, use Blossom",
-		})
-	case "upload.status":
-		return nil, fmt.Errorf("P2P not available on this platform")
-	case "uploads.list":
-		return json.Marshal([]any{})
 	case "routes.list":
 		return s.routesList(payload)
 	case "routes.stats":
