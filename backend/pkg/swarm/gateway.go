@@ -208,7 +208,7 @@ func (gw *Gateway) handleUpload(w http.ResponseWriter, r *http.Request) {
 	}
 
 	blockPath := gw.bs.blockPath(c)
-	if err := writeFileAtomic(blockPath, data); err != nil {
+	if err := writeFile(blockPath, data); err != nil {
 		http.Error(w, "store error", http.StatusInternalServerError)
 		return
 	}
@@ -235,6 +235,6 @@ func (gw *Gateway) handleUpload(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprintf(w, `{"cid":"%s","sha256":"%s"}`, c.String(), tok.sha256Hash)
 }
 
-func writeFileAtomic(path string, data []byte) error {
+func writeFile(path string, data []byte) error {
 	return os.WriteFile(path, data, 0o644)
 }

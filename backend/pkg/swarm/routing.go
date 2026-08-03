@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"fmt"
 	"log"
 	"time"
 
@@ -24,11 +25,10 @@ const (
 	maxMessageSize   = 64 * 1024
 	streamTimeout    = 10 * time.Second
 	gossipConnDelay  = 2 * time.Second
-	routeDownloadTTL = 24 * time.Hour
-	routeRedirectTTL = 8 * time.Hour
 	routeGossipTTL   = 4 * time.Hour
 )
 
+// RouteMessage is a wire-format message for the content routing protocol.
 type RouteMessage struct {
 	Type        string        `json:"type"`
 	SHA256      string        `json:"sha256,omitempty"`
@@ -37,11 +37,13 @@ type RouteMessage struct {
 	Routes      []GossipRoute `json:"routes,omitempty"`
 }
 
+// GossipRoute is a single route entry exchanged between peers.
 type GossipRoute struct {
 	SHA256  string `json:"sha256"`
 	PeerPub string `json:"peerPub"`
 }
 
+// RegisterRouteProtocol installs the /hyfae/route/1.0.0 stream handler and gossip-on-connect hook.
 func RegisterRouteProtocol(h host.Host, db *store.DB) {
 	h.SetStreamHandler(RouteProtocol, func(s network.Stream) {
 		defer s.Close()
@@ -162,13 +164,14 @@ func exchangeRoutesOnConnect(ctx context.Context, db *store.DB, h host.Host, p p
 	writeRouteMsg(s, RouteMessage{Type: "gossip", Routes: gossip})
 }
 
-func writeRouteMsg(s network.Stream, msg RouteMessage) {
+func writeRouteMsg(s network.Stream, msg RouteMessage) error {
 	data, err := json.Marshal(msg)
 	if err != nil {
-		return
+		return err
 	}
 	data = append(data, '\n')
-	s.Write(data)
+	_, err = s.Write(data)
+	return err
 }
 
 // QueryPeerForBlock sends a WANT message to a specific peer and returns the response.
@@ -185,7 +188,10 @@ func QueryPeerForBlock(ctx context.Context, h host.Host, p peer.ID, sha256 strin
 	scanner := bufio.NewScanner(s)
 	scanner.Buffer(make([]byte, maxMessageSize), maxMessageSize)
 	if !scanner.Scan() {
-		return nil, scanner.Err()
+		if err := scanner.Err(); err != nil {
+			return nil, err
+		}
+		return nil, fmt.Errorf("peer closed stream without response")
 	}
 
 	var resp RouteMessage

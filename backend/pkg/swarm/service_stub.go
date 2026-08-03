@@ -31,15 +31,32 @@ func (s *Service) Handle(operation string, payload json.RawMessage) (json.RawMes
 			"p2p":     false,
 			"message": "P2P not available on this platform",
 		})
+	case "start", "stop", "peers.connect", "volunteer.start", "volunteer.stop":
+		return json.Marshal(map[string]any{
+			"status":  "unavailable",
+			"message": "P2P not available on this platform",
+		})
+	case "peers.list":
+		return json.Marshal([]any{})
 	case "seeders.find":
 		return s.seedersFind(payload)
+	case "stats.local":
+		return json.Marshal(map[string]any{
+			"bytesSent": 0, "bytesReceived": 0,
+			"blocksSent": 0, "blocksReceived": 0,
+			"peerCount": 0, "localBlocks": 0,
+		})
 	case "stats.community":
 		return s.statsCommunity()
+	case "config.set":
+		return json.Marshal(map[string]any{"success": true})
 	case "upload.request":
 		return json.Marshal(map[string]any{
 			"source":  "none",
 			"message": "P2P not available on this platform, use Blossom",
 		})
+	case "upload.status":
+		return nil, fmt.Errorf("P2P not available on this platform")
 	case "uploads.list":
 		return json.Marshal([]any{})
 	case "routes.list":
@@ -51,7 +68,7 @@ func (s *Service) Handle(operation string, payload json.RawMessage) (json.RawMes
 	case "ygg.status":
 		return json.Marshal(map[string]any{"available": false})
 	default:
-		return nil, fmt.Errorf("P2P not available on this platform (operation: %s)", operation)
+		return nil, fmt.Errorf("unknown swarm operation: %s", operation)
 	}
 }
 
@@ -93,6 +110,7 @@ func (s *Service) routesList(payload json.RawMessage) (json.RawMessage, error) {
 				"source":      r.Source,
 				"confidence":  r.Confidence,
 				"httpGateway": r.AddrHttpGateway,
+				"yggAddr":     r.AddrYggAddr,
 			})
 		}
 		return json.Marshal(result)
@@ -124,6 +142,7 @@ func (s *Service) peersAddrs() (json.RawMessage, error) {
 		result = append(result, map[string]any{
 			"nostrPub":    a.NostrPub,
 			"peerId":      a.PeerID,
+			"multiaddrs":  a.Multiaddrs,
 			"httpGateway": a.HttpGateway,
 			"yggAddr":     a.YggAddr,
 			"updatedAt":   a.UpdatedAt,

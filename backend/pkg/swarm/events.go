@@ -195,6 +195,7 @@ type PeerAddress struct {
 	AuthorPub   string
 }
 
+// BuildPeerAddress creates a Kind 10094 replaceable event advertising network addresses.
 func BuildPeerAddress(p PeerAddress) nostr.Event {
 	expiration := time.Now().Add(PeerAddressTTL).Unix()
 	if p.ExpiresAt > 0 {
@@ -224,6 +225,7 @@ func BuildPeerAddress(p PeerAddress) nostr.Event {
 	}
 }
 
+// ParsePeerAddress extracts network addresses from a Kind 10094 event.
 func ParsePeerAddress(ev *nostr.Event) (*PeerAddress, error) {
 	if ev.Kind != KindPeerAddress {
 		return nil, fmt.Errorf("expected kind %d, got %d", KindPeerAddress, ev.Kind)

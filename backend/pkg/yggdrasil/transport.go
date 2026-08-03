@@ -17,6 +17,7 @@ import (
 	"github.com/yggdrasil-network/yggstack/src/netstack"
 )
 
+// P_YGG is the multiaddr protocol code for /ygg addresses.
 const P_YGG = 834
 
 var protoYgg = ma.Protocol{
@@ -33,6 +34,7 @@ func init() {
 	}
 }
 
+// YggTransport is a libp2p transport that routes 0200::/7 addresses through the Yggdrasil netstack.
 type YggTransport struct {
 	upgrader   transport.Upgrader
 	rcmgr      network.ResourceManager
@@ -40,6 +42,7 @@ type YggTransport struct {
 	listenPort int
 }
 
+// TransportConstructor returns a libp2p transport constructor that wraps the Yggdrasil netstack.
 func TransportConstructor(stack *netstack.YggdrasilNetstack, port int) func(transport.Upgrader, network.ResourceManager) (*YggTransport, error) {
 	return func(u transport.Upgrader, rcmgr network.ResourceManager) (*YggTransport, error) {
 		return &YggTransport{upgrader: u, rcmgr: rcmgr, stack: stack, listenPort: port}, nil

@@ -22,6 +22,7 @@ var defaultPeers = []string{
 	"tls://51.15.204.214:12345",
 }
 
+// Node wraps an embedded Yggdrasil core and gVisor netstack for userspace IPv6 networking.
 type Node struct {
 	Core    *core.Core
 	Stack   *netstack.YggdrasilNetstack
@@ -29,6 +30,7 @@ type Node struct {
 	Port    int
 }
 
+// NewNode starts an embedded Yggdrasil node with the given Ed25519 seed, libp2p listen port, and bootstrap peers.
 func NewNode(ed25519Seed []byte, port int, peers []string) (*Node, error) {
 	if len(ed25519Seed) != 32 {
 		return nil, fmt.Errorf("yggdrasil: ed25519 seed must be 32 bytes, got %d", len(ed25519Seed))
@@ -75,6 +77,7 @@ func NewNode(ed25519Seed []byte, port int, peers []string) (*Node, error) {
 	}, nil
 }
 
+// Close stops the Yggdrasil core.
 func (n *Node) Close() error {
 	if n.Core != nil {
 		n.Core.Stop()
@@ -83,10 +86,12 @@ func (n *Node) Close() error {
 	return nil
 }
 
+// ListenMultiaddr returns the /ygg/<ip6> multiaddr used for libp2p listen routing.
 func (n *Node) ListenMultiaddr() string {
 	return fmt.Sprintf("/ygg/%s", n.Address)
 }
 
+// DialMultiaddr returns the /ygg/<ip6>/tcp/<port> multiaddr advertised to peers.
 func (n *Node) DialMultiaddr() string {
 	return fmt.Sprintf("/ygg/%s/tcp/%d", n.Address, n.Port)
 }
