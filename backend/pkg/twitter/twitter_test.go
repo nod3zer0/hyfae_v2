@@ -141,7 +141,14 @@ func TestTwitter_PostRepost_Success(t *testing.T) {
 	db := setupDB(t)
 	svc := twitter.NewService(db, nil)
 
-	resp, err := svc.Handle("post.repost", []byte(`{"postId": "someeventid123"}`))
+	origResp, err := svc.Handle("post.create", []byte(`{"content": "original"}`))
+	require.NoError(t, err)
+	var origResult map[string]interface{}
+	require.NoError(t, json.Unmarshal(origResp, &origResult))
+	origID := origResult["eventId"].(string)
+
+	payload, _ := json.Marshal(map[string]interface{}{"postId": origID})
+	resp, err := svc.Handle("post.repost", payload)
 	require.NoError(t, err)
 
 	var result map[string]interface{}
@@ -161,7 +168,14 @@ func TestTwitter_PostLike_DefaultPlus(t *testing.T) {
 	db := setupDB(t)
 	svc := twitter.NewService(db, nil)
 
-	resp, err := svc.Handle("post.like", []byte(`{"postId": "someeventid123"}`))
+	origResp, err := svc.Handle("post.create", []byte(`{"content": "original"}`))
+	require.NoError(t, err)
+	var origResult map[string]interface{}
+	require.NoError(t, json.Unmarshal(origResp, &origResult))
+	origID := origResult["eventId"].(string)
+
+	payload, _ := json.Marshal(map[string]interface{}{"postId": origID})
+	resp, err := svc.Handle("post.like", payload)
 	require.NoError(t, err)
 
 	var result map[string]interface{}
@@ -173,7 +187,14 @@ func TestTwitter_PostLike_CustomReaction(t *testing.T) {
 	db := setupDB(t)
 	svc := twitter.NewService(db, nil)
 
-	resp, err := svc.Handle("post.like", []byte(`{"postId": "abc", "content": "🤙"}`))
+	origResp, err := svc.Handle("post.create", []byte(`{"content": "original"}`))
+	require.NoError(t, err)
+	var origResult map[string]interface{}
+	require.NoError(t, json.Unmarshal(origResp, &origResult))
+	origID := origResult["eventId"].(string)
+
+	payload, _ := json.Marshal(map[string]interface{}{"postId": origID, "content": "🤙"})
+	resp, err := svc.Handle("post.like", payload)
 	require.NoError(t, err)
 
 	var result map[string]interface{}

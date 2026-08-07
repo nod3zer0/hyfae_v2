@@ -17,10 +17,10 @@ import (
 
 // StartAnnouncer runs a background loop that periodically publishes
 // a Kind 10094 peer address event so friends can discover our network addresses.
-func StartAnnouncer(ctx context.Context, db *store.DB, peerID, multiaddr, httpGateway, yggAddr string) {
-	announceAddress(ctx, db, peerID, multiaddr, httpGateway, yggAddr)
+func StartAnnouncer(ctx context.Context, db *store.DB, mgr *relay.Manager, peerID, multiaddr, httpGateway, yggAddr string) {
+	announceAddress(ctx, db, mgr, peerID, multiaddr, httpGateway, yggAddr)
 
-	go attestationLoop(ctx, db)
+	go attestationLoop(ctx, db, mgr)
 
 	ticker := time.NewTicker(PeerAddressInterval)
 	defer ticker.Stop()
@@ -30,13 +30,13 @@ func StartAnnouncer(ctx context.Context, db *store.DB, peerID, multiaddr, httpGa
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			announceAddress(ctx, db, peerID, multiaddr, httpGateway, yggAddr)
+			announceAddress(ctx, db, mgr, peerID, multiaddr, httpGateway, yggAddr)
 		}
 	}
 }
 
 // attestationLoop publishes peer attestations every 15 minutes.
-func attestationLoop(ctx context.Context, db *store.DB) {
+func attestationLoop(ctx context.Context, db *store.DB, mgr *relay.Manager) {
 	ticker := time.NewTicker(15 * time.Minute)
 	defer ticker.Stop()
 
@@ -45,12 +45,12 @@ func attestationLoop(ctx context.Context, db *store.DB) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			PublishPeerAttestations(ctx, db)
+			PublishPeerAttestations(ctx, db, mgr)
 		}
 	}
 }
 
-func announceAddress(ctx context.Context, db *store.DB, peerID, multiaddr, httpGateway, yggAddr string) {
+func announceAddress(ctx context.Context, db *store.DB, mgr *relay.Manager, peerID, multiaddr, httpGateway, yggAddr string) {
 	me, err := db.Q.GetUser(ctx)
 	if err != nil {
 		log.Printf("[swarm] Cannot announce: no active user")
@@ -74,13 +74,13 @@ func announceAddress(ctx context.Context, db *store.DB, peerID, multiaddr, httpG
 		return
 	}
 
-	relay.PublishToRelays(ctx, db, &evt)
+	relay.PublishToRelays(ctx, mgr, &evt)
 	log.Printf("[swarm] Published peer address (Kind 10094) to relays")
 }
 
 // PublishNIP94 creates and publishes a Kind 1063 file metadata event
 // for a media file that this node is seeding.
-func PublishNIP94(ctx context.Context, db *store.DB, manifest NIP94Manifest) error {
+func PublishNIP94(ctx context.Context, db *store.DB, mgr *relay.Manager, manifest NIP94Manifest) error {
 	me, err := db.Q.GetUser(ctx)
 	if err != nil {
 		return err
@@ -91,14 +91,14 @@ func PublishNIP94(ctx context.Context, db *store.DB, manifest NIP94Manifest) err
 		return err
 	}
 
-	relay.PublishToRelays(ctx, db, &evt)
+	relay.PublishToRelays(ctx, mgr, &evt)
 	log.Printf("[swarm] Published NIP-94 manifest for sha256=%s", manifest.SHA256[:min(8, len(manifest.SHA256))])
 	return nil
 }
 
 // PublishPeerAttestations reads the local ledger and publishes Kind 30094
 // peer attestation events for each peer we've received data from.
-func PublishPeerAttestations(ctx context.Context, db *store.DB) error {
+func PublishPeerAttestations(ctx context.Context, db *store.DB, mgr *relay.Manager) error {
 	me, err := db.Q.GetUser(ctx)
 	if err != nil {
 		return err
@@ -131,7 +131,7 @@ func PublishPeerAttestations(ctx context.Context, db *store.DB) error {
 			continue
 		}
 
-		relay.PublishToRelays(ctx, db, &evt)
+		relay.PublishToRelays(ctx, mgr, &evt)
 		published++
 	}
 

@@ -21,7 +21,7 @@ type trustEntry struct {
 	Weight     float64 `json:"weight"`
 }
 
-func ShareTrustData(ctx context.Context, db *store.DB, privKey string, friendPub string) error {
+func ShareTrustData(ctx context.Context, db *store.DB, mgr *relay.Manager, privKey string, friendPub string) error {
 	myPub, err := nostr.GetPublicKey(privKey)
 	if err != nil {
 		return fmt.Errorf("friendship: derive pubkey: %w", err)
@@ -71,12 +71,12 @@ func ShareTrustData(ctx context.Context, db *store.DB, privKey string, friendPub
 		return fmt.Errorf("friendship: gift wrap trust: %w", err)
 	}
 
-	relay.PublishToRelays(ctx, db, &gw)
+	relay.PublishToRelays(ctx, mgr, &gw)
 	log.Printf("[friendship] Shared trust data with %s (%d evaluations)", friendPub[:8], len(entries))
 	return nil
 }
 
-func ShareTrustUpdate(ctx context.Context, db *store.DB, privKey string, subjectPub string, tag string, weight float64) error {
+func ShareTrustUpdate(ctx context.Context, db *store.DB, mgr *relay.Manager, privKey string, subjectPub string, tag string, weight float64) error {
 	myPub, err := nostr.GetPublicKey(privKey)
 	if err != nil {
 		return err
@@ -121,7 +121,7 @@ func ShareTrustUpdate(ctx context.Context, db *store.DB, privKey string, subject
 			continue
 		}
 
-		relay.PublishToRelays(ctx, db, &gw)
+		relay.PublishToRelays(ctx, mgr, &gw)
 	}
 
 	log.Printf("[friendship] Shared trust update (%s/%s=%.2f) with %d friends", subjectPub[:8], tag, weight, len(friends))

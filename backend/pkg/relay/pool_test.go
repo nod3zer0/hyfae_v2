@@ -15,7 +15,8 @@ import (
 func TestRegisterAndDispatch(t *testing.T) {
 	received := []*nostr.Event{}
 
-	relay.Register(relay.Subscription{
+	registry := relay.NewRegistry()
+	registry.Register(relay.Subscription{
 		Name: "test/kind-9999",
 		Filters: nostr.Filters{
 			{Kinds: []int{9999}},
@@ -30,7 +31,7 @@ func TestRegisterAndDispatch(t *testing.T) {
 
 	// Simulate what the dispatch loop does.
 	for _, ev := range []*nostr.Event{matchingEvent, nonMatchingEvent} {
-		relay.DispatchForTest(ev)
+		registry.DispatchForTest(ev)
 	}
 
 	assert.Len(t, received, 1)

@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"sync"
 
 	"github.com/nbd-wtf/go-nostr/nip19"
 
+	"nod3zer0/hyfae-v2/backend/pkg/relay"
 	"nod3zer0/hyfae-v2/backend/pkg/store"
 )
 
@@ -16,10 +18,28 @@ type EmitFunc func(typ, mod, op string, payload []byte)
 type Service struct {
 	db       *store.DB
 	emitToUI EmitFunc
+
+	mu  sync.RWMutex
+	mgr *relay.Manager
 }
 
 func NewService(db *store.DB, emitToUI EmitFunc) *Service {
 	return &Service{db: db, emitToUI: emitToUI}
+}
+
+// SetManager wires the live relay Manager into the service once it's
+// available (relay startup happens asynchronously after the service is
+// registered with the router).
+func (s *Service) SetManager(m *relay.Manager) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.mgr = m
+}
+
+func (s *Service) manager() *relay.Manager {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.mgr
 }
 
 func (s *Service) Handle(operation string, payload json.RawMessage) (json.RawMessage, error) {
@@ -54,7 +74,7 @@ func (s *Service) requestSend(payload json.RawMessage) (json.RawMessage, error) 
 	}
 
 	ctx := context.Background()
-	if err := SendFriendRequest(ctx, s.db, privHex.(string), req.TargetPub, req.Message); err != nil {
+	if err := SendFriendRequest(ctx, s.db, s.manager(), privHex.(string), req.TargetPub, req.Message); err != nil {
 		return nil, err
 	}
 
@@ -76,7 +96,7 @@ func (s *Service) requestAccept(payload json.RawMessage) (json.RawMessage, error
 	}
 
 	ctx := context.Background()
-	if err := SendFriendAccept(ctx, s.db, privHex.(string), req.CounterpartPub); err != nil {
+	if err := SendFriendAccept(ctx, s.db, s.manager(), privHex.(string), req.CounterpartPub); err != nil {
 		return nil, err
 	}
 

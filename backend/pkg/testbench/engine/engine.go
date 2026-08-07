@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 
 	"nod3zer0/hyfae-v2/backend/pkg/chat"
+	"nod3zer0/hyfae-v2/backend/pkg/friendship"
 	"nod3zer0/hyfae-v2/backend/pkg/identity"
 	"nod3zer0/hyfae-v2/backend/pkg/network"
 	"nod3zer0/hyfae-v2/backend/pkg/relay"
@@ -16,14 +17,15 @@ import (
 )
 
 type Engine struct {
-	db          *store.DB
-	ctx         context.Context
-	identitySvc *identity.Service
-	twitterSvc  *twitter.Service
-	networkSvc  *network.Service
-	chatSvc     *chat.Service
-	relaySvc    *relay.Service
-	swarmSvc    router.Module
+	db            *store.DB
+	ctx           context.Context
+	identitySvc   *identity.Service
+	twitterSvc    *twitter.Service
+	networkSvc    *network.Service
+	chatSvc       *chat.Service
+	relaySvc      *relay.Service
+	swarmSvc      router.Module
+	friendshipSvc *friendship.Service
 }
 
 // NewEngine creates a new testbench engine with the specified database path.
@@ -56,6 +58,9 @@ func NewEngine(dbPath string) (*Engine, error) {
 	}
 	chatSvc := chat.NewService(db, emitFunc)
 
+	// Friendship service (NIP-59 gift-wrapped friend requests)
+	friendshipSvc := friendship.NewService(db, emitFunc)
+
 	// Swarm service — dataDir is the directory containing the database
 	dataDir := filepath.Dir(dbPath)
 	if dbPath == ":memory:" {
@@ -64,14 +69,15 @@ func NewEngine(dbPath string) (*Engine, error) {
 	swarmSvc := swarm.NewService(db, dataDir)
 
 	return &Engine{
-		db:          db,
-		ctx:         ctx,
-		identitySvc: identitySvc,
-		twitterSvc:  twitterSvc,
-		networkSvc:  networkSvc,
-		chatSvc:     chatSvc,
-		relaySvc:    relaySvc,
-		swarmSvc:    swarmSvc,
+		db:            db,
+		ctx:           ctx,
+		identitySvc:   identitySvc,
+		twitterSvc:    twitterSvc,
+		networkSvc:    networkSvc,
+		chatSvc:       chatSvc,
+		relaySvc:      relaySvc,
+		swarmSvc:      swarmSvc,
+		friendshipSvc: friendshipSvc,
 	}, nil
 }
 
@@ -116,6 +122,11 @@ func (e *Engine) RelayService() *relay.Service {
 // SwarmService returns the swarm service as a router.Module
 func (e *Engine) SwarmService() router.Module {
 	return e.swarmSvc
+}
+
+// FriendshipService returns the friendship service
+func (e *Engine) FriendshipService() *friendship.Service {
+	return e.friendshipSvc
 }
 
 // Context returns the engine context

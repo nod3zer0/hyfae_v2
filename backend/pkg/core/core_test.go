@@ -6,12 +6,16 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	
+
 	"nod3zer0/hyfae-v2/backend/pkg/core"
+	"nod3zer0/hyfae-v2/backend/pkg/store"
 )
 
 func setupService(t *testing.T) *core.Service {
-	return core.NewService(nil)
+	db, err := store.Open(":memory:")
+	require.NoError(t, err)
+	t.Cleanup(func() { db.Close() })
+	return core.NewService(db)
 }
 
 func TestCore_GetTopicTree(t *testing.T) {

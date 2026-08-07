@@ -8,10 +8,8 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/store"
 )
 
-var GlobalPool *nostr.SimplePool
-
 // Subscription represents a module's interest in a set of Nostr events.
-// Each module registers its own filter and handler; pool.go dispatches
+// Each module registers its own filter and handler; the Manager dispatches
 // matching events without any module-specific knowledge.
 type Subscription struct {
 	// Name is used only for logging and debugging.
@@ -20,42 +18,36 @@ type Subscription struct {
 	Handler func(ctx context.Context, ev *nostr.Event)
 }
 
-var registrations []Subscription
-
-// Register adds a module's subscription to the global registry.
-// Must be called before StartupSync.
-func Register(s Subscription) {
-	registrations = append(registrations, s)
-	log.Printf("[relay] registered subscription: %s", s.Name)
+// InitPool creates a new Nostr connection pool for one Manager instance.
+func InitPool(ctx context.Context) *nostr.SimplePool {
+	return nostr.NewSimplePool(ctx)
 }
 
-func InitPool(ctx context.Context) {
-	GlobalPool = nostr.NewSimplePool(ctx)
-}
+// StartupSync builds a Manager from pool and the given registry, connects to
+// all configured relays, and dispatches incoming events to each registered
+// module handler. pool must already exist (created via InitPool before any
+// RegisterSync calls, since some modules use the pool immediately for
+// historical backfill). Returns the Manager so callers can wire it into
+// services that need to publish/query relay state later.
+func StartupSync(ctx context.Context, db *store.DB, pool *nostr.SimplePool, registry *Registry) *Manager {
+	mgr := NewManager(ctx, pool, db)
 
-// StartupSync connects to all configured relays via the Manager and dispatches
-// incoming events to each registered module handler.
-func StartupSync(ctx context.Context, db *store.DB) {
-	if GlobalPool == nil {
-		InitPool(ctx)
-	}
+	subs := registry.All()
+	mgr.SetHandlers(subs)
 
-	mgr := NewManager(ctx, GlobalPool, db)
-	mgr.SetHandlers(registrations)
-
-	if len(registrations) == 0 {
+	if len(subs) == 0 {
 		log.Println("[relay] No subscriptions registered, skipping sync daemon.")
-		return
+		return mgr
 	}
 
 	relays, err := db.Q.GetRelaysWithType(ctx)
 	if err != nil || len(relays) == 0 {
 		log.Println("[relay] No configured relays, skipping sync daemon.")
-		return
+		return mgr
 	}
 
 	var merged nostr.Filters
-	for _, reg := range registrations {
+	for _, reg := range subs {
 		merged = append(merged, reg.Filters...)
 	}
 
@@ -66,18 +58,8 @@ func StartupSync(ctx context.Context, db *store.DB) {
 		}
 	}
 
-	log.Printf("[relay] Sync daemon started: %d subscription(s) across %d relay(s)", len(registrations), len(relays))
-}
-
-func RegistrationCount() int {
-	return len(registrations)
-}
-
-func RegistrationsSince(start int) []Subscription {
-	if start >= len(registrations) {
-		return nil
-	}
-	return registrations[start:]
+	log.Printf("[relay] Sync daemon started: %d subscription(s) across %d relay(s)", len(subs), len(relays))
+	return mgr
 }
 
 // filtersMatch reports whether an event satisfies any filter in the slice.
@@ -89,15 +71,3 @@ func filtersMatch(filters nostr.Filters, ev *nostr.Event) bool {
 	}
 	return false
 }
-
-// DispatchForTest runs the same dispatch logic as the live loop against the
-// current registrations. Intended for use in unit tests only.
-func DispatchForTest(ev *nostr.Event) {
-	ctx := context.Background()
-	for _, reg := range registrations {
-		if filtersMatch(reg.Filters, ev) {
-			reg.Handler(ctx, ev)
-		}
-	}
-}
-

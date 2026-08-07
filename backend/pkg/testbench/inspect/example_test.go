@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"strings"
 
 	"nod3zer0/hyfae-v2/backend/pkg/network"
 	"nod3zer0/hyfae-v2/backend/pkg/store"
@@ -128,7 +129,7 @@ func Example_integration() {
 	feed, _ := inspector.GetFeed("", 10)
 	if len(feed) > 0 {
 		fmt.Printf("Feed has %d posts\n", len(feed))
-		fmt.Printf("First post by: %s\n", feed[0].Author)
+		fmt.Println(strings.TrimRight(fmt.Sprintf("First post by: %s", feed[0].Author), " "))
 		fmt.Printf("WoT Score: %.1f\n", feed[0].WoTScore)
 	}
 
@@ -141,7 +142,7 @@ func Example_integration() {
 	// Output:
 	// === Scenario Results ===
 	// Feed has 2 posts
-	// First post by: 
+	// First post by:
 	// WoT Score: 2.5
 	//
 	// Alice's Profile:

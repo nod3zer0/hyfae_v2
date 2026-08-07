@@ -35,12 +35,30 @@ var (
 )
 
 type Service struct {
-	db         *store.DB
-	trustSvc   *network.Service
+	db       *store.DB
+	trustSvc *network.Service
+
+	mu  sync.RWMutex
+	mgr *relay.Manager
 }
 
 func NewService(db *store.DB, trustSvc *network.Service) *Service {
 	return &Service{db: db, trustSvc: trustSvc}
+}
+
+// SetManager wires the live relay Manager into the service once it's
+// available (relay startup happens asynchronously after the service is
+// registered with the router).
+func (s *Service) SetManager(m *relay.Manager) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.mgr = m
+}
+
+func (s *Service) manager() *relay.Manager {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.mgr
 }
 
 func (s *Service) Handle(operation string, payload json.RawMessage) (json.RawMessage, error) {
@@ -523,7 +541,7 @@ func (s *Service) postCreate(payload json.RawMessage) (json.RawMessage, error) {
 		})
 	}
 
-	relay.PublishToRelays(ctx, s.db, &evt)
+	relay.PublishToRelays(ctx, s.manager(), &evt)
 	log.Printf("[twitter] postCreate: published event=%s", evt.ID)
 
 	// Publish NIP-94 file metadata for each media attachment
@@ -535,7 +553,7 @@ func (s *Service) postCreate(payload json.RawMessage) (json.RawMessage, error) {
 		if m.Width > 0 && m.Height > 0 {
 			dim = fmt.Sprintf("%dx%d", m.Width, m.Height)
 		}
-		swarm.PublishNIP94(ctx, s.db, swarm.NIP94Manifest{
+		swarm.PublishNIP94(ctx, s.db, s.manager(), swarm.NIP94Manifest{
 			URL:      m.URL,
 			MimeType: m.MimeType,
 			SHA256:   m.SHA256,
@@ -618,7 +636,7 @@ func (s *Service) postReply(payload json.RawMessage) (json.RawMessage, error) {
 		log.Printf("[twitter] Successfully tracked reply relationship: %s -> %s", evt.ID, req.PostID)
 	}
 
-	relay.PublishToRelays(ctx, s.db, &evt)
+	relay.PublishToRelays(ctx, s.manager(), &evt)
 	log.Printf("[twitter] postReply: published reply=%s to parent=%s", evt.ID, req.PostID)
 	return json.Marshal(map[string]interface{}{"success": true, "eventId": evt.ID})
 }
@@ -734,7 +752,7 @@ func (s *Service) postRepost(payload json.RawMessage) (json.RawMessage, error) {
 		log.Printf("[twitter] postRepost: failed to track repost: %v", err)
 	}
 
-	relay.PublishToRelays(ctx, s.db, &evt)
+	relay.PublishToRelays(ctx, s.manager(), &evt)
 	log.Printf("[twitter] postRepost: published repost=%s of=%s (author=%s)", evt.ID, req.PostID, originalPost.AuthorPub[:8])
 	return json.Marshal(map[string]interface{}{"success": true, "eventId": evt.ID})
 }
@@ -783,7 +801,7 @@ func (s *Service) postLike(payload json.RawMessage) (json.RawMessage, error) {
 		return nil, fmt.Errorf("sign failed: %w", err)
 	}
 
-	relay.PublishToRelays(ctx, s.db, &evt)
+	relay.PublishToRelays(ctx, s.manager(), &evt)
 	log.Printf("[twitter] postLike: published reaction=%s on=%s", evt.ID, req.PostID)
 	return json.Marshal(map[string]interface{}{"success": true, "eventId": evt.ID})
 }
@@ -1245,7 +1263,7 @@ func (s *Service) postTagRepair(payload json.RawMessage) (json.RawMessage, error
 		log.Printf("[twitter] postTagRepair: failed to store: %v", err)
 	}
 
-	relay.PublishToRelays(ctx, s.db, &evt)
+	relay.PublishToRelays(ctx, s.manager(), &evt)
 	log.Printf("[twitter] postTagRepair: published Kind 1985 event=%s for post=%s", evt.ID, req.PostID)
 	return json.Marshal(map[string]interface{}{"success": true, "eventId": evt.ID})
 }

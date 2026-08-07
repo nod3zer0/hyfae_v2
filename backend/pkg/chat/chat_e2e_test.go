@@ -12,16 +12,17 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"nod3zer0/hyfae-v2/backend/pkg/identity"
-	"nod3zer0/hyfae-v2/backend/pkg/relay"
 	"nod3zer0/hyfae-v2/backend/pkg/store"
 	"nod3zer0/hyfae-v2/backend/pkg/store/dbgen"
 )
 
-// A mocked relay behavior testing the physical SimplePool loop integration.
-// Rather than spinning a gorilla/websocket which might be brittle on CI without standardizing packages
-// We test that `chat.send` places the outgoing event physically into the local socket buffer 
-// and that `relay.StartupSync` natively bridges incoming fake events cleanly avoiding timeouts.
-func TestE2EChatSyncArchitecture(t *testing.T) {
+// TestChatSyncArchitecture_LocalIntegration exercises pkg/chat's real
+// encrypt -> SQL -> broadcast path for Alice's outgoing message, then
+// simulates Bob's ingress by inserting the equivalent row directly rather
+// than routing it through a real relay. This is NOT an end-to-end test —
+// real cross-user propagation through a real relay is covered by
+// pkg/testbench/e2e.TestE2E_ChatMessagePropagation.
+func TestChatSyncArchitecture_LocalIntegration(t *testing.T) {
 	// Shift relative execution path resolving `sql/schema.sql` safely during ephemeral test executions
 	_ = os.Chdir("../..")
 
@@ -51,10 +52,7 @@ func TestE2EChatSyncArchitecture(t *testing.T) {
 
 	// Pre-requisites - Alice needs a direct message to Bob
 	chatSvcAlice := NewService(dbAlice, nil)
-	
-	// Ensure Relay GlobalPool natively instantiates preventing nil panics inside `Publish` hooks.
-	relay.InitPool(ctx) 
-	
+
 	// Executing chat.send traversing native encryption -> native SQL -> native relay Pool.Publish bindings
 	sendPayload := []byte(`{"pubkey": "` + bobProfile.NostrPub + `", "content": "Hello Bob E2E test"}`)
 	respBytes, err := chatSvcAlice.Handle("send", sendPayload)

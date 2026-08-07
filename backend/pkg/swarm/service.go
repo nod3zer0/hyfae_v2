@@ -13,6 +13,7 @@ import (
 	"github.com/libp2p/go-libp2p/core/peer"
 	ma "github.com/multiformats/go-multiaddr"
 
+	"nod3zer0/hyfae-v2/backend/pkg/relay"
 	"nod3zer0/hyfae-v2/backend/pkg/store"
 	"nod3zer0/hyfae-v2/backend/pkg/store/dbgen"
 	"nod3zer0/hyfae-v2/backend/pkg/yggdrasil"
@@ -27,6 +28,16 @@ type Service struct {
 	prefetcher *Prefetcher
 	running    bool
 	cancel     context.CancelFunc
+	mgr        *relay.Manager
+}
+
+// SetManager wires the live relay Manager into the service once it's
+// available (relay startup happens asynchronously after the service is
+// registered with the router).
+func (s *Service) SetManager(m *relay.Manager) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.mgr = m
 }
 
 func NewService(db *store.DB, dataDir string) *Service {
@@ -167,7 +178,7 @@ func (s *Service) start(payload json.RawMessage) (json.RawMessage, error) {
 		s.db.Q.SetConfig(ctx, dbgen.SetConfigParams{Key: "swarm.gateway_url", Value: gatewayAddr})
 	}
 
-	go StartAnnouncer(ctx, s.db, peerID, multiaddr, gatewayAddr, yggAddr)
+	go StartAnnouncer(ctx, s.db, s.mgr, peerID, multiaddr, gatewayAddr, yggAddr)
 
 	s.prefetcher = NewPrefetcher(s.db, s.dataDir)
 	s.prefetcher.Start()

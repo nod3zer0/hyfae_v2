@@ -35,17 +35,13 @@ type Manager struct {
 	handlers []Subscription
 }
 
-var GlobalManager *Manager
-
 func NewManager(ctx context.Context, pool *nostr.SimplePool, db *store.DB) *Manager {
-	m := &Manager{
+	return &Manager{
 		pool:   pool,
 		relays: make(map[string]*ManagedRelay),
 		db:     db,
 		ctx:    ctx,
 	}
-	GlobalManager = m
-	return m
 }
 
 func (m *Manager) Pool() *nostr.SimplePool {

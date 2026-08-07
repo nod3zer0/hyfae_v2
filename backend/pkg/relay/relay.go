@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"sync"
 
 	"nod3zer0/hyfae-v2/backend/pkg/store"
 	"nod3zer0/hyfae-v2/backend/pkg/store/dbgen"
@@ -12,10 +13,22 @@ import (
 
 type Service struct {
 	db *store.DB
+
+	mu  sync.RWMutex
+	mgr *Manager
 }
 
 func NewService(db *store.DB) *Service {
 	return &Service{db: db}
+}
+
+// SetManager wires the live relay Manager into the service once it's
+// available (relay startup happens asynchronously after the service is
+// registered with the router).
+func (s *Service) SetManager(m *Manager) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.mgr = m
 }
 
 func (s *Service) Handle(operation string, payload json.RawMessage) (json.RawMessage, error) {
@@ -138,8 +151,12 @@ func (s *Service) setType(payload json.RawMessage) (json.RawMessage, error) {
 func (s *Service) status(payload json.RawMessage) (json.RawMessage, error) {
 	var items []map[string]interface{}
 
-	if GlobalManager != nil {
-		for _, mr := range GlobalManager.GetConnectedRelays() {
+	s.mu.RLock()
+	mgr := s.mgr
+	s.mu.RUnlock()
+
+	if mgr != nil {
+		for _, mr := range mgr.GetConnectedRelays() {
 			items = append(items, map[string]interface{}{
 				"url":         mr.URL,
 				"role":        string(mr.Role),

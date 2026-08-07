@@ -94,14 +94,14 @@ func IngestRelayList(ctx context.Context, db *store.DB, ev *nostr.Event) error {
 }
 
 // RegisterSync registers a Kind 10002 subscription to ingest relay lists from contacts.
-func RegisterSync(ctx context.Context, db *store.DB) {
+func RegisterSync(ctx context.Context, db *store.DB, registry *relay.Registry) {
 	follows, err := db.Q.GetFollows(ctx, getLocalPubkey(ctx, db))
 	if err != nil || len(follows) == 0 {
 		log.Println("[rendezvous] No follows found, skipping Kind 10002 subscription")
 		return
 	}
 
-	relay.Register(relay.Subscription{
+	registry.Register(relay.Subscription{
 		Name: "rendezvous-nip65",
 		Filters: nostr.Filters{
 			{

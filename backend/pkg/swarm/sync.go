@@ -47,10 +47,10 @@ func (rl *rateLimiter) allow(pubkey string) bool {
 
 // RegisterSync registers Nostr subscriptions for P2P peer discovery events.
 // Must be called before relay.StartupSync.
-func RegisterSync(ctx context.Context, db *store.DB, onUiEvent EmitFunc) {
+func RegisterSync(ctx context.Context, db *store.DB, registry *relay.Registry, onUiEvent EmitFunc) {
 	rl := newRateLimiter()
 
-	relay.Register(relay.Subscription{
+	registry.Register(relay.Subscription{
 		Name:    "swarm/nip94",
 		Filters: nostr.Filters{{Kinds: []int{KindNIP94FileMetadata}}},
 		Handler: func(ctx context.Context, ev *nostr.Event) {
@@ -58,7 +58,7 @@ func RegisterSync(ctx context.Context, db *store.DB, onUiEvent EmitFunc) {
 		},
 	})
 
-	relay.Register(relay.Subscription{
+	registry.Register(relay.Subscription{
 		Name:    "swarm/seeder",
 		Filters: nostr.Filters{{Kinds: []int{KindSeederAnnouncement}}},
 		Handler: func(ctx context.Context, ev *nostr.Event) {
@@ -70,7 +70,7 @@ func RegisterSync(ctx context.Context, db *store.DB, onUiEvent EmitFunc) {
 		},
 	})
 
-	relay.Register(relay.Subscription{
+	registry.Register(relay.Subscription{
 		Name:    "swarm/attestation",
 		Filters: nostr.Filters{{Kinds: []int{KindSeedingReport}}},
 		Handler: func(ctx context.Context, ev *nostr.Event) {
@@ -78,7 +78,7 @@ func RegisterSync(ctx context.Context, db *store.DB, onUiEvent EmitFunc) {
 		},
 	})
 
-	relay.Register(relay.Subscription{
+	registry.Register(relay.Subscription{
 		Name:    "swarm/peer-addr",
 		Filters: nostr.Filters{{Kinds: []int{KindPeerAddress}}},
 		Handler: func(ctx context.Context, ev *nostr.Event) {

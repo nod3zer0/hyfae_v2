@@ -86,7 +86,10 @@ func (gw *Gateway) Addr() string {
 }
 
 func (gw *Gateway) handleBlockServe(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
+	// HEAD must be accepted alongside GET: resolver.probeGateway and the
+	// Prefetcher both probe liveness with HTTP HEAD before downloading.
+	// http.ServeFile already handles HEAD correctly (headers only, no body).
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}

@@ -21,7 +21,7 @@ const (
 	KindTrustShare    = 9735
 )
 
-func SendFriendRequest(ctx context.Context, db *store.DB, privKey string, targetPub string, message string) error {
+func SendFriendRequest(ctx context.Context, db *store.DB, mgr *relay.Manager, privKey string, targetPub string, message string) error {
 	myPub, err := nostr.GetPublicKey(privKey)
 	if err != nil {
 		return fmt.Errorf("friendship: derive pubkey: %w", err)
@@ -40,7 +40,7 @@ func SendFriendRequest(ctx context.Context, db *store.DB, privKey string, target
 		Tags:      nostr.Tags{{"p", targetPub}},
 	}
 
-	if err := publishGiftWrap(ctx, db, privKey, targetPub, rumor); err != nil {
+	if err := publishGiftWrap(ctx, db, mgr, privKey, targetPub, rumor); err != nil {
 		return err
 	}
 
@@ -57,7 +57,7 @@ func SendFriendRequest(ctx context.Context, db *store.DB, privKey string, target
 	return nil
 }
 
-func SendFriendAccept(ctx context.Context, db *store.DB, privKey string, targetPub string) error {
+func SendFriendAccept(ctx context.Context, db *store.DB, mgr *relay.Manager, privKey string, targetPub string) error {
 	myPub, err := nostr.GetPublicKey(privKey)
 	if err != nil {
 		return fmt.Errorf("friendship: derive pubkey: %w", err)
@@ -73,7 +73,7 @@ func SendFriendAccept(ctx context.Context, db *store.DB, privKey string, targetP
 		Tags:      nostr.Tags{{"p", targetPub}},
 	}
 
-	if err := publishGiftWrap(ctx, db, privKey, targetPub, rumor); err != nil {
+	if err := publishGiftWrap(ctx, db, mgr, privKey, targetPub, rumor); err != nil {
 		return err
 	}
 
@@ -173,7 +173,7 @@ func handleIncomingAccept(ctx context.Context, db *store.DB, rumor *nostr.Event,
 	return nil
 }
 
-func publishGiftWrap(ctx context.Context, db *store.DB, privKey string, recipientPub string, rumor nostr.Event) error {
+func publishGiftWrap(ctx context.Context, db *store.DB, mgr *relay.Manager, privKey string, recipientPub string, rumor nostr.Event) error {
 	conversationKey, err := nip44.GenerateConversationKey(recipientPub, privKey)
 	if err != nil {
 		return fmt.Errorf("friendship: conversation key: %w", err)
@@ -191,7 +191,7 @@ func publishGiftWrap(ctx context.Context, db *store.DB, privKey string, recipien
 		return fmt.Errorf("friendship: gift wrap: %w", err)
 	}
 
-	relay.PublishToRelays(ctx, db, &gw)
+	relay.PublishToRelays(ctx, mgr, &gw)
 	log.Printf("[friendship] Published gift-wrapped Kind %d to relays (gw ID: %s)", rumor.Kind, gw.ID[:8])
 	return nil
 }

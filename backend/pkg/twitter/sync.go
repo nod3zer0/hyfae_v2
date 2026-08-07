@@ -18,14 +18,16 @@ import (
 )
 
 // RegisterSync registers the twitter module's live subscriptions and kicks off
-// a historical backfill. Must be called before relay.StartupSync.
-func RegisterSync(ctx context.Context, db *store.DB, onUiEvent func(typ, mod, op string, payload []byte)) {
+// a historical backfill. Must be called before relay.StartupSync. pool must
+// already be created (via relay.InitPool) since the backfill goroutine uses
+// it immediately.
+func RegisterSync(ctx context.Context, db *store.DB, registry *relay.Registry, pool *nostr.SimplePool, onUiEvent func(typ, mod, op string, payload []byte)) {
 	// Subscribe to Kind 1 (notes), Kind 6 (reposts), Kind 7 (reactions), Kind 1985 (labels/tag repairs).
 	feedFilter := nostr.Filters{
 		{Kinds: []int{1, 6, 7, 1985}},
 	}
 
-	relay.Register(relay.Subscription{
+	registry.Register(relay.Subscription{
 		Name:    "twitter/feed",
 		Filters: feedFilter,
 		Handler: func(ctx context.Context, ev *nostr.Event) {
@@ -82,7 +84,7 @@ func RegisterSync(ctx context.Context, db *store.DB, onUiEvent func(typ, mod, op
 		}
 
 		log.Printf("[twitter] Starting historical feed backfill (last 24h) across %d relay(s)...", len(relayUrls))
-		sub := relay.GlobalPool.SubManyEose(ctx, relayUrls, limitedFilter)
+		sub := pool.SubManyEose(ctx, relayUrls, limitedFilter)
 		newCount := 0
 		for ev := range sub {
 			select {

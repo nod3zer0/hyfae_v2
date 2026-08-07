@@ -3,23 +3,21 @@ package relay
 import (
 	"context"
 
-	"nod3zer0/hyfae-v2/backend/pkg/store"
-
 	"github.com/nbd-wtf/go-nostr"
 )
 
-// PublishToRelays broadcasts a signed event to all configured relays. Fire-and-forget.
-func PublishToRelays(ctx context.Context, db *store.DB, evt *nostr.Event) {
-	if GlobalManager == nil {
+// PublishToRelays broadcasts a signed event to all of mgr's configured relays. Fire-and-forget.
+func PublishToRelays(ctx context.Context, mgr *Manager, evt *nostr.Event) {
+	if mgr == nil {
 		return
 	}
-	GlobalManager.PublishToAll(ctx, *evt)
+	mgr.PublishToAll(ctx, *evt)
 }
 
-// PublishToOutbox broadcasts a signed event to outbox relays only.
-func PublishToOutbox(ctx context.Context, evt *nostr.Event) {
-	if GlobalManager == nil {
+// PublishToOutbox broadcasts a signed event to mgr's outbox relays only.
+func PublishToOutbox(ctx context.Context, mgr *Manager, evt *nostr.Event) {
+	if mgr == nil {
 		return
 	}
-	GlobalManager.PublishToRole(ctx, *evt, RoleOutbox, RoleGeneral)
+	mgr.PublishToRole(ctx, *evt, RoleOutbox, RoleGeneral)
 }

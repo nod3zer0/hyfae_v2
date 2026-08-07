@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"log"
 	"path/filepath"
+	"sync"
 
 	"nod3zer0/hyfae-v2/backend/pkg/core"
 	"nod3zer0/hyfae-v2/backend/pkg/swarm"
@@ -53,6 +54,23 @@ var globalCancel context.CancelFunc
 // the CGo callback path. Tests replace it with a channel-based collector.
 var eventSink func([]byte)
 
+// relayMgrMu guards relayMgr, which is set once the background relay startup
+// goroutine finishes connecting and read later by identitySvc.OnRestore.
+var relayMgrMu sync.Mutex
+var relayMgr *relay.Manager
+
+func setRelayManager(m *relay.Manager) {
+	relayMgrMu.Lock()
+	defer relayMgrMu.Unlock()
+	relayMgr = m
+}
+
+func currentRelayManager() *relay.Manager {
+	relayMgrMu.Lock()
+	defer relayMgrMu.Unlock()
+	return relayMgr
+}
+
 func InitEngine(configJSON string) {
 	var config struct {
 		DataDir string `json:"dataDir"`
@@ -78,8 +96,12 @@ func InitEngine(configJSON string) {
 
 	globalCtx, globalCancel = context.WithCancel(context.Background())
 
-	// Initialize relay pool BEFORE module registration to avoid race condition
-	relay.InitPool(globalCtx)
+	// Create the relay pool and subscription registry BEFORE module
+	// registration: the pool is used immediately by some modules' historical
+	// backfill goroutines, and the registry accumulates subscriptions that
+	// StartupSync reads once all modules have registered.
+	relayPool := relay.InitPool(globalCtx)
+	relayRegistry := relay.NewRegistry()
 
 	// Create network service once and reuse it (avoid duplicate instances)
 	netSvc := network.NewService(db)
@@ -87,7 +109,8 @@ func InitEngine(configJSON string) {
 	// Register Core Modules
 	reqRouter.Register("core", core.NewService(db))
 	reqRouter.Register("network", netSvc)  // Use the same instance
-	reqRouter.Register("relay", relay.NewService(db))
+	relaySvc := relay.NewService(db)
+	reqRouter.Register("relay", relaySvc)
 	identitySvc := identity.NewService(db)
 	reqRouter.Register("identity", identitySvc)
 
@@ -95,7 +118,8 @@ func InitEngine(configJSON string) {
 	reqRouter.Register("media", media.NewService(db, config.DataDir))
 	swarmSvc := swarm.NewService(db, config.DataDir)
 	reqRouter.Register("swarm", swarmSvc)
-	reqRouter.Register("twitter", twitter.NewService(db, netSvc))
+	twitterSvc := twitter.NewService(db, netSvc)
+	reqRouter.Register("twitter", twitterSvc)
 	reqRouter.Register("reddit", reddit.NewService(db, netSvc))
 	reqRouter.Register("wiki", wiki.NewService(db))
 	reqRouter.Register("stories", stories.NewService(db))
@@ -117,31 +141,35 @@ func InitEngine(configJSON string) {
 	// Register Marketplace Modules — after emitToUI is defined.
 	reqRouter.Register("market", market.NewService(db))
 	reqRouter.Register("bazaar", bazaar.NewService(db))
-	reqRouter.Register("chat", uchat.NewService(db, emitToUI))
-	reqRouter.Register("friendship", friendship.NewService(db, emitToUI))
+	chatSvc := uchat.NewService(db, emitToUI)
+	reqRouter.Register("chat", chatSvc)
+	friendshipSvc := friendship.NewService(db, emitToUI)
+	reqRouter.Register("friendship", friendshipSvc)
+
+	chatSvc.SetPool(relayPool)
 
 	// Each module registers its own Nostr subscription before the pool starts.
-	uchat.RegisterSync(globalCtx, db, emitToUI)
-	twitter.RegisterSync(globalCtx, db, emitToUI)
-	network.RegisterSync(globalCtx, db)
-	rendezvous.RegisterSync(globalCtx, db)
-	friendship.RegisterSync(globalCtx, db, emitToUI)
-	swarm.RegisterSync(globalCtx, db, emitToUI)
+	uchat.RegisterSync(globalCtx, db, relayRegistry, relayPool, emitToUI)
+	twitter.RegisterSync(globalCtx, db, relayRegistry, relayPool, emitToUI)
+	network.RegisterSync(globalCtx, db, relayRegistry)
+	rendezvous.RegisterSync(globalCtx, db, relayRegistry)
+	friendship.RegisterSync(globalCtx, db, relayRegistry, emitToUI)
+	swarm.RegisterSync(globalCtx, db, relayRegistry, emitToUI)
 
 	identitySvc.OnRestore = func() {
-		before := relay.RegistrationCount()
+		before := relayRegistry.Count()
 		log.Printf("[identity] OnRestore: re-registering subscriptions (existing=%d)", before)
-		friendship.RegisterSync(globalCtx, db, emitToUI)
-		network.RegisterSync(globalCtx, db)
-		rendezvous.RegisterSync(globalCtx, db)
-		swarm.RegisterSync(globalCtx, db, emitToUI)
-		newSubs := relay.RegistrationsSince(before)
+		friendship.RegisterSync(globalCtx, db, relayRegistry, emitToUI)
+		network.RegisterSync(globalCtx, db, relayRegistry)
+		rendezvous.RegisterSync(globalCtx, db, relayRegistry)
+		swarm.RegisterSync(globalCtx, db, relayRegistry, emitToUI)
+		newSubs := relayRegistry.Since(before)
 		log.Printf("[identity] OnRestore: %d new subscription(s) registered", len(newSubs))
-		if mgr := relay.GlobalManager; mgr != nil && len(newSubs) > 0 {
+		if mgr := currentRelayManager(); mgr != nil && len(newSubs) > 0 {
 			mgr.AddLateSubscriptions(newSubs)
 			log.Printf("[identity] OnRestore: late subscriptions added to relay manager")
 		} else if mgr == nil {
-			log.Printf("[identity] OnRestore: WARNING relay.GlobalManager is nil, subscriptions not added")
+			log.Printf("[identity] OnRestore: WARNING relay manager not ready, subscriptions not added")
 		}
 	}
 
@@ -149,9 +177,16 @@ func InitEngine(configJSON string) {
 
 	// Run relay connections in background to avoid blocking the FFI caller's main thread
 	go func() {
-		relay.StartupSync(globalCtx, db)
+		mgr := relay.StartupSync(globalCtx, db, relayPool, relayRegistry)
+		setRelayManager(mgr)
 
-		rendezvousSvc := rendezvous.NewService(db, relay.GlobalManager)
+		relaySvc.SetManager(mgr)
+		twitterSvc.SetManager(mgr)
+		netSvc.SetManager(mgr)
+		friendshipSvc.SetManager(mgr)
+		swarmSvc.SetManager(mgr)
+
+		rendezvousSvc := rendezvous.NewService(db, mgr)
 		reqRouter.Register("rendezvous", rendezvousSvc)
 
 		rendezvousSvc.StartEvaluator(globalCtx, emitToUI)

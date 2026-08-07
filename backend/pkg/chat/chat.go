@@ -5,13 +5,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"sync"
 	"time"
 
 	"github.com/nbd-wtf/go-nostr"
 	"github.com/nbd-wtf/go-nostr/nip04"
 	"github.com/nbd-wtf/go-nostr/nip19"
 
-	"nod3zer0/hyfae-v2/backend/pkg/relay"
 	"nod3zer0/hyfae-v2/backend/pkg/store"
 	"nod3zer0/hyfae-v2/backend/pkg/store/dbgen"
 )
@@ -19,10 +19,27 @@ import (
 type Service struct {
 	db        *store.DB
 	onUiEvent func(typ, mod, op string, payload []byte)
+
+	mu   sync.RWMutex
+	pool *nostr.SimplePool
 }
 
 func NewService(db *store.DB, onUiEvent func(string, string, string, []byte)) *Service {
 	return &Service{db: db, onUiEvent: onUiEvent}
+}
+
+// SetPool wires the live Nostr connection pool into the service once it's
+// available (created before RegisterSync so subscriptions can use it).
+func (s *Service) SetPool(pool *nostr.SimplePool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.pool = pool
+}
+
+func (s *Service) Pool() *nostr.SimplePool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.pool
 }
 
 func (s *Service) Handle(operation string, payload json.RawMessage) (json.RawMessage, error) {
@@ -96,7 +113,7 @@ func (s *Service) getMessages(payload json.RawMessage) (json.RawMessage, error) 
 
 	// Background: fetch any messages from relays that aren't in the local DB yet.
 	// The UI will receive a chat_update event and can re-call get_messages if new ones arrive.
-	go FetchPeerHistory(context.Background(), s.db, me.NostrPub, targetPub, s.onUiEvent)
+	go FetchPeerHistory(context.Background(), s.db, s.Pool(), me.NostrPub, targetPub, s.onUiEvent)
 
 	messages, err := s.db.Q.GetMessagesWithNode(ctx, dbgen.GetMessagesWithNodeParams{
 		SenderPub:   me.NostrPub,
@@ -214,8 +231,9 @@ func (s *Service) sendMessage(payload json.RawMessage) (json.RawMessage, error) 
 	log.Printf("[chat] send: message stored in SQLite OK")
 
 	// Broadcast to relays
-	if relay.GlobalPool == nil {
-		log.Printf("[chat] send: WARNING - GlobalPool is nil, not broadcasting to any relay!")
+	pool := s.Pool()
+	if pool == nil {
+		log.Printf("[chat] send: WARNING - relay pool not ready, not broadcasting to any relay!")
 	} else {
 		relays, err := s.db.Q.GetRelays(ctx)
 		if err != nil {
@@ -227,7 +245,7 @@ func (s *Service) sendMessage(payload json.RawMessage) (json.RawMessage, error) 
 		}
 		log.Printf("[chat] send: broadcasting to %d relay(s): %v", len(urls), urls)
 		if len(urls) > 0 {
-			resultsCh := relay.GlobalPool.PublishMany(ctx, urls, evt)
+			resultsCh := pool.PublishMany(ctx, urls, evt)
 			go func() {
 				for result := range resultsCh {
 					if result.Error != nil {

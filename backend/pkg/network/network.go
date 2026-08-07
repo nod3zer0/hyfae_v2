@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -20,10 +21,28 @@ import (
 
 type Service struct {
 	db *store.DB
+
+	mu  sync.RWMutex
+	mgr *relay.Manager
 }
 
 func NewService(db *store.DB) *Service {
 	return &Service{db: db}
+}
+
+// SetManager wires the live relay Manager into the service once it's
+// available (relay startup happens asynchronously after the service is
+// registered with the router).
+func (s *Service) SetManager(m *relay.Manager) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.mgr = m
+}
+
+func (s *Service) manager() *relay.Manager {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.mgr
 }
 
 func (s *Service) Handle(operation string, payload json.RawMessage) (json.RawMessage, error) {
@@ -249,8 +268,9 @@ func (s *Service) addFollow(payload json.RawMessage) (json.RawMessage, error) {
 	}
 	log.Printf("[network] Generated NIP-02 Kind 3 Contact List Event (ID: %s) containing %d p-tags.", evt.ID, len(follows))
 
-	if relay.GlobalPool == nil {
-		log.Printf("[network] WARNING: GlobalPool is nil, cannot publish contact list event")
+	mgr := s.manager()
+	if mgr == nil {
+		log.Printf("[network] WARNING: relay manager not ready, cannot publish contact list event")
 	} else {
 		relays, err := s.db.Q.GetRelays(ctx)
 		if err != nil {
@@ -263,7 +283,7 @@ func (s *Service) addFollow(payload json.RawMessage) (json.RawMessage, error) {
 				urls = append(urls, r.Url)
 			}
 			log.Printf("[network] Publishing contact list to %d relays: %v", len(urls), urls)
-			resultsCh := relay.GlobalPool.PublishMany(ctx, urls, *evt)
+			resultsCh := mgr.Pool().PublishMany(ctx, urls, *evt)
 			go func() {
 				for result := range resultsCh {
 					if result.Error != nil {
@@ -346,8 +366,9 @@ func (s *Service) removeFollow(payload json.RawMessage) (json.RawMessage, error)
 		return nil, fmt.Errorf("network: failed to sign contact list event: %w", err)
 	}
 
-	if relay.GlobalPool == nil {
-		log.Printf("[network] WARNING: GlobalPool is nil, cannot publish contact list event")
+	mgr := s.manager()
+	if mgr == nil {
+		log.Printf("[network] WARNING: relay manager not ready, cannot publish contact list event")
 	} else {
 		relays, err := s.db.Q.GetRelays(ctx)
 		if err != nil {
@@ -360,7 +381,7 @@ func (s *Service) removeFollow(payload json.RawMessage) (json.RawMessage, error)
 				urls = append(urls, r.Url)
 			}
 			log.Printf("[network] Publishing updated contact list to %d relays: %v", len(urls), urls)
-			resultsCh := relay.GlobalPool.PublishMany(ctx, urls, *evt)
+			resultsCh := mgr.Pool().PublishMany(ctx, urls, *evt)
 			go func() {
 				for result := range resultsCh {
 					if result.Error != nil {
@@ -504,7 +525,7 @@ func (s *Service) trustEvaluate(payload json.RawMessage) (json.RawMessage, error
 	}
 
 	// Publish to all relays
-	relay.PublishToRelays(ctx, s.db, &evt)
+	relay.PublishToRelays(ctx, s.manager(), &evt)
 	log.Printf("[network] Published trust reaction: %s → %s (weight=%.2f, emoji=%s)",
 		me.NostrPub[:8], subjectPub[:8], req.Weight, reactionContent)
 
@@ -770,19 +791,16 @@ func (s *Service) trustGetMyEvaluations(payload json.RawMessage) (json.RawMessag
 	return json.Marshal(map[string]interface{}{"items": items})
 }
 
-var networkSyncRegistered bool
-
 // RegisterSync registers a Kind 3 subscription to ingest contact lists from friends.
-func RegisterSync(ctx context.Context, db *store.DB) {
-	if networkSyncRegistered {
-		return
-	}
+func RegisterSync(ctx context.Context, db *store.DB, registry *relay.Registry) {
 	user, err := db.Q.GetUser(ctx)
 	if err != nil {
 		log.Println("[network] No local user, skipping Kind 3 subscription")
 		return
 	}
-	networkSyncRegistered = true
+	if !registry.MarkRegistered("network") {
+		return
+	}
 
 	follows, err := db.Q.GetFollows(ctx, user.NostrPub)
 	if err != nil || len(follows) == 0 {
@@ -790,7 +808,7 @@ func RegisterSync(ctx context.Context, db *store.DB) {
 		return
 	}
 
-	relay.Register(relay.Subscription{
+	registry.Register(relay.Subscription{
 		Name: "network-contacts",
 		Filters: nostr.Filters{
 			{

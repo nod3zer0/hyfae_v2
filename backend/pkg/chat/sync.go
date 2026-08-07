@@ -13,8 +13,9 @@ import (
 
 // RegisterSync registers the chat module's live Nostr subscription and kicks
 // off a historical backfill to populate old messages into SQLite.
-// Must be called before relay.StartupSync.
-func RegisterSync(ctx context.Context, db *store.DB, onUiEvent func(typ, mod, op string, payload []byte)) {
+// Must be called before relay.StartupSync. pool must already be created
+// (via relay.InitPool) since the backfill goroutine uses it immediately.
+func RegisterSync(ctx context.Context, db *store.DB, registry *relay.Registry, pool *nostr.SimplePool, onUiEvent func(typ, mod, op string, payload []byte)) {
 
 	me, err := db.Q.GetUser(ctx)
 	if err != nil || me.NostrPub == "" {
@@ -30,7 +31,7 @@ func RegisterSync(ctx context.Context, db *store.DB, onUiEvent func(typ, mod, op
 	}
 
 	// Live subscription: receives new messages as they arrive in real-time.
-	relay.Register(relay.Subscription{
+	registry.Register(relay.Subscription{
 		Name:    "chat/direct-messages",
 		Filters: incomingFilter,
 		Handler: func(ctx context.Context, ev *nostr.Event) {
@@ -50,7 +51,7 @@ func RegisterSync(ctx context.Context, db *store.DB, onUiEvent func(typ, mod, op
 		}
 
 		log.Printf("[chat] Starting historical DM backfill across %d relay(s)...", len(relayUrls))
-		sub := relay.GlobalPool.SubManyEose(ctx, relayUrls, incomingFilter)
+		sub := pool.SubManyEose(ctx, relayUrls, incomingFilter)
 		newCount := 0
 		for ev := range sub {
 			select {
@@ -78,11 +79,12 @@ func RegisterSync(ctx context.Context, db *store.DB, onUiEvent func(typ, mod, op
 func FetchPeerHistory(
 	ctx context.Context,
 	db *store.DB,
+	pool *nostr.SimplePool,
 	myPub, peerPub string,
 	onUiEvent func(string, string, string, []byte),
 ) {
 	relayUrls := loadRelayUrls(ctx, db)
-	if len(relayUrls) == 0 || relay.GlobalPool == nil {
+	if len(relayUrls) == 0 || pool == nil {
 		return
 	}
 
@@ -92,7 +94,7 @@ func FetchPeerHistory(
 		{Kinds: []int{4}, Authors: []string{peerPub}, Tags: nostr.TagMap{"p": {myPub}}},
 	}
 
-	sub := relay.GlobalPool.SubManyEose(ctx, relayUrls, filters)
+	sub := pool.SubManyEose(ctx, relayUrls, filters)
 	newCount := 0
 	for ev := range sub {
 		receiverPub := myPub
