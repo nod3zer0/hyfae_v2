@@ -15,6 +15,7 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/relay"
 	"nod3zer0/hyfae-v2/backend/pkg/store"
 	"nod3zer0/hyfae-v2/backend/pkg/store/dbgen"
+	"nod3zer0/hyfae-v2/backend/pkg/swarm"
 )
 
 // RegisterSync registers the twitter module's live subscriptions and kicks off
@@ -161,7 +162,7 @@ func storePost(ctx context.Context, db *store.DB, ev *nostr.Event) bool {
 	imetaOrder := 0
 	for _, tag := range ev.Tags {
 		if len(tag) >= 2 && tag[0] == "imeta" {
-			var url, mimeType, hash, cidStr, blurhash string
+			var url, mimeType, hash, cidStr, blurhash, p2pMultiaddr string
 			var width, height int
 			for _, part := range tag[1:] {
 				if strings.HasPrefix(part, "url ") {
@@ -182,7 +183,12 @@ func storePost(ctx context.Context, db *store.DB, ev *nostr.Event) bool {
 					}
 				} else if strings.HasPrefix(part, "blurhash ") {
 					blurhash = strings.TrimPrefix(part, "blurhash ")
+				} else if strings.HasPrefix(part, "p2p ") {
+					p2pMultiaddr = strings.TrimPrefix(part, "p2p ")
 				}
+			}
+			if p2pMultiaddr != "" {
+				swarm.UpsertPeerAddrFromPost(ctx, db, ev.PubKey, p2pMultiaddr)
 			}
 			if url != "" || cidStr != "" {
 				_ = db.Q.InsertPostMedia(ctx, dbgen.InsertPostMediaParams{

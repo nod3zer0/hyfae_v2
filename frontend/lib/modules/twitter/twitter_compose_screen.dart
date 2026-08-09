@@ -87,6 +87,22 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
     }
   }
 
+  Future<void> _pickVideo() async {
+    final video = await _picker.pickVideo(source: ImageSource.gallery);
+    if (video != null) {
+      setState(() => _selectedMedia.add(video));
+    }
+  }
+
+  static const _videoExtensions = <String>{
+    '.mp4', '.mov', '.webm', '.mkv', '.avi', '.m4v',
+  };
+
+  bool _isVideoFile(XFile file) {
+    final path = file.path.toLowerCase();
+    return _videoExtensions.any(path.endsWith);
+  }
+
   void _removeMedia(int index) {
     setState(() => _selectedMedia.removeAt(index));
   }
@@ -101,9 +117,14 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
         final reqId = event.requestId;
         if (reqId != null && _uploadCompleters.containsKey(reqId)) {
           final url = event.payload['url']?.toString();
-          if (url != null && url.isNotEmpty) {
+          final cid = event.payload['cid']?.toString();
+          // Blossom may be disabled, in which case upload only returns a
+          // cid/sha256 (the file is still stored locally and postable via
+          // P2P) — only treat it as failed if neither is present.
+          if ((url != null && url.isNotEmpty) || (cid != null && cid.isNotEmpty)) {
             _uploadCompleters[reqId]!.complete(MediaAttachment(
-              url: url,
+              url: (url != null && url.isNotEmpty) ? url : null,
+              cid: (cid != null && cid.isNotEmpty) ? cid : null,
               sha256: event.payload['sha256']?.toString(),
               mimeType: event.payload['mimeType']?.toString(),
               width: event.payload['width'] is num ? (event.payload['width'] as num).toInt() : null,
@@ -249,12 +270,23 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
                       children: [
                         ClipRRect(
                           borderRadius: BorderRadius.circular(8),
-                          child: Image.file(
-                            File(_selectedMedia[i].path),
-                            width: 80,
-                            height: 80,
-                            fit: BoxFit.cover,
-                          ),
+                          child: _isVideoFile(_selectedMedia[i])
+                              ? Container(
+                                  width: 80,
+                                  height: 80,
+                                  color: HyfaeColors.card,
+                                  alignment: Alignment.center,
+                                  child: const Icon(
+                                    Icons.videocam_outlined,
+                                    color: HyfaeColors.textMuted,
+                                  ),
+                                )
+                              : Image.file(
+                                  File(_selectedMedia[i].path),
+                                  width: 80,
+                                  height: 80,
+                                  fit: BoxFit.cover,
+                                ),
                         ),
                         Positioned(
                           top: 2,
@@ -318,6 +350,27 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
                           Icon(Icons.camera_alt_outlined, size: 14, color: HyfaeColors.textMuted),
                           SizedBox(width: 4),
                           Text('Camera', style: TextStyle(fontSize: 11, color: HyfaeColors.textMuted)),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  InkWell(
+                    onTap: _pickVideo,
+                    borderRadius: BorderRadius.circular(8),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: HyfaeColors.card,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: HyfaeColors.border, width: 0.5),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.videocam_outlined, size: 14, color: HyfaeColors.textMuted),
+                          SizedBox(width: 4),
+                          Text('Video', style: TextStyle(fontSize: 11, color: HyfaeColors.textMuted)),
                         ],
                       ),
                     ),

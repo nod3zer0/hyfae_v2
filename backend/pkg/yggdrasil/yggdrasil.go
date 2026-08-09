@@ -3,6 +3,7 @@
 package yggdrasil
 
 import (
+	"context"
 	"crypto/ed25519"
 	"crypto/tls"
 	"crypto/x509"
@@ -11,6 +12,7 @@ import (
 	"log"
 	"math/big"
 	"net"
+	"net/url"
 
 	"github.com/yggdrasil-network/yggdrasil-go/src/core"
 	"github.com/yggdrasil-network/yggstack/src/netstack"
@@ -28,6 +30,12 @@ type Node struct {
 	Stack   *netstack.YggdrasilNetstack
 	Address net.IP
 	Port    int
+
+	// ListenAddr is the real (OS-assigned) address of this node's Yggdrasil
+	// peering listener, e.g. "[::]:54321". Other Node instances can peer
+	// directly to it via NewNode's peers argument (e.g. "tcp://<ListenAddr>"),
+	// which is how tests build a private mesh without public bootstrap peers.
+	ListenAddr string
 }
 
 // NewNode starts an embedded Yggdrasil node with the given Ed25519 seed, libp2p listen port, and bootstrap peers.
@@ -44,12 +52,14 @@ func NewNode(ed25519Seed []byte, port int, peers []string) (*Node, error) {
 		return nil, fmt.Errorf("yggdrasil: generate cert: %w", err)
 	}
 
-	if len(peers) == 0 {
+	// nil means "no peers configured" -> fall back to the public bootstrap
+	// list. An explicit empty (non-nil) slice means the caller wants
+	// isolation instead (e.g. a private test mesh not yet peered to anyone).
+	if peers == nil {
 		peers = defaultPeers
 	}
 
-	options := make([]core.SetupOption, 0, len(peers)+1)
-	options = append(options, core.ListenAddress("tcp://[::]:0"))
+	options := make([]core.SetupOption, 0, len(peers))
 	for _, p := range peers {
 		options = append(options, core.Peer{URI: p})
 	}
@@ -59,9 +69,15 @@ func NewNode(ed25519Seed []byte, port int, peers []string) (*Node, error) {
 		return nil, fmt.Errorf("yggdrasil: create core: %w", err)
 	}
 
+	listener, err := yggCore.Listen(&url.URL{Scheme: "tcp", Host: "[::]:0"}, "")
+	if err != nil {
+		yggCore.Stop()
+		return nil, fmt.Errorf("yggdrasil: listen: %w", err)
+	}
+
 	addr := yggCore.Address()
-	log.Printf("[yggdrasil] Node started: address=%s pubkey=%s",
-		addr, hex.EncodeToString(pubKey[:8]))
+	log.Printf("[yggdrasil] Node started: address=%s pubkey=%s listen=%s",
+		addr, hex.EncodeToString(pubKey[:8]), listener.Addr())
 
 	s, err := netstack.CreateYggdrasilNetstack(yggCore)
 	if err != nil {
@@ -70,11 +86,20 @@ func NewNode(ed25519Seed []byte, port int, peers []string) (*Node, error) {
 	}
 
 	return &Node{
-		Core:    yggCore,
-		Stack:   s,
-		Address: addr,
-		Port:    port,
+		Core:       yggCore,
+		Stack:      s,
+		Address:    addr,
+		Port:       port,
+		ListenAddr: listener.Addr().String(),
 	}, nil
+}
+
+// DialContext dials a TCP address inside the Yggdrasil overlay (e.g.
+// "[<ygg-ipv6>]:port") through this node's userspace netstack — the only way
+// to reach another Yggdrasil node's listener, since these addresses aren't
+// routable through the OS network stack.
+func (n *Node) DialContext(ctx context.Context, network, addr string) (net.Conn, error) {
+	return n.Stack.DialContext(ctx, network, addr)
 }
 
 // Close stops the Yggdrasil core.

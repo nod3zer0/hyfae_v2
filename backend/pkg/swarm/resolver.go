@@ -2,26 +2,19 @@ package swarm
 
 import (
 	"context"
-	"fmt"
 	"log"
-	"net/http"
-	"time"
 
 	"nod3zer0/hyfae-v2/backend/pkg/store"
-	"nod3zer0/hyfae-v2/backend/pkg/store/dbgen"
 )
-
-var probeClient = &http.Client{Timeout: 4 * time.Second}
-var fastProbeClient = &http.Client{Timeout: 2 * time.Second}
 
 // ResolveBlock returns the best URL to fetch a block identified by sha256.
 // This is the synchronous, on-demand resolution path — it runs inline while
-// building feed responses, so it must stay fast. It intentionally does NOT
-// probe common followers or other store-and-forward peers; that fan-out is
-// the background prefetcher's job (pkg/swarm/prefetch.go), which can afford
-// the latency and already does its own independent peer discovery.
-// Resolution chain: local blockstore → author's gateway → Blossom fallback.
-func ResolveBlock(ctx context.Context, db *store.DB, sha256, authorPub, fallbackURL string) string {
+// building feed responses, so it must stay fast: just a local-cache check
+// and (if that misses) the Blossom fallback. Anything not already cached
+// locally is the background prefetcher's job (pkg/swarm/prefetch.go's
+// tryBitswap), which can afford the connect+fetch latency; a later feed
+// refresh will then hit the local-cache branch here once that completes.
+func ResolveBlock(ctx context.Context, db *store.DB, sha256, fallbackURL string) string {
 	if sha256 == "" {
 		return fallbackURL
 	}
@@ -33,52 +26,22 @@ func ResolveBlock(ctx context.Context, db *store.DB, sha256, authorPub, fallback
 		}
 	}
 
-	// 2. Author's gateway (fast probe — this runs inline in the feed request path)
-	if authorPub != "" {
-		if addr, err := db.Q.GetPeerAddr(ctx, authorPub); err == nil {
-			if gwURL := peerGatewayURL(addr); gwURL != "" {
-				blockURL := gwURL + "/blocks/" + sha256
-				if probeGatewayFast(ctx, blockURL) {
-					return blockURL
-				}
-			}
-		}
-	}
-
-	// 3. Blossom fallback
-	if fallbackURL != "" {
+	// 2. Blossom fallback
+	if fallbackURL != "" && blossomEnabled(ctx, db) {
 		log.Printf("[resolver] No P2P source for %s, using Blossom", sha256[:min(8, len(sha256))])
-	}
-	return fallbackURL
-}
-
-func peerGatewayURL(addr dbgen.P2pPeerAddr) string {
-	if addr.HttpGateway != "" {
-		return addr.HttpGateway
-	}
-	if addr.YggAddr != "" {
-		return fmt.Sprintf("http://[%s]:4002", addr.YggAddr)
+		return fallbackURL
 	}
 	return ""
 }
 
-func probeGateway(ctx context.Context, url string) bool {
-	return doProbe(ctx, probeClient, url)
-}
-
-func probeGatewayFast(ctx context.Context, url string) bool {
-	return doProbe(ctx, fastProbeClient, url)
-}
-
-func doProbe(ctx context.Context, client *http.Client, url string) bool {
-	req, err := http.NewRequestWithContext(ctx, http.MethodHead, url, nil)
-	if err != nil {
-		return false
+// blossomEnabled reports whether the "blossom.enabled" config flag allows
+// falling back to Blossom. Duplicated from pkg/media's identical check
+// (rather than imported) because pkg/media already imports pkg/swarm.
+// Default true when unset, matching pkg/media/media.go's isBlossomEnabled.
+func blossomEnabled(ctx context.Context, db *store.DB) bool {
+	val, err := db.Q.GetConfig(ctx, "blossom.enabled")
+	if err != nil || val == "" {
+		return true
 	}
-	resp, err := client.Do(req)
-	if err != nil {
-		return false
-	}
-	resp.Body.Close()
-	return resp.StatusCode == http.StatusOK
+	return val != "false"
 }

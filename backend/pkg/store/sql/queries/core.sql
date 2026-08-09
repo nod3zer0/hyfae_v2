@@ -343,6 +343,7 @@ FROM tag_repair WHERE author_pub = ? ORDER BY created_at DESC;
 INSERT INTO p2p_block (cid, sha256_hash, data_path, size_bytes, pinned)
 VALUES (?, ?, ?, ?, ?)
 ON CONFLICT(cid) DO UPDATE SET
+    sha256_hash = excluded.sha256_hash,
     data_path = excluded.data_path,
     size_bytes = excluded.size_bytes,
     pinned = excluded.pinned;
@@ -355,6 +356,24 @@ SELECT * FROM p2p_block WHERE sha256_hash = ?;
 
 -- name: ListP2PBlocks :many
 SELECT * FROM p2p_block ORDER BY created_at DESC LIMIT ?;
+
+-- name: ListP2PBlocksPage :many
+SELECT * FROM p2p_block ORDER BY cid LIMIT ? OFFSET ?;
+
+-- name: ListCachedMedia :many
+-- File-level blocks (matched to a known post_media row, so this excludes
+-- the individual chunk/leaf blocks of a multi-block file - see
+-- pkg/swarm/blockstore.go's PutFileChunked) that this node currently has
+-- stored, whether pinned (this device's own upload) or fetched from a peer.
+SELECT
+    b.cid, b.sha256_hash, b.size_bytes, b.pinned, b.created_at,
+    pm.mime_type, pm.url, p.author_pub
+FROM p2p_block b
+INNER JOIN post_media pm ON pm.sha256_hash = b.sha256_hash
+INNER JOIN post p ON p.event_id = pm.post_event_id
+GROUP BY b.cid
+ORDER BY b.created_at DESC
+LIMIT ?;
 
 -- name: DeleteP2PBlock :exec
 DELETE FROM p2p_block WHERE cid = ?;
@@ -585,7 +604,7 @@ SELECT * FROM p2p_peer_addr WHERE nostr_pub = ?;
 -- name: GetPeerAddrIfOnline :one
 SELECT * FROM p2p_peer_addr
 WHERE nostr_pub = ?
-  AND (http_gateway != '' OR ygg_addr != '')
+  AND (http_gateway != '' OR ygg_addr != '' OR peer_id != '')
   AND expires_at > unixepoch();
 
 -- name: GetFriendAddrs :many
@@ -603,7 +622,7 @@ INNER JOIN relationship r2 ON r2.to_pub = pa.nostr_pub
 WHERE r1.from_pub = ? AND r2.from_pub = ?
   AND r1.kind IN ('follow', 'know')
   AND r2.kind IN ('follow', 'know')
-  AND (pa.http_gateway != '' OR pa.ygg_addr != '')
+  AND (pa.http_gateway != '' OR pa.ygg_addr != '' OR pa.peer_id != '')
   AND pa.expires_at > unixepoch();
 
 -- name: GetPendingP2PMedia :many

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	mathrand "math/rand"
 	"testing"
+	"time"
 )
 
 // TestConvergence_TenPeersRandomGraph spawns 10 real swarm peers over
@@ -16,16 +17,29 @@ import (
 // fetched what they should be able to reach — end to end, using the actual
 // production SwarmHost/Gateway/Prefetcher code, no mocks.
 func TestConvergence_TenPeersRandomGraph(t *testing.T) {
-	const numPeers = 10
+	const numPeers = 30
 	const followProbability = 0.3
 	const maxRounds = 5
 
 	ctx := context.Background()
 
+	// Star each peer directly to peer 0 so any two non-hub peers still rely
+	// on real Yggdrasil routing (not a direct link) to reach each other, but
+	// the path length stays bounded at 2 hops regardless of numPeers — a
+	// long chain forces up to numPeers-1 hops for the most distant pair,
+	// which took the tree-routing protocol far too long to converge on in
+	// practice for a test.
 	peers := make([]*testPeer, numPeers)
 	for i := range peers {
-		peers[i] = newTestPeer(t, fmt.Sprintf("pub-%02d", i))
+		// Explicit empty (not nil) keeps peer 0 isolated instead of falling
+		// back to Yggdrasil's public bootstrap peers — see NewNode.
+		yggPeers := []string{}
+		if i > 0 {
+			yggPeers = []string{yggPeerURI(peers[0])}
+		}
+		peers[i] = newTestPeer(t, fmt.Sprintf("pub-%02d", i), yggPeers)
 	}
+	waitForYggMesh(t, peers, 45*time.Second)
 
 	// Random follow graph: each peer follows ~30% of the others.
 	rng := mathrand.New(mathrand.NewSource(1))
@@ -78,15 +92,23 @@ func TestConvergence_TenPeersRandomGraph(t *testing.T) {
 		}
 	}
 
-	// Every peer that follows a poster should now have the block locally.
+	// Every peer that follows a poster should now have the block locally,
+	// and every peer that doesn't should not — convergence must respect the
+	// follow graph rather than flooding the block to the whole swarm.
 	for _, post := range postings {
 		for i, p := range peers {
-			if i == post.idx || !follows[i][post.idx] {
+			if i == post.idx {
 				continue
 			}
-			if _, err := p.db.Q.GetP2PBlockBySHA256(ctx, post.pf.sha256Hex); err != nil {
-				t.Errorf("peer %d (follows poster %d) never fetched block %s: %v",
-					i, post.idx, post.pf.sha256Hex[:8], err)
+			_, err := p.db.Q.GetP2PBlockBySHA256(ctx, post.pf.sha256Hex)
+			if follows[i][post.idx] {
+				if err != nil {
+					t.Errorf("peer %d (follows poster %d) never fetched block %s: %v",
+						i, post.idx, post.pf.sha256Hex[:8], err)
+				}
+			} else if err == nil {
+				t.Errorf("peer %d (does not follow poster %d) fetched block %s but shouldn't have",
+					i, post.idx, post.pf.sha256Hex[:8])
 			}
 		}
 	}

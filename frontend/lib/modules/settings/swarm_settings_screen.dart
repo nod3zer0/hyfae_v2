@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../shared/theme/app_theme.dart';
 import '../../shared/providers/swarm_provider.dart';
+import 'cached_media_screen.dart';
 import 'swarm_stats_screen.dart';
 
 class SwarmSettingsScreen extends ConsumerStatefulWidget {
@@ -298,6 +299,22 @@ class _SwarmSettingsScreenState extends ConsumerState<SwarmSettingsScreen> {
                   Navigator.of(context).push(
                     MaterialPageRoute<void>(
                       builder: (_) => const SwarmStatsScreen(),
+                    ),
+                  );
+                },
+              ),
+              ListTile(
+                leading: const Icon(
+                  Icons.folder_special_outlined,
+                  color: HyfaeColors.accent,
+                ),
+                title: const Text('Cached Media'),
+                subtitle: const Text('See what\'s being cached & provided'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const CachedMediaScreen(),
                     ),
                   );
                 },

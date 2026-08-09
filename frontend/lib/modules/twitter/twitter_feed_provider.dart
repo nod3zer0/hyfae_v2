@@ -143,14 +143,15 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
     }
 
     if (event.operation == BackendEndpoints.twitterPostCreate && event.type == 'result') {
-      final eventId = event.payload['eventId']?.toString();
-      if (eventId != null) {
-        final posts = state.posts.map((p) {
-          if (p.id.startsWith('local-')) return p.copyWith(id: eventId);
-          return p;
-        }).toList();
-        state = state.copyWith(posts: posts);
-      }
+      // The optimistic local post above was built purely from the upload
+      // response, before any server-side media resolution ever ran (see
+      // pkg/twitter/twitter.go's resolveMediaURL, only invoked when
+      // building feed responses) — post.create's own response doesn't
+      // include resolved media either. Re-fetching the feed (like the
+      // repost handler below already does) replaces it with the real,
+      // backend-resolved post instead of trying to patch fields we don't
+      // have here.
+      _requestInitialFeed();
     }
 
     if (event.operation == BackendEndpoints.twitterPostRepost && event.type == 'result') {

@@ -3,7 +3,8 @@ import 'profile.dart';
 
 class MediaAttachment {
   const MediaAttachment({
-    required this.url,
+    this.url,
+    this.cid,
     this.fallbackUrl,
     this.sha256,
     this.mimeType,
@@ -12,7 +13,11 @@ class MediaAttachment {
     this.blurhash,
   });
 
-  final String url;
+  // url is nullable: with Blossom disabled and no P2P source resolved yet,
+  // an attachment can be known only by its cid/sha256 (still stored and
+  // still postable — see twitter_compose_screen.dart's upload handling).
+  final String? url;
+  final String? cid;
   final String? fallbackUrl;
   final String? sha256;
   final String? mimeType;
@@ -23,7 +28,8 @@ class MediaAttachment {
   bool get isVideo => mimeType?.startsWith('video/') ?? false;
 
   Map<String, Object?> toJson() => {
-    'url': url,
+    if (url != null) 'url': url,
+    if (cid != null) 'cid': cid,
     if (fallbackUrl != null) 'fallbackUrl': fallbackUrl,
     if (sha256 != null) 'sha256': sha256,
     if (mimeType != null) 'mimeType': mimeType,

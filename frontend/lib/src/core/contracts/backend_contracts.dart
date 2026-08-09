@@ -51,9 +51,16 @@ class EngineEvent {
       operation: json['operation']?.toString() ?? 'unknown',
       requestId: _asInt(json['requestId']),
       jobId: json['jobId']?.toString(),
+      // Several backend handlers (e.g. swarm's mediaCached/statsCommunity)
+      // return a bare JSON array rather than an object — wrap it under
+      // 'result' rather than falling through to the stringified-'raw'
+      // fallback below, since callers on the Dart side already expect a
+      // top-level list payload to show up at event.payload['result'].
       payload: rawPayload is Map<String, Object?>
           ? rawPayload
-          : <String, Object?>{'raw': rawPayload?.toString()},
+          : rawPayload is List<Object?>
+              ? <String, Object?>{'result': rawPayload}
+              : <String, Object?>{'raw': rawPayload?.toString()},
     );
   }
 

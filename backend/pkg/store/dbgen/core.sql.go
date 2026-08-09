@@ -330,7 +330,7 @@ INNER JOIN relationship r2 ON r2.to_pub = pa.nostr_pub
 WHERE r1.from_pub = ? AND r2.from_pub = ?
   AND r1.kind IN ('follow', 'know')
   AND r2.kind IN ('follow', 'know')
-  AND (pa.http_gateway != '' OR pa.ygg_addr != '')
+  AND (pa.http_gateway != '' OR pa.ygg_addr != '' OR pa.peer_id != '')
   AND pa.expires_at > unixepoch()
 `
 
@@ -1114,7 +1114,7 @@ func (q *Queries) GetPeerAddr(ctx context.Context, nostrPub string) (P2pPeerAddr
 const getPeerAddrIfOnline = `-- name: GetPeerAddrIfOnline :one
 SELECT nostr_pub, peer_id, multiaddrs, http_gateway, ygg_addr, updated_at, expires_at FROM p2p_peer_addr
 WHERE nostr_pub = ?
-  AND (http_gateway != '' OR ygg_addr != '')
+  AND (http_gateway != '' OR ygg_addr != '' OR peer_id != '')
   AND expires_at > unixepoch()
 `
 
@@ -2452,6 +2452,65 @@ func (q *Queries) InsertTagRepair(ctx context.Context, arg InsertTagRepairParams
 	return err
 }
 
+const listCachedMedia = `-- name: ListCachedMedia :many
+SELECT
+    b.cid, b.sha256_hash, b.size_bytes, b.pinned, b.created_at,
+    pm.mime_type, pm.url, p.author_pub
+FROM p2p_block b
+INNER JOIN post_media pm ON pm.sha256_hash = b.sha256_hash
+INNER JOIN post p ON p.event_id = pm.post_event_id
+GROUP BY b.cid
+ORDER BY b.created_at DESC
+LIMIT ?
+`
+
+type ListCachedMediaRow struct {
+	Cid        string
+	Sha256Hash string
+	SizeBytes  int64
+	Pinned     int64
+	CreatedAt  int64
+	MimeType   string
+	Url        string
+	AuthorPub  string
+}
+
+// File-level blocks (matched to a known post_media row, so this excludes
+// the individual chunk/leaf blocks of a multi-block file - see
+// pkg/swarm/blockstore.go's PutFileChunked) that this node currently has
+// stored, whether pinned (this device's own upload) or fetched from a peer.
+func (q *Queries) ListCachedMedia(ctx context.Context, limit int64) ([]ListCachedMediaRow, error) {
+	rows, err := q.db.QueryContext(ctx, listCachedMedia, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListCachedMediaRow
+	for rows.Next() {
+		var i ListCachedMediaRow
+		if err := rows.Scan(
+			&i.Cid,
+			&i.Sha256Hash,
+			&i.SizeBytes,
+			&i.Pinned,
+			&i.CreatedAt,
+			&i.MimeType,
+			&i.Url,
+			&i.AuthorPub,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listLocalRoutes = `-- name: ListLocalRoutes :many
 SELECT DISTINCT sha256_hash FROM p2p_route
 WHERE peer_pub = ? AND source = 'download' AND expires_at > unixepoch()
@@ -2492,6 +2551,45 @@ SELECT cid, sha256_hash, data_path, size_bytes, pinned, created_at FROM p2p_bloc
 
 func (q *Queries) ListP2PBlocks(ctx context.Context, limit int64) ([]P2pBlock, error) {
 	rows, err := q.db.QueryContext(ctx, listP2PBlocks, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []P2pBlock
+	for rows.Next() {
+		var i P2pBlock
+		if err := rows.Scan(
+			&i.Cid,
+			&i.Sha256Hash,
+			&i.DataPath,
+			&i.SizeBytes,
+			&i.Pinned,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listP2PBlocksPage = `-- name: ListP2PBlocksPage :many
+SELECT cid, sha256_hash, data_path, size_bytes, pinned, created_at FROM p2p_block ORDER BY cid LIMIT ? OFFSET ?
+`
+
+type ListP2PBlocksPageParams struct {
+	Limit  int64
+	Offset int64
+}
+
+func (q *Queries) ListP2PBlocksPage(ctx context.Context, arg ListP2PBlocksPageParams) ([]P2pBlock, error) {
+	rows, err := q.db.QueryContext(ctx, listP2PBlocksPage, arg.Limit, arg.Offset)
 	if err != nil {
 		return nil, err
 	}
@@ -2922,6 +3020,7 @@ const upsertP2PBlock = `-- name: UpsertP2PBlock :exec
 INSERT INTO p2p_block (cid, sha256_hash, data_path, size_bytes, pinned)
 VALUES (?, ?, ?, ?, ?)
 ON CONFLICT(cid) DO UPDATE SET
+    sha256_hash = excluded.sha256_hash,
     data_path = excluded.data_path,
     size_bytes = excluded.size_bytes,
     pinned = excluded.pinned

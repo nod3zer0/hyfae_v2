@@ -2,14 +2,13 @@ package media
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"image"
 	_ "image/gif"
 	_ "image/jpeg"
 	_ "image/png"
+	"io"
 	"log"
 	"net/http"
 	"os"
@@ -69,14 +68,10 @@ func (s *Service) upload(payload json.RawMessage) (json.RawMessage, error) {
 
 	ctx := context.Background()
 
-	data, err := os.ReadFile(req.FilePath)
+	mimeType, err := detectMimeType(req.FilePath)
 	if err != nil {
 		return nil, fmt.Errorf("read file: %w", err)
 	}
-
-	hash := sha256.Sum256(data)
-	sha256Hex := hex.EncodeToString(hash[:])
-	mimeType := http.DetectContentType(data)
 	width, height := getImageDimensions(req.FilePath)
 
 	bs, err := swarm.NewSQLiteBlockstore(s.db, s.dataDir)
@@ -84,12 +79,21 @@ func (s *Service) upload(payload json.RawMessage) (json.RawMessage, error) {
 		return nil, fmt.Errorf("blockstore: %w", err)
 	}
 
-	c, err := bs.PutFile(ctx, req.FilePath, sha256Hex)
+	// PutFileChunked streams the file in one pass (chunking it into a DAG
+	// for large-file/multi-peer support — see pkg/swarm/blockstore.go) and
+	// hashes it as it goes, rather than reading the whole file into memory
+	// here just to compute a hash before a separate on-disk copy.
+	c, sha256Hex, err := bs.PutFileChunked(ctx, req.FilePath)
 	if err != nil {
 		return nil, fmt.Errorf("store block: %w", err)
 	}
 
-	log.Printf("[media] Stored locally: cid=%s sha256=%s size=%d", c.String(), sha256Hex, len(data))
+	st, err := os.Stat(req.FilePath)
+	if err != nil {
+		return nil, fmt.Errorf("stat file: %w", err)
+	}
+
+	log.Printf("[media] Stored locally: cid=%s sha256=%s size=%d", c.String(), sha256Hex, st.Size())
 
 	result := MediaAttachment{
 		CID:      c.String(),
@@ -97,7 +101,7 @@ func (s *Service) upload(payload json.RawMessage) (json.RawMessage, error) {
 		MimeType: mimeType,
 		Width:    width,
 		Height:   height,
-		FileSize: len(data),
+		FileSize: int(st.Size()),
 	}
 
 	if s.isBlossomEnabled(ctx) {
@@ -193,6 +197,24 @@ func (s *Service) getBlossomServer(ctx context.Context) string {
 		return val
 	}
 	return defaultBlossomServer
+}
+
+// detectMimeType reads only the small prefix http.DetectContentType actually
+// looks at, instead of loading the whole (possibly large) file into memory
+// just to sniff its type.
+func detectMimeType(filePath string) (string, error) {
+	f, err := os.Open(filePath)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+
+	buf := make([]byte, 512)
+	n, err := f.Read(buf)
+	if err != nil && err != io.EOF {
+		return "", err
+	}
+	return http.DetectContentType(buf[:n]), nil
 }
 
 func getImageDimensions(filePath string) (int, int) {

@@ -172,9 +172,13 @@ func intentToSQL(x, y *float64) intentSQL {
 	return r
 }
 
-func (s *Service) resolveMediaURL(ctx context.Context, sha256, authorPub, originalURL string) string {
-	resolved := swarm.ResolveBlock(ctx, s.db, sha256, authorPub, originalURL)
-	if resolved == originalURL && sha256 != "" {
+func (s *Service) resolveMediaURL(ctx context.Context, sha256, originalURL string) string {
+	resolved := swarm.ResolveBlock(ctx, s.db, sha256, originalURL)
+	// Only worth background-caching when resolution fell through to a real
+	// Blossom URL unchanged — CID-only content (no Blossom URL at all, e.g.
+	// Blossom disabled) has nothing here to fetch over HTTP; that's the
+	// Bitswap prefetcher's job (pkg/swarm/prefetch.go's tryBitswap).
+	if resolved == originalURL && sha256 != "" && originalURL != "" {
 		if gwURL, _ := s.db.Q.GetConfig(ctx, "swarm.gateway_url"); gwURL != "" {
 			s.backgroundCache(sha256, originalURL)
 		}
@@ -254,7 +258,7 @@ func (s *Service) buildFeedItem(ctx context.Context, p dbgen.Post) (map[string]i
 	mediaList := []map[string]interface{}{}
 	if mediaRows, err := s.db.Q.GetPostMedia(ctx, p.EventID); err == nil && len(mediaRows) > 0 {
 		for _, m := range mediaRows {
-			resolved := s.resolveMediaURL(ctx, m.Sha256Hash, p.AuthorPub, m.Url)
+			resolved := s.resolveMediaURL(ctx, m.Sha256Hash, m.Url)
 			entry := map[string]interface{}{
 				"url":         resolved,
 				"fallbackUrl": m.Url,
@@ -275,7 +279,7 @@ func (s *Service) buildFeedItem(ctx context.Context, p dbgen.Post) (map[string]i
 			}
 			mediaList = append(mediaList, entry)
 		}
-		imageUrl = s.resolveMediaURL(ctx, mediaRows[0].Sha256Hash, p.AuthorPub, mediaRows[0].Url)
+		imageUrl = s.resolveMediaURL(ctx, mediaRows[0].Sha256Hash, mediaRows[0].Url)
 	}
 
 	item := map[string]interface{}{
@@ -451,7 +455,13 @@ func (s *Service) postCreate(payload json.RawMessage) (json.RawMessage, error) {
 		tags = append(tags, nostr.Tag{"intent", fmt.Sprintf("%.2f", *req.IntentX), fmt.Sprintf("%.2f", *req.IntentY)})
 	}
 
-	// NIP-92: append media references to content and build imeta tags
+	// NIP-92: append media references to content and build imeta tags.
+	// multiaddr is embedded per-attachment (below) so a post resolves over
+	// Bitswap on its own, without depending on our separate Kind 10094
+	// address announcement having reached the requester first — see
+	// pkg/swarm/prefetch.go's tryBitswap, which needs a PeerID+dialable
+	// address to connect.
+	multiaddr, _ := s.db.Q.GetConfig(ctx, "swarm.multiaddr")
 	content := req.Content
 	for _, m := range req.Media {
 		if m.URL != "" {
@@ -470,6 +480,9 @@ func (s *Service) postCreate(payload json.RawMessage) (json.RawMessage, error) {
 		)
 		if m.CID != "" {
 			imetaParts = append(imetaParts, fmt.Sprintf("cid %s", m.CID))
+		}
+		if multiaddr != "" {
+			imetaParts = append(imetaParts, fmt.Sprintf("p2p %s", multiaddr))
 		}
 		if m.Width > 0 && m.Height > 0 {
 			imetaParts = append(imetaParts, fmt.Sprintf("dim %dx%d", m.Width, m.Height))
@@ -491,6 +504,7 @@ func (s *Service) postCreate(payload json.RawMessage) (json.RawMessage, error) {
 	if err := evt.Sign(me.EncryptedNostrPriv); err != nil {
 		return nil, fmt.Errorf("sign failed: %w", err)
 	}
+	log.Printf("[twitter] postCreate: raw event: %s", evt.String())
 
 	if err := s.db.Q.InsertNode(ctx, me.NostrPub); err != nil {
 		log.Printf("[twitter] InsertNode warning: %v", err)

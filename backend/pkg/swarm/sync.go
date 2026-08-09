@@ -7,6 +7,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/libp2p/go-libp2p/core/peer"
+	ma "github.com/multiformats/go-multiaddr"
 	"github.com/nbd-wtf/go-nostr"
 
 	"nod3zer0/hyfae-v2/backend/pkg/relay"
@@ -192,6 +194,48 @@ func storePeerAttestation(ctx context.Context, db *store.DB, ev *nostr.Event) {
 		ev.PubKey[:8], a.SubjectPub[:min(8, len(a.SubjectPub))], a.BytesReceived, a.BlocksReceived)
 }
 
+// UpsertPeerAddrFromPost fills in a peer's dialable libp2p multiaddr from
+// one of their posts (see the "p2p" imeta field built in pkg/twitter's
+// postCreate and parsed in pkg/twitter/sync.go), but only as a fallback
+// when we don't already know a PeerID for them — a post can be
+// backfilled/historical, so its embedded info may be stale by the time
+// it's ingested, and must never clobber a fresher live Kind 10094
+// announcement (storePeerAddress). Stops being consulted at all once any
+// address, from either source, exists — that address's own periodic
+// re-announcement/TTL then takes over.
+func UpsertPeerAddrFromPost(ctx context.Context, db *store.DB, nostrPub, multiaddr string) {
+	if multiaddr == "" {
+		return
+	}
+	if existing, err := db.Q.GetPeerAddr(ctx, nostrPub); err == nil && existing.PeerID != "" {
+		return
+	}
+
+	addr, err := ma.NewMultiaddr(multiaddr)
+	if err != nil {
+		return
+	}
+	info, err := peer.AddrInfoFromP2pAddr(addr)
+	if err != nil {
+		return
+	}
+	addrs := make([]string, len(info.Addrs))
+	for i, a := range info.Addrs {
+		addrs[i] = a.String()
+	}
+	multiaddrsJSON, err := json.Marshal(addrs)
+	if err != nil {
+		return
+	}
+
+	db.Q.UpsertPeerAddr(ctx, dbgen.UpsertPeerAddrParams{
+		NostrPub:   nostrPub,
+		PeerID:     info.ID.String(),
+		Multiaddrs: string(multiaddrsJSON),
+		ExpiresAt:  time.Now().Add(PeerAddressTTL).Unix(),
+	})
+}
+
 func storePeerAddress(ctx context.Context, db *store.DB, ev *nostr.Event) {
 	if _, err := db.Q.GetNodeByPub(ctx, ev.PubKey); err != nil {
 		return
@@ -223,8 +267,8 @@ func storePeerAddress(ctx context.Context, db *store.DB, ev *nostr.Event) {
 		ExpiresAt:   expiresAt,
 	})
 
-	log.Printf("[swarm] Stored peer address from %s (peer=%s gateway=%s)",
-		ev.PubKey[:min(8, len(ev.PubKey))], p.PeerID[:min(8, len(p.PeerID))], p.HTTPGateway)
+	log.Printf("[swarm] Stored peer address from %s (peer=%s multiaddrs=%d)",
+		ev.PubKey[:min(8, len(ev.PubKey))], p.PeerID[:min(8, len(p.PeerID))], len(p.Multiaddrs))
 }
 
 func routePruneLoop(ctx context.Context, db *store.DB) {

@@ -4,6 +4,7 @@ package swarm
 
 import (
 	"context"
+	cryptorand "crypto/rand"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -74,6 +75,8 @@ func (s *Service) Handle(operation string, payload json.RawMessage) (json.RawMes
 		return s.peersAddrs()
 	case "ygg.status":
 		return s.yggStatus()
+	case "media.cached":
+		return s.mediaCached(payload)
 	default:
 		return nil, fmt.Errorf("unknown swarm operation: %s", operation)
 	}
@@ -100,7 +103,7 @@ func (s *Service) status() (json.RawMessage, error) {
 		}
 	}
 	if s.gateway != nil {
-		result["gatewayAddr"] = s.gateway.Addr()
+		result["gatewayAddr"] = s.gateway.LocalAddr()
 	}
 	return json.Marshal(result)
 }
@@ -125,27 +128,36 @@ func (s *Service) start(payload json.RawMessage) (json.RawMessage, error) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 
-	var yggNode *yggdrasil.Node
-	yggAddr := ""
-	if seedHex, err := s.db.Q.GetConfig(ctx, "ygg.ed25519_seed"); err == nil && seedHex != "" {
-		seedBytes, err := hex.DecodeString(seedHex)
-		if err == nil && len(seedBytes) == 32 {
-			node, err := yggdrasil.NewNode(seedBytes, req.Port, nil)
-			if err != nil {
-				log.Printf("[swarm] Yggdrasil failed to start: %v (continuing without)", err)
-			} else {
-				yggNode = node
-				yggAddr = node.Address.String()
-				log.Printf("[swarm] Yggdrasil started: addr=%s", yggAddr)
-			}
+	seedHex, err := s.db.Q.GetConfig(ctx, "ygg.ed25519_seed")
+	if err != nil || seedHex == "" {
+		seedBytes := make([]byte, 32)
+		if _, err := cryptorand.Read(seedBytes); err != nil {
+			cancel()
+			return nil, fmt.Errorf("generate yggdrasil seed: %w", err)
+		}
+		seedHex = hex.EncodeToString(seedBytes)
+		if err := s.db.Q.SetConfig(ctx, dbgen.SetConfigParams{Key: "ygg.ed25519_seed", Value: seedHex}); err != nil {
+			cancel()
+			return nil, fmt.Errorf("persist yggdrasil seed: %w", err)
 		}
 	}
+	seedBytes, err := hex.DecodeString(seedHex)
+	if err != nil || len(seedBytes) != 32 {
+		cancel()
+		return nil, fmt.Errorf("invalid yggdrasil seed in config")
+	}
+
+	yggNode, err := yggdrasil.NewNode(seedBytes, req.Port, nil)
+	if err != nil {
+		cancel()
+		return nil, fmt.Errorf("failed to start yggdrasil: %w", err)
+	}
+	yggAddr := yggNode.Address.String()
+	log.Printf("[swarm] Yggdrasil started: addr=%s", yggAddr)
 
 	host, err := NewSwarmHost(ctx, s.db, s.dataDir, req.Port, yggNode)
 	if err != nil {
-		if yggNode != nil {
-			yggNode.Close()
-		}
+		yggNode.Close()
 		cancel()
 		return nil, fmt.Errorf("failed to start swarm: %w", err)
 	}
@@ -155,32 +167,42 @@ func (s *Service) start(payload json.RawMessage) (json.RawMessage, error) {
 	s.cancel = cancel
 
 	peerID := host.PeerID.String()
-	multiaddr := ""
-	if addrs := host.Host.Addrs(); len(addrs) > 0 {
-		multiaddr = addrs[0].String() + "/p2p/" + peerID
-	}
+	// Must be the Yggdrasil address specifically, not just "whichever
+	// address happens to be first" — host.Host.Addrs() also includes
+	// plain-TCP LAN/loopback addresses (from the always-present
+	// /ip4/0.0.0.0/tcp/<port> listener in host.go), and their ordering
+	// relative to the ygg one isn't guaranteed. A device with more network
+	// interfaces (e.g. a desktop with WiFi+Ethernet+VPN) is more likely to
+	// have a non-ygg address land first, silently announcing an address
+	// nothing else can ever dial. yggNode.DialMultiaddr() already builds
+	// the correct /ygg/<addr>/tcp/<port> form directly from the node's own
+	// fields, bypassing Addrs() entirely.
+	multiaddr := yggNode.DialMultiaddr() + "/p2p/" + peerID
 
 	gatewayPort := req.Port + 1
 	gw := NewGateway(s.db, host.BS, gatewayPort)
 	if err := gw.Start(ctx); err != nil {
-		log.Printf("[swarm] Gateway failed to start: %v (continuing without HTTP gateway)", err)
-	} else {
-		s.gateway = gw
+		yggNode.Close()
+		host.Close()
+		s.host = nil
+		s.running = false
+		s.cancel = nil
+		cancel()
+		return nil, fmt.Errorf("failed to start gateway: %w", err)
 	}
+	s.gateway = gw
 
 	s.db.Q.SetConfig(ctx, dbgen.SetConfigParams{Key: "swarm.peer_id", Value: peerID})
 	s.db.Q.SetConfig(ctx, dbgen.SetConfigParams{Key: "swarm.multiaddr", Value: multiaddr})
 	s.db.Q.SetConfig(ctx, dbgen.SetConfigParams{Key: "swarm.data_dir", Value: s.dataDir})
 
-	gatewayAddr := ""
-	if s.gateway != nil {
-		gatewayAddr = s.gateway.Addr()
-		s.db.Q.SetConfig(ctx, dbgen.SetConfigParams{Key: "swarm.gateway_url", Value: gatewayAddr})
-	}
+	s.db.Q.SetConfig(ctx, dbgen.SetConfigParams{Key: "swarm.gateway_url", Value: s.gateway.LocalAddr()})
 
-	go StartAnnouncer(ctx, s.db, s.mgr, peerID, multiaddr, gatewayAddr, yggAddr)
+	// Cross-peer transfer is Bitswap-only now (see pkg/swarm/prefetch.go) —
+	// there's no HTTP gateway address to announce to other peers anymore.
+	go StartAnnouncer(ctx, s.db, s.mgr, peerID, multiaddr, "", yggAddr)
 
-	s.prefetcher = NewPrefetcher(s.db, s.dataDir)
+	s.prefetcher = NewPrefetcher(s.db, s.dataDir, host)
 	s.prefetcher.Start()
 
 	log.Printf("[swarm] Service started on port %d (gateway on %d)", req.Port, gatewayPort)
@@ -390,6 +412,44 @@ func (s *Service) statsCommunity() (json.RawMessage, error) {
 			"bytesServed":  toInt64(r.BytesServed),
 			"blocksServed": toInt64(r.BlocksServed),
 			"attesters":    r.Attesters,
+		})
+	}
+	return json.Marshal(result)
+}
+
+// mediaCached lists file-level media this node currently has stored —
+// either pinned (this device's own upload) or cached after being fetched
+// from a peer via Bitswap (see pkg/swarm/prefetch.go's tryBitswap) — so the
+// P2P Swarm screen can show what's actually being cached/served, not just
+// aggregate byte counters.
+func (s *Service) mediaCached(payload json.RawMessage) (json.RawMessage, error) {
+	var req struct {
+		Limit int64 `json:"limit"`
+	}
+	if payload != nil {
+		json.Unmarshal(payload, &req)
+	}
+	if req.Limit <= 0 {
+		req.Limit = 100
+	}
+
+	ctx := context.Background()
+	rows, err := s.db.Q.ListCachedMedia(ctx, req.Limit)
+	if err != nil {
+		return json.Marshal([]any{})
+	}
+
+	result := make([]map[string]any, 0, len(rows))
+	for _, r := range rows {
+		result = append(result, map[string]any{
+			"cid":       r.Cid,
+			"sha256":    r.Sha256Hash,
+			"sizeBytes": r.SizeBytes,
+			"pinned":    r.Pinned != 0,
+			"createdAt": r.CreatedAt,
+			"mimeType":  r.MimeType,
+			"url":       r.Url,
+			"authorPub": r.AuthorPub,
 		})
 	}
 	return json.Marshal(result)

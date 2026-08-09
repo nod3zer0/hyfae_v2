@@ -12,6 +12,7 @@ import 'tag_repair_sheet.dart';
 import '../../../shared/widgets/aggregated_context_box.dart';
 import '../../../shared/widgets/avatar_widget.dart';
 import '../../../shared/widgets/compass_grid.dart';
+import '../../../shared/widgets/feed_video_player.dart';
 import '../../../shared/widgets/tag_chip.dart';
 import '../../../shared/widgets/wot_score_badge.dart';
 import '../../profile/profile_screen.dart';
@@ -510,14 +511,34 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard> {
   }
 
   Widget _buildMediaImage(MediaAttachment media, {double? width, double? height}) {
+    // With Blossom disabled and no P2P source resolved yet, a media
+    // attachment can have neither a usable url nor a fallbackUrl — still
+    // valid (see MediaAttachment.cid), just nothing to display yet.
+    final primaryUrl = media.url ?? media.fallbackUrl;
+    if (primaryUrl == null) {
+      return Container(
+        width: width ?? double.infinity,
+        height: height ?? 160,
+        color: HyfaeColors.card,
+        alignment: Alignment.center,
+        child: const Icon(Icons.cloud_off_outlined, color: HyfaeColors.textMuted),
+      );
+    }
+    if (media.isVideo) {
+      return FeedVideoPlayer(
+        url: primaryUrl,
+        width: width,
+        height: height ?? 300,
+      );
+    }
     return Image.network(
-      media.url,
+      primaryUrl,
       fit: BoxFit.cover,
       width: width ?? double.infinity,
       height: height,
       errorBuilder: (_, __, ___) {
         final fallback = media.fallbackUrl;
-        if (fallback != null && fallback != media.url) {
+        if (fallback != null && fallback != primaryUrl) {
           return Image.network(
             fallback,
             fit: BoxFit.cover,

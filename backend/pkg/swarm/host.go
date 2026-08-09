@@ -17,7 +17,6 @@ import (
 
 	"github.com/ipfs/boxo/bitswap"
 	"github.com/ipfs/boxo/bitswap/network/bsnet"
-	"github.com/ipfs/boxo/blockstore"
 
 	routinghelpers "github.com/libp2p/go-libp2p-routing-helpers"
 
@@ -69,12 +68,10 @@ func NewSwarmHost(ctx context.Context, db *store.DB, dataDir string, listenPort 
 		return nil, fmt.Errorf("blockstore: %w", err)
 	}
 
-	bsBS := blockstore.NewBlockstore(newDatastoreAdapter(bs))
-
 	swarmCtx, swarmCancel := context.WithCancel(ctx)
 
 	network := bsnet.NewFromIpfsHost(h)
-	exchange := bitswap.New(swarmCtx, network, routinghelpers.Null{}, bsBS)
+	exchange := bitswap.New(swarmCtx, network, routinghelpers.Null{}, bs)
 
 	RegisterRouteProtocol(h, db)
 

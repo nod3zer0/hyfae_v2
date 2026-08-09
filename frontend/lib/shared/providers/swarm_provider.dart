@@ -45,6 +45,39 @@ class SwarmLocalStats {
   });
 }
 
+class CachedMediaItem {
+  final String cid;
+  final String sha256;
+  final int sizeBytes;
+  final bool pinned;
+  final int createdAt;
+  final String mimeType;
+  final String url;
+  final String authorPub;
+
+  const CachedMediaItem({
+    required this.cid,
+    required this.sha256,
+    this.sizeBytes = 0,
+    this.pinned = false,
+    this.createdAt = 0,
+    this.mimeType = '',
+    this.url = '',
+    this.authorPub = '',
+  });
+
+  factory CachedMediaItem.fromJson(Map map) => CachedMediaItem(
+    cid: map['cid']?.toString() ?? '',
+    sha256: map['sha256']?.toString() ?? '',
+    sizeBytes: (map['sizeBytes'] as num?)?.toInt() ?? 0,
+    pinned: map['pinned'] == true,
+    createdAt: (map['createdAt'] as num?)?.toInt() ?? 0,
+    mimeType: map['mimeType']?.toString() ?? '',
+    url: map['url']?.toString() ?? '',
+    authorPub: map['authorPub']?.toString() ?? '',
+  );
+}
+
 class CommunityMember {
   final String nostrPub;
   final int bytesServed;
@@ -196,4 +229,36 @@ final swarmCommunityProvider =
       attesters: (map['attesters'] as num?)?.toInt() ?? 0,
     );
   }).toList();
+});
+
+// What this node is actually caching/serving right now (pkg/swarm's
+// "media.cached" op) — pinned (own uploads) and fetched-from-peer content,
+// for the P2P Swarm screen to show concretely rather than just counters.
+final swarmCachedMediaProvider =
+    FutureProvider<List<CachedMediaItem>>((ref) async {
+  final engine = ref.watch(engineProvider);
+
+  final event = await EngineHelper.sendRequest(
+    engine: engine,
+    module: 'swarm',
+    operation: BackendEndpoints.swarmMediaCached,
+    type: EngineOperationType.query,
+  );
+
+  // Surface backend errors (e.g. an unknown "media.cached" op on a build
+  // that predates it) instead of silently rendering as "nothing cached" —
+  // that swallowed error looked identical to a genuinely empty cache.
+  if (event.type == 'error') {
+    throw Exception(event.payload['message']?.toString() ?? 'media.cached failed');
+  }
+
+  final list = event.payload['result'];
+  if (list is! List) {
+    return event.payload.entries
+        .where((e) => e.value is Map)
+        .map((e) => CachedMediaItem.fromJson(e.value as Map))
+        .toList();
+  }
+
+  return list.map((m) => CachedMediaItem.fromJson(m as Map)).toList();
 });

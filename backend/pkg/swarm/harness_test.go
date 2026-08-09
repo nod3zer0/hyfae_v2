@@ -4,33 +4,46 @@ package swarm
 
 import (
 	"context"
+	cryptorand "crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
+	"fmt"
 	"net"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
 	"nod3zer0/hyfae-v2/backend/pkg/store"
 	"nod3zer0/hyfae-v2/backend/pkg/store/dbgen"
+	"nod3zer0/hyfae-v2/backend/pkg/yggdrasil"
 )
 
+// testYggPort is the libp2p-over-Yggdrasil port every test peer's Node uses.
+// It's a coordinate within each peer's own private, in-process netstack —
+// not a real OS port — so reusing the same constant across peers is safe.
+const testYggPort = 4001
+
 // testPeer wires together a full, real swarm stack (libp2p host, gateway,
-// blockstore, prefetcher) over loopback TCP, backed by its own in-memory
-// SQLite DB — exercising the same production code as a real device, minus
-// Yggdrasil (yggNode=nil is an already-supported no-op path).
+// blockstore, prefetcher) over a real, privately-peered Yggdrasil mesh,
+// backed by its own in-memory SQLite DB — exercising the same production
+// code as a real device, including the overlay transport peers actually
+// depend on to reach each other without a public IP or NAT traversal.
 type testPeer struct {
 	nostrPub   string
 	db         *store.DB
 	dataDir    string
 	host       *SwarmHost
 	gateway    *Gateway
-	gatewayURL string
 	prefetcher *Prefetcher
 }
 
-func newTestPeer(t *testing.T, nostrPub string) *testPeer {
+// newTestPeer starts a real embedded Yggdrasil node and peers it directly to
+// yggPeers (pass nil for the first peer in a chain/mesh — see
+// yggPeerURI to build entries for subsequent peers).
+func newTestPeer(t *testing.T, nostrPub string, yggPeers []string) *testPeer {
 	t.Helper()
 	ctx := context.Background()
 
@@ -52,20 +65,32 @@ func newTestPeer(t *testing.T, nostrPub string) *testPeer {
 		t.Fatalf("insert self node for %s: %v", nostrPub, err)
 	}
 
-	host, err := NewSwarmHost(ctx, db, dataDir, 0, nil)
+	seed := make([]byte, 32)
+	if _, err := cryptorand.Read(seed); err != nil {
+		t.Fatalf("generate yggdrasil seed for %s: %v", nostrPub, err)
+	}
+	yggNode, err := yggdrasil.NewNode(seed, testYggPort, yggPeers)
+	if err != nil {
+		t.Fatalf("start yggdrasil for %s: %v", nostrPub, err)
+	}
+	t.Cleanup(func() { yggNode.Close() })
+
+	host, err := NewSwarmHost(ctx, db, dataDir, 0, yggNode)
 	if err != nil {
 		t.Fatalf("new swarm host for %s: %v", nostrPub, err)
 	}
 	t.Cleanup(func() { host.Close() })
 
+	// The Gateway's loopback listener is a real OS socket shared by every
+	// test peer in this process, so it needs a genuinely free port — unlike
+	// testYggPort, which lives inside each peer's own private netstack.
 	gw := NewGateway(db, host.BS, pickFreePort(t))
 	if err := gw.Start(ctx); err != nil {
 		t.Fatalf("start gateway for %s: %v", nostrPub, err)
 	}
 	t.Cleanup(func() { gw.Stop() })
 
-	gatewayURL := gw.Addr()
-	if err := db.Q.SetConfig(ctx, dbgen.SetConfigParams{Key: "swarm.gateway_url", Value: gatewayURL}); err != nil {
+	if err := db.Q.SetConfig(ctx, dbgen.SetConfigParams{Key: "swarm.gateway_url", Value: gw.LocalAddr()}); err != nil {
 		t.Fatalf("set gateway_url config for %s: %v", nostrPub, err)
 	}
 
@@ -75,8 +100,97 @@ func newTestPeer(t *testing.T, nostrPub string) *testPeer {
 		dataDir:    dataDir,
 		host:       host,
 		gateway:    gw,
-		gatewayURL: gatewayURL,
-		prefetcher: NewPrefetcher(db, dataDir),
+		prefetcher: NewPrefetcher(db, dataDir, host),
+	}
+}
+
+// multiaddr returns p's real dialable libp2p multiaddr, including the
+// /p2p/<peerID> suffix — the same shape Prefetcher.bitswapCandidates reads
+// from p2p_peer_addr.multiaddrs in production.
+func (p *testPeer) multiaddr() string {
+	return p.host.Host.Addrs()[0].String() + "/p2p/" + p.host.PeerID.String()
+}
+
+// yggPeerURI returns a peering URI other Yggdrasil nodes can use to connect
+// directly to p, for building a private test mesh without public bootstrap
+// peers. p's ListenAddr is bound to the wildcard address ("[::]:port"),
+// which isn't itself dialable, so this rewrites it to loopback.
+func yggPeerURI(p *testPeer) string {
+	_, port, err := net.SplitHostPort(p.host.YggNode.ListenAddr)
+	if err != nil {
+		panic(fmt.Sprintf("yggPeerURI: invalid ListenAddr %q: %v", p.host.YggNode.ListenAddr, err))
+	}
+	return fmt.Sprintf("tcp://127.0.0.1:%s", port)
+}
+
+type yggPair struct{ from, to *testPeer }
+
+// waitForYggMesh blocks until every peer can reach every other peer at the
+// raw Yggdrasil transport level (a TCP dial to their libp2p listen port
+// succeeds), or fails the test if that doesn't happen within timeout.
+// Yggdrasil route convergence latency is variable (unlike the deterministic
+// prefetcher tick loop that follows), so this keeps that variability from
+// surfacing as flaky Bitswap-connect failures. Deliberately doesn't go
+// through libp2p's own handshake — this only needs to prove the underlying
+// mesh routes packets between these two addresses yet, not that a full
+// connection succeeds (Prefetcher.connectCandidates does that later, for
+// real, as part of what's under test).
+//
+// Pairs that have already succeeded are dropped from the retry set instead
+// of being re-probed every round: with numPeers²-numPeers concurrent probes
+// against real embedded netstacks all sharing one process, transient
+// scheduling/CPU-contention timeouts on a handful of probes are expected
+// each round even once the mesh has genuinely converged, so requiring every
+// probe to succeed within the same round would never be satisfied.
+func waitForYggMesh(t *testing.T, peers []*testPeer, timeout time.Duration) {
+	t.Helper()
+
+	pending := make([]yggPair, 0, len(peers)*(len(peers)-1))
+	for _, from := range peers {
+		for _, to := range peers {
+			if from != to {
+				pending = append(pending, yggPair{from, to})
+			}
+		}
+	}
+
+	deadline := time.Now().Add(timeout)
+	for {
+		var mu sync.Mutex
+		var wg sync.WaitGroup
+		var stillPending []yggPair
+		sem := make(chan struct{}, 32)
+
+		for _, pair := range pending {
+			wg.Add(1)
+			go func(pair yggPair) {
+				defer wg.Done()
+				sem <- struct{}{}
+				defer func() { <-sem }()
+
+				dialCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+				defer cancel()
+				addr := fmt.Sprintf("[%s]:%d", pair.to.host.YggNode.Address, testYggPort)
+				conn, err := pair.from.host.YggNode.Stack.DialContext(dialCtx, "tcp6", addr)
+				if err == nil {
+					conn.Close()
+					return
+				}
+				mu.Lock()
+				stillPending = append(stillPending, pair)
+				mu.Unlock()
+			}(pair)
+		}
+		wg.Wait()
+
+		pending = stillPending
+		if len(pending) == 0 {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("yggdrasil mesh did not converge within %s (%d pairs never succeeded)", timeout, len(pending))
+		}
+		time.Sleep(300 * time.Millisecond)
 	}
 }
 
@@ -176,9 +290,9 @@ func (p *testPeer) receiveFeedEntry(t *testing.T, pf postedFile) {
 	}
 }
 
-// seedFollow makes `a` follow `b` and records `b`'s real gateway address in
-// `a`'s own peer-address table, mirroring what a real Kind 10094 heartbeat
-// from `b` (relayed through the social graph) would populate.
+// seedFollow makes `a` follow `b` and records `b`'s real dialable multiaddr
+// in `a`'s own peer-address table, mirroring what a real Kind 10094
+// heartbeat from `b` (relayed through the social graph) would populate.
 func seedFollow(t *testing.T, a, b *testPeer) {
 	t.Helper()
 	ctx := context.Background()
@@ -193,11 +307,14 @@ func seedFollow(t *testing.T, a, b *testPeer) {
 	}); err != nil {
 		t.Fatalf("insert relationship: %v", err)
 	}
+	multiaddrsJSON, err := json.Marshal([]string{b.multiaddr()})
+	if err != nil {
+		t.Fatalf("marshal multiaddrs: %v", err)
+	}
 	if err := a.db.Q.UpsertPeerAddr(ctx, dbgen.UpsertPeerAddrParams{
 		NostrPub:    b.nostrPub,
 		PeerID:      b.host.PeerID.String(),
-		Multiaddrs:  "[]",
-		HttpGateway: b.gatewayURL,
+		Multiaddrs:  string(multiaddrsJSON),
 		YggAddr:     "",
 		ExpiresAt:   time.Now().Add(time.Hour).Unix(),
 	}); err != nil {

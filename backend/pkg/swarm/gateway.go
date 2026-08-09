@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ipfs/go-cid"
+
 	"nod3zer0/hyfae-v2/backend/pkg/store"
 )
 
@@ -19,6 +21,14 @@ const (
 	GatewayWriteTimeout = 120 * time.Second
 )
 
+// Gateway serves this device's own already-fetched content to its own UI
+// over loopback HTTP — the Flutter frontend loads media via real OS
+// networking (Image.network), entirely outside the Go FFI boundary, so it
+// needs a normal http:// URL even though the rest of the app talks to Go
+// directly. Serving content to *other* peers is Bitswap's job (see
+// pkg/swarm/host.go/prefetch.go) — it needs no HTTP listener of its own,
+// since Bitswap's server answers any connected peer's request for a block
+// this node already has.
 type Gateway struct {
 	db     *store.DB
 	bs     *SQLiteBlockstore
@@ -43,20 +53,19 @@ func (gw *Gateway) Start(ctx context.Context) error {
 	})
 
 	gw.server = &http.Server{
-		Addr:         fmt.Sprintf(":%d", gw.port),
 		Handler:      mux,
 		ReadTimeout:  GatewayReadTimeout,
 		WriteTimeout: GatewayWriteTimeout,
 		BaseContext:  func(net.Listener) context.Context { return ctx },
 	}
 
-	ln, err := net.Listen("tcp", gw.server.Addr)
+	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", gw.port))
 	if err != nil {
 		return fmt.Errorf("gateway listen: %w", err)
 	}
 
 	go func() {
-		log.Printf("[gateway] HTTP server listening on :%d", gw.port)
+		log.Printf("[gateway] HTTP server listening on %s", ln.Addr())
 		if err := gw.server.Serve(ln); err != nil && err != http.ErrServerClosed {
 			log.Printf("[gateway] HTTP server error: %v", err)
 		}
@@ -81,14 +90,15 @@ func (gw *Gateway) Stop() error {
 	return nil
 }
 
-func (gw *Gateway) Addr() string {
-	return fmt.Sprintf("http://localhost:%d", gw.port)
+// LocalAddr is the loopback URL for this device's own UI to resolve its own
+// media through (e.g. swarm.gateway_url).
+func (gw *Gateway) LocalAddr() string {
+	return fmt.Sprintf("http://127.0.0.1:%d", gw.port)
 }
 
 func (gw *Gateway) handleBlockServe(w http.ResponseWriter, r *http.Request) {
-	// HEAD must be accepted alongside GET: resolver.probeGateway and the
-	// Prefetcher both probe liveness with HTTP HEAD before downloading.
-	// http.ServeFile already handles HEAD correctly (headers only, no body).
+	// HEAD must be accepted alongside GET for basic liveness probing.
+	// http.ServeContent already handles HEAD correctly (headers only, no body).
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
@@ -110,6 +120,25 @@ func (gw *Gateway) handleBlockServe(w http.ResponseWriter, r *http.Request) {
 		block = sha256Block
 	}
 
-	http.ServeFile(w, r, block.DataPath)
-}
+	root, err := cid.Decode(block.Cid)
+	if err != nil {
+		http.Error(w, "corrupt block record", http.StatusInternalServerError)
+		return
+	}
 
+	// nil exchange: this gateway only serves content this node already has
+	// locally — it must not trigger outbound Bitswap fetches on behalf of an
+	// HTTP requester. A multi-block file's root row's DataPath held only the
+	// root dag-pb node's own serialized bytes, not the reassembled file —
+	// OpenFile reconstructs the real content for both that case and the
+	// single raw-block case. http.ServeContent (not ServeFile) keeps Range
+	// support since DagReader implements io.ReadSeeker.
+	reader, err := gw.bs.OpenFile(r.Context(), root, nil)
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	defer reader.Close()
+
+	http.ServeContent(w, r, cidStr, time.Time{}, reader)
+}

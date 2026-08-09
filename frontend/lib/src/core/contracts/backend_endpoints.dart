@@ -39,6 +39,8 @@ abstract final class BackendEndpoints {
 
   // Media
   static const String mediaUpload = 'upload';
+  static const String mediaConfigGet = 'config.get';
+  static const String mediaConfigSet = 'config.set';
 
   // Swarm / P2P
   static const String swarmStatus = 'status';
@@ -49,6 +51,7 @@ abstract final class BackendEndpoints {
   static const String swarmPeersList = 'peers.list';
   static const String swarmStatsLocal = 'stats.local';
   static const String swarmStatsCommunity = 'stats.community';
+  static const String swarmMediaCached = 'media.cached';
   static const String swarmVolunteerStart = 'volunteer.start';
   static const String swarmUploadRequest = 'upload.request';
   static const String swarmUploadsList = 'uploads.list';

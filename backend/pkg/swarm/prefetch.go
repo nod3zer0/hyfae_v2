@@ -4,13 +4,21 @@ package swarm
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"io"
 	"log"
 	"net/http"
-	"sort"
 	"sync"
+	"sync/atomic"
 	"time"
+
+	"github.com/ipfs/go-cid"
+	"github.com/libp2p/go-libp2p/core/network"
+	"github.com/libp2p/go-libp2p/core/peer"
+	ma "github.com/multiformats/go-multiaddr"
 
 	"nod3zer0/hyfae-v2/backend/pkg/store"
 	"nod3zer0/hyfae-v2/backend/pkg/store/dbgen"
@@ -18,24 +26,25 @@ import (
 
 const (
 	defaultPrefetchInterval = 30 * time.Second
-	defaultCooldown         = 5 * time.Minute
 	maxPrefetchBatch        = 50
-	maxItemsPerPeer         = 5
 	maxConcurrentPeers      = 3
-	maxPrefetchSize         = 50 * 1024 * 1024
-	authorScoreBonus        = 2
+	maxPrefetchSize         = 2 * 1024 * 1024 * 1024 // 2 GiB — a safety valve, not a design limit now that files are chunked
+	bitswapConnectTimeout   = 5 * time.Second
+	bitswapFetchTimeout     = 30 * time.Second
 )
 
 type Prefetcher struct {
 	db       *store.DB
 	dataDir  string
 	interval time.Duration
-	cooldown time.Duration
 
-	inflight  sync.Map
-	offlineMu sync.Mutex
-	offline   map[string]time.Time
-	cancel    context.CancelFunc
+	// host gives access to the libp2p Host (to connect to candidate peers)
+	// and the Bitswap exchange (to fetch their blocks). nil in tests that
+	// don't need it; guarded before use.
+	host *SwarmHost
+
+	inflight sync.Map
+	cancel   context.CancelFunc
 }
 
 type pendingItem struct {
@@ -45,21 +54,12 @@ type pendingItem struct {
 	AuthorPub string
 }
 
-type peerInfo struct {
-	gateway  string
-	nostrPub string
-	items    []*pendingItem
-	isAuthor map[string]bool
-	score    float64
-}
-
-func NewPrefetcher(db *store.DB, dataDir string) *Prefetcher {
+func NewPrefetcher(db *store.DB, dataDir string, host *SwarmHost) *Prefetcher {
 	return &Prefetcher{
 		db:       db,
 		dataDir:  dataDir,
 		interval: defaultPrefetchInterval,
-		cooldown: defaultCooldown,
-		offline:  make(map[string]time.Time),
+		host:     host,
 	}
 }
 
@@ -90,9 +90,11 @@ func (p *Prefetcher) loop(ctx context.Context) {
 	}
 }
 
-// tick runs one prefetch cycle: gather → discover → score → assign → execute.
+// tick runs one prefetch cycle: gather pending items, try Bitswap (the
+// primary transfer tier — connects to candidate peers and can pull
+// different blocks of one file from different peers concurrently), then
+// fall back to Blossom for whatever's left.
 func (p *Prefetcher) tick(ctx context.Context) {
-	// Stage 1: Gather pending items
 	rows, err := p.db.Q.GetPendingP2PMedia(ctx, maxPrefetchBatch)
 	if err != nil || len(rows) == 0 {
 		return
@@ -118,244 +120,219 @@ func (p *Prefetcher) tick(ctx context.Context) {
 	if len(items) == 0 {
 		return
 	}
+	all := items
 
-	// Stage 2: Discover peers
-	peers := p.discoverPeers(ctx, me.NostrPub, items)
+	remaining := p.tryBitswap(ctx, me.NostrPub, items)
+	downloaded := len(items) - len(remaining)
 
-	// Stage 3: Score peers
-	for _, peer := range peers {
-		peer.score = p.scorePeer(peer)
+	if len(remaining) > 0 && blossomEnabled(ctx, p.db) {
+		var withURL []*pendingItem
+		for _, item := range remaining {
+			if item.URL != "" {
+				withURL = append(withURL, item)
+			}
+		}
+		downloaded += p.downloadFromBlossom(ctx, withURL)
 	}
 
-	// Stage 4: Assign items to peers (greedy-then-spread)
-	assignments, blossomFallback := p.assignItems(peers, items)
-
-	assignedCount := 0
-	for _, assigned := range assignments {
-		assignedCount += len(assigned)
-	}
-	log.Printf("[prefetch] tick: %d pending, %d peers discovered, %d items assigned",
-		len(items), len(peers), assignedCount)
-
-	// Stage 5: Execute downloads
-	downloaded := p.execute(ctx, assignments, blossomFallback)
-
-	// Clean up inflight for items we attempted (whether successful or not)
-	for _, item := range items {
+	for _, item := range all {
 		p.inflight.Delete(item.Sha256)
 	}
 
 	if downloaded > 0 {
-		log.Printf("[prefetch] tick complete: %d downloaded", downloaded)
+		log.Printf("[prefetch] tick complete: %d/%d downloaded", downloaded, len(all))
 	}
 }
 
-// discoverPeers builds a map of gateway → peerInfo from authors and common followers.
-func (p *Prefetcher) discoverPeers(ctx context.Context, myPub string, items []*pendingItem) map[string]*peerInfo {
-	peers := make(map[string]*peerInfo)
+// bitswapCandidate is a peer worth connecting to over libp2p for a Bitswap fetch.
+type bitswapCandidate struct {
+	peerID     string
+	multiaddrs string // JSON array, as stored in p2p_peer_addr.multiaddrs
+}
 
-	// Group items by author to avoid duplicate lookups
+// tryBitswap attempts to resolve as many items as possible over
+// libp2p/Bitswap and returns the ones that weren't. Skips entirely if this
+// process has no SwarmHost (e.g. unit tests exercising only Blossom).
+func (p *Prefetcher) tryBitswap(ctx context.Context, myPub string, items []*pendingItem) []*pendingItem {
+	if p.host == nil {
+		return items
+	}
+
 	byAuthor := make(map[string][]*pendingItem)
 	for _, item := range items {
 		byAuthor[item.AuthorPub] = append(byAuthor[item.AuthorPub], item)
 	}
 
+	resolved := make(map[string]bool, len(items))
 	for authorPub, authorItems := range byAuthor {
-		// Author's own gateway
-		if addr, err := p.db.Q.GetPeerAddrIfOnline(ctx, authorPub); err == nil {
-			if gw := peerGatewayURL(addr); gw != "" && !p.isOffline(gw) {
-				pi := p.getOrCreatePeer(peers, gw, addr.NostrPub)
-				for _, item := range authorItems {
-					pi.items = append(pi.items, item)
-					pi.isAuthor[item.Sha256] = true
-				}
-			}
-		}
-
-		// Common followers
-		followers, err := p.db.Q.GetCommonFollowsWithAddrs(ctx, dbgen.GetCommonFollowsWithAddrsParams{
-			FromPub:   myPub,
-			FromPub_2: authorPub,
-		})
-		if err != nil {
+		authorShort := authorPub[:min(8, len(authorPub))]
+		candidates := p.bitswapCandidates(ctx, myPub, authorPub)
+		if len(candidates) == 0 {
+			log.Printf("[prefetch] Bitswap: no candidate peers known for author %s (%d items)", authorShort, len(authorItems))
 			continue
 		}
-		for _, f := range followers {
-			gw := peerGatewayURL(f)
-			if gw == "" || p.isOffline(gw) {
+		// If none of these candidates are actually reachable, don't waste
+		// bitswapFetchTimeout per item waiting on an exchange with no one
+		// to ask — that adds up fast across many authors/ticks and starves
+		// the Blossom fallback of any chance to run in time.
+		if !p.connectCandidates(ctx, candidates) {
+			log.Printf("[prefetch] Bitswap: could not connect to any of %d candidate(s) for author %s", len(candidates), authorShort)
+			continue
+		}
+
+		for _, item := range authorItems {
+			itemShort := item.Sha256[:min(8, len(item.Sha256))]
+			root, err := cid.Decode(item.Cid)
+			if err != nil {
+				log.Printf("[prefetch] Bitswap: item %s has unparseable cid %q: %v", itemShort, item.Cid, err)
 				continue
 			}
-			pi := p.getOrCreatePeer(peers, gw, f.NostrPub)
-			for _, item := range authorItems {
-				if !p.peerHasItem(pi, item) {
-					pi.items = append(pi.items, item)
-				}
+			fetchCtx, cancel := context.WithTimeout(ctx, bitswapFetchTimeout)
+			err = p.fetchViaBitswap(fetchCtx, root, item.Sha256)
+			cancel()
+			if err != nil {
+				log.Printf("[prefetch] Bitswap: fetch failed for %s from author %s: %v", itemShort, authorShort, err)
+				continue
 			}
+			resolved[item.Sha256] = true
+			log.Printf("[prefetch] Cached %s via Bitswap", itemShort)
 		}
 	}
 
-	return peers
-}
-
-func (p *Prefetcher) getOrCreatePeer(peers map[string]*peerInfo, gateway, nostrPub string) *peerInfo {
-	pi, ok := peers[gateway]
-	if !ok {
-		pi = &peerInfo{
-			gateway:  gateway,
-			nostrPub: nostrPub,
-			isAuthor: make(map[string]bool),
-		}
-		peers[gateway] = pi
+	if len(resolved) == 0 {
+		return items
 	}
-	return pi
-}
-
-func (p *Prefetcher) peerHasItem(pi *peerInfo, item *pendingItem) bool {
-	for _, existing := range pi.items {
-		if existing.Sha256 == item.Sha256 {
-			return true
+	remaining := make([]*pendingItem, 0, len(items)-len(resolved))
+	for _, item := range items {
+		if !resolved[item.Sha256] {
+			remaining = append(remaining, item)
 		}
 	}
-	return false
+	return remaining
 }
 
-// scorePeer computes a peer's priority score. Extensible for future WoT/stability metrics.
-func (p *Prefetcher) scorePeer(peer *peerInfo) float64 {
-	score := float64(len(peer.items))
-	for range peer.isAuthor {
-		score += authorScoreBonus
+// bitswapCandidates gathers dialable (PeerID, Multiaddrs) pairs for an
+// author: their own announced address plus anyone we and they both follow
+// (a store-and-forward relay set — they may have already fetched/relayed
+// this content even if the original author is offline).
+func (p *Prefetcher) bitswapCandidates(ctx context.Context, myPub, authorPub string) []bitswapCandidate {
+	var out []bitswapCandidate
+	if addr, err := p.db.Q.GetPeerAddrIfOnline(ctx, authorPub); err == nil && addr.PeerID != "" {
+		out = append(out, bitswapCandidate{peerID: addr.PeerID, multiaddrs: addr.Multiaddrs})
 	}
-	return score
-}
-
-// assignItems distributes items across peers using greedy-then-spread.
-// Returns per-peer assignments and leftover items for Blossom fallback.
-func (p *Prefetcher) assignItems(peers map[string]*peerInfo, allItems []*pendingItem) (map[string][]*pendingItem, []*pendingItem) {
-	// Sort peers by score descending
-	sorted := make([]*peerInfo, 0, len(peers))
-	for _, pi := range peers {
-		sorted = append(sorted, pi)
-	}
-	sort.Slice(sorted, func(i, j int) bool {
-		return sorted[i].score > sorted[j].score
+	followers, err := p.db.Q.GetCommonFollowsWithAddrs(ctx, dbgen.GetCommonFollowsWithAddrsParams{
+		FromPub:   myPub,
+		FromPub_2: authorPub,
 	})
-
-	assigned := make(map[string]bool)     // sha256 → already assigned
-	result := make(map[string][]*pendingItem) // gateway → items
-
-	// Greedy-then-spread: each peer gets up to maxItemsPerPeer, multiple passes
-	for pass := 0; ; pass++ {
-		assignedThisPass := 0
-		for _, peer := range sorted {
-			count := 0
-			for _, item := range peer.items {
-				if assigned[item.Sha256] {
-					continue
-				}
-				if count >= maxItemsPerPeer {
-					break
-				}
-				result[peer.gateway] = append(result[peer.gateway], item)
-				assigned[item.Sha256] = true
-				count++
-				assignedThisPass++
+	if err == nil {
+		for _, f := range followers {
+			if f.PeerID != "" {
+				out = append(out, bitswapCandidate{peerID: f.PeerID, multiaddrs: f.Multiaddrs})
 			}
 		}
-		if assignedThisPass == 0 {
-			break
-		}
 	}
-
-	// Blossom fallback for unassigned items
-	var fallback []*pendingItem
-	for _, item := range allItems {
-		if !assigned[item.Sha256] && item.URL != "" {
-			fallback = append(fallback, item)
-		}
-	}
-
-	return result, fallback
+	return out
 }
 
-// execute downloads from peers concurrently, then falls back to Blossom for leftovers.
-func (p *Prefetcher) execute(ctx context.Context, assignments map[string][]*pendingItem, blossomFallback []*pendingItem) int {
-	var (
-		mu         sync.Mutex
-		downloaded int
-		unresolved []*pendingItem
-	)
-
-	sem := make(chan struct{}, maxConcurrentPeers)
+// connectCandidates best-effort connects to each candidate concurrently,
+// skipping any already connected. Bitswap can only ask peers it's already
+// connected to — nothing in this codebase auto-dials peers otherwise, so
+// this has to happen before a fetch. Returns whether at least one candidate
+// ended up connected — callers should skip the (slow, timeout-bound) fetch
+// attempt entirely if not, rather than waiting out a fetch timeout with no
+// one to ask.
+func (p *Prefetcher) connectCandidates(ctx context.Context, candidates []bitswapCandidate) bool {
 	var wg sync.WaitGroup
-
-	for gateway, items := range assignments {
-		gateway, items := gateway, items
+	var anyConnected atomic.Bool
+	for _, c := range candidates {
+		c := c
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			sem <- struct{}{}
-			defer func() { <-sem }()
 
-			fetched, failed := p.downloadFromPeer(ctx, gateway, items)
-			mu.Lock()
-			downloaded += fetched
-			unresolved = append(unresolved, failed...)
-			mu.Unlock()
+			pid, err := peer.Decode(c.peerID)
+			if err != nil {
+				log.Printf("[prefetch] Bitswap connect: bad peerID %q: %v", c.peerID, err)
+				return
+			}
+			peerShort := pid.String()[:min(12, len(pid.String()))]
+			if p.host.Host.Network().Connectedness(pid) == network.Connected {
+				anyConnected.Store(true)
+				return
+			}
+
+			var addrStrs []string
+			if err := json.Unmarshal([]byte(c.multiaddrs), &addrStrs); err != nil || len(addrStrs) == 0 {
+				log.Printf("[prefetch] Bitswap connect: peer %s has no usable multiaddrs (%q)", peerShort, c.multiaddrs)
+				return
+			}
+			var addrs []ma.Multiaddr
+			for _, s := range addrStrs {
+				if m, err := ma.NewMultiaddr(s); err == nil {
+					addrs = append(addrs, m)
+				} else {
+					log.Printf("[prefetch] Bitswap connect: unparseable multiaddr %q for peer %s: %v", s, peerShort, err)
+				}
+			}
+			if len(addrs) == 0 {
+				return
+			}
+
+			connectCtx, cancel := context.WithTimeout(ctx, bitswapConnectTimeout)
+			defer cancel()
+			if err := p.host.ConnectPeer(connectCtx, peer.AddrInfo{ID: pid, Addrs: addrs}); err == nil {
+				anyConnected.Store(true)
+			} else {
+				log.Printf("[prefetch] Bitswap connect: failed to dial peer %s at %v: %v", peerShort, addrStrs, err)
+			}
 		}()
 	}
 	wg.Wait()
-
-	// Add unresolved items with Blossom URLs to fallback
-	for _, item := range unresolved {
-		if item.URL != "" {
-			blossomFallback = append(blossomFallback, item)
-		}
-	}
-
-	// Blossom fallback
-	if len(blossomFallback) > 0 {
-		fetched := p.downloadFromBlossom(ctx, blossomFallback)
-		downloaded += fetched
-	}
-
-	return downloaded
+	return anyConnected.Load()
 }
 
-// downloadFromPeer probes a gateway once, then downloads all assigned items sequentially.
-func (p *Prefetcher) downloadFromPeer(ctx context.Context, gateway string, items []*pendingItem) (fetched int, failed []*pendingItem) {
-	if len(items) == 0 {
-		return 0, nil
+// fetchViaBitswap reconstructs a file via the DAG service backed by this
+// node's Bitswap exchange — blocks missing locally are pulled from any
+// connected peer that has them, potentially several different peers for
+// different chunks of the same file. Verifies the result against the
+// expected sha256 (defense in depth on top of Bitswap's own per-block
+// content-addressed verification, and a check that the CID/sha256 pair from
+// the imeta tag actually describe the same content).
+func (p *Prefetcher) fetchViaBitswap(ctx context.Context, root cid.Cid, expectedSha256 string) error {
+	r, err := p.host.BS.OpenFile(ctx, root, p.host.Bitswap)
+	if err != nil {
+		return err
+	}
+	defer r.Close()
+
+	hasher := sha256.New()
+	n, err := io.Copy(hasher, io.LimitReader(r, maxPrefetchSize+1))
+	if err != nil {
+		return err
+	}
+	if n > maxPrefetchSize {
+		return fmt.Errorf("file exceeds max prefetch size of %d bytes", maxPrefetchSize)
 	}
 
-	// Probe once with the first item
-	probeURL := gateway + "/blocks/" + items[0].Sha256
-	if !probeGateway(ctx, probeURL) {
-		p.markOffline(gateway)
-		return 0, items
+	actual := hex.EncodeToString(hasher.Sum(nil))
+	if actual != expectedSha256 {
+		return fmt.Errorf("sha256 mismatch: expected %s, got %s", expectedSha256, actual)
 	}
-	p.markOnline(gateway)
 
-	client := &http.Client{Timeout: 30 * time.Second}
-
-	for _, item := range items {
-		url := gateway + "/blocks/" + item.Sha256
-		data, err := p.downloadURL(ctx, client, url)
-		if err != nil {
-			failed = append(failed, item)
-			continue
-		}
-
-		if err := CacheAndAnnounce(ctx, p.db, p.dataDir, item.Sha256, data); err != nil {
-			log.Printf("[prefetch] Cache failed for %s: %v", item.Sha256[:min(8, len(item.Sha256))], err)
-			failed = append(failed, item)
-			continue
-		}
-
-		fetched++
-		log.Printf("[prefetch] Cached %s from %s (%d bytes)",
-			item.Sha256[:min(8, len(item.Sha256))], truncateURL(gateway), len(data))
+	if err := p.host.BS.SetFileMetadata(ctx, root, expectedSha256, n); err != nil {
+		return err
 	}
-	return fetched, failed
+
+	if me, err := p.db.Q.GetUser(ctx); err == nil {
+		p.db.Q.UpsertP2PRoute(ctx, dbgen.UpsertP2PRouteParams{
+			Sha256Hash: expectedSha256,
+			PeerPub:    me.NostrPub,
+			Source:     "download",
+			Confidence: 1.0,
+			ExpiresAt:  time.Now().Add(24 * time.Hour).Unix(),
+		})
+	}
+	return nil
 }
 
 // downloadFromBlossom downloads items from their original Blossom URLs.
@@ -413,35 +390,4 @@ func (p *Prefetcher) downloadURL(ctx context.Context, client *http.Client, url s
 	}
 
 	return io.ReadAll(io.LimitReader(resp.Body, maxPrefetchSize))
-}
-
-func (p *Prefetcher) isOffline(gateway string) bool {
-	p.offlineMu.Lock()
-	defer p.offlineMu.Unlock()
-	if t, ok := p.offline[gateway]; ok {
-		if time.Since(t) < p.cooldown {
-			return true
-		}
-		delete(p.offline, gateway)
-	}
-	return false
-}
-
-func (p *Prefetcher) markOffline(gateway string) {
-	p.offlineMu.Lock()
-	p.offline[gateway] = time.Now()
-	p.offlineMu.Unlock()
-}
-
-func (p *Prefetcher) markOnline(gateway string) {
-	p.offlineMu.Lock()
-	delete(p.offline, gateway)
-	p.offlineMu.Unlock()
-}
-
-func truncateURL(url string) string {
-	if len(url) > 60 {
-		return url[:57] + "..."
-	}
-	return url
 }

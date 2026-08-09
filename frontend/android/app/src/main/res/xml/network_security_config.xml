@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Allows cleartext HTTP only to loopback. This app's Go backend runs an
+  HTTP gateway bound to 127.0.0.1 (pkg/swarm/gateway.go) for the device's
+  own UI to fetch its own already-cached media — video_player's Android
+  backend (ExoPlayer/Media3) enforces Android's cleartext-traffic policy
+  (unlike Flutter's own Image.network, which uses dart:io sockets and
+  bypasses it), so without this exception every video served from the
+  local gateway fails with CleartextNotPermittedException. Scoped to
+  loopback only, not a blanket app-wide exception, since that's the only
+  cleartext endpoint this app ever talks to.
+-->
+<network-security-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">127.0.0.1</domain>
+        <domain includeSubdomains="false">localhost</domain>
+        <domain includeSubdomains="false">::1</domain>
+    </domain-config>
+</network-security-config>

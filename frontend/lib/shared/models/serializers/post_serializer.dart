@@ -49,8 +49,10 @@ class PostSerializer {
     final mediaData = json['media'];
     if (mediaData is List) {
       media = mediaData.whereType<Map>().map((m) {
+        final url = m['url']?.toString();
         return MediaAttachment(
-          url: m['url']?.toString() ?? '',
+          url: (url == null || url.isEmpty) ? null : url,
+          cid: m['cid']?.toString(),
           fallbackUrl: m['fallbackUrl']?.toString(),
           sha256: m['sha256']?.toString(),
           mimeType: m['mimeType']?.toString(),
@@ -58,7 +60,7 @@ class PostSerializer {
           height: TypeCasting.asIntOrNull(m['height']),
           blurhash: m['blurhash']?.toString(),
         );
-      }).where((m) => m.url.isNotEmpty).toList();
+      }).where((m) => m.url != null || (m.cid?.isNotEmpty ?? false)).toList();
     }
     // Fallback: if no media array but imageUrl exists
     if (media.isEmpty && json['imageUrl'] != null) {
