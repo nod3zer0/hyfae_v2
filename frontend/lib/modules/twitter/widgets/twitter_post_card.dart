@@ -17,6 +17,8 @@ import '../../../shared/widgets/tag_chip.dart';
 import '../../../shared/widgets/wot_score_badge.dart';
 import '../../profile/profile_screen.dart';
 import '../../trust/trust_service.dart';
+import '../media_viewer_screen.dart';
+import '../post_debug_screen.dart';
 import '../../../src/core/contracts/backend_contracts.dart';
 import '../../../src/core/contracts/backend_endpoints.dart';
 import '../../../shared/engine_provider.dart';
@@ -315,6 +317,14 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard> {
                 ),
                 if (widget.post.wotScore != null && !_showSlider)
                   WotScoreBadge(score: widget.post.wotScore!),
+                IconButton(
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(),
+                  iconSize: 16,
+                  color: HyfaeColors.textMuted,
+                  icon: const Icon(Icons.more_vert),
+                  onPressed: _showPostOptionsSheet,
+                ),
               ],
             ),
             const SizedBox(height: 7),
@@ -336,7 +346,7 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard> {
                   borderRadius: BorderRadius.circular(8),
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxHeight: 300),
-                    child: _buildMediaImage(widget.post.media.first),
+                    child: _buildMediaTile(widget.post.media.first, 0),
                   ),
                 )
               else
@@ -348,8 +358,9 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard> {
                     separatorBuilder: (_, __) => const SizedBox(width: 6),
                     itemBuilder: (_, i) => ClipRRect(
                       borderRadius: BorderRadius.circular(8),
-                      child: _buildMediaImage(
+                      child: _buildMediaTile(
                         widget.post.media[i],
+                        i,
                         width: 160,
                         height: 160,
                       ),
@@ -510,6 +521,54 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard> {
     );
   }
 
+  void _openMediaViewer(int index) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => MediaViewerScreen(media: widget.post.media, initialIndex: index),
+      ),
+    );
+  }
+
+  // Wraps the raw media widget with the "make it bigger" affordance.
+  // Images: tapping anywhere opens the fullscreen viewer, since they have no
+  // other interaction. Videos: the tile's own tap already means play/pause,
+  // so an explicit corner icon opens the viewer instead of overloading that
+  // gesture.
+  Widget _buildMediaTile(MediaAttachment media, int index, {double? width, double? height}) {
+    final hasUrl = (media.url ?? media.fallbackUrl) != null;
+    final content = _buildMediaImage(media, width: width, height: height);
+
+    if (!hasUrl) return content;
+
+    if (media.isVideo) {
+      return Stack(
+        children: [
+          content,
+          Positioned(
+            top: 4,
+            right: 4,
+            child: GestureDetector(
+              onTap: () => _openMediaViewer(index),
+              child: Container(
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.45),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.fullscreen, color: Colors.white, size: 16),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
+    return GestureDetector(
+      onTap: () => _openMediaViewer(index),
+      child: content,
+    );
+  }
+
   Widget _buildMediaImage(MediaAttachment media, {double? width, double? height}) {
     // With Blossom disabled and no P2P source resolved yet, a media
     // attachment can have neither a usable url nor a fallbackUrl — still
@@ -549,6 +608,27 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard> {
         }
         return const SizedBox.shrink();
       },
+    );
+  }
+
+  void _showPostOptionsSheet() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: HyfaeColors.card,
+      builder: (sheetContext) => SafeArea(
+        child: ListTile(
+          leading: const Icon(Icons.data_object, color: HyfaeColors.textMuted),
+          title: const Text('View raw event', style: TextStyle(color: HyfaeColors.text, fontSize: 13)),
+          onTap: () {
+            Navigator.of(sheetContext).pop();
+            Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => PostDebugScreen(postId: widget.post.id),
+              ),
+            );
+          },
+        ),
+      ),
     );
   }
 

@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"database/sql"
 	_ "embed"
 	"fmt"
@@ -54,6 +55,20 @@ func Open(path string) (*DB, error) {
 		sqldb.Close()
 		return nil, err
 	}
+
+	// Cheap and idempotent once caught up (finds nothing to delete after the
+	// first pass) — cleans up post_media rows stacked up by a since-fixed
+	// duplication bug in pkg/twitter/sync.go's storePost. A full schema
+	// reset (see needsReset above) isn't appropriate here: this app's
+	// Yggdrasil identity/peer_id is stored in this same database, so wiping
+	// it would churn the swarm identity, not just re-sync posts.
+	ctx := context.Background()
+	if rows, err := db.Q.DedupePostMedia(ctx); err != nil {
+		log.Printf("[store] Failed to dedupe post_media: %v", err)
+	} else if rows > 0 {
+		log.Printf("[store] Removed %d duplicate post_media row(s)", rows)
+	}
+
 	return db, nil
 }
 

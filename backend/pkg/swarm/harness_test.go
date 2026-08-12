@@ -237,7 +237,7 @@ func (p *testPeer) postFile(t *testing.T, data []byte) postedFile {
 	}
 
 	eventID := "evt-" + sha256Hex
-	if err := p.db.Q.InsertPost(ctx, dbgen.InsertPostParams{
+	if _, err := p.db.Q.InsertPost(ctx, dbgen.InsertPostParams{
 		EventID:   eventID,
 		AuthorPub: p.nostrPub,
 		Content:   "",
@@ -270,7 +270,7 @@ func (p *testPeer) receiveFeedEntry(t *testing.T, pf postedFile) {
 	if err := p.db.Q.InsertNode(ctx, pf.authorPub); err != nil {
 		t.Fatalf("insert author node: %v", err)
 	}
-	if err := p.db.Q.InsertPost(ctx, dbgen.InsertPostParams{
+	if _, err := p.db.Q.InsertPost(ctx, dbgen.InsertPostParams{
 		EventID:   pf.eventID,
 		AuthorPub: pf.authorPub,
 		Content:   "",

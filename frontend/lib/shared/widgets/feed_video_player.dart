@@ -15,9 +15,9 @@ import '../theme/app_theme.dart';
 ///
 /// Never autoplays — a feed can have several of these built at once, and
 /// unprompted audio/bandwidth use across all of them would be jarring and
-/// wasteful. Tapping toggles play/pause directly, matching how the rest of
-/// this app favors small custom controls over a generic pre-built player UI
-/// (controls: null / NoVideoControls disables media_kit's own overlay).
+/// wasteful. Ships its own compact control bar (play/pause, seek, mute)
+/// rather than media_kit's built-in overlay (`controls: null`), matching
+/// how the rest of this app favors small custom controls.
 class FeedVideoPlayer extends StatefulWidget {
   const FeedVideoPlayer({
     super.key,
@@ -42,13 +42,28 @@ class _FeedVideoPlayerState extends State<FeedVideoPlayer> {
   bool _buffering = true;
   double _bufferingPercentage = 0;
   bool _playing = false;
+  bool _muted = false;
+  double _volumeBeforeMute = 100;
+  Duration _position = Duration.zero;
+  Duration _duration = Duration.zero;
   String? _error;
 
   @override
   void initState() {
     super.initState();
     _player = Player();
-    _controller = VideoController(_player);
+    _controller = VideoController(
+      _player,
+      // media_kit's default GPU texture path renders a black frame (audio
+      // still plays fine) with the Impeller renderer on some Linux/Android
+      // GPU drivers — this is a known media_kit/Impeller interaction, not a
+      // codec or networking problem. Routing frames through a CPU copy
+      // instead of a zero-copy GPU texture avoids it at some extra CPU cost,
+      // which is an acceptable trade for "video is visible at all" here.
+      configuration: const VideoControllerConfiguration(
+        enableHardwareAcceleration: false,
+      ),
+    );
     _subs = [
       _player.stream.buffering.listen((v) {
         if (mounted) setState(() => _buffering = v);
@@ -58,6 +73,12 @@ class _FeedVideoPlayerState extends State<FeedVideoPlayer> {
       }),
       _player.stream.playing.listen((v) {
         if (mounted) setState(() => _playing = v);
+      }),
+      _player.stream.position.listen((v) {
+        if (mounted) setState(() => _position = v);
+      }),
+      _player.stream.duration.listen((v) {
+        if (mounted) setState(() => _duration = v);
       }),
       // media_kit reports load failures (unreachable host, unsupported
       // codec, corrupt stream, ...) here rather than throwing — without
@@ -82,6 +103,23 @@ class _FeedVideoPlayerState extends State<FeedVideoPlayer> {
   void _togglePlayback() {
     if (_error != null) return;
     _playing ? _player.pause() : _player.play();
+  }
+
+  void _toggleMute() {
+    if (_muted) {
+      _player.setVolume(_volumeBeforeMute);
+    } else {
+      _volumeBeforeMute = _volumeBeforeMute > 0 ? _volumeBeforeMute : 100;
+      _player.setVolume(0);
+    }
+    setState(() => _muted = !_muted);
+  }
+
+  String _formatDuration(Duration d) {
+    final minutes = d.inMinutes.remainder(60).toString().padLeft(2, '0');
+    final seconds = d.inSeconds.remainder(60).toString().padLeft(2, '0');
+    final hours = d.inHours;
+    return hours > 0 ? '$hours:$minutes:$seconds' : '$minutes:$seconds';
   }
 
   @override
@@ -116,16 +154,20 @@ class _FeedVideoPlayerState extends State<FeedVideoPlayer> {
   }
 
   Widget _buildPlayer() {
-    return GestureDetector(
-      onTap: _togglePlayback,
-      child: Stack(
-        alignment: Alignment.center,
-        fit: StackFit.expand,
-        children: [
-          Video(controller: _controller, controls: NoVideoControls, fit: BoxFit.cover),
-          if (_buffering) _buildBufferingIndicator() else if (!_playing) _buildPlayOverlay(),
-        ],
-      ),
+    return Stack(
+      alignment: Alignment.center,
+      fit: StackFit.expand,
+      children: [
+        GestureDetector(
+          onTap: _togglePlayback,
+          child: Video(controller: _controller, controls: NoVideoControls, fit: BoxFit.cover),
+        ),
+        if (_buffering)
+          _buildBufferingIndicator()
+        else if (!_playing)
+          IgnorePointer(child: _buildPlayOverlay()),
+        Positioned(left: 0, right: 0, bottom: 0, child: _buildControlBar()),
+      ],
     );
   }
 
@@ -166,6 +208,72 @@ class _FeedVideoPlayerState extends State<FeedVideoPlayer> {
         shape: BoxShape.circle,
       ),
       child: const Icon(Icons.play_arrow, color: Colors.white, size: 28),
+    );
+  }
+
+  Widget _buildControlBar() {
+    final seekable = _duration > Duration.zero;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.bottomCenter,
+          end: Alignment.topCenter,
+          colors: [Colors.black.withValues(alpha: 0.65), Colors.transparent],
+        ),
+      ),
+      child: Row(
+        children: [
+          IconButton(
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(),
+            iconSize: 18,
+            color: Colors.white,
+            icon: Icon(_playing ? Icons.pause : Icons.play_arrow),
+            onPressed: _togglePlayback,
+          ),
+          const SizedBox(width: 2),
+          Text(
+            _formatDuration(_position),
+            style: const TextStyle(color: Colors.white, fontSize: 9),
+          ),
+          Expanded(
+            child: SliderTheme(
+              data: SliderTheme.of(context).copyWith(
+                trackHeight: 2,
+                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 5),
+                overlayShape: const RoundSliderOverlayShape(overlayRadius: 10),
+                activeTrackColor: HyfaeColors.accent,
+                inactiveTrackColor: Colors.white24,
+                thumbColor: HyfaeColors.accent,
+              ),
+              child: Slider(
+                value: seekable
+                    ? _position.inMilliseconds
+                        .clamp(0, _duration.inMilliseconds)
+                        .toDouble()
+                    : 0,
+                max: seekable ? _duration.inMilliseconds.toDouble() : 1,
+                onChanged: seekable
+                    ? (v) => _player.seek(Duration(milliseconds: v.round()))
+                    : null,
+              ),
+            ),
+          ),
+          Text(
+            _formatDuration(_duration),
+            style: const TextStyle(color: Colors.white, fontSize: 9),
+          ),
+          IconButton(
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(),
+            iconSize: 16,
+            color: Colors.white,
+            icon: Icon(_muted ? Icons.volume_off : Icons.volume_up),
+            onPressed: _toggleMute,
+          ),
+        ],
+      ),
     );
   }
 }

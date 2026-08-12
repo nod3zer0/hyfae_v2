@@ -61,6 +61,30 @@ func (q *Queries) CountRoutes(ctx context.Context) (int64, error) {
 	return count, err
 }
 
+const dedupePostMedia = `-- name: DedupePostMedia :execrows
+DELETE FROM post_media
+WHERE id NOT IN (
+    SELECT MIN(id) FROM post_media GROUP BY post_event_id, sort_order
+)
+`
+
+// One-time cleanup for rows stacked up by a since-fixed bug: storePost
+// (pkg/twitter/sync.go) used to re-insert every attachment on every
+// redelivery of an already-stored event (most commonly the historical
+// backfill re-fetching the last 24h on every app startup), and
+// InsertPostMedia's ON CONFLICT DO NOTHING never caught it because the
+// table has no unique constraint beyond its own autoincrement id.
+// Redelivered duplicates are indistinguishable from the original except by
+// id, since a given (post_event_id, sort_order) is only ever assigned once
+// per real attachment when an event's tags are parsed just once.
+func (q *Queries) DedupePostMedia(ctx context.Context) (int64, error) {
+	result, err := q.db.ExecContext(ctx, dedupePostMedia)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const deleteConfig = `-- name: DeleteConfig :exec
 DELETE FROM config WHERE key = ?
 `
@@ -1540,6 +1564,17 @@ func (q *Queries) GetPostsMedia(ctx context.Context) ([]PostMedium, error) {
 	return items, nil
 }
 
+const getQuotedEvent = `-- name: GetQuotedEvent :one
+SELECT original_event_id FROM post_repost WHERE repost_event_id = ? AND id LIKE 'quote_%'
+`
+
+func (q *Queries) GetQuotedEvent(ctx context.Context, repostEventID string) (string, error) {
+	row := q.db.QueryRowContext(ctx, getQuotedEvent, repostEventID)
+	var original_event_id string
+	err := row.Scan(&original_event_id)
+	return original_event_id, err
+}
+
 const getRelayUsers = `-- name: GetRelayUsers :many
 SELECT pubkey, role FROM user_relay WHERE relay_url = ?
 `
@@ -1651,6 +1686,17 @@ func (q *Queries) GetRelaysWithType(ctx context.Context) ([]Relay, error) {
 		return nil, err
 	}
 	return items, nil
+}
+
+const getReplyParent = `-- name: GetReplyParent :one
+SELECT parent_event_id FROM post_reply WHERE reply_event_id = ?
+`
+
+func (q *Queries) GetReplyParent(ctx context.Context, replyEventID string) (string, error) {
+	row := q.db.QueryRowContext(ctx, getReplyParent, replyEventID)
+	var parent_event_id string
+	err := row.Scan(&parent_event_id)
+	return parent_event_id, err
 }
 
 const getRootTags = `-- name: GetRootTags :many
@@ -2224,7 +2270,7 @@ func (q *Queries) InsertP2PUpload(ctx context.Context, arg InsertP2PUploadParams
 	return err
 }
 
-const insertPost = `-- name: InsertPost :exec
+const insertPost = `-- name: InsertPost :execrows
 INSERT INTO post (event_id, author_pub, content, signature, created_at, intent_x, intent_y)
 VALUES (?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT DO NOTHING
@@ -2240,8 +2286,8 @@ type InsertPostParams struct {
 	IntentY   sql.NullFloat64
 }
 
-func (q *Queries) InsertPost(ctx context.Context, arg InsertPostParams) error {
-	_, err := q.db.ExecContext(ctx, insertPost,
+func (q *Queries) InsertPost(ctx context.Context, arg InsertPostParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, insertPost,
 		arg.EventID,
 		arg.AuthorPub,
 		arg.Content,
@@ -2250,7 +2296,10 @@ func (q *Queries) InsertPost(ctx context.Context, arg InsertPostParams) error {
 		arg.IntentX,
 		arg.IntentY,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const insertPostLike = `-- name: InsertPostLike :exec

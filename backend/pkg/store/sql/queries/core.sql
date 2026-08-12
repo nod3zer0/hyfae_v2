@@ -95,7 +95,7 @@ SELECT pubkey, role FROM user_relay WHERE relay_url = ?;
 -- name: DeleteRelationship :exec
 DELETE FROM relationship WHERE from_pub = ? AND to_pub = ? AND kind = ?;
 
--- name: InsertPost :exec
+-- name: InsertPost :execrows
 INSERT INTO post (event_id, author_pub, content, signature, created_at, intent_x, intent_y)
 VALUES (?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT DO NOTHING;
@@ -189,6 +189,12 @@ SELECT
 -- name: InsertPostRepost :exec
 INSERT INTO post_repost (id, repost_event_id, original_event_id, reposter_pub, created_at)
 VALUES (?, ?, ?, ?, ?);
+
+-- name: GetReplyParent :one
+SELECT parent_event_id FROM post_reply WHERE reply_event_id = ?;
+
+-- name: GetQuotedEvent :one
+SELECT original_event_id FROM post_repost WHERE repost_event_id = ? AND id LIKE 'quote_%';
 
 -- name: InsertPostLike :exec
 INSERT INTO post_like (id, reaction_event_id, target_event_id, liker_pub, content, created_at)
@@ -546,6 +552,21 @@ ON CONFLICT DO NOTHING;
 
 -- name: GetPostMedia :many
 SELECT * FROM post_media WHERE post_event_id = ? ORDER BY sort_order;
+
+-- name: DedupePostMedia :execrows
+-- One-time cleanup for rows stacked up by a since-fixed bug: storePost
+-- (pkg/twitter/sync.go) used to re-insert every attachment on every
+-- redelivery of an already-stored event (most commonly the historical
+-- backfill re-fetching the last 24h on every app startup), and
+-- InsertPostMedia's ON CONFLICT DO NOTHING never caught it because the
+-- table has no unique constraint beyond its own autoincrement id.
+-- Redelivered duplicates are indistinguishable from the original except by
+-- id, since a given (post_event_id, sort_order) is only ever assigned once
+-- per real attachment when an event's tags are parsed just once.
+DELETE FROM post_media
+WHERE id NOT IN (
+    SELECT MIN(id) FROM post_media GROUP BY post_event_id, sort_order
+);
 
 -- name: GetPostsMedia :many
 SELECT * FROM post_media WHERE post_event_id IN (

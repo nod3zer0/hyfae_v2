@@ -126,7 +126,7 @@ func storePost(ctx context.Context, db *store.DB, ev *nostr.Event) bool {
 		}
 	}
 
-	err := db.Q.InsertPost(ctx, dbgen.InsertPostParams{
+	rows, err := db.Q.InsertPost(ctx, dbgen.InsertPostParams{
 		EventID:   ev.ID,
 		AuthorPub: ev.PubKey,
 		Content:   ev.Content,
@@ -137,6 +137,18 @@ func storePost(ctx context.Context, db *store.DB, ev *nostr.Event) bool {
 	})
 	if err != nil {
 		log.Printf("[twitter] Failed to store post: %v", err)
+		return false
+	}
+	// event_id is the primary key, so a Nostr event we've already stored
+	// hits ON CONFLICT DO NOTHING here (0 rows affected) rather than
+	// erroring. A relay can redeliver the same event any number of times —
+	// most commonly the historical backfill re-fetching the last 24h on
+	// every app startup — and re-running the tag/media/reply parsing below
+	// for an event whose content can't have changed would just re-insert
+	// duplicate post_media/post_tag rows (neither has a unique constraint
+	// making its own ON CONFLICT DO NOTHING effective), stacking up one
+	// extra copy of every attachment each time.
+	if rows == 0 {
 		return false
 	}
 
@@ -285,7 +297,7 @@ func storeRepost(ctx context.Context, db *store.DB, ev *nostr.Event) {
 	// Only store as post if it has content (quote tweet)
 	// Pure reposts (empty content) should only exist in post_repost table
 	if ev.Content != "" {
-		if err := db.Q.InsertPost(ctx, dbgen.InsertPostParams{
+		if _, err := db.Q.InsertPost(ctx, dbgen.InsertPostParams{
 			EventID:   ev.ID,
 			AuthorPub: ev.PubKey,
 			Content:   ev.Content,

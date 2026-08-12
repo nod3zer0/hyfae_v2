@@ -1,0 +1,161 @@
+import 'package:flutter/material.dart';
+
+import '../../shared/models/post.dart';
+import '../../shared/theme/app_theme.dart';
+import '../../shared/utils/media_downloader.dart';
+import '../../shared/widgets/feed_video_player.dart';
+
+/// Fullscreen viewer for a post's media — pinch-zoom for images, the same
+/// FeedVideoPlayer (with its controls) at full size for videos, and a
+/// download action for whichever is currently shown. Opened explicitly
+/// (tap on an image, or a dedicated expand icon on a video, since the video
+/// tile's own tap already means play/pause) rather than reusing the small
+/// feed tile's gestures.
+class MediaViewerScreen extends StatefulWidget {
+  const MediaViewerScreen({super.key, required this.media, this.initialIndex = 0});
+
+  final List<MediaAttachment> media;
+  final int initialIndex;
+
+  @override
+  State<MediaViewerScreen> createState() => _MediaViewerScreenState();
+}
+
+class _MediaViewerScreenState extends State<MediaViewerScreen> {
+  late final PageController _pageController;
+  late int _index;
+  bool _downloading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _index = widget.initialIndex;
+    _pageController = PageController(initialPage: _index);
+  }
+
+  @override
+  void dispose() {
+    _pageController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _download(MediaAttachment media) async {
+    final url = media.url ?? media.fallbackUrl;
+    if (url == null || _downloading) return;
+
+    setState(() => _downloading = true);
+    try {
+      final path = await downloadMediaToDisk(
+        url,
+        suggestedMediaFileName(sha256: media.sha256, mimeType: media.mimeType),
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(path != null ? 'Saved to $path' : 'Download failed'),
+          backgroundColor: path != null ? HyfaeColors.accentDim : HyfaeColors.red,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Download failed: $e'), backgroundColor: HyfaeColors.red),
+      );
+    } finally {
+      if (mounted) setState(() => _downloading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final current = widget.media[_index];
+    final canDownload = (current.url ?? current.fallbackUrl) != null;
+
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: SafeArea(
+        child: Stack(
+          children: [
+            PageView.builder(
+              controller: _pageController,
+              itemCount: widget.media.length,
+              onPageChanged: (i) => setState(() => _index = i),
+              itemBuilder: (context, i) => _MediaPage(media: widget.media[i]),
+            ),
+            Positioned(
+              top: 8,
+              left: 8,
+              right: 8,
+              child: Row(
+                children: [
+                  IconButton(
+                    icon: const Icon(Icons.close, color: Colors.white),
+                    onPressed: () => Navigator.of(context).pop(),
+                  ),
+                  if (widget.media.length > 1) ...[
+                    const Spacer(),
+                    Text(
+                      '${_index + 1} / ${widget.media.length}',
+                      style: const TextStyle(color: Colors.white, fontSize: 12),
+                    ),
+                  ],
+                  const Spacer(),
+                  IconButton(
+                    icon: _downloading
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                          )
+                        : const Icon(Icons.download_outlined, color: Colors.white),
+                    onPressed: canDownload ? () => _download(current) : null,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MediaPage extends StatelessWidget {
+  const _MediaPage({required this.media});
+
+  final MediaAttachment media;
+
+  @override
+  Widget build(BuildContext context) {
+    final primaryUrl = media.url ?? media.fallbackUrl;
+    if (primaryUrl == null) {
+      return const Center(
+        child: Icon(Icons.cloud_off_outlined, color: HyfaeColors.textMuted, size: 40),
+      );
+    }
+
+    if (media.isVideo) {
+      return FeedVideoPlayer(url: primaryUrl, width: double.infinity, height: double.infinity);
+    }
+
+    return InteractiveViewer(
+      minScale: 1,
+      maxScale: 5,
+      child: Center(
+        child: Image.network(
+          primaryUrl,
+          fit: BoxFit.contain,
+          loadingBuilder: (context, child, progress) {
+            if (progress == null) return child;
+            return const Center(
+              child: CircularProgressIndicator(color: HyfaeColors.accent),
+            );
+          },
+          errorBuilder: (_, __, ___) => const Center(
+            child: Icon(Icons.broken_image_outlined, color: HyfaeColors.textMuted, size: 40),
+          ),
+        ),
+      ),
+    );
+  }
+}

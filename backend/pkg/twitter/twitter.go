@@ -93,6 +93,8 @@ func (s *Service) Handle(operation string, payload json.RawMessage) (json.RawMes
 		return s.postTagRepair(payload)
 	case "post.get_tag_repairs":
 		return s.postGetTagRepairs(payload)
+	case "post.debug":
+		return s.postDebug(payload)
 	}
 	return nil, fmt.Errorf("unknown twitter operation: %s", operation)
 }
@@ -509,7 +511,7 @@ func (s *Service) postCreate(payload json.RawMessage) (json.RawMessage, error) {
 	if err := s.db.Q.InsertNode(ctx, me.NostrPub); err != nil {
 		log.Printf("[twitter] InsertNode warning: %v", err)
 	}
-	if err := s.db.Q.InsertPost(ctx, dbgen.InsertPostParams{
+	if _, err := s.db.Q.InsertPost(ctx, dbgen.InsertPostParams{
 		EventID:   evt.ID,
 		AuthorPub: me.NostrPub,
 		Content:   evt.Content,
@@ -626,7 +628,7 @@ func (s *Service) postReply(payload json.RawMessage) (json.RawMessage, error) {
 	if err := s.db.Q.InsertNode(ctx, me.NostrPub); err != nil {
 		log.Printf("[twitter] Failed to insert node: %v", err)
 	}
-	if err := s.db.Q.InsertPost(ctx, dbgen.InsertPostParams{
+	if _, err := s.db.Q.InsertPost(ctx, dbgen.InsertPostParams{
 		EventID:   evt.ID,
 		AuthorPub: me.NostrPub,
 		Content:   evt.Content,
@@ -746,7 +748,7 @@ func (s *Service) postRepost(payload json.RawMessage) (json.RawMessage, error) {
 	if err := s.db.Q.InsertNode(ctx, me.NostrPub); err != nil {
 		log.Printf("[twitter] InsertNode warning: %v", err)
 	}
-	if err := s.db.Q.InsertPost(ctx, dbgen.InsertPostParams{
+	if _, err := s.db.Q.InsertPost(ctx, dbgen.InsertPostParams{
 		EventID:   evt.ID,
 		AuthorPub: me.NostrPub,
 		Content:   evt.Content,
@@ -883,6 +885,129 @@ func (s *Service) postGet(payload json.RawMessage) (json.RawMessage, error) {
 		"tags":      tags,
 		"author":    author,
 	})
+}
+
+// postDebug reconstructs a post's Nostr event fields (id, pubkey, content,
+// sig, created_at, tags) from local storage for the "view raw" debug
+// screen, plus resolution details for each media attachment. Reconstructed
+// rather than replayed from an originally-stored wire payload (this app
+// doesn't keep one) — tag order and any imeta sub-fields not persisted
+// per-post (e.g. the author's "p2p" multiaddr, tracked only per-author in
+// p2p_peer_addr) may not exactly match what was originally signed.
+func (s *Service) postDebug(payload json.RawMessage) (json.RawMessage, error) {
+	var req struct {
+		PostID string `json:"postId"`
+	}
+	if err := json.Unmarshal(payload, &req); err != nil {
+		return nil, err
+	}
+	if req.PostID == "" {
+		return nil, fmt.Errorf("postId is required")
+	}
+
+	ctx := context.Background()
+	post, err := s.db.Q.GetPostById(ctx, req.PostID)
+	if err != nil {
+		return nil, fmt.Errorf("post not found")
+	}
+
+	tags := make([][]string, 0)
+
+	for _, t := range extractTagsFromContent(post.Content) {
+		tags = append(tags, []string{"t", t})
+	}
+	if storedTags, err := s.db.Q.GetPostTags(ctx, req.PostID); err == nil {
+		for _, st := range storedTags {
+			if st.Source == "author" {
+				tags = append(tags, []string{"t", st.TagName})
+			}
+		}
+	}
+
+	replyTo, _ := s.db.Q.GetReplyParent(ctx, req.PostID)
+	if replyTo != "" {
+		tags = append(tags, []string{"e", replyTo, "", "reply"})
+	}
+	quotedEvent, _ := s.db.Q.GetQuotedEvent(ctx, req.PostID)
+	if quotedEvent != "" {
+		tags = append(tags, []string{"q", quotedEvent})
+	}
+	if post.IntentX.Valid && post.IntentY.Valid {
+		tags = append(tags, []string{
+			"intent",
+			fmt.Sprintf("%g", post.IntentX.Float64),
+			fmt.Sprintf("%g", post.IntentY.Float64),
+		})
+	}
+
+	// The "p2p" imeta sub-field isn't stored per-post (only postCreate's
+	// own snapshot of it at signing time is, and that's not persisted
+	// anywhere either) — reconstruct it from whatever address this author
+	// is *currently* known by, own posts included, so the debug view can
+	// still answer "does this device/author have a dialable P2P address at
+	// all" even though it may not exactly match what was embedded when
+	// this specific post was originally signed.
+	authorMultiaddr := ""
+	if me, err := s.db.Q.GetUser(ctx); err == nil && me.NostrPub == post.AuthorPub {
+		authorMultiaddr, _ = s.db.Q.GetConfig(ctx, "swarm.multiaddr")
+	} else if addr, err := s.db.Q.GetPeerAddr(ctx, post.AuthorPub); err == nil {
+		var addrs []string
+		if json.Unmarshal([]byte(addr.Multiaddrs), &addrs) == nil && len(addrs) > 0 {
+			authorMultiaddr = addrs[0]
+		}
+	}
+
+	mediaRows, _ := s.db.Q.GetPostMedia(ctx, req.PostID)
+	media := make([]map[string]any, 0, len(mediaRows))
+	for _, m := range mediaRows {
+		imeta := []string{"imeta"}
+		if m.Url != "" {
+			imeta = append(imeta, "url "+m.Url)
+		}
+		if m.MimeType != "" {
+			imeta = append(imeta, "m "+m.MimeType)
+		}
+		if m.Sha256Hash != "" {
+			imeta = append(imeta, "x "+m.Sha256Hash)
+		}
+		if m.Cid != "" {
+			imeta = append(imeta, "cid "+m.Cid)
+		}
+		if authorMultiaddr != "" {
+			imeta = append(imeta, "p2p "+authorMultiaddr)
+		}
+		tags = append(tags, imeta)
+
+		media = append(media, map[string]any{
+			"sha256":      m.Sha256Hash,
+			"cid":         m.Cid,
+			"url":         m.Url,
+			"resolvedUrl": s.resolveMediaURL(ctx, m.Sha256Hash, m.Url),
+			"mimeType":    m.MimeType,
+			"fileSize":    m.FileSize,
+		})
+	}
+
+	wotScore := s.calculateWoTScore(ctx, post.AuthorPub, extractTagsFromContent(post.Content))
+
+	event := map[string]any{
+		"id":         post.EventID,
+		"pubkey":     post.AuthorPub,
+		"created_at": post.CreatedAt,
+		"kind":       1,
+		"content":    post.Content,
+		"sig":        post.Signature,
+		"tags":       tags,
+	}
+	debug := map[string]any{
+		"wotScore":        wotScore,
+		"replyTo":         replyTo,
+		"quotedEvent":     quotedEvent,
+		"media":           media,
+		"authorMultiaddr": authorMultiaddr,
+		"note":            "tags are reconstructed from local storage, not the original wire payload — order may differ, and the 'p2p' imeta field shows this author's *current* known address rather than whatever was embedded when this specific post was originally signed",
+	}
+	return json.Marshal(map[string]any{"event": event, "debug": debug})
 }
 
 // postGetReplies returns all replies to a specific post.

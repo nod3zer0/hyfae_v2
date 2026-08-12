@@ -32,6 +32,7 @@ abstract final class BackendEndpoints {
   static const String twitterFeedByTag = 'feed.by_tag';
   static const String twitterPostTagRepair = 'post.tag_repair';
   static const String twitterPostGetTagRepairs = 'post.get_tag_repairs';
+  static const String twitterPostDebug = 'post.debug';
   static const String coreTagCreate = 'tag.create';
   static const String coreTagSearch = 'tag.search';
   static const String coreConfigSet = 'config.set';
