@@ -31,6 +31,8 @@ func (e *Engine) StartRelaySync(onUiEvent func(typ, mod, op string, payload []by
 	friendship.RegisterSync(e.ctx, e.db, registry, onUiEvent)
 	swarm.RegisterSync(e.ctx, e.db, registry, onUiEvent)
 	rendezvous.RegisterSync(e.ctx, e.db, registry)
+	rendezvous.RegisterWantlistSync(e.ctx, e.db, registry, onUiEvent)
+	rendezvous.RegisterFulfillmentSync(e.ctx, e.db, registry)
 
 	mgr := relay.StartupSync(e.ctx, e.db, pool, registry)
 
@@ -42,6 +44,13 @@ func (e *Engine) StartRelaySync(onUiEvent func(typ, mod, op string, payload []by
 	if sw, ok := e.swarmSvc.(*swarm.Service); ok {
 		sw.SetManager(mgr)
 	}
+
+	// Wires the manager + evaluator into bridge.go/wantlist.go/gossip_sync.go's
+	// singletons (their subscriptions were already registered above, before mgr
+	// existed) — mirrors cmd/hyfae_ffi/engine.go's production sequence. Without
+	// this, relay bridging and wantlist fulfillment are registered but inert.
+	e.rendezvousSvc = rendezvous.NewService(e.db, mgr)
+	e.rendezvousSvc.StartEvaluator(e.ctx, onUiEvent)
 
 	return mgr
 }

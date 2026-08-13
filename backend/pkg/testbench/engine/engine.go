@@ -10,6 +10,7 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/identity"
 	"nod3zer0/hyfae-v2/backend/pkg/network"
 	"nod3zer0/hyfae-v2/backend/pkg/relay"
+	"nod3zer0/hyfae-v2/backend/pkg/rendezvous"
 	"nod3zer0/hyfae-v2/backend/pkg/router"
 	"nod3zer0/hyfae-v2/backend/pkg/store"
 	"nod3zer0/hyfae-v2/backend/pkg/swarm"
@@ -26,6 +27,7 @@ type Engine struct {
 	relaySvc      *relay.Service
 	swarmSvc      router.Module
 	friendshipSvc *friendship.Service
+	rendezvousSvc *rendezvous.Service
 }
 
 // NewEngine creates a new testbench engine with the specified database path.
@@ -132,4 +134,11 @@ func (e *Engine) FriendshipService() *friendship.Service {
 // Context returns the engine context
 func (e *Engine) Context() context.Context {
 	return e.ctx
+}
+
+// RendezvousService returns the rendezvous service. Only non-nil after
+// StartRelaySync has run (mirrors production's ordering — the service needs a live
+// relay.Manager to construct).
+func (e *Engine) RendezvousService() *rendezvous.Service {
+	return e.rendezvousSvc
 }

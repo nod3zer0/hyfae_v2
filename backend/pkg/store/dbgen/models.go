@@ -150,6 +150,7 @@ type Post struct {
 	CreatedAt int64
 	IntentX   sql.NullFloat64
 	IntentY   sql.NullFloat64
+	RawEvent  string
 }
 
 type PostLike struct {
@@ -249,4 +250,10 @@ type UserRelay struct {
 	RelayUrl  string
 	Role      string
 	UpdatedAt int64
+}
+
+type WantlistCache struct {
+	WantKey     string
+	FulfilledAt int64
+	FulfilledBy string
 }

@@ -520,7 +520,7 @@ func (q *Queries) GetConversations(ctx context.Context, currentPub string) ([]Ge
 }
 
 const getFeedPosts = `-- name: GetFeedPosts :many
-SELECT event_id, author_pub, content, signature, created_at, intent_x, intent_y FROM post
+SELECT event_id, author_pub, content, signature, created_at, intent_x, intent_y, raw_event FROM post
 WHERE event_id NOT IN (SELECT reply_event_id FROM post_reply)
   AND event_id NOT IN (SELECT repost_event_id FROM post_repost)
 ORDER BY created_at DESC LIMIT ?
@@ -543,6 +543,7 @@ func (q *Queries) GetFeedPosts(ctx context.Context, limit int64) ([]Post, error)
 			&i.CreatedAt,
 			&i.IntentX,
 			&i.IntentY,
+			&i.RawEvent,
 		); err != nil {
 			return nil, err
 		}
@@ -585,7 +586,7 @@ func (q *Queries) GetFollows(ctx context.Context, fromPub string) ([]string, err
 }
 
 const getFollowsPosts = `-- name: GetFollowsPosts :many
-SELECT DISTINCT p.event_id, p.author_pub, p.content, p.signature, p.created_at, p.intent_x, p.intent_y FROM post p
+SELECT DISTINCT p.event_id, p.author_pub, p.content, p.signature, p.created_at, p.intent_x, p.intent_y, p.raw_event FROM post p
 WHERE p.event_id IN (
   SELECT p2.event_id FROM post p2
   INNER JOIN relationship r ON p2.author_pub = r.to_pub
@@ -623,6 +624,7 @@ func (q *Queries) GetFollowsPosts(ctx context.Context, arg GetFollowsPostsParams
 			&i.CreatedAt,
 			&i.IntentX,
 			&i.IntentY,
+			&i.RawEvent,
 		); err != nil {
 			return nil, err
 		}
@@ -1235,7 +1237,7 @@ func (q *Queries) GetPendingP2PMedia(ctx context.Context, limit int64) ([]GetPen
 }
 
 const getPostById = `-- name: GetPostById :one
-SELECT event_id, author_pub, content, signature, created_at, intent_x, intent_y FROM post WHERE event_id = ?
+SELECT event_id, author_pub, content, signature, created_at, intent_x, intent_y, raw_event FROM post WHERE event_id = ?
 `
 
 func (q *Queries) GetPostById(ctx context.Context, eventID string) (Post, error) {
@@ -1249,6 +1251,7 @@ func (q *Queries) GetPostById(ctx context.Context, eventID string) (Post, error)
 		&i.CreatedAt,
 		&i.IntentX,
 		&i.IntentY,
+		&i.RawEvent,
 	)
 	return i, err
 }
@@ -1320,7 +1323,7 @@ func (q *Queries) GetPostMedia(ctx context.Context, postEventID string) ([]PostM
 
 const getPostReplies = `-- name: GetPostReplies :many
 
-SELECT p.event_id, p.author_pub, p.content, p.signature, p.created_at, p.intent_x, p.intent_y FROM post p
+SELECT p.event_id, p.author_pub, p.content, p.signature, p.created_at, p.intent_x, p.intent_y, p.raw_event FROM post p
 JOIN post_reply pr ON p.event_id = pr.reply_event_id
 WHERE pr.parent_event_id = ?
 ORDER BY p.created_at ASC
@@ -1344,6 +1347,7 @@ func (q *Queries) GetPostReplies(ctx context.Context, parentEventID string) ([]P
 			&i.CreatedAt,
 			&i.IntentX,
 			&i.IntentY,
+			&i.RawEvent,
 		); err != nil {
 			return nil, err
 		}
@@ -1392,7 +1396,7 @@ func (q *Queries) GetPostTags(ctx context.Context, postEventID string) ([]GetPos
 }
 
 const getPostsByAuthor = `-- name: GetPostsByAuthor :many
-SELECT event_id, author_pub, content, signature, created_at, intent_x, intent_y FROM post WHERE author_pub = ? ORDER BY created_at DESC LIMIT ?
+SELECT event_id, author_pub, content, signature, created_at, intent_x, intent_y, raw_event FROM post WHERE author_pub = ? ORDER BY created_at DESC LIMIT ?
 `
 
 type GetPostsByAuthorParams struct {
@@ -1417,6 +1421,63 @@ func (q *Queries) GetPostsByAuthor(ctx context.Context, arg GetPostsByAuthorPara
 			&i.CreatedAt,
 			&i.IntentX,
 			&i.IntentY,
+			&i.RawEvent,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getPostsByAuthorInRange = `-- name: GetPostsByAuthorInRange :many
+SELECT event_id, author_pub, content, signature, created_at, intent_x, intent_y, raw_event FROM post
+WHERE author_pub = ?1
+  AND (?2 = 0 OR created_at >= ?2)
+  AND (?3 = 0 OR created_at <= ?3)
+  AND raw_event != ''
+ORDER BY created_at DESC
+LIMIT ?4
+`
+
+type GetPostsByAuthorInRangeParams struct {
+	AuthorPub string
+	Column2   interface{}
+	Column3   interface{}
+	Limit     int64
+}
+
+// since/until of 0 means unbounded on that side, used by pkg/rendezvous's wantlist
+// fulfillment (author-range wants). raw_event must be non-empty to be republishable.
+func (q *Queries) GetPostsByAuthorInRange(ctx context.Context, arg GetPostsByAuthorInRangeParams) ([]Post, error) {
+	rows, err := q.db.QueryContext(ctx, getPostsByAuthorInRange,
+		arg.AuthorPub,
+		arg.Column2,
+		arg.Column3,
+		arg.Limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Post
+	for rows.Next() {
+		var i Post
+		if err := rows.Scan(
+			&i.EventID,
+			&i.AuthorPub,
+			&i.Content,
+			&i.Signature,
+			&i.CreatedAt,
+			&i.IntentX,
+			&i.IntentY,
+			&i.RawEvent,
 		); err != nil {
 			return nil, err
 		}
@@ -1432,7 +1493,7 @@ func (q *Queries) GetPostsByAuthor(ctx context.Context, arg GetPostsByAuthorPara
 }
 
 const getPostsByTag = `-- name: GetPostsByTag :many
-SELECT p.event_id, p.author_pub, p.content, p.signature, p.created_at, p.intent_x, p.intent_y FROM post p
+SELECT p.event_id, p.author_pub, p.content, p.signature, p.created_at, p.intent_x, p.intent_y, p.raw_event FROM post p
 JOIN post_tag pt ON p.event_id = pt.post_event_id
 WHERE pt.tag_name = ?
   AND p.event_id NOT IN (SELECT reply_event_id FROM post_reply)
@@ -1463,6 +1524,7 @@ func (q *Queries) GetPostsByTag(ctx context.Context, arg GetPostsByTagParams) ([
 			&i.CreatedAt,
 			&i.IntentX,
 			&i.IntentY,
+			&i.RawEvent,
 		); err != nil {
 			return nil, err
 		}
@@ -1477,8 +1539,60 @@ func (q *Queries) GetPostsByTag(ctx context.Context, arg GetPostsByTagParams) ([
 	return items, nil
 }
 
+const getPostsByTagInRange = `-- name: GetPostsByTagInRange :many
+SELECT p.event_id, p.created_at FROM post p
+JOIN post_tag pt ON p.event_id = pt.post_event_id
+WHERE pt.tag_name = ?1
+  AND (?2 = 0 OR p.created_at >= ?2)
+  AND (?3 = 0 OR p.created_at <= ?3)
+ORDER BY p.created_at DESC
+LIMIT ?4
+`
+
+type GetPostsByTagInRangeParams struct {
+	TagName string
+	Column2 interface{}
+	Column3 interface{}
+	Limit   int64
+}
+
+type GetPostsByTagInRangeRow struct {
+	EventID   string
+	CreatedAt int64
+}
+
+// Same shape as GetPostsByAuthorInRange but for #t tag search (pkg/rendezvous's
+// tag-range wants, always fulfilled in refs mode).
+func (q *Queries) GetPostsByTagInRange(ctx context.Context, arg GetPostsByTagInRangeParams) ([]GetPostsByTagInRangeRow, error) {
+	rows, err := q.db.QueryContext(ctx, getPostsByTagInRange,
+		arg.TagName,
+		arg.Column2,
+		arg.Column3,
+		arg.Limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetPostsByTagInRangeRow
+	for rows.Next() {
+		var i GetPostsByTagInRangeRow
+		if err := rows.Scan(&i.EventID, &i.CreatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getPostsByTagWithDescendants = `-- name: GetPostsByTagWithDescendants :many
-SELECT p.event_id, p.author_pub, p.content, p.signature, p.created_at, p.intent_x, p.intent_y FROM post p
+SELECT p.event_id, p.author_pub, p.content, p.signature, p.created_at, p.intent_x, p.intent_y, p.raw_event FROM post p
 JOIN post_tag pt ON p.event_id = pt.post_event_id
 WHERE (pt.tag_name = ?1 OR pt.tag_name LIKE ?1 || '/%')
   AND p.event_id NOT IN (SELECT reply_event_id FROM post_reply)
@@ -1509,6 +1623,7 @@ func (q *Queries) GetPostsByTagWithDescendants(ctx context.Context, arg GetPosts
 			&i.CreatedAt,
 			&i.IntentX,
 			&i.IntentY,
+			&i.RawEvent,
 		); err != nil {
 			return nil, err
 		}
@@ -2163,6 +2278,17 @@ func (q *Queries) GetUserRelays(ctx context.Context, pubkey string) ([]GetUserRe
 	return items, nil
 }
 
+const getWantlistCacheEntry = `-- name: GetWantlistCacheEntry :one
+SELECT want_key, fulfilled_at, fulfilled_by FROM wantlist_cache WHERE want_key = ?
+`
+
+func (q *Queries) GetWantlistCacheEntry(ctx context.Context, wantKey string) (WantlistCache, error) {
+	row := q.db.QueryRowContext(ctx, getWantlistCacheEntry, wantKey)
+	var i WantlistCache
+	err := row.Scan(&i.WantKey, &i.FulfilledAt, &i.FulfilledBy)
+	return i, err
+}
+
 const insertContextNote = `-- name: InsertContextNote :exec
 INSERT INTO context_note (id, post_id, author_pub, note, x_coord, y_coord, created_at)
 VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -2271,8 +2397,8 @@ func (q *Queries) InsertP2PUpload(ctx context.Context, arg InsertP2PUploadParams
 }
 
 const insertPost = `-- name: InsertPost :execrows
-INSERT INTO post (event_id, author_pub, content, signature, created_at, intent_x, intent_y)
-VALUES (?, ?, ?, ?, ?, ?, ?)
+INSERT INTO post (event_id, author_pub, content, signature, created_at, intent_x, intent_y, raw_event)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT DO NOTHING
 `
 
@@ -2284,6 +2410,7 @@ type InsertPostParams struct {
 	CreatedAt int64
 	IntentX   sql.NullFloat64
 	IntentY   sql.NullFloat64
+	RawEvent  string
 }
 
 func (q *Queries) InsertPost(ctx context.Context, arg InsertPostParams) (int64, error) {
@@ -2295,6 +2422,7 @@ func (q *Queries) InsertPost(ctx context.Context, arg InsertPostParams) (int64, 
 		arg.CreatedAt,
 		arg.IntentX,
 		arg.IntentY,
+		arg.RawEvent,
 	)
 	if err != nil {
 		return 0, err
@@ -2870,6 +2998,15 @@ func (q *Queries) ListP2PUploadsByStatus(ctx context.Context, arg ListP2PUploads
 	return items, nil
 }
 
+const pruneWantlistCache = `-- name: PruneWantlistCache :exec
+DELETE FROM wantlist_cache WHERE fulfilled_at < unixepoch() - 3600
+`
+
+func (q *Queries) PruneWantlistCache(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, pruneWantlistCache)
+	return err
+}
+
 const searchTags = `-- name: SearchTags :many
 SELECT name, parent, created_at FROM tag WHERE name LIKE '%' || ? || '%' ORDER BY name LIMIT ?
 `
@@ -3376,5 +3513,23 @@ type UpsertUserRelayParams struct {
 // NIP-65 user relay list queries
 func (q *Queries) UpsertUserRelay(ctx context.Context, arg UpsertUserRelayParams) error {
 	_, err := q.db.ExecContext(ctx, upsertUserRelay, arg.Pubkey, arg.RelayUrl, arg.Role)
+	return err
+}
+
+const upsertWantlistCacheEntry = `-- name: UpsertWantlistCacheEntry :exec
+INSERT INTO wantlist_cache (want_key, fulfilled_at, fulfilled_by)
+VALUES (?, unixepoch(), ?)
+ON CONFLICT(want_key) DO UPDATE SET
+    fulfilled_at = excluded.fulfilled_at,
+    fulfilled_by = excluded.fulfilled_by
+`
+
+type UpsertWantlistCacheEntryParams struct {
+	WantKey     string
+	FulfilledBy string
+}
+
+func (q *Queries) UpsertWantlistCacheEntry(ctx context.Context, arg UpsertWantlistCacheEntryParams) error {
+	_, err := q.db.ExecContext(ctx, upsertWantlistCacheEntry, arg.WantKey, arg.FulfilledBy)
 	return err
 }

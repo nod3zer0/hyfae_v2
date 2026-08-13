@@ -56,6 +56,24 @@ func Open(path string) (*DB, error) {
 		return nil, err
 	}
 
+	// Data-preserving column addition for existing databases — bumping schemaVersion
+	// would trigger needsReset's full wipe-and-recreate, which is not acceptable here
+	// since this database also holds the user's Yggdrasil identity/peer_id (see the
+	// DedupePostMedia comment below for the same reasoning).
+	if err := db.ensureRawEventColumn(); err != nil {
+		log.Printf("[store] Failed to ensure post.raw_event column: %v", err)
+	}
+
+	// New table (not a column addition), so plain CREATE TABLE IF NOT EXISTS is
+	// idempotent on its own — no PRAGMA table_info dance needed like above.
+	if _, err := db.sql.Exec(`CREATE TABLE IF NOT EXISTS wantlist_cache (
+		want_key     TEXT PRIMARY KEY,
+		fulfilled_at INTEGER NOT NULL DEFAULT (unixepoch()),
+		fulfilled_by TEXT NOT NULL DEFAULT ''
+	)`); err != nil {
+		log.Printf("[store] Failed to ensure wantlist_cache table: %v", err)
+	}
+
 	// Cheap and idempotent once caught up (finds nothing to delete after the
 	// first pass) — cleans up post_media rows stacked up by a since-fixed
 	// duplication bug in pkg/twitter/sync.go's storePost. A full schema
@@ -94,6 +112,36 @@ func needsReset(path string) bool {
 		return true
 	}
 	return version != schemaVersion
+}
+
+// ensureRawEventColumn adds post.raw_event via ALTER TABLE if it's missing — for
+// databases created before this column existed in schema.sql. Idempotent: checks
+// PRAGMA table_info first rather than attempting the ALTER unconditionally, since
+// SQLite errors on a duplicate column name.
+func (db *DB) ensureRawEventColumn() error {
+	rows, err := db.sql.Query("PRAGMA table_info(post)")
+	if err != nil {
+		return fmt.Errorf("table_info(post): %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var cid, notnull, pk int
+		var name, ctype string
+		var dflt sql.NullString
+		if err := rows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk); err != nil {
+			return err
+		}
+		if name == "raw_event" {
+			return nil
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+
+	_, err = db.sql.Exec("ALTER TABLE post ADD COLUMN raw_event TEXT NOT NULL DEFAULT ''")
+	return err
 }
 
 func (db *DB) initSchema() error {

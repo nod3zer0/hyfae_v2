@@ -1,0 +1,141 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../engine_provider.dart';
+import '../engine/engine_helper.dart';
+import '../../src/core/contracts/backend_contracts.dart';
+import '../../src/core/contracts/backend_endpoints.dart';
+import '../../src/core/ffi/hyfae_engine.dart';
+
+/// Mirrors the Go core's backfill_status state machine (pkg/rendezvous/wantlist.go):
+/// started -> receiving (zero or more times, as matching events/refs arrive) ->
+/// completed, or timeout if nothing arrives within the backend's deterministic window.
+enum BackfillState { started, receiving, completed, timeout }
+
+class BackfillQueryStatus {
+  const BackfillQueryStatus({
+    required this.queryId,
+    required this.state,
+    this.newItemsCount = 0,
+    this.hasMore = false,
+  });
+
+  final String queryId;
+  final BackfillState state;
+  final int newItemsCount;
+  final bool hasMore;
+}
+
+/// Tracks every in-flight/recently-resolved wantlist query by its query_id (the same
+/// stable key the Go side computes via WantQuery.Key(), e.g.
+/// "tag-range:mytag:sinceSeconds:untilSeconds") so a screen can look up the status of
+/// a specific query it triggered.
+final backfillStatusProvider =
+    NotifierProvider<BackfillStatusNotifier, Map<String, BackfillQueryStatus>>(
+  BackfillStatusNotifier.new,
+);
+
+class BackfillStatusNotifier extends Notifier<Map<String, BackfillQueryStatus>> {
+  StreamSubscription<EngineEvent>? _subscription;
+
+  @override
+  Map<String, BackfillQueryStatus> build() {
+    _subscription = ref.read(engineProvider).events.listen(_onEvent);
+    ref.onDispose(() => _subscription?.cancel());
+    return const {};
+  }
+
+  void _onEvent(EngineEvent event) {
+    // The Go side emits this with the raw operation name (not a query/command
+    // result), matching the "push event" convention used elsewhere (e.g.
+    // twitter's event.new) rather than the request/response convention.
+    if (event.module != 'rendezvous' || event.operation != 'backfill_status') {
+      return;
+    }
+
+    final queryId = event.payload['query_id']?.toString();
+    if (queryId == null) return;
+
+    final rawState = event.payload['state']?.toString();
+    final parsedState = switch (rawState) {
+      'started' => BackfillState.started,
+      'receiving' => BackfillState.receiving,
+      'completed' => BackfillState.completed,
+      'timeout' => BackfillState.timeout,
+      _ => null,
+    };
+    if (parsedState == null) return;
+
+    final updated = Map<String, BackfillQueryStatus>.from(state);
+    updated[queryId] = BackfillQueryStatus(
+      queryId: queryId,
+      state: parsedState,
+      newItemsCount: (event.payload['new_items_count'] as num?)?.toInt() ?? 0,
+      hasMore: event.payload['has_more'] == true,
+    );
+    state = updated;
+  }
+
+  /// Clears a resolved query's status once the UI has shown/dismissed it — keeps the
+  /// map from growing unbounded across a long session of scrolling/searching.
+  void clear(String queryId) {
+    if (!state.containsKey(queryId)) return;
+    final updated = Map<String, BackfillQueryStatus>.from(state)..remove(queryId);
+    state = updated;
+  }
+}
+
+/// Broadcasts a wantlist query and returns the query_id the caller should watch on
+/// [backfillStatusProvider] — computed the same way WantQuery.Key() does on the Go
+/// side, so the frontend can predict it without waiting for a response payload to
+/// echo it back.
+class WantlistBroadcaster {
+  const WantlistBroadcaster(this.engine);
+
+  final HyfaeEngine engine;
+
+  Future<String> tagRange({required String tag, int since = 0, required int until}) async {
+    final queryId = 'tag-range:$tag:$since:$until';
+    await EngineHelper.sendCommand(
+      engine: engine,
+      module: 'rendezvous',
+      operation: BackendEndpoints.rendezvousWantlistBroadcast,
+      payload: {'type': 'tag-range', 'tag': tag, 'since': since, 'until': until},
+    );
+    return queryId;
+  }
+
+  Future<String> authorRange({
+    required String author,
+    int since = 0,
+    required int until,
+    String mode = 'full',
+  }) async {
+    final queryId = 'author-range:$author:$since:$until';
+    await EngineHelper.sendCommand(
+      engine: engine,
+      module: 'rendezvous',
+      operation: BackendEndpoints.rendezvousWantlistBroadcast,
+      payload: {
+        'type': 'author-range',
+        'author': author,
+        'since': since,
+        'until': until,
+        'mode': mode,
+      },
+    );
+    return queryId;
+  }
+
+  Future<String> event(String eventId) async {
+    final queryId = 'event:$eventId';
+    await EngineHelper.sendCommand(
+      engine: engine,
+      module: 'rendezvous',
+      operation: BackendEndpoints.rendezvousWantlistBroadcast,
+      payload: {'type': 'event', 'eventId': eventId},
+    );
+    return queryId;
+  }
+}

@@ -1,10 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/empty_state_placeholder.dart';
+import '../../shared/widgets/backfill_status_bar.dart';
 import '../../shared/providers/pinned_tags_provider.dart';
 import '../../shared/providers/topic_provider.dart';
+import '../../shared/providers/backfill_status_provider.dart';
+import '../../shared/engine_provider.dart';
 import '../stories/stories_bar_provider.dart';
 import '../stories/stories_bar_widget.dart';
 import '../stories/story_view_screen.dart';
@@ -28,6 +33,9 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen>
     with TickerProviderStateMixin {
   TabController? _tabController;
   int _prevTabCount = 0;
+  final ScrollController _scrollController = ScrollController();
+  Timer? _scrollDebounce;
+  String? _activeBackfillQueryId;
 
   void _rebuildTabController(int tabCount) {
     if (_tabController != null && _prevTabCount == tabCount) return;
@@ -42,9 +50,50 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen>
   }
 
   @override
+  void initState() {
+    super.initState();
+    _scrollController.addListener(_onScroll);
+  }
+
+  @override
   void dispose() {
+    _scrollController.removeListener(_onScroll);
+    _scrollController.dispose();
+    _scrollDebounce?.cancel();
     _tabController?.dispose();
     super.dispose();
+  }
+
+  // ~300ms viewport-idle debounce (per pkg/rendezvous/wantlist.go's own trigger
+  // guidance) before issuing a backfill want, so fast scrolling doesn't hammer the
+  // network with a want per scroll tick.
+  void _onScroll() {
+    _scrollDebounce?.cancel();
+    _scrollDebounce = Timer(const Duration(milliseconds: 300), _maybeTriggerBackfill);
+  }
+
+  void _maybeTriggerBackfill() {
+    if (!_scrollController.hasClients) return;
+    final pos = _scrollController.position;
+    if (pos.pixels < pos.maxScrollExtent - 200) return; // not near the bottom yet
+
+    final pinnedTags = ref.read(pinnedTagsProvider);
+    final tabIndex = _tabController?.index ?? 0;
+    if (tabIndex < 2) return; // tag-range backfill only applies to #tag tabs
+    final tag = pinnedTags[tabIndex - 2];
+
+    final feedState = ref.read(twitterTagFeedProvider(tag));
+    if (feedState.posts.isEmpty) return;
+
+    final oldest = feedState.posts
+        .map((p) => p.timestamp)
+        .reduce((a, b) => a.isBefore(b) ? a : b);
+    final untilSeconds = oldest.millisecondsSinceEpoch ~/ 1000;
+
+    final broadcaster = WantlistBroadcaster(ref.read(engineProvider));
+    broadcaster.tagRange(tag: tag, until: untilSeconds).then((queryId) {
+      if (mounted) setState(() => _activeBackfillQueryId = queryId);
+    });
   }
 
   @override
@@ -78,7 +127,7 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen>
           indicatorColor: HyfaeColors.accent,
           labelColor: HyfaeColors.accent,
           unselectedLabelColor: HyfaeColors.textMuted,
-          onTap: (_) => setState(() {}),
+          onTap: (_) => setState(() => _activeBackfillQueryId = null),
           tabAlignment: TabAlignment.start,
           tabs: [
             const Tab(text: 'All'),
@@ -115,7 +164,12 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen>
               child: CircularProgressIndicator(color: HyfaeColors.accent),
             )
           : CustomScrollView(
+              controller: _scrollController,
               slivers: <Widget>[
+                if (tabIndex >= 2)
+                  SliverToBoxAdapter(
+                    child: BackfillStatusBar(queryId: _activeBackfillQueryId),
+                  ),
                 if (tabIndex <= 1)
                   SliverToBoxAdapter(
                     child: StoriesBarWidget(

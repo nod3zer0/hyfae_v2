@@ -93,7 +93,9 @@ func IngestRelayList(ctx context.Context, db *store.DB, ev *nostr.Event) error {
 	return nil
 }
 
-// RegisterSync registers a Kind 10002 subscription to ingest relay lists from contacts.
+// RegisterSync registers a Kind 10002 subscription to ingest relay lists from contacts,
+// and a Kind 1 subscription (from the same followed authors) that drives relay
+// bridging — see bridge.go.
 func RegisterSync(ctx context.Context, db *store.DB, registry *relay.Registry) {
 	follows, err := db.Q.GetFollows(ctx, getLocalPubkey(ctx, db))
 	if err != nil || len(follows) == 0 {
@@ -117,6 +119,20 @@ func RegisterSync(ctx context.Context, db *store.DB, registry *relay.Registry) {
 	})
 
 	log.Printf("[rendezvous] Registered Kind 10002 subscription for %d contacts", len(follows))
+
+	bridger := getOrCreateBridger(db)
+	registry.Register(relay.Subscription{
+		Name: "rendezvous-bridge",
+		Filters: nostr.Filters{
+			{
+				Kinds:   []int{1},
+				Authors: follows,
+			},
+		},
+		Handler: bridger.handleNewPost,
+	})
+
+	log.Printf("[rendezvous] Registered relay-bridging subscription for %d contacts", len(follows))
 }
 
 func getLocalPubkey(ctx context.Context, db *store.DB) string {

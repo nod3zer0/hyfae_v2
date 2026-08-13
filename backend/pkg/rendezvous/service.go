@@ -22,6 +22,18 @@ func NewService(db *store.DB, mgr *relay.Manager) *Service {
 func (s *Service) StartEvaluator(ctx context.Context, emitToUI func(typ, mod, op string, payload []byte)) {
 	s.evaluator = NewEvaluator(s.db, s.manager, DefaultSelectionConfig(), emitToUI)
 	s.evaluator.Start(ctx)
+
+	// Relay bridging (bridge.go) needs both the manager and the evaluator's current
+	// topic-relay selection, neither of which existed yet when RegisterSync registered
+	// its subscription — wire them in now that both are available.
+	bridger := getOrCreateBridger(s.db)
+	bridger.SetManager(s.manager)
+	bridger.SetEvaluator(s.evaluator)
+
+	// Same "constructed early during RegisterWantlistSync, wired late" ordering as
+	// the bridger, for the same reason: the manager doesn't exist until now.
+	getOrCreateWantlistManager(s.db, emitToUI).SetManager(s.manager)
+	getOrCreateFulfiller(s.db).SetManager(s.manager)
 }
 
 func (s *Service) Handle(operation string, payload json.RawMessage) (json.RawMessage, error) {
@@ -36,8 +48,58 @@ func (s *Service) Handle(operation string, payload json.RawMessage) (json.RawMes
 		return s.selectionGet(payload)
 	case "selection.force":
 		return s.selectionForce(payload)
+	case "wantlist.broadcast":
+		return s.wantlistBroadcast(payload)
 	}
 	return nil, fmt.Errorf("unknown rendezvous operation: %s", operation)
+}
+
+// wantlistBroadcast is the FFI entry point for the Flutter UI's three backfill
+// triggers (thread-open, profile scroll-bottom, tag search) — see the plan's §2/§4.
+// The manager may not be wired up yet this early in startup; BroadcastEvent/
+// BroadcastAuthorRange/BroadcastTagRange no-op safely if so (same guard as bridge.go).
+func (s *Service) wantlistBroadcast(payload json.RawMessage) (json.RawMessage, error) {
+	var req struct {
+		Type    string `json:"type"` // "event" | "author-range" | "tag-range"
+		EventID string `json:"eventId"`
+		Author  string `json:"author"`
+		Tag     string `json:"tag"`
+		Since   int64  `json:"since"`
+		Until   int64  `json:"until"`
+		Mode    string `json:"mode"` // "full" | "refs" — author-range only
+	}
+	if err := json.Unmarshal(payload, &req); err != nil {
+		return nil, err
+	}
+
+	ctx := context.Background()
+	w := getOrCreateWantlistManager(s.db, nil)
+
+	switch WantType(req.Type) {
+	case WantTypeEvent:
+		if req.EventID == "" {
+			return nil, fmt.Errorf("eventId is required for type=event")
+		}
+		w.BroadcastEvent(ctx, req.EventID)
+	case WantTypeAuthorRange:
+		if req.Author == "" {
+			return nil, fmt.Errorf("author is required for type=author-range")
+		}
+		mode := req.Mode
+		if mode == "" {
+			mode = "full"
+		}
+		w.BroadcastAuthorRange(ctx, req.Author, req.Since, req.Until, mode)
+	case WantTypeTagRange:
+		if req.Tag == "" {
+			return nil, fmt.Errorf("tag is required for type=tag-range")
+		}
+		w.BroadcastTagRange(ctx, req.Tag, req.Since, req.Until)
+	default:
+		return nil, fmt.Errorf("unknown wantlist type: %q", req.Type)
+	}
+
+	return json.Marshal(map[string]interface{}{"success": true})
 }
 
 func (s *Service) relayListPublish(payload json.RawMessage) (json.RawMessage, error) {

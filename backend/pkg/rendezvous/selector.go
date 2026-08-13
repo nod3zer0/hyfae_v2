@@ -146,6 +146,19 @@ func SelectRelays(ctx context.Context, db *store.DB, mgr *relay.Manager, cfg Sel
 
 	selection.Coverage, _ = ComputeFollowCoverage(ctx, db, user.NostrPub)
 
+	// Unlike inbox/outbox (already connected via relay.StartupSync's initial
+	// connect-all-configured-relays pass, which is why GetRelaysByRole finds them
+	// above), the topic relays just chosen are brand new — nothing has connected to
+	// them yet. Without this, cold-start topic-relay coverage is functionally inert
+	// until the next IncrementalReselect cycle (60s later) retroactively connects
+	// them, since IncrementalReselect only connects relays that are "new" relative
+	// to a *previous* selection (empty on the very first evaluation).
+	for _, url := range selection.TopicRelays {
+		if err := mgr.ConnectRelay(url, relay.RoleTopic, mgr.SubscribedFilters()); err != nil {
+			log.Printf("[rendezvous] Failed to connect topic relay %s: %v", url, err)
+		}
+	}
+
 	log.Printf("[rendezvous] Selected %d topic relays, covering %d/%d follows",
 		len(selection.TopicRelays), len(coveredSoFar), len(follows))
 
@@ -304,7 +317,10 @@ func IncrementalReselect(ctx context.Context, db *store.DB, mgr *relay.Manager, 
 
 	for url := range newSet {
 		if !oldSet[url] {
-			if err := mgr.ConnectRelay(url, relay.RoleTopic, nil); err != nil {
+			// Must pass the real subscribed-filter set, not nil — otherwise this
+			// dynamically-added relay never dispatches events to any handler (see
+			// Manager.ConnectRelay's guard and Manager.SubscribedFilters' doc comment).
+			if err := mgr.ConnectRelay(url, relay.RoleTopic, mgr.SubscribedFilters()); err != nil {
 				log.Printf("[rendezvous] Failed to connect new topic relay %s: %v", url, err)
 			}
 		}

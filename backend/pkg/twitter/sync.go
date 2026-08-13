@@ -134,6 +134,7 @@ func storePost(ctx context.Context, db *store.DB, ev *nostr.Event) bool {
 		CreatedAt: int64(ev.CreatedAt),
 		IntentX:   intentX,
 		IntentY:   intentY,
+		RawEvent:  ev.String(),
 	})
 	if err != nil {
 		log.Printf("[twitter] Failed to store post: %v", err)
@@ -303,6 +304,7 @@ func storeRepost(ctx context.Context, db *store.DB, ev *nostr.Event) {
 			Content:   ev.Content,
 			Signature: ev.Sig,
 			CreatedAt: int64(ev.CreatedAt),
+			RawEvent:  ev.String(),
 		}); err != nil {
 			log.Printf("[twitter] Failed to store quote post: %v", err)
 			return

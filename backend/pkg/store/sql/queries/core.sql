@@ -96,8 +96,8 @@ SELECT pubkey, role FROM user_relay WHERE relay_url = ?;
 DELETE FROM relationship WHERE from_pub = ? AND to_pub = ? AND kind = ?;
 
 -- name: InsertPost :execrows
-INSERT INTO post (event_id, author_pub, content, signature, created_at, intent_x, intent_y)
-VALUES (?, ?, ?, ?, ?, ?, ?)
+INSERT INTO post (event_id, author_pub, content, signature, created_at, intent_x, intent_y, raw_event)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT DO NOTHING;
 
 -- name: GetFeedPosts :many
@@ -123,6 +123,41 @@ ORDER BY p.created_at DESC LIMIT ?;
 
 -- name: GetPostsByAuthor :many
 SELECT * FROM post WHERE author_pub = ? ORDER BY created_at DESC LIMIT ?;
+
+-- name: GetPostsByAuthorInRange :many
+-- since/until of 0 means unbounded on that side, used by pkg/rendezvous's wantlist
+-- fulfillment (author-range wants). raw_event must be non-empty to be republishable.
+SELECT * FROM post
+WHERE author_pub = ?1
+  AND (?2 = 0 OR created_at >= ?2)
+  AND (?3 = 0 OR created_at <= ?3)
+  AND raw_event != ''
+ORDER BY created_at DESC
+LIMIT ?4;
+
+-- name: GetWantlistCacheEntry :one
+SELECT * FROM wantlist_cache WHERE want_key = ?;
+
+-- name: UpsertWantlistCacheEntry :exec
+INSERT INTO wantlist_cache (want_key, fulfilled_at, fulfilled_by)
+VALUES (?, unixepoch(), ?)
+ON CONFLICT(want_key) DO UPDATE SET
+    fulfilled_at = excluded.fulfilled_at,
+    fulfilled_by = excluded.fulfilled_by;
+
+-- name: PruneWantlistCache :exec
+DELETE FROM wantlist_cache WHERE fulfilled_at < unixepoch() - 3600;
+
+-- name: GetPostsByTagInRange :many
+-- Same shape as GetPostsByAuthorInRange but for #t tag search (pkg/rendezvous's
+-- tag-range wants, always fulfilled in refs mode).
+SELECT p.event_id, p.created_at FROM post p
+JOIN post_tag pt ON p.event_id = pt.post_event_id
+WHERE pt.tag_name = ?1
+  AND (?2 = 0 OR p.created_at >= ?2)
+  AND (?3 = 0 OR p.created_at <= ?3)
+ORDER BY p.created_at DESC
+LIMIT ?4;
 
 -- Trust Evaluation Queries
 
@@ -305,7 +340,7 @@ ON CONFLICT DO NOTHING;
 SELECT tag_name, source, created_at FROM post_tag WHERE post_event_id = ? ORDER BY tag_name;
 
 -- name: GetPostsByTag :many
-SELECT p.event_id, p.author_pub, p.content, p.signature, p.created_at, p.intent_x, p.intent_y FROM post p
+SELECT p.* FROM post p
 JOIN post_tag pt ON p.event_id = pt.post_event_id
 WHERE pt.tag_name = ?
   AND p.event_id NOT IN (SELECT reply_event_id FROM post_reply)
@@ -314,7 +349,7 @@ ORDER BY p.created_at DESC
 LIMIT ?;
 
 -- name: GetPostsByTagWithDescendants :many
-SELECT p.event_id, p.author_pub, p.content, p.signature, p.created_at, p.intent_x, p.intent_y FROM post p
+SELECT p.* FROM post p
 JOIN post_tag pt ON p.event_id = pt.post_event_id
 WHERE (pt.tag_name = ?1 OR pt.tag_name LIKE ?1 || '/%')
   AND p.event_id NOT IN (SELECT reply_event_id FROM post_reply)

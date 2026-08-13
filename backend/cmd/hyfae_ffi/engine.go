@@ -153,6 +153,8 @@ func InitEngine(configJSON string) {
 	twitter.RegisterSync(globalCtx, db, relayRegistry, relayPool, emitToUI)
 	network.RegisterSync(globalCtx, db, relayRegistry)
 	rendezvous.RegisterSync(globalCtx, db, relayRegistry)
+	rendezvous.RegisterWantlistSync(globalCtx, db, relayRegistry, emitToUI)
+	rendezvous.RegisterFulfillmentSync(globalCtx, db, relayRegistry)
 	friendship.RegisterSync(globalCtx, db, relayRegistry, emitToUI)
 	swarm.RegisterSync(globalCtx, db, relayRegistry, emitToUI)
 
@@ -162,6 +164,8 @@ func InitEngine(configJSON string) {
 		friendship.RegisterSync(globalCtx, db, relayRegistry, emitToUI)
 		network.RegisterSync(globalCtx, db, relayRegistry)
 		rendezvous.RegisterSync(globalCtx, db, relayRegistry)
+		rendezvous.RegisterWantlistSync(globalCtx, db, relayRegistry, emitToUI)
+		rendezvous.RegisterFulfillmentSync(globalCtx, db, relayRegistry)
 		swarm.RegisterSync(globalCtx, db, relayRegistry, emitToUI)
 		newSubs := relayRegistry.Since(before)
 		log.Printf("[identity] OnRestore: %d new subscription(s) registered", len(newSubs))

@@ -70,6 +70,9 @@ abstract final class BackendEndpoints {
   // Relay
   static const String relayBootstrap = 'bootstrap';
 
+  // Rendezvous / Wantlist (Archive Mode)
+  static const String rendezvousWantlistBroadcast = 'wantlist.broadcast';
+
   // Event Push Types
   static const String eventNew = 'event.new';
   static const String relayNegotiationUpdate = 'relay.negotiation.update';

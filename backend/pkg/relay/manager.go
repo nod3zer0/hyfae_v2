@@ -54,6 +54,22 @@ func (m *Manager) SetHandlers(handlers []Subscription) {
 	m.handlers = handlers
 }
 
+// SubscribedFilters returns the merged filter set of every registered handler — the
+// same set StartupSync uses when connecting relays initially (see pool.go's
+// StartupSync). Callers that connect a relay dynamically after startup (e.g.
+// rendezvous's IncrementalReselect) must pass this instead of nil, or the new relay
+// never gets wired to dispatch events to any handler — see ConnectRelay's
+// `len(filters) > 0 && len(m.handlers) > 0` guard below.
+func (m *Manager) SubscribedFilters() nostr.Filters {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	var merged nostr.Filters
+	for _, h := range m.handlers {
+		merged = append(merged, h.Filters...)
+	}
+	return merged
+}
+
 func (m *Manager) ConnectRelay(url string, role RelayRole, filters nostr.Filters) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -193,6 +209,26 @@ func (m *Manager) PublishToRole(ctx context.Context, evt nostr.Event, roles ...R
 	}
 	m.mu.RUnlock()
 
+	if len(urls) == 0 {
+		return
+	}
+
+	resultsCh := m.pool.PublishMany(ctx, urls, evt)
+	go func() {
+		for result := range resultsCh {
+			if result.Error != nil {
+				log.Printf("[relay] publish to %s FAILED: %v", result.RelayURL, result.Error)
+			}
+		}
+	}()
+}
+
+// PublishToURLs publishes to an explicit set of relay URLs rather than a role — used
+// by relay bridging (pkg/rendezvous/bridge.go), which targets specific topic relays
+// rather than a role category. Publish failures (including write-restricted/NIP-42
+// relays rejecting the write) are logged and otherwise ignored, same as
+// PublishToRole/PublishToAll — no retry loop, no relay-health tracking.
+func (m *Manager) PublishToURLs(ctx context.Context, evt nostr.Event, urls []string) {
 	if len(urls) == 0 {
 		return
 	}

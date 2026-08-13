@@ -51,7 +51,15 @@ CREATE TABLE IF NOT EXISTS post (
     signature  TEXT    NOT NULL DEFAULT '',
     created_at INTEGER NOT NULL DEFAULT 0,
     intent_x   REAL,
-    intent_y   REAL
+    intent_y   REAL,
+    -- Full original signed event JSON (nostr.Event.String()), needed to republish a
+    -- byte-identical, signature-valid event later (relay bridging / wantlist
+    -- fulfillment, pkg/rendezvous). Tags aren't otherwise preserved verbatim (they're
+    -- normalized into post_tag/post_media/etc.), so reconstructing an event from the
+    -- other columns alone would fail signature verification. Existing rows created
+    -- before this column existed have '' here; those specific posts just can't be
+    -- bridged/fulfilled, which is a smaller loss than a full data wipe to migrate them.
+    raw_event  TEXT    NOT NULL DEFAULT ''
 );
 
 CREATE INDEX IF NOT EXISTS idx_post_author ON post(author_pub);
@@ -254,6 +262,17 @@ CREATE TABLE IF NOT EXISTS p2p_seeder (
 );
 
 CREATE INDEX IF NOT EXISTS idx_p2p_seeder_cid ON p2p_seeder(cid);
+
+-- Wantlist fulfillment dedup (pkg/rendezvous's Archive Mode): tracks which wants this
+-- node has already answered recently, so the same want seen again (e.g. a redundant
+-- rebroadcast, or another peer's identical follow-up) doesn't get fulfilled twice.
+-- want_key is WantQuery.Key(), stable across rebroadcasts of a logically identical
+-- request (unlike the want event's own id, which differs every time).
+CREATE TABLE IF NOT EXISTS wantlist_cache (
+    want_key     TEXT PRIMARY KEY,
+    fulfilled_at INTEGER NOT NULL DEFAULT (unixepoch()),
+    fulfilled_by TEXT NOT NULL DEFAULT ''
+);
 
 -- Local Bitswap ledger (bytes sent/received per peer)
 CREATE TABLE IF NOT EXISTS p2p_ledger (

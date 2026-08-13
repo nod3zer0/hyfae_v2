@@ -519,6 +519,7 @@ func (s *Service) postCreate(payload json.RawMessage) (json.RawMessage, error) {
 		CreatedAt: int64(evt.CreatedAt),
 		IntentX:   intentParams.x,
 		IntentY:   intentParams.y,
+		RawEvent:  evt.String(),
 	}); err != nil {
 		return nil, fmt.Errorf("store post: %w", err)
 	}
@@ -636,6 +637,7 @@ func (s *Service) postReply(payload json.RawMessage) (json.RawMessage, error) {
 		CreatedAt: int64(evt.CreatedAt),
 		IntentX:   intentParams.x,
 		IntentY:   intentParams.y,
+		RawEvent:  evt.String(),
 	}); err != nil {
 		return nil, fmt.Errorf("store reply: %w", err)
 	}
@@ -754,6 +756,7 @@ func (s *Service) postRepost(payload json.RawMessage) (json.RawMessage, error) {
 		Content:   evt.Content,
 		Signature: evt.Sig,
 		CreatedAt: int64(evt.CreatedAt),
+		RawEvent:  evt.String(),
 	}); err != nil {
 		log.Printf("[twitter] postRepost: failed to store locally: %v", err)
 	}
