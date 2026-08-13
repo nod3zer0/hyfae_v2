@@ -7,7 +7,6 @@ import 'package:frontend/src/module_host/module_registry.dart';
 import 'package:frontend/src/modules/reddit/reddit_module.dart';
 import 'package:frontend/src/modules/stories/stories_module.dart';
 import 'package:frontend/src/modules/twitter/twitter_module.dart';
-import 'package:frontend/src/modules/wiki/wiki_module.dart';
 
 class AppBootstrap {
   const AppBootstrap({required this.engine, required this.registry});
@@ -34,7 +33,6 @@ Future<AppBootstrap> bootstrapApp() async {
     createStoriesModule(),
     createTwitterModule(),
     createRedditModule(),
-    createWikiModule(),
   ];
 
   return AppBootstrap(engine: engine, registry: ModuleRegistry(modules));

@@ -121,7 +121,8 @@ func InitEngine(configJSON string) {
 	twitterSvc := twitter.NewService(db, netSvc)
 	reqRouter.Register("twitter", twitterSvc)
 	reqRouter.Register("reddit", reddit.NewService(db, netSvc))
-	reqRouter.Register("wiki", wiki.NewService(db))
+	wikiSvc := wiki.NewService(db, netSvc)
+	reqRouter.Register("wiki", wikiSvc)
 	reqRouter.Register("stories", stories.NewService(db))
 
 	// Shared emitter: converts backend events to EngineEvents sent to Flutter.
@@ -157,6 +158,7 @@ func InitEngine(configJSON string) {
 	rendezvous.RegisterFulfillmentSync(globalCtx, db, relayRegistry)
 	friendship.RegisterSync(globalCtx, db, relayRegistry, emitToUI)
 	swarm.RegisterSync(globalCtx, db, relayRegistry, emitToUI)
+	wiki.RegisterSync(globalCtx, db, relayRegistry, emitToUI)
 
 	identitySvc.OnRestore = func() {
 		before := relayRegistry.Count()
@@ -167,6 +169,7 @@ func InitEngine(configJSON string) {
 		rendezvous.RegisterWantlistSync(globalCtx, db, relayRegistry, emitToUI)
 		rendezvous.RegisterFulfillmentSync(globalCtx, db, relayRegistry)
 		swarm.RegisterSync(globalCtx, db, relayRegistry, emitToUI)
+		wiki.RegisterSync(globalCtx, db, relayRegistry, emitToUI)
 		newSubs := relayRegistry.Since(before)
 		log.Printf("[identity] OnRestore: %d new subscription(s) registered", len(newSubs))
 		if mgr := currentRelayManager(); mgr != nil && len(newSubs) > 0 {
@@ -189,6 +192,7 @@ func InitEngine(configJSON string) {
 		netSvc.SetManager(mgr)
 		friendshipSvc.SetManager(mgr)
 		swarmSvc.SetManager(mgr)
+		wikiSvc.SetManager(mgr)
 
 		rendezvousSvc := rendezvous.NewService(db, mgr)
 		reqRouter.Register("rendezvous", rendezvousSvc)

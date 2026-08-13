@@ -257,6 +257,7 @@ type PeerAttestation struct {
 	BlocksReceived int64
 	AttesterPub    string
 	EventID        string
+	CreatedAt      int64 // parse only — the event's own timestamp, used to guard against out-of-order replays
 }
 
 // BuildPeerAttestation creates a Kind 30094 parameterized replaceable event.
@@ -283,6 +284,7 @@ func ParsePeerAttestation(ev *nostr.Event) (*PeerAttestation, error) {
 	a := &PeerAttestation{
 		AttesterPub: ev.PubKey,
 		EventID:     ev.ID,
+		CreatedAt:   int64(ev.CreatedAt),
 	}
 
 	for _, tag := range ev.Tags {

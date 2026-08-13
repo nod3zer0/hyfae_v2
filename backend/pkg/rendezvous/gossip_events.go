@@ -36,16 +36,29 @@ const (
 	WantTypeEvent       WantType = "event"
 	WantTypeAuthorRange WantType = "author-range"
 	WantTypeTagRange    WantType = "tag-range"
+
+	// WantTypeDTag requests revisions of a parameterized-replaceable event addressed by
+	// (kind, d-tag) rather than by a specific event_id or author's created_at window —
+	// used by pkg/wiki to fetch a NIP-54 (kind 30818) wiki article revision a peer
+	// doesn't have locally yet. Unlike the three Kind-1-only types above, this one
+	// carries its own Kind, since "kind 1" isn't a meaningful default here.
+	WantTypeDTag WantType = "d-tag"
 )
 
-// WantQuery is the parsed form of a kind-21000 event, regardless of which of the three
+// WantQuery is the parsed form of a kind-21000 event, regardless of which of the four
 // types it is — only the fields relevant to Type are populated.
 type WantQuery struct {
 	Type WantType
 
+	// Kind is the target event's kind. Implicitly 1 (a plain post) for the three
+	// original types; explicit and required for WantTypeDTag, which can address any
+	// parameterized-replaceable kind.
+	Kind int
+
 	EventID string // WantTypeEvent: the specific missing event_id
-	Author  string // WantTypeAuthorRange: the author pubkey
+	Author  string // WantTypeAuthorRange: the author pubkey; WantTypeDTag: optional author scoping
 	Tag     string // WantTypeTagRange: the tag value (without leading '#')
+	DTag    string // WantTypeDTag: the d-tag identifying the parameterized-replaceable event
 
 	Since int64 // WantTypeAuthorRange/WantTypeTagRange: 0 = open-ended
 	Until int64 // WantTypeAuthorRange/WantTypeTagRange: 0 = open-ended
@@ -108,6 +121,22 @@ func BuildWantTagRange(tag string, since, until int64) nostr.Event {
 	}
 }
 
+// BuildWantDTag creates a kind-21000 want for a revision of a parameterized-replaceable
+// event addressed by (kind, d-tag) — e.g. a NIP-54 wiki article. author == "" broadcasts
+// "does anyone have any revision of this d-tag"; author != "" targets one specific
+// author's revision (used when a fork/defer edge references a revision not fetched
+// locally yet).
+func BuildWantDTag(dTag, author string, kind int) nostr.Event {
+	return nostr.Event{
+		Kind:      KindWantEvent,
+		CreatedAt: nostr.Now(),
+		Tags: nostr.Tags{
+			{"want", string(WantTypeDTag), strconv.Itoa(kind), dTag, author},
+			{"ttl", ttlTag()},
+		},
+	}
+}
+
 func ttlTag() string {
 	return strconv.FormatInt(int64(WantTTL.Seconds()), 10)
 }
@@ -156,6 +185,15 @@ func ParseWantQuery(ev *nostr.Event) (*WantQuery, error) {
 					q.Until, _ = strconv.ParseInt(tag[4], 10, 64)
 					q.Since, _ = strconv.ParseInt(tag[5], 10, 64)
 				}
+			case WantTypeDTag:
+				// ["want", "d-tag", "<kind>", "<d-tag>", "<author-or-empty>"]
+				if len(tag) >= 4 {
+					q.Kind, _ = strconv.Atoi(tag[2])
+					q.DTag = tag[3]
+					if len(tag) >= 5 {
+						q.Author = tag[4]
+					}
+				}
 			}
 		case "mode":
 			q.Mode = tag[1]
@@ -177,6 +215,13 @@ func ParseWantQuery(ev *nostr.Event) (*WantQuery, error) {
 		if q.Tag == "" {
 			return nil, fmt.Errorf("want:tag-range missing tag")
 		}
+	case WantTypeDTag:
+		if q.DTag == "" {
+			return nil, fmt.Errorf("want:d-tag missing d-tag")
+		}
+		if q.Kind == 0 {
+			return nil, fmt.Errorf("want:d-tag missing kind")
+		}
 	default:
 		return nil, fmt.Errorf("unknown or missing want type: %q", q.Type)
 	}
@@ -195,6 +240,8 @@ func (q *WantQuery) Key() string {
 		return fmt.Sprintf("author-range:%s:%d:%d", q.Author, q.Since, q.Until)
 	case WantTypeTagRange:
 		return fmt.Sprintf("tag-range:%s:%d:%d", q.Tag, q.Since, q.Until)
+	case WantTypeDTag:
+		return fmt.Sprintf("d-tag:%d:%s:%s", q.Kind, q.DTag, q.Author)
 	default:
 		return "unknown:" + q.WantID
 	}

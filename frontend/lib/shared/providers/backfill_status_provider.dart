@@ -128,6 +128,27 @@ class WantlistBroadcaster {
     return queryId;
   }
 
+  /// Wants a revision of a parameterized-replaceable event addressed by (kind, d-tag) —
+  /// e.g. a NIP-54 wiki article a reader/DAG inspector doesn't have locally yet.
+  /// [author] scopes the request to one specific author's revision (used for "fetch
+  /// this ghost node" in the multiverse inspector); omitted, it broadcasts to any
+  /// author who has published under [dTag].
+  Future<String> dTag(String dTag, {String? author, int kind = 30818}) async {
+    final queryId = 'd-tag:$kind:$dTag:${author ?? ''}';
+    await EngineHelper.sendCommand(
+      engine: engine,
+      module: 'rendezvous',
+      operation: BackendEndpoints.rendezvousWantlistBroadcast,
+      payload: {
+        'type': 'd-tag',
+        'dTag': dTag,
+        'kind': kind,
+        if (author != null) 'author': author,
+      },
+    );
+    return queryId;
+  }
+
   Future<String> event(String eventId) async {
     final queryId = 'event:$eventId';
     await EngineHelper.sendCommand(

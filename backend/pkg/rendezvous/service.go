@@ -60,13 +60,15 @@ func (s *Service) Handle(operation string, payload json.RawMessage) (json.RawMes
 // BroadcastAuthorRange/BroadcastTagRange no-op safely if so (same guard as bridge.go).
 func (s *Service) wantlistBroadcast(payload json.RawMessage) (json.RawMessage, error) {
 	var req struct {
-		Type    string `json:"type"` // "event" | "author-range" | "tag-range"
+		Type    string `json:"type"` // "event" | "author-range" | "tag-range" | "d-tag"
 		EventID string `json:"eventId"`
 		Author  string `json:"author"`
 		Tag     string `json:"tag"`
 		Since   int64  `json:"since"`
 		Until   int64  `json:"until"`
 		Mode    string `json:"mode"` // "full" | "refs" — author-range only
+		DTag    string `json:"dTag"`
+		Kind    int    `json:"kind"` // required for type=d-tag
 	}
 	if err := json.Unmarshal(payload, &req); err != nil {
 		return nil, err
@@ -95,6 +97,11 @@ func (s *Service) wantlistBroadcast(payload json.RawMessage) (json.RawMessage, e
 			return nil, fmt.Errorf("tag is required for type=tag-range")
 		}
 		w.BroadcastTagRange(ctx, req.Tag, req.Since, req.Until)
+	case WantTypeDTag:
+		if req.DTag == "" || req.Kind == 0 {
+			return nil, fmt.Errorf("dTag and kind are required for type=d-tag")
+		}
+		w.BroadcastDTag(ctx, req.DTag, req.Author, req.Kind)
 	default:
 		return nil, fmt.Errorf("unknown wantlist type: %q", req.Type)
 	}

@@ -348,3 +348,81 @@ CREATE INDEX IF NOT EXISTS idx_relationship_from_to ON relationship(from_pub, to
 CREATE INDEX IF NOT EXISTS idx_repost_original ON post_repost(original_event_id);
 CREATE INDEX IF NOT EXISTS idx_like_target ON post_like(target_event_id);
 CREATE INDEX IF NOT EXISTS idx_context_post ON context_note(post_id);
+
+-- NIP-54 (kind 30818) wiki article revisions. Append-only: one row per event ever
+-- received, keyed by the immutable event_id, so there's no overwrite/clobber risk here
+-- (unlike wiki_article_head below). This is the source of the "multiverse" DAG -
+-- includes every fork-of-fork an author has ever published, not just their latest.
+CREATE TABLE IF NOT EXISTS wiki_article (
+    event_id            TEXT    PRIMARY KEY,
+    d_tag               TEXT    NOT NULL,
+    author_pub          TEXT    NOT NULL REFERENCES node(nostr_pub) ON DELETE CASCADE,
+    title               TEXT    NOT NULL DEFAULT '',
+    content             TEXT    NOT NULL DEFAULT '',
+    fork_of_event_id    TEXT    NOT NULL DEFAULT '',
+    fork_of_coordinate  TEXT    NOT NULL DEFAULT '',
+    defer_of_event_id   TEXT    NOT NULL DEFAULT '',
+    defer_of_coordinate TEXT    NOT NULL DEFAULT '',
+    source_post_id      TEXT    NOT NULL DEFAULT '',
+    created_at          INTEGER NOT NULL DEFAULT 0,
+    -- Full signed event JSON, needed to republish for wantlist fulfillment - see
+    -- post.raw_event's comment above for why this can't be reconstructed from the
+    -- other columns alone.
+    raw_event           TEXT    NOT NULL DEFAULT ''
+);
+
+CREATE INDEX IF NOT EXISTS idx_wiki_article_d_tag ON wiki_article(d_tag);
+CREATE INDEX IF NOT EXISTS idx_wiki_article_author ON wiki_article(author_pub);
+CREATE INDEX IF NOT EXISTS idx_wiki_article_fork_of ON wiki_article(fork_of_event_id);
+
+-- Latest-per-author pointer for each d_tag ("what does this author currently say this
+-- article is"). This is the table WoT synthesis and the reader screen query.
+-- created_at-guarded on upsert.
+CREATE TABLE IF NOT EXISTS wiki_article_head (
+    d_tag      TEXT    NOT NULL,
+    author_pub TEXT    NOT NULL REFERENCES node(nostr_pub) ON DELETE CASCADE,
+    event_id   TEXT    NOT NULL REFERENCES wiki_article(event_id) ON DELETE CASCADE,
+    created_at INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (d_tag, author_pub)
+);
+
+CREATE INDEX IF NOT EXISTS idx_wiki_article_head_d_tag ON wiki_article_head(d_tag);
+
+-- NIP-32 (kind 1985) endorse/debunk labels on a specific wiki article revision.
+-- Append-only like wiki_article (kind 1985 isn't itself replaceable), so a labeler can
+-- publish more than one row over time about the same target.
+CREATE TABLE IF NOT EXISTS wiki_endorsement (
+    event_id          TEXT    PRIMARY KEY,
+    target_event_id   TEXT    NOT NULL,
+    target_coordinate TEXT    NOT NULL DEFAULT '',
+    labeler_pub       TEXT    NOT NULL REFERENCES node(nostr_pub) ON DELETE CASCADE,
+    label_value       TEXT    NOT NULL CHECK(label_value IN ('endorse', 'debunk')),
+    reason            TEXT    NOT NULL DEFAULT '',
+    created_at        INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS idx_wiki_endorsement_target ON wiki_endorsement(target_event_id);
+
+-- Latest verdict per (target, labeler) - same created_at-guard pattern as
+-- wiki_article_head, so a retracted/changed endorsement doesn't get double-counted and
+-- a stale replay can't flip a current debunk back to endorse.
+CREATE TABLE IF NOT EXISTS wiki_endorsement_head (
+    target_event_id TEXT    NOT NULL,
+    labeler_pub     TEXT    NOT NULL,
+    label_value     TEXT    NOT NULL CHECK(label_value IN ('endorse', 'debunk')),
+    created_at      INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (target_event_id, labeler_pub)
+);
+
+-- Local-only note that a post's context menu attached a wiki article as supporting
+-- context. Not federated - DB-only, distinct from context_note (which is hard-FK'd to
+-- post.event_id and has no wiki-article concept at all).
+CREATE TABLE IF NOT EXISTS post_wiki_context (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    post_event_id TEXT    NOT NULL REFERENCES post(event_id) ON DELETE CASCADE,
+    d_tag         TEXT    NOT NULL,
+    wiki_event_id TEXT    NOT NULL DEFAULT '',
+    attached_by   TEXT    NOT NULL,
+    wot_rating    INTEGER,
+    created_at    INTEGER NOT NULL DEFAULT (unixepoch())
+);

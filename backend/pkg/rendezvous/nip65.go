@@ -8,6 +8,7 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/relay"
 	"nod3zer0/hyfae-v2/backend/pkg/store"
 	"nod3zer0/hyfae-v2/backend/pkg/store/dbgen"
+	"nod3zer0/hyfae-v2/backend/pkg/wiki"
 )
 
 // PublishRelayList builds and publishes a NIP-65 Kind 10002 event from the local relay config.
@@ -132,7 +133,24 @@ func RegisterSync(ctx context.Context, db *store.DB, registry *relay.Registry) {
 		Handler: bridger.handleNewPost,
 	})
 
-	log.Printf("[rendezvous] Registered relay-bridging subscription for %d contacts", len(follows))
+	// Separate, kind-30818-scoped subscription (rather than broadening the Kind-1
+	// filter above) so wiki articles get the same real-time Pulse Mode delivery as
+	// posts: without this, a friend only sees a followed author's wiki article if
+	// they happen to share a relay with them, or explicitly issues a wantlist d-tag
+	// want. handleNewPost is kind-agnostic (it just republishes the exact signed
+	// event), so no new handler is needed.
+	registry.Register(relay.Subscription{
+		Name: "rendezvous-bridge-wiki",
+		Filters: nostr.Filters{
+			{
+				Kinds:   []int{wiki.KindWikiArticle},
+				Authors: follows,
+			},
+		},
+		Handler: bridger.handleNewPost,
+	})
+
+	log.Printf("[rendezvous] Registered relay-bridging subscriptions (kind 1/30818) for %d contacts", len(follows))
 }
 
 func getLocalPubkey(ctx context.Context, db *store.DB) string {

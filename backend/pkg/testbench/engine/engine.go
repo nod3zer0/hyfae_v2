@@ -15,6 +15,7 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/store"
 	"nod3zer0/hyfae-v2/backend/pkg/swarm"
 	"nod3zer0/hyfae-v2/backend/pkg/twitter"
+	"nod3zer0/hyfae-v2/backend/pkg/wiki"
 )
 
 type Engine struct {
@@ -28,6 +29,7 @@ type Engine struct {
 	swarmSvc      router.Module
 	friendshipSvc *friendship.Service
 	rendezvousSvc *rendezvous.Service
+	wikiSvc       *wiki.Service
 }
 
 // NewEngine creates a new testbench engine with the specified database path.
@@ -70,6 +72,9 @@ func NewEngine(dbPath string) (*Engine, error) {
 	}
 	swarmSvc := swarm.NewService(db, dataDir)
 
+	// Wiki service depends on network for WoT scoring, same as twitter/reddit
+	wikiSvc := wiki.NewService(db, networkSvc)
+
 	return &Engine{
 		db:            db,
 		ctx:           ctx,
@@ -80,6 +85,7 @@ func NewEngine(dbPath string) (*Engine, error) {
 		relaySvc:      relaySvc,
 		swarmSvc:      swarmSvc,
 		friendshipSvc: friendshipSvc,
+		wikiSvc:       wikiSvc,
 	}, nil
 }
 
@@ -141,4 +147,9 @@ func (e *Engine) Context() context.Context {
 // relay.Manager to construct).
 func (e *Engine) RendezvousService() *rendezvous.Service {
 	return e.rendezvousSvc
+}
+
+// WikiService returns the wiki service
+func (e *Engine) WikiService() *wiki.Service {
+	return e.wikiSvc
 }

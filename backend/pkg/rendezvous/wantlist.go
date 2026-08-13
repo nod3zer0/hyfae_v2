@@ -11,6 +11,7 @@ import (
 
 	"nod3zer0/hyfae-v2/backend/pkg/relay"
 	"nod3zer0/hyfae-v2/backend/pkg/store"
+	"nod3zer0/hyfae-v2/backend/pkg/wiki"
 )
 
 // Wantlist requester side (Archive Mode): broadcasting wants, tracking per-context gap
@@ -193,6 +194,19 @@ func (w *WantlistManager) BroadcastTagRange(ctx context.Context, tag string, sin
 	w.recordCursor("tag:"+tag, since, until)
 }
 
+// BroadcastDTag wants a revision of a parameterized-replaceable event addressed by
+// (kind, d-tag) — e.g. a NIP-54 wiki article a peer's reader/DAG inspector doesn't have
+// locally yet. author == "" broadcasts to any author; author != "" targets one specific
+// author's revision.
+func (w *WantlistManager) BroadcastDTag(ctx context.Context, dTag, author string, kind int) {
+	q := WantQuery{Type: WantTypeDTag, DTag: dTag, Author: author, Kind: kind}
+	if !w.debounced(q.Key()) {
+		return
+	}
+	evt := BuildWantDTag(dTag, author, kind)
+	w.publishAndTrack(ctx, evt, q)
+}
+
 func (w *WantlistManager) publishAndTrack(ctx context.Context, evt nostr.Event, q WantQuery) {
 	mgr := w.manager()
 	if mgr == nil {
@@ -307,6 +321,33 @@ func (w *WantlistManager) HandleCandidateEvent(_ context.Context, ev *nostr.Even
 	}
 }
 
+// HandleWikiCandidateEvent is registered against a kind-30818 (wiki article)
+// subscription, matching arriving revisions against any pending "d-tag" want — the
+// parameterized-replaceable-event counterpart to HandleCandidateEvent's Kind-1 match.
+func (w *WantlistManager) HandleWikiCandidateEvent(_ context.Context, ev *nostr.Event) {
+	a, err := wiki.ParseWikiArticle(ev)
+	if err != nil {
+		return
+	}
+
+	w.pendingMu.Lock()
+	var matchedKeys []string
+	for key, pw := range w.pending {
+		if pw.query.Type != WantTypeDTag || pw.query.Kind != ev.Kind || pw.query.DTag != a.DTag {
+			continue
+		}
+		if pw.query.Author != "" && pw.query.Author != ev.PubKey {
+			continue
+		}
+		matchedKeys = append(matchedKeys, key)
+	}
+	w.pendingMu.Unlock()
+
+	for _, key := range matchedKeys {
+		w.noteItemReceived(key, false)
+	}
+}
+
 // HandleRefsResponse is registered against the Kind-21001 subscription. Each
 // referenced event not already stored locally triggers a follow-up BroadcastEvent —
 // this is the "requester follows up per-id" half of refs mode described in the plan.
@@ -379,6 +420,15 @@ func RegisterWantlistSync(ctx context.Context, db *store.DB, registry *relay.Reg
 		Name:    "rendezvous-wantlist-candidates",
 		Filters: nostr.Filters{{Kinds: []int{1}}},
 		Handler: w.HandleCandidateEvent,
+	})
+
+	// Separate, kind-30818-scoped subscription for wiki article d-tag wants — kept
+	// distinct from the Kind-1 one above rather than broadening it, so the Kind-1
+	// assumption in HandleCandidateEvent stays intentional and easy to reason about.
+	registry.Register(relay.Subscription{
+		Name:    "rendezvous-wantlist-candidates-wiki",
+		Filters: nostr.Filters{{Kinds: []int{wiki.KindWikiArticle}}},
+		Handler: w.HandleWikiCandidateEvent,
 	})
 
 	registry.Register(relay.Subscription{

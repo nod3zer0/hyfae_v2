@@ -3,7 +3,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../shared/theme/app_theme.dart';
 import 'wiki_article_screen.dart';
+import 'wiki_edit_screen.dart';
 import 'wiki_providers.dart';
+
+/// Mirrors the backend's NormalizeSlug (pkg/wiki/events.go): lowercase, runs of
+/// non-alphanumeric characters (any script) collapsed to a single '-', leading/
+/// trailing dashes trimmed. Only used to derive a proposed d-tag for a brand-new
+/// article before the editor opens — the backend is the source of truth and applies
+/// the same normalization again on publish.
+String _normalizeWikiSlug(String input) {
+  final String lowered = input.trim().toLowerCase();
+  final String collapsed = lowered.replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '-');
+  return collapsed.replaceAll(RegExp(r'^-+|-+$'), '');
+}
 
 class WikiHomeScreen extends ConsumerStatefulWidget {
   const WikiHomeScreen({super.key});
@@ -21,6 +33,50 @@ class _WikiHomeScreenState extends ConsumerState<WikiHomeScreen> {
     super.dispose();
   }
 
+  Future<void> _createNewArticle(BuildContext context) async {
+    final TextEditingController titleController = TextEditingController();
+    final String? title = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: HyfaeColors.card,
+        title: const Text('New article', style: TextStyle(color: HyfaeColors.text)),
+        content: TextField(
+          controller: titleController,
+          autofocus: true,
+          style: const TextStyle(color: HyfaeColors.text),
+          decoration: const InputDecoration(hintText: 'Article title'),
+          onSubmitted: (value) => Navigator.of(dialogContext).pop(value),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(titleController.text),
+            child: const Text('Create'),
+          ),
+        ],
+      ),
+    );
+    titleController.dispose();
+
+    if (title == null || title.trim().isEmpty || !context.mounted) return;
+
+    final String dTag = _normalizeWikiSlug(title);
+    if (dTag.isEmpty) return;
+
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => WikiEditScreen(
+          articleId: dTag,
+          initialTitle: title.trim(),
+          isNewArticle: true,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final List<WikiArticleSummary> articles = ref.watch(wikiTrendingProvider);
@@ -30,6 +86,11 @@ class _WikiHomeScreenState extends ConsumerState<WikiHomeScreen> {
 
     return Scaffold(
       appBar: AppBar(title: const Text('wiki')),
+      floatingActionButton: FloatingActionButton(
+        onPressed: () => _createNewArticle(context),
+        backgroundColor: HyfaeColors.accent,
+        child: const Icon(Icons.add, color: HyfaeColors.bg),
+      ),
       body: Column(
         children: <Widget>[
           Padding(

@@ -13,6 +13,7 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/relay"
 	"nod3zer0/hyfae-v2/backend/pkg/store"
 	"nod3zer0/hyfae-v2/backend/pkg/store/dbgen"
+	"nod3zer0/hyfae-v2/backend/pkg/wiki"
 )
 
 // Wantlist fulfiller side (Archive Mode): answers other peers' kind-21000 wants.
@@ -101,6 +102,8 @@ func (f *Fulfiller) tryFulfill(ctx context.Context, q *WantQuery) {
 		fulfilled = f.fulfillAuthorRange(ctx, mgr, q)
 	case WantTypeTagRange:
 		fulfilled = f.fulfillTagRange(ctx, mgr, q)
+	case WantTypeDTag:
+		fulfilled = f.fulfillDTag(ctx, mgr, q)
 	}
 
 	if fulfilled {
@@ -200,6 +203,50 @@ func (f *Fulfiller) fulfillTagRange(ctx context.Context, mgr *relay.Manager, q *
 		refs = append(refs, WantRef{EventID: r.EventID, CreatedAt: r.CreatedAt})
 	}
 	return f.respondWithRefs(ctx, mgr, q, refs)
+}
+
+// fulfillDTag answers a want:d-tag (e.g. a NIP-54 wiki article revision) by
+// republishing the matching head revision(s) in full. Always full mode, never refs:
+// unlike author-range/tag-range, per-d-tag author counts are small (competing article
+// authors, not a feed-scale volume), so the amplification concern that motivates refs
+// mode elsewhere doesn't apply here.
+func (f *Fulfiller) fulfillDTag(ctx context.Context, mgr *relay.Manager, q *WantQuery) bool {
+	if q.Kind != wiki.KindWikiArticle {
+		return false // only wiki articles are wired up as a d-tag want target so far
+	}
+
+	var rows []dbgen.WikiArticle
+	if q.Author != "" {
+		row, err := f.db.Q.GetWikiArticleHead(ctx, dbgen.GetWikiArticleHeadParams{DTag: q.DTag, AuthorPub: q.Author})
+		if err != nil {
+			return false
+		}
+		rows = []dbgen.WikiArticle{row}
+	} else {
+		heads, err := f.db.Q.ListWikiHeadsByDTag(ctx, q.DTag)
+		if err != nil || len(heads) == 0 {
+			return false
+		}
+		rows = heads
+	}
+
+	count := 0
+	for _, wa := range rows {
+		if wa.RawEvent == "" {
+			continue
+		}
+		var evt nostr.Event
+		if err := json.Unmarshal([]byte(wa.RawEvent), &evt); err != nil {
+			continue
+		}
+		mgr.PublishToAll(ctx, evt)
+		count++
+	}
+	if count == 0 {
+		return false
+	}
+	log.Printf("[rendezvous] fulfilled want:d-tag %s (%d revision(s))", short(q.DTag), count)
+	return true
 }
 
 func (f *Fulfiller) respondWithRefs(ctx context.Context, mgr *relay.Manager, q *WantQuery, refs []WantRef) bool {

@@ -81,6 +81,66 @@ func TestWantTagRange_RoundTrip(t *testing.T) {
 	}
 }
 
+func TestWantDTag_RoundTrip_Broadcast(t *testing.T) {
+	evt := BuildWantDTag("bitcoin", "", 30818)
+
+	q, err := ParseWantQuery(&evt)
+	if err != nil {
+		t.Fatalf("ParseWantQuery: %v", err)
+	}
+	if q.Type != WantTypeDTag {
+		t.Fatalf("Type = %q, want %q", q.Type, WantTypeDTag)
+	}
+	if q.DTag != "bitcoin" || q.Kind != 30818 || q.Author != "" {
+		t.Fatalf("unexpected parse result: %+v", q)
+	}
+}
+
+func TestWantDTag_RoundTrip_AuthorScoped(t *testing.T) {
+	evt := BuildWantDTag("bitcoin", "some-author-pub", 30818)
+
+	q, err := ParseWantQuery(&evt)
+	if err != nil {
+		t.Fatalf("ParseWantQuery: %v", err)
+	}
+	if q.DTag != "bitcoin" || q.Kind != 30818 || q.Author != "some-author-pub" {
+		t.Fatalf("unexpected parse result: %+v", q)
+	}
+}
+
+func TestWantDTag_Key_UniquePerKindDTagAuthor(t *testing.T) {
+	broadcast := WantQuery{Type: WantTypeDTag, DTag: "bitcoin", Kind: 30818}
+	scoped := WantQuery{Type: WantTypeDTag, DTag: "bitcoin", Kind: 30818, Author: "author-a"}
+	otherDTag := WantQuery{Type: WantTypeDTag, DTag: "ethereum", Kind: 30818}
+
+	if broadcast.Key() == scoped.Key() {
+		t.Fatalf("broadcast and author-scoped wants for the same d-tag must have distinct keys, got %q for both", broadcast.Key())
+	}
+	if broadcast.Key() == otherDTag.Key() {
+		t.Fatalf("wants for different d-tags must have distinct keys, got %q for both", broadcast.Key())
+	}
+}
+
+func TestParseWantQuery_DTagMissingKind(t *testing.T) {
+	evt := nostr.Event{
+		Kind: KindWantEvent,
+		Tags: nostr.Tags{{"want", "d-tag", "0", "bitcoin", ""}},
+	}
+	if _, err := ParseWantQuery(&evt); err == nil {
+		t.Fatal("expected error for a d-tag want with kind=0")
+	}
+}
+
+func TestParseWantQuery_DTagMissingDTag(t *testing.T) {
+	evt := nostr.Event{
+		Kind: KindWantEvent,
+		Tags: nostr.Tags{{"want", "d-tag", "30818", ""}},
+	}
+	if _, err := ParseWantQuery(&evt); err == nil {
+		t.Fatal("expected error for a d-tag want with an empty d-tag")
+	}
+}
+
 func TestParseWantQuery_WrongKind(t *testing.T) {
 	evt := BuildWantEvent("abc123")
 	evt.Kind = 1

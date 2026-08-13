@@ -1,12 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../shared/models/wiki_version.dart';
-import '../../shared/models/wot_rating.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/post_preview_widget.dart';
-import '../../shared/widgets/wot_rating_hold_wrapper.dart';
-import '../../shared/widgets/wot_rating_sheet.dart';
+import 'wiki_article_screen.dart';
 import 'wiki_providers.dart';
 
 class WikiEditScreen extends ConsumerStatefulWidget {
@@ -15,12 +14,34 @@ class WikiEditScreen extends ConsumerStatefulWidget {
     required this.articleId,
     this.boundPostId,
     this.boundPostSnippet,
+    this.forkOfEventId,
+    this.forkOfAuthorPub,
+    this.initialTitle,
+    this.initialContent,
+    this.isNewArticle = false,
   });
 
   final String articleId;
   /// If this article was created from a post, both should be non-null.
   final String? boundPostId;
   final String? boundPostSnippet;
+  /// If this edit is a fork of an existing revision (opened from the multiverse
+  /// DAG inspector's "Fork this revision" action), both should be non-null.
+  final String? forkOfEventId;
+  final String? forkOfAuthorPub;
+  /// Pre-fills the title field — used when creating a brand-new article from the
+  /// wiki home screen's "New article" action, where the title was already entered
+  /// to derive [articleId] and shouldn't have to be retyped; also used when editing
+  /// an existing article or forking a specific revision, so the editor doesn't open
+  /// blank and silently discard whatever was already there.
+  final String? initialTitle;
+  /// Pre-fills the markdown body — required when editing an existing article's
+  /// current primary revision, or forking a specific DAG node, so the author starts
+  /// from the real content instead of an empty editor.
+  final String? initialContent;
+  /// True when opened from the "New article" action rather than an existing
+  /// article's edit icon — only affects the submit button's label.
+  final bool isNewArticle;
 
   @override
   ConsumerState<WikiEditScreen> createState() => _WikiEditScreenState();
@@ -31,14 +52,48 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
   final TextEditingController _markdownController = TextEditingController();
   bool _preview = false;
 
-  // Mock contributor count — in production pulled from wikiVersionsProvider
-  final int _contributorCount = 3;
+  @override
+  void initState() {
+    super.initState();
+    if (widget.initialTitle != null) {
+      _titleController.text = widget.initialTitle!;
+    }
+    if (widget.initialContent != null) {
+      _markdownController.text = widget.initialContent!;
+    }
+    Future.microtask(
+      () => ref.read(wikiVersionsProvider.notifier).fetchVersions(widget.articleId),
+    );
+  }
 
   @override
   void dispose() {
     _titleController.dispose();
     _markdownController.dispose();
     super.dispose();
+  }
+
+  Future<void> _submit(BuildContext context, WikiEditController controller) async {
+    try {
+      await controller.submitEdit(
+        articleId: widget.articleId,
+        markdown: _markdownController.text,
+        title: _titleController.text,
+        forkOfEventId: widget.forkOfEventId,
+        forkOfAuthorPub: widget.forkOfAuthorPub,
+      );
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed to publish: $e'), backgroundColor: HyfaeColors.red),
+      );
+      return;
+    }
+
+    if (!context.mounted) return;
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute<void>(builder: (_) => WikiArticleScreen(articleId: widget.articleId)),
+    );
   }
 
   /// Insert markdown syntax around the current selection or at cursor.
@@ -150,7 +205,7 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
                               size: 14, color: HyfaeColors.textDim),
                           const SizedBox(width: 4),
                           Text(
-                            '$_contributorCount contributors',
+                            '${pendingVersions.length} contributors',
                             style: const TextStyle(
                                 color: HyfaeColors.textDim, fontSize: 10),
                           ),
@@ -299,16 +354,25 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
                               ),
                             ),
                           const SizedBox(height: 12),
-                          Text(
-                            _markdownController.text.isEmpty
-                                ? '(no content yet)'
-                                : _markdownController.text,
-                            style: const TextStyle(
-                              color: HyfaeColors.textDim,
-                              fontSize: 13,
-                              height: 1.6,
-                            ),
-                          ),
+                          _markdownController.text.isEmpty
+                              ? const Text(
+                                  '(no content yet)',
+                                  style: TextStyle(
+                                    color: HyfaeColors.textDim,
+                                    fontSize: 13,
+                                    height: 1.6,
+                                  ),
+                                )
+                              : MarkdownBody(
+                                  data: _markdownController.text,
+                                  styleSheet: MarkdownStyleSheet(
+                                    p: const TextStyle(
+                                      color: HyfaeColors.textDim,
+                                      fontSize: 13,
+                                      height: 1.6,
+                                    ),
+                                  ),
+                                ),
                         ],
                       ),
                     )
@@ -326,42 +390,26 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
             const SizedBox(height: 12),
 
             // ── Submit ─────────────────────────────────────────────────
-            WotRatingHoldWrapper(
-              onRatingSelected: (rating) async {
-                await controller.submitEdit(
-                  articleId: widget.articleId,
-                  markdown: _markdownController.text,
-                  rating: rating.score,
-                );
-              },
-              child: Align(
-                alignment: Alignment.centerRight,
-                child: FilledButton.icon(
-                  onPressed: saving
-                      ? null
-                      : () async {
-                          final WotRatingValue? rating =
-                              await WotRatingSheet.show(
-                            context,
-                            targetId: widget.articleId,
-                            targetNickname: 'You',
-                            targetContent: _markdownController.text,
-                          );
-                          if (!context.mounted) return;
-                          await controller.submitEdit(
-                            articleId: widget.articleId,
-                            markdown: _markdownController.text,
-                            rating: rating?.score,
-                          );
-                        },
-                  icon: saving
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.save_outlined),
-                  label: const Text('Submit edit'),
+            // No self-rating step here: rating your own contribution doesn't fit the
+            // WoT model (trust scores come from other people's evaluations of you),
+            // unlike rating someone else's post/comment elsewhere in the app.
+            Align(
+              alignment: Alignment.centerRight,
+              child: FilledButton.icon(
+                onPressed: saving ? null : () => _submit(context, controller),
+                icon: saving
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.save_outlined),
+                label: Text(
+                  widget.forkOfEventId != null
+                      ? 'Publish fork'
+                      : widget.isNewArticle
+                          ? 'Publish article'
+                          : 'Save edit',
                 ),
               ),
             ),

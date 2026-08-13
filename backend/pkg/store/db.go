@@ -74,6 +74,13 @@ func Open(path string) (*DB, error) {
 		log.Printf("[store] Failed to ensure wantlist_cache table: %v", err)
 	}
 
+	// New tables for the WoT-gated wiki feature (pkg/wiki) — same reasoning as
+	// wantlist_cache above: plain CREATE TABLE IF NOT EXISTS is idempotent for
+	// databases already at the current schemaVersion, which never re-run schema.sql.
+	if err := db.ensureWikiTables(); err != nil {
+		log.Printf("[store] Failed to ensure wiki tables: %v", err)
+	}
+
 	// Cheap and idempotent once caught up (finds nothing to delete after the
 	// first pass) — cleans up post_media rows stacked up by a since-fixed
 	// duplication bug in pkg/twitter/sync.go's storePost. A full schema
@@ -141,6 +148,69 @@ func (db *DB) ensureRawEventColumn() error {
 	}
 
 	_, err = db.sql.Exec("ALTER TABLE post ADD COLUMN raw_event TEXT NOT NULL DEFAULT ''")
+	return err
+}
+
+// ensureWikiTables creates the pkg/wiki schema for databases that predate it. See
+// sql/schema.sql for column comments — kept in sync there for fresh installs.
+func (db *DB) ensureWikiTables() error {
+	_, err := db.sql.Exec(`
+		CREATE TABLE IF NOT EXISTS wiki_article (
+			event_id            TEXT    PRIMARY KEY,
+			d_tag               TEXT    NOT NULL,
+			author_pub          TEXT    NOT NULL REFERENCES node(nostr_pub) ON DELETE CASCADE,
+			title               TEXT    NOT NULL DEFAULT '',
+			content             TEXT    NOT NULL DEFAULT '',
+			fork_of_event_id    TEXT    NOT NULL DEFAULT '',
+			fork_of_coordinate  TEXT    NOT NULL DEFAULT '',
+			defer_of_event_id   TEXT    NOT NULL DEFAULT '',
+			defer_of_coordinate TEXT    NOT NULL DEFAULT '',
+			source_post_id      TEXT    NOT NULL DEFAULT '',
+			created_at          INTEGER NOT NULL DEFAULT 0,
+			raw_event           TEXT    NOT NULL DEFAULT ''
+		);
+		CREATE INDEX IF NOT EXISTS idx_wiki_article_d_tag ON wiki_article(d_tag);
+		CREATE INDEX IF NOT EXISTS idx_wiki_article_author ON wiki_article(author_pub);
+		CREATE INDEX IF NOT EXISTS idx_wiki_article_fork_of ON wiki_article(fork_of_event_id);
+
+		CREATE TABLE IF NOT EXISTS wiki_article_head (
+			d_tag      TEXT    NOT NULL,
+			author_pub TEXT    NOT NULL REFERENCES node(nostr_pub) ON DELETE CASCADE,
+			event_id   TEXT    NOT NULL REFERENCES wiki_article(event_id) ON DELETE CASCADE,
+			created_at INTEGER NOT NULL DEFAULT 0,
+			PRIMARY KEY (d_tag, author_pub)
+		);
+		CREATE INDEX IF NOT EXISTS idx_wiki_article_head_d_tag ON wiki_article_head(d_tag);
+
+		CREATE TABLE IF NOT EXISTS wiki_endorsement (
+			event_id          TEXT    PRIMARY KEY,
+			target_event_id   TEXT    NOT NULL,
+			target_coordinate TEXT    NOT NULL DEFAULT '',
+			labeler_pub       TEXT    NOT NULL REFERENCES node(nostr_pub) ON DELETE CASCADE,
+			label_value       TEXT    NOT NULL CHECK(label_value IN ('endorse', 'debunk')),
+			reason            TEXT    NOT NULL DEFAULT '',
+			created_at        INTEGER NOT NULL DEFAULT 0
+		);
+		CREATE INDEX IF NOT EXISTS idx_wiki_endorsement_target ON wiki_endorsement(target_event_id);
+
+		CREATE TABLE IF NOT EXISTS wiki_endorsement_head (
+			target_event_id TEXT    NOT NULL,
+			labeler_pub     TEXT    NOT NULL,
+			label_value     TEXT    NOT NULL CHECK(label_value IN ('endorse', 'debunk')),
+			created_at      INTEGER NOT NULL DEFAULT 0,
+			PRIMARY KEY (target_event_id, labeler_pub)
+		);
+
+		CREATE TABLE IF NOT EXISTS post_wiki_context (
+			id            INTEGER PRIMARY KEY AUTOINCREMENT,
+			post_event_id TEXT    NOT NULL REFERENCES post(event_id) ON DELETE CASCADE,
+			d_tag         TEXT    NOT NULL,
+			wiki_event_id TEXT    NOT NULL DEFAULT '',
+			attached_by   TEXT    NOT NULL,
+			wot_rating    INTEGER,
+			created_at    INTEGER NOT NULL DEFAULT (unixepoch())
+		);
+	`)
 	return err
 }
 

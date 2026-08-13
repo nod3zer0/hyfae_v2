@@ -6,13 +6,23 @@ import '../../../shared/widgets/wot_score_badge.dart';
 import '../wiki_providers.dart';
 import '../../../shared/models/wiki_version.dart';
 
+/// What the caller should do with the [WikiVersion] the reader picked.
+enum WikiVersionAction { use, fork, compare }
+
+class WikiVersionSelection {
+  const WikiVersionSelection(this.action, this.version);
+
+  final WikiVersionAction action;
+  final WikiVersion version;
+}
+
 class WikiAlternateVersionsSheet extends ConsumerWidget {
   const WikiAlternateVersionsSheet({super.key, required this.articleId});
 
   final String articleId;
 
-  static Future<WikiVersion?> show(BuildContext context, String articleId) {
-    return showModalBottomSheet<WikiVersion?>(
+  static Future<WikiVersionSelection?> show(BuildContext context, String articleId) {
+    return showModalBottomSheet<WikiVersionSelection?>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -23,7 +33,7 @@ class WikiAlternateVersionsSheet extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final versions = ref.watch(wikiVersionsProvider);
-    
+
     return Container(
       decoration: const BoxDecoration(
         color: HyfaeColors.bg,
@@ -53,7 +63,8 @@ class WikiAlternateVersionsSheet extends ConsumerWidget {
           ),
           const SizedBox(height: 8),
           const Text(
-            'The network contains multiple subjective views of this article. Select one to view.',
+            'The network contains multiple subjective views of this article. '
+            'Use a version to make it your primary, or fork it to write your own take.',
             style: TextStyle(color: HyfaeColors.textDim, fontSize: 12),
           ),
           const SizedBox(height: 16),
@@ -72,9 +83,12 @@ class WikiAlternateVersionsSheet extends ConsumerWidget {
               separatorBuilder: (_, __) => const SizedBox(height: 12),
               itemBuilder: (context, index) {
                 final version = versions[index];
-                return _VersionTile(version: version, onSelect: () {
-                  Navigator.of(context).pop(version);
-                });
+                return _VersionTile(
+                  version: version,
+                  onAction: (action) {
+                    Navigator.of(context).pop(WikiVersionSelection(action, version));
+                  },
+                );
               },
             ),
           const SizedBox(height: 20),
@@ -85,10 +99,10 @@ class WikiAlternateVersionsSheet extends ConsumerWidget {
 }
 
 class _VersionTile extends StatelessWidget {
-  const _VersionTile({required this.version, required this.onSelect});
+  const _VersionTile({required this.version, required this.onAction});
 
   final WikiVersion version;
-  final VoidCallback onSelect;
+  final void Function(WikiVersionAction action) onAction;
 
   @override
   Widget build(BuildContext context) {
@@ -124,10 +138,23 @@ class _VersionTile extends StatelessWidget {
           ),
           const SizedBox(width: 8),
           WotScoreBadge(score: version.wotScore),
-          const SizedBox(width: 12),
-          TextButton(
-            onPressed: onSelect,
-            child: const Text('View'),
+          PopupMenuButton<WikiVersionAction>(
+            icon: const Icon(Icons.more_vert, color: HyfaeColors.textMuted, size: 20),
+            onSelected: onAction,
+            itemBuilder: (context) => const [
+              PopupMenuItem(
+                value: WikiVersionAction.use,
+                child: Text('Use this version'),
+              ),
+              PopupMenuItem(
+                value: WikiVersionAction.fork,
+                child: Text('Fork from here'),
+              ),
+              PopupMenuItem(
+                value: WikiVersionAction.compare,
+                child: Text('Compare with current'),
+              ),
+            ],
           ),
         ],
       ),

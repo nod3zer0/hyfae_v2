@@ -188,6 +188,7 @@ func storePeerAttestation(ctx context.Context, db *store.DB, ev *nostr.Event) {
 		BytesReceived:  a.BytesReceived,
 		BlocksReceived: a.BlocksReceived,
 		EventID:        ev.ID,
+		UpdatedAt:      a.CreatedAt,
 	})
 
 	log.Printf("[swarm] Stored peer attestation from %s about %s: %d bytes, %d blocks",

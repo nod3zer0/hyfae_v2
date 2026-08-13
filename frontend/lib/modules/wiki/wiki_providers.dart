@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../shared/engine/engine_helper.dart';
 import '../../shared/engine_provider.dart';
 import '../../shared/models/wiki_version.dart';
 import '../../src/core/contracts/backend_contracts.dart';
@@ -87,6 +88,13 @@ class WikiHomeController extends Notifier<List<WikiArticleSummary>> {
     if (event.module != 'wiki') {
       return;
     }
+    // A new revision from anyone (e.g. a friend on the same relay) can change
+    // trending order or introduce a new article — re-fetch rather than waiting for
+    // the user to manually pull-to-refresh.
+    if (event.operation == 'wiki_article.new') {
+      unawaited(_requestTrending());
+      return;
+    }
     if (event.operation != BackendEndpoints.wikiArticlesTrending &&
         event.operation != BackendEndpoints.wikiArticlesSearch) {
       return;
@@ -125,36 +133,179 @@ class WikiHomeController extends Notifier<List<WikiArticleSummary>> {
 }
 
 class WikiEditController extends Notifier<bool> {
-  int _requestId = 0;
-
   @override
   bool build() => false;
 
-  Future<void> submitEdit({
+  /// Publishes an article.edit or article.fork command and waits for the backend's
+  /// actual result/error (via EngineHelper.sendRequest) rather than just confirming
+  /// the request was dispatched — a bare engine.send() only resolves once the request
+  /// is enqueued, not once it's processed, so it can neither report a backend error
+  /// nor confirm the article was actually created. Returns the response payload
+  /// ({eventId, dTag}) on success; throws on failure.
+  Future<Map<String, Object?>> submitEdit({
     required String articleId,
     required String markdown,
-    int? rating,
+    String? title,
+    String? forkOfEventId,
+    String? forkOfAuthorPub,
   }) async {
     state = true;
     try {
-      await ref
-          .read(engineProvider)
-          .send(
-            EngineRequest(
-              requestId: ++_requestId,
-              module: 'wiki',
-              operation: BackendEndpoints.wikiArticleEdit,
-              type: EngineOperationType.command,
-              payload: <String, Object?>{
-                'articleId': articleId,
-                'markdown': markdown,
-                if (rating != null) 'wotRating': rating,
-              },
-            ),
-          );
+      final bool isFork = forkOfEventId != null && forkOfAuthorPub != null;
+      return await EngineHelper.sendQuery(
+        engine: ref.read(engineProvider),
+        module: 'wiki',
+        operation: isFork
+            ? BackendEndpoints.wikiArticleFork
+            : BackendEndpoints.wikiArticleEdit,
+        payload: <String, Object?>{
+          if (isFork) 'dTag': articleId else 'articleId': articleId,
+          'markdown': markdown,
+          if (title != null && title.isNotEmpty) 'title': title,
+          if (isFork) 'forkOfEventId': forkOfEventId,
+          if (isFork) 'forkOfAuthorPub': forkOfAuthorPub,
+        },
+      );
     } finally {
       state = false;
     }
+  }
+}
+
+/// The WoT-synthesized primary revision for one article, as returned by the
+/// article.get operation.
+class WikiArticlePrimary {
+  const WikiArticlePrimary({
+    required this.eventId,
+    required this.dTag,
+    required this.authorPub,
+    required this.title,
+    required this.content,
+    required this.wotScore,
+    required this.createdAt,
+  });
+
+  final String eventId;
+  final String dTag;
+  final String authorPub;
+  final String title;
+  final String content;
+  final double wotScore;
+  final DateTime createdAt;
+}
+
+class WikiArticleState {
+  const WikiArticleState({
+    this.primary,
+    this.revisionCount = 0,
+    this.authorCount = 0,
+    this.loading = true,
+  });
+
+  final WikiArticlePrimary? primary;
+  final int revisionCount;
+  final int authorCount;
+  final bool loading;
+
+  WikiArticleState copyWith({
+    WikiArticlePrimary? primary,
+    int? revisionCount,
+    int? authorCount,
+    bool? loading,
+  }) {
+    return WikiArticleState(
+      primary: primary ?? this.primary,
+      revisionCount: revisionCount ?? this.revisionCount,
+      authorCount: authorCount ?? this.authorCount,
+      loading: loading ?? this.loading,
+    );
+  }
+}
+
+final wikiArticleProvider = NotifierProvider.autoDispose
+    .family<WikiArticleController, WikiArticleState, String>(
+  (String articleId) => WikiArticleController(articleId),
+);
+
+class WikiArticleController extends Notifier<WikiArticleState> {
+  WikiArticleController(this.articleId);
+
+  final String articleId;
+  StreamSubscription<EngineEvent>? _subscription;
+  int _requestId = 0;
+
+  @override
+  WikiArticleState build() {
+    _subscription = ref.read(engineProvider).events.listen(_onEvent);
+    ref.onDispose(() => _subscription?.cancel());
+    unawaited(_requestArticle());
+    return const WikiArticleState();
+  }
+
+  Future<void> _requestArticle() async {
+    await ref.read(engineProvider).send(
+      EngineRequest(
+        requestId: ++_requestId,
+        module: 'wiki',
+        operation: BackendEndpoints.wikiArticleGet,
+        type: EngineOperationType.query,
+        payload: {'dTag': articleId},
+      ),
+    );
+  }
+
+  void _onEvent(EngineEvent event) {
+    if (event.module != 'wiki') return;
+
+    // A revision for this exact article arrived via relay sync — from ourselves
+    // (another device) or anyone else, e.g. a friend on the same relay. Without this,
+    // an already-open reader screen would never learn about it: article.get is
+    // pull-only, so the screen would keep showing stale content until manually
+    // reopened.
+    if (event.operation == 'wiki_article.new') {
+      if (event.payload['dTag']?.toString() == articleId) {
+        unawaited(refresh());
+      }
+      return;
+    }
+
+    if (event.operation != BackendEndpoints.wikiArticleGet || event.type != 'result') {
+      return;
+    }
+
+    WikiArticlePrimary? primary;
+    final Object? rawPrimary = event.payload['primary'];
+    if (rawPrimary is Map) {
+      final Map<String, Object?> m = rawPrimary.cast<String, Object?>();
+      primary = WikiArticlePrimary(
+        eventId: m['eventId']?.toString() ?? '',
+        dTag: m['dTag']?.toString() ?? articleId,
+        authorPub: m['authorPub']?.toString() ?? '',
+        title: m['title']?.toString() ?? '',
+        content: m['content']?.toString() ?? '',
+        wotScore: _asDouble(m['wotScore']) ?? 2.5,
+        createdAt: DateTime.tryParse(m['createdAt']?.toString() ?? '') ?? DateTime.now(),
+      );
+    }
+
+    state = state.copyWith(
+      primary: primary,
+      revisionCount: (event.payload['revisionCount'] as num?)?.toInt() ?? 0,
+      authorCount: (event.payload['authorCount'] as num?)?.toInt() ?? 0,
+      loading: false,
+    );
+  }
+
+  Future<void> refresh() async {
+    state = state.copyWith(loading: true);
+    await _requestArticle();
+  }
+
+  double? _asDouble(Object? value) {
+    if (value is double) return value;
+    if (value is int) return value.toDouble();
+    if (value is String) return double.tryParse(value);
+    return null;
   }
 }
 
@@ -166,6 +317,7 @@ final wikiVersionsProvider =
 class WikiVersionController extends Notifier<List<WikiVersion>> {
   StreamSubscription<EngineEvent>? _subscription;
   int _requestId = 0;
+  String? _lastDTag;
 
   @override
   List<WikiVersion> build() {
@@ -175,6 +327,7 @@ class WikiVersionController extends Notifier<List<WikiVersion>> {
   }
 
   Future<void> fetchVersions(String dTag) async {
+    _lastDTag = dTag;
     await ref.read(engineProvider).send(
       EngineRequest(
         requestId: ++_requestId,
@@ -184,33 +337,22 @@ class WikiVersionController extends Notifier<List<WikiVersion>> {
         payload: {'dTag': dTag},
       ),
     );
-    // Fallback stub while backend isn't implemented
-    if (state.isEmpty) {
-      state = [
-        WikiVersion(
-          authorPub: 'pub1',
-          authorNickname: 'Alice',
-          dTag: dTag,
-          content: 'Alternate content 1',
-          wotScore: 4.5,
-          createdAt: DateTime.now(),
-          sections: [],
-        ),
-        WikiVersion(
-          authorPub: 'pub2',
-          authorNickname: 'Bob',
-          dTag: dTag,
-          content: 'Alternate content 2',
-          wotScore: 2.1,
-          createdAt: DateTime.now(),
-          sections: [],
-        ),
-      ];
-    }
   }
 
   void _onEvent(EngineEvent event) {
-    if (event.module != 'wiki' || event.operation != BackendEndpoints.wikiGetVersions || event.type != 'result') {
+    if (event.module != 'wiki') return;
+
+    // A new revision for the d-tag we're currently showing alternates for — from a
+    // friend on the same relay, most notably — should refresh the list rather than
+    // leaving an already-open "Alternate versions" sheet stale.
+    if (event.operation == 'wiki_article.new') {
+      if (_lastDTag != null && event.payload['dTag']?.toString() == _lastDTag) {
+        unawaited(fetchVersions(_lastDTag!));
+      }
+      return;
+    }
+
+    if (event.operation != BackendEndpoints.wikiGetVersions || event.type != 'result') {
       return;
     }
     final Object? items = event.payload['items'];
@@ -218,9 +360,11 @@ class WikiVersionController extends Notifier<List<WikiVersion>> {
     state = items.whereType<Map>().map((Map item) {
       final Map<String, Object?> m = item.cast<String, Object?>();
       return WikiVersion(
+        eventId: m['eventId']?.toString() ?? '',
         authorPub: m['authorPub']?.toString() ?? '',
         authorNickname: m['authorNickname']?.toString() ?? 'anon',
         dTag: m['dTag']?.toString() ?? '',
+        title: m['title']?.toString() ?? '',
         content: m['content']?.toString() ?? '',
         wotScore: _asDouble(m['wotScore']) ?? 3.0,
         createdAt: DateTime.tryParse(m['createdAt']?.toString() ?? '') ?? DateTime.now(),
@@ -229,20 +373,177 @@ class WikiVersionController extends Notifier<List<WikiVersion>> {
     }).toList(growable: false);
   }
 
+  /// Records the reader's explicit preference for [authorPub]'s revision as a direct
+  /// trust bump (score 1-5, matching the app-wide WotRatingValue scale) — the backend
+  /// then picks the highest-trust revision as primary on the next article.get. Waits
+  /// for the actual backend result/error (EngineHelper.sendCommand) rather than a bare
+  /// engine.send(), so a failure surfaces instead of silently no-op'ing and callers can
+  /// safely re-fetch article.get right after this resolves.
   Future<void> acceptVersion(String authorPub, String dTag, int score) async {
+    await EngineHelper.sendCommand(
+      engine: ref.read(engineProvider),
+      module: 'wiki',
+      operation: BackendEndpoints.wikiAcceptVersion,
+      payload: {
+        'authorPub': authorPub,
+        'dTag': dTag,
+        'score': score,
+      },
+    );
+  }
+
+  double? _asDouble(Object? value) {
+    if (value is double) return value;
+    if (value is int) return value.toDouble();
+    if (value is String) return double.tryParse(value);
+    return null;
+  }
+}
+
+/// One revision node in the multiverse DAG — every event ever seen for a d-tag, not
+/// just each author's current head.
+class WikiDagNode {
+  const WikiDagNode({
+    required this.eventId,
+    required this.authorPub,
+    required this.authorNickname,
+    required this.title,
+    required this.content,
+    required this.wotScore,
+    required this.endorseCount,
+    required this.debunkCount,
+    required this.createdAt,
+  });
+
+  final String eventId;
+  final String authorPub;
+  final String authorNickname;
+  final String title;
+  final String content;
+  final double wotScore;
+  final int endorseCount;
+  final int debunkCount;
+  final DateTime createdAt;
+}
+
+class WikiDagEdge {
+  const WikiDagEdge({required this.from, required this.to, required this.kind});
+
+  final String from;
+  final String to;
+  final String kind; // "fork" | "defer" | "revision"
+}
+
+class WikiDagState {
+  const WikiDagState({this.nodes = const [], this.edges = const [], this.loading = true});
+
+  final List<WikiDagNode> nodes;
+  final List<WikiDagEdge> edges;
+  final bool loading;
+
+  /// Edge endpoints (from a fork/defer tag) that reference a revision not present in
+  /// [nodes] — we know it exists somewhere but haven't fetched it locally yet.
+  Set<String> get ghostEventIds {
+    final known = nodes.map((n) => n.eventId).toSet();
+    final referenced = <String>{...edges.map((e) => e.from), ...edges.map((e) => e.to)};
+    return referenced.difference(known);
+  }
+
+  WikiDagState copyWith({List<WikiDagNode>? nodes, List<WikiDagEdge>? edges, bool? loading}) {
+    return WikiDagState(
+      nodes: nodes ?? this.nodes,
+      edges: edges ?? this.edges,
+      loading: loading ?? this.loading,
+    );
+  }
+}
+
+final wikiDagProvider = NotifierProvider.autoDispose
+    .family<WikiDagController, WikiDagState, String>(
+  (String articleId) => WikiDagController(articleId),
+);
+
+class WikiDagController extends Notifier<WikiDagState> {
+  WikiDagController(this.articleId);
+
+  final String articleId;
+  StreamSubscription<EngineEvent>? _subscription;
+  int _requestId = 0;
+
+  @override
+  WikiDagState build() {
+    _subscription = ref.read(engineProvider).events.listen(_onEvent);
+    ref.onDispose(() => _subscription?.cancel());
+    unawaited(refresh());
+    return const WikiDagState();
+  }
+
+  Future<void> refresh() async {
     await ref.read(engineProvider).send(
       EngineRequest(
         requestId: ++_requestId,
         module: 'wiki',
-        operation: BackendEndpoints.wikiAcceptVersion,
-        type: EngineOperationType.command,
-        payload: {
-          'authorPub': authorPub,
-          'dTag': dTag,
-          'score': score,
-        },
+        operation: BackendEndpoints.wikiGetDag,
+        type: EngineOperationType.query,
+        payload: {'dTag': articleId},
       ),
     );
+  }
+
+  void _onEvent(EngineEvent event) {
+    if (event.module != 'wiki') return;
+
+    // A new revision for this d-tag, or a new endorsement on one of the revisions
+    // already shown in this DAG, changes what should be rendered (a new node, or a
+    // node's size via endorseCount/debunkCount) — refresh rather than leaving an
+    // already-open inspector stale.
+    if (event.operation == 'wiki_article.new') {
+      if (event.payload['dTag']?.toString() == articleId) {
+        unawaited(refresh());
+      }
+      return;
+    }
+    if (event.operation == 'wiki_endorsement.new') {
+      final String? targetEventId = event.payload['targetEventId']?.toString();
+      if (targetEventId != null && state.nodes.any((n) => n.eventId == targetEventId)) {
+        unawaited(refresh());
+      }
+      return;
+    }
+
+    if (event.operation != BackendEndpoints.wikiGetDag || event.type != 'result') {
+      return;
+    }
+
+    final Object? rawNodes = event.payload['nodes'];
+    final Object? rawEdges = event.payload['edges'];
+    if (rawNodes is! List || rawEdges is! List) return;
+
+    final nodes = rawNodes.whereType<Map>().map((raw) {
+      final m = raw.cast<String, Object?>();
+      return WikiDagNode(
+        eventId: m['eventId']?.toString() ?? '',
+        authorPub: m['authorPub']?.toString() ?? '',
+        authorNickname: m['authorNickname']?.toString() ?? 'anon',
+        title: m['title']?.toString() ?? '',
+        content: m['content']?.toString() ?? '',
+        wotScore: _asDouble(m['wotScore']) ?? 2.5,
+        endorseCount: (m['endorseCount'] as num?)?.toInt() ?? 0,
+        debunkCount: (m['debunkCount'] as num?)?.toInt() ?? 0,
+        createdAt: DateTime.tryParse(m['createdAt']?.toString() ?? '') ?? DateTime.now(),
+      );
+    }).toList(growable: false);
+
+    final edges = rawEdges.whereType<Map>().map((raw) {
+      final m = raw.cast<String, Object?>();
+      return WikiDagEdge(
+        from: m['from']?.toString() ?? '',
+        to: m['to']?.toString() ?? '',
+        kind: m['kind']?.toString() ?? 'fork',
+      );
+    }).toList(growable: false);
+
+    state = state.copyWith(nodes: nodes, edges: edges, loading: false);
   }
 
   double? _asDouble(Object? value) {

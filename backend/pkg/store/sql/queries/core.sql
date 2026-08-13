@@ -508,13 +508,18 @@ FROM p2p_ledger;
 -- P2P reputation queries (peer-attested)
 
 -- name: UpsertP2PReputation :exec
-INSERT INTO p2p_reputation (subject_pub, attester_pub, bytes_received, blocks_received, event_id)
-VALUES (?, ?, ?, ?, ?)
+-- updated_at holds the attestation event's own created_at (not unixepoch() at write
+-- time) specifically so this guard works: a stale/replayed older attestation can't
+-- clobber a newer one, the same bug class fixed via created_at-guarded upserts
+-- elsewhere (see wiki_article_head in schema.sql).
+INSERT INTO p2p_reputation (subject_pub, attester_pub, bytes_received, blocks_received, event_id, updated_at)
+VALUES (?, ?, ?, ?, ?, ?)
 ON CONFLICT(subject_pub, attester_pub) DO UPDATE SET
     bytes_received = excluded.bytes_received,
     blocks_received = excluded.blocks_received,
     event_id = excluded.event_id,
-    updated_at = unixepoch();
+    updated_at = excluded.updated_at
+WHERE excluded.updated_at > p2p_reputation.updated_at;
 
 -- name: ListP2PReputation :many
 SELECT

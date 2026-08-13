@@ -11,6 +11,7 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/rendezvous"
 	"nod3zer0/hyfae-v2/backend/pkg/swarm"
 	"nod3zer0/hyfae-v2/backend/pkg/twitter"
+	"nod3zer0/hyfae-v2/backend/pkg/wiki"
 )
 
 // StartRelaySync wires this engine's services into a live relay Manager,
@@ -33,6 +34,7 @@ func (e *Engine) StartRelaySync(onUiEvent func(typ, mod, op string, payload []by
 	rendezvous.RegisterSync(e.ctx, e.db, registry)
 	rendezvous.RegisterWantlistSync(e.ctx, e.db, registry, onUiEvent)
 	rendezvous.RegisterFulfillmentSync(e.ctx, e.db, registry)
+	wiki.RegisterSync(e.ctx, e.db, registry, onUiEvent)
 
 	mgr := relay.StartupSync(e.ctx, e.db, pool, registry)
 
@@ -41,6 +43,7 @@ func (e *Engine) StartRelaySync(onUiEvent func(typ, mod, op string, payload []by
 	e.networkSvc.SetManager(mgr)
 	e.chatSvc.SetPool(pool)
 	e.friendshipSvc.SetManager(mgr)
+	e.wikiSvc.SetManager(mgr)
 	if sw, ok := e.swarmSvc.(*swarm.Service); ok {
 		sw.SetManager(mgr)
 	}

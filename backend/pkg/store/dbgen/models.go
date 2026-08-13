@@ -198,6 +198,16 @@ type PostTag struct {
 	CreatedAt   int64
 }
 
+type PostWikiContext struct {
+	ID          int64
+	PostEventID string
+	DTag        string
+	WikiEventID string
+	AttachedBy  string
+	WotRating   sql.NullInt64
+	CreatedAt   int64
+}
+
 type Relationship struct {
 	FromPub   string
 	ToPub     string
@@ -256,4 +266,43 @@ type WantlistCache struct {
 	WantKey     string
 	FulfilledAt int64
 	FulfilledBy string
+}
+
+type WikiArticle struct {
+	EventID           string
+	DTag              string
+	AuthorPub         string
+	Title             string
+	Content           string
+	ForkOfEventID     string
+	ForkOfCoordinate  string
+	DeferOfEventID    string
+	DeferOfCoordinate string
+	SourcePostID      string
+	CreatedAt         int64
+	RawEvent          string
+}
+
+type WikiArticleHead struct {
+	DTag      string
+	AuthorPub string
+	EventID   string
+	CreatedAt int64
+}
+
+type WikiEndorsement struct {
+	EventID          string
+	TargetEventID    string
+	TargetCoordinate string
+	LabelerPub       string
+	LabelValue       string
+	Reason           string
+	CreatedAt        int64
+}
+
+type WikiEndorsementHead struct {
+	TargetEventID string
+	LabelerPub    string
+	LabelValue    string
+	CreatedAt     int64
 }

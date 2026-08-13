@@ -24,9 +24,13 @@ abstract final class BackendEndpoints {
   static const String wikiArticlesTrending = 'articles.trending';
   static const String wikiArticlesSearch = 'articles.search';
   static const String wikiArticleEdit = 'article.edit';
+  static const String wikiArticleGet = 'article.get';
+  static const String wikiArticleFork = 'article.fork';
   static const String wikiAcceptVersion = 'accept_wiki_version';
   static const String wikiCreateFromPost = 'create_wiki_from_post';
   static const String wikiGetVersions = 'get_wiki_versions';
+  static const String wikiGetDag = 'wiki.get_dag';
+  static const String wikiEndorse = 'wiki.endorse';
 
   // Tags
   static const String twitterFeedByTag = 'feed.by_tag';

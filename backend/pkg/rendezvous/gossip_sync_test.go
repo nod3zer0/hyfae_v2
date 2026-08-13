@@ -11,6 +11,7 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/relay"
 	"nod3zer0/hyfae-v2/backend/pkg/store"
 	"nod3zer0/hyfae-v2/backend/pkg/store/dbgen"
+	"nod3zer0/hyfae-v2/backend/pkg/wiki"
 )
 
 func setupFulfillTestDB(t *testing.T) *store.DB {
@@ -62,6 +63,31 @@ func insertTestPost(t *testing.T, db *store.DB, eventID, authorPub, tag string, 
 		}); err != nil {
 			t.Fatalf("InsertPostTag: %v", err)
 		}
+	}
+}
+
+func insertTestWikiArticle(t *testing.T, db *store.DB, eventID, authorPub, dTag string, createdAt int64, rawEvent string) {
+	t.Helper()
+	ctx := context.Background()
+	if err := db.Q.InsertNode(ctx, authorPub); err != nil {
+		t.Fatalf("InsertNode: %v", err)
+	}
+	if err := db.Q.InsertWikiArticle(ctx, dbgen.InsertWikiArticleParams{
+		EventID:   eventID,
+		DTag:      dTag,
+		AuthorPub: authorPub,
+		CreatedAt: createdAt,
+		RawEvent:  rawEvent,
+	}); err != nil {
+		t.Fatalf("InsertWikiArticle: %v", err)
+	}
+	if err := db.Q.UpsertWikiArticleHead(ctx, dbgen.UpsertWikiArticleHeadParams{
+		DTag:      dTag,
+		AuthorPub: authorPub,
+		EventID:   eventID,
+		CreatedAt: createdAt,
+	}); err != nil {
+		t.Fatalf("UpsertWikiArticleHead: %v", err)
 	}
 }
 
@@ -172,5 +198,61 @@ func TestFulfiller_FulfillTagRange(t *testing.T) {
 	ok := f.fulfillTagRange(context.Background(), noopManager(), q)
 	if !ok {
 		t.Fatal("expected fulfillTagRange to succeed with a matching tagged post")
+	}
+}
+
+func TestFulfiller_FulfillDTag_Broadcast(t *testing.T) {
+	db := setupFulfillTestDB(t)
+	f := newFulfiller(db)
+
+	evt := nostr.Event{ID: "wiki-evt1", PubKey: "author1", Kind: wiki.KindWikiArticle, Tags: nostr.Tags{{"d", "bitcoin"}}}
+	insertTestWikiArticle(t, db, "wiki-evt1", "author1", "bitcoin", 100, evt.String())
+
+	q := &WantQuery{Type: WantTypeDTag, DTag: "bitcoin", Kind: wiki.KindWikiArticle}
+	ok := f.fulfillDTag(context.Background(), noopManager(), q)
+	if !ok {
+		t.Fatal("expected fulfillDTag to succeed with a matching wiki article head")
+	}
+}
+
+func TestFulfiller_FulfillDTag_AuthorScoped(t *testing.T) {
+	db := setupFulfillTestDB(t)
+	f := newFulfiller(db)
+
+	evtA := nostr.Event{ID: "wiki-evtA", PubKey: "author-a", Kind: wiki.KindWikiArticle, Tags: nostr.Tags{{"d", "bitcoin"}}}
+	insertTestWikiArticle(t, db, "wiki-evtA", "author-a", "bitcoin", 100, evtA.String())
+	evtB := nostr.Event{ID: "wiki-evtB", PubKey: "author-b", Kind: wiki.KindWikiArticle, Tags: nostr.Tags{{"d", "bitcoin"}}}
+	insertTestWikiArticle(t, db, "wiki-evtB", "author-b", "bitcoin", 100, evtB.String())
+
+	q := &WantQuery{Type: WantTypeDTag, DTag: "bitcoin", Kind: wiki.KindWikiArticle, Author: "author-b"}
+	ok := f.fulfillDTag(context.Background(), noopManager(), q)
+	if !ok {
+		t.Fatal("expected fulfillDTag to succeed for the requested author's head")
+	}
+}
+
+func TestFulfiller_FulfillDTag_NoMatches(t *testing.T) {
+	db := setupFulfillTestDB(t)
+	f := newFulfiller(db)
+
+	q := &WantQuery{Type: WantTypeDTag, DTag: "nonexistent", Kind: wiki.KindWikiArticle}
+	ok := f.fulfillDTag(context.Background(), noopManager(), q)
+	if ok {
+		t.Fatal("expected fulfillDTag to report no fulfillment when nothing matches")
+	}
+}
+
+func TestFulfiller_FulfillDTag_WrongKindRejected(t *testing.T) {
+	db := setupFulfillTestDB(t)
+	f := newFulfiller(db)
+
+	evt := nostr.Event{ID: "wiki-evt1", PubKey: "author1", Kind: wiki.KindWikiArticle, Tags: nostr.Tags{{"d", "bitcoin"}}}
+	insertTestWikiArticle(t, db, "wiki-evt1", "author1", "bitcoin", 100, evt.String())
+
+	// A d-tag want for some other, unsupported kind must not fall through to wiki data.
+	q := &WantQuery{Type: WantTypeDTag, DTag: "bitcoin", Kind: 1}
+	ok := f.fulfillDTag(context.Background(), noopManager(), q)
+	if ok {
+		t.Fatal("expected fulfillDTag to reject a want for a kind other than KindWikiArticle")
 	}
 }

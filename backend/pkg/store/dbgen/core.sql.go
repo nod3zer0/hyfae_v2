@@ -3318,13 +3318,14 @@ func (q *Queries) UpsertP2PPeer(ctx context.Context, arg UpsertP2PPeerParams) er
 
 const upsertP2PReputation = `-- name: UpsertP2PReputation :exec
 
-INSERT INTO p2p_reputation (subject_pub, attester_pub, bytes_received, blocks_received, event_id)
-VALUES (?, ?, ?, ?, ?)
+INSERT INTO p2p_reputation (subject_pub, attester_pub, bytes_received, blocks_received, event_id, updated_at)
+VALUES (?, ?, ?, ?, ?, ?)
 ON CONFLICT(subject_pub, attester_pub) DO UPDATE SET
     bytes_received = excluded.bytes_received,
     blocks_received = excluded.blocks_received,
     event_id = excluded.event_id,
-    updated_at = unixepoch()
+    updated_at = excluded.updated_at
+WHERE excluded.updated_at > p2p_reputation.updated_at
 `
 
 type UpsertP2PReputationParams struct {
@@ -3333,9 +3334,14 @@ type UpsertP2PReputationParams struct {
 	BytesReceived  int64
 	BlocksReceived int64
 	EventID        string
+	UpdatedAt      int64
 }
 
 // P2P reputation queries (peer-attested)
+// updated_at holds the attestation event's own created_at (not unixepoch() at write
+// time) specifically so this guard works: a stale/replayed older attestation can't
+// clobber a newer one, the same bug class fixed via created_at-guarded upserts
+// elsewhere (see wiki_article_head in schema.sql).
 func (q *Queries) UpsertP2PReputation(ctx context.Context, arg UpsertP2PReputationParams) error {
 	_, err := q.db.ExecContext(ctx, upsertP2PReputation,
 		arg.SubjectPub,
@@ -3343,6 +3349,7 @@ func (q *Queries) UpsertP2PReputation(ctx context.Context, arg UpsertP2PReputati
 		arg.BytesReceived,
 		arg.BlocksReceived,
 		arg.EventID,
+		arg.UpdatedAt,
 	)
 	return err
 }
