@@ -74,14 +74,25 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
   }
 
   Future<void> _submit(BuildContext context, WikiEditController controller) async {
+    final bool fromPost = widget.boundPostId != null && widget.isNewArticle;
+    String resolvedArticleId = widget.articleId;
     try {
-      await controller.submitEdit(
-        articleId: widget.articleId,
-        markdown: _markdownController.text,
-        title: _titleController.text,
-        forkOfEventId: widget.forkOfEventId,
-        forkOfAuthorPub: widget.forkOfAuthorPub,
-      );
+      if (fromPost) {
+        final Map<String, Object?> result = await controller.submitFromPost(
+          postId: widget.boundPostId!,
+          title: _titleController.text,
+          markdown: _markdownController.text,
+        );
+        resolvedArticleId = result['dTag']?.toString() ?? widget.articleId;
+      } else {
+        await controller.submitEdit(
+          articleId: widget.articleId,
+          markdown: _markdownController.text,
+          title: _titleController.text,
+          forkOfEventId: widget.forkOfEventId,
+          forkOfAuthorPub: widget.forkOfAuthorPub,
+        );
+      }
     } catch (e) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -92,7 +103,7 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
 
     if (!context.mounted) return;
     Navigator.of(context).pushReplacement(
-      MaterialPageRoute<void>(builder: (_) => WikiArticleScreen(articleId: widget.articleId)),
+      MaterialPageRoute<void>(builder: (_) => WikiArticleScreen(articleId: resolvedArticleId)),
     );
   }
 

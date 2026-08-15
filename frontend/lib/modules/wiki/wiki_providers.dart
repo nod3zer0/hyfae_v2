@@ -8,6 +8,17 @@ import '../../shared/models/wiki_version.dart';
 import '../../src/core/contracts/backend_contracts.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 
+/// Mirrors the backend's NormalizeSlug (pkg/wiki/events.go): lowercase, runs of
+/// non-alphanumeric characters (any script) collapsed to a single '-', leading/
+/// trailing dashes trimmed. Only used to derive a proposed d-tag before the editor
+/// opens — the backend is the source of truth and applies the same normalization
+/// again on publish.
+String normalizeWikiSlug(String input) {
+  final String lowered = input.trim().toLowerCase();
+  final String collapsed = lowered.replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '-');
+  return collapsed.replaceAll(RegExp(r'^-+|-+$'), '');
+}
+
 class WikiArticleSummary {
   const WikiArticleSummary({
     required this.id,
@@ -166,6 +177,44 @@ class WikiEditController extends Notifier<bool> {
           if (isFork) 'forkOfAuthorPub': forkOfAuthorPub,
         },
       );
+    } finally {
+      state = false;
+    }
+  }
+
+  /// Seeds a brand-new article from a post via create_wiki_from_post, then attaches
+  /// the resulting article back onto the source post as context — createWikiFromPost
+  /// only stores a one-way source_post tag on the article event, it never calls
+  /// attachWikiContext itself, so without this the post would show no queryable link
+  /// to the article it spawned. Returns {eventId, dTag} from the create step; throws
+  /// if either step fails.
+  Future<Map<String, Object?>> submitFromPost({
+    required String postId,
+    required String title,
+    required String markdown,
+  }) async {
+    state = true;
+    try {
+      final Map<String, Object?> created = await EngineHelper.sendQuery(
+        engine: ref.read(engineProvider),
+        module: 'wiki',
+        operation: BackendEndpoints.wikiCreateFromPost,
+        payload: <String, Object?>{
+          'postId': postId,
+          'title': title,
+          'markdown': markdown,
+        },
+      );
+      final String? dTag = created['dTag']?.toString();
+      if (dTag != null && dTag.isNotEmpty) {
+        await EngineHelper.sendCommand(
+          engine: ref.read(engineProvider),
+          module: 'wiki',
+          operation: BackendEndpoints.postAttachWikiContext,
+          payload: <String, Object?>{'postId': postId, 'articleId': dTag},
+        );
+      }
+      return created;
     } finally {
       state = false;
     }

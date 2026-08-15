@@ -92,6 +92,101 @@ the existing but not-yet-committed-to "Trust Compass" multi-axis reputation
 concept (see `OVERVIEW.md`). Not resolved; flagged for the WoT integration
 plan.
 
+## Content-centric, ephemeral relay infrastructure
+
+Nostr's default model treats relays as a durable, user-owned part of identity
+— your relay list (NIP-65) is part of who you are and how people find you.
+Hyfae inverts that: the durable part of the network is the WoT graph and the
+wiki, never any given relay. Relays should be disposable plumbing — fast
+where a conversation is currently happening, forgettable everywhere else.
+Two concrete goals follow:
+
+**Thread-scoped relay convergence.** `pkg/rendezvous`'s existing selector
+(`selector.go`) already does trust-agnostic convergence — a greedy set-cover
+picks up to 4 relays that best cover a user's *follow list*, re-evaluated on
+a timer. That's the right primitive aimed at the wrong unit. When a specific
+thread — a refinement-tier debate especially — starts getting active, its
+actual participants (not just "my follows" in general) should converge onto
+a small, shared relay set scoped to that thread, so replies land fast and
+everyone knows where the live conversation is without needing broad relay
+lists. This is a new selection mode alongside the existing per-user one, not
+a replacement — extend `pkg/relay.Manager`'s existing role system
+(`inbox|outbox|general|topic`) with a `thread` role, and adapt the greedy
+set-cover to run against "who's currently replying to event X."
+
+**Self-healing on relay loss.** If a thread's relays disappear or wipe their
+data mid-conversation, nothing should be lost and no human should have to
+notice and manually recover. The pieces already exist for a different
+reason: clients keep their own local copy of everything they've seen, and
+`pkg/rendezvous/wantlist.go` already implements a P2P wantlist/gossip
+protocol for backfilling missing content between peers. Relay death should
+just be another trigger for the same two mechanisms already built —
+re-run thread-relay selection to pick a fresh set, then use wantlist gossip
+(inverted: push rather than pull) to reseed the new relays from whichever
+participants still have the thread cached locally. Nothing new needs
+inventing mechanically; what's actually missing is the trigger itself — no
+code anywhere today detects relay data loss or fires recovery. **Open
+design question, not yet resolved**: how a client *detects* that a relay
+erased data (repeated EOSE with none of the previously-seen event IDs? an
+explicit signal?) needs its own design pass before this is buildable.
+
+## Trust-weighted flagging (spam, NSFW, moderation)
+
+The kind-1985 NIP-32 label pattern used for wiki endorse/debunk (`pkg/wiki`,
+namespace `hyfae/wiki-endorsement`) has already been independently
+reinvented once more for Twitter tag-repair (`pkg/twitter`, namespace
+`hyfae/tag-repair`) — proof the pattern generalizes, but each use hand-rolls
+its own tag construction/parsing with no shared code, and **neither one
+tallies labels by trust weight** — both are pure storage today. Actual
+spam/NSFW flagging ("Distributed Reporting") doesn't exist beyond an empty
+doc file and unimplemented pseudocode in the feature tracker.
+
+Goal: a general-purpose flagging primitive (spam / NSFW / off-topic / etc.,
+e.g. namespace `hyfae/flag`) reusing the proven kind-1985 pattern, extracted
+into shared code rather than hand-rolled a third time — and, critically, the
+WoT-weighted tallying logic that doesn't exist anywhere yet: flags from
+people you trust on the relevant tag/topic apply by default (consistent
+with the direct-trust, per-tag scoring `pkg/network` already does for
+`CalculateOverallWoT`), while flags from people outside your trust graph
+surface as a vote others can weigh in on rather than an automatic default.
+This is filter-not-gate applied to moderation — the same rule already
+governing WoT everywhere else in this vision, not a new principle.
+
+## Two-axis Trust Compass — revived, and made the escalation trigger
+
+The compass isn't dormant code waiting to be turned back on — it's actually
+two separate, duplicate UI implementations today (`TrustCompassSheet`, dead
+code with zero call sites, and `WotRatingHoldWrapper`, actively used in
+Reddit/Stories/Market), both using axes that were never agree/disagree ×
+quality — they're Constructive/Destructive × Playful/Serious. A third,
+simpler 1–5 chip-picker (`WotRatingSheet`) is what's actually live
+everywhere else in the app. None of the three ever reaches the backend as
+two separate numbers — `CalculateOverallWoT` produces one blended scalar,
+and the Compass's own intended backend endpoint is an unimplemented TODO.
+So this is a redesign, not a revival: today's code doesn't do what
+LessWrong's split does, and doesn't persist anything a feed could sort by
+even if it did.
+
+Concretely:
+- Redefine the two axes as **agree/disagree** (epistemic stance on the
+  claim) and **quality** (how well-argued/executed, independent of whether
+  you agree) — replacing the current Constructive/Playful axes, not adding
+  a third rating UI alongside them.
+- Consolidate the three existing rating UIs into one canonical compass —
+  no reason to carry three parallel "rate this" implementations forward.
+- The backend needs to actually store both numbers per rating, not a
+  blended scalar, so a feed can be sorted by either axis independently —
+  real schema/scoring work, since today's WoT scoring is single-scalar by
+  design.
+- Wire the two axes directly into tier escalation, closing a gap the vision
+  always assumed would happen "manually" without specifying how: marking
+  something **low quality** offers "propose an improvement," routing into
+  the wiki-escalation flow (pre-filled draft from the source post, the same
+  `boundPostId` mechanism already wired up). Marking **disagree** nudges the
+  user into starting a reply — refinement's actual entry point. The compass
+  becomes the concrete UI trigger for the escalation this document has
+  described since the start.
+
 ## Open design tension (unresolved)
 
 Writing a wiki article is real effort with delayed reward; posting a tweet is

@@ -6,17 +6,6 @@ import 'wiki_article_screen.dart';
 import 'wiki_edit_screen.dart';
 import 'wiki_providers.dart';
 
-/// Mirrors the backend's NormalizeSlug (pkg/wiki/events.go): lowercase, runs of
-/// non-alphanumeric characters (any script) collapsed to a single '-', leading/
-/// trailing dashes trimmed. Only used to derive a proposed d-tag for a brand-new
-/// article before the editor opens — the backend is the source of truth and applies
-/// the same normalization again on publish.
-String _normalizeWikiSlug(String input) {
-  final String lowered = input.trim().toLowerCase();
-  final String collapsed = lowered.replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '-');
-  return collapsed.replaceAll(RegExp(r'^-+|-+$'), '');
-}
-
 class WikiHomeScreen extends ConsumerStatefulWidget {
   const WikiHomeScreen({super.key});
 
@@ -63,7 +52,7 @@ class _WikiHomeScreenState extends ConsumerState<WikiHomeScreen> {
 
     if (title == null || title.trim().isEmpty || !context.mounted) return;
 
-    final String dTag = _normalizeWikiSlug(title);
+    final String dTag = normalizeWikiSlug(title);
     if (dTag.isEmpty) return;
 
     Navigator.of(context).push(

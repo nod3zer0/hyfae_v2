@@ -7,6 +7,7 @@ import '../widgets/wot_score_badge.dart';
 import '../../src/core/contracts/backend_contracts.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import '../../shared/engine_provider.dart';
+import '../../modules/wiki/wiki_edit_screen.dart';
 import '../../modules/wiki/wiki_providers.dart';
 import '../../modules/twitter/twitter_feed_provider.dart';
 
@@ -60,7 +61,6 @@ class _AddContextSheetState extends ConsumerState<AddContextSheet>
 
   // Tab 1: New Article
   final TextEditingController _titleController = TextEditingController();
-  final TextEditingController _bodyController = TextEditingController();
 
   // Tab 2: Write Note
   final TextEditingController _noteController = TextEditingController();
@@ -80,7 +80,6 @@ class _AddContextSheetState extends ConsumerState<AddContextSheet>
     _tabController.dispose();
     _searchController.dispose();
     _titleController.dispose();
-    _bodyController.dispose();
     _noteController.dispose();
     super.dispose();
   }
@@ -109,7 +108,7 @@ class _AddContextSheetState extends ConsumerState<AddContextSheet>
       await ref.read(engineProvider).send(
         EngineRequest(
           requestId: DateTime.now().millisecondsSinceEpoch,
-          module: 'post',
+          module: 'wiki',
           operation: BackendEndpoints.postAttachWikiContext,
           type: EngineOperationType.command,
           payload: <String, Object?>{
@@ -129,35 +128,23 @@ class _AddContextSheetState extends ConsumerState<AddContextSheet>
     }
   }
 
-  Future<void> _createBoundArticle() async {
-    final title = _titleController.text.trim();
-    final body = _bodyController.text.trim();
-    if (title.isEmpty || body.isEmpty) return;
-    setState(() => _submitting = true);
-    try {
-      await ref.read(engineProvider).send(
-        EngineRequest(
-          requestId: DateTime.now().millisecondsSinceEpoch,
-          module: 'wiki',
-          operation: BackendEndpoints.wikiCreateFromPost,
-          type: EngineOperationType.command,
-          payload: <String, Object?>{
-            'eventId': widget.targetId,
-            'title': title,
-            'content': body,
-            'anonymous': true,
-          },
+  void _openArticleEditor() {
+    final String title = _titleController.text.trim();
+    if (title.isEmpty) return;
+    final String dTag = normalizeWikiSlug(title);
+    Navigator.of(context).pop();
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => WikiEditScreen(
+          articleId: dTag,
+          boundPostId: widget.targetId,
+          boundPostSnippet: widget.targetContent,
+          initialTitle: title,
+          initialContent: '> ${widget.targetContent.trim()}\n\n',
+          isNewArticle: true,
         ),
-      );
-      if (mounted) {
-        Navigator.of(context).pop();
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Anonymous wiki article created and linked')),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _submitting = false);
-    }
+      ),
+    );
   }
 
   Future<void> _submitNote() async {
@@ -365,8 +352,8 @@ class _AddContextSheetState extends ConsumerState<AddContextSheet>
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: <Widget>[
                       const Text(
-                        'Create an anonymous wiki article bound to this post. '
-                        'Anyone in your network can collaboratively edit it.',
+                        'Draft a new wiki article seeded from this post — '
+                        'you\'ll write the full article next.',
                         style: TextStyle(color: HyfaeColors.textDim, fontSize: 11),
                       ),
                       const SizedBox(height: 12),
@@ -377,26 +364,11 @@ class _AddContextSheetState extends ConsumerState<AddContextSheet>
                           isDense: true,
                         ),
                       ),
-                      const SizedBox(height: 10),
-                      TextField(
-                        controller: _bodyController,
-                        maxLines: 6,
-                        decoration: const InputDecoration(
-                          hintText: 'Markdown content — facts, citations, backstory…',
-                          border: OutlineInputBorder(),
-                        ),
-                      ),
                       const SizedBox(height: 12),
                       FilledButton.icon(
-                        onPressed: _submitting ? null : _createBoundArticle,
-                        icon: _submitting
-                            ? const SizedBox(
-                                width: 14, height: 14,
-                                child: CircularProgressIndicator(
-                                    strokeWidth: 2, color: HyfaeColors.accent),
-                              )
-                            : const Icon(Icons.article_outlined),
-                        label: const Text('Create & Link Article'),
+                        onPressed: _openArticleEditor,
+                        icon: const Icon(Icons.arrow_forward),
+                        label: const Text('Continue to editor'),
                       ),
                     ],
                   ),
