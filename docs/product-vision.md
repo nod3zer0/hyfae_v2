@@ -61,6 +61,37 @@ rejected: it turns a feed people scroll into a workflow tool people manage,
 and kills the real-time feel that makes idea space worth using in the first
 place.
 
+## Trust as portable infrastructure (commerce & work)
+
+The wiki + WoT combination is not just a knowledge/debate feature — it's the
+core infrastructure pillar the rest of the network's economic layer (`market`,
+`bazaar`) should be built on, not a separate concern bolted alongside it. A
+shop's track record or a freelancer's work history is the same primitive as a
+wiki article: an entity with a trust-scored history that accumulates
+endorsements, disputes, and evidence over time, moderated the same
+filter-not-gate way as any other content. This is what lets someone start a
+small business or take on work already carrying trust — their reputation
+was built through ordinary participation in the network (debates settled,
+tips contributed, endorsements earned), and that capital transfers into a
+commercial context instead of starting from zero the way it does on
+centralized platforms (new Amazon seller, new Upwork freelancer).
+
+**Implication for existing code**: `market`/`bazaar` currently display trust
+as an ad hoc, hardcoded label (`market_home_screen.dart`'s `trustLabel`/
+`trusted` bool) disconnected from the real WoT/wiki engine. That's backwards
+relative to this pillar — commerce trust should be the *same* engine as
+debate trust, surfaced through the same primitives, not a separate fake
+signal.
+
+**Open question this raises**: is one global WoT score enough once trust is
+load-bearing for money and work? Being trustworthy in a policy debate doesn't
+imply being a reliable seller or contractor. This likely argues for
+context/topic-scoped trust (debate-trust, commerce-trust, delivery-trust)
+rather than one number that follows a person everywhere — consistent with
+the existing but not-yet-committed-to "Trust Compass" multi-axis reputation
+concept (see `OVERVIEW.md`). Not resolved; flagged for the WoT integration
+plan.
+
 ## Open design tension (unresolved)
 
 Writing a wiki article is real effort with delayed reward; posting a tweet is
