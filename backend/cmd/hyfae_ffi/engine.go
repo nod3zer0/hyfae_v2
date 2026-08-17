@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"sync"
 
+	"nod3zer0/hyfae-v2/backend/pkg/comment"
 	"nod3zer0/hyfae-v2/backend/pkg/core"
 	"nod3zer0/hyfae-v2/backend/pkg/swarm"
 	"nod3zer0/hyfae-v2/backend/pkg/friendship"
@@ -123,6 +124,8 @@ func InitEngine(configJSON string) {
 	reqRouter.Register("reddit", reddit.NewService(db, netSvc))
 	wikiSvc := wiki.NewService(db, netSvc)
 	reqRouter.Register("wiki", wikiSvc)
+	commentSvc := comment.NewService(db)
+	reqRouter.Register("comment", commentSvc)
 	reqRouter.Register("stories", stories.NewService(db))
 
 	// Shared emitter: converts backend events to EngineEvents sent to Flutter.
@@ -159,6 +162,7 @@ func InitEngine(configJSON string) {
 	friendship.RegisterSync(globalCtx, db, relayRegistry, emitToUI)
 	swarm.RegisterSync(globalCtx, db, relayRegistry, emitToUI)
 	wiki.RegisterSync(globalCtx, db, relayRegistry, emitToUI)
+	comment.RegisterSync(globalCtx, db, relayRegistry, emitToUI)
 
 	identitySvc.OnRestore = func() {
 		before := relayRegistry.Count()
@@ -193,6 +197,7 @@ func InitEngine(configJSON string) {
 		friendshipSvc.SetManager(mgr)
 		swarmSvc.SetManager(mgr)
 		wikiSvc.SetManager(mgr)
+		commentSvc.SetManager(mgr)
 
 		rendezvousSvc := rendezvous.NewService(db, mgr)
 		reqRouter.Register("rendezvous", rendezvousSvc)

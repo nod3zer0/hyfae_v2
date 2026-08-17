@@ -1,0 +1,272 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../shared/providers/comment_thread_provider.dart';
+import '../../shared/theme/app_theme.dart';
+import '../../shared/widgets/comment_thread_widget.dart';
+import 'wiki_diff_screen.dart';
+import 'wiki_edit_screen.dart';
+import 'wiki_providers.dart';
+
+/// Incoming/outgoing kind:818 merge requests for one article — the review surface for
+/// the "publish this fork back to the original author" loop. Incoming: proposals other
+/// authors have sent asking you to adopt their fork as your article's new head.
+/// Outgoing: proposals you've sent to other authors, and whether they've responded.
+class WikiMergeRequestsScreen extends StatelessWidget {
+  const WikiMergeRequestsScreen({super.key, required this.articleId});
+
+  final String articleId;
+
+  @override
+  Widget build(BuildContext context) {
+    return DefaultTabController(
+      length: 2,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('Merge requests'),
+          bottom: const TabBar(
+            tabs: <Widget>[
+              Tab(text: 'Incoming'),
+              Tab(text: 'Outgoing'),
+            ],
+          ),
+        ),
+        body: TabBarView(
+          children: <Widget>[
+            _MergeRequestList(articleId: articleId, direction: WikiMergeDirection.incoming),
+            _MergeRequestList(articleId: articleId, direction: WikiMergeDirection.outgoing),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MergeRequestList extends ConsumerWidget {
+  const _MergeRequestList({required this.articleId, required this.direction});
+
+  final String articleId;
+  final WikiMergeDirection direction;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final List<WikiMergeRequest> all = ref.watch(wikiMergeRequestsProvider(direction));
+    final List<WikiMergeRequest> items =
+        all.where((WikiMergeRequest mr) => mr.targetDTag == articleId).toList(growable: false);
+
+    if (items.isEmpty) {
+      return Center(
+        child: Text(
+          direction == WikiMergeDirection.incoming
+              ? 'No one has proposed an update to this article yet.'
+              : 'You haven\'t proposed any updates to this article.',
+          style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 12),
+          textAlign: TextAlign.center,
+        ),
+      );
+    }
+
+    return ListView.builder(
+      padding: const EdgeInsets.all(10),
+      itemCount: items.length,
+      itemBuilder: (BuildContext context, int index) {
+        final WikiMergeRequest mr = items[index];
+        return _MergeRequestCard(
+          mr: mr,
+          direction: direction,
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => _MergeRequestDetailScreen(mr: mr, direction: direction),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _MergeRequestCard extends StatelessWidget {
+  const _MergeRequestCard({required this.mr, required this.direction, required this.onTap});
+
+  final WikiMergeRequest mr;
+  final WikiMergeDirection direction;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final String counterparty =
+        direction == WikiMergeDirection.incoming ? mr.proposerPub : mr.targetAuthorPub;
+
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 8),
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: HyfaeColors.card,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: HyfaeColors.border, width: 0.5),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    direction == WikiMergeDirection.incoming
+                        ? 'Proposed by ${_shorten(counterparty)}'
+                        : 'Proposed to ${_shorten(counterparty)}',
+                    style: const TextStyle(color: HyfaeColors.text, fontSize: 13, fontWeight: FontWeight.w500),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                _VerdictChip(verdict: mr.verdict),
+              ],
+            ),
+            if (mr.message.isNotEmpty) ...<Widget>[
+              const SizedBox(height: 6),
+              Text(
+                mr.message,
+                style: const TextStyle(color: HyfaeColors.textDim, fontSize: 11, height: 1.4),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _shorten(String pub) => pub.length <= 12 ? pub : '${pub.substring(0, 8)}…';
+}
+
+class _VerdictChip extends StatelessWidget {
+  const _VerdictChip({required this.verdict});
+
+  final String verdict;
+
+  @override
+  Widget build(BuildContext context) {
+    final Color color = switch (verdict) {
+      'accept' => HyfaeColors.accent,
+      'reject' => HyfaeColors.red,
+      _ => HyfaeColors.amber,
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: color, width: 0.5),
+      ),
+      child: Text(verdict, style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.w600)),
+    );
+  }
+}
+
+class _MergeRequestDetailScreen extends ConsumerWidget {
+  const _MergeRequestDetailScreen({required this.mr, required this.direction});
+
+  final WikiMergeRequest mr;
+  final WikiMergeDirection direction;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final bool canRespond = direction == WikiMergeDirection.incoming && mr.verdict == 'pending';
+    final bool canApply = direction == WikiMergeDirection.incoming && mr.verdict == 'accept';
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Proposed update')),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            if (mr.message.isNotEmpty) ...<Widget>[
+              Text(mr.message, style: const TextStyle(color: HyfaeColors.textDim, fontSize: 13, height: 1.5)),
+              const SizedBox(height: 16),
+            ],
+            OutlinedButton.icon(
+              onPressed: () async {
+                final String? resolved = await Navigator.of(context).push<String>(
+                  MaterialPageRoute<String>(
+                    builder: (_) => WikiDiffScreen(
+                      primaryLabel: 'original',
+                      primaryContent: mr.baseContent ?? '',
+                      alternateLabel: 'proposed',
+                      alternateContent: mr.proposedContent ?? '',
+                    ),
+                  ),
+                );
+                // Only the target author, after accepting, can actually publish a
+                // resolution - a pending/outgoing view is comparison-only.
+                if (resolved == null || !canApply || !context.mounted) return;
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => WikiEditScreen(
+                      articleId: mr.targetDTag,
+                      initialTitle: mr.proposedTitle,
+                      initialContent: resolved,
+                    ),
+                  ),
+                );
+              },
+              icon: const Icon(Icons.compare_arrows),
+              label: const Text('View diff (base vs. proposed)'),
+            ),
+            const SizedBox(height: 24),
+            if (canRespond)
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => ref
+                          .read(wikiMergeRequestsProvider(WikiMergeDirection.incoming).notifier)
+                          .respond(mr.eventId, accept: false),
+                      child: const Text('Reject'),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: () => ref
+                          .read(wikiMergeRequestsProvider(WikiMergeDirection.incoming).notifier)
+                          .respond(mr.eventId, accept: true),
+                      child: const Text('Accept'),
+                    ),
+                  ),
+                ],
+              ),
+            if (canApply)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: FilledButton.icon(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => WikiEditScreen(
+                        articleId: mr.targetDTag,
+                        initialTitle: mr.proposedTitle,
+                        initialContent: mr.proposedContent,
+                      ),
+                    ),
+                  ),
+                  icon: const Icon(Icons.check_circle_outline),
+                  label: const Text('Apply to my article'),
+                ),
+              ),
+            const SizedBox(height: 24),
+            const Divider(color: HyfaeColors.border),
+            const SizedBox(height: 8),
+            // rootAuthorPub is the merge request's own author (the proposer, who
+            // signed the kind:818 event), not the target author.
+            CommentThreadWidget(
+              root: CommentRoot(eventId: mr.eventId, kind: 818, authorPub: mr.proposerPub),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

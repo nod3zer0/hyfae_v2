@@ -1,0 +1,278 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../modules/trust/trust_service.dart';
+import '../../modules/twitter/twitter_post_screen.dart';
+import '../../modules/wiki/wiki_edit_screen.dart';
+import '../../modules/wiki/wiki_providers.dart';
+import '../../src/core/contracts/backend_contracts.dart';
+import '../../src/core/contracts/backend_endpoints.dart';
+import '../engine_provider.dart';
+import '../models/post.dart';
+import '../models/trust_compass_result.dart';
+import '../theme/app_theme.dart';
+import 'compass_grid.dart';
+import 'compass_toggle_button.dart';
+
+/// A rating below this quality is treated as a clear enough signal to offer
+/// escalating the content to a wiki article — an arbitrary but reasonable default.
+const double lowQualityThreshold = 0.3;
+
+/// The shared rate/escalate/repost behavior every content item (post, reply, quote)
+/// needs — previously duplicated across `TwitterPostCard` and `twitter_post_screen.dart`.
+/// A widget mixing this in provides [ratingSubject]; everything else (compass state,
+/// submitting a rating, the low-quality/disagree nudges, wiki escalation, reposting) is
+/// shared code.
+mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
+  bool showCompass = false;
+  double compassX = 0.0;
+  double compassY = 0.0;
+
+  /// The post/reply/quote this rating targets.
+  Post get ratingSubject;
+
+  List<String> get ratingTags =>
+      ratingSubject.tags.isNotEmpty ? ratingSubject.tags : const ['general'];
+
+  void toggleRatingPanel() => setState(() {
+        showCompass = !showCompass;
+        compassY = ratingSubject.wotScore != null
+            ? ((ratingSubject.wotScore! / 5.0).clamp(0.0, 1.0) * 2) - 1
+            : 0.0;
+        compassX = 0.0;
+      });
+
+  void updateCompassPosition(double x, double y) => setState(() {
+        compassX = x;
+        compassY = y;
+      });
+
+  Future<void> submitCompassRating(double x, double y) async {
+    final double weight = TrustCompassResult.weightFromY(y);
+
+    try {
+      await TrustService.evaluateTrust(
+        engine: ref.read(engineProvider),
+        subjectPub: ratingSubject.author.pubkey,
+        tags: ratingTags,
+        weight: weight,
+        agreement: x,
+      );
+      if (mounted) showRatingNudges(weight: weight, agreement: x);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed: $e'), backgroundColor: HyfaeColors.red),
+        );
+      }
+    }
+  }
+
+  // Non-modal, dismissible nudges toward the two escalation paths this compass
+  // rating maps onto — never a forced action, matching the rest of the app's
+  // "manual, social escalation" stance.
+  void showRatingNudges({required double weight, required double agreement}) {
+    final bool lowQuality = weight < lowQualityThreshold;
+    final bool disagree = agreement < 0;
+
+    if (!lowQuality && !disagree) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Rated'), duration: Duration(seconds: 1)),
+      );
+      return;
+    }
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        duration: const Duration(seconds: 5),
+        content: Row(
+          children: <Widget>[
+            Expanded(
+              child: Text(
+                lowQuality && disagree
+                    ? 'Low quality & disagree'
+                    : lowQuality
+                        ? 'Rated low quality'
+                        : 'Rated disagree',
+              ),
+            ),
+            if (lowQuality)
+              TextButton(onPressed: openWikiEscalation, child: const Text('Improve')),
+            if (disagree)
+              TextButton(onPressed: navigateToThread, child: const Text('Reply')),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void openWikiEscalation() {
+    final String content = ratingSubject.content.trim();
+    final String derivedTitle =
+        content.length > 60 ? '${content.substring(0, 60)}...' : content;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => WikiEditScreen(
+          articleId: normalizeWikiSlug(derivedTitle),
+          boundPostId: ratingSubject.id,
+          boundPostSnippet: content,
+          initialTitle: derivedTitle,
+          initialContent: '> $content\n\n',
+          isNewArticle: true,
+        ),
+      ),
+    );
+  }
+
+  /// Default "Start Thread" target — pushes a full-screen thread view rooted at
+  /// [ratingSubject]. Widgets that already render inside a thread screen (e.g. a
+  /// reply's own card) should override this to retarget the existing compose bar
+  /// in place instead of navigating.
+  void navigateToThread() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => TwitterPostScreen(postId: ratingSubject.id, autoFocusReply: true),
+      ),
+    );
+  }
+
+  Future<void> submitRepost(String? content, {double? intentX, double? intentY}) async {
+    try {
+      await ref.read(engineProvider).send(
+        EngineRequest(
+          requestId: DateTime.now().millisecondsSinceEpoch,
+          module: 'twitter',
+          operation: BackendEndpoints.twitterPostRepost,
+          type: EngineOperationType.command,
+          payload: <String, Object?>{
+            'postId': ratingSubject.id,
+            if (content != null && content.isNotEmpty) 'content': content,
+            if (intentX != null && intentY != null) 'intentX': intentX,
+            if (intentX != null && intentY != null) 'intentY': intentY,
+          },
+        ),
+      );
+      // Quoting/reposting with the compass set is also an evaluation of the
+      // original post, not just tone-tagging the new one — same signal the
+      // rating panel sends, so the algorithm hears it either way.
+      if (intentX != null && intentY != null) {
+        await TrustService.evaluateTrust(
+          engine: ref.read(engineProvider),
+          subjectPub: ratingSubject.author.pubkey,
+          tags: ratingTags,
+          weight: TrustCompassResult.weightFromY(intentY),
+          agreement: intentX,
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to repost: $e'), backgroundColor: HyfaeColors.red),
+        );
+      }
+    }
+  }
+
+  void showQuoteDialog() {
+    final textController = TextEditingController();
+    bool showIntent = false;
+    double intentX = 0.0;
+    double intentY = 0.0;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) => Padding(
+          padding: EdgeInsets.only(
+            left: 16, right: 16, top: 16,
+            bottom: MediaQuery.of(ctx).viewInsets.bottom + 16,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Quote Post',
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: HyfaeColors.text),
+              ),
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: HyfaeColors.spore,
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(color: HyfaeColors.border, width: 0.5),
+                ),
+                child: Text(
+                  ratingSubject.content.length > 100
+                      ? '${ratingSubject.content.substring(0, 100)}...'
+                      : ratingSubject.content,
+                  style: const TextStyle(fontSize: 11, color: HyfaeColors.textDim),
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: textController,
+                maxLines: 3,
+                autofocus: true,
+                style: const TextStyle(color: HyfaeColors.text, fontSize: 13),
+                decoration: const InputDecoration(
+                  hintText: 'Add your commentary (optional)',
+                  hintStyle: TextStyle(color: HyfaeColors.textMuted),
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 8),
+              CompassToggleButton(
+                active: showIntent,
+                onTap: () => setSheetState(() => showIntent = !showIntent),
+              ),
+              if (showIntent) ...[
+                const SizedBox(height: 8),
+                CompassGrid(
+                  x: intentX,
+                  y: intentY,
+                  size: 160,
+                  onPositionChanged: (x, y) => setSheetState(() {
+                    intentX = x;
+                    intentY = y;
+                  }),
+                ),
+              ],
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        submitRepost(null);
+                      },
+                      child: const Text('Boost'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        final text = textController.text.trim();
+                        submitRepost(
+                          text.isEmpty ? null : text,
+                          intentX: showIntent ? intentX : null,
+                          intentY: showIntent ? intentY : null,
+                        );
+                      },
+                      child: const Text('Quote'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -89,10 +89,10 @@ class _StoryViewScreenState extends ConsumerState<StoryViewScreen> {
                   ),
                   WotRatingHoldWrapper(
                     onRatingSelected: (rating) async {
-                      await controller.react(
-                        storyId: widget.storyId,
-                        rating: rating.score,
-                      );
+                      // No real trust.evaluate call here — story.react's backend
+                      // handler is currently a no-op stub with no story-author
+                      // subjectPub surfaced to the frontend yet.
+                      await controller.react(storyId: widget.storyId);
                     },
                     child: IconButton(
                       color: Colors.white,

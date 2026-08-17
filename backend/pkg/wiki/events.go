@@ -9,8 +9,10 @@ import (
 )
 
 const (
-	KindWikiArticle     = 30818 // NIP-54 addressable wiki article
-	KindWikiEndorsement = 1985  // NIP-32 label (shared kind, own namespace)
+	KindWikiArticle      = 30818 // NIP-54 addressable wiki article
+	KindWikiEndorsement  = 1985  // NIP-32 label (shared kind, own namespace)
+	KindWikiMergeRequest = 818   // NIP-54 merge request: propose a revision as an update to another author's article
+	KindReaction         = 7     // NIP-25 reaction (shared kind), used for merge-request accept/reject
 
 	// WikiEndorsementNamespace scopes our endorse/debunk labels within kind 1985,
 	// which is also used by pkg/twitter's postTagRepair under a different namespace
@@ -51,7 +53,7 @@ type WikiArticle struct {
 	Title   string
 	Content string // Markdown, not the spec's AsciiDoc — see package doc for the tradeoff
 
-	ForkOf *EventCoordinate
+	ForkOf  *EventCoordinate
 	DeferOf *EventCoordinate
 
 	// SourcePostID is a non-spec "source_post" tag recording which post (if any)
@@ -162,8 +164,8 @@ func ParseWikiArticle(ev *nostr.Event) (*WikiArticle, error) {
 }
 
 var (
-	slugNonAlnum  = regexp.MustCompile(`[^\p{L}\p{N}]+`)
-	slugTrimDash  = regexp.MustCompile(`^-+|-+$`)
+	slugNonAlnum = regexp.MustCompile(`[^\p{L}\p{N}]+`)
+	slugTrimDash = regexp.MustCompile(`^-+|-+$`)
 )
 
 // NormalizeSlug derives a NIP-54 d-tag from a human title: lowercased, runs of
@@ -259,4 +261,151 @@ func ParseWikiEndorsement(ev *nostr.Event) (*WikiEndorsement, error) {
 	}
 
 	return e, nil
+}
+
+// WikiMergeRequest is the parsed/build form of a kind-818 NIP-54 merge request: a
+// proposal that TargetCoordinate's author adopt ProposedEventID (one of the proposer's
+// own published revisions) as an update, built on top of BaseEventID (the revision the
+// proposer originally forked from). This is the "publish back" primitive — a fork
+// (WikiArticle.ForkOf) is unconditional and immediate; a merge request is the optional,
+// reviewable follow-up asking the original author to adopt it.
+type WikiMergeRequest struct {
+	TargetCoordinate EventCoordinate
+	BaseEventID      string
+	ProposedEventID  string
+	Message          string
+
+	ProposerPub string
+	EventID     string
+	CreatedAt   int64
+}
+
+// BuildWikiMergeRequest creates an unsigned kind-818 event. Callers are responsible for
+// signing (evt.Sign) before publishing. The "root"/"source" e-tag markers distinguish the
+// base version from the proposed version, per NIP-54's kind:818 definition.
+func BuildWikiMergeRequest(m WikiMergeRequest) nostr.Event {
+	tags := nostr.Tags{
+		{"a", m.TargetCoordinate.String()},
+		{"e", m.BaseEventID, "", "root"},
+		{"e", m.ProposedEventID, "", "source"},
+		{"p", m.TargetCoordinate.AuthorPub},
+	}
+	return nostr.Event{
+		Kind:      KindWikiMergeRequest,
+		CreatedAt: nostr.Now(),
+		Tags:      tags,
+		Content:   m.Message,
+	}
+}
+
+// ParseWikiMergeRequest extracts a WikiMergeRequest from a kind-818 event.
+func ParseWikiMergeRequest(ev *nostr.Event) (*WikiMergeRequest, error) {
+	if ev.Kind != KindWikiMergeRequest {
+		return nil, fmt.Errorf("expected kind %d, got %d", KindWikiMergeRequest, ev.Kind)
+	}
+
+	m := &WikiMergeRequest{
+		Message:     ev.Content,
+		ProposerPub: ev.PubKey,
+		EventID:     ev.ID,
+		CreatedAt:   int64(ev.CreatedAt),
+	}
+
+	for _, tag := range ev.Tags {
+		if len(tag) < 2 {
+			continue
+		}
+		switch tag[0] {
+		case "a":
+			coord, err := ParseCoordinate(tag[1])
+			if err != nil {
+				continue // ignore malformed/foreign coordinates rather than failing the whole parse
+			}
+			m.TargetCoordinate = coord
+		case "e":
+			if len(tag) >= 4 {
+				switch tag[3] {
+				case "root":
+					m.BaseEventID = tag[1]
+				case "source":
+					m.ProposedEventID = tag[1]
+				}
+			}
+		}
+	}
+
+	if m.TargetCoordinate.DTag == "" || m.TargetCoordinate.AuthorPub == "" {
+		return nil, fmt.Errorf("wiki merge request missing target a tag")
+	}
+	if m.BaseEventID == "" || m.ProposedEventID == "" {
+		return nil, fmt.Errorf("wiki merge request missing base/proposed e tags")
+	}
+
+	return m, nil
+}
+
+// WikiMergeResponse is the parsed form of a NIP-25 kind-7 reaction accepting or
+// rejecting a specific merge request. Deliberately mirrors pkg/twitter's postLike
+// reaction shape (e-tag + p-tag + "+"/"-" content) rather than inventing new semantics —
+// see ParseWikiMergeResponse for how that ambiguity is resolved on the read side.
+type WikiMergeResponse struct {
+	MrEventID    string
+	Verdict      string // "accept" | "reject"
+	ResponderPub string
+	EventID      string
+	CreatedAt    int64
+}
+
+// BuildWikiMergeResponse creates an unsigned kind-7 reaction. Callers are responsible
+// for signing (evt.Sign) before publishing.
+func BuildWikiMergeResponse(mrEventID, proposerPub string, accept bool) nostr.Event {
+	content := "-"
+	if accept {
+		content = "+"
+	}
+	return nostr.Event{
+		Kind:      KindReaction,
+		CreatedAt: nostr.Now(),
+		Tags: nostr.Tags{
+			{"e", mrEventID},
+			{"p", proposerPub},
+		},
+		Content: content,
+	}
+}
+
+// ParseWikiMergeResponse extracts a WikiMergeResponse from a kind-7 event. It does not
+// (and cannot, from the event's shape alone) know whether this reaction is actually
+// about a merge request rather than an ordinary post like — pkg/twitter's postLike uses
+// the identical e-tag/p-tag/+-content shape. Callers must additionally confirm the
+// e-tagged event is a known wiki_merge_request before treating this as a real response
+// (see storeWikiMergeResponse in sync.go).
+func ParseWikiMergeResponse(ev *nostr.Event) (*WikiMergeResponse, error) {
+	if ev.Kind != KindReaction {
+		return nil, fmt.Errorf("expected kind %d, got %d", KindReaction, ev.Kind)
+	}
+
+	r := &WikiMergeResponse{ResponderPub: ev.PubKey, EventID: ev.ID, CreatedAt: int64(ev.CreatedAt)}
+	for _, tag := range ev.Tags {
+		if len(tag) < 2 {
+			continue
+		}
+		if tag[0] == "e" {
+			r.MrEventID = tag[1]
+		}
+	}
+
+	switch ev.Content {
+	case "+":
+		r.Verdict = "accept"
+	case "-":
+		r.Verdict = "reject"
+	default:
+		return nil, fmt.Errorf("wiki merge response has unrecognized reaction content %q", ev.Content)
+	}
+	if r.MrEventID == "" {
+		return nil, fmt.Errorf("wiki merge response missing e (target) tag")
+	}
+
+	return r, nil
 }

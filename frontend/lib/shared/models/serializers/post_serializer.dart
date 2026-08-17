@@ -82,6 +82,7 @@ class PostSerializer {
       wotScore: TypeCasting.asDouble(json['wotScore']),
       isBoostedByNetwork: json['boostedByNetwork'] as bool? ?? false,
       tags: TypeCasting.asStringList(json['tags']),
+      parentId: json['parentId']?.toString(),
       author: Profile(
         pubkey: pubkey,
         nickname: nickname ??

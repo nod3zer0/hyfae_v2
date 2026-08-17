@@ -95,6 +95,11 @@ CREATE TABLE IF NOT EXISTS trust_evaluation (
     subject_pub TEXT NOT NULL REFERENCES node(nostr_pub) ON DELETE CASCADE,
     tag         TEXT NOT NULL,
     weight      REAL NOT NULL CHECK(weight >= 0.0 AND weight <= 1.0),
+    -- Agreement is deliberately separate from weight/quality: agreeing with a claim
+    -- and trusting its author's quality are independent judgments (the LessWrong
+    -- agree/quality split). Nullable since not every evaluation carries a stance
+    -- (e.g. wiki accept-version trust bumps only ever mean quality).
+    agreement   REAL CHECK(agreement >= -1.0 AND agreement <= 1.0),
     source      TEXT NOT NULL DEFAULT 'slider',
     note        TEXT,
     created_at  INTEGER NOT NULL DEFAULT (unixepoch()),
@@ -112,6 +117,10 @@ CREATE TABLE IF NOT EXISTS post_reply (
     id              TEXT PRIMARY KEY,
     reply_event_id  TEXT NOT NULL UNIQUE REFERENCES post(event_id),
     parent_event_id TEXT NOT NULL,  -- No REFERENCES constraint
+    -- The thread's true root, memoized once at insert time so reads never need to
+    -- walk parent_event_id up recursively. Distinct from parent_event_id once a
+    -- reply is itself replied to (immediate parent != thread root).
+    root_event_id   TEXT NOT NULL DEFAULT '',
     created_at      INTEGER NOT NULL DEFAULT (unixepoch())
 );
 
@@ -426,3 +435,68 @@ CREATE TABLE IF NOT EXISTS post_wiki_context (
     wot_rating    INTEGER,
     created_at    INTEGER NOT NULL DEFAULT (unixepoch())
 );
+
+-- Attaching the same article to the same post twice must update the existing
+-- attachment, not create a second one — get_post_wiki_context returns one item per
+-- d_tag, and the frontend keys widgets by d_tag, so a duplicate row crashes the UI.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_post_wiki_context_unique ON post_wiki_context(post_event_id, d_tag);
+
+-- NIP-54 (kind 818) merge requests: a proposal that target_author_pub adopt
+-- proposed_event_id (one of the proposer's own published revisions) as an update to
+-- their article, built on top of base_event_id (the revision the proposer forked from).
+-- Append-only, mirrors wiki_article's shape - there's no "head" here, every proposal is
+-- its own row and stays visible even after a response.
+CREATE TABLE IF NOT EXISTS wiki_merge_request (
+    event_id           TEXT    PRIMARY KEY,
+    target_d_tag       TEXT    NOT NULL,
+    target_author_pub  TEXT    NOT NULL REFERENCES node(nostr_pub) ON DELETE CASCADE,
+    base_event_id      TEXT    NOT NULL,
+    proposed_event_id  TEXT    NOT NULL,
+    proposer_pub       TEXT    NOT NULL REFERENCES node(nostr_pub) ON DELETE CASCADE,
+    message            TEXT    NOT NULL DEFAULT '',
+    created_at         INTEGER NOT NULL DEFAULT 0,
+    raw_event          TEXT    NOT NULL DEFAULT ''
+);
+
+CREATE INDEX IF NOT EXISTS idx_wiki_merge_request_target ON wiki_merge_request(target_d_tag, target_author_pub);
+CREATE INDEX IF NOT EXISTS idx_wiki_merge_request_proposer ON wiki_merge_request(proposer_pub);
+
+-- Latest accept/reject verdict per (merge request, responder) - a NIP-25 kind-7
+-- reaction on the merge request event. created_at-guarded, same pattern as
+-- wiki_endorsement_head, so a stale replay can't flip a current accept back to reject.
+CREATE TABLE IF NOT EXISTS wiki_merge_request_response (
+    mr_event_id   TEXT    NOT NULL REFERENCES wiki_merge_request(event_id) ON DELETE CASCADE,
+    responder_pub TEXT    NOT NULL,
+    verdict       TEXT    NOT NULL CHECK(verdict IN ('accept', 'reject')),
+    event_id      TEXT    NOT NULL DEFAULT '',
+    created_at    INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (mr_event_id, responder_pub)
+);
+
+-- Local-only "keep this in my library" bookmark - distinct from authoring (that's just
+-- "d_tags where wiki_article_head.author_pub = me") and distinct from
+-- post_wiki_context (which is post-scoped, not a standalone library concept). Not
+-- federated - this is purely local reading-list state, like a browser bookmark.
+CREATE TABLE IF NOT EXISTS wiki_saved_article (
+    d_tag    TEXT    PRIMARY KEY,
+    saved_at INTEGER NOT NULL DEFAULT (unixepoch())
+);
+
+-- NIP-22 (kind 1111) generic comments (pkg/comment) - a single reusable "discuss any
+-- event" primitive, first used for merge-request discussion (root_kind=818) but not
+-- specific to it. Append-only; there's no "head" concept for a comment thread, every
+-- comment is its own permanent row.
+CREATE TABLE IF NOT EXISTS comment (
+    event_id          TEXT    PRIMARY KEY,
+    root_event_id     TEXT    NOT NULL,
+    root_kind         INTEGER NOT NULL,
+    root_author_pub   TEXT    NOT NULL,
+    parent_event_id   TEXT    NOT NULL DEFAULT '',
+    parent_author_pub TEXT    NOT NULL DEFAULT '',
+    author_pub        TEXT    NOT NULL REFERENCES node(nostr_pub) ON DELETE CASCADE,
+    content           TEXT    NOT NULL DEFAULT '',
+    created_at        INTEGER NOT NULL DEFAULT 0,
+    raw_event         TEXT    NOT NULL DEFAULT ''
+);
+
+CREATE INDEX IF NOT EXISTS idx_comment_root ON comment(root_event_id);

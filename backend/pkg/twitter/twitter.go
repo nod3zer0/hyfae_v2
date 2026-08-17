@@ -605,10 +605,21 @@ func (s *Service) postReply(payload json.RawMessage) (json.RawMessage, error) {
 		return nil, fmt.Errorf("no active user")
 	}
 
-	// NIP-10: root marker for the parent event, reply marker for this event
-	replyTags := nostr.Tags{
-		{"e", req.PostID, "", "root"},
-		{"e", req.PostID, "", "reply"},
+	// req.PostID is always the immediate parent being replied to. If it's itself a
+	// tracked reply, its own root_event_id is the thread's true root; otherwise
+	// req.PostID is a root post and is its own root.
+	rootID := req.PostID
+	if parentRoot, err := s.db.Q.GetPostReplyRoot(ctx, req.PostID); err == nil && parentRoot != "" {
+		rootID = parentRoot
+	}
+
+	// NIP-10: always mark the thread's true root; only add a distinct "reply"
+	// marker when the immediate parent isn't itself the root — previously this
+	// unconditionally set both markers to req.PostID, mislabeling intermediate
+	// replies as the thread root.
+	replyTags := nostr.Tags{{"e", rootID, "", "root"}}
+	if req.PostID != rootID {
+		replyTags = append(replyTags, nostr.Tag{"e", req.PostID, "", "reply"})
 	}
 	if req.IntentX != nil && req.IntentY != nil {
 		replyTags = append(replyTags, nostr.Tag{"intent", fmt.Sprintf("%.2f", *req.IntentX), fmt.Sprintf("%.2f", *req.IntentY)})
@@ -647,6 +658,7 @@ func (s *Service) postReply(payload json.RawMessage) (json.RawMessage, error) {
 		ID:            evt.ID,
 		ReplyEventID:  evt.ID,
 		ParentEventID: req.PostID,
+		RootEventID:   rootID,
 	}); err != nil {
 		log.Printf("[twitter] ERROR: Failed to track reply relationship: %v", err)
 		// Don't fail the whole operation, but log it prominently
@@ -1013,7 +1025,23 @@ func (s *Service) postDebug(payload json.RawMessage) (json.RawMessage, error) {
 	return json.Marshal(map[string]any{"event": event, "debug": debug})
 }
 
-// postGetReplies returns all replies to a specific post.
+// maxReplyTreeDepth caps postGetReplies's recursive walk — a safety net against
+// pathological/cyclic data, not a UX limit (real threads never get remotely this deep).
+const maxReplyTreeDepth = 30
+
+type replyRow struct {
+	eventID       string
+	parentEventID string
+	authorPub     string
+	content       string
+	createdAt     int64
+}
+
+// postGetReplies returns the full reply tree under a post (not just direct children).
+// Implemented as a raw query rather than through sqlc: sqlc's SQLite parser can't
+// handle this WITH RECURSIVE CTE (fails with a false "ambiguous column" error even
+// though the query runs fine directly against SQLite) — same raw-query fallback
+// already used by postGetReposts/postGetReactions in this file.
 func (s *Service) postGetReplies(payload json.RawMessage) (json.RawMessage, error) {
 	var req struct {
 		PostID string `json:"postId"`
@@ -1026,17 +1054,42 @@ func (s *Service) postGetReplies(payload json.RawMessage) (json.RawMessage, erro
 	}
 
 	ctx := context.Background()
-	replies, err := s.db.Q.GetPostReplies(ctx, req.PostID)
+	rows, err := s.db.SQL().QueryContext(ctx, `
+		WITH RECURSIVE thread(event_id, parent_event_id, depth) AS (
+			SELECT reply_event_id, parent_event_id, 1
+			FROM post_reply
+			WHERE parent_event_id = ?
+			UNION ALL
+			SELECT pr.reply_event_id, pr.parent_event_id, thread.depth + 1
+			FROM post_reply pr
+			JOIN thread ON pr.parent_event_id = thread.event_id
+			WHERE thread.depth < ?
+		)
+		SELECT p.event_id, thread.parent_event_id, p.author_pub, p.content, p.created_at
+		FROM thread
+		JOIN post p ON p.event_id = thread.event_id
+		ORDER BY thread.depth ASC, p.created_at ASC
+	`, req.PostID, maxReplyTreeDepth)
 	if err != nil {
 		log.Printf("[twitter] postGetReplies: failed to fetch replies: %v", err)
 		return json.Marshal(map[string]interface{}{"items": []interface{}{}})
+	}
+	defer rows.Close()
+
+	var replies []replyRow
+	for rows.Next() {
+		var r replyRow
+		if err := rows.Scan(&r.eventID, &r.parentEventID, &r.authorPub, &r.content, &r.createdAt); err != nil {
+			continue
+		}
+		replies = append(replies, r)
 	}
 
 	items := make([]map[string]interface{}, 0, len(replies))
 	for _, reply := range replies {
 		// Get author info
 		var authorNick, authorAvatar string
-		authorNode, err := s.db.Q.GetNodeByPub(ctx, reply.AuthorPub)
+		authorNode, err := s.db.Q.GetNodeByPub(ctx, reply.authorPub)
 		if err == nil {
 			authorNick = authorNode.Nickname
 			authorAvatar = authorNode.AvatarUrl
@@ -1044,23 +1097,23 @@ func (s *Service) postGetReplies(payload json.RawMessage) (json.RawMessage, erro
 
 		// Calculate WoT score for reply author based on all tags
 		var wotScore float64
-		tags := extractTagsFromContent(reply.Content)
+		tags := extractTagsFromContent(reply.content)
 		if len(tags) > 0 && s.trustSvc != nil {
 			// Average WoT score across all tags in the reply
 			var totalScore float64
 			for _, tag := range tags {
-				totalScore += s.trustSvc.CalculateWoTScore(ctx, reply.AuthorPub, tag)
+				totalScore += s.trustSvc.CalculateWoTScore(ctx, reply.authorPub, tag)
 			}
 			wotScore = totalScore / float64(len(tags))
 		} else if s.trustSvc != nil {
-			wotScore = s.trustSvc.CalculateOverallWoT(ctx, reply.AuthorPub)
+			wotScore = s.trustSvc.CalculateOverallWoT(ctx, reply.authorPub)
 		} else {
 			wotScore = 2.5
 		}
 
 		// Build author object with proper null handling for empty fields
 		author := map[string]interface{}{
-			"pubkey":   reply.AuthorPub,
+			"pubkey":   reply.authorPub,
 			"wotScore": wotScore,
 		}
 		if authorNick != "" {
@@ -1071,10 +1124,12 @@ func (s *Service) postGetReplies(payload json.RawMessage) (json.RawMessage, erro
 		}
 
 		items = append(items, map[string]interface{}{
-			"id":        reply.EventID,
-			"content":   reply.Content,
-			"timestamp": time.Unix(reply.CreatedAt, 0).Format(time.RFC3339),
+			"id":        reply.eventID,
+			"parentId":  reply.parentEventID,
+			"content":   reply.content,
+			"timestamp": time.Unix(reply.createdAt, 0).Format(time.RFC3339),
 			"wotScore":  wotScore,
+			"tags":      tags,
 			"author":    author,
 		})
 	}

@@ -12,22 +12,23 @@ import 'tag_repair_sheet.dart';
 import '../../../shared/widgets/aggregated_context_box.dart';
 import '../../../shared/widgets/avatar_widget.dart';
 import '../../../shared/widgets/compass_grid.dart';
+import '../../../shared/widgets/content_rating_mixin.dart';
+import '../../../shared/widgets/context_list_widget.dart';
 import '../../../shared/widgets/feed_video_player.dart';
 import '../../../shared/widgets/tag_chip.dart';
 import '../../../shared/widgets/wot_score_badge.dart';
 import '../../profile/profile_screen.dart';
-import '../../trust/trust_service.dart';
+import '../../wiki/models/wiki_block.dart';
 import '../media_viewer_screen.dart';
 import '../post_debug_screen.dart';
-import '../../../src/core/contracts/backend_contracts.dart';
-import '../../../src/core/contracts/backend_endpoints.dart';
-import '../../../shared/engine_provider.dart';
+import '../post_wiki_context_provider.dart';
 
 class TwitterPostCard extends ConsumerStatefulWidget {
   const TwitterPostCard({
     super.key,
     required this.post,
     this.onOpen,
+    this.onStartThread,
     this.aggregatedContext,
     this.onTapAuthor,
     this.onTapTag,
@@ -35,6 +36,11 @@ class TwitterPostCard extends ConsumerStatefulWidget {
 
   final Post post;
   final VoidCallback? onOpen;
+  /// Overrides where "Thread" navigates to — defaults to pushing a full-screen
+  /// thread view (see [ContentRatingMixin.navigateToThread]). Used when this card
+  /// renders as a reply inside an already-open thread, so tapping "Thread" retargets
+  /// the existing compose bar instead of pushing another screen.
+  final VoidCallback? onStartThread;
   final void Function(Profile author)? onTapAuthor;
   final void Function(String tag)? onTapTag;
   final AggregatedContext? aggregatedContext;
@@ -43,198 +49,18 @@ class TwitterPostCard extends ConsumerStatefulWidget {
   ConsumerState<TwitterPostCard> createState() => _TwitterPostCardState();
 }
 
-class _TwitterPostCardState extends ConsumerState<TwitterPostCard> {
-  bool _showSlider = false;
-  double _sliderValue = 0.5;
+class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
+    with ContentRatingMixin<TwitterPostCard> {
+  @override
+  Post get ratingSubject => widget.post;
 
-  Future<void> _sendTrustEvaluation(double weight) async {
-    final List<String> tags = widget.post.tags.isNotEmpty
-        ? widget.post.tags
-        : ['general'];
-
-    try {
-      await TrustService.evaluateTrust(
-        engine: ref.read(engineProvider),
-        subjectPub: widget.post.author.pubkey,
-        tags: tags,
-        weight: weight,
-      );
-
-      if (mounted) {
-        final String tagsList = tags.map((t) => '#$t').join(' ');
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Evaluated $tagsList'),
-            duration: const Duration(seconds: 1),
-          ),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed: $e'),
-            backgroundColor: HyfaeColors.red,
-          ),
-        );
-      }
+  @override
+  void navigateToThread() {
+    if (widget.onStartThread != null) {
+      widget.onStartThread!();
+    } else {
+      super.navigateToThread();
     }
-  }
-
-  Future<void> _sendRepostWithContent(String? content, {double? intentX, double? intentY}) async {
-    try {
-      await ref.read(engineProvider).send(
-        EngineRequest(
-          requestId: DateTime.now().millisecondsSinceEpoch,
-          module: 'twitter',
-          operation: BackendEndpoints.twitterPostRepost,
-          type: EngineOperationType.command,
-          payload: <String, Object?>{
-            'postId': widget.post.id,
-            if (content != null && content.isNotEmpty) 'content': content,
-            if (intentX != null && intentY != null) 'intentX': intentX,
-            if (intentX != null && intentY != null) 'intentY': intentY,
-          },
-        ),
-      );
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to repost: $e'),
-            backgroundColor: HyfaeColors.red,
-          ),
-        );
-      }
-    }
-  }
-
-  void _showQuoteDialog() {
-    final textController = TextEditingController();
-    bool showIntent = false;
-    double intentX = 0.0;
-    double intentY = 0.0;
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheetState) => Padding(
-          padding: EdgeInsets.only(
-            left: 16, right: 16, top: 16,
-            bottom: MediaQuery.of(ctx).viewInsets.bottom + 16,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text(
-                'Quote Post',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: HyfaeColors.text,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: HyfaeColors.spore,
-                  borderRadius: BorderRadius.circular(6),
-                  border: Border.all(color: HyfaeColors.border, width: 0.5),
-                ),
-                child: Text(
-                  widget.post.content.length > 100
-                      ? '${widget.post.content.substring(0, 100)}...'
-                      : widget.post.content,
-                  style: const TextStyle(
-                    fontSize: 11,
-                    color: HyfaeColors.textDim,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: textController,
-                maxLines: 3,
-                autofocus: true,
-                style: const TextStyle(color: HyfaeColors.text, fontSize: 13),
-                decoration: const InputDecoration(
-                  hintText: 'Add your commentary (optional)',
-                  hintStyle: TextStyle(color: HyfaeColors.textMuted),
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 8),
-              // Intent toggle
-              GestureDetector(
-                onTap: () => setSheetState(() => showIntent = !showIntent),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      showIntent ? Icons.compass_calibration : Icons.compass_calibration_outlined,
-                      size: 16,
-                      color: showIntent ? HyfaeColors.accent : HyfaeColors.textMuted,
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      showIntent ? 'Intent set' : 'Add intent',
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: showIntent ? HyfaeColors.accent : HyfaeColors.textMuted,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (showIntent) ...[
-                const SizedBox(height: 8),
-                CompassGrid(
-                  x: intentX,
-                  y: intentY,
-                  size: 160,
-                  onPositionChanged: (x, y) => setSheetState(() {
-                    intentX = x;
-                    intentY = y;
-                  }),
-                ),
-              ],
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () {
-                        Navigator.pop(ctx);
-                        _sendRepostWithContent(null);
-                      },
-                      child: const Text('Boost'),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: FilledButton(
-                      onPressed: () {
-                        Navigator.pop(ctx);
-                        final text = textController.text.trim();
-                        _sendRepostWithContent(
-                          text.isEmpty ? null : text,
-                          intentX: showIntent ? intentX : null,
-                          intentY: showIntent ? intentY : null,
-                        );
-                      },
-                      child: const Text('Quote'),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
   }
 
   @override
@@ -247,8 +73,8 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard> {
 
     return InkWell(
       onTap: () {
-        if (_showSlider) {
-          setState(() => _showSlider = false);
+        if (showCompass) {
+          setState(() => showCompass = false);
         } else {
           widget.onOpen?.call();
         }
@@ -260,8 +86,8 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard> {
           color: HyfaeColors.card,
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
-            color: _showSlider ? HyfaeColors.accent : HyfaeColors.border,
-            width: _showSlider ? 1.0 : 0.5,
+            color: showCompass ? HyfaeColors.accent : HyfaeColors.border,
+            width: showCompass ? 1.0 : 0.5,
           ),
         ),
         child: Column(
@@ -315,7 +141,7 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard> {
                     ),
                   ),
                 ),
-                if (widget.post.wotScore != null && !_showSlider)
+                if (widget.post.wotScore != null && !showCompass)
                   WotScoreBadge(score: widget.post.wotScore!),
                 IconButton(
                   padding: EdgeInsets.zero,
@@ -411,45 +237,42 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard> {
               ),
             ],
 
-            // Inline evaluation slider
-            if (_showSlider) ...<Widget>[
+            // Inline rating compass
+            if (showCompass) ...<Widget>[
               const SizedBox(height: 12),
-              Row(
-                children: [
-                  const Text('👎', style: TextStyle(fontSize: 14)),
-                  Expanded(
-                    child: Slider(
-                      value: _sliderValue,
-                      onChanged: (v) => setState(() => _sliderValue = v),
-                      activeColor: Color.lerp(HyfaeColors.red, HyfaeColors.accent, _sliderValue),
-                    ),
-                  ),
-                  const Text('⭐', style: TextStyle(fontSize: 14)),
-                  const SizedBox(width: 8),
-                  SizedBox(
-                    height: 28,
-                    child: FilledButton(
-                      style: FilledButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        textStyle: const TextStyle(fontSize: 11),
-                      ),
-                      onPressed: () {
-                        setState(() => _showSlider = false);
-                        _sendTrustEvaluation(_sliderValue);
-                      },
-                      child: const Text('Send'),
-                    ),
-                  ),
-                ],
+              Center(
+                child: CompassGrid(
+                  x: compassX,
+                  y: compassY,
+                  size: 180,
+                  onPositionChanged: updateCompassPosition,
+                  onDragEnd: () {
+                    final double x = compassX;
+                    final double y = compassY;
+                    setState(() => showCompass = false);
+                    submitCompassRating(x, y);
+                  },
+                ),
               ),
             ],
 
             // Aggregated context (quote posts as fact-check boxes)
-            if (!_showSlider && effectiveContext != null)
+            if (!showCompass && effectiveContext != null)
               AggregatedContextBox(
                 aggregatedContext: effectiveContext,
                 onHelpful: () {},
               ),
+
+            // Attached wiki article(s), if this post has been escalated to wiki
+            if (!showCompass)
+              Consumer(builder: (context, ref, _) {
+                final AsyncValue<List<WikiBlock>> ctx =
+                    ref.watch(postWikiContextProvider(widget.post.id));
+                return ctx.maybeWhen(
+                  data: (blocks) => ContextListWidget(blocks: blocks),
+                  orElse: () => const SizedBox.shrink(),
+                );
+              }),
 
             // Actions row
             const SizedBox(height: 4),
@@ -460,59 +283,62 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard> {
                   top: BorderSide(color: HyfaeColors.border, width: 0.5),
                 ),
               ),
-              child: Row(
-                children: <Widget>[
-                  // Evaluate button (opens slider)
-                  ActionButton(
-                    icon: Icons.tune,
-                    label: 'Evaluate',
-                    onPressed: () {
-                      setState(() {
-                        _showSlider = !_showSlider;
-                        _sliderValue = widget.post.wotScore != null
-                            ? (widget.post.wotScore! / 5.0).clamp(0.0, 1.0)
-                            : 0.5;
-                      });
-                    },
-                  ),
-                  const SizedBox(width: 12),
-                  // Reply
-                  ActionButton(
-                    icon: Icons.chat_bubble_outline,
-                    label: '${widget.post.replyCount}',
-                    onPressed: () => widget.onOpen?.call(),
-                  ),
-                  const SizedBox(width: 12),
-                  // Quote/Repost
-                  ActionButton(
-                    icon: Icons.repeat,
-                    label: '${widget.post.repostCount}',
-                    onPressed: _showQuoteDialog,
-                  ),
-                  const SizedBox(width: 12),
-                  // Add Context
-                  ActionButton(
-                    icon: Icons.add_comment_outlined,
-                    label: 'Context',
-                    onPressed: () => AddContextSheet.show(
-                      context,
-                      targetId: widget.post.id,
-                      targetNickname: widget.post.author.nickname ?? 'anon',
-                      targetContent: widget.post.content,
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: <Widget>[
+                    // Rate button (opens the compass)
+                    ActionButton(
+                      icon: Icons.tune,
+                      label: 'Rate',
+                      onPressed: toggleRatingPanel,
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  // Tag Repair
-                  ActionButton(
-                    icon: Icons.label_outline,
-                    label: 'Tags',
-                    onPressed: () => TagRepairSheet.show(
-                      context,
-                      postId: widget.post.id,
-                      currentTags: widget.post.tags,
+                    const SizedBox(width: 12),
+                    // Thread (was "Reply") — always visible, opens/retargets the thread
+                    ActionButton(
+                      icon: Icons.chat_bubble_outline,
+                      label: 'Thread (${widget.post.replyCount})',
+                      onPressed: navigateToThread,
                     ),
-                  ),
-                ],
+                    const SizedBox(width: 12),
+                    // Improve — always visible, jumps straight into the wiki editor
+                    ActionButton(
+                      icon: Icons.auto_fix_high_outlined,
+                      label: 'Improve',
+                      onPressed: openWikiEscalation,
+                    ),
+                    const SizedBox(width: 12),
+                    // Quote/Repost
+                    ActionButton(
+                      icon: Icons.repeat,
+                      label: '${widget.post.repostCount}',
+                      onPressed: showQuoteDialog,
+                    ),
+                    const SizedBox(width: 12),
+                    // Add Context
+                    ActionButton(
+                      icon: Icons.add_comment_outlined,
+                      label: 'Context',
+                      onPressed: () => AddContextSheet.show(
+                        context,
+                        targetId: widget.post.id,
+                        targetNickname: widget.post.author.nickname ?? 'anon',
+                        targetContent: widget.post.content,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    // Tag Repair
+                    ActionButton(
+                      icon: Icons.label_outline,
+                      label: 'Tags',
+                      onPressed: () => TagRepairSheet.show(
+                        context,
+                        postId: widget.post.id,
+                        currentTags: widget.post.tags,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ],

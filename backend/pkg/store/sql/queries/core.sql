@@ -162,10 +162,11 @@ LIMIT ?4;
 -- Trust Evaluation Queries
 
 -- name: UpsertTrustEvaluation :exec
-INSERT INTO trust_evaluation (id, subject_pub, tag, weight, source, note, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, strftime('%s', 'now'), strftime('%s', 'now'))
+INSERT INTO trust_evaluation (id, subject_pub, tag, weight, agreement, source, note, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, strftime('%s', 'now'), strftime('%s', 'now'))
 ON CONFLICT(subject_pub, tag) DO UPDATE SET
     weight = excluded.weight,
+    agreement = excluded.agreement,
     source = excluded.source,
     note = excluded.note,
     updated_at = strftime('%s', 'now');
@@ -190,16 +191,19 @@ WHERE (subject_pub, tag) IN (
 );
 
 -- Post replies queries
+--
+-- The full reply tree is fetched via a raw WITH RECURSIVE query in
+-- postGetReplies (pkg/twitter/twitter.go) instead of through sqlc: sqlc's SQLite
+-- parser can't handle a recursive CTE here (fails with an "ambiguous column"
+-- error even though the query runs fine directly against SQLite), matching the
+-- established raw-query fallback already used by postGetReposts/postGetReactions.
 
--- name: GetPostReplies :many
-SELECT p.* FROM post p
-JOIN post_reply pr ON p.event_id = pr.reply_event_id
-WHERE pr.parent_event_id = ?
-ORDER BY p.created_at ASC;
+-- name: GetPostReplyRoot :one
+SELECT root_event_id FROM post_reply WHERE reply_event_id = ?;
 
 -- name: InsertPostReply :exec
-INSERT INTO post_reply (id, reply_event_id, parent_event_id, created_at)
-VALUES (?, ?, ?, strftime('%s', 'now'))
+INSERT INTO post_reply (id, reply_event_id, parent_event_id, root_event_id, created_at)
+VALUES (?, ?, ?, ?, strftime('%s', 'now'))
 ON CONFLICT(reply_event_id) DO NOTHING;
 
 -- name: GetPostById :one

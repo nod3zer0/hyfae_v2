@@ -36,7 +36,12 @@ class EngineHelper {
               e.module == module &&
               e.operation == operation &&
               e.requestId == reqId &&
-              (e.type == 'result' || e.type == 'error'),
+              // 'ack' is what the backend sends for a successful command whose
+              // handler returns a nil payload (see cmd/hyfae_ffi/engine.go's
+              // handleRequest) — commands with no data to return never produce a
+              // 'result' event, so omitting 'ack' here made every such command
+              // time out unconditionally regardless of backend speed.
+              (e.type == 'result' || e.type == 'error' || e.type == 'ack'),
         )
         .timeout(timeout);
   }

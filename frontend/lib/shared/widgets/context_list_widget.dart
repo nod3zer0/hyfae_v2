@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../modules/wiki/models/wiki_block.dart';
 import '../../modules/wiki/widgets/wiki_paragraph_block.dart';
-import 'wot_rating_sheet.dart';
+import 'compass_rating_sheet.dart';
 import '../theme/app_theme.dart';
 
 /// Renders a list of attached federated wiki blocks below a post.
@@ -15,8 +15,13 @@ class ContextListWidget extends StatelessWidget {
   Widget build(BuildContext context) {
     if (blocks.isEmpty) return const SizedBox.shrink();
 
+    // Defensive: each block is keyed by id below, so duplicates (e.g. stale data from
+    // before post_wiki_context's uniqueness fix) would crash with a duplicate-key
+    // error rather than just rendering the same context twice.
+    final uniqueBlocks = <String, WikiBlock>{for (final b in blocks) b.id: b}.values;
+
     // Sort by WoT score (highest first)
-    final sortedBlocks = List<WikiBlock>.from(blocks)
+    final sortedBlocks = List<WikiBlock>.from(uniqueBlocks)
       ..sort((a, b) => b.wotScore.compareTo(a.wotScore));
 
     return Padding(
@@ -40,7 +45,7 @@ class ContextListWidget extends StatelessWidget {
               key: ValueKey(block.id),
               block: block,
               onTap: () {
-                WotRatingSheet.show(
+                CompassRatingSheet.show(
                   context,
                   targetId: block.id,
                   targetNickname: block.author,

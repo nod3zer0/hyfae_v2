@@ -46,7 +46,7 @@ dependencies:
   media_kit_libs_video: ^1.0.5
   flutter_markdown_plus: ^1.0.12
   graphview: ^1.5.1
-  pretty_diff_text: ^2.1.0
+  diff_match_patch: ^0.4.1
 
 dev_dependencies:
   flutter_test:

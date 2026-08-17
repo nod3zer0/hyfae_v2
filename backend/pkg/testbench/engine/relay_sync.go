@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	uchat "nod3zer0/hyfae-v2/backend/pkg/chat"
+	"nod3zer0/hyfae-v2/backend/pkg/comment"
 	"nod3zer0/hyfae-v2/backend/pkg/friendship"
 	"nod3zer0/hyfae-v2/backend/pkg/network"
 	"nod3zer0/hyfae-v2/backend/pkg/relay"
@@ -35,6 +36,7 @@ func (e *Engine) StartRelaySync(onUiEvent func(typ, mod, op string, payload []by
 	rendezvous.RegisterWantlistSync(e.ctx, e.db, registry, onUiEvent)
 	rendezvous.RegisterFulfillmentSync(e.ctx, e.db, registry)
 	wiki.RegisterSync(e.ctx, e.db, registry, onUiEvent)
+	comment.RegisterSync(e.ctx, e.db, registry, onUiEvent)
 
 	mgr := relay.StartupSync(e.ctx, e.db, pool, registry)
 
@@ -44,6 +46,7 @@ func (e *Engine) StartRelaySync(onUiEvent func(typ, mod, op string, payload []by
 	e.chatSvc.SetPool(pool)
 	e.friendshipSvc.SetManager(mgr)
 	e.wikiSvc.SetManager(mgr)
+	e.commentSvc.SetManager(mgr)
 	if sw, ok := e.swarmSvc.(*swarm.Service); ok {
 		sw.SetManager(mgr)
 	}

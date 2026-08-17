@@ -1,11 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../../../shared/theme/app_theme.dart';
-import '../../../shared/models/wot_rating.dart';
+import '../../../shared/models/trust_compass_result.dart';
 import '../../../shared/widgets/add_context_sheet.dart';
 import '../../../shared/widgets/wot_rating_hold_wrapper.dart';
 import '../../../shared/widgets/wot_score_badge.dart';
-import '../../../shared/widgets/accuracy_slider.dart';
 import '../../../shared/widgets/context_list_widget.dart';
 import '../../wiki/models/wiki_block.dart';
 
@@ -32,8 +31,8 @@ class RedditPostCard extends StatefulWidget {
   final int comments;
   final int? voteCount;
   final double? wotScore;
-  final void Function({WotRatingValue? rating}) onUpvote;
-  final void Function({WotRatingValue? rating}) onDownvote;
+  final void Function({TrustCompassResult? rating}) onUpvote;
+  final void Function({TrustCompassResult? rating}) onDownvote;
   final VoidCallback? onOpen;
 
   @override
@@ -41,9 +40,6 @@ class RedditPostCard extends StatefulWidget {
 }
 
 class _RedditPostCardState extends State<RedditPostCard> {
-  bool _isRating = false;
-  double _currentRating = 3.0;
-
   @override
   Widget build(BuildContext context) {
     // Determine vote color based on score.
@@ -67,29 +63,14 @@ class _RedditPostCardState extends State<RedditPostCard> {
         : [];
 
     return InkWell(
-      onTap: () {
-        if (_isRating) {
-          setState(() => _isRating = false);
-        } else {
-          widget.onOpen?.call();
-        }
-      },
-      onLongPress: () {
-        setState(() {
-          _isRating = true;
-          _currentRating = widget.wotScore?.clamp(1.0, 5.0) ?? 3.0;
-        });
-      },
+      onTap: () => widget.onOpen?.call(),
       child: Container(
         margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
           color: HyfaeColors.card,
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: _isRating ? HyfaeColors.accent : HyfaeColors.border, 
-            width: _isRating ? 1.0 : 0.5
-          ),
+          border: Border.all(color: HyfaeColors.border, width: 0.5),
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -100,7 +81,7 @@ class _RedditPostCardState extends State<RedditPostCard> {
               child: Column(
                 children: <Widget>[
                   WotRatingHoldWrapper(
-                    onRatingSelected: (rating) => widget.onUpvote(rating: rating.asWotRating),
+                    onRatingSelected: (rating) => widget.onUpvote(rating: rating),
                     child: GestureDetector(
                       onTap: () => widget.onUpvote(),
                       child: const Icon(
@@ -121,7 +102,7 @@ class _RedditPostCardState extends State<RedditPostCard> {
                   ),
                   const SizedBox(height: 4),
                   WotRatingHoldWrapper(
-                    onRatingSelected: (rating) => widget.onDownvote(rating: rating.asWotRating),
+                    onRatingSelected: (rating) => widget.onDownvote(rating: rating),
                     child: GestureDetector(
                       onTap: () => widget.onDownvote(),
                       child: const Icon(
@@ -168,54 +149,38 @@ class _RedditPostCardState extends State<RedditPostCard> {
                       fontSize: 10,
                     ),
                   ),
-                  if (_isRating) ...<Widget>[
-                    const SizedBox(height: 10),
-                    AccuracySlider(
-                      initialValue: _currentRating,
-                      onChanged: (val) {
-                        setState(() => _currentRating = val);
-                      },
-                      onSubmit: () {
-                        setState(() => _isRating = false);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text('Rated post ${_currentRating.toStringAsFixed(1)} stars.')),
-                        );
-                      },
+                  const SizedBox(height: 8),
+                  GestureDetector(
+                    onTap: () => AddContextSheet.show(
+                      context,
+                      targetId: widget.postId,
+                      targetNickname: widget.author,
+                      targetContent: widget.title,
                     ),
-                  ] else ...<Widget>[
-                    const SizedBox(height: 8),
-                    GestureDetector(
-                      onTap: () => AddContextSheet.show(
-                        context,
-                        targetId: widget.postId,
-                        targetNickname: widget.author,
-                        targetContent: widget.title,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: const <Widget>[
-                          Icon(Icons.add_comment_outlined, size: 12, color: HyfaeColors.textDim),
-                          SizedBox(width: 4),
-                          Text(
-                            'Add Context',
-                            style: TextStyle(
-                              color: HyfaeColors.textDim,
-                              fontSize: 10,
-                            ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: const <Widget>[
+                        Icon(Icons.add_comment_outlined, size: 12, color: HyfaeColors.textDim),
+                        SizedBox(width: 4),
+                        Text(
+                          'Add Context',
+                          style: TextStyle(
+                            color: HyfaeColors.textDim,
+                            fontSize: 10,
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
 
-                  if (!_isRating && dummyContext.isNotEmpty)
+                  if (dummyContext.isNotEmpty)
                     ContextListWidget(blocks: dummyContext),
                 ],
               ),
             ),
 
             // WoT badge
-            if (widget.wotScore != null && !_isRating) ...<Widget>[
+            if (widget.wotScore != null) ...<Widget>[
               const SizedBox(width: 6),
               Padding(
                 padding: const EdgeInsets.only(top: 4),

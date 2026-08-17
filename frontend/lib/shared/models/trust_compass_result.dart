@@ -1,17 +1,6 @@
-import 'wot_rating.dart';
-
-/// Result returned by [TrustCompassSheet] when the user submits an evaluation.
-///
-/// Backend hook: send this to `POST /wot/evaluate` with the post ID.
-/// Example payload:
-/// ```json
-/// {
-///   "postId": "...",
-///   "x": 0.3,
-///   "y": -0.8,
-///   "contextNote": "This misrepresents the original study."
-/// }
-/// ```
+/// Result of a [CompassGrid] drag — the universal two-axis rating used everywhere a
+/// post/reply/quote is evaluated: rating a post directly, replying, or quote-reposting.
+/// Sent to the backend via `network.trust.evaluate` (x -> agreement, y -> weight).
 class TrustCompassResult {
   const TrustCompassResult({
     required this.x,
@@ -19,30 +8,23 @@ class TrustCompassResult {
     this.contextNote,
   });
 
-  /// Horizontal axis: -1.0 = Playful, +1.0 = Serious.
+  /// Horizontal axis: -1.0 = Disagree, +1.0 = Agree. Maps to trust.evaluate's `agreement`.
   final double x;
 
-  /// Vertical axis: -1.0 = Destructive, +1.0 = Constructive.
+  /// Vertical axis: -1.0 = Low quality, +1.0 = High quality. Maps to trust.evaluate's
+  /// `weight` (0..1) after rescaling — see callers.
   final double y;
 
   /// Optional free-text note the user attached to their evaluation.
   final String? contextNote;
 
-  /// True when the evaluation represents an emergency / sever-connection report.
-  bool get isEmergency => y <= -0.95;
+  /// Rescales a CompassGrid y value (-1..1) into trust.evaluate's `weight` range (0..1)
+  /// — the single source of truth for this conversion, previously duplicated inline
+  /// at every call site.
+  static double weightFromY(double y) => (y + 1) / 2;
 
-  /// Helper to convert the 2D grid's Y value back into the legacy 1D WotRatingValue
-  /// that is used by most parts of the app's older modules.
-  WotRatingValue get asWotRating {
-    if (y < -0.6) return WotRatingValue.spam;
-    if (y < -0.2) return WotRatingValue.wrong;
-    if (y < 0.2) return WotRatingValue.unverified;
-    if (y < 0.6) return WotRatingValue.correct;
-    return WotRatingValue.insightful;
-  }
-
-  /// Helper for screens that directly read the integer score string.
-  int get score => asWotRating.score;
+  /// Rescales [y] (-1..1) into trust.evaluate's `weight` range (0..1).
+  double get weight => weightFromY(y);
 
   Map<String, dynamic> toJson() => {
         'x': x,

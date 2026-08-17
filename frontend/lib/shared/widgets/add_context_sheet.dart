@@ -7,8 +7,10 @@ import '../widgets/wot_score_badge.dart';
 import '../../src/core/contracts/backend_contracts.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import '../../shared/engine_provider.dart';
+import '../../modules/wiki/wiki_article_screen.dart';
 import '../../modules/wiki/wiki_edit_screen.dart';
 import '../../modules/wiki/wiki_providers.dart';
+import '../../modules/twitter/post_wiki_context_provider.dart';
 import '../../modules/twitter/twitter_feed_provider.dart';
 
 /// Shows the Add Context sheet, which exposes three modes:
@@ -101,8 +103,25 @@ class _AddContextSheetState extends ConsumerState<AddContextSheet>
     });
   }
 
+  bool _isAlreadyAttached(String articleId) {
+    final attached = ref.read(postWikiContextProvider(widget.targetId)).value ?? const [];
+    return attached.any((b) => b.id == articleId);
+  }
+
   Future<void> _attachArticle() async {
     if (_selected == null) return;
+
+    // Already attached — attaching again would just create a duplicate row
+    // (pre-fix, this crashed the post card's context list with a duplicate-key
+    // error). Open the existing attachment instead of re-attaching it.
+    if (_isAlreadyAttached(_selected!.id)) {
+      Navigator.of(context).pop();
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => WikiArticleScreen(articleId: _selected!.id)),
+      );
+      return;
+    }
+
     setState(() => _submitting = true);
     try {
       await ref.read(engineProvider).send(
@@ -173,6 +192,9 @@ class _AddContextSheetState extends ConsumerState<AddContextSheet>
   @override
   Widget build(BuildContext context) {
     final double keyboardHeight = MediaQuery.of(context).viewInsets.bottom;
+    final List<String> attachedArticleIds =
+        ref.watch(postWikiContextProvider(widget.targetId)).value?.map((b) => b.id).toList() ??
+            const [];
 
     return Container(
       decoration: const BoxDecoration(
@@ -338,10 +360,14 @@ class _AddContextSheetState extends ConsumerState<AddContextSheet>
                               child: CircularProgressIndicator(
                                   strokeWidth: 2, color: HyfaeColors.accent),
                             )
-                          : const Icon(Icons.link),
+                          : Icon(_selected != null && attachedArticleIds.contains(_selected!.id)
+                              ? Icons.open_in_new
+                              : Icons.link),
                       label: Text(_selected == null
                           ? 'Select an article'
-                          : 'Attach "${_selected!.title}"'),
+                          : attachedArticleIds.contains(_selected!.id)
+                              ? 'Open "${_selected!.title}"'
+                              : 'Attach "${_selected!.title}"'),
                     ),
                   ],
                 ),

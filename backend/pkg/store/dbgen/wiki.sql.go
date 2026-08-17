@@ -30,6 +30,26 @@ func (q *Queries) CountWikiEndorsements(ctx context.Context, targetEventID strin
 	return i, err
 }
 
+const dedupePostWikiContext = `-- name: DedupePostWikiContext :execrows
+DELETE FROM post_wiki_context
+WHERE id NOT IN (
+    SELECT MIN(id) FROM post_wiki_context GROUP BY post_event_id, d_tag
+)
+`
+
+// One-time cleanup for rows inserted before idx_post_wiki_context_unique existed.
+// Attaching the same article to the same post twice (e.g. re-tapping "Attach", or
+// create_wiki_from_post's auto-attach racing a manual "Link Article" attach) used to
+// create a second row instead of updating the first, since InsertPostWikiContext had
+// no ON CONFLICT clause to catch it.
+func (q *Queries) DedupePostWikiContext(ctx context.Context) (int64, error) {
+	result, err := q.db.ExecContext(ctx, dedupePostWikiContext)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const getWikiArticleByEventID = `-- name: GetWikiArticleByEventID :one
 SELECT event_id, d_tag, author_pub, title, content, fork_of_event_id, fork_of_coordinate, defer_of_event_id, defer_of_coordinate, source_post_id, created_at, raw_event FROM wiki_article WHERE event_id = ?
 `
@@ -86,9 +106,34 @@ func (q *Queries) GetWikiArticleHead(ctx context.Context, arg GetWikiArticleHead
 	return i, err
 }
 
+const getWikiMergeRequest = `-- name: GetWikiMergeRequest :one
+SELECT event_id, target_d_tag, target_author_pub, base_event_id, proposed_event_id, proposer_pub, message, created_at, raw_event FROM wiki_merge_request WHERE event_id = ?
+`
+
+func (q *Queries) GetWikiMergeRequest(ctx context.Context, eventID string) (WikiMergeRequest, error) {
+	row := q.db.QueryRowContext(ctx, getWikiMergeRequest, eventID)
+	var i WikiMergeRequest
+	err := row.Scan(
+		&i.EventID,
+		&i.TargetDTag,
+		&i.TargetAuthorPub,
+		&i.BaseEventID,
+		&i.ProposedEventID,
+		&i.ProposerPub,
+		&i.Message,
+		&i.CreatedAt,
+		&i.RawEvent,
+	)
+	return i, err
+}
+
 const insertPostWikiContext = `-- name: InsertPostWikiContext :exec
 INSERT INTO post_wiki_context (post_event_id, d_tag, wiki_event_id, attached_by, wot_rating)
 VALUES (?, ?, ?, ?, ?)
+ON CONFLICT(post_event_id, d_tag) DO UPDATE SET
+    wiki_event_id = excluded.wiki_event_id,
+    attached_by = excluded.attached_by,
+    wot_rating = excluded.wot_rating
 `
 
 type InsertPostWikiContextParams struct {
@@ -178,6 +223,298 @@ func (q *Queries) InsertWikiEndorsement(ctx context.Context, arg InsertWikiEndor
 		arg.CreatedAt,
 	)
 	return err
+}
+
+const insertWikiMergeRequest = `-- name: InsertWikiMergeRequest :exec
+INSERT INTO wiki_merge_request (event_id, target_d_tag, target_author_pub, base_event_id,
+    proposed_event_id, proposer_pub, message, created_at, raw_event)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(event_id) DO NOTHING
+`
+
+type InsertWikiMergeRequestParams struct {
+	EventID         string
+	TargetDTag      string
+	TargetAuthorPub string
+	BaseEventID     string
+	ProposedEventID string
+	ProposerPub     string
+	Message         string
+	CreatedAt       int64
+	RawEvent        string
+}
+
+func (q *Queries) InsertWikiMergeRequest(ctx context.Context, arg InsertWikiMergeRequestParams) error {
+	_, err := q.db.ExecContext(ctx, insertWikiMergeRequest,
+		arg.EventID,
+		arg.TargetDTag,
+		arg.TargetAuthorPub,
+		arg.BaseEventID,
+		arg.ProposedEventID,
+		arg.ProposerPub,
+		arg.Message,
+		arg.CreatedAt,
+		arg.RawEvent,
+	)
+	return err
+}
+
+const listAuthoredWikiDTags = `-- name: ListAuthoredWikiDTags :many
+SELECT d_tag, created_at FROM wiki_article_head WHERE author_pub = ? ORDER BY created_at DESC
+`
+
+type ListAuthoredWikiDTagsRow struct {
+	DTag      string
+	CreatedAt int64
+}
+
+func (q *Queries) ListAuthoredWikiDTags(ctx context.Context, authorPub string) ([]ListAuthoredWikiDTagsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listAuthoredWikiDTags, authorPub)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAuthoredWikiDTagsRow
+	for rows.Next() {
+		var i ListAuthoredWikiDTagsRow
+		if err := rows.Scan(&i.DTag, &i.CreatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listForkBacklinks = `-- name: ListForkBacklinks :many
+SELECT DISTINCT wa.d_tag, wa.author_pub, wa.title
+FROM wiki_article_head h
+JOIN wiki_article wa ON wa.event_id = h.event_id
+WHERE wa.fork_of_coordinate = ? OR wa.defer_of_coordinate = ?
+`
+
+type ListForkBacklinksParams struct {
+	ForkOfCoordinate  string
+	DeferOfCoordinate string
+}
+
+type ListForkBacklinksRow struct {
+	DTag      string
+	AuthorPub string
+	Title     string
+}
+
+// Other authors' revisions that fork from or defer to exactly this (author, d_tag)
+// coordinate - "who built on my specific version," surfaced inline on the article
+// rather than only visible by opening the full revision DAG (ui-ux-principles.md #6).
+func (q *Queries) ListForkBacklinks(ctx context.Context, arg ListForkBacklinksParams) ([]ListForkBacklinksRow, error) {
+	rows, err := q.db.QueryContext(ctx, listForkBacklinks, arg.ForkOfCoordinate, arg.DeferOfCoordinate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListForkBacklinksRow
+	for rows.Next() {
+		var i ListForkBacklinksRow
+		if err := rows.Scan(&i.DTag, &i.AuthorPub, &i.Title); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listIncomingMergeRequests = `-- name: ListIncomingMergeRequests :many
+SELECT event_id, target_d_tag, target_author_pub, base_event_id, proposed_event_id, proposer_pub, message, created_at, raw_event FROM wiki_merge_request
+WHERE target_author_pub = ?
+ORDER BY created_at DESC
+`
+
+func (q *Queries) ListIncomingMergeRequests(ctx context.Context, targetAuthorPub string) ([]WikiMergeRequest, error) {
+	rows, err := q.db.QueryContext(ctx, listIncomingMergeRequests, targetAuthorPub)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []WikiMergeRequest
+	for rows.Next() {
+		var i WikiMergeRequest
+		if err := rows.Scan(
+			&i.EventID,
+			&i.TargetDTag,
+			&i.TargetAuthorPub,
+			&i.BaseEventID,
+			&i.ProposedEventID,
+			&i.ProposerPub,
+			&i.Message,
+			&i.CreatedAt,
+			&i.RawEvent,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMergeRequestResponses = `-- name: ListMergeRequestResponses :many
+SELECT mr_event_id, responder_pub, verdict, event_id, created_at FROM wiki_merge_request_response WHERE mr_event_id = ?
+`
+
+func (q *Queries) ListMergeRequestResponses(ctx context.Context, mrEventID string) ([]WikiMergeRequestResponse, error) {
+	rows, err := q.db.QueryContext(ctx, listMergeRequestResponses, mrEventID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []WikiMergeRequestResponse
+	for rows.Next() {
+		var i WikiMergeRequestResponse
+		if err := rows.Scan(
+			&i.MrEventID,
+			&i.ResponderPub,
+			&i.Verdict,
+			&i.EventID,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOutgoingMergeRequests = `-- name: ListOutgoingMergeRequests :many
+SELECT event_id, target_d_tag, target_author_pub, base_event_id, proposed_event_id, proposer_pub, message, created_at, raw_event FROM wiki_merge_request
+WHERE proposer_pub = ?
+ORDER BY created_at DESC
+`
+
+func (q *Queries) ListOutgoingMergeRequests(ctx context.Context, proposerPub string) ([]WikiMergeRequest, error) {
+	rows, err := q.db.QueryContext(ctx, listOutgoingMergeRequests, proposerPub)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []WikiMergeRequest
+	for rows.Next() {
+		var i WikiMergeRequest
+		if err := rows.Scan(
+			&i.EventID,
+			&i.TargetDTag,
+			&i.TargetAuthorPub,
+			&i.BaseEventID,
+			&i.ProposedEventID,
+			&i.ProposerPub,
+			&i.Message,
+			&i.CreatedAt,
+			&i.RawEvent,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPostWikiContext = `-- name: ListPostWikiContext :many
+SELECT d_tag, wiki_event_id, attached_by, wot_rating, created_at
+FROM post_wiki_context
+WHERE post_event_id = ?
+ORDER BY created_at DESC
+`
+
+type ListPostWikiContextRow struct {
+	DTag        string
+	WikiEventID string
+	AttachedBy  string
+	WotRating   sql.NullInt64
+	CreatedAt   int64
+}
+
+func (q *Queries) ListPostWikiContext(ctx context.Context, postEventID string) ([]ListPostWikiContextRow, error) {
+	rows, err := q.db.QueryContext(ctx, listPostWikiContext, postEventID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPostWikiContextRow
+	for rows.Next() {
+		var i ListPostWikiContextRow
+		if err := rows.Scan(
+			&i.DTag,
+			&i.WikiEventID,
+			&i.AttachedBy,
+			&i.WotRating,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSavedWikiDTags = `-- name: ListSavedWikiDTags :many
+SELECT d_tag, saved_at FROM wiki_saved_article ORDER BY saved_at DESC
+`
+
+func (q *Queries) ListSavedWikiDTags(ctx context.Context) ([]WikiSavedArticle, error) {
+	rows, err := q.db.QueryContext(ctx, listSavedWikiDTags)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []WikiSavedArticle
+	for rows.Next() {
+		var i WikiSavedArticle
+		if err := rows.Scan(&i.DTag, &i.SavedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listTrendingWikiDTags = `-- name: ListTrendingWikiDTags :many
@@ -303,6 +640,61 @@ func (q *Queries) ListWikiRevisionsByDTag(ctx context.Context, dTag string) ([]W
 	return items, nil
 }
 
+const listWikilinkBacklinks = `-- name: ListWikilinkBacklinks :many
+SELECT DISTINCT wa.d_tag, wa.author_pub, wa.title
+FROM wiki_article_head h
+JOIN wiki_article wa ON wa.event_id = h.event_id
+WHERE wa.d_tag != ?
+  AND (wa.content LIKE '%[[' || ? || ']]%' OR wa.content LIKE '%[[' || ? || ']]%')
+`
+
+type ListWikilinkBacklinksParams struct {
+	DTag    string
+	Column2 sql.NullString
+	Column3 sql.NullString
+}
+
+type ListWikilinkBacklinksRow struct {
+	DTag      string
+	AuthorPub string
+	Title     string
+}
+
+// Other articles (different d_tags) whose current head content contains an
+// Obsidian-style [[wikilink]] naming this article by d_tag or by title.
+func (q *Queries) ListWikilinkBacklinks(ctx context.Context, arg ListWikilinkBacklinksParams) ([]ListWikilinkBacklinksRow, error) {
+	rows, err := q.db.QueryContext(ctx, listWikilinkBacklinks, arg.DTag, arg.Column2, arg.Column3)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListWikilinkBacklinksRow
+	for rows.Next() {
+		var i ListWikilinkBacklinksRow
+		if err := rows.Scan(&i.DTag, &i.AuthorPub, &i.Title); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const saveWikiArticle = `-- name: SaveWikiArticle :exec
+INSERT INTO wiki_saved_article (d_tag) VALUES (?)
+ON CONFLICT(d_tag) DO NOTHING
+`
+
+func (q *Queries) SaveWikiArticle(ctx context.Context, dTag string) error {
+	_, err := q.db.ExecContext(ctx, saveWikiArticle, dTag)
+	return err
+}
+
 const searchWikiArticles = `-- name: SearchWikiArticles :many
 SELECT wa.d_tag, MAX(wa.created_at) AS latest_created_at
 FROM wiki_article wa
@@ -344,6 +736,15 @@ func (q *Queries) SearchWikiArticles(ctx context.Context, arg SearchWikiArticles
 		return nil, err
 	}
 	return items, nil
+}
+
+const unsaveWikiArticle = `-- name: UnsaveWikiArticle :exec
+DELETE FROM wiki_saved_article WHERE d_tag = ?
+`
+
+func (q *Queries) UnsaveWikiArticle(ctx context.Context, dTag string) error {
+	_, err := q.db.ExecContext(ctx, unsaveWikiArticle, dTag)
+	return err
 }
 
 const upsertWikiArticleHead = `-- name: UpsertWikiArticleHead :exec
@@ -393,6 +794,35 @@ func (q *Queries) UpsertWikiEndorsementHead(ctx context.Context, arg UpsertWikiE
 		arg.TargetEventID,
 		arg.LabelerPub,
 		arg.LabelValue,
+		arg.CreatedAt,
+	)
+	return err
+}
+
+const upsertWikiMergeRequestResponse = `-- name: UpsertWikiMergeRequestResponse :exec
+INSERT INTO wiki_merge_request_response (mr_event_id, responder_pub, verdict, event_id, created_at)
+VALUES (?, ?, ?, ?, ?)
+ON CONFLICT(mr_event_id, responder_pub) DO UPDATE SET
+    verdict = excluded.verdict,
+    event_id = excluded.event_id,
+    created_at = excluded.created_at
+WHERE excluded.created_at > wiki_merge_request_response.created_at
+`
+
+type UpsertWikiMergeRequestResponseParams struct {
+	MrEventID    string
+	ResponderPub string
+	Verdict      string
+	EventID      string
+	CreatedAt    int64
+}
+
+func (q *Queries) UpsertWikiMergeRequestResponse(ctx context.Context, arg UpsertWikiMergeRequestResponseParams) error {
+	_, err := q.db.ExecContext(ctx, upsertWikiMergeRequestResponse,
+		arg.MrEventID,
+		arg.ResponderPub,
+		arg.Verdict,
+		arg.EventID,
 		arg.CreatedAt,
 	)
 	return err

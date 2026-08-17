@@ -224,3 +224,119 @@ func TestParseWikiEndorsement_InvalidValue(t *testing.T) {
 		t.Fatal("expected error for invalid l value")
 	}
 }
+
+func TestBuildParseWikiMergeRequest_RoundTrip(t *testing.T) {
+	m := WikiMergeRequest{
+		TargetCoordinate: EventCoordinate{AuthorPub: "target-author-pub", DTag: "bitcoin"},
+		BaseEventID:      "base-event-id",
+		ProposedEventID:  "proposed-event-id",
+		Message:          "I fixed the intro section, please take a look",
+	}
+	evt := BuildWikiMergeRequest(m)
+	evt.PubKey = "proposer-pub"
+	evt.ID = "mr-event-id"
+
+	got, err := ParseWikiMergeRequest(&evt)
+	if err != nil {
+		t.Fatalf("ParseWikiMergeRequest: %v", err)
+	}
+	if got.TargetCoordinate.AuthorPub != m.TargetCoordinate.AuthorPub || got.TargetCoordinate.DTag != m.TargetCoordinate.DTag {
+		t.Errorf("TargetCoordinate = %+v, want %+v", got.TargetCoordinate, m.TargetCoordinate)
+	}
+	if got.BaseEventID != m.BaseEventID {
+		t.Errorf("BaseEventID = %q, want %q", got.BaseEventID, m.BaseEventID)
+	}
+	if got.ProposedEventID != m.ProposedEventID {
+		t.Errorf("ProposedEventID = %q, want %q", got.ProposedEventID, m.ProposedEventID)
+	}
+	if got.Message != m.Message {
+		t.Errorf("Message = %q, want %q", got.Message, m.Message)
+	}
+	if got.ProposerPub != "proposer-pub" {
+		t.Errorf("ProposerPub = %q, want %q", got.ProposerPub, "proposer-pub")
+	}
+
+	// The p tag (required by NIP-54 for the destination author) must point at the
+	// target, not the proposer.
+	foundP := false
+	for _, tag := range evt.Tags {
+		if len(tag) >= 2 && tag[0] == "p" {
+			foundP = true
+			if tag[1] != m.TargetCoordinate.AuthorPub {
+				t.Errorf("p tag = %q, want target author %q", tag[1], m.TargetCoordinate.AuthorPub)
+			}
+		}
+	}
+	if !foundP {
+		t.Fatal("expected a p tag pointing at the target author")
+	}
+}
+
+func TestParseWikiMergeRequest_WrongKind(t *testing.T) {
+	evt := nostr.Event{Kind: 1, Tags: nostr.Tags{{"a", "30818:pub:bitcoin"}}}
+	if _, err := ParseWikiMergeRequest(&evt); err == nil {
+		t.Fatal("expected error for wrong kind")
+	}
+}
+
+func TestParseWikiMergeRequest_MissingTags(t *testing.T) {
+	cases := []struct {
+		name string
+		tags nostr.Tags
+	}{
+		{"missing a tag", nostr.Tags{{"e", "base", "", "root"}, {"e", "proposed", "", "source"}}},
+		{"missing base e tag", nostr.Tags{{"a", "30818:pub:bitcoin"}, {"e", "proposed", "", "source"}}},
+		{"missing proposed e tag", nostr.Tags{{"a", "30818:pub:bitcoin"}, {"e", "base", "", "root"}}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			evt := nostr.Event{Kind: KindWikiMergeRequest, Tags: tc.tags}
+			if _, err := ParseWikiMergeRequest(&evt); err == nil {
+				t.Fatal("expected error for missing required tag")
+			}
+		})
+	}
+}
+
+func TestBuildParseWikiMergeResponse_RoundTrip(t *testing.T) {
+	cases := []struct {
+		name    string
+		accept  bool
+		verdict string
+	}{
+		{"accept", true, "accept"},
+		{"reject", false, "reject"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			evt := BuildWikiMergeResponse("mr-event-id", "proposer-pub", tc.accept)
+			evt.PubKey = "responder-pub"
+			evt.ID = "response-event-id"
+
+			got, err := ParseWikiMergeResponse(&evt)
+			if err != nil {
+				t.Fatalf("ParseWikiMergeResponse: %v", err)
+			}
+			if got.MrEventID != "mr-event-id" {
+				t.Errorf("MrEventID = %q, want %q", got.MrEventID, "mr-event-id")
+			}
+			if got.Verdict != tc.verdict {
+				t.Errorf("Verdict = %q, want %q", got.Verdict, tc.verdict)
+			}
+			if got.ResponderPub != "responder-pub" {
+				t.Errorf("ResponderPub = %q, want %q", got.ResponderPub, "responder-pub")
+			}
+		})
+	}
+}
+
+func TestParseWikiMergeResponse_UnrecognizedContent(t *testing.T) {
+	evt := nostr.Event{
+		Kind:    KindReaction,
+		Tags:    nostr.Tags{{"e", "mr-event-id"}, {"p", "proposer-pub"}},
+		Content: "🎉", // a real reaction emoji, not our +/- accept/reject convention
+	}
+	if _, err := ParseWikiMergeResponse(&evt); err == nil {
+		t.Fatal("expected error for unrecognized reaction content")
+	}
+}

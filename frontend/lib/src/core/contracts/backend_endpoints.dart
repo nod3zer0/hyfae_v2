@@ -31,6 +31,18 @@ abstract final class BackendEndpoints {
   static const String wikiGetVersions = 'get_wiki_versions';
   static const String wikiGetDag = 'wiki.get_dag';
   static const String wikiEndorse = 'wiki.endorse';
+  static const String wikiGetPostContext = 'get_post_wiki_context';
+  static const String wikiProposeMerge = 'wiki.propose_merge';
+  static const String wikiListMergeRequests = 'wiki.list_merge_requests';
+  static const String wikiRespondMerge = 'wiki.respond_merge';
+  static const String wikiSaveArticle = 'wiki.save_article';
+  static const String wikiUnsaveArticle = 'wiki.unsave_article';
+  static const String wikiListLibrary = 'wiki.list_library';
+  static const String wikiGetBacklinks = 'wiki.get_backlinks';
+
+  // Comments (generic, any root event - see pkg/comment)
+  static const String commentAdd = 'comment.add';
+  static const String commentList = 'comment.list';
 
   // Tags
   static const String twitterFeedByTag = 'feed.by_tag';

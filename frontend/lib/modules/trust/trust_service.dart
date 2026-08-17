@@ -14,6 +14,8 @@ class TrustService {
     required String subjectPub,
     required List<String> tags,
     required double weight,
+    double? agreement,
+    String source = 'compass',
     String? note,
   }) async {
     for (final tag in tags) {
@@ -25,7 +27,8 @@ class TrustService {
           'subjectPub': subjectPub,
           'tag': tag,
           'weight': weight,
-          'source': 'slider',
+          if (agreement != null) 'agreement': agreement,
+          'source': source,
           if (note != null && note.isNotEmpty) 'note': note,
         },
       );

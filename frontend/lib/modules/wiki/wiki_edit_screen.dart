@@ -4,10 +4,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../shared/models/wiki_version.dart';
 import '../../shared/theme/app_theme.dart';
+import '../../shared/utils/wikilink_parser.dart';
 import '../../shared/widgets/post_preview_widget.dart';
 import 'wiki_article_screen.dart';
 import 'wiki_providers.dart';
 
+// TODO: this editor is a plain textarea — a first pass, not the end state. It
+// should eventually let a user select a passage of the draft and attach
+// context/links to that specific selection, and start a reference thread
+// scoped to it, rather than only supporting whole-article editing.
 class WikiEditScreen extends ConsumerStatefulWidget {
   const WikiEditScreen({
     super.key,
@@ -51,6 +56,9 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
   final TextEditingController _titleController = TextEditingController();
   final TextEditingController _markdownController = TextEditingController();
   bool _preview = false;
+  // Defaults on for a fork: publishing the fork and proposing it back to the original
+  // author is the common case this editor exists to make cheap, not a rare extra step.
+  bool _alsoPropose = true;
 
   @override
   void initState() {
@@ -85,13 +93,28 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
         );
         resolvedArticleId = result['dTag']?.toString() ?? widget.articleId;
       } else {
-        await controller.submitEdit(
+        final Map<String, Object?> result = await controller.submitEdit(
           articleId: widget.articleId,
           markdown: _markdownController.text,
           title: _titleController.text,
           forkOfEventId: widget.forkOfEventId,
           forkOfAuthorPub: widget.forkOfAuthorPub,
         );
+
+        // The fork above already published unconditionally under the caller's own
+        // pubkey — proposing it back is an additional, optional step asking the
+        // original author to review and adopt it.
+        if (_alsoPropose && widget.forkOfEventId != null && widget.forkOfAuthorPub != null) {
+          final String? proposedEventId = result['eventId']?.toString();
+          if (proposedEventId != null && proposedEventId.isNotEmpty) {
+            await controller.proposeMerge(
+              targetDTag: widget.articleId,
+              targetAuthorPub: widget.forkOfAuthorPub!,
+              baseEventId: widget.forkOfEventId!,
+              proposedEventId: proposedEventId,
+            );
+          }
+        }
       }
     } catch (e) {
       if (!context.mounted) return;
@@ -263,6 +286,21 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
               ),
             ),
 
+            if (widget.forkOfEventId != null) ...<Widget>[
+              const SizedBox(height: 8),
+              CheckboxListTile(
+                value: _alsoPropose,
+                onChanged: (bool? value) => setState(() => _alsoPropose = value ?? false),
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                controlAffinity: ListTileControlAffinity.leading,
+                title: const Text(
+                  'Also propose this as an update to the original author',
+                  style: TextStyle(color: HyfaeColors.textDim, fontSize: 12),
+                ),
+              ),
+            ],
+
             const SizedBox(height: 12),
 
             // ── Edit / Preview toggle ───────────────────────────────────
@@ -375,7 +413,7 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
                                   ),
                                 )
                               : MarkdownBody(
-                                  data: _markdownController.text,
+                                  data: preprocessWikilinks(_markdownController.text),
                                   styleSheet: MarkdownStyleSheet(
                                     p: const TextStyle(
                                       color: HyfaeColors.textDim,
@@ -417,7 +455,7 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
                     : const Icon(Icons.save_outlined),
                 label: Text(
                   widget.forkOfEventId != null
-                      ? 'Publish fork'
+                      ? (_alsoPropose ? 'Publish & propose to author' : 'Publish fork')
                       : widget.isNewArticle
                           ? 'Publish article'
                           : 'Save edit',

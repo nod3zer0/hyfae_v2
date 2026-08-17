@@ -138,8 +138,8 @@ Future<void> _showNodeActions(
 
   switch (action) {
     case WikiVersionAction.compare:
-      Navigator.of(context).push(
-        MaterialPageRoute<void>(
+      final String? resolved = await Navigator.of(context).push<String>(
+        MaterialPageRoute<String>(
           builder: (_) => WikiDiffScreen(
             primaryLabel: primary?.eventId == data.eventId
                 ? '${data.authorNickname} (current)'
@@ -147,6 +147,20 @@ Future<void> _showNodeActions(
             primaryContent: primary?.content ?? '',
             alternateLabel: data.authorNickname,
             alternateContent: data.content,
+          ),
+        ),
+      );
+      // A resolution was picked - offer to continue as a fork seeded from it, rather
+      // than discarding whatever the reader cherry-picked.
+      if (resolved == null || !context.mounted) return;
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => WikiEditScreen(
+            articleId: articleId,
+            forkOfEventId: data.eventId,
+            forkOfAuthorPub: data.authorPub,
+            initialTitle: data.title,
+            initialContent: resolved,
           ),
         ),
       );

@@ -67,10 +67,26 @@ func (s *Service) Handle(operation string, payload json.RawMessage) (json.RawMes
 		return s.createWikiFromPost(payload)
 	case "attach_wiki_context":
 		return s.attachWikiContext(payload)
+	case "get_post_wiki_context":
+		return s.getPostWikiContext(payload)
 	case "wiki.endorse":
 		return s.wikiEndorse(payload)
 	case "wiki.get_dag":
 		return s.wikiGetDag(payload)
+	case "wiki.propose_merge":
+		return s.wikiProposeMerge(payload)
+	case "wiki.list_merge_requests":
+		return s.wikiListMergeRequests(payload)
+	case "wiki.respond_merge":
+		return s.wikiRespondMerge(payload)
+	case "wiki.save_article":
+		return s.wikiSaveArticle(payload)
+	case "wiki.unsave_article":
+		return s.wikiUnsaveArticle(payload)
+	case "wiki.list_library":
+		return s.wikiListLibrary(payload)
+	case "wiki.get_backlinks":
+		return s.wikiGetBacklinks(payload)
 	}
 	return nil, fmt.Errorf("unknown wiki operation: %s", operation)
 }
@@ -313,6 +329,48 @@ func (s *Service) getWikiVersions(payload json.RawMessage) (json.RawMessage, err
 			"content":        r.Content,
 			"wotScore":       r.WotScore,
 			"createdAt":      time.Unix(r.CreatedAt, 0).UTC().Format(time.RFC3339),
+		})
+	}
+
+	return json.Marshal(map[string]interface{}{"items": items})
+}
+
+// getPostWikiContext returns the wiki article(s) attached to a post, so the frontend
+// can show that a post has been escalated to wiki — the write side (attachWikiContext)
+// existed with no read counterpart until now. Response shape matches WikiBlock
+// (id/author/content/wotScore) so the frontend can reuse ContextListWidget as-is.
+func (s *Service) getPostWikiContext(payload json.RawMessage) (json.RawMessage, error) {
+	var req struct {
+		PostID string `json:"postId"`
+	}
+	if err := json.Unmarshal(payload, &req); err != nil {
+		return nil, fmt.Errorf("wiki: invalid get_post_wiki_context payload: %w", err)
+	}
+	if req.PostID == "" {
+		return nil, fmt.Errorf("wiki: postId is required")
+	}
+
+	ctx := context.Background()
+	rows, err := s.db.Q.ListPostWikiContext(ctx, req.PostID)
+	if err != nil {
+		return nil, fmt.Errorf("wiki: list post wiki context: %w", err)
+	}
+
+	items := make([]map[string]interface{}, 0, len(rows))
+	for _, row := range rows {
+		synth, err := Synthesize(ctx, s.db, s.trust, row.DTag)
+		if err != nil || synth.Primary == nil {
+			continue
+		}
+		nickname := synth.Primary.AuthorPub
+		if node, err := s.db.Q.GetNodeByPub(ctx, synth.Primary.AuthorPub); err == nil && node.Nickname != "" {
+			nickname = node.Nickname
+		}
+		items = append(items, map[string]interface{}{
+			"id":       synth.DTag,
+			"author":   nickname,
+			"content":  synth.Primary.Content,
+			"wotScore": synth.Primary.WotScore,
 		})
 	}
 
@@ -580,4 +638,315 @@ func (s *Service) wikiEndorse(payload json.RawMessage) (json.RawMessage, error) 
 
 	log.Printf("[wiki] wikiEndorse: published %s on target=%s event=%s", value, req.TargetEventID, evt.ID)
 	return json.Marshal(map[string]interface{}{"eventId": evt.ID})
+}
+
+// wikiProposeMerge publishes a kind:818 merge request proposing that targetAuthorPub
+// adopt proposedEventId (one of the caller's own already-published revisions) as an
+// update to their article, built on top of baseEventId. This is the optional "publish
+// back" step after a fork — the fork itself (article.fork) already published
+// unconditionally under the caller's own pubkey; this just additionally asks the
+// original author to review and adopt it. Payload: {targetDTag, targetAuthorPub,
+// baseEventId, proposedEventId, message?}.
+func (s *Service) wikiProposeMerge(payload json.RawMessage) (json.RawMessage, error) {
+	var req struct {
+		TargetDTag      string `json:"targetDTag"`
+		TargetAuthorPub string `json:"targetAuthorPub"`
+		BaseEventID     string `json:"baseEventId"`
+		ProposedEventID string `json:"proposedEventId"`
+		Message         string `json:"message"`
+	}
+	if err := json.Unmarshal(payload, &req); err != nil {
+		return nil, fmt.Errorf("wiki: invalid wiki.propose_merge payload: %w", err)
+	}
+	if req.TargetDTag == "" || req.TargetAuthorPub == "" || req.BaseEventID == "" || req.ProposedEventID == "" {
+		return nil, fmt.Errorf("wiki: targetDTag, targetAuthorPub, baseEventId and proposedEventId are required")
+	}
+
+	ctx := context.Background()
+	me, err := s.db.Q.GetUser(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("wiki: no active user")
+	}
+
+	evt := BuildWikiMergeRequest(WikiMergeRequest{
+		TargetCoordinate: EventCoordinate{AuthorPub: req.TargetAuthorPub, DTag: req.TargetDTag},
+		BaseEventID:      req.BaseEventID,
+		ProposedEventID:  req.ProposedEventID,
+		Message:          req.Message,
+	})
+	evt.PubKey = me.NostrPub
+	if err := evt.Sign(me.EncryptedNostrPriv); err != nil {
+		return nil, fmt.Errorf("wiki: sign failed: %w", err)
+	}
+
+	// nil onUiEvent: this is our own just-published request, mirrors publishArticle.
+	storeWikiMergeRequest(ctx, s.db, &evt, nil)
+	relay.PublishToRelays(ctx, s.manager(), &evt)
+
+	log.Printf("[wiki] wikiProposeMerge: published d=%q event=%s target=%s", req.TargetDTag, evt.ID, req.TargetAuthorPub)
+	return json.Marshal(map[string]interface{}{"eventId": evt.ID})
+}
+
+// wikiListMergeRequests returns merge requests either targeting the caller's own
+// articles (direction=incoming) or proposed by the caller (direction=outgoing), joined
+// with the base/proposed revision content so the frontend can render a diff without a
+// second round trip. Payload: {direction:"incoming"|"outgoing", dTag?}.
+func (s *Service) wikiListMergeRequests(payload json.RawMessage) (json.RawMessage, error) {
+	var req struct {
+		Direction string `json:"direction"`
+		DTag      string `json:"dTag"`
+	}
+	if err := json.Unmarshal(payload, &req); err != nil {
+		return nil, fmt.Errorf("wiki: invalid wiki.list_merge_requests payload: %w", err)
+	}
+	if req.Direction != "incoming" && req.Direction != "outgoing" {
+		return nil, fmt.Errorf("wiki: direction must be incoming or outgoing")
+	}
+
+	ctx := context.Background()
+	me, err := s.db.Q.GetUser(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("wiki: no active user")
+	}
+
+	var rows []dbgen.WikiMergeRequest
+	if req.Direction == "incoming" {
+		rows, err = s.db.Q.ListIncomingMergeRequests(ctx, me.NostrPub)
+	} else {
+		rows, err = s.db.Q.ListOutgoingMergeRequests(ctx, me.NostrPub)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("wiki: list merge requests: %w", err)
+	}
+
+	items := make([]map[string]interface{}, 0, len(rows))
+	for _, row := range rows {
+		if req.DTag != "" && row.TargetDTag != req.DTag {
+			continue
+		}
+
+		verdict := "pending"
+		if responses, err := s.db.Q.ListMergeRequestResponses(ctx, row.EventID); err == nil {
+			for _, resp := range responses {
+				if resp.ResponderPub == row.TargetAuthorPub {
+					verdict = resp.Verdict
+				}
+			}
+		}
+
+		item := map[string]interface{}{
+			"eventId":         row.EventID,
+			"targetDTag":      row.TargetDTag,
+			"targetAuthorPub": row.TargetAuthorPub,
+			"proposerPub":     row.ProposerPub,
+			"message":         row.Message,
+			"verdict":         verdict,
+			"createdAt":       time.Unix(row.CreatedAt, 0).UTC().Format(time.RFC3339),
+		}
+		if base, err := s.db.Q.GetWikiArticleByEventID(ctx, row.BaseEventID); err == nil {
+			item["baseTitle"] = base.Title
+			item["baseContent"] = base.Content
+		}
+		if proposed, err := s.db.Q.GetWikiArticleByEventID(ctx, row.ProposedEventID); err == nil {
+			item["proposedTitle"] = proposed.Title
+			item["proposedContent"] = proposed.Content
+		}
+		items = append(items, item)
+	}
+
+	return json.Marshal(map[string]interface{}{"items": items})
+}
+
+// wikiRespondMerge publishes a NIP-25 kind-7 reaction accepting or rejecting a merge
+// request. Note this doesn't itself change any content — per NIP-54, adopting the
+// proposed revision is a separate, deliberate publish (the frontend's "Apply to my
+// article" action, which pre-fills WikiEditScreen from the proposed revision so the
+// target author still explicitly chooses to publish it as their own new head).
+// Payload: {mrEventId, verdict:"accept"|"reject"}.
+func (s *Service) wikiRespondMerge(payload json.RawMessage) (json.RawMessage, error) {
+	var req struct {
+		MrEventID string `json:"mrEventId"`
+		Verdict   string `json:"verdict"`
+	}
+	if err := json.Unmarshal(payload, &req); err != nil {
+		return nil, fmt.Errorf("wiki: invalid wiki.respond_merge payload: %w", err)
+	}
+	if req.MrEventID == "" || (req.Verdict != "accept" && req.Verdict != "reject") {
+		return nil, fmt.Errorf("wiki: mrEventId is required and verdict must be accept or reject")
+	}
+
+	ctx := context.Background()
+	me, err := s.db.Q.GetUser(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("wiki: no active user")
+	}
+
+	mr, err := s.db.Q.GetWikiMergeRequest(ctx, req.MrEventID)
+	if err != nil {
+		return nil, fmt.Errorf("wiki: merge request not found: %w", err)
+	}
+
+	evt := BuildWikiMergeResponse(req.MrEventID, mr.ProposerPub, req.Verdict == "accept")
+	evt.PubKey = me.NostrPub
+	if err := evt.Sign(me.EncryptedNostrPriv); err != nil {
+		return nil, fmt.Errorf("wiki: sign failed: %w", err)
+	}
+
+	storeWikiMergeResponse(ctx, s.db, &evt, nil)
+	relay.PublishToRelays(ctx, s.manager(), &evt)
+
+	log.Printf("[wiki] wikiRespondMerge: published %s on mr=%s", req.Verdict, req.MrEventID)
+	return json.Marshal(map[string]interface{}{"eventId": evt.ID})
+}
+
+// wikiSaveArticle bookmarks a d-tag into the local reading library, distinct from
+// authoring it. Local-only, not federated. Payload: {dTag}.
+func (s *Service) wikiSaveArticle(payload json.RawMessage) (json.RawMessage, error) {
+	var req struct {
+		DTag string `json:"dTag"`
+	}
+	if err := json.Unmarshal(payload, &req); err != nil {
+		return nil, fmt.Errorf("wiki: invalid wiki.save_article payload: %w", err)
+	}
+	if req.DTag == "" {
+		return nil, fmt.Errorf("wiki: dTag is required")
+	}
+	if err := s.db.Q.SaveWikiArticle(context.Background(), req.DTag); err != nil {
+		return nil, fmt.Errorf("wiki: save article: %w", err)
+	}
+	return json.Marshal(map[string]interface{}{"success": true})
+}
+
+// wikiUnsaveArticle removes a d-tag from the local reading library. Payload: {dTag}.
+func (s *Service) wikiUnsaveArticle(payload json.RawMessage) (json.RawMessage, error) {
+	var req struct {
+		DTag string `json:"dTag"`
+	}
+	if err := json.Unmarshal(payload, &req); err != nil {
+		return nil, fmt.Errorf("wiki: invalid wiki.unsave_article payload: %w", err)
+	}
+	if req.DTag == "" {
+		return nil, fmt.Errorf("wiki: dTag is required")
+	}
+	if err := s.db.Q.UnsaveWikiArticle(context.Background(), req.DTag); err != nil {
+		return nil, fmt.Errorf("wiki: unsave article: %w", err)
+	}
+	return json.Marshal(map[string]interface{}{"success": true})
+}
+
+// wikiListLibrary returns the caller's personal wiki library: articles they've
+// authored (any d-tag they currently have a head for) and articles they've explicitly
+// saved, each WoT-synthesized the same way articles.trending is. The two sets can
+// overlap (you can save your own article) and are returned separately rather than
+// merged/deduped, since "authored" and "saved" are different facts worth showing
+// distinctly in the library UI.
+func (s *Service) wikiListLibrary(payload json.RawMessage) (json.RawMessage, error) {
+	ctx := context.Background()
+	me, err := s.db.Q.GetUser(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("wiki: no active user")
+	}
+
+	authoredHeads, err := s.db.Q.ListAuthoredWikiDTags(ctx, me.NostrPub)
+	if err != nil {
+		return nil, fmt.Errorf("wiki: list authored: %w", err)
+	}
+	savedRows, err := s.db.Q.ListSavedWikiDTags(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("wiki: list saved: %w", err)
+	}
+
+	summarize := func(dTag string) map[string]interface{} {
+		synth, err := Synthesize(ctx, s.db, s.trust, dTag)
+		if err != nil || synth.Primary == nil {
+			return nil
+		}
+		return map[string]interface{}{
+			"id":       synth.DTag,
+			"title":    primaryTitle(synth.Primary),
+			"wotScore": synth.Primary.WotScore,
+		}
+	}
+
+	authored := make([]map[string]interface{}, 0, len(authoredHeads))
+	for _, h := range authoredHeads {
+		if item := summarize(h.DTag); item != nil {
+			authored = append(authored, item)
+		}
+	}
+
+	saved := make([]map[string]interface{}, 0, len(savedRows))
+	for _, row := range savedRows {
+		if item := summarize(row.DTag); item != nil {
+			saved = append(saved, item)
+		}
+	}
+
+	return json.Marshal(map[string]interface{}{"authored": authored, "saved": saved})
+}
+
+// wikiGetBacklinks surfaces two kinds of inbound reference for a d-tag in-place on the
+// article, rather than requiring a trip to the full revision DAG
+// (ui-ux-principles.md #6): other authors who forked/deferred to the caller's own head
+// under this d-tag, and other articles (different d-tags) whose content links here via
+// an Obsidian-style [[wikilink]] naming this article by d-tag or title.
+// Payload: {dTag}.
+func (s *Service) wikiGetBacklinks(payload json.RawMessage) (json.RawMessage, error) {
+	var req struct {
+		DTag string `json:"dTag"`
+	}
+	if err := json.Unmarshal(payload, &req); err != nil {
+		return nil, fmt.Errorf("wiki: invalid wiki.get_backlinks payload: %w", err)
+	}
+	if req.DTag == "" {
+		return nil, fmt.Errorf("wiki: dTag is required")
+	}
+
+	ctx := context.Background()
+	synth, err := Synthesize(ctx, s.db, s.trust, req.DTag)
+	if err != nil {
+		return nil, fmt.Errorf("wiki: synthesize: %w", err)
+	}
+
+	seen := map[string]struct{}{}
+	items := make([]map[string]interface{}, 0)
+	add := func(dTag, authorPub, title string) {
+		key := dTag + "|" + authorPub
+		if _, ok := seen[key]; ok {
+			return
+		}
+		seen[key] = struct{}{}
+		if title == "" {
+			title = dTag
+		}
+		items = append(items, map[string]interface{}{"dTag": dTag, "authorPub": authorPub, "title": title})
+	}
+
+	title := ""
+	if synth.Primary != nil {
+		title = synth.Primary.Title
+		coord := EventCoordinate{AuthorPub: synth.Primary.AuthorPub, DTag: req.DTag}.String()
+		forkRows, err := s.db.Q.ListForkBacklinks(ctx, dbgen.ListForkBacklinksParams{
+			ForkOfCoordinate:  coord,
+			DeferOfCoordinate: coord,
+		})
+		if err == nil {
+			for _, row := range forkRows {
+				add(row.DTag, row.AuthorPub, row.Title)
+			}
+		}
+	}
+
+	linkRows, err := s.db.Q.ListWikilinkBacklinks(ctx, dbgen.ListWikilinkBacklinksParams{
+		DTag:    req.DTag,
+		Column2: sql.NullString{String: req.DTag, Valid: true},
+		Column3: sql.NullString{String: title, Valid: title != ""},
+	})
+	if err == nil {
+		for _, row := range linkRows {
+			add(row.DTag, row.AuthorPub, row.Title)
+		}
+	}
+
+	return json.Marshal(map[string]interface{}{"items": items})
 }

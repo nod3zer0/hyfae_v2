@@ -1,0 +1,160 @@
+import 'package:flutter/material.dart';
+
+import '../models/trust_compass_result.dart';
+import '../theme/app_theme.dart';
+import 'add_context_sheet.dart';
+import 'compass_grid.dart';
+import 'post_preview_widget.dart';
+
+/// The universal two-axis rating sheet — replaces the old 1-5 chip picker
+/// (WotRatingSheet). Same layout/entry points, compass instead of chips.
+class CompassRatingSheet extends StatefulWidget {
+  const CompassRatingSheet({
+    super.key,
+    required this.targetId,
+    required this.targetNickname,
+    required this.targetContent,
+    required this.onSubmit,
+  });
+
+  final String targetId;
+  final String targetNickname;
+  final String targetContent;
+  final void Function(TrustCompassResult? result) onSubmit;
+
+  static Future<TrustCompassResult?> show(
+    BuildContext context, {
+    required String targetId,
+    required String targetNickname,
+    required String targetContent,
+  }) {
+    return showModalBottomSheet<TrustCompassResult?>(
+      context: context,
+      isScrollControlled: true,
+      enableDrag: true,
+      builder: (BuildContext context) {
+        return CompassRatingSheet(
+          targetId: targetId,
+          targetNickname: targetNickname,
+          targetContent: targetContent,
+          onSubmit: (TrustCompassResult? value) {
+            Navigator.of(context).pop(value);
+          },
+        );
+      },
+    );
+  }
+
+  @override
+  State<CompassRatingSheet> createState() => _CompassRatingSheetState();
+}
+
+class _CompassRatingSheetState extends State<CompassRatingSheet> {
+  double _x = 0.0;
+  double _y = 0.0;
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.only(left: 16, right: 16, top: 8, bottom: 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            const Text(
+              'Rate this content',
+              style: TextStyle(color: HyfaeColors.textDim, fontSize: 12),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: HyfaeColors.spore,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: HyfaeColors.border, width: 0.5),
+              ),
+              child: PostPreviewWidget(
+                nickname: widget.targetNickname,
+                contentSnippet: widget.targetContent.length > 80
+                    ? '${widget.targetContent.substring(0, 80)}...'
+                    : widget.targetContent,
+              ),
+            ),
+            const SizedBox(height: 12),
+            CompassGrid(
+              x: _x,
+              y: _y,
+              size: 200,
+              onPositionChanged: (x, y) => setState(() {
+                _x = x;
+                _y = y;
+              }),
+            ),
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: () {
+                  Navigator.of(context).pop();
+                  AddContextSheet.show(
+                    context,
+                    targetId: widget.targetId,
+                    targetNickname: widget.targetNickname,
+                    targetContent: widget.targetContent,
+                  );
+                },
+                style: FilledButton.styleFrom(
+                  backgroundColor: HyfaeColors.accent,
+                  foregroundColor: HyfaeColors.bg,
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                ),
+                icon: const Icon(Icons.note_add_outlined, size: 20),
+                label: const Text(
+                  'Attach Federated Wiki Context',
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: <Widget>[
+                GestureDetector(
+                  onTap: () => widget.onSubmit(null),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: HyfaeColors.border, width: 0.5),
+                    ),
+                    child: const Text('Cancel',
+                        style: TextStyle(color: HyfaeColors.textDim, fontSize: 12)),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                GestureDetector(
+                  onTap: () => widget.onSubmit(TrustCompassResult(x: _x, y: _y)),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
+                    decoration: BoxDecoration(
+                      color: HyfaeColors.accentDim,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: HyfaeColors.accent, width: 0.5),
+                    ),
+                    child: const Text(
+                      'Submit Rating',
+                      style: TextStyle(
+                          color: HyfaeColors.accent, fontSize: 12, fontWeight: FontWeight.w500),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

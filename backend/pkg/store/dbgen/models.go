@@ -8,6 +8,19 @@ import (
 	"database/sql"
 )
 
+type Comment struct {
+	EventID         string
+	RootEventID     string
+	RootKind        int64
+	RootAuthorPub   string
+	ParentEventID   string
+	ParentAuthorPub string
+	AuthorPub       string
+	Content         string
+	CreatedAt       int64
+	RawEvent        string
+}
+
 type Config struct {
 	Key       string
 	Value     string
@@ -180,6 +193,7 @@ type PostReply struct {
 	ID            string
 	ReplyEventID  string
 	ParentEventID string
+	RootEventID   string
 	CreatedAt     int64
 }
 
@@ -243,6 +257,7 @@ type TrustEvaluation struct {
 	SubjectPub string
 	Tag        string
 	Weight     float64
+	Agreement  sql.NullFloat64
 	Source     string
 	Note       sql.NullString
 	CreatedAt  int64
@@ -305,4 +320,29 @@ type WikiEndorsementHead struct {
 	LabelerPub    string
 	LabelValue    string
 	CreatedAt     int64
+}
+
+type WikiMergeRequest struct {
+	EventID         string
+	TargetDTag      string
+	TargetAuthorPub string
+	BaseEventID     string
+	ProposedEventID string
+	ProposerPub     string
+	Message         string
+	CreatedAt       int64
+	RawEvent        string
+}
+
+type WikiMergeRequestResponse struct {
+	MrEventID    string
+	ResponderPub string
+	Verdict      string
+	EventID      string
+	CreatedAt    int64
+}
+
+type WikiSavedArticle struct {
+	DTag    string
+	SavedAt int64
 }

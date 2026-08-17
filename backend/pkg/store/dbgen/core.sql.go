@@ -11,7 +11,7 @@ import (
 )
 
 const bulkGetTrustEvaluations = `-- name: BulkGetTrustEvaluations :many
-SELECT id, subject_pub, tag, weight, source, note, created_at, updated_at FROM trust_evaluation
+SELECT id, subject_pub, tag, weight, agreement, source, note, created_at, updated_at FROM trust_evaluation
 WHERE (subject_pub, tag) IN (
     SELECT value->>'$[0]', value->>'$[1]'
     FROM json_each(?)
@@ -32,6 +32,7 @@ func (q *Queries) BulkGetTrustEvaluations(ctx context.Context) ([]TrustEvaluatio
 			&i.SubjectPub,
 			&i.Tag,
 			&i.Weight,
+			&i.Agreement,
 			&i.Source,
 			&i.Note,
 			&i.CreatedAt,
@@ -871,7 +872,7 @@ func (q *Queries) GetMessagesWithNode(ctx context.Context, arg GetMessagesWithNo
 
 const getMyTrustEvaluations = `-- name: GetMyTrustEvaluations :many
 SELECT
-    te.id, te.subject_pub, te.tag, te.weight, te.source, te.note, te.created_at, te.updated_at,
+    te.id, te.subject_pub, te.tag, te.weight, te.agreement, te.source, te.note, te.created_at, te.updated_at,
     p.content as post_content,
     p.author_pub as post_author_pub,
     p.created_at as post_created_at
@@ -885,6 +886,7 @@ type GetMyTrustEvaluationsRow struct {
 	SubjectPub    string
 	Tag           string
 	Weight        float64
+	Agreement     sql.NullFloat64
 	Source        string
 	Note          sql.NullString
 	CreatedAt     int64
@@ -908,6 +910,7 @@ func (q *Queries) GetMyTrustEvaluations(ctx context.Context) ([]GetMyTrustEvalua
 			&i.SubjectPub,
 			&i.Tag,
 			&i.Weight,
+			&i.Agreement,
 			&i.Source,
 			&i.Note,
 			&i.CreatedAt,
@@ -1321,45 +1324,23 @@ func (q *Queries) GetPostMedia(ctx context.Context, postEventID string) ([]PostM
 	return items, nil
 }
 
-const getPostReplies = `-- name: GetPostReplies :many
+const getPostReplyRoot = `-- name: GetPostReplyRoot :one
 
-SELECT p.event_id, p.author_pub, p.content, p.signature, p.created_at, p.intent_x, p.intent_y, p.raw_event FROM post p
-JOIN post_reply pr ON p.event_id = pr.reply_event_id
-WHERE pr.parent_event_id = ?
-ORDER BY p.created_at ASC
+SELECT root_event_id FROM post_reply WHERE reply_event_id = ?
 `
 
 // Post replies queries
-func (q *Queries) GetPostReplies(ctx context.Context, parentEventID string) ([]Post, error) {
-	rows, err := q.db.QueryContext(ctx, getPostReplies, parentEventID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []Post
-	for rows.Next() {
-		var i Post
-		if err := rows.Scan(
-			&i.EventID,
-			&i.AuthorPub,
-			&i.Content,
-			&i.Signature,
-			&i.CreatedAt,
-			&i.IntentX,
-			&i.IntentY,
-			&i.RawEvent,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
+//
+// The full reply tree is fetched via a raw WITH RECURSIVE query in
+// postGetReplies (pkg/twitter/twitter.go) instead of through sqlc: sqlc's SQLite
+// parser can't handle a recursive CTE here (fails with an "ambiguous column"
+// error even though the query runs fine directly against SQLite), matching the
+// established raw-query fallback already used by postGetReposts/postGetReactions.
+func (q *Queries) GetPostReplyRoot(ctx context.Context, replyEventID string) (string, error) {
+	row := q.db.QueryRowContext(ctx, getPostReplyRoot, replyEventID)
+	var root_event_id string
+	err := row.Scan(&root_event_id)
+	return root_event_id, err
 }
 
 const getPostTags = `-- name: GetPostTags :many
@@ -2051,7 +2032,7 @@ func (q *Queries) GetTagsByParent(ctx context.Context, parent sql.NullString) ([
 }
 
 const getTrustEvaluation = `-- name: GetTrustEvaluation :one
-SELECT id, subject_pub, tag, weight, source, note, created_at, updated_at FROM trust_evaluation WHERE subject_pub = ? AND tag = ?
+SELECT id, subject_pub, tag, weight, agreement, source, note, created_at, updated_at FROM trust_evaluation WHERE subject_pub = ? AND tag = ?
 `
 
 type GetTrustEvaluationParams struct {
@@ -2067,6 +2048,7 @@ func (q *Queries) GetTrustEvaluation(ctx context.Context, arg GetTrustEvaluation
 		&i.SubjectPub,
 		&i.Tag,
 		&i.Weight,
+		&i.Agreement,
 		&i.Source,
 		&i.Note,
 		&i.CreatedAt,
@@ -2076,7 +2058,7 @@ func (q *Queries) GetTrustEvaluation(ctx context.Context, arg GetTrustEvaluation
 }
 
 const getTrustEvaluationsBySubject = `-- name: GetTrustEvaluationsBySubject :many
-SELECT id, subject_pub, tag, weight, source, note, created_at, updated_at FROM trust_evaluation WHERE subject_pub = ? ORDER BY tag ASC
+SELECT id, subject_pub, tag, weight, agreement, source, note, created_at, updated_at FROM trust_evaluation WHERE subject_pub = ? ORDER BY tag ASC
 `
 
 func (q *Queries) GetTrustEvaluationsBySubject(ctx context.Context, subjectPub string) ([]TrustEvaluation, error) {
@@ -2093,6 +2075,7 @@ func (q *Queries) GetTrustEvaluationsBySubject(ctx context.Context, subjectPub s
 			&i.SubjectPub,
 			&i.Tag,
 			&i.Weight,
+			&i.Agreement,
 			&i.Source,
 			&i.Note,
 			&i.CreatedAt,
@@ -2112,7 +2095,7 @@ func (q *Queries) GetTrustEvaluationsBySubject(ctx context.Context, subjectPub s
 }
 
 const getTrustEvaluationsByTag = `-- name: GetTrustEvaluationsByTag :many
-SELECT id, subject_pub, tag, weight, source, note, created_at, updated_at FROM trust_evaluation WHERE tag = ? ORDER BY subject_pub ASC
+SELECT id, subject_pub, tag, weight, agreement, source, note, created_at, updated_at FROM trust_evaluation WHERE tag = ? ORDER BY subject_pub ASC
 `
 
 func (q *Queries) GetTrustEvaluationsByTag(ctx context.Context, tag string) ([]TrustEvaluation, error) {
@@ -2129,6 +2112,7 @@ func (q *Queries) GetTrustEvaluationsByTag(ctx context.Context, tag string) ([]T
 			&i.SubjectPub,
 			&i.Tag,
 			&i.Weight,
+			&i.Agreement,
 			&i.Source,
 			&i.Note,
 			&i.CreatedAt,
@@ -2494,8 +2478,8 @@ func (q *Queries) InsertPostMedia(ctx context.Context, arg InsertPostMediaParams
 }
 
 const insertPostReply = `-- name: InsertPostReply :exec
-INSERT INTO post_reply (id, reply_event_id, parent_event_id, created_at)
-VALUES (?, ?, ?, strftime('%s', 'now'))
+INSERT INTO post_reply (id, reply_event_id, parent_event_id, root_event_id, created_at)
+VALUES (?, ?, ?, ?, strftime('%s', 'now'))
 ON CONFLICT(reply_event_id) DO NOTHING
 `
 
@@ -2503,10 +2487,16 @@ type InsertPostReplyParams struct {
 	ID            string
 	ReplyEventID  string
 	ParentEventID string
+	RootEventID   string
 }
 
 func (q *Queries) InsertPostReply(ctx context.Context, arg InsertPostReplyParams) error {
-	_, err := q.db.ExecContext(ctx, insertPostReply, arg.ID, arg.ReplyEventID, arg.ParentEventID)
+	_, err := q.db.ExecContext(ctx, insertPostReply,
+		arg.ID,
+		arg.ReplyEventID,
+		arg.ParentEventID,
+		arg.RootEventID,
+	)
 	return err
 }
 
@@ -3452,10 +3442,11 @@ func (q *Queries) UpsertPeerAddr(ctx context.Context, arg UpsertPeerAddrParams) 
 
 const upsertTrustEvaluation = `-- name: UpsertTrustEvaluation :exec
 
-INSERT INTO trust_evaluation (id, subject_pub, tag, weight, source, note, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, strftime('%s', 'now'), strftime('%s', 'now'))
+INSERT INTO trust_evaluation (id, subject_pub, tag, weight, agreement, source, note, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, strftime('%s', 'now'), strftime('%s', 'now'))
 ON CONFLICT(subject_pub, tag) DO UPDATE SET
     weight = excluded.weight,
+    agreement = excluded.agreement,
     source = excluded.source,
     note = excluded.note,
     updated_at = strftime('%s', 'now')
@@ -3466,6 +3457,7 @@ type UpsertTrustEvaluationParams struct {
 	SubjectPub string
 	Tag        string
 	Weight     float64
+	Agreement  sql.NullFloat64
 	Source     string
 	Note       sql.NullString
 }
@@ -3477,6 +3469,7 @@ func (q *Queries) UpsertTrustEvaluation(ctx context.Context, arg UpsertTrustEval
 		arg.SubjectPub,
 		arg.Tag,
 		arg.Weight,
+		arg.Agreement,
 		arg.Source,
 		arg.Note,
 	)

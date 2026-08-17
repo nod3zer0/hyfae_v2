@@ -1,11 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../shared/models/wot_rating.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
+import '../../shared/widgets/compass_rating_sheet.dart';
 import '../../shared/widgets/wot_rating_hold_wrapper.dart';
-import '../../shared/widgets/wot_rating_sheet.dart';
 import 'reddit_post_provider.dart';
 import 'widgets/reddit_comment_widget.dart';
 
@@ -90,11 +89,13 @@ class _RedditPostScreenState extends ConsumerState<RedditPostScreen> {
                 WotRatingHoldWrapper(
                   onRatingSelected: (rating) async {
                     if (_commentController.text.trim().isEmpty) return;
+                    // Note: no real trust.evaluate call here — this screen doesn't
+                    // fetch the post's actual author (it's still demo/local comment
+                    // data, see _comments above), so there's no subjectPub to target.
                     await controller.sendAction(
                       postId: widget.postId,
                       operation: BackendEndpoints.redditPostComment,
                       content: _commentController.text,
-                      rating: rating.score,
                     );
                     if (context.mounted) {
                       setState(() {
@@ -114,24 +115,22 @@ class _RedditPostScreenState extends ConsumerState<RedditPostScreen> {
                         : () async {
                             if (_commentController.text.trim().isEmpty) return;
 
-                            final WotRatingValue? rating =
-                                await WotRatingSheet.show(
-                                  context,
-                                  targetId: widget.postId,
-                                  targetNickname: 'Thread',
-                                  targetContent: 'Replying to post ${widget.postId}',
-                                );
+                            await CompassRatingSheet.show(
+                              context,
+                              targetId: widget.postId,
+                              targetNickname: 'Thread',
+                              targetContent: 'Replying to post ${widget.postId}',
+                            );
                             if (!context.mounted) {
                               return;
                             }
-                            
+
                             await controller.sendAction(
                               postId: widget.postId,
                               operation: BackendEndpoints.redditPostComment,
                               content: _commentController.text,
-                              rating: rating?.score,
                             );
-                            
+
                             if (context.mounted) {
                               setState(() {
                                 _comments.add({

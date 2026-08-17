@@ -97,6 +97,11 @@ class _GridPainter extends CustomPainter {
     required this.tint,
   });
 
+  static const String _labelHighQuality = 'High quality';
+  static const String _labelLowQuality = 'Low quality';
+  static const String _labelDisagree = 'Disagree';
+  static const String _labelAgree = 'Agree';
+
   final double markerX;
   final double markerY;
   final Color tint;
@@ -136,10 +141,13 @@ class _GridPainter extends CustomPainter {
     canvas.drawLine(Offset(cx, 0), Offset(cx, size.height), axisPaint);
     canvas.drawLine(Offset(0, cy), Offset(size.width, cy), axisPaint);
 
-    _drawLabel(canvas, 'Constructive', Offset(cx, 6), size, top: true);
-    _drawLabel(canvas, 'Destructive', Offset(cx, size.height - 6), size, top: false);
-    _drawLabel(canvas, 'Playful', Offset(6, cy), size, left: true);
-    _drawLabel(canvas, 'Serious', Offset(size.width - 6, cy), size, left: false);
+    // Universal compass axes: Y = quality (deliberately independent of X = agreement —
+    // see CalculateOverallWoT in pkg/network — good/bad content and agree/disagree with
+    // it are different judgments, this grid must not visually imply they're correlated).
+    _drawLabel(canvas, _labelHighQuality, Offset(cx, 6), size, top: true);
+    _drawLabel(canvas, _labelLowQuality, Offset(cx, size.height - 6), size, top: false);
+    _drawLabel(canvas, _labelDisagree, Offset(6, cy), size, left: true);
+    _drawLabel(canvas, _labelAgree, Offset(size.width - 6, cy), size, left: false);
 
     canvas.drawCircle(
       Offset(markerX, markerY),
@@ -201,16 +209,16 @@ class _GridPainter extends CustomPainter {
     )..layout(maxWidth: 60);
 
     Offset drawAt;
-    if (!left && text != 'Serious') {
+    if (!left && text != _labelAgree) {
       drawAt = Offset(position.dx - tp.width / 2, position.dy);
-    } else if (text == 'Constructive' || text == 'Destructive') {
+    } else if (text == _labelHighQuality || text == _labelLowQuality) {
       if (top) {
         drawAt = Offset(position.dx - tp.width / 2, position.dy);
       } else {
         drawAt = Offset(
             position.dx - tp.width / 2, position.dy - tp.height);
       }
-    } else if (text == 'Playful') {
+    } else if (text == _labelDisagree) {
       drawAt = Offset(position.dx, position.dy - tp.height / 2);
     } else {
       drawAt = Offset(position.dx - tp.width, position.dy - tp.height / 2);

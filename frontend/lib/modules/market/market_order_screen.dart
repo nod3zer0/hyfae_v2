@@ -1,11 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../shared/models/wot_rating.dart';
 import '../../shared/theme/app_theme.dart';
 
+import '../../shared/widgets/compass_rating_sheet.dart';
 import '../../shared/widgets/wot_rating_hold_wrapper.dart';
-import '../../shared/widgets/wot_rating_sheet.dart';
 import 'market_home_screen.dart';
 import 'market_order_provider.dart';
 
@@ -170,12 +169,13 @@ class _MarketOrderScreenState extends ConsumerState<MarketOrderScreen> {
             // Action Button
             WotRatingHoldWrapper(
               onRatingSelected: (rating) async {
+                // No real trust.evaluate call here — MarketItem.seller is a display
+                // name, not a pubkey, so there's no subjectPub to target yet.
                 await controller.completeOrder(
                   listingId: widget.item.id,
                   notes: _notesController.text,
-                  rating: rating.score,
                 );
-                
+
                 if (context.mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(content: Text('Order placed successfully')),
@@ -187,7 +187,7 @@ class _MarketOrderScreenState extends ConsumerState<MarketOrderScreen> {
                 onPressed: submitting
                     ? null
                     : () async {
-                        final WotRatingValue? rating = await WotRatingSheet.show(
+                        await CompassRatingSheet.show(
                           context,
                           targetId: widget.item.id,
                           targetNickname: widget.item.seller,
@@ -201,9 +201,8 @@ class _MarketOrderScreenState extends ConsumerState<MarketOrderScreen> {
                         await controller.completeOrder(
                           listingId: widget.item.id,
                           notes: _notesController.text,
-                          rating: rating?.score,
                         );
-                        
+
                         if (context.mounted) {
                            ScaffoldMessenger.of(context).showSnackBar(
                              const SnackBar(content: Text('Order placed successfully')),

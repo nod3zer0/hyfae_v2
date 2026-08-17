@@ -401,14 +401,18 @@ func (s *Service) removeFollow(payload json.RawMessage) (json.RawMessage, error)
 }
 
 // trustEvaluate sets or updates a tag-specific trust evaluation for an author.
-// Payload: {subjectPub, tag, weight (0-1), source (manual|compass), note?}
+// Payload: {subjectPub, tag, weight (0-1), agreement (-1..1, optional), source (manual|compass), note?}
+// weight is the "quality" axis and agreement is the "agree/disagree" axis of the compass —
+// kept deliberately independent (see CalculateOverallWoT) since agreeing with a claim and
+// trusting its author's quality are different judgments.
 func (s *Service) trustEvaluate(payload json.RawMessage) (json.RawMessage, error) {
 	var req struct {
-		SubjectPub string  `json:"subjectPub"`
-		Tag        string  `json:"tag"`
-		Weight     float64 `json:"weight"`
-		Source     string  `json:"source"`
-		Note       string  `json:"note,omitempty"`
+		SubjectPub string   `json:"subjectPub"`
+		Tag        string   `json:"tag"`
+		Weight     float64  `json:"weight"`
+		Agreement  *float64 `json:"agreement,omitempty"`
+		Source     string   `json:"source"`
+		Note       string   `json:"note,omitempty"`
 	}
 	if err := json.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("network: invalid trust.evaluate payload: %w", err)
@@ -417,6 +421,9 @@ func (s *Service) trustEvaluate(payload json.RawMessage) (json.RawMessage, error
 	// Validate weight range
 	if req.Weight < 0.0 || req.Weight > 1.0 {
 		return nil, fmt.Errorf("network: weight must be between 0.0 and 1.0")
+	}
+	if req.Agreement != nil && (*req.Agreement < -1.0 || *req.Agreement > 1.0) {
+		return nil, fmt.Errorf("network: agreement must be between -1.0 and 1.0")
 	}
 
 	if req.Source == "" {
@@ -436,11 +443,16 @@ func (s *Service) trustEvaluate(payload json.RawMessage) (json.RawMessage, error
 
 	// Upsert the trust evaluation
 	id := uuid.New().String()
+	var agreement sql.NullFloat64
+	if req.Agreement != nil {
+		agreement = sql.NullFloat64{Float64: *req.Agreement, Valid: true}
+	}
 	err := s.db.Q.UpsertTrustEvaluation(ctx, dbgen.UpsertTrustEvaluationParams{
 		ID:         id,
 		SubjectPub: subjectPub,
 		Tag:        req.Tag,
 		Weight:     req.Weight,
+		Agreement:  agreement,
 		Source:     req.Source,
 		Note:       sql.NullString{String: req.Note, Valid: req.Note != ""},
 	})
@@ -500,18 +512,25 @@ func (s *Service) trustEvaluate(payload json.RawMessage) (json.RawMessage, error
 	targetPost := posts[0]
 
 	// Create Kind 7 reaction event
+	tags := nostr.Tags{
+		{"e", targetPost.EventID},                         // Target post
+		{"p", subjectPub},                                 // Target person
+		{"k", "1"},                                        // Kind of target (note)
+		{"trust-weight", fmt.Sprintf("%.2f", req.Weight)}, // Custom tag for full precision
+		{"tag", req.Tag},                                  // Trust tag context
+	}
+	if req.Agreement != nil {
+		// No consumer reads this yet — published now so a future "share trust with
+		// friend circles" feature doesn't need another migration of already-published
+		// reactions. Deliberately not folded into trust-weight (see CalculateOverallWoT).
+		tags = append(tags, nostr.Tag{"trust-agreement", fmt.Sprintf("%.2f", *req.Agreement)})
+	}
 	evt := nostr.Event{
 		PubKey:    me.NostrPub,
 		CreatedAt: nostr.Timestamp(time.Now().Unix()),
 		Kind:      7, // Reaction
-		Tags: nostr.Tags{
-			{"e", targetPost.EventID},                         // Target post
-			{"p", subjectPub},                                 // Target person
-			{"k", "1"},                                        // Kind of target (note)
-			{"trust-weight", fmt.Sprintf("%.2f", req.Weight)}, // Custom tag for full precision
-			{"tag", req.Tag},                                  // Trust tag context
-		},
-		Content: reactionContent,
+		Tags:      tags,
+		Content:   reactionContent,
 	}
 
 	if err := evt.Sign(me.EncryptedNostrPriv); err != nil {
@@ -702,6 +721,9 @@ func (s *Service) CalculateWoTScore(ctx context.Context, authorPub, tag string) 
 }
 
 // CalculateOverallWoT averages trust scores across all tags for an author.
+// Deliberately uses only Weight (the quality axis), never Agreement: whether readers
+// agree with someone's claims must not blend into how much the network trusts their
+// quality — that decoupling is the entire point of splitting the two axes.
 func (s *Service) CalculateOverallWoT(ctx context.Context, authorPub string) float64 {
 	evals, err := s.db.Q.GetTrustEvaluationsBySubject(ctx, authorPub)
 	if err != nil || len(evals) == 0 {

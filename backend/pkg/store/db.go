@@ -64,6 +64,14 @@ func Open(path string) (*DB, error) {
 		log.Printf("[store] Failed to ensure post.raw_event column: %v", err)
 	}
 
+	if err := db.ensureTrustEvaluationAgreementColumn(); err != nil {
+		log.Printf("[store] Failed to ensure trust_evaluation.agreement column: %v", err)
+	}
+
+	if err := db.ensurePostReplyRootColumn(); err != nil {
+		log.Printf("[store] Failed to ensure post_reply.root_event_id column: %v", err)
+	}
+
 	// New table (not a column addition), so plain CREATE TABLE IF NOT EXISTS is
 	// idempotent on its own — no PRAGMA table_info dance needed like above.
 	if _, err := db.sql.Exec(`CREATE TABLE IF NOT EXISTS wantlist_cache (
@@ -92,6 +100,22 @@ func Open(path string) (*DB, error) {
 		log.Printf("[store] Failed to dedupe post_media: %v", err)
 	} else if rows > 0 {
 		log.Printf("[store] Removed %d duplicate post_media row(s)", rows)
+	}
+
+	// Same reasoning as DedupePostMedia above — attaching the same wiki article to
+	// the same post twice used to insert a second row instead of updating the first.
+	// Must run before creating idx_post_wiki_context_unique below, since that index
+	// creation fails outright on a database that still has duplicate rows.
+	if rows, err := db.Q.DedupePostWikiContext(ctx); err != nil {
+		log.Printf("[store] Failed to dedupe post_wiki_context: %v", err)
+	} else if rows > 0 {
+		log.Printf("[store] Removed %d duplicate post_wiki_context row(s)", rows)
+	}
+
+	// Index (not a column), so CREATE ... IF NOT EXISTS is idempotent on its own —
+	// same reasoning as wantlist_cache/wiki tables above.
+	if _, err := db.sql.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_post_wiki_context_unique ON post_wiki_context(post_event_id, d_tag)`); err != nil {
+		log.Printf("[store] Failed to ensure idx_post_wiki_context_unique: %v", err)
 	}
 
 	return db, nil
@@ -148,6 +172,68 @@ func (db *DB) ensureRawEventColumn() error {
 	}
 
 	_, err = db.sql.Exec("ALTER TABLE post ADD COLUMN raw_event TEXT NOT NULL DEFAULT ''")
+	return err
+}
+
+// ensureTrustEvaluationAgreementColumn adds trust_evaluation.agreement via ALTER TABLE
+// for databases created before the agree/disagree axis existed. Existing rows get NULL,
+// which satisfies the column's CHECK constraint (NULL comparisons never violate CHECK).
+func (db *DB) ensureTrustEvaluationAgreementColumn() error {
+	rows, err := db.sql.Query("PRAGMA table_info(trust_evaluation)")
+	if err != nil {
+		return fmt.Errorf("table_info(trust_evaluation): %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var cid, notnull, pk int
+		var name, ctype string
+		var dflt sql.NullString
+		if err := rows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk); err != nil {
+			return err
+		}
+		if name == "agreement" {
+			return nil
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+
+	_, err = db.sql.Exec("ALTER TABLE trust_evaluation ADD COLUMN agreement REAL CHECK(agreement >= -1.0 AND agreement <= 1.0)")
+	return err
+}
+
+// ensurePostReplyRootColumn adds post_reply.root_event_id via ALTER TABLE for databases
+// created before multi-level reply threading existed, then backfills it from
+// parent_event_id — safe because every pre-existing reply was exactly one level deep,
+// so its immediate parent was always the thread root too.
+func (db *DB) ensurePostReplyRootColumn() error {
+	rows, err := db.sql.Query("PRAGMA table_info(post_reply)")
+	if err != nil {
+		return fmt.Errorf("table_info(post_reply): %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var cid, notnull, pk int
+		var name, ctype string
+		var dflt sql.NullString
+		if err := rows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk); err != nil {
+			return err
+		}
+		if name == "root_event_id" {
+			return nil
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+
+	if _, err := db.sql.Exec("ALTER TABLE post_reply ADD COLUMN root_event_id TEXT NOT NULL DEFAULT ''"); err != nil {
+		return err
+	}
+	_, err = db.sql.Exec("UPDATE post_reply SET root_event_id = parent_event_id WHERE root_event_id = ''")
 	return err
 }
 

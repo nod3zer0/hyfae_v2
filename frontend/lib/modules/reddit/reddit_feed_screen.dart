@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../shared/models/post.dart';
-import '../../shared/models/wot_rating.dart';
+import '../../shared/models/trust_compass_result.dart';
 import '../../shared/theme/app_theme.dart';
 
-import '../../shared/widgets/wot_rating_sheet.dart';
+import '../../shared/engine_provider.dart';
+import '../../shared/widgets/compass_rating_sheet.dart';
+import '../trust/trust_service.dart';
 import 'reddit_post_screen.dart';
 import 'reddit_providers.dart';
 import 'widgets/reddit_post_card.dart';
@@ -116,74 +118,22 @@ class RedditFeedScreen extends ConsumerWidget {
                             ),
                           );
                         },
-                        onUpvote: ({WotRatingValue? rating}) async {
-                          WotRatingValue? finalRating = rating;
-                          if (finalRating == null) {
-                            finalRating = await WotRatingSheet.show(
-                              context,
-                              targetId: post.id,
-                              targetNickname: post.author.nickname ?? 'anon',
-                              targetContent: _snippet(post.content),
-                            );
-                          }
-
-                          if (!context.mounted) {
-                            return;
-                          }
-
-                          await controller.vote(
-                            postId: post.id,
-                            direction: 'up',
-                            rating: finalRating?.score,
-                          );
-
-                          if (!context.mounted) {
-                            return;
-                          }
-
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              duration: const Duration(milliseconds: 900),
-                              content: Text(
-                                'Vote sent${finalRating != null ? ' • WoT ${finalRating.score}' : ''}',
-                              ),
-                            ),
-                          );
-                        },
-                        onDownvote: ({WotRatingValue? rating}) async {
-                          WotRatingValue? finalRating = rating;
-                          if (finalRating == null) {
-                            finalRating = await WotRatingSheet.show(
-                              context,
-                              targetId: post.id,
-                              targetNickname: post.author.nickname ?? 'anon',
-                              targetContent: _snippet(post.content),
-                            );
-                          }
-
-                          if (!context.mounted) {
-                            return;
-                          }
-
-                          await controller.vote(
-                            postId: post.id,
-                            direction: 'down',
-                            rating: finalRating?.score,
-                          );
-
-                          if (!context.mounted) {
-                            return;
-                          }
-
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              duration: const Duration(milliseconds: 900),
-                              content: Text(
-                                'Vote sent${finalRating != null ? ' • WoT ${finalRating.score}' : ''}',
-                              ),
-                            ),
-                          );
-                        },
+                        onUpvote: ({TrustCompassResult? rating}) => _vote(
+                          context,
+                          ref,
+                          controller,
+                          post,
+                          direction: 'up',
+                          rating: rating,
+                        ),
+                        onDownvote: ({TrustCompassResult? rating}) => _vote(
+                          context,
+                          ref,
+                          controller,
+                          post,
+                          direction: 'down',
+                          rating: rating,
+                        ),
                       );
                     },
                   ),
@@ -198,5 +148,47 @@ class RedditFeedScreen extends ConsumerWidget {
       return text;
     }
     return '${text.substring(0, 80)}...';
+  }
+
+  Future<void> _vote(
+    BuildContext context,
+    WidgetRef ref,
+    RedditFeedController controller,
+    Post post, {
+    required String direction,
+    TrustCompassResult? rating,
+  }) async {
+    TrustCompassResult? finalRating = rating;
+    if (finalRating == null) {
+      finalRating = await CompassRatingSheet.show(
+        context,
+        targetId: post.id,
+        targetNickname: post.author.nickname ?? 'anon',
+        targetContent: _snippet(post.content),
+      );
+    }
+
+    if (!context.mounted) return;
+
+    await controller.vote(postId: post.id, direction: direction);
+
+    if (finalRating != null) {
+      await TrustService.evaluateTrust(
+        engine: ref.read(engineProvider),
+        subjectPub: post.author.pubkey,
+        tags: post.tags.isNotEmpty ? post.tags : ['general'],
+        weight: finalRating.weight,
+        agreement: finalRating.x,
+      );
+    }
+
+    if (!context.mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        duration: const Duration(milliseconds: 900),
+        content: Text('Vote sent${finalRating != null ? ' • rated' : ''}'),
+      ),
+    );
   }
 }

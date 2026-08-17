@@ -49,23 +49,7 @@ class WikiHomeController extends Notifier<List<WikiArticleSummary>> {
     _subscription = ref.read(engineProvider).events.listen(_onEvent);
     ref.onDispose(() => _subscription?.cancel());
     unawaited(_requestTrending());
-    return const <WikiArticleSummary>[
-      WikiArticleSummary(
-        id: 'dummy-wiki-1',
-        title: 'Getting started with Hyfae trust model',
-        wotScore: 4.7,
-      ),
-      WikiArticleSummary(
-        id: 'dummy-wiki-2',
-        title: 'How WoT ratings affect feed ranking',
-        wotScore: 4.3,
-      ),
-      WikiArticleSummary(
-        id: 'dummy-wiki-3',
-        title: 'Moderation guidelines for community spaces',
-        wotScore: 3.9,
-      ),
-    ];
+    return const <WikiArticleSummary>[];
   }
 
   Future<void> search(String query) async {
@@ -215,6 +199,37 @@ class WikiEditController extends Notifier<bool> {
         );
       }
       return created;
+    } finally {
+      state = false;
+    }
+  }
+
+  /// Proposes a fork the caller already published as an update to the original
+  /// author's article (a kind:818 merge request) — the optional "publish back" step
+  /// after forking. The fork itself (submitEdit's isFork path) already published
+  /// unconditionally under the caller's own pubkey; this just additionally asks
+  /// [targetAuthorPub] to review and adopt it.
+  Future<Map<String, Object?>> proposeMerge({
+    required String targetDTag,
+    required String targetAuthorPub,
+    required String baseEventId,
+    required String proposedEventId,
+    String? message,
+  }) async {
+    state = true;
+    try {
+      return await EngineHelper.sendQuery(
+        engine: ref.read(engineProvider),
+        module: 'wiki',
+        operation: BackendEndpoints.wikiProposeMerge,
+        payload: <String, Object?>{
+          'targetDTag': targetDTag,
+          'targetAuthorPub': targetAuthorPub,
+          'baseEventId': baseEventId,
+          'proposedEventId': proposedEventId,
+          if (message != null && message.isNotEmpty) 'message': message,
+        },
+      );
     } finally {
       state = false;
     }
@@ -423,7 +438,7 @@ class WikiVersionController extends Notifier<List<WikiVersion>> {
   }
 
   /// Records the reader's explicit preference for [authorPub]'s revision as a direct
-  /// trust bump (score 1-5, matching the app-wide WotRatingValue scale) — the backend
+  /// trust bump (score 1-5) — the backend
   /// then picks the highest-trust revision as primary on the next article.get. Waits
   /// for the actual backend result/error (EngineHelper.sendCommand) rather than a bare
   /// engine.send(), so a failure surfaces instead of silently no-op'ing and callers can
@@ -600,5 +615,295 @@ class WikiDagController extends Notifier<WikiDagState> {
     if (value is int) return value.toDouble();
     if (value is String) return double.tryParse(value);
     return null;
+  }
+}
+
+/// A kind:818 merge request proposing [proposedContent] (already published under the
+/// proposer's own pubkey) as an update to [targetAuthorPub]'s article, built on top of
+/// [baseContent] (the revision the proposer forked from). [verdict] is "pending",
+/// "accept" or "reject" — set once the target author responds; accepting never changes
+/// this record's content, since NIP-54 doesn't auto-merge (see wiki_merge_requests_screen's
+/// "Apply to my article" action for the actual adoption step).
+class WikiMergeRequest {
+  const WikiMergeRequest({
+    required this.eventId,
+    required this.targetDTag,
+    required this.targetAuthorPub,
+    required this.proposerPub,
+    required this.message,
+    required this.verdict,
+    required this.createdAt,
+    this.baseTitle,
+    this.baseContent,
+    this.proposedTitle,
+    this.proposedContent,
+  });
+
+  final String eventId;
+  final String targetDTag;
+  final String targetAuthorPub;
+  final String proposerPub;
+  final String message;
+  final String verdict;
+  final DateTime createdAt;
+  final String? baseTitle;
+  final String? baseContent;
+  final String? proposedTitle;
+  final String? proposedContent;
+}
+
+enum WikiMergeDirection { incoming, outgoing }
+
+final wikiMergeRequestsProvider = NotifierProvider.autoDispose
+    .family<WikiMergeRequestsController, List<WikiMergeRequest>, WikiMergeDirection>(
+  (WikiMergeDirection direction) => WikiMergeRequestsController(direction),
+);
+
+class WikiMergeRequestsController extends Notifier<List<WikiMergeRequest>> {
+  WikiMergeRequestsController(this.direction);
+
+  final WikiMergeDirection direction;
+  StreamSubscription<EngineEvent>? _subscription;
+  int _requestId = 0;
+
+  @override
+  List<WikiMergeRequest> build() {
+    _subscription = ref.read(engineProvider).events.listen(_onEvent);
+    ref.onDispose(() => _subscription?.cancel());
+    unawaited(refresh());
+    return const <WikiMergeRequest>[];
+  }
+
+  Future<void> refresh() async {
+    await ref.read(engineProvider).send(
+      EngineRequest(
+        requestId: ++_requestId,
+        module: 'wiki',
+        operation: BackendEndpoints.wikiListMergeRequests,
+        type: EngineOperationType.query,
+        payload: {
+          'direction': direction == WikiMergeDirection.incoming ? 'incoming' : 'outgoing',
+        },
+      ),
+    );
+  }
+
+  void _onEvent(EngineEvent event) {
+    if (event.module != 'wiki') return;
+
+    // A new proposal or a response to one we're tracking - refresh rather than
+    // leaving an already-open merge-request list stale.
+    if (event.operation == 'wiki_merge_request.new' || event.operation == 'wiki_merge_response.new') {
+      unawaited(refresh());
+      return;
+    }
+
+    if (event.operation != BackendEndpoints.wikiListMergeRequests || event.type != 'result') {
+      return;
+    }
+    final Object? items = event.payload['items'];
+    if (items is! List) return;
+    state = items.whereType<Map>().map((Map item) {
+      final Map<String, Object?> m = item.cast<String, Object?>();
+      return WikiMergeRequest(
+        eventId: m['eventId']?.toString() ?? '',
+        targetDTag: m['targetDTag']?.toString() ?? '',
+        targetAuthorPub: m['targetAuthorPub']?.toString() ?? '',
+        proposerPub: m['proposerPub']?.toString() ?? '',
+        message: m['message']?.toString() ?? '',
+        verdict: m['verdict']?.toString() ?? 'pending',
+        createdAt: DateTime.tryParse(m['createdAt']?.toString() ?? '') ?? DateTime.now(),
+        baseTitle: m['baseTitle']?.toString(),
+        baseContent: m['baseContent']?.toString(),
+        proposedTitle: m['proposedTitle']?.toString(),
+        proposedContent: m['proposedContent']?.toString(),
+      );
+    }).toList(growable: false);
+  }
+
+  /// Publishes a NIP-25 accept/reject reaction on the merge request and refreshes.
+  /// Note: accepting doesn't itself change any content — the target author still has to
+  /// explicitly apply the proposed content (see wiki_merge_requests_screen.dart).
+  Future<void> respond(String mrEventId, {required bool accept}) async {
+    await EngineHelper.sendCommand(
+      engine: ref.read(engineProvider),
+      module: 'wiki',
+      operation: BackendEndpoints.wikiRespondMerge,
+      payload: {'mrEventId': mrEventId, 'verdict': accept ? 'accept' : 'reject'},
+    );
+    await refresh();
+  }
+}
+
+/// One article's authored-or-saved library entry, or one backlink into an article -
+/// both shapes are {id/dTag, title, wotScore}, so a single lightweight model covers both.
+class WikiLibraryEntry {
+  const WikiLibraryEntry({required this.id, required this.title, required this.wotScore});
+
+  final String id;
+  final String title;
+  final double wotScore;
+}
+
+class WikiLibraryState {
+  const WikiLibraryState({
+    this.authored = const <WikiLibraryEntry>[],
+    this.saved = const <WikiLibraryEntry>[],
+    this.loading = true,
+  });
+
+  final List<WikiLibraryEntry> authored;
+  final List<WikiLibraryEntry> saved;
+  final bool loading;
+
+  WikiLibraryState copyWith({
+    List<WikiLibraryEntry>? authored,
+    List<WikiLibraryEntry>? saved,
+    bool? loading,
+  }) {
+    return WikiLibraryState(
+      authored: authored ?? this.authored,
+      saved: saved ?? this.saved,
+      loading: loading ?? this.loading,
+    );
+  }
+}
+
+final wikiLibraryProvider =
+    NotifierProvider.autoDispose<WikiLibraryController, WikiLibraryState>(WikiLibraryController.new);
+
+class WikiLibraryController extends Notifier<WikiLibraryState> {
+  StreamSubscription<EngineEvent>? _subscription;
+  int _requestId = 0;
+
+  @override
+  WikiLibraryState build() {
+    _subscription = ref.read(engineProvider).events.listen(_onEvent);
+    ref.onDispose(() => _subscription?.cancel());
+    unawaited(refresh());
+    return const WikiLibraryState();
+  }
+
+  Future<void> refresh() async {
+    await ref.read(engineProvider).send(
+      EngineRequest(
+        requestId: ++_requestId,
+        module: 'wiki',
+        operation: BackendEndpoints.wikiListLibrary,
+        type: EngineOperationType.query,
+      ),
+    );
+  }
+
+  Future<void> save(String dTag) async {
+    await EngineHelper.sendCommand(
+      engine: ref.read(engineProvider),
+      module: 'wiki',
+      operation: BackendEndpoints.wikiSaveArticle,
+      payload: {'dTag': dTag},
+    );
+    await refresh();
+  }
+
+  Future<void> unsave(String dTag) async {
+    await EngineHelper.sendCommand(
+      engine: ref.read(engineProvider),
+      module: 'wiki',
+      operation: BackendEndpoints.wikiUnsaveArticle,
+      payload: {'dTag': dTag},
+    );
+    await refresh();
+  }
+
+  void _onEvent(EngineEvent event) {
+    if (event.module != 'wiki') return;
+
+    if (event.operation == 'wiki_article.new') {
+      unawaited(refresh());
+      return;
+    }
+    if (event.operation != BackendEndpoints.wikiListLibrary || event.type != 'result') {
+      return;
+    }
+
+    List<WikiLibraryEntry> parse(Object? raw) {
+      if (raw is! List) return const <WikiLibraryEntry>[];
+      return raw.whereType<Map>().map((Map item) {
+        final Map<String, Object?> m = item.cast<String, Object?>();
+        return WikiLibraryEntry(
+          id: m['id']?.toString() ?? '',
+          title: m['title']?.toString() ?? '',
+          wotScore: _asDouble(m['wotScore']) ?? 3.0,
+        );
+      }).toList(growable: false);
+    }
+
+    state = state.copyWith(
+      authored: parse(event.payload['authored']),
+      saved: parse(event.payload['saved']),
+      loading: false,
+    );
+  }
+
+  double? _asDouble(Object? value) {
+    if (value is double) return value;
+    if (value is int) return value.toDouble();
+    if (value is String) return double.tryParse(value);
+    return null;
+  }
+}
+
+final wikiBacklinksProvider = NotifierProvider.autoDispose
+    .family<WikiBacklinksController, List<WikiLibraryEntry>, String>(
+  (String articleId) => WikiBacklinksController(articleId),
+);
+
+class WikiBacklinksController extends Notifier<List<WikiLibraryEntry>> {
+  WikiBacklinksController(this.articleId);
+
+  final String articleId;
+  StreamSubscription<EngineEvent>? _subscription;
+  int _requestId = 0;
+
+  @override
+  List<WikiLibraryEntry> build() {
+    _subscription = ref.read(engineProvider).events.listen(_onEvent);
+    ref.onDispose(() => _subscription?.cancel());
+    unawaited(refresh());
+    return const <WikiLibraryEntry>[];
+  }
+
+  Future<void> refresh() async {
+    await ref.read(engineProvider).send(
+      EngineRequest(
+        requestId: ++_requestId,
+        module: 'wiki',
+        operation: BackendEndpoints.wikiGetBacklinks,
+        type: EngineOperationType.query,
+        payload: {'dTag': articleId},
+      ),
+    );
+  }
+
+  void _onEvent(EngineEvent event) {
+    if (event.module != 'wiki') return;
+
+    if (event.operation == 'wiki_article.new') {
+      unawaited(refresh());
+      return;
+    }
+    if (event.operation != BackendEndpoints.wikiGetBacklinks || event.type != 'result') {
+      return;
+    }
+    final Object? items = event.payload['items'];
+    if (items is! List) return;
+    state = items.whereType<Map>().map((Map item) {
+      final Map<String, Object?> m = item.cast<String, Object?>();
+      return WikiLibraryEntry(
+        id: m['dTag']?.toString() ?? '',
+        title: m['title']?.toString() ?? '',
+        wotScore: 3.0,
+      );
+    }).toList(growable: false);
   }
 }

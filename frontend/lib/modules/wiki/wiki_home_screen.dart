@@ -6,6 +6,11 @@ import 'wiki_article_screen.dart';
 import 'wiki_edit_screen.dart';
 import 'wiki_providers.dart';
 
+/// The wiki's front door: a personal library (your own articles, and articles you've
+/// explicitly saved) alongside network-wide discovery - an Obsidian-vault-style split
+/// between "what's mine" and "what I've pulled in" rather than a single undifferentiated
+/// feed, per the request for a library that distinguishes authored vs. downloaded
+/// articles.
 class WikiHomeScreen extends ConsumerStatefulWidget {
   const WikiHomeScreen({super.key});
 
@@ -68,52 +73,134 @@ class _WikiHomeScreenState extends ConsumerState<WikiHomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final List<WikiArticleSummary> articles = ref.watch(wikiTrendingProvider);
-    final WikiHomeController controller = ref.read(
-      wikiTrendingProvider.notifier,
-    );
-
-    return Scaffold(
-      appBar: AppBar(title: const Text('wiki')),
-      floatingActionButton: FloatingActionButton(
-        onPressed: () => _createNewArticle(context),
-        backgroundColor: HyfaeColors.accent,
-        child: const Icon(Icons.add, color: HyfaeColors.bg),
-      ),
-      body: Column(
-        children: <Widget>[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(10, 8, 10, 6),
-            child: SearchBar(
-              controller: _searchController,
-              hintText: 'Search articles',
-              leading: const Icon(Icons.search, size: 18),
-              onSubmitted: controller.search,
-            ),
+    return DefaultTabController(
+      length: 3,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('wiki'),
+          bottom: const TabBar(
+            tabs: <Widget>[
+              Tab(text: 'Discover'),
+              Tab(text: 'My Articles'),
+              Tab(text: 'Saved'),
+            ],
           ),
-          Expanded(
-            child: ListView.builder(
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              itemCount: articles.length,
-              itemBuilder: (BuildContext context, int index) {
-                final WikiArticleSummary article = articles[index];
-                return _WikiCard(
-                  title: article.title,
-                  wotScore: article.wotScore,
-                  onTap: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) =>
-                            WikiArticleScreen(articleId: article.id),
+        ),
+        floatingActionButton: FloatingActionButton(
+          onPressed: () => _createNewArticle(context),
+          backgroundColor: HyfaeColors.accent,
+          child: const Icon(Icons.add, color: HyfaeColors.bg),
+        ),
+        body: TabBarView(
+          children: <Widget>[
+            _DiscoverTab(searchController: _searchController),
+            const _LibraryTab(section: _LibrarySection.authored),
+            const _LibraryTab(section: _LibrarySection.saved),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DiscoverTab extends ConsumerWidget {
+  const _DiscoverTab({required this.searchController});
+
+  final TextEditingController searchController;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final List<WikiArticleSummary> articles = ref.watch(wikiTrendingProvider);
+    final WikiHomeController controller = ref.read(wikiTrendingProvider.notifier);
+
+    return Column(
+      children: <Widget>[
+        Padding(
+          padding: const EdgeInsets.fromLTRB(10, 8, 10, 6),
+          child: SearchBar(
+            controller: searchController,
+            hintText: 'Search articles',
+            leading: const Icon(Icons.search, size: 18),
+            onSubmitted: controller.search,
+          ),
+        ),
+        Expanded(
+          child: articles.isEmpty
+              ? const Center(
+                  child: Text('No articles yet.', style: TextStyle(color: HyfaeColors.textMuted)),
+                )
+              : ListView.builder(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  itemCount: articles.length,
+                  itemBuilder: (BuildContext context, int index) {
+                    final WikiArticleSummary article = articles[index];
+                    return _WikiCard(
+                      title: article.title,
+                      wotScore: article.wotScore,
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => WikiArticleScreen(articleId: article.id),
+                        ),
                       ),
                     );
                   },
-                );
-              },
+                ),
+        ),
+      ],
+    );
+  }
+}
+
+enum _LibrarySection { authored, saved }
+
+class _LibraryTab extends ConsumerWidget {
+  const _LibraryTab({required this.section});
+
+  final _LibrarySection section;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final WikiLibraryState library = ref.watch(wikiLibraryProvider);
+    final List<WikiLibraryEntry> entries =
+        section == _LibrarySection.authored ? library.authored : library.saved;
+
+    if (library.loading && entries.isEmpty) {
+      return const Center(child: CircularProgressIndicator(color: HyfaeColors.accent));
+    }
+    if (entries.isEmpty) {
+      return Center(
+        child: Text(
+          section == _LibrarySection.authored
+              ? 'You haven\'t written any articles yet.'
+              : 'Save an article to build your reading library.',
+          style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 12),
+          textAlign: TextAlign.center,
+        ),
+      );
+    }
+
+    return ListView.builder(
+      padding: const EdgeInsets.all(10),
+      itemCount: entries.length,
+      itemBuilder: (BuildContext context, int index) {
+        final WikiLibraryEntry entry = entries[index];
+        return _WikiCard(
+          title: entry.title,
+          wotScore: entry.wotScore,
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => WikiArticleScreen(articleId: entry.id),
             ),
           ),
-        ],
-      ),
+          trailing: section == _LibrarySection.saved
+              ? IconButton(
+                  tooltip: 'Remove from library',
+                  icon: const Icon(Icons.bookmark_remove_outlined, color: HyfaeColors.textMuted, size: 18),
+                  onPressed: () => ref.read(wikiLibraryProvider.notifier).unsave(entry.id),
+                )
+              : null,
+        );
+      },
     );
   }
 }
@@ -123,11 +210,13 @@ class _WikiCard extends StatelessWidget {
     required this.title,
     required this.wotScore,
     required this.onTap,
+    this.trailing,
   });
 
   final String title;
   final double wotScore;
   final VoidCallback onTap;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -150,13 +239,20 @@ class _WikiCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            Text(
-              title,
-              style: const TextStyle(
-                color: HyfaeColors.text,
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
-              ),
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    title,
+                    style: const TextStyle(
+                      color: HyfaeColors.text,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+                if (trailing != null) trailing!,
+              ],
             ),
             const SizedBox(height: 6),
 
@@ -188,9 +284,9 @@ class _WikiCard extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 8),
-            Text(
+            const Text(
               'Tap to read article...',
-              style: const TextStyle(
+              style: TextStyle(
                 color: HyfaeColors.textDim,
                 fontSize: 11,
                 height: 1.5,

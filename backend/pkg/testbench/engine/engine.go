@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 
 	"nod3zer0/hyfae-v2/backend/pkg/chat"
+	"nod3zer0/hyfae-v2/backend/pkg/comment"
 	"nod3zer0/hyfae-v2/backend/pkg/friendship"
 	"nod3zer0/hyfae-v2/backend/pkg/identity"
 	"nod3zer0/hyfae-v2/backend/pkg/network"
@@ -30,6 +31,7 @@ type Engine struct {
 	friendshipSvc *friendship.Service
 	rendezvousSvc *rendezvous.Service
 	wikiSvc       *wiki.Service
+	commentSvc    *comment.Service
 }
 
 // NewEngine creates a new testbench engine with the specified database path.
@@ -75,6 +77,9 @@ func NewEngine(dbPath string) (*Engine, error) {
 	// Wiki service depends on network for WoT scoring, same as twitter/reddit
 	wikiSvc := wiki.NewService(db, networkSvc)
 
+	// Comment service - generic, no dependency on any other module's scoring.
+	commentSvc := comment.NewService(db)
+
 	return &Engine{
 		db:            db,
 		ctx:           ctx,
@@ -86,6 +91,7 @@ func NewEngine(dbPath string) (*Engine, error) {
 		swarmSvc:      swarmSvc,
 		friendshipSvc: friendshipSvc,
 		wikiSvc:       wikiSvc,
+		commentSvc:    commentSvc,
 	}, nil
 }
 
@@ -152,4 +158,9 @@ func (e *Engine) RendezvousService() *rendezvous.Service {
 // WikiService returns the wiki service
 func (e *Engine) WikiService() *wiki.Service {
 	return e.wikiSvc
+}
+
+// CommentService returns the generic NIP-22 comment service.
+func (e *Engine) CommentService() *comment.Service {
+	return e.commentSvc
 }

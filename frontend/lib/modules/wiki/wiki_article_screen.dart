@@ -3,12 +3,16 @@ import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../shared/theme/app_theme.dart';
+import '../../shared/utils/wikilink_parser.dart';
 import '../../shared/widgets/add_context_sheet.dart';
 import '../../shared/widgets/avatar_widget.dart';
 import '../../shared/widgets/wot_score_badge.dart';
+import 'wiki_backlinks_panel.dart';
 import 'wiki_diff_screen.dart';
 import 'widgets/wiki_alternate_versions_sheet.dart';
 import 'wiki_edit_screen.dart';
+import 'wiki_graph_screen.dart';
+import 'wiki_merge_requests_screen.dart';
 import 'wiki_providers.dart';
 import 'wiki_revision_screen.dart';
 
@@ -33,6 +37,17 @@ class WikiArticleScreen extends ConsumerWidget {
         title: const Text('article'),
         actions: <Widget>[
           IconButton(
+            tooltip: 'Local graph',
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => WikiGraphScreen(articleId: articleId),
+                ),
+              );
+            },
+            icon: const Icon(Icons.hub_outlined),
+          ),
+          IconButton(
             tooltip: 'Revision history',
             onPressed: () {
               Navigator.of(context).push(
@@ -42,6 +57,28 @@ class WikiArticleScreen extends ConsumerWidget {
               );
             },
             icon: const Icon(Icons.history),
+          ),
+          IconButton(
+            tooltip: 'Save to library',
+            onPressed: () async {
+              await ref.read(wikiLibraryProvider.notifier).save(articleId);
+              if (!context.mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Saved to your library'), duration: Duration(seconds: 2)),
+              );
+            },
+            icon: const Icon(Icons.bookmark_add_outlined),
+          ),
+          IconButton(
+            tooltip: 'Merge requests',
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => WikiMergeRequestsScreen(articleId: articleId),
+                ),
+              );
+            },
+            icon: const Icon(Icons.call_merge),
           ),
           IconButton(
             tooltip: 'Edit article',
@@ -221,14 +258,28 @@ class WikiArticleScreen extends ConsumerWidget {
                     )
                   else
                     MarkdownBody(
-                      data: primary.content,
+                      data: preprocessWikilinks(primary.content),
                       styleSheet: MarkdownStyleSheet(
                         p: const TextStyle(color: HyfaeColors.textDim, fontSize: 13, height: 1.6),
                         h1: const TextStyle(color: HyfaeColors.text, fontSize: 20, fontWeight: FontWeight.bold),
                         h2: const TextStyle(color: HyfaeColors.text, fontSize: 17, fontWeight: FontWeight.bold),
                         h3: const TextStyle(color: HyfaeColors.text, fontSize: 15, fontWeight: FontWeight.bold),
+                        a: const TextStyle(color: HyfaeColors.accent, decoration: TextDecoration.underline),
                       ),
+                      onTapLink: (String text, String? href, String title) {
+                        final String? linkedId = wikiLinkArticleId(href);
+                        if (linkedId == null || linkedId.isEmpty) return;
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => WikiArticleScreen(articleId: linkedId),
+                          ),
+                        );
+                      },
                     ),
+                  if (primary != null) ...<Widget>[
+                    const SizedBox(height: 16),
+                    WikiBacklinksPanel(articleId: articleId),
+                  ],
                 ],
               ),
             ),
@@ -246,8 +297,8 @@ class WikiArticleScreen extends ConsumerWidget {
     final version = selection.version;
     switch (selection.action) {
       case WikiVersionAction.use:
-        // Score 5 (maximum, matching the app-wide WotRatingValue scale): explicitly
-        // choosing a specific version is itself the strongest possible trust signal —
+        // Score 5 (maximum): explicitly choosing a specific version is itself the
+        // strongest possible trust signal —
         // no need for a second "how much do you trust this" prompt on top of it.
         try {
           await ref.read(wikiVersionsProvider.notifier).acceptVersion(version.authorPub, articleId, 5);
@@ -283,13 +334,27 @@ class WikiArticleScreen extends ConsumerWidget {
         );
         return;
       case WikiVersionAction.compare:
-        Navigator.of(context).push(
-          MaterialPageRoute<void>(
+        final String? resolved = await Navigator.of(context).push<String>(
+          MaterialPageRoute<String>(
             builder: (_) => WikiDiffScreen(
               primaryLabel: 'your current version',
               primaryContent: primary?.content ?? '',
               alternateLabel: version.authorNickname,
               alternateContent: version.content,
+            ),
+          ),
+        );
+        // A resolution was picked - offer to continue as a fork seeded from it, rather
+        // than discarding the reader's cherry-picked choices.
+        if (resolved == null || !context.mounted) return;
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => WikiEditScreen(
+              articleId: articleId,
+              forkOfEventId: version.eventId,
+              forkOfAuthorPub: version.authorPub,
+              initialTitle: version.title,
+              initialContent: resolved,
             ),
           ),
         );
