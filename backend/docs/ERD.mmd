@@ -1,198 +1,442 @@
 erDiagram
-    %% === Social Graph ===
-    %% NodeNode = trust between nodes (friend_trust in DB)
-    %% Relationship = user's structural edges only (follow/friend/blocked/know)
-    Node ||--o{ NodeNode : "trusts"
-    Node ||--o{ NodeNode : "is trusted by"
-    NodeNode ||--o{ NodeNodeTag : "scoped opinion"
-    NodeNodeTag }o--|| Tag : "on topic"
+    %% Regenerated from pkg/store/sql/schema.sql (+ migrations in pkg/store/db.go) —
+    %% treat schema.sql as ground truth if this ever drifts again.
 
-    %% === Content ===
-    %% All content carries optional Intent (author's tone signal)
-    Node ||--o{ Post : Author
-    User ||--o{ Post : Author
-    Post ||--o{ PostReply : "has replies"
-    PostReply ||--|| Post : "reply is a"
+    %% Naming: entity names are PascalCase(table_name), 1:1 with the real table, so
+    %% this can be diffed against schema.sql mechanically. The previous version used
+    %% abstracted names (Rating, NodeNode, QuotePost) that didn't match any physical
+    %% table and caused confusion (see docs/tmp.md) — not repeating that mistake.
 
-    Post }o--o{ Tag : Has
+    %% Relationship lines are drawn only for DB-enforced foreign keys. Several
+    %% pubkey/event-id columns are intentionally *not* FK'd (soft references, so rows
+    %% can point at nodes/events not yet locally known) — noted inline where relevant,
+    %% no relationship line drawn for those.
 
-    %% ContextNote = community note added to a post
+    %% Known open design questions (not yet decided, so not reflected below as if
+    %% they were) — see docs/tmp.md:
+    %%   - ContextNote vs quote-post (Post + PostRepost id LIKE 'quote_%') convergence.
+    %%   - Whether Relationship should be restricted to User-originated edges only
+    %%     (today it already stores arbitrary Node-to-Node edges, e.g. ingested
+    %%     Kind-3 contact lists between two remote nodes).
+
+    %% === Identity & Graph ===
+    User ||--|| Node : "is also a"
+    Node ||--o{ Relationship : "from"
+    Relationship }o--|| Node : "to"
+
+    %% === Web of Trust ===
+    %% TrustEvaluation = MY OWN tag-scoped opinion of a node (one row per subject+tag).
+    %% FriendTrust = a FRIEND's shared opinion, ingested via gift-wrapped DM
+    %% (pkg/friendship + pkg/wot) — same shape, different owner, separate table.
+    %% Neither is a post-level rating despite the Kind-7 reaction transport detail in
+    %% trustEvaluate (pkg/network) — see docs/tmp.md #1.
+    Node ||--o{ TrustEvaluation : "subject of"
+    Node ||--o{ FriendTrust : "shared by (soft ref)"
+    Node ||--o{ FriendTrust : "about (soft ref)"
+
+    %% === Friendship Protocol (NIP-59 gift-wrapped) ===
+    %% counterpart_pub has no DB-enforced FK (friend_request/friend_trust predate
+    %% node FKs being added elsewhere), but is always a Node in practice.
+    Node ||--o{ FriendRequest : "with (soft ref)"
+
+    %% === Posts (Twitter-like) ===
+    Node ||--o{ Post : authors
+    Post ||--o{ PostMedia : attaches
+    Post ||--o{ PostReply : "is parent of"
+    Post ||--o{ PostTag : tagged
+    Tag ||--o{ PostTag : tags
+    Tag ||--o{ Tag : "parent of"
+    Node ||--o{ PostRepost : reposts
+    Node ||--o{ PostLike : reacts
     Post ||--o{ ContextNote : "has context"
-    ContextNote }o--|| Node : Author
-    ContextNote }o--|| User : Author
+    Node ||--o{ ContextNote : authors
+    Node ||--o{ TagRepair : suggests
 
-    %% QuotePost = quote post (quote + intent)
-    QuotePost ||--|| Post : "quotes"
-    QuotePost }o--|| Node : Author
-    QuotePost }o--|| User : Author
+    %% === Wiki (NIP-54) ===
+    Node ||--o{ WikiArticle : authors
+    WikiArticle ||--o{ WikiArticleHead : "current head of"
+    Node ||--o{ WikiArticleHead : authors
+    Node ||--o{ WikiEndorsement : labels
+    Post ||--o{ PostWikiContext : "has attached"
+    Node ||--o{ WikiMergeRequest : "targets (author)"
+    Node ||--o{ WikiMergeRequest : proposes
 
-    Repost ||--|| Post : "reposts"
-    Repost }o--|| Node : "reposter"
-
-    %% === Engagement ===
-    %% Rating = 1D slider per post, scoped by tags, aggregated to author
-    %% No separate like/reaction -- the slider IS the engagement signal
-    Post ||--o{ Rating : has
-    Rating }o--o{ Tag : Has
-    Rating }o--|| Node : Author
-    Rating }o--|| User : Author
-
-    %% === Relationships (User-to-Node only) ===
-    User ||--o{ Relationship : has
-    Relationship ||--|| Node : "target"
-
-    User ||--o{ FriendRequest : has
-    FriendRequest ||--|| Node : "with"
+    %% === Comments (NIP-22, generic — root/parent may be Post, WikiMergeRequest, etc; ===
+    %% === not FK'd since the target kind varies)                                      ===
+    Node ||--o{ Comment : authors
 
     %% === Messaging ===
     Node ||--o{ DirectMessage : sends
     Node ||--o{ DirectMessage : receives
 
     %% === Relay Infrastructure ===
-    Node ||--o{ NodeRelay : uses
-    NodeRelay }o--|| Relay : uses
-    User ||--o{ UserRelay : uses
-    UserRelay }o--|| Relay : uses
+    %% user_relay.pubkey/relay_url and relay itself have no enforced FKs (a relay
+    %% list can reference relays this node has never connected to).
+    Relay ||--o{ UserRelay : "known via (soft ref)"
 
-    Tag ||--o{ TagRelay : IsOn
-    TagRelay }o--|| Relay : IsOn
+    %% === P2P / Swarm (libp2p + Bitswap-style content routing, pkg/swarm) ===
+    %% Peer/CID/pubkey columns here are plain TEXT, not FK'd to Node — the swarm layer
+    %% identifies peers by libp2p peer_id, only loosely correlated to a Nostr pubkey.
+
+    %% === Config ===
+    %% Config is a standalone key-value store, no relationships.
 
     %% === Entity Definitions ===
 
+    User {
+        string nostr_pub PK
+        string encrypted_nostr_priv "misleadingly named — plain hex, not encrypted"
+        string nickname
+    }
+
     Node {
-        string npub
+        string nostr_pub PK
         string nickname
         string avatar_url
         int last_seen "staleness detection"
     }
 
-    User {
-        string npub
-        string encrypted_priv
-        string nickname
+    Relationship {
+        string from_pub FK
+        string to_pub FK
+        string kind "follow | friend | blocked | know"
+        int created_at
+        int updated_at
     }
 
-    NodeNode {
-        string from_pub
-        string to_pub
+    TrustEvaluation {
+        string id PK
+        string subject_pub FK
+        string tag "freeform hierarchical, not FK'd to Tag"
+        float weight "0.0-1.0, quality axis"
+        float agreement "nullable, -1.0-1.0, agree/disagree axis — independent of weight"
+        string source "slider | compass | wiki-accept | ..."
+        string note
+        int updated_at
+        "UNIQUE(subject_pub, tag) — one row per subject+tag, overwritten on re-evaluation"
     }
 
-    NodeNodeTag {
-        float weight
-        int updated_at "staleness detection"
+    FriendTrust {
+        string friend_pub "who shared this opinion (soft ref to Node)"
+        string subject_pub "who the opinion is about (soft ref to Node)"
+        string tag
+        float weight "0.0-1.0"
+        int updated_at
+        "PK (friend_pub, subject_pub, tag) — raw ingredient for future transitive trust"
+    }
+
+    FriendRequest {
+        string counterpart_pub PK "soft ref to Node"
+        string direction "sent | received"
+        string status "pending | accepted"
+        int created_at
     }
 
     Post {
         string event_id PK
+        string author_pub FK
         string content
+        string signature
         int created_at
-        Intent intent "optional tone signal"
+        float intent_x "nullable — playful to serious"
+        float intent_y "nullable — destructive to constructive"
+        string raw_event "full signed event JSON, for republish/bridging"
+    }
+
+    PostMedia {
+        int id PK
+        string post_event_id FK
+        string url
+        string sha256_hash
+        string cid
+        string mime_type
+        int width
+        int height
+        string blurhash
+        int file_size
+        int sort_order
     }
 
     PostReply {
-        string reply_event_id
-        string parent_event_id
-        Intent intent "optional tone signal"
-    }
-
-    QuotePost {
-        string repost_event_id
-        string original_event_id
-        Intent intent "tone of the community note"
-    }
-
-    ContextNote {
-        string post_id
-        string author_pub
-        string note
-        float x_coord "compass X"
-        float y_coord "compass Y"
+        string id PK
+        string reply_event_id FK "UNIQUE"
+        string parent_event_id "soft ref — parent may not be locally known"
+        string root_event_id "memoized thread root, not walked at read time"
         int created_at
     }
 
-    Repost {
-        string repost_event_id
-        string original_event_id
-        string reposter_pub
+    PostRepost {
+        string id PK "id LIKE 'quote_%' distinguishes quote-posts from plain reposts"
+        string repost_event_id "UNIQUE, soft ref to Post for quotes"
+        string original_event_id "soft ref — target may not be locally known"
+        string reposter_pub FK
+        int created_at
     }
 
-    Rating {
-        float weight "0-1 slider value"
-        int updated_at "staleness detection"
+    PostLike {
+        string id PK
+        string reaction_event_id "UNIQUE — Kind-7 reaction, not stored as a Post"
+        string target_event_id "soft ref"
+        string liker_pub FK
+        string content "+ | - | emoji"
+        int created_at
     }
 
-    Relationship {
-        RelType kind
-        int updated_at "staleness detection"
-    }
-
-    RelType {
-        string follow
-        string friend
-        string blocked
-        string know
-    }
-
-    FriendRequest {
-        string counterpart_pub
-        Direction direction
-        Status status
-    }
-
-    Direction {
-        string sent
-        string received
-    }
-
-    Status {
-        string pending
-        string accepted
-    }
-
-    DirectMessage {
-        string sender_pub
-        string receiver_pub
-        string encrypted_content
+    ContextNote {
+        string id PK
+        string post_id FK
+        string author_pub FK
+        string note
+        float x_coord "trust compass X, required (unlike Post.intent_x)"
+        float y_coord "trust compass Y, required"
+        int created_at
     }
 
     Tag {
-        string name
+        string name PK
+        string parent "self-referential hierarchy, not DB-enforced"
+        int created_at
+    }
+
+    PostTag {
+        string post_event_id FK
+        string tag_name FK
+        string source "author | ... (e.g. tag-repair suggestions)"
+        int created_at
+        "PK (post_event_id, tag_name)"
+    }
+
+    TagRepair {
+        string id PK
+        string post_event_id "soft ref"
+        string author_pub FK
+        string suggested_tags
+        string reason
+        string event_id "nullable — hyfae/tag-repair NIP-32 label event, once published"
+        int created_at
+    }
+
+    WikiArticle {
+        string event_id PK
+        string d_tag
+        string author_pub FK
+        string title
+        string content
+        string fork_of_event_id
+        string fork_of_coordinate
+        string defer_of_event_id
+        string defer_of_coordinate
+        string source_post_id
+        int created_at
+        string raw_event
+        "Append-only — one row per revision ever received, the full 'multiverse' DAG"
+    }
+
+    WikiArticleHead {
+        string d_tag
+        string author_pub FK
+        string event_id FK
+        int created_at
+        "PK (d_tag, author_pub) — latest-per-author pointer, created_at-guarded upsert"
+    }
+
+    WikiEndorsement {
+        string event_id PK
+        string target_event_id "soft ref to WikiArticle"
+        string target_coordinate
+        string labeler_pub FK
+        string label_value "endorse | debunk"
+        string reason
+        int created_at
+        "Append-only NIP-32 (kind 1985) label"
+    }
+
+    WikiEndorsementHead {
+        string target_event_id "soft ref, not FK'd"
+        string labeler_pub "soft ref, not FK'd"
+        string label_value "endorse | debunk"
+        int created_at
+        "PK (target_event_id, labeler_pub) — latest verdict, created_at-guarded"
+    }
+
+    PostWikiContext {
+        int id PK
+        string post_event_id FK
+        string d_tag
+        string wiki_event_id "soft ref, may be empty"
+        string attached_by
+        int wot_rating "nullable"
+        int created_at
+        "UNIQUE(post_event_id, d_tag) — local-only, not federated"
+    }
+
+    WikiMergeRequest {
+        string event_id PK
+        string target_d_tag
+        string target_author_pub FK
+        string base_event_id "soft ref"
+        string proposed_event_id "soft ref"
+        string proposer_pub FK
+        string message
+        int created_at
+        string raw_event
+        "Append-only NIP-54 (kind 818) proposal"
+    }
+
+    WikiMergeRequestResponse {
+        string mr_event_id FK
+        string responder_pub "soft ref, not FK'd"
+        string verdict "accept | reject"
+        string event_id "the underlying Kind-7 reaction event"
+        int created_at
+        "PK (mr_event_id, responder_pub) — latest verdict, created_at-guarded"
+    }
+
+    WikiSavedArticle {
+        string d_tag PK
+        int saved_at
+        "Local-only reading-list bookmark, not federated"
+    }
+
+    Comment {
+        string event_id PK
+        string root_event_id "soft ref, polymorphic — target kind varies"
+        int root_kind
+        string root_author_pub
+        string parent_event_id "soft ref, empty for top-level comments"
+        string parent_author_pub
+        string author_pub FK
+        string content
+        int created_at
+        string raw_event
+        "NIP-22 (kind 1111) generic 'discuss any event' primitive — Append-only"
+    }
+
+    DirectMessage {
+        string id PK
+        string sender_pub FK
+        string receiver_pub FK
+        string encrypted_content
+        int created_at
     }
 
     Relay {
-        string url
-        string relay_type
-    }
-
-    NodeRelay {
-        relay_type type
-        int updated_at "staleness detection"
-    }
-
-    relay_type {
-        string Inbox
-        string Outbox
-        string Both
-        string Temp
-        string Knows "aware of but not using"
+        string url PK
+        int is_custom
+        string relay_type "general | inbox | outbox | ..."
     }
 
     UserRelay {
-        relay_type type
-        int updated_at "staleness detection"
-    }
-
-    TagRelay {
-        int activity "aggregated - no per-source tracking"
-        int updated_at "staleness detection"
-    }
-
-    Intent {
-        float x "playful to serious"
-        float y "destructive to constructive"
+        string pubkey "soft ref — NIP-65 relay list metadata for ANY known pubkey"
+        string relay_url "soft ref"
+        string role "inbox | outbox | both"
+        int updated_at
+        "PK (pubkey, relay_url)"
     }
 
     Config {
         string key PK
         string value
+        int updated_at
+    }
+
+    WantlistCache {
+        string want_key PK
+        int fulfilled_at
+        string fulfilled_by
+        "Dedup for pkg/rendezvous wantlist fulfillment (Archive Mode)"
+    }
+
+    P2pBlock {
+        string cid PK
+        string sha256_hash
+        string data_path
+        int size_bytes
+        int pinned
+        int created_at
+        "Local block storage metadata (actual bytes on filesystem)"
+    }
+
+    P2pIdentity {
+        int id PK "singleton, CHECK(id = 1)"
+        string peer_id
+        string private_key
+        string ygg_private_key "nullable"
+        int created_at
+    }
+
+    P2pPeer {
+        string peer_id PK
+        string nostr_pub "not FK'd — swarm identity, loosely correlated to Node"
+        string multiaddr
+        string http_gateway
+        string role "desktop | ..."
+        int last_seen
+        int created_at
+    }
+
+    P2pSeeder {
+        string cid
+        string peer_id
+        string http_gateway
+        int announced_at
+        int expires_at
+        "PK (cid, peer_id) — ephemeral, from gossip announcements"
+    }
+
+    P2pLedger {
+        string peer_id PK
+        int bytes_sent
+        int bytes_received
+        int blocks_sent
+        int blocks_received
+        int last_exchange
+        "Local Bitswap-style exchange ledger"
+    }
+
+    P2pReputation {
+        string subject_pub
+        string attester_pub
+        int bytes_received
+        int blocks_received
+        string event_id
+        int updated_at
+        "PK (subject_pub, attester_pub) — 'I received X from Y' attestations"
+    }
+
+    P2pUpload {
+        string id PK
+        string sha256_hash
+        int file_size
+        string mime_type
+        string status "pending | requesting | accepted | uploading | complete | failed"
+        string volunteer_pub "nullable"
+        string volunteer_peer "nullable"
+        string upload_url
+        string upload_token
+        string nip94_event_id
+        string error_message
+        int created_at
+        "Cooperative upload tracking, mobile to volunteer PC"
+    }
+
+    P2pRoute {
+        string sha256_hash
+        string peer_pub
+        string source "download | gossip | redirect"
+        float confidence
+        int learned_at
+        int expires_at
+        "PK (sha256_hash, peer_pub) — content routing table"
+    }
+
+    P2pPeerAddr {
+        string nostr_pub PK
+        string peer_id
+        string multiaddrs
+        string http_gateway
+        string ygg_addr
+        int updated_at
+        int expires_at
+        "From Nostr Kind-10094 replaceable events — friend network addresses"
     }
