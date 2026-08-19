@@ -110,6 +110,25 @@ CREATE TABLE IF NOT EXISTS trust_evaluation (
 CREATE INDEX IF NOT EXISTS idx_trust_eval_subject ON trust_evaluation(subject_pub);
 CREATE INDEX IF NOT EXISTS idx_trust_eval_tag ON trust_evaluation(tag);
 
+-- Local user's own two-axis (weight/agreement) rating of a specific post. One row
+-- per post (re-rating overwrites, same last-write-wins convention as
+-- trust_evaluation). This is the raw signal trust_evaluation is aggregated FROM
+-- for real hashtag-scoped ratings (see pkg/wot.RecordPostRating) — trust_evaluation
+-- becomes a recompute-and-cache of AVG(weight)/AVG(agreement) across an author's
+-- rated posts per tag, rather than something a single UI action sets directly.
+-- Deliberately separate from post.intent_x/intent_y: those are parsed from the
+-- AUTHOR's own signed Nostr event tag (federated, published data, for any author
+-- local or remote — see pkg/twitter/sync.go's storePost), while this is the local
+-- READER's own private, unpublished opinion of someone else's post.
+CREATE TABLE IF NOT EXISTS post_rating (
+    post_event_id TEXT    PRIMARY KEY REFERENCES post(event_id) ON DELETE CASCADE,
+    weight        REAL    NOT NULL CHECK(weight >= 0.0 AND weight <= 1.0),
+    agreement     REAL    CHECK(agreement >= -1.0 AND agreement <= 1.0),
+    source        TEXT    NOT NULL DEFAULT 'compass',
+    created_at    INTEGER NOT NULL DEFAULT (unixepoch()),
+    updated_at    INTEGER NOT NULL DEFAULT (unixepoch())
+);
+
 -- Track which post is a reply to which parent (for Twitter-style threads)
 -- Note: parent_event_id has no foreign key constraint to allow tracking replies
 -- even when the parent post isn't in our local database

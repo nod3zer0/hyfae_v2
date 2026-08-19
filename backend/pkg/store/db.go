@@ -89,6 +89,19 @@ func Open(path string) (*DB, error) {
 		log.Printf("[store] Failed to ensure wiki tables: %v", err)
 	}
 
+	// New table (not a column addition), same reasoning as wantlist_cache above —
+	// backs pkg/wot's per-post rating, aggregated into trust_evaluation.
+	if _, err := db.sql.Exec(`CREATE TABLE IF NOT EXISTS post_rating (
+		post_event_id TEXT    PRIMARY KEY REFERENCES post(event_id) ON DELETE CASCADE,
+		weight        REAL    NOT NULL CHECK(weight >= 0.0 AND weight <= 1.0),
+		agreement     REAL    CHECK(agreement >= -1.0 AND agreement <= 1.0),
+		source        TEXT    NOT NULL DEFAULT 'compass',
+		created_at    INTEGER NOT NULL DEFAULT (unixepoch()),
+		updated_at    INTEGER NOT NULL DEFAULT (unixepoch())
+	)`); err != nil {
+		log.Printf("[store] Failed to ensure post_rating table: %v", err)
+	}
+
 	// Cheap and idempotent once caught up (finds nothing to delete after the
 	// first pass) — cleans up post_media rows stacked up by a since-fixed
 	// duplication bug in pkg/twitter/sync.go's storePost. A full schema

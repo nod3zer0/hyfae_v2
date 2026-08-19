@@ -209,6 +209,25 @@ ON CONFLICT(reply_event_id) DO NOTHING;
 -- name: GetPostById :one
 SELECT * FROM post WHERE event_id = ?;
 
+-- name: UpsertPostRating :exec
+INSERT INTO post_rating (post_event_id, weight, agreement, source, updated_at)
+VALUES (?, ?, ?, ?, unixepoch())
+ON CONFLICT(post_event_id) DO UPDATE SET
+    weight     = excluded.weight,
+    agreement  = excluded.agreement,
+    source     = excluded.source,
+    updated_at = excluded.updated_at;
+
+-- name: GetAuthorTagRatingAverage :one
+-- Drives pkg/wot.RecordPostRating's recompute-and-cache of trust_evaluation:
+-- averages every post_rating the local user has given to author_pub's posts
+-- tagged tag_name.
+SELECT AVG(pr.weight) AS avg_weight, AVG(pr.agreement) AS avg_agreement, COUNT(*) AS n
+FROM post_rating pr
+JOIN post p ON p.event_id = pr.post_event_id
+JOIN post_tag pt ON pt.post_event_id = p.event_id
+WHERE p.author_pub = ? AND pt.tag_name = ?;
+
 -- name: GetMyTrustEvaluations :many
 SELECT
     te.*,

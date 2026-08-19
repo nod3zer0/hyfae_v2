@@ -104,6 +104,45 @@ func Overall(ctx context.Context, db *store.DB, subjectPub string) float64 {
 	return (sum / float64(len(evals))) * 5.0
 }
 
+// Agreement returns the raw -1.0..1.0 agreement value for subjectPub on tag,
+// walking up the tag hierarchy like Weight, skipping rows whose agreement is
+// unset (not every evaluation carries a stance — e.g. wiki accept-version trust
+// bumps only ever mean quality). Defaults to 0.0 (neutral) if none exists
+// anywhere in the hierarchy — 0.0, not 0.5 like Weight, since agreement's scale
+// is centered on zero, not the 0-1 quality scale.
+func Agreement(ctx context.Context, db *store.DB, subjectPub, tag string) float64 {
+	if tag == "" {
+		return 0.0
+	}
+	if eval, ok := Get(ctx, db, subjectPub, tag); ok && eval.Agreement.Valid {
+		return eval.Agreement.Float64
+	}
+	return Agreement(ctx, db, subjectPub, parentTag(tag))
+}
+
+// OverallAgreement averages agreement across every tag row for subjectPub that
+// carries one (rows with no stance are skipped, not treated as 0.0), defaulting
+// to 0.0 (neutral) when none exist.
+func OverallAgreement(ctx context.Context, db *store.DB, subjectPub string) float64 {
+	evals, err := GetAllForSubject(ctx, db, subjectPub)
+	if err != nil || len(evals) == 0 {
+		return 0.0
+	}
+
+	var sum float64
+	var n int
+	for _, e := range evals {
+		if e.Agreement.Valid {
+			sum += e.Agreement.Float64
+			n++
+		}
+	}
+	if n == 0 {
+		return 0.0
+	}
+	return sum / float64(n)
+}
+
 // parentTag extracts the parent tag from a hierarchical tag.
 // e.g., "tech/programming/dart" -> "tech/programming"
 func parentTag(tag string) string {

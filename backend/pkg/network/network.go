@@ -411,6 +411,11 @@ func (s *Service) trustEvaluate(payload json.RawMessage) (json.RawMessage, error
 		Source     string   `json:"source"`
 		Note       string   `json:"note,omitempty"`
 		ActivePriv string   `json:"activePriv,omitempty"`
+		// PostID, when set, scopes this rating to a specific post (pkg/wot's
+		// post_rating table) instead of directly upserting subjectPub+tag — the
+		// aggregate across that author's rated posts is recomputed and cached into
+		// trust_evaluation instead. See wot.RecordPostRating.
+		PostID string `json:"postId,omitempty"`
 	}
 	if err := json.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("network: invalid trust.evaluate payload: %w", err)
@@ -436,28 +441,49 @@ func (s *Service) trustEvaluate(payload json.RawMessage) (json.RawMessage, error
 
 	ctx := context.Background()
 
-	err := wot.Upsert(ctx, s.db, wot.Evaluation{
-		SubjectPub: subjectPub,
-		Tag:        req.Tag,
-		Weight:     req.Weight,
-		Agreement:  req.Agreement,
-		Source:     req.Source,
-		Note:       req.Note,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("network: failed to upsert trust evaluation: %w", err)
+	// PostID scopes this rating to a specific post: it's recorded in
+	// wot's post_rating table, and the affected author+tag trust_evaluation rows
+	// (one per tag the post carries) are recomputed as an average, rather than
+	// this single call directly overwriting subjectPub+tag. Without PostID,
+	// behavior is unchanged from before this field existed.
+	var updated []wot.Evaluation
+	if req.PostID != "" {
+		evals, err := wot.RecordPostRating(ctx, s.db, req.PostID, req.Weight, req.Agreement, req.Source)
+		if err != nil {
+			return nil, fmt.Errorf("network: failed to record post rating: %w", err)
+		}
+		updated = evals
+		if post, err := s.db.Q.GetPostById(ctx, req.PostID); err == nil {
+			subjectPub = post.AuthorPub
+		}
+		log.Printf("[network] Post rating: %s (post %s) = %.2f (source: %s), %d tag(s) updated",
+			subjectPub[:8], req.PostID[:8], req.Weight, req.Source, len(updated))
+	} else {
+		if err := wot.Upsert(ctx, s.db, wot.Evaluation{
+			SubjectPub: subjectPub,
+			Tag:        req.Tag,
+			Weight:     req.Weight,
+			Agreement:  req.Agreement,
+			Source:     req.Source,
+			Note:       req.Note,
+		}); err != nil {
+			return nil, fmt.Errorf("network: failed to upsert trust evaluation: %w", err)
+		}
+		updated = []wot.Evaluation{{SubjectPub: subjectPub, Tag: req.Tag, Weight: req.Weight, Agreement: req.Agreement, Source: req.Source, Note: req.Note}}
+		log.Printf("[network] Trust evaluation: %s on tag '%s' = %.2f (source: %s)", subjectPub[:8], req.Tag, req.Weight, req.Source)
 	}
 
-	log.Printf("[network] Trust evaluation: %s on tag '%s' = %.2f (source: %s)", subjectPub[:8], req.Tag, req.Weight, req.Source)
-
-	// Broadcast the update to friends over gift-wrapped DMs. ActivePriv is optional
-	// here (older/other callers of trust.evaluate don't send it) — when absent we
-	// just skip the friend broadcast rather than failing the evaluation itself.
+	// Broadcast the update(s) to friends over gift-wrapped DMs. ActivePriv is
+	// optional here (older/other callers of trust.evaluate don't send it) — when
+	// absent we just skip the friend broadcast rather than failing the evaluation
+	// itself. A post-rating can update more than one tag (one broadcast each).
 	if req.ActivePriv != "" {
 		if _, privHex, err := nip19.Decode(req.ActivePriv); err == nil {
 			if signer, err := identity.NewSigner(privHex.(string)); err == nil {
-				if err := friendship.ShareTrustUpdate(ctx, s.db, s.manager(), signer, subjectPub, req.Tag, req.Weight); err != nil {
-					log.Printf("[network] Failed to share trust update with friends: %v", err)
+				for _, e := range updated {
+					if err := friendship.ShareTrustUpdate(ctx, s.db, s.manager(), signer, e.SubjectPub, e.Tag, e.Weight); err != nil {
+						log.Printf("[network] Failed to share trust update with friends: %v", err)
+					}
 				}
 			} else {
 				log.Printf("[network] Cannot share trust update, invalid private key: %v", err)

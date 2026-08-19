@@ -25,7 +25,10 @@ erDiagram
     Relationship }o--|| Node : "to"
 
     %% === Web of Trust ===
-    %% TrustEvaluation = MY OWN tag-scoped opinion of a node (one row per subject+tag).
+    %% TrustEvaluation = MY OWN tag-scoped opinion of a node (one row per subject+tag),
+    %% written two ways: directly (wot.Upsert — e.g. wiki acceptWikiVersion, tag=""),
+    %% or as a recompute-and-cache aggregate over PostRating (wot.RecordPostRating,
+    %% real hashtags) — same table/shape either way, see the PostRating note below.
     %% FriendTrust = a FRIEND's shared opinion, ingested via gift-wrapped DM
     %% (pkg/friendship + pkg/wot) — same shape, different owner, separate table.
     %% Neither is a post-level rating despite the Kind-7 reaction transport detail in
@@ -33,6 +36,13 @@ erDiagram
     Node ||--o{ TrustEvaluation : "subject of"
     Node ||--o{ FriendTrust : "shared by (soft ref)"
     Node ||--o{ FriendTrust : "about (soft ref)"
+    %% Not a DB-enforced FK — an app-computed aggregate (pkg/wot.RecordPostRating):
+    %% for each tag a rated post carries, AVG(weight)/AVG(agreement) across every
+    %% PostRating on that author's posts with that tag is recomputed and upserted
+    %% into TrustEvaluation on every write (recompute-and-cache, no SQL triggers —
+    %% none exist anywhere in this schema; matches the wiki_article_head upsert
+    %% pattern). Keeps every wot.Weight/Score/Overall read an O(1) indexed lookup.
+    PostRating }o..o{ TrustEvaluation : "aggregates into (via Post/PostTag)"
 
     %% === Friendship Protocol (NIP-59 gift-wrapped) ===
     %% counterpart_pub has no DB-enforced FK (friend_request/friend_trust predate
@@ -51,6 +61,7 @@ erDiagram
     Post ||--o{ ContextNote : "has context"
     Node ||--o{ ContextNote : authors
     Node ||--o{ TagRepair : suggests
+    Post ||--o| PostRating : "rated by me as"
 
     %% === Wiki (NIP-54) ===
     Node ||--o{ WikiArticle : authors
@@ -110,10 +121,19 @@ erDiagram
         string tag "freeform hierarchical, not FK'd to Tag"
         float weight "0.0-1.0, quality axis"
         float agreement "nullable, -1.0-1.0, agree/disagree axis — independent of weight"
-        string source "slider | compass | wiki-accept | ..."
+        string source "slider | compass | wiki-accept | post-aggregate | ..."
         string note
         int updated_at
-        "UNIQUE(subject_pub, tag) — one row per subject+tag, overwritten on re-evaluation"
+        "UNIQUE(subject_pub, tag) — one row per subject+tag, either set directly or recomputed from PostRating"
+    }
+
+    PostRating {
+        string post_event_id PK "FK to Post"
+        float weight "0.0-1.0, quality axis — same scale as TrustEvaluation.weight"
+        float agreement "nullable, -1.0-1.0 — same scale as TrustEvaluation.agreement"
+        string source "compass | ..."
+        int updated_at
+        "One row per post = the local user's own rating of that post; re-rating overwrites (last-write-wins, same as TrustEvaluation). NOT the same as Post.intent_x/intent_y, which is the AUTHOR's own published Nostr-event tag (any author, local or remote) — this is the local READER's private, unpublished opinion of someone else's post."
     }
 
     FriendTrust {
@@ -138,7 +158,7 @@ erDiagram
         string content
         string signature
         int created_at
-        float intent_x "nullable — playful to serious"
+        float intent_x "nullable — playful to serious; author's own published tag, see PostRating for the reader's private rating instead"
         float intent_y "nullable — destructive to constructive"
         string raw_event "full signed event JSON, for republish/bridging"
     }

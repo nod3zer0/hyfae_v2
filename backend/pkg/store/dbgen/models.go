@@ -189,6 +189,15 @@ type PostMedium struct {
 	SortOrder   int64
 }
 
+type PostRating struct {
+	PostEventID string
+	Weight      float64
+	Agreement   sql.NullFloat64
+	Source      string
+	CreatedAt   int64
+	UpdatedAt   int64
+}
+
 type PostReply struct {
 	ID            string
 	ReplyEventID  string

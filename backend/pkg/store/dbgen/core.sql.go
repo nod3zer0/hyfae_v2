@@ -348,6 +348,35 @@ func (q *Queries) GetAllTags(ctx context.Context) ([]Tag, error) {
 	return items, nil
 }
 
+const getAuthorTagRatingAverage = `-- name: GetAuthorTagRatingAverage :one
+SELECT AVG(pr.weight) AS avg_weight, AVG(pr.agreement) AS avg_agreement, COUNT(*) AS n
+FROM post_rating pr
+JOIN post p ON p.event_id = pr.post_event_id
+JOIN post_tag pt ON pt.post_event_id = p.event_id
+WHERE p.author_pub = ? AND pt.tag_name = ?
+`
+
+type GetAuthorTagRatingAverageParams struct {
+	AuthorPub string
+	TagName   string
+}
+
+type GetAuthorTagRatingAverageRow struct {
+	AvgWeight    sql.NullFloat64
+	AvgAgreement sql.NullFloat64
+	N            int64
+}
+
+// Drives pkg/wot.RecordPostRating's recompute-and-cache of trust_evaluation:
+// averages every post_rating the local user has given to author_pub's posts
+// tagged tag_name.
+func (q *Queries) GetAuthorTagRatingAverage(ctx context.Context, arg GetAuthorTagRatingAverageParams) (GetAuthorTagRatingAverageRow, error) {
+	row := q.db.QueryRowContext(ctx, getAuthorTagRatingAverage, arg.AuthorPub, arg.TagName)
+	var i GetAuthorTagRatingAverageRow
+	err := row.Scan(&i.AvgWeight, &i.AvgAgreement, &i.N)
+	return i, err
+}
+
 const getCommonFollowsWithAddrs = `-- name: GetCommonFollowsWithAddrs :many
 SELECT pa.nostr_pub, pa.peer_id, pa.multiaddrs, pa.http_gateway, pa.ygg_addr, pa.updated_at, pa.expires_at FROM p2p_peer_addr pa
 INNER JOIN relationship r1 ON r1.to_pub = pa.nostr_pub
@@ -3436,6 +3465,33 @@ func (q *Queries) UpsertPeerAddr(ctx context.Context, arg UpsertPeerAddrParams) 
 		arg.HttpGateway,
 		arg.YggAddr,
 		arg.ExpiresAt,
+	)
+	return err
+}
+
+const upsertPostRating = `-- name: UpsertPostRating :exec
+INSERT INTO post_rating (post_event_id, weight, agreement, source, updated_at)
+VALUES (?, ?, ?, ?, unixepoch())
+ON CONFLICT(post_event_id) DO UPDATE SET
+    weight     = excluded.weight,
+    agreement  = excluded.agreement,
+    source     = excluded.source,
+    updated_at = excluded.updated_at
+`
+
+type UpsertPostRatingParams struct {
+	PostEventID string
+	Weight      float64
+	Agreement   sql.NullFloat64
+	Source      string
+}
+
+func (q *Queries) UpsertPostRating(ctx context.Context, arg UpsertPostRatingParams) error {
+	_, err := q.db.ExecContext(ctx, upsertPostRating,
+		arg.PostEventID,
+		arg.Weight,
+		arg.Agreement,
+		arg.Source,
 	)
 	return err
 }
