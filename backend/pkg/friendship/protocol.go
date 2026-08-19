@@ -10,6 +10,7 @@ import (
 	"github.com/nbd-wtf/go-nostr/nip44"
 	"github.com/nbd-wtf/go-nostr/nip59"
 
+	"nod3zer0/hyfae-v2/backend/pkg/identity"
 	"nod3zer0/hyfae-v2/backend/pkg/relay"
 	"nod3zer0/hyfae-v2/backend/pkg/store"
 	"nod3zer0/hyfae-v2/backend/pkg/store/dbgen"
@@ -21,12 +22,7 @@ const (
 	KindTrustShare    = 9735
 )
 
-func SendFriendRequest(ctx context.Context, db *store.DB, mgr *relay.Manager, privKey string, targetPub string, message string) error {
-	myPub, err := nostr.GetPublicKey(privKey)
-	if err != nil {
-		return fmt.Errorf("friendship: derive pubkey: %w", err)
-	}
-
+func SendFriendRequest(ctx context.Context, db *store.DB, mgr *relay.Manager, signer *identity.Signer, targetPub string, message string) error {
 	content, _ := json.Marshal(map[string]string{
 		"type":    "friend_request",
 		"message": message,
@@ -34,17 +30,17 @@ func SendFriendRequest(ctx context.Context, db *store.DB, mgr *relay.Manager, pr
 
 	rumor := nostr.Event{
 		Kind:      KindFriendRequest,
-		PubKey:    myPub,
+		PubKey:    signer.Pubkey(),
 		Content:   string(content),
 		CreatedAt: nostr.Now(),
 		Tags:      nostr.Tags{{"p", targetPub}},
 	}
 
-	if err := publishGiftWrap(ctx, db, mgr, privKey, targetPub, rumor); err != nil {
+	if err := publishGiftWrap(ctx, db, mgr, signer, targetPub, rumor); err != nil {
 		return err
 	}
 
-	err = db.Q.InsertFriendRequest(ctx, dbgen.InsertFriendRequestParams{
+	err := db.Q.InsertFriendRequest(ctx, dbgen.InsertFriendRequestParams{
 		CounterpartPub: targetPub,
 		Direction:      "sent",
 		Status:         "pending",
@@ -57,27 +53,22 @@ func SendFriendRequest(ctx context.Context, db *store.DB, mgr *relay.Manager, pr
 	return nil
 }
 
-func SendFriendAccept(ctx context.Context, db *store.DB, mgr *relay.Manager, privKey string, targetPub string) error {
-	myPub, err := nostr.GetPublicKey(privKey)
-	if err != nil {
-		return fmt.Errorf("friendship: derive pubkey: %w", err)
-	}
-
+func SendFriendAccept(ctx context.Context, db *store.DB, mgr *relay.Manager, signer *identity.Signer, targetPub string) error {
 	content, _ := json.Marshal(map[string]string{"type": "friend_accept"})
 
 	rumor := nostr.Event{
 		Kind:      KindFriendAccept,
-		PubKey:    myPub,
+		PubKey:    signer.Pubkey(),
 		Content:   string(content),
 		CreatedAt: nostr.Now(),
 		Tags:      nostr.Tags{{"p", targetPub}},
 	}
 
-	if err := publishGiftWrap(ctx, db, mgr, privKey, targetPub, rumor); err != nil {
+	if err := publishGiftWrap(ctx, db, mgr, signer, targetPub, rumor); err != nil {
 		return err
 	}
 
-	err = db.Q.UpdateFriendRequestStatus(ctx, dbgen.UpdateFriendRequestStatusParams{
+	err := db.Q.UpdateFriendRequestStatus(ctx, dbgen.UpdateFriendRequestStatusParams{
 		Status:         "accepted",
 		CounterpartPub: targetPub,
 	})
@@ -86,12 +77,17 @@ func SendFriendAccept(ctx context.Context, db *store.DB, mgr *relay.Manager, pri
 	}
 
 	log.Printf("[friendship] Accepted friend request from %s", targetPub[:8])
+
+	if err := ShareTrustData(ctx, db, mgr, signer, targetPub); err != nil {
+		log.Printf("[friendship] Failed to bulk-sync trust data with new friend %s: %v", targetPub[:8], err)
+	}
+
 	return nil
 }
 
-func HandleIncomingGiftWrap(ctx context.Context, db *store.DB, privKey string, gw *nostr.Event, emitToUI EmitFunc) error {
+func HandleIncomingGiftWrap(ctx context.Context, db *store.DB, signer *identity.Signer, gw *nostr.Event, emitToUI EmitFunc) error {
 	decrypt := func(otherpubkey, ciphertext string) (string, error) {
-		ck, err := nip44.GenerateConversationKey(otherpubkey, privKey)
+		ck, err := signer.ConversationKey(otherpubkey)
 		if err != nil {
 			return "", err
 		}
@@ -173,8 +169,8 @@ func handleIncomingAccept(ctx context.Context, db *store.DB, rumor *nostr.Event,
 	return nil
 }
 
-func publishGiftWrap(ctx context.Context, db *store.DB, mgr *relay.Manager, privKey string, recipientPub string, rumor nostr.Event) error {
-	conversationKey, err := nip44.GenerateConversationKey(recipientPub, privKey)
+func publishGiftWrap(ctx context.Context, db *store.DB, mgr *relay.Manager, signer *identity.Signer, recipientPub string, rumor nostr.Event) error {
+	conversationKey, err := signer.ConversationKey(recipientPub)
 	if err != nil {
 		return fmt.Errorf("friendship: conversation key: %w", err)
 	}
@@ -182,9 +178,7 @@ func publishGiftWrap(ctx context.Context, db *store.DB, mgr *relay.Manager, priv
 	encrypt := func(plaintext string) (string, error) {
 		return nip44.Encrypt(plaintext, conversationKey)
 	}
-	sign := func(evt *nostr.Event) error {
-		return evt.Sign(privKey)
-	}
+	sign := signer.Sign
 
 	gw, err := nip59.GiftWrap(rumor, recipientPub, encrypt, sign, nil)
 	if err != nil {

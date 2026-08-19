@@ -9,6 +9,7 @@ import (
 
 	"github.com/nbd-wtf/go-nostr/nip19"
 
+	"nod3zer0/hyfae-v2/backend/pkg/identity"
 	"nod3zer0/hyfae-v2/backend/pkg/relay"
 	"nod3zer0/hyfae-v2/backend/pkg/store"
 )
@@ -73,8 +74,13 @@ func (s *Service) requestSend(payload json.RawMessage) (json.RawMessage, error) 
 		return nil, fmt.Errorf("friendship: invalid private key: %w", err)
 	}
 
+	signer, err := identity.NewSigner(privHex.(string))
+	if err != nil {
+		return nil, fmt.Errorf("friendship: %w", err)
+	}
+
 	ctx := context.Background()
-	if err := SendFriendRequest(ctx, s.db, s.manager(), privHex.(string), req.TargetPub, req.Message); err != nil {
+	if err := SendFriendRequest(ctx, s.db, s.manager(), signer, req.TargetPub, req.Message); err != nil {
 		return nil, err
 	}
 
@@ -95,8 +101,13 @@ func (s *Service) requestAccept(payload json.RawMessage) (json.RawMessage, error
 		return nil, fmt.Errorf("friendship: invalid private key: %w", err)
 	}
 
+	signer, err := identity.NewSigner(privHex.(string))
+	if err != nil {
+		return nil, fmt.Errorf("friendship: %w", err)
+	}
+
 	ctx := context.Background()
-	if err := SendFriendAccept(ctx, s.db, s.manager(), privHex.(string), req.CounterpartPub); err != nil {
+	if err := SendFriendAccept(ctx, s.db, s.manager(), signer, req.CounterpartPub); err != nil {
 		return nil, err
 	}
 

@@ -89,3 +89,96 @@ func TestNetwork_AddFriend(t *testing.T) {
 	assert.Equal(t, "p", firstTag[0])
 	assert.Equal(t, targetPub, firstTag[1])
 }
+
+func TestNetwork_RemoveFollow(t *testing.T) {
+	svc := setupService(t)
+
+	activePriv := nostr.GeneratePrivateKey()
+	activePub, _ := nostr.GetPublicKey(activePriv)
+	activeNsec, _ := nip19.EncodePrivateKey(activePriv)
+
+	targetPriv := nostr.GeneratePrivateKey()
+	targetPub, _ := nostr.GetPublicKey(targetPriv)
+	targetNpub, _ := nip19.EncodePublicKey(targetPub)
+
+	followPayload, _ := json.Marshal(map[string]string{
+		"npub":       targetNpub,
+		"activePriv": activeNsec,
+	})
+	_, err := svc.Handle("follow", followPayload)
+	require.NoError(t, err)
+
+	unfollowPayload, _ := json.Marshal(map[string]string{
+		"npub":       targetNpub,
+		"activePriv": activeNsec,
+	})
+	resp, err := svc.Handle("unfollow", unfollowPayload)
+	require.NoError(t, err)
+
+	var result map[string]interface{}
+	require.NoError(t, json.Unmarshal(resp, &result))
+	assert.Equal(t, "success", result["status"])
+
+	eventMap, ok := result["event"].(map[string]interface{})
+	require.True(t, ok)
+	assert.Equal(t, activePub, eventMap["pubkey"])
+
+	tags := eventMap["tags"].([]interface{})
+	assert.Len(t, tags, 0) // no follows remain after unfollow
+}
+
+func TestNetwork_TrustEvaluate_WithoutActivePriv(t *testing.T) {
+	svc := setupService(t)
+
+	payload, _ := json.Marshal(map[string]interface{}{
+		"subjectPub": "some-subject-pub",
+		"tag":        "tech",
+		"weight":     0.75,
+		"source":     "manual",
+	})
+
+	resp, err := svc.Handle("trust.evaluate", payload)
+	require.NoError(t, err)
+
+	var result map[string]interface{}
+	require.NoError(t, json.Unmarshal(resp, &result))
+	assert.Equal(t, true, result["success"])
+	assert.Equal(t, 0.75, result["weight"])
+}
+
+func TestNetwork_TrustEvaluate_WithActivePrivSharesToFriends(t *testing.T) {
+	svc := setupService(t)
+
+	activeNsec, _ := nip19.EncodePrivateKey(nostr.GeneratePrivateKey())
+
+	payload, _ := json.Marshal(map[string]interface{}{
+		"subjectPub": "some-subject-pub",
+		"tag":        "tech",
+		"weight":     0.5,
+		"source":     "manual",
+		"activePriv": activeNsec,
+	})
+
+	// No accepted friends exist yet, so ShareTrustUpdate is a no-op — the
+	// evaluation itself must still succeed.
+	resp, err := svc.Handle("trust.evaluate", payload)
+	require.NoError(t, err)
+
+	var result map[string]interface{}
+	require.NoError(t, json.Unmarshal(resp, &result))
+	assert.Equal(t, true, result["success"])
+}
+
+func TestNetwork_TrustEvaluate_InvalidWeight(t *testing.T) {
+	svc := setupService(t)
+
+	payload, _ := json.Marshal(map[string]interface{}{
+		"subjectPub": "some-subject-pub",
+		"tag":        "tech",
+		"weight":     1.5,
+	})
+
+	resp, err := svc.Handle("trust.evaluate", payload)
+	assert.Error(t, err)
+	assert.Nil(t, resp)
+}

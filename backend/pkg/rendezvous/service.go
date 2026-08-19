@@ -5,6 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/nbd-wtf/go-nostr/nip19"
+
+	"nod3zer0/hyfae-v2/backend/pkg/identity"
 	"nod3zer0/hyfae-v2/backend/pkg/relay"
 	"nod3zer0/hyfae-v2/backend/pkg/store"
 )
@@ -117,8 +120,17 @@ func (s *Service) relayListPublish(payload json.RawMessage) (json.RawMessage, er
 		return nil, err
 	}
 
+	_, privHex, err := nip19.Decode(req.ActivePriv)
+	if err != nil {
+		return nil, fmt.Errorf("rendezvous: invalid private key: %w", err)
+	}
+	signer, err := identity.NewSigner(privHex.(string))
+	if err != nil {
+		return nil, fmt.Errorf("rendezvous: %w", err)
+	}
+
 	ctx := context.Background()
-	if err := PublishRelayList(ctx, s.db, s.manager, req.ActivePriv); err != nil {
+	if err := PublishRelayList(ctx, s.db, s.manager, signer); err != nil {
 		return nil, err
 	}
 

@@ -14,6 +14,8 @@ import (
 	"github.com/nbd-wtf/go-nostr"
 	"github.com/nbd-wtf/go-nostr/nip19"
 
+	"nod3zer0/hyfae-v2/backend/pkg/friendship"
+	"nod3zer0/hyfae-v2/backend/pkg/identity"
 	"nod3zer0/hyfae-v2/backend/pkg/relay"
 	"nod3zer0/hyfae-v2/backend/pkg/store"
 	"nod3zer0/hyfae-v2/backend/pkg/store/dbgen"
@@ -198,13 +200,11 @@ func (s *Service) addFollow(payload json.RawMessage) (json.RawMessage, error) {
 	if err != nil {
 		return nil, fmt.Errorf("network: invalid private key: %w", err)
 	}
-	activePrivKeyStr := privHex.(string)
-	
-	// Derive active unencrypted pubkey
-	activePubKeyStr, err := nostr.GetPublicKey(activePrivKeyStr)
+	signer, err := identity.NewSigner(privHex.(string))
 	if err != nil {
-		return nil, fmt.Errorf("network: could not derive local pubkey: %w", err)
+		return nil, fmt.Errorf("network: %w", err)
 	}
+	activePubKeyStr := signer.Pubkey()
 
 	// Decode target — accept both npub and raw hex
 	targetPubKeyStr := req.Npub
@@ -263,7 +263,7 @@ func (s *Service) addFollow(payload json.RawMessage) (json.RawMessage, error) {
 		evt.Tags = append(evt.Tags, nostr.Tag{"p", f, relayHint})
 	}
 
-	if err := evt.Sign(activePrivKeyStr); err != nil {
+	if err := signer.Sign(evt); err != nil {
 		return nil, fmt.Errorf("network: failed to sign contact list event: %w", err)
 	}
 	log.Printf("[network] Generated NIP-02 Kind 3 Contact List Event (ID: %s) containing %d p-tags.", evt.ID, len(follows))
@@ -316,12 +316,11 @@ func (s *Service) removeFollow(payload json.RawMessage) (json.RawMessage, error)
 	if err != nil {
 		return nil, fmt.Errorf("network: invalid private key: %w", err)
 	}
-	activePrivKeyStr := privHex.(string)
-
-	activePubKeyStr, err := nostr.GetPublicKey(activePrivKeyStr)
+	signer, err := identity.NewSigner(privHex.(string))
 	if err != nil {
-		return nil, fmt.Errorf("network: could not derive local pubkey: %w", err)
+		return nil, fmt.Errorf("network: %w", err)
 	}
+	activePubKeyStr := signer.Pubkey()
 
 	targetPubKeyStr := req.Npub
 	if _, pubHex, err := nip19.Decode(req.Npub); err == nil {
@@ -362,7 +361,7 @@ func (s *Service) removeFollow(payload json.RawMessage) (json.RawMessage, error)
 		evt.Tags = append(evt.Tags, nostr.Tag{"p", f, relayHint})
 	}
 
-	if err := evt.Sign(activePrivKeyStr); err != nil {
+	if err := signer.Sign(evt); err != nil {
 		return nil, fmt.Errorf("network: failed to sign contact list event: %w", err)
 	}
 
@@ -413,6 +412,7 @@ func (s *Service) trustEvaluate(payload json.RawMessage) (json.RawMessage, error
 		Agreement  *float64 `json:"agreement,omitempty"`
 		Source     string   `json:"source"`
 		Note       string   `json:"note,omitempty"`
+		ActivePriv string   `json:"activePriv,omitempty"`
 	}
 	if err := json.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("network: invalid trust.evaluate payload: %w", err)
@@ -461,6 +461,23 @@ func (s *Service) trustEvaluate(payload json.RawMessage) (json.RawMessage, error
 	}
 
 	log.Printf("[network] Trust evaluation: %s on tag '%s' = %.2f (source: %s)", subjectPub[:8], req.Tag, req.Weight, req.Source)
+
+	// Broadcast the update to friends over gift-wrapped DMs. ActivePriv is optional
+	// here (older/other callers of trust.evaluate don't send it) — when absent we
+	// just skip the friend broadcast rather than failing the evaluation itself.
+	if req.ActivePriv != "" {
+		if _, privHex, err := nip19.Decode(req.ActivePriv); err == nil {
+			if signer, err := identity.NewSigner(privHex.(string)); err == nil {
+				if err := friendship.ShareTrustUpdate(ctx, s.db, s.manager(), signer, subjectPub, req.Tag, req.Weight); err != nil {
+					log.Printf("[network] Failed to share trust update with friends: %v", err)
+				}
+			} else {
+				log.Printf("[network] Cannot share trust update, invalid private key: %v", err)
+			}
+		} else {
+			log.Printf("[network] Cannot share trust update, invalid private key: %v", err)
+		}
+	}
 
 	// Also publish as a Kind 7 reaction event (NIP-25) for Nostr compatibility
 	// This allows other clients to see the trust evaluation as a reaction

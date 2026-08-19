@@ -6,6 +6,7 @@ import (
 
 	"github.com/nbd-wtf/go-nostr"
 
+	"nod3zer0/hyfae-v2/backend/pkg/identity"
 	"nod3zer0/hyfae-v2/backend/pkg/relay"
 	"nod3zer0/hyfae-v2/backend/pkg/store"
 )
@@ -20,7 +21,11 @@ func RegisterSync(ctx context.Context, db *store.DB, registry *relay.Registry, e
 		return
 	}
 
-	privKey := user.EncryptedNostrPriv
+	signer, err := identity.NewSigner(user.EncryptedNostrPriv)
+	if err != nil {
+		log.Printf("[friendship] Invalid local private key, skipping Kind 1059 subscription: %v", err)
+		return
+	}
 
 	registry.Register(relay.Subscription{
 		Name: "friendship-giftwrap",
@@ -31,7 +36,7 @@ func RegisterSync(ctx context.Context, db *store.DB, registry *relay.Registry, e
 			},
 		},
 		Handler: func(ctx context.Context, ev *nostr.Event) {
-			if err := HandleIncomingGiftWrap(ctx, db, privKey, ev, emitToUI); err != nil {
+			if err := HandleIncomingGiftWrap(ctx, db, signer, ev, emitToUI); err != nil {
 				log.Printf("[friendship] Error handling gift wrap %s: %v", ev.ID[:8], err)
 			}
 		},

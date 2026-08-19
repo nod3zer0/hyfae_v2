@@ -15,6 +15,7 @@ import (
 	"github.com/nbd-wtf/go-nostr/nip59"
 
 	"nod3zer0/hyfae-v2/backend/pkg/friendship"
+	"nod3zer0/hyfae-v2/backend/pkg/identity"
 	"nod3zer0/hyfae-v2/backend/pkg/store"
 	"nod3zer0/hyfae-v2/backend/pkg/store/dbgen"
 )
@@ -156,7 +157,12 @@ func (u *SimUser) handleGiftWrap(ev *nostr.Event) {
 		u.mu.Unlock()
 	}
 
-	if err := friendship.HandleIncomingGiftWrap(u.ctx, u.db, u.PrivKeyHex, ev, emitFunc); err != nil {
+	signer, err := identity.NewSigner(u.PrivKeyHex)
+	if err != nil {
+		log.Printf("[sim] %s: invalid private key: %v", u.Nickname, err)
+		return
+	}
+	if err := friendship.HandleIncomingGiftWrap(u.ctx, u.db, signer, ev, emitFunc); err != nil {
 		log.Printf("[sim] %s: error handling gift wrap: %v", u.Nickname, err)
 	}
 }

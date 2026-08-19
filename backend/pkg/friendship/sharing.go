@@ -10,6 +10,7 @@ import (
 	"github.com/nbd-wtf/go-nostr/nip44"
 	"github.com/nbd-wtf/go-nostr/nip59"
 
+	"nod3zer0/hyfae-v2/backend/pkg/identity"
 	"nod3zer0/hyfae-v2/backend/pkg/relay"
 	"nod3zer0/hyfae-v2/backend/pkg/store"
 	"nod3zer0/hyfae-v2/backend/pkg/store/dbgen"
@@ -21,12 +22,7 @@ type trustEntry struct {
 	Weight     float64 `json:"weight"`
 }
 
-func ShareTrustData(ctx context.Context, db *store.DB, mgr *relay.Manager, privKey string, friendPub string) error {
-	myPub, err := nostr.GetPublicKey(privKey)
-	if err != nil {
-		return fmt.Errorf("friendship: derive pubkey: %w", err)
-	}
-
+func ShareTrustData(ctx context.Context, db *store.DB, mgr *relay.Manager, signer *identity.Signer, friendPub string) error {
 	allEvals, err := db.Q.GetMyTrustEvaluations(ctx)
 	if err != nil {
 		allEvals = nil
@@ -48,13 +44,13 @@ func ShareTrustData(ctx context.Context, db *store.DB, mgr *relay.Manager, privK
 
 	rumor := nostr.Event{
 		Kind:      KindTrustShare,
-		PubKey:    myPub,
+		PubKey:    signer.Pubkey(),
 		Content:   string(content),
 		CreatedAt: nostr.Now(),
 		Tags:      nostr.Tags{{"p", friendPub}},
 	}
 
-	conversationKey, err := nip44.GenerateConversationKey(friendPub, privKey)
+	conversationKey, err := signer.ConversationKey(friendPub)
 	if err != nil {
 		return fmt.Errorf("friendship: conversation key: %w", err)
 	}
@@ -62,9 +58,7 @@ func ShareTrustData(ctx context.Context, db *store.DB, mgr *relay.Manager, privK
 	encrypt := func(plaintext string) (string, error) {
 		return nip44.Encrypt(plaintext, conversationKey)
 	}
-	sign := func(evt *nostr.Event) error {
-		return evt.Sign(privKey)
-	}
+	sign := signer.Sign
 
 	gw, err := nip59.GiftWrap(rumor, friendPub, encrypt, sign, nil)
 	if err != nil {
@@ -76,12 +70,7 @@ func ShareTrustData(ctx context.Context, db *store.DB, mgr *relay.Manager, privK
 	return nil
 }
 
-func ShareTrustUpdate(ctx context.Context, db *store.DB, mgr *relay.Manager, privKey string, subjectPub string, tag string, weight float64) error {
-	myPub, err := nostr.GetPublicKey(privKey)
-	if err != nil {
-		return err
-	}
-
+func ShareTrustUpdate(ctx context.Context, db *store.DB, mgr *relay.Manager, signer *identity.Signer, subjectPub string, tag string, weight float64) error {
 	friends, err := db.Q.GetAcceptedFriends(ctx)
 	if err != nil || len(friends) == 0 {
 		return nil
@@ -96,13 +85,13 @@ func ShareTrustUpdate(ctx context.Context, db *store.DB, mgr *relay.Manager, pri
 	for _, friendPub := range friends {
 		rumor := nostr.Event{
 			Kind:      KindTrustShare,
-			PubKey:    myPub,
+			PubKey:    signer.Pubkey(),
 			Content:   string(content),
 			CreatedAt: nostr.Now(),
 			Tags:      nostr.Tags{{"p", friendPub}},
 		}
 
-		conversationKey, err := nip44.GenerateConversationKey(friendPub, privKey)
+		conversationKey, err := signer.ConversationKey(friendPub)
 		if err != nil {
 			log.Printf("[friendship] Failed to share trust with %s: %v", friendPub[:8], err)
 			continue
@@ -111,9 +100,7 @@ func ShareTrustUpdate(ctx context.Context, db *store.DB, mgr *relay.Manager, pri
 		encrypt := func(plaintext string) (string, error) {
 			return nip44.Encrypt(plaintext, conversationKey)
 		}
-		sign := func(evt *nostr.Event) error {
-			return evt.Sign(privKey)
-		}
+		sign := signer.Sign
 
 		gw, err := nip59.GiftWrap(rumor, friendPub, encrypt, sign, nil)
 		if err != nil {

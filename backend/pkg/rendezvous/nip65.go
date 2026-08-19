@@ -5,6 +5,7 @@ import (
 	"log"
 
 	"github.com/nbd-wtf/go-nostr"
+	"nod3zer0/hyfae-v2/backend/pkg/identity"
 	"nod3zer0/hyfae-v2/backend/pkg/relay"
 	"nod3zer0/hyfae-v2/backend/pkg/store"
 	"nod3zer0/hyfae-v2/backend/pkg/store/dbgen"
@@ -12,19 +13,14 @@ import (
 )
 
 // PublishRelayList builds and publishes a NIP-65 Kind 10002 event from the local relay config.
-func PublishRelayList(ctx context.Context, db *store.DB, mgr *relay.Manager, privKey string) error {
-	pubKey, err := nostr.GetPublicKey(privKey)
-	if err != nil {
-		return err
-	}
-
+func PublishRelayList(ctx context.Context, db *store.DB, mgr *relay.Manager, signer *identity.Signer) error {
 	relays, err := db.Q.GetRelaysWithType(ctx)
 	if err != nil {
 		return err
 	}
 
 	evt := &nostr.Event{
-		PubKey:    pubKey,
+		PubKey:    signer.Pubkey(),
 		CreatedAt: nostr.Now(),
 		Kind:      10002,
 		Tags:      nostr.Tags{},
@@ -42,7 +38,7 @@ func PublishRelayList(ctx context.Context, db *store.DB, mgr *relay.Manager, pri
 		}
 	}
 
-	if err := evt.Sign(privKey); err != nil {
+	if err := signer.Sign(evt); err != nil {
 		return err
 	}
 
