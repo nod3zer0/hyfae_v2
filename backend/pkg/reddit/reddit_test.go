@@ -11,7 +11,7 @@ import (
 )
 
 func setupService(t *testing.T) *reddit.Service {
-	return reddit.NewService(nil, nil)
+	return reddit.NewService(nil)
 }
 
 func TestReddit_CommunitiesList(t *testing.T) {

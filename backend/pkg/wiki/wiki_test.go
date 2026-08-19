@@ -10,7 +10,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"nod3zer0/hyfae-v2/backend/pkg/identity"
-	"nod3zer0/hyfae-v2/backend/pkg/network"
 	"nod3zer0/hyfae-v2/backend/pkg/store"
 	"nod3zer0/hyfae-v2/backend/pkg/store/dbgen"
 	"nod3zer0/hyfae-v2/backend/pkg/wiki"
@@ -28,7 +27,7 @@ func setupService(t *testing.T) (*wiki.Service, *store.DB) {
 	_, err = identity.NewService(db).Handle("generate", []byte(`{}`))
 	require.NoError(t, err)
 
-	return wiki.NewService(db, network.NewService(db)), db
+	return wiki.NewService(db), db
 }
 
 func insertTestPost(t *testing.T, db *store.DB, eventID string) {

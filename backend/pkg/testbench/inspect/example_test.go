@@ -24,7 +24,7 @@ func Example() {
 	defer db.Close()
 
 	networkSvc := network.NewService(db)
-	twitterSvc := twitter.NewService(db, networkSvc)
+	twitterSvc := twitter.NewService(db)
 	inspector := inspect.NewInspector(db, twitterSvc, networkSvc)
 
 	// Create some test data
@@ -85,7 +85,7 @@ func Example_integration() {
 
 	ctx := context.Background()
 	networkSvc := network.NewService(db)
-	twitterSvc := twitter.NewService(db, networkSvc)
+	twitterSvc := twitter.NewService(db)
 	inspector := inspect.NewInspector(db, twitterSvc, networkSvc)
 
 	// Scenario: Create users and posts
@@ -159,7 +159,7 @@ func Example_export() {
 	setupTestData(ctx, db)
 
 	networkSvc := network.NewService(db)
-	twitterSvc := twitter.NewService(db, networkSvc)
+	twitterSvc := twitter.NewService(db)
 	inspector := inspect.NewInspector(db, twitterSvc, networkSvc)
 
 	// Export feed to JSON file

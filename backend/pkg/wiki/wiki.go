@@ -11,10 +11,10 @@ import (
 
 	"github.com/nbd-wtf/go-nostr"
 
-	"nod3zer0/hyfae-v2/backend/pkg/network"
 	"nod3zer0/hyfae-v2/backend/pkg/relay"
 	"nod3zer0/hyfae-v2/backend/pkg/store"
 	"nod3zer0/hyfae-v2/backend/pkg/store/dbgen"
+	"nod3zer0/hyfae-v2/backend/pkg/wot"
 )
 
 // defaultTrendingLimit bounds articles.trending's result set; matches the frontend's
@@ -22,15 +22,14 @@ import (
 const defaultTrendingLimit = 40
 
 type Service struct {
-	db    *store.DB
-	trust *network.Service
+	db *store.DB
 
 	mu  sync.RWMutex
 	mgr *relay.Manager
 }
 
-func NewService(db *store.DB, trust *network.Service) *Service {
-	return &Service{db: db, trust: trust}
+func NewService(db *store.DB) *Service {
+	return &Service{db: db}
 }
 
 // SetManager wires the live relay Manager into the service once it's available (relay
@@ -100,7 +99,7 @@ func (s *Service) articlesTrending(payload json.RawMessage) (json.RawMessage, er
 
 	items := make([]map[string]interface{}, 0, len(rows))
 	for _, row := range rows {
-		synth, err := Synthesize(ctx, s.db, s.trust, row.DTag)
+		synth, err := Synthesize(ctx, s.db, row.DTag)
 		if err != nil || synth.Primary == nil {
 			continue
 		}
@@ -139,7 +138,7 @@ func (s *Service) articlesSearch(payload json.RawMessage) (json.RawMessage, erro
 
 	items := make([]map[string]interface{}, 0, len(rows))
 	for _, row := range rows {
-		synth, err := Synthesize(ctx, s.db, s.trust, row.DTag)
+		synth, err := Synthesize(ctx, s.db, row.DTag)
 		if err != nil || synth.Primary == nil {
 			continue
 		}
@@ -261,7 +260,7 @@ func (s *Service) articleGet(payload json.RawMessage) (json.RawMessage, error) {
 		return nil, fmt.Errorf("wiki: dTag is required")
 	}
 
-	synth, err := Synthesize(context.Background(), s.db, s.trust, req.DTag)
+	synth, err := Synthesize(context.Background(), s.db, req.DTag)
 	if err != nil {
 		return nil, fmt.Errorf("wiki: synthesize: %w", err)
 	}
@@ -309,7 +308,7 @@ func (s *Service) getWikiVersions(payload json.RawMessage) (json.RawMessage, err
 	}
 
 	ctx := context.Background()
-	synth, err := Synthesize(ctx, s.db, s.trust, req.DTag)
+	synth, err := Synthesize(ctx, s.db, req.DTag)
 	if err != nil {
 		return nil, fmt.Errorf("wiki: synthesize: %w", err)
 	}
@@ -358,7 +357,7 @@ func (s *Service) getPostWikiContext(payload json.RawMessage) (json.RawMessage, 
 
 	items := make([]map[string]interface{}, 0, len(rows))
 	for _, row := range rows {
-		synth, err := Synthesize(ctx, s.db, s.trust, row.DTag)
+		synth, err := Synthesize(ctx, s.db, row.DTag)
 		if err != nil || synth.Primary == nil {
 			continue
 		}
@@ -415,10 +414,10 @@ func (s *Service) wikiGetDag(payload json.RawMessage) (json.RawMessage, error) {
 			nicknames[rev.AuthorPub] = nickname
 		}
 
-		wot, ok := wotScores[rev.AuthorPub]
+		score, ok := wotScores[rev.AuthorPub]
 		if !ok {
-			wot = s.trust.CalculateOverallWoT(ctx, rev.AuthorPub)
-			wotScores[rev.AuthorPub] = wot
+			score = wot.Overall(ctx, s.db, rev.AuthorPub)
+			wotScores[rev.AuthorPub] = score
 		}
 
 		counts, err := s.db.Q.CountWikiEndorsements(ctx, rev.EventID)
@@ -434,7 +433,7 @@ func (s *Service) wikiGetDag(payload json.RawMessage) (json.RawMessage, error) {
 			"authorNickname": nickname,
 			"title":          rev.Title,
 			"content":        rev.Content,
-			"wotScore":       wot,
+			"wotScore":       score,
 			"endorseCount":   endorseCount,
 			"debunkCount":    debunkCount,
 			"createdAt":      time.Unix(rev.CreatedAt, 0).UTC().Format(time.RFC3339),
@@ -497,16 +496,13 @@ func (s *Service) acceptWikiVersion(payload json.RawMessage) (json.RawMessage, e
 	}
 
 	weight := float64(req.Score-1) / 4.0
-	evalPayload, err := json.Marshal(map[string]interface{}{
-		"subjectPub": req.AuthorPub,
-		"tag":        "", // no per-tag category for wiki articles — feeds CalculateOverallWoT directly
-		"weight":     weight,
-		"source":     "wiki-accept",
+	err := wot.Upsert(context.Background(), s.db, wot.Evaluation{
+		SubjectPub: req.AuthorPub,
+		Tag:        "", // no per-tag category for wiki articles — feeds wot.Overall directly
+		Weight:     weight,
+		Source:     "wiki-accept",
 	})
 	if err != nil {
-		return nil, err
-	}
-	if _, err := s.trust.Handle("trust.evaluate", evalPayload); err != nil {
 		return nil, fmt.Errorf("wiki: record trust evaluation: %w", err)
 	}
 
@@ -857,7 +853,7 @@ func (s *Service) wikiListLibrary(payload json.RawMessage) (json.RawMessage, err
 	}
 
 	summarize := func(dTag string) map[string]interface{} {
-		synth, err := Synthesize(ctx, s.db, s.trust, dTag)
+		synth, err := Synthesize(ctx, s.db, dTag)
 		if err != nil || synth.Primary == nil {
 			return nil
 		}
@@ -903,7 +899,7 @@ func (s *Service) wikiGetBacklinks(payload json.RawMessage) (json.RawMessage, er
 	}
 
 	ctx := context.Background()
-	synth, err := Synthesize(ctx, s.db, s.trust, req.DTag)
+	synth, err := Synthesize(ctx, s.db, req.DTag)
 	if err != nil {
 		return nil, fmt.Errorf("wiki: synthesize: %w", err)
 	}

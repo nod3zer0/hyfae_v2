@@ -13,28 +13,13 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/identity"
 	"nod3zer0/hyfae-v2/backend/pkg/relay"
 	"nod3zer0/hyfae-v2/backend/pkg/store"
-	"nod3zer0/hyfae-v2/backend/pkg/store/dbgen"
+	"nod3zer0/hyfae-v2/backend/pkg/wot"
 )
 
-type trustEntry struct {
-	SubjectPub string  `json:"subjectPub"`
-	Tag        string  `json:"tag"`
-	Weight     float64 `json:"weight"`
-}
-
 func ShareTrustData(ctx context.Context, db *store.DB, mgr *relay.Manager, signer *identity.Signer, friendPub string) error {
-	allEvals, err := db.Q.GetMyTrustEvaluations(ctx)
+	entries, err := wot.MyEntries(ctx, db)
 	if err != nil {
-		allEvals = nil
-	}
-
-	entries := make([]trustEntry, 0, len(allEvals))
-	for _, e := range allEvals {
-		entries = append(entries, trustEntry{
-			SubjectPub: e.SubjectPub,
-			Tag:        e.Tag,
-			Weight:     e.Weight,
-		})
+		entries = nil
 	}
 
 	content, _ := json.Marshal(map[string]interface{}{
@@ -76,7 +61,7 @@ func ShareTrustUpdate(ctx context.Context, db *store.DB, mgr *relay.Manager, sig
 		return nil
 	}
 
-	entries := []trustEntry{{SubjectPub: subjectPub, Tag: tag, Weight: weight}}
+	entries := []wot.Entry{{SubjectPub: subjectPub, Tag: tag, Weight: weight}}
 	content, _ := json.Marshal(map[string]interface{}{
 		"type":        "trust_share",
 		"evaluations": entries,
@@ -125,21 +110,15 @@ func handleIncomingTrustShare(ctx context.Context, db *store.DB, rumor *nostr.Ev
 	}
 
 	var content struct {
-		Type        string       `json:"type"`
-		Evaluations []trustEntry `json:"evaluations"`
+		Type        string      `json:"type"`
+		Evaluations []wot.Entry `json:"evaluations"`
 	}
 	if err := json.Unmarshal([]byte(rumor.Content), &content); err != nil {
 		return fmt.Errorf("friendship: invalid trust share content: %w", err)
 	}
 
 	for _, e := range content.Evaluations {
-		err := db.Q.UpsertFriendTrust(ctx, dbgen.UpsertFriendTrustParams{
-			FriendPub:  senderPub,
-			SubjectPub: e.SubjectPub,
-			Tag:        e.Tag,
-			Weight:     e.Weight,
-		})
-		if err != nil {
+		if err := wot.UpsertFriendTrust(ctx, db, senderPub, e); err != nil {
 			log.Printf("[friendship] Failed to store friend trust: %v", err)
 		}
 	}

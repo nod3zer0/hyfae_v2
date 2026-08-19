@@ -16,11 +16,11 @@ import (
 	"github.com/nbd-wtf/go-nostr"
 	"github.com/nbd-wtf/go-nostr/nip19"
 
-	"nod3zer0/hyfae-v2/backend/pkg/network"
 	"nod3zer0/hyfae-v2/backend/pkg/relay"
 	"nod3zer0/hyfae-v2/backend/pkg/store"
 	"nod3zer0/hyfae-v2/backend/pkg/store/dbgen"
 	"nod3zer0/hyfae-v2/backend/pkg/swarm"
+	"nod3zer0/hyfae-v2/backend/pkg/wot"
 )
 
 const (
@@ -35,15 +35,14 @@ var (
 )
 
 type Service struct {
-	db       *store.DB
-	trustSvc *network.Service
+	db *store.DB
 
 	mu  sync.RWMutex
 	mgr *relay.Manager
 }
 
-func NewService(db *store.DB, trustSvc *network.Service) *Service {
-	return &Service{db: db, trustSvc: trustSvc}
+func NewService(db *store.DB) *Service {
+	return &Service{db: db}
 }
 
 // SetManager wires the live relay Manager into the service once it's
@@ -131,17 +130,14 @@ func stripNostrReferences(content string) string {
 
 // calculateWoTScore computes the Web of Trust score for a pubkey based on tags
 func (s *Service) calculateWoTScore(ctx context.Context, pubkey string, tags []string) float64 {
-	if s.trustSvc == nil {
-		return NeutralWoTScore
-	}
 	if len(tags) > 0 {
 		var totalScore float64
 		for _, tag := range tags {
-			totalScore += s.trustSvc.CalculateWoTScore(ctx, pubkey, tag)
+			totalScore += wot.Score(ctx, s.db, pubkey, tag)
 		}
 		return totalScore / float64(len(tags))
 	}
-	return s.trustSvc.CalculateOverallWoT(ctx, pubkey)
+	return wot.Overall(ctx, s.db, pubkey)
 }
 
 type mediaAttachment struct {
@@ -865,20 +861,8 @@ func (s *Service) postGet(payload json.RawMessage) (json.RawMessage, error) {
 	}
 
 	// Calculate WoT score based on all tags (average if multiple)
-	var wotScore float64
 	tags := extractTagsFromContent(post.Content)
-	if len(tags) > 0 && s.trustSvc != nil {
-		// Average WoT score across all tags in the post
-		var totalScore float64
-		for _, tag := range tags {
-			totalScore += s.trustSvc.CalculateWoTScore(ctx, post.AuthorPub, tag)
-		}
-		wotScore = totalScore / float64(len(tags))
-	} else if s.trustSvc != nil {
-		wotScore = s.trustSvc.CalculateOverallWoT(ctx, post.AuthorPub)
-	} else {
-		wotScore = 2.5
-	}
+	wotScore := s.calculateWoTScore(ctx, post.AuthorPub, tags)
 
 	// Build author object with proper null handling for empty fields
 	author := map[string]interface{}{
@@ -1096,20 +1080,8 @@ func (s *Service) postGetReplies(payload json.RawMessage) (json.RawMessage, erro
 		}
 
 		// Calculate WoT score for reply author based on all tags
-		var wotScore float64
 		tags := extractTagsFromContent(reply.content)
-		if len(tags) > 0 && s.trustSvc != nil {
-			// Average WoT score across all tags in the reply
-			var totalScore float64
-			for _, tag := range tags {
-				totalScore += s.trustSvc.CalculateWoTScore(ctx, reply.authorPub, tag)
-			}
-			wotScore = totalScore / float64(len(tags))
-		} else if s.trustSvc != nil {
-			wotScore = s.trustSvc.CalculateOverallWoT(ctx, reply.authorPub)
-		} else {
-			wotScore = 2.5
-		}
+		wotScore := s.calculateWoTScore(ctx, reply.authorPub, tags)
 
 		// Build author object with proper null handling for empty fields
 		author := map[string]interface{}{

@@ -28,7 +28,7 @@ func setupDB(t *testing.T) *store.DB {
 }
 
 func TestTwitter_UnknownOperation(t *testing.T) {
-	svc := twitter.NewService(nil, nil)
+	svc := twitter.NewService(nil)
 	resp, err := svc.Handle("invalid.op", []byte(`{}`))
 	assert.Error(t, err)
 	assert.Nil(t, resp)
@@ -37,7 +37,7 @@ func TestTwitter_UnknownOperation(t *testing.T) {
 
 func TestTwitter_FeedGet_Empty(t *testing.T) {
 	db := setupDB(t)
-	svc := twitter.NewService(db, nil)
+	svc := twitter.NewService(db)
 
 	resp, err := svc.Handle("feed.get", []byte(`{"limit": 10}`))
 	require.NoError(t, err)
@@ -51,7 +51,7 @@ func TestTwitter_FeedGet_Empty(t *testing.T) {
 
 func TestTwitter_PostCreate_Success(t *testing.T) {
 	db := setupDB(t)
-	svc := twitter.NewService(db, nil)
+	svc := twitter.NewService(db)
 
 	resp, err := svc.Handle("post.create", []byte(`{"content": "hello nostr"}`))
 	require.NoError(t, err)
@@ -65,7 +65,7 @@ func TestTwitter_PostCreate_Success(t *testing.T) {
 
 func TestTwitter_PostCreate_WithTags(t *testing.T) {
 	db := setupDB(t)
-	svc := twitter.NewService(db, nil)
+	svc := twitter.NewService(db)
 
 	resp, err := svc.Handle("post.create", []byte(`{"content": "tagged post", "tags": ["nostr", "test"]}`))
 	require.NoError(t, err)
@@ -78,7 +78,7 @@ func TestTwitter_PostCreate_WithTags(t *testing.T) {
 
 func TestTwitter_PostCreate_EmptyContent(t *testing.T) {
 	db := setupDB(t)
-	svc := twitter.NewService(db, nil)
+	svc := twitter.NewService(db)
 
 	_, err := svc.Handle("post.create", []byte(`{"content": ""}`))
 	assert.Error(t, err)
@@ -86,7 +86,7 @@ func TestTwitter_PostCreate_EmptyContent(t *testing.T) {
 
 func TestTwitter_FeedGet_ShowsCreatedPost(t *testing.T) {
 	db := setupDB(t)
-	svc := twitter.NewService(db, nil)
+	svc := twitter.NewService(db)
 
 	_, err := svc.Handle("post.create", []byte(`{"content": "visible post"}`))
 	require.NoError(t, err)
@@ -104,7 +104,7 @@ func TestTwitter_FeedGet_ShowsCreatedPost(t *testing.T) {
 
 func TestTwitter_PostReply_Success(t *testing.T) {
 	db := setupDB(t)
-	svc := twitter.NewService(db, nil)
+	svc := twitter.NewService(db)
 
 	// Create an original post first.
 	origResp, err := svc.Handle("post.create", []byte(`{"content": "original"}`))
@@ -128,7 +128,7 @@ func TestTwitter_PostReply_Success(t *testing.T) {
 
 func TestTwitter_PostReply_MissingFields(t *testing.T) {
 	db := setupDB(t)
-	svc := twitter.NewService(db, nil)
+	svc := twitter.NewService(db)
 
 	_, err := svc.Handle("post.reply", []byte(`{"postId": "abc"}`))
 	assert.Error(t, err, "should fail without content")
@@ -139,7 +139,7 @@ func TestTwitter_PostReply_MissingFields(t *testing.T) {
 
 func TestTwitter_PostRepost_Success(t *testing.T) {
 	db := setupDB(t)
-	svc := twitter.NewService(db, nil)
+	svc := twitter.NewService(db)
 
 	origResp, err := svc.Handle("post.create", []byte(`{"content": "original"}`))
 	require.NoError(t, err)
@@ -158,7 +158,7 @@ func TestTwitter_PostRepost_Success(t *testing.T) {
 
 func TestTwitter_PostRepost_MissingPostId(t *testing.T) {
 	db := setupDB(t)
-	svc := twitter.NewService(db, nil)
+	svc := twitter.NewService(db)
 
 	_, err := svc.Handle("post.repost", []byte(`{}`))
 	assert.Error(t, err)
@@ -166,7 +166,7 @@ func TestTwitter_PostRepost_MissingPostId(t *testing.T) {
 
 func TestTwitter_PostLike_DefaultPlus(t *testing.T) {
 	db := setupDB(t)
-	svc := twitter.NewService(db, nil)
+	svc := twitter.NewService(db)
 
 	origResp, err := svc.Handle("post.create", []byte(`{"content": "original"}`))
 	require.NoError(t, err)
@@ -185,7 +185,7 @@ func TestTwitter_PostLike_DefaultPlus(t *testing.T) {
 
 func TestTwitter_PostLike_CustomReaction(t *testing.T) {
 	db := setupDB(t)
-	svc := twitter.NewService(db, nil)
+	svc := twitter.NewService(db)
 
 	origResp, err := svc.Handle("post.create", []byte(`{"content": "original"}`))
 	require.NoError(t, err)
@@ -204,7 +204,7 @@ func TestTwitter_PostLike_CustomReaction(t *testing.T) {
 
 func TestTwitter_PostLike_MissingPostId(t *testing.T) {
 	db := setupDB(t)
-	svc := twitter.NewService(db, nil)
+	svc := twitter.NewService(db)
 
 	_, err := svc.Handle("post.like", []byte(`{}`))
 	assert.Error(t, err)

@@ -7,7 +7,6 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"nod3zer0/hyfae-v2/backend/pkg/network"
 	"nod3zer0/hyfae-v2/backend/pkg/store"
 	"nod3zer0/hyfae-v2/backend/pkg/store/dbgen"
 )
@@ -63,7 +62,7 @@ func TestSynthesize_NoSignalFallsBackToNewest(t *testing.T) {
 	insertWikiHead(t, ctx, db, "bitcoin", "alice-event", "alice-pub", 100)
 	insertWikiHead(t, ctx, db, "bitcoin", "bob-event", "bob-pub", 200)
 
-	synth, err := Synthesize(ctx, db, network.NewService(db), "bitcoin")
+	synth, err := Synthesize(ctx, db, "bitcoin")
 	require.NoError(t, err)
 	require.NotNil(t, synth.Primary)
 	require.Equal(t, "bob-event", synth.Primary.EventID)
@@ -101,7 +100,7 @@ func TestSynthesize_NetEndorsementsBreakTiesWhenTrustIsFlat(t *testing.T) {
 		}))
 	}
 
-	synth, err := Synthesize(ctx, db, network.NewService(db), "bitcoin")
+	synth, err := Synthesize(ctx, db, "bitcoin")
 	require.NoError(t, err)
 	require.NotNil(t, synth.Primary)
 	require.Equal(t, "alice-event", synth.Primary.EventID,
@@ -146,7 +145,7 @@ func TestSynthesize_DirectTrustStillDominatesLargeGaps(t *testing.T) {
 		Source:     "test",
 	}))
 
-	synth, err := Synthesize(ctx, db, network.NewService(db), "bitcoin")
+	synth, err := Synthesize(ctx, db, "bitcoin")
 	require.NoError(t, err)
 	require.NotNil(t, synth.Primary)
 	require.Equal(t, "alice-event", synth.Primary.EventID,

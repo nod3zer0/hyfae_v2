@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"sort"
 
-	"nod3zer0/hyfae-v2/backend/pkg/network"
 	"nod3zer0/hyfae-v2/backend/pkg/store"
+	"nod3zer0/hyfae-v2/backend/pkg/wot"
 )
 
 // SynthesizedRevision is one author's current head revision under a d-tag, scored by
@@ -70,7 +70,7 @@ func endorsementBonus(endorseCount, debunkCount int64) float64 {
 // for exactly that case, while direct trust still dominates whenever the reader does
 // have an opinion (the ±1.0 bonus can't overturn a real difference in
 // CalculateOverallWoT scores wider than that).
-func Synthesize(ctx context.Context, db *store.DB, trust *network.Service, dTag string) (*SynthesizedArticle, error) {
+func Synthesize(ctx context.Context, db *store.DB, dTag string) (*SynthesizedArticle, error) {
 	heads, err := db.Q.ListWikiHeadsByDTag(ctx, dTag)
 	if err != nil {
 		return nil, fmt.Errorf("wiki: list heads for %q: %w", dTag, err)
@@ -78,7 +78,7 @@ func Synthesize(ctx context.Context, db *store.DB, trust *network.Service, dTag 
 
 	revisions := make([]SynthesizedRevision, 0, len(heads))
 	for _, h := range heads {
-		score := trust.CalculateOverallWoT(ctx, h.AuthorPub)
+		score := wot.Overall(ctx, db, h.AuthorPub)
 		if counts, err := db.Q.CountWikiEndorsements(ctx, h.EventID); err == nil {
 			score += endorsementBonus(asInt64(counts.EndorseCount), asInt64(counts.DebunkCount))
 		}

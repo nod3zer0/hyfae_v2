@@ -2,15 +2,12 @@ package network
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"fmt"
 	"log"
-	"strings"
 	"sync"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/nbd-wtf/go-nostr"
 	"github.com/nbd-wtf/go-nostr/nip19"
 
@@ -19,6 +16,7 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/relay"
 	"nod3zer0/hyfae-v2/backend/pkg/store"
 	"nod3zer0/hyfae-v2/backend/pkg/store/dbgen"
+	"nod3zer0/hyfae-v2/backend/pkg/wot"
 )
 
 type Service struct {
@@ -438,23 +436,13 @@ func (s *Service) trustEvaluate(payload json.RawMessage) (json.RawMessage, error
 
 	ctx := context.Background()
 
-	// Ensure subject node exists
-	_ = s.db.Q.InsertNode(ctx, subjectPub)
-
-	// Upsert the trust evaluation
-	id := uuid.New().String()
-	var agreement sql.NullFloat64
-	if req.Agreement != nil {
-		agreement = sql.NullFloat64{Float64: *req.Agreement, Valid: true}
-	}
-	err := s.db.Q.UpsertTrustEvaluation(ctx, dbgen.UpsertTrustEvaluationParams{
-		ID:         id,
+	err := wot.Upsert(ctx, s.db, wot.Evaluation{
 		SubjectPub: subjectPub,
 		Tag:        req.Tag,
 		Weight:     req.Weight,
-		Agreement:  agreement,
+		Agreement:  req.Agreement,
 		Source:     req.Source,
-		Note:       sql.NullString{String: req.Note, Valid: req.Note != ""},
+		Note:       req.Note,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("network: failed to upsert trust evaluation: %w", err)
@@ -590,11 +578,8 @@ func (s *Service) trustGet(payload json.RawMessage) (json.RawMessage, error) {
 	}
 
 	ctx := context.Background()
-	eval, err := s.db.Q.GetTrustEvaluation(ctx, dbgen.GetTrustEvaluationParams{
-		SubjectPub: subjectPub,
-		Tag:        req.Tag,
-	})
-	if err != nil {
+	eval, found := wot.Get(ctx, s.db, subjectPub, req.Tag)
+	if !found {
 		// No evaluation found - return neutral score
 		return json.Marshal(map[string]interface{}{
 			"subject": subjectPub,
@@ -629,7 +614,7 @@ func (s *Service) trustGetAll(payload json.RawMessage) (json.RawMessage, error) 
 	}
 
 	ctx := context.Background()
-	evals, err := s.db.Q.GetTrustEvaluationsBySubject(ctx, subjectPub)
+	evals, err := wot.GetAllForSubject(ctx, s.db, subjectPub)
 	if err != nil {
 		return json.Marshal(map[string]interface{}{"items": []interface{}{}})
 	}
@@ -677,19 +662,7 @@ func (s *Service) trustBulkGet(payload json.RawMessage) (json.RawMessage, error)
 			subjectPub = hex.(string)
 		}
 
-		// Try exact tag match first
-		eval, err := s.db.Q.GetTrustEvaluation(ctx, dbgen.GetTrustEvaluationParams{
-			SubjectPub: subjectPub,
-			Tag:        ev.Tag,
-		})
-
-		var weight float64
-		if err == nil {
-			weight = eval.Weight
-		} else {
-			// Fallback to parent tag
-			weight = s.calculateWoTScoreRecursive(ctx, subjectPub, getParentTag(ev.Tag))
-		}
+		weight := wot.Weight(ctx, s.db, subjectPub, ev.Tag)
 
 		results[i] = map[string]interface{}{
 			"subject": subjectPub,
@@ -700,58 +673,6 @@ func (s *Service) trustBulkGet(payload json.RawMessage) (json.RawMessage, error)
 	}
 
 	return json.Marshal(map[string]interface{}{"results": results})
-}
-
-// calculateWoTScoreRecursive computes WoT score with tag hierarchy fallback.
-func (s *Service) calculateWoTScoreRecursive(ctx context.Context, subjectPub, tag string) float64 {
-	if tag == "" {
-		return 0.5 // Neutral default when no parent tags exist
-	}
-
-	eval, err := s.db.Q.GetTrustEvaluation(ctx, dbgen.GetTrustEvaluationParams{
-		SubjectPub: subjectPub,
-		Tag:        tag,
-	})
-	if err == nil {
-		return eval.Weight
-	}
-
-	// Recurse to parent tag
-	return s.calculateWoTScoreRecursive(ctx, subjectPub, getParentTag(tag))
-}
-
-// getParentTag extracts the parent tag from a hierarchical tag.
-// e.g., "tech/programming/dart" → "tech/programming"
-func getParentTag(tag string) string {
-	idx := strings.LastIndex(tag, "/")
-	if idx == -1 {
-		return "" // Root level, no parent
-	}
-	return tag[:idx]
-}
-
-// CalculateWoTScore computes a 0.0-5.0 WoT score for an author on a specific tag.
-// This is the public API used by other modules (twitter, reddit) to get WoT scores.
-func (s *Service) CalculateWoTScore(ctx context.Context, authorPub, tag string) float64 {
-	weight := s.calculateWoTScoreRecursive(ctx, authorPub, tag)
-	return weight * 5.0
-}
-
-// CalculateOverallWoT averages trust scores across all tags for an author.
-// Deliberately uses only Weight (the quality axis), never Agreement: whether readers
-// agree with someone's claims must not blend into how much the network trusts their
-// quality — that decoupling is the entire point of splitting the two axes.
-func (s *Service) CalculateOverallWoT(ctx context.Context, authorPub string) float64 {
-	evals, err := s.db.Q.GetTrustEvaluationsBySubject(ctx, authorPub)
-	if err != nil || len(evals) == 0 {
-		return 2.5 // Neutral default
-	}
-
-	var sum float64
-	for _, e := range evals {
-		sum += e.Weight
-	}
-	return (sum / float64(len(evals))) * 5.0
 }
 
 // trustGetProfile returns all trust evaluations for an author with their overall WoT score.
@@ -770,7 +691,7 @@ func (s *Service) trustGetProfile(payload json.RawMessage) (json.RawMessage, err
 	}
 
 	ctx := context.Background()
-	evals, err := s.db.Q.GetTrustEvaluationsBySubject(ctx, subjectPub)
+	evals, err := wot.GetAllForSubject(ctx, s.db, subjectPub)
 	if err != nil {
 		return json.Marshal(map[string]interface{}{
 			"subject":      subjectPub,
@@ -791,7 +712,7 @@ func (s *Service) trustGetProfile(payload json.RawMessage) (json.RawMessage, err
 		}
 	}
 
-	overallScore := s.CalculateOverallWoT(ctx, subjectPub)
+	overallScore := wot.Overall(ctx, s.db, subjectPub)
 
 	return json.Marshal(map[string]interface{}{
 		"subject":      subjectPub,
@@ -806,7 +727,7 @@ func (s *Service) trustGetMyEvaluations(payload json.RawMessage) (json.RawMessag
 	ctx := context.Background()
 
 	// Get all trust evaluations with optional post context
-	evals, err := s.db.Q.GetMyTrustEvaluations(ctx)
+	evals, err := wot.MyEvaluations(ctx, s.db)
 	if err != nil {
 		return json.Marshal(map[string]interface{}{"items": []interface{}{}})
 	}

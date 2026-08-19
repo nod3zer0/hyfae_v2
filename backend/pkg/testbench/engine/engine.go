@@ -50,7 +50,7 @@ func NewEngine(dbPath string) (*Engine, error) {
 	networkSvc := network.NewService(db)
 
 	// Twitter service depends on network for WoT scoring
-	twitterSvc := twitter.NewService(db, networkSvc)
+	twitterSvc := twitter.NewService(db)
 
 	// Identity service for account generation
 	identitySvc := identity.NewService(db)
@@ -75,7 +75,7 @@ func NewEngine(dbPath string) (*Engine, error) {
 	swarmSvc := swarm.NewService(db, dataDir)
 
 	// Wiki service depends on network for WoT scoring, same as twitter/reddit
-	wikiSvc := wiki.NewService(db, networkSvc)
+	wikiSvc := wiki.NewService(db)
 
 	// Comment service - generic, no dependency on any other module's scoring.
 	commentSvc := comment.NewService(db)
