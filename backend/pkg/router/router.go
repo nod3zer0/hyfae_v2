@@ -26,14 +26,18 @@ func NewEngineRouter() *EngineRouter {
 	}
 }
 
-func (r *EngineRouter) Register(name string, m Module) {
+// Register adds a module under name. It returns an error (rather than crashing
+// the process) if the name is already taken, so a misbehaving or duplicate
+// module can't take the whole engine down.
+func (r *EngineRouter) Register(name string, m Module) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if _, exists := r.modules[name]; exists {
-		log.Fatalf("Module '%s' is already registered", name)
+		return fmt.Errorf("module %q already registered", name)
 	}
 	r.modules[name] = m
 	log.Printf("Registered module: %s\n", name)
+	return nil
 }
 
 func (r *EngineRouter) Handle(moduleName string, operation string, payload json.RawMessage) (json.RawMessage, error) {

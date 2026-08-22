@@ -11,6 +11,7 @@ import (
 	"github.com/nbd-wtf/go-nostr/nip59"
 
 	"nod3zer0/hyfae-v2/backend/pkg/identity"
+	"nod3zer0/hyfae-v2/backend/pkg/messaging"
 	"nod3zer0/hyfae-v2/backend/pkg/relay"
 	"nod3zer0/hyfae-v2/backend/pkg/store"
 	"nod3zer0/hyfae-v2/backend/pkg/store/dbgen"
@@ -36,7 +37,7 @@ func SendFriendRequest(ctx context.Context, db *store.DB, mgr *relay.Manager, si
 		Tags:      nostr.Tags{{"p", targetPub}},
 	}
 
-	if err := publishGiftWrap(ctx, db, mgr, signer, targetPub, rumor); err != nil {
+	if err := messaging.PublishEncrypted(ctx, mgr, signer, targetPub, rumor); err != nil {
 		return err
 	}
 
@@ -64,7 +65,7 @@ func SendFriendAccept(ctx context.Context, db *store.DB, mgr *relay.Manager, sig
 		Tags:      nostr.Tags{{"p", targetPub}},
 	}
 
-	if err := publishGiftWrap(ctx, db, mgr, signer, targetPub, rumor); err != nil {
+	if err := messaging.PublishEncrypted(ctx, mgr, signer, targetPub, rumor); err != nil {
 		return err
 	}
 
@@ -169,23 +170,3 @@ func handleIncomingAccept(ctx context.Context, db *store.DB, rumor *nostr.Event,
 	return nil
 }
 
-func publishGiftWrap(ctx context.Context, db *store.DB, mgr *relay.Manager, signer *identity.Signer, recipientPub string, rumor nostr.Event) error {
-	conversationKey, err := signer.ConversationKey(recipientPub)
-	if err != nil {
-		return fmt.Errorf("friendship: conversation key: %w", err)
-	}
-
-	encrypt := func(plaintext string) (string, error) {
-		return nip44.Encrypt(plaintext, conversationKey)
-	}
-	sign := signer.Sign
-
-	gw, err := nip59.GiftWrap(rumor, recipientPub, encrypt, sign, nil)
-	if err != nil {
-		return fmt.Errorf("friendship: gift wrap: %w", err)
-	}
-
-	relay.PublishToRelays(ctx, mgr, &gw)
-	log.Printf("[friendship] Published gift-wrapped Kind %d to relays (gw ID: %s)", rumor.Kind, gw.ID[:8])
-	return nil
-}
