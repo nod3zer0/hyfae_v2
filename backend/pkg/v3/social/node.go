@@ -1,6 +1,4 @@
-package Node
-
-
+package social
 
 type Node struct {
 	pubkey string
