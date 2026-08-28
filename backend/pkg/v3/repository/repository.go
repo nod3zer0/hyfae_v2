@@ -1,0 +1,100 @@
+// Package repository defines the storage interfaces for the v3 domain.
+//
+// Usage pattern:
+//
+//	store, err := sql.NewStore("path/to/app.db")
+//	defer store.Close()
+//
+//	node, err := store.Nodes().Get(ctx, pubkey)
+//
+// Transactions:
+//
+//	err = store.WithTx(ctx, func(tx repository.Store) error {
+//	    if err := tx.Nodes().Save(ctx, node); err != nil { return err }
+//	    return tx.Notes().Save(ctx, note)
+//	})
+package repository
+
+import (
+	"context"
+	"errors"
+
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
+)
+
+// ErrNotFound is returned by Get operations when the entity does not exist.
+var ErrNotFound = errors.New("not found")
+
+// NodeRepository persists social nodes (user profiles).
+type NodeRepository interface {
+	// Save inserts or updates a node (upsert by pubkey).
+	Save(ctx context.Context, node social.Node) error
+	// Get returns a node by pubkey. Returns ErrNotFound if absent.
+	Get(ctx context.Context, pubkey string) (social.Node, error)
+	// Delete removes a node by pubkey. No-ops if absent.
+	Delete(ctx context.Context, pubkey string) error
+	// List returns all stored nodes.
+	List(ctx context.Context) ([]social.Node, error)
+}
+
+// NoteRepository persists network notes (posts/events).
+type NoteRepository interface {
+	// Save inserts or updates a note (upsert by ID).
+	Save(ctx context.Context, note network.Note) error
+	// Get returns a note by ID. Returns ErrNotFound if absent.
+	Get(ctx context.Context, id string) (network.Note, error)
+	// Delete removes a note by ID. No-ops if absent.
+	Delete(ctx context.Context, id string) error
+	// List returns all stored notes ordered by timestamp descending.
+	List(ctx context.Context) ([]network.Note, error)
+	// ListByAuthor returns notes by a specific author pubkey.
+	ListByAuthor(ctx context.Context, pubkey string) ([]network.Note, error)
+	// ListByKind returns notes of a specific kind.
+	ListByKind(ctx context.Context, kind int) ([]network.Note, error)
+}
+
+// WoTRepository persists Web-of-Trust ratings.
+//
+// Separation of concerns:
+//   - Self vector  (t): the local user's own direct ratings.
+//   - Peer matrix (M): gossip ratings received from the network.
+//   - Computed scores are never stored; they are always derived at runtime.
+type WoTRepository interface {
+	// --- Self vector ---
+
+	// SaveSelfRating upserts the local user's rating for targetID under tag.
+	SaveSelfRating(ctx context.Context, tag, targetID string, score float64) error
+	// DeleteSelfRating removes the local user's rating for targetID under tag.
+	DeleteSelfRating(ctx context.Context, tag, targetID string) error
+	// LoadSelfVector loads the full self vector: tag → targetID → score.
+	LoadSelfVector(ctx context.Context) (map[string]map[string]float64, error)
+
+	// --- Peer matrix ---
+
+	// SavePeerRating upserts a single peer rating.
+	SavePeerRating(ctx context.Context, senderID, tag, targetID string, score float64) error
+	// BatchSavePeerRatings persists a bulk payload atomically (maps to IngestBulk batches).
+	// updates: tag → targetID → score
+	BatchSavePeerRatings(ctx context.Context, senderID string, updates map[string]map[string]float64) error
+	// DeletePeerRating removes a single peer rating.
+	DeletePeerRating(ctx context.Context, senderID, tag, targetID string) error
+	// LoadPeerMatrix loads the full peer matrix: tag → senderID → targetID → score.
+	LoadPeerMatrix(ctx context.Context) (map[string]map[string]map[string]float64, error)
+}
+
+// Store is the top-level storage abstraction.
+// Obtain one from a concrete constructor (e.g. sql.NewStore).
+type Store interface {
+	Nodes() NodeRepository
+	Notes() NoteRepository
+	WoT() WoTRepository
+
+	// WithTx runs fn inside a single atomic transaction.
+	// The Store passed to fn shares the same transaction scope.
+	// fn returning a non-nil error causes a rollback; nil commits.
+	WithTx(ctx context.Context, fn func(Store) error) error
+
+	// Close releases any underlying resources (connections, file handles).
+	Close() error
+}

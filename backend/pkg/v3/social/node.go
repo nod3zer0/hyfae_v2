@@ -1,6 +1,10 @@
 package social
 
 type Node struct {
-	pubkey string
-	description string
+	Pubkey      string
+	Description string
+}
+
+func NewNode(pubkey, description string) Node {
+	return Node{Pubkey: pubkey, Description: description}
 }
