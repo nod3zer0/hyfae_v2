@@ -1,0 +1,209 @@
+package network
+
+import (
+	"sort"
+
+	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
+)
+
+// Relay-selection caps: how many relays to add from each coverage dimension.
+// Kept small so a note fans out to a handful of well-chosen relays, not everywhere.
+const (
+	maxCoverageRelays = 4 // relays picked to cover followers
+	maxTagRelays      = 2 // relays picked per topic tag
+)
+
+// RelayType classifies why we hold a connection to a relay, following the
+// NIP-65 inbox/outbox model.
+type RelayType int
+
+const (
+	RelayUnknown RelayType = iota
+	RelayInbox             // where we read mentions/DMs addressed to us
+	RelayOutbox            // where we publish so others can find our notes
+	RelayTemp              // opportunistic / discovery only
+)
+
+// Relay is a relay identity, not a URL: the same relay may be reachable over
+// several transports (Addresses), and Rendezvous chooses which one to use.
+type Relay struct {
+	ID        string    // stable identity (pubkey), NOT a URL
+	Addresses []Address // the same relay reachable multiple ways
+	Type      RelayType
+}
+
+// Rendezvous is the network layer's planner: given a Filter (read) or a Note
+// (write) it produces a ranked list of concrete Endpoints — which relay, over
+// which transport. It is pure policy: it reads the shared NetworkView but never
+// dials anything, so it stays fully testable. ConnectionManager executes its
+// plans.
+type Rendezvous struct {
+	view    *NetworkView
+	self    string               // local user's pubkey; its outbox is always in the write set
+	follows *social.FollowGraph  // source of our follower audience; may be nil
+	weight  func(pubkey string) float64 // optional trust weighting for coverage; may be nil
+}
+
+// NewRendezvous creates a planner reading from view. self is the local user's
+// pubkey, whose outbox relays every published note is sent to. follows supplies
+// the follower audience relay selection maximises coverage over; it may be nil
+// (coverage is then skipped).
+func NewRendezvous(view *NetworkView, self string, follows *social.FollowGraph) *Rendezvous {
+	return &Rendezvous{view: view, self: self, follows: follows}
+}
+
+// SetCoverageWeight installs an optional per-follower weight so coverage
+// selection favours reaching high-trust followers. Typically wired to a WoT
+// score. Passing nil restores flat (count-based) coverage.
+func (r *Rendezvous) SetCoverageWeight(weight func(pubkey string) float64) {
+	r.weight = weight
+}
+
+// GetOptimalRelays returns the read-side endpoints best suited to satisfy filter:
+// the outbox relays of the authors it names, plus the relays where each requested
+// tag is most active, ranked by liveness/latency/congestion. Used by Query and
+// Subscribe.
+func (r *Rendezvous) GetOptimalRelays(filter Filter) []Endpoint {
+	var relays []Relay
+	for _, author := range filter.Authors {
+		relays = append(relays, r.view.OutboxRelays(author)...)
+	}
+	// Topical reads go to the relays where the tag actually lives.
+	for _, tag := range filter.Tags {
+		relays = append(relays, r.view.RelaysByTagActivity(tag, maxTagRelays)...)
+	}
+	return r.rankEndpoints(relays)
+}
+
+// GetPublishRelays returns the write-side endpoints a note must reach:
+//
+//   - the author's own outbox so followers discover it — always, post or reply;
+//   - the inbox relays of everyone the note addresses (note.Recipients) so those
+//     parties actually receive it;
+//   - any RelayHints on the referenced note so a reply lands where the thread
+//     already lives.
+//
+// For a top-level post the recipient set is empty and this reduces to outbox +
+// temp. Because the recipient set is derived from the note, Publish never has to
+// branch on post-vs-reply.
+func (r *Rendezvous) GetPublishRelays(note Note) []Endpoint {
+	var relays []Relay
+
+	// Always: the author's own outbox.
+	relays = append(relays, r.view.OutboxRelays(r.self)...)
+
+	// Plus: relays covering the most of our followers, so a post reaches them
+	// with the fewest connections.
+	if r.follows != nil {
+		audience := r.follows.Followers(r.self)
+		relays = append(relays, r.view.SelectByCoverage(audience, maxCoverageRelays, r.weight)...)
+	}
+
+	// Plus: for each topic tag, the relays where that tag is most active.
+	for _, tag := range note.Tags {
+		relays = append(relays, r.view.RelaysByTagActivity(tag, maxTagRelays)...)
+	}
+
+	// Plus: the inbox of everyone the note addresses.
+	for _, pubkey := range note.Recipients() {
+		relays = append(relays, r.view.InboxRelays(pubkey)...)
+	}
+
+	// Plus: thread relay hints, so a reply lands where the thread already lives.
+	if note.ReplyTo != nil {
+		for _, hint := range note.ReplyTo.RelayHints {
+			relays = append(relays, Relay{
+				ID:        hint,
+				Addresses: []Address{{Transport: TransportWSS, Addr: hint}},
+				Type:      RelayTemp,
+			})
+		}
+	}
+
+	return r.rankEndpoints(relays)
+}
+
+// GetMirrorRelays returns where to copy a trusted note so more of the network
+// sees it: relays covering our followers, the relays its tags are active on, and
+// our own outbox — minus every relay it was already seen on, since those already
+// have it. The result is ranked like any other plan, so mirroring prefers live,
+// uncrowded relays.
+func (r *Rendezvous) GetMirrorRelays(note Note) []Endpoint {
+	var relays []Relay
+
+	if r.follows != nil {
+		relays = append(relays, r.view.SelectByCoverage(r.follows.Followers(r.self), maxCoverageRelays, r.weight)...)
+	}
+	for _, tag := range note.Tags {
+		relays = append(relays, r.view.RelaysByTagActivity(tag, maxTagRelays)...)
+	}
+	relays = append(relays, r.view.OutboxRelays(r.self)...)
+
+	// Drop relays that already carry the note.
+	seen := make(map[string]struct{}, len(note.SeenOn))
+	for _, id := range note.SeenOn {
+		seen[id] = struct{}{}
+	}
+	kept := make([]Relay, 0, len(relays))
+	for _, relay := range relays {
+		if _, have := seen[relay.ID]; have {
+			continue
+		}
+		kept = append(kept, relay)
+	}
+
+	return r.rankEndpoints(kept)
+}
+
+// rankEndpoints turns relays into concrete endpoints, choosing the best usable
+// transport for each, dropping duplicates, and ranking by observed health. This
+// is the single place transport preference, liveness and congestion are folded
+// together: live, low-latency, uncrowded relays sort first.
+func (r *Rendezvous) rankEndpoints(relays []Relay) []Endpoint {
+	seen := make(map[string]struct{}, len(relays))
+	out := make([]Endpoint, 0, len(relays))
+	for _, relay := range relays {
+		if _, dup := seen[relay.ID]; dup {
+			continue
+		}
+		seen[relay.ID] = struct{}{}
+		if ep, ok := r.bestEndpoint(relay); ok {
+			out = append(out, ep)
+		}
+	}
+	// Stable sort by score desc so equal-score relays keep their append order
+	// (outbox, coverage, tags, recipients, hints).
+	sort.SliceStable(out, func(i, j int) bool {
+		return r.score(out[i].Relay.ID) > r.score(out[j].Relay.ID)
+	})
+	return out
+}
+
+// score rates a relay for ranking: higher is better. Liveness dominates (a known
+// dead relay sinks below an unprobed one), then latency and congestion shave the
+// score down. Units are arbitrary and shared with the congestion penalties.
+func (r *Rendezvous) score(relayID string) float64 {
+	h := r.view.Health(relayID)
+	s := 0.0
+	switch {
+	case h.Alive:
+		s += 10 // confirmed reachable
+	case !h.LastSeen.IsZero():
+		s -= 10 // probed and found dead
+		// else: never probed → neutral 0
+	}
+	s -= float64(h.LatencyMS) / 100 // ~1 point per 100ms
+	s -= r.view.CongestionPenalty(relayID)
+	return s
+}
+
+// bestEndpoint picks the preferred usable transport address for a relay. Address
+// order encodes preference; the first currently-usable transport wins.
+func (r *Rendezvous) bestEndpoint(relay Relay) (Endpoint, bool) {
+	for _, addr := range relay.Addresses {
+		if r.view.TransportUsable(addr.Transport) {
+			return Endpoint{Relay: relay, Address: addr}, true
+		}
+	}
+	return Endpoint{}, false
+}

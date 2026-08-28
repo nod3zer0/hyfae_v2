@@ -1,0 +1,173 @@
+package network
+
+import (
+	"sync"
+	"time"
+)
+
+// retryEntry holds a note awaiting re-delivery.
+type retryEntry struct {
+	note      Note
+	attempts  int       // total delivery attempts so far
+	firstTry  time.Time // when the note was first enqueued
+	nextRetry time.Time // earliest time for the next attempt
+}
+
+// DeliveryQueue is a BackgroundService that retries failed note publications.
+//
+// Use it as the single outbound publish path instead of calling
+// ConnectionManager.Publish directly. Call Enqueue; if the relay is reachable
+// the note is sent immediately. If every relay fails, the note is queued and
+// retried by Loop with exponential backoff until it either succeeds or the note
+// exceeds MaxRetries or MaxAge.
+//
+//	queue := NewDeliveryQueue(conn)
+//	queue.Start()
+//	defer queue.Stop()
+//
+//	queue.Enqueue(note) // fire and forget — retries are transparent
+type DeliveryQueue struct {
+	// publish is how a note is sent. It is conn.Publish for the ordinary outbound
+	// path and conn.Mirror for the amplification path, so both reuse this retry
+	// machinery.
+	publish func(Note) error
+
+	// MaxRetries caps how many times a note is attempted before being dropped.
+	MaxRetries int
+	// MaxAge caps how long a note stays in the queue (wall clock from first try).
+	MaxAge time.Duration
+
+	mu      sync.Mutex
+	pending []retryEntry
+
+	// tick drives the retry loop. Defaults to time.NewTicker(5m); injectable for
+	// testing by setting it before calling Start.
+	tick <-chan time.Time
+	done chan struct{}
+}
+
+// NewDeliveryQueue creates a queue that publishes through conn.
+func NewDeliveryQueue(conn *ConnectionManager) *DeliveryQueue {
+	return NewDeliveryQueueFunc(conn.Publish)
+}
+
+// NewDeliveryQueueFunc creates a queue that sends via an arbitrary publish
+// function, letting non-Publish paths (e.g. mirroring) reuse the retry logic.
+func NewDeliveryQueueFunc(publish func(Note) error) *DeliveryQueue {
+	return &DeliveryQueue{
+		publish:    publish,
+		MaxRetries: 10,
+		MaxAge:     24 * time.Hour,
+		done:       make(chan struct{}),
+	}
+}
+
+// Enqueue attempts to publish note immediately via ConnectionManager. If every
+// relay fails the note is added to the retry queue — the caller does not need to
+// handle transient relay failures.
+func (q *DeliveryQueue) Enqueue(note Note) {
+	if err := q.publish(note); err == nil {
+		return
+	}
+	now := time.Now()
+	q.mu.Lock()
+	q.pending = append(q.pending, retryEntry{
+		note:      note,
+		attempts:  1,
+		firstTry:  now,
+		nextRetry: now.Add(retryBackoff(1)),
+	})
+	q.mu.Unlock()
+}
+
+// Pending returns the number of notes currently awaiting delivery.
+func (q *DeliveryQueue) Pending() int {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return len(q.pending)
+}
+
+// Start launches Loop in the background. Non-blocking.
+func (q *DeliveryQueue) Start() error {
+	if q.tick == nil {
+		q.tick = time.NewTicker(5 * time.Minute).C
+	}
+	go q.Loop()
+	return nil
+}
+
+// Loop drains the retry queue on every tick, attempting delivery for notes that
+// are due. Runs until Stop is called.
+func (q *DeliveryQueue) Loop() {
+	for {
+		select {
+		case <-q.done:
+			return
+		case now := <-q.tick:
+			q.drainDue(now)
+		}
+	}
+}
+
+// Stop signals Loop to exit.
+func (q *DeliveryQueue) Stop() error {
+	close(q.done)
+	return nil
+}
+
+// drainDue processes the pending queue at the given instant. It snapshots the
+// queue without holding the lock (Publish can be slow), then merges results back.
+func (q *DeliveryQueue) drainDue(now time.Time) {
+	q.mu.Lock()
+	snapshot := make([]retryEntry, len(q.pending))
+	copy(snapshot, q.pending)
+	q.pending = q.pending[:0]
+	q.mu.Unlock()
+
+	var requeue []retryEntry
+	for _, e := range snapshot {
+		// Drop if the note has exceeded its lifetime.
+		if e.attempts >= q.MaxRetries || now.Sub(e.firstTry) >= q.MaxAge {
+			continue
+		}
+		// Not yet due for another attempt.
+		if now.Before(e.nextRetry) {
+			requeue = append(requeue, e)
+			continue
+		}
+		// Attempt delivery.
+		if err := q.publish(e.note); err != nil {
+			e.attempts++
+			e.nextRetry = now.Add(retryBackoff(e.attempts))
+			requeue = append(requeue, e)
+		}
+		// On success the entry is not re-added.
+	}
+
+	// Merge processed entries with anything newly enqueued while we worked.
+	q.mu.Lock()
+	q.pending = append(requeue, q.pending...)
+	q.mu.Unlock()
+}
+
+// retryBackoff returns the wait before the nth delivery attempt.
+//
+//	attempt 1 →  5 min
+//	attempt 2 → 15 min
+//	attempt 3 → 15 min
+//	attempt 4 →  1 h
+//	attempt 5 →  1 h
+//	attempt 6 →  1 h
+//	attempt 7+ → 4 h
+func retryBackoff(attempts int) time.Duration {
+	switch {
+	case attempts <= 1:
+		return 5 * time.Minute
+	case attempts <= 3:
+		return 15 * time.Minute
+	case attempts <= 6:
+		return time.Hour
+	default:
+		return 4 * time.Hour
+	}
+}

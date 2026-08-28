@@ -1,0 +1,467 @@
+package network
+
+import (
+	"sort"
+	"sync"
+	"time"
+)
+
+// NetworkView is the shared, mutable picture of the network that decouples policy
+// from mechanism. BackgroundServices and ConnectionManager *write* observations
+// into it; Rendezvous only *reads* it when planning. Keeping the data flow
+// one-directional (nothing calls back into ConnectionManager) is what lets
+// Rendezvous stay a pure, testable planner.
+//
+//	Subscriber ─┐
+//	Healer     ─┼─ write ─► NetworkView ─ read ─► Rendezvous
+//	Signaler   ─┘               ▲
+//	ConnectionManager ──────────┘ (dial outcomes)
+type NetworkView struct {
+	mu sync.RWMutex
+
+	// relayLists maps a pubkey to the relays it advertises (NIP-65 kind:10002).
+	// Written by the relay-list subscription and by Signaler negotiation.
+	relayLists map[string][]Relay
+
+	// liveness maps a relay ID to its last observed health (NIP-66 + local dials).
+	liveness map[string]RelayHealth
+
+	// transports maps a transport to whether it is currently usable locally
+	// (e.g. tor daemon up, yggdrasil peered). Absent means "assume usable".
+	transports map[Transport]bool
+
+	// registry maps a relay ID to the full Relay (with its transport addresses),
+	// so relays surfaced only by tag activity or coverage are still dialable.
+	// Populated whenever we learn a relay's addresses.
+	registry map[string]Relay
+
+	// tagActivity maps a topic tag to per-relay observation counts, so we can
+	// route a tag's traffic to the relays where it is most active.
+	tagActivity map[string]map[string]int
+
+	// peerCongestion maps a relay ID to the trusted congestion notices reported
+	// against it. Entries carry an expiry and are pruned lazily on read.
+	peerCongestion map[string][]congestionEntry
+
+	// trust gates who may influence our relay choices. nil ⇒ no gating (all
+	// notices accepted); otherwise a notice is applied only if the sender's trust
+	// is at least minTrust.
+	trust    TrustOracle
+	minTrust float64
+}
+
+// congestionEntry is one trusted peer's congestion report about a relay.
+type congestionEntry struct {
+	suggested string
+	tag       string
+	expiresAt time.Time
+}
+
+// TrustOracle scores how much a pubkey's relay-coordination signals should be
+// believed. It is injected so the network layer never imports the WoT engine
+// directly; the app adapts wot.WoTEngine.GetScore to this interface.
+type TrustOracle interface {
+	Trust(pubkey string) float64
+}
+
+// RelayHealth is what we currently know about a relay's reachability and load.
+type RelayHealth struct {
+	Alive     bool
+	LastSeen  time.Time
+	LatencyMS int
+	// SubCount is how many live subscriptions we currently hold on the relay — a
+	// local proxy for how hard we are leaning on it.
+	SubCount int
+	// Congested is set when the relay is locally observed to be overloaded or a
+	// trusted peer reported it crowded. It feeds the ranking penalty.
+	Congested bool
+}
+
+// NewNetworkView creates an empty view.
+func NewNetworkView() *NetworkView {
+	return &NetworkView{
+		relayLists:     make(map[string][]Relay),
+		liveness:       make(map[string]RelayHealth),
+		transports:     make(map[Transport]bool),
+		registry:       make(map[string]Relay),
+		tagActivity:    make(map[string]map[string]int),
+		peerCongestion: make(map[string][]congestionEntry),
+	}
+}
+
+// ─── Relay lists (NIP-65) ─────────────────────────────────────────────────────
+
+// SetRelayList records the relays a pubkey advertises, replacing any prior list.
+// Each relay is also added to the registry so it can be dialed even when later
+// surfaced only by ID (via tag activity or coverage selection).
+func (v *NetworkView) SetRelayList(pubkey string, relays []Relay) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.relayLists[pubkey] = relays
+	for _, r := range relays {
+		v.registry[r.ID] = r
+	}
+}
+
+// relayByID returns the registered Relay for id, or a bare Relay{ID: id} if its
+// addresses are unknown. Callers hold at least the read lock.
+func (v *NetworkView) relayByID(id string) Relay {
+	if r, ok := v.registry[id]; ok {
+		return r
+	}
+	return Relay{ID: id}
+}
+
+// InboxRelays returns the relays where pubkey reads mentions/DMs — the relays a
+// note addressed to pubkey must be published to.
+func (v *NetworkView) InboxRelays(pubkey string) []Relay {
+	return v.relaysOfType(pubkey, RelayInbox)
+}
+
+// OutboxRelays returns the relays where pubkey publishes — the relays to query to
+// find pubkey's own notes.
+func (v *NetworkView) OutboxRelays(pubkey string) []Relay {
+	return v.relaysOfType(pubkey, RelayOutbox)
+}
+
+func (v *NetworkView) relaysOfType(pubkey string, t RelayType) []Relay {
+	v.mu.RLock()
+	defer v.mu.RUnlock()
+	var out []Relay
+	for _, r := range v.relayLists[pubkey] {
+		if r.Type == t {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// ─── Liveness ─────────────────────────────────────────────────────────────────
+
+// RecordDial folds a dial outcome into a relay's health. Called by
+// ConnectionManager after every connection attempt so Rendezvous can prefer live
+// relays on the next plan.
+func (v *NetworkView) RecordDial(ep Endpoint, err error) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	h := v.liveness[ep.Relay.ID]
+	h.Alive = err == nil
+	h.LastSeen = time.Now()
+	v.liveness[ep.Relay.ID] = h
+}
+
+// Health returns what we know about a relay's reachability.
+func (v *NetworkView) Health(relayID string) RelayHealth {
+	v.mu.RLock()
+	defer v.mu.RUnlock()
+	return v.liveness[relayID]
+}
+
+// ─── Transport availability ───────────────────────────────────────────────────
+
+// SetTransportUsable marks a transport up or down (e.g. tor daemon started).
+func (v *NetworkView) SetTransportUsable(t Transport, usable bool) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.transports[t] = usable
+}
+
+// TransportUsable reports whether a transport can currently be dialed. Unknown
+// transports default to usable until proven otherwise.
+func (v *NetworkView) TransportUsable(t Transport) bool {
+	v.mu.RLock()
+	defer v.mu.RUnlock()
+	usable, ok := v.transports[t]
+	return !ok || usable
+}
+
+// RecordLatency stores the last measured round-trip to a relay, in milliseconds.
+func (v *NetworkView) RecordLatency(relayID string, ms int) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	h := v.liveness[relayID]
+	h.LatencyMS = ms
+	v.liveness[relayID] = h
+}
+
+// RecordSubCount stores how many live subscriptions we currently hold on a relay.
+func (v *NetworkView) RecordSubCount(relayID string, n int) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	h := v.liveness[relayID]
+	h.SubCount = n
+	v.liveness[relayID] = h
+}
+
+// SetCongested marks a relay locally congested (or clears it). Used by Healer
+// when its own load measurement crosses the threshold, independently of any
+// peer-reported congestion.
+func (v *NetworkView) SetCongested(relayID string, congested bool) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	h := v.liveness[relayID]
+	h.Congested = congested
+	v.liveness[relayID] = h
+}
+
+// ─── Tag activity ─────────────────────────────────────────────────────────────
+
+// RecordTagActivity increments the observation counter for a tag on a relay.
+// Called by Subscriber for every tag on every note it sees, building a picture of
+// where each topic actually lives.
+func (v *NetworkView) RecordTagActivity(tag, relayID string) {
+	if tag == "" || relayID == "" {
+		return
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	byRelay := v.tagActivity[tag]
+	if byRelay == nil {
+		byRelay = make(map[string]int)
+		v.tagActivity[tag] = byRelay
+	}
+	byRelay[relayID]++
+}
+
+// RelaysByTagActivity returns up to max relays where tag is most active, most
+// active first. Relays whose addresses are unknown are returned as bare IDs.
+func (v *NetworkView) RelaysByTagActivity(tag string, max int) []Relay {
+	v.mu.RLock()
+	defer v.mu.RUnlock()
+	counts := v.tagActivity[tag]
+	if len(counts) == 0 {
+		return nil
+	}
+	ids := make([]string, 0, len(counts))
+	for id := range counts {
+		ids = append(ids, id)
+	}
+	// Sort by count desc, then ID for determinism.
+	sort.Slice(ids, func(i, j int) bool {
+		if counts[ids[i]] != counts[ids[j]] {
+			return counts[ids[i]] > counts[ids[j]]
+		}
+		return ids[i] < ids[j]
+	})
+	if max > 0 && len(ids) > max {
+		ids = ids[:max]
+	}
+	out := make([]Relay, 0, len(ids))
+	for _, id := range ids {
+		out = append(out, v.relayByID(id))
+	}
+	return out
+}
+
+// ─── Follower coverage ────────────────────────────────────────────────────────
+
+// SelectByCoverage greedily picks up to max relays that together cover the most
+// of audience, where a relay covers a member if that member reads from it (its
+// inbox relays). weight scores each member's importance; nil weights every
+// member 1. This is the "reach the most followers with the fewest relays" plan.
+func (v *NetworkView) SelectByCoverage(audience []string, max int, weight func(pubkey string) float64) []Relay {
+	if len(audience) == 0 || max == 0 {
+		return nil
+	}
+	v.mu.RLock()
+	defer v.mu.RUnlock()
+
+	// coverage[relayID] = set of audience members that read from it.
+	coverage := make(map[string]map[string]struct{})
+	for _, member := range audience {
+		for _, r := range v.relayLists[member] {
+			if r.Type != RelayInbox {
+				continue
+			}
+			set := coverage[r.ID]
+			if set == nil {
+				set = make(map[string]struct{})
+				coverage[r.ID] = set
+			}
+			set[member] = struct{}{}
+		}
+	}
+	if len(coverage) == 0 {
+		return nil
+	}
+
+	weightOf := func(pubkey string) float64 {
+		if weight == nil {
+			return 1
+		}
+		return weight(pubkey)
+	}
+
+	covered := make(map[string]struct{})
+	var chosen []Relay
+	for len(chosen) < max || max < 0 {
+		bestID := ""
+		bestGain := 0.0
+		for id, members := range coverage {
+			gain := 0.0
+			for m := range members {
+				if _, done := covered[m]; done {
+					continue
+				}
+				gain += weightOf(m)
+			}
+			// Deterministic tie-break: prefer the lexically smaller relay ID.
+			if gain > bestGain || (gain == bestGain && gain > 0 && (bestID == "" || id < bestID)) {
+				bestGain = gain
+				bestID = id
+			}
+		}
+		if bestID == "" || bestGain == 0 {
+			break // nothing left to cover
+		}
+		for m := range coverage[bestID] {
+			covered[m] = struct{}{}
+		}
+		chosen = append(chosen, v.relayByID(bestID))
+		delete(coverage, bestID)
+	}
+	return chosen
+}
+
+// ─── Trust gating & congestion ────────────────────────────────────────────────
+
+// SetTrustOracle installs the oracle and threshold that gate peer relay signals.
+// A congestion notice or migration is applied only when its sender's trust is at
+// least minTrust. Passing a nil oracle disables gating (all signals accepted).
+func (v *NetworkView) SetTrustOracle(o TrustOracle, minTrust float64) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.trust = o
+	v.minTrust = minTrust
+}
+
+// trusted reports whether a sender clears the trust gate. Callers hold the lock.
+func (v *NetworkView) trusted(pubkey string) bool {
+	if v.trust == nil {
+		return true
+	}
+	return v.trust.Trust(pubkey) >= v.minTrust
+}
+
+// RecordCongestion applies a peer's congestion notice: if the sender is trusted
+// and the notice has not expired, the crowded relay is penalised in ranking and
+// its suggested alternative is remembered. Returns false when gated or expired.
+func (v *NetworkView) RecordCongestion(n CongestionNotice) bool {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if !v.trusted(n.From) {
+		return false
+	}
+	if !n.ExpiresAt.IsZero() && !n.ExpiresAt.After(time.Now()) {
+		return false
+	}
+	v.peerCongestion[n.CrowdedRelay] = append(v.peerCongestion[n.CrowdedRelay], congestionEntry{
+		suggested: n.SuggestedRelay,
+		tag:       n.Tag,
+		expiresAt: n.ExpiresAt,
+	})
+	h := v.liveness[n.CrowdedRelay]
+	h.Congested = true
+	v.liveness[n.CrowdedRelay] = h
+	return true
+}
+
+// RecordMigration applies a peer's outbox/inbox migration: if trusted, the old
+// relay is swapped for the new one in that pubkey's relay list, so future
+// delivery follows the move. Returns false when gated.
+func (v *NetworkView) RecordMigration(m RelayMigration) bool {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if !v.trusted(m.From) {
+		return false
+	}
+	v.applyMigrationLocked(m)
+	return true
+}
+
+// ApplyMigration rewrites m.From's relay list unconditionally (no trust gate).
+// Used for our own migrations, which need no gating.
+func (v *NetworkView) ApplyMigration(m RelayMigration) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.applyMigrationLocked(m)
+}
+
+func (v *NetworkView) applyMigrationLocked(m RelayMigration) {
+	list := v.relayLists[m.From]
+	next := make([]Relay, 0, len(list)+1)
+	for _, r := range list {
+		if r.ID == m.OldRelay {
+			continue // drop the retired relay
+		}
+		next = append(next, r)
+	}
+	newRelay := Relay{ID: m.NewRelay, Addresses: m.Addresses, Type: m.Type}
+	next = append(next, newRelay)
+	v.relayLists[m.From] = next
+	v.registry[m.NewRelay] = newRelay
+}
+
+// CongestionPenalty returns a non-negative ranking penalty for a relay, folding
+// local congestion with non-expired trusted peer reports. Expired peer entries
+// are pruned as a side effect.
+func (v *NetworkView) CongestionPenalty(relayID string) float64 {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	penalty := 0.0
+	if v.liveness[relayID].Congested {
+		penalty += localCongestionPenalty
+	}
+	entries := v.peerCongestion[relayID]
+	if len(entries) == 0 {
+		return penalty
+	}
+	now := time.Now()
+	kept := entries[:0]
+	for _, e := range entries {
+		if !e.expiresAt.IsZero() && !e.expiresAt.After(now) {
+			continue // expired
+		}
+		kept = append(kept, e)
+		penalty += peerCongestionPenalty
+	}
+	if len(kept) == 0 {
+		delete(v.peerCongestion, relayID)
+	} else {
+		v.peerCongestion[relayID] = kept
+	}
+	return penalty
+}
+
+// Congestion penalty weights, in the same arbitrary units rankEndpoints scores in.
+const (
+	localCongestionPenalty = 5.0 // we measured this relay overloaded ourselves
+	peerCongestionPenalty  = 2.0 // per trusted peer report
+)
+
+// BestAlternative returns a registered relay to fail over to when exclude is
+// congested: a known relay that is not itself congested, preferring lower
+// latency. Returns false if none qualifies. Used by Healer to pick a migration
+// target.
+func (v *NetworkView) BestAlternative(exclude string) (Relay, bool) {
+	v.mu.RLock()
+	defer v.mu.RUnlock()
+	best := Relay{}
+	bestLatency := 0
+	found := false
+	for id, r := range v.registry {
+		if id == exclude {
+			continue
+		}
+		h := v.liveness[id]
+		if h.Congested {
+			continue
+		}
+		if !found || h.LatencyMS < bestLatency {
+			best = r
+			bestLatency = h.LatencyMS
+			found = true
+		}
+	}
+	return best, found
+}

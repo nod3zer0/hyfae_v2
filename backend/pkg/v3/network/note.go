@@ -6,10 +6,77 @@ import (
 )
 
 type Note struct {
-	ID string
-	Content string
+	ID        string
+	Content   string
 	Timestamp time.Time
-	Author social.Contact
-	Kind int	
+	Author    social.Contact
+	Kind      int
+
+	// ReplyTo points at the note this one answers, or nil for a top-level post.
+	// Its presence is what makes a note a thread reply; nothing branches on Kind.
+	ReplyTo *NoteRef
+	// Mentions are pubkeys this note explicitly addresses (p-tags). Together with
+	// ReplyTo.Author they form the note's recipient set for inbox delivery.
+	Mentions []string
+	// Tags are topic hashtags (the Nostr "t" tag), e.g. "nostr", "golang". They
+	// drive topical relay selection: a note is published to the relays where its
+	// tags are most active, and reading a tag queries those same relays.
+	Tags []string
+
+	// SeenOn records the relay IDs where this client received the note. It is
+	// transient provenance — populated on ingest, never serialised to the wire —
+	// and is what lets a reply be delivered back to the relay the parent lives on.
+	SeenOn []string
+
+	// Raw is the original signed wire form of the note, exactly as received. When
+	// present it is the canonical form republished verbatim when mirroring, so the
+	// author's signature is preserved rather than re-derived from these fields.
+	// Like SeenOn it is transient (populated on receipt, never a wire field of its
+	// own) and is retained by NoteCache; a locally-authored note leaves it empty
+	// until the wire layer signs and fills it.
+	Raw []byte
 }
 
+// NoteRef points at another note in a thread (NIP-10). RelayHints record where
+// the referenced note was seen so a reply can be delivered back to the thread.
+type NoteRef struct {
+	ID         string   // the note being replied to (e-tag)
+	Root       string   // thread root id
+	Author     string   // pubkey being replied to
+	RelayHints []string // relays where the referenced note was seen
+}
+
+// NewReply builds a reply to parent. Its RelayHints are seeded from where the
+// parent was seen (parent.SeenOn), so GetPublishRelays delivers the reply back to
+// the relays the thread already lives on. The thread root is carried forward so
+// deep replies still point at the original.
+func NewReply(parent Note, author social.Contact, content string) Note {
+	root := parent.ID
+	if parent.ReplyTo != nil && parent.ReplyTo.Root != "" {
+		root = parent.ReplyTo.Root
+	}
+	return Note{
+		Author:    author,
+		Content:   content,
+		Kind:      parent.Kind,
+		Timestamp: time.Now(),
+		ReplyTo: &NoteRef{
+			ID:         parent.ID,
+			Root:       root,
+			Author:     parent.Author.Node.Pubkey,
+			RelayHints: parent.SeenOn,
+		},
+	}
+}
+
+// Recipients returns the pubkeys a note addresses: the author it replies to plus
+// any explicit mentions. Empty for a top-level post. This is the set whose inbox
+// relays a reply must reach, and it lets relay selection stay branch-free.
+func (n Note) Recipients() []string {
+	var out []string
+	if n.ReplyTo != nil && n.ReplyTo.Author != "" {
+		out = append(out, n.ReplyTo.Author)
+	}
+	out = append(out, n.Mentions...)
+	return out
+}

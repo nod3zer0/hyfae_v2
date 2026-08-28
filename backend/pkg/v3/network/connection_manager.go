@@ -1,0 +1,296 @@
+package network
+
+import (
+	"fmt"
+	"sync"
+)
+
+// ConnectionManager is the single stateful I/O chokepoint of the network layer.
+// It owns the relay connection pool and one Dialer per transport, and it asks
+// Rendezvous which endpoints to use, so every read from and write to the network
+// flows through here. Higher layers hold one ConnectionManager and never open
+// relay connections themselves.
+//
+// Responsibilities split cleanly:
+//   - Rendezvous decides *which* endpoints (policy);
+//   - ConnectionManager decides *how* to dial and reuse them (mechanism);
+//   - it reports dial outcomes into NetworkView so future plans improve.
+//
+// Its methods also split by lifetime: Publish and Query are one-shot
+// request/response; Subscribe opens a long-lived stream that BackgroundServices
+// (Subscriber, Healer, Signaler) build on to maintain state across relay churn.
+type ConnectionManager struct {
+	rendezvous *Rendezvous
+	view       *NetworkView
+
+	// dialers holds one transport adapter per supported transport.
+	dialers map[Transport]Dialer
+
+	mu    sync.Mutex
+	// conns is the live relay connection pool, keyed by relay ID. It is the only
+	// place raw relay connections live.
+	conns map[string]Conn
+	// subCounts tracks how many live subscriptions we hold per relay ID, mirrored
+	// into NetworkView so ranking can factor in how hard we lean on each relay.
+	subCounts map[string]int
+}
+
+// NewConnectionManager creates a manager backed by the given planner and view.
+// Register a Dialer for each supported transport before use.
+func NewConnectionManager(rendezvous *Rendezvous, view *NetworkView) *ConnectionManager {
+	return &ConnectionManager{
+		rendezvous: rendezvous,
+		view:       view,
+		dialers:    make(map[Transport]Dialer),
+		conns:      make(map[string]Conn),
+		subCounts:  make(map[string]int),
+	}
+}
+
+// RegisterDialer adds a transport adapter. Call once per supported transport at
+// startup (yggdrasil, wss, p2p, i2p, tor).
+func (c *ConnectionManager) RegisterDialer(d Dialer) {
+	c.dialers[d.Transport()] = d
+}
+
+// Publish sends a note to every endpoint Rendezvous selects for it: the author's
+// outbox for discovery plus the inbox relays of everyone the note addresses. The
+// post-vs-reply distinction lives entirely in the note's recipient set, so this
+// method has no special cases.
+//
+// Fan-out is best-effort: a failed relay is skipped and the next is tried.
+// Returns an error only when every endpoint failed.
+func (c *ConnectionManager) Publish(note Note) error {
+	return c.publishTo(note, c.rendezvous.GetPublishRelays(note), "publish")
+}
+
+// Mirror re-publishes note verbatim to relays that do not already have it (those
+// not in note.SeenOn), spreading trusted, high-quality content so more of the
+// network sees it. It is the amplification counterpart to Publish: the note is
+// copied unchanged — same author, same ID — not wrapped in a repost.
+//
+// Like Publish it is best-effort and returns an error only when every target
+// failed, so DeliveryQueue can retry.
+func (c *ConnectionManager) Mirror(note Note) error {
+	return c.publishTo(note, c.rendezvous.GetMirrorRelays(note), "mirror")
+}
+
+// publishTo sends note to every endpoint, best-effort: a failed relay is skipped
+// and recorded unhealthy. Returns an error only when every endpoint failed.
+func (c *ConnectionManager) publishTo(note Note, endpoints []Endpoint, op string) error {
+	var lastErr error
+	sent := 0
+
+	for _, ep := range endpoints {
+		conn, err := c.dial(ep)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		if err := conn.Publish(note); err != nil {
+			c.view.RecordDial(ep, err) // mark unhealthy so Rendezvous deprioritises it
+			lastErr = err
+			continue
+		}
+		sent++
+	}
+
+	if sent == 0 && lastErr != nil {
+		return fmt.Errorf("%s: all %d relay(s) failed, last: %w", op, len(endpoints), lastErr)
+	}
+	return nil
+}
+
+// Query performs a one-shot request/response: it fetches the stored notes that
+// match filter from every endpoint Rendezvous selects, stamps each note with the
+// relay it came from (SeenOn), and merges duplicates so a note seen on several
+// relays is returned once with all its origins recorded.
+//
+// Fan-in is best-effort: a failed relay is skipped. An error is returned only
+// when every endpoint failed to produce results.
+func (c *ConnectionManager) Query(filter Filter) ([]Note, error) {
+	endpoints := c.rendezvous.GetOptimalRelays(filter)
+	var out []Note
+	idx := make(map[string]int) // note ID -> position in out, for merging origins
+	var lastErr error
+	ok := false
+
+	for _, ep := range endpoints {
+		conn, err := c.dial(ep)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		notes, err := conn.Query(filter)
+		if err != nil {
+			c.view.RecordDial(ep, err)
+			lastErr = err
+			continue
+		}
+		ok = true
+		for _, n := range notes {
+			if n.ID != "" {
+				if i, dup := idx[n.ID]; dup {
+					out[i].SeenOn = appendUnique(out[i].SeenOn, ep.Relay.ID)
+					continue
+				}
+				idx[n.ID] = len(out)
+			}
+			n.SeenOn = appendUnique(n.SeenOn, ep.Relay.ID)
+			out = append(out, n)
+		}
+	}
+
+	if !ok && lastErr != nil {
+		return nil, fmt.Errorf("query: all %d relay(s) failed, last: %w", len(endpoints), lastErr)
+	}
+	return out, nil
+}
+
+// Subscribe opens a long-lived subscription across the endpoints Rendezvous
+// selects: matching notes from every relay are multiplexed onto one channel,
+// each stamped with its origin relay (SeenOn), until the subscription is
+// cancelled. Callers that want the stream kept alive across relay churn should
+// use Subscriber instead of calling this raw.
+func (c *ConnectionManager) Subscribe(filter Filter) (*Subscription, error) {
+	endpoints := c.rendezvous.GetOptimalRelays(filter)
+
+	out := make(chan Note)
+	done := make(chan struct{})
+	var wg sync.WaitGroup
+	var cancels []func()
+	var subbed []string
+	var lastErr error
+
+	for _, ep := range endpoints {
+		conn, err := c.dial(ep)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		ch, cancel, err := conn.Subscribe(filter)
+		if err != nil {
+			c.view.RecordDial(ep, err)
+			lastErr = err
+			continue
+		}
+		relayID := ep.Relay.ID
+		c.incSub(relayID)
+		cancels = append(cancels, cancel)
+		subbed = append(subbed, relayID)
+
+		wg.Add(1)
+		go func(ch <-chan Note, relayID string) {
+			defer wg.Done()
+			for {
+				select {
+				case n, alive := <-ch:
+					if !alive {
+						return
+					}
+					n.SeenOn = appendUnique(n.SeenOn, relayID)
+					select {
+					case out <- n:
+					case <-done:
+						return
+					}
+				case <-done:
+					return
+				}
+			}
+		}(ch, relayID)
+	}
+
+	if len(subbed) == 0 {
+		close(out)
+		if lastErr != nil {
+			return nil, fmt.Errorf("subscribe: all %d relay(s) failed, last: %w", len(endpoints), lastErr)
+		}
+		return &Subscription{Filter: filter, Notes: out, cancel: func() {}}, nil
+	}
+
+	var once sync.Once
+	cancelAll := func() {
+		once.Do(func() {
+			close(done)
+			for _, cn := range cancels {
+				cn()
+			}
+			for _, id := range subbed {
+				c.decSub(id)
+			}
+			go func() {
+				wg.Wait()
+				close(out)
+			}()
+		})
+	}
+
+	return &Subscription{Filter: filter, Notes: out, cancel: cancelAll}, nil
+}
+
+// incSub / decSub adjust the live subscription count for a relay and mirror it
+// into NetworkView so ranking can see how heavily we depend on each relay.
+func (c *ConnectionManager) incSub(relayID string) {
+	c.mu.Lock()
+	c.subCounts[relayID]++
+	n := c.subCounts[relayID]
+	c.mu.Unlock()
+	c.view.RecordSubCount(relayID, n)
+}
+
+func (c *ConnectionManager) decSub(relayID string) {
+	c.mu.Lock()
+	if c.subCounts[relayID] > 0 {
+		c.subCounts[relayID]--
+	}
+	n := c.subCounts[relayID]
+	c.mu.Unlock()
+	c.view.RecordSubCount(relayID, n)
+}
+
+// appendUnique appends s to xs only if it is not already present.
+func appendUnique(xs []string, s string) []string {
+	for _, x := range xs {
+		if x == s {
+			return xs
+		}
+	}
+	return append(xs, s)
+}
+
+// pooledConns returns a snapshot of the live connection pool. Used by Healer to
+// probe every open relay without holding the lock while it does slow I/O.
+func (c *ConnectionManager) pooledConns() []Conn {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := make([]Conn, 0, len(c.conns))
+	for _, conn := range c.conns {
+		out = append(out, conn)
+	}
+	return out
+}
+
+// dial returns a pooled connection to the endpoint, opening one via the matching
+// transport dialer if none exists. Every new dial attempt is recorded in
+// NetworkView so Rendezvous can factor liveness into future plans.
+func (c *ConnectionManager) dial(ep Endpoint) (Conn, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if conn, ok := c.conns[ep.Relay.ID]; ok {
+		return conn, nil
+	}
+
+	d, ok := c.dialers[ep.Address.Transport]
+	if !ok {
+		return nil, fmt.Errorf("network: no dialer registered for transport %s", ep.Address.Transport)
+	}
+	conn, err := d.Dial(ep.Address)
+	c.view.RecordDial(ep, err)
+	if err != nil {
+		return nil, err
+	}
+	c.conns[ep.Relay.ID] = conn
+	return conn, nil
+}
