@@ -32,8 +32,8 @@ type Note struct {
 	// present it is the canonical form republished verbatim when mirroring, so the
 	// author's signature is preserved rather than re-derived from these fields.
 	// Like SeenOn it is transient (populated on receipt, never a wire field of its
-	// own) and is retained by NoteCache; a locally-authored note leaves it empty
-	// until the wire layer signs and fills it.
+	// own) and is retained by the NoteStore; a locally-authored note leaves it
+	// empty until the wire layer signs and fills it.
 	Raw []byte
 }
 

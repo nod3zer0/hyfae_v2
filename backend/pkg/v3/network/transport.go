@@ -14,6 +14,12 @@ const (
 	TransportTor                        // tor / onion
 )
 
+// allTransports lists every defined transport, in preference order (WSS first),
+// for iterating capability sets (e.g. filling a FetchReject's supported list).
+var allTransports = []Transport{
+	TransportWSS, TransportYggdrasil, TransportP2P, TransportI2P, TransportTor,
+}
+
 func (t Transport) String() string {
 	switch t {
 	case TransportWSS:

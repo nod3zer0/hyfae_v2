@@ -2,6 +2,7 @@ package network
 
 import (
 	"encoding/json"
+	"slices"
 	"time"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
@@ -16,15 +17,52 @@ import (
 //   - a change to a stable outbox/inbox relay is durable state → a replaceable
 //     kind (the latest one per author wins, like a NIP-65 relay list).
 const (
+	// KindWantList is the discovery request (NIP-HR phase A): "which events matching
+	// this filter do you hold?" Peers answer with a Have (kind 21003) listing the
+	// ids they have; the requester then fetches the ones it lacks with a
+	// FetchRequest (kind 21004). Ephemeral (20000-29999); the request's handle (its
+	// payload Handle, or its own signed ID) is what responses key off.
+	KindWantList = 21000
+	// KindFulfillmentMarker announces "I am delivering the content for request R" so
+	// responders can coordinate a cap on how many of them serve the same fetch.
+	// Ephemeral. Scoped to the fetch phase, not discovery.
+	KindFulfillmentMarker = 21001
 	// KindRelayCongestion announces that a temp/topical relay is overloaded and
 	// suggests an alternative. Ephemeral range (20000-29999); sits with the
 	// 21000/21001 want-list family.
 	KindRelayCongestion = 21002
+	// KindHave is a discovery response (NIP-HR phase A): "for request R, I hold
+	// these event ids." Additive — a responder announces only ids not already
+	// announced for R — so the id set converges without a responder cap. Ephemeral.
+	KindHave = 21003
+	// KindFetchRequest is the fetch request (NIP-HR phase B): "send me these ids,
+	// over one of these transports (in preference order)." Its handle coordinates
+	// the delivery cap. Ephemeral.
+	KindFetchRequest = 21004
+	// KindFetchReject answers a fetch a responder holds content for but cannot serve
+	// over any requested transport: it names the transports the responder does
+	// support, so the requester can re-issue over a compatible route. Ephemeral.
+	KindFetchReject = 21005
 	// KindRelayMigration announces that the author moved one of its own
 	// outbox/inbox relays. Replaceable range (10000-19999). 11002 is used rather
 	// than 10063 to avoid the Blossom BUD-03 server-list overlap.
 	KindRelayMigration = 11002
 )
+
+// IsCoordinationKind reports whether a kind is a relay-coordination event (the
+// NIP-HR want-list family plus relay congestion/migration) rather than user
+// content. It is the single source of truth for that classification: the
+// Subscriber routes these kinds to the responder/requester instead of the caller,
+// and the Mirror must never re-broadcast them as if they were content.
+func IsCoordinationKind(kind int) bool {
+	switch kind {
+	case KindWantList, KindFulfillmentMarker, KindRelayCongestion, KindHave,
+		KindFetchRequest, KindFetchReject, KindRelayMigration:
+		return true
+	default:
+		return false
+	}
+}
 
 // CongestionNotice says "the relay CrowdedRelay is too busy for Tag; use
 // SuggestedRelay instead". It is advisory and expires — receivers apply a
@@ -55,22 +93,15 @@ func (n CongestionNotice) ToNote(author social.Contact) Note {
 	return eventNote(author, KindRelayCongestion, n)
 }
 
+func (n *CongestionNotice) stampFrom(pubkey string) { n.From = pubkey }
+
 // ParseCongestion decodes a congestion notice from a note, returning false if the
 // note is not one or is malformed. From is taken from the note author, not the
 // payload, so it always reflects who actually signed it.
 func ParseCongestion(note Note) (CongestionNotice, bool) {
-	if note.Kind != KindRelayCongestion {
-		return CongestionNotice{}, false
-	}
-	var n CongestionNotice
-	if err := json.Unmarshal([]byte(note.Content), &n); err != nil {
-		return CongestionNotice{}, false
-	}
-	n.From = note.Author.Node.Pubkey
-	if n.CrowdedRelay == "" {
-		return CongestionNotice{}, false
-	}
-	return n, true
+	return parseEvent[CongestionNotice](note, KindRelayCongestion, func(n CongestionNotice) bool {
+		return n.CrowdedRelay != ""
+	})
 }
 
 // ToNote encodes the migration as a publishable Note.
@@ -79,21 +110,267 @@ func (m RelayMigration) ToNote(author social.Contact) Note {
 	return eventNote(author, KindRelayMigration, m)
 }
 
+func (m *RelayMigration) stampFrom(pubkey string) { m.From = pubkey }
+
 // ParseMigration decodes a migration from a note, returning false if the note is
-// not one or is malformed.
+// not one or is malformed. From is taken from the note author.
 func ParseMigration(note Note) (RelayMigration, bool) {
-	if note.Kind != KindRelayMigration {
-		return RelayMigration{}, false
+	return parseEvent[RelayMigration](note, KindRelayMigration, func(m RelayMigration) bool {
+		return m.NewRelay != ""
+	})
+}
+
+// WantList is the discovery request (NIP-HR kind 21000): "which events matching
+// this filter do you hold?" It is a generic filter, so the one event covers every
+// historical search — replies to a note, a user's older posts, a topic archive —
+// by varying which fields are set, not by adding event kinds. Peers answer with a
+// Have listing the ids they hold; the requester then fetches the missing ones.
+//
+// RefEvents and RefPubkeys capture the two reference searches a plain relay
+// Filter cannot express: RefEvents asks for notes that *reference* an id (the
+// replies/reactions to it — the motivating "does anyone have replies to this?"),
+// RefPubkeys for notes that reference a pubkey. Those are served by peers from
+// their own store rather than by relay REQ.
+type WantList struct {
+	From       string    `json:"from"`                  // requester pubkey (from the note author on parse)
+	Handle     string    `json:"handle,omitempty"`      // request handle responses key off; falls back to the note id
+	IDs        []string  `json:"ids,omitempty"`         // specific missing event ids
+	Authors    []string  `json:"authors,omitempty"`     // wanted authors
+	Kinds      []int     `json:"kinds,omitempty"`       // wanted kinds
+	Tags       []string  `json:"tags,omitempty"`        // wanted topic tags
+	RefEvents  []string  `json:"ref_events,omitempty"`  // notes referencing these ids (replies/reactions)
+	RefPubkeys []string  `json:"ref_pubkeys,omitempty"` // notes referencing these pubkeys
+	Since      time.Time `json:"since,omitempty"`       // lower time bound
+	Until      time.Time `json:"until,omitempty"`       // upper time bound / pagination cursor
+	Limit      int       `json:"limit,omitempty"`       // soft cap on events to return
+}
+
+// ToNote encodes the want-list as a publishable request note. author is the
+// requester, whose pubkey also fills From so responders can trust-gate on it.
+func (w WantList) ToNote(author social.Contact) Note {
+	w.From = author.Node.Pubkey
+	return eventNote(author, KindWantList, w)
+}
+
+func (w *WantList) stampFrom(pubkey string) { w.From = pubkey }
+
+// ParseWantList decodes a want-list from a note, returning false if the note is
+// not one or carries no selective constraint (an empty want-list would match the
+// whole store, so it is rejected). From is taken from the note author.
+func ParseWantList(note Note) (WantList, bool) {
+	return parseEvent[WantList](note, KindWantList, func(w WantList) bool {
+		return !w.isEmpty()
+	})
+}
+
+// isEmpty reports whether the want-list carries no selective constraint. Such a
+// request is rejected rather than served, so it can never fan out the whole store.
+func (w WantList) isEmpty() bool {
+	return len(w.IDs) == 0 && len(w.Authors) == 0 && len(w.Kinds) == 0 &&
+		len(w.Tags) == 0 && len(w.RefEvents) == 0 && len(w.RefPubkeys) == 0
+}
+
+// ToFilter maps the want-list to the relay-expressible subset of a Filter, in
+// historical mode, for the relay-first fulfillment layer. RefEvents/RefPubkeys
+// are dropped — relays cannot serve reference searches; peers answer those.
+func (w WantList) ToFilter() Filter {
+	return Filter{
+		IDs:     w.IDs,
+		Authors: w.Authors,
+		Kinds:   w.Kinds,
+		Tags:    w.Tags,
+		Since:   w.Since,
+		Until:   w.Until,
+		Limit:   w.Limit,
+		Mode:    QueryHistorical,
 	}
-	var m RelayMigration
-	if err := json.Unmarshal([]byte(note.Content), &m); err != nil {
-		return RelayMigration{}, false
+}
+
+// Match reports whether a stored note satisfies the want-list: every set
+// dimension must hold (AND across dimensions), matching any of its values (OR
+// within a dimension), mirroring Nostr REQ filter semantics.
+func (w WantList) Match(n Note) bool {
+	if len(w.IDs) > 0 && !containsStr(w.IDs, n.ID) {
+		return false
 	}
-	m.From = note.Author.Node.Pubkey
-	if m.NewRelay == "" {
-		return RelayMigration{}, false
+	if len(w.Kinds) > 0 && !slices.Contains(w.Kinds, n.Kind) {
+		return false
 	}
-	return m, true
+	if len(w.Authors) > 0 && !containsStr(w.Authors, n.Author.Node.Pubkey) {
+		return false
+	}
+	if len(w.Tags) > 0 && !overlapStr(w.Tags, n.Tags) {
+		return false
+	}
+	if len(w.RefEvents) > 0 && !refsAnyEvent(n, w.RefEvents) {
+		return false
+	}
+	if len(w.RefPubkeys) > 0 && !overlapStr(w.RefPubkeys, n.Recipients()) {
+		return false
+	}
+	if !w.Since.IsZero() && n.Timestamp.Before(w.Since) {
+		return false
+	}
+	if !w.Until.IsZero() && n.Timestamp.After(w.Until) {
+		return false
+	}
+	return true
+}
+
+// matchingIDs returns the ids of the given notes that satisfy the want-list — the
+// discovery response set, before delta-suppression against ids already announced.
+func (w WantList) matchingIDs(notes []Note) []string {
+	var out []string
+	for _, n := range notes {
+		if n.ID != "" && w.Match(n) {
+			out = append(out, n.ID)
+		}
+	}
+	return out
+}
+
+// FulfillmentMarker (NIP-HR kind 21001) says "I am answering request R", letting
+// responders coordinate the answer cap. Request is the want-list note's handle.
+type FulfillmentMarker struct {
+	From    string `json:"from"`    // responder pubkey (from the note author on parse)
+	Request string `json:"request"` // the request handle being answered
+}
+
+// ToNote encodes the marker as a publishable note authored by the responder.
+func (m FulfillmentMarker) ToNote(author social.Contact) Note {
+	m.From = author.Node.Pubkey
+	return eventNote(author, KindFulfillmentMarker, m)
+}
+
+func (m *FulfillmentMarker) stampFrom(pubkey string) { m.From = pubkey }
+
+// ParseMarker decodes a fulfillment marker from a note, returning false if the
+// note is not one or names no request. From is taken from the note author.
+func ParseMarker(note Note) (FulfillmentMarker, bool) {
+	return parseEvent[FulfillmentMarker](note, KindFulfillmentMarker, func(m FulfillmentMarker) bool {
+		return m.Request != ""
+	})
+}
+
+// Have (NIP-HR kind 21003) is a discovery response: "for request R, I hold these
+// event ids." Answers are additive — a responder announces only ids not already
+// announced for R — so the id set converges without a responder cap.
+type Have struct {
+	From    string   `json:"from"`    // responder pubkey (from the note author on parse)
+	Request string   `json:"request"` // the discovery request handle these ids answer
+	IDs     []string `json:"ids"`     // event ids the responder holds for the request
+}
+
+// ToNote encodes the Have as a publishable note authored by the responder.
+func (h Have) ToNote(author social.Contact) Note {
+	h.From = author.Node.Pubkey
+	return eventNote(author, KindHave, h)
+}
+
+func (h *Have) stampFrom(pubkey string) { h.From = pubkey }
+
+// ParseHave decodes a discovery response, returning false if the note is not one,
+// names no request, or lists no ids. From is taken from the note author.
+func ParseHave(note Note) (Have, bool) {
+	return parseEvent[Have](note, KindHave, func(h Have) bool {
+		return h.Request != "" && len(h.IDs) > 0
+	})
+}
+
+// FetchRequest (NIP-HR kind 21004) is the second phase: "send me these specific
+// event ids, over one of these transports (in preference order)." The request's
+// handle coordinates the delivery cap. Transports lets a requester steer delivery
+// — a mesh peer, a relay, a direct p2p link — and lets a responder that cannot
+// carry any preferred transport reject with an alternative instead of going silent.
+type FetchRequest struct {
+	From       string      `json:"from"`                 // requester pubkey (from the note author on parse)
+	Handle     string      `json:"handle,omitempty"`     // fetch handle responses key off; falls back to the note id
+	IDs        []string    `json:"ids"`                  // the specific event ids wanted
+	Transports []Transport `json:"transports,omitempty"` // delivery transports, most preferred first; empty = any
+}
+
+// ToNote encodes the fetch request as a publishable note authored by the requester.
+func (f FetchRequest) ToNote(author social.Contact) Note {
+	f.From = author.Node.Pubkey
+	return eventNote(author, KindFetchRequest, f)
+}
+
+func (f *FetchRequest) stampFrom(pubkey string) { f.From = pubkey }
+
+// ParseFetchRequest decodes a fetch request, returning false if the note is not
+// one or names no ids. From is taken from the note author.
+func ParseFetchRequest(note Note) (FetchRequest, bool) {
+	return parseEvent[FetchRequest](note, KindFetchRequest, func(f FetchRequest) bool {
+		return len(f.IDs) > 0
+	})
+}
+
+// FetchReject (NIP-HR kind 21005) answers a fetch a responder holds content for
+// but cannot deliver over any requested transport. It names the transports the
+// responder can serve, so the requester re-issues over a compatible one. It is
+// transport negotiation, not a refusal to serve.
+type FetchReject struct {
+	From      string      `json:"from"`      // responder pubkey (from the note author on parse)
+	Request   string      `json:"request"`   // the fetch handle being rejected
+	Supported []Transport `json:"supported"` // transports the responder can deliver over
+}
+
+// ToNote encodes the rejection as a publishable note authored by the responder.
+func (r FetchReject) ToNote(author social.Contact) Note {
+	r.From = author.Node.Pubkey
+	return eventNote(author, KindFetchReject, r)
+}
+
+func (r *FetchReject) stampFrom(pubkey string) { r.From = pubkey }
+
+// ParseFetchReject decodes a fetch rejection, returning false if the note is not
+// one or names no request. From is taken from the note author.
+func ParseFetchReject(note Note) (FetchReject, bool) {
+	return parseEvent[FetchReject](note, KindFetchReject, func(r FetchReject) bool {
+		return r.Request != ""
+	})
+}
+
+// handleOf resolves a request's coordination handle: the explicit payload handle
+// when set (which works before a signing layer assigns note ids), otherwise the
+// note's own id, as the NIP specifies.
+func handleOf(note Note, payloadHandle string) string {
+	if payloadHandle != "" {
+		return payloadHandle
+	}
+	return note.ID
+}
+
+// refsAnyEvent reports whether n replies to any of the given event ids (matching
+// either the direct parent or the thread root).
+func refsAnyEvent(n Note, ids []string) bool {
+	if n.ReplyTo == nil {
+		return false
+	}
+	return containsStr(ids, n.ReplyTo.ID) || containsStr(ids, n.ReplyTo.Root)
+}
+
+// containsStr reports whether xs contains s (s == "" never matches).
+func containsStr(xs []string, s string) bool {
+	if s == "" {
+		return false
+	}
+	for _, x := range xs {
+		if x == s {
+			return true
+		}
+	}
+	return false
+}
+
+// overlapStr reports whether a and b share any element.
+func overlapStr(a, b []string) bool {
+	for _, x := range a {
+		if containsStr(b, x) {
+			return true
+		}
+	}
+	return false
 }
 
 // eventNote is the shared JSON-in-Content encoding for coordination events.
@@ -105,4 +382,35 @@ func eventNote(author social.Contact, kind int, payload any) Note {
 		Content:   string(body),
 		Timestamp: time.Now(),
 	}
+}
+
+// fromStamper is implemented by every coordination payload so parseEvent can
+// stamp the authenticated author into From — the security-critical invariant that
+// From always reflects who signed the note, never a value the payload supplied.
+type fromStamper interface {
+	stampFrom(pubkey string)
+}
+
+// parseEvent is the shared decoder for the JSON-in-Content coordination events: it
+// kind-guards the note, unmarshals the payload, stamps From from the note author
+// (never the payload), and rejects anything valid reports as malformed. Centralising
+// it means a new event type cannot be parsed without the From stamping applied. The
+// PT constraint lets the generic unmarshal and stamp through a pointer to T; callers
+// name only T (e.g. parseEvent[Have]), and PT = *T is inferred.
+func parseEvent[T any, PT interface {
+	*T
+	fromStamper
+}](note Note, kind int, valid func(T) bool) (T, bool) {
+	var x T
+	if note.Kind != kind {
+		return x, false
+	}
+	if err := json.Unmarshal([]byte(note.Content), PT(&x)); err != nil {
+		return x, false
+	}
+	PT(&x).stampFrom(note.Author.Node.Pubkey)
+	if !valid(x) {
+		return x, false
+	}
+	return x, true
 }

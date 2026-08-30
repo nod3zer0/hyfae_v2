@@ -2,6 +2,21 @@ package network
 
 import "time"
 
+// QueryMode distinguishes the two read intents of the network layer. It defaults
+// to the zero value QueryRecent, so every existing caller keeps its behaviour.
+type QueryMode int
+
+const (
+	// QueryRecent is the live read: fan in whatever the currently-serving relays
+	// hold for the filter. This is what Query/Subscribe have always done.
+	QueryRecent QueryMode = iota
+	// QueryHistorical is the backfill read: reconstruct complete older history —
+	// old threads, a user's early posts — from archival/thread-home relays. It
+	// routes relay selection through GetHistoricalRelays and paginates via Until
+	// rather than honouring a single Limit page.
+	QueryHistorical
+)
+
 // Filter selects notes for a Query or Subscribe call. Zero-valued fields impose
 // no constraint. It mirrors the subset of a Nostr REQ filter this layer needs.
 type Filter struct {
@@ -12,6 +27,14 @@ type Filter struct {
 	Since   time.Time // notes at or after this time
 	Until   time.Time // notes at or before this time
 	Limit   int       // max notes to return (0 = no limit)
+
+	// Mode selects the read intent (recent vs historical). Query dispatches to the
+	// matching Rendezvous planner on it.
+	Mode QueryMode
+	// RelayHints names relays a historical read should prefer — typically the
+	// thread-home relays where a referenced note was seen. Only consulted by the
+	// historical planner; ignored for recent reads.
+	RelayHints []string
 }
 
 // Subscription is a live handle to a Subscribe call. Notes matching the filter

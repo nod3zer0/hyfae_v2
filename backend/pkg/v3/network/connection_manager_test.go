@@ -2,6 +2,7 @@ package network
 
 import (
 	"errors"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -13,25 +14,36 @@ import (
 
 type fakeConn struct {
 	ep         Endpoint
+	mu         sync.Mutex // guards published against concurrent async delivery
 	published  []Note
 	publishErr error
 	closeCount int
 
 	// read-path scripting
-	queryNotes []Note     // notes returned by Query
-	queryErr   error      // error returned by Query
-	subCh      chan Note  // stream returned by Subscribe (created on demand)
-	subErr     error      // error returned by Subscribe
+	queryNotes []Note    // notes returned by Query
+	queryErr   error     // error returned by Query
+	subCh      chan Note // stream returned by Subscribe (created on demand)
+	subErr     error     // error returned by Subscribe
 }
 
-func (c *fakeConn) Endpoint() Endpoint    { return c.ep }
-func (c *fakeConn) Close() error          { c.closeCount++; return nil }
+func (c *fakeConn) Endpoint() Endpoint { return c.ep }
+func (c *fakeConn) Close() error       { c.closeCount++; return nil }
 func (c *fakeConn) Publish(note Note) error {
 	if c.publishErr != nil {
 		return c.publishErr
 	}
+	c.mu.Lock()
 	c.published = append(c.published, note)
+	c.mu.Unlock()
 	return nil
+}
+
+// publishedSnapshot returns a copy of the notes published so far, safe to read
+// while a background goroutine may still be publishing.
+func (c *fakeConn) publishedSnapshot() []Note {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return append([]Note(nil), c.published...)
 }
 
 func (c *fakeConn) Query(_ Filter) ([]Note, error) {
@@ -283,6 +295,78 @@ func TestPublish_MarksRelayUnhealthyOnPublishError(t *testing.T) {
 	_ = mgr.Publish(makeNote())
 	h := view.Health("r1")
 	assert.False(t, h.Alive, "relay should be marked unhealthy after publish error")
+}
+
+// ─── Transport-aware fulfillment (resolveEndpointsOn / FulfillOn) ─────────────
+
+// multiTransportRelay registers a relay reachable over both WSS and yggdrasil.
+func multiTransportRelay(view *NetworkView, id string) {
+	view.SetRelayList("owner", []Relay{{
+		ID: id,
+		Addresses: []Address{
+			{Transport: TransportWSS, Addr: "wss://" + id},
+			{Transport: TransportYggdrasil, Addr: "ygg://" + id},
+		},
+		Type: RelayOutbox,
+	}})
+}
+
+func TestResolveEndpointsOn_PicksPreferredTransport(t *testing.T) {
+	view := NewNetworkView()
+	view.SetTransportUsable(TransportWSS, true)
+	view.SetTransportUsable(TransportYggdrasil, true)
+	multiTransportRelay(view, "multi")
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+
+	ygg := mgr.resolveEndpointsOn([]string{"multi"}, []Transport{TransportYggdrasil})
+	require.Len(t, ygg, 1)
+	assert.Equal(t, TransportYggdrasil, ygg[0].Address.Transport, "the preferred transport's address is chosen")
+
+	wss := mgr.resolveEndpointsOn([]string{"multi"}, []Transport{TransportWSS})
+	require.Len(t, wss, 1)
+	assert.Equal(t, TransportWSS, wss[0].Address.Transport)
+}
+
+func TestResolveEndpointsOn_SkipsRelayWithoutPreferredTransport(t *testing.T) {
+	view := NewNetworkView()
+	view.SetTransportUsable(TransportWSS, true)
+	view.SetTransportUsable(TransportYggdrasil, true)
+	outboxRelay(view, "owner", "wssonly", "wss://wssonly") // WSS-only relay
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+
+	eps := mgr.resolveEndpointsOn([]string{"wssonly"}, []Transport{TransportYggdrasil})
+	assert.Empty(t, eps, "a relay with no address on the preferred transport is dropped — the reject signal")
+}
+
+func TestResolveEndpointsOn_SkipsUnusableTransport(t *testing.T) {
+	view := NewNetworkView()
+	view.SetTransportUsable(TransportWSS, true)
+	// yggdrasil is explicitly down, so we cannot dial it locally.
+	view.SetTransportUsable(TransportYggdrasil, false)
+	multiTransportRelay(view, "multi")
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+
+	eps := mgr.resolveEndpointsOn([]string{"multi"}, []Transport{TransportYggdrasil})
+	assert.Empty(t, eps, "a transport we cannot use locally is skipped even if the relay advertises it")
+}
+
+func TestFulfillOn_DeliversOverPreferredTransport(t *testing.T) {
+	view := NewNetworkView()
+	view.SetTransportUsable(TransportWSS, true)
+	view.SetTransportUsable(TransportYggdrasil, true)
+	multiTransportRelay(view, "multi")
+
+	wssDialer := &recordingDialer{transport: TransportWSS}
+	yggDialer := &recordingDialer{transport: TransportYggdrasil}
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	mgr.RegisterDialer(wssDialer)
+	mgr.RegisterDialer(yggDialer)
+
+	err := mgr.FulfillOn([]Note{{ID: "n1"}}, []string{"multi"}, []Transport{TransportYggdrasil})
+	require.NoError(t, err)
+
+	assert.Len(t, yggDialer.published("ygg://multi"), 1, "delivered over the preferred yggdrasil address")
+	assert.Empty(t, wssDialer.published("wss://multi"), "the non-preferred transport is not used")
 }
 
 // ─── multiConnDialer (test helper) ────────────────────────────────────────────

@@ -22,10 +22,10 @@ type Mirror struct {
 	self     string
 	queue    *DeliveryQueue
 
-	// cache, when set, supplies the whole cached note (original Raw bytes + the
+	// store, when set, supplies the whole stored note (original Raw bytes + the
 	// union of every relay it has been seen on) so the copy is verbatim and goes
 	// only to relays still lacking it. Falls back to the offered note when unset.
-	cache *NoteCache
+	store *NoteStore
 
 	mu       sync.Mutex
 	mirrored map[string]struct{} // note IDs already mirrored, for dedup
@@ -44,12 +44,12 @@ func NewMirror(conn *ConnectionManager, self string, trust TrustOracle, minTrust
 	}
 }
 
-// SetCache attaches the whole-note cache to read originals from. Share the same
-// cache the Subscriber populates (via Subscriber.SetCache) so mirrored copies
-// carry the original signed bytes and full provenance. Pass nil to fall back to
-// mirroring the offered note as-is.
-func (m *Mirror) SetCache(c *NoteCache) {
-	m.cache = c
+// SetStore attaches the note store to read originals from. Share the same store
+// the Subscriber populates (via Subscriber.SetStore) so mirrored copies carry the
+// original signed bytes and full provenance. Pass nil to fall back to mirroring
+// the offered note as-is.
+func (m *Mirror) SetStore(store *NoteStore) {
+	m.store = store
 }
 
 // Offer considers a discovered note for mirroring. If its author clears the
@@ -67,12 +67,12 @@ func (m *Mirror) Offer(note Note) {
 	m.mirrored[note.ID] = struct{}{}
 	m.mu.Unlock()
 
-	// Prefer the cached whole note: it carries the original Raw bytes and the union
+	// Prefer the stored whole note: it carries the original Raw bytes and the union
 	// of every relay the note has been seen on, so the copy is verbatim and targets
-	// only relays that still lack it. Fall back to the offered note when uncached.
-	if m.cache != nil {
-		if cached, ok := m.cache.Get(note.ID); ok {
-			note = cached
+	// only relays that still lack it. Fall back to the offered note when unstored.
+	if m.store != nil {
+		if stored, ok := m.store.Get(note.ID); ok {
+			note = stored
 		}
 	}
 
@@ -87,16 +87,10 @@ func (m *Mirror) qualifies(note Note) bool {
 	if note.Author.Node.Pubkey == m.self {
 		return false // our own notes already propagate via Publish
 	}
-	if isCoordinationKind(note.Kind) {
+	if IsCoordinationKind(note.Kind) {
 		return false // relay-coordination events are not content
 	}
 	return m.trust.Trust(note.Author.Node.Pubkey) >= m.minTrust
-}
-
-// isCoordinationKind reports whether a kind is a relay-coordination event rather
-// than user content.
-func isCoordinationKind(kind int) bool {
-	return kind == KindRelayCongestion || kind == KindRelayMigration
 }
 
 // Start launches the underlying delivery queue's retry loop.

@@ -26,7 +26,7 @@ type ConnectionManager struct {
 	// dialers holds one transport adapter per supported transport.
 	dialers map[Transport]Dialer
 
-	mu    sync.Mutex
+	mu sync.Mutex
 	// conns is the live relay connection pool, keyed by relay ID. It is the only
 	// place raw relay connections live.
 	conns map[string]Conn
@@ -109,7 +109,12 @@ func (c *ConnectionManager) publishTo(note Note, endpoints []Endpoint, op string
 // Fan-in is best-effort: a failed relay is skipped. An error is returned only
 // when every endpoint failed to produce results.
 func (c *ConnectionManager) Query(filter Filter) ([]Note, error) {
-	endpoints := c.rendezvous.GetOptimalRelays(filter)
+	var endpoints []Endpoint
+	if filter.Mode == QueryHistorical {
+		endpoints = c.rendezvous.GetHistoricalRelays(filter)
+	} else {
+		endpoints = c.rendezvous.GetOptimalRelays(filter)
+	}
 	var out []Note
 	idx := make(map[string]int) // note ID -> position in out, for merging origins
 	var lastErr error
@@ -227,6 +232,103 @@ func (c *ConnectionManager) Subscribe(filter Filter) (*Subscription, error) {
 	}
 
 	return &Subscription{Filter: filter, Notes: out, cancel: cancelAll}, nil
+}
+
+// Fulfill publishes each note verbatim to a specific set of relays (by ID),
+// rather than to a Rendezvous-selected set. It is the targeted send behind
+// content fulfillment: the responder delivers the requested originals — and its
+// own coordination events — straight to the relays the requester or request named.
+// Unknown relay IDs are dialed as bare WSS addresses. Best-effort, like Publish:
+// an error is returned only when every (relay, note) send failed. Use it for
+// coordination events (markers, HAVE, rejects) that carry no transport constraint.
+func (c *ConnectionManager) Fulfill(notes []Note, relayIDs []string) error {
+	return c.FulfillOn(notes, relayIDs, nil)
+}
+
+// FulfillOn is Fulfill restricted to endpoints reachable over one of prefer, in
+// preference order. A relay with no usable address on a preferred transport is
+// skipped — the signal a responder uses to reject a fetch it cannot route. An
+// empty prefer means any transport (identical to Fulfill).
+func (c *ConnectionManager) FulfillOn(notes []Note, relayIDs []string, prefer []Transport) error {
+	endpoints := c.resolveEndpointsOn(relayIDs, prefer)
+	if len(notes) == 0 || len(endpoints) == 0 {
+		return nil
+	}
+	var lastErr error
+	sent := 0
+	for _, ep := range endpoints {
+		conn, err := c.dial(ep)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		for _, n := range notes {
+			if err := conn.Publish(n); err != nil {
+				c.view.RecordDial(ep, err)
+				lastErr = err
+				continue
+			}
+			sent++
+		}
+	}
+	if sent == 0 && lastErr != nil {
+		return fmt.Errorf("fulfill: all sends failed, last: %w", lastErr)
+	}
+	return nil
+}
+
+// resolveEndpoints turns relay IDs into dialable endpoints, resolving addresses
+// from the view's registry and falling back to a bare WSS address when unknown.
+// Duplicate and unaddressable IDs are dropped.
+func (c *ConnectionManager) resolveEndpoints(relayIDs []string) []Endpoint {
+	return c.resolveEndpointsOn(relayIDs, nil)
+}
+
+// resolveEndpointsOn is resolveEndpoints constrained to a transport preference:
+// each relay's address on the most-preferred usable transport in prefer wins, and
+// a relay advertising none of them (usably) is dropped. With an empty prefer it
+// falls back to the relay's best usable transport (bestEndpoint), like the plain
+// resolveEndpoints.
+func (c *ConnectionManager) resolveEndpointsOn(relayIDs []string, prefer []Transport) []Endpoint {
+	seen := make(map[string]struct{}, len(relayIDs))
+	out := make([]Endpoint, 0, len(relayIDs))
+	for _, id := range relayIDs {
+		if id == "" {
+			continue
+		}
+		if _, dup := seen[id]; dup {
+			continue
+		}
+		seen[id] = struct{}{}
+		relay, ok := c.view.RelayByID(id)
+		if !ok {
+			relay = Relay{ID: id, Addresses: []Address{{Transport: TransportWSS, Addr: id}}}
+		}
+		if ep, ok := c.endpointOn(relay, prefer); ok {
+			out = append(out, ep)
+		}
+	}
+	return out
+}
+
+// endpointOn picks relay's address on the most-preferred usable transport in
+// prefer. With an empty prefer it defers to bestEndpoint (relay address order). It
+// reports false when the relay advertises none of the preferred usable transports.
+func (c *ConnectionManager) endpointOn(relay Relay, prefer []Transport) (Endpoint, bool) {
+	if len(prefer) == 0 {
+		return c.rendezvous.bestEndpoint(relay)
+	}
+	for _, t := range prefer {
+		if !c.view.TransportUsable(t) {
+			continue
+		}
+		for _, addr := range relay.Addresses {
+			if addr.Transport == t {
+				return Endpoint{Relay: relay, Address: addr}, true
+			}
+		}
+	}
+	return Endpoint{}, false
 }
 
 // incSub / decSub adjust the live subscription count for a relay and mirror it

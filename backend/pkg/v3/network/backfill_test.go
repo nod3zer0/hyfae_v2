@@ -1,0 +1,224 @@
+package network
+
+import (
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestDetectGaps_DanglingRefsAndAuthorCursor(t *testing.T) {
+	store := NewNoteStore(8)
+	// A reply we hold pointing at a parent P we do not have, seen on home-relay.
+	store.Put(Note{
+		ID: "r1", Author: contact("alice"), Timestamp: time.Unix(2000, 0),
+		SeenOn: []string{"home-relay"}, ReplyTo: &NoteRef{ID: "P", Root: "P"},
+	})
+	// An older note by alice we do hold — sets her backfill cursor.
+	store.Put(Note{ID: "a-old", Author: contact("alice"), Timestamp: time.Unix(1000, 0)})
+
+	gaps := DetectGaps(store)
+	require.NotEmpty(t, gaps)
+
+	// The first gap collects referenced-but-missing ids with their thread-home hints.
+	assert.Equal(t, []string{"P"}, gaps[0].IDs)
+	assert.Contains(t, gaps[0].RelayHints, "home-relay")
+
+	// A per-author cursor gap points at the oldest note we hold for that author.
+	found := false
+	for _, g := range gaps {
+		if len(g.Authors) == 1 && g.Authors[0] == "alice" {
+			found = true
+			assert.Equal(t, time.Unix(1000, 0), g.Until)
+		}
+	}
+	assert.True(t, found, "an author cursor gap is produced")
+}
+
+func TestDetectGaps_NoGapsWhenComplete(t *testing.T) {
+	store := NewNoteStore(8)
+	store.Put(Note{ID: "root", Author: contact("alice")})
+	store.Put(Note{ID: "r1", Author: contact("bob"), ReplyTo: &NoteRef{ID: "root", Root: "root"}})
+
+	gaps := DetectGaps(store)
+	for _, g := range gaps {
+		assert.Empty(t, g.IDs, "no dangling refs when every parent is held")
+	}
+}
+
+func TestBackfill_Layer1FillsFromThreadHomeRelay(t *testing.T) {
+	view := NewNetworkView()
+	view.SetTransportUsable(TransportWSS, true)
+	conn := &fakeConn{queryNotes: []Note{{ID: "P", Author: contact("bob"), Content: "parent"}}}
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	mgr.RegisterDialer(&fakeDialer{transport: TransportWSS, conn: conn})
+
+	store := NewNoteStore(8)
+	store.Put(Note{
+		ID: "r1", Author: contact("alice"), Timestamp: time.Unix(2000, 0),
+		SeenOn: []string{"home-relay"}, ReplyTo: &NoteRef{ID: "P", Root: "P"},
+	})
+
+	var published []Note
+	q := NewDeliveryQueueFunc(func(n Note) error { published = append(published, n); return nil })
+	b := NewBackfill(mgr, store, contact("self"), q)
+	b.sweep()
+
+	assert.True(t, store.Has("P"), "missing parent fetched from its thread-home relay")
+	assert.Empty(t, published, "no want-list needed once the relay served it")
+}
+
+func TestBackfill_Layer2FetchesKnownMissingIDWhenUnserved(t *testing.T) {
+	view := NewNetworkView()
+	view.SetTransportUsable(TransportWSS, true)
+	conn := &fakeConn{} // serves nothing
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	mgr.RegisterDialer(&fakeDialer{transport: TransportWSS, conn: conn})
+
+	store := NewNoteStore(8)
+	store.Put(Note{
+		ID: "r1", Author: contact("alice"), Timestamp: time.Unix(2000, 0),
+		SeenOn: []string{"home-relay"}, ReplyTo: &NoteRef{ID: "P", Root: "P"},
+	})
+
+	var published []Note
+	q := NewDeliveryQueueFunc(func(n Note) error { published = append(published, n); return nil })
+	b := NewBackfill(mgr, store, contact("self"), q)
+	b.Transports = []Transport{TransportWSS}
+	b.sweep()
+
+	require.False(t, store.Has("P"))
+	require.Len(t, published, 1, "a fetch request is published for the still-missing known parent")
+	fr, ok := ParseFetchRequest(published[0])
+	require.True(t, ok, "a known-id gap is fetched directly, no discovery round")
+	assert.Equal(t, []string{"P"}, fr.IDs)
+	assert.Equal(t, []Transport{TransportWSS}, fr.Transports)
+}
+
+func TestBackfill_RecordHaveQueuesFetchForUnheldIDs(t *testing.T) {
+	view := NewNetworkView()
+	view.SetTransportUsable(TransportWSS, true)
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	store := NewNoteStore(8)
+	store.Put(Note{ID: "c1"}) // we already hold c1
+
+	var published []Note
+	q := NewDeliveryQueueFunc(func(n Note) error { published = append(published, n); return nil })
+	b := NewBackfill(mgr, store, contact("self"), q)
+
+	// A peer announces it holds c1 (we have it) and c2 (we do not).
+	b.RecordHave(Have{Request: "disc", IDs: []string{"c1", "c2"}}.ToNote(contact("peer")))
+	b.sweep()
+
+	require.Len(t, published, 1, "only the unheld announced id is fetched")
+	fr, ok := ParseFetchRequest(published[0])
+	require.True(t, ok)
+	assert.Equal(t, []string{"c2"}, fr.IDs, "c1 is already held, only c2 is wanted")
+}
+
+func TestBackfill_RejectRetriesOnCompatibleTransport(t *testing.T) {
+	view := NewNetworkView()
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	store := NewNoteStore(8)
+
+	var published []Note
+	q := NewDeliveryQueueFunc(func(n Note) error { published = append(published, n); return nil })
+	b := NewBackfill(mgr, store, contact("self"), q)
+	handles := []string{"h1", "h2"}
+	i := 0
+	b.newHandle = func() string { h := handles[i]; i++; return h }
+
+	// A fetch preferring yggdrasil.
+	b.issueFetch([]string{"P"}, []Transport{TransportYggdrasil}, nil)
+	require.Len(t, published, 1)
+	fr0, ok := ParseFetchRequest(published[0])
+	require.True(t, ok)
+	assert.Equal(t, []Transport{TransportYggdrasil}, fr0.Transports)
+
+	// A peer that can't carry yggdrasil but supports WSS rejects it.
+	b.RecordReject(FetchReject{Request: "h1", Supported: []Transport{TransportWSS}}.ToNote(contact("peer")))
+
+	require.Len(t, published, 2, "the fetch is re-issued over a supported transport")
+	fr1, ok := ParseFetchRequest(published[1])
+	require.True(t, ok)
+	assert.Equal(t, []string{"P"}, fr1.IDs, "same ids, retried")
+	assert.Equal(t, []Transport{TransportWSS}, fr1.Transports, "retried over the transport the peer supports")
+}
+
+func TestBackfill_RejectDropsWhenNoCompatibleTransportLeft(t *testing.T) {
+	view := NewNetworkView()
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	store := NewNoteStore(8)
+
+	var published []Note
+	q := NewDeliveryQueueFunc(func(n Note) error { published = append(published, n); return nil })
+	b := NewBackfill(mgr, store, contact("self"), q)
+	b.newHandle = func() string { return "h1" }
+
+	b.issueFetch([]string{"P"}, []Transport{TransportWSS}, nil)
+	require.Len(t, published, 1)
+
+	// The peer only supports WSS, which we already tried: nothing left to retry.
+	b.RecordReject(FetchReject{Request: "h1", Supported: []Transport{TransportWSS}}.ToNote(contact("peer")))
+	assert.Len(t, published, 1, "no retry when every supported transport is exhausted")
+}
+
+func TestBackfill_RequestRepliesPublishesDiscoveryWantList(t *testing.T) {
+	view := NewNetworkView()
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	store := NewNoteStore(8)
+
+	var published []Note
+	q := NewDeliveryQueueFunc(func(n Note) error { published = append(published, n); return nil })
+	b := NewBackfill(mgr, store, contact("self"), q)
+
+	b.RequestReplies(Note{ID: "E", Kind: 1})
+
+	require.Len(t, published, 1)
+	w, ok := ParseWantList(published[0])
+	require.True(t, ok)
+	assert.Equal(t, []string{"E"}, w.RefEvents, "asks for notes referencing E")
+	assert.Equal(t, []int{1}, w.Kinds)
+}
+
+func TestGetHistoricalRelays_PrefersHintsAndOutboxSkipsTemp(t *testing.T) {
+	view := NewNetworkView()
+	view.SetTransportUsable(TransportWSS, true)
+	view.SetRelayList("alice", []Relay{relayA("alice-out", RelayOutbox)})
+	// A temp relay registered in the view; history is not expected to live there.
+	view.SetRelayList("owner", []Relay{{
+		ID: "temp-relay", Addresses: []Address{{TransportWSS, "wss://temp"}}, Type: RelayTemp,
+	}})
+	r := NewRendezvous(view, "self", nil)
+
+	eps := r.GetHistoricalRelays(Filter{
+		Authors:    []string{"alice"},
+		RelayHints: []string{"home", "temp-relay"},
+	})
+	ids := endpointIDs(eps)
+
+	assert.Contains(t, ids, "home", "thread-home hint is used")
+	assert.Contains(t, ids, "alice-out", "author outbox is used for archives")
+	assert.NotContains(t, ids, "temp-relay", "temp relays are skipped for history")
+}
+
+func TestQuery_HistoricalModeRoutesThroughHints(t *testing.T) {
+	view := NewNetworkView()
+	view.SetTransportUsable(TransportWSS, true)
+	conn := &fakeConn{queryNotes: []Note{{ID: "P"}}}
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	mgr.RegisterDialer(&fakeDialer{transport: TransportWSS, conn: conn})
+
+	// Recent mode ignores RelayHints → nothing to query.
+	recent, err := mgr.Query(Filter{RelayHints: []string{"home"}})
+	require.NoError(t, err)
+	assert.Empty(t, recent)
+
+	// Historical mode routes to the hint relay and stamps provenance.
+	hist, err := mgr.Query(Filter{RelayHints: []string{"home"}, Mode: QueryHistorical})
+	require.NoError(t, err)
+	require.Len(t, hist, 1)
+	assert.Equal(t, "P", hist[0].ID)
+	assert.Contains(t, hist[0].SeenOn, "home")
+}

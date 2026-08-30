@@ -25,10 +25,18 @@ type Subscriber struct {
 	// be amplified to other relays. Optional.
 	mirror *Mirror
 
-	// cache, when set, retains every observed content note whole (merging its
+	// store, when set, retains every observed content note whole (merging its
 	// provenance across relays) so it can later be republished verbatim. Shared
-	// with mirror, which reads the cached original when amplifying. Optional.
-	cache *NoteCache
+	// with mirror, which reads the stored original when amplifying. Optional.
+	store *NoteStore
+
+	// fulfiller, when set, is handed the request and coordination events this client
+	// observes, so it can answer peers' historical content requests. Optional.
+	fulfiller *Fulfiller
+
+	// requester, when set, is handed the discovery/negotiation responses to our own
+	// requests (Have, FetchReject), so the two-phase requester can advance. Optional.
+	requester Requester
 
 	// incoming funnels notes from every active subscription's goroutine into the
 	// single Loop, so ingest is serialised without locking the whole view.
@@ -61,12 +69,35 @@ func (s *Subscriber) SetMirror(m *Mirror) {
 	s.mirror = m
 }
 
-// SetCache attaches a whole-note cache populated from every observed content
-// note, so notes can later be republished verbatim. Share the same cache with
-// the Mirror (via Mirror.SetCache) so amplification copies the cached original.
-// Pass nil to disable caching.
-func (s *Subscriber) SetCache(c *NoteCache) {
-	s.cache = c
+// SetStore attaches the note store, populated from every observed content note,
+// so notes can later be republished verbatim. Share the same store with the
+// Mirror (via Mirror.SetStore) so amplification copies the stored original. Pass
+// nil to disable storing.
+func (s *Subscriber) SetStore(store *NoteStore) {
+	s.store = store
+}
+
+// SetFulfiller attaches the responder that answers peers' content requests. Once
+// set, observed request and coordination events are routed to it. Pass nil to stop
+// serving requests.
+func (s *Subscriber) SetFulfiller(f *Fulfiller) {
+	s.fulfiller = f
+}
+
+// Requester is the two-phase requester side that our own outbound requests get
+// their responses routed to: Have answers (kind 21003) accumulate the ids peers
+// hold, FetchReject answers (kind 21005) drive transport re-negotiation. Backfill
+// implements it. Kept as an interface so the Subscriber does not depend on Backfill
+// concretely.
+type Requester interface {
+	RecordHave(Note)
+	RecordReject(Note)
+}
+
+// SetRequester attaches the requester that observed discovery/negotiation
+// responses are routed to. Pass nil to stop tracking responses.
+func (s *Subscriber) SetRequester(r Requester) {
+	s.requester = r
 }
 
 // Subscribe registers filter as a standing subscription and returns its live
@@ -159,12 +190,52 @@ func (s *Subscriber) ingest(n Note) {
 			s.view.RecordMigration(m)
 		}
 		return
+	case KindWantList:
+		// A peer is asking who holds content (phase A); let the Fulfiller answer
+		// with the ids it holds.
+		if s.fulfiller != nil {
+			s.fulfiller.OfferDiscovery(n)
+		}
+		return
+	case KindHave:
+		// A discovery response: it feeds the responder's delta-suppression and the
+		// requester's set of ids to fetch.
+		if s.fulfiller != nil {
+			s.fulfiller.RecordHave(n)
+		}
+		if s.requester != nil {
+			s.requester.RecordHave(n)
+		}
+		return
+	case KindFetchRequest:
+		// A peer is asking for specific ids over a transport (phase B); let the
+		// Fulfiller deliver them or reject with an alternative.
+		if s.fulfiller != nil {
+			s.fulfiller.OfferFetch(n)
+		}
+		return
+	case KindFulfillmentMarker:
+		// A peer is (or is about to be) delivering a fetch; count it for the cap.
+		if s.fulfiller != nil {
+			s.fulfiller.RecordMarker(n)
+		}
+		return
+	case KindFetchReject:
+		// A responder can't carry our transport: it feeds the responder's reject
+		// dedup and the requester's transport re-negotiation.
+		if s.fulfiller != nil {
+			s.fulfiller.RecordReject(n)
+		}
+		if s.requester != nil {
+			s.requester.RecordReject(n)
+		}
+		return
 	}
 
 	// Retain the whole note (merging provenance across relays) before offering it,
-	// so the mirror can copy the cached original verbatim with its full SeenOn set.
-	if s.cache != nil {
-		s.cache.Put(n)
+	// so the mirror can copy the stored original verbatim with its full SeenOn set.
+	if s.store != nil {
+		s.store.Put(n)
 	}
 
 	// Content note: offer it for amplification (Mirror trust-gates and dedups).

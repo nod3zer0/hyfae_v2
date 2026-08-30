@@ -1,0 +1,287 @@
+package network
+
+import (
+	"fmt"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// fulfillerSetup wires a ConnectionManager over a recordingDialer with a store
+// holding one reply to note "E", and a Fulfiller with zero jitter for determinism.
+func fulfillerSetup(t *testing.T, trust TrustOracle, minTrust float64) (*Fulfiller, *recordingDialer, *NetworkView) {
+	t.Helper()
+	view := NewNetworkView()
+	// A WSS-only node: only WSS is dialable, so a fetch asking for another transport
+	// is rejected with WSS as the alternative.
+	view.SetTransportUsable(TransportWSS, true)
+	view.SetTransportUsable(TransportYggdrasil, false)
+	view.SetTransportUsable(TransportP2P, false)
+	view.SetTransportUsable(TransportI2P, false)
+	view.SetTransportUsable(TransportTor, false)
+	dialer := &recordingDialer{transport: TransportWSS}
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	mgr.RegisterDialer(dialer)
+
+	store := NewNoteStore(8)
+	store.Put(Note{
+		ID:      "n1",
+		Kind:    1,
+		Author:  contact("author"),
+		Content: "the reply",
+		Raw:     []byte("signed-n1"),
+		ReplyTo: &NoteRef{ID: "E"},
+	})
+
+	f := NewFulfiller(mgr, store, contact("self"), trust, minTrust)
+	f.JitterMax = 0
+	return f, dialer, view
+}
+
+// discoveryRequest builds a "who has replies to E?" discovery request (kind 21000)
+// seen on req-relay, with handle "R". Answers go to SeenOn — the relay we saw the
+// request on — never a payload destination.
+func discoveryRequest() Note {
+	req := WantList{Kinds: []int{1}, RefEvents: []string{"E"}}.ToNote(contact("requester"))
+	req.ID = "R"
+	req.SeenOn = []string{"req-relay"}
+	return req
+}
+
+// fetchRequest builds a "send me n1 over transports" fetch request (kind 21004)
+// seen on req-relay, with handle "R".
+func fetchRequest(transports []Transport) Note {
+	req := FetchRequest{IDs: []string{"n1"}, Transports: transports}.ToNote(contact("requester"))
+	req.ID = "R"
+	req.SeenOn = []string{"req-relay"}
+	return req
+}
+
+// contentNotes filters out coordination events (fulfillment markers), leaving the
+// delivered content notes — used where a fetch delivery and its marker land on the
+// same relay (SeenOn).
+func contentNotes(notes []Note) []Note {
+	var out []Note
+	for _, n := range notes {
+		if n.Kind != KindFulfillmentMarker {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+func TestFulfiller_DiscoveryAnnouncesHeldIDs(t *testing.T) {
+	f, dialer, _ := fulfillerSetup(t, nil, 0)
+
+	require.True(t, f.OnDiscovery(discoveryRequest()))
+
+	// The HAVE goes only to the relay we saw the request on — both where the
+	// requester reads and where other responders coordinate their own delta.
+	announced := dialer.published("req-relay")
+	require.Len(t, announced, 1, "we announce the ids we hold to where the request was seen")
+	h, ok := ParseHave(announced[0])
+	require.True(t, ok)
+	assert.Equal(t, "R", h.Request)
+	assert.Equal(t, []string{"n1"}, h.IDs)
+}
+
+func TestFulfiller_DiscoveryDeltaSuppressesAnnouncedIDs(t *testing.T) {
+	f, dialer, _ := fulfillerSetup(t, nil, 0)
+
+	// A peer already announced n1 for request R: we have nothing new to add.
+	f.RecordHave(Have{Request: "R", IDs: []string{"n1"}}.ToNote(contact("peer-a")))
+
+	assert.False(t, f.OnDiscovery(discoveryRequest()), "no ids left to announce")
+	assert.Empty(t, dialer.published("req-relay"), "delta-suppressed, nothing announced")
+}
+
+func TestFulfiller_DiscoveryTrustGate(t *testing.T) {
+	f, dialer, _ := fulfillerSetup(t, oracle{"requester": 0.1}, 0.5)
+
+	assert.False(t, f.OnDiscovery(discoveryRequest()), "low-trust requester is not served")
+	assert.Empty(t, dialer.published("req-relay"))
+}
+
+func TestFulfiller_FetchDeliversVerbatimAndMarks(t *testing.T) {
+	f, dialer, _ := fulfillerSetup(t, nil, 0)
+
+	require.True(t, f.OnFetch(fetchRequest(nil)))
+
+	// Both the delivered note and the claim marker go to where the request was seen
+	// (SeenOn) — never a payload destination.
+	sent := dialer.published("req-relay")
+	delivered := contentNotes(sent)
+	require.Len(t, delivered, 1, "the requested note is delivered")
+	assert.Equal(t, "n1", delivered[0].ID)
+	assert.Equal(t, []byte("signed-n1"), delivered[0].Raw, "delivered verbatim with the original signature")
+
+	var markers int
+	for _, n := range sent {
+		if n.Kind == KindFulfillmentMarker {
+			markers++
+		}
+	}
+	assert.Equal(t, 1, markers, "our claim marker goes to where the request was seen")
+}
+
+func TestFulfiller_FetchRejectsWhenTransportUnusable(t *testing.T) {
+	f, dialer, _ := fulfillerSetup(t, nil, 0)
+
+	// The requester only accepts yggdrasil, which we cannot dial (only WSS usable).
+	require.False(t, f.OnFetch(fetchRequest([]Transport{TransportYggdrasil})))
+
+	// The reject goes to where the request was seen; nothing else is sent there.
+	sent := dialer.published("req-relay")
+	require.Len(t, sent, 1, "we negotiate rather than go silent")
+	r, ok := ParseFetchReject(sent[0])
+	require.True(t, ok)
+	assert.Equal(t, "R", r.Request)
+	assert.Equal(t, []Transport{TransportWSS}, r.Supported, "we advertise the transports we can serve")
+
+	// Nothing was delivered and no marker was claimed.
+	for _, n := range sent {
+		assert.NotEqual(t, "n1", n.ID)
+		assert.NotEqual(t, KindFulfillmentMarker, n.Kind, "no marker when we reject")
+	}
+}
+
+func TestFulfiller_FetchAbortsWhenCapReached(t *testing.T) {
+	f, dialer, _ := fulfillerSetup(t, nil, 0)
+
+	// Two peers already claimed R before our jitter fires.
+	f.RecordMarker(FulfillmentMarker{Request: "R"}.ToNote(contact("peer-a")))
+	f.RecordMarker(FulfillmentMarker{Request: "R"}.ToNote(contact("peer-b")))
+
+	assert.False(t, f.OnFetch(fetchRequest(nil)), "enough peers already delivering")
+	assert.Empty(t, dialer.published("req-relay"), "no duplicate delivery")
+}
+
+func TestFulfiller_FetchDistinctMarkersOnly(t *testing.T) {
+	f, dialer, _ := fulfillerSetup(t, nil, 0)
+
+	// The same peer's marker seen twice counts once, so the cap is not tripped.
+	f.RecordMarker(FulfillmentMarker{Request: "R"}.ToNote(contact("peer-a")))
+	f.RecordMarker(FulfillmentMarker{Request: "R"}.ToNote(contact("peer-a")))
+
+	require.True(t, f.OnFetch(fetchRequest(nil)), "one distinct marker is below the cap of 2")
+	assert.Len(t, contentNotes(dialer.published("req-relay")), 1)
+}
+
+func TestFulfiller_FetchTrustGate(t *testing.T) {
+	f, dialer, _ := fulfillerSetup(t, oracle{"requester": 0.1}, 0.5)
+
+	assert.False(t, f.OnFetch(fetchRequest(nil)), "low-trust requester is not served")
+	assert.Empty(t, dialer.published("req-relay"))
+}
+
+func TestFulfiller_FetchDedupesRepeatedHandle(t *testing.T) {
+	f, dialer, _ := fulfillerSetup(t, nil, 0)
+
+	require.True(t, f.OnFetch(fetchRequest(nil)))
+	assert.False(t, f.OnFetch(fetchRequest(nil)), "the same fetch is answered once")
+	assert.Len(t, contentNotes(dialer.published("req-relay")), 1, "no re-delivery on the second offer")
+}
+
+func TestFulfiller_FetchDeliversToSeenOnNotInbox(t *testing.T) {
+	f, dialer, view := fulfillerSetup(t, nil, 0)
+	// Even with a requester-advertised inbox relay, delivery ignores it: a
+	// requester-named destination is the reflection hole this design removes.
+	inboxRelay(view, "requester", "inbox-relay", "wss://inbox")
+
+	require.True(t, f.OnFetch(fetchRequest(nil)))
+	assert.Empty(t, dialer.published("wss://inbox"), "answers never go to a requester-advertised inbox")
+	assert.Len(t, contentNotes(dialer.published("req-relay")), 1, "delivered only to where the request was seen")
+}
+
+func TestFulfiller_BoundedConcurrency(t *testing.T) {
+	f, _, _ := fulfillerSetup(t, nil, 0)
+	f.MaxHandlers = 2
+
+	// Block every handler inside the jitter wait so we can observe how many run at
+	// once. Each fetch gets a distinct handle, so none is deduped away before the wait.
+	var inFlight int32
+	release := make(chan struct{})
+	f.sleep = func(time.Duration) {
+		atomic.AddInt32(&inFlight, 1)
+		<-release
+	}
+
+	for i := 0; i < 6; i++ {
+		req := fetchRequest(nil)
+		req.ID = fmt.Sprintf("R%d", i)
+		f.OfferFetch(req)
+	}
+
+	// Only MaxHandlers handlers ever get past acquisition into the wait; the rest are
+	// dropped rather than spawning unbounded goroutines.
+	assert.Eventually(t, func() bool {
+		return atomic.LoadInt32(&inFlight) == 2
+	}, time.Second, 5*time.Millisecond, "MaxHandlers handlers become active")
+	time.Sleep(30 * time.Millisecond)
+	assert.Equal(t, int32(2), atomic.LoadInt32(&inFlight), "no more than MaxHandlers run concurrently")
+
+	close(release) // let them finish and release their slots
+}
+
+func TestFulfiller_FetchIgnoresUnheldIDs(t *testing.T) {
+	f, dialer, _ := fulfillerSetup(t, nil, 0)
+
+	// A fetch for an id we do not hold: nothing to offer.
+	req := FetchRequest{IDs: []string{"missing"}}.ToNote(contact("requester"))
+	req.ID = "R2"
+	req.SeenOn = []string{"req-relay"}
+
+	assert.False(t, f.OnFetch(req))
+	assert.Empty(t, dialer.published("req-relay"), "no delivery and no marker when we have nothing to offer")
+}
+
+// TestFulfiller_ServesViaSubscriberIngest drives the whole responder path: a fetch
+// request arrives on a live Subscriber stream, is routed to the Fulfiller, and the
+// held note is delivered verbatim — proving the ingest wiring end-to-end.
+func TestFulfiller_ServesViaSubscriberIngest(t *testing.T) {
+	view := NewNetworkView()
+	view.SetTransportUsable(TransportWSS, true)
+	view.SetRelayList("author", []Relay{relayA("r1", RelayOutbox)})
+
+	// One conn feeds the request stream; a recordingDialer would need per-addr
+	// conns, so use a shared fakeConn for the stream and inspect its Publish sink
+	// for the delivery. Ingest stamps SeenOn = "r1" (the subscription's relay), and
+	// delivery goes back there — no destination hint in the request.
+	conn := &fakeConn{ep: Endpoint{Relay: Relay{ID: "r1"}}}
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	mgr.RegisterDialer(&fakeDialer{transport: TransportWSS, conn: conn})
+
+	store := NewNoteStore(8)
+	store.Put(Note{ID: "n1", Kind: 1, Author: contact("author"), Raw: []byte("signed-n1"), ReplyTo: &NoteRef{ID: "E"}})
+
+	f := NewFulfiller(mgr, store, contact("self"), nil, 0)
+	f.JitterMax = 0
+
+	sub := NewSubscriber(mgr)
+	sub.SetFulfiller(f)
+	require.NoError(t, sub.Start())
+	defer sub.Stop()
+
+	_, err := sub.Subscribe(Filter{Authors: []string{"author"}})
+	require.NoError(t, err)
+	require.NotNil(t, conn.subCh)
+
+	req := FetchRequest{IDs: []string{"n1"}}.ToNote(contact("requester"))
+	req.ID = "R"
+	conn.subCh <- req
+
+	assert.Eventually(t, func() bool {
+		for _, n := range conn.publishedSnapshot() {
+			if n.ID == "n1" && string(n.Raw) == "signed-n1" {
+				return true
+			}
+		}
+		return false
+	}, time.Second, 10*time.Millisecond, "the held note is delivered verbatim via the Subscriber path")
+
+	// The fetch request itself is coordination, not content: it never reaches the caller.
+	assert.Empty(t, sub.Drain())
+}

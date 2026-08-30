@@ -5,7 +5,7 @@ package network
 // run body, and Stop tears it down. Subscriber and Healer implement it today;
 // Gossip and FriendBridge will later.
 //
-// Contrast with ConnectionManager, whose Publish/Query are one-shot
+// Contrast with ConnectionManager, whose Publish/Query/Fulfill are one-shot
 // request/response. The rule is: request/response -> a method on
 // ConnectionManager; long-lived -> a BackgroundService.
 type BackgroundService interface {
@@ -24,4 +24,6 @@ var (
 	_ BackgroundService = (*Signaler)(nil)
 	_ BackgroundService = (*DeliveryQueue)(nil)
 	_ BackgroundService = (*Mirror)(nil)
+	_ BackgroundService = (*Fulfiller)(nil)
+	_ BackgroundService = (*Backfill)(nil)
 )

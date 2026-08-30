@@ -75,6 +75,51 @@ func (r *Rendezvous) GetOptimalRelays(filter Filter) []Endpoint {
 	return r.rankEndpoints(relays)
 }
 
+// GetHistoricalRelays returns the read-side endpoints best suited to reconstruct
+// *older* history for filter, which differs from the recent planner:
+//
+//   - thread-home relays (filter.RelayHints) — where a referenced note was seen,
+//     history for a thread lives where the thread lives;
+//   - author outboxes — a user's full archive is on their own write relays;
+//   - tag archives — the relays a topic is most active on;
+//
+// and it drops temp/ephemeral relays, which are not expected to retain history.
+// Query selects this planner when filter.Mode is QueryHistorical.
+func (r *Rendezvous) GetHistoricalRelays(filter Filter) []Endpoint {
+	var relays []Relay
+
+	// Thread-home hints first: for an id-targeted fetch, the note lives where the
+	// thread that referenced it was seen.
+	for _, hint := range filter.RelayHints {
+		if relay, ok := r.view.RelayByID(hint); ok {
+			relays = append(relays, relay)
+		} else {
+			relays = append(relays, Relay{
+				ID:        hint,
+				Addresses: []Address{{Transport: TransportWSS, Addr: hint}},
+			})
+		}
+	}
+	// Author archives live on their own outbox relays.
+	for _, author := range filter.Authors {
+		relays = append(relays, r.view.OutboxRelays(author)...)
+	}
+	// Topic archives.
+	for _, tag := range filter.Tags {
+		relays = append(relays, r.view.RelaysByTagActivity(tag, maxTagRelays)...)
+	}
+
+	// Drop temp relays: they serve discovery, not retention.
+	kept := relays[:0]
+	for _, relay := range relays {
+		if relay.Type == RelayTemp {
+			continue
+		}
+		kept = append(kept, relay)
+	}
+	return r.rankEndpoints(kept)
+}
+
 // GetPublishRelays returns the write-side endpoints a note must reach:
 //
 //   - the author's own outbox so followers discover it — always, post or reply;

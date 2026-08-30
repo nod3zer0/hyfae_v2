@@ -112,6 +112,16 @@ func (v *NetworkView) relayByID(id string) Relay {
 	return Relay{ID: id}
 }
 
+// RelayByID returns the registered Relay for id and whether its addresses are
+// known. Used to resolve relay IDs (e.g. from a note's SeenOn or a want-list's
+// delivery hints) into dialable endpoints.
+func (v *NetworkView) RelayByID(id string) (Relay, bool) {
+	v.mu.RLock()
+	defer v.mu.RUnlock()
+	r, ok := v.registry[id]
+	return r, ok
+}
+
 // InboxRelays returns the relays where pubkey reads mentions/DMs — the relays a
 // note addressed to pubkey must be published to.
 func (v *NetworkView) InboxRelays(pubkey string) []Relay {

@@ -1,0 +1,453 @@
+package network
+
+import (
+	"math/rand"
+	"sync"
+	"time"
+
+	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
+)
+
+// Fulfiller is the responder side of content requests (NIP-HR). Fed the request
+// and coordination events the Subscriber observes, it answers peers in two phases:
+//
+//   - Discovery (kind 21000 → Have 21003): "which events matching this filter do
+//     you hold?" It replies with the ids it holds, announcing only ids not already
+//     announced for the request (delta-suppression), so many peers can contribute
+//     to a complete id set without a hard cap.
+//   - Fetch (kind 21004 → verbatim delivery, or FetchReject 21005): "send me these
+//     ids over one of these transports." It delivers the matching originals
+//     verbatim if it can serve a requested transport — behind a jitter + marker cap
+//     so only a couple of peers send the same bytes — otherwise it rejects with the
+//     transports it does support so the requester can re-issue over a compatible one.
+//
+// It is a BackgroundService only for housekeeping: Loop periodically prunes the
+// per-request coordination memory. The actual answering runs in a short-lived
+// goroutine per request so ingest never blocks on the jitter wait.
+type Fulfiller struct {
+	conn  *ConnectionManager
+	store *NoteStore
+	self  social.Contact
+
+	// trust gates whom we serve, protecting our own upload: a requester below
+	// minTrust is ignored. nil ⇒ serve everyone (correctness never needs trust —
+	// delivered notes are verbatim and self-verifying).
+	trust    TrustOracle
+	minTrust float64
+
+	// JitterMax is the responder decorrelation window; the actual wait is
+	// random(0, JitterMax). MaxFulfillers is the soft cap on peers delivering one
+	// fetch. MaxHandlers bounds concurrently-running request handlers. ServeTTL is
+	// how long coordination memory is retained.
+	JitterMax     time.Duration
+	MaxFulfillers int
+	MaxHandlers   int
+	ServeTTL      time.Duration
+
+	// sleep and rng are injectable so tests run deterministically (zero jitter).
+	sleep func(time.Duration)
+	rng   func(int64) int64
+
+	mu sync.Mutex
+	// states holds the per-request coordination memory, keyed by request handle.
+	// One map replaces the parallel marker/served/haveSeen/rejected maps: a handle
+	// is either a discovery handle (uses haveSeen) or a fetch handle (uses
+	// markers/served/rejected), and unused fields stay zero.
+	states map[string]*handleState
+	// active counts request handlers currently running, bounding concurrency to
+	// MaxHandlers so a request flood cannot exhaust goroutines before trust checks.
+	active int
+
+	tick <-chan time.Time
+	done chan struct{}
+}
+
+// handleState is the coordination memory for one request handle. touched records
+// the last mutation so a single prune loop can age every handle out on ServeTTL.
+type handleState struct {
+	markers  map[string]struct{} // distinct responder pubkeys delivering a fetch
+	haveSeen map[string]struct{} // event ids already announced for a discovery
+	served   bool                // we have claimed (are answering) this fetch
+	rejected bool                // a transport reject was seen or sent for this fetch
+	touched  time.Time           // last mutation, for TTL pruning
+}
+
+// NewFulfiller creates a responder that serves matching notes from store over
+// conn, authoring its coordination events and deliveries as self. trust/minTrust
+// gate whom it will serve (pass a nil oracle to serve everyone).
+func NewFulfiller(conn *ConnectionManager, store *NoteStore, self social.Contact, trust TrustOracle, minTrust float64) *Fulfiller {
+	return &Fulfiller{
+		conn:          conn,
+		store:         store,
+		self:          self,
+		trust:         trust,
+		minTrust:      minTrust,
+		JitterMax:     5 * time.Second,
+		MaxFulfillers: 2,
+		MaxHandlers:   64,
+		ServeTTL:      30 * time.Second,
+		sleep:         time.Sleep,
+		rng:           rand.Int63n,
+		states:        make(map[string]*handleState),
+		done:          make(chan struct{}),
+	}
+}
+
+// OfferDiscovery hands the Fulfiller a discovery request to consider, answering in
+// its own goroutine so the caller's ingest loop is never blocked on the jitter.
+// The handler runs only if a worker slot is free (bounded by MaxHandlers); under a
+// request flood the offer is dropped rather than spawning unbounded goroutines —
+// the requester re-publishes, so a dropped answer is not lost.
+func (f *Fulfiller) OfferDiscovery(request Note) {
+	if !f.acquire() {
+		return
+	}
+	go func() {
+		defer f.release()
+		f.OnDiscovery(request)
+	}()
+}
+
+// OfferFetch hands the Fulfiller a fetch request to consider, answering in its own
+// goroutine, subject to the same MaxHandlers bound as OfferDiscovery.
+func (f *Fulfiller) OfferFetch(request Note) {
+	if !f.acquire() {
+		return
+	}
+	go func() {
+		defer f.release()
+		f.OnFetch(request)
+	}()
+}
+
+// acquire reserves one of the MaxHandlers worker slots, reporting false when they
+// are all in use so the caller drops the request instead of spawning a goroutine.
+// Reading MaxHandlers live lets tests set a small bound after construction.
+func (f *Fulfiller) acquire() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.MaxHandlers > 0 && f.active >= f.MaxHandlers {
+		return false
+	}
+	f.active++
+	return true
+}
+
+// release returns a worker slot when a handler finishes.
+func (f *Fulfiller) release() {
+	f.mu.Lock()
+	if f.active > 0 {
+		f.active--
+	}
+	f.mu.Unlock()
+}
+
+// OnDiscovery answers a discovery request: it announces the ids it holds that
+// match the request's filter and have not already been announced for it. Reports
+// whether it announced anything (false = ignored, gated, or nothing new to add).
+// Split from OfferDiscovery so tests can drive it deterministically.
+func (f *Fulfiller) OnDiscovery(request Note) bool {
+	w, ok := ParseWantList(request)
+	if !ok {
+		return false
+	}
+	handle := handleOf(request, w.Handle)
+	if handle == "" || !f.serves(w.From) {
+		return false
+	}
+
+	ids := f.undiscovered(handle, w.matchingIDs(f.store.Snapshot()))
+	if len(ids) == 0 {
+		return false // nothing to add
+	}
+
+	// Jitter, then re-check the delta: peers announcing during our wait shrink it.
+	f.sleep(f.jitter())
+	ids = f.undiscovered(handle, ids)
+	if len(ids) == 0 {
+		return false
+	}
+
+	// Record our own announcement so a repeat request sees it, then announce it. The
+	// answer goes only to the relay(s) we saw the request on (SeenOn) — never a
+	// destination named in the payload (that is the reflection hole). That is both
+	// where the requester reads and where peers still choosing their own delta see
+	// what we already claimed.
+	f.recordHave(handle, ids)
+	have := Have{Request: handle, IDs: ids}.ToNote(f.self)
+	_ = f.conn.Fulfill([]Note{have}, request.SeenOn)
+	return true
+}
+
+// OnFetch answers a fetch request: it delivers the requested originals verbatim if
+// it holds them and can serve a preferred transport, else it rejects with the
+// transports it can serve. Reports whether it delivered (false = ignored, gated,
+// nothing held, already served, capped, or rejected).
+func (f *Fulfiller) OnFetch(request Note) bool {
+	fr, ok := ParseFetchRequest(request)
+	if !ok {
+		return false
+	}
+	handle := handleOf(request, fr.Handle)
+	if handle == "" || !f.serves(fr.From) {
+		return false
+	}
+
+	held := f.heldNotes(fr.IDs)
+	if len(held) == 0 {
+		return false // nothing we can offer
+	}
+	if !f.claim(handle) {
+		return false // already answered this handle
+	}
+
+	// Deliver only to the relay(s) we saw the fetch on (SeenOn), never a payload
+	// destination — that confines a delivery to relays in honest read sets instead
+	// of letting a requester aim the content at an arbitrary victim.
+	targets := request.SeenOn
+	prefer, servable := f.serveTransport(fr.Transports, targets)
+	if !servable {
+		// We hold the content but cannot carry any requested transport: negotiate.
+		f.rejectFetch(handle, request.SeenOn)
+		return false
+	}
+
+	// Jitter, then re-check the cap: peers that claimed during our wait back us off.
+	f.sleep(f.jitter())
+	if f.markerCount(handle) >= f.MaxFulfillers {
+		return false
+	}
+
+	// Publish our marker to the request's home relays so still-waiting peers count
+	// it, then deliver the originals verbatim over the chosen transport.
+	marker := FulfillmentMarker{Request: handle}.ToNote(f.self)
+	_ = f.conn.Fulfill([]Note{marker}, request.SeenOn)
+	_ = f.conn.FulfillOn(held, targets, prefer)
+	return true
+}
+
+// RecordMarker folds a peer's fulfillment marker into the per-fetch count so the
+// cap check can see how many peers are already delivering.
+func (f *Fulfiller) RecordMarker(note Note) {
+	m, ok := ParseMarker(note)
+	if !ok {
+		return
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	st := f.mkStateLocked(m.Request)
+	if st.markers == nil {
+		st.markers = make(map[string]struct{})
+	}
+	st.markers[m.From] = struct{}{}
+}
+
+// RecordHave folds a peer's discovery response into our per-request id memory so
+// our own delta-suppression does not re-announce ids a peer already announced.
+func (f *Fulfiller) RecordHave(note Note) {
+	h, ok := ParseHave(note)
+	if !ok {
+		return
+	}
+	f.recordHave(h.Request, h.IDs)
+}
+
+// RecordReject notes that a peer has already rejected a fetch handle on transport
+// grounds, so we suppress our own duplicate rejection — one alternative is enough.
+func (f *Fulfiller) RecordReject(note Note) {
+	r, ok := ParseFetchReject(note)
+	if !ok {
+		return
+	}
+	f.mu.Lock()
+	f.mkStateLocked(r.Request).rejected = true
+	f.mu.Unlock()
+}
+
+// serves reports whether the requester clears the trust gate.
+func (f *Fulfiller) serves(requester string) bool {
+	if f.trust == nil {
+		return true
+	}
+	return f.trust.Trust(requester) >= f.minTrust
+}
+
+// heldNotes returns the stored notes for the requested ids that we actually hold.
+// Delivered verbatim, so each carries its original Raw bytes.
+func (f *Fulfiller) heldNotes(ids []string) []Note {
+	var out []Note
+	for _, id := range ids {
+		if n, ok := f.store.Get(id); ok {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// serveTransport picks the first requested transport we can both dial and route to
+// a delivery target. It returns the chosen single-transport preference (nil when
+// the request names none) and whether delivery is possible at all.
+func (f *Fulfiller) serveTransport(prefer []Transport, targets []string) ([]Transport, bool) {
+	if len(prefer) == 0 {
+		// No preference: deliver over whatever the targets' addresses allow.
+		return nil, len(f.conn.resolveEndpoints(targets)) > 0
+	}
+	for _, t := range prefer {
+		if !f.conn.view.TransportUsable(t) {
+			continue
+		}
+		if len(f.conn.resolveEndpointsOn(targets, []Transport{t})) > 0 {
+			return []Transport{t}, true
+		}
+	}
+	return nil, false
+}
+
+// rejectFetch publishes a transport-negotiation rejection for a fetch we hold
+// content for but cannot route, unless a peer already rejected the same handle.
+// Like every answer, it goes only to the relay(s) the fetch was seen on.
+func (f *Fulfiller) rejectFetch(handle string, seenOn []string) {
+	if !f.claimReject(handle) {
+		return // a peer already offered an alternative for this handle
+	}
+	reject := FetchReject{Request: handle, Supported: f.usableTransports()}.ToNote(f.self)
+	_ = f.conn.Fulfill([]Note{reject}, seenOn)
+}
+
+// usableTransports lists the transports this responder can currently deliver over,
+// filling a FetchReject so the requester can re-issue over a compatible one.
+func (f *Fulfiller) usableTransports() []Transport {
+	var out []Transport
+	for _, t := range allTransports {
+		if f.conn.view.TransportUsable(t) {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+// mkStateLocked returns handle's coordination state, creating it if absent, and
+// stamps touched so any mutation keeps the handle alive for a full ServeTTL. The
+// caller must hold f.mu.
+func (f *Fulfiller) mkStateLocked(handle string) *handleState {
+	st := f.states[handle]
+	if st == nil {
+		st = &handleState{}
+		f.states[handle] = st
+	}
+	st.touched = time.Now()
+	return st
+}
+
+// undiscovered filters ids down to those not already announced for handle.
+func (f *Fulfiller) undiscovered(handle string, ids []string) []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	st := f.states[handle]
+	if st == nil || st.haveSeen == nil {
+		return ids
+	}
+	var out []string
+	for _, id := range ids {
+		if _, seen := st.haveSeen[id]; !seen {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// recordHave marks ids as announced for handle, so later deltas exclude them.
+func (f *Fulfiller) recordHave(handle string, ids []string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	st := f.mkStateLocked(handle)
+	if st.haveSeen == nil {
+		st.haveSeen = make(map[string]struct{})
+	}
+	for _, id := range ids {
+		st.haveSeen[id] = struct{}{}
+	}
+}
+
+// claim records that we are answering a fetch handle, returning false if we were.
+func (f *Fulfiller) claim(handle string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	st := f.mkStateLocked(handle)
+	if st.served {
+		return false
+	}
+	st.served = true
+	return true
+}
+
+// claimReject records that we are rejecting a fetch handle, returning false if a
+// rejection for it was already seen or sent.
+func (f *Fulfiller) claimReject(handle string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	st := f.mkStateLocked(handle)
+	if st.rejected {
+		return false
+	}
+	st.rejected = true
+	return true
+}
+
+// markerCount is the number of distinct peers seen delivering a fetch handle.
+func (f *Fulfiller) markerCount(handle string) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if st := f.states[handle]; st != nil {
+		return len(st.markers)
+	}
+	return 0
+}
+
+// jitter returns a wait uniformly in [0, JitterMax).
+func (f *Fulfiller) jitter() time.Duration {
+	if f.JitterMax <= 0 {
+		return 0
+	}
+	return time.Duration(f.rng(int64(f.JitterMax)))
+}
+
+// Start launches the housekeeping loop in the background.
+func (f *Fulfiller) Start() error {
+	if f.tick == nil {
+		f.tick = time.NewTicker(f.ServeTTL).C
+	}
+	go f.Loop()
+	return nil
+}
+
+// Loop prunes expired coordination memory on every tick until Stop.
+func (f *Fulfiller) Loop() {
+	for {
+		select {
+		case <-f.done:
+			return
+		case now := <-f.tick:
+			f.prune(now)
+		}
+	}
+}
+
+// prune drops per-request coordination state untouched for a full ServeTTL,
+// bounding memory. One loop covers every dimension: markers, discovery ids, and
+// the served/rejected flags all live in one handleState aged by its touched time.
+func (f *Fulfiller) prune(now time.Time) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for handle, st := range f.states {
+		if now.Sub(st.touched) >= f.ServeTTL {
+			delete(f.states, handle)
+		}
+	}
+}
+
+// Stop signals Loop to exit.
+func (f *Fulfiller) Stop() error {
+	close(f.done)
+	return nil
+}

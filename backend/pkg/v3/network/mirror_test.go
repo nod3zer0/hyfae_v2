@@ -90,9 +90,16 @@ func TestMirror_SkipsOwnAndCoordinationAndDuplicates(t *testing.T) {
 
 	// Our own note: already propagates via Publish.
 	m.Offer(Note{ID: "own", Author: contact("self"), Content: "mine"})
-	// A coordination event: not content.
+	// Coordination events are never content — including the whole NIP-HR want-list
+	// family, not just relay congestion/migration. Each is authored by a trusted
+	// peer, so only the coordination-kind classification keeps them out.
 	m.Offer(CongestionNotice{CrowdedRelay: "rX", SuggestedRelay: "rY"}.ToNote(contact("quality")))
-	assert.Empty(t, dialer.published("wss://r-self"))
+	m.Offer(WantList{Kinds: []int{1}, RefEvents: []string{"E"}}.ToNote(contact("quality")))
+	m.Offer(FetchRequest{IDs: []string{"n1"}}.ToNote(contact("quality")))
+	m.Offer(Have{Request: "R", IDs: []string{"n1"}}.ToNote(contact("quality")))
+	m.Offer(FulfillmentMarker{Request: "R"}.ToNote(contact("quality")))
+	m.Offer(FetchReject{Request: "R", Supported: []Transport{TransportWSS}}.ToNote(contact("quality")))
+	assert.Empty(t, dialer.published("wss://r-self"), "no coordination kind is ever mirrored")
 
 	// A quality note, offered twice: mirrored exactly once.
 	note := Note{ID: "n1", Author: contact("quality"), Content: "great"}
@@ -106,19 +113,19 @@ func TestMirror_UsesCachedWholeNoteVerbatim(t *testing.T) {
 	m := NewMirror(mgr, "self", oracle{"quality": 0.9}, 0.5)
 
 	// The whole note — original signed bytes, seen only on r-cov — lives in the
-	// cache (as the Subscriber would have populated it on ingest).
-	cache := NewNoteCache(8)
-	cache.Put(Note{
+	// store (as the Subscriber would have populated it on ingest).
+	store := NewNoteStore(8)
+	store.Put(Note{
 		ID:      "n1",
 		Author:  contact("quality"),
 		Content: "great",
 		Raw:     []byte("original-signed-event"),
 		SeenOn:  []string{"r-cov"},
 	})
-	m.SetCache(cache)
+	m.SetStore(store)
 
 	// Offer only carries the bare ID + author (enough to qualify); the mirror must
-	// resolve the cached original and copy it — with its Raw bytes — to r-self.
+	// resolve the stored original and copy it — with its Raw bytes — to r-self.
 	m.Offer(Note{ID: "n1", Author: contact("quality")})
 
 	sent := dialer.published("wss://r-self")
