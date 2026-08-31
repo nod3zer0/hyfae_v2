@@ -205,3 +205,8 @@ the wiki write-up step" as a first-class design question going forward.
   2026-06-27; the wiki module has since shipped, see `pkg/wiki`)
 - `features/07-Web-of-Trust-Filtering.md` — WoT filtering implementation notes
 - `OVERVIEW.md` — architecture and tech stack
+- [topic-graph-architecture.md](topic-graph-architecture.md) — gives this
+  document's "one content graph" thesis a concrete substrate: topic as a
+  first-class node, a unified edge model (REPLY_TO/CITES/FORK/REVISE/TAGGED),
+  and a roadmap to unify the stream/wiki/market tag silos and split
+  standalone vs. node-backed clients over a real network API

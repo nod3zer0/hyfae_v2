@@ -95,7 +95,8 @@ func (h *Healer) heal() {
 	}
 }
 
-// reroute publishes a coordination event steering traffic off a congested relay,
+// reroute publishes a coordin-
+// ation event steering traffic off a congested relay,
 // and for our own outbox/inbox relays migrates our list to the alternative. A
 // no-op when emission is disabled or no alternative exists.
 func (h *Healer) reroute(relay Relay) {
