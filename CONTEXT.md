@@ -1,0 +1,151 @@
+# Hyfae
+
+Hyfae is an experimental, decentralized social network built on Nostr, whose core thesis is voluntary resource sharing — Web of Trust replaces payment as the anti-free-rider mechanism.
+
+## Language
+
+### Core primitives
+
+**Note**:
+The single wire content type. Post/Comment/Rating/Article are constructors that embed `Note`, differentiated by `Kind` — never an inheritance hierarchy.
+_Avoid_: treating Post/Comment/Article/Rating as subtypes
+
+**Follow**:
+A one-way, public declaration of interest in another identity (NIP-02 kind-3).
+_Avoid_: Friend, contact, connection
+
+**Friend**:
+A bilateral, consented relationship (NIP-59 gift-wrapped friendship protocol) that backs trust-data sharing and SharedCircle membership.
+_Avoid_: Follow, follower
+
+**KindSpec**:
+The static, declared-at-init intent of an event kind — its `Reach` (Broadcast|Targeted), `Scope` (Public|Circle), and whether it's `Cacheable` in principle.
+_Avoid_: conflating with SharingPolicy
+
+**SharingPolicy**:
+The dynamic, per-peer decision of what to actually host/cache/bridge/relay right now — `f(WoT.Score(peer) × DeviceCapabilities)`.
+_Avoid_: KindSpec
+
+**Session**:
+The ergonomic composition-root facade (e.g. `session.Post(...)`) that wires a pure `Note` builder to `Sealer`/`Sender` so leaf types never import transport.
+
+**Engine**:
+The composition root that wires ports, registries, services, and modules together.
+
+**Profile**:
+The selection of which modules/services/adapters are active for a given deployment target (headless relay / library / browser).
+
+### Identity & devices
+
+**Identity**:
+One pubkey, shared across many `Device`s.
+
+**Device**:
+A single client instance under one `Identity`, with its own `DeviceCapabilities` (e.g. `Stable`, `CanServeCache`).
+
+**LocalSigner**:
+A `Signer` adapter that holds the private key directly.
+
+**RemoteSigner**:
+A `Signer` adapter that holds no key and delegates signing to another device (NIP-46).
+
+**DeviceLink**:
+The record of one device delegating signing to another device's signer.
+
+**Reachability**:
+A signed Nostr event binding a pubkey to its current per-device addresses (Yggdrasil address, WebRTC/relay info), resolved via relays instead of a global DHT.
+
+### Trust
+
+**WoT (Web of Trust)**:
+The trust-scoring engine that filters and ranks content; it never gates which tier content may move between.
+_Avoid_: "reputation system" (implies gating)
+
+**Rating**:
+A judgement a user makes about a **post**, on two axes at once. The only thing a user rates directly in the normal flow.
+_Avoid_: vote, score
+
+**Agreement**:
+The signed axis of a rating — whether the rater agrees with the claim, independent of how well it is made.
+_Avoid_: like, upvote
+
+**Quality**:
+The unsigned axis of a rating — how well-made the post is, independent of whether the rater agrees with it.
+_Avoid_: karma
+
+**Trust**:
+How far a user relies on a **person within one tag**. Derived by aggregating that person's ratings under that tag, and overridable directly.
+_Avoid_: reputation, score, weight
+
+**Tag-repair**:
+A proposal by a trusted member of a tag-community that a post's tag is irrelevant and should be removed. Wrongly disputing one costs the disputer trust in that tag.
+
+**Pledge** *(future, unbuilt)*:
+A vouch that a person **has knowledge** in a tag, as distinct from a judgement of anything they have posted.
+
+### Product surfaces
+
+Two surfaces, plus one relation that cuts across both. There is no third surface.
+
+**Idea space**:
+The low-friction, real-time, disposable posting surface (Twitter-like).
+
+**Wiki**:
+The persistence surface (NIP-54, `pkg/wiki`) — the network's cumulative memory, reached via an argument path (a debate written up as an article) or a reference path (a tip clipped directly from a casual post).
+
+**Comment**:
+The one relation for discussing or arguing about anything — a post, a wiki article, another comment. Freeform at write time; no stance, source, or for/against structure. One primitive (`pkg/comment`, NIP-22) for every surface, not a separate mechanism per content type.
+_Avoid_: Refinement (retired — was a third surface in an earlier, superseded model; discussion is not a tier of its own)
+
+**Escalation**:
+The always-manual, human-initiated act of turning a comment thread into a wiki article, pre-filled as a draft the author freely synthesizes; never automated, and does not attempt to structurally preserve which comments were for or against.
+
+### Circles & privacy
+
+**SharedCircle**:
+A mutual-consent, shared-key (or MLS) private group; protects against both outsiders and relays (metadata-private).
+_Avoid_: PersonalLens
+
+**PersonalLens**:
+A unilateral, WoT-derived private list used as a view filter or targeting set; a guardrail, not a privacy boundary.
+_Avoid_: SharedCircle, "Circle" when the meaning is ambiguous
+
+**CircleConfig**:
+A Circle's versioned, policy-driven configuration (governance, module set, relay, moderation, membership).
+
+**CirclePolicy**:
+A pluggable, registered implementation of one facet of a Circle's configuration (e.g. `GovernancePolicy`, `RelayPolicy`).
+
+**EmbeddedRelay**:
+An in-process Nostr relay a stable node runs for itself or, in circle-private mode, for a fixed set of allowed pubkeys.
+
+### Transport & relays
+
+**Temp relay**:
+A TTL'd, ephemeral rendezvous relay for an active session; an optimization layer that always falls back to the permanent inbox/outbox.
+
+**Gateway**:
+A native node that proxies mesh access for a browser peer that can't dial in directly.
+
+### Tags
+
+**Tag**:
+A flat, global topic-community. Posts, comments, and wiki articles all carry tags; a piece of content may carry several and is visible through each independently. Not hierarchical — relatedness between tags comes from co-occurrence, never a declared parent.
+_Avoid_: Topic-as-node, category, subreddit (as an owned entity — a tag has no owner)
+
+**Space** *(future, unbuilt)*:
+A view aggregating several tags together. Mechanics undecided — whether persisted, shared, or a private saved filter.
+
+**Alias**:
+A social, trust-weighted declaration that two tags name the same community (e.g. `#bio` ↔ `#biology`), surfaced to users via similarity search. Same shape as tag-repair, applied to the tag itself rather than to a post's tags.
+
+### NIP-HR (content backfill protocol)
+
+**Discovery request / Have**:
+Phase-A — "which events matching this filter do you hold?" and the additive, uncapped answer listing ids held.
+
+**Fetch request / Fulfillment marker / Fetch reject**:
+Phase-B — "send me these ids over one of these transports," a delivery claim used to cap duplicate responders, and a transport-negotiation response.
+
+**SeenOn**:
+The relay a responder itself received a request on — the only non-spoofable relay-mode delivery destination.

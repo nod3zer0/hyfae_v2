@@ -1,0 +1,3 @@
+# Pure-data/service split with reference-by-id
+
+Package structure needs a rule to stop data types reaching back into transport (`Contact.send(Note)` created a cycle). Decision: data types (`Note`, `Contact`, `Circle`/`CircleConfig`) hold only pure constructors/builders and reference other entities by id, never by pointer; all network I/O and crypto lives on services (`Sender`, `Fetcher`, `Sealer`), wired together by a `Session` facade at the composition root. This keeps leaf types free of transport/store imports and lets primitives be reused headless / as a library / in-browser without dragging in I/O.

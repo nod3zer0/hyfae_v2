@@ -1,0 +1,3 @@
+# Trust Compass redefined as agree/disagree × quality, stored as two axes
+
+The three existing, parallel rating UIs (`TrustCompassSheet`'s Constructive/Destructive × Playful/Serious, `WotRatingHoldWrapper`, and the live 1-5 chip picker) are consolidated into one compass using agree/disagree (epistemic stance) × quality (argument/execution), persisted as two separate numbers rather than blended into one scalar, and wired directly as the escalation trigger (low quality → propose improvement into the wiki flow; disagree → reply). Today's single blended WoT scalar can't support sorting a feed by either axis independently, and three duplicate rating UIs with different axes is accidental complexity worth deliberately collapsing rather than accreting a fourth.

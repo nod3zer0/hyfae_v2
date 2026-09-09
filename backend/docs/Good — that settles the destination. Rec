@@ -1,0 +1,15 @@
+Now back to Comments as the refinement mechanism — the audit surfaced a real conflict with the WoT/tag design we just locked in.
+
+There are three parallel reply mechanisms, not two, and only one of them can currently be tagged or trust-credited.
+
+- pkg/comment (NIP-22, kind 1111) — freeform text plus root/parent pointers, nothing else. It can attach to any event kind, which is exactly the "comment on any object" primitive refinement needs. But it lives in its own comment table, entirely outside post/post_tag. RecordPostRating calls GetPostById first — a comment's event ID isn't in post, so rating a comment fails outright. It is structurally invisible to the whole WoT/tag pipeline we just designed.
+- pkg/twitter's own reply system — a second, independent implementation: plain kind-1 NIP-10 events, stored as ordinary rows in post with a separate post_reply lineage table. Because it's a normal post, it does flow through post_tag and RecordPostRating like anything else.
+- pkg/v3/network.Note.ReplyTo — backfill/relay-hint bookkeeping only, not user-facing.
+
+No conversion exists between any of the three. So "refinement is comments-on-any-object" and "refinement is rated and tag-credited like everything else" are currently satisfied by two different, non-interoperating mechanisms.
+
+❓ Q3 - Which mechanism is refinement built on?: (a) pkg/comment — keep "any object" generality, but extend post_tag/RecordPostRating to also address the comment table; (b) the twitter-style post+reply path — get tagging/WoT for free, but lose "any object" (today it only replies to posts, not wiki articles); (c) unify — make pkg/comment the one reply primitive everywhere (including twitter replies), and extend tagging to reach it.
+
+➡️ (c). Two independent reply implementations is exactly the kind of duplication the module-author research already flagged as costly, and it will only get worse as more content types need commenting (wiki articles, tag-repair discussions, eventually market listings). Extending tagging to reach comment rows is a schema change, not a design problem — post_tag need only stop assuming its target is a post.
+
+Q1 and Q2 from the previous round stand unchanged — nothing about this finding touches whether a comment needs a stance field at write-time.

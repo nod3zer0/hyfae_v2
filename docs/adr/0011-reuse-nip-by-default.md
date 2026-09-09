@@ -1,0 +1,3 @@
+# Reuse-a-NIP-by-default policy
+
+Reuse an existing NIP whenever content touches public relays or other Nostr clients (follows→NIP-02, comments→NIP-22, reactions→NIP-25, labels→NIP-32, lists→NIP-51, encryption→NIP-44, remote signing→NIP-46, private groups→NIP-59/104, inbox/outbox→NIP-65, liveness→NIP-66, reconciliation→NIP-77, media→NIP-94/96, wiki→NIP-54, forums→NIP-29); invent a new, protobuf/local API only for hyfae-internal P2P coordination no NIP covers (`TempRelayAnnounce`, `RoutingDigest`, `Reachability`, `CircleConfig`). This keeps hyfae content readable by stock Nostr clients wherever possible and confines custom protocol surface to concerns genuinely local to hyfae nodes.

@@ -1,0 +1,3 @@
+# No-requester-named-destination delivery model (NIP-HR)
+
+NIP-HR responses are never sent to a destination named in the request payload (no `deliver` field); they go only to (a) the relay the responder itself saw the request on (`SeenOn`), or (b) a transport-authenticated session bound to the requester's identity. A Nostr relay list (kind 10002) is self-asserted and replaceable, so trusting a requester-named inbox would let an attacker name an arbitrary victim as "their own inbox" and turn the protocol into a reflection weapon — `SeenOn` and session-binding are the only two non-spoofable anchors available.
