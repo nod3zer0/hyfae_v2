@@ -15,10 +15,12 @@ Current state:
 - Multi-relay handling and CID/content-addressing were both named as broken.
 - WebRTC is an indirect dependency only; I2P and Tor are enum constants with no code.
 
+**Partially pre-answered while resolving [Minimum rendezvous](06-minimum-rendezvous.md):** both WSS and Yggdrasil are required for the LVP, not WSS-only. Yggdrasil provides persistent device addresses used to find friends directly, and is wanted for P2P media (images/video) since it simplifies that path. This ticket still owns the full design: how Yggdrasil addressing integrates with friend-finding, and the CID/media question below.
+
 Decide:
 
-- For 10 friends on mobile and desktop, is P2P required at all, or do public relays over WSS suffice with P2P as post-LVP?
-- If required: which transports, and does Yggdrasil stay *a libp2p transport* or become a peer of libp2p? Note this composition contradicts how `design_notes.md` framed them as alternatives.
+- Confirm and detail: Yggdrasil for direct friend-reachability (persistent device address) and P2P media transport — what concretely does "finding a friend via Yggdrasil" look like, and how does a client learn a friend's Yggdrasil address in the first place (a `Reachability`-style event, or something simpler for the LVP)?
+- Does Yggdrasil stay *a libp2p transport* (as it's embedded today, wrapped via `pkg/yggdrasil`+`pkg/swarm`) or become a peer of libp2p? Note this composition contradicts how `design_notes.md` framed them as alternatives.
 - What CID/content-addressing is for, given media is the only obvious consumer.
 
 Outcome revisits ADR 0006 (Yggdrasil native / WebRTC browser).

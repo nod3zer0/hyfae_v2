@@ -121,11 +121,25 @@ An in-process Nostr relay a stable node runs for itself or, in circle-private mo
 
 ### Transport & relays
 
+**Relay convergence**:
+A client actively switching which relays it connects to as it learns which ones its friends use, to maximize coverage without needing a static list. The differentiator versus other Nostr clients, which sit on a fixed relay list.
+_Avoid_: relay selection (too static-sounding — convergence is ongoing, not one-time)
+
+**Topic-relay signal**:
+A social, WoT-filtered "I find this relay useful for this tag" declaration (`kind:30002`), read by others to learn which relay to ask about a tag they haven't found yet. Signaling, not a scored ranking.
+_Avoid_: relay set (implies curation/nomination, not an ambient signal)
+
 **Temp relay**:
 A TTL'd, ephemeral rendezvous relay for an active session; an optimization layer that always falls back to the permanent inbox/outbox.
 
 **Gateway**:
 A native node that proxies mesh access for a browser peer that can't dial in directly.
+
+**FriendBridge** *(future, unbuilt)*:
+A courier that rebroadcasts a signed event between two friends isolated on different transports (e.g. Tor-only and clearnet), who cannot otherwise share a relay. Not a fix for relay-convergence lag — ties to transports not yet built.
+
+**Notifier**:
+The in-app, author-aware alert that something happened to you specifically (a comment on your post, a reaction, an accepted friend request) — as opposed to a generic feed refresh signal. No OS push; distinct from and independent of `FriendBridge`.
 
 ### Tags
 
@@ -135,6 +149,10 @@ _Avoid_: Topic-as-node, category, subreddit (as an owned entity — a tag has no
 
 **Space** *(future, unbuilt)*:
 A view aggregating several tags together. Mechanics undecided — whether persisted, shared, or a private saved filter.
+
+**Subscription**:
+A standing declaration of interest in a specific article, thread, or tag, distinct from following a person. Drives automatic backfill; content outside a subscription is only backfilled on demand when opened.
+_Avoid_: follow (person-scoped, not content-scoped)
 
 **Alias**:
 A social, trust-weighted declaration that two tags name the same community (e.g. `#bio` ↔ `#biology`), surfaced to users via similarity search. Same shape as tag-repair, applied to the tag itself rather than to a post's tags.

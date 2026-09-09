@@ -17,6 +17,7 @@ The migration route decision established that **no module ports until the substr
 | Storage port | Exists as a port — `repository` interfaces + `WithTx` — but only 4 tables / 17 methods |
 | WoT | Exists but regressed — in-memory, single scalar, never persisted |
 | Event/subscription primitive | Missing — today it is free `RegisterSync` functions hardcoded in `engine.go` |
+| Notifier | Missing entirely — see [Friend-bridge notifications: in or out?](08-friend-bridge-scope.md). Now in scope for the LVP: in-app only, author-aware (comment/reaction/friend-accept), no OS push. Registration shape belongs to this contract, not a bespoke mechanism. |
 | Signing layer | **Missing from both trees** — v3 has no signer; live has `pkg/identity` doing dual-key generation; ADR 0003 specifies `Signer`/`LocalSigner`/`RemoteSigner`, unbuilt |
 
 Decide:
