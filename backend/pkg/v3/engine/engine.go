@@ -19,6 +19,7 @@ import (
 	"github.com/nbd-wtf/go-nostr"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/messaging"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 )
 
@@ -41,9 +42,10 @@ type Engine struct {
 	ops       map[string]map[string]module.Operation      // moduleID -> opName -> Operation
 	subs      map[string]map[string]installedSubscription // moduleID -> subName -> subscription
 
-	signer   identity.Signer
-	notifier module.Notifier
-	logger   *slog.Logger
+	signer    identity.Signer
+	publisher messaging.Publisher
+	notifier  module.Notifier
+	logger    *slog.Logger
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -80,7 +82,7 @@ func WithNotifier(n module.Notifier) Option {
 // been populated yet) is normalized to a true nil, so that check works
 // regardless of which concrete Signer type produced the nil.
 func WithSigner(s identity.Signer) Option {
-	return func(e *Engine) { e.signer = normalizeSigner(s) }
+	return func(e *Engine) { e.signer = normalizeNilable(s) }
 }
 
 // SetSigner updates the identity every module's Context.Identity
@@ -90,22 +92,39 @@ func WithSigner(s identity.Signer) Option {
 // configured, so SetSigner is what actually changes it.
 func (e *Engine) SetSigner(s identity.Signer) {
 	e.mu.Lock()
-	e.signer = normalizeSigner(s)
+	e.signer = normalizeNilable(s)
 	e.mu.Unlock()
 }
 
-// normalizeSigner collapses a nil pointer boxed in a non-nil Signer
-// interface value down to a true nil interface, so callers can rely on
-// a plain "ctx.Identity != nil" check regardless of the concrete type.
-func normalizeSigner(s identity.Signer) identity.Signer {
-	if s == nil {
-		return nil
+// WithPublisher configures the transport every module's Context.Seal
+// publishes through. Without one, or with a nil publisher, Context.Seal
+// is nil — a module that needs to send an encrypted message is
+// responsible for checking. Normalized the same way WithSigner
+// normalizes a typed-nil Signer, for the same reason.
+func WithPublisher(p messaging.Publisher) Option {
+	return func(e *Engine) { e.publisher = normalizeNilable(p) }
+}
+
+// SetPublisher updates the transport every module's Context.Seal
+// publishes through from this point on — the Publisher equivalent of
+// SetSigner, for when a real transport becomes available only after
+// boot (e.g. relay connections established asynchronously).
+func (e *Engine) SetPublisher(p messaging.Publisher) {
+	e.mu.Lock()
+	e.publisher = normalizeNilable(p)
+	e.mu.Unlock()
+}
+
+// normalizeNilable collapses a nil pointer boxed in a non-nil interface
+// value down to a true nil interface, so callers can rely on a plain
+// "!= nil" check regardless of the concrete type that produced the nil.
+func normalizeNilable[T any](v T) T {
+	rv := reflect.ValueOf(v)
+	if rv.Kind() == reflect.Ptr && rv.IsNil() {
+		var zero T
+		return zero
 	}
-	v := reflect.ValueOf(s)
-	if v.Kind() == reflect.Ptr && v.IsNil() {
-		return nil
-	}
-	return s
+	return v
 }
 
 // WithLogger overrides the engine's default logger.
@@ -209,11 +228,18 @@ func New(infos map[string]module.ModuleInfo, opts ...Option) (*Engine, error) {
 func (e *Engine) contextFor(id string) module.Context {
 	e.mu.RLock()
 	signer := e.signer
+	publisher := e.publisher
 	e.mu.RUnlock()
+
+	var seal messaging.Sealer
+	if signer != nil && publisher != nil {
+		seal = messaging.NewSealer(signer, publisher)
+	}
 
 	return module.NewContext(module.ContextParams{
 		Parent:   e.ctx,
 		Identity: signer,
+		Seal:     seal,
 		Notify:   boundNotifier{moduleID: id, next: e.notifier},
 		Log:      e.logger.With("module", id),
 		Now:      time.Now,
