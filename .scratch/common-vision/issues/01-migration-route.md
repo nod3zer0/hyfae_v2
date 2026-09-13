@@ -60,6 +60,10 @@ No module ports until the substrate exists. "Common ground" is: **network layer*
 
 The precise contract is deferred to [The substrate contract: what "common ground" must provide](12-substrate-contract.md), gated on [What a module author needs](11-module-author-research.md) — research requested explicitly, to find what must be abstracted so modules are easy to develop.
 
+### Correction (from [P2P layer scope](09-p2p-scope.md))
+
+**`pkg/swarm` is excluded from the "not ported" list above.** The blanket call that `pkg/network`/`pkg/relay`/`pkg/rendezvous`/`pkg/swarm` are all replaced by v3/network does not hold for `pkg/swarm`: it embeds real, working Yggdrasil-as-libp2p-transport, real Bitswap content exchange, and real CIDv1 content-addressing — none of it matching what was reported broken (rendezvous convergence, WoT computation), and v3 has zero P2P transport implementations to replace it with. `pkg/network`, `pkg/relay`, and `pkg/rendezvous` are still superseded by v3/network as originally decided; only `pkg/swarm` is kept, wired into the new engine/router substrate as a standalone module.
+
 ### Consequences
 
 - The FFI contract and `frontend/BACKEND_API.md` are **not** fixed points; both may change. The ~153 operations are not a constraint.

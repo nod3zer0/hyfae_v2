@@ -49,11 +49,12 @@ A `Signer` adapter that holds the private key directly.
 **RemoteSigner**:
 A `Signer` adapter that holds no key and delegates signing to another device (NIP-46).
 
-**DeviceLink**:
-The record of one device delegating signing to another device's signer.
+**DeviceLink** *(future, unbuilt)*:
+The record of one device delegating signing to another device's signer (remote-signing, NIP-46-style). Bigger than the LVP needs — deferred until cross-device signing, not just cross-device presence, is required.
 
-**Reachability**:
-A signed Nostr event binding a pubkey to its current per-device addresses (Yggdrasil address, WebRTC/relay info), resolved via relays instead of a global DHT.
+**Peer-address announcement**:
+A device's own signed, periodically-refreshed Nostr event advertising its current network address (Yggdrasil, libp2p). Lives only here — never duplicated into a profile, since addresses change far more often than profile data.
+_Avoid_: Reachability (the aspirational name for a concept this simpler, already-working mechanism supersedes)
 
 ### Trust
 
@@ -66,8 +67,8 @@ A judgement a user makes about a **post**, on two axes at once. The only thing a
 _Avoid_: vote, score
 
 **Agreement**:
-The signed axis of a rating — whether the rater agrees with the claim, independent of how well it is made.
-_Avoid_: like, upvote
+The signed axis of a rating — whether the rater agrees with the claim, independent of how well it is made. Always **first-person and direct**: never derived or propagated from someone else's agreement, even via a trusted friend. The UI may order friends' real stated agreement by trust, but never blend it into a synthetic personal score — trusting someone's judgment does not mean sharing their opinion.
+_Avoid_: like, upvote; a "predicted" or "estimated" agreement value (none exists)
 
 **Quality**:
 The unsigned axis of a rating — how well-made the post is, independent of whether the rater agrees with it.
@@ -82,6 +83,10 @@ A proposal by a trusted member of a tag-community that a post's tag is irrelevan
 
 **Pledge** *(future, unbuilt)*:
 A vouch that a person **has knowledge** in a tag, as distinct from a judgement of anything they have posted.
+
+**Intent** *(named, not fully designed)*:
+A lightweight agree/disagree stance attached when sharing, quoting, or commenting on content — feeds the Agreement axis only, without requiring a full `Rating`.
+_Avoid_: Rating (a heavier, two-axis judgement; Intent is agreement-only and casual)
 
 ### Product surfaces
 
@@ -167,3 +172,7 @@ Phase-B — "send me these ids over one of these transports," a delivery claim u
 
 **SeenOn**:
 The relay a responder itself received a request on — the only non-spoofable relay-mode delivery destination.
+
+**Direct mode**:
+Answering a fetch over an already-authenticated connection (Yggdrasil/libp2p) to a specific known peer, instead of over a relay. Any connected friend holding the content may answer, not only the content's author.
+_Avoid_: relay mode (the other delivery path, chosen by source selection, not by the requester naming a destination)

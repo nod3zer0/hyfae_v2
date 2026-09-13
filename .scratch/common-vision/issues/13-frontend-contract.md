@@ -1,7 +1,7 @@
 # The frontend contract after the rewrite
 
 Type: grilling
-Status: open
+Status: resolved
 Blocked by: 12
 
 ## Question
@@ -19,3 +19,33 @@ Decide:
 - Which nav entries and screens are removed alongside the dropped modules.
 
 Outcome replaces ADR 0019 (FFI-only integration), which is already falsified by the existence of `cmd/httpapi`.
+
+## Answer
+
+### The generic envelope survives, on architectural grounds
+
+`Handle(module, operation, payload)` stays as the FFI/HTTP boundary shape. **Correction made mid-session**: the first pass justified this by compatibility with existing tester app builds — wrong reasoning, since nothing is deployed yet and there's no one to break. The real reason holds regardless: a single generic envelope is what lets modules be added without touching the frontend layer, mirroring [The substrate contract](12-substrate-contract.md)'s internal registry — the alternative (bespoke per-module FFI functions) reintroduces the exact "editing the engine to add a module" problem that contract exists to eliminate. JSON remains a reasonable, debuggable choice for a C ABI boundary independent of who consumes it.
+
+### `frontend/BACKEND_API.md` becomes generated
+
+Same file, same location, but generated from the module registry rather than hand-written — addresses real doc drift already observed once (the "Sorted by WoT" chip claiming behavior the code never had), independent of any compatibility concern.
+
+### FFI and HTTP both stay; testbench is the third frontend
+
+Confirmed — `cmd/httpapi` costs nothing extra to maintain (same `engine.Handle`/`Subscribe` underneath) and is genuinely useful for dev/testing without the Flutter app.
+
+### New: remote and multi-device access is a named future direction, not built now
+
+Raised while confirming Q1: future support for (a) the owner reaching their own device's API remotely, and (b) other people using a device remotely (both requiring auth). Neither is built for the LVP. Treated the same way Circles was: a constraint to keep in mind, not a build item — and it turns out to cost nothing to keep in mind, since `cmd/httpapi` is an ordinary HTTP server today with no auth layer, and adding auth middleware later doesn't require anything about its current shape to change. This connects to the multi-device (`DeviceLink`) and stable-node/`Gateway` concepts already deferred in [P2P layer scope](09-p2p-scope.md).
+
+### No routing shim — hard cutover instead
+
+Recomputed once the "protect live testers" premise was removed: **skip the shim.** Migrate all four slices (friendship → twitter → comment → wiki) on a branch; the app is unusable against that branch until done, then swap once. The shim existed solely to make an in-flight rollout safe for others — with no one else depending on the app mid-migration, building it would be solving a problem that doesn't exist yet.
+
+### Confirmed unchanged
+
+Reddit/market/stories nav entries and screens are removed; bazaar's screen stays as the modularity showcase — both restate decisions already made in [Migration route](01-migration-route.md).
+
+### Consequence
+
+ADR 0019 (FFI-only integration) is replaced, not merely corrected — the real decision is a transport-neutral engine core with FFI, HTTP, and testbench as equally thin frontends over one generic operation-dispatch contract.

@@ -37,6 +37,10 @@ The mechanism is already half-built: `pkg/twitter` has a `hyfae/tag-repair` NIP-
 
 **Accepted consequence**: repair is *reactive*. Trust from a spam-tagged post is banked before anyone corrects it, and at 10 testers there may be nobody watching a given tag to notice. Accepted for the least-viable product, not solved.
 
+### Correction (from [How trust propagates](15-trust-propagation-model.md))
+
+**A lighter-weight entry point into the Agreement axis is needed alongside `Rating`.** When commenting, quote-sharing, or resharing, a user should be able to attach an agree/disagree stance ("`intent`") without writing a full rating — feeding the Agreement axis only, since sharing something doesn't implicitly judge how well-made it is. An `intent` tag already exists in `pkg/twitter`'s outgoing event construction (found during the P2P audit); its current meaning needs reconciling with this before assuming it's the same concept. Full design deferred — see the map's Not yet specified.
+
 ### Correction (from [How trust propagates](15-trust-propagation-model.md)'s research)
 
 **"One engine, one instance per axis, same algorithm" does not survive propagation.** [Prior art: distributed trust propagation algorithms](14-trust-propagation-prior-art.md) found that signed propagation (agreement) can make a user distrust *himself* through a cycle — EigenTrust-family algorithms delete negative trust outright rather than propagate it. So agreement must take exactly **one signed hop weighted by propagated quality, and never iterate**, while quality propagates normally over 2 damped hops. Two instances of literally the same algorithm is no longer the shape; the two axes need different propagation rules. Full resolution deferred to [How trust propagates](15-trust-propagation-model.md).
