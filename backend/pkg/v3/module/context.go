@@ -38,6 +38,13 @@ type Context struct {
 	// configured with one — a module that needs storage should fail its
 	// own Validate rather than nil-dereference on first use.
 	Store repository.Store
+	// DataDir is the node's data directory, for a module that needs a
+	// filesystem path of its own (e.g. a separate on-disk store predating
+	// Store, or blob storage) rather than a nil-vs-unset check. Empty means
+	// unset, not necessarily invalid — a module decides what that means for
+	// itself, the same way an empty DataDir has always meant "current
+	// working directory" for the pre-v3 engine.
+	DataDir string
 	// Notify is pre-bound to the owning module's ID.
 	Notify Notifier
 	// Log is pre-tagged with the owning module's ID. No module ever
@@ -55,6 +62,7 @@ type ContextParams struct {
 	Identity identity.Signer
 	Seal     messaging.Sealer
 	Store    repository.Store
+	DataDir  string
 	Notify   Notifier
 	Log      *slog.Logger
 	Now      func() time.Time
@@ -73,6 +81,7 @@ func NewContext(p ContextParams) Context {
 		Identity: p.Identity,
 		Seal:     p.Seal,
 		Store:    p.Store,
+		DataDir:  p.DataDir,
 		Notify:   p.Notify,
 		Log:      p.Log,
 		Now:      now,

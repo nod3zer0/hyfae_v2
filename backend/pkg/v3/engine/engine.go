@@ -46,6 +46,7 @@ type Engine struct {
 	signer    identity.Signer
 	publisher messaging.Publisher
 	store     repository.Store
+	dataDir   string
 	notifier  module.Notifier
 	logger    *slog.Logger
 
@@ -125,6 +126,15 @@ func (e *Engine) SetPublisher(p messaging.Publisher) {
 // under a running engine, so there is no SetStore.
 func WithStore(s repository.Store) Option {
 	return func(e *Engine) { e.store = normalizeNilable(s) }
+}
+
+// WithDataDir configures the filesystem path every module's Context.DataDir
+// resolves to. Empty (the default) means unset — a module that needs a
+// data directory decides for itself what that means, matching how an empty
+// DataDir has always meant "current working directory" for the pre-v3
+// engine. Fixed at boot, like WithStore.
+func WithDataDir(dir string) Option {
+	return func(e *Engine) { e.dataDir = dir }
 }
 
 // normalizeNilable collapses a nil pointer boxed in a non-nil interface
@@ -242,6 +252,7 @@ func (e *Engine) contextFor(id string) module.Context {
 	signer := e.signer
 	publisher := e.publisher
 	store := e.store
+	dataDir := e.dataDir
 	e.mu.RUnlock()
 
 	var seal messaging.Sealer
@@ -254,6 +265,7 @@ func (e *Engine) contextFor(id string) module.Context {
 		Identity: signer,
 		Seal:     seal,
 		Store:    store,
+		DataDir:  dataDir,
 		Notify:   boundNotifier{moduleID: id, next: e.notifier},
 		Log:      e.logger.With("module", id),
 		Now:      time.Now,

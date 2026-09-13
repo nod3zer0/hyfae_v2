@@ -1,7 +1,13 @@
 // Package standard_test proves the full path: a module registers itself
 // purely by being blank-imported into the manifest (standard.go), and the
 // engine built from module.Registered() dispatches to it and delivers
-// events to it with no engine-level code aware "friendship" exists.
+// events to it with no engine-level code aware any specific module exists.
+//
+// Each test filters module.Registered() down to just the module it's
+// proving, rather than booting the whole manifest at once — the manifest
+// keeps growing, and a module with a heavier lifecycle (e.g. swarm's real
+// P2P startup) shouldn't become an unwanted dependency of every other
+// module's registration test.
 package standard_test
 
 import (
@@ -20,11 +26,17 @@ import (
 	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/standard"
 )
 
-func TestFriendshipModule_RoundTripsThroughRealRegistration(t *testing.T) {
-	infos := module.Registered()
-	if _, ok := infos["friendship"]; !ok {
-		t.Fatal("friendship module was not registered by importing the manifest")
+func registeredOnly(t *testing.T, id string) map[string]module.ModuleInfo {
+	t.Helper()
+	info, ok := module.Registered()[id]
+	if !ok {
+		t.Fatalf("%q module was not registered by importing the manifest", id)
 	}
+	return map[string]module.ModuleInfo{id: info}
+}
+
+func TestFriendshipModule_RoundTripsThroughRealRegistration(t *testing.T) {
+	infos := registeredOnly(t, "friendship")
 
 	id, err := identity.Generate()
 	if err != nil {
@@ -57,4 +69,18 @@ func TestFriendshipModule_RoundTripsThroughRealRegistration(t *testing.T) {
 	// A bare kind-1 event doesn't even match the module's gift-wrap filter,
 	// so delivering it must be a safe no-op rather than an error.
 	e.DeliverEvent(&nostr.Event{Kind: 1, PubKey: "someone", Content: "hi"})
+}
+
+func TestSwarmModule_RoundTripsThroughRealRegistration(t *testing.T) {
+	infos := registeredOnly(t, "swarm")
+
+	e, err := engine.New(infos, engine.WithDataDir(t.TempDir()))
+	if err != nil {
+		t.Fatalf("engine.New: %v", err)
+	}
+	t.Cleanup(func() { e.Shutdown(context.Background()) })
+
+	if _, err := e.Handle(context.Background(), "swarm", "status", nil); err != nil {
+		t.Fatalf("Handle(status): %v", err)
+	}
 }

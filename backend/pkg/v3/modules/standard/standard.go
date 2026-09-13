@@ -6,4 +6,5 @@ package standard
 
 import (
 	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/friendship"
+	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/swarm"
 )

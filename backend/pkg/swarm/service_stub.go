@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"nod3zer0/hyfae-v2/backend/pkg/relay"
 	"nod3zer0/hyfae-v2/backend/pkg/store"
 )
 
@@ -17,6 +18,12 @@ type Service struct {
 func NewService(db *store.DB, dataDir string) *Service {
 	return &Service{db: db}
 }
+
+// SetManager is a no-op on this platform: there is no P2P host, so no relay
+// Manager is ever consulted. It exists only so callers that treat Service
+// as a uniform type across build tags (e.g. the v3 module wrapper) don't
+// need to special-case this build.
+func (s *Service) SetManager(m *relay.Manager) {}
 
 func (s *Service) Handle(operation string, payload json.RawMessage) (json.RawMessage, error) {
 	switch operation {
