@@ -1,0 +1,191 @@
+package network
+
+import (
+	"sync"
+	"time"
+
+	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
+)
+
+// Convergence is a BackgroundService that keeps the connection pool aligned
+// with the best-coverage relays for the people we follow, so networking
+// improves as we learn more rather than staying fixed on whatever relays we
+// started with.
+//
+// On every tick it computes the target relay set — every pinned relay plus
+// up to MaxRelays covering the outboxes of the people we follow (reusing
+// NetworkView.SelectByCoverageOutbox's greedy set-cover, not a new
+// algorithm) — and reconciles live connections to match: it connects to
+// anything new in the target set *before* disconnecting anything that fell
+// out of it, so a relay migration never opens a connectivity gap while its
+// replacement is still being dialed. A relay is never disconnected while it
+// is pinned or carries a live subscription (Subscriber's standing streams
+// take priority over convergence's own churn), so manual and automatic
+// selection coexist.
+//
+// With no follows yet known (day-zero) or no coverage relays learned yet,
+// the target set falls back to DefaultBootstrapRelays so a fresh install can
+// still reach the network.
+//
+// MaxRelays must be set, if at all, before calling Start; like Healer's
+// tuning fields it is not safe to mutate concurrently with a running Loop.
+type Convergence struct {
+	conn    *ConnectionManager
+	view    *NetworkView
+	follows *social.FollowGraph
+	self    string
+
+	weightMu sync.RWMutex
+	weight   func(pubkey string) float64
+
+	// MaxRelays caps how many coverage relays convergence keeps connected,
+	// on top of the pinned set.
+	MaxRelays int
+
+	tick <-chan time.Time
+	done chan struct{}
+}
+
+// NewConvergence creates a Convergence that reconciles conn's connection pool
+// against view/follows. self is the local user's pubkey, whose Following list
+// supplies the audience coverage is computed over.
+func NewConvergence(conn *ConnectionManager, view *NetworkView, self string, follows *social.FollowGraph) *Convergence {
+	return &Convergence{
+		conn:      conn,
+		view:      view,
+		follows:   follows,
+		self:      self,
+		MaxRelays: maxCoverageRelays,
+		done:      make(chan struct{}),
+	}
+}
+
+// SetCoverageWeight installs an optional per-followed-author weight so
+// coverage selection favours relays serving high-trust authors. Passing nil
+// restores flat (count-based) coverage. Safe to call while Loop is running.
+func (c *Convergence) SetCoverageWeight(weight func(pubkey string) float64) {
+	c.weightMu.Lock()
+	defer c.weightMu.Unlock()
+	c.weight = weight
+}
+
+func (c *Convergence) coverageWeight() func(pubkey string) float64 {
+	c.weightMu.RLock()
+	defer c.weightMu.RUnlock()
+	return c.weight
+}
+
+// Start launches Loop in the background.
+func (c *Convergence) Start() error {
+	if c.tick == nil {
+		c.tick = time.NewTicker(5 * time.Minute).C
+	}
+	go c.Loop()
+	return nil
+}
+
+// Loop reconciles connections on every tick until Stop. It converges once
+// immediately on launch so a fresh process reaches the bootstrap set without
+// waiting a full tick.
+func (c *Convergence) Loop() {
+	c.converge()
+	for {
+		select {
+		case <-c.done:
+			return
+		case <-c.tick:
+			c.converge()
+		}
+	}
+}
+
+// Stop signals Loop to exit.
+func (c *Convergence) Stop() error {
+	close(c.done)
+	return nil
+}
+
+// converge computes the target relay set and reconciles live connections to
+// match it, best-effort: a failed connect or disconnect is skipped, like
+// Healer's probing.
+//
+// Connections are made before stale ones are broken, and pruning is skipped
+// entirely for the tick if any target relay fails to connect: a relay
+// falling out of the target set (e.g. a followed author migrated relays)
+// stays connected until every relay in the new target set is confirmed
+// reachable, so a slow or unreachable replacement never opens a connectivity
+// gap — the old relay simply survives until a later tick succeeds. A relay
+// that is pinned, or currently carries a live subscription, is never
+// disconnected here — Subscriber owns that relay's lifecycle for as long as
+// it depends on it.
+func (c *Convergence) converge() {
+	pinned := c.view.PinnedRelays()
+	target := c.targetRelaysFor(pinned)
+
+	allConnected := true
+	for _, r := range target {
+		if err := c.conn.Connect(r); err != nil {
+			allConnected = false
+		}
+	}
+	if !allConnected {
+		return
+	}
+
+	targetIDs := make(map[string]struct{}, len(target))
+	for _, r := range target {
+		targetIDs[r.ID] = struct{}{}
+	}
+	pinnedIDs := make(map[string]struct{}, len(pinned))
+	for _, r := range pinned {
+		pinnedIDs[r.ID] = struct{}{}
+	}
+
+	for _, id := range c.conn.ConnectedRelayIDs() {
+		if _, want := targetIDs[id]; want {
+			continue
+		}
+		if _, isPinned := pinnedIDs[id]; isPinned {
+			continue
+		}
+		if c.view.Health(id).SubCount > 0 {
+			continue // a standing subscription is relying on this relay
+		}
+		_ = c.conn.Disconnect(id)
+	}
+}
+
+// targetRelays is every pinned relay plus up to MaxRelays covering the
+// outboxes of the people we follow, falling back to DefaultBootstrapRelays
+// when coverage has nothing to offer yet.
+func (c *Convergence) targetRelays() []Relay {
+	return c.targetRelaysFor(c.view.PinnedRelays())
+}
+
+// targetRelaysFor is targetRelays with the pinned set supplied by the caller,
+// so converge computes it once per tick instead of twice.
+func (c *Convergence) targetRelaysFor(pinned []Relay) []Relay {
+	var audience []string
+	if c.follows != nil {
+		audience = c.follows.Following(c.self)
+	}
+	coverage := c.view.SelectByCoverageOutbox(audience, c.MaxRelays, c.coverageWeight())
+	if len(coverage) == 0 {
+		coverage = DefaultBootstrapRelays
+	}
+
+	seen := make(map[string]struct{}, len(pinned)+len(coverage))
+	out := make([]Relay, 0, len(pinned)+len(coverage))
+	for _, r := range pinned {
+		seen[r.ID] = struct{}{}
+		out = append(out, r)
+	}
+	for _, r := range coverage {
+		if _, dup := seen[r.ID]; dup {
+			continue
+		}
+		seen[r.ID] = struct{}{}
+		out = append(out, r)
+	}
+	return out
+}

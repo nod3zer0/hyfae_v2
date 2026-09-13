@@ -4,6 +4,13 @@
 
 package db
 
+type Friendship struct {
+	PeerPubkey string
+	Direction  string
+	Status     string
+	UpdatedAt  int64
+}
+
 type Node struct {
 	Pubkey      string
 	Description string

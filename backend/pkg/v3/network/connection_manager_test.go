@@ -5,6 +5,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -295,6 +296,137 @@ func TestPublish_MarksRelayUnhealthyOnPublishError(t *testing.T) {
 	_ = mgr.Publish(makeNote())
 	h := view.Health("r1")
 	assert.False(t, h.Alive, "relay should be marked unhealthy after publish error")
+}
+
+// ─── Connect / Disconnect ──────────────────────────────────────────────────────
+
+func TestConnect_DialsAndPoolsTheRelay(t *testing.T) {
+	view := NewNetworkView()
+	view.SetTransportUsable(TransportWSS, true)
+	relay := Relay{ID: "r1", Addresses: []Address{{Transport: TransportWSS, Addr: "wss://r1.test"}}}
+
+	dialer := &fakeDialer{transport: TransportWSS, conn: &fakeConn{}}
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	mgr.RegisterDialer(dialer)
+
+	require.NoError(t, mgr.Connect(relay))
+	assert.Equal(t, int32(1), dialer.dialCount.Load())
+	assert.Contains(t, mgr.ConnectedRelayIDs(), "r1")
+
+	// Calling Connect again reuses the pooled connection.
+	require.NoError(t, mgr.Connect(relay))
+	assert.Equal(t, int32(1), dialer.dialCount.Load(), "second Connect should reuse the pooled conn")
+}
+
+func TestConnect_NoUsableTransportReturnsError(t *testing.T) {
+	view := NewNetworkView()
+	view.SetTransportUsable(TransportWSS, false)
+	relay := Relay{ID: "r1", Addresses: []Address{{Transport: TransportWSS, Addr: "wss://r1.test"}}}
+
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	err := mgr.Connect(relay)
+	require.Error(t, err)
+}
+
+func TestDisconnect_ClosesAndRemovesThePooledConnection(t *testing.T) {
+	mgr, _, conn := newSetup(t)
+	require.NoError(t, mgr.Connect(Relay{
+		ID:        "relay-1",
+		Addresses: []Address{{Transport: TransportWSS, Addr: "wss://r1.test"}},
+	}))
+	assert.Contains(t, mgr.ConnectedRelayIDs(), "relay-1")
+
+	require.NoError(t, mgr.Disconnect("relay-1"))
+	assert.NotContains(t, mgr.ConnectedRelayIDs(), "relay-1")
+	assert.Equal(t, 1, conn.closeCount)
+}
+
+func TestDisconnect_OnUnpooledRelayIsANoOp(t *testing.T) {
+	mgr, _, _ := newSetup(t)
+	assert.NoError(t, mgr.Disconnect("never-connected"))
+}
+
+// ─── dial concurrency ──────────────────────────────────────────────────────────
+
+// blockingDialer blocks in Dial until release is closed, so a test can prove
+// one slow dial does not stall unrelated ConnectionManager operations.
+type blockingDialer struct {
+	transport Transport
+	release   chan struct{}
+	dialed    chan struct{} // closed once Dial has been entered
+}
+
+func (d *blockingDialer) Transport() Transport { return d.transport }
+func (d *blockingDialer) Dial(addr Address) (Conn, error) {
+	close(d.dialed)
+	<-d.release
+	return &fakeConn{ep: Endpoint{Address: addr}}, nil
+}
+
+func TestDial_SlowDialToOneRelayDoesNotBlockAnotherRelaysOperations(t *testing.T) {
+	view := NewNetworkView()
+	view.SetTransportUsable(TransportWSS, true)
+
+	slow := &blockingDialer{transport: TransportWSS, release: make(chan struct{}), dialed: make(chan struct{})}
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	mgr.RegisterDialer(slow)
+
+	slowRelay := Relay{ID: "slow", Addresses: []Address{{Transport: TransportWSS, Addr: "wss://slow.test"}}}
+
+	connectDone := make(chan error, 1)
+	go func() { connectDone <- mgr.Connect(slowRelay) }()
+
+	select {
+	case <-slow.dialed:
+	case <-time.After(2 * time.Second):
+		t.Fatal("slow dial never started")
+	}
+
+	// While the slow dial is in flight, Connect to an already-pooled relay
+	// must not block on it.
+	mgr2, dialer2, _ := newSetup(t)
+	fastDone := make(chan error, 1)
+	go func() {
+		fastDone <- mgr2.Connect(Relay{ID: "relay-1", Addresses: []Address{{Transport: TransportWSS, Addr: "wss://r1.test"}}})
+	}()
+	select {
+	case err := <-fastDone:
+		require.NoError(t, err)
+	case <-time.After(1 * time.Second):
+		t.Fatal("an unrelated ConnectionManager's Connect blocked on another manager's slow dial")
+	}
+	_ = dialer2
+
+	close(slow.release)
+	select {
+	case err := <-connectDone:
+		require.NoError(t, err)
+	case <-time.After(2 * time.Second):
+		t.Fatal("slow dial never completed after release")
+	}
+}
+
+func TestDial_ConcurrentDialsToTheSameRelayCollapseToOnePooledConnection(t *testing.T) {
+	view := NewNetworkView()
+	view.SetTransportUsable(TransportWSS, true)
+
+	dialer := &fakeDialer{transport: TransportWSS}
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	mgr.RegisterDialer(dialer)
+
+	relay := Relay{ID: "r1", Addresses: []Address{{Transport: TransportWSS, Addr: "wss://r1.test"}}}
+
+	var wg sync.WaitGroup
+	for i := 0; i < 10; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_ = mgr.Connect(relay)
+		}()
+	}
+	wg.Wait()
+
+	assert.Len(t, mgr.ConnectedRelayIDs(), 1, "concurrent dials to the same relay must pool to a single connection")
 }
 
 // ─── Transport-aware fulfillment (resolveEndpointsOn / FulfillOn) ─────────────

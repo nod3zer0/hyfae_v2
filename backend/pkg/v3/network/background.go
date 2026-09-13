@@ -26,4 +26,5 @@ var (
 	_ BackgroundService = (*Mirror)(nil)
 	_ BackgroundService = (*Fulfiller)(nil)
 	_ BackgroundService = (*Backfill)(nil)
+	_ BackgroundService = (*Convergence)(nil)
 )

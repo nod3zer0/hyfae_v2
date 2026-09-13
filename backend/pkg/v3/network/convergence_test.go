@@ -1,0 +1,216 @@
+package network
+
+import (
+	"testing"
+	"time"
+
+	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// newConvergenceSetup wires a ConnectionManager (with a stub WSS dialer that
+// hands out a fresh fakeConn per relay) and a Convergence over it.
+func newConvergenceSetup(t *testing.T, follows *social.FollowGraph, self string) (*Convergence, *ConnectionManager, *NetworkView) {
+	t.Helper()
+	view := NewNetworkView()
+	view.SetTransportUsable(TransportWSS, true)
+
+	mgr := NewConnectionManager(NewRendezvous(view, self, nil), view)
+	mgr.RegisterDialer(&stubDialer{transport: TransportWSS})
+
+	conv := NewConvergence(mgr, view, self, follows)
+	return conv, mgr, view
+}
+
+// stubDialer hands out a distinct fakeConn per address so ConnectedRelayIDs
+// reflects one entry per relay.
+type stubDialer struct {
+	transport Transport
+}
+
+func (d *stubDialer) Transport() Transport { return d.transport }
+func (d *stubDialer) Dial(addr Address) (Conn, error) {
+	return &fakeConn{ep: Endpoint{Address: addr}}, nil
+}
+
+// selectiveFailDialer fails to dial any address present (and true) in
+// failAddr, succeeding otherwise.
+type selectiveFailDialer struct {
+	transport Transport
+	failAddr  map[string]bool
+}
+
+func (d *selectiveFailDialer) Transport() Transport { return d.transport }
+func (d *selectiveFailDialer) Dial(addr Address) (Conn, error) {
+	if d.failAddr[addr.Addr] {
+		return nil, assertErr("dial refused")
+	}
+	return &fakeConn{ep: Endpoint{Address: addr}}, nil
+}
+
+func TestConvergence_FreshInstallFallsBackToBootstrapRelays(t *testing.T) {
+	conv, mgr, _ := newConvergenceSetup(t, social.NewFollowGraph(), "self")
+
+	conv.converge()
+
+	connected := mgr.ConnectedRelayIDs()
+	require.Len(t, connected, len(DefaultBootstrapRelays))
+	for _, r := range DefaultBootstrapRelays {
+		assert.Contains(t, connected, r.ID)
+	}
+}
+
+func TestConvergence_ConvergesTowardCoverageOfFollowedOutboxes(t *testing.T) {
+	follows := social.NewFollowGraph()
+	follows.Follow("self", "alice")
+	follows.Follow("self", "bob")
+
+	conv, mgr, view := newConvergenceSetup(t, follows, "self")
+	view.SetRelayList("alice", []Relay{relayA("r-shared", RelayOutbox)})
+	view.SetRelayList("bob", []Relay{relayA("r-shared", RelayOutbox)})
+
+	conv.converge()
+
+	connected := mgr.ConnectedRelayIDs()
+	assert.Contains(t, connected, "r-shared")
+	for _, r := range DefaultBootstrapRelays {
+		assert.NotContains(t, connected, r.ID, "should have moved off bootstrap once coverage is known")
+	}
+}
+
+func TestConvergence_IsOngoingAndShiftsWhenANewFollowIsAdded(t *testing.T) {
+	follows := social.NewFollowGraph()
+	follows.Follow("self", "alice")
+
+	conv, mgr, view := newConvergenceSetup(t, follows, "self")
+	view.SetRelayList("alice", []Relay{relayA("r-alice", RelayOutbox)})
+
+	conv.converge()
+	assert.Contains(t, mgr.ConnectedRelayIDs(), "r-alice")
+	assert.NotContains(t, mgr.ConnectedRelayIDs(), "r-carol")
+
+	// A newly followed person publishes elsewhere: the next convergence pass
+	// must pick that relay up too, without needing a restart.
+	follows.Follow("self", "carol")
+	view.SetRelayList("carol", []Relay{relayA("r-carol", RelayOutbox)})
+
+	conv.converge()
+	assert.Contains(t, mgr.ConnectedRelayIDs(), "r-carol")
+}
+
+func TestConvergence_DisconnectsARelayNoLongerInTheTargetSet(t *testing.T) {
+	follows := social.NewFollowGraph()
+	follows.Follow("self", "alice")
+
+	conv, mgr, view := newConvergenceSetup(t, follows, "self")
+	view.SetRelayList("alice", []Relay{relayA("r-alice", RelayOutbox)})
+	conv.converge()
+	require.Contains(t, mgr.ConnectedRelayIDs(), "r-alice")
+
+	// alice migrates to a new outbox relay.
+	view.SetRelayList("alice", []Relay{relayA("r-alice-v2", RelayOutbox)})
+	conv.converge()
+
+	assert.Contains(t, mgr.ConnectedRelayIDs(), "r-alice-v2")
+	assert.NotContains(t, mgr.ConnectedRelayIDs(), "r-alice", "stale relay no longer in the target set should be disconnected")
+}
+
+func TestConvergence_KeepsTheStaleRelayConnectedWhenItsReplacementFailsToDial(t *testing.T) {
+	follows := social.NewFollowGraph()
+	follows.Follow("self", "alice")
+
+	view := NewNetworkView()
+	view.SetTransportUsable(TransportWSS, true)
+
+	failing := map[string]bool{}
+	dialer := &selectiveFailDialer{transport: TransportWSS, failAddr: failing}
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	mgr.RegisterDialer(dialer)
+
+	conv := NewConvergence(mgr, view, "self", follows)
+	view.SetRelayList("alice", []Relay{relayA("r-alice", RelayOutbox)})
+	conv.converge()
+	require.Contains(t, mgr.ConnectedRelayIDs(), "r-alice")
+
+	// alice migrates to a relay that is currently unreachable.
+	failing["wss://r-alice-v2"] = true
+	view.SetRelayList("alice", []Relay{relayA("r-alice-v2", RelayOutbox)})
+	conv.converge()
+
+	assert.Contains(t, mgr.ConnectedRelayIDs(), "r-alice",
+		"the old relay must stay connected until the replacement dial actually succeeds")
+	assert.NotContains(t, mgr.ConnectedRelayIDs(), "r-alice-v2")
+}
+
+func TestConvergence_NeverDisconnectsARelayWithALiveSubscription(t *testing.T) {
+	follows := social.NewFollowGraph()
+	follows.Follow("self", "alice")
+
+	conv, mgr, view := newConvergenceSetup(t, follows, "self")
+	view.SetRelayList("alice", []Relay{relayA("r-alice", RelayOutbox)})
+	conv.converge()
+	require.Contains(t, mgr.ConnectedRelayIDs(), "r-alice")
+
+	// A standing subscription depends on r-alice even though coverage is
+	// about to move elsewhere.
+	view.RecordSubCount("r-alice", 1)
+	view.SetRelayList("alice", []Relay{relayA("r-alice-v2", RelayOutbox)})
+	conv.converge()
+
+	assert.Contains(t, mgr.ConnectedRelayIDs(), "r-alice",
+		"a relay carrying a live subscription must not be torn down by convergence")
+	assert.Contains(t, mgr.ConnectedRelayIDs(), "r-alice-v2", "the new relay is still connected alongside it")
+}
+
+func TestConvergence_SetCoverageWeightIsRaceSafeWithARunningLoop(t *testing.T) {
+	follows := social.NewFollowGraph()
+	follows.Follow("self", "alice")
+
+	conv, _, view := newConvergenceSetup(t, follows, "self")
+	view.SetRelayList("alice", []Relay{relayA("r-alice", RelayOutbox)})
+
+	tick := make(chan time.Time)
+	conv.tick = tick
+	require.NoError(t, conv.Start())
+	defer conv.Stop()
+
+	stop := make(chan struct{})
+	go func() {
+		defer close(stop)
+		for i := 0; i < 50; i++ {
+			conv.SetCoverageWeight(func(pk string) float64 { return 1 })
+		}
+	}()
+
+	for i := 0; i < 20; i++ {
+		select {
+		case tick <- time.Now():
+		case <-stop:
+		}
+	}
+	<-stop
+}
+
+func TestConvergence_PinnedRelayCoexistsAndIsNeverAutoDisconnected(t *testing.T) {
+	follows := social.NewFollowGraph()
+	follows.Follow("self", "alice")
+
+	conv, mgr, view := newConvergenceSetup(t, follows, "self")
+	view.SetRelayList("alice", []Relay{relayA("r-alice", RelayOutbox)})
+	view.PinRelay(relayA("r-manual", RelayTemp))
+
+	conv.converge()
+
+	connected := mgr.ConnectedRelayIDs()
+	assert.Contains(t, connected, "r-alice", "automatic coverage relay still connects")
+	assert.Contains(t, connected, "r-manual", "manually pinned relay coexists")
+
+	// Coverage moves entirely away from r-alice; the pinned relay must survive.
+	view.SetRelayList("alice", []Relay{relayA("r-alice-v2", RelayOutbox)})
+	conv.converge()
+
+	connected = mgr.ConnectedRelayIDs()
+	assert.Contains(t, connected, "r-manual", "pinned relay is never auto-disconnected")
+}

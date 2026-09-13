@@ -48,6 +48,12 @@ type NetworkView struct {
 	// is at least minTrust.
 	trust    TrustOracle
 	minTrust float64
+
+	// pinned holds relays the user added manually. They are never dropped by
+	// automatic convergence, so manual and automatic selection coexist:
+	// Convergence always keeps every pinned relay connected regardless of
+	// whether it also wins coverage selection.
+	pinned map[string]Relay
 }
 
 // congestionEntry is one trusted peer's congestion report about a relay.
@@ -86,7 +92,40 @@ func NewNetworkView() *NetworkView {
 		registry:       make(map[string]Relay),
 		tagActivity:    make(map[string]map[string]int),
 		peerCongestion: make(map[string][]congestionEntry),
+		pinned:         make(map[string]Relay),
 	}
+}
+
+// ─── Pinned relays ─────────────────────────────────────────────────────────────
+
+// PinRelay marks relay as manually added: Convergence keeps it connected
+// regardless of coverage selection and never disconnects it automatically.
+func (v *NetworkView) PinRelay(relay Relay) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.pinned[relay.ID] = relay
+	v.registry[relay.ID] = relay
+}
+
+// UnpinRelay removes relay from the pinned set. It remains connected only if
+// automatic coverage selection still wants it.
+func (v *NetworkView) UnpinRelay(id string) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	delete(v.pinned, id)
+}
+
+// PinnedRelays returns every manually pinned relay, ID-ordered for
+// determinism.
+func (v *NetworkView) PinnedRelays() []Relay {
+	v.mu.RLock()
+	defer v.mu.RUnlock()
+	out := make([]Relay, 0, len(v.pinned))
+	for _, r := range v.pinned {
+		out = append(out, r)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out
 }
 
 // ─── Relay lists (NIP-65) ─────────────────────────────────────────────────────
@@ -270,17 +309,35 @@ func (v *NetworkView) RelaysByTagActivity(tag string, max int) []Relay {
 // inbox relays). weight scores each member's importance; nil weights every
 // member 1. This is the "reach the most followers with the fewest relays" plan.
 func (v *NetworkView) SelectByCoverage(audience []string, max int, weight func(pubkey string) float64) []Relay {
+	v.mu.RLock()
+	defer v.mu.RUnlock()
+	return v.selectByCoverageLocked(audience, max, weight, RelayInbox)
+}
+
+// SelectByCoverageOutbox greedily picks up to max relays that together cover
+// the most of audience, where a relay covers a member if that member
+// publishes to it (its outbox relays). This is the read-side counterpart to
+// SelectByCoverage: "reach the most followed authors with the fewest relays",
+// used by Convergence to pick which relays to read the people we follow from.
+func (v *NetworkView) SelectByCoverageOutbox(audience []string, max int, weight func(pubkey string) float64) []Relay {
+	v.mu.RLock()
+	defer v.mu.RUnlock()
+	return v.selectByCoverageLocked(audience, max, weight, RelayOutbox)
+}
+
+// selectByCoverageLocked is the shared greedy set-cover core behind
+// SelectByCoverage and SelectByCoverageOutbox. Callers hold at least the read
+// lock.
+func (v *NetworkView) selectByCoverageLocked(audience []string, max int, weight func(pubkey string) float64, relayType RelayType) []Relay {
 	if len(audience) == 0 || max == 0 {
 		return nil
 	}
-	v.mu.RLock()
-	defer v.mu.RUnlock()
 
-	// coverage[relayID] = set of audience members that read from it.
+	// coverage[relayID] = set of audience members reachable through it.
 	coverage := make(map[string]map[string]struct{})
 	for _, member := range audience {
 		for _, r := range v.relayLists[member] {
-			if r.Type != RelayInbox {
+			if r.Type != relayType {
 				continue
 			}
 			set := coverage[r.ID]

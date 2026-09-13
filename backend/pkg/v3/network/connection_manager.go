@@ -331,6 +331,45 @@ func (c *ConnectionManager) endpointOn(relay Relay, prefer []Transport) (Endpoin
 	return Endpoint{}, false
 }
 
+// Connect ensures a live pooled connection to relay exists over its best
+// usable transport, dialing it if needed. It is the exported counterpart to
+// dial for callers that manage connection lifetime themselves, such as
+// Convergence.
+func (c *ConnectionManager) Connect(relay Relay) error {
+	ep, ok := c.rendezvous.bestEndpoint(relay)
+	if !ok {
+		return fmt.Errorf("network: relay %s has no usable transport", relay.ID)
+	}
+	_, err := c.dial(ep)
+	return err
+}
+
+// Disconnect closes and removes any pooled connection to relayID. A no-op if
+// no connection is pooled.
+func (c *ConnectionManager) Disconnect(relayID string) error {
+	c.mu.Lock()
+	conn, ok := c.conns[relayID]
+	if ok {
+		delete(c.conns, relayID)
+	}
+	c.mu.Unlock()
+	if !ok {
+		return nil
+	}
+	return conn.Close()
+}
+
+// ConnectedRelayIDs returns the relay IDs currently pooled.
+func (c *ConnectionManager) ConnectedRelayIDs() []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := make([]string, 0, len(c.conns))
+	for id := range c.conns {
+		out = append(out, id)
+	}
+	return out
+}
+
 // incSub / decSub adjust the live subscription count for a relay and mirror it
 // into NetworkView so ranking can see how heavily we depend on each relay.
 func (c *ConnectionManager) incSub(relayID string) {
@@ -376,22 +415,36 @@ func (c *ConnectionManager) pooledConns() []Conn {
 // dial returns a pooled connection to the endpoint, opening one via the matching
 // transport dialer if none exists. Every new dial attempt is recorded in
 // NetworkView so Rendezvous can factor liveness into future plans.
+//
+// The lock is held only for the map lookup/insert, never across the actual
+// I/O: a slow or hanging dial to one relay must not stall every other
+// Publish/Query/Subscribe/Connect/Disconnect call in the app. Two goroutines
+// racing to dial the same not-yet-pooled relay is possible as a result; the
+// loser's connection is closed and discarded in favor of whichever pooled
+// first.
 func (c *ConnectionManager) dial(ep Endpoint) (Conn, error) {
 	c.mu.Lock()
-	defer c.mu.Unlock()
-
 	if conn, ok := c.conns[ep.Relay.ID]; ok {
+		c.mu.Unlock()
 		return conn, nil
 	}
-
 	d, ok := c.dialers[ep.Address.Transport]
+	c.mu.Unlock()
 	if !ok {
 		return nil, fmt.Errorf("network: no dialer registered for transport %s", ep.Address.Transport)
 	}
+
 	conn, err := d.Dial(ep.Address)
 	c.view.RecordDial(ep, err)
 	if err != nil {
 		return nil, err
+	}
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if existing, ok := c.conns[ep.Relay.ID]; ok {
+		conn.Close()
+		return existing, nil
 	}
 	c.conns[ep.Relay.ID] = conn
 	return conn, nil

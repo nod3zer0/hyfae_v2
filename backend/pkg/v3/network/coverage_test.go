@@ -86,6 +86,45 @@ func TestSelectByCoverage_Weighted(t *testing.T) {
 	assert.Equal(t, []string{"rA"}, got)
 }
 
+func TestSelectByCoverageOutbox_CoversWherePeopleWeFollowPublish(t *testing.T) {
+	view := NewNetworkView()
+	// alice and bob both publish to r1; carol publishes only to r2.
+	view.SetRelayList("alice", []Relay{relayA("r1", RelayOutbox)})
+	view.SetRelayList("bob", []Relay{relayA("r1", RelayOutbox)})
+	view.SetRelayList("carol", []Relay{relayA("r2", RelayOutbox)})
+	// An inbox relay for alice must not count toward outbox coverage.
+	view.SetRelayList("alice-inbox-owner", []Relay{relayA("r-inbox-only", RelayInbox)})
+
+	got := endpointIDsFromRelays(view.SelectByCoverageOutbox([]string{"alice", "bob", "carol"}, 2, nil))
+	assert.ElementsMatch(t, []string{"r1", "r2"}, got)
+}
+
+func TestSelectByCoverageOutbox_EmptyAudienceReturnsNothing(t *testing.T) {
+	view := NewNetworkView()
+	view.SetRelayList("alice", []Relay{relayA("r1", RelayOutbox)})
+	assert.Empty(t, view.SelectByCoverageOutbox(nil, 5, nil))
+}
+
+// ─── pinned relays ──────────────────────────────────────────────────────────────
+
+func TestPinRelay_RoundTripsAndIsIDOrdered(t *testing.T) {
+	view := NewNetworkView()
+	assert.Empty(t, view.PinnedRelays())
+
+	view.PinRelay(relayA("z-relay", RelayTemp))
+	view.PinRelay(relayA("a-relay", RelayTemp))
+
+	got := endpointIDsFromRelays(view.PinnedRelays())
+	assert.Equal(t, []string{"a-relay", "z-relay"}, got)
+}
+
+func TestUnpinRelay_RemovesFromPinnedSet(t *testing.T) {
+	view := NewNetworkView()
+	view.PinRelay(relayA("r1", RelayTemp))
+	view.UnpinRelay("r1")
+	assert.Empty(t, view.PinnedRelays())
+}
+
 // ─── GetPublishRelays composition ──────────────────────────────────────────────
 
 func TestGetPublishRelays_PostComposition(t *testing.T) {

@@ -4,6 +4,8 @@ This repo is backed by git but the user works exclusively through **jj (Jujutsu)
 
 The working copy auto-commits under jj, so a detached-looking `HEAD` in raw git output is normal, not a sign of being about to lose work — don't propose branch/checkout fixes for it. If a jj equivalent for a specific git operation isn't obvious, ask rather than falling back to git silently.
 
+When finishing a ticket (or any other discrete unit of work), run `jj describe -m "<brief message>"` to name the current change, then `jj new` to start a fresh change for whatever comes next. Do this per ticket, not per file edit.
+
 ## Agent skills
 
 ### Issue tracker

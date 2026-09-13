@@ -28,3 +28,12 @@ CREATE TABLE IF NOT EXISTS wot_peers (
     score     REAL NOT NULL,
     PRIMARY KEY (tag, sender_id, target_id)
 );
+
+CREATE TABLE IF NOT EXISTS friendships (
+    peer_pubkey TEXT PRIMARY KEY,
+    direction   TEXT NOT NULL CHECK (direction IN ('outgoing', 'incoming')),
+    status      TEXT NOT NULL CHECK (status IN ('pending', 'accepted', 'rejected')),
+    updated_at  INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_friendships_status ON friendships(status);

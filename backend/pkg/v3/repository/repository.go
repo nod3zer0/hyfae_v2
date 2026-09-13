@@ -83,12 +83,63 @@ type WoTRepository interface {
 	LoadPeerMatrix(ctx context.Context) (map[string]map[string]map[string]float64, error)
 }
 
+// FriendshipStatus is the state of a friendship record from this node's
+// own point of view.
+type FriendshipStatus string
+
+const (
+	FriendshipPending  FriendshipStatus = "pending"
+	FriendshipAccepted FriendshipStatus = "accepted"
+	FriendshipRejected FriendshipStatus = "rejected"
+)
+
+// FriendshipDirection records who initiated the request.
+type FriendshipDirection string
+
+const (
+	// FriendshipOutgoing means this node sent the request.
+	FriendshipOutgoing FriendshipDirection = "outgoing"
+	// FriendshipIncoming means this node received the request.
+	FriendshipIncoming FriendshipDirection = "incoming"
+)
+
+// Friendship is a friend request/relationship record with one specific
+// peer, from this node's own point of view — one row per peer, not one
+// row per party to the relationship (there is no shared/global table;
+// each node keeps only its own view).
+type Friendship struct {
+	PeerPubkey string
+	Direction  FriendshipDirection
+	Status     FriendshipStatus
+	// UpdatedAt is unix seconds.
+	UpdatedAt int64
+}
+
+// FriendshipRepository persists friend request/relationship state. This
+// is deliberately narrow — just what the friendship module needs — not a
+// generic cross-entity relationship/edge table.
+type FriendshipRepository interface {
+	// Upsert saves or updates the friendship record for f.PeerPubkey.
+	Upsert(ctx context.Context, f Friendship) error
+	// Get returns the friendship record for peerPubkey. Returns
+	// ErrNotFound if absent.
+	Get(ctx context.Context, peerPubkey string) (Friendship, error)
+	// List returns every friendship record, most recently updated first.
+	List(ctx context.Context) ([]Friendship, error)
+	// ListByStatus returns every friendship record with the given
+	// status, most recently updated first.
+	ListByStatus(ctx context.Context, status FriendshipStatus) ([]Friendship, error)
+	// Delete removes the friendship record for peerPubkey. No-ops if absent.
+	Delete(ctx context.Context, peerPubkey string) error
+}
+
 // Store is the top-level storage abstraction.
 // Obtain one from a concrete constructor (e.g. sql.NewStore).
 type Store interface {
 	Nodes() NodeRepository
 	Notes() NoteRepository
 	WoT() WoTRepository
+	Friendship() FriendshipRepository
 
 	// WithTx runs fn inside a single atomic transaction.
 	// The Store passed to fn shares the same transaction scope.
