@@ -24,6 +24,11 @@ type Note struct {
 	Kind         int64
 }
 
+type NoteTag struct {
+	NoteID string
+	Tag    string
+}
+
 type WotPeer struct {
 	Tag      string
 	SenderID string

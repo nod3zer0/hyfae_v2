@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	_ "embed"
 	"fmt"
+	"strings"
 
 	_ "github.com/mattn/go-sqlite3"
 
@@ -34,7 +35,7 @@ type SQLStore struct {
 // NewStore opens (or creates) the SQLite database at dsn and applies the schema.
 // dsn follows go-sqlite3 format, e.g. "file:app.db?_busy_timeout=5000"
 func NewStore(dsn string) (*SQLStore, error) {
-	pool, err := sql.Open("sqlite3", dsn)
+	pool, err := sql.Open("sqlite3", withForeignKeysOn(dsn))
 	if err != nil {
 		return nil, fmt.Errorf("sql.Open: %w", err)
 	}
@@ -45,21 +46,38 @@ func NewStore(dsn string) (*SQLStore, error) {
 	return newStore(pool, db.New(pool)), nil
 }
 
+// withForeignKeysOn adds go-sqlite3's _foreign_keys DSN parameter, which
+// the driver applies to every connection it opens for this DSN — not just
+// whichever single connection NewStore's own pool.Exec(schema) happens to
+// run PRAGMA foreign_keys=ON on. foreign_keys is a per-connection-session
+// SQLite setting: a manually-executed PRAGMA only affects that one
+// physical connection, so without this, a later statement served by a
+// different pooled connection could see note_tags' ON DELETE CASCADE
+// silently not fire.
+func withForeignKeysOn(dsn string) string {
+	sep := "?"
+	if strings.Contains(dsn, "?") {
+		sep = "&"
+	}
+	return dsn + sep + "_foreign_keys=on"
+}
+
 func newStore(pool *sql.DB, q *db.Queries) *SQLStore {
 	s := &SQLStore{pool: pool, q: q}
 	s.nodes = &sqlNodeRepo{q: q}
-	s.notes = &sqlNoteRepo{q: q}
+	s.notes = &sqlNoteRepo{pool: pool, q: q}
 	s.wot = &sqlWoTRepo{pool: pool, q: q}
 	s.friendship = &sqlFriendshipRepo{q: q}
 	return s
 }
 
 // newTxStore creates a store scoped to an existing transaction.
-// wot.pool is nil so BatchSavePeerRatings reuses the tx's Queries directly.
+// notes.pool and wot.pool are nil so their own internal transactions reuse
+// the tx's Queries directly instead of starting a nested one.
 func newTxStore(pool *sql.DB, q *db.Queries) *SQLStore {
 	s := &SQLStore{pool: pool, q: q}
 	s.nodes = &sqlNodeRepo{q: q}
-	s.notes = &sqlNoteRepo{q: q}
+	s.notes = &sqlNoteRepo{pool: nil, q: q}
 	s.wot = &sqlWoTRepo{pool: nil, q: q}
 	s.friendship = &sqlFriendshipRepo{q: q}
 	return s

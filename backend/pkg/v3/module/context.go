@@ -33,7 +33,20 @@ type Context struct {
 	// Seal gift-wraps and publishes an encrypted event to a recipient (or
 	// reverses that), replacing every module's own hand-rolled sequence.
 	// Nil until both a signer and a publisher are configured.
+	//
+	// Seal and Publish are deliberately two separate fields rather than
+	// one "send" primitive with an encrypt flag: nothing but the field a
+	// module chooses decides whether content goes out world-readable or
+	// gift-wrapped, so reach for Seal by default and use Publish only for
+	// content that is meant to be public — never the reverse.
 	Seal messaging.Sealer
+	// Publish sends a plain, unencrypted, already-signed event to the
+	// network — for public content (e.g. a tagged post) meant to be
+	// readable by any standard Nostr client, not just one holding the
+	// right key like Seal's gift-wrapped messages. Nil until a publisher
+	// is configured. See Seal's doc comment: picking the wrong one of
+	// these two fields is not caught by the compiler.
+	Publish messaging.Publisher
 	// Store is the node's persistent storage. Nil until the host is
 	// configured with one — a module that needs storage should fail its
 	// own Validate rather than nil-dereference on first use.
@@ -61,6 +74,7 @@ type ContextParams struct {
 	Parent   context.Context
 	Identity identity.Signer
 	Seal     messaging.Sealer
+	Publish  messaging.Publisher
 	Store    repository.Store
 	DataDir  string
 	Notify   Notifier
@@ -80,6 +94,7 @@ func NewContext(p ContextParams) Context {
 		Context:  p.Parent,
 		Identity: p.Identity,
 		Seal:     p.Seal,
+		Publish:  p.Publish,
 		Store:    p.Store,
 		DataDir:  p.DataDir,
 		Notify:   p.Notify,

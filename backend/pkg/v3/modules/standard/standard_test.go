@@ -71,6 +71,38 @@ func TestFriendshipModule_RoundTripsThroughRealRegistration(t *testing.T) {
 	e.DeliverEvent(&nostr.Event{Kind: 1, PubKey: "someone", Content: "hi"})
 }
 
+func TestPostModule_RoundTripsThroughRealRegistration(t *testing.T) {
+	infos := registeredOnly(t, "post")
+
+	id, err := identity.Generate()
+	if err != nil {
+		t.Fatalf("identity.Generate: %v", err)
+	}
+	store, err := sqlstore.NewStore(":memory:")
+	if err != nil {
+		t.Fatalf("sqlstore.NewStore: %v", err)
+	}
+	t.Cleanup(func() { store.Close() })
+
+	e, err := engine.New(infos,
+		engine.WithSigner(id.Signer),
+		engine.WithPublisher(messaging.PublisherFunc(func(context.Context, nostr.Event) error { return nil })),
+		engine.WithStore(store),
+	)
+	if err != nil {
+		t.Fatalf("engine.New: %v", err)
+	}
+	t.Cleanup(func() { e.Shutdown(context.Background()) })
+
+	out, err := e.Handle(context.Background(), "post", "feed", json.RawMessage(`{"tag":"golang"}`))
+	if err != nil {
+		t.Fatalf("Handle(feed): %v", err)
+	}
+	if string(out) != `{"notes":[]}` {
+		t.Fatalf("feed output = %s, want empty notes", out)
+	}
+}
+
 func TestSwarmModule_RoundTripsThroughRealRegistration(t *testing.T) {
 	infos := registeredOnly(t, "swarm")
 

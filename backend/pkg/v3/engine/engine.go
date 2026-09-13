@@ -264,6 +264,7 @@ func (e *Engine) contextFor(id string) module.Context {
 		Parent:   e.ctx,
 		Identity: signer,
 		Seal:     seal,
+		Publish:  publisher,
 		Store:    store,
 		DataDir:  dataDir,
 		Notify:   boundNotifier{moduleID: id, next: e.notifier},

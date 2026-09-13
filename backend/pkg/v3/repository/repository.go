@@ -40,11 +40,12 @@ type NodeRepository interface {
 
 // NoteRepository persists network notes (posts/events).
 type NoteRepository interface {
-	// Save inserts or updates a note (upsert by ID).
+	// Save inserts or updates a note (upsert by ID), replacing its tag set
+	// atomically with note.Tags.
 	Save(ctx context.Context, note network.Note) error
-	// Get returns a note by ID. Returns ErrNotFound if absent.
+	// Get returns a note by ID, tags included. Returns ErrNotFound if absent.
 	Get(ctx context.Context, id string) (network.Note, error)
-	// Delete removes a note by ID. No-ops if absent.
+	// Delete removes a note by ID (and its tags). No-ops if absent.
 	Delete(ctx context.Context, id string) error
 	// List returns all stored notes ordered by timestamp descending.
 	List(ctx context.Context) ([]network.Note, error)
@@ -52,6 +53,10 @@ type NoteRepository interface {
 	ListByAuthor(ctx context.Context, pubkey string) ([]network.Note, error)
 	// ListByKind returns notes of a specific kind.
 	ListByKind(ctx context.Context, kind int) ([]network.Note, error)
+	// ListByTag returns every note carrying tag, most recently updated
+	// first — the storage behind a tag feed. Tags are flat (ADR 0010): this
+	// is a plain membership lookup, never a hierarchy walk.
+	ListByTag(ctx context.Context, tag string) ([]network.Note, error)
 }
 
 // WoTRepository persists Web-of-Trust ratings.

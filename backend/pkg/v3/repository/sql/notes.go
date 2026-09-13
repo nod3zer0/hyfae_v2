@@ -13,28 +13,62 @@ import (
 )
 
 type sqlNoteRepo struct {
-	q *db.Queries
+	pool *sql.DB // kept for withTx when called outside WithTx; nil inside one
+	q    *db.Queries
 }
 
+// Save upserts the note and replaces its tag set atomically: the old tags
+// (if any) are cleared and the new ones inserted in the same transaction,
+// so a reader never observes a note with a stale or partial tag set.
 func (r *sqlNoteRepo) Save(ctx context.Context, note network.Note) error {
-	return r.q.SaveNote(ctx, db.SaveNoteParams{
-		ID:           note.ID,
-		Content:      note.Content,
-		Timestamp:    note.Timestamp.UTC().Unix(),
-		AuthorPubkey: note.Author.Node.Pubkey,
-		Kind:         int64(note.Kind),
+	return withTx(ctx, r.pool, r.q, func(q *db.Queries) error {
+		if err := q.SaveNote(ctx, db.SaveNoteParams{
+			ID:           note.ID,
+			Content:      note.Content,
+			Timestamp:    note.Timestamp.UTC().Unix(),
+			AuthorPubkey: note.Author.Node.Pubkey,
+			Kind:         int64(note.Kind),
+		}); err != nil {
+			return err
+		}
+		if err := q.DeleteNoteTags(ctx, note.ID); err != nil {
+			return err
+		}
+		for _, tag := range note.Tags {
+			if err := q.AddNoteTag(ctx, db.AddNoteTagParams{NoteID: note.ID, Tag: tag}); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 }
 
+// Get, like every other read below, fetches the note and its tags inside a
+// single transaction (withTx) rather than as two independent queries: two
+// independent queries could otherwise interleave with a concurrent Save
+// and pair one write's row with a different write's tags — a torn result
+// that never existed as a single Save.
 func (r *sqlNoteRepo) Get(ctx context.Context, id string) (network.Note, error) {
-	row, err := r.q.GetNote(ctx, id)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return network.Note{}, repository.ErrNotFound
+	var note network.Note
+	err := withTx(ctx, r.pool, r.q, func(q *db.Queries) error {
+		row, err := q.GetNote(ctx, id)
+		if err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return repository.ErrNotFound
+			}
+			return err
 		}
+		n, err := attachTags(ctx, q, noteFromRow(row))
+		if err != nil {
+			return err
+		}
+		note = n
+		return nil
+	})
+	if err != nil {
 		return network.Note{}, err
 	}
-	return noteFromRow(row), nil
+	return note, nil
 }
 
 func (r *sqlNoteRepo) Delete(ctx context.Context, id string) error {
@@ -42,30 +76,89 @@ func (r *sqlNoteRepo) Delete(ctx context.Context, id string) error {
 }
 
 func (r *sqlNoteRepo) List(ctx context.Context) ([]network.Note, error) {
-	rows, err := r.q.ListNotes(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return notesFromRows(rows), nil
+	var notes []network.Note
+	err := withTx(ctx, r.pool, r.q, func(q *db.Queries) error {
+		rows, err := q.ListNotes(ctx)
+		if err != nil {
+			return err
+		}
+		notes, err = attachTagsToAll(ctx, q, notesFromRows(rows))
+		return err
+	})
+	return notes, err
 }
 
 func (r *sqlNoteRepo) ListByAuthor(ctx context.Context, pubkey string) ([]network.Note, error) {
-	rows, err := r.q.ListNotesByAuthor(ctx, pubkey)
-	if err != nil {
-		return nil, err
-	}
-	return notesFromRows(rows), nil
+	var notes []network.Note
+	err := withTx(ctx, r.pool, r.q, func(q *db.Queries) error {
+		rows, err := q.ListNotesByAuthor(ctx, pubkey)
+		if err != nil {
+			return err
+		}
+		notes, err = attachTagsToAll(ctx, q, notesFromRows(rows))
+		return err
+	})
+	return notes, err
 }
 
 func (r *sqlNoteRepo) ListByKind(ctx context.Context, kind int) ([]network.Note, error) {
-	rows, err := r.q.ListNotesByKind(ctx, int64(kind))
-	if err != nil {
-		return nil, err
-	}
-	return notesFromRows(rows), nil
+	var notes []network.Note
+	err := withTx(ctx, r.pool, r.q, func(q *db.Queries) error {
+		rows, err := q.ListNotesByKind(ctx, int64(kind))
+		if err != nil {
+			return err
+		}
+		notes, err = attachTagsToAll(ctx, q, notesFromRows(rows))
+		return err
+	})
+	return notes, err
+}
+
+// ListByTag is the tag feed's storage: a real indexed lookup (the
+// note_tags junction table, joined against notes), not a filter over an
+// already-loaded general timeline.
+//
+// Like the other List methods, attaching each result's tags is a
+// deliberate N+1 (one ListTagsForNote per row) rather than a single
+// batched fetch: sqlc's generated Queries type has no batched/IN-clause
+// tag query today, and at this store's current scale (a single local
+// user's own ingested notes) the simplicity is worth more than the extra
+// round trips. Revisit with a batched fetch if a tag feed's result size
+// ever makes that cost real.
+func (r *sqlNoteRepo) ListByTag(ctx context.Context, tag string) ([]network.Note, error) {
+	var notes []network.Note
+	err := withTx(ctx, r.pool, r.q, func(q *db.Queries) error {
+		rows, err := q.ListNotesByTag(ctx, tag)
+		if err != nil {
+			return err
+		}
+		notes, err = attachTagsToAll(ctx, q, notesFromRows(rows))
+		return err
+	})
+	return notes, err
 }
 
 // ─── mapping helpers ──────────────────────────────────────────────────────────
+
+func attachTags(ctx context.Context, q *db.Queries, note network.Note) (network.Note, error) {
+	tags, err := q.ListTagsForNote(ctx, note.ID)
+	if err != nil {
+		return network.Note{}, err
+	}
+	note.Tags = tags
+	return note, nil
+}
+
+func attachTagsToAll(ctx context.Context, q *db.Queries, notes []network.Note) ([]network.Note, error) {
+	for i, n := range notes {
+		tagged, err := attachTags(ctx, q, n)
+		if err != nil {
+			return nil, err
+		}
+		notes[i] = tagged
+	}
+	return notes, nil
+}
 
 func noteFromRow(row db.Note) network.Note {
 	return network.Note{

@@ -14,6 +14,17 @@ CREATE TABLE IF NOT EXISTS notes (
     kind          INTEGER NOT NULL DEFAULT 0
 );
 
+-- Flat tags (ADR 0010): a note carries any number of tags, each an
+-- independent membership — no parent/child relationship between tags, and
+-- no separate tag table to own an identity beyond the string itself.
+CREATE TABLE IF NOT EXISTS note_tags (
+    note_id TEXT NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+    tag     TEXT NOT NULL,
+    PRIMARY KEY (note_id, tag)
+);
+
+CREATE INDEX IF NOT EXISTS idx_note_tags_tag ON note_tags(tag);
+
 CREATE TABLE IF NOT EXISTS wot_self (
     tag       TEXT NOT NULL,
     target_id TEXT NOT NULL,

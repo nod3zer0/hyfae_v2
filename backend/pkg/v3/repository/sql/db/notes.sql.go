@@ -9,12 +9,36 @@ import (
 	"context"
 )
 
+const addNoteTag = `-- name: AddNoteTag :exec
+INSERT INTO note_tags (note_id, tag) VALUES (?, ?)
+ON CONFLICT(note_id, tag) DO NOTHING
+`
+
+type AddNoteTagParams struct {
+	NoteID string
+	Tag    string
+}
+
+func (q *Queries) AddNoteTag(ctx context.Context, arg AddNoteTagParams) error {
+	_, err := q.db.ExecContext(ctx, addNoteTag, arg.NoteID, arg.Tag)
+	return err
+}
+
 const deleteNote = `-- name: DeleteNote :exec
 DELETE FROM notes WHERE id = ?
 `
 
 func (q *Queries) DeleteNote(ctx context.Context, id string) error {
 	_, err := q.db.ExecContext(ctx, deleteNote, id)
+	return err
+}
+
+const deleteNoteTags = `-- name: DeleteNoteTags :exec
+DELETE FROM note_tags WHERE note_id = ?
+`
+
+func (q *Queries) DeleteNoteTags(ctx context.Context, noteID string) error {
+	_, err := q.db.ExecContext(ctx, deleteNoteTags, noteID)
 	return err
 }
 
@@ -128,6 +152,70 @@ func (q *Queries) ListNotesByKind(ctx context.Context, kind int64) ([]Note, erro
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listNotesByTag = `-- name: ListNotesByTag :many
+SELECT n.id, n.content, n.timestamp, n.author_pubkey, n.kind
+FROM notes n
+JOIN note_tags t ON t.note_id = n.id
+WHERE t.tag = ?
+ORDER BY n.timestamp DESC
+`
+
+func (q *Queries) ListNotesByTag(ctx context.Context, tag string) ([]Note, error) {
+	rows, err := q.db.QueryContext(ctx, listNotesByTag, tag)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Note{}
+	for rows.Next() {
+		var i Note
+		if err := rows.Scan(
+			&i.ID,
+			&i.Content,
+			&i.Timestamp,
+			&i.AuthorPubkey,
+			&i.Kind,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTagsForNote = `-- name: ListTagsForNote :many
+SELECT tag FROM note_tags WHERE note_id = ? ORDER BY tag ASC
+`
+
+func (q *Queries) ListTagsForNote(ctx context.Context, noteID string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listTagsForNote, noteID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var tag string
+		if err := rows.Scan(&tag); err != nil {
+			return nil, err
+		}
+		items = append(items, tag)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err
