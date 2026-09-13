@@ -1,3 +1,0 @@
-# Trust-scoped routing/gossip layer
-
-A friend-to-friend gossip protocol (`RoutingTable` + `Gossip`/`RoutingSync`) propagates relay/content location hints, reusing NIP-65/NIP-66 plus two new gift-wrapped kinds (`TempRelayAnnounce`, `RoutingDigest`). Hints are treated as soft and verifiable-only — a bad hint wastes a fetch but can never forge content — with TTL+decay, Bloom-filter digests, and version-per-origin anti-entropy as the defenses against eclipse, churn, privacy-leak, and convergence issues. Routing state is deliberately untrusted-by-design: correctness never depends on gossip being honest, only on it being efficient when honest.

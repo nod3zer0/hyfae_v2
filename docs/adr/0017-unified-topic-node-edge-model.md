@@ -1,3 +1,0 @@
-# Unified topic node + generic signed Edge model
-
-Topic becomes a first-class node type (not a column), and a single generic, signed `Edge` table (`REPLY_TO`/`CITES`/`FORK`/`REVISE`/`TAGGED`) replaces the ad hoc `ForkOf`/`DeferOf`/`ReplyTo`/`post_wiki_context` pattern, built as an additive derived projection at ingest time — no wire-format changes. Three independent tag silos (Twitter `t`-tags, wiki `d`-tag slugs, hardcoded Reddit communities) can't share a WoT-filtered knowledge graph today; keeping the edge table additive (existing feature-specific tables stay as fast indexes) keeps the migration reversible.

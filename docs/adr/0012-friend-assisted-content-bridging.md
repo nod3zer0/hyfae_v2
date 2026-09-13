@@ -1,3 +1,0 @@
-# Friend-assisted content bridging (FriendBridge), public-tier only
-
-A `FriendBridge` background service rebroadcasts an already-seen, self-authenticating original event verbatim to a second relay when a friend follows its author but can't reach it there (gap-only, 1-2 hop limit, WoT/capability-rate-limited), and is hard-gated to public-tier content only — circle-scoped content (`KindSpec.Scope`) is never bridged. This closes real outbox-model gaps for resource-poor/partitioned peers using only existing signed-event guarantees, but the public-only gate is the one rule that must never be relaxed.
