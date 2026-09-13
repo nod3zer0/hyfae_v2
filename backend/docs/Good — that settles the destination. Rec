@@ -1,20 +1,21 @@
-A subagent is checking whether mute/block/report primitives already exist and whether relay-level denylisting is possible today — that affects how much of this is new-build vs. reuse. Three questions that don't depend on it:
+❓ Q1 - Destination artifact: this project's own issue tracker, not a wayfinder decision-map: The destination is a set of implementation tickets under .scratch/<feature-slug>/issues/, per docs/agents/issue-tracker.md's existing convention — one file per ticket, numbered, Status: tracked. A wayfinder map's tickets resolve decisions; what you're asking for is a backlog, which is a different artifact this repo already has a home for.
 
-❓ Q1 - Split into two separate mechanisms, matching docs/swot-analysis.md risk #5's own requirement that this stay independent of WoT quality-filtering: (a) community flagging (spam/off-topic/low-quality) — WoT-weighted, reusing the exact kind:1985 NIP-32 label pattern already used for tag-repair and wiki endorsement, filter-only (collapse/downrank, never remove); (b) illegal/must-remove content reporting — deliberately WoT-independent (a single credible report shouldn't need a popularity contest to act on), routed to whoever operates the relay you're on, since they're the only party who can actually remove something from it.
-
-Disagree with b. Relay operators are nod moderators and have no power. The idea here is that if you find such content it gets flagged by clients and if you have good WOT you never see such content as it gets removed  by your trusted contacts. If your trusted contact starts acting weird its your obligation to act by this mechanism.
-
-There should be UI where you see flagged posts that target you direct friends.
+➡️ Use the issue tracker, not a wayfinder map. I'll still check for real fog below — if turning ADR-vs-code gaps into tickets surfaces genuine judgment calls (not just "go implement X"), those become their own small decisions first. But the container for the output should be .scratch/, matching how this project already tracks build work.
 
 ---
 
-❓ Q2 - Does baseline moderation need to exist at all for the LVP?: 10 trusted friends is about as low-risk an environment as this network will ever run in. The community-flagging half (a) is cheap either way since it reuses existing machinery. The illegal-content half (b) has a real backstop already available without building anything: you're the relay operator during the LVP — standard Nostr relay software already supports pubkey/event denylists, independent of anything Hyfae-specific.
+❓ Q2 - Scope: only the ADRs that gate the friendship slice, not all 22: ADR 0001 already sequenced the work — friendship first, then twitter, comment, wiki — and ADR 0022 (substrate contract, folded into the ADR set) established that nearly the whole substrate is needed before friendship can even start. Several ADRs describe things explicitly deferred past the LVP (Circles, FriendBridge's cross-transport case, multi-device signing, a DHT) — those don't need tickets yet; there's nothing to implement.
 
-It would be nice to have for user testing as I will see how people are actually using this function.
+➡️ Scope to substrate + friendship slice only. Boiling the ocean across all 22 ADRs up front produces a backlog full of tickets for work that's 2-3 slices away and will likely be re-scoped by then anyway. Twitter/comment/wiki-specific tickets get generated when each of those slices starts, the same way friendship's are being generated now.
 
 ---
 
-❓ Q3 - Confirm: no mechanism ever makes a removal stick network-wide.: Consistent with the no-admin thesis — a flag causes local collapsing/downranking for whoever sees it (a); a report reaches one relay operator who can act only on their own relay (b, deferred). There is no role, now or later, that removes something from every relay at once.
+❓ Q3 - One ticket per concrete gap, grouped by substrate primitive or module: e.g. "Move Note out of network into social," "Wire LocalSigner," "Build the Sealer boundary reusing messaging.PublishEncrypted," "Register friendship under the new module contract" — each independently completable and roughly PR-sized, rather than one giant "build the substrate" ticket or one ticket per ADR (some ADRs bundle several independent pieces of work).
 
-➡️ Confirm. A network-wide takedown capability would itself be the single point of control the whole federation thesis exists to avoid — this isn't a scope-timing question, it's a permanent architectural boundary.
+➡️ Per concrete gap. Matches how the substrate contract ti (network layer / common objects / storage port / WoT /event-subscription / Notifier / signing / Sealer as separate rows), and each gap already has a clear "current state → target state" from the ADR audit trail.
 
+---
+
+❓ Q4 - Do the tickets get ordered/dependency-linked, or is that left to whoever implements?: The issue tracker convention supports a Blocked by: NN line. Given the substrate has real internal dependencieneeds deciding before any module registers under it; Note's move should probably happen before code starts depending on its new location), should I wire blocking now, or leave sequencing to you as you go?
+
+➡️ Wire the obvious ones, leave the rest loose. A few dependencies are structural and worth locking (nothing should register modules before the contract itself exists); most of the rest can be done in a strict chain would just be busywork to maintain.

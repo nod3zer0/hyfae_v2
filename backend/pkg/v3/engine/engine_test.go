@@ -1,0 +1,439 @@
+package engine_test
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/nbd-wtf/go-nostr"
+
+	"nod3zer0/hyfae-v2/backend/pkg/v3/engine"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
+)
+
+// echoModule is the smallest possible module: one operation, nothing else.
+type echoModule struct{}
+
+func (echoModule) HyfaeModule() module.ModuleInfo {
+	return module.ModuleInfo{ID: "echo", New: func() module.Module { return echoModule{} }}
+}
+
+func (echoModule) Operations() []module.Operation {
+	return []module.Operation{
+		module.Op("ping", func(_ context.Context, req struct {
+			Message string `json:"message"`
+		}) (struct {
+			Message string `json:"message"`
+		}, error) {
+			return req, nil
+		}),
+	}
+}
+
+func TestEngine_DispatchesOperationToCorrectModuleAndHandler(t *testing.T) {
+	e, err := engine.New(map[string]module.ModuleInfo{
+		"echo": echoModule{}.HyfaeModule(),
+	})
+	if err != nil {
+		t.Fatalf("engine.New: %v", err)
+	}
+
+	out, err := e.Handle(context.Background(), "echo", "ping", json.RawMessage(`{"message":"hi"}`))
+	if err != nil {
+		t.Fatalf("Handle: %v", err)
+	}
+	if string(out) != `{"message":"hi"}` {
+		t.Fatalf("Handle output = %s, want %s", out, `{"message":"hi"}`)
+	}
+}
+
+func TestEngine_UnknownModuleIsAnError(t *testing.T) {
+	e, err := engine.New(map[string]module.ModuleInfo{})
+	if err != nil {
+		t.Fatalf("engine.New: %v", err)
+	}
+	_, err = e.Handle(context.Background(), "nope", "ping", nil)
+	if err == nil {
+		t.Fatal("expected an error for an unknown module")
+	}
+}
+
+func TestEngine_UnknownOperationIsAnError(t *testing.T) {
+	e, err := engine.New(map[string]module.ModuleInfo{
+		"echo": echoModule{}.HyfaeModule(),
+	})
+	if err != nil {
+		t.Fatalf("engine.New: %v", err)
+	}
+	_, err = e.Handle(context.Background(), "echo", "nope", nil)
+	if err == nil {
+		t.Fatal("expected an error for an unknown operation")
+	}
+}
+
+// noOpsModule exists purely to prove Handle distinguishes "this module
+// doesn't exist" from "this module exists but has no operations" — the
+// two used to produce the identical, misleading error.
+type noOpsModule struct{}
+
+func (noOpsModule) HyfaeModule() module.ModuleInfo {
+	return module.ModuleInfo{ID: "no-ops", New: func() module.Module { return noOpsModule{} }}
+}
+
+func TestEngine_ModuleWithNoOperationsGetsADistinctError(t *testing.T) {
+	e, err := engine.New(map[string]module.ModuleInfo{
+		"no-ops": noOpsModule{}.HyfaeModule(),
+	})
+	if err != nil {
+		t.Fatalf("engine.New: %v", err)
+	}
+
+	_, existsErr := e.Handle(context.Background(), "no-ops", "anything", nil)
+	_, missingErr := e.Handle(context.Background(), "truly-absent", "anything", nil)
+	if existsErr == nil || missingErr == nil {
+		t.Fatal("expected both calls to error")
+	}
+	if existsErr.Error() == missingErr.Error() {
+		t.Fatalf("a module with no operations and a genuinely unknown module produced the same error: %v", existsErr)
+	}
+}
+
+// addingAModuleDoesNotRequireEngineChanges is not a runtime test so much as
+// a structural proof: fullModule below is declared entirely in this test
+// file and engine.New accepts it through the same generic map any other
+// module uses. No engine-package code changes to support it.
+type fullModule struct {
+	provisioned int32
+	validated   int32
+	cleaned     int32
+	events      int32
+}
+
+func (m *fullModule) HyfaeModule() module.ModuleInfo {
+	return module.ModuleInfo{ID: "full", New: func() module.Module { return m }}
+}
+
+func (m *fullModule) Provision(module.Context) error {
+	atomic.AddInt32(&m.provisioned, 1)
+	return nil
+}
+
+func (m *fullModule) Validate() error {
+	atomic.AddInt32(&m.validated, 1)
+	return nil
+}
+
+func (m *fullModule) Cleanup() error {
+	atomic.AddInt32(&m.cleaned, 1)
+	return nil
+}
+
+func (m *fullModule) Operations() []module.Operation {
+	return []module.Operation{
+		module.Op("noop", func(_ context.Context, _ struct{}) (struct{}, error) {
+			return struct{}{}, nil
+		}),
+	}
+}
+
+func (m *fullModule) Subscriptions() []module.Subscription {
+	return []module.Subscription{
+		{
+			Name: "sub",
+			Filter: func(module.Context) nostr.Filter {
+				return nostr.Filter{Kinds: []int{1}}
+			},
+			// Handle receives the module.Context the engine already built
+			// for Filter — no need to hand-roll storing ctx.Notify from
+			// Provision just to use it here.
+			Handle: func(ctx module.Context, evt *nostr.Event) error {
+				atomic.AddInt32(&m.events, 1)
+				return ctx.Notify.Notify(ctx, module.Notification{
+					Type:    "demo.event",
+					For:     evt.PubKey,
+					Payload: evt.Content,
+				})
+			},
+		},
+	}
+}
+
+func TestEngine_FullLifecycle_ProvisionValidateCollectConnect(t *testing.T) {
+	m := &fullModule{}
+	e, err := engine.New(map[string]module.ModuleInfo{
+		"full": m.HyfaeModule(),
+	})
+	if err != nil {
+		t.Fatalf("engine.New: %v", err)
+	}
+	if atomic.LoadInt32(&m.provisioned) != 1 {
+		t.Fatalf("provisioned = %d, want 1", m.provisioned)
+	}
+	if atomic.LoadInt32(&m.validated) != 1 {
+		t.Fatalf("validated = %d, want 1", m.validated)
+	}
+
+	_, err = e.Handle(context.Background(), "full", "noop", nil)
+	if err != nil {
+		t.Fatalf("Handle: %v", err)
+	}
+}
+
+func TestEngine_SubscriptionFiresOnMatchingEventAndNotifies(t *testing.T) {
+	m := &fullModule{}
+	notifier := &module.MemoryNotifier{}
+	e, err := engine.New(map[string]module.ModuleInfo{
+		"full": m.HyfaeModule(),
+	}, engine.WithNotifier(notifier))
+	if err != nil {
+		t.Fatalf("engine.New: %v", err)
+	}
+
+	e.DeliverEvent(&nostr.Event{Kind: 1, PubKey: "abc", Content: "hello"})
+
+	if got := atomic.LoadInt32(&m.events); got != 1 {
+		t.Fatalf("subscription handler invocations = %d, want 1", got)
+	}
+	notifs := notifier.All()
+	if len(notifs) != 1 {
+		t.Fatalf("notifications = %d, want 1", len(notifs))
+	}
+	if notifs[0].Module != "full" {
+		t.Fatalf("notification.Module = %q, want %q (host must fill this in)", notifs[0].Module, "full")
+	}
+	if notifs[0].For != "abc" {
+		t.Fatalf("notification.For = %q, want %q", notifs[0].For, "abc")
+	}
+}
+
+func TestEngine_NonMatchingEventDoesNotFireSubscription(t *testing.T) {
+	m := &fullModule{}
+	e, err := engine.New(map[string]module.ModuleInfo{
+		"full": m.HyfaeModule(),
+	})
+	if err != nil {
+		t.Fatalf("engine.New: %v", err)
+	}
+
+	e.DeliverEvent(&nostr.Event{Kind: 9999, PubKey: "abc"})
+
+	if got := atomic.LoadInt32(&m.events); got != 0 {
+		t.Fatalf("subscription handler invocations = %d, want 0 for a non-matching kind", got)
+	}
+}
+
+func TestEngine_RestartDoesNotDuplicateSubscriptions(t *testing.T) {
+	m := &fullModule{}
+	e, err := engine.New(map[string]module.ModuleInfo{
+		"full": m.HyfaeModule(),
+	})
+	if err != nil {
+		t.Fatalf("engine.New: %v", err)
+	}
+
+	// Simulate what an identity restore does: re-run provisioning and
+	// re-collect this module's subscriptions, more than once.
+	if err := e.Restart(context.Background(), "full"); err != nil {
+		t.Fatalf("Restart: %v", err)
+	}
+	if err := e.Restart(context.Background(), "full"); err != nil {
+		t.Fatalf("Restart: %v", err)
+	}
+	if err := e.Restart(context.Background(), "full"); err != nil {
+		t.Fatalf("Restart: %v", err)
+	}
+	// Restart must re-validate, not just re-provision.
+	if got := atomic.LoadInt32(&m.validated); got != 4 { // 1 at boot + 3 restarts
+		t.Fatalf("validated = %d, want 4 (once at boot, once per restart)", got)
+	}
+
+	e.DeliverEvent(&nostr.Event{Kind: 1, PubKey: "abc"})
+
+	if got := atomic.LoadInt32(&m.events); got != 1 {
+		t.Fatalf("subscription handler invocations after 3 restarts = %d, want exactly 1 (no duplicates)", got)
+	}
+}
+
+// rejectingModule fails Validate, so it must never see a Worker start —
+// not just for itself, but for any sibling module in the same boot.
+type rejectingModule struct{}
+
+func (rejectingModule) HyfaeModule() module.ModuleInfo {
+	return module.ModuleInfo{ID: "rejecting", New: func() module.Module { return rejectingModule{} }}
+}
+
+func (rejectingModule) Validate() error { return fmt.Errorf("intentionally rejected") }
+
+type workerModule struct {
+	started int32
+}
+
+func (w *workerModule) HyfaeModule() module.ModuleInfo {
+	return module.ModuleInfo{ID: "worker-sibling", New: func() module.Module { return w }}
+}
+
+func (w *workerModule) Run(ctx context.Context) error {
+	atomic.AddInt32(&w.started, 1)
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+func TestEngine_ValidateFailureAbortsBeforeAnySiblingWorkerStarts(t *testing.T) {
+	w := &workerModule{}
+	_, err := engine.New(map[string]module.ModuleInfo{
+		"worker-sibling": w.HyfaeModule(),
+		"rejecting":      rejectingModule{}.HyfaeModule(),
+	})
+	if err == nil {
+		t.Fatal("expected engine.New to fail boot")
+	}
+
+	// Give a wrongly-started worker a moment to increment, if it were
+	// going to.
+	time.Sleep(20 * time.Millisecond)
+	if got := atomic.LoadInt32(&w.started); got != 0 {
+		t.Fatalf("sibling worker started = %d times, want 0 — Validate failing for one module must abort before any module's Run begins", got)
+	}
+}
+
+// resolvingModule looks up a sibling by ID during its own Provision — the
+// pattern Context.Module's own documentation endorses. Before the fix,
+// this failed under map iteration order roughly 95% of the time, because
+// modules were provisioned in the same pass they were constructed.
+type resolvingModule struct {
+	targetID string
+	resolved int32
+}
+
+func (r *resolvingModule) HyfaeModule() module.ModuleInfo {
+	return module.ModuleInfo{ID: "resolver", New: func() module.Module { return r }}
+}
+
+func (r *resolvingModule) Provision(ctx module.Context) error {
+	if _, err := ctx.Module(r.targetID); err != nil {
+		return fmt.Errorf("resolve sibling: %w", err)
+	}
+	atomic.AddInt32(&r.resolved, 1)
+	return nil
+}
+
+type siblingModule struct{}
+
+func (siblingModule) HyfaeModule() module.ModuleInfo {
+	return module.ModuleInfo{ID: "sibling", New: func() module.Module { return siblingModule{} }}
+}
+
+func TestEngine_SiblingResolutionDuringProvisionIsOrderIndependent(t *testing.T) {
+	for i := 0; i < 20; i++ {
+		r := &resolvingModule{targetID: "sibling"}
+		_, err := engine.New(map[string]module.ModuleInfo{
+			"resolver": r.HyfaeModule(),
+			"sibling":  siblingModule{}.HyfaeModule(),
+		})
+		if err != nil {
+			t.Fatalf("run %d: engine.New: %v", i, err)
+		}
+		if atomic.LoadInt32(&r.resolved) != 1 {
+			t.Fatalf("run %d: sibling was not resolved during Provision", i)
+		}
+	}
+}
+
+func TestEngine_ShutdownStopsFurtherDelivery(t *testing.T) {
+	m := &fullModule{}
+	e, err := engine.New(map[string]module.ModuleInfo{
+		"full": m.HyfaeModule(),
+	})
+	if err != nil {
+		t.Fatalf("engine.New: %v", err)
+	}
+
+	e.DeliverEvent(&nostr.Event{Kind: 1, PubKey: "abc"})
+	if got := atomic.LoadInt32(&m.events); got != 1 {
+		t.Fatalf("before shutdown: invocations = %d, want 1", got)
+	}
+
+	if err := e.Shutdown(context.Background()); err != nil {
+		t.Fatalf("Shutdown: %v", err)
+	}
+
+	e.DeliverEvent(&nostr.Event{Kind: 1, PubKey: "abc"})
+	if got := atomic.LoadInt32(&m.events); got != 1 {
+		t.Fatalf("after shutdown: invocations = %d, want still 1 (no further delivery)", got)
+	}
+
+	if got := atomic.LoadInt32(&m.cleaned); got != 1 {
+		t.Fatalf("cleaned = %d, want 1", got)
+	}
+}
+
+func TestEngine_ShutdownIsIdempotentAndAlwaysCompletesCleanup(t *testing.T) {
+	m := &fullModule{}
+	e, err := engine.New(map[string]module.ModuleInfo{
+		"full": m.HyfaeModule(),
+	})
+	if err != nil {
+		t.Fatalf("engine.New: %v", err)
+	}
+
+	// A Shutdown call with an already-expired context must still start
+	// the shutdown work and let a later call observe its completion,
+	// rather than latching "done" without ever running Cleanup.
+	expired, cancel := context.WithTimeout(context.Background(), 0)
+	defer cancel()
+	if err := e.Shutdown(expired); err == nil {
+		t.Fatal("expected the expired-context call to return an error")
+	}
+
+	if err := e.Shutdown(context.Background()); err != nil {
+		t.Fatalf("second Shutdown call: %v", err)
+	}
+	if got := atomic.LoadInt32(&m.cleaned); got != 1 {
+		t.Fatalf("cleaned = %d, want 1 — Cleanup must still run even though the first Shutdown call's context expired first", got)
+	}
+}
+
+type erroringWorker struct {
+	ran chan struct{}
+}
+
+func (w *erroringWorker) HyfaeModule() module.ModuleInfo {
+	return module.ModuleInfo{ID: "worker", New: func() module.Module { return w }}
+}
+
+func (w *erroringWorker) Run(ctx context.Context) error {
+	close(w.ran)
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+func TestEngine_WorkerRunsAndStopsOnShutdown(t *testing.T) {
+	w := &erroringWorker{ran: make(chan struct{})}
+	e, err := engine.New(map[string]module.ModuleInfo{
+		"worker": w.HyfaeModule(),
+	})
+	if err != nil {
+		t.Fatalf("engine.New: %v", err)
+	}
+
+	select {
+	case <-w.ran:
+	case <-time.After(time.Second):
+		t.Fatal("worker never started")
+	}
+
+	done := make(chan struct{})
+	go func() {
+		e.Shutdown(context.Background())
+		close(done)
+	}()
+
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("Shutdown did not return promptly after the worker's context was cancelled")
+	}
+}

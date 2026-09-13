@@ -8,8 +8,12 @@ Prove the shape works with a trivial demo module: it handles one operation (echo
 
 **Status:** ready-for-agent
 
-- [ ] A module can be added to the running engine without any change to engine-level code — only a registration entry.
-- [ ] An operation call is dispatched to the correct module and handler with a typed request/response, not a raw JSON blob threaded through by hand.
-- [ ] A module's declared subscription starts when the module starts and stops cleanly when the engine shuts down, without the module spawning its own goroutine.
-- [ ] Restarting a module (e.g. after an identity restore) does not produce duplicate subscriptions — this was a real bug in the old design and must not reappear.
-- [ ] A demo module round-trips: handles its operation, its subscription fires, and it emits one notification, all observable through the new dispatch path.
+- [x] A module can be added to the running engine without any change to engine-level code — only a registration entry.
+- [x] An operation call is dispatched to the correct module and handler with a typed request/response, not a raw JSON blob threaded through by hand.
+- [x] A module's declared subscription starts when the module starts and stops cleanly when the engine shuts down, without the module spawning its own goroutine.
+- [x] Restarting a module (e.g. after an identity restore) does not produce duplicate subscriptions — this was a real bug in the old design and must not reappear.
+- [x] A demo module round-trips: handles its operation, its subscription fires, and it emits one notification, all observable through the new dispatch path.
+
+## Done
+
+Implemented as `backend/pkg/v3/module` (contract, registry, memory notifier), `backend/pkg/v3/engine` (composition root), and `backend/pkg/v3/modules/{demo,standard}` (the proof-of-shape module and its manifest). Code-reviewed; ten findings surfaced (including a cross-module-resolution race confirmed failing 19/20 runs) and all ten fixed — see the engine's phased boot (construct → provision → validate → collect → run, each phase applied to every module before the next begins), the sync.Once/channel-based Shutdown that always completes Cleanup even if a caller's context expires, and `Subscription.Handle` taking `module.Context` directly. Full backend suite green (`go build ./...`, `go vet ./...`, `go test ./...`), plus 25x stress runs under `-race` on the two previously-flaky behaviors.

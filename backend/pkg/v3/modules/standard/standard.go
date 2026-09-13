@@ -1,0 +1,9 @@
+// Package standard is the module manifest — the one file that changes
+// when a module is added or removed. It contains nothing but blank
+// imports; each one's init() registers a module into the pure catalogue
+// in pkg/v3/module. No other file needs to change to add a module.
+package standard
+
+import (
+	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/demo"
+)

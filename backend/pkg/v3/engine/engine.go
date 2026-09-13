@@ -1,0 +1,395 @@
+// Package engine is the composition root — the host that constructs
+// modules, hands each one its Context, dispatches operations to them, and
+// delivers matching events to their declared subscriptions.
+//
+// Adding a module never requires a change to this package: New accepts a
+// plain map of module.ModuleInfo, typically module.Registered() at process
+// startup, but any map works — which is what lets tests construct an
+// engine around a module declared entirely in the test file.
+package engine
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"sync"
+	"time"
+
+	"github.com/nbd-wtf/go-nostr"
+
+	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
+)
+
+// installedSubscription is a module's subscription plus the module.Context
+// it was collected against, so re-evaluating Filter and calling Handle on
+// delivery sees the same substrate the module itself was provisioned with.
+type installedSubscription struct {
+	moduleID string
+	sub      module.Subscription
+	modCtx   module.Context
+}
+
+// Engine is the running composition root. The zero value is not usable —
+// construct one with New.
+type Engine struct {
+	mu sync.RWMutex
+
+	instances map[string]module.Module
+	infos     map[string]module.ModuleInfo
+	ops       map[string]map[string]module.Operation      // moduleID -> opName -> Operation
+	subs      map[string]map[string]installedSubscription // moduleID -> subName -> subscription
+
+	notifier module.Notifier
+	logger   *slog.Logger
+
+	ctx    context.Context
+	cancel context.CancelFunc
+
+	// workers tracks running module.Worker goroutines; Shutdown waits for
+	// it before Cleanup runs.
+	workers sync.WaitGroup
+	// inFlight tracks calls currently executing inside Handle or
+	// DeliverEvent, so Shutdown cannot run Cleanup concurrently with a
+	// module's own handler still using whatever Cleanup releases.
+	inFlight sync.WaitGroup
+
+	shutdownMu   sync.Mutex
+	shutdown     bool
+	shutdownOnce sync.Once
+	shutdownDone chan struct{}
+	shutdownErr  error
+}
+
+// Option configures an Engine at construction.
+type Option func(*Engine)
+
+// WithNotifier overrides the engine's default notifier.
+func WithNotifier(n module.Notifier) Option {
+	return func(e *Engine) { e.notifier = n }
+}
+
+// WithLogger overrides the engine's default logger.
+func WithLogger(l *slog.Logger) Option {
+	return func(e *Engine) { e.logger = l }
+}
+
+// New boots every module in infos through five phases, applied to every
+// module before the next phase starts for any of them:
+//
+//  1. construct — every module's New() runs, so Context.Module can
+//     resolve any sibling by ID regardless of registration order. A
+//     resolved sibling is guaranteed to exist; it is not yet guaranteed
+//     to be provisioned or validated if resolved during another module's
+//     own Provision.
+//  2. provision — Provision runs for every module that implements it.
+//  3. validate — Validate runs for every module that implements it. A
+//     failure here aborts before any module's background work has
+//     started, matching Validator's documented guarantee.
+//  4. collect — Operations and Subscriptions are read from every module.
+//  5. run — Worker.Run starts, in a supervised goroutine, for every
+//     module that implements it.
+//
+// If provisioning or validation fails for any module, every module
+// already provisioned is cancelled, waited on, and cleaned up in reverse
+// order, and New returns the failure.
+func New(infos map[string]module.ModuleInfo, opts ...Option) (*Engine, error) {
+	ctx, cancel := context.WithCancel(context.Background())
+	e := &Engine{
+		instances:    make(map[string]module.Module, len(infos)),
+		infos:        make(map[string]module.ModuleInfo, len(infos)),
+		ops:          make(map[string]map[string]module.Operation, len(infos)),
+		subs:         make(map[string]map[string]installedSubscription, len(infos)),
+		notifier:     &module.MemoryNotifier{},
+		logger:       slog.Default(),
+		ctx:          ctx,
+		cancel:       cancel,
+		shutdownDone: make(chan struct{}),
+	}
+	for _, opt := range opts {
+		opt(e)
+	}
+
+	order := make([]string, 0, len(infos))
+	for id, info := range infos {
+		e.infos[id] = info
+		e.instances[id] = info.New()
+		order = append(order, id)
+	}
+
+	abort := func(bootErr error, provisioned []string) (*Engine, error) {
+		cancel()
+		e.workers.Wait()
+		for i := len(provisioned) - 1; i >= 0; i-- {
+			if cu, ok := e.instances[provisioned[i]].(module.CleanerUpper); ok {
+				if err := cu.Cleanup(); err != nil {
+					e.logger.Error("cleanup after failed boot", "module", provisioned[i], "error", err)
+				}
+			}
+		}
+		return nil, bootErr
+	}
+
+	var provisioned []string
+	for _, id := range order {
+		if p, ok := e.instances[id].(module.Provisioner); ok {
+			if err := p.Provision(e.contextFor(id)); err != nil {
+				return abort(fmt.Errorf("provision %q: %w", id, err), provisioned)
+			}
+		}
+		provisioned = append(provisioned, id)
+	}
+
+	for _, id := range order {
+		if v, ok := e.instances[id].(module.Validator); ok {
+			if err := v.Validate(); err != nil {
+				return abort(fmt.Errorf("validate %q: %w", id, err), provisioned)
+			}
+		}
+	}
+
+	for _, id := range order {
+		e.collect(id, e.instances[id])
+	}
+
+	for _, id := range order {
+		if w, ok := e.instances[id].(module.Worker); ok {
+			e.runWorker(id, w)
+		}
+	}
+
+	return e, nil
+}
+
+// contextFor builds the module.Context handed to a specific module. A
+// module resolved via ctx.Module is guaranteed to have been constructed
+// (phase 1 runs for every module before phase 2 begins for any of them),
+// but during another module's own Provision it is not yet guaranteed to
+// have been provisioned or validated itself — only Operations,
+// Subscriptions, and Run are guaranteed to see every module fully booted.
+func (e *Engine) contextFor(id string) module.Context {
+	return module.NewContext(module.ContextParams{
+		Parent: e.ctx,
+		Notify: boundNotifier{moduleID: id, next: e.notifier},
+		Log:    e.logger.With("module", id),
+		Now:    time.Now,
+		Resolve: func(target string) (any, error) {
+			e.mu.RLock()
+			defer e.mu.RUnlock()
+			inst, ok := e.instances[target]
+			if !ok {
+				return nil, fmt.Errorf("engine: unknown module %q (forgotten import?)", target)
+			}
+			return inst, nil
+		},
+	})
+}
+
+// collect reads a module's Operations and Subscriptions and installs
+// them, overwriting any prior entries for the same module rather than
+// appending — this is what makes Restart idempotent instead of
+// duplicating.
+func (e *Engine) collect(id string, inst module.Module) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+
+	if h, ok := inst.(module.Handler); ok {
+		opMap := make(map[string]module.Operation)
+		for _, op := range h.Operations() {
+			opMap[op.Name] = op
+		}
+		e.ops[id] = opMap
+	}
+
+	if s, ok := inst.(module.Subscriber); ok {
+		modCtx := e.contextFor(id)
+		subMap := make(map[string]installedSubscription, len(e.subs[id]))
+		for _, sub := range s.Subscriptions() {
+			subMap[sub.Name] = installedSubscription{moduleID: id, sub: sub, modCtx: modCtx}
+		}
+		e.subs[id] = subMap
+	}
+}
+
+// runWorker starts a module's background work in a supervised goroutine:
+// panics are recovered and logged rather than crashing the process, and
+// Shutdown waits for every worker to return before running Cleanup.
+func (e *Engine) runWorker(id string, w module.Worker) {
+	e.workers.Add(1)
+	go func() {
+		defer e.workers.Done()
+		defer func() {
+			if r := recover(); r != nil {
+				e.logger.Error("worker panicked", "module", id, "panic", r)
+			}
+		}()
+		if err := w.Run(e.ctx); err != nil && e.ctx.Err() == nil {
+			e.logger.Error("worker exited with error", "module", id, "error", err)
+		}
+	}()
+}
+
+// beginCall admits one Handle/DeliverEvent call, unless the engine is
+// shutting down, in which case it refuses. Admission and the shutdown
+// flag are checked under the same lock so a call can never start after
+// Shutdown has begun waiting for in-flight calls to finish.
+func (e *Engine) beginCall() bool {
+	e.shutdownMu.Lock()
+	defer e.shutdownMu.Unlock()
+	if e.shutdown {
+		return false
+	}
+	e.inFlight.Add(1)
+	return true
+}
+
+// Handle dispatches an operation call to the named module and operation.
+func (e *Engine) Handle(ctx context.Context, moduleID, operation string, payload []byte) ([]byte, error) {
+	if !e.beginCall() {
+		return nil, fmt.Errorf("engine: shutting down")
+	}
+	defer e.inFlight.Done()
+
+	e.mu.RLock()
+	_, exists := e.instances[moduleID]
+	opMap, hasOps := e.ops[moduleID]
+	e.mu.RUnlock()
+	if !exists {
+		return nil, fmt.Errorf("engine: unknown module %q (forgotten import?)", moduleID)
+	}
+	if !hasOps {
+		return nil, fmt.Errorf("engine: module %q exposes no operations", moduleID)
+	}
+	op, ok := opMap[operation]
+	if !ok {
+		return nil, fmt.Errorf("engine: unknown operation %q on module %q", operation, moduleID)
+	}
+	return op.Invoke(ctx, payload)
+}
+
+// DeliverEvent hands an event to every installed subscription whose
+// filter matches it. This is the seam a real transport (relays, direct
+// peer sessions) delivers into — for now it is called directly, by tests
+// and eventually by whatever ticket wires up live connections.
+//
+// No engine lock is held while calling a module's Filter or Handle:
+// both are module-supplied closures that may legitimately call
+// Context.Module, which itself takes the same lock, and holding it across
+// a re-entrant call is a documented deadlock hazard for sync.RWMutex once
+// a writer is queued.
+func (e *Engine) DeliverEvent(evt *nostr.Event) {
+	if !e.beginCall() {
+		return
+	}
+	defer e.inFlight.Done()
+
+	e.mu.RLock()
+	candidates := make([]installedSubscription, 0)
+	for _, subMap := range e.subs {
+		for _, inst := range subMap {
+			candidates = append(candidates, inst)
+		}
+	}
+	e.mu.RUnlock()
+
+	for _, inst := range candidates {
+		if !inst.sub.Filter(inst.modCtx).Matches(evt) {
+			continue
+		}
+		if err := inst.sub.Handle(inst.modCtx, evt); err != nil {
+			e.logger.Error("subscription handler error", "module", inst.moduleID, "subscription", inst.sub.Name, "error", err)
+		}
+	}
+}
+
+// Restart re-runs a module's Provision and Validate (whichever it
+// implements) and re-collects its subscriptions and operations, replacing
+// its previous entries rather than adding to them. This is what an
+// identity restore triggers — the old design's equivalent produced
+// duplicate subscriptions on every restore because registration was
+// additive; here it cannot be, because collect always overwrites by
+// (module, name) key. Validate runs again for the same reason it runs
+// during New: Provision alone does not guarantee the module is in a
+// state it would accept.
+func (e *Engine) Restart(ctx context.Context, moduleID string) error {
+	e.mu.RLock()
+	inst, ok := e.instances[moduleID]
+	e.mu.RUnlock()
+	if !ok {
+		return fmt.Errorf("engine: unknown module %q (forgotten import?)", moduleID)
+	}
+
+	if p, ok := inst.(module.Provisioner); ok {
+		if err := p.Provision(e.contextFor(moduleID)); err != nil {
+			return fmt.Errorf("restart %q: provision: %w", moduleID, err)
+		}
+	}
+	if v, ok := inst.(module.Validator); ok {
+		if err := v.Validate(); err != nil {
+			return fmt.Errorf("restart %q: validate: %w", moduleID, err)
+		}
+	}
+	e.collect(moduleID, inst)
+	return nil
+}
+
+// Shutdown stops admitting new Handle/DeliverEvent calls immediately,
+// then — exactly once, regardless of how many times or with how many
+// different contexts Shutdown is called — cancels every worker's
+// context, waits for workers and any already-in-flight call to finish,
+// and calls Cleanup on every module that implements it, in reverse
+// registration order.
+//
+// If ctx expires before that work finishes, Shutdown returns ctx.Err(),
+// but the work keeps running in the background and does complete: a
+// later call to Shutdown (even after a prior one timed out) waits on the
+// same result rather than repeating or skipping the work.
+func (e *Engine) Shutdown(ctx context.Context) error {
+	e.shutdownOnce.Do(func() {
+		e.shutdownMu.Lock()
+		e.shutdown = true
+		e.shutdownMu.Unlock()
+		e.cancel()
+
+		go func() {
+			e.workers.Wait()
+			e.inFlight.Wait()
+
+			e.mu.RLock()
+			ids := make([]string, 0, len(e.instances))
+			for id := range e.instances {
+				ids = append(ids, id)
+			}
+			e.mu.RUnlock()
+
+			var firstErr error
+			for i := len(ids) - 1; i >= 0; i-- {
+				if cu, ok := e.instances[ids[i]].(module.CleanerUpper); ok {
+					if err := cu.Cleanup(); err != nil && firstErr == nil {
+						firstErr = fmt.Errorf("cleanup %q: %w", ids[i], err)
+					}
+				}
+			}
+			e.shutdownErr = firstErr
+			close(e.shutdownDone)
+		}()
+	})
+
+	select {
+	case <-e.shutdownDone:
+		return e.shutdownErr
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// boundNotifier fills in Notification.Module from the owning module's ID,
+// so a module can never notify as another module.
+type boundNotifier struct {
+	moduleID string
+	next     module.Notifier
+}
+
+func (b boundNotifier) Notify(ctx context.Context, n module.Notification) error {
+	n.Module = b.moduleID
+	return b.next.Notify(ctx, n)
+}
