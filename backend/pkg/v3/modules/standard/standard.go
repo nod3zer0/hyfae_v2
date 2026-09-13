@@ -5,5 +5,5 @@
 package standard
 
 import (
-	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/demo"
+	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/friendship"
 )

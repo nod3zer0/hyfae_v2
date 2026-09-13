@@ -21,6 +21,7 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/messaging"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 )
 
 // installedSubscription is a module's subscription plus the module.Context
@@ -44,6 +45,7 @@ type Engine struct {
 
 	signer    identity.Signer
 	publisher messaging.Publisher
+	store     repository.Store
 	notifier  module.Notifier
 	logger    *slog.Logger
 
@@ -113,6 +115,16 @@ func (e *Engine) SetPublisher(p messaging.Publisher) {
 	e.mu.Lock()
 	e.publisher = normalizeNilable(p)
 	e.mu.Unlock()
+}
+
+// WithStore configures the persistent storage every module's Context.Store
+// resolves to. Without one, or with a nil store, Context.Store is nil — a
+// module that needs storage is expected to fail its own Validate rather
+// than nil-dereference on first use. Fixed at boot: unlike the signer and
+// publisher, nothing in this codebase yet needs to swap the store out from
+// under a running engine, so there is no SetStore.
+func WithStore(s repository.Store) Option {
+	return func(e *Engine) { e.store = normalizeNilable(s) }
 }
 
 // normalizeNilable collapses a nil pointer boxed in a non-nil interface
@@ -229,6 +241,7 @@ func (e *Engine) contextFor(id string) module.Context {
 	e.mu.RLock()
 	signer := e.signer
 	publisher := e.publisher
+	store := e.store
 	e.mu.RUnlock()
 
 	var seal messaging.Sealer
@@ -240,6 +253,7 @@ func (e *Engine) contextFor(id string) module.Context {
 		Parent:   e.ctx,
 		Identity: signer,
 		Seal:     seal,
+		Store:    store,
 		Notify:   boundNotifier{moduleID: id, next: e.notifier},
 		Log:      e.logger.With("module", id),
 		Now:      time.Now,

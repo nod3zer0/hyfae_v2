@@ -7,6 +7,7 @@ import (
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/messaging"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 )
 
 // Notifier delivers an author-aware Notification. A module never notifies
@@ -22,8 +23,7 @@ type Notifier interface {
 // each dependency is first-party and fixed. The one deliberate exception
 // is Module, since resolving a sibling module is genuinely open-ended.
 //
-// Context grows as later tickets land: storage and trust scoring are not
-// wired in yet.
+// Context grows as later tickets land: trust scoring is not wired in yet.
 type Context struct {
 	context.Context
 
@@ -34,6 +34,10 @@ type Context struct {
 	// reverses that), replacing every module's own hand-rolled sequence.
 	// Nil until both a signer and a publisher are configured.
 	Seal messaging.Sealer
+	// Store is the node's persistent storage. Nil until the host is
+	// configured with one — a module that needs storage should fail its
+	// own Validate rather than nil-dereference on first use.
+	Store repository.Store
 	// Notify is pre-bound to the owning module's ID.
 	Notify Notifier
 	// Log is pre-tagged with the owning module's ID. No module ever
@@ -50,6 +54,7 @@ type ContextParams struct {
 	Parent   context.Context
 	Identity identity.Signer
 	Seal     messaging.Sealer
+	Store    repository.Store
 	Notify   Notifier
 	Log      *slog.Logger
 	Now      func() time.Time
@@ -67,6 +72,7 @@ func NewContext(p ContextParams) Context {
 		Context:  p.Parent,
 		Identity: p.Identity,
 		Seal:     p.Seal,
+		Store:    p.Store,
 		Notify:   p.Notify,
 		Log:      p.Log,
 		Now:      now,

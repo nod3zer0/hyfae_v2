@@ -10,6 +10,7 @@ import (
 	"github.com/nbd-wtf/go-nostr"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/engine"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/engine/enginetest"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/messaging"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
@@ -22,31 +23,6 @@ func mustJSON(t *testing.T, v any) []byte {
 		t.Fatalf("json.Marshal: %v", err)
 	}
 	return b
-}
-
-// fakeNetwork stands in for real relays (a later ticket's job): Publish
-// broadcasts to every engine registered with it, exactly like a shared
-// relay would, so subscriptions filter locally instead of the network
-// doing any addressing.
-type fakeNetwork struct {
-	mu      sync.Mutex
-	engines []*engine.Engine
-}
-
-func (n *fakeNetwork) register(e *engine.Engine) {
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	n.engines = append(n.engines, e)
-}
-
-func (n *fakeNetwork) Publish(_ context.Context, evt nostr.Event) error {
-	n.mu.Lock()
-	engines := append([]*engine.Engine{}, n.engines...)
-	n.mu.Unlock()
-	for _, e := range engines {
-		e.DeliverEvent(&evt)
-	}
-	return nil
 }
 
 // receiverModule scopes its subscription to gift wraps naming its own
@@ -150,7 +126,7 @@ func TestEngine_SealedMessageDeliveredEndToEndBetweenTwoIdentities(t *testing.T)
 		t.Fatalf("identity.Generate: %v", err)
 	}
 
-	net := &fakeNetwork{}
+	net := &enginetest.FakeNetwork{}
 
 	sender := &senderModule{}
 	aliceEngine, err := engine.New(map[string]module.ModuleInfo{
@@ -160,7 +136,7 @@ func TestEngine_SealedMessageDeliveredEndToEndBetweenTwoIdentities(t *testing.T)
 		t.Fatalf("engine.New(alice): %v", err)
 	}
 	t.Cleanup(func() { aliceEngine.Shutdown(t.Context()) })
-	net.register(aliceEngine)
+	net.Register(aliceEngine)
 
 	bobReceiver := &receiverModule{}
 	bobEngine, err := engine.New(map[string]module.ModuleInfo{
@@ -170,7 +146,7 @@ func TestEngine_SealedMessageDeliveredEndToEndBetweenTwoIdentities(t *testing.T)
 		t.Fatalf("engine.New(bob): %v", err)
 	}
 	t.Cleanup(func() { bobEngine.Shutdown(t.Context()) })
-	net.register(bobEngine)
+	net.Register(bobEngine)
 
 	_, err = aliceEngine.Handle(context.Background(), "sender", "send", mustJSON(t, sendRequest{
 		RecipientPub: bob.Signer.Pubkey(),
@@ -205,7 +181,7 @@ func TestEngine_BystanderNeverAttemptsToOpenAMessageAddressedToSomeoneElse(t *te
 		t.Fatalf("identity.Generate: %v", err)
 	}
 
-	net := &fakeNetwork{}
+	net := &enginetest.FakeNetwork{}
 
 	sender := &senderModule{}
 	aliceEngine, err := engine.New(map[string]module.ModuleInfo{
@@ -215,7 +191,7 @@ func TestEngine_BystanderNeverAttemptsToOpenAMessageAddressedToSomeoneElse(t *te
 		t.Fatalf("engine.New(alice): %v", err)
 	}
 	t.Cleanup(func() { aliceEngine.Shutdown(t.Context()) })
-	net.register(aliceEngine)
+	net.Register(aliceEngine)
 
 	bobReceiver := &receiverModule{}
 	bobEngine, err := engine.New(map[string]module.ModuleInfo{
@@ -225,7 +201,7 @@ func TestEngine_BystanderNeverAttemptsToOpenAMessageAddressedToSomeoneElse(t *te
 		t.Fatalf("engine.New(bob): %v", err)
 	}
 	t.Cleanup(func() { bobEngine.Shutdown(t.Context()) })
-	net.register(bobEngine)
+	net.Register(bobEngine)
 
 	// Carol is on the same network and subscribes the same way bob does,
 	// but the message is addressed to bob, not her.
@@ -237,7 +213,7 @@ func TestEngine_BystanderNeverAttemptsToOpenAMessageAddressedToSomeoneElse(t *te
 		t.Fatalf("engine.New(carol): %v", err)
 	}
 	t.Cleanup(func() { carolEngine.Shutdown(t.Context()) })
-	net.register(carolEngine)
+	net.Register(carolEngine)
 
 	_, err = aliceEngine.Handle(context.Background(), "sender", "send", mustJSON(t, sendRequest{
 		RecipientPub: bob.Signer.Pubkey(),
