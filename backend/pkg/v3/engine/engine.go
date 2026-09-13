@@ -12,11 +12,13 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"reflect"
 	"sync"
 	"time"
 
 	"github.com/nbd-wtf/go-nostr"
 
+	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 )
 
@@ -39,6 +41,7 @@ type Engine struct {
 	ops       map[string]map[string]module.Operation      // moduleID -> opName -> Operation
 	subs      map[string]map[string]installedSubscription // moduleID -> subName -> subscription
 
+	signer   identity.Signer
 	notifier module.Notifier
 	logger   *slog.Logger
 
@@ -66,6 +69,43 @@ type Option func(*Engine)
 // WithNotifier overrides the engine's default notifier.
 func WithNotifier(n module.Notifier) Option {
 	return func(e *Engine) { e.notifier = n }
+}
+
+// WithSigner configures the identity every module's Context.Identity
+// resolves to. Without it, or with a nil signer, Context.Identity is
+// nil — an engine boots fine with no identity yet (e.g. before one has
+// been generated or restored); modules that need to sign are responsible
+// for checking ctx.Identity != nil. A typed-nil signer (e.g. a nil
+// *identity.LocalSigner obtained from a zero-value Identity that hasn't
+// been populated yet) is normalized to a true nil, so that check works
+// regardless of which concrete Signer type produced the nil.
+func WithSigner(s identity.Signer) Option {
+	return func(e *Engine) { e.signer = normalizeSigner(s) }
+}
+
+// SetSigner updates the identity every module's Context.Identity
+// resolves to from this point on. An identity restore calls this and
+// then Restart on every module that needs to see it — Restart alone
+// re-runs Provision/Validate but reads whatever signer is currently
+// configured, so SetSigner is what actually changes it.
+func (e *Engine) SetSigner(s identity.Signer) {
+	e.mu.Lock()
+	e.signer = normalizeSigner(s)
+	e.mu.Unlock()
+}
+
+// normalizeSigner collapses a nil pointer boxed in a non-nil Signer
+// interface value down to a true nil interface, so callers can rely on
+// a plain "ctx.Identity != nil" check regardless of the concrete type.
+func normalizeSigner(s identity.Signer) identity.Signer {
+	if s == nil {
+		return nil
+	}
+	v := reflect.ValueOf(s)
+	if v.Kind() == reflect.Ptr && v.IsNil() {
+		return nil
+	}
+	return s
 }
 
 // WithLogger overrides the engine's default logger.
@@ -167,11 +207,16 @@ func New(infos map[string]module.ModuleInfo, opts ...Option) (*Engine, error) {
 // have been provisioned or validated itself — only Operations,
 // Subscriptions, and Run are guaranteed to see every module fully booted.
 func (e *Engine) contextFor(id string) module.Context {
+	e.mu.RLock()
+	signer := e.signer
+	e.mu.RUnlock()
+
 	return module.NewContext(module.ContextParams{
-		Parent: e.ctx,
-		Notify: boundNotifier{moduleID: id, next: e.notifier},
-		Log:    e.logger.With("module", id),
-		Now:    time.Now,
+		Parent:   e.ctx,
+		Identity: signer,
+		Notify:   boundNotifier{moduleID: id, next: e.notifier},
+		Log:      e.logger.With("module", id),
+		Now:      time.Now,
 		Resolve: func(target string) (any, error) {
 			e.mu.RLock()
 			defer e.mu.RUnlock()
@@ -189,6 +234,16 @@ func (e *Engine) contextFor(id string) module.Context {
 // appending — this is what makes Restart idempotent instead of
 // duplicating.
 func (e *Engine) collect(id string, inst module.Module) {
+	// contextFor takes e.mu itself (to read the current signer), so it
+	// must run before this function takes its own lock below — otherwise
+	// a module with a Subscriber capability self-deadlocks the moment it
+	// has any subscriptions at all.
+	var modCtx module.Context
+	sub, isSubscriber := inst.(module.Subscriber)
+	if isSubscriber {
+		modCtx = e.contextFor(id)
+	}
+
 	e.mu.Lock()
 	defer e.mu.Unlock()
 
@@ -200,11 +255,10 @@ func (e *Engine) collect(id string, inst module.Module) {
 		e.ops[id] = opMap
 	}
 
-	if s, ok := inst.(module.Subscriber); ok {
-		modCtx := e.contextFor(id)
+	if isSubscriber {
 		subMap := make(map[string]installedSubscription, len(e.subs[id]))
-		for _, sub := range s.Subscriptions() {
-			subMap[sub.Name] = installedSubscription{moduleID: id, sub: sub, modCtx: modCtx}
+		for _, s := range sub.Subscriptions() {
+			subMap[s.Name] = installedSubscription{moduleID: id, sub: s, modCtx: modCtx}
 		}
 		e.subs[id] = subMap
 	}

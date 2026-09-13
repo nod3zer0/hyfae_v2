@@ -4,6 +4,8 @@ import (
 	"context"
 	"log/slog"
 	"time"
+
+	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
 )
 
 // Notifier delivers an author-aware Notification. A module never notifies
@@ -19,11 +21,14 @@ type Notifier interface {
 // each dependency is first-party and fixed. The one deliberate exception
 // is Module, since resolving a sibling module is genuinely open-ended.
 //
-// Context grows as later tickets land: identity, publishing, storage, and
-// trust scoring are not wired in yet.
+// Context grows as later tickets land: publishing, storage, and trust
+// scoring are not wired in yet.
 type Context struct {
 	context.Context
 
+	// Identity signs on behalf of the running node. A module reaches key
+	// material only through this — never by reading storage directly.
+	Identity identity.Signer
 	// Notify is pre-bound to the owning module's ID.
 	Notify Notifier
 	// Log is pre-tagged with the owning module's ID. No module ever
@@ -37,11 +42,12 @@ type Context struct {
 // ContextParams supplies the per-module dependencies NewContext wires
 // into a Context. Intended for host code (the engine), not modules.
 type ContextParams struct {
-	Parent  context.Context
-	Notify  Notifier
-	Log     *slog.Logger
-	Now     func() time.Time
-	Resolve func(id string) (any, error)
+	Parent   context.Context
+	Identity identity.Signer
+	Notify   Notifier
+	Log      *slog.Logger
+	Now      func() time.Time
+	Resolve  func(id string) (any, error)
 }
 
 // NewContext constructs a Context for a specific module. Called by the
@@ -52,11 +58,12 @@ func NewContext(p ContextParams) Context {
 		now = time.Now
 	}
 	return Context{
-		Context: p.Parent,
-		Notify:  p.Notify,
-		Log:     p.Log,
-		Now:     now,
-		resolve: p.Resolve,
+		Context:  p.Parent,
+		Identity: p.Identity,
+		Notify:   p.Notify,
+		Log:      p.Log,
+		Now:      now,
+		resolve:  p.Resolve,
 	}
 }
 
