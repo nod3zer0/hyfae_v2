@@ -29,6 +29,23 @@ type NoteTag struct {
 	Tag    string
 }
 
+type Rating struct {
+	PostID       string
+	RaterPubkey  string
+	AuthorPubkey string
+	Agreement    float64
+	Quality      float64
+	CreatedAt    int64
+}
+
+type TagDispute struct {
+	PostID         string
+	Tag            string
+	DisputerPubkey string
+	Status         string
+	CreatedAt      int64
+}
+
 type WotPeer struct {
 	Tag      string
 	SenderID string

@@ -1,0 +1,62 @@
+package sql
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+
+	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql/db"
+)
+
+type sqlRatingRepo struct {
+	q *db.Queries
+}
+
+func (r *sqlRatingRepo) Save(ctx context.Context, rt repository.Rating) error {
+	return r.q.UpsertRating(ctx, db.UpsertRatingParams{
+		PostID:       rt.PostID,
+		RaterPubkey:  rt.RaterPubkey,
+		AuthorPubkey: rt.AuthorPubkey,
+		Agreement:    rt.Agreement,
+		Quality:      rt.Quality,
+		CreatedAt:    rt.CreatedAt,
+	})
+}
+
+func (r *sqlRatingRepo) Get(ctx context.Context, postID, raterPubkey string) (repository.Rating, error) {
+	row, err := r.q.GetRating(ctx, db.GetRatingParams{PostID: postID, RaterPubkey: raterPubkey})
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return repository.Rating{}, repository.ErrNotFound
+		}
+		return repository.Rating{}, err
+	}
+	return ratingFromRow(row), nil
+}
+
+func (r *sqlRatingRepo) AverageQualityForAuthorTag(ctx context.Context, rater, author, tag string) (float64, int, error) {
+	row, err := r.q.AverageQualityForAuthorTag(ctx, db.AverageQualityForAuthorTagParams{
+		RaterPubkey:  rater,
+		AuthorPubkey: author,
+		Tag:          tag,
+	})
+	if err != nil {
+		return 0, 0, err
+	}
+	if row.N == 0 || !row.AvgQuality.Valid {
+		return 0, 0, nil
+	}
+	return row.AvgQuality.Float64, int(row.N), nil
+}
+
+func ratingFromRow(row db.Rating) repository.Rating {
+	return repository.Rating{
+		PostID:       row.PostID,
+		RaterPubkey:  row.RaterPubkey,
+		AuthorPubkey: row.AuthorPubkey,
+		Agreement:    row.Agreement,
+		Quality:      row.Quality,
+		CreatedAt:    row.CreatedAt,
+	}
+}

@@ -30,6 +30,8 @@ type SQLStore struct {
 	notes      *sqlNoteRepo
 	wot        *sqlWoTRepo
 	friendship *sqlFriendshipRepo
+	ratings    *sqlRatingRepo
+	disputes   *sqlDisputeRepo
 }
 
 // NewStore opens (or creates) the SQLite database at dsn and applies the schema.
@@ -39,6 +41,15 @@ func NewStore(dsn string) (*SQLStore, error) {
 	if err != nil {
 		return nil, fmt.Errorf("sql.Open: %w", err)
 	}
+	// A single physical connection, always: SQLite allows only one writer
+	// at a time regardless, and a bare ":memory:" DSN — used throughout
+	// this store's own tests — creates a brand-new, empty database for
+	// every connection opened unless one is explicitly shared, so a
+	// second pooled connection under real concurrent load would silently
+	// see none of the schema or data the first one wrote. One connection
+	// makes that impossible by construction instead of relying on a
+	// shared-cache DSN incantation.
+	pool.SetMaxOpenConns(1)
 	if _, err = pool.Exec(schema); err != nil {
 		pool.Close()
 		return nil, fmt.Errorf("apply schema: %w", err)
@@ -68,6 +79,8 @@ func newStore(pool *sql.DB, q *db.Queries) *SQLStore {
 	s.notes = &sqlNoteRepo{pool: pool, q: q}
 	s.wot = &sqlWoTRepo{pool: pool, q: q}
 	s.friendship = &sqlFriendshipRepo{q: q}
+	s.ratings = &sqlRatingRepo{q: q}
+	s.disputes = &sqlDisputeRepo{q: q}
 	return s
 }
 
@@ -80,6 +93,8 @@ func newTxStore(pool *sql.DB, q *db.Queries) *SQLStore {
 	s.notes = &sqlNoteRepo{pool: nil, q: q}
 	s.wot = &sqlWoTRepo{pool: nil, q: q}
 	s.friendship = &sqlFriendshipRepo{q: q}
+	s.ratings = &sqlRatingRepo{q: q}
+	s.disputes = &sqlDisputeRepo{q: q}
 	return s
 }
 
@@ -87,6 +102,8 @@ func (s *SQLStore) Nodes() repository.NodeRepository            { return s.nodes
 func (s *SQLStore) Notes() repository.NoteRepository            { return s.notes }
 func (s *SQLStore) WoT() repository.WoTRepository               { return s.wot }
 func (s *SQLStore) Friendship() repository.FriendshipRepository { return s.friendship }
+func (s *SQLStore) Ratings() repository.RatingRepository        { return s.ratings }
+func (s *SQLStore) Disputes() repository.DisputeRepository      { return s.disputes }
 
 // WithTx runs fn inside a single SQLite transaction.
 // All repository calls inside fn share the same *sql.Tx via a new db.Queries

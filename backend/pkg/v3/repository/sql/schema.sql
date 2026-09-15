@@ -48,3 +48,31 @@ CREATE TABLE IF NOT EXISTS friendships (
 );
 
 CREATE INDEX IF NOT EXISTS idx_friendships_status ON friendships(status);
+
+-- One rater's two-axis judgement of one post (ADR 0008). A rater has at
+-- most one rating per post; quality is what person-trust aggregates from,
+-- agreement never is (ADR 0009).
+CREATE TABLE IF NOT EXISTS ratings (
+    post_id       TEXT    NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+    rater_pubkey  TEXT    NOT NULL,
+    author_pubkey TEXT    NOT NULL,
+    agreement     REAL    NOT NULL,
+    quality       REAL    NOT NULL,
+    created_at    INTEGER NOT NULL,
+    PRIMARY KEY (post_id, rater_pubkey)
+);
+
+-- Matches AverageQualityForAuthorTag's actual filter (rater_pubkey +
+-- author_pubkey); the primary key (post_id, rater_pubkey) can't serve a
+-- rater_pubkey-only or rater+author predicate.
+CREATE INDEX IF NOT EXISTS idx_ratings_rater_author ON ratings(rater_pubkey, author_pubkey);
+
+-- Tag-repair: a claim that tag is irrelevant to post_id (ADR 0008).
+CREATE TABLE IF NOT EXISTS tag_disputes (
+    post_id         TEXT    NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+    tag             TEXT    NOT NULL,
+    disputer_pubkey TEXT    NOT NULL,
+    status          TEXT    NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'valid', 'invalid')),
+    created_at      INTEGER NOT NULL,
+    PRIMARY KEY (post_id, tag, disputer_pubkey)
+);
