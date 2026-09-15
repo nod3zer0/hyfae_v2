@@ -105,6 +105,14 @@ _Avoid_: Refinement (retired — was a third surface in an earlier, superseded m
 **Escalation**:
 The always-manual, human-initiated act of turning a comment thread into a wiki article, pre-filled as a draft the author freely synthesizes; never automated, and does not attempt to structurally preserve which comments were for or against.
 
+**Shelf**:
+A person's public activity page — their posts, filterable by tag.
+_Avoid_: Profile (already means the deployment-target module/adapter selection — an unrelated concept; do not conflate)
+
+**Mention**:
+An inline, freeform reference embedded in a post's body pointing at a specific other post (e.g. `[[post x]]`). Carries no stance — a plain reference, not an argument-graph edge. *v1 scope*: one `Mention` per post; letting an author reference several prior posts at once is deferred future work, to avoid complicating the first version. *Tentative, unbuilt*: could later optionally carry an `Intent` on the mentioned post, so the network learns how the mentioning author views each mentioned post — deferred, since forcing a stance gesture on every mention risks adding friction to what should stay a lightweight, casual reference.
+_Avoid_: Cites (the topic-graph doc's stance-carrying shape — rejected; would resurrect the retired `Refinement` structure); conflating with the wire-level `Mentions` p-tag field (pubkeys addressed, for inbox-relay delivery routing) — a post-level `Mention` derives an entry there for the target's author, but the two are different granularities (a post vs. a person)
+
 ### Circles & privacy
 
 **SharedCircle**:
@@ -144,7 +152,7 @@ A native node that proxies mesh access for a browser peer that can't dial in dir
 A courier that rebroadcasts a signed event between two friends isolated on different transports (e.g. Tor-only and clearnet), who cannot otherwise share a relay. Not a fix for relay-convergence lag — ties to transports not yet built.
 
 **Notifier**:
-The in-app, author-aware alert that something happened to you specifically (a comment on your post, a reaction, an accepted friend request) — as opposed to a generic feed refresh signal. No OS push; distinct from and independent of `FriendBridge`.
+The in-app, author-aware alert that something happened to you specifically (a comment on your post, a reaction, an accepted friend request) — as opposed to a generic feed refresh signal. No OS push; distinct from and independent of `FriendBridge`. Surfaces an already-received event locally; it never delivers anything over the network itself — that's the note's `Mentions`/`Recipients()`-driven inbox-relay routing's job (NIP-65 inbox/outbox).
 
 ### Tags
 
@@ -156,7 +164,7 @@ _Avoid_: Topic-as-node, category, subreddit (as an owned entity — a tag has no
 A view aggregating several tags together. Mechanics undecided — whether persisted, shared, or a private saved filter.
 
 **Subscription**:
-A standing declaration of interest in a specific article, thread, or tag, distinct from following a person. Drives automatic backfill; content outside a subscription is only backfilled on demand when opened.
+A standing declaration of interest in a specific article, thread, or tag, distinct from following a person. Drives automatic backfill; content outside a subscription is only backfilled on demand when opened. Created either explicitly by the user or implicitly by reading/interacting with a tag enough to strengthen or create one — one editable list either way, not two parallel interest-tracking mechanisms.
 _Avoid_: follow (person-scoped, not content-scoped)
 
 **Alias**:
