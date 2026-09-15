@@ -4,6 +4,10 @@
 
 package db
 
+import (
+	"database/sql"
+)
+
 type Friendship struct {
 	PeerPubkey string
 	Direction  string
@@ -22,6 +26,9 @@ type Note struct {
 	Timestamp    int64
 	AuthorPubkey string
 	Kind         int64
+	RootID       sql.NullString
+	ParentID     sql.NullString
+	ParentAuthor sql.NullString
 }
 
 type NoteTag struct {

@@ -161,8 +161,15 @@ func (p *Post) handleCreate(ctx context.Context, req CreateRequest) (CreateRespo
 // handleFeed is the tag feed: a real, indexed storage query
 // (repository.NoteRepository.ListByTag), not a filter over an
 // already-loaded general timeline.
+//
+// Scoped to Kind (posts only) at the repository layer: a comment (ticket
+// 11) inherits its root's tags too, purely so the existing rating
+// mechanism can credit it exactly like a post (ADR 0008 — "a comment is
+// now a first-class tag-credit target"), which would otherwise also
+// surface every comment on every tagged post here alongside the posts
+// themselves.
 func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, error) {
-	notes, err := p.notes.ListByTag(ctx, normalizeTag(req.Tag))
+	notes, err := p.notes.ListByTag(ctx, normalizeTag(req.Tag), Kind)
 	if err != nil {
 		return FeedResponse{}, err
 	}

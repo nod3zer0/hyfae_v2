@@ -21,6 +21,12 @@ type sqlNoteRepo struct {
 // (if any) are cleared and the new ones inserted in the same transaction,
 // so a reader never observes a note with a stale or partial tag set.
 func (r *sqlNoteRepo) Save(ctx context.Context, note network.Note) error {
+	var rootID, parentID, parentAuthor sql.NullString
+	if note.ReplyTo != nil {
+		rootID = sql.NullString{String: note.ReplyTo.Root, Valid: true}
+		parentID = sql.NullString{String: note.ReplyTo.ID, Valid: true}
+		parentAuthor = sql.NullString{String: note.ReplyTo.Author, Valid: true}
+	}
 	return withTx(ctx, r.pool, r.q, func(q *db.Queries) error {
 		if err := q.SaveNote(ctx, db.SaveNoteParams{
 			ID:           note.ID,
@@ -28,6 +34,9 @@ func (r *sqlNoteRepo) Save(ctx context.Context, note network.Note) error {
 			Timestamp:    note.Timestamp.UTC().Unix(),
 			AuthorPubkey: note.Author.Node.Pubkey,
 			Kind:         int64(note.Kind),
+			RootID:       rootID,
+			ParentID:     parentID,
+			ParentAuthor: parentAuthor,
 		}); err != nil {
 			return err
 		}
@@ -125,10 +134,27 @@ func (r *sqlNoteRepo) ListByKind(ctx context.Context, kind int) ([]network.Note,
 // user's own ingested notes) the simplicity is worth more than the extra
 // round trips. Revisit with a batched fetch if a tag feed's result size
 // ever makes that cost real.
-func (r *sqlNoteRepo) ListByTag(ctx context.Context, tag string) ([]network.Note, error) {
+func (r *sqlNoteRepo) ListByTag(ctx context.Context, tag string, kind int) ([]network.Note, error) {
 	var notes []network.Note
 	err := withTx(ctx, r.pool, r.q, func(q *db.Queries) error {
-		rows, err := q.ListNotesByTag(ctx, tag)
+		rows, err := q.ListNotesByTag(ctx, db.ListNotesByTagParams{Tag: tag, Kind: int64(kind)})
+		if err != nil {
+			return err
+		}
+		notes, err = attachTagsToAll(ctx, q, notesFromRows(rows))
+		return err
+	})
+	return notes, err
+}
+
+// ListByRoot is a comment thread's storage (ticket 11): every note whose
+// root_id is rootID — a comment at any nesting depth, regardless of which
+// immediate parent it replies to — oldest first, the natural order for
+// reading a discussion.
+func (r *sqlNoteRepo) ListByRoot(ctx context.Context, rootID string) ([]network.Note, error) {
+	var notes []network.Note
+	err := withTx(ctx, r.pool, r.q, func(q *db.Queries) error {
+		rows, err := q.ListNotesByRoot(ctx, sql.NullString{String: rootID, Valid: true})
 		if err != nil {
 			return err
 		}
@@ -161,13 +187,21 @@ func attachTagsToAll(ctx context.Context, q *db.Queries, notes []network.Note) (
 }
 
 func noteFromRow(row db.Note) network.Note {
-	return network.Note{
+	n := network.Note{
 		ID:        row.ID,
 		Content:   row.Content,
 		Timestamp: time.Unix(row.Timestamp, 0).UTC(),
 		Author:    social.Contact{Node: social.NewNode(row.AuthorPubkey, "")},
 		Kind:      int(row.Kind),
 	}
+	if row.RootID.Valid {
+		n.ReplyTo = &network.NoteRef{
+			ID:     row.ParentID.String,
+			Root:   row.RootID.String,
+			Author: row.ParentAuthor.String,
+		}
+	}
+	return n
 }
 
 func notesFromRows(rows []db.Note) []network.Note {

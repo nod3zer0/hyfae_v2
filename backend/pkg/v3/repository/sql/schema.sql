@@ -11,8 +11,18 @@ CREATE TABLE IF NOT EXISTS notes (
     content       TEXT    NOT NULL,
     timestamp     INTEGER NOT NULL,
     author_pubkey TEXT    NOT NULL,
-    kind          INTEGER NOT NULL DEFAULT 0
+    kind          INTEGER NOT NULL DEFAULT 0,
+    -- Thread linkage (NIP-22 comments, ticket 11): root_id is the thing
+    -- ultimately being discussed (a post, a wiki article, another
+    -- comment); parent_id is the immediate reply target, equal to
+    -- root_id for a top-level comment. NULL for a note that isn't a
+    -- reply to anything.
+    root_id       TEXT,
+    parent_id     TEXT,
+    parent_author TEXT
 );
+
+CREATE INDEX IF NOT EXISTS idx_notes_root ON notes(root_id);
 
 -- Flat tags (ADR 0010): a note carries any number of tags, each an
 -- independent membership — no parent/child relationship between tags, and

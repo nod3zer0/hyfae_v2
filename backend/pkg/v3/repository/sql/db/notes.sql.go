@@ -7,6 +7,7 @@ package db
 
 import (
 	"context"
+	"database/sql"
 )
 
 const addNoteTag = `-- name: AddNoteTag :exec
@@ -43,7 +44,7 @@ func (q *Queries) DeleteNoteTags(ctx context.Context, noteID string) error {
 }
 
 const getNote = `-- name: GetNote :one
-SELECT id, content, timestamp, author_pubkey, kind
+SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author
 FROM notes WHERE id = ?
 `
 
@@ -56,12 +57,15 @@ func (q *Queries) GetNote(ctx context.Context, id string) (Note, error) {
 		&i.Timestamp,
 		&i.AuthorPubkey,
 		&i.Kind,
+		&i.RootID,
+		&i.ParentID,
+		&i.ParentAuthor,
 	)
 	return i, err
 }
 
 const listNotes = `-- name: ListNotes :many
-SELECT id, content, timestamp, author_pubkey, kind
+SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author
 FROM notes ORDER BY timestamp DESC
 `
 
@@ -80,6 +84,9 @@ func (q *Queries) ListNotes(ctx context.Context) ([]Note, error) {
 			&i.Timestamp,
 			&i.AuthorPubkey,
 			&i.Kind,
+			&i.RootID,
+			&i.ParentID,
+			&i.ParentAuthor,
 		); err != nil {
 			return nil, err
 		}
@@ -95,7 +102,7 @@ func (q *Queries) ListNotes(ctx context.Context) ([]Note, error) {
 }
 
 const listNotesByAuthor = `-- name: ListNotesByAuthor :many
-SELECT id, content, timestamp, author_pubkey, kind
+SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author
 FROM notes WHERE author_pubkey = ? ORDER BY timestamp DESC
 `
 
@@ -114,6 +121,9 @@ func (q *Queries) ListNotesByAuthor(ctx context.Context, authorPubkey string) ([
 			&i.Timestamp,
 			&i.AuthorPubkey,
 			&i.Kind,
+			&i.RootID,
+			&i.ParentID,
+			&i.ParentAuthor,
 		); err != nil {
 			return nil, err
 		}
@@ -129,7 +139,7 @@ func (q *Queries) ListNotesByAuthor(ctx context.Context, authorPubkey string) ([
 }
 
 const listNotesByKind = `-- name: ListNotesByKind :many
-SELECT id, content, timestamp, author_pubkey, kind
+SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author
 FROM notes WHERE kind = ? ORDER BY timestamp DESC
 `
 
@@ -148,6 +158,49 @@ func (q *Queries) ListNotesByKind(ctx context.Context, kind int64) ([]Note, erro
 			&i.Timestamp,
 			&i.AuthorPubkey,
 			&i.Kind,
+			&i.RootID,
+			&i.ParentID,
+			&i.ParentAuthor,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listNotesByRoot = `-- name: ListNotesByRoot :many
+SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author
+FROM notes WHERE root_id = ? ORDER BY timestamp ASC
+`
+
+// Every note in a thread (a comment, at any nesting depth, whose root_id
+// is this thread's root), oldest first: the natural reading order for a
+// discussion, unlike every other List* here which orders newest first.
+func (q *Queries) ListNotesByRoot(ctx context.Context, rootID sql.NullString) ([]Note, error) {
+	rows, err := q.db.QueryContext(ctx, listNotesByRoot, rootID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Note{}
+	for rows.Next() {
+		var i Note
+		if err := rows.Scan(
+			&i.ID,
+			&i.Content,
+			&i.Timestamp,
+			&i.AuthorPubkey,
+			&i.Kind,
+			&i.RootID,
+			&i.ParentID,
+			&i.ParentAuthor,
 		); err != nil {
 			return nil, err
 		}
@@ -163,15 +216,23 @@ func (q *Queries) ListNotesByKind(ctx context.Context, kind int64) ([]Note, erro
 }
 
 const listNotesByTag = `-- name: ListNotesByTag :many
-SELECT n.id, n.content, n.timestamp, n.author_pubkey, n.kind
+SELECT n.id, n.content, n.timestamp, n.author_pubkey, n.kind, n.root_id, n.parent_id, n.parent_author
 FROM notes n
 JOIN note_tags t ON t.note_id = n.id
-WHERE t.tag = ?
+WHERE t.tag = ? AND n.kind = ?
 ORDER BY n.timestamp DESC
 `
 
-func (q *Queries) ListNotesByTag(ctx context.Context, tag string) ([]Note, error) {
-	rows, err := q.db.QueryContext(ctx, listNotesByTag, tag)
+type ListNotesByTagParams struct {
+	Tag  string
+	Kind int64
+}
+
+// Filtered to a single kind, not just a tag: a comment (ticket 11) copies
+// its root's tags for rating credit, so a plain tag-only query would mix
+// comments in with whatever kind the caller actually wants back.
+func (q *Queries) ListNotesByTag(ctx context.Context, arg ListNotesByTagParams) ([]Note, error) {
+	rows, err := q.db.QueryContext(ctx, listNotesByTag, arg.Tag, arg.Kind)
 	if err != nil {
 		return nil, err
 	}
@@ -185,6 +246,9 @@ func (q *Queries) ListNotesByTag(ctx context.Context, tag string) ([]Note, error
 			&i.Timestamp,
 			&i.AuthorPubkey,
 			&i.Kind,
+			&i.RootID,
+			&i.ParentID,
+			&i.ParentAuthor,
 		); err != nil {
 			return nil, err
 		}
@@ -227,13 +291,16 @@ func (q *Queries) ListTagsForNote(ctx context.Context, noteID string) ([]string,
 }
 
 const saveNote = `-- name: SaveNote :exec
-INSERT INTO notes (id, content, timestamp, author_pubkey, kind)
-VALUES (?, ?, ?, ?, ?)
+INSERT INTO notes (id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(id) DO UPDATE SET
     content       = excluded.content,
     timestamp     = excluded.timestamp,
     author_pubkey = excluded.author_pubkey,
-    kind          = excluded.kind
+    kind          = excluded.kind,
+    root_id       = excluded.root_id,
+    parent_id     = excluded.parent_id,
+    parent_author = excluded.parent_author
 `
 
 type SaveNoteParams struct {
@@ -242,6 +309,9 @@ type SaveNoteParams struct {
 	Timestamp    int64
 	AuthorPubkey string
 	Kind         int64
+	RootID       sql.NullString
+	ParentID     sql.NullString
+	ParentAuthor sql.NullString
 }
 
 func (q *Queries) SaveNote(ctx context.Context, arg SaveNoteParams) error {
@@ -251,6 +321,9 @@ func (q *Queries) SaveNote(ctx context.Context, arg SaveNoteParams) error {
 		arg.Timestamp,
 		arg.AuthorPubkey,
 		arg.Kind,
+		arg.RootID,
+		arg.ParentID,
+		arg.ParentAuthor,
 	)
 	return err
 }

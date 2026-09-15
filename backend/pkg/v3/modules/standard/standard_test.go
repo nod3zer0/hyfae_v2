@@ -135,6 +135,38 @@ func TestRatingModule_RoundTripsThroughRealRegistration(t *testing.T) {
 	}
 }
 
+func TestCommentModule_RoundTripsThroughRealRegistration(t *testing.T) {
+	infos := registeredOnly(t, "comment")
+
+	id, err := identity.Generate()
+	if err != nil {
+		t.Fatalf("identity.Generate: %v", err)
+	}
+	store, err := sqlstore.NewStore(":memory:")
+	if err != nil {
+		t.Fatalf("sqlstore.NewStore: %v", err)
+	}
+	t.Cleanup(func() { store.Close() })
+
+	e, err := engine.New(infos,
+		engine.WithSigner(id.Signer),
+		engine.WithPublisher(messaging.PublisherFunc(func(context.Context, nostr.Event) error { return nil })),
+		engine.WithStore(store),
+	)
+	if err != nil {
+		t.Fatalf("engine.New: %v", err)
+	}
+	t.Cleanup(func() { e.Shutdown(context.Background()) })
+
+	out, err := e.Handle(context.Background(), "comment", "list", json.RawMessage(`{"rootId":"nobody"}`))
+	if err != nil {
+		t.Fatalf("Handle(list): %v", err)
+	}
+	if string(out) != `{"comments":[]}` {
+		t.Fatalf("list output = %s, want empty comments", out)
+	}
+}
+
 func TestSwarmModule_RoundTripsThroughRealRegistration(t *testing.T) {
 	infos := registeredOnly(t, "swarm")
 

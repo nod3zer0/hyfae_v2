@@ -1,0 +1,285 @@
+// Package comment implements the one primitive for discussing or arguing
+// about anything — a post, a wiki article, or another comment (ticket 11).
+// It replaces every ad hoc reply mechanism with a single, reusable
+// "discuss any event" wire format: NIP-22 (kind 1111), exactly the
+// primitive ADR 0019 calls for, reusing the pre-v3 pkg/comment's own wire
+// shape (E/K/P for the root, e/k/p for the immediate parent) rather than
+// inventing a new one.
+//
+// A comment is freeform at write time — no stance, source, or citation
+// field exists anywhere in this module, by design (ADR 0019: structure
+// lives in escalation, never forced on every casual reply). It becomes
+// ratable exactly like a post through the existing rating module with no
+// changes to it at all: a comment inherits its root's tags, so
+// rating.rate(postID=<comment's own ID>) already works, since the rating
+// module only ever needs a network.Note's Author and Tags — it has no
+// idea, and no need to know, whether the note it's rating is a post or a
+// comment (ADR 0008: "a comment is now a first-class tag-credit target
+// like any other content," extending the existing mechanism, not a second
+// parallel one).
+package comment
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strconv"
+
+	"github.com/nbd-wtf/go-nostr"
+
+	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/messaging"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
+)
+
+func init() {
+	module.Register(&Comment{})
+}
+
+// Kind is NIP-22's standardized generic comment kind — not a custom
+// application kind like friendship/rating/dispute use, since a comment is
+// meant to be readable by any standard Nostr client (ADR 0011: reuse a
+// NIP by default).
+const Kind = 1111
+
+// Comment is the module. All state is captured once, at Provision, from
+// module.Context — nothing here is constructed or resolved on its own.
+type Comment struct {
+	identity identity.Signer
+	publish  messaging.Publisher
+	notes    repository.NoteRepository
+	self     string
+}
+
+func (*Comment) HyfaeModule() module.ModuleInfo {
+	return module.ModuleInfo{
+		ID:  "comment",
+		New: func() module.Module { return &Comment{} },
+	}
+}
+
+var (
+	_ module.Provisioner = (*Comment)(nil)
+	_ module.Validator   = (*Comment)(nil)
+	_ module.Handler     = (*Comment)(nil)
+	_ module.Subscriber  = (*Comment)(nil)
+)
+
+func (c *Comment) Provision(ctx module.Context) error {
+	c.publish = ctx.Publish
+	c.notes = nil
+	if ctx.Store != nil {
+		c.notes = ctx.Store.Notes()
+	}
+	c.identity = ctx.Identity
+	c.self = ""
+	if ctx.Identity != nil {
+		c.self = ctx.Identity.Pubkey()
+	}
+	return nil
+}
+
+// Validate rejects a configuration that could never actually create or
+// find a comment, before any module's background work begins.
+func (c *Comment) Validate() error {
+	if c.self == "" {
+		return fmt.Errorf("comment: no identity configured")
+	}
+	if c.notes == nil {
+		return fmt.Errorf("comment: no store configured")
+	}
+	if c.publish == nil {
+		return fmt.Errorf("comment: no publisher configured")
+	}
+	return nil
+}
+
+// CreateRequest asks to comment on RootID (a post, a wiki article, or
+// another comment — this module neither knows nor cares which). ParentID
+// is the immediate reply target; leave it empty for a top-level comment
+// on the root itself. Content is freeform: no stance, source, or citation
+// field exists to fill in.
+type CreateRequest struct {
+	RootID   string `json:"rootId"`
+	ParentID string `json:"parentId"`
+	Content  string `json:"content"`
+}
+
+// CreateResponse echoes the persisted comment.
+type CreateResponse struct {
+	Comment network.Note `json:"comment"`
+	// Published is false when the comment was saved locally but the
+	// network send failed — see the post module's own CreateResponse for
+	// why this is a successful-but-unpublished result, not an error.
+	Published bool `json:"published"`
+}
+
+// ListRequest asks for every comment in the thread rooted at RootID.
+type ListRequest struct {
+	RootID string `json:"rootId"`
+}
+
+// ListResponse carries the whole thread, oldest first.
+type ListResponse struct {
+	Comments []network.Note `json:"comments"`
+}
+
+func (c *Comment) Operations() []module.Operation {
+	return []module.Operation{
+		module.Op("create", c.handleCreate),
+		module.Op("list", c.handleList),
+	}
+}
+
+// handleCreate signs and publishes a plain NIP-22 comment tagged with the
+// root (E/K/P) and immediate parent (e/k/p) it replies to, then persists
+// it locally carrying the root's own tags — the one thing that makes it
+// ratable exactly like the root would be, through the existing rating
+// module unchanged.
+func (c *Comment) handleCreate(ctx context.Context, req CreateRequest) (CreateResponse, error) {
+	if req.RootID == "" {
+		return CreateResponse{}, fmt.Errorf("comment: rootId is required")
+	}
+	root, err := c.notes.Get(ctx, req.RootID)
+	if err != nil {
+		return CreateResponse{}, fmt.Errorf("comment: look up root %q: %w", req.RootID, err)
+	}
+
+	parentID := req.ParentID
+	if parentID == "" {
+		parentID = root.ID
+	}
+	parentKind, parentAuthor := root.Kind, root.Author.Node.Pubkey
+	if parentID != root.ID {
+		parent, err := c.notes.Get(ctx, parentID)
+		if err != nil {
+			return CreateResponse{}, fmt.Errorf("comment: look up parent %q: %w", parentID, err)
+		}
+		// A note can only be a valid parent within this thread if it is
+		// itself a comment already rooted at req.RootID — otherwise a
+		// caller could point RootID and ParentID at two unrelated threads,
+		// producing a wire event whose e/k/p tags misattribute a reply to
+		// content it never actually replied to.
+		if parent.ReplyTo == nil || parent.ReplyTo.Root != root.ID {
+			return CreateResponse{}, fmt.Errorf("comment: parent %q does not belong to the thread rooted at %q", parentID, root.ID)
+		}
+		parentKind, parentAuthor = parent.Kind, parent.Author.Node.Pubkey
+	}
+
+	evt := nostr.Event{
+		PubKey:    c.self,
+		Kind:      Kind,
+		Content:   req.Content,
+		CreatedAt: nostr.Now(),
+		Tags: nostr.Tags{
+			{"E", root.ID},
+			{"K", strconv.Itoa(root.Kind)},
+			{"P", root.Author.Node.Pubkey},
+			{"e", parentID},
+			{"k", strconv.Itoa(parentKind)},
+			{"p", parentAuthor},
+		},
+	}
+	if err := c.identity.Sign(&evt); err != nil {
+		return CreateResponse{}, fmt.Errorf("comment: sign: %w", err)
+	}
+
+	note := network.Note{
+		ID:        evt.ID,
+		Content:   evt.Content,
+		Timestamp: evt.CreatedAt.Time(),
+		Author:    social.Contact{Node: social.NewNode(c.self, "")},
+		Kind:      Kind,
+		Tags:      root.Tags,
+		ReplyTo:   &network.NoteRef{ID: parentID, Root: root.ID, Author: parentAuthor},
+	}
+	if err := c.notes.Save(ctx, note); err != nil {
+		return CreateResponse{}, fmt.Errorf("comment: save: %w", err)
+	}
+	if err := c.publish.Publish(ctx, evt); err != nil {
+		return CreateResponse{Comment: note, Published: false}, nil
+	}
+	return CreateResponse{Comment: note, Published: true}, nil
+}
+
+func (c *Comment) handleList(ctx context.Context, req ListRequest) (ListResponse, error) {
+	comments, err := c.notes.ListByRoot(ctx, req.RootID)
+	if err != nil {
+		return ListResponse{}, err
+	}
+	return ListResponse{Comments: comments}, nil
+}
+
+// Subscriptions ingests kind:1111 comments this node's engine sees — its
+// own (echoed back, redundantly with handleCreate's own save, which
+// Save's upsert makes harmless) and everyone else's. A comment whose root
+// this node doesn't have locally is dropped, not stored: without the
+// root, its tags (needed for rating-credit) can't be resolved, and a
+// comment nobody here has context for isn't usefully creditable anyway —
+// the same "can't be usefully used, so don't bother storing" reasoning
+// the post module applies to untagged posts.
+//
+// Known, deliberately deferred limitation, the same one carried by every
+// other broad-kind ingestion in this substrate (post's own kind:1
+// subscription, rating's ratings/disputes subscriptions): no trust/volume
+// gate exists yet: see those modules' own doc comments for why building
+// one here would preempt the project's dedicated WoT/anti-amplification
+// work rather than extend it.
+func (c *Comment) Subscriptions() []module.Subscription {
+	return []module.Subscription{
+		{
+			Name: "comments",
+			Filter: func(module.Context) nostr.Filter {
+				return nostr.Filter{Kinds: []int{Kind}}
+			},
+			Handle: func(ctx module.Context, evt *nostr.Event) error {
+				return ingestComment(ctx, evt)
+			},
+		},
+	}
+}
+
+func ingestComment(ctx module.Context, evt *nostr.Event) error {
+	// Resolved via a full loop rather than Tags.Find, matching the pre-v3
+	// pkg/comment's own ParseComment: NIP-22 permits more than one context
+	// tag on an event from a third-party client, and Find would silently
+	// take the first occurrence rather than the last.
+	var rootID, parentID, parentAuthor string
+	for _, tag := range evt.Tags {
+		if len(tag) < 2 {
+			continue
+		}
+		switch tag[0] {
+		case "E":
+			rootID = tag[1]
+		case "e":
+			parentID = tag[1]
+		case "p":
+			parentAuthor = tag[1]
+		}
+	}
+	if rootID == "" || parentID == "" {
+		return nil // malformed, nothing to record
+	}
+	root, err := ctx.Store.Notes().Get(ctx, rootID)
+	if err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			return nil // root not known locally; can't resolve tags for credit
+		}
+		return err
+	}
+
+	note := network.Note{
+		ID:        evt.ID,
+		Content:   evt.Content,
+		Timestamp: evt.CreatedAt.Time(),
+		Author:    social.Contact{Node: social.NewNode(evt.PubKey, "")},
+		Kind:      Kind,
+		Tags:      root.Tags,
+		ReplyTo:   &network.NoteRef{ID: parentID, Root: rootID, Author: parentAuthor},
+	}
+	return ctx.Store.Notes().Save(ctx, note)
+}

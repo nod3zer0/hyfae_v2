@@ -60,10 +60,17 @@ type NoteRepository interface {
 	ListByAuthor(ctx context.Context, pubkey string) ([]network.Note, error)
 	// ListByKind returns notes of a specific kind.
 	ListByKind(ctx context.Context, kind int) ([]network.Note, error)
-	// ListByTag returns every note carrying tag, most recently updated
-	// first — the storage behind a tag feed. Tags are flat (ADR 0010): this
-	// is a plain membership lookup, never a hierarchy walk.
-	ListByTag(ctx context.Context, tag string) ([]network.Note, error)
+	// ListByTag returns every note of the given kind carrying tag, most
+	// recently updated first — the storage behind a tag feed. Tags are
+	// flat (ADR 0010): this is a plain membership lookup, never a
+	// hierarchy walk. Scoped to kind (ticket 11): a comment copies its
+	// root's tags for rating credit, so a tag-only lookup would otherwise
+	// mix comments in with whatever kind the caller actually wants.
+	ListByTag(ctx context.Context, tag string, kind int) ([]network.Note, error)
+	// ListByRoot returns every note in a thread (a comment at any nesting
+	// depth whose ReplyTo.Root is rootID), oldest first — the storage
+	// behind reading a discussion (ticket 11).
+	ListByRoot(ctx context.Context, rootID string) ([]network.Note, error)
 }
 
 // WoTRepository persists Web-of-Trust ratings.

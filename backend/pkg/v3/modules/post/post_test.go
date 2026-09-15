@@ -13,8 +13,10 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/post"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
 )
 
 // user bundles one identity's engine and store — mirroring the friendship
@@ -112,6 +114,37 @@ func TestPost_FeedIsScopedToItsOwnTagOnly(t *testing.T) {
 	alice.handle(t, "feed", post.FeedRequest{Tag: "golang"}, &feed)
 	if len(feed.Notes) != 1 || feed.Notes[0].Content != "a" {
 		t.Fatalf("feed(golang) = %+v, want exactly the golang-tagged post", feed.Notes)
+	}
+}
+
+func TestPost_FeedExcludesCommentsEvenWhenTheyCarryTheSameTags(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+
+	var created post.CreateResponse
+	alice.handle(t, "create", post.CreateRequest{Content: "a", Tags: []string{"golang"}}, &created)
+
+	// A comment (ticket 11) inherits its root's tags so the rating
+	// mechanism can credit it — seeded directly here (kind 1111, NIP-22)
+	// rather than via the comment module, to test the post module's own
+	// filtering in isolation.
+	const kindComment = 1111
+	comment := network.Note{
+		ID:      "a-comment",
+		Content: "nice post",
+		Author:  social.Contact{Node: social.NewNode("commenter", "")},
+		Kind:    kindComment,
+		Tags:    []string{"golang"},
+		ReplyTo: &network.NoteRef{ID: created.Note.ID, Root: created.Note.ID, Author: alice.pubkey()},
+	}
+	if err := alice.store.Notes().Save(context.Background(), comment); err != nil {
+		t.Fatalf("seed comment: %v", err)
+	}
+
+	var feed post.FeedResponse
+	alice.handle(t, "feed", post.FeedRequest{Tag: "golang"}, &feed)
+	if len(feed.Notes) != 1 || feed.Notes[0].ID != created.Note.ID {
+		t.Fatalf("feed(golang) = %+v, want only the post, not the comment sharing its tag", feed.Notes)
 	}
 }
 

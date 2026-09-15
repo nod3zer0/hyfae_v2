@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 	_ "embed"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -50,11 +51,63 @@ func NewStore(dsn string) (*SQLStore, error) {
 	// makes that impossible by construction instead of relying on a
 	// shared-cache DSN incantation.
 	pool.SetMaxOpenConns(1)
+	// Must run before schema below: schema's CREATE TABLE IF NOT EXISTS is a
+	// no-op against a notes table that predates these columns, and the
+	// CREATE INDEX on root_id that follows it would then fail outright
+	// against that same pre-existing table.
+	if err := ensureNoteThreadColumns(pool); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("ensure notes thread columns: %w", err)
+	}
 	if _, err = pool.Exec(schema); err != nil {
 		pool.Close()
 		return nil, fmt.Errorf("apply schema: %w", err)
 	}
 	return newStore(pool, db.New(pool)), nil
+}
+
+// ensureNoteThreadColumns adds the ticket 11 thread-linkage columns
+// (root_id, parent_id, parent_author) to a notes table that was created by
+// a build predating them — a data-preserving column addition, the same
+// PRAGMA table_info convention pkg/store's own ensureRawEventColumn uses,
+// rather than bumping some schema version and wiping the database.
+func ensureNoteThreadColumns(pool *sql.DB) error {
+	var name string
+	switch err := pool.QueryRow("SELECT name FROM sqlite_master WHERE type='table' AND name='notes'").Scan(&name); {
+	case errors.Is(err, sql.ErrNoRows):
+		return nil // notes doesn't exist yet; schema below creates it with every column already
+	case err != nil:
+		return fmt.Errorf("check notes table: %w", err)
+	}
+
+	rows, err := pool.Query("PRAGMA table_info(notes)")
+	if err != nil {
+		return fmt.Errorf("table_info(notes): %w", err)
+	}
+	defer rows.Close()
+	existing := make(map[string]bool)
+	for rows.Next() {
+		var cid, notnull, pk int
+		var colName, ctype string
+		var dflt sql.NullString
+		if err := rows.Scan(&cid, &colName, &ctype, &notnull, &dflt, &pk); err != nil {
+			return err
+		}
+		existing[colName] = true
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+
+	for _, col := range []string{"root_id", "parent_id", "parent_author"} {
+		if existing[col] {
+			continue
+		}
+		if _, err := pool.Exec("ALTER TABLE notes ADD COLUMN " + col + " TEXT"); err != nil {
+			return fmt.Errorf("add column %s: %w", col, err)
+		}
+	}
+	return nil
 }
 
 // withForeignKeysOn adds go-sqlite3's _foreign_keys DSN parameter, which
