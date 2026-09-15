@@ -6,6 +6,7 @@ import (
 	"errors"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/nbd-wtf/go-nostr"
 
@@ -15,14 +16,16 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 	post "nod3zer0/hyfae-v2/backend/pkg/v3/modules/post"
 	rating "nod3zer0/hyfae-v2/backend/pkg/v3/modules/rating"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
 )
 
-// user bundles one identity's engine — both post and rating modules
-// registered, since rating a post needs the post module to have created
-// (and locally indexed) it first.
+// user bundles one identity's engine and store — both post and rating
+// modules registered, since rating a post needs the post module to have
+// created (and locally indexed) it first.
 type user struct {
 	id     *identity.Identity
+	store  *sqlstore.SQLStore
 	engine *engine.Engine
 }
 
@@ -52,7 +55,34 @@ func newUser(t *testing.T, net *enginetest.FakeNetwork) *user {
 	t.Cleanup(func() { e.Shutdown(context.Background()) })
 	net.Register(e)
 
-	return &user{id: id, engine: e}
+	return &user{id: id, store: store, engine: e}
+}
+
+// befriend seeds an accepted friendship on both sides directly, bypassing
+// the friendship module's own request/accept protocol — irrelevant to
+// what these propagation tests are proving.
+func befriend(t *testing.T, a, b *user) {
+	t.Helper()
+	if err := a.store.Friendship().Upsert(context.Background(), repository.Friendship{
+		PeerPubkey: b.pubkey(), Direction: repository.FriendshipOutgoing, Status: repository.FriendshipAccepted, UpdatedAt: 1,
+	}); err != nil {
+		t.Fatalf("seed friendship: %v", err)
+	}
+	if err := b.store.Friendship().Upsert(context.Background(), repository.Friendship{
+		PeerPubkey: a.pubkey(), Direction: repository.FriendshipIncoming, Status: repository.FriendshipAccepted, UpdatedAt: 1,
+	}); err != nil {
+		t.Fatalf("seed friendship: %v", err)
+	}
+}
+
+// withShortDebounce shortens rating.TrustShareDebounce for the duration of
+// a test, restoring it afterward — Go test functions in this file run
+// sequentially, so a leftover override never bleeds into another test.
+func withShortDebounce(t *testing.T) {
+	t.Helper()
+	original := rating.TrustShareDebounce
+	rating.TrustShareDebounce = 20 * time.Millisecond
+	t.Cleanup(func() { rating.TrustShareDebounce = original })
 }
 
 func (u *user) pubkey() string { return u.id.Signer.Pubkey() }
@@ -466,4 +496,202 @@ func TestRating_RestartDuringConcurrentRatingDoesNotRace(t *testing.T) {
 	}
 	close(stop)
 	wg.Wait()
+}
+
+// ─── Ticket 09: trust propagation ──────────────────────────────────────────────
+
+func TestRating_PropagatesAFriendsQualityRatingToAnUnratedPerson(t *testing.T) {
+	withShortDebounce(t)
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+	carol := newUser(t, net)
+	befriend(t, alice, bob)
+
+	var created post.CreateResponse
+	carol.handle(t, "post", "create", post.CreateRequest{Content: "hi", Tags: []string{"golang"}}, &created)
+
+	// Bob must already trust alice's judgment in "golang" for her opinions
+	// to propagate to him at all — trusting a friend's taste in a topic is
+	// itself a form of direct trust, built the same way as any other.
+	bob.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "golang", Person: alice.pubkey(), Score: 0.8}, nil)
+
+	// Bob has never rated (or even heard of) carol before this.
+	var before rating.TrustResponse
+	bob.handle(t, "rating", "trust", rating.TrustRequest{Tag: "golang", Person: carol.pubkey()}, &before)
+	if before.Found {
+		t.Fatalf("expected bob to have no trust score for carol yet, got %+v", before)
+	}
+
+	alice.handle(t, "rating", "rate", rating.RateRequest{PostID: created.Note.ID, Quality: 0.9}, nil)
+	time.Sleep(5 * rating.TrustShareDebounce)
+
+	var after rating.TrustResponse
+	bob.handle(t, "rating", "trust", rating.TrustRequest{Tag: "golang", Person: carol.pubkey()}, &after)
+	if !after.Found || after.Score <= 0 {
+		t.Fatalf("bob's trust in carol after alice's broadcast = %+v, want a positive propagated score", after)
+	}
+}
+
+func TestRating_PropagatedTrustSurvivesRestart(t *testing.T) {
+	withShortDebounce(t)
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+	carol := newUser(t, net)
+	befriend(t, alice, bob)
+
+	var created post.CreateResponse
+	carol.handle(t, "post", "create", post.CreateRequest{Content: "hi", Tags: []string{"golang"}}, &created)
+	bob.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "golang", Person: alice.pubkey(), Score: 0.8}, nil)
+	alice.handle(t, "rating", "rate", rating.RateRequest{PostID: created.Note.ID, Quality: 0.9}, nil)
+	time.Sleep(5 * rating.TrustShareDebounce)
+
+	var before rating.TrustResponse
+	bob.handle(t, "rating", "trust", rating.TrustRequest{Tag: "golang", Person: carol.pubkey()}, &before)
+	if !before.Found || before.Score <= 0 {
+		t.Fatalf("expected a propagated trust score for carol before restart, got %+v", before)
+	}
+
+	// Provision rebuilds bob's engine from scratch on Restart; it must
+	// rehydrate from the persisted peer matrix, not just the self vector,
+	// or previously-ingested friends' propagated trust silently vanishes.
+	if err := bob.engine.Restart(context.Background(), "rating"); err != nil {
+		t.Fatalf("Restart: %v", err)
+	}
+
+	var after rating.TrustResponse
+	bob.handle(t, "rating", "trust", rating.TrustRequest{Tag: "golang", Person: carol.pubkey()}, &after)
+	if !after.Found || after.Score != before.Score {
+		t.Fatalf("trust in carol after restart = %+v, want it unchanged from before restart (%+v)", after, before)
+	}
+}
+
+func TestRating_SignalsFromNonFriendsDoNotPropagate(t *testing.T) {
+	withShortDebounce(t)
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+	carol := newUser(t, net)
+	// alice and bob are deliberately NOT friends.
+
+	var created post.CreateResponse
+	carol.handle(t, "post", "create", post.CreateRequest{Content: "hi", Tags: []string{"golang"}}, &created)
+	bob.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "golang", Person: alice.pubkey(), Score: 0.8}, nil)
+
+	alice.handle(t, "rating", "rate", rating.RateRequest{PostID: created.Note.ID, Quality: 0.9}, nil)
+	time.Sleep(5 * rating.TrustShareDebounce)
+
+	var trust rating.TrustResponse
+	bob.handle(t, "rating", "trust", rating.TrustRequest{Tag: "golang", Person: carol.pubkey()}, &trust)
+	if trust.Found {
+		t.Fatalf("bob's trust in carol = %+v, want not found — alice is not bob's friend, so her signal must not propagate", trust)
+	}
+}
+
+func TestRating_DoesNotRelayAFriendsPropagatedOpinionsFurther(t *testing.T) {
+	withShortDebounce(t)
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+	carol := newUser(t, net)
+	dave := newUser(t, net)
+	befriend(t, alice, bob)
+	befriend(t, bob, carol)
+	// carol is NOT alice's friend — nothing alice says should ever reach
+	// carol, whether directly or relayed through bob.
+
+	var created post.CreateResponse
+	dave.handle(t, "post", "create", post.CreateRequest{Content: "hi", Tags: []string{"golang"}}, &created)
+	bob.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "golang", Person: alice.pubkey(), Score: 0.8}, nil)
+	alice.handle(t, "rating", "rate", rating.RateRequest{PostID: created.Note.ID, Quality: 0.9}, nil)
+	time.Sleep(5 * rating.TrustShareDebounce)
+
+	// Confirm bob actually did learn about dave via alice first.
+	var bobTrust rating.TrustResponse
+	bob.handle(t, "rating", "trust", rating.TrustRequest{Tag: "golang", Person: dave.pubkey()}, &bobTrust)
+	if !bobTrust.Found {
+		t.Fatal("expected bob to have learned about dave via alice's propagated rating")
+	}
+
+	// Now bob rates something of his own, triggering his own broadcast to
+	// carol — his broadcast must carry only his own direct opinions
+	// (selfVector), never what he learned from alice (peerMatrix).
+	var carolPost post.CreateResponse
+	carol.handle(t, "post", "create", post.CreateRequest{Content: "carol's own post", Tags: []string{"rust"}}, &carolPost)
+	bob.handle(t, "rating", "rate", rating.RateRequest{PostID: carolPost.Note.ID, Quality: 0.5}, nil)
+	time.Sleep(5 * rating.TrustShareDebounce)
+
+	var carolTrust rating.TrustResponse
+	carol.handle(t, "rating", "trust", rating.TrustRequest{Tag: "golang", Person: dave.pubkey()}, &carolTrust)
+	if carolTrust.Found {
+		t.Fatalf("carol's trust in dave = %+v, want not found — bob must never relay alice's opinion of dave to carol", carolTrust)
+	}
+}
+
+func TestRating_PropagatedTrustReflectsOnlyQualityNeverAgreement(t *testing.T) {
+	withShortDebounce(t)
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+	carol := newUser(t, net)
+	befriend(t, alice, bob)
+
+	var created post.CreateResponse
+	carol.handle(t, "post", "create", post.CreateRequest{Content: "hi", Tags: []string{"golang"}}, &created)
+	bob.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "golang", Person: alice.pubkey(), Score: 0.8}, nil)
+
+	// Alice rates with high quality but strong disagreement — propagated
+	// trust must reflect only the quality axis.
+	alice.handle(t, "rating", "rate", rating.RateRequest{PostID: created.Note.ID, Agreement: -1, Quality: 0.9}, nil)
+	time.Sleep(5 * rating.TrustShareDebounce)
+
+	var trust rating.TrustResponse
+	bob.handle(t, "rating", "trust", rating.TrustRequest{Tag: "golang", Person: carol.pubkey()}, &trust)
+	if !trust.Found {
+		t.Fatal("expected a propagated trust score for carol")
+	}
+	// W2*W3 (0.25 by default) * alice's quality (0.9) = 0.225, entirely
+	// unaffected by her agreement=-1.
+	if trust.Score <= 0 {
+		t.Fatalf("propagated trust = %v, want a positive score derived from quality alone", trust.Score)
+	}
+}
+
+func TestRating_FriendAgreementsShowsRealValuesOrderedByTrustNeverBlended(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	self := newUser(t, net)
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+	dave := newUser(t, net)
+
+	var created post.CreateResponse
+	dave.handle(t, "post", "create", post.CreateRequest{Content: "hi", Tags: []string{"golang"}}, &created)
+
+	alice.handle(t, "rating", "rate", rating.RateRequest{PostID: created.Note.ID, Agreement: 1, Quality: 0.5}, nil)
+	bob.handle(t, "rating", "rate", rating.RateRequest{PostID: created.Note.ID, Agreement: -1, Quality: 0.5}, nil)
+
+	// self trusts bob more than alice, so bob's real, individually-stated
+	// disagreement must surface first, never blended with alice's.
+	self.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "golang", Person: alice.pubkey(), Score: 0.3}, nil)
+	self.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "golang", Person: bob.pubkey(), Score: 0.9}, nil)
+
+	var got rating.FriendAgreementsResponse
+	self.handle(t, "rating", "friendAgreements", rating.FriendAgreementsRequest{PostID: created.Note.ID}, &got)
+	if len(got.Agreements) != 0 {
+		t.Fatalf("friendAgreements before befriending anyone = %+v, want empty (neither alice nor bob is self's friend)", got.Agreements)
+	}
+
+	befriend(t, self, alice)
+	befriend(t, self, bob)
+	self.handle(t, "rating", "friendAgreements", rating.FriendAgreementsRequest{PostID: created.Note.ID}, &got)
+	if len(got.Agreements) != 2 {
+		t.Fatalf("friendAgreements = %+v, want exactly 2 (alice and bob)", got.Agreements)
+	}
+	if got.Agreements[0].FriendPubkey != bob.pubkey() || got.Agreements[0].Agreement != -1 {
+		t.Fatalf("most-trusted entry = %+v, want bob's real agreement=-1 first", got.Agreements[0])
+	}
+	if got.Agreements[1].FriendPubkey != alice.pubkey() || got.Agreements[1].Agreement != 1 {
+		t.Fatalf("second entry = %+v, want alice's real agreement=1", got.Agreements[1])
+	}
 }

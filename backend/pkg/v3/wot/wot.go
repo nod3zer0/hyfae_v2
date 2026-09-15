@@ -7,14 +7,23 @@ import (
 
 // Config controls the weights, pruning threshold, and ingestion gatekeeping.
 //
-// Formula:  S[a] = W1·t[a]  +  W2·W3·Σₙ( t[n]·M[n][a] )
+// Formula:  S[a] = W1·t[a]  +  W2·W3· ( Σₙ( t[n]·M[n][a] ) / Σₙ t[n] )
 //
-//   t       = selfVector  — the local user's direct ratings (1-D sparse)
-//   M       = peerMatrix  — gossip from the network        (2-D sparse)
+//	t       = selfVector  — the local user's direct ratings (1-D sparse)
+//	M       = peerMatrix  — gossip from the network        (2-D sparse)
+//
+// The transitive term is a trust-weighted AVERAGE of contributing peers'
+// own opinions, not a raw sum: a node's transitive score stays bounded in
+// [0, W2·W3] regardless of how many peers report an opinion about it (ADR
+// 0009 — "damped so it doesn't grow without bound as someone accumulates
+// more friends"). A single contributing peer's own value flows through
+// unchanged (scaled by W2·W3): the weighted average of one term is that
+// term, so trusting a lone source doesn't dilute their opinion, only
+// determines whether it's used at all (see isSenderTrusted).
 type Config struct {
 	W1              float64 // weight applied to direct scores in selfVector
-	W2              float64 // weight applied to the transitive sum
-	W3              float64 // per-hop weight multiplied inside the sum
+	W2              float64 // weight applied to the transitive average
+	W3              float64 // per-hop weight multiplied onto the average
 	Threshold       float64 // edges below this are pruned on write (e.g. 0.1)
 	IngestThreshold float64 // sender score below this → bulk payload rejected
 }
@@ -105,7 +114,18 @@ func (e *WoTEngine) RemoveSelf(tag, targetID string) {
 
 // ─── Peer matrix (network gossip) ─────────────────────────────────────────────
 
-// IngestBulk processes a trust payload from senderID.
+// IngestBulk processes a trust payload from senderID — always a full
+// current snapshot of the sender's opinions for each included tag, never
+// an incremental diff (this is what "bulk" means here: the wire mechanism
+// this exists for, ADR 0009's "own-opinion broadcast," always sends the
+// sender's entire self vector). Accordingly, each included tag's row for
+// senderID is REPLACED wholesale, not merged into: a target present in a
+// previous payload but absent from this one has been retracted by the
+// sender and must not linger. A tag omitted from updates entirely is left
+// untouched — if a sender's every rating in some tag has been retracted,
+// nothing here can distinguish "no news" from "everything revoked" for
+// that tag, since an empty/absent tag key looks the same either way; that
+// narrower edge case is a known residual gap, not attempted here.
 //
 // Gatekeeping: the sender's materialised score must be >= Config.IngestThreshold
 // in at least one tag, otherwise the entire payload is silently discarded and
@@ -127,16 +147,13 @@ func (e *WoTEngine) IngestBulk(senderID string, updates map[string]BulkUpdate) b
 		if _, ok := e.peerMatrix[tag]; !ok {
 			e.peerMatrix[tag] = make(map[string]map[string]float64)
 		}
-		if _, ok := e.peerMatrix[tag][senderID]; !ok {
-			e.peerMatrix[tag][senderID] = make(map[string]float64)
-		}
+		row := make(map[string]float64, len(targets))
 		for targetID, score := range targets {
-			if score < e.config.Threshold {
-				delete(e.peerMatrix[tag][senderID], targetID)
-			} else {
-				e.peerMatrix[tag][senderID][targetID] = score
+			if score >= e.config.Threshold {
+				row[targetID] = score
 			}
 		}
+		e.peerMatrix[tag][senderID] = row
 	}
 	return true
 }
@@ -171,7 +188,7 @@ func (e *WoTEngine) isSenderTrusted(senderID string) bool {
 
 // RecalculateScores rematerialises the score cache for every known tag.
 //
-// Uses the formula:  S[a] = W1·t[a] + W2·W3·Σₙ( t[n]·M[n][a] )
+// Uses the formula documented on Config: S[a] = W1·t[a] + W2·W3·(Σₙ(t[n]·M[n][a])/Σₙt[n])
 //
 // Complexity per tag: O(|t| · avg_out_degree_of_peers) — only existing edges
 // are visited; no N×N dense matrix is ever constructed.
@@ -213,18 +230,29 @@ func (e *WoTEngine) computeTag(tag string) map[string]float64 {
 		}
 	}
 
-	// Term 2: W2·W3·Σₙ(t[n]·M[n][a])
-	// Iterate only the peers the owner trusts (sparse t), then their outgoing
-	// edges (sparse M row) — never touches the full N×N space.
+	// Term 2: W2·W3 · (Σₙ(t[n]·M[n][a]) / Σₙ t[n])
+	// A trust-weighted AVERAGE of contributing peers' opinions about each
+	// node, not a raw sum — bounded in [0, W2·W3] no matter how many peers
+	// contribute, so a node with many friends reporting on someone doesn't
+	// trivially outscore one with few (ADR 0009). Iterates only the peers
+	// the owner trusts (sparse t), then their outgoing edges (sparse M
+	// row) — never touches the full N×N space.
 	if w2w3 := e.config.W2 * e.config.W3; w2w3 != 0 {
+		weightedSum := make(map[string]float64)
+		weightTotal := make(map[string]float64)
 		for peerID, myScore := range t {
 			peerRow, ok := M[peerID]
 			if !ok {
 				continue
 			}
-			contribution := w2w3 * myScore
 			for nodeID, peerScore := range peerRow {
-				result[nodeID] += contribution * peerScore
+				weightedSum[nodeID] += myScore * peerScore
+				weightTotal[nodeID] += myScore
+			}
+		}
+		for nodeID, sum := range weightedSum {
+			if total := weightTotal[nodeID]; total != 0 {
+				result[nodeID] += w2w3 * (sum / total)
 			}
 		}
 	}

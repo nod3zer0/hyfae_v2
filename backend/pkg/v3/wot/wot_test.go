@@ -64,8 +64,11 @@ func TestDirect_RemoveSelfDropsNode(t *testing.T) {
 // ─── Transitive trust (peerMatrix) ───────────────────────────────────────────
 
 func TestTransitive_SinglePeer(t *testing.T) {
-	// With W1=0: S[dave] = W2*W3 * (t[bob] * M[bob][dave])
-	//          = 0.5*0.5 * 0.8*0.7 = 0.14
+	// With W1=0: S[dave] = W2*W3 * (weighted average of one contributor)
+	//          = 0.5*0.5 * 0.7 = 0.175
+	// A single contributor's own value flows through unchanged — the
+	// weighted average of one term is that term, regardless of how much
+	// the owner trusts bob (trust only gates whether bob is used at all).
 	e := NewWoTEngine(cfg(0, 0.5, 0.5, 0, 0))
 	e.SetSelf("go", "bob", 0.8)
 	e.RecalculateScores() // materialise so bob is trusted for IngestBulk
@@ -77,13 +80,16 @@ func TestTransitive_SinglePeer(t *testing.T) {
 	e.RecalculateScores()
 
 	scores := e.GetFeedScores("go")
-	assertScore(t, scores, "dave", 0.5*0.5*0.8*0.7)
+	assertScore(t, scores, "dave", 0.5*0.5*0.7)
 	assertAbsent(t, scores, "bob") // W1=0 and no peer points to bob
 }
 
 func TestTransitive_MultiplePeersAccumulate(t *testing.T) {
-	// S[dave] = W2*W3*(t[bob]*M[bob][dave] + t[carol]*M[carol][dave])
-	//         = 0.25*(0.8*0.7 + 0.6*0.9) = 0.25*1.1 = 0.275
+	// S[dave] = W2*W3 * weighted-average(t[bob]*M[bob][dave], t[carol]*M[carol][dave])
+	//         = 0.25 * (0.8*0.7 + 0.6*0.9) / (0.8 + 0.6)
+	//         = 0.25 * 1.10 / 1.4 = 0.19642857...
+	// A normalized average, not a raw sum: bounded regardless of how many
+	// peers contribute (ADR 0009).
 	e := NewWoTEngine(cfg(0, 0.5, 0.5, 0, 0))
 	e.SetSelf("go", "bob", 0.8)
 	e.SetSelf("go", "carol", 0.6)
@@ -93,7 +99,38 @@ func TestTransitive_MultiplePeersAccumulate(t *testing.T) {
 	e.IngestBulk("carol", map[string]BulkUpdate{"go": {"dave": 0.9}})
 	e.RecalculateScores()
 
-	assertScore(t, e.GetFeedScores("go"), "dave", 0.5*0.5*(0.8*0.7+0.6*0.9))
+	assertScore(t, e.GetFeedScores("go"), "dave", 0.5*0.5*(0.8*0.7+0.6*0.9)/(0.8+0.6))
+}
+
+func TestTransitive_ManyPeersDoesNotOutscoreFewPeers(t *testing.T) {
+	// ADR 0009: propagated quality stays bounded and comparable regardless
+	// of how many friends contribute to it — a target rated 1.0 by 50
+	// equally-trusted friends must score the same as one rated 1.0 by a
+	// single friend, not 50x higher.
+	many := NewWoTEngine(cfg(0, 0.5, 0.5, 0, 0))
+	few := NewWoTEngine(cfg(0, 0.5, 0.5, 0, 0))
+
+	for i := 0; i < 50; i++ {
+		peer := string(rune('a' + i))
+		many.SetSelf("go", peer, 0.8)
+	}
+	many.RecalculateScores()
+	for i := 0; i < 50; i++ {
+		peer := string(rune('a' + i))
+		many.IngestBulk(peer, map[string]BulkUpdate{"go": {"target": 1.0}})
+	}
+	many.RecalculateScores()
+
+	few.SetSelf("go", "solo", 0.8)
+	few.RecalculateScores()
+	few.IngestBulk("solo", map[string]BulkUpdate{"go": {"target": 1.0}})
+	few.RecalculateScores()
+
+	manyScore, ok := many.GetScore("go", "target")
+	require.True(t, ok)
+	fewScore, ok := few.GetScore("go", "target")
+	require.True(t, ok)
+	assert.InDelta(t, fewScore, manyScore, eps, "50 equally-trusted friends reporting the same opinion must not outscore a single one reporting it")
 }
 
 // ─── Combined formula ─────────────────────────────────────────────────────────
@@ -101,8 +138,8 @@ func TestTransitive_MultiplePeersAccumulate(t *testing.T) {
 func TestCombined_DirectPlusTransitive(t *testing.T) {
 	// alice trusts carol directly (0.4) and trusts bob (0.8)
 	// bob trusts carol (0.6)
-	// S[carol] = W1*0.4 + W2*W3*(t[bob]*M[bob][carol])
-	//          = 1.0*0.4 + 0.5*0.5*(0.8*0.6) = 0.4 + 0.12 = 0.52
+	// S[carol] = W1*0.4 + W2*W3*(weighted average of one contributor, bob's 0.6)
+	//          = 1.0*0.4 + 0.5*0.5*0.6 = 0.4 + 0.15 = 0.55
 	e := NewWoTEngine(cfg(1.0, 0.5, 0.5, 0, 0))
 	e.SetSelf("go", "bob", 0.8)
 	e.SetSelf("go", "carol", 0.4)
@@ -111,7 +148,7 @@ func TestCombined_DirectPlusTransitive(t *testing.T) {
 	e.IngestBulk("bob", map[string]BulkUpdate{"go": {"carol": 0.6}})
 	e.RecalculateScores()
 
-	want := 1.0*0.4 + 0.5*0.5*(0.8*0.6)
+	want := 1.0*0.4 + 0.5*0.5*0.6
 	assertScore(t, e.GetFeedScores("go"), "carol", want)
 }
 
@@ -156,6 +193,28 @@ func TestIngestBulk_TrustedSenderAccepted(t *testing.T) {
 	// dave should appear transitively
 	_, present := e.GetFeedScores("go")["dave"]
 	assert.True(t, present)
+}
+
+func TestIngestBulk_ReplacesRatherThanMergesASendersRowSoRetractionsTakeEffect(t *testing.T) {
+	// IngestBulk always receives a full current snapshot from a sender,
+	// never a diff: a target present in an earlier payload but absent
+	// from a later one for the same tag has been retracted and must stop
+	// contributing, not linger forever.
+	e := NewWoTEngine(cfg(0, 1, 1, 0, 0))
+	e.SetSelf("go", "bob", 1.0)
+	e.RecalculateScores()
+
+	e.IngestBulk("bob", map[string]BulkUpdate{"go": {"carol": 0.9}})
+	e.RecalculateScores()
+	assertScore(t, e.GetFeedScores("go"), "carol", 0.9)
+
+	// bob's next broadcast no longer mentions carol at all — she has been
+	// retracted, not merely left unmentioned in this update.
+	e.IngestBulk("bob", map[string]BulkUpdate{"go": {"dave": 0.5}})
+	e.RecalculateScores()
+
+	assertAbsent(t, e.GetFeedScores("go"), "carol")
+	assertScore(t, e.GetFeedScores("go"), "dave", 0.5)
 }
 
 func TestIngestBulk_UnknownSenderRejected(t *testing.T) {
@@ -232,8 +291,9 @@ func TestDebounce_MultipleIngestsBeforeRecalculate(t *testing.T) {
 	e.IngestBulk("dave", map[string]BulkUpdate{"go": {"eve": 0.7}})
 	e.RecalculateScores()
 
-	// S[eve] = W2*W3*(1*0.5 + 1*0.6 + 1*0.7) = 0.25*1.8 = 0.45
-	assertScore(t, e.GetFeedScores("go"), "eve", 0.5*0.5*(0.5+0.6+0.7))
+	// S[eve] = W2*W3 * weighted-average(1*0.5, 1*0.6, 1*0.7) with equal
+	// weights = W2*W3 * plain average = 0.25 * 1.8/3 = 0.15
+	assertScore(t, e.GetFeedScores("go"), "eve", 0.5*0.5*(0.5+0.6+0.7)/3)
 }
 
 // ─── Read API ─────────────────────────────────────────────────────────────────
@@ -450,8 +510,9 @@ func TestScoreFeedItems_WithTransitiveScores(t *testing.T) {
 	e.IngestBulk("bob", map[string]BulkUpdate{"go": {"dave": 0.7}})
 	e.RecalculateScores()
 
-	// S[dave] = 0.5*0.5*0.8*0.7 = 0.14
+	// S[dave] = 0.5*0.5*0.7 = 0.175 (single contributor's value flows
+	// through unchanged under the normalized-average formula)
 	ranked := e.ScoreFeedItems([]FeedItem{{NodeID: "dave", Tag: "go"}})
 	require.Len(t, ranked, 1)
-	assert.InDelta(t, 0.5*0.5*0.8*0.7, ranked[0].Score, eps)
+	assert.InDelta(t, 0.5*0.5*0.7, ranked[0].Score, eps)
 }

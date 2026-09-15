@@ -1,22 +1,31 @@
-// Package rating implements content rating and person-trust (ticket 08):
-// rating a post on two independent axes — agreement (signed, first-person)
-// and quality (unsigned) — and deriving a person's per-tag trust from the
+// Package rating implements content rating and person-trust (ticket 08)
+// and its propagation between friends (ticket 09).
+//
+// Rating a post on two independent axes — agreement (signed, first-person)
+// and quality (unsigned) — derives a person's per-tag trust from the
 // quality of the content they've been rated on. Agreement is stored and
 // shown but never aggregated into trust: ADR 0009 is explicit that
 // agreement is never derived or propagated, not even one hop, not even
-// locally — only quality does that (see ADR 0009's title). Trust is
-// strictly per-tag; there is no single global reputation number.
+// locally — only quality does that. Trust is strictly per-tag; there is no
+// single global reputation number.
 //
-// This ticket is local-only: rating a post updates only the rater's own
-// view of the author's trust, sourced from the rater's own ratings plus an
-// optional direct override. Gossiping trust between peers (the peerMatrix
-// half of wot.WoTEngine) is ticket 09's job, not this one's.
+// Propagation (ticket 09) extends this node's own quality view with its
+// direct friends' own directly-broadcast opinions, damped and normalized
+// (see wot.Config's doc comment) so it stays bounded regardless of how
+// many friends contribute — never relayed through a chain of people, and
+// never looping back on the sender. This is wot.WoTEngine's existing
+// peerMatrix half, left unused by ticket 08 and activated here: a friend's
+// broadcast of their own self vector is ingested via IngestBulk exactly
+// the way it was always designed to be fed. Agreement is never part of
+// what's broadcast or ingested — only ever shown as each friend's own,
+// individually-attributed, real stated value (handleFriendAgreements).
 package rating
 
 import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"sort"
 	"sync"
 	"time"
 
@@ -44,6 +53,31 @@ const (
 	KindDispute = 8802
 )
 
+// KindTrustShare is the gift-wrapped rumor kind carrying this node's own
+// self vector to one friend at a time — "own-opinion broadcast", the
+// structurally loop-free wire mechanism ADR 0009 specifies (already how
+// the pre-v3 friendship.ShareTrustData worked). Unlike KindRating/
+// KindDispute this never appears on the wire unwrapped, so it only needs
+// to be unique among this node's own sealed-message kinds (see the post
+// module's own Kind for the same reasoning).
+const KindTrustShare = 8803
+
+// TrustShareDebounce is how long a burst of trust changes is coalesced
+// into a single broadcast — ADR 0009: "trigger on change, debounced/
+// coalesced rather than fired per individual rating." A new change
+// arriving while one is already scheduled does not push the deadline
+// back further, so a steady drip of ratings can't delay broadcasting
+// indefinitely. A package-level variable rather than a const so tests can
+// shorten it for fast, deterministic coverage of the debounce behavior
+// itself; production code should leave it at its default.
+//
+// Each Rating.Run reads this exactly once, at startup, not on every
+// debounce burst — set it before constructing the engine whose module
+// this becomes (as every test here does via withShortDebounce), never
+// concurrently with a running engine: nothing here synchronizes a change
+// against an in-flight Run goroutine's own read.
+var TrustShareDebounce = 2 * time.Second
+
 // disputePenaltyFactor is applied to a disputer's current trust in a tag
 // when one of their disputes is resolved invalid — a deliberately simple,
 // documented choice (ticket 08 doesn't prescribe an exact curve): halving
@@ -57,19 +91,30 @@ type wireRating struct {
 	Quality   float64 `json:"quality"`
 }
 
+// wireTrustShare is the trust-share rumor's content: this node's entire
+// current self vector (tag -> targetID -> quality-derived trust score),
+// matching wot.BulkUpdate's shape exactly so it can be handed straight to
+// IngestBulk on receipt. Never carries agreement — it isn't part of the
+// self vector to begin with (ADR 0009).
+type wireTrustShare struct {
+	Updates map[string]wot.BulkUpdate `json:"updates"`
+}
+
 // state bundles everything Provision derives from module.Context, swapped
 // in atomically so a concurrent reader (a Handle call, or a live
 // Subscription dispatch) never observes a torn mix of old and new
 // dependencies — see Provision's own doc comment for why this exists.
 type state struct {
-	identity identity.Signer
-	publish  messaging.Publisher
-	notes    repository.NoteRepository
-	ratings  repository.RatingRepository
-	disputes repository.DisputeRepository
-	wotStore repository.WoTRepository
-	self     string
-	engine   *wot.WoTEngine
+	identity   identity.Signer
+	publish    messaging.Publisher
+	seal       messaging.Sealer
+	notes      repository.NoteRepository
+	ratings    repository.RatingRepository
+	disputes   repository.DisputeRepository
+	wotStore   repository.WoTRepository
+	friendship repository.FriendshipRepository
+	self       string
+	engine     *wot.WoTEngine
 }
 
 // Rating is the module. All configuration lives in state, replaced
@@ -88,12 +133,21 @@ type Rating struct {
 	// earlier one — a lost update. Trust mutation is not a hot path, so
 	// coarse serialization costs nothing that matters here.
 	mutateMu sync.Mutex
+
+	// trigger signals Run's debounce loop that a broadcast is needed.
+	// Buffered(1) and only ever sent to non-blockingly: a pending signal
+	// already covers any further changes until Run drains it, which is
+	// exactly the coalescing trustShareDebounce documents. Created once in
+	// HyfaeModule's New (module construction happens once per engine; Run
+	// is likewise only ever started once), not per Provision, so it stays
+	// valid across a Restart.
+	trigger chan struct{}
 }
 
 func (*Rating) HyfaeModule() module.ModuleInfo {
 	return module.ModuleInfo{
 		ID:  "rating",
-		New: func() module.Module { return &Rating{} },
+		New: func() module.Module { return &Rating{trigger: make(chan struct{}, 1)} },
 	}
 }
 
@@ -102,6 +156,7 @@ var (
 	_ module.Validator   = (*Rating)(nil)
 	_ module.Handler     = (*Rating)(nil)
 	_ module.Subscriber  = (*Rating)(nil)
+	_ module.Worker      = (*Rating)(nil)
 )
 
 // Provision assembles a fresh state before installing it, so a concurrent
@@ -117,11 +172,13 @@ var (
 func (r *Rating) Provision(ctx module.Context) error {
 	var st state
 	st.publish = ctx.Publish
+	st.seal = ctx.Seal
 	if ctx.Store != nil {
 		st.notes = ctx.Store.Notes()
 		st.ratings = ctx.Store.Ratings()
 		st.disputes = ctx.Store.Disputes()
 		st.wotStore = ctx.Store.WoT()
+		st.friendship = ctx.Store.Friendship()
 	}
 	st.identity = ctx.Identity
 	if ctx.Identity != nil {
@@ -138,6 +195,31 @@ func (r *Rating) Provision(ctx module.Context) error {
 			for target, score := range targets {
 				st.engine.SetSelf(tag, target, score)
 			}
+		}
+		// Materialize direct trust before rehydrating the peer matrix:
+		// IngestBulk's own gatekeeping (isSenderTrusted) checks the
+		// engine's current score cache / self vector, which must already
+		// reflect the just-loaded direct trust for a previously-accepted
+		// sender to be accepted again on reload.
+		st.engine.RecalculateScores()
+
+		peerMatrix, err := st.wotStore.LoadPeerMatrix(ctx)
+		if err != nil {
+			return fmt.Errorf("rating: load peer matrix: %w", err)
+		}
+		// Reshape tag->sender->target into IngestBulk's own
+		// sender->tag->target shape.
+		bySender := make(map[string]map[string]wot.BulkUpdate)
+		for tag, senders := range peerMatrix {
+			for sender, targets := range senders {
+				if bySender[sender] == nil {
+					bySender[sender] = make(map[string]wot.BulkUpdate)
+				}
+				bySender[sender][tag] = targets
+			}
+		}
+		for sender, updates := range bySender {
+			st.engine.IngestBulk(sender, updates)
 		}
 		st.engine.RecalculateScores()
 	}
@@ -183,7 +265,9 @@ func (r *Rating) applyTrustLocked(ctx context.Context, st state, tag, target str
 
 // applyTrust is applyTrustLocked for a single-target update, acquiring
 // mutateMu itself and recalculating immediately — the shape setTrust and
-// the dispute penalty both want.
+// the dispute penalty both want. Schedules a debounced trust-share
+// broadcast: this node's self vector just changed, and friends only ever
+// learn that from us.
 func (r *Rating) applyTrust(ctx context.Context, st state, tag, target string, score float64) error {
 	r.mutateMu.Lock()
 	defer r.mutateMu.Unlock()
@@ -191,7 +275,94 @@ func (r *Rating) applyTrust(ctx context.Context, st state, tag, target string, s
 		return err
 	}
 	st.engine.RecalculateScores()
+	r.scheduleBroadcast()
 	return nil
+}
+
+// scheduleBroadcast signals Run's debounce loop, coalescing with any
+// broadcast already pending (see trigger's own doc comment).
+func (r *Rating) scheduleBroadcast() {
+	select {
+	case r.trigger <- struct{}{}:
+	default:
+	}
+}
+
+// Run debounces trust-share broadcasts: a change signals trigger, and the
+// actual broadcast fires TrustShareDebounce after the first signal in a
+// burst, not on every individual signal — see TrustShareDebounce's own
+// doc comment for why a burst doesn't push the deadline back further.
+func (r *Rating) Run(ctx context.Context) error {
+	// Read once, not on every burst: TrustShareDebounce is a package-level
+	// var only ever meant to be overridden by tests before any engine is
+	// constructed (see its own doc comment) — reading it exactly once here
+	// means this goroutine never touches the mutable global again after
+	// Run starts, so a test's override (which happens-before engine.New,
+	// which happens-before this goroutine is spawned) is race-free without
+	// needing a mutex around a var production code never mutates at all.
+	debounce := TrustShareDebounce
+
+	var timer *time.Timer
+	var deadline <-chan time.Time
+	// One deferred cleanup for Run's entire lifetime, not one per debounce
+	// burst: a defer inside the loop below would accumulate one Stop call
+	// per burst for as long as Run keeps running (process lifetime, in
+	// production), leaking memory proportional to activity.
+	defer func() {
+		if timer != nil {
+			timer.Stop()
+		}
+	}()
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-r.trigger:
+			if deadline == nil {
+				timer = time.NewTimer(debounce)
+				deadline = timer.C
+			}
+		case <-deadline:
+			deadline = nil
+			timer = nil // already fired; nothing left to Stop
+			r.broadcastTrustShare(ctx)
+		}
+	}
+}
+
+// broadcastTrustShare sends this node's entire current self vector,
+// gift-wrapped, to every accepted friend individually — "own-opinion
+// broadcast" (ADR 0009): each friend receives only what this node itself
+// directly believes, never anything received from someone else, which is
+// what makes the mechanism structurally loop-free. Best-effort per
+// friend: one friend's send failing doesn't block the others.
+func (r *Rating) broadcastTrustShare(ctx context.Context) {
+	st := r.snapshot()
+	if st.wotStore == nil || st.friendship == nil || st.seal == nil {
+		return
+	}
+
+	selfVector, err := st.wotStore.LoadSelfVector(ctx)
+	if err != nil {
+		return
+	}
+	updates := make(map[string]wot.BulkUpdate, len(selfVector))
+	for tag, targets := range selfVector {
+		updates[tag] = wot.BulkUpdate(targets)
+	}
+	payload, err := json.Marshal(wireTrustShare{Updates: updates})
+	if err != nil {
+		return
+	}
+
+	friends, err := st.friendship.ListByStatus(ctx, repository.FriendshipAccepted)
+	if err != nil {
+		return
+	}
+	for _, f := range friends {
+		rumor := nostr.Event{Kind: KindTrustShare, Content: string(payload), CreatedAt: nostr.Now()}
+		_ = st.seal.Seal(ctx, f.PeerPubkey, rumor)
+	}
 }
 
 // RateRequest rates a post on both axes at once. Quality must be in
@@ -274,6 +445,29 @@ type ResolveDisputeResponse struct {
 	Dispute repository.TagDispute `json:"dispute"`
 }
 
+// FriendAgreementsRequest asks how this node's direct friends stated
+// agreement on a specific post.
+type FriendAgreementsRequest struct {
+	PostID string `json:"postId"`
+}
+
+// FriendAgreement is one friend's real, individually-attributed agreement
+// on a post — never blended with anyone else's into a single number (ADR
+// 0009). Trust is this node's own per-tag trust in the friend, averaged
+// across the post's tags, and exists only to order the list: it is not
+// itself a form of derived agreement.
+type FriendAgreement struct {
+	FriendPubkey string  `json:"friendPubkey"`
+	Agreement    float64 `json:"agreement"`
+	Trust        float64 `json:"trust"`
+}
+
+// FriendAgreementsResponse lists every direct friend who rated the post,
+// most-trusted first.
+type FriendAgreementsResponse struct {
+	Agreements []FriendAgreement `json:"agreements"`
+}
+
 func (r *Rating) Operations() []module.Operation {
 	return []module.Operation{
 		module.Op("rate", r.handleRate),
@@ -281,7 +475,59 @@ func (r *Rating) Operations() []module.Operation {
 		module.Op("trust", r.handleTrust),
 		module.Op("dispute", r.handleDispute),
 		module.Op("resolveDispute", r.handleResolveDispute),
+		module.Op("friendAgreements", r.handleFriendAgreements),
 	}
+}
+
+// handleFriendAgreements shows each direct friend's own, real, stated
+// agreement on a post — ADR 0009: agreement is never derived or estimated
+// for anyone, only ever shown as the real value the person themselves
+// broadcast, ordered (never blended) by how much this node trusts them.
+func (r *Rating) handleFriendAgreements(ctx context.Context, req FriendAgreementsRequest) (FriendAgreementsResponse, error) {
+	st := r.snapshot()
+	post, err := st.notes.Get(ctx, req.PostID)
+	if err != nil {
+		return FriendAgreementsResponse{}, fmt.Errorf("rating: look up post %q: %w", req.PostID, err)
+	}
+	friends, err := st.friendship.ListByStatus(ctx, repository.FriendshipAccepted)
+	if err != nil {
+		return FriendAgreementsResponse{}, fmt.Errorf("rating: list friends: %w", err)
+	}
+
+	var out []FriendAgreement
+	for _, f := range friends {
+		rt, err := st.ratings.Get(ctx, req.PostID, f.PeerPubkey)
+		if err != nil {
+			continue // this friend hasn't rated the post
+		}
+		out = append(out, FriendAgreement{
+			FriendPubkey: f.PeerPubkey,
+			Agreement:    rt.Agreement,
+			Trust:        averageTrust(st.engine, post.Tags, f.PeerPubkey),
+		})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Trust != out[j].Trust {
+			return out[i].Trust > out[j].Trust
+		}
+		return out[i].FriendPubkey < out[j].FriendPubkey
+	})
+	return FriendAgreementsResponse{Agreements: out}, nil
+}
+
+// averageTrust is this node's own trust in person, averaged across tags —
+// the same "credit every tag" symmetry ADR 0008 uses for rating a
+// multi-tag post, applied here to ordering by trust instead.
+func averageTrust(engine *wot.WoTEngine, tags []string, person string) float64 {
+	if len(tags) == 0 {
+		return 0
+	}
+	var sum float64
+	for _, tag := range tags {
+		score, _ := engine.GetScore(tag, person)
+		sum += score
+	}
+	return sum / float64(len(tags))
 }
 
 // handleRate signs and publishes a plain rating event tagged with the
@@ -355,6 +601,7 @@ func (r *Rating) handleRate(ctx context.Context, req RateRequest) (RateResponse,
 		// call is O(self-vector-size), and a multi-tag post would
 		// otherwise pay that cost once per tag for no additional benefit.
 		st.engine.RecalculateScores()
+		r.scheduleBroadcast()
 		return updated, nil
 	}()
 	if err != nil {
@@ -474,14 +721,19 @@ func containsTag(tags []string, tag string) bool {
 
 // Subscriptions ingests other parties' ratings and disputes for local
 // visibility only (e.g. so a local arbiter reviewing a dispute can see who
-// rated what) — it never feeds this node's own trust engine. The engine's
-// self vector is this node's own direct opinion (ADR 0008/0009); accepting
-// someone else's stated rating into it would silently substitute their
-// opinion for ours. Feeding trusted peers' signals into this node's own
-// propagation is ticket 09's job, not this one's.
+// rated what) — neither ever feeds this node's own trust engine. The
+// engine's self vector is this node's own direct opinion (ADR 0008/0009);
+// accepting someone else's stated rating into it would silently
+// substitute their opinion for ours. Propagation (ticket 09) instead
+// flows through the separate "trust-shares" subscription below, into the
+// engine's peerMatrix half, exactly as wot.WoTEngine's own IngestBulk was
+// always designed to be fed — never into selfVector.
 //
-// Known, deliberately deferred limitation, the same one the post module's
-// own broad kind:1 ingestion carries: no trust/volume gate exists yet on
+// Known, deliberately deferred limitation on the public "ratings" and
+// "disputes" subscriptions specifically (trust-shares are inherently
+// friend-scoped by gift-wrap addressing and the accepted-friend check in
+// ingestTrustShare, so this doesn't apply to them): the same one the post
+// module's own broad kind:1 ingestion carries — no trust/volume gate exists yet on
 // what gets stored here, since nothing exists yet to gate on before
 // ticket 09 lands.
 func (r *Rating) Subscriptions() []module.Subscription {
@@ -504,7 +756,68 @@ func (r *Rating) Subscriptions() []module.Subscription {
 				return ingestDispute(ctx, evt)
 			},
 		},
+		{
+			Name: "trust-shares",
+			Filter: func(ctx module.Context) nostr.Filter {
+				return nostr.Filter{
+					Kinds: []int{nostr.KindGiftWrap},
+					Tags:  nostr.TagMap{"p": []string{ctx.Identity.Pubkey()}},
+				}
+			},
+			Handle: r.ingestTrustShare,
+		},
 	}
+}
+
+// ingestTrustShare unwraps a gift-wrapped trust-share, verifies the sender
+// is an accepted friend (ADR 0009: "friend-scoped privacy" — a stranger's
+// broadcast is not honored regardless of what wot.WoTEngine's own
+// IngestBulk gatekeeping would separately decide), and feeds the payload
+// into this node's peer matrix. Any other module's sealed content sharing
+// this same outer kind+p-tag filter is excluded by rumor.Kind, exactly
+// like the friendship module's own gift-wrap subscription does.
+//
+// Known, growing cost of that shared-filter pattern: every gift-wrapped
+// event addressed to this node is now NIP-44 decrypted once per
+// Sealer-using module subscribed to it (friendship's own gift-wrap
+// subscription included), with every module but the right one discarding
+// the result after Open — the discriminator runs on rumor.Kind, which is
+// only knowable after paying the decrypt cost, not before it. Harmless at
+// two modules; worth a shared engine-level gift-wrap dispatch (decrypt
+// once, route by rumor.Kind) if a third one makes the cost real, rather
+// than solved narrowly here.
+func (r *Rating) ingestTrustShare(ctx module.Context, evt *nostr.Event) error {
+	rumor, err := ctx.Seal.Open(*evt)
+	if err != nil {
+		ctx.Log.Error("failed to open a gift wrap addressed to us", "error", err)
+		return err
+	}
+	if rumor.Kind != KindTrustShare {
+		return nil
+	}
+
+	st := r.snapshot()
+	if st.friendship == nil {
+		return nil
+	}
+	sender, err := st.friendship.Get(ctx, rumor.PubKey)
+	if err != nil || sender.Status != repository.FriendshipAccepted {
+		return nil // not an accepted friend; their broadcast is not honored
+	}
+
+	var w wireTrustShare
+	if err := json.Unmarshal([]byte(rumor.Content), &w); err != nil {
+		ctx.Log.Error("malformed trust-share event", "error", err)
+		return nil
+	}
+	if !st.engine.IngestBulk(rumor.PubKey, w.Updates) {
+		return nil // wot.WoTEngine's own gatekeeping declined the sender
+	}
+	if err := st.wotStore.BatchSavePeerRatings(ctx, rumor.PubKey, w.Updates); err != nil {
+		return fmt.Errorf("rating: persist trust share from %s: %w", rumor.PubKey, err)
+	}
+	st.engine.RecalculateScores()
+	return nil
 }
 
 func ingestRating(ctx module.Context, evt *nostr.Event) error {
