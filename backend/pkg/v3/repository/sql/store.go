@@ -33,6 +33,7 @@ type SQLStore struct {
 	friendship *sqlFriendshipRepo
 	ratings    *sqlRatingRepo
 	disputes   *sqlDisputeRepo
+	wiki       *sqlWikiRepo
 }
 
 // NewStore opens (or creates) the SQLite database at dsn and applies the schema.
@@ -134,12 +135,14 @@ func newStore(pool *sql.DB, q *db.Queries) *SQLStore {
 	s.friendship = &sqlFriendshipRepo{q: q}
 	s.ratings = &sqlRatingRepo{q: q}
 	s.disputes = &sqlDisputeRepo{q: q}
+	s.wiki = &sqlWikiRepo{pool: pool, q: q}
 	return s
 }
 
 // newTxStore creates a store scoped to an existing transaction.
-// notes.pool and wot.pool are nil so their own internal transactions reuse
-// the tx's Queries directly instead of starting a nested one.
+// notes.pool, wot.pool, and wiki.pool are nil so their own internal
+// transactions reuse the tx's Queries directly instead of starting a
+// nested one.
 func newTxStore(pool *sql.DB, q *db.Queries) *SQLStore {
 	s := &SQLStore{pool: pool, q: q}
 	s.nodes = &sqlNodeRepo{q: q}
@@ -148,6 +151,7 @@ func newTxStore(pool *sql.DB, q *db.Queries) *SQLStore {
 	s.friendship = &sqlFriendshipRepo{q: q}
 	s.ratings = &sqlRatingRepo{q: q}
 	s.disputes = &sqlDisputeRepo{q: q}
+	s.wiki = &sqlWikiRepo{pool: nil, q: q}
 	return s
 }
 
@@ -157,6 +161,7 @@ func (s *SQLStore) WoT() repository.WoTRepository               { return s.wot }
 func (s *SQLStore) Friendship() repository.FriendshipRepository { return s.friendship }
 func (s *SQLStore) Ratings() repository.RatingRepository        { return s.ratings }
 func (s *SQLStore) Disputes() repository.DisputeRepository      { return s.disputes }
+func (s *SQLStore) Wiki() repository.WikiRepository             { return s.wiki }
 
 // WithTx runs fn inside a single SQLite transaction.
 // All repository calls inside fn share the same *sql.Tx via a new db.Queries

@@ -219,6 +219,80 @@ type DisputeRepository interface {
 	List(ctx context.Context) ([]TagDispute, error)
 }
 
+// WikiRevision is one immutable revision of a wiki article (ADR 0016: a
+// non-replaceable kind, not NIP-33 — publishing a new revision never
+// destroys the previous one, so an old revision remains fully readable and
+// a fork can always resolve the specific revision it based itself on).
+// DTag is the article's stable identifier across its author's own
+// revisions; the pair (AuthorPubkey, DTag) is an article's identity, not
+// this revision's ID. "Current" is deliberately not a field here — it is
+// whatever ListRevisions' caller decides from the revisions it has.
+type WikiRevision struct {
+	ID           string
+	DTag         string
+	Title        string
+	Content      string
+	Tags         []string
+	AuthorPubkey string
+	// CreatedAt is unix seconds.
+	CreatedAt int64
+	// ForkOf is the revision ID this one was forked from, or "" if it
+	// isn't a fork of anything.
+	ForkOf string
+}
+
+// WikiMergeRequest proposes that the article identified by
+// (TargetAuthorPubkey, TargetDTag) adopt ProposedRevisionID — one of the
+// proposer's own revisions, built on top of BaseRevisionID (the revision
+// the proposer forked from) — as a new revision of its own. Accepting or
+// rejecting a merge request is left to the target author out of band
+// (e.g. by simply publishing ProposedRevisionID as their own next
+// revision); nothing here enforces or tracks a response.
+type WikiMergeRequest struct {
+	ID                 string
+	TargetAuthorPubkey string
+	TargetDTag         string
+	BaseRevisionID     string
+	ProposedRevisionID string
+	Message            string
+	ProposerPubkey     string
+	// CreatedAt is unix seconds.
+	CreatedAt int64
+}
+
+// WikiRepository persists wiki article revisions and the merge requests
+// proposed against them.
+type WikiRepository interface {
+	// SaveRevision inserts a revision. A revision's ID never changes once
+	// assigned, so this is an insert-or-ignore, not an upsert — re-saving
+	// an already-known revision (e.g. the author's own event echoed back
+	// by the network) is a harmless no-op, never a silent overwrite.
+	SaveRevision(ctx context.Context, r WikiRevision) error
+	// GetRevision returns one revision by ID. Returns ErrNotFound if
+	// absent — proves an old revision stays readable regardless of
+	// whether newer ones exist for the same article.
+	GetRevision(ctx context.Context, id string) (WikiRevision, error)
+	// ListRevisions returns every revision of the article identified by
+	// (authorPubkey, dTag), oldest first. Deriving "current" from these —
+	// by CreatedAt, or by whatever other rule a client chooses — is
+	// deliberately the caller's job, not this method's (ADR 0016).
+	ListRevisions(ctx context.Context, authorPubkey, dTag string) ([]WikiRevision, error)
+	// ListByTag returns every revision (of any article, any author)
+	// carrying tag, most recently published first — the tag feed. Like
+	// ListRevisions, this can return more than one revision of the same
+	// article; reducing that to one "current" entry per article is left
+	// to the caller.
+	ListByTag(ctx context.Context, tag string) ([]WikiRevision, error)
+
+	// SaveMergeRequest inserts a merge request (insert-or-ignore by ID,
+	// same reasoning as SaveRevision).
+	SaveMergeRequest(ctx context.Context, m WikiMergeRequest) error
+	// ListMergeRequests returns every merge request targeting the article
+	// identified by (targetAuthorPubkey, targetDTag), most recently
+	// proposed first.
+	ListMergeRequests(ctx context.Context, targetAuthorPubkey, targetDTag string) ([]WikiMergeRequest, error)
+}
+
 // Store is the top-level storage abstraction.
 // Obtain one from a concrete constructor (e.g. sql.NewStore).
 type Store interface {
@@ -228,6 +302,7 @@ type Store interface {
 	Friendship() FriendshipRepository
 	Ratings() RatingRepository
 	Disputes() DisputeRepository
+	Wiki() WikiRepository
 
 	// WithTx runs fn inside a single atomic transaction.
 	// The Store passed to fn shares the same transaction scope.

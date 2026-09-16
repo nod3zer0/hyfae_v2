@@ -10,4 +10,5 @@ import (
 	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/post"
 	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/rating"
 	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/swarm"
+	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/wiki"
 )

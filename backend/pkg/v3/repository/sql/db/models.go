@@ -53,6 +53,32 @@ type TagDispute struct {
 	CreatedAt      int64
 }
 
+type WikiMergeRequest struct {
+	ID                 string
+	TargetAuthorPubkey string
+	TargetDTag         string
+	BaseRevisionID     string
+	ProposedRevisionID string
+	Message            string
+	ProposerPubkey     string
+	CreatedAt          int64
+}
+
+type WikiRevision struct {
+	ID           string
+	DTag         string
+	Title        string
+	Content      string
+	AuthorPubkey string
+	CreatedAt    int64
+	ForkOf       sql.NullString
+}
+
+type WikiRevisionTag struct {
+	RevisionID string
+	Tag        string
+}
+
 type WotPeer struct {
 	Tag      string
 	SenderID string

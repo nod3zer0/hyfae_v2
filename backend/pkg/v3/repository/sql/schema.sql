@@ -86,3 +86,43 @@ CREATE TABLE IF NOT EXISTS tag_disputes (
     created_at      INTEGER NOT NULL,
     PRIMARY KEY (post_id, tag, disputer_pubkey)
 );
+
+-- One immutable wiki article revision (ADR 0016 - a non-replaceable kind,
+-- not NIP-33, so publishing a new revision never destroys an old one).
+-- d_tag plus author_pubkey together identify an article's lineage; id is
+-- this specific revision, never reused. fork_of is NULL for a revision
+-- that isn't a fork of anyone else's article.
+CREATE TABLE IF NOT EXISTS wiki_revisions (
+    id            TEXT    PRIMARY KEY,
+    d_tag         TEXT    NOT NULL,
+    title         TEXT    NOT NULL,
+    content       TEXT    NOT NULL,
+    author_pubkey TEXT    NOT NULL,
+    created_at    INTEGER NOT NULL,
+    fork_of       TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_wiki_revisions_article ON wiki_revisions(author_pubkey, d_tag);
+
+CREATE TABLE IF NOT EXISTS wiki_revision_tags (
+    revision_id TEXT NOT NULL REFERENCES wiki_revisions(id) ON DELETE CASCADE,
+    tag         TEXT NOT NULL,
+    PRIMARY KEY (revision_id, tag)
+);
+
+CREATE INDEX IF NOT EXISTS idx_wiki_revision_tags_tag ON wiki_revision_tags(tag);
+
+-- A proposal that the article identified by (target_author_pubkey,
+-- target_d_tag) adopt proposed_revision_id as a new revision of its own.
+CREATE TABLE IF NOT EXISTS wiki_merge_requests (
+    id                   TEXT    PRIMARY KEY,
+    target_author_pubkey TEXT    NOT NULL,
+    target_d_tag         TEXT    NOT NULL,
+    base_revision_id     TEXT    NOT NULL REFERENCES wiki_revisions(id) ON DELETE CASCADE,
+    proposed_revision_id TEXT    NOT NULL REFERENCES wiki_revisions(id) ON DELETE CASCADE,
+    message              TEXT    NOT NULL,
+    proposer_pubkey      TEXT    NOT NULL,
+    created_at           INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_wiki_merge_requests_target ON wiki_merge_requests(target_author_pubkey, target_d_tag);
