@@ -44,7 +44,7 @@ func (q *Queries) DeleteNoteTags(ctx context.Context, noteID string) error {
 }
 
 const getNote = `-- name: GetNote :one
-SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author
+SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event
 FROM notes WHERE id = ?
 `
 
@@ -60,12 +60,13 @@ func (q *Queries) GetNote(ctx context.Context, id string) (Note, error) {
 		&i.RootID,
 		&i.ParentID,
 		&i.ParentAuthor,
+		&i.RawEvent,
 	)
 	return i, err
 }
 
 const listNotes = `-- name: ListNotes :many
-SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author
+SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event
 FROM notes ORDER BY timestamp DESC
 `
 
@@ -87,6 +88,7 @@ func (q *Queries) ListNotes(ctx context.Context) ([]Note, error) {
 			&i.RootID,
 			&i.ParentID,
 			&i.ParentAuthor,
+			&i.RawEvent,
 		); err != nil {
 			return nil, err
 		}
@@ -102,7 +104,7 @@ func (q *Queries) ListNotes(ctx context.Context) ([]Note, error) {
 }
 
 const listNotesByAuthor = `-- name: ListNotesByAuthor :many
-SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author
+SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event
 FROM notes WHERE author_pubkey = ? ORDER BY timestamp DESC
 `
 
@@ -124,6 +126,7 @@ func (q *Queries) ListNotesByAuthor(ctx context.Context, authorPubkey string) ([
 			&i.RootID,
 			&i.ParentID,
 			&i.ParentAuthor,
+			&i.RawEvent,
 		); err != nil {
 			return nil, err
 		}
@@ -139,7 +142,7 @@ func (q *Queries) ListNotesByAuthor(ctx context.Context, authorPubkey string) ([
 }
 
 const listNotesByKind = `-- name: ListNotesByKind :many
-SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author
+SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event
 FROM notes WHERE kind = ? ORDER BY timestamp DESC
 `
 
@@ -161,6 +164,7 @@ func (q *Queries) ListNotesByKind(ctx context.Context, kind int64) ([]Note, erro
 			&i.RootID,
 			&i.ParentID,
 			&i.ParentAuthor,
+			&i.RawEvent,
 		); err != nil {
 			return nil, err
 		}
@@ -176,7 +180,7 @@ func (q *Queries) ListNotesByKind(ctx context.Context, kind int64) ([]Note, erro
 }
 
 const listNotesByRoot = `-- name: ListNotesByRoot :many
-SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author
+SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event
 FROM notes WHERE root_id = ? ORDER BY timestamp ASC
 `
 
@@ -201,6 +205,7 @@ func (q *Queries) ListNotesByRoot(ctx context.Context, rootID sql.NullString) ([
 			&i.RootID,
 			&i.ParentID,
 			&i.ParentAuthor,
+			&i.RawEvent,
 		); err != nil {
 			return nil, err
 		}
@@ -216,7 +221,7 @@ func (q *Queries) ListNotesByRoot(ctx context.Context, rootID sql.NullString) ([
 }
 
 const listNotesByTag = `-- name: ListNotesByTag :many
-SELECT n.id, n.content, n.timestamp, n.author_pubkey, n.kind, n.root_id, n.parent_id, n.parent_author
+SELECT n.id, n.content, n.timestamp, n.author_pubkey, n.kind, n.root_id, n.parent_id, n.parent_author, n.raw_event
 FROM notes n
 JOIN note_tags t ON t.note_id = n.id
 WHERE t.tag = ? AND n.kind = ?
@@ -249,6 +254,7 @@ func (q *Queries) ListNotesByTag(ctx context.Context, arg ListNotesByTagParams) 
 			&i.RootID,
 			&i.ParentID,
 			&i.ParentAuthor,
+			&i.RawEvent,
 		); err != nil {
 			return nil, err
 		}
@@ -291,8 +297,8 @@ func (q *Queries) ListTagsForNote(ctx context.Context, noteID string) ([]string,
 }
 
 const saveNote = `-- name: SaveNote :exec
-INSERT INTO notes (id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO notes (id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(id) DO UPDATE SET
     content       = excluded.content,
     timestamp     = excluded.timestamp,
@@ -300,7 +306,8 @@ ON CONFLICT(id) DO UPDATE SET
     kind          = excluded.kind,
     root_id       = excluded.root_id,
     parent_id     = excluded.parent_id,
-    parent_author = excluded.parent_author
+    parent_author = excluded.parent_author,
+    raw_event     = excluded.raw_event
 `
 
 type SaveNoteParams struct {
@@ -312,6 +319,7 @@ type SaveNoteParams struct {
 	RootID       sql.NullString
 	ParentID     sql.NullString
 	ParentAuthor sql.NullString
+	RawEvent     []byte
 }
 
 func (q *Queries) SaveNote(ctx context.Context, arg SaveNoteParams) error {
@@ -324,6 +332,7 @@ func (q *Queries) SaveNote(ctx context.Context, arg SaveNoteParams) error {
 		arg.RootID,
 		arg.ParentID,
 		arg.ParentAuthor,
+		arg.RawEvent,
 	)
 	return err
 }

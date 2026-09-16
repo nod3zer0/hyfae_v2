@@ -8,6 +8,7 @@ package post
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -222,6 +223,12 @@ func noteFromEvent(evt nostr.Event) network.Note {
 	for tag := range evt.Tags.FindAll("t") {
 		tags = append(tags, tag[1])
 	}
+	// Raw is a plain re-marshal, not necessarily the exact bytes originally
+	// received over any wire: a nostr event's signature is computed over
+	// its structured fields, not any particular JSON byte layout, so this
+	// is still valid, verifiable wire bytes for serving this post to a
+	// peer later (ticket 13).
+	raw, _ := json.Marshal(evt)
 	return network.Note{
 		ID:        evt.ID,
 		Content:   evt.Content,
@@ -229,6 +236,7 @@ func noteFromEvent(evt nostr.Event) network.Note {
 		Author:    social.Contact{Node: social.NewNode(evt.PubKey, "")},
 		Kind:      evt.Kind,
 		Tags:      normalizeTags(tags),
+		Raw:       raw,
 	}
 }
 

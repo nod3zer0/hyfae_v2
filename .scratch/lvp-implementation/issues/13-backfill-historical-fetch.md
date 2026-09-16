@@ -4,10 +4,31 @@
 
 **Blocked by:** 12, 04
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] A client missing recent replies to a thread it's subscribed to backfills them automatically, without user action.
-- [ ] Opening a profile or article the client has stale or no data for triggers an on-demand fetch, with a visible loading/pending state.
-- [ ] A specific historical wiki revision (not the current head) can be requested by id and served by a peer that holds it.
-- [ ] Backfill only ever queries peers/relays already in the client's convergence set — it does not broadcast to the open network looking for strangers.
-- [ ] No per-request budget, rate-limiting, or transport-tier machinery is introduced — that's explicitly deferred past this scope.
+- [x] A client missing recent replies to a thread it's subscribed to backfills them automatically, without user action.
+- [x] Opening a profile or article the client has stale or no data for triggers an on-demand fetch, with a visible loading/pending state.
+- [x] A specific historical wiki revision (not the current head) can be requested by id and served by a peer that holds it.
+- [x] Backfill only ever queries peers/relays already in the client's convergence set — it does not broadcast to the open network looking for strangers.
+- [x] No per-request budget, rate-limiting, or transport-tier machinery is introduced — that's explicitly deferred past this scope.
+
+## Done
+
+`pkg/v3/network` already had a complete, tested two-phase NIP-HR-style backfill/fulfillment system (`Backfill`, `Fulfiller`, `DetectGaps`, `NoteStore`, want-list/have/fetch-request events) built under ticket 04 — criteria 1, 4, and 5 were structurally already satisfied by it. But it was entirely disconnected from the module system (`pkg/v3/modules`, `pkg/v3/repository`) tickets 06-12 built: `Fulfiller` only ever served content from an in-memory `NoteStore` that nothing populated from `repository.Store`. This ticket's real job was closing that gap so a historical wiki revision (ticket 12) becomes servable by id, plus adding the on-demand fetch path criterion 2 asks for.
+
+**Bridged the two systems** via a new `ContentSource` interface (`Has`/`Get`/`Snapshot`) that `NoteStore` already satisfied structurally, and `MultiSource` (checks multiple sources in priority order, unions `Snapshot` deduplicated by ID). `Fulfiller`/`Backfill`/`DetectGaps` now accept `ContentSource` instead of a concrete `*NoteStore` — a parameter-type widening verified not to change any existing behavior (every prior test passed unchanged). Backfill's own writes (landing relay-fetched notes) stayed on a separate `NoteSink` interface, since a read-only `MultiSource` can't accept them.
+
+**New package `pkg/v3/network/repobridge`** (not inside `pkg/v3/network` itself, to avoid an import cycle: `repository` already imports `network` for `network.Note`) adapts `repository.Store` to `ContentSource`, checking `Notes()` then `Wiki()` by id. An end-to-end integration test proves a wiki revision that never touched `NoteStore` is servable to a peer's `FetchRequest` verbatim through `NewMultiSource(noteStore, repobridge.New(store))`.
+
+**Self-caught before review:** neither `network.Note` (as persisted by `NoteRepository`) nor `repository.WikiRevision` ever carried the original signed event's raw bytes — meaning nothing the module system built could ever be served verbatim (and `wssConn.Publish` would outright refuse to publish it: "cannot publish a note with no signed Raw form"). Fixed by adding `RawEvent`/`raw_event` to both `wiki_revisions` and `notes` (via the `ensureColumns` migration helper, generalized from ticket 11's single-purpose one) and populating it via `json.Marshal(evt)` at the single point each module already converts a signed/ingested event into its storage representation (`post.go`'s `noteFromEvent`, `comment.go`'s new `noteFromCommentEvent`, `wiki.go`'s `revisionFromEvent`) — a nostr signature validates against structured fields, not JSON byte layout, so a re-marshal of an already-signed-or-ingested event is still valid, verifiable wire bytes.
+
+**On-demand fetch with pending state** (criterion 2): `Backfill.RequestByID`/`IsPending` (immediate single-id fetch) and `RequestProfile`/`IsProfilePending` (immediate per-author history pull in its own goroutine).
+
+**Code review findings, all fixed with regression tests:**
+1. `repobridge.Source.Get` treated every repository error as "not held," including a real failure from `Notes().Get`, which then fell through to also try `Wiki()` — masking which table actually failed. Now only a genuine `repository.ErrNotFound` falls through; any other error returns `false` without trying `Wiki()` (the `ContentSource` interface still has no error channel to surface it further — documented as an accepted, interface-shape limitation, consistent with this package's existing no-logging-convention, swallow-as-absence style).
+2. `RequestByID`'s `pendingIDs` entries were never expired — a request that never resolves stayed "pending" forever, growing unboundedly. Added `PendingTTL` (default 10 minutes), checked both lazily (`IsPending` expires a stale entry the moment it's queried) and proactively (`prunePending`, run once per sweep) — mirroring how `Fulfiller`'s own coordination state is aged out via `ServeTTL`/prune. Caught and fixed a boundary mismatch in my own fix during testing: `prunePending` used strict `Before(cutoff)` while `IsPending` used inclusive `>= PendingTTL`, so the two disagreed at the exact TTL boundary.
+3. `RequestProfile`'s goroutine had no lifecycle tie to `Stop()` — it kept running (and could still be mid-network-call) after `Stop()` returned. Added a `sync.WaitGroup` `Stop` now waits on, plus a cooperative cancellation check in `paginate` between pages.
+4. `MultiSource`'s "first source wins" semantics could silently mask a repository-canonical, richer copy of a note (with resolved `ReplyTo`/`Tags`) behind a less-complete copy the raw wire `Subscriber` independently cached in `NoteStore` under the same ID. No live caller combines the two yet (that wiring is future cutover work), so the in-scope fix was making the priority-ordering contract explicit and unmissable in `MultiSource`'s own doc comment, backed by an existing test that already demonstrates first-source-wins behavior.
+5. `Fulfiller.OnDiscovery` calls `Snapshot()` on every inbound discovery request it doesn't reject on the trust gate, which for a `repobridge`-backed source means a full `Notes().List()` plus one `ListTagsForNote` per row on every request. Added a 5-second cache to `repobridge.Source.Snapshot` (a generic performance optimization, not per-requester budget/rate-limiting machinery, so it doesn't conflict with criterion 5) — a failed `List()` is never cached, so a transient failure doesn't get "stuck" for a full TTL window.
+
+All new/changed code covered by tests; full backend `go build`/`go vet`/`go test` pass green, with `-race` clean across every changed package tree (the one `-race` failure, `TestWSSDialer_SubscribeCancelStopsTheForwardingGoroutineEvenWithAnUnreadEventPending`, is the same pre-existing go-nostr-internal race already documented in ticket 04's own "Done" section — unrelated to this diff, confirmed by re-running clean without `-race`).

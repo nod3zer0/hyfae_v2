@@ -37,6 +37,7 @@ func (r *sqlNoteRepo) Save(ctx context.Context, note network.Note) error {
 			RootID:       rootID,
 			ParentID:     parentID,
 			ParentAuthor: parentAuthor,
+			RawEvent:     note.Raw,
 		}); err != nil {
 			return err
 		}
@@ -193,6 +194,7 @@ func noteFromRow(row db.Note) network.Note {
 		Timestamp: time.Unix(row.Timestamp, 0).UTC(),
 		Author:    social.Contact{Node: social.NewNode(row.AuthorPubkey, "")},
 		Kind:      int(row.Kind),
+		Raw:       row.RawEvent,
 	}
 	if row.RootID.Valid {
 		n.ReplyTo = &network.NoteRef{

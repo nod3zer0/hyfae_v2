@@ -47,7 +47,7 @@ func (g Gap) toFilter() Filter {
 //
 // The result is deterministic (ids and authors sorted) so callers and tests see a
 // stable order.
-func DetectGaps(store *NoteStore) []Gap {
+func DetectGaps(store ContentSource) []Gap {
 	notes := store.Snapshot()
 
 	missing := make(map[string]struct{})
@@ -113,7 +113,8 @@ func refIDs(n Note) []string {
 // does support.
 type Backfill struct {
 	conn  *ConnectionManager
-	store *NoteStore
+	store ContentSource
+	sink  NoteSink // where relay-fetched notes land; see NoteSink's own doc comment
 	self  social.Contact
 	queue *DeliveryQueue // outbound request publish path
 
@@ -134,6 +135,31 @@ type Backfill struct {
 	// fetches tracks in-flight fetches by handle, so a FetchReject can re-issue the
 	// same ids over the next compatible transport without retrying an exhausted one.
 	fetches map[string]*fetchState
+	// pendingIDs and pendingProfiles are ids/pubkeys a RequestByID/
+	// RequestProfile call is chasing on demand — the "still loading" state
+	// ticket 13 asks for when a client opens something cold, distinct from
+	// sweep's own periodic, unannounced background fetching. Value is when
+	// the request was made, so a request that never resolves (peer doesn't
+	// have it, network partition, no queue configured) ages out via
+	// PendingTTL rather than staying pending forever.
+	pendingIDs      map[string]time.Time
+	pendingProfiles map[string]time.Time
+	// PendingTTL bounds how long pendingIDs/pendingProfiles entries survive
+	// without resolving — the same aging-out Fulfiller's own coordination
+	// state gets via ServeTTL/prune. Checked both lazily (IsPending/
+	// IsProfilePending expire an entry the moment they notice it's stale)
+	// and proactively (prunePending, run once per sweep), so memory is
+	// bounded even for a caller that requests something and never polls
+	// again.
+	PendingTTL time.Duration
+	// now is injectable so tests can control PendingTTL aging
+	// deterministically without a real sleep.
+	now func() time.Time
+
+	// wg tracks RequestProfile's background goroutines, so Stop can
+	// actually wait for them rather than leaving one running past
+	// shutdown with the resources it's using possibly already torn down.
+	wg sync.WaitGroup
 
 	tick <-chan time.Time
 	done chan struct{}
@@ -146,19 +172,29 @@ type fetchState struct {
 	sent map[Transport]struct{}
 }
 
-// NewBackfill creates a backfiller that fills store's gaps over conn, publishing
-// requests through queue as self.
-func NewBackfill(conn *ConnectionManager, store *NoteStore, self social.Contact, queue *DeliveryQueue) *Backfill {
+// NewBackfill creates a backfiller that fills store's gaps over conn,
+// landing relay-fetched notes in sink, publishing requests through queue
+// as self. store and sink are ordinarily the same *NoteStore (which
+// satisfies both); passing a wider ContentSource for store (e.g. a
+// MultiSource including a repository-backed source) lets gap detection
+// and held-content checks see content sink itself was never told about,
+// while fetched notes still land in sink specifically.
+func NewBackfill(conn *ConnectionManager, store ContentSource, sink NoteSink, self social.Contact, queue *DeliveryQueue) *Backfill {
 	return &Backfill{
-		conn:      conn,
-		store:     store,
-		self:      self,
-		queue:     queue,
-		MaxPages:  4,
-		newHandle: randomHandle,
-		wanted:    make(map[string]struct{}),
-		fetches:   make(map[string]*fetchState),
-		done:      make(chan struct{}),
+		conn:            conn,
+		store:           store,
+		sink:            sink,
+		self:            self,
+		queue:           queue,
+		MaxPages:        4,
+		newHandle:       randomHandle,
+		wanted:          make(map[string]struct{}),
+		fetches:         make(map[string]*fetchState),
+		pendingIDs:      make(map[string]time.Time),
+		pendingProfiles: make(map[string]time.Time),
+		PendingTTL:      10 * time.Minute,
+		now:             time.Now,
+		done:            make(chan struct{}),
 	}
 }
 
@@ -194,10 +230,35 @@ func (b *Backfill) Loop() {
 // sweep detects gaps and fills each one, then fetches ids peers have announced
 // (via Have) that we still lack. Exposed-by-name for deterministic tests.
 func (b *Backfill) sweep() {
+	b.prunePending()
 	for _, gap := range DetectGaps(b.store) {
 		b.fill(gap)
 	}
 	b.fetchWanted()
+}
+
+// prunePending drops pendingIDs/pendingProfiles entries older than
+// PendingTTL, bounding memory for requests that never resolve. IsPending/
+// IsProfilePending also expire a stale entry lazily on query, so this is
+// the backstop for a caller that requests something and never checks
+// again.
+func (b *Backfill) prunePending() {
+	if b.PendingTTL <= 0 {
+		return
+	}
+	now := b.now()
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for id, requestedAt := range b.pendingIDs {
+		if now.Sub(requestedAt) >= b.PendingTTL {
+			delete(b.pendingIDs, id)
+		}
+	}
+	for pubkey, requestedAt := range b.pendingProfiles {
+		if now.Sub(requestedAt) >= b.PendingTTL {
+			delete(b.pendingProfiles, pubkey)
+		}
+	}
 }
 
 // fill runs the two fulfillment layers for one gap.
@@ -333,7 +394,7 @@ func (b *Backfill) fetch(filter Filter) int {
 		return 0
 	}
 	for _, n := range notes {
-		b.store.Put(n)
+		b.sink.Put(n)
 	}
 	return len(notes)
 }
@@ -343,6 +404,11 @@ func (b *Backfill) fetch(filter Filter) int {
 func (b *Backfill) paginate(gap Gap) {
 	until := gap.Until
 	for page := 0; page < b.MaxPages; page++ {
+		select {
+		case <-b.done:
+			return // Stop was called; don't start another page's network call
+		default:
+		}
 		filter := Filter{Authors: gap.Authors, Until: until, Mode: QueryHistorical}
 		notes, err := b.conn.Query(filter)
 		if err != nil || len(notes) == 0 {
@@ -350,7 +416,7 @@ func (b *Backfill) paginate(gap Gap) {
 		}
 		advanced := false
 		for _, n := range notes {
-			b.store.Put(n)
+			b.sink.Put(n)
 			if until.IsZero() || n.Timestamp.Before(until) {
 				until = n.Timestamp
 				advanced = true
@@ -379,8 +445,98 @@ func (b *Backfill) RequestReplies(parent Note) {
 	b.queue.Enqueue(w.ToNote(b.self))
 }
 
-// Stop signals Loop to exit.
+// RequestByID immediately fetches a single, specifically-known id — the
+// on-demand path for a client opening something cold it already has the
+// id for (e.g. a specific historical wiki revision), as opposed to
+// sweep's periodic, unannounced background fetching. A no-op if id is
+// already held. The id is marked pending until IsPending next observes it
+// held or PendingTTL elapses, for a caller to render a "still loading"
+// state.
+func (b *Backfill) RequestByID(id string) {
+	if id == "" || b.store.Has(id) {
+		return
+	}
+	b.mu.Lock()
+	b.pendingIDs[id] = b.now()
+	b.mu.Unlock()
+	b.issueFetch([]string{id}, b.Transports, nil)
+}
+
+// IsPending reports whether id was asked for via RequestByID and is
+// neither held yet nor past PendingTTL. Lazily clears id from the pending
+// set the moment either becomes true, so a caller does not need a
+// separate "fetch completed" (or "gave up") callback to stop polling.
+func (b *Backfill) IsPending(id string) bool {
+	if b.store.Has(id) {
+		b.mu.Lock()
+		delete(b.pendingIDs, id)
+		b.mu.Unlock()
+		return false
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	requestedAt, ok := b.pendingIDs[id]
+	if !ok {
+		return false
+	}
+	if b.PendingTTL > 0 && b.now().Sub(requestedAt) >= b.PendingTTL {
+		delete(b.pendingIDs, id)
+		return false
+	}
+	return true
+}
+
+// RequestProfile immediately backfills pubkey's history older than until —
+// the on-demand path for opening a profile the client has stale or no
+// data for, as opposed to sweep's own periodic per-author paging (which
+// only ever runs for an author this node already holds at least one note
+// from — DetectGaps has nothing to cursor from otherwise). Runs in its
+// own goroutine, tracked by wg and cooperatively cancelled via paginate's
+// own b.done check, so Stop can actually wait for it rather than leaving
+// it running past shutdown against resources Stop's caller may then tear
+// down. pubkey is marked pending for the goroutine's duration (or until
+// PendingTTL, if it never finishes).
+func (b *Backfill) RequestProfile(pubkey string, until time.Time) {
+	if pubkey == "" {
+		return
+	}
+	b.mu.Lock()
+	b.pendingProfiles[pubkey] = b.now()
+	b.mu.Unlock()
+	b.wg.Add(1)
+	go func() {
+		defer b.wg.Done()
+		defer func() {
+			b.mu.Lock()
+			delete(b.pendingProfiles, pubkey)
+			b.mu.Unlock()
+		}()
+		b.paginate(Gap{Authors: []string{pubkey}, Until: until})
+	}()
+}
+
+// IsProfilePending reports whether a RequestProfile call for pubkey is
+// still in flight and not yet past PendingTTL.
+func (b *Backfill) IsProfilePending(pubkey string) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	requestedAt, ok := b.pendingProfiles[pubkey]
+	if !ok {
+		return false
+	}
+	if b.PendingTTL > 0 && b.now().Sub(requestedAt) >= b.PendingTTL {
+		delete(b.pendingProfiles, pubkey)
+		return false
+	}
+	return true
+}
+
+// Stop signals Loop to exit and waits for every in-flight RequestProfile
+// goroutine to observe the signal and return, so a caller can rely on
+// Stop having returned to mean "no more Backfill network activity" —
+// including anything RequestProfile started.
 func (b *Backfill) Stop() error {
 	close(b.done)
+	b.wg.Wait()
 	return nil
 }

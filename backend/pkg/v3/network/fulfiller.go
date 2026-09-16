@@ -26,7 +26,7 @@ import (
 // goroutine per request so ingest never blocks on the jitter wait.
 type Fulfiller struct {
 	conn  *ConnectionManager
-	store *NoteStore
+	store ContentSource
 	self  social.Contact
 
 	// trust gates whom we serve, protecting our own upload: a requester below
@@ -75,7 +75,7 @@ type handleState struct {
 // NewFulfiller creates a responder that serves matching notes from store over
 // conn, authoring its coordination events and deliveries as self. trust/minTrust
 // gate whom it will serve (pass a nil oracle to serve everyone).
-func NewFulfiller(conn *ConnectionManager, store *NoteStore, self social.Contact, trust TrustOracle, minTrust float64) *Fulfiller {
+func NewFulfiller(conn *ConnectionManager, store ContentSource, self social.Contact, trust TrustOracle, minTrust float64) *Fulfiller {
 	return &Fulfiller{
 		conn:          conn,
 		store:         store,

@@ -37,6 +37,7 @@ func (r *sqlWikiRepo) SaveRevision(ctx context.Context, rev repository.WikiRevis
 			AuthorPubkey: rev.AuthorPubkey,
 			CreatedAt:    rev.CreatedAt,
 			ForkOf:       forkOf,
+			RawEvent:     rev.RawEvent,
 		}); err != nil {
 			return err
 		}
@@ -164,6 +165,7 @@ func wikiRevisionFromRow(row db.WikiRevision) repository.WikiRevision {
 		Content:      row.Content,
 		AuthorPubkey: row.AuthorPubkey,
 		CreatedAt:    row.CreatedAt,
+		RawEvent:     row.RawEvent,
 	}
 	if row.ForkOf.Valid {
 		rev.ForkOf = row.ForkOf.String

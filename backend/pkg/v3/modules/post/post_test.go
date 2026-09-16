@@ -103,6 +103,33 @@ func TestPost_CreateThenFeedFindsItByTag(t *testing.T) {
 	}
 }
 
+func TestPost_CreatedNoteCarriesTheOriginalSignedEventBytes(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+
+	var created post.CreateResponse
+	alice.handle(t, "create", post.CreateRequest{Content: "hi", Tags: []string{"golang"}}, &created)
+
+	// fakeNetwork.Publish delivers synchronously, so bob's own subscription
+	// has already ingested alice's post by the time Handle returns.
+	var feed post.FeedResponse
+	bob.handle(t, "feed", post.FeedRequest{Tag: "golang"}, &feed)
+	if len(feed.Notes) != 1 {
+		t.Fatalf("feed = %+v, want exactly one note", feed.Notes)
+	}
+
+	for _, n := range []network.Note{created.Note, feed.Notes[0]} {
+		var evt nostr.Event
+		if err := json.Unmarshal(n.Raw, &evt); err != nil {
+			t.Fatalf("Raw is not a valid event: %v", err)
+		}
+		if ok, err := evt.CheckSignature(); err != nil || !ok {
+			t.Fatalf("Raw's signature does not verify: ok=%v err=%v", ok, err)
+		}
+	}
+}
+
 func TestPost_FeedIsScopedToItsOwnTagOnly(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
 	alice := newUser(t, net)

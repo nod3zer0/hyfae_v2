@@ -1,19 +1,19 @@
 -- name: SaveWikiRevision :exec
-INSERT INTO wiki_revisions (id, d_tag, title, content, author_pubkey, created_at, fork_of)
-VALUES (?, ?, ?, ?, ?, ?, ?)
+INSERT INTO wiki_revisions (id, d_tag, title, content, author_pubkey, created_at, fork_of, raw_event)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(id) DO NOTHING;
 
 -- name: GetWikiRevision :one
-SELECT id, d_tag, title, content, author_pubkey, created_at, fork_of
+SELECT id, d_tag, title, content, author_pubkey, created_at, fork_of, raw_event
 FROM wiki_revisions WHERE id = ?;
 
 -- name: ListWikiRevisionsByArticle :many
-SELECT id, d_tag, title, content, author_pubkey, created_at, fork_of
+SELECT id, d_tag, title, content, author_pubkey, created_at, fork_of, raw_event
 FROM wiki_revisions WHERE author_pubkey = ? AND d_tag = ?
 ORDER BY created_at ASC;
 
 -- name: ListWikiRevisionsByTag :many
-SELECT r.id, r.d_tag, r.title, r.content, r.author_pubkey, r.created_at, r.fork_of
+SELECT r.id, r.d_tag, r.title, r.content, r.author_pubkey, r.created_at, r.fork_of, r.raw_event
 FROM wiki_revisions r
 JOIN wiki_revision_tags t ON t.revision_id = r.id
 WHERE t.tag = ?

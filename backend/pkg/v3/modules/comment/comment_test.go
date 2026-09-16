@@ -115,6 +115,36 @@ func TestComment_CanCommentOnAPost(t *testing.T) {
 	}
 }
 
+func TestComment_CreatedCommentCarriesTheOriginalSignedEventBytes(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+
+	var created post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "hi", Tags: []string{"golang"}}, &created)
+
+	var commented comment.CreateResponse
+	bob.handle(t, "comment", "create", comment.CreateRequest{RootID: created.Note.ID, Content: "nice post"}, &commented)
+
+	// fakeNetwork.Publish delivers synchronously, so alice's own
+	// subscription has already ingested bob's comment.
+	var list comment.ListResponse
+	alice.handle(t, "comment", "list", comment.ListRequest{RootID: created.Note.ID}, &list)
+	if len(list.Comments) != 1 {
+		t.Fatalf("list = %+v, want exactly one comment", list.Comments)
+	}
+
+	for _, n := range []network.Note{commented.Comment, list.Comments[0]} {
+		var evt nostr.Event
+		if err := json.Unmarshal(n.Raw, &evt); err != nil {
+			t.Fatalf("Raw is not a valid event: %v", err)
+		}
+		if ok, err := evt.CheckSignature(); err != nil || !ok {
+			t.Fatalf("Raw's signature does not verify: ok=%v err=%v", ok, err)
+		}
+	}
+}
+
 func TestComment_CanReplyToAnotherComment(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
 	alice := newUser(t, net)

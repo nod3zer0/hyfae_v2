@@ -191,7 +191,7 @@ func newNode(t *testing.T, hub *memNet, pubkey string, participants []string) *e
 	// Answers come back to where the responder saw the request (SeenOn): the
 	// requester publishes to its own outbox "r-<pubkey>", peers read it there and
 	// reply there, and the requester reads its own outbox — no destination hint.
-	back := NewBackfill(conn, store, contact(pubkey), NewDeliveryQueue(conn))
+	back := NewBackfill(conn, store, store, contact(pubkey), NewDeliveryQueue(conn))
 
 	sub := NewSubscriber(conn)
 	sub.SetStore(store)

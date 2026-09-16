@@ -62,7 +62,7 @@ func TestBackfill_Layer1FillsFromThreadHomeRelay(t *testing.T) {
 
 	var published []Note
 	q := NewDeliveryQueueFunc(func(n Note) error { published = append(published, n); return nil })
-	b := NewBackfill(mgr, store, contact("self"), q)
+	b := NewBackfill(mgr, store, store, contact("self"), q)
 	b.sweep()
 
 	assert.True(t, store.Has("P"), "missing parent fetched from its thread-home relay")
@@ -84,7 +84,7 @@ func TestBackfill_Layer2FetchesKnownMissingIDWhenUnserved(t *testing.T) {
 
 	var published []Note
 	q := NewDeliveryQueueFunc(func(n Note) error { published = append(published, n); return nil })
-	b := NewBackfill(mgr, store, contact("self"), q)
+	b := NewBackfill(mgr, store, store, contact("self"), q)
 	b.Transports = []Transport{TransportWSS}
 	b.sweep()
 
@@ -105,7 +105,7 @@ func TestBackfill_RecordHaveQueuesFetchForUnheldIDs(t *testing.T) {
 
 	var published []Note
 	q := NewDeliveryQueueFunc(func(n Note) error { published = append(published, n); return nil })
-	b := NewBackfill(mgr, store, contact("self"), q)
+	b := NewBackfill(mgr, store, store, contact("self"), q)
 
 	// A peer announces it holds c1 (we have it) and c2 (we do not).
 	b.RecordHave(Have{Request: "disc", IDs: []string{"c1", "c2"}}.ToNote(contact("peer")))
@@ -124,7 +124,7 @@ func TestBackfill_RejectRetriesOnCompatibleTransport(t *testing.T) {
 
 	var published []Note
 	q := NewDeliveryQueueFunc(func(n Note) error { published = append(published, n); return nil })
-	b := NewBackfill(mgr, store, contact("self"), q)
+	b := NewBackfill(mgr, store, store, contact("self"), q)
 	handles := []string{"h1", "h2"}
 	i := 0
 	b.newHandle = func() string { h := handles[i]; i++; return h }
@@ -153,7 +153,7 @@ func TestBackfill_RejectDropsWhenNoCompatibleTransportLeft(t *testing.T) {
 
 	var published []Note
 	q := NewDeliveryQueueFunc(func(n Note) error { published = append(published, n); return nil })
-	b := NewBackfill(mgr, store, contact("self"), q)
+	b := NewBackfill(mgr, store, store, contact("self"), q)
 	b.newHandle = func() string { return "h1" }
 
 	b.issueFetch([]string{"P"}, []Transport{TransportWSS}, nil)
@@ -171,7 +171,7 @@ func TestBackfill_RequestRepliesPublishesDiscoveryWantList(t *testing.T) {
 
 	var published []Note
 	q := NewDeliveryQueueFunc(func(n Note) error { published = append(published, n); return nil })
-	b := NewBackfill(mgr, store, contact("self"), q)
+	b := NewBackfill(mgr, store, store, contact("self"), q)
 
 	b.RequestReplies(Note{ID: "E", Kind: 1})
 
@@ -180,6 +180,150 @@ func TestBackfill_RequestRepliesPublishesDiscoveryWantList(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, []string{"E"}, w.RefEvents, "asks for notes referencing E")
 	assert.Equal(t, []int{1}, w.Kinds)
+}
+
+func TestBackfill_RequestByIDPublishesAFetchAndMarksItPending(t *testing.T) {
+	view := NewNetworkView()
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	store := NewNoteStore(8)
+
+	var published []Note
+	q := NewDeliveryQueueFunc(func(n Note) error { published = append(published, n); return nil })
+	b := NewBackfill(mgr, store, store, contact("self"), q)
+
+	assert.False(t, b.IsPending("wanted-id"), "not pending before any request")
+	b.RequestByID("wanted-id")
+	assert.True(t, b.IsPending("wanted-id"), "pending immediately after RequestByID")
+
+	require.Len(t, published, 1)
+	fr, ok := ParseFetchRequest(published[0])
+	require.True(t, ok)
+	assert.Equal(t, []string{"wanted-id"}, fr.IDs)
+}
+
+func TestBackfill_RequestByIDIsANoOpWhenAlreadyHeld(t *testing.T) {
+	view := NewNetworkView()
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	store := NewNoteStore(8)
+	store.Put(Note{ID: "already-held"})
+
+	var published []Note
+	q := NewDeliveryQueueFunc(func(n Note) error { published = append(published, n); return nil })
+	b := NewBackfill(mgr, store, store, contact("self"), q)
+
+	b.RequestByID("already-held")
+
+	assert.Empty(t, published, "no fetch needed for content already held")
+	assert.False(t, b.IsPending("already-held"))
+}
+
+func TestBackfill_IsPendingClearsOnceTheIDBecomesHeld(t *testing.T) {
+	view := NewNetworkView()
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	store := NewNoteStore(8)
+	q := NewDeliveryQueueFunc(func(Note) error { return nil })
+	b := NewBackfill(mgr, store, store, contact("self"), q)
+
+	b.RequestByID("wanted-id")
+	require.True(t, b.IsPending("wanted-id"))
+
+	store.Put(Note{ID: "wanted-id"})
+	assert.False(t, b.IsPending("wanted-id"), "IsPending clears once the store holds it")
+}
+
+func TestBackfill_IsPendingExpiresAfterPendingTTLEvenIfNeverHeld(t *testing.T) {
+	view := NewNetworkView()
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	store := NewNoteStore(8)
+	q := NewDeliveryQueueFunc(func(Note) error { return nil })
+	b := NewBackfill(mgr, store, store, contact("self"), q)
+	b.PendingTTL = time.Minute
+	now := time.Unix(1000, 0)
+	b.now = func() time.Time { return now }
+
+	b.RequestByID("never-arrives")
+	assert.True(t, b.IsPending("never-arrives"))
+
+	now = now.Add(b.PendingTTL)
+	assert.False(t, b.IsPending("never-arrives"), "a request that never resolves must age out, not stay pending forever")
+}
+
+func TestBackfill_PrunePendingDropsExpiredEntriesWithoutBeingQueried(t *testing.T) {
+	view := NewNetworkView()
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	store := NewNoteStore(8)
+	q := NewDeliveryQueueFunc(func(Note) error { return nil })
+	b := NewBackfill(mgr, store, store, contact("self"), q)
+	b.PendingTTL = time.Minute
+	now := time.Unix(1000, 0)
+	b.now = func() time.Time { return now }
+
+	b.RequestByID("never-arrives")
+	now = now.Add(b.PendingTTL)
+	b.prunePending()
+
+	b.mu.Lock()
+	_, stillTracked := b.pendingIDs["never-arrives"]
+	b.mu.Unlock()
+	assert.False(t, stillTracked, "prunePending must drop an expired entry even if IsPending is never called again")
+}
+
+func TestBackfill_StopWaitsForAnInFlightRequestProfile(t *testing.T) {
+	view := NewNetworkView()
+	view.SetTransportUsable(TransportWSS, true)
+	outboxRelay(view, "alice", "alice-outbox", "wss://alice-outbox")
+	dialer := &blockingDialer{transport: TransportWSS, release: make(chan struct{}), dialed: make(chan struct{})}
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	mgr.RegisterDialer(dialer)
+
+	store := NewNoteStore(8)
+	q := NewDeliveryQueueFunc(func(Note) error { return nil })
+	b := NewBackfill(mgr, store, store, contact("self"), q)
+
+	b.RequestProfile("alice", time.Time{})
+	<-dialer.dialed // the goroutine has entered its (blocked) network call
+
+	stopped := make(chan struct{})
+	go func() {
+		b.Stop()
+		close(stopped)
+	}()
+
+	select {
+	case <-stopped:
+		t.Fatal("Stop returned before the in-flight RequestProfile goroutine finished")
+	case <-time.After(50 * time.Millisecond):
+	}
+
+	close(dialer.release)
+	select {
+	case <-stopped:
+	case <-time.After(time.Second):
+		t.Fatal("Stop never returned after the dial was unblocked")
+	}
+}
+
+func TestBackfill_RequestProfileFetchesOlderHistoryAndTracksPending(t *testing.T) {
+	view := NewNetworkView()
+	view.SetTransportUsable(TransportWSS, true)
+	outboxRelay(view, "alice", "alice-outbox", "wss://alice-outbox")
+	conn := &fakeConn{queryNotes: []Note{{ID: "p1", Author: contact("alice"), Timestamp: time.Unix(100, 0)}}}
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	mgr.RegisterDialer(&fakeDialer{transport: TransportWSS, conn: conn})
+
+	store := NewNoteStore(8)
+	q := NewDeliveryQueueFunc(func(Note) error { return nil })
+	b := NewBackfill(mgr, store, store, contact("self"), q)
+
+	assert.False(t, b.IsProfilePending("alice"))
+	b.RequestProfile("alice", time.Time{})
+
+	require.Eventually(t, func() bool {
+		return store.Has("p1")
+	}, time.Second, time.Millisecond, "profile history should be fetched into the store")
+	require.Eventually(t, func() bool {
+		return !b.IsProfilePending("alice")
+	}, time.Second, time.Millisecond, "pending must clear once the goroutine finishes")
 }
 
 func TestGetHistoricalRelays_PrefersHintsAndOutboxSkipsTemp(t *testing.T) {

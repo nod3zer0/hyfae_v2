@@ -35,7 +35,7 @@ func (q *Queries) DeleteWikiRevisionTags(ctx context.Context, revisionID string)
 }
 
 const getWikiRevision = `-- name: GetWikiRevision :one
-SELECT id, d_tag, title, content, author_pubkey, created_at, fork_of
+SELECT id, d_tag, title, content, author_pubkey, created_at, fork_of, raw_event
 FROM wiki_revisions WHERE id = ?
 `
 
@@ -50,6 +50,7 @@ func (q *Queries) GetWikiRevision(ctx context.Context, id string) (WikiRevision,
 		&i.AuthorPubkey,
 		&i.CreatedAt,
 		&i.ForkOf,
+		&i.RawEvent,
 	)
 	return i, err
 }
@@ -125,7 +126,7 @@ func (q *Queries) ListWikiMergeRequestsByTarget(ctx context.Context, arg ListWik
 }
 
 const listWikiRevisionsByArticle = `-- name: ListWikiRevisionsByArticle :many
-SELECT id, d_tag, title, content, author_pubkey, created_at, fork_of
+SELECT id, d_tag, title, content, author_pubkey, created_at, fork_of, raw_event
 FROM wiki_revisions WHERE author_pubkey = ? AND d_tag = ?
 ORDER BY created_at ASC
 `
@@ -152,6 +153,7 @@ func (q *Queries) ListWikiRevisionsByArticle(ctx context.Context, arg ListWikiRe
 			&i.AuthorPubkey,
 			&i.CreatedAt,
 			&i.ForkOf,
+			&i.RawEvent,
 		); err != nil {
 			return nil, err
 		}
@@ -167,7 +169,7 @@ func (q *Queries) ListWikiRevisionsByArticle(ctx context.Context, arg ListWikiRe
 }
 
 const listWikiRevisionsByTag = `-- name: ListWikiRevisionsByTag :many
-SELECT r.id, r.d_tag, r.title, r.content, r.author_pubkey, r.created_at, r.fork_of
+SELECT r.id, r.d_tag, r.title, r.content, r.author_pubkey, r.created_at, r.fork_of, r.raw_event
 FROM wiki_revisions r
 JOIN wiki_revision_tags t ON t.revision_id = r.id
 WHERE t.tag = ?
@@ -191,6 +193,7 @@ func (q *Queries) ListWikiRevisionsByTag(ctx context.Context, tag string) ([]Wik
 			&i.AuthorPubkey,
 			&i.CreatedAt,
 			&i.ForkOf,
+			&i.RawEvent,
 		); err != nil {
 			return nil, err
 		}
@@ -237,8 +240,8 @@ func (q *Queries) SaveWikiMergeRequest(ctx context.Context, arg SaveWikiMergeReq
 }
 
 const saveWikiRevision = `-- name: SaveWikiRevision :exec
-INSERT INTO wiki_revisions (id, d_tag, title, content, author_pubkey, created_at, fork_of)
-VALUES (?, ?, ?, ?, ?, ?, ?)
+INSERT INTO wiki_revisions (id, d_tag, title, content, author_pubkey, created_at, fork_of, raw_event)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(id) DO NOTHING
 `
 
@@ -250,6 +253,7 @@ type SaveWikiRevisionParams struct {
 	AuthorPubkey string
 	CreatedAt    int64
 	ForkOf       sql.NullString
+	RawEvent     []byte
 }
 
 func (q *Queries) SaveWikiRevision(ctx context.Context, arg SaveWikiRevisionParams) error {
@@ -261,6 +265,7 @@ func (q *Queries) SaveWikiRevision(ctx context.Context, arg SaveWikiRevisionPara
 		arg.AuthorPubkey,
 		arg.CreatedAt,
 		arg.ForkOf,
+		arg.RawEvent,
 	)
 	return err
 }

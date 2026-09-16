@@ -29,6 +29,7 @@ type Note struct {
 	RootID       sql.NullString
 	ParentID     sql.NullString
 	ParentAuthor sql.NullString
+	RawEvent     []byte
 }
 
 type NoteTag struct {
@@ -72,6 +73,7 @@ type WikiRevision struct {
 	AuthorPubkey string
 	CreatedAt    int64
 	ForkOf       sql.NullString
+	RawEvent     []byte
 }
 
 type WikiRevisionTag struct {

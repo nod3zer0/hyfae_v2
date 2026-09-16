@@ -17,6 +17,7 @@ func testRevision(id, author, dTag string, createdAt int64, tags ...string) repo
 		Tags:         tags,
 		AuthorPubkey: author,
 		CreatedAt:    createdAt,
+		RawEvent:     []byte(`{"id":"` + id + `"}`),
 	}
 }
 
@@ -41,6 +42,28 @@ func TestWiki_SaveThenGetRoundTripsARevision(t *testing.T) {
 	}
 	if got.ForkOf != "" {
 		t.Fatalf("GetRevision.ForkOf = %q, want empty for a non-fork", got.ForkOf)
+	}
+	if string(got.RawEvent) != string(rev.RawEvent) {
+		t.Fatalf("GetRevision.RawEvent = %q, want %q", got.RawEvent, rev.RawEvent)
+	}
+}
+
+func TestWiki_GetOnARevisionSavedBeforeRawEventExistedLeavesItNil(t *testing.T) {
+	store := openTestStore(t)
+	ctx := context.Background()
+
+	rev := testRevision("r1", "alice", "golang-basics", 100)
+	rev.RawEvent = nil
+	if err := store.Wiki().SaveRevision(ctx, rev); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+
+	got, err := store.Wiki().GetRevision(ctx, "r1")
+	if err != nil {
+		t.Fatalf("GetRevision: %v", err)
+	}
+	if got.RawEvent != nil {
+		t.Fatalf("GetRevision.RawEvent = %v, want nil", got.RawEvent)
 	}
 }
 

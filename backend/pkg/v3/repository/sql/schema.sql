@@ -19,7 +19,11 @@ CREATE TABLE IF NOT EXISTS notes (
     -- reply to anything.
     root_id       TEXT,
     parent_id     TEXT,
-    parent_author TEXT
+    parent_author TEXT,
+    -- The original signed event, JSON-marshaled (ticket 13): what makes
+    -- this note servable to a peer requesting it by id, verbatim and
+    -- self-verifying. NULL for a note saved before this column existed.
+    raw_event     BLOB
 );
 
 CREATE INDEX IF NOT EXISTS idx_notes_root ON notes(root_id);
@@ -99,7 +103,13 @@ CREATE TABLE IF NOT EXISTS wiki_revisions (
     content       TEXT    NOT NULL,
     author_pubkey TEXT    NOT NULL,
     created_at    INTEGER NOT NULL,
-    fork_of       TEXT
+    fork_of       TEXT,
+    -- The original signed event, JSON-marshaled (ticket 13): what makes
+    -- this revision servable to a peer requesting it by id, verbatim and
+    -- self-verifying, rather than a reconstruction from the other columns
+    -- that could never carry a valid signature. NULL for a revision saved
+    -- before this column existed.
+    raw_event     BLOB
 );
 
 CREATE INDEX IF NOT EXISTS idx_wiki_revisions_article ON wiki_revisions(author_pubkey, d_tag);

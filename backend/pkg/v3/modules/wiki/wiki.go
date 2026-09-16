@@ -16,6 +16,7 @@ package wiki
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
@@ -513,6 +514,15 @@ func revisionFromEvent(evt nostr.Event) repository.WikiRevision {
 			}
 		}
 	}
+	// Marshaled here rather than by the caller, whether this event was just
+	// signed by this node or received via ingestion: a nostr event's
+	// signature is computed over its structured fields (id, pubkey,
+	// created_at, kind, tags, content), not any particular JSON byte
+	// layout, so a plain re-marshal of an already-signed/parsed event is
+	// still valid, verifiable wire bytes for serving this revision to a
+	// peer later (ticket 13) — it need not be the exact bytes originally
+	// received over any wire.
+	raw, _ := json.Marshal(evt)
 	return repository.WikiRevision{
 		ID:           evt.ID,
 		DTag:         dTag,
@@ -522,6 +532,7 @@ func revisionFromEvent(evt nostr.Event) repository.WikiRevision {
 		AuthorPubkey: evt.PubKey,
 		CreatedAt:    int64(evt.CreatedAt),
 		ForkOf:       forkOf,
+		RawEvent:     raw,
 	}
 }
 

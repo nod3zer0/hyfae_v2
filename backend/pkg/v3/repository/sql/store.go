@@ -56,9 +56,13 @@ func NewStore(dsn string) (*SQLStore, error) {
 	// no-op against a notes table that predates these columns, and the
 	// CREATE INDEX on root_id that follows it would then fail outright
 	// against that same pre-existing table.
-	if err := ensureNoteThreadColumns(pool); err != nil {
+	if err := ensureNoteColumns(pool); err != nil {
 		pool.Close()
-		return nil, fmt.Errorf("ensure notes thread columns: %w", err)
+		return nil, fmt.Errorf("ensure notes columns: %w", err)
+	}
+	if err := ensureWikiRevisionColumns(pool); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("ensure wiki_revisions columns: %w", err)
 	}
 	if _, err = pool.Exec(schema); err != nil {
 		pool.Close()
@@ -67,23 +71,52 @@ func NewStore(dsn string) (*SQLStore, error) {
 	return newStore(pool, db.New(pool)), nil
 }
 
-// ensureNoteThreadColumns adds the ticket 11 thread-linkage columns
-// (root_id, parent_id, parent_author) to a notes table that was created by
-// a build predating them — a data-preserving column addition, the same
-// PRAGMA table_info convention pkg/store's own ensureRawEventColumn uses,
-// rather than bumping some schema version and wiping the database.
-func ensureNoteThreadColumns(pool *sql.DB) error {
+// ensureNoteColumns adds the ticket 11 thread-linkage columns (root_id,
+// parent_id, parent_author) and the ticket 13 raw_event column to a notes
+// table that was created by a build predating them — a data-preserving
+// column addition, the same PRAGMA table_info convention pkg/store's own
+// ensureRawEventColumn uses, rather than bumping some schema version and
+// wiping the database.
+func ensureNoteColumns(pool *sql.DB) error {
+	return ensureColumns(pool, "notes",
+		columnDef{"root_id", "TEXT"},
+		columnDef{"parent_id", "TEXT"},
+		columnDef{"parent_author", "TEXT"},
+		columnDef{"raw_event", "BLOB"},
+	)
+}
+
+// ensureWikiRevisionColumns adds the ticket 13 raw_event column to a
+// wiki_revisions table that was created by a build predating it — same
+// reasoning and mechanism as ensureNoteThreadColumns.
+func ensureWikiRevisionColumns(pool *sql.DB) error {
+	return ensureColumns(pool, "wiki_revisions", columnDef{"raw_event", "BLOB"})
+}
+
+// columnDef is one column ensureColumns can add if missing.
+type columnDef struct {
+	name    string
+	sqlType string
+}
+
+// ensureColumns adds any of columns missing from table — a data-preserving
+// column addition for a database created by a build predating them, the
+// same PRAGMA table_info convention pkg/store's own ensureRawEventColumn
+// uses, rather than bumping some schema version and wiping the database.
+// A no-op if table doesn't exist yet: schema below creates it with every
+// column already.
+func ensureColumns(pool *sql.DB, table string, columns ...columnDef) error {
 	var name string
-	switch err := pool.QueryRow("SELECT name FROM sqlite_master WHERE type='table' AND name='notes'").Scan(&name); {
+	switch err := pool.QueryRow("SELECT name FROM sqlite_master WHERE type='table' AND name=?", table).Scan(&name); {
 	case errors.Is(err, sql.ErrNoRows):
-		return nil // notes doesn't exist yet; schema below creates it with every column already
+		return nil
 	case err != nil:
-		return fmt.Errorf("check notes table: %w", err)
+		return fmt.Errorf("check %s table: %w", table, err)
 	}
 
-	rows, err := pool.Query("PRAGMA table_info(notes)")
+	rows, err := pool.Query("PRAGMA table_info(" + table + ")")
 	if err != nil {
-		return fmt.Errorf("table_info(notes): %w", err)
+		return fmt.Errorf("table_info(%s): %w", table, err)
 	}
 	defer rows.Close()
 	existing := make(map[string]bool)
@@ -100,12 +133,12 @@ func ensureNoteThreadColumns(pool *sql.DB) error {
 		return err
 	}
 
-	for _, col := range []string{"root_id", "parent_id", "parent_author"} {
-		if existing[col] {
+	for _, col := range columns {
+		if existing[col.name] {
 			continue
 		}
-		if _, err := pool.Exec("ALTER TABLE notes ADD COLUMN " + col + " TEXT"); err != nil {
-			return fmt.Errorf("add column %s: %w", col, err)
+		if _, err := pool.Exec("ALTER TABLE " + table + " ADD COLUMN " + col.name + " " + col.sqlType); err != nil {
+			return fmt.Errorf("add column %s.%s: %w", table, col.name, err)
 		}
 	}
 	return nil

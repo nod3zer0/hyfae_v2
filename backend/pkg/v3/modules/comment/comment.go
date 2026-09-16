@@ -21,6 +21,7 @@ package comment
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strconv"
@@ -187,15 +188,7 @@ func (c *Comment) handleCreate(ctx context.Context, req CreateRequest) (CreateRe
 		return CreateResponse{}, fmt.Errorf("comment: sign: %w", err)
 	}
 
-	note := network.Note{
-		ID:        evt.ID,
-		Content:   evt.Content,
-		Timestamp: evt.CreatedAt.Time(),
-		Author:    social.Contact{Node: social.NewNode(c.self, "")},
-		Kind:      Kind,
-		Tags:      root.Tags,
-		ReplyTo:   &network.NoteRef{ID: parentID, Root: root.ID, Author: parentAuthor},
-	}
+	note := noteFromCommentEvent(evt, root.Tags, &network.NoteRef{ID: parentID, Root: root.ID, Author: parentAuthor})
 	if err := c.notes.Save(ctx, note); err != nil {
 		return CreateResponse{}, fmt.Errorf("comment: save: %w", err)
 	}
@@ -272,14 +265,28 @@ func ingestComment(ctx module.Context, evt *nostr.Event) error {
 		return err
 	}
 
-	note := network.Note{
+	note := noteFromCommentEvent(*evt, root.Tags, &network.NoteRef{ID: parentID, Root: rootID, Author: parentAuthor})
+	return ctx.Store.Notes().Save(ctx, note)
+}
+
+// noteFromCommentEvent builds the local storage representation of a signed
+// kind:1111 event, shared by handleCreate (this node's own comment) and
+// ingestComment (everyone else's), so the two paths can never drift apart
+// on how a field is derived. Raw is a plain re-marshal, not necessarily
+// the exact bytes originally received over any wire: a nostr event's
+// signature is computed over its structured fields, not any particular
+// JSON byte layout, so this is still valid, verifiable wire bytes for
+// serving this comment to a peer later (ticket 13).
+func noteFromCommentEvent(evt nostr.Event, tags []string, replyTo *network.NoteRef) network.Note {
+	raw, _ := json.Marshal(evt)
+	return network.Note{
 		ID:        evt.ID,
 		Content:   evt.Content,
 		Timestamp: evt.CreatedAt.Time(),
 		Author:    social.Contact{Node: social.NewNode(evt.PubKey, "")},
 		Kind:      Kind,
-		Tags:      root.Tags,
-		ReplyTo:   &network.NoteRef{ID: parentID, Root: rootID, Author: parentAuthor},
+		Tags:      tags,
+		ReplyTo:   replyTo,
+		Raw:       raw,
 	}
-	return ctx.Store.Notes().Save(ctx, note)
 }

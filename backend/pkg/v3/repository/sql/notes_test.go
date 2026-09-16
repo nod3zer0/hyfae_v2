@@ -43,6 +43,41 @@ func TestNotes_SaveThenGetRoundTripsTags(t *testing.T) {
 	}
 }
 
+func TestNotes_SaveThenGetRoundTripsRaw(t *testing.T) {
+	store := openTestStore(t)
+	ctx := context.Background()
+
+	note := testNote("n1", 100)
+	note.Raw = []byte(`{"id":"n1"}`)
+	if err := store.Notes().Save(ctx, note); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+
+	got, err := store.Notes().Get(ctx, "n1")
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if string(got.Raw) != `{"id":"n1"}` {
+		t.Fatalf("Get.Raw = %q, want the saved bytes", got.Raw)
+	}
+}
+
+func TestNotes_GetOnANoteSavedBeforeRawExistedLeavesItNil(t *testing.T) {
+	store := openTestStore(t)
+	ctx := context.Background()
+
+	if err := store.Notes().Save(ctx, testNote("n1", 100)); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	got, err := store.Notes().Get(ctx, "n1")
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if got.Raw != nil {
+		t.Fatalf("Get.Raw = %v, want nil", got.Raw)
+	}
+}
+
 func TestNotes_GetOnAbsentNoteReturnsErrNotFound(t *testing.T) {
 	store := openTestStore(t)
 	_, err := store.Notes().Get(context.Background(), "nobody")

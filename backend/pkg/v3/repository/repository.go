@@ -239,6 +239,13 @@ type WikiRevision struct {
 	// ForkOf is the revision ID this one was forked from, or "" if it
 	// isn't a fork of anything.
 	ForkOf string
+	// RawEvent is the original signed nostr.Event, JSON-marshaled, exactly
+	// as this node has it (self-authored right after signing, or as
+	// received from whoever published it). It is what lets this revision
+	// be served to a peer requesting it by id verbatim and
+	// self-verifying (ticket 13) — a reconstruction from the other,
+	// individually-persisted fields could never carry a valid signature.
+	RawEvent []byte
 }
 
 // WikiMergeRequest proposes that the article identified by

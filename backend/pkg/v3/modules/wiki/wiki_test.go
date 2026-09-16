@@ -95,6 +95,50 @@ func TestWiki_PublishThenGetRoundTrips(t *testing.T) {
 	}
 }
 
+func TestWiki_PublishedRevisionCarriesTheOriginalSignedEventBytes(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+
+	var published wiki.PublishResponse
+	alice.handle(t, "publish", wiki.PublishRequest{Title: "Golang Basics", Content: "hi"}, &published)
+
+	if len(published.Revision.RawEvent) == 0 {
+		t.Fatal("published revision has no RawEvent — it could never be served to a peer verbatim")
+	}
+	var evt nostr.Event
+	if err := json.Unmarshal(published.Revision.RawEvent, &evt); err != nil {
+		t.Fatalf("RawEvent is not a valid event: %v", err)
+	}
+	if ok, err := evt.CheckSignature(); err != nil || !ok {
+		t.Fatalf("RawEvent's signature does not verify: ok=%v err=%v", ok, err)
+	}
+	if evt.ID != published.Revision.ID {
+		t.Fatalf("RawEvent's id = %q, want %q", evt.ID, published.Revision.ID)
+	}
+}
+
+func TestWiki_IngestedRevisionCarriesTheOriginalSignedEventBytes(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+
+	var published wiki.PublishResponse
+	alice.handle(t, "publish", wiki.PublishRequest{Title: "Golang Basics", Content: "hi"}, &published)
+
+	// fakeNetwork.Publish delivers synchronously, so bob's own subscription
+	// has already ingested alice's revision by the time Handle returns.
+	var got wiki.GetResponse
+	bob.handle(t, "get", wiki.GetRequest{RevisionID: published.Revision.ID}, &got)
+
+	var evt nostr.Event
+	if err := json.Unmarshal(got.Revision.RawEvent, &evt); err != nil {
+		t.Fatalf("ingested RawEvent is not a valid event: %v", err)
+	}
+	if ok, err := evt.CheckSignature(); err != nil || !ok {
+		t.Fatalf("ingested RawEvent's signature does not verify: ok=%v err=%v", ok, err)
+	}
+}
+
 func TestWiki_PublishRequiresATitleOrExplicitDTag(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
 	alice := newUser(t, net)
