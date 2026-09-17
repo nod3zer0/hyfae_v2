@@ -4,10 +4,31 @@
 
 **Blocked by:** 13, 15
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] A client can fetch content directly from an already-connected friend, without going through a relay, when that's the better option.
-- [ ] A friend other than the content's original author can successfully answer a direct request if they hold the content.
-- [ ] The choice between relay-based and direct-mode fetching is made by one shared decision point, not duplicated per feature.
-- [ ] A friend declining to answer can optionally suggest another peer who might have the content.
-- [ ] No per-request budget or anti-amplification machinery (rate limits, transport tiers) is added — explicitly out of scope here.
+- [x] A client can fetch content directly from an already-connected friend, without going through a relay, when that's the better option.
+- [x] A friend other than the content's original author can successfully answer a direct request if they hold the content.
+- [x] The choice between relay-based and direct-mode fetching is made by one shared decision point, not duplicated per feature.
+- [x] A friend declining to answer can optionally suggest another peer who might have the content.
+- [x] No per-request budget or anti-amplification machinery (rate limits, transport tiers) is added — explicitly out of scope here.
+
+## Done
+
+Implemented the "peer plane" `peer.go` had sketched but nothing built — `PeerID`/`PeerAddr`/`PeerConn`/`PeerDialer` existed only as a design stub ("no implementation yet"), unwired anywhere in the codebase, with no real Yggdrasil/libp2p transport to speak of (that remains out of scope, same as `pkg/v3/modules/swarm` staying a black box per ticket 15).
+
+**`PeerManager`** (`peermanager.go`): sibling to `ConnectionManager` for the peer plane — pools live `PeerConn` sessions by `PeerID`, dials via registered `PeerDialer`s. Also defines `NotHeldError{Suggest PeerID}` (a decline, optionally naming another connected peer who might have it) and `AnswerFetch(source ContentSource, peers, requester, hash)` — the responder-side helper any real `PeerConn` implementation delegates its own `Fetch` to, reusing the exact same `ContentSource` `Fulfiller` itself answers relay-mode fetches from (ADR 0017: "same Fulfiller logic ... applied over a direct transport," not a second, parallel serving mechanism).
+
+**`SourceSelector`** (`sourceselector.go`): the one shared decision point criterion 3 calls for. `Candidates()` ranks `PeerManager.ConnectedPeers()` by an injectable `Score` function (default: everyone equal, alphabetical tie-break) — the extensible seam ADR 0017 asks for, so smarter scoring (device capability, relay social-proximity) can replace `DefaultPeerScore` later without any caller changing.
+
+**`DirectFetcher`** (`directfetch.go`): the requester side. Walks `SourceSelector.Candidates()`, calling each connected peer's `Fetch(id)`; verifies a successful response as an actual signed Nostr event (not a generic byte-hash check, since a Nostr event ID is a hash over structured fields, not raw delivered bytes) before accepting it. A decline naming a suggestion jumps that peer to the front of the remaining queue — the declining peer's specific pointer outranks the fetcher's own generic ranking. `MaxHops` (default 3) bounds total genuine attempts per call — a retry bound, not an anti-amplification budget (nothing here gates who may ask or throttles a requester).
+
+**Wired into `Backfill.RequestByID`** (ticket 13) via `SetDirectFetcher`: direct mode is tried first, falling back to the unchanged relay-based fetch only on failure — the single call site through which every on-demand "give me content X" request flows, satisfying criterion 3 without duplicating the choice per feature. Nil (unconfigured) preserves ticket 13's original relay-only behavior exactly.
+
+**Code review findings, all fixed with regression tests:**
+1. **Real security bug**: event verification checked `evt.ID == id` then `CheckSignature()`, but `CheckSignature()`'s own doc comment says it "won't look at the ID field, instead it will recompute the id from the entire event body" — it never confirms `evt.ID` is honest. A malicious connected peer could replay any other validly-signed event with its `id` field overwritten to whatever was requested, and both checks would pass. Fixed by adding `evt.CheckID()` (which does compare `evt.ID` against the recomputed content hash) alongside `CheckSignature()`.
+2. `PeerManager.Connect` dialed outside its lock (correct, for I/O concurrency) but never rechecked the pool afterward, unlike `ConnectionManager.dial`'s own established pattern for the identical relay-plane race — two concurrent `Connect` calls for the same not-yet-connected peer could both dial, with the loser's session silently discarded without being closed (a leak) while its caller still held a reference to it. Fixed by mirroring `ConnectionManager.dial` exactly: recheck the pool after dialing, close the loser.
+3. `DirectFetcher.Fetch` consumed a hop for *any* dequeued peer, including a suggested peer this fetcher has no session to at all (no address to dial, only a bare `PeerID`) — meaning a single bogus or unreachable suggestion could burn a slot a genuinely-connected candidate further down the queue needed, exhausting `MaxHops` before ever trying them. Fixed so a hop is only spent on peers actually `Connected` — a real fetch attempt.
+4. `AnswerFetch`'s suggestion has no way to know whether its own pick actually holds the content either, and combined with (3)'s original bug, a chain of uninformed declines could waste real hops on blind forwarding. Accepted as an inherent, documented tradeoff of a best-effort mechanism with no network-wide holdings oracle (ADR 0017 itself says a suggestion "might" have it, not that it's verified) — building one would be exactly the kind of speculative infrastructure this ticket, and criterion 5, explicitly don't call for. (3)'s fix already removes the worst-case cost of following one.
+5. `Backfill.direct` was written by `SetDirectFetcher` and read by `RequestByID` with no synchronization, unlike every other piece of `Backfill`'s mutable state — a real, `-race`-flagged data race if direct mode is wired in after `Backfill` has already started serving requests. Fixed by guarding both under the existing `b.mu`.
+
+All new/changed code covered by tests (12 new `PeerManager`/`SourceSelector`/`AnswerFetch` tests, 9 `DirectFetcher` tests including the concurrent-dial and forged-event regressions, 4 `Backfill` direct-mode integration tests); full backend `go build`/`go vet`/`go test` pass green, with `-race` clean across the changed package tree (the one `-race` failure, `TestWSSDialer_SubscribeCancelStopsTheForwardingGoroutineEvenWithAnUnreadEventPending`, is the same pre-existing go-nostr-internal race already documented in tickets 04/13 — unrelated to this diff, confirmed by re-running clean without `-race`).

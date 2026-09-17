@@ -112,11 +112,12 @@ func refIDs(n Note) []string {
 // FetchReject (kind 21005); RecordReject re-issues the fetch over a transport it
 // does support.
 type Backfill struct {
-	conn  *ConnectionManager
-	store ContentSource
-	sink  NoteSink // where relay-fetched notes land; see NoteSink's own doc comment
-	self  social.Contact
-	queue *DeliveryQueue // outbound request publish path
+	conn   *ConnectionManager
+	store  ContentSource
+	sink   NoteSink // where relay-fetched notes land; see NoteSink's own doc comment
+	self   social.Contact
+	queue  *DeliveryQueue // outbound request publish path
+	direct *DirectFetcher // optional; see SetDirectFetcher
 
 	// MaxPages caps how many older pages Layer 1 fetches per author gap.
 	MaxPages int
@@ -445,16 +446,55 @@ func (b *Backfill) RequestReplies(parent Note) {
 	b.queue.Enqueue(w.ToNote(b.self))
 }
 
+// SetDirectFetcher wires in the direct-mode fetch path (ticket 16)
+// RequestByID tries before falling back to relay-based backfill — the
+// one shared decision point ADR 0017 and ticket 16 call for, rather than
+// each feature choosing relay vs. direct for itself. Nil (the default,
+// and what a Backfill has if this is never called) skips straight to
+// relay mode, matching ticket 13's original behavior exactly. Safe to
+// call concurrently with RequestByID (e.g. wiring direct mode in after
+// Backfill has already started serving requests): guarded by the same
+// mutex as every other piece of Backfill's mutable state.
+func (b *Backfill) SetDirectFetcher(d *DirectFetcher) {
+	b.mu.Lock()
+	b.direct = d
+	b.mu.Unlock()
+}
+
+// directFetcher returns the currently-configured DirectFetcher, if any,
+// under the same lock SetDirectFetcher writes it with.
+func (b *Backfill) directFetcher() *DirectFetcher {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.direct
+}
+
 // RequestByID immediately fetches a single, specifically-known id — the
 // on-demand path for a client opening something cold it already has the
 // id for (e.g. a specific historical wiki revision), as opposed to
 // sweep's periodic, unannounced background fetching. A no-op if id is
-// already held. The id is marked pending until IsPending next observes it
-// held or PendingTTL elapses, for a caller to render a "still loading"
-// state.
+// already held.
+//
+// If a DirectFetcher is configured (SetDirectFetcher), it is tried
+// first: asking an already-connected peer directly is faster than a
+// relay round trip when it works. Only on its failure (no connected
+// peer held it, or none is configured at all) does RequestByID fall
+// back to the relay-based fetch ticket 13 built — the same fallback
+// path, unchanged, so direct mode is strictly additive.
+//
+// The id is marked pending until IsPending next observes it held or
+// PendingTTL elapses, for a caller to render a "still loading" state —
+// covering however long the relay-mode fallback (if reached) takes,
+// since a successful direct fetch resolves before pending is ever set.
 func (b *Backfill) RequestByID(id string) {
 	if id == "" || b.store.Has(id) {
 		return
+	}
+	if direct := b.directFetcher(); direct != nil {
+		if note, err := direct.Fetch(id); err == nil {
+			b.sink.Put(note)
+			return
+		}
 	}
 	b.mu.Lock()
 	b.pendingIDs[id] = b.now()
