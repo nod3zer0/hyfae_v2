@@ -1,37 +1,120 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"log"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
 
-	"nod3zer0/hyfae-v2/backend/pkg/engine"
+	v3engine "nod3zer0/hyfae-v2/backend/pkg/v3/engine"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
+	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
+
+	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/standard"
 )
 
-// This file is transport glue over *engine.Engine. All backend state and
-// dispatch now live in pkg/engine; the C ABI is inherently a process singleton,
-// so keeping one package-level engine instance here is fine — the singleton is
-// the shim, not the core.
+// This file is transport glue over *v3engine.Engine (ticket 17: the
+// module system had never been driven by a real frontend transport
+// before). The C ABI is inherently a process singleton, so keeping one
+// package-level engine instance here is fine — the singleton is the
+// shim, not the core. main.go's cgo exports call only InitEngine/
+// EnqueueRequest/ShutdownEngine below and never touch the engine package
+// directly, so this file is the only thing that changed to repoint the
+// FFI shim from the old pkg/engine to pkg/v3/engine.
 
-// EngineRequest/EngineEvent are re-exported aliases so the rest of the FFI shim
-// (and its tests) keep using the same names.
-type EngineRequest = engine.EngineRequest
-type EngineEvent = engine.EngineEvent
+// EngineRequest/EngineEvent are this shim's own wire envelope — kept
+// byte-for-byte identical to the pre-cutover pkg/engine ones (same field
+// names/JSON tags) so the transport-level contract with the Dart side is
+// unchanged even though the module/operation vocabulary carried inside
+// Payload is now pkg/v3's, not the old engine's.
+type EngineRequest struct {
+	RequestID int             `json:"requestId"`
+	Module    string          `json:"module"`
+	Operation string          `json:"operation"`
+	Type      string          `json:"type"`
+	Payload   json.RawMessage `json:"payload"`
+}
 
-var eng *engine.Engine
-var reqQueue chan string
-var done chan struct{}
+type EngineEvent struct {
+	Type      string          `json:"type"`
+	Module    string          `json:"module"`
+	Operation string          `json:"operation"`
+	RequestID int             `json:"requestId"`
+	JobID     *int            `json:"jobId"`
+	Payload   json.RawMessage `json:"payload"`
+}
+
+// lifecycleMu serializes InitEngine/ShutdownEngine and guards every
+// package-level field below: the C ABI is a process singleton, but
+// nothing stops hy_init/hy_shutdown being invoked more than once (a
+// duplicate lifecycle callback from the Dart side, or — as here — a test
+// suite running many Init/Shutdown cycles in one process), and every
+// field is nilled out once torn down so a second call is a safe no-op
+// (Shutdown) or a clean re-init (Init) rather than a double-close panic
+// or a silently leaked previous instance.
+var lifecycleMu sync.Mutex
+
+var (
+	eng         *v3engine.Engine
+	store       *sqlstore.SQLStore
+	netConn     *network.ConnectionManager
+	convergence *network.Convergence
+	reqQueue    chan string
+	done        chan struct{}
+)
 
 // eventSink delivers serialized events. In production main.go sets this to the
 // CGo callback path; tests replace it with a channel-based collector.
 var eventSink func([]byte)
 
+// peerDialer is injectable so tests never make real outbound network
+// connections: newNetworkPublisher registers whatever this returns as
+// the relay dialer, and Convergence's own initial reconciliation pass
+// dials real relays (network.DefaultBootstrapRelays) the moment it
+// starts. Defaults to the real network.WSSDialer; test code in this
+// package overrides it before calling InitEngine.
+var peerDialer func() network.Dialer = func() network.Dialer { return &network.WSSDialer{} }
+
 func InitEngine(configJSON string) {
+	lifecycleMu.Lock()
+	defer lifecycleMu.Unlock()
+
+	if eng != nil {
+		// A second hy_init before hy_shutdown must not silently orphan
+		// the previous engine's store handle, network connections, and
+		// goroutines — tear it down first.
+		shutdownLocked()
+	}
+
 	var config struct {
 		DataDir string `json:"dataDir"`
 	}
 	_ = json.Unmarshal([]byte(configJSON), &config)
 
-	e, err := engine.New(engine.Config{DataDir: config.DataDir})
+	id, err := loadOrGenerateIdentity(config.DataDir)
+	if err != nil {
+		log.Fatalf("Failed to load or generate identity: %v\n", err)
+	}
+
+	s, err := sqlstore.NewStore(filepath.Join(config.DataDir, "hyfae_v3.db"))
+	if err != nil {
+		log.Fatalf("Failed to open store: %v\n", err)
+	}
+	store = s
+
+	publisher := newNetworkPublisher(id.Signer.Pubkey())
+
+	e, err := v3engine.New(module.Registered(),
+		v3engine.WithSigner(id.Signer),
+		v3engine.WithPublisher(publisher),
+		v3engine.WithStore(store),
+		v3engine.WithDataDir(config.DataDir),
+	)
 	if err != nil {
 		log.Fatalf("Failed to initialize engine: %v\n", err)
 	}
@@ -40,20 +123,95 @@ func InitEngine(configJSON string) {
 	reqQueue = make(chan string, 100)
 	done = make(chan struct{})
 
-	// Forward module-initiated push events to the frontend.
-	eng.Subscribe(func(evt EngineEvent) {
-		if evtBytes, err := json.Marshal(evt); err == nil {
-			sinkEvent(evtBytes)
-		}
-	})
+	// Module-initiated push events have no delivery mechanism yet —
+	// module.MemoryNotifier (the engine's default) is explicitly "a
+	// reasonable default before persistence/push delivery lands with a
+	// later ticket" per its own doc comment. This shim forwards
+	// request/response results only, matching what the new engine
+	// currently offers; wiring push delivery is future work, not a
+	// regression introduced here.
 
-	go eventLoop()
+	// Passed as parameters, not read from the package-level vars inside
+	// the loop: shutdownLocked nils reqQueue/done once torn down, and a
+	// goroutine reading those package vars directly would race against
+	// that reassignment. Parameters are copied once at this call, so this
+	// goroutine keeps its own private reference to the exact channels it
+	// was launched with, immune to whatever the package-level vars are
+	// reassigned to afterward (by a Shutdown, or a subsequent Init).
+	go eventLoop(reqQueue, done)
+}
+
+// loadOrGenerateIdentity loads a persisted identity's mnemonic from
+// <dataDir>/identity.mnemonic, generating and saving a fresh one on
+// first run. pkg/v3/identity deliberately carries no storage of its own
+// ("persisting it is a caller's concern, not this package's" — its own
+// doc comment) — this composition root is that caller. The mnemonic is,
+// in effect, this identity's master secret: the file is written 0600 and
+// its parent directory 0700, and neither is ever widened afterward.
+func loadOrGenerateIdentity(dataDir string) (*identity.Identity, error) {
+	path := filepath.Join(dataDir, "identity.mnemonic")
+	if raw, err := os.ReadFile(path); err == nil {
+		return identity.RestoreMnemonic(strings.TrimSpace(string(raw)))
+	} else if !os.IsNotExist(err) {
+		return nil, err
+	}
+
+	id, err := identity.Generate()
+	if err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(dataDir, 0o700); err != nil {
+		return nil, err
+	}
+	if err := os.WriteFile(path, []byte(id.Mnemonic), 0o600); err != nil {
+		return nil, err
+	}
+	return id, nil
+}
+
+// newNetworkPublisher builds the real relay-connected messaging.Publisher
+// every module's Context.Publish/Seal sends through: a day-zero
+// ConnectionManager that converges toward better-coverage relays as it
+// learns which relays followed people use, starting from
+// network.DefaultBootstrapRelays — exactly ticket 04's own established
+// construction, reused here rather than re-invented. The
+// ConnectionManager and Convergence are stored in package-level
+// variables so ShutdownEngine can tear both down; without that, every
+// InitEngine call (including in tests) would leak Convergence's
+// goroutine and every relay connection it opened indefinitely.
+//
+// Convergence.Start() cannot currently fail (it only ever returns nil —
+// see its own implementation), so the error check below is a defensive
+// no-op today, kept so a future Start that can genuinely fail doesn't
+// silently pass unnoticed here.
+func newNetworkPublisher(self string) network.EnginePublisher {
+	view := network.NewNetworkView()
+	view.SetTransportUsable(network.TransportWSS, true)
+	conn := network.NewConnectionManager(network.NewRendezvous(view, self, nil), view)
+	conn.RegisterDialer(peerDialer())
+	netConn = conn
+
+	convergence = network.NewConvergence(conn, view, self, nil)
+	if err := convergence.Start(); err != nil {
+		log.Printf("Failed to start relay convergence: %v\n", err)
+	}
+
+	return network.EnginePublisher{Conn: conn}
 }
 
 func EnqueueRequest(reqJSON string) {
-	if reqQueue != nil {
+	// Snapshot reqQueue under lifecycleMu rather than reading the
+	// package-level var directly: shutdownLocked can reassign it to nil
+	// (and a later InitEngine to a fresh channel) concurrently, and the
+	// channel op itself never needs the lock held (it's a non-blocking
+	// select on a buffered channel).
+	lifecycleMu.Lock()
+	q := reqQueue
+	lifecycleMu.Unlock()
+
+	if q != nil {
 		select {
-		case reqQueue <- reqJSON:
+		case q <- reqJSON:
 		default:
 			log.Println("Request queue full, dropping request")
 		}
@@ -61,15 +219,40 @@ func EnqueueRequest(reqJSON string) {
 }
 
 func ShutdownEngine() {
-	if done != nil {
-		close(done)
-	}
-	if eng != nil {
-		eng.Shutdown()
-	}
+	lifecycleMu.Lock()
+	defer lifecycleMu.Unlock()
+	shutdownLocked()
 }
 
-func eventLoop() {
+// shutdownLocked tears down every resource InitEngine started and nils
+// each field afterward, so a second call (double hy_shutdown, or
+// InitEngine re-entering before a prior shutdown) is a safe no-op rather
+// than a double-close panic. Callers must hold lifecycleMu.
+func shutdownLocked() {
+	if done != nil {
+		close(done)
+		done = nil
+	}
+	if convergence != nil {
+		convergence.Stop()
+		convergence = nil
+	}
+	if netConn != nil {
+		netConn.DisconnectAll()
+		netConn = nil
+	}
+	if eng != nil {
+		eng.Shutdown(context.Background())
+		eng = nil
+	}
+	if store != nil {
+		store.Close()
+		store = nil
+	}
+	reqQueue = nil
+}
+
+func eventLoop(reqQueue chan string, done chan struct{}) {
 	for {
 		select {
 		case <-done:
@@ -89,7 +272,7 @@ func eventLoop() {
 // handleRequest dispatches one request and emits the FFI-specific
 // result/ack/error correlation event keyed by RequestID.
 func handleRequest(req EngineRequest) {
-	respPayload, err := eng.Handle(req.Module, req.Operation, req.Payload)
+	respPayload, err := eng.Handle(context.Background(), req.Module, req.Operation, req.Payload)
 
 	if err != nil {
 		emitError(req, err.Error())

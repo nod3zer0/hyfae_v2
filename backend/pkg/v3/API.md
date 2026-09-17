@@ -1,0 +1,524 @@
+# Hyfae v3 API
+
+Generated from the module registry — do not hand-edit; regenerate instead (see cmd/apidocgen).
+
+## bazaar
+
+### bazaar.items.create
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `title` | `string` |
+| `description` | `string` |
+| `type` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `id` | `string` |
+| `status` | `string` |
+
+### bazaar.items.list
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `items` | `[]bazaar.Item` |
+
+## comment
+
+### comment.create
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `rootId` | `string` |
+| `parentId` | `string` |
+| `content` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `comment` | `network.Note` |
+| `published` | `bool` |
+
+### comment.list
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `rootId` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `comments` | `[]network.Note` |
+
+## friendship
+
+### friendship.get
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `peerPubkey` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `friendship` | `repository.Friendship` |
+
+### friendship.list
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `friendships` | `[]repository.Friendship` |
+
+### friendship.request
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `peerPubkey` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `friendship` | `repository.Friendship` |
+
+### friendship.respond
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `peerPubkey` | `string` |
+| `accept` | `bool` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `friendship` | `repository.Friendship` |
+
+## post
+
+### post.create
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `content` | `string` |
+| `tags` | `[]string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `note` | `network.Note` |
+| `published` | `bool` |
+
+### post.feed
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `tag` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `notes` | `[]network.Note` |
+
+## rating
+
+### rating.dispute
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `postId` | `string` |
+| `tag` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `dispute` | `repository.TagDispute` |
+| `published` | `bool` |
+
+### rating.friendAgreements
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `postId` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `agreements` | `[]rating.FriendAgreement` |
+
+### rating.rate
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `postId` | `string` |
+| `agreement` | `float64` |
+| `quality` | `float64` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `rating` | `repository.Rating` |
+| `updatedTrust` | `map[string]float64` |
+| `published` | `bool` |
+
+### rating.resolveDispute
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `postId` | `string` |
+| `tag` | `string` |
+| `disputerPubkey` | `string` |
+| `valid` | `bool` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `dispute` | `repository.TagDispute` |
+
+### rating.setTrust
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `tag` | `string` |
+| `person` | `string` |
+| `score` | `float64` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `score` | `float64` |
+
+### rating.trust
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `tag` | `string` |
+| `person` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `score` | `float64` |
+| `found` | `bool` |
+
+## swarm
+
+### swarm.config.get
+
+**Request**
+
+_Unknown — this operation was not built via module.Op, so no request/response type exists to document (e.g. it forwards to a pre-existing service's own untyped dispatch)._
+
+**Response**
+
+_Unknown — this operation was not built via module.Op, so no request/response type exists to document (e.g. it forwards to a pre-existing service's own untyped dispatch)._
+
+### swarm.config.set
+
+**Request**
+
+_Unknown — this operation was not built via module.Op, so no request/response type exists to document (e.g. it forwards to a pre-existing service's own untyped dispatch)._
+
+**Response**
+
+_Unknown — this operation was not built via module.Op, so no request/response type exists to document (e.g. it forwards to a pre-existing service's own untyped dispatch)._
+
+### swarm.media.cached
+
+**Request**
+
+_Unknown — this operation was not built via module.Op, so no request/response type exists to document (e.g. it forwards to a pre-existing service's own untyped dispatch)._
+
+**Response**
+
+_Unknown — this operation was not built via module.Op, so no request/response type exists to document (e.g. it forwards to a pre-existing service's own untyped dispatch)._
+
+### swarm.peers.addrs
+
+**Request**
+
+_Unknown — this operation was not built via module.Op, so no request/response type exists to document (e.g. it forwards to a pre-existing service's own untyped dispatch)._
+
+**Response**
+
+_Unknown — this operation was not built via module.Op, so no request/response type exists to document (e.g. it forwards to a pre-existing service's own untyped dispatch)._
+
+### swarm.peers.connect
+
+**Request**
+
+_Unknown — this operation was not built via module.Op, so no request/response type exists to document (e.g. it forwards to a pre-existing service's own untyped dispatch)._
+
+**Response**
+
+_Unknown — this operation was not built via module.Op, so no request/response type exists to document (e.g. it forwards to a pre-existing service's own untyped dispatch)._
+
+### swarm.peers.list
+
+**Request**
+
+_Unknown — this operation was not built via module.Op, so no request/response type exists to document (e.g. it forwards to a pre-existing service's own untyped dispatch)._
+
+**Response**
+
+_Unknown — this operation was not built via module.Op, so no request/response type exists to document (e.g. it forwards to a pre-existing service's own untyped dispatch)._
+
+### swarm.routes.list
+
+**Request**
+
+_Unknown — this operation was not built via module.Op, so no request/response type exists to document (e.g. it forwards to a pre-existing service's own untyped dispatch)._
+
+**Response**
+
+_Unknown — this operation was not built via module.Op, so no request/response type exists to document (e.g. it forwards to a pre-existing service's own untyped dispatch)._
+
+### swarm.routes.stats
+
+**Request**
+
+_Unknown — this operation was not built via module.Op, so no request/response type exists to document (e.g. it forwards to a pre-existing service's own untyped dispatch)._
+
+**Response**
+
+_Unknown — this operation was not built via module.Op, so no request/response type exists to document (e.g. it forwards to a pre-existing service's own untyped dispatch)._
+
+### swarm.seeders.find
+
+**Request**
+
+_Unknown — this operation was not built via module.Op, so no request/response type exists to document (e.g. it forwards to a pre-existing service's own untyped dispatch)._
+
+**Response**
+
+_Unknown — this operation was not built via module.Op, so no request/response type exists to document (e.g. it forwards to a pre-existing service's own untyped dispatch)._
+
+### swarm.start
+
+**Request**
+
+_Unknown — this operation was not built via module.Op, so no request/response type exists to document (e.g. it forwards to a pre-existing service's own untyped dispatch)._
+
+**Response**
+
+_Unknown — this operation was not built via module.Op, so no request/response type exists to document (e.g. it forwards to a pre-existing service's own untyped dispatch)._
+
+### swarm.stats.community
+
+**Request**
+
+_Unknown — this operation was not built via module.Op, so no request/response type exists to document (e.g. it forwards to a pre-existing service's own untyped dispatch)._
+
+**Response**
+
+_Unknown — this operation was not built via module.Op, so no request/response type exists to document (e.g. it forwards to a pre-existing service's own untyped dispatch)._
+
+### swarm.stats.local
+
+**Request**
+
+_Unknown — this operation was not built via module.Op, so no request/response type exists to document (e.g. it forwards to a pre-existing service's own untyped dispatch)._
+
+**Response**
+
+_Unknown — this operation was not built via module.Op, so no request/response type exists to document (e.g. it forwards to a pre-existing service's own untyped dispatch)._
+
+### swarm.status
+
+**Request**
+
+_Unknown — this operation was not built via module.Op, so no request/response type exists to document (e.g. it forwards to a pre-existing service's own untyped dispatch)._
+
+**Response**
+
+_Unknown — this operation was not built via module.Op, so no request/response type exists to document (e.g. it forwards to a pre-existing service's own untyped dispatch)._
+
+### swarm.stop
+
+**Request**
+
+_Unknown — this operation was not built via module.Op, so no request/response type exists to document (e.g. it forwards to a pre-existing service's own untyped dispatch)._
+
+**Response**
+
+_Unknown — this operation was not built via module.Op, so no request/response type exists to document (e.g. it forwards to a pre-existing service's own untyped dispatch)._
+
+### swarm.ygg.status
+
+**Request**
+
+_Unknown — this operation was not built via module.Op, so no request/response type exists to document (e.g. it forwards to a pre-existing service's own untyped dispatch)._
+
+**Response**
+
+_Unknown — this operation was not built via module.Op, so no request/response type exists to document (e.g. it forwards to a pre-existing service's own untyped dispatch)._
+
+## wiki
+
+### wiki.feed
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `tag` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `revisions` | `[]repository.WikiRevision` |
+
+### wiki.fork
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `sourceRevisionId` | `string` |
+| `dTag` | `string` |
+| `title` | `string` |
+| `content` | `string` |
+| `tags` | `[]string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `revision` | `repository.WikiRevision` |
+| `published` | `bool` |
+
+### wiki.get
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `revisionId` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `revision` | `repository.WikiRevision` |
+
+### wiki.listMergeRequests
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `targetAuthorPubkey` | `string` |
+| `targetDTag` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `mergeRequests` | `[]repository.WikiMergeRequest` |
+
+### wiki.listRevisions
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `authorPubkey` | `string` |
+| `dTag` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `revisions` | `[]repository.WikiRevision` |
+
+### wiki.proposeMerge
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `targetAuthorPubkey` | `string` |
+| `targetDTag` | `string` |
+| `baseRevisionId` | `string` |
+| `proposedRevisionId` | `string` |
+| `message` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `mergeRequest` | `repository.WikiMergeRequest` |
+| `published` | `bool` |
+
+### wiki.publish
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `dTag` | `string` |
+| `title` | `string` |
+| `content` | `string` |
+| `tags` | `[]string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `revision` | `repository.WikiRevision` |
+| `published` | `bool` |
+

@@ -370,6 +370,17 @@ func (c *ConnectionManager) ConnectedRelayIDs() []string {
 	return out
 }
 
+// DisconnectAll closes and removes every pooled connection — the teardown
+// counterpart to whatever Connect/dial accumulated over the manager's
+// lifetime (e.g. a composition root's own shutdown path). Best-effort:
+// disconnects every relay ID it currently knows about regardless of any
+// single one failing to close cleanly.
+func (c *ConnectionManager) DisconnectAll() {
+	for _, id := range c.ConnectedRelayIDs() {
+		_ = c.Disconnect(id)
+	}
+}
+
 // incSub / decSub adjust the live subscription count for a relay and mirror it
 // into NetworkView so ranking can see how heavily we depend on each relay.
 func (c *ConnectionManager) incSub(relayID string) {

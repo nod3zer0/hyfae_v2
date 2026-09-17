@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 
 	"github.com/nbd-wtf/go-nostr"
 )
@@ -85,6 +86,12 @@ type CleanerUpper interface {
 type Operation struct {
 	Name   string
 	Invoke func(context.Context, json.RawMessage) (json.RawMessage, error)
+	// ReqType and RespType are the concrete Req/Resp types Op was
+	// instantiated with — carried through for reflection-based tooling
+	// (e.g. generating API documentation from the module registry) that
+	// has no other way to recover them, since Invoke itself only closes
+	// over json.RawMessage. Never nil for an Operation built via Op.
+	ReqType, RespType reflect.Type
 }
 
 // Op adapts a typed handler into an Operation. It owns unmarshaling the
@@ -92,7 +99,9 @@ type Operation struct {
 // ErrInvalidRequest rather than a raw JSON error reaching the caller.
 func Op[Req, Resp any](name string, fn func(context.Context, Req) (Resp, error)) Operation {
 	return Operation{
-		Name: name,
+		Name:     name,
+		ReqType:  reflect.TypeOf(*new(Req)),
+		RespType: reflect.TypeOf(*new(Resp)),
 		Invoke: func(ctx context.Context, payload json.RawMessage) (json.RawMessage, error) {
 			var req Req
 			if len(payload) > 0 {

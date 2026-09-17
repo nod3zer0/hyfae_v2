@@ -1,6 +1,7 @@
 package network
 
 import (
+	"runtime"
 	"testing"
 	"time"
 
@@ -9,6 +10,31 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+// TestConvergence_StopEndsLoopGoroutine guards against a real leak caught
+// while wiring Convergence into ticket 17's cmd/hyfae_ffi composition
+// root: nothing there originally retained the *Convergence returned by
+// construction, so nothing could ever call Stop, leaking Loop's goroutine
+// on every engine init.
+func TestConvergence_StopEndsLoopGoroutine(t *testing.T) {
+	before := runtime.NumGoroutine()
+	for i := 0; i < 5; i++ {
+		view := NewNetworkView()
+		view.SetTransportUsable(TransportWSS, true)
+		conn := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+		conn.RegisterDialer(&WSSDialer{})
+		c := NewConvergence(conn, view, "self", nil)
+		require.NoError(t, c.Start())
+		require.NoError(t, c.Stop())
+	}
+
+	deadline := time.Now().Add(2 * time.Second)
+	for runtime.NumGoroutine() > before+5 && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	assert.LessOrEqual(t, runtime.NumGoroutine(), before+5,
+		"goroutine count should settle back down after 5 Start/Stop cycles")
+}
 
 // newConvergenceSetup wires a ConnectionManager (with a stub WSS dialer that
 // hands out a fresh fakeConn per relay) and a Convergence over it.

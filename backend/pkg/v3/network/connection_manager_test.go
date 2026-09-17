@@ -346,6 +346,30 @@ func TestDisconnect_OnUnpooledRelayIsANoOp(t *testing.T) {
 	assert.NoError(t, mgr.Disconnect("never-connected"))
 }
 
+func TestDisconnectAll_ClosesAndRemovesEveryPooledConnection(t *testing.T) {
+	mgr, _, conn := newSetup(t)
+	require.NoError(t, mgr.Connect(Relay{
+		ID:        "relay-1",
+		Addresses: []Address{{Transport: TransportWSS, Addr: "wss://r1.test"}},
+	}))
+	require.NoError(t, mgr.Connect(Relay{
+		ID:        "relay-2",
+		Addresses: []Address{{Transport: TransportWSS, Addr: "wss://r2.test"}},
+	}))
+	require.Len(t, mgr.ConnectedRelayIDs(), 2)
+
+	mgr.DisconnectAll()
+
+	assert.Empty(t, mgr.ConnectedRelayIDs())
+	assert.Equal(t, 2, conn.closeCount)
+}
+
+func TestDisconnectAll_OnAnEmptyManagerIsANoOp(t *testing.T) {
+	mgr, _, _ := newSetup(t)
+	mgr.DisconnectAll()
+	assert.Empty(t, mgr.ConnectedRelayIDs())
+}
+
 // ─── dial concurrency ──────────────────────────────────────────────────────────
 
 // blockingDialer blocks in Dial until release is closed, so a test can prove

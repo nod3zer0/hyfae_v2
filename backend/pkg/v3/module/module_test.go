@@ -3,6 +3,7 @@ package module_test
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
@@ -57,6 +58,19 @@ func TestOp_HandlerErrorPassesThrough(t *testing.T) {
 	_, err := op.Invoke(context.Background(), []byte(`{}`))
 	if !errors.Is(err, sentinel) {
 		t.Fatalf("error = %v, want it to wrap the handler's own error", err)
+	}
+}
+
+func TestOp_CarriesReqAndRespTypesForReflection(t *testing.T) {
+	op := module.Op("demo.echo", func(_ context.Context, req echoReq) (echoResp, error) {
+		return echoResp{Message: req.Message}, nil
+	})
+
+	if op.ReqType != reflect.TypeOf(echoReq{}) {
+		t.Fatalf("ReqType = %v, want %v", op.ReqType, reflect.TypeOf(echoReq{}))
+	}
+	if op.RespType != reflect.TypeOf(echoResp{}) {
+		t.Fatalf("RespType = %v, want %v", op.RespType, reflect.TypeOf(echoResp{}))
 	}
 }
 
