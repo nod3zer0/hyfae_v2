@@ -181,6 +181,60 @@ type RatingRepository interface {
 	// aggregate person-trust derives from. n is the number of ratings
 	// averaged; n == 0 means rater has never rated author under tag.
 	AverageQualityForAuthorTag(ctx context.Context, rater, author, tag string) (avg float64, n int, err error)
+	// SummaryForPosts returns the batched per-post compass aggregates the
+	// feed needs (ticket 18): how many raters interacted, and the averages
+	// over whatever ratings this node has actually seen. A post nobody has
+	// rated is simply absent from the map — the caller treats a missing
+	// key as "no ratings yet", not as a zero-valued post.
+	SummaryForPosts(ctx context.Context, postIDs []string) (map[string]RatingSummary, error)
+}
+
+// RatingSummary is the per-post read-side aggregate of every rating this
+// node knows about — what the compass UI shows alongside a post when the
+// feed loads ("4 raters, avg quality 0.62, avg agreement +0.18"). Never
+// aggregates anything from peers' self vectors: this is a summary of the
+// raw ratings table, not derived trust.
+type RatingSummary struct {
+	NumRaters    int     `json:"numRaters"`
+	AvgQuality   float64 `json:"avgQuality"`
+	AvgAgreement float64 `json:"avgAgreement"`
+}
+
+// Repost is one reposter's NIP-18 kind:6 repost of one post. One row per
+// (post, reposter) pair — reposting twice does not create a second row,
+// the first repost's event id and timestamp stay the pair's identity.
+type Repost struct {
+	PostID         string `json:"postId"`
+	ReposterPubkey string `json:"reposterPubkey"`
+	// RepostEventID is the id of the kind:6 event this row records. It is
+	// what an unrepost (a NIP-09 kind:5 deletion) must reference, and what
+	// a peer backfilling this node's reposts serves verbatim.
+	RepostEventID string `json:"repostEventId"`
+	// CreatedAt is unix seconds.
+	CreatedAt int64 `json:"createdAt"`
+}
+
+// RepostRepository persists repost state. Counts and presence are what
+// the post module needs to expose on its feed — no listing flow is
+// spec'd anywhere, so none is exposed.
+type RepostRepository interface {
+	// Save upserts a repost (insert-or-ignore by PostID+ReposterPubkey —
+	// reposting a post you already reposted is a no-op, not a new row).
+	Save(ctx context.Context, r Repost) error
+	// Get returns the repost row for (postID, reposter). Returns
+	// ErrNotFound if absent — callers that want presence-as-a-bool should
+	// use RepostedBy instead.
+	Get(ctx context.Context, postID, reposter string) (Repost, error)
+	// CountForPosts returns the number of distinct reposters per requested
+	// post id. Post ids no one has reposted are absent from the map, not
+	// zero-valued — a caller that wants to render "0 reposts" reads a
+	// missing key the same way.
+	CountForPosts(ctx context.Context, postIDs []string) (map[string]int, error)
+	// RepostedBy returns which of the given posts reposter has reposted —
+	// the caller's own "did I repost this" check rendered alongside the
+	// count, batched across a whole feed like CountForPosts. Post ids not
+	// reposted by reposter are absent from the result set.
+	RepostedBy(ctx context.Context, postIDs []string, reposter string) (map[string]bool, error)
 }
 
 // DisputeStatus is where a tag-repair dispute stands.
@@ -308,6 +362,7 @@ type Store interface {
 	WoT() WoTRepository
 	Friendship() FriendshipRepository
 	Ratings() RatingRepository
+	Reposts() RepostRepository
 	Disputes() DisputeRepository
 	Wiki() WikiRepository
 

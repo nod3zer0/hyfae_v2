@@ -62,6 +62,33 @@ func (q *Queries) GetRating(ctx context.Context, arg GetRatingParams) (Rating, e
 	return i, err
 }
 
+const ratingSummaryForPost = `-- name: RatingSummaryForPost :one
+SELECT COUNT(*)       AS num_raters,
+       AVG(quality)   AS avg_quality,
+       AVG(agreement) AS avg_agreement
+FROM ratings
+WHERE post_id = ?1
+`
+
+type RatingSummaryForPostRow struct {
+	NumRaters    int64
+	AvgQuality   sql.NullFloat64
+	AvgAgreement sql.NullFloat64
+}
+
+// Per-post compass aggregates: the count is how many raters interacted
+// with the compass, the averages are this node's locally-known overall
+// sense of the post. Batched across posts in Go (one query per id inside
+// a single read transaction): sqlc's sqlite engine has no slice/IN-list
+// support, and feed sizes in this store are modest enough that N+1 stays
+// cheaper than a dynamically-built query string.
+func (q *Queries) RatingSummaryForPost(ctx context.Context, postID string) (RatingSummaryForPostRow, error) {
+	row := q.db.QueryRowContext(ctx, ratingSummaryForPost, postID)
+	var i RatingSummaryForPostRow
+	err := row.Scan(&i.NumRaters, &i.AvgQuality, &i.AvgAgreement)
+	return i, err
+}
+
 const upsertRating = `-- name: UpsertRating :exec
 INSERT INTO ratings (post_id, rater_pubkey, author_pubkey, agreement, quality, created_at)
 VALUES (?, ?, ?, ?, ?, ?)

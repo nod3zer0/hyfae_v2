@@ -149,8 +149,8 @@ func TestPostModule_RoundTripsThroughRealRegistration(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Handle(feed): %v", err)
 	}
-	if string(out) != `{"notes":[]}` {
-		t.Fatalf("feed output = %s, want empty notes", out)
+	if string(out) != `{"posts":[]}` {
+		t.Fatalf("feed output = %s, want empty posts", out)
 	}
 }
 

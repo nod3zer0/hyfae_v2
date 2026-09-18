@@ -32,11 +32,19 @@ func init() {
 // non-Hyfae Nostr client via a plain NIP-12 filter.
 const Kind = 1
 
+// KindRepost is the NIP-18 repost kind: a lightweight "X reposted this"
+// wrapper — the reposted event itself is embedded in Content as JSON, so
+// consumers can render it without re-fetching. NIP-18 restricts the shape
+// to kind:1 targets, which is exactly this module's own Kind.
+const KindRepost = 6
+
 // Post is the module. All state is captured once, at Provision, from
 // module.Context — nothing here is constructed or resolved on its own.
 type Post struct {
 	publish  messaging.Publisher
 	notes    repository.NoteRepository
+	reposts  repository.RepostRepository
+	ratings  repository.RatingRepository
 	identity identity.Signer
 	self     string
 }
@@ -58,8 +66,12 @@ var (
 func (p *Post) Provision(ctx module.Context) error {
 	p.publish = ctx.Publish
 	p.notes = nil
+	p.reposts = nil
+	p.ratings = nil
 	if ctx.Store != nil {
 		p.notes = ctx.Store.Notes()
+		p.reposts = ctx.Store.Reposts()
+		p.ratings = ctx.Store.Ratings()
 	}
 	p.identity = ctx.Identity
 	p.self = ""
@@ -69,14 +81,23 @@ func (p *Post) Provision(ctx module.Context) error {
 	return nil
 }
 
-// Validate rejects a configuration that could never actually create or
-// find a post, before any module's background work begins.
+// Validate rejects a configuration that could never actually create,
+// repost, rate-summarize, or find a post, before any module's background
+// work begins. All three repository handles are required for the compass
+// + repost counts on feed (ticket 18) to be meaningful rather than
+// silently empty.
 func (p *Post) Validate() error {
 	if p.self == "" {
 		return fmt.Errorf("post: no identity configured")
 	}
 	if p.notes == nil {
 		return fmt.Errorf("post: no store configured")
+	}
+	if p.reposts == nil {
+		return fmt.Errorf("post: no repost store configured")
+	}
+	if p.ratings == nil {
+		return fmt.Errorf("post: no rating store configured")
 	}
 	if p.publish == nil {
 		return fmt.Errorf("post: no publisher configured")
@@ -86,8 +107,9 @@ func (p *Post) Validate() error {
 
 // CreateRequest asks to publish a new post.
 type CreateRequest struct {
-	Content string   `json:"content"`
-	Tags    []string `json:"tags"`
+	Content string                    `json:"content"`
+	Tags    []string                  `json:"tags"`
+	Media   []network.MediaAttachment `json:"media"`
 }
 
 // CreateResponse echoes the persisted, tag-normalized post.
@@ -108,15 +130,75 @@ type FeedRequest struct {
 }
 
 // FeedResponse carries every post found for the requested tag, most
-// recent first.
+// recent first — with each post's engagement state (repost count, reposted-
+// by-self, compass aggregates) already attached, so the frontend renders a
+// card from this one response (ticket 18).
 type FeedResponse struct {
-	Notes []network.Note `json:"notes"`
+	Posts []PostWithEngagement `json:"posts"`
+}
+
+// PostWithEngagement is one post plus everything the render needs to
+// place it on a card: the note itself, the NIP-18 repost count and
+// whether the caller already reposted it, and the compass aggregates out
+// of rating (ticket 08) that stand in for the like-count semantic ticket
+// 18 originally described (the app's compass-centric — there is no kind:7
+// like signal anywhere in the v3 engine).
+type PostWithEngagement struct {
+	Note network.Note `json:"note"`
+	// RepostCount is the number of distinct reposters this node has seen
+	// repost the post. A post nobody reposted is 0, not absent.
+	RepostCount    int  `json:"repostCount"`
+	RepostedBySelf bool `json:"repostedBySelf"`
+	// Compass aggregates over every rating this node has actually seen for
+	// the post. NumRaters == 0 means "no ratings yet" — with no
+	// distinction between zero-raters and "raters exist but this node
+	// hasn't fetched them yet" (both look identical until backfill runs).
+	NumRaters    int     `json:"numRaters"`
+	AvgQuality   float64 `json:"avgQuality"`
+	AvgAgreement float64 `json:"avgAgreement"`
+}
+
+// GetRequest asks for one post by event id — the single-post read behind
+// re-fetching a card's engagement state after the caller has rated or
+// reposted it themselves, without paying for a full-feed reload.
+type GetRequest struct {
+	PostID string `json:"postId"`
+}
+
+// GetResponse is the same per-post engagement summary feed returns, for
+// exactly one post.
+type GetResponse struct {
+	Post PostWithEngagement `json:"post"`
+}
+
+// RepostRequest asks to repost a post — NIP-18 kind:6, idempotent per
+// (post, self) pair: reposting a post you already reposted is a no-op
+// that still returns the previously-created state, never a second row
+// in the count.
+type RepostRequest struct {
+	PostID string `json:"postId"`
+}
+
+// RepostResponse echoes the persisted repost row.
+type RepostResponse struct {
+	Repost repository.Repost `json:"repost"`
+	// Published is false when the repost was saved locally but the
+	// network send failed — the repost already exists and already counts
+	// locally, with an explicit signal of whether it actually reached the
+	// network. Unlike CreateResponse.Published's note, the failed kind:6's
+	// signed bytes are NOT retained anywhere servable: the reposts table
+	// keeps only the event's id, so this node cannot re-serve an
+	// unpublished repost to a backfilling peer the way RawEvents lets it
+	// re-serve an unpublished post.
+	Published bool `json:"published"`
 }
 
 func (p *Post) Operations() []module.Operation {
 	return []module.Operation{
 		module.Op("create", p.handleCreate),
 		module.Op("feed", p.handleFeed),
+		module.Op("get", p.handleGet),
+		module.Op("repost", p.handleRepost),
 	}
 }
 
@@ -145,6 +227,9 @@ func (p *Post) handleCreate(ctx context.Context, req CreateRequest) (CreateRespo
 	for _, tag := range tags {
 		evt.Tags = append(evt.Tags, nostr.Tag{"t", tag})
 	}
+	for _, m := range req.Media {
+		evt.Tags = append(evt.Tags, network.MediaToImetaTag(m))
+	}
 	if err := p.identity.Sign(&evt); err != nil {
 		return CreateResponse{}, fmt.Errorf("post: sign: %w", err)
 	}
@@ -159,9 +244,98 @@ func (p *Post) handleCreate(ctx context.Context, req CreateRequest) (CreateRespo
 	return CreateResponse{Note: note, Published: true}, nil
 }
 
+// handleGet returns one post with its engagement state — the single-fetch
+// entry point for refreshing a card after the caller has reposted, rated,
+// or dispute-resolved against it, without paying for a full feed reload.
+func (p *Post) handleGet(ctx context.Context, req GetRequest) (GetResponse, error) {
+	note, err := p.notes.Get(ctx, req.PostID)
+	if err != nil {
+		return GetResponse{}, fmt.Errorf("post: look up post %q: %w", req.PostID, err)
+	}
+	engaged, err := p.attachEngagement(ctx, []network.Note{note})
+	if err != nil {
+		return GetResponse{}, err
+	}
+	return GetResponse{Post: engaged[0]}, nil
+}
+
+// handleRepost publishes a NIP-18 kind:6 wrapper carrying the target
+// post's original Raw bytes as its content — the repost is self-contained
+// on the wire, anyone receiving it can render the reposted note without
+// re-fetching. NIP-18 restricts the wrapper to kind:1 targets; anything
+// else (e.g. trying to repost a comment) is a request error, not a
+// silently-misfiled event.
+//
+// Idempotent per (post, self): a second repost by the same self upserts
+// to the same repository row and returns it without publishing again, so
+// double-tapping repost can never double-count.
+func (p *Post) handleRepost(ctx context.Context, req RepostRequest) (RepostResponse, error) {
+	target, err := p.notes.Get(ctx, req.PostID)
+	if err != nil {
+		return RepostResponse{}, fmt.Errorf("post: look up repost target %q: %w", req.PostID, err)
+	}
+	if target.Kind != Kind {
+		return RepostResponse{}, fmt.Errorf("post: can only repost a kind:%d note, got kind %d", Kind, target.Kind)
+	}
+
+	existing, err := p.reposts.RepostedBy(ctx, []string{target.ID}, p.self)
+	if err != nil {
+		return RepostResponse{}, fmt.Errorf("post: check existing repost: %w", err)
+	}
+	if existing[target.ID] {
+		// Already reposted by self — return the existing row without
+		// re-publishing. This is the "reposting twice doesn't double-count"
+		// half of ticket 18's idempotence criterion; nothing (including the
+		// previously-published repost event) changes on the wire.
+		row, err := p.reposts.Get(ctx, target.ID, p.self)
+		if err != nil {
+			return RepostResponse{}, fmt.Errorf("post: load repost row: %w", err)
+		}
+		return RepostResponse{Repost: row, Published: true}, nil
+	}
+
+	// The reposted event's Raw is what a NIP-18 repost embeds in its own
+	// Content. A repost target that predates RawEvents landing here (or
+	// was seeded into the store some other way) can never be republished
+	// verifiably — refuse rather than emit an unsigned, unverifiable
+	// shell.
+	if len(target.Raw) == 0 {
+		return RepostResponse{}, fmt.Errorf("post: cannot repost %q — its signed wire form was never persisted (predates RawEvents or seeded directly)", req.PostID)
+	}
+
+	evt := nostr.Event{
+		PubKey:    p.self,
+		Kind:      KindRepost,
+		Content:   string(target.Raw),
+		CreatedAt: nostr.Now(),
+		Tags: nostr.Tags{
+			{"e", target.ID},
+			{"p", target.Author.Node.Pubkey},
+		},
+	}
+	if err := p.identity.Sign(&evt); err != nil {
+		return RepostResponse{}, fmt.Errorf("post: sign repost: %w", err)
+	}
+
+	row := repository.Repost{
+		PostID:         target.ID,
+		ReposterPubkey: p.self,
+		RepostEventID:  evt.ID,
+		CreatedAt:      int64(evt.CreatedAt),
+	}
+	if err := p.reposts.Save(ctx, row); err != nil {
+		return RepostResponse{}, fmt.Errorf("post: save repost: %w", err)
+	}
+	if err := p.publish.Publish(ctx, evt); err != nil {
+		return RepostResponse{Repost: row, Published: false}, nil
+	}
+	return RepostResponse{Repost: row, Published: true}, nil
+}
+
 // handleFeed is the tag feed: a real, indexed storage query
-// (repository.NoteRepository.ListByTag), not a filter over an
-// already-loaded general timeline.
+// (repository.NoteRepository.ListByTag) enriched per-post with its
+// engagement state (ticket 18), not a filter over an already-loaded
+// general timeline.
 //
 // Scoped to Kind (posts only) at the repository layer: a comment (ticket
 // 11) inherits its root's tags too, purely so the existing rating
@@ -174,7 +348,57 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 	if err != nil {
 		return FeedResponse{}, err
 	}
-	return FeedResponse{Notes: notes}, nil
+	engaged, err := p.attachEngagement(ctx, notes)
+	if err != nil {
+		return FeedResponse{}, err
+	}
+	return FeedResponse{Posts: engaged}, nil
+}
+
+// attachEngagement batches the per-post lookups (repost count, reposted-
+// by-self, compass aggregates) that feed/get share: each of the three
+// repositories is queried once for the whole batch (per-id inside, by
+// this store's own deliberate no-IN-list idiom — see CountForPosts'
+// comment), never once per note from this loop.
+func (p *Post) attachEngagement(ctx context.Context, notes []network.Note) ([]PostWithEngagement, error) {
+	if len(notes) == 0 {
+		// An explicit empty slice, not nil: the wire shape must always be
+		// a JSON array so the frontend never has to distinguish nil from
+		// empty.
+		return []PostWithEngagement{}, nil
+	}
+	ids := make([]string, len(notes))
+	for i, n := range notes {
+		ids[i] = n.ID
+	}
+	counts, err := p.reposts.CountForPosts(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("post: count reposts: %w", err)
+	}
+	self, err := p.reposts.RepostedBy(ctx, ids, p.self)
+	if err != nil {
+		return nil, fmt.Errorf("post: check own reposts: %w", err)
+	}
+	summaries, err := p.ratings.SummaryForPosts(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("post: load rating summaries: %w", err)
+	}
+
+	out := make([]PostWithEngagement, len(notes))
+	for i, n := range notes {
+		eng := PostWithEngagement{
+			Note:           n,
+			RepostCount:    counts[n.ID], // missing key reads as 0
+			RepostedBySelf: self[n.ID],   // same
+		}
+		if s, ok := summaries[n.ID]; ok {
+			eng.NumRaters = s.NumRaters
+			eng.AvgQuality = s.AvgQuality
+			eng.AvgAgreement = s.AvgAgreement
+		}
+		out[i] = eng
+	}
+	return out, nil
 }
 
 // Subscriptions ingests kind:1 posts this node's engine sees that carry at
@@ -210,6 +434,36 @@ func (p *Post) Subscriptions() []module.Subscription {
 				return ctx.Store.Notes().Save(ctx, note)
 			},
 		},
+		{
+			// Another party's NIP-18 repost counts toward the local
+			// repostCount the same way our own does — the repository row is
+			// keyed by (post, reposter), so our own repost echoed back from
+			// a relay is a harmless no-op re-save of the row handleRepost
+			// already wrote. Malformed wrappers (no e tag, or one pointing
+			// at something that isn't a stored kind:1 note yet) are dropped:
+			// the counter table is bookkeeping for posts we already know,
+			// not a repost index in its own right.
+			Name: "reposts",
+			Filter: func(module.Context) nostr.Filter {
+				return nostr.Filter{Kinds: []int{KindRepost}}
+			},
+			Handle: func(ctx module.Context, evt *nostr.Event) error {
+				targetTag := evt.Tags.Find("e")
+				if len(targetTag) < 2 {
+					return nil
+				}
+				targetID := targetTag[1]
+				if _, err := ctx.Store.Notes().Get(ctx, targetID); err != nil {
+					return nil // not a post we know about; ignore
+				}
+				return ctx.Store.Reposts().Save(ctx, repository.Repost{
+					PostID:         targetID,
+					ReposterPubkey: evt.PubKey,
+					RepostEventID:  evt.ID,
+					CreatedAt:      int64(evt.CreatedAt),
+				})
+			},
+		},
 	}
 }
 
@@ -237,6 +491,7 @@ func noteFromEvent(evt nostr.Event) network.Note {
 		Kind:      evt.Kind,
 		Tags:      normalizeTags(tags),
 		Raw:       raw,
+		Media:     network.MediaFromEvent(&evt),
 	}
 }
 

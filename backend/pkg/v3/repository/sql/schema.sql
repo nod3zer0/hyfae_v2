@@ -136,3 +136,24 @@ CREATE TABLE IF NOT EXISTS wiki_merge_requests (
 );
 
 CREATE INDEX IF NOT EXISTS idx_wiki_merge_requests_target ON wiki_merge_requests(target_author_pubkey, target_d_tag);
+
+-- One reposter's NIP-18 kind:6 repost of one post (ticket 18). The pair
+-- (post, reposter) is the identity — reposting twice does not create a
+-- second row, so "how many reposts" is a straight row count, and the
+-- repost_event_id is what an unrepost (NIP-09 kind:5 deletion) must
+-- reference to be valid.
+-- Deliberately NOT REFERENCES notes(id): a repost (kind:6) can arrive before
+-- its target post does (a relay ordering that genuinely occurs during
+-- backfill), and the embedded original inside the repost's own content is
+-- already the authoritative payload — the counter row is bookkeeping, not
+-- the repost itself. Orphaned rows are harmless: only posts that surface
+-- in a feed ever get their count queried.
+CREATE TABLE IF NOT EXISTS post_reposts (
+    post_id         TEXT    NOT NULL,
+    reposter_pubkey TEXT    NOT NULL,
+    repost_event_id TEXT    NOT NULL,
+    created_at      INTEGER NOT NULL,
+    PRIMARY KEY (post_id, reposter_pubkey)
+);
+
+CREATE INDEX IF NOT EXISTS idx_post_reposts_reposter ON post_reposts(reposter_pubkey);

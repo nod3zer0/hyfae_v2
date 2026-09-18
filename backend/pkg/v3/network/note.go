@@ -35,6 +35,29 @@ type Note struct {
 	// own) and is retained by the NoteStore; a locally-authored note leaves it
 	// empty until the wire layer signs and fills it.
 	Raw []byte
+
+	// Media attachments carried by this note (NIP-92 imeta), Hyfae P2P
+	// extensions (CID, FallbackURL) included. Populated on ingest from the
+	// event's imeta tags, and stamped back onto the event by the post module
+	// when authoring — the two directions can never drift because they
+	// share the same conversion in the module.
+	Media []MediaAttachment
+}
+
+// MediaAttachment is one attachment on a note. NIP-92 imeta tags give the
+// interoperable core (URL, MIMEType, SHA256, dimensions, blurhash); Hyfae
+// extends it with the P2P fields a swarm-enabled client needs to fetch
+// the blob off-relay (CID for Bitswap, FallbackURL for a Yggdrasil-served
+// mirror).
+type MediaAttachment struct {
+	URL         string `json:"url,omitempty"`
+	CID         string `json:"cid,omitempty"`
+	FallbackURL string `json:"fallbackUrl,omitempty"`
+	SHA256      string `json:"sha256,omitempty"`
+	MIMEType    string `json:"mimeType,omitempty"`
+	Width       int    `json:"width,omitempty"`
+	Height      int    `json:"height,omitempty"`
+	Blurhash    string `json:"blurhash,omitempty"`
 }
 
 // NoteRef points at another note in a thread (NIP-10). RelayHints record where

@@ -39,6 +39,83 @@ func TestRatings_SaveThenGetRoundTrips(t *testing.T) {
 	}
 }
 
+func TestRatings_SummaryForPostsBatchesAcrossPosts(t *testing.T) {
+	store := openTestStore(t)
+	ctx := context.Background()
+	for _, n := range []string{"p1", "p2", "p3"} {
+		if err := store.Notes().Save(ctx, testNote(n, 100)); err != nil {
+			t.Fatalf("Notes().Save %s: %v", n, err)
+		}
+	}
+
+	// p1 has two ratings; p2 has one; p3 has none.
+	mustRate := func(postID, rater string, quality, agreement float64) {
+		if err := store.Ratings().Save(ctx, repository.Rating{
+			PostID: postID, RaterPubkey: rater, AuthorPubkey: "author",
+			Quality: quality, Agreement: agreement, CreatedAt: 100,
+		}); err != nil {
+			t.Fatalf("Save rating: %v", err)
+		}
+	}
+	mustRate("p1", "r1", 1.0, 1.0)
+	mustRate("p1", "r2", 0.5, -0.5)
+	mustRate("p2", "r1", 0.2, 0.0)
+
+	got, err := store.Ratings().SummaryForPosts(ctx, []string{"p1", "p2", "p3"})
+	if err != nil {
+		t.Fatalf("SummaryForPosts: %v", err)
+	}
+
+	s1, ok := got["p1"]
+	if !ok {
+		t.Fatalf("summary for p1 missing")
+	}
+	if s1.NumRaters != 2 {
+		t.Errorf("p1.NumRaters = %d, want 2", s1.NumRaters)
+	}
+	if s1.AvgQuality != 0.75 {
+		t.Errorf("p1.AvgQuality = %v, want 0.75", s1.AvgQuality)
+	}
+	if s1.AvgAgreement != 0.25 {
+		t.Errorf("p1.AvgAgreement = %v, want 0.25", s1.AvgAgreement)
+	}
+
+	s2, ok := got["p2"]
+	if !ok || s2.NumRaters != 1 || s2.AvgQuality != 0.2 || s2.AvgAgreement != 0.0 {
+		t.Errorf("summary for p2 = %+v, want {1, 0.2, 0.0}", s2)
+	}
+	if _, present := got["p3"]; present {
+		t.Errorf("summary for p3 present, want absent — nobody rated p3")
+	}
+}
+
+func TestRatings_RevisingYourOwnRatingChangesTheSummary(t *testing.T) {
+	store := openTestStore(t)
+	ctx := context.Background()
+	if err := store.Notes().Save(ctx, testNote("p1", 100)); err != nil {
+		t.Fatalf("Notes().Save: %v", err)
+	}
+	save := func(q, a float64) {
+		if err := store.Ratings().Save(ctx, repository.Rating{
+			PostID: "p1", RaterPubkey: "r1", AuthorPubkey: "author",
+			Quality: q, Agreement: a, CreatedAt: 100,
+		}); err != nil {
+			t.Fatalf("Save rating: %v", err)
+		}
+	}
+	save(1.0, 1.0)
+	save(0.0, -1.0) // the rater revises their own rating
+	got, err := store.Ratings().SummaryForPosts(ctx, []string{"p1"})
+	if err != nil {
+		t.Fatalf("SummaryForPosts: %v", err)
+	}
+	// Both rater counting and averaging must see the latest — the old value
+	// is gone, not blended.
+	if got["p1"].NumRaters != 1 || got["p1"].AvgQuality != 0.0 || got["p1"].AvgAgreement != -1.0 {
+		t.Errorf("summary = %+v, want {1, 0.0, -1.0} (revised rating wins)", got["p1"])
+	}
+}
+
 func TestRatings_GetOnAbsentRatingReturnsErrNotFound(t *testing.T) {
 	store := openTestStore(t)
 	_, err := store.Ratings().Get(context.Background(), "nobody", "nobody")

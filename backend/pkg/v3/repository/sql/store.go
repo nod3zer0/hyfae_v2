@@ -32,6 +32,7 @@ type SQLStore struct {
 	wot        *sqlWoTRepo
 	friendship *sqlFriendshipRepo
 	ratings    *sqlRatingRepo
+	reposts    *sqlRepostRepo
 	disputes   *sqlDisputeRepo
 	wiki       *sqlWikiRepo
 }
@@ -167,6 +168,7 @@ func newStore(pool *sql.DB, q *db.Queries) *SQLStore {
 	s.wot = &sqlWoTRepo{pool: pool, q: q}
 	s.friendship = &sqlFriendshipRepo{q: q}
 	s.ratings = &sqlRatingRepo{q: q}
+	s.reposts = &sqlRepostRepo{q: q}
 	s.disputes = &sqlDisputeRepo{q: q}
 	s.wiki = &sqlWikiRepo{pool: pool, q: q}
 	return s
@@ -183,6 +185,7 @@ func newTxStore(pool *sql.DB, q *db.Queries) *SQLStore {
 	s.wot = &sqlWoTRepo{pool: nil, q: q}
 	s.friendship = &sqlFriendshipRepo{q: q}
 	s.ratings = &sqlRatingRepo{q: q}
+	s.reposts = &sqlRepostRepo{q: q}
 	s.disputes = &sqlDisputeRepo{q: q}
 	s.wiki = &sqlWikiRepo{pool: nil, q: q}
 	return s
@@ -193,6 +196,7 @@ func (s *SQLStore) Notes() repository.NoteRepository            { return s.notes
 func (s *SQLStore) WoT() repository.WoTRepository               { return s.wot }
 func (s *SQLStore) Friendship() repository.FriendshipRepository { return s.friendship }
 func (s *SQLStore) Ratings() repository.RatingRepository        { return s.ratings }
+func (s *SQLStore) Reposts() repository.RepostRepository        { return s.reposts }
 func (s *SQLStore) Disputes() repository.DisputeRepository      { return s.disputes }
 func (s *SQLStore) Wiki() repository.WikiRepository             { return s.wiki }
 

@@ -195,6 +195,13 @@ func noteFromRow(row db.Note) network.Note {
 		Author:    social.Contact{Node: social.NewNode(row.AuthorPubkey, "")},
 		Kind:      int(row.Kind),
 		Raw:       row.RawEvent,
+		// Media lives only in the note's wire form (NIP-92 imeta tags have
+		// no column of their own) — reading a media-carrying post through
+		// the repository must re-derive it from Raw, or Media would be
+		// lost on every round-trip. A note saved before ticket 13 gave
+		// RawEvents to the store (or one authored locally before signing
+		// ever ran) simply returns no attachments.
+		Media: network.MediaFromNoteRaw(row.RawEvent),
 	}
 	if row.RootID.Valid {
 		n.ReplyTo = &network.NoteRef{

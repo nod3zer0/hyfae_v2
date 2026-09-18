@@ -148,6 +148,7 @@ _None._
 |---|---|
 | `content` | `string` |
 | `tags` | `[]string` |
+| `media` | `[]network.MediaAttachment` |
 
 **Response**
 
@@ -168,7 +169,36 @@ _None._
 
 | Field | Type |
 |---|---|
-| `notes` | `[]network.Note` |
+| `posts` | `[]post.PostWithEngagement` |
+
+### post.get
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `postId` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `post` | `post.PostWithEngagement` |
+
+### post.repost
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `postId` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `repost` | `repository.Repost` |
+| `published` | `bool` |
 
 ## rating
 

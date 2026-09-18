@@ -1,0 +1,76 @@
+package sql
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+
+	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql/db"
+)
+
+type sqlRepostRepo struct {
+	q *db.Queries
+}
+
+func (r *sqlRepostRepo) Save(ctx context.Context, rp repository.Repost) error {
+	return r.q.SaveRepost(ctx, db.SaveRepostParams{
+		PostID:         rp.PostID,
+		ReposterPubkey: rp.ReposterPubkey,
+		RepostEventID:  rp.RepostEventID,
+		CreatedAt:      rp.CreatedAt,
+	})
+}
+
+func (r *sqlRepostRepo) Get(ctx context.Context, postID, reposter string) (repository.Repost, error) {
+	row, err := r.q.GetRepost(ctx, db.GetRepostParams{PostID: postID, ReposterPubkey: reposter})
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return repository.Repost{}, repository.ErrNotFound
+		}
+		return repository.Repost{}, err
+	}
+	return repository.Repost{
+		PostID:         row.PostID,
+		ReposterPubkey: row.ReposterPubkey,
+		RepostEventID:  row.RepostEventID,
+		CreatedAt:      row.CreatedAt,
+	}, nil
+}
+
+// CountForPosts loops CountRepostsForPost per id rather than taking a
+// slice-shaped query: sqlc's sqlite engine has no IN-list codegen, and at
+// the scale of a single local user's feed a per-id COUNT against the
+// (post_id, reposter_pubkey) primary key is cheaper than building and
+// preparing a dynamic IN query per call.
+func (r *sqlRepostRepo) CountForPosts(ctx context.Context, postIDs []string) (map[string]int, error) {
+	out := make(map[string]int, len(postIDs))
+	for _, id := range postIDs {
+		n, err := r.q.CountRepostsForPost(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		if n > 0 {
+			out[id] = int(n)
+		}
+	}
+	return out, nil
+}
+
+// RepostedBy loops the same primary-key point lookup CountForPosts uses —
+// presence instead of a COUNT — so a whole feed's "did I repost this"
+// stays batched in one Go-side pass, matching the house batching idiom.
+func (r *sqlRepostRepo) RepostedBy(ctx context.Context, postIDs []string, reposter string) (map[string]bool, error) {
+	out := make(map[string]bool, len(postIDs))
+	for _, id := range postIDs {
+		_, err := r.q.GetRepost(ctx, db.GetRepostParams{PostID: id, ReposterPubkey: reposter})
+		if err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				continue
+			}
+			return nil, err
+		}
+		out[id] = true
+	}
+	return out, nil
+}

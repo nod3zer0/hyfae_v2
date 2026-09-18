@@ -78,6 +78,52 @@ func TestNotes_GetOnANoteSavedBeforeRawExistedLeavesItNil(t *testing.T) {
 	}
 }
 
+// A post saved with imeta-carrying Raw (the only place Media lives on
+// the wire) must come back out with Media populated — otherwise a
+// media-carrying post would lose its attachments every time it round-
+// trips through the feed.
+func TestNotes_SaveThenGetRoundTripsMediaDerivedFromRaw(t *testing.T) {
+	store := openTestStore(t)
+	ctx := context.Background()
+
+	note := testNote("n1", 100)
+	note.Raw = []byte(`{"id":"n1","pubkey":"author-n1","kind":1,"created_at":100,"tags":[["imeta","url https://x/a.jpg","m image/jpeg","cid bafycid","fallback ygg://x/a.jpg","dim 800x600"]],"content":"n1","sig":""}`)
+	if err := store.Notes().Save(ctx, note); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	got, err := store.Notes().Get(ctx, "n1")
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if len(got.Media) != 1 {
+		t.Fatalf("Get.Media len = %d, want 1", len(got.Media))
+	}
+	m := got.Media[0]
+	if m.URL != "https://x/a.jpg" || m.MIMEType != "image/jpeg" ||
+		m.CID != "bafycid" || m.FallbackURL != "ygg://x/a.jpg" ||
+		m.Width != 800 || m.Height != 600 {
+		t.Errorf("Media[0] = %+v, want full imeta round trip", m)
+	}
+}
+
+// A note saved before RawEvent existed (ticket 13's comment on the
+// column) or authored locally before signing has no wire bytes, so
+// Media stays empty — this is the no-op branch of noteFromRow.
+func TestNotes_GetOnANoteWithoutRawHasNoMedia(t *testing.T) {
+	store := openTestStore(t)
+	ctx := context.Background()
+	if err := store.Notes().Save(ctx, testNote("n1", 100)); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	got, err := store.Notes().Get(ctx, "n1")
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if len(got.Media) != 0 {
+		t.Errorf("Get.Media = %v, want empty", got.Media)
+	}
+}
+
 func TestNotes_GetOnAbsentNoteReturnsErrNotFound(t *testing.T) {
 	store := openTestStore(t)
 	_, err := store.Notes().Get(context.Background(), "nobody")

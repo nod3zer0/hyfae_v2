@@ -37,6 +37,13 @@ type NoteTag struct {
 	Tag    string
 }
 
+type PostRepost struct {
+	PostID         string
+	ReposterPubkey string
+	RepostEventID  string
+	CreatedAt      int64
+}
+
 type Rating struct {
 	PostID       string
 	RaterPubkey  string

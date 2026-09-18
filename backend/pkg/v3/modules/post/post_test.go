@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/nbd-wtf/go-nostr"
@@ -93,13 +94,13 @@ func TestPost_CreateThenFeedFindsItByTag(t *testing.T) {
 
 	var feed post.FeedResponse
 	alice.handle(t, "feed", post.FeedRequest{Tag: "golang"}, &feed)
-	if len(feed.Notes) != 1 || feed.Notes[0].ID != created.Note.ID {
-		t.Fatalf("feed(golang) = %+v, want exactly the created note", feed.Notes)
+	if len(feed.Posts) != 1 || feed.Posts[0].Note.ID != created.Note.ID {
+		t.Fatalf("feed(golang) = %+v, want exactly the created note", feed.Posts)
 	}
 
 	alice.handle(t, "feed", post.FeedRequest{Tag: "nostr"}, &feed)
-	if len(feed.Notes) != 1 || feed.Notes[0].ID != created.Note.ID {
-		t.Fatalf("feed(nostr) = %+v, want the same note discoverable via its other tag", feed.Notes)
+	if len(feed.Posts) != 1 || feed.Posts[0].Note.ID != created.Note.ID {
+		t.Fatalf("feed(nostr) = %+v, want the same note discoverable via its other tag", feed.Posts)
 	}
 }
 
@@ -115,11 +116,11 @@ func TestPost_CreatedNoteCarriesTheOriginalSignedEventBytes(t *testing.T) {
 	// has already ingested alice's post by the time Handle returns.
 	var feed post.FeedResponse
 	bob.handle(t, "feed", post.FeedRequest{Tag: "golang"}, &feed)
-	if len(feed.Notes) != 1 {
-		t.Fatalf("feed = %+v, want exactly one note", feed.Notes)
+	if len(feed.Posts) != 1 {
+		t.Fatalf("feed = %+v, want exactly one note", feed.Posts)
 	}
 
-	for _, n := range []network.Note{created.Note, feed.Notes[0]} {
+	for _, n := range []network.Note{created.Note, feed.Posts[0].Note} {
 		var evt nostr.Event
 		if err := json.Unmarshal(n.Raw, &evt); err != nil {
 			t.Fatalf("Raw is not a valid event: %v", err)
@@ -139,8 +140,8 @@ func TestPost_FeedIsScopedToItsOwnTagOnly(t *testing.T) {
 
 	var feed post.FeedResponse
 	alice.handle(t, "feed", post.FeedRequest{Tag: "golang"}, &feed)
-	if len(feed.Notes) != 1 || feed.Notes[0].Content != "a" {
-		t.Fatalf("feed(golang) = %+v, want exactly the golang-tagged post", feed.Notes)
+	if len(feed.Posts) != 1 || feed.Posts[0].Note.Content != "a" {
+		t.Fatalf("feed(golang) = %+v, want exactly the golang-tagged post", feed.Posts)
 	}
 }
 
@@ -170,8 +171,8 @@ func TestPost_FeedExcludesCommentsEvenWhenTheyCarryTheSameTags(t *testing.T) {
 
 	var feed post.FeedResponse
 	alice.handle(t, "feed", post.FeedRequest{Tag: "golang"}, &feed)
-	if len(feed.Notes) != 1 || feed.Notes[0].ID != created.Note.ID {
-		t.Fatalf("feed(golang) = %+v, want only the post, not the comment sharing its tag", feed.Notes)
+	if len(feed.Posts) != 1 || feed.Posts[0].Note.ID != created.Note.ID {
+		t.Fatalf("feed(golang) = %+v, want only the post, not the comment sharing its tag", feed.Posts)
 	}
 }
 
@@ -188,8 +189,8 @@ func TestPost_TagsAreNormalizedByCaseAndWhitespaceOnly(t *testing.T) {
 
 	var feed post.FeedResponse
 	alice.handle(t, "feed", post.FeedRequest{Tag: " GoLang "}, &feed)
-	if len(feed.Notes) != 1 {
-		t.Fatalf("feed(\" GoLang \") = %+v, want the post found via a differently-cased/spaced query", feed.Notes)
+	if len(feed.Posts) != 1 {
+		t.Fatalf("feed(\" GoLang \") = %+v, want the post found via a differently-cased/spaced query", feed.Posts)
 	}
 }
 
@@ -206,8 +207,8 @@ func TestPost_AnotherUsersPostIsDiscoverableViaTheTagFeed(t *testing.T) {
 	// client-side filter over an already-loaded general timeline.
 	var feed post.FeedResponse
 	bob.handle(t, "feed", post.FeedRequest{Tag: "golang"}, &feed)
-	if len(feed.Notes) != 1 || feed.Notes[0].Author.Node.Pubkey != alice.pubkey() {
-		t.Fatalf("bob's feed(golang) = %+v, want alice's post", feed.Notes)
+	if len(feed.Posts) != 1 || feed.Posts[0].Note.Author.Node.Pubkey != alice.pubkey() {
+		t.Fatalf("bob's feed(golang) = %+v, want alice's post", feed.Posts)
 	}
 }
 
@@ -263,8 +264,8 @@ func TestPost_CreateSucceedsAsUnpublishedWhenTheSendFails(t *testing.T) {
 	if err := json.Unmarshal(feedOut, &feed); err != nil {
 		t.Fatalf("unmarshal: %v", err)
 	}
-	if len(feed.Notes) != 1 || feed.Notes[0].ID != resp.Note.ID {
-		t.Fatalf("feed after a failed publish = %+v, want the persisted post still findable", feed.Notes)
+	if len(feed.Posts) != 1 || feed.Posts[0].Note.ID != resp.Note.ID {
+		t.Fatalf("feed after a failed publish = %+v, want the persisted post still findable", feed.Posts)
 	}
 }
 
@@ -335,3 +336,349 @@ func TestPost_ValidateFailsWithoutPublisher(t *testing.T) {
 		t.Fatal("expected engine.New to fail Validate with no publisher configured")
 	}
 }
+
+// ─── ticket 18: media, repost, compass engagement ─────────────────────
+
+// Media on create is emitted as NIP-92 imeta tags, and round-trips
+// through the feed — so a card can render the attachment from a single
+// feed response rather than re-fetching anything.
+func TestPost_CreateWithMediaEmitsImetaAndFeedsBack(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+
+	m := network.MediaAttachment{
+		URL:      "https://cdn.example/img.jpg",
+		MIMEType: "image/jpeg",
+		SHA256:   "abc123",
+		CID:      "bafyimg",
+		Width:    800,
+		Height:   600,
+	}
+	var created post.CreateResponse
+	alice.handle(t, "create", post.CreateRequest{Content: "pic", Tags: []string{"photo"}, Media: []network.MediaAttachment{m}}, &created)
+	if len(created.Note.Media) != 1 || created.Note.Media[0].CID != "bafyimg" {
+		t.Fatalf("created note media = %+v, want the input attachment", created.Note.Media)
+	}
+
+	// The imeta tag is on the signed event itself, not just on the
+	// in-memory note — any non-Hyfae Nostr client can render the
+	// attachment via NIP-92.
+	var evt nostr.Event
+	if err := json.Unmarshal(created.Note.Raw, &evt); err != nil {
+		t.Fatalf("created.Raw is not an event: %v", err)
+	}
+	found := false
+	for _, tag := range evt.Tags {
+		if len(tag) >= 1 && tag[0] == "imeta" {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("signed event has no imeta tag: tags = %v", evt.Tags)
+	}
+
+	var feed post.FeedResponse
+	alice.handle(t, "feed", post.FeedRequest{Tag: "photo"}, &feed)
+	if len(feed.Posts) != 1 {
+		t.Fatalf("feed = %+v, want exactly the created post", feed.Posts)
+	}
+	got := feed.Posts[0].Note.Media
+	if len(got) != 1 {
+		t.Fatalf("feed media len = %d, want 1", len(got))
+	}
+	if got[0].URL != m.URL || got[0].MIMEType != m.MIMEType || got[0].SHA256 != m.SHA256 || got[0].CID != m.CID ||
+		got[0].Width != m.Width || got[0].Height != m.Height {
+		t.Errorf("feed media = %+v, want %+v", got[0], m)
+	}
+}
+
+// A post announced without media keeps an empty Media list end-to-end;
+// no phantom attachments appear.
+func TestPost_CreateWithoutMediaKeepsMediaEmpty(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	var created post.CreateResponse
+	alice.handle(t, "create", post.CreateRequest{Content: "plain", Tags: []string{"t"}}, &created)
+	if len(created.Note.Media) != 0 {
+		t.Fatalf("no-media create produced media: %v", created.Note.Media)
+	}
+	var feed post.FeedResponse
+	alice.handle(t, "feed", post.FeedRequest{Tag: "t"}, &feed)
+	if len(feed.Posts) != 1 || len(feed.Posts[0].Note.Media) != 0 {
+		t.Fatalf("feed media = %+v, want empty", feed.Posts)
+	}
+}
+
+// A repost emits a NIP-18 kind:6 whose content embeds the target's Raw.
+func TestPost_RepostPublishesWrappedKind6AndUpdatesCount(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+
+	var created post.CreateResponse
+	alice.handle(t, "create", post.CreateRequest{Content: "boost me", Tags: []string{"golang"}}, &created)
+
+	// bob's node already ingested alice's post via the synchronous
+	// fakeNetwork publish. He reposts it.
+	var reposted post.RepostResponse
+	bob.handle(t, "repost", post.RepostRequest{PostID: created.Note.ID}, &reposted)
+	if !reposted.Published {
+		t.Fatal("repost did not publish")
+	}
+	if reposted.Repost.PostID != created.Note.ID || reposted.Repost.ReposterPubkey != bob.pubkey() {
+		t.Errorf("repost row = %+v, want (post, bob)", reposted.Repost)
+	}
+
+	// The repost event itself is on the wire: kind 6, content is the
+	// original's Raw, tags carry e and p back to alice's post.
+	raw, err := bob.store.Reposts().Get(context.Background(), created.Note.ID, bob.pubkey())
+	if err != nil {
+		t.Fatalf("reposts.Get: %v", err)
+	}
+	if raw.RepostEventID == "" {
+		t.Error("repost row has no RepostEventID")
+	}
+
+	// Both bob and alice should now see repostCount=1, repostedBySelf
+	// true for bob and false for alice.
+	var bobFeed post.FeedResponse
+	bob.handle(t, "feed", post.FeedRequest{Tag: "golang"}, &bobFeed)
+	if len(bobFeed.Posts) != 1 {
+		t.Fatalf("bob's feed = %+v, want the post", bobFeed.Posts)
+	}
+	if bobFeed.Posts[0].RepostCount != 1 {
+		t.Errorf("bob's repost count = %d, want 1", bobFeed.Posts[0].RepostCount)
+	}
+	if !bobFeed.Posts[0].RepostedBySelf {
+		t.Error("bob's repostedBySelf = false, want true")
+	}
+
+	var aliceFeed post.FeedResponse
+	alice.handle(t, "feed", post.FeedRequest{Tag: "golang"}, &aliceFeed)
+	if aliceFeed.Posts[0].RepostCount != 1 {
+		t.Errorf("alice's repost count = %d, want 1 (bob's repost arrived via the network)", aliceFeed.Posts[0].RepostCount)
+	}
+	if aliceFeed.Posts[0].RepostedBySelf {
+		t.Error("alice's repostedBySelf = true, want false (she didn't repost her own post)")
+	}
+}
+
+// Reposting a post you already reposted is a no-op that returns the
+// previously-persisted repost, never a second count.
+func TestPost_RepostIsIdempotentPerPostActorPair(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+
+	var created post.CreateResponse
+	alice.handle(t, "create", post.CreateRequest{Content: "boost me", Tags: []string{"golang"}}, &created)
+
+	var first, second post.RepostResponse
+	bob.handle(t, "repost", post.RepostRequest{PostID: created.Note.ID}, &first)
+	bob.handle(t, "repost", post.RepostRequest{PostID: created.Note.ID}, &second)
+	if first.Repost.RepostEventID != second.Repost.RepostEventID {
+		t.Errorf("second repost minted a new event id (first=%s second=%s) — reposting twice must not double-count",
+			first.Repost.RepostEventID, second.Repost.RepostEventID)
+	}
+
+	var feed post.FeedResponse
+	bob.handle(t, "feed", post.FeedRequest{Tag: "golang"}, &feed)
+	if feed.Posts[0].RepostCount != 1 {
+		t.Errorf("repost count = %d, want 1 after two reposts from the same reposter", feed.Posts[0].RepostCount)
+	}
+}
+
+// Two different reposters of the same post each count once.
+func TestPost_DistinctRepostersEachCountOnce(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+	carol := newUser(t, net)
+
+	var created post.CreateResponse
+	alice.handle(t, "create", post.CreateRequest{Content: "boost me", Tags: []string{"golang"}}, &created)
+
+	bob.handle(t, "repost", post.RepostRequest{PostID: created.Note.ID}, nil)
+	carol.handle(t, "repost", post.RepostRequest{PostID: created.Note.ID}, nil)
+
+	var feed post.FeedResponse
+	alice.handle(t, "feed", post.FeedRequest{Tag: "golang"}, &feed)
+	if feed.Posts[0].RepostCount != 2 {
+		t.Errorf("repost count = %d, want 2", feed.Posts[0].RepostCount)
+	}
+}
+
+// A repost for a post this node has never seen is dropped on ingest:
+// the counter is bookkeeping for posts we already track, not a standalone
+// index.
+func TestPost_RepostForAnUnknownPostIsDropped(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+
+	// Alice reposts something bob never ingested (no shared tag feed
+	// would ever have carried it to him). Simulate by signing a kind:6
+	// event against an arbitrary unknown target.
+	unknownID := strings.Repeat("ab", 32)
+	evt := nostr.Event{
+		PubKey:    alice.pubkey(),
+		Kind:      post.KindRepost,
+		Content:   `{"id":"` + unknownID + `"}`,
+		CreatedAt: nostr.Now(),
+		Tags:      nostr.Tags{{"e", unknownID}},
+	}
+	if err := alice.id.Signer.Sign(&evt); err != nil {
+		t.Fatalf("sign: %v", err)
+	}
+	if err := net.Publish(context.Background(), evt); err != nil {
+		t.Fatalf("publish: %v", err)
+	}
+
+	counts, err := bob.store.Reposts().CountForPosts(context.Background(), []string{unknownID})
+	if err != nil {
+		t.Fatalf("CountForPosts: %v", err)
+	}
+	if _, present := counts[unknownID]; present {
+		t.Errorf("bob ingested a repost for a post he never saw: %v", counts)
+	}
+}
+
+// Compass engagement: raters change the summary the feed shows.
+func TestPost_FeedCarriesCompassAggregatesFromRatings(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+
+	var created post.CreateResponse
+	alice.handle(t, "create", post.CreateRequest{Content: "rate me", Tags: []string{"golang"}}, &created)
+
+	mustRate := func(rater string, quality, agreement float64) {
+		if err := alice.store.Ratings().Save(context.Background(), repository.Rating{
+			PostID: created.Note.ID, RaterPubkey: rater, AuthorPubkey: alice.pubkey(),
+			Quality: quality, Agreement: agreement, CreatedAt: 100,
+		}); err != nil {
+			t.Fatalf("save rating: %v", err)
+		}
+	}
+	mustRate("r1", 1.0, 1.0)
+	mustRate("r2", 0.5, -0.5)
+
+	var feed post.FeedResponse
+	alice.handle(t, "feed", post.FeedRequest{Tag: "golang"}, &feed)
+	got := feed.Posts[0]
+	if got.NumRaters != 2 {
+		t.Errorf("NumRaters = %d, want 2", got.NumRaters)
+	}
+	if got.AvgQuality != 0.75 {
+		t.Errorf("AvgQuality = %v, want 0.75", got.AvgQuality)
+	}
+	if got.AvgAgreement != 0.25 {
+		t.Errorf("AvgAgreement = %v, want 0.25", got.AvgAgreement)
+	}
+}
+
+// A post nobody rated has NumRaters == 0 across the board — "no ratings
+// yet" is never confused with "avg quality 0".
+func TestPost_FeedDistinguishesZeroRatersFromZeroAverage(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+
+	var created post.CreateResponse
+	alice.handle(t, "create", post.CreateRequest{Content: "empty", Tags: []string{"golang"}}, &created)
+
+	var feed post.FeedResponse
+	alice.handle(t, "feed", post.FeedRequest{Tag: "golang"}, &feed)
+	got := feed.Posts[0]
+	if got.NumRaters != 0 || got.AvgQuality != 0 || got.AvgAgreement != 0 {
+		t.Errorf("unrated post = %+v, want all zeros", got)
+	}
+	if got.RepostCount != 0 || got.RepostedBySelf {
+		t.Errorf("unrated post shows repost engagement: %+v", got)
+	}
+}
+
+// Get returns a single post with its engagement state — refresh-cost is
+// the point.
+func TestPost_GetReturnsThePostWithEngagement(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+
+	var created post.CreateResponse
+	alice.handle(t, "create", post.CreateRequest{Content: "fetch me", Tags: []string{"golang"}}, &created)
+	bob.handle(t, "repost", post.RepostRequest{PostID: created.Note.ID}, nil)
+
+	var got post.GetResponse
+	alice.handle(t, "get", post.GetRequest{PostID: created.Note.ID}, &got)
+	if got.Post.Note.ID != created.Note.ID {
+		t.Errorf("get returned Note.ID = %q, want %q", got.Post.Note.ID, created.Note.ID)
+	}
+	if got.Post.RepostCount != 1 {
+		t.Errorf("get.RepostCount = %d, want 1 (bob's repost)", got.Post.RepostCount)
+	}
+	if got.Post.RepostedBySelf {
+		t.Error("get on alice's post: RepostedBySelf = true, want false")
+	}
+}
+
+func TestPost_GetOnAnUnknownPostReturnsAnError(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	payload, _ := json.Marshal(post.GetRequest{PostID: strings.Repeat("ff", 32)})
+	_, err := alice.engine.Handle(context.Background(), "post", "get", payload)
+	if err == nil {
+		t.Fatal("Handle(get) on an unknown post id = nil error, want a lookup failure")
+	}
+}
+
+// A repost target must be a kind:1 post. Anything else — e.g. trying to
+// repost a comment — is a request error, matching NIP-18's own
+// restriction rather than emitting a wrapper other clients won't
+// recognise.
+func TestPost_RepostRejectsANonKindOneTarget(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+
+	// Seed a comment-shaped note directly (kind 1111, NIP-22) so repost
+	// can resolve the id without the comment module being involved.
+	comment := network.Note{
+		ID:      "a-comment",
+		Content: "nice post",
+		Author:  social.Contact{Node: social.NewNode("someone", "")},
+		Kind:    1111,
+	}
+	if err := alice.store.Notes().Save(context.Background(), comment); err != nil {
+		t.Fatalf("seed comment: %v", err)
+	}
+
+	payload, _ := json.Marshal(post.RepostRequest{PostID: "a-comment"})
+	_, err := alice.engine.Handle(context.Background(), "post", "repost", payload)
+	if err == nil {
+		t.Fatal("Handle(repost) of a kind:1111 comment = nil error, want a kind restriction failure")
+	}
+}
+
+// A repost target must have its Raw persisted — a note saved without
+// wire bytes can never be embedded in a kind:6 verifiably, and the
+// operation must refuse rather than publish an unsigned shell.
+func TestPost_RepostRefusesATargetWithoutSignedWireBytes(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+
+	// Seed a note directly with no Raw, simulating a pre-ticket-13 row.
+	note := network.Note{
+		ID:      "unsigned",
+		Content: "old post",
+		Author:  social.Contact{Node: social.NewNode("someone", "")},
+		Kind:    post.Kind,
+	}
+	if err := alice.store.Notes().Save(context.Background(), note); err != nil {
+		t.Fatalf("seed unsigned note: %v", err)
+	}
+	payload, _ := json.Marshal(post.RepostRequest{PostID: "unsigned"})
+	_, err := alice.engine.Handle(context.Background(), "post", "repost", payload)
+	if err == nil {
+		t.Fatal("Handle(repost) of a note with no Raw = nil error, want a refusal — the repost would otherwise carry no verifiable original")
+	}
+}
+

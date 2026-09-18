@@ -50,6 +50,32 @@ func (r *sqlRatingRepo) AverageQualityForAuthorTag(ctx context.Context, rater, a
 	return row.AvgQuality.Float64, int(row.N), nil
 }
 
+// SummaryForPosts batches one RatingSummaryForPost query per id. At the
+// scale of a single local user's feed (the only consumer), looping is
+// simpler than building a dynamic IN-clause per call — and every query
+// inside the loop is a COUNT/AVG against the same indexed post_id.
+func (r *sqlRatingRepo) SummaryForPosts(ctx context.Context, postIDs []string) (map[string]repository.RatingSummary, error) {
+	out := make(map[string]repository.RatingSummary, len(postIDs))
+	for _, id := range postIDs {
+		row, err := r.q.RatingSummaryForPost(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		if row.NumRaters == 0 {
+			continue
+		}
+		s := repository.RatingSummary{NumRaters: int(row.NumRaters)}
+		if row.AvgQuality.Valid {
+			s.AvgQuality = row.AvgQuality.Float64
+		}
+		if row.AvgAgreement.Valid {
+			s.AvgAgreement = row.AvgAgreement.Float64
+		}
+		out[id] = s
+	}
+	return out, nil
+}
+
 func ratingFromRow(row db.Rating) repository.Rating {
 	return repository.Rating{
 		PostID:       row.PostID,
