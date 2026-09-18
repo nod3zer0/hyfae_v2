@@ -123,6 +123,21 @@ _None._
 |---|---|
 | `friendship` | `repository.Friendship` |
 
+## identity
+
+### identity.whoami
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `pubkey` | `string` |
+| `npub` | `string` |
+
 ## post
 
 ### post.create

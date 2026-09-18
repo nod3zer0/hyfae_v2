@@ -2,17 +2,11 @@ import 'package:frontend/src/core/ffi/hyfae_bindings.dart';
 import 'package:frontend/src/core/ffi/hyfae_engine.dart';
 import 'package:frontend/src/core/ffi/hyfae_loader.dart';
 import 'package:frontend/src/core/ffi/mock_hyfae_engine.dart';
-import 'package:frontend/src/module_host/module_descriptor.dart';
-import 'package:frontend/src/module_host/module_registry.dart';
-import 'package:frontend/src/modules/reddit/reddit_module.dart';
-import 'package:frontend/src/modules/stories/stories_module.dart';
-import 'package:frontend/src/modules/twitter/twitter_module.dart';
 
 class AppBootstrap {
-  const AppBootstrap({required this.engine, required this.registry});
+  const AppBootstrap({required this.engine});
 
   final HyfaeEngine engine;
-  final ModuleRegistry registry;
 }
 
 Future<AppBootstrap> bootstrapApp() async {
@@ -29,11 +23,5 @@ Future<AppBootstrap> bootstrapApp() async {
     engine = mockEngine;
   }
 
-  final List<ModuleDescriptor> modules = <ModuleDescriptor>[
-    createStoriesModule(),
-    createTwitterModule(),
-    createRedditModule(),
-  ];
-
-  return AppBootstrap(engine: engine, registry: ModuleRegistry(modules));
+  return AppBootstrap(engine: engine);
 }

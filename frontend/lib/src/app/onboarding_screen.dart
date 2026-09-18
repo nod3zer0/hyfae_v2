@@ -1,15 +1,14 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../core/identity/identity_provider.dart';
-
-class OnboardingScreen extends ConsumerWidget {
+/// Shown while the engine's own identity.whoami resolves at startup. The
+/// new engine provisions its identity automatically (no user action
+/// required), so this is a branded loading gate, not an identity-creation
+/// flow.
+class OnboardingScreen extends StatelessWidget {
   const OnboardingScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final identityState = ref.watch(identityProvider);
-
+  Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.black,
       body: Center(
@@ -29,60 +28,8 @@ class OnboardingScreen extends ConsumerWidget {
                   color: Colors.white,
                 ),
               ),
-              const SizedBox(height: 16),
-              const Text(
-                'Generate your cryptographic identity to join the network.',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 16, color: Colors.white70),
-              ),
               const SizedBox(height: 48),
-
-              identityState.when(
-                data: (identity) {
-                  if (identity == null) {
-                    return ElevatedButton.icon(
-                      onPressed: () {
-                        ref.read(identityProvider.notifier).generateIdentity();
-                      },
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.greenAccent,
-                        foregroundColor: Colors.black,
-                        padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
-                        textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(30),
-                        ),
-                      ),
-                      icon: const Icon(Icons.key),
-                      label: const Text('Generate Identity'),
-                    );
-                  }
-
-                  // If data is present, it means it's generated, but App.dart
-                  // will immediately swap the home screen when identity changes from null to map.
-                  // Just in case it rebuilds here:
-                  return const CircularProgressIndicator(color: Colors.greenAccent);
-                },
-                loading: () => const CircularProgressIndicator(color: Colors.greenAccent),
-                error: (err, stack) => Column(
-                  children: [
-                    const Icon(Icons.error_outline, color: Colors.redAccent, size: 48),
-                    const SizedBox(height: 16),
-                    Text(
-                      'Failed to generate identity:\n$err',
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(color: Colors.redAccent),
-                    ),
-                    const SizedBox(height: 16),
-                    OutlinedButton(
-                      onPressed: () {
-                        ref.read(identityProvider.notifier).generateIdentity();
-                      },
-                      child: const Text('Retry', style: TextStyle(color: Colors.white)),
-                    ),
-                  ],
-                ),
-              ),
+              const CircularProgressIndicator(color: Colors.greenAccent),
             ],
           ),
         ),

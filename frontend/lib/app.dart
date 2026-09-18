@@ -41,23 +41,25 @@ class _HyfaeMaterialApp extends ConsumerWidget {
       darkTheme: AppTheme.darkTheme,
       themeMode: ThemeMode.dark,
       home: identityState.when(
-        data: (identity) {
-          if (identity == null) {
-            return const OnboardingScreen();
-          }
-          return const _NavigationShell();
-        },
-        loading: () => const Scaffold(
-          backgroundColor: Colors.black,
-          body: Center(child: CircularProgressIndicator(color: Colors.greenAccent)),
-        ),
+        data: (identity) => const _NavigationShell(),
+        loading: () => const OnboardingScreen(),
         error: (err, st) => Scaffold(
           backgroundColor: Colors.black,
           body: Center(
-            child: Text(
-              'Error loading identity:\n$err',
-              style: const TextStyle(color: Colors.redAccent),
-              textAlign: TextAlign.center,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Error loading identity:\n$err',
+                  style: const TextStyle(color: Colors.redAccent),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 16),
+                OutlinedButton(
+                  onPressed: () => ref.invalidate(identityProvider),
+                  child: const Text('Retry', style: TextStyle(color: Colors.white)),
+                ),
+              ],
             ),
           ),
         ),

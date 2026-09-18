@@ -1,47 +1,27 @@
-import 'package:flutter/material.dart';
-import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:frontend/app.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:frontend/shared/engine_provider.dart';
+import 'package:frontend/src/core/ffi/mock_hyfae_engine.dart';
 import 'package:frontend/src/core/identity/identity_provider.dart';
-import 'package:frontend/src/core/ffi/hyfae_engine.dart';
-import 'package:frontend/src/core/ffi/hyfae_bindings.dart';
-import 'dart:ffi';
-import 'dart:io';
 
 void main() {
-  testWidgets('Test Onboarding Generation tapping', (WidgetTester tester) async {
-    final dylib = DynamicLibrary.open('${Directory.current.path}/linux/libhyfae.so');
-    final bindings = HyfaeBindings(dylib);
-    final engine = FfiHyfaeEngine(bindings: bindings);
-    await engine.initialize();
+  test('identityProvider resolves pubkey/npub from identity.whoami, with no user action', () async {
+    // The new engine provisions its own identity automatically (a mnemonic
+    // generated and persisted per data directory at first boot) and never
+    // accepts a private key over the wire, unlike the old engine's
+    // identity.generate/identity.restore — so onboarding is reduced to
+    // waiting for this one query to resolve.
+    final engine = MockHyfaeEngine(responses: {
+      'identity.whoami': {'pubkey': 'deadbeef', 'npub': 'npub1deadbeef'},
+    });
+    final container = ProviderContainer(overrides: [
+      engineProvider.overrideWithValue(engine),
+    ]);
+    addTearDown(container.dispose);
 
-    await tester.pumpWidget(ProviderScope(
-      child: HyfaeApp(engine: engine),
-    ));
-    await tester.pumpAndSettle();
+    final identity = await container.read(identityProvider.future);
 
-    // Verify OnboardingScreen is showing
-    expect(find.text('Generate Identity'), findsOneWidget);
-
-    // Tap the button
-    await tester.tap(find.text('Generate Identity'));
-    await tester.pump();
-    
-    // Check if it's loading
-    expect(find.byType(CircularProgressIndicator), findsWidgets);
-
-    // Wait for the FFI engine to respond
-    await tester.pumpAndSettle(const Duration(seconds: 5));
-
-    // Verify error or success
-    final errorFinder = find.textContaining('Failed');
-    if (errorFinder.evaluate().isNotEmpty) {
-      final errorWidget = tester.widget<Text>(errorFinder.first);
-      print('UI ERROR: \${errorWidget.data}');
-    } else {
-      print('UI Success! Home screen should be visible.');
-    }
-    
-    await engine.shutdown();
+    expect(identity['pubkey'], 'deadbeef');
+    expect(identity['nostrNpub'], 'npub1deadbeef');
   });
 }

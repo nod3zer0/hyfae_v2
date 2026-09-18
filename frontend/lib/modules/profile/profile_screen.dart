@@ -188,6 +188,11 @@ class ProfileScreen extends ConsumerWidget {
                     }
 
                     final engine = ref.read(engineProvider);
+                    // 'network' has no v3 backend module yet at all — this
+                    // errors out gracefully below rather than crashing.
+                    // identity no longer carries a private key (the new
+                    // engine never takes one over the wire), so there's
+                    // nothing meaningful left to put in 'activePriv'.
                     final req = EngineRequest(
                       module: 'network',
                       operation: 'follow',
@@ -195,7 +200,6 @@ class ProfileScreen extends ConsumerWidget {
                       type: EngineOperationType.command,
                       payload: {
                         'npub': targetNpub,
-                        'activePriv': identity['nostrPriv'],
                       },
                     );
 
@@ -430,7 +434,7 @@ class _PostsTab extends ConsumerWidget {
 
           // Pending friend requests (only for local user)
           if (!viewingOther)
-            _PendingFriendRequests(identityState: identityState),
+            const _PendingFriendRequests(),
 
           // Follows list (only for local user)
           if (!viewingOther) ...[
@@ -538,6 +542,12 @@ class _PostsTab extends ConsumerWidget {
                             if (identity == null) return;
 
                             final engine = watchRef.read(engineProvider);
+                            // 'network' has no v3 backend module yet at all
+                            // — this errors out gracefully below rather
+                            // than crashing. identity no longer carries a
+                            // private key (the new engine never takes one
+                            // over the wire), so there's nothing
+                            // meaningful left to put in 'activePriv'.
                             final req = EngineRequest(
                               module: 'network',
                               operation: 'unfollow',
@@ -545,7 +555,6 @@ class _PostsTab extends ConsumerWidget {
                               type: EngineOperationType.command,
                               payload: {
                                 'npub': follow.id,
-                                'activePriv': identity['nostrPriv'],
                               },
                             );
 
@@ -591,7 +600,6 @@ class _PostsTab extends ConsumerWidget {
           if (viewingOther)
             _SendFriendRequestButton(
               targetPub: authorPubkey!,
-              identityState: identityState,
             ),
 
           const SizedBox(height: 80), // FAB clearance
@@ -1062,9 +1070,7 @@ class _ReputationTabState extends ConsumerState<_ReputationTab> {
 // ════════════════════════════════════════════════════════════════════════════
 
 class _PendingFriendRequests extends ConsumerWidget {
-  const _PendingFriendRequests({required this.identityState});
-
-  final AsyncValue<Map<String, dynamic>?> identityState;
+  const _PendingFriendRequests();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1118,11 +1124,8 @@ class _PendingFriendRequests extends ConsumerWidget {
                     IconButton(
                       icon: const Icon(Icons.check_circle, color: HyfaeColors.accent),
                       onPressed: () async {
-                        final identity = identityState.value;
-                        if (identity == null) return;
                         await ref.read(friendshipProvider.notifier).acceptRequest(
                           request.counterpartPub,
-                          identity['nostrPriv'] as String,
                         );
                         if (context.mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
@@ -1155,13 +1158,9 @@ class _PendingFriendRequests extends ConsumerWidget {
 // ════════════════════════════════════════════════════════════════════════════
 
 class _SendFriendRequestButton extends ConsumerWidget {
-  const _SendFriendRequestButton({
-    required this.targetPub,
-    required this.identityState,
-  });
+  const _SendFriendRequestButton({required this.targetPub});
 
   final String targetPub;
-  final AsyncValue<Map<String, dynamic>?> identityState;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1201,18 +1200,8 @@ class _SendFriendRequestButton extends ConsumerWidget {
           padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
         ),
         onPressed: () async {
-          final identity = identityState.value;
-          if (identity == null) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('No identity found')),
-            );
-            return;
-          }
           try {
-            await ref.read(friendshipProvider.notifier).sendRequest(
-              targetPub,
-              identity['nostrPriv'] as String,
-            );
+            await ref.read(friendshipProvider.notifier).sendRequest(targetPub);
             if (context.mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(content: Text('Friend request sent!')),

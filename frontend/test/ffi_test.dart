@@ -34,15 +34,15 @@ void main() {
     }
   });
 
-  test('identity.generate returns a result event', () async {
+  test('identity.whoami returns a result event', () async {
     _bridge = HyfaeEventBridge(_bindings);
     _initEngine(tmpDir.path);
 
     const req = EngineRequest(
       requestId: 1,
       module: 'identity',
-      operation: 'generate',
-      type: EngineOperationType.command,
+      operation: 'whoami',
+      type: EngineOperationType.query,
     );
     _bindings.sendJson(jsonEncode(req.toJson()));
 
@@ -52,7 +52,7 @@ void main() {
 
     expect(event.type, anyOf('result', 'ack'));
     expect(event.module, equals('identity'));
-    expect(event.operation, equals('generate'));
+    expect(event.operation, equals('whoami'));
   });
 
   test('unknown module returns an error event', () async {
@@ -88,8 +88,8 @@ void main() {
       final req = EngineRequest(
         requestId: i,
         module: 'identity',
-        operation: 'generate',
-        type: EngineOperationType.command,
+        operation: 'whoami',
+        type: EngineOperationType.query,
       );
       _bindings.sendJson(jsonEncode(req.toJson()));
     }

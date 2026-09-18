@@ -20,17 +20,12 @@ class EngineHelper {
   }) async {
     final reqId = DateTime.now().millisecondsSinceEpoch;
 
-    await engine.send(
-      EngineRequest(
-        requestId: reqId,
-        module: module,
-        operation: operation,
-        type: type,
-        payload: payload ?? {},
-      ),
-    );
-
-    return engine.events
+    // Subscribed *before* send() is awaited: engine.events is a broadcast
+    // stream, which never buffers for late subscribers. An engine that
+    // can respond synchronously within send() itself (e.g. a test double)
+    // would otherwise emit its event with nobody listening yet, and this
+    // would wait out the full timeout for an event that already happened.
+    final futureEvent = engine.events
         .firstWhere(
           (e) =>
               e.module == module &&
@@ -44,6 +39,18 @@ class EngineHelper {
               (e.type == 'result' || e.type == 'error' || e.type == 'ack'),
         )
         .timeout(timeout);
+
+    await engine.send(
+      EngineRequest(
+        requestId: reqId,
+        module: module,
+        operation: operation,
+        type: type,
+        payload: payload ?? {},
+      ),
+    );
+
+    return futureEvent;
   }
 
   /// Sends a query and returns the result payload

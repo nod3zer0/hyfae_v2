@@ -53,6 +53,39 @@ func TestBazaarModule_RoundTripsThroughRealRegistration(t *testing.T) {
 	}
 }
 
+func TestIdentityModule_RoundTripsThroughRealRegistration(t *testing.T) {
+	infos := registeredOnly(t, "identity")
+
+	id, err := identity.Generate()
+	if err != nil {
+		t.Fatalf("identity.Generate: %v", err)
+	}
+
+	e, err := engine.New(infos, engine.WithSigner(id.Signer))
+	if err != nil {
+		t.Fatalf("engine.New: %v", err)
+	}
+	t.Cleanup(func() { e.Shutdown(context.Background()) })
+
+	out, err := e.Handle(context.Background(), "identity", "whoami", json.RawMessage(`{}`))
+	if err != nil {
+		t.Fatalf("Handle(whoami): %v", err)
+	}
+	var resp struct {
+		Pubkey string `json:"pubkey"`
+		Npub   string `json:"npub"`
+	}
+	if err := json.Unmarshal(out, &resp); err != nil {
+		t.Fatalf("Unmarshal: %v", err)
+	}
+	if resp.Pubkey != id.Signer.Pubkey() {
+		t.Fatalf("pubkey = %q, want %q", resp.Pubkey, id.Signer.Pubkey())
+	}
+	if resp.Npub == "" {
+		t.Fatal("npub is empty")
+	}
+}
+
 func TestFriendshipModule_RoundTripsThroughRealRegistration(t *testing.T) {
 	infos := registeredOnly(t, "friendship")
 

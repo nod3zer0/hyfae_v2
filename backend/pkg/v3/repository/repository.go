@@ -127,11 +127,11 @@ const (
 // row per party to the relationship (there is no shared/global table;
 // each node keeps only its own view).
 type Friendship struct {
-	PeerPubkey string
-	Direction  FriendshipDirection
-	Status     FriendshipStatus
+	PeerPubkey string              `json:"peerPubkey"`
+	Direction  FriendshipDirection `json:"direction"`
+	Status     FriendshipStatus    `json:"status"`
 	// UpdatedAt is unix seconds.
-	UpdatedAt int64
+	UpdatedAt int64 `json:"updatedAt"`
 }
 
 // FriendshipRepository persists friend request/relationship state. This
@@ -158,13 +158,13 @@ type FriendshipRepository interface {
 // trust (ADR 0009 — agreement is never derived or propagated, not even
 // one hop, not even locally).
 type Rating struct {
-	PostID       string
-	RaterPubkey  string
-	AuthorPubkey string
-	Agreement    float64 // signed, e.g. -1..+1
-	Quality      float64 // unsigned, e.g. 0..1
+	PostID       string  `json:"postId"`
+	RaterPubkey  string  `json:"raterPubkey"`
+	AuthorPubkey string  `json:"authorPubkey"`
+	Agreement    float64 `json:"agreement"` // signed, e.g. -1..+1
+	Quality      float64 `json:"quality"`   // unsigned, e.g. 0..1
 	// CreatedAt is unix seconds.
-	CreatedAt int64
+	CreatedAt int64 `json:"createdAt"`
 }
 
 // RatingRepository persists individual ratings — the raw material
@@ -196,12 +196,12 @@ const (
 // (tag-repair, ADR 0008). Resolving one invalid is what costs the
 // disputer trust in that tag.
 type TagDispute struct {
-	PostID         string
-	Tag            string
-	DisputerPubkey string
-	Status         DisputeStatus
+	PostID         string        `json:"postId"`
+	Tag            string        `json:"tag"`
+	DisputerPubkey string        `json:"disputerPubkey"`
+	Status         DisputeStatus `json:"status"`
 	// CreatedAt is unix seconds.
-	CreatedAt int64
+	CreatedAt int64 `json:"createdAt"`
 }
 
 // DisputeRepository persists tag-repair disputes.
@@ -228,24 +228,24 @@ type DisputeRepository interface {
 // this revision's ID. "Current" is deliberately not a field here — it is
 // whatever ListRevisions' caller decides from the revisions it has.
 type WikiRevision struct {
-	ID           string
-	DTag         string
-	Title        string
-	Content      string
-	Tags         []string
-	AuthorPubkey string
+	ID           string   `json:"id"`
+	DTag         string   `json:"dTag"`
+	Title        string   `json:"title"`
+	Content      string   `json:"content"`
+	Tags         []string `json:"tags"`
+	AuthorPubkey string   `json:"authorPubkey"`
 	// CreatedAt is unix seconds.
-	CreatedAt int64
+	CreatedAt int64 `json:"createdAt"`
 	// ForkOf is the revision ID this one was forked from, or "" if it
 	// isn't a fork of anything.
-	ForkOf string
+	ForkOf string `json:"forkOf"`
 	// RawEvent is the original signed nostr.Event, JSON-marshaled, exactly
 	// as this node has it (self-authored right after signing, or as
 	// received from whoever published it). It is what lets this revision
 	// be served to a peer requesting it by id verbatim and
 	// self-verifying (ticket 13) — a reconstruction from the other,
 	// individually-persisted fields could never carry a valid signature.
-	RawEvent []byte
+	RawEvent []byte `json:"rawEvent"`
 }
 
 // WikiMergeRequest proposes that the article identified by
@@ -256,15 +256,15 @@ type WikiRevision struct {
 // (e.g. by simply publishing ProposedRevisionID as their own next
 // revision); nothing here enforces or tracks a response.
 type WikiMergeRequest struct {
-	ID                 string
-	TargetAuthorPubkey string
-	TargetDTag         string
-	BaseRevisionID     string
-	ProposedRevisionID string
-	Message            string
-	ProposerPubkey     string
+	ID                 string `json:"id"`
+	TargetAuthorPubkey string `json:"targetAuthorPubkey"`
+	TargetDTag         string `json:"targetDTag"`
+	BaseRevisionID     string `json:"baseRevisionId"`
+	ProposedRevisionID string `json:"proposedRevisionId"`
+	Message            string `json:"message"`
+	ProposerPubkey     string `json:"proposerPubkey"`
 	// CreatedAt is unix seconds.
-	CreatedAt int64
+	CreatedAt int64 `json:"createdAt"`
 }
 
 // WikiRepository persists wiki article revisions and the merge requests

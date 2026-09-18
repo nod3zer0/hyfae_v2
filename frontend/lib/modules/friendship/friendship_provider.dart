@@ -1,51 +1,52 @@
 import 'dart:async';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../shared/engine/engine_helper.dart';
 import '../../shared/engine_provider.dart';
-import '../../src/core/contracts/backend_contracts.dart';
 
 class FriendRequest {
   final String counterpartPub;
   final String direction;
   final String status;
-  final int createdAt;
+  final int updatedAt;
 
   const FriendRequest({
     required this.counterpartPub,
     required this.direction,
     required this.status,
-    required this.createdAt,
+    required this.updatedAt,
   });
 
   factory FriendRequest.fromJson(Map<String, dynamic> json) {
     return FriendRequest(
-      counterpartPub: json['counterpartPub'] as String,
-      direction: json['direction'] as String,
+      counterpartPub: json['peerPubkey'] as String,
+      direction: json['direction'] == 'incoming' ? 'received' : 'sent',
       status: json['status'] as String,
-      createdAt: (json['createdAt'] as num?)?.toInt() ?? 0,
+      updatedAt: (json['updatedAt'] as num?)?.toInt() ?? 0,
     );
   }
 }
 
 class FriendshipState {
   final List<FriendRequest> requests;
-  final List<String> friends;
   final bool loading;
+  final String? error;
 
   const FriendshipState({
     this.requests = const [],
-    this.friends = const [],
     this.loading = false,
+    this.error,
   });
 
   FriendshipState copyWith({
     List<FriendRequest>? requests,
-    List<String>? friends,
     bool? loading,
+    String? error,
   }) {
     return FriendshipState(
       requests: requests ?? this.requests,
-      friends: friends ?? this.friends,
       loading: loading ?? this.loading,
+      error: error,
     );
   }
 
@@ -54,6 +55,9 @@ class FriendshipState {
 
   List<FriendRequest> get pendingSent =>
       requests.where((r) => r.direction == 'sent' && r.status == 'pending').toList();
+
+  List<String> get friends =>
+      requests.where((r) => r.status == 'accepted').map((r) => r.counterpartPub).toList();
 }
 
 final friendshipProvider =
@@ -61,122 +65,96 @@ final friendshipProvider =
       FriendshipController.new,
     );
 
+/// The new engine has no push-delivery mechanism yet (module.MemoryNotifier
+/// has nowhere to forward a module-initiated notification to across the
+/// FFI boundary) — see cmd/hyfae_ffi/engine.go's own doc comment. Polling
+/// friendship.list on this interval is the substitute for the old engine's
+/// request.incoming/request.accepted push events, until push delivery
+/// lands with a later ticket.
+const _pollInterval = Duration(seconds: 5);
+
 class FriendshipController extends Notifier<FriendshipState> {
-  StreamSubscription<EngineEvent>? _subscription;
-  int _requestCounter = 0;
+  Timer? _pollTimer;
+  int _refreshGeneration = 0;
 
   @override
   FriendshipState build() {
-    _subscription = ref.read(engineProvider).events.listen(_onEvent);
-    ref.onDispose(() => _subscription?.cancel());
-    unawaited(_loadRequests());
-    unawaited(_loadFriends());
+    _pollTimer = Timer.periodic(_pollInterval, (_) {
+      // The nav shell keeps every tab mounted (IndexedStack), so this
+      // provider stays watched — and this timer running — well beyond
+      // whenever the profile tab is actually on screen. Skipping ticks
+      // while the app itself isn't in the foreground at least avoids
+      // polling a backgrounded/suspended app indefinitely.
+      if (_appIsInForeground()) unawaited(_refresh());
+    });
+    ref.onDispose(() => _pollTimer?.cancel());
+    unawaited(_refresh());
     return const FriendshipState(loading: true);
   }
 
-  Future<void> _loadRequests() async {
+  bool _appIsInForeground() {
     try {
-      await ref.read(engineProvider).send(
-        EngineRequest(
-          requestId: _nextRequestId(),
-          module: 'friendship',
-          operation: 'request.list',
-          type: EngineOperationType.query,
-          payload: const {},
-        ),
-      );
-    } catch (_) {}
+      final lifecycleState = WidgetsBinding.instance.lifecycleState;
+      return lifecycleState == null || lifecycleState == AppLifecycleState.resumed;
+    } catch (_) {
+      // No WidgetsBinding available (e.g. a plain unit test) — default to
+      // polling rather than silently never refreshing.
+      return true;
+    }
   }
 
-  Future<void> _loadFriends() async {
+  Future<void> _refresh() async {
+    // Timer.periodic doesn't wait for a slow prior round trip before
+    // firing again, and sendRequest/acceptRequest/rejectRequest each
+    // trigger their own out-of-band refresh too — tagging each call with
+    // a generation number and only applying the result if it's still the
+    // most recent call prevents an older, slower response from
+    // overwriting fresher data that already landed.
+    final generation = ++_refreshGeneration;
     try {
-      await ref.read(engineProvider).send(
-        EngineRequest(
-          requestId: _nextRequestId(),
-          module: 'friendship',
-          operation: 'friends.list',
-          type: EngineOperationType.query,
-          payload: const {},
-        ),
+      final payload = await EngineHelper.sendQuery(
+        engine: ref.read(engineProvider),
+        module: 'friendship',
+        operation: 'list',
       );
-    } catch (_) {}
-  }
-
-  void _onEvent(EngineEvent event) {
-    if (event.module != 'friendship') return;
-
-    if (event.operation == 'request.list' && event.type == 'result') {
-      final raw = event.payload['requests'] as List? ?? [];
-      final requests = raw
-          .map((r) => FriendRequest.fromJson(r as Map<String, dynamic>))
-          .toList();
-      state = state.copyWith(requests: requests, loading: false);
-    }
-
-    if (event.operation == 'friends.list' && event.type == 'result') {
-      final raw = event.payload['friends'] as List? ?? [];
-      state = state.copyWith(
-        friends: raw.map((f) => f.toString()).toList(),
-        loading: false,
-      );
-    }
-
-    if (event.operation == 'request.incoming' && event.type == 'push') {
-      unawaited(_loadRequests());
-    }
-
-    if (event.operation == 'request.accepted' && event.type == 'push') {
-      unawaited(_loadRequests());
-      unawaited(_loadFriends());
+      if (!ref.mounted || generation != _refreshGeneration) return;
+      final raw = payload['friendships'] as List? ?? [];
+      final all = raw.map((f) => FriendRequest.fromJson(Map<String, dynamic>.from(f as Map))).toList();
+      state = state.copyWith(requests: all, loading: false, error: null);
+    } catch (e) {
+      if (ref.mounted && generation == _refreshGeneration) {
+        state = state.copyWith(loading: false, error: e.toString());
+      }
     }
   }
 
-  Future<void> sendRequest(String targetPub, String activePriv, {String message = ''}) async {
-    await ref.read(engineProvider).send(
-      EngineRequest(
-        requestId: _nextRequestId(),
-        module: 'friendship',
-        operation: 'request.send',
-        type: EngineOperationType.command,
-        payload: {
-          'targetPub': targetPub,
-          'message': message,
-          'activePriv': activePriv,
-        },
-      ),
+  Future<void> sendRequest(String peerPubkey) async {
+    await EngineHelper.sendCommand(
+      engine: ref.read(engineProvider),
+      module: 'friendship',
+      operation: 'request',
+      payload: {'peerPubkey': peerPubkey},
     );
-    unawaited(_loadRequests());
+    unawaited(_refresh());
   }
 
-  Future<void> acceptRequest(String counterpartPub, String activePriv) async {
-    await ref.read(engineProvider).send(
-      EngineRequest(
-        requestId: _nextRequestId(),
-        module: 'friendship',
-        operation: 'request.accept',
-        type: EngineOperationType.command,
-        payload: {
-          'counterpartPub': counterpartPub,
-          'activePriv': activePriv,
-        },
-      ),
+  Future<void> acceptRequest(String peerPubkey) async {
+    await EngineHelper.sendCommand(
+      engine: ref.read(engineProvider),
+      module: 'friendship',
+      operation: 'respond',
+      payload: {'peerPubkey': peerPubkey, 'accept': true},
     );
-    unawaited(_loadRequests());
-    unawaited(_loadFriends());
+    unawaited(_refresh());
   }
 
-  Future<void> rejectRequest(String counterpartPub) async {
-    await ref.read(engineProvider).send(
-      EngineRequest(
-        requestId: _nextRequestId(),
-        module: 'friendship',
-        operation: 'request.reject',
-        type: EngineOperationType.command,
-        payload: {'counterpartPub': counterpartPub},
-      ),
+  Future<void> rejectRequest(String peerPubkey) async {
+    await EngineHelper.sendCommand(
+      engine: ref.read(engineProvider),
+      module: 'friendship',
+      operation: 'respond',
+      payload: {'peerPubkey': peerPubkey, 'accept': false},
     );
-    unawaited(_loadRequests());
+    unawaited(_refresh());
   }
-
-  int _nextRequestId() => ++_requestCounter;
 }
