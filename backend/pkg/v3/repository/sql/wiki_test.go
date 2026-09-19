@@ -529,3 +529,133 @@ func TestWiki_LibraryAuthoredGroupsMultipleRevisionsIntoOneEntry(t *testing.T) {
 		t.Fatalf("ListLibraryAuthored[1] = %+v, want rust-basics at latest revision b1", authored[1])
 	}
 }
+
+// ─── endorsements (ticket 19 group B) ────────────────────────────────────────
+
+func TestWiki_EndorsementLatestVerdictPerLabelerWins(t *testing.T) {
+	store := openTestStore(t)
+	ctx := context.Background()
+	rev := testRevision("r1", "alice", "go-basics", 100)
+	if err := store.Wiki().SaveRevision(ctx, rev); err != nil {
+		t.Fatalf("SaveRevision: %v", err)
+	}
+
+	// Bob endorses at t=1, then debunks at t=2: the later verdict wins,
+	// not both counted.
+	for _, e := range []repository.WikiEndorsement{
+		{RevisionID: "r1", LabelerPubkey: "bob", Verdict: "endorse", Reason: "solid", CreatedAt: 100},
+		{RevisionID: "r1", LabelerPubkey: "bob", Verdict: "debunk", Reason: "on reflection", CreatedAt: 200},
+	} {
+		if err := store.Wiki().SaveEndorsement(ctx, e); err != nil {
+			t.Fatalf("SaveEndorsement: %v", err)
+		}
+	}
+	// Carol endorses once, at t=1.
+	if err := store.Wiki().SaveEndorsement(ctx, repository.WikiEndorsement{
+		RevisionID: "r1", LabelerPubkey: "carol", Verdict: "endorse", Reason: "", CreatedAt: 100,
+	}); err != nil {
+		t.Fatalf("SaveEndorsement: %v", err)
+	}
+
+	counts, err := store.Wiki().EndorsementCounts(ctx, "r1")
+	if err != nil {
+		t.Fatalf("EndorsementCounts: %v", err)
+	}
+	if counts.Endorse != 1 || counts.Debunk != 1 {
+		t.Fatalf("counts = %+v, want 1 endorse (carol) + 1 debunk (bob's latest)", counts)
+	}
+
+	// A stale replay of bob's earlier endorse cannot resurrect it.
+	if err := store.Wiki().SaveEndorsement(ctx, repository.WikiEndorsement{
+		RevisionID: "r1", LabelerPubkey: "bob", Verdict: "endorse", Reason: "stale replay", CreatedAt: 50,
+	}); err != nil {
+		t.Fatalf("SaveEndorsement stale: %v", err)
+	}
+	counts, err = store.Wiki().EndorsementCounts(ctx, "r1")
+	if err != nil {
+		t.Fatalf("EndorsementCounts after stale: %v", err)
+	}
+	if counts.Endorse != 1 || counts.Debunk != 1 {
+		t.Fatalf("counts after stale = %+v, want unchanged 1/1", counts)
+	}
+}
+
+func TestWiki_EndorsementCountsForUnknownRevisionIsZeroZero(t *testing.T) {
+	store := openTestStore(t)
+
+	counts, err := store.Wiki().EndorsementCounts(context.Background(), "never-seen")
+	if err != nil {
+		t.Fatalf("EndorsementCounts: %v", err)
+	}
+	if counts.Endorse != 0 || counts.Debunk != 0 {
+		t.Fatalf("counts = %+v, want 0/0", counts)
+	}
+}
+
+// ─── backlinks (ticket 19 group B) ───────────────────────────────────────────
+
+func TestWiki_BacklinksListForksAndWikilinks(t *testing.T) {
+	store := openTestStore(t)
+	ctx := context.Background()
+
+	revs := []repository.WikiRevision{
+		testRevision("t1", "alice", "go-basics", 100),
+		testRevision("t2", "alice", "go-basics", 200),
+		// Bob forked alice's t1.
+		{ID: "f1", DTag: "go-basics", Title: "bob's fork", Content: "fork of t1", AuthorPubkey: "bob", CreatedAt: 150, ForkOf: "t1", RawEvent: []byte(`{"id":"f1"}`)},
+		// Carol's unrelated article wikilinks to [[go-basics]].
+		{ID: "c1", DTag: "nix", Title: "carol on nix", Content: "see also [[go-basics]]", AuthorPubkey: "carol", CreatedAt: 300, RawEvent: []byte(`{"id":"c1"}`)},
+		// Dan's article mentions the d_tag without brackets — not a wikilink.
+		{ID: "d1", DTag: "zig", Title: "dan on zig", Content: "go-basics is a fine tag", AuthorPubkey: "dan", CreatedAt: 300, RawEvent: []byte(`{"id":"d1"}`)},
+	}
+	for _, r := range revs {
+		if err := store.Wiki().SaveRevision(ctx, r); err != nil {
+			t.Fatalf("SaveRevision %s: %v", r.ID, err)
+		}
+	}
+
+	links, err := store.Wiki().Backlinks(ctx, "alice", "go-basics")
+	if err != nil {
+		t.Fatalf("Backlinks: %v", err)
+	}
+	if len(links) != 2 {
+		t.Fatalf("Backlinks len = %d, want 2 (bob's fork + carol's wikilink): %+v", len(links), links)
+	}
+	var fork, wikilink bool
+	for _, l := range links {
+		switch {
+		case l.AuthorPubkey == "bob" && l.DTag == "go-basics" && l.Kind == "fork":
+			fork = true
+		case l.AuthorPubkey == "carol" && l.DTag == "nix" && l.Kind == "wikilink":
+			wikilink = true
+		}
+	}
+	if !fork || !wikilink {
+		t.Fatalf("Backlinks = %+v, want one fork and one wikilink entry", links)
+	}
+}
+
+func TestWiki_BacklinksExcludesSelfForks(t *testing.T) {
+	store := openTestStore(t)
+	ctx := context.Background()
+
+	// Alice's own second revision forked her own first: her own lineage,
+	// not a backlink from someone else.
+	revs := []repository.WikiRevision{
+		testRevision("a1", "alice", "go-basics", 100),
+		{ID: "a2", DTag: "go-basics", Title: "rework", Content: "v2", AuthorPubkey: "alice", CreatedAt: 200, ForkOf: "a1", RawEvent: []byte(`{"id":"a2"}`)},
+	}
+	for _, r := range revs {
+		if err := store.Wiki().SaveRevision(ctx, r); err != nil {
+			t.Fatalf("SaveRevision %s: %v", r.ID, err)
+		}
+	}
+
+	links, err := store.Wiki().Backlinks(ctx, "alice", "go-basics")
+	if err != nil {
+		t.Fatalf("Backlinks: %v", err)
+	}
+	if len(links) != 0 {
+		t.Fatalf("Backlinks = %+v, want empty (own forks are not backlinks)", links)
+	}
+}

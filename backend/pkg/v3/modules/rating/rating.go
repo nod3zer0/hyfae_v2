@@ -602,6 +602,20 @@ func (r *Rating) handleSetTrust(ctx context.Context, req SetTrustRequest) (SetTr
 	return SetTrustResponse{Score: req.Score}, nil
 }
 
+// ApplyLocalTrust is the cross-module write path other modules'
+// domain-level trust bumps route through (wiki's accept-version): a
+// direct score for target under the empty tag (overall trust — the
+// pre-v3 convention for wiki accept-version, which has no per-tag
+// category), applied through this module's live engine and persisted,
+// exactly like setTrust does. Exported not as API but so a sibling
+// module can satisfy its own local interface with the engine-resolved
+// instance (the relayhost pseudo-module's resolution pattern, in
+// reverse: no module imports another module's package).
+func (r *Rating) ApplyLocalTrust(ctx context.Context, target string, score float64) error {
+	st := r.snapshot()
+	return r.applyTrust(ctx, st, "", target, score)
+}
+
 func (r *Rating) handleTrust(_ context.Context, req TrustRequest) (TrustResponse, error) {
 	st := r.snapshot()
 	score, found := st.engine.GetScore(req.Tag, req.Person)

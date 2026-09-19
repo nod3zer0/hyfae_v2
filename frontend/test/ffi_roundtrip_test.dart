@@ -280,4 +280,92 @@ void main() {
         equals(['wss://127.0.0.1:1']),
         reason: 'a known signal must flip which relay a thin-tag query asks');
   });
+
+  test('wiki group-B ops round trip: endorse → dag → backlinks → acceptVersion', () async {
+    // Publish an article to endorse, wikilink, and accept.
+    final publish = await _sendAndWait(
+      requestId: 130,
+      module: 'wiki',
+      operation: 'publish',
+      type: EngineOperationType.command,
+      payload: {'title': 'FFI Group B Article', 'content': 'group b body text'},
+    );
+    expect(publish.type, equals('result'));
+    final revision = (publish.payload['revision'] as Map).cast<String, Object?>();
+    final String revisionId = revision['id'] as String;
+    final String dTag = revision['dTag'] as String;
+    final String authorPubkey = revision['authorPubkey'] as String;
+
+    // Endorse it.
+    final endorse = await _sendAndWait(
+      requestId: 131,
+      module: 'wiki',
+      operation: 'endorse',
+      type: EngineOperationType.command,
+      payload: {'revisionId': revisionId, 'verdict': 'endorse', 'reason': 'ffi'},
+    );
+    expect(endorse.type, equals('result'));
+    expect((endorse.payload as Map)['published'], isTrue);
+
+    // A second article wikilinks the first.
+    final link = await _sendAndWait(
+      requestId: 132,
+      module: 'wiki',
+      operation: 'publish',
+      type: EngineOperationType.command,
+      payload: {'title': 'FFI Group B Referencing', 'content': 'see also [[$dTag]]'},
+    );
+    expect(link.type, equals('result'));
+
+    // The DAG renders the revision with its endorsement count.
+    final dag = await _sendAndWait(
+      requestId: 133,
+      module: 'wiki',
+      operation: 'dag',
+      type: EngineOperationType.query,
+      payload: {'authorPubkey': authorPubkey, 'dTag': dTag},
+    );
+    expect(dag.type, equals('result'));
+    final nodes = dag.payload['nodes'] as List;
+    expect(nodes, isNotEmpty, reason: 'dag should render the article revisions');
+    final target = nodes.cast<Map>().firstWhere(
+      (n) => (n['revision'] as Map)['id'] == revisionId,
+      orElse: () => fail('dag should include the just-published revision'),
+    );
+    expect(target['endorseCount'], equals(1));
+    expect(target['debunkCount'], equals(0));
+
+    // Backlinks sees the wikilink (the referencing article has a
+    // different dTag and this node authored both, so the wikilink half
+    // — not the fork half — is what must show up).
+    final backlinks = await _sendAndWait(
+      requestId: 134,
+      module: 'wiki',
+      operation: 'backlinks',
+      type: EngineOperationType.query,
+      payload: {'authorPubkey': authorPubkey, 'dTag': dTag},
+    );
+    expect(backlinks.type, equals('result'));
+    final links = backlinks.payload['backlinks'] as List;
+    expect(
+      links.any((l) => (l as Map)['kind'] == 'wikilink'),
+      isTrue,
+      reason: 'backlinks should list the referencing article as a wikilink',
+    );
+
+    // Accept the revision: a direct trust score for its author, echoed
+    // in the response (5 of 5 -> 1.0). The accepting node is the
+    // author here, which is fine — the assertion is on the computed
+    // score the way the engine reports it, not on the graph.
+    final accept = await _sendAndWait(
+      requestId: 135,
+      module: 'wiki',
+      operation: 'acceptVersion',
+      type: EngineOperationType.command,
+      payload: {'revisionId': revisionId, 'score': 5},
+    );
+    expect(accept.type, equals('result'));
+    expect((accept.payload as Map)['accepted'], isTrue);
+    expect((accept.payload as Map)['trust'], equals(1.0));
+  });
 }

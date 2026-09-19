@@ -66,6 +66,14 @@ type TagDispute struct {
 	CreatedAt      int64
 }
 
+type WikiEndorsement struct {
+	RevisionID    string
+	LabelerPubkey string
+	Verdict       string
+	Reason        string
+	CreatedAt     int64
+}
+
 type WikiLibrary struct {
 	AuthorPubkey string
 	DTag         string

@@ -4,14 +4,14 @@
 
 **Blocked by:** 09, 12
 
-**Status:** partial (Group A landed; Group B — backlinks, revision DAG, accept-version — still open)
+**Status:** done (Group A + Group B landed)
 
 - [x] Articles can be listed "trending" by some WoT-aware activity signal (ticket 09's trust propagation is the natural input), not just by tag or author. — Group A: `wiki.trending` ranks articles by the sum of raw `ratings.quality` received by each article's author (same trust-agnostic aggregate ticket 18's compass uses; ticket 09's propagation question still applies, see ticket 18).
 - [x] Articles are full-text searchable by title/content. — Group A: `wiki.search` is a case-sensitive `LIKE %query%` over title/content (deliberately not FTS5 — see Group A notes below), so "full-text" here means substring match, not ranked/stemmed full-text. Revisit if the corpus grows.
 - [x] A node can save/unsave an article to a personal library and list its saved + authored articles. — Group A: `wiki.save` / `wiki.unsave` / `wiki.library`.
-- [ ] Given an article (authorPubkey + dTag), its backlinks (other articles/revisions that reference it) can be listed.
-- [ ] Given an article, its full revision DAG (fork lineage) can be retrieved with per-revision endorse/debunk counts, not just a flat `listRevisions`.
-- [ ] A node can "accept" a specific revision as their own current view of an article, WoT-weighted (ticket 09) the same way `rating.rate`'s trust integration works for posts — this is a read-side/local computation, not a new mutation on someone else's article.
+- [x] Given an article (authorPubkey + dTag), its backlinks (other articles/revisions that reference it) can be listed. — Group B: `wiki.backlinks` — forks of any of the article's revisions (by other authors; a self-fork is DAG topology, not a backlink) plus other articles whose content carries `[[dTag]]` (dTag-only: title is mutable per revision, ADR 0016). One entry per referencing article, deduped across both kinds.
+- [x] Given an article, its full revision DAG (fork lineage) can be retrieved with per-revision endorse/debunk counts, not just a flat `listRevisions`. — Group B: `wiki.dag` — the article's own revisions plus every fork descendant, nodes carrying endorse/debunk counts (from `wiki_endorsements`, latest verdict per (revision, labeler) via a created_at-guarded upsert) and per-author WoT scores (overall/empty-tag, rehydrated per call the topic module's way), edges = fork lineage + implicit per-author revision chains (an edit of one's own article has no lineage tag; without an inferred edge it would be an isolated node). Endorsements are signed kind:8820 events (`e` = target revision, `p` = revision author, JSON content `{"verdict","reason"}`), ingested via subscription.
+- [x] A node can "accept" a specific revision as their own current view of an article, WoT-weighted (ticket 09) the same way `rating.rate`'s trust integration works for posts — this is a read-side/local computation, not a new mutation on someone else's article. — Group B: `wiki.acceptVersion {revisionId, score 1-5}` — a direct overall-trust score for the revision's author (weight (score-1)/4, the pre-v3 accept_wiki_version convention), routed through the rating module's live engine when one is registered (rating.ApplyLocalTrust, resolved via the relayhost cross-module pattern so there's exactly one live WoT engine and one broadcast pipeline — wiki never imports the rating package) or persisted directly when the rating module is absent. Local-only: no event is published, the article is never mutated.
 
 ## Notes for whoever picks this up
 

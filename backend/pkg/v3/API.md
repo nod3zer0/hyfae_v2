@@ -604,6 +604,70 @@ _Unknown — this operation was not built via module.Op, so no request/response 
 
 ## wiki
 
+### wiki.acceptVersion
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `revisionId` | `string` |
+| `score` | `int` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `accepted` | `bool` |
+| `trust` | `float64` |
+
+### wiki.backlinks
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `authorPubkey` | `string` |
+| `dTag` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `backlinks` | `[]repository.WikiBacklink` |
+
+### wiki.dag
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `authorPubkey` | `string` |
+| `dTag` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `nodes` | `[]wiki.DagNode` |
+| `edges` | `[]wiki.DagEdge` |
+
+### wiki.endorse
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `revisionId` | `string` |
+| `verdict` | `string` |
+| `reason` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `endorsement` | `repository.WikiEndorsement` |
+| `published` | `bool` |
+
 ### wiki.feed
 
 **Request**

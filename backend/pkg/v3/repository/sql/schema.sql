@@ -158,6 +158,28 @@ CREATE TABLE IF NOT EXISTS post_reposts (
 
 CREATE INDEX IF NOT EXISTS idx_post_reposts_reposter ON post_reposts(reposter_pubkey);
 
+
+-- One labeler's current verdict on one wiki revision (ticket 19 group B).
+-- Latest-per-(revision, labeler): an UpsertWikiEndorsement with a newer
+-- created_at replaces the labeler's previous verdict, so endorse→debunk
+-- flips rather than double-counts, and a stale replay can't resurrect a
+-- retracted verdict — the same one-row-per-judge guard pattern the
+-- pre-v3 wiki_endorsement_head table used. Deliberately NOT REFERENCES
+-- wiki_revisions(id): an endorsement can arrive over the wire before the
+-- revision it targets (relay ordering during backfill, the same reasoning
+-- as post_reposts and wiki_library), and an orphaned row is harmless —
+-- counts are only ever queried for revisions a node already holds.
+CREATE TABLE IF NOT EXISTS wiki_endorsements (
+    revision_id  TEXT    NOT NULL,
+    labeler_pubkey TEXT  NOT NULL,
+    verdict      TEXT    NOT NULL CHECK(verdict IN ('endorse', 'debunk')),
+    reason       TEXT    NOT NULL DEFAULT '',
+    created_at   INTEGER NOT NULL,
+    PRIMARY KEY (revision_id, labeler_pubkey)
+);
+
+CREATE INDEX IF NOT EXISTS idx_wiki_endorsements_revision ON wiki_endorsements(revision_id);
+
 -- A node's personal wiki library: articles the local user has saved for
 -- later (ticket 19 group A). Article identity is the pair
 -- (author_pubkey, d_tag), matching ADR 0016 - the article, not any single

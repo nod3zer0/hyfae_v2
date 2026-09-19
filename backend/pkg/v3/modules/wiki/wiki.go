@@ -31,6 +31,7 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/relay"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
 )
 
 func init() {
@@ -45,6 +46,11 @@ func init() {
 const (
 	KindRevision     = 8818
 	KindMergeRequest = 8819
+	// KindEndorsement is a wiki endorsement (ticket 19 group B): a
+	// signed, world-readable verdict on one revision — the wiki-domain
+	// sibling of rating's kind:8801 post rating. Same custom-range
+	// reasoning as KindRevision above.
+	KindEndorsement = 8820
 )
 
 // maxConsultedRelays caps how many discovered relays ticket 20's routing
@@ -67,6 +73,34 @@ type Wiki struct {
 	// behaviour, rather than failing provisioning.
 	conn *network.ConnectionManager
 	view *network.NetworkView
+	// wotStore backs the DAG's per-author scores and, when the rating
+	// module is absent, accept-version's persisted trust write. Resolved
+	// per call rather than cached, so a revoked friendship or an incoming
+	// trust share takes effect immediately (the topic module's own
+	// per-read rule).
+	wotStore repository.WoTRepository
+	// ratingAccept is the rating module's local-trust write path, when a
+	// rating module is registered — resolved via ctx.Module, the
+	// relayhost pattern (a local TrustApplier interface, not an import:
+	// modules never depend on each other's packages). Nil otherwise, in
+	// which case acceptVersion writes the store directly (the live WoT
+	// engine then picks the change up on its next Rehydrate). Routing
+	// the write through rating keeps exactly one live trust engine and
+	// one broadcast pipeline rather than two that could drift.
+	ratingAccept func(ctx context.Context, target string, score float64) error
+}
+
+// ratingModuleID is the module ID of the optional rating sibling
+// accept-version routes its trust write through.
+const ratingModuleID = "rating"
+
+// TrustApplier is the one method of the rating module wiki's
+// accept-version needs: write a local, direct trust score for target,
+// through rating's live WoT engine. The rating module satisfies it
+// structurally; wiki never imports the rating package (the same local
+// interface topic.Host uses for the relayhost pseudo-module).
+type TrustApplier interface {
+	ApplyLocalTrust(ctx context.Context, target string, score float64) error
 }
 
 func (*Wiki) HyfaeModule() module.ModuleInfo {
@@ -102,6 +136,22 @@ func (w *Wiki) Provision(ctx module.Context) error {
 		if h, ok := host.(relay.Host); ok {
 			w.conn = h.Conn()
 			w.view = h.View()
+		}
+	}
+	// accept-version's trust write routes through the rating module's
+	// live engine when one is registered (one write path, one broadcast
+	// pipeline — see ratingAccept's own doc comment); otherwise it falls
+	// back to a direct store write the engine picks up on rehydrate.
+	// Both are optional: an engine with no store at all is caught by
+	// Validate, and an engine with no rating module still works, just
+	// without a live recalculation for the wiki-side trust bump.
+	w.wotStore, w.ratingAccept = nil, nil
+	if ctx.Store != nil {
+		w.wotStore = ctx.Store.WoT()
+	}
+	if anyMod, err := ctx.Module(ratingModuleID); err == nil {
+		if r, ok := anyMod.(TrustApplier); ok {
+			w.ratingAccept = r.ApplyLocalTrust
 		}
 	}
 	return nil
@@ -305,6 +355,85 @@ type LibraryResponse struct {
 	Authored []repository.WikiLibraryEntry `json:"authored"`
 }
 
+// EndorseRequest labels one revision endorse or debunk (ticket 19
+// group B). Verdict is "endorse" or "debunk"; Reason is optional. A
+// labeler's latest verdict is the only one that counts — re-endorsement
+// with a different verdict replaces the old one, never double-counts.
+type EndorseRequest struct {
+	RevisionID string `json:"revisionId"`
+	Verdict    string `json:"verdict"`
+	Reason     string `json:"reason"`
+}
+
+type EndorseResponse struct {
+	Endorsement repository.WikiEndorsement `json:"endorsement"`
+	Published   bool                       `json:"published"`
+}
+
+// BacklinksRequest asks which articles reference the article
+// (AuthorPubkey, DTag) — forks of its revisions and [[wikilinks]] to
+// its dTag.
+type BacklinksRequest struct {
+	AuthorPubkey string `json:"authorPubkey"`
+	DTag         string `json:"dTag"`
+}
+
+type BacklinksResponse struct {
+	Backlinks []repository.WikiBacklink `json:"backlinks"`
+}
+
+// DagRequest asks for the article's (AuthorPubkey, DTag) full revision
+// DAG: every revision of the article itself plus every fork
+// descendant, with per-revision endorsement counts and per-author WoT
+// scores.
+type DagRequest struct {
+	AuthorPubkey string `json:"authorPubkey"`
+	DTag         string `json:"dTag"`
+}
+
+// DagNode is one revision in the DAG page, carrying its curation
+// signals: the current endorse/debunk tallies and this node's overall
+// WoT score for the revision's author.
+type DagNode struct {
+	Revision repository.WikiRevision `json:"revision"`
+	// WotScore is this node's overall (empty-tag) trust in the
+	// revision's author, 0 when the author is unrated.
+	WotScore     float64 `json:"wotScore"`
+	EndorseCount int     `json:"endorseCount"`
+	DebunkCount  int     `json:"debunkCount"`
+}
+
+// DagEdge is one parent→child link in the DAG. Kind is "fork" (child
+// was forked from the revision From names) or "revision" (child is the
+// same author's next consecutive edit of the same article — an
+// implicit edge, inferred from ordering rather than signed).
+type DagEdge struct {
+	From string `json:"from"`
+	To   string `json:"to"`
+	Kind string `json:"kind"`
+}
+
+type DagResponse struct {
+	Nodes []DagNode `json:"nodes"`
+	Edges []DagEdge `json:"edges"`
+}
+
+// AcceptVersionRequest records the reader's explicit preference for
+// one revision as their current view of the article (ticket 19 group
+// B). Score is 1 (spam) to 5 (insightful), matching the app-wide
+// rating scale; it maps to direct overall trust in the revision's
+// author. This is a local, read-side computation — it mutates the
+// reader's own trust, never the article.
+type AcceptVersionRequest struct {
+	RevisionID string `json:"revisionId"`
+	Score      int    `json:"score"`
+}
+
+type AcceptVersionResponse struct {
+	Accepted bool    `json:"accepted"`
+	Trust    float64 `json:"trust"`
+}
+
 func (w *Wiki) Operations() []module.Operation {
 	return []module.Operation{
 		module.Op("publish", w.handlePublish),
@@ -319,6 +448,10 @@ func (w *Wiki) Operations() []module.Operation {
 		module.Op("save", w.handleSave),
 		module.Op("unsave", w.handleUnsave),
 		module.Op("library", w.handleLibrary),
+		module.Op("endorse", w.handleEndorse),
+		module.Op("backlinks", w.handleBacklinks),
+		module.Op("dag", w.handleDag),
+		module.Op("acceptVersion", w.handleAcceptVersion),
 	}
 }
 
@@ -627,6 +760,192 @@ func (w *Wiki) handleLibrary(ctx context.Context, _ LibraryRequest) (LibraryResp
 	return LibraryResponse{Saved: saved, Authored: authored}, nil
 }
 
+// handleEndorse signs and publishes a kind:8820 verdict on one revision,
+// then saves it locally — the same sign-save-publish shape handlePublish
+// uses, and the same "publish failure is a successful-but-unpublished
+// result" rule every write op in this module carries.
+func (w *Wiki) handleEndorse(ctx context.Context, req EndorseRequest) (EndorseResponse, error) {
+	if req.RevisionID == "" {
+		return EndorseResponse{}, fmt.Errorf("wiki: revisionId is required")
+	}
+	if req.Verdict != "endorse" && req.Verdict != "debunk" {
+		return EndorseResponse{}, fmt.Errorf("wiki: verdict must be endorse or debunk, got %q", req.Verdict)
+	}
+	rev, err := w.wiki.GetRevision(ctx, req.RevisionID)
+	if err != nil {
+		return EndorseResponse{}, fmt.Errorf("wiki: look up revision %q: %w", req.RevisionID, err)
+	}
+
+	payload, err := json.Marshal(wireEndorsement{Verdict: req.Verdict, Reason: req.Reason})
+	if err != nil {
+		return EndorseResponse{}, fmt.Errorf("wiki: marshal endorsement: %w", err)
+	}
+	evt := nostr.Event{
+		PubKey:    w.self,
+		Kind:      KindEndorsement,
+		Content:   string(payload),
+		CreatedAt: nostr.Now(),
+		Tags:      nostr.Tags{{"e", rev.ID}, {"p", rev.AuthorPubkey}},
+	}
+	if err := w.identity.Sign(&evt); err != nil {
+		return EndorseResponse{}, fmt.Errorf("wiki: sign: %w", err)
+	}
+
+	e := endorsementFromEvent(evt)
+	if err := w.wiki.SaveEndorsement(ctx, e); err != nil {
+		return EndorseResponse{}, fmt.Errorf("wiki: save endorsement: %w", err)
+	}
+	if err := w.publish.Publish(ctx, evt); err != nil {
+		return EndorseResponse{Endorsement: e, Published: false}, nil
+	}
+	return EndorseResponse{Endorsement: e, Published: true}, nil
+}
+
+// handleBacklinks is a purely local read: fork and wikilink references
+// are derived from revisions this node already has, never fetched on
+// demand.
+func (w *Wiki) handleBacklinks(ctx context.Context, req BacklinksRequest) (BacklinksResponse, error) {
+	if req.AuthorPubkey == "" || req.DTag == "" {
+		return BacklinksResponse{}, fmt.Errorf("wiki: authorPubkey and dTag are both required")
+	}
+	links, err := w.wiki.Backlinks(ctx, req.AuthorPubkey, req.DTag)
+	if err != nil {
+		return BacklinksResponse{}, err
+	}
+	if links == nil {
+		links = []repository.WikiBacklink{} // wire shape: always a JSON array
+	}
+	return BacklinksResponse{Backlinks: links}, nil
+}
+
+// handleDag assembles the article's full revision DAG: its own
+// revisions plus every fork descendant, each node carrying the current
+// endorsement tallies and this node's overall WoT score for its author,
+// and edges carrying the fork lineage plus the implicit per-author
+// revision chains (an edit of one's own article has no lineage tag —
+// without an inferred edge, every such revision would be an isolated
+// node and the author's own history would disappear from the graph).
+//
+// Both node sets come back ordered oldest-first, so the implicit
+// revision chain is a single forward pass. wotScore is computed from a
+// freshly rehydrated engine per call, the topic module's per-read rule:
+// a trust change takes effect on the next dag call without any
+// invalidation plumbing.
+func (w *Wiki) handleDag(ctx context.Context, req DagRequest) (DagResponse, error) {
+	if req.AuthorPubkey == "" || req.DTag == "" {
+		return DagResponse{}, fmt.Errorf("wiki: authorPubkey and dTag are both required")
+	}
+	revisions, err := w.wiki.ListRevisions(ctx, req.AuthorPubkey, req.DTag)
+	if err != nil {
+		return DagResponse{}, err
+	}
+	forks, err := w.wiki.ForkDescendants(ctx, req.AuthorPubkey, req.DTag)
+	if err != nil {
+		return DagResponse{}, err
+	}
+
+	// wot.Rehydrate on every call is the topic module's own cold-path
+	// shape: the DAG page is a bounded read, and re-reading the persisted
+	// trust graph per call buys live trust without invalidation state.
+	engine, err := wot.Rehydrate(ctx, w.wotStore)
+	if err != nil {
+		return DagResponse{}, fmt.Errorf("wiki: rehydrate trust graph: %w", err)
+	}
+
+	nodes := make([]DagNode, 0, len(revisions)+len(forks))
+	edges := []DagEdge{}
+	authorScores := map[string]float64{}
+	lastByAuthor := map[string]string{}
+	// A self-fork back into the same dTag shows up in both lists — it
+	// is one of the article's own revisions (ListRevisions) and a fork
+	// descendant (ForkDescendants) — so each revision is emitted once,
+	// keyed by ID. Which half renders it doesn't matter: both feed the
+	// same addNode, which classifies the edge from the revision's own
+	// ForkOf (fork) or its position in the author's chain (revision).
+	emitted := map[string]bool{}
+
+	addNode := func(rev repository.WikiRevision) error {
+		if emitted[rev.ID] {
+			return nil
+		}
+		emitted[rev.ID] = true
+		score, seen := authorScores[rev.AuthorPubkey]
+		if !seen {
+			score, _ = engine.GetScore("", rev.AuthorPubkey)
+			authorScores[rev.AuthorPubkey] = score
+		}
+		counts, err := w.wiki.EndorsementCounts(ctx, rev.ID)
+		if err != nil {
+			return err
+		}
+		nodes = append(nodes, DagNode{
+			Revision:     rev,
+			WotScore:     score,
+			EndorseCount: counts.Endorse,
+			DebunkCount:  counts.Debunk,
+		})
+		switch {
+		case rev.ForkOf != "":
+			edges = append(edges, DagEdge{From: rev.ForkOf, To: rev.ID, Kind: "fork"})
+		default:
+			// An author's own consecutive revisions of the same article
+			// chain together implicitly — see the handler's doc comment.
+			if prev, ok := lastByAuthor[rev.AuthorPubkey]; ok {
+				edges = append(edges, DagEdge{From: prev, To: rev.ID, Kind: "revision"})
+			}
+		}
+		lastByAuthor[rev.AuthorPubkey] = rev.ID
+		return nil
+	}
+
+	for _, rev := range revisions {
+		if err := addNode(rev); err != nil {
+			return DagResponse{}, err
+		}
+	}
+	for _, rev := range forks {
+		if err := addNode(rev); err != nil {
+			return DagResponse{}, err
+		}
+	}
+	return DagResponse{Nodes: nodes, Edges: edges}, nil
+}
+
+// handleAcceptVersion records the reader's own preference for one
+// revision as their current view of the article, as a direct trust
+// score for the revision's author (the pre-v3 semantics: score 1-5
+// maps to (score-1)/4, an overall-trust bump with no per-tag category
+// — the ticket's criterion is a local, read-side computation affecting
+// future WoT-weighted reads, not a mutation of the article).
+func (w *Wiki) handleAcceptVersion(ctx context.Context, req AcceptVersionRequest) (AcceptVersionResponse, error) {
+	if req.RevisionID == "" {
+		return AcceptVersionResponse{}, fmt.Errorf("wiki: revisionId is required")
+	}
+	if req.Score < 1 || req.Score > 5 {
+		return AcceptVersionResponse{}, fmt.Errorf("wiki: score must be between 1 and 5, got %d", req.Score)
+	}
+	rev, err := w.wiki.GetRevision(ctx, req.RevisionID)
+	if err != nil {
+		return AcceptVersionResponse{}, fmt.Errorf("wiki: look up revision %q: %w", req.RevisionID, err)
+	}
+
+	trust := float64(req.Score-1) / 4.0
+	if w.ratingAccept != nil {
+		if err := w.ratingAccept(ctx, rev.AuthorPubkey, trust); err != nil {
+			return AcceptVersionResponse{}, fmt.Errorf("wiki: apply trust: %w", err)
+		}
+	} else if w.wotStore != nil {
+		// No rating module: write the persisted vector directly. The
+		// live engine (if any other module holds one) picks it up on
+		// its next rehydrate — acceptVersion still works, just without
+		// an immediate recalculation or broadcast.
+		if err := w.wotStore.SaveSelfRating(ctx, "", rev.AuthorPubkey, trust); err != nil {
+			return AcceptVersionResponse{}, fmt.Errorf("wiki: save trust: %w", err)
+		}
+	}
+	return AcceptVersionResponse{Accepted: true, Trust: trust}, nil
+}
+
 // Subscriptions ingests every kind:8818 revision and kind:8819 merge
 // request this node's engine sees — its own (echoed back, redundantly
 // with the handlers' own save, which SaveRevision/SaveMergeRequest's
@@ -656,6 +975,26 @@ func (w *Wiki) Subscriptions() []module.Subscription {
 			},
 			Handle: func(ctx module.Context, evt *nostr.Event) error {
 				return ingestMergeRequest(ctx, evt)
+			},
+		},
+		{
+			// Endorsements are latest-per-(revision, labeler): the
+			// UpsertWikiEndorsement guard ignores a stale replay of an
+			// older verdict, so ingestion needs no ordering of its own —
+			// and a first-seen verdict the local node has no revision
+			// for yet is still stored (like a saved library article:
+			// counts only ever render on revisions this node has, via
+			// the DAG).
+			Name: "wiki-endorsements",
+			Filter: func(module.Context) nostr.Filter {
+				return nostr.Filter{Kinds: []int{KindEndorsement}}
+			},
+			Handle: func(ctx module.Context, evt *nostr.Event) error {
+				e := endorsementFromEvent(*evt)
+				if e.RevisionID == "" || e.LabelerPubkey == "" {
+					return nil // no target or no labeler, nothing usable
+				}
+				return ctx.Store.Wiki().SaveEndorsement(ctx, e)
 			},
 		},
 	}
@@ -743,7 +1082,44 @@ func validateMergeLineage(ctx context.Context, wiki repository.WikiRepository, t
 	return nil
 }
 
+// wireEndorsement is a kind:8820 event's content payload.
+type wireEndorsement struct {
+	Verdict string `json:"verdict"`
+	Reason  string `json:"reason"`
+}
+
+// endorsementFromEvent builds the local storage representation of a
+// signed kind:8820 event — the endorsement twin of revisionFromEvent,
+// shared by handleEndorse (this node's own) and Subscriptions' Handle
+// (everyone else's) so the two paths can never drift apart on how a
+// field is derived. A verdict outside {endorse, debunk} yields a record
+// with an empty RevisionID, which the subscription's Handle treats as
+// nothing-to-record and the handler never produces.
+func endorsementFromEvent(evt nostr.Event) repository.WikiEndorsement {
+	e := repository.WikiEndorsement{
+		RevisionID:    "",
+		LabelerPubkey: evt.PubKey,
+		CreatedAt:     int64(evt.CreatedAt),
+	}
+	var target string
+	for _, tag := range evt.Tags {
+		if len(tag) >= 2 && tag[0] == "e" {
+			target = tag[1] // last e tag wins, revisionFromEvent's rule
+		}
+	}
+	var wire wireEndorsement
+	if err := json.Unmarshal([]byte(evt.Content), &wire); err != nil {
+		return e
+	}
+	if target == "" || (wire.Verdict != "endorse" && wire.Verdict != "debunk") {
+		return e
+	}
+	e.RevisionID, e.Verdict, e.Reason = target, wire.Verdict, wire.Reason
+	return e
+}
+
 // revisionFromEvent builds the local storage representation of a signed
+// kind:8818 event. Resolved via a full loop rather than nostr.Tags.Find,
 // kind:8818 event. Resolved via a full loop rather than nostr.Tags.Find,
 // matching ticket 11's own comment.go: a third-party client's event could
 // carry more than one occurrence of a tag, and Find would silently take

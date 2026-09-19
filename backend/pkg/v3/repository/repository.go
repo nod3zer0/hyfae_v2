@@ -408,6 +408,59 @@ type WikiRepository interface {
 	// (selfPubkey) authored at least one revision of, most recently revised
 	// first, each carrying its latest revision.
 	ListLibraryAuthored(ctx context.Context, selfPubkey string) ([]WikiLibraryEntry, error)
+
+	// SaveEndorsement records labeler's current verdict on one revision.
+	// Latest-per-(revision, labeler): a newer verdict replaces an older
+	// one, and a stale replay of an older one is ignored (ticket 19
+	// group B).
+	SaveEndorsement(ctx context.Context, e WikiEndorsement) error
+	// EndorsementCounts returns how many distinct labelers currently
+	// endorse vs debunk revision — 0/0 for a revision nobody has labeled.
+	EndorsementCounts(ctx context.Context, revisionID string) (WikiEndorsementCounts, error)
+	// Backlinks returns the articles referencing the article
+	// (authorPubkey, dTag): forks of any of its revisions by other
+	// authors, plus other articles whose content wikilinks [[dTag]]
+	// (ticket 19 group B). One entry per referencing article, deduped
+	// across both kinds.
+	Backlinks(ctx context.Context, authorPubkey, dTag string) ([]WikiBacklink, error)
+	// ForkDescendants returns every revision of other articles forked
+	// from any revision of the article (authorPubkey, dTag), oldest
+	// first — the fork half of a DAG page. Unlike Backlinks, this
+	// returns revision rows (the article's own revisions carry no fork
+	// parent, a fork descendant always does), so a self-fork by the
+	// article's own author still counts here: it is part of the DAG's
+	// fork topology even though Backlinks hides it as a "reference".
+	ForkDescendants(ctx context.Context, authorPubkey, dTag string) ([]WikiRevision, error)
+}
+
+// WikiEndorsement is one labeler's current verdict on one wiki revision
+// (ticket 19 group B): endorse ("this revision is good") or debunk ("this
+// revision is wrong"), with an optional reason. The latest verdict per
+// (revision, labeler) is the only one that counts — endorse→debunk flips
+// rather than double-counts.
+type WikiEndorsement struct {
+	RevisionID    string `json:"revisionId"`
+	LabelerPubkey string `json:"labelerPubkey"`
+	// Verdict is "endorse" or "debunk".
+	Verdict   string `json:"verdict"`
+	Reason    string `json:"reason"`
+	CreatedAt int64  `json:"createdAt"`
+}
+
+// WikiEndorsementCounts is the per-revision tally of current verdicts.
+type WikiEndorsementCounts struct {
+	Endorse int `json:"endorse"`
+	Debunk  int `json:"debunk"`
+}
+
+// WikiBacklink is one article referencing another (ticket 19 group B):
+// either a fork of one of its revisions or a [[wikilink]] in its content.
+type WikiBacklink struct {
+	AuthorPubkey string `json:"authorPubkey"`
+	DTag         string `json:"dTag"`
+	Title        string `json:"title"`
+	// Kind is "fork" or "wikilink" — which reference mechanism produced it.
+	Kind string `json:"kind"`
 }
 
 // WikiArticleSummary is one article's trending row (ticket 19 group A):

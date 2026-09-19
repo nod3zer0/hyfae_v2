@@ -344,3 +344,113 @@ func (r *sqlWikiRepo) ListLibraryAuthored(ctx context.Context, selfPubkey string
 	}
 	return out, nil
 }
+
+// ─── endorsements (ticket 19 group B) ────────────────────────────────────────
+
+// SaveEndorsement upserts labeler's verdict on a revision, guarded by
+// created_at so a stale replay cannot flip a newer verdict back — the
+// same one-row-per-judge guard the pre-v3 wiki_endorsement_head table
+// established (an endorse→debunk flip replaces, never double-counts).
+func (r *sqlWikiRepo) SaveEndorsement(ctx context.Context, e repository.WikiEndorsement) error {
+	return r.q.UpsertWikiEndorsement(ctx, db.UpsertWikiEndorsementParams{
+		RevisionID:    e.RevisionID,
+		LabelerPubkey: e.LabelerPubkey,
+		Verdict:       e.Verdict,
+		Reason:        e.Reason,
+		CreatedAt:     e.CreatedAt,
+	})
+}
+
+// EndorsementCounts tallies the current verdicts on one revision.
+func (r *sqlWikiRepo) EndorsementCounts(ctx context.Context, revisionID string) (repository.WikiEndorsementCounts, error) {
+	row, err := r.q.CountWikiEndorsements(ctx, revisionID)
+	if err != nil {
+		return repository.WikiEndorsementCounts{}, err
+	}
+	return repository.WikiEndorsementCounts{
+		Endorse: asInt(row.EndorseCount),
+		Debunk:  asInt(row.DebunkCount),
+	}, nil
+}
+
+// Backlinks lists the articles referencing (authorPubkey, dTag): forks
+// of any of its revisions (by other authors) and other articles whose
+// content carries an Obsidian-style [[dTag]] wikilink. One entry per
+// referencing article, the fork entries before the wikilink entries.
+func (r *sqlWikiRepo) Backlinks(ctx context.Context, authorPubkey, dTag string) ([]repository.WikiBacklink, error) {
+	out := []repository.WikiBacklink{}
+
+	forks, err := r.q.ListForkBacklinks(ctx, db.ListForkBacklinksParams{
+		AuthorPubkey: authorPubkey,
+		DTag:         dTag,
+	})
+	if err != nil {
+		return nil, err
+	}
+	seen := make(map[string]bool, len(forks))
+	for _, f := range forks {
+		// The forker's own article, not the target's author linking back
+		// to themselves.
+		if f.AuthorPubkey == authorPubkey {
+			continue
+		}
+		seen[f.AuthorPubkey+"|"+f.DTag] = true
+		out = append(out, repository.WikiBacklink{
+			AuthorPubkey: f.AuthorPubkey, DTag: f.DTag, Title: f.Title, Kind: "fork",
+		})
+	}
+
+	links, err := r.q.ListWikilinkBacklinks(ctx, dTag)
+	if err != nil {
+		return nil, err
+	}
+	for _, l := range links {
+		key := l.AuthorPubkey + "|" + l.DTag
+		if seen[key] {
+			continue // already a fork backlink; one entry per article
+		}
+		seen[key] = true
+		out = append(out, repository.WikiBacklink{
+			AuthorPubkey: l.AuthorPubkey, DTag: l.DTag, Title: l.Title, Kind: "wikilink",
+		})
+	}
+	return out, nil
+}
+
+// ForkDescendants lists every fork revision descending from any revision
+// of the article, oldest first — same join as Backlinks' fork half, but
+// returning full revision rows for the DAG page rather than one summary
+// per forking article.
+func (r *sqlWikiRepo) ForkDescendants(ctx context.Context, authorPubkey, dTag string) ([]repository.WikiRevision, error) {
+	var out []repository.WikiRevision
+	err := withTx(ctx, r.pool, r.q, func(q *db.Queries) error {
+		rows, err := q.ListWikiForkDescendants(ctx, db.ListWikiForkDescendantsParams{
+			AuthorPubkey: authorPubkey,
+			DTag:         dTag,
+		})
+		if err != nil {
+			return err
+		}
+		out, err = attachTagsToAllRevisions(ctx, q, rows)
+		return err
+	})
+	return out, err
+}
+
+// asInt widens sqlc's interface{} SUM scan into an int — SQLite's SUM
+// returns INTEGER or NULL (for no rows), and go-sqlite3 surfaces the
+// driver's choice as any rather than a concrete numeric type. The
+// pre-v3 engine's wiki service carried the same helper for the same
+// query shape.
+func asInt(v interface{}) int {
+	switch n := v.(type) {
+	case int64:
+		return int(n)
+	case int:
+		return n
+	case float64:
+		return int(n)
+	default:
+		return 0
+	}
+}

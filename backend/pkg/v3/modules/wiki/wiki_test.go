@@ -13,6 +13,7 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/engine/enginetest"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/rating"
 	wiki "nod3zer0/hyfae-v2/backend/pkg/v3/modules/wiki"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
@@ -29,7 +30,15 @@ type user struct {
 	view   *network.NetworkView
 }
 
-func newUser(t *testing.T, net *enginetest.FakeNetwork) *user {
+// testNet is everything newUser needs from a network: the publisher the
+// engine sends through and the registration hook FakeNetwork (and its
+// recordingNet decorator) provide.
+type testNet interface {
+	Register(e *engine.Engine)
+	Publish(ctx context.Context, evt nostr.Event) error
+}
+
+func newUser(t *testing.T, net testNet) *user {
 	t.Helper()
 	id, err := identity.Generate()
 	if err != nil {
@@ -671,7 +680,7 @@ func noteBy(author, id string, ts int64) network.Note {
 	return network.Note{
 		ID: id, Content: "note " + id, Timestamp: time.Unix(ts, 0).UTC(),
 		Author: social.Contact{Node: social.NewNode(author, "")},
-		Kind: 1, Tags: nil,
+		Kind:   1, Tags: nil,
 	}
 }
 
@@ -711,7 +720,7 @@ type scriptedConn struct {
 }
 
 func (c *scriptedConn) Endpoint() network.Endpoint { return network.Endpoint{} }
-func (c *scriptedConn) Close() error              { return nil }
+func (c *scriptedConn) Close() error               { return nil }
 func (c *scriptedConn) Publish(network.Note) error { return nil }
 func (c *scriptedConn) Query(_ network.Filter) ([]network.Note, error) {
 	return append([]network.Note(nil), c.queryNotes...), nil
@@ -891,4 +900,274 @@ func contains(list []string, want string) bool {
 		}
 	}
 	return false
+}
+
+// ─── endorsements, backlinks, DAG, accept-version (ticket 19 group B) ────────
+
+// newWikiRatingUser builds an engine with both wiki and rating, for
+// tests that read trust back after a wiki-side write.
+func newWikiRatingUser(t *testing.T, net *enginetest.FakeNetwork) *user {
+	t.Helper()
+	id, err := identity.Generate()
+	if err != nil {
+		t.Fatalf("identity.Generate: %v", err)
+	}
+	store, err := sqlstore.NewStore(":memory:")
+	if err != nil {
+		t.Fatalf("sqlstore.NewStore: %v", err)
+	}
+	t.Cleanup(func() { store.Close() })
+
+	e, err := engine.New(map[string]module.ModuleInfo{
+		"wiki":   (&wiki.Wiki{}).HyfaeModule(),
+		"rating": (&rating.Rating{}).HyfaeModule(),
+	},
+		engine.WithSigner(id.Signer),
+		engine.WithPublisher(net),
+		engine.WithStore(store),
+	)
+	if err != nil {
+		t.Fatalf("engine.New: %v", err)
+	}
+	t.Cleanup(func() { e.Shutdown(context.Background()) })
+	net.Register(e)
+
+	return &user{id: id, store: store, engine: e}
+}
+
+// TestWiki_EndorsePublishesAndCounts proves the write half of
+// endorsements: an endorse op signs a kind:8820 event carrying the
+// verdict and the target revision, saves the local row, and the DAG's
+// per-revision counts see it. Another user's endorsement arrives via
+// the subscription; a later debunk from that same user flips their
+// verdict rather than double-counting.
+func TestWiki_EndorsePublishesAndCounts(t *testing.T) {
+	net := enginetest.NewRecordingNet()
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+
+	var pub wiki.PublishResponse
+	alice.handle(t, "publish", wiki.PublishRequest{Title: "Go Basics", Content: "learn go"}, &pub)
+
+	var end wiki.EndorseResponse
+	alice.handle(t, "endorse", wiki.EndorseRequest{RevisionID: pub.Revision.ID, Verdict: "endorse", Reason: "solid"}, &end)
+	if !end.Published || end.Endorsement.Verdict != "endorse" {
+		t.Fatalf("endorse = %+v, want published endorse", end)
+	}
+
+	// Kind 8820 on the wire, with the target revision as its (last) e tag
+	// and the revision's author as its p tag. Last-occurrence-wins on the
+	// e tag, matching the module's own conversion functions' rule.
+	var onWire *nostr.Event
+	events := net.OfKind(wiki.KindEndorsement)
+	for i, evt := range events {
+		var target string
+		for _, tag := range evt.Tags {
+			if len(tag) >= 2 && tag[0] == "e" {
+				target = tag[1]
+			}
+		}
+		if target == pub.Revision.ID {
+			onWire = &events[i]
+		}
+	}
+	if onWire == nil {
+		t.Fatalf("no kind:%d event with e=%s on the wire", wiki.KindEndorsement, pub.Revision.ID)
+	}
+	if p := onWire.Tags.Find("p"); len(p) < 2 || p[1] != alice.pubkey() {
+		t.Fatalf("endorsement p tag = %v, want the revision's author", onWire.Tags.Find("p"))
+	}
+
+	// Bob's own endorse lands in alice's store via the subscription
+	// (FakeNetwork delivers synchronously).
+	var bobEnd wiki.EndorseResponse
+	bob.handle(t, "endorse", wiki.EndorseRequest{RevisionID: pub.Revision.ID, Verdict: "endorse"}, &bobEnd)
+
+	var dag wiki.DagResponse
+	alice.handle(t, "dag", wiki.DagRequest{AuthorPubkey: alice.pubkey(), DTag: "go-basics"}, &dag)
+	var target *wiki.DagNode
+	for i := range dag.Nodes {
+		if dag.Nodes[i].Revision.ID == pub.Revision.ID {
+			target = &dag.Nodes[i]
+		}
+	}
+	if target == nil {
+		t.Fatalf("dag does not include the published revision: %+v", dag.Nodes)
+	}
+	if target.EndorseCount != 2 || target.DebunkCount != 0 {
+		t.Fatalf("counts = %d/%d, want 2/0 (alice + bob)", target.EndorseCount, target.DebunkCount)
+	}
+
+	// Bob debunks the same revision: his verdict flips, not stacks. The
+	// wire's created_at has second resolution, so the later verdict needs
+	// a strictly greater timestamp for the latest-wins guard to accept it.
+	time.Sleep(1100 * time.Millisecond)
+	var flip wiki.EndorseResponse
+	bob.handle(t, "endorse", wiki.EndorseRequest{RevisionID: pub.Revision.ID, Verdict: "debunk", Reason: "changed my mind"}, &flip)
+
+	alice.handle(t, "dag", wiki.DagRequest{AuthorPubkey: alice.pubkey(), DTag: "go-basics"}, &dag)
+	for i := range dag.Nodes {
+		if dag.Nodes[i].Revision.ID == pub.Revision.ID {
+			target = &dag.Nodes[i]
+		}
+	}
+	if target.EndorseCount != 1 || target.DebunkCount != 1 {
+		t.Fatalf("after flip counts = %d/%d, want 1/1", target.EndorseCount, target.DebunkCount)
+	}
+}
+
+// TestWiki_BacklinksOverTheWire proves the read half: another user's
+// fork and [[wikilink]] of an article surface as backlink entries.
+func TestWiki_BacklinksOverTheWire(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+
+	var pub wiki.PublishResponse
+	alice.handle(t, "publish", wiki.PublishRequest{Title: "Go Basics", Content: "learn go"}, &pub)
+
+	var fork wiki.ForkResponse
+	bob.handle(t, "fork", wiki.ForkRequest{SourceRevisionID: pub.Revision.ID, DTag: "bobs-take", Title: "Bob's take", Content: "better"}, &fork)
+
+	carol := newUser(t, net)
+	carol.handle(t, "publish", wiki.PublishRequest{Title: "Nix notes", Content: "see also [[go-basics]]"}, nil)
+
+	var links wiki.BacklinksResponse
+	alice.handle(t, "backlinks", wiki.BacklinksRequest{AuthorPubkey: alice.pubkey(), DTag: "go-basics"}, &links)
+
+	var forkSeen, wikilinkSeen bool
+	for _, l := range links.Backlinks {
+		switch {
+		case l.Kind == "fork" && l.AuthorPubkey == bob.pubkey():
+			forkSeen = true
+		case l.Kind == "wikilink" && l.AuthorPubkey == carol.pubkey():
+			wikilinkSeen = true
+		}
+	}
+	if !forkSeen || !wikilinkSeen {
+		t.Fatalf("backlinks = %+v, want a fork from bob and a wikilink from carol", links.Backlinks)
+	}
+}
+
+// TestWiki_DagEdgesCoverForkAndRevisionChains proves the DAG's edges:
+// a fork edge from the forked revision, and an implicit revision edge
+// chaining one author's consecutive same-article revisions.
+func TestWiki_DagEdgesCoverForkAndRevisionChains(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+
+	var v1 wiki.PublishResponse
+	alice.handle(t, "publish", wiki.PublishRequest{Title: "Go Basics", Content: "v1"}, &v1)
+	// Same-second publishes tie on created_at; the sleep keeps the
+	// chain's direction unambiguous for this test.
+	time.Sleep(1100 * time.Millisecond)
+	var v2 wiki.PublishResponse
+	alice.handle(t, "publish", wiki.PublishRequest{DTag: "go-basics", Title: "Go Basics", Content: "v2"}, &v2)
+
+	var dag wiki.DagResponse
+	alice.handle(t, "dag", wiki.DagRequest{AuthorPubkey: alice.pubkey(), DTag: "go-basics"}, &dag)
+	if len(dag.Nodes) != 2 {
+		t.Fatalf("dag nodes = %d, want 2 (v1, v2)", len(dag.Nodes))
+	}
+	if len(dag.Edges) != 1 || dag.Edges[0].Kind != "revision" ||
+		dag.Edges[0].From != v1.Revision.ID || dag.Edges[0].To != v2.Revision.ID {
+		t.Fatalf("dag edges = %+v, want one revision edge v1->v2", dag.Edges)
+	}
+
+	var fork wiki.ForkResponse
+	bob.handle(t, "fork", wiki.ForkRequest{SourceRevisionID: v2.Revision.ID, DTag: "bobs-take", Title: "Bob's take", Content: "fork"}, &fork)
+
+	alice.handle(t, "dag", wiki.DagRequest{AuthorPubkey: alice.pubkey(), DTag: "go-basics"}, &dag)
+	var forkEdge bool
+	for _, e := range dag.Edges {
+		if e.Kind == "fork" && e.From == v2.Revision.ID && e.To == fork.Revision.ID {
+			forkEdge = true
+		}
+	}
+	if !forkEdge {
+		t.Fatalf("dag edges = %+v, want a fork edge v2->fork", dag.Edges)
+	}
+}
+
+// TestWiki_AcceptVersionBumpsAuthorTrust proves accept-version: accepting
+// a revision records a direct WoT score for its author through the rating
+// module's live engine (one write path, one broadcast), which rating's
+// trust read then observes — the same self-vector write rating.setTrust
+// makes, made from a wiki revision instead of a post.
+func TestWiki_AcceptVersionBumpsAuthorTrust(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newWikiRatingUser(t, net)
+	bob := newUser(t, net)
+
+	// Bob authors; alice accepts his revision.
+	var pub wiki.PublishResponse
+	bob.handle(t, "publish", wiki.PublishRequest{Title: "Go Basics", Content: "bob's take"}, &pub)
+
+	// alice's store has bob's revision via the subscription; accept it.
+	var accept wiki.AcceptVersionResponse
+	alice.handle(t, "acceptVersion", wiki.AcceptVersionRequest{RevisionID: pub.Revision.ID, Score: 4}, &accept)
+	if !accept.Accepted {
+		t.Fatalf("acceptVersion = %+v, want accepted", accept)
+	}
+
+	var trust struct {
+		Score float64 `json:"score"`
+		Found bool    `json:"found"`
+	}
+	// Pre-v3 convention: wiki accept-version bumps overall (tag "")
+	// trust, not a per-tag category.
+	alice.handleOther(t, "rating", "trust", map[string]string{"tag": "", "person": bob.pubkey()}, &trust)
+	if !trust.Found {
+		t.Fatal("acceptVersion did not record trust for the revision's author")
+	}
+	// score 4 of 5 maps to (4-1)/4 = 0.75, matching the pre-v3
+	// WotRatingValue slider's semantics.
+	if trust.Score < 0.74 || trust.Score > 0.76 {
+		t.Fatalf("trust score = %v, want 0.75", trust.Score)
+	}
+}
+
+// handleOther dispatches to a module other than "wiki" through the same
+// user harness.
+func (u *user) handleOther(t *testing.T, mod, op string, req, resp any) {
+	t.Helper()
+	payload, err := json.Marshal(req)
+	if err != nil {
+		t.Fatalf("marshal request: %v", err)
+	}
+	out, err := u.engine.Handle(context.Background(), mod, op, payload)
+	if err != nil {
+		t.Fatalf("Handle(%s/%s): %v", mod, op, err)
+	}
+	if resp != nil {
+		if err := json.Unmarshal(out, resp); err != nil {
+			t.Fatalf("unmarshal response: %v", err)
+		}
+	}
+}
+
+// TestWiki_DagRendersSelfForkIntoSameTagOnce pins the dedup rule: a
+// self-fork back into the source article's own dTag is both one of the
+// article's revisions and a fork descendant, and must render as one
+// node with one fork edge, not two of each.
+func TestWiki_DagRendersSelfForkIntoSameTagOnce(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+
+	var v1 wiki.PublishResponse
+	alice.handle(t, "publish", wiki.PublishRequest{Title: "Go Basics", Content: "v1"}, &v1)
+
+	var selfFork wiki.ForkResponse
+	alice.handle(t, "fork", wiki.ForkRequest{SourceRevisionID: v1.Revision.ID, DTag: "go-basics", Title: "Go Basics (fork)", Content: "my own take"}, &selfFork)
+
+	var dag wiki.DagResponse
+	alice.handle(t, "dag", wiki.DagRequest{AuthorPubkey: alice.pubkey(), DTag: "go-basics"}, &dag)
+	if len(dag.Nodes) != 2 {
+		t.Fatalf("dag nodes = %d, want 2 (v1 + the self-fork, each once)", len(dag.Nodes))
+	}
+	if len(dag.Edges) != 1 || dag.Edges[0].Kind != "fork" ||
+		dag.Edges[0].From != v1.Revision.ID || dag.Edges[0].To != selfFork.Revision.ID {
+		t.Fatalf("dag edges = %+v, want one fork edge v1->self-fork", dag.Edges)
+	}
 }

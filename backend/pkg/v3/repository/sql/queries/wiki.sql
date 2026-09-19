@@ -119,3 +119,61 @@ FROM wiki_revisions
 WHERE author_pubkey = ?
 GROUP BY author_pubkey, d_tag
 ORDER BY latest_at DESC;
+
+-- name: UpsertWikiEndorsement :exec
+INSERT INTO wiki_endorsements (revision_id, labeler_pubkey, verdict, reason, created_at)
+VALUES (?, ?, ?, ?, ?)
+ON CONFLICT(revision_id, labeler_pubkey) DO UPDATE SET
+    verdict = excluded.verdict,
+    reason = excluded.reason,
+    created_at = excluded.created_at
+WHERE excluded.created_at > wiki_endorsements.created_at;
+
+-- name: CountWikiEndorsements :one
+-- Per-revision counts, one query per revision: the house no-IN-list idiom
+-- (see CountForPosts in queries/notes.sql). A DAG page is bounded, so
+-- per-id calls are fine and the query stays a plain bound-parameter one.
+SELECT
+    COALESCE(SUM(CASE WHEN verdict = 'endorse' THEN 1 ELSE 0 END), 0) AS endorse_count,
+    COALESCE(SUM(CASE WHEN verdict = 'debunk' THEN 1 ELSE 0 END), 0) AS debunk_count
+FROM wiki_endorsements
+WHERE revision_id = ?;
+
+-- name: ListForkBacklinks :many
+-- Revisions whose fork_of points at any revision of the target article
+-- (ticket 19 group B). v3 fork lineage is a bare revision ID, not a
+-- coordinate, so "who built on this article" is a join against every
+-- revision the article has. One row per forking article (author, d_tag).
+SELECT DISTINCT wa.d_tag, wa.author_pubkey, wa.title
+FROM wiki_revisions wa
+JOIN wiki_revisions target ON wa.fork_of = target.id
+WHERE target.author_pubkey = ? AND target.d_tag = ?
+ORDER BY wa.d_tag, wa.author_pubkey;
+
+-- name: ListWikilinkBacklinks :many
+-- Other articles (any author, different d_tag) whose content contains an
+-- Obsidian-style [[wikilink]] naming the target article by its d_tag
+-- (title links are not matched in v3: title is mutable per revision and
+-- the d_tag is the stable identity, ADR 0016). LIKE over the bracketed
+-- d_tag rather than FTS, the same substring-not-ranked rule Search uses.
+-- Deduped to one row per (author, d_tag). NOTE: keep this comment free of
+-- non-ASCII characters - sqlc's SQLite lexer mis-parses them and emits a
+-- truncated query.
+SELECT DISTINCT wa.d_tag, wa.author_pubkey, wa.title
+FROM wiki_revisions wa
+WHERE wa.d_tag != ?1
+  AND wa.content LIKE '%[[' || ?1 || ']]%'
+ORDER BY wa.d_tag, wa.author_pubkey;
+
+-- Revisions of other articles whose fork_of points at any revision of
+-- the target article (ticket 19 group B): the fork descendants a DAG
+-- page renders past the article's own revisions. Same join shape as
+-- ListForkBacklinks, but returning full revision rows instead of one
+-- row per forking article. NOTE: keep this comment ASCII only - sqlc's
+-- SQLite lexer mis-parses non-ASCII and emits a truncated query.
+-- name: ListWikiForkDescendants :many
+SELECT child.id, child.d_tag, child.title, child.content, child.author_pubkey, child.created_at, child.fork_of, child.raw_event
+FROM wiki_revisions child
+JOIN wiki_revisions target ON child.fork_of = target.id
+WHERE target.author_pubkey = ? AND target.d_tag = ?
+ORDER BY child.created_at ASC;

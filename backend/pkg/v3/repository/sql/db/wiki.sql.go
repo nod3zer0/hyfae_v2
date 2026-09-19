@@ -25,6 +25,29 @@ func (q *Queries) AddWikiRevisionTag(ctx context.Context, arg AddWikiRevisionTag
 	return err
 }
 
+const countWikiEndorsements = `-- name: CountWikiEndorsements :one
+SELECT
+    COALESCE(SUM(CASE WHEN verdict = 'endorse' THEN 1 ELSE 0 END), 0) AS endorse_count,
+    COALESCE(SUM(CASE WHEN verdict = 'debunk' THEN 1 ELSE 0 END), 0) AS debunk_count
+FROM wiki_endorsements
+WHERE revision_id = ?
+`
+
+type CountWikiEndorsementsRow struct {
+	EndorseCount interface{}
+	DebunkCount  interface{}
+}
+
+// Per-revision counts, one query per revision: the house no-IN-list idiom
+// (see CountForPosts in queries/notes.sql). A DAG page is bounded, so
+// per-id calls are fine and the query stays a plain bound-parameter one.
+func (q *Queries) CountWikiEndorsements(ctx context.Context, revisionID string) (CountWikiEndorsementsRow, error) {
+	row := q.db.QueryRowContext(ctx, countWikiEndorsements, revisionID)
+	var i CountWikiEndorsementsRow
+	err := row.Scan(&i.EndorseCount, &i.DebunkCount)
+	return i, err
+}
+
 const deleteWikiLibraryEntry = `-- name: DeleteWikiLibraryEntry :exec
 DELETE FROM wiki_library WHERE author_pubkey = ? AND d_tag = ?
 `
@@ -95,6 +118,52 @@ func (q *Queries) GetWikiRevision(ctx context.Context, id string) (WikiRevision,
 		&i.RawEvent,
 	)
 	return i, err
+}
+
+const listForkBacklinks = `-- name: ListForkBacklinks :many
+SELECT DISTINCT wa.d_tag, wa.author_pubkey, wa.title
+FROM wiki_revisions wa
+JOIN wiki_revisions target ON wa.fork_of = target.id
+WHERE target.author_pubkey = ? AND target.d_tag = ?
+ORDER BY wa.d_tag, wa.author_pubkey
+`
+
+type ListForkBacklinksParams struct {
+	AuthorPubkey string
+	DTag         string
+}
+
+type ListForkBacklinksRow struct {
+	DTag         string
+	AuthorPubkey string
+	Title        string
+}
+
+// Revisions whose fork_of points at any revision of the target article
+// (ticket 19 group B). v3 fork lineage is a bare revision ID, not a
+// coordinate, so "who built on this article" is a join against every
+// revision the article has. One row per forking article (author, d_tag).
+func (q *Queries) ListForkBacklinks(ctx context.Context, arg ListForkBacklinksParams) ([]ListForkBacklinksRow, error) {
+	rows, err := q.db.QueryContext(ctx, listForkBacklinks, arg.AuthorPubkey, arg.DTag)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListForkBacklinksRow{}
+	for rows.Next() {
+		var i ListForkBacklinksRow
+		if err := rows.Scan(&i.DTag, &i.AuthorPubkey, &i.Title); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listTagsForWikiRevision = `-- name: ListTagsForWikiRevision :many
@@ -212,6 +281,57 @@ func (q *Queries) ListWikiArticlesAuthored(ctx context.Context, authorPubkey str
 	for rows.Next() {
 		var i ListWikiArticlesAuthoredRow
 		if err := rows.Scan(&i.AuthorPubkey, &i.DTag, &i.LatestAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listWikiForkDescendants = `-- name: ListWikiForkDescendants :many
+SELECT child.id, child.d_tag, child.title, child.content, child.author_pubkey, child.created_at, child.fork_of, child.raw_event
+FROM wiki_revisions child
+JOIN wiki_revisions target ON child.fork_of = target.id
+WHERE target.author_pubkey = ? AND target.d_tag = ?
+ORDER BY child.created_at ASC
+`
+
+type ListWikiForkDescendantsParams struct {
+	AuthorPubkey string
+	DTag         string
+}
+
+// Revisions of other articles whose fork_of points at any revision of
+// the target article (ticket 19 group B): the fork descendants a DAG
+// page renders past the article's own revisions. Same join shape as
+// ListForkBacklinks, but returning full revision rows instead of one
+// row per forking article. NOTE: keep this comment ASCII only - sqlc's
+// SQLite lexer mis-parses non-ASCII and emits a truncated query.
+func (q *Queries) ListWikiForkDescendants(ctx context.Context, arg ListWikiForkDescendantsParams) ([]WikiRevision, error) {
+	rows, err := q.db.QueryContext(ctx, listWikiForkDescendants, arg.AuthorPubkey, arg.DTag)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []WikiRevision{}
+	for rows.Next() {
+		var i WikiRevision
+		if err := rows.Scan(
+			&i.ID,
+			&i.DTag,
+			&i.Title,
+			&i.Content,
+			&i.AuthorPubkey,
+			&i.CreatedAt,
+			&i.ForkOf,
+			&i.RawEvent,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -415,6 +535,51 @@ func (q *Queries) ListWikiRevisionsByTag(ctx context.Context, tag string) ([]Wik
 	return items, nil
 }
 
+const listWikilinkBacklinks = `-- name: ListWikilinkBacklinks :many
+SELECT DISTINCT wa.d_tag, wa.author_pubkey, wa.title
+FROM wiki_revisions wa
+WHERE wa.d_tag != ?1
+  AND wa.content LIKE '%[[' || ?1 || ']]%'
+ORDER BY wa.d_tag, wa.author_pubkey
+`
+
+type ListWikilinkBacklinksRow struct {
+	DTag         string
+	AuthorPubkey string
+	Title        string
+}
+
+// Other articles (any author, different d_tag) whose content contains an
+// Obsidian-style [[wikilink]] naming the target article by its d_tag
+// (title links are not matched in v3: title is mutable per revision and
+// the d_tag is the stable identity, ADR 0016). LIKE over the bracketed
+// d_tag rather than FTS, the same substring-not-ranked rule Search uses.
+// Deduped to one row per (author, d_tag). NOTE: keep this comment free of
+// non-ASCII characters - sqlc's SQLite lexer mis-parses them and emits a
+// truncated query.
+func (q *Queries) ListWikilinkBacklinks(ctx context.Context, dTag string) ([]ListWikilinkBacklinksRow, error) {
+	rows, err := q.db.QueryContext(ctx, listWikilinkBacklinks, dTag)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListWikilinkBacklinksRow{}
+	for rows.Next() {
+		var i ListWikilinkBacklinksRow
+		if err := rows.Scan(&i.DTag, &i.AuthorPubkey, &i.Title); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const saveWikiLibraryEntry = `-- name: SaveWikiLibraryEntry :exec
 INSERT INTO wiki_library (author_pubkey, d_tag, saved_at) VALUES (?, ?, ?)
 ON CONFLICT(author_pubkey, d_tag) DO NOTHING
@@ -545,4 +710,33 @@ func (q *Queries) SearchWikiRevisions(ctx context.Context, arg SearchWikiRevisio
 		return nil, err
 	}
 	return items, nil
+}
+
+const upsertWikiEndorsement = `-- name: UpsertWikiEndorsement :exec
+INSERT INTO wiki_endorsements (revision_id, labeler_pubkey, verdict, reason, created_at)
+VALUES (?, ?, ?, ?, ?)
+ON CONFLICT(revision_id, labeler_pubkey) DO UPDATE SET
+    verdict = excluded.verdict,
+    reason = excluded.reason,
+    created_at = excluded.created_at
+WHERE excluded.created_at > wiki_endorsements.created_at
+`
+
+type UpsertWikiEndorsementParams struct {
+	RevisionID    string
+	LabelerPubkey string
+	Verdict       string
+	Reason        string
+	CreatedAt     int64
+}
+
+func (q *Queries) UpsertWikiEndorsement(ctx context.Context, arg UpsertWikiEndorsementParams) error {
+	_, err := q.db.ExecContext(ctx, upsertWikiEndorsement,
+		arg.RevisionID,
+		arg.LabelerPubkey,
+		arg.Verdict,
+		arg.Reason,
+		arg.CreatedAt,
+	)
+	return err
 }
