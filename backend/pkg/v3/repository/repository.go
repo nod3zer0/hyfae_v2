@@ -152,6 +152,29 @@ type FriendshipRepository interface {
 	Delete(ctx context.Context, peerPubkey string) error
 }
 
+// RelayConfig is one manually pinned relay (ticket 34): every stored row is
+// a pin — auto-managed convergence relays are never written — so there is no
+// pinned flag, just the identity and the user's chosen classification.
+type RelayConfig struct {
+	URL string
+	// RelayType is the user's classification (inbox/outbox/general),
+	// mirroring network.RelayType's integer values on the wire.
+	RelayType network.RelayType
+}
+
+// RelayRepository persists pinned relays so manual configuration survives
+// a restart. Write-through target for the relay module's add/remove/set_type.
+type RelayRepository interface {
+	// Upsert saves or updates the pinned relay for relay.URL (set_type is
+	// the same upsert with a new RelayType).
+	Upsert(ctx context.Context, relay RelayConfig) error
+	// Delete removes the pin for url. A no-op if absent — removing a relay
+	// the engine never pinned is not an error.
+	Delete(ctx context.Context, url string) error
+	// List returns every pinned relay, URL-ordered for determinism.
+	List(ctx context.Context) ([]RelayConfig, error)
+}
+
 // Rating is one rater's two-axis judgement of one post (ADR 0008): quality
 // (unsigned — how well-made) is what person-trust derives from; agreement
 // (signed — do I agree) is stored and shown but never aggregated into
@@ -424,6 +447,7 @@ type Store interface {
 	Reposts() RepostRepository
 	Disputes() DisputeRepository
 	Wiki() WikiRepository
+	Relay() RelayRepository
 
 	// WithTx runs fn inside a single atomic transaction.
 	// The Store passed to fn shares the same transaction scope.

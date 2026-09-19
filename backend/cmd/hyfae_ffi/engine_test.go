@@ -377,3 +377,63 @@ func TestRelayModuleFfiRoundTrip(t *testing.T) {
 		}
 	}
 }
+
+// Ticket 34's user-facing regression: relays added through the wire
+// reappear after a real InitEngine → ShutdownEngine → InitEngine cycle on
+// the same dataDir — the module's own restart test covers the engine
+// layer; this one proves the FFI composition root hands the module the
+// same store across cycles.
+func TestRelayPinsSurviveFfiRestart(t *testing.T) {
+	dir := t.TempDir()
+	config, _ := json.Marshal(map[string]string{"dataDir": dir})
+
+	ch := make(chan []byte, 100)
+	eventSink = func(b []byte) { ch <- b }
+	_ = config
+	InitEngine(string(config))
+
+	add := EngineRequest{
+		RequestID: 1, Module: "relay", Operation: "add", Type: "command",
+		Payload: json.RawMessage(`{"url":"wss://persist.example","relayType":"inbox"}`),
+	}
+	addJSON, _ := json.Marshal(add)
+	EnqueueRequest(string(addJSON))
+	evt := waitForEvent(t, ch, 5*time.Second)
+	if evt.Type != "ack" && evt.Type != "result" {
+		t.Fatalf("relay.add expected ack/result, got %s (%v)", evt.Type, evt.Payload)
+	}
+
+	ShutdownEngine()
+	InitEngine(string(config))
+
+	list := EngineRequest{RequestID: 2, Module: "relay", Operation: "list", Type: "query"}
+	listJSON, _ := json.Marshal(list)
+	EnqueueRequest(string(listJSON))
+	evt = waitForEvent(t, ch, 5*time.Second)
+	var payload struct {
+		Items []struct {
+			URL       string `json:"url"`
+			IsCustom  bool   `json:"isCustom"`
+			RelayType string `json:"relayType"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(evt.Payload, &payload); err != nil {
+		t.Fatalf("decode relay.list payload: %v", err)
+	}
+	found := false
+	for _, item := range payload.Items {
+		if item.URL == "wss://persist.example" {
+			found = true
+			if !item.IsCustom {
+				t.Errorf("restored relay lost its custom flag: %+v", item)
+			}
+			if item.RelayType != "inbox" {
+				t.Errorf("restored relay lost its type: got %q, want inbox", item.RelayType)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("relay added before restart not visible after restart: %s", evt.Payload)
+	}
+	ShutdownEngine()
+}

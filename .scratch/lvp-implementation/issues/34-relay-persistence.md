@@ -12,33 +12,33 @@ persists (repo resolved at Provision, write-through on every mutation).
 
 **Blocked by:** 23 (landed — the module whose state needs persisting)
 
-**Status:** open
+**Status:** done
 
-- [ ] `RelayRepository` added to the `Store` interface (and the sql store):
+- [x] `RelayRepository` added to the `Store` interface (and the sql store):
       `Upsert(ctx, relay)` / `Delete(ctx, id)` / `List(ctx)`, one `relays`
       table (id = URL today, `relayType` int, no pinned column — every row
       *is* a pin; auto-managed convergence relays are never written).
-- [ ] `relay` module Provision: resolve `ctx.Store.Relay()`; `Validate`
+- [x] `relay` module Provision: resolve `ctx.Store.Relay()`; `Validate`
       rejects a nil store (same discipline as friendship).
-- [ ] `handleAdd` writes through: `PinRelay` + `Connect` (existing) +
+- [x] `handleAdd` writes through: `PinRelay` + `Connect` (existing) +
       `Upsert` — the persist happens before the connect so a dial failure
       still leaves a durable record convergence will keep retrying.
-- [ ] `handleRemove` writes through: `UnpinRelay` + guarded `Disconnect`
+- [x] `handleRemove` writes through: `UnpinRelay` + guarded `Disconnect`
       (existing) + `Delete`.
-- [ ] `handleSetType` writes through: re-pin (existing) + `Upsert` with the
+- [x] `handleSetType` writes through: re-pin (existing) + `Upsert` with the
       new type.
-- [ ] Restore path: the FFI root (or the module's own first `list`) re-pins
+- [x] Restore path: the FFI root (or the module's own first `list`) re-pins
       from the store after `InitEngine` builds the view — decide which;
       the FFI root is likely wrong (it must not know relay semantics), so
       prefer the module re-pinning at Provision + connecting, before
       Convergence's first tick replaces `DefaultBootstrapRelays`.
-- [ ] Store-failure policy: a failed `Upsert` must surface as an error event,
+- [x] Store-failure policy: a failed `Upsert` must surface as an error event,
       not silently succeed in memory only — otherwise the same class of
       silent-divergence bug this project keeps filing tickets about.
-- [ ] Regression test: add through the module → `ShutdownEngine` →
+- [x] Regression test: add through the module → `ShutdownEngine` →
       `InitEngine` on the same dataDir → `relay.list` shows the relay with
       `isCustom: true` and its type intact.
-- [ ] API.md regenerated if any request/response shape changes (none
+- [x] API.md regenerated if any request/response shape changes (none
       expected — this is storage, not wire).
 
 ## Comments

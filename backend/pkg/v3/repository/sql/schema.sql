@@ -172,3 +172,13 @@ CREATE TABLE IF NOT EXISTS wiki_library (
     saved_at      INTEGER NOT NULL,
     PRIMARY KEY (author_pubkey, d_tag)
 );
+
+-- Manually pinned relays (ticket 34). Every row is a pin: auto-managed
+-- convergence relays are never written here, so there is no pinned flag.
+-- relay_type mirrors network.RelayType's integer values; a row surviving
+-- a restart is the whole point of the table (relay.add/remove/set_type
+-- write through; Provision restores).
+CREATE TABLE IF NOT EXISTS relays (
+    url        TEXT    NOT NULL PRIMARY KEY,
+    relay_type INTEGER NOT NULL DEFAULT 0
+);

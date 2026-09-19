@@ -512,9 +512,9 @@ type SearchWikiRevisionsParams struct {
 // bound LIKE pattern, case-insensitive on SQLite's default collation;
 // the caller wraps the bare term in %-wildcards before passing it, so the
 // parameter is never interpolated into the statement. Dedupes to one row
-// per article (the query's arbitrary best pick at the same match,
-// deterministic enough for a discovery list). Newest revision first
-// within the bounded page.
+// per article - the newest revision matching, newest-first across
+// articles, the same 'latest revision is the one to render' rule trending
+// and the library use.
 func (q *Queries) SearchWikiRevisions(ctx context.Context, arg SearchWikiRevisionsParams) ([]WikiRevision, error) {
 	rows, err := q.db.QueryContext(ctx, searchWikiRevisions, arg.Title, arg.Content, arg.Limit)
 	if err != nil {

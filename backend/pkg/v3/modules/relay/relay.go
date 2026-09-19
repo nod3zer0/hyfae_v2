@@ -27,6 +27,7 @@ import (
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 )
 
 // HostID is the sibling-module ID the relay module resolves at Provision
@@ -42,8 +43,9 @@ type Host interface {
 
 // Relay is the v3 module.
 type Relay struct {
-	view *network.NetworkView
-	conn *network.ConnectionManager
+	view   *network.NetworkView
+	conn   *network.ConnectionManager
+	relays repository.RelayRepository
 }
 
 func init() {
@@ -65,7 +67,10 @@ var (
 )
 
 // Provision pulls the host's NetworkView and ConnectionManager from the
-// sibling `_relayhost` module.
+// sibling `_relayhost` module, restores every persisted pin into the view
+// (ticket 34: manual configuration survives a restart), and dials them so
+// the relays are usable before Convergence's first tick replaces
+// DefaultBootstrapRelays.
 func (r *Relay) Provision(ctx module.Context) error {
 	anyMod, err := ctx.Module(HostID)
 	if err != nil {
@@ -77,11 +82,33 @@ func (r *Relay) Provision(ctx module.Context) error {
 	}
 	r.view = host.View()
 	r.conn = host.Conn()
+
+	if ctx.Store != nil {
+		r.relays = ctx.Store.Relay()
+		pins, err := r.relays.List(ctx)
+		if err != nil {
+			return fmt.Errorf("relay: restore pinned relays: %w", err)
+		}
+		for _, pin := range pins {
+			rel := network.Relay{
+				ID:        pin.URL,
+				Addresses: []network.Address{{Transport: network.TransportWSS, Addr: pin.URL}},
+				Type:      pin.RelayType,
+			}
+			r.view.PinRelay(rel)
+			// Best-effort: a relay down at boot stays pinned — the same
+			// durable-pin reasoning as handleAdd's dial-failure path.
+			_ = r.conn.Connect(rel)
+		}
+	}
 	return nil
 }
 
 // Validate rejects an engine whose FFI root forgot to register the host
-// module — the module would nil-dereference on first use otherwise.
+// module — the module would nil-dereference on first use otherwise. A nil
+// store is *not* rejected: relay management degrades to in-memory-only
+// (pre-ticket-34 behavior) rather than failing an engine whose operator
+// never persisted anything to restore.
 func (r *Relay) Validate() error {
 	if r.view == nil || r.conn == nil {
 		return fmt.Errorf("relay: no NetworkView/ConnectionManager (is %q registered?)", HostID)
@@ -214,7 +241,7 @@ func (r *Relay) handleList(_ context.Context) (ListResponse, error) {
 // handleAdd pins the relay so Convergence keeps it running, and dials it
 // immediately so the relay is usable now rather than after the next
 // convergence tick.
-func (r *Relay) handleAdd(_ context.Context, req AddRequest) (AddResponse, error) {
+func (r *Relay) handleAdd(ctx context.Context, req AddRequest) (AddResponse, error) {
 	url := strings.TrimSpace(req.URL)
 	if url == "" {
 		return AddResponse{}, fmt.Errorf("relay: url is required")
@@ -238,6 +265,14 @@ func (r *Relay) handleAdd(_ context.Context, req AddRequest) (AddResponse, error
 	}
 
 	r.view.PinRelay(rel)
+	// Persist before connecting: a failed dial must still leave a durable
+	// record convergence will keep retrying — same reasoning as the in-memory
+	// pin above surviving the connect error.
+	if r.relays != nil {
+		if err := r.relays.Upsert(ctx, repository.RelayConfig{URL: url, RelayType: rt}); err != nil {
+			return AddResponse{}, fmt.Errorf("relay: persist %s: %w", url, err)
+		}
+	}
 	if err := r.conn.Connect(rel); err != nil {
 		// Pinning is durable — the next convergence tick will retry. Surface
 		// the dial failure without un-pinning: a transient network blip
@@ -255,12 +290,17 @@ func (r *Relay) handleAdd(_ context.Context, req AddRequest) (AddResponse, error
 // explicit user removal: the pin dies now, the wire dies with it, and only
 // a standing subscription (someone's actual read stream) outranks the
 // user's decision.
-func (r *Relay) handleRemove(_ context.Context, req RemoveRequest) (RemoveResponse, error) {
+func (r *Relay) handleRemove(ctx context.Context, req RemoveRequest) (RemoveResponse, error) {
 	url := strings.TrimSpace(req.URL)
 	if url == "" {
 		return RemoveResponse{}, fmt.Errorf("relay: url is required")
 	}
 	r.view.UnpinRelay(url)
+	if r.relays != nil {
+		if err := r.relays.Delete(ctx, url); err != nil {
+			return RemoveResponse{}, fmt.Errorf("relay: forget %s: %w", url, err)
+		}
+	}
 	if r.view.Health(url).SubCount == 0 {
 		// Best-effort: a relay already gone is a successful removal.
 		_ = r.conn.Disconnect(url)
@@ -270,7 +310,7 @@ func (r *Relay) handleRemove(_ context.Context, req RemoveRequest) (RemoveRespon
 
 // handleSetType flips a relay's RelayType in place. The connection is
 // untouched — only the classification changes.
-func (r *Relay) handleSetType(_ context.Context, req SetTypeRequest) (SetTypeResponse, error) {
+func (r *Relay) handleSetType(ctx context.Context, req SetTypeRequest) (SetTypeResponse, error) {
 	url := strings.TrimSpace(req.URL)
 	if url == "" {
 		return SetTypeResponse{}, fmt.Errorf("relay: url is required")
@@ -286,6 +326,11 @@ func (r *Relay) handleSetType(_ context.Context, req SetTypeRequest) (SetTypeRes
 	}
 	rel.Type = rt
 	r.view.PinRelay(rel) // re-pin carries the new value through registry + pinned
+	if r.relays != nil {
+		if err := r.relays.Upsert(ctx, repository.RelayConfig{URL: url, RelayType: rt}); err != nil {
+			return SetTypeResponse{}, fmt.Errorf("relay: persist type for %s: %w", url, err)
+		}
+	}
 	return SetTypeResponse{OK: true}, nil
 }
 

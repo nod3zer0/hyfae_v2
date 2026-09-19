@@ -53,6 +53,11 @@ type Rating struct {
 	CreatedAt    int64
 }
 
+type Relay struct {
+	Url       string
+	RelayType int64
+}
+
 type TagDispute struct {
 	PostID         string
 	Tag            string
