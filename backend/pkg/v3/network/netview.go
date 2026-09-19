@@ -16,6 +16,11 @@ import (
 //	Healer     ─┼─ write ─► NetworkView ─ read ─► Rendezvous
 //	Signaler   ─┘               ▲
 //	ConnectionManager ──────────┘ (dial outcomes)
+//
+// One writer lives outside this package: the topic module (ticket 10)
+// writes the discovered-relay surface via SetDiscoveredRelays — the same
+// write-only direction, just arriving through the module system rather
+// than a network-layer service.
 type NetworkView struct {
 	mu sync.RWMutex
 
@@ -38,6 +43,12 @@ type NetworkView struct {
 	// tagActivity maps a topic tag to per-relay observation counts, so we can
 	// route a tag's traffic to the relays where it is most active.
 	tagActivity map[string]map[string]int
+
+	// discovered maps a topic tag to the relay set adopted from trusted
+	// peers' kind:30002 signals (ticket 10) — distinct from tagActivity's
+	// own local observation counts: a discovered relay is a WoT-weighted
+	// recommendation, not something this node has watched traffic on.
+	discovered map[string][]Relay
 
 	// peerCongestion maps a relay ID to the trusted congestion notices reported
 	// against it. Entries carry an expiry and are pruned lazily on read.
@@ -91,6 +102,7 @@ func NewNetworkView() *NetworkView {
 		transports:     make(map[Transport]bool),
 		registry:       make(map[string]Relay),
 		tagActivity:    make(map[string]map[string]int),
+		discovered:     make(map[string][]Relay),
 		peerCongestion: make(map[string][]congestionEntry),
 		pinned:         make(map[string]Relay),
 	}
@@ -531,4 +543,63 @@ func (v *NetworkView) BestAlternative(exclude string) (Relay, bool) {
 		}
 	}
 	return best, found
+}
+
+// ─── Discovered relays (topic signals, ticket 10) ─────────────────────────────
+
+// SetDiscoveredRelays replaces the per-tag relay set adopted from trusted
+// peers' kind:30002 signals. Written by the topic module whenever a new
+// signal edition lands; read by ticket 20's tag-scoped query routing (and
+// by Convergence, which keeps every discovered relay connected — the
+// union-with-coverage contract). An empty relays slice clears the tag,
+// which is what a retraction leaves behind.
+func (v *NetworkView) SetDiscoveredRelays(tag string, relays []Relay) {
+	if tag == "" {
+		return
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if len(relays) == 0 {
+		delete(v.discovered, tag)
+		return
+	}
+	out := make([]Relay, 0, len(relays))
+	for _, r := range relays {
+		if r.ID == "" {
+			continue
+		}
+		out = append(out, r)
+		v.registry[r.ID] = r
+	}
+	v.discovered[tag] = out
+}
+
+// DiscoveredRelaysByTag returns the relays adopted for tag from trusted
+// peers' topic signals, in the order they were set (most-trusted first —
+// the topic module sorts before writing). Empty when no signal for the tag
+// cleared the trust gate.
+func (v *NetworkView) DiscoveredRelaysByTag(tag string, max int) []Relay {
+	v.mu.RLock()
+	defer v.mu.RUnlock()
+	relays := v.discovered[tag]
+	if max > 0 && len(relays) > max {
+		relays = relays[:max]
+	}
+	out := make([]Relay, 0, len(relays))
+	out = append(out, relays...)
+	return out
+}
+
+// DiscoveredRelayTags returns every tag that currently has discovered
+// relays, sorted for determinism — the enumeration Convergence unions
+// into its target set.
+func (v *NetworkView) DiscoveredRelayTags() []string {
+	v.mu.RLock()
+	defer v.mu.RUnlock()
+	out := make([]string, 0, len(v.discovered))
+	for tag := range v.discovered {
+		out = append(out, tag)
+	}
+	sort.Strings(out)
+	return out
 }

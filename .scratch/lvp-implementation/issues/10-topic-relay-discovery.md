@@ -4,9 +4,9 @@
 
 **Blocked by:** 07, 04
 
-**Status:** open — first in the backend queue (10 → 20 → 19 Group B → 14 → 17 Phase B remaining, per the tracker-reconciliation review, `.scratch/tracker-reconciliation/issues/02-ticket-10-disposition.md`). Implementation spec: `../spec.md`.
+**Status:** done — built as ADR 0013's signaling half: `pkg/v3/modules/topic` (kind:30002 publish/retract/candidates, WoT-weighted ingest, NetworkView discovered-relay surface, convergence union). The routing half is ticket 20, per the disposition review.
 
-- [ ] A client can publish a signal that it finds a given relay useful for a given tag.
-- [ ] Another client reading these signals weighs them by its own trust in the signaling client, not by an unweighted count.
-- [ ] A client can discover and connect to a relay it wasn't previously using, for a specific tag, based on these signals.
-- [ ] This discovery mechanism composes with, rather than replaces, the follow-based relay convergence already built in ticket 04.
+- [x] A client can publish a signal that it finds a given relay useful for a given tag.
+- [x] Another client reading these signals weighs them by its own trust in the signaling client, not by an unweighted count.
+- [x] A client can discover and connect to a relay it wasn't previously using, for a specific tag, based on these signals.
+- [x] This discovery mechanism composes with, rather than replaces, the follow-based relay convergence already built in ticket 04.

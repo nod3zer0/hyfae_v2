@@ -1,6 +1,8 @@
 package wot
 
 import (
+	"context"
+	"fmt"
 	"sort"
 	"sync"
 )
@@ -337,4 +339,78 @@ func (e *WoTEngine) GetRankedFeed(tag string) []ScoredNode {
 		return ranked[i].ID < ranked[j].ID
 	})
 	return ranked
+}
+
+// ─── Rehydration ───────────────────────────────────────────────────────────────
+
+// Rehydrate rebuilds a fully materialised engine from a persisted trust
+// graph: the self vector and peer matrix are loaded, then scores are
+// recomputed in the same order rating's own Provision established
+// (materialise direct trust before ingesting peers, since
+// IngestBulk's gatekeeping reads the score cache). Rating itself keeps
+// its in-Provision copy for performance; this is the cold path — the
+// topic module re-reads the trust graph per candidates call so a revoked
+// friendship takes effect on the very next read.
+func Rehydrate(ctx context.Context, store WoTStore) (*WoTEngine, error) {
+	e := NewWoTEngine(DefaultConfig())
+	if store == nil {
+		return e, nil
+	}
+	selfVector, err := store.LoadSelfVector(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("wot: load self vector: %w", err)
+	}
+	for tag, targets := range selfVector {
+		for target, score := range targets {
+			e.SetSelf(tag, target, score)
+		}
+	}
+	e.RecalculateScores()
+
+	peerMatrix, err := store.LoadPeerMatrix(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("wot: load peer matrix: %w", err)
+	}
+	// Reshape tag->sender->target into IngestBulk's own
+	// sender->tag->target shape.
+	bySender := make(map[string]map[string]BulkUpdate)
+	for tag, senders := range peerMatrix {
+		for sender, targets := range senders {
+			if bySender[sender] == nil {
+				bySender[sender] = make(map[string]BulkUpdate)
+			}
+			bySender[sender][tag] = targets
+		}
+	}
+	for sender, updates := range bySender {
+		e.IngestBulk(sender, updates)
+	}
+	e.RecalculateScores()
+	return e, nil
+}
+
+// OverallScore returns the signaler's highest score across every tag —
+// "overall trust" for consumers that have no tag context, per ADR
+// 0008/0009's rule that per-tag trust is primary but an overall read is
+// available where the trust graph has no tag granularity for the
+// question being asked. Zero when nothing is known.
+func (e *WoTEngine) OverallScore(nodeID string) float64 {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	best := 0.0
+	for _, tagScores := range e.scores {
+		if s := tagScores[nodeID]; s > best {
+			best = s
+		}
+	}
+	return best
+}
+
+// WoTStore is the persistence half wot.Rehydrate reads: the two halves
+// the rating module already persists (repository.WoTRepository satisfies
+// it). Declared here rather than importing repository so wot stays
+// dependency-free of the storage layer.
+type WoTStore interface {
+	LoadSelfVector(ctx context.Context) (map[string]map[string]float64, error)
+	LoadPeerMatrix(ctx context.Context) (map[string]map[string]map[string]float64, error)
 }

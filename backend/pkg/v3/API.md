@@ -549,6 +549,58 @@ _Unknown — this operation was not built via module.Op, so no request/response 
 
 _Unknown — this operation was not built via module.Op, so no request/response type exists to document (e.g. it forwards to a pre-existing service's own untyped dispatch)._
 
+## topic
+
+### topic.candidates
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `tag` | `string` |
+| `max` | `int` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `tag` | `string` |
+| `candidates` | `[]topic.Candidate` |
+
+### topic.retract
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `tag` | `string` |
+| `relay` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `tag` | `string` |
+| `relays` | `[]string` |
+| `published` | `bool` |
+
+### topic.signal
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `tag` | `string` |
+| `relay` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `tag` | `string` |
+| `relays` | `[]string` |
+| `published` | `bool` |
+
 ## wiki
 
 ### wiki.feed

@@ -240,3 +240,42 @@ func TestConvergence_PinnedRelayCoexistsAndIsNeverAutoDisconnected(t *testing.T)
 	connected = mgr.ConnectedRelayIDs()
 	assert.Contains(t, connected, "r-manual", "pinned relay is never auto-disconnected")
 }
+
+// TestConvergence_DiscoveredRelaysUnionWithCoverage proves ticket 10's
+// composition contract at the layer that owns it: coverage selection is
+// byte-for-byte what it would be with no topic signals present, and the
+// discovered relays are added on top — the union, never the replacement.
+// Two convergence passes over the same view, differing only in whether
+// the topic module's discovered set has anything in it.
+func TestConvergence_DiscoveredRelaysUnionWithCoverage(t *testing.T) {
+	follows := social.NewFollowGraph()
+	follows.Follow("self", "alice")
+	conv, mgr, view := newConvergenceSetup(t, follows, "self")
+
+	// Alice's outbox — what coverage alone would converge on.
+	view.SetRelayList("alice", []Relay{{ID: "wss://alice.example",
+		Addresses: []Address{{Transport: TransportWSS, Addr: "wss://alice.example"}}, Type: RelayOutbox}})
+
+	conv.converge()
+	before := mgr.ConnectedRelayIDs()
+	require.Contains(t, before, "wss://alice.example")
+
+	// A trusted peer's topic signal adopts a relay the coverage set never
+	// contained — the topic module writes this exact view call.
+	view.SetDiscoveredRelays("mycology", []Relay{{
+		ID:        "wss://discovered.example",
+		Addresses: []Address{{Transport: TransportWSS, Addr: "wss://discovered.example"}},
+		Type:      RelayTemp,
+	}})
+
+	conv.converge()
+	after := mgr.ConnectedRelayIDs()
+
+	// The union: everything from before is still connected, plus the
+	// discovered relay — a discovered relay must never displace one that
+	// coverage selected.
+	for _, id := range before {
+		assert.Contains(t, after, id, "coverage selection must be unchanged by topic signals")
+	}
+	assert.Contains(t, after, "wss://discovered.example")
+}

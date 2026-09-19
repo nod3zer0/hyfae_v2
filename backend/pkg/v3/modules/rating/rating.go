@@ -187,41 +187,18 @@ func (r *Rating) Provision(ctx module.Context) error {
 
 	st.engine = wot.NewWoTEngine(wot.DefaultConfig())
 	if st.wotStore != nil {
-		selfVector, err := st.wotStore.LoadSelfVector(ctx)
-		if err != nil {
-			return fmt.Errorf("rating: load self vector: %w", err)
-		}
-		for tag, targets := range selfVector {
-			for target, score := range targets {
-				st.engine.SetSelf(tag, target, score)
-			}
-		}
-		// Materialize direct trust before rehydrating the peer matrix:
-		// IngestBulk's own gatekeeping (isSenderTrusted) checks the
-		// engine's current score cache / self vector, which must already
+		// Rehydrate in one call: the self vector is loaded and
+		// materialised before the peer matrix is ingested (IngestBulk's
+		// own gatekeeping reads the score cache, which must already
 		// reflect the just-loaded direct trust for a previously-accepted
-		// sender to be accepted again on reload.
-		st.engine.RecalculateScores()
-
-		peerMatrix, err := st.wotStore.LoadPeerMatrix(ctx)
+		// sender to be accepted again on reload) — the ordering and its
+		// reasoning live in wot.Rehydrate, shared with the topic module's
+		// per-read cold path rather than maintained twice.
+		engine, err := wot.Rehydrate(ctx, st.wotStore)
 		if err != nil {
-			return fmt.Errorf("rating: load peer matrix: %w", err)
+			return fmt.Errorf("rating: rehydrate trust graph: %w", err)
 		}
-		// Reshape tag->sender->target into IngestBulk's own
-		// sender->tag->target shape.
-		bySender := make(map[string]map[string]wot.BulkUpdate)
-		for tag, senders := range peerMatrix {
-			for sender, targets := range senders {
-				if bySender[sender] == nil {
-					bySender[sender] = make(map[string]wot.BulkUpdate)
-				}
-				bySender[sender][tag] = targets
-			}
-		}
-		for sender, updates := range bySender {
-			st.engine.IngestBulk(sender, updates)
-		}
-		st.engine.RecalculateScores()
+		st.engine = engine
 	}
 
 	r.mu.Lock()

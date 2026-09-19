@@ -569,3 +569,85 @@ func engSelfPubkey(t *testing.T, ch chan []byte) string {
 	}
 	return p.Pubkey
 }
+
+// topicFfiRoundTrip drives the topic module's signal and candidates ops
+// through the real FFI shim (ticket 10): a self-signal (implicit
+// self-trust) comes back as the tag's one weighted candidate, and the
+// relay is adopted into the live NetworkView and connected — the surface
+// ticket 20's routing and the convergence union read.
+func TestTopicModuleFfiRoundTrip(t *testing.T) {
+	ch, _ := setupTestEngine(t)
+	defer ShutdownEngine()
+
+	self := engSelfPubkey(t, ch)
+
+	sig := EngineRequest{
+		RequestID: 1, Module: "topic", Operation: "signal", Type: "command",
+		Payload: json.RawMessage(`{"tag":"mycology","relay":"wss://topic.example"}`),
+	}
+	sigJSON, _ := json.Marshal(sig)
+	EnqueueRequest(string(sigJSON))
+	evt := waitForEvent(t, ch, 5*time.Second)
+	if evt.Type != "result" {
+		t.Fatalf("topic.signal expected result, got %s (%v)", evt.Type, evt.Payload)
+	}
+	var sigPayload struct {
+		Tag       string   `json:"tag"`
+		Relays    []string `json:"relays"`
+		Published bool     `json:"published"`
+	}
+	if err := json.Unmarshal(evt.Payload, &sigPayload); err != nil {
+		t.Fatalf("decode topic.signal payload: %v", err)
+	}
+	if sigPayload.Tag != "mycology" || len(sigPayload.Relays) != 1 || sigPayload.Relays[0] != "wss://topic.example" {
+		t.Fatalf("topic.signal = %+v, want the mycology edition with one relay", sigPayload)
+	}
+
+	cand := EngineRequest{
+		RequestID: 2, Module: "topic", Operation: "candidates", Type: "query",
+		Payload: json.RawMessage(`{"tag":"mycology"}`),
+	}
+	candJSON, _ := json.Marshal(cand)
+	EnqueueRequest(string(candJSON))
+	evt = waitForEvent(t, ch, 5*time.Second)
+	if evt.Type != "result" {
+		t.Fatalf("topic.candidates expected result, got %s (%v)", evt.Type, evt.Payload)
+	}
+	var candPayload struct {
+		Tag        string `json:"tag"`
+		Candidates []struct {
+			Relay  string   `json:"relay"`
+			Weight float64  `json:"weight"`
+			Signalers []string `json:"signalers"`
+		} `json:"candidates"`
+	}
+	if err := json.Unmarshal(evt.Payload, &candPayload); err != nil {
+		t.Fatalf("decode topic.candidates payload: %v", err)
+	}
+	if candPayload.Tag != "mycology" || len(candPayload.Candidates) != 1 {
+		t.Fatalf("topic.candidates = %s, want one mycology candidate", evt.Payload)
+	}
+	c := candPayload.Candidates[0]
+	if c.Relay != "wss://topic.example" || c.Weight != 1.0 || len(c.Signalers) != 1 || c.Signalers[0] != self {
+		t.Fatalf("candidate = %+v, want self-signalled wss://topic.example at weight 1.0", c)
+	}
+
+	// Adopted into the live view and connected — the composition the
+	// convergence union and ticket 20's routing build on.
+	adopted := netView.DiscoveredRelaysByTag("mycology", 10)
+	if len(adopted) != 1 || adopted[0].ID != "wss://topic.example" {
+		t.Fatalf("discovered relays = %+v, want wss://topic.example", adopted)
+	}
+	if !containsID(netConn.ConnectedRelayIDs(), "wss://topic.example") {
+		t.Fatalf("wss://topic.example not connected after adoption")
+	}
+}
+
+func containsID(ids []string, want string) bool {
+	for _, id := range ids {
+		if id == want {
+			return true
+		}
+	}
+	return false
+}

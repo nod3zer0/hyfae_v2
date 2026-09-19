@@ -174,6 +174,14 @@ func (c *Convergence) targetRelays() []Relay {
 
 // targetRelaysFor is targetRelays with the pinned set supplied by the caller,
 // so converge computes it once per tick instead of twice.
+//
+// The target set is the UNION of three inputs, and the ordering between
+// them is the composition contract (ticket 10): coverage — the greedy
+// set-cover over followed outboxes — is computed exactly as it would be
+// with no topic discovery present, and discovered relays are then ADDED
+// on top. Discovery can only grow the connected set for a tag; it never
+// removes or reorders what coverage alone selected, so its presence or
+// absence cannot change which relays keep the user's follows reachable.
 func (c *Convergence) targetRelaysFor(pinned []Relay) []Relay {
 	var audience []string
 	if c.follows != nil {
@@ -184,13 +192,27 @@ func (c *Convergence) targetRelaysFor(pinned []Relay) []Relay {
 		coverage = DefaultBootstrapRelays
 	}
 
-	seen := make(map[string]struct{}, len(pinned)+len(coverage))
-	out := make([]Relay, 0, len(pinned)+len(coverage))
+	// Topic-discovered relays (trusted peers' kind:30002 signals): every
+	// tag's adopted set, deduplicated against what's already chosen.
+	var discovered []Relay
+	for _, tag := range c.view.DiscoveredRelayTags() {
+		discovered = append(discovered, c.view.DiscoveredRelaysByTag(tag, 0)...)
+	}
+
+	seen := make(map[string]struct{}, len(pinned)+len(coverage)+len(discovered))
+	out := make([]Relay, 0, len(pinned)+len(coverage)+len(discovered))
 	for _, r := range pinned {
 		seen[r.ID] = struct{}{}
 		out = append(out, r)
 	}
 	for _, r := range coverage {
+		if _, dup := seen[r.ID]; dup {
+			continue
+		}
+		seen[r.ID] = struct{}{}
+		out = append(out, r)
+	}
+	for _, r := range discovered {
 		if _, dup := seen[r.ID]; dup {
 			continue
 		}
