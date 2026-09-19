@@ -62,11 +62,35 @@ var lifecycleMu sync.Mutex
 var (
 	eng         *v3engine.Engine
 	store       *sqlstore.SQLStore
+	netView     *network.NetworkView
 	netConn     *network.ConnectionManager
 	convergence *network.Convergence
 	reqQueue    chan string
 	done        chan struct{}
 )
+
+// relayHost is the sibling pseudo-module the relay module resolves during
+// Provision. It is not a real module — no operations, only the two host
+// handles the relay module needs that the module.Context contract does not
+// carry. Registered under `relay.HostID` ("relayhost").
+type relayHost struct{}
+
+func (relayHost) HyfaeModule() module.ModuleInfo {
+	return module.ModuleInfo{ID: "relayhost", New: func() module.Module { return relayHost{} }}
+}
+
+// View/Conn always read the package-level pointers, which newNetworkPublisher
+// assigns fresh on every InitEngine call. Provisioning happens after that
+// assignment (engine.New runs after newNetworkPublisher in InitEngine), so
+// the relay module sees this init cycle's handles, never a stale pair from
+// a previous Init.
+func (relayHost) View() *network.NetworkView       { return netView }
+func (relayHost) Conn() *network.ConnectionManager { return netConn }
+
+var _ interface {
+	View() *network.NetworkView
+	Conn() *network.ConnectionManager
+} = relayHost{}
 
 // eventSink delivers serialized events. In production main.go sets this to the
 // CGo callback path; tests replace it with a channel-based collector.
@@ -109,7 +133,15 @@ func InitEngine(configJSON string) {
 
 	publisher := newNetworkPublisher(id.Signer.Pubkey())
 
-	e, err := v3engine.New(module.Registered(),
+	// The relay module resolves its NetworkView/ConnectionManager from a
+	// sibling module registered under "relayhost" — see relayHost above.
+	// Registering it replaces (not adds to) the standard manifest's entry:
+	// module.Registered()'s map is keyed by ID and the per-instance host
+	// below is what holds the live pointers for this Init cycle.
+	modules := module.Registered()
+	modules["relayhost"] = relayHost{}.HyfaeModule()
+
+	e, err := v3engine.New(modules,
 		v3engine.WithSigner(id.Signer),
 		v3engine.WithPublisher(publisher),
 		v3engine.WithStore(store),
@@ -189,6 +221,7 @@ func newNetworkPublisher(self string) network.EnginePublisher {
 	view.SetTransportUsable(network.TransportWSS, true)
 	conn := network.NewConnectionManager(network.NewRendezvous(view, self, nil), view)
 	conn.RegisterDialer(peerDialer())
+	netView = view
 	netConn = conn
 
 	convergence = network.NewConvergence(conn, view, self, nil)
@@ -241,6 +274,7 @@ func shutdownLocked() {
 		netConn.DisconnectAll()
 		netConn = nil
 	}
+	netView = nil
 	if eng != nil {
 		eng.Shutdown(context.Background())
 		eng = nil

@@ -291,3 +291,89 @@ func TestNewNetworkPublisher_NeverDialsARealRelay(t *testing.T) {
 		t.Fatalf("peerDialer() = %T, want the test package's noopDialer — real dials must never happen in this suite", peerDialer())
 	}
 }
+
+// relayOpsRoundTrip drives the full add→list→set_type→list→remove→list
+// sequence the ticket demands (live engine round-trip through the FFI
+// shim, not the module harness): the relay module ends up threading the
+// same engine → module → NetworkView/ConnectionManager loop as every other
+// transport request, with noopDialer standing in for the wire.
+func TestRelayModuleFfiRoundTrip(t *testing.T) {
+	ch, _ := setupTestEngine(t)
+	defer ShutdownEngine()
+
+	add := EngineRequest{
+		RequestID: 1, Module: "relay", Operation: "add", Type: "command",
+		Payload: json.RawMessage(`{"url":"wss://pinned.example"}`),
+	}
+	addJSON, _ := json.Marshal(add)
+	EnqueueRequest(string(addJSON))
+
+	evt := waitForEvent(t, ch, 5*time.Second)
+	if evt.Type != "ack" && evt.Type != "result" {
+		t.Fatalf("relay.add expected ack/result, got %s (%v)", evt.Type, evt.Payload)
+	}
+
+	list := EngineRequest{RequestID: 2, Module: "relay", Operation: "list", Type: "query"}
+	listJSON, _ := json.Marshal(list)
+	EnqueueRequest(string(listJSON))
+	evt = waitForEvent(t, ch, 5*time.Second)
+	// Parse the payload and look for wss://pinned.example with isCustom=true.
+	var payload struct {
+		Items []struct {
+			URL      string `json:"url"`
+			IsCustom bool   `json:"isCustom"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(evt.Payload, &payload); err != nil {
+		t.Fatalf("decode relay.list payload: %v", err)
+	}
+	found := false
+	for _, item := range payload.Items {
+		if item.URL == "wss://pinned.example" && item.IsCustom {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("pinned relay not visible in relay.list: %s", evt.Payload)
+	}
+
+	setType := EngineRequest{
+		RequestID: 3, Module: "relay", Operation: "set_type", Type: "command",
+		Payload: json.RawMessage(`{"url":"wss://pinned.example","relayType":"inbox"}`),
+	}
+	stJSON, _ := json.Marshal(setType)
+	EnqueueRequest(string(stJSON))
+	evt = waitForEvent(t, ch, 5*time.Second)
+	if evt.Type != "ack" && evt.Type != "result" {
+		t.Fatalf("relay.set_type expected ack/result, got %s (%v)", evt.Type, evt.Payload)
+	}
+
+	rm := EngineRequest{
+		RequestID: 4, Module: "relay", Operation: "remove", Type: "command",
+		Payload: json.RawMessage(`{"url":"wss://pinned.example"}`),
+	}
+	rmJSON, _ := json.Marshal(rm)
+	EnqueueRequest(string(rmJSON))
+	evt = waitForEvent(t, ch, 5*time.Second)
+	if evt.Type != "ack" && evt.Type != "result" {
+		t.Fatalf("relay.remove expected ack/result, got %s (%v)", evt.Type, evt.Payload)
+	}
+
+	list2 := EngineRequest{RequestID: 5, Module: "relay", Operation: "list", Type: "query"}
+	list2JSON, _ := json.Marshal(list2)
+	EnqueueRequest(string(list2JSON))
+	evt = waitForEvent(t, ch, 5*time.Second)
+	var payload2 struct {
+		Items []struct {
+			URL string `json:"url"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(evt.Payload, &payload2); err != nil {
+		t.Fatalf("decode relay.list payload: %v", err)
+	}
+	for _, item := range payload2.Items {
+		if item.URL == "wss://pinned.example" {
+			t.Fatalf("removed relay still visible in relay.list: %s", evt.Payload)
+		}
+	}
+}

@@ -299,6 +299,64 @@ _None._
 | `score` | `float64` |
 | `found` | `bool` |
 
+## relay
+
+### relay.add
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `url` | `string` |
+| `relayType` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `ok` | `bool` |
+
+### relay.list
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `items` | `[]relay.ListItem` |
+
+### relay.remove
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `url` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `ok` | `bool` |
+
+### relay.set_type
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `url` | `string` |
+| `relayType` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `ok` | `bool` |
+
 ## swarm
 
 ### swarm.config.get

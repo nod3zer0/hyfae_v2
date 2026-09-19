@@ -1,6 +1,7 @@
 package network
 
 import (
+	"context"
 	"sync"
 	"time"
 
@@ -58,6 +59,15 @@ func NewConvergence(conn *ConnectionManager, view *NetworkView, self string, fol
 		MaxRelays: maxCoverageRelays,
 		done:      make(chan struct{}),
 	}
+}
+
+// Tick runs one convergence pass synchronously. Tests call it instead of
+// Start so a single tick's outcome is observable without driving the
+// goroutine loop. ctx is reserved for future cancellation; convergence as a
+// v3 BackgroundService gets one from the host, and Tick accepts it for
+// signature symmetry even though it does not observe it today.
+func (c *Convergence) Tick(_ context.Context) {
+	c.converge()
 }
 
 // SetCoverageWeight installs an optional per-followed-author weight so

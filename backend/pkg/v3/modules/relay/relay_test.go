@@ -1,0 +1,175 @@
+package relay_test
+
+import (
+	"context"
+	"encoding/json"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"nod3zer0/hyfae-v2/backend/pkg/v3/engine"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/relay"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
+)
+
+// relayhost is the pseudo-module the FFI root registers: it owns the
+// NetworkView and ConnectionManager built by the composition root; the
+// relay module resolves it as a sibling at Provision.
+type relayhost struct {
+	view *network.NetworkView
+	conn *network.ConnectionManager
+}
+
+func (h *relayhost) HyfaeModule() module.ModuleInfo {
+	return module.ModuleInfo{ID: "relayhost", New: func() module.Module { return h }}
+}
+
+func (h *relayhost) View() *network.NetworkView       { return h.view }
+func (h *relayhost) Conn() *network.ConnectionManager { return h.conn }
+
+// fakeDialer satisfies network.Dialer without doing real I/O.
+type fakeDialer struct{ transport network.Transport }
+
+func (f *fakeDialer) Transport() network.Transport { return f.transport }
+
+type fakeConn struct{ ep network.Endpoint }
+
+func (f *fakeConn) Endpoint() network.Endpoint                   { return f.ep }
+func (f *fakeConn) Publish(network.Note) error                   { return nil }
+func (f *fakeConn) Query(network.Filter) ([]network.Note, error) { return nil, nil }
+func (f *fakeConn) Subscribe(network.Filter) (<-chan network.Note, func(), error) {
+	ch := make(chan network.Note)
+	return ch, func() { close(ch) }, nil
+}
+func (f *fakeConn) Close() error { return nil }
+
+func (f *fakeDialer) Dial(addr network.Address) (network.Conn, error) {
+	return &fakeConn{ep: network.Endpoint{Relay: network.Relay{ID: addr.Addr, Addresses: []network.Address{addr}}, Address: addr}}, nil
+}
+
+func newSetup(t *testing.T) (*relayhost, *engine.Engine) {
+	t.Helper()
+	view := network.NewNetworkView()
+	view.SetTransportUsable(network.TransportWSS, true)
+	conn := network.NewConnectionManager(network.NewRendezvous(view, "self", nil), view)
+	conn.RegisterDialer(&fakeDialer{transport: network.TransportWSS})
+
+	host := &relayhost{view: view, conn: conn}
+	e, err := engine.New(map[string]module.ModuleInfo{
+		"relayhost": host.HyfaeModule(),
+		"relay":     (&relay.Relay{}).HyfaeModule(),
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = e.Shutdown(context.Background()) })
+	return host, e
+}
+
+func invoke(t *testing.T, e *engine.Engine, moduleID, operation string, req any) json.RawMessage {
+	t.Helper()
+	raw, err := json.Marshal(req)
+	require.NoError(t, err)
+	resp, err := e.Handle(context.Background(), moduleID, operation, raw)
+	require.NoError(t, err)
+	return resp
+}
+
+type listResponse struct {
+	Items []struct {
+		URL       string `json:"url"`
+		IsCustom  bool   `json:"isCustom"`
+		RelayType string `json:"relayType"`
+	} `json:"items"`
+}
+
+func TestListEmptyWhenNothingConnected(t *testing.T) {
+	_, e := newSetup(t)
+	resp := invoke(t, e, "relay", "list", map[string]any{})
+	var out listResponse
+	require.NoError(t, json.Unmarshal(resp, &out))
+	assert.Empty(t, out.Items)
+}
+
+func TestAddPinsAndConnects(t *testing.T) {
+	host, e := newSetup(t)
+	invoke(t, e, "relay", "add", map[string]any{"url": "wss://relay.example"})
+
+	pinned := host.view.PinnedRelays()
+	require.Len(t, pinned, 1)
+	assert.Equal(t, "wss://relay.example", pinned[0].ID)
+	assert.Equal(t, network.RelayUnknown, pinned[0].Type, `"general" maps to Unknown`)
+
+	connected := host.conn.ConnectedRelayIDs()
+	assert.Contains(t, connected, "wss://relay.example")
+
+	resp := invoke(t, e, "relay", "list", map[string]any{})
+	var out listResponse
+	require.NoError(t, json.Unmarshal(resp, &out))
+	require.Len(t, out.Items, 1)
+	assert.Equal(t, "wss://relay.example", out.Items[0].URL)
+	assert.True(t, out.Items[0].IsCustom)
+	assert.Equal(t, "general", out.Items[0].RelayType)
+}
+
+func TestAddRejectsEmptyURL(t *testing.T) {
+	_, e := newSetup(t)
+	raw, err := json.Marshal(map[string]any{"url": "   "})
+	require.NoError(t, err)
+	_, err = e.Handle(context.Background(), "relay", "add", raw)
+	require.Error(t, err)
+}
+
+func TestRemoveUnpinsAndDisconnectsWhenNoLiveSubscription(t *testing.T) {
+	host, e := newSetup(t)
+	invoke(t, e, "relay", "add", map[string]any{"url": "wss://a.example"})
+	require.Contains(t, host.conn.ConnectedRelayIDs(), "wss://a.example")
+
+	invoke(t, e, "relay", "remove", map[string]any{"url": "wss://a.example"})
+	assert.Empty(t, host.view.PinnedRelays())
+	assert.NotContains(t, host.conn.ConnectedRelayIDs(), "wss://a.example",
+		"removal must be visible in relay.list immediately, not on the next convergence tick")
+}
+
+func TestSetTypeChangesTypeWithoutDisconnect(t *testing.T) {
+	host, e := newSetup(t)
+	invoke(t, e, "relay", "add", map[string]any{"url": "wss://x.example"})
+	require.Contains(t, host.conn.ConnectedRelayIDs(), "wss://x.example")
+
+	invoke(t, e, "relay", "set_type", map[string]any{
+		"url":       "wss://x.example",
+		"relayType": "inbox",
+	})
+
+	rel, ok := host.view.RelayByID("wss://x.example")
+	require.True(t, ok)
+	assert.Equal(t, network.RelayInbox, rel.Type)
+
+	// Connection survives the type flip.
+	assert.Contains(t, host.conn.ConnectedRelayIDs(), "wss://x.example")
+
+	pinned := host.view.PinnedRelays()
+	require.Len(t, pinned, 1)
+	assert.Equal(t, network.RelayInbox, pinned[0].Type, "pinned set tracks the new type")
+}
+
+func TestSetTypeErrorsOnUnknownRelay(t *testing.T) {
+	_, e := newSetup(t)
+	raw, err := json.Marshal(map[string]any{"url": "wss://nowhere", "relayType": "inbox"})
+	require.NoError(t, err)
+	_, err = e.Handle(context.Background(), "relay", "set_type", raw)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "unknown relay")
+}
+
+// The regression box from the ticket, driven through the module (not raw
+// view calls): add via relay.add, then converge with no coverage interest —
+// the pinned relay must stay.
+func TestModuleAddPinsSurviveConvergence(t *testing.T) {
+	host, e := newSetup(t)
+	invoke(t, e, "relay", "add", map[string]any{"url": "wss://pinned.example"})
+
+	conv := network.NewConvergence(host.conn, host.view, "self", nil)
+	conv.Tick(context.Background())
+	assert.Contains(t, host.conn.ConnectedRelayIDs(), "wss://pinned.example")
+}

@@ -1,0 +1,304 @@
+// Package relay is the v3 module that exposes manual relay management
+// (list / add / remove / set_type) over the engine wire. It wraps the
+// existing mechanism from ticket 04 — NetworkView.PinRelay/UnpinRelay/
+// PinnedRelays plus ConnectionManager.Connect — which previously lived one
+// layer below the wire: the FFI root built them, but no module was
+// registered to expose them, so every Dart `relay.*` call was answered
+// `engine: unknown module "relay"` and dropped.
+//
+// Per the decision recorded in CONTEXT.md ("Pinned relay"), a manually
+// added relay stays connected regardless of automatic coverage selection —
+// the module guarantees that by pinning on add and never auto-disconnecting
+// a pinned relay (the Convergence owns that invariant; the module simply
+// hands it the pinned set).
+//
+// The two host handles the module needs (NetworkView, ConnectionManager)
+// aren't in module.Context — they're composition-root artefacts, not
+// generic module services. They arrive through a sibling pseudo-module
+// registered as `_relayhost` that the relay module resolves via
+// ctx.Module("relayhost") during Provision.
+package relay
+
+import (
+	"context"
+	"fmt"
+	"sort"
+	"strings"
+
+	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
+)
+
+// HostID is the sibling-module ID the relay module resolves at Provision
+// to find its NetworkView/ConnectionManager. The FFI root registers a
+// module under this ID before any op lands.
+const HostID = "relayhost"
+
+// Host is what the FFI root (or a test) registers under HostID.
+type Host interface {
+	View() *network.NetworkView
+	Conn() *network.ConnectionManager
+}
+
+// Relay is the v3 module.
+type Relay struct {
+	view *network.NetworkView
+	conn *network.ConnectionManager
+}
+
+func init() {
+	module.Register(&Relay{})
+}
+
+// HyfaeModule identifies the module to the registry.
+func (*Relay) HyfaeModule() module.ModuleInfo {
+	return module.ModuleInfo{
+		ID:  "relay",
+		New: func() module.Module { return &Relay{} },
+	}
+}
+
+var (
+	_ module.Provisioner = (*Relay)(nil)
+	_ module.Validator   = (*Relay)(nil)
+	_ module.Handler     = (*Relay)(nil)
+)
+
+// Provision pulls the host's NetworkView and ConnectionManager from the
+// sibling `_relayhost` module.
+func (r *Relay) Provision(ctx module.Context) error {
+	anyMod, err := ctx.Module(HostID)
+	if err != nil {
+		return fmt.Errorf("relay: %q not registered: %w", HostID, err)
+	}
+	host, ok := anyMod.(Host)
+	if !ok {
+		return fmt.Errorf("relay: %q does not satisfy relay.Host", HostID)
+	}
+	r.view = host.View()
+	r.conn = host.Conn()
+	return nil
+}
+
+// Validate rejects an engine whose FFI root forgot to register the host
+// module — the module would nil-dereference on first use otherwise.
+func (r *Relay) Validate() error {
+	if r.view == nil || r.conn == nil {
+		return fmt.Errorf("relay: no NetworkView/ConnectionManager (is %q registered?)", HostID)
+	}
+	return nil
+}
+
+// RelayType strings the Dart UI already speaks: the FFI's vocabulary
+// predates the Go-side enum and treats the two generic buckets as one.
+const (
+	typeGeneral = "general"
+	typeInbox   = "inbox"
+	typeOutbox  = "outbox"
+)
+
+func typeString(t network.RelayType) string {
+	switch t {
+	case network.RelayInbox:
+		return typeInbox
+	case network.RelayOutbox:
+		return typeOutbox
+	default:
+		return typeGeneral
+	}
+}
+
+func parseType(s string) (network.RelayType, error) {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "", typeGeneral:
+		return network.RelayUnknown, nil
+	case typeInbox:
+		return network.RelayInbox, nil
+	case typeOutbox:
+		return network.RelayOutbox, nil
+	default:
+		return 0, fmt.Errorf("relay: invalid relayType %q (want general|inbox|outbox)", s)
+	}
+}
+
+// ListItem matches the Dart `RelayModel` fields exactly — the UI parses
+// url / isCustom / relayType directly off `items[]`.
+type ListItem struct {
+	URL       string `json:"url"`
+	IsCustom  bool   `json:"isCustom"`
+	RelayType string `json:"relayType"`
+}
+
+// ListResponse is `relay.list`'s payload.
+type ListResponse struct {
+	Items []ListItem `json:"items"`
+}
+
+// AddRequest is `relay.add`'s payload: URL plus optional type (default
+// general).
+type AddRequest struct {
+	URL       string `json:"url"`
+	RelayType string `json:"relayType,omitempty"`
+}
+
+// AddResponse acknowledges the pin + connect.
+type AddResponse struct {
+	OK bool `json:"ok"`
+}
+
+// RemoveRequest is `relay.remove`'s payload.
+type RemoveRequest struct {
+	URL string `json:"url"`
+}
+
+// RemoveResponse acknowledges the unpin.
+type RemoveResponse struct {
+	OK bool `json:"ok"`
+}
+
+// SetTypeRequest is `relay.set_type`'s payload.
+type SetTypeRequest struct {
+	URL       string `json:"url"`
+	RelayType string `json:"relayType"`
+}
+
+// SetTypeResponse acknowledges the type flip.
+type SetTypeResponse struct {
+	OK bool `json:"ok"`
+}
+
+// Operations exposes list / add / remove / set_type, all built through
+// module.Op so apidoc reflects their request/response types.
+func (r *Relay) Operations() []module.Operation {
+	return []module.Operation{
+		module.Op("list", func(ctx context.Context, _ struct{}) (ListResponse, error) {
+			return r.handleList(ctx)
+		}),
+		module.Op("add", r.handleAdd),
+		module.Op("remove", r.handleRemove),
+		module.Op("set_type", r.handleSetType),
+	}
+}
+
+// handleList returns every relay with a live pooled connection, decorated
+// with the fields the Node Status UI renders today. isCustom is derived
+// from the pinned set, relayType from each relay's RelayType.
+func (r *Relay) handleList(_ context.Context) (ListResponse, error) {
+	pinned := make(map[string]struct{})
+	for _, p := range r.view.PinnedRelays() {
+		pinned[p.ID] = struct{}{}
+	}
+
+	connected := r.conn.ConnectedRelayIDs()
+	sort.Strings(connected)
+	items := make([]ListItem, 0, len(connected))
+	for _, id := range connected {
+		rel, ok := r.view.RelayByID(id)
+		if !ok {
+			continue
+		}
+		url := firstWSSAddress(rel)
+		if url == "" {
+			continue // no dialable address surfaced — would confuse the UI
+		}
+		_, isCustom := pinned[id]
+		items = append(items, ListItem{
+			URL:       url,
+			IsCustom:  isCustom,
+			RelayType: typeString(rel.Type),
+		})
+	}
+	return ListResponse{Items: items}, nil
+}
+
+// handleAdd pins the relay so Convergence keeps it running, and dials it
+// immediately so the relay is usable now rather than after the next
+// convergence tick.
+func (r *Relay) handleAdd(_ context.Context, req AddRequest) (AddResponse, error) {
+	url := strings.TrimSpace(req.URL)
+	if url == "" {
+		return AddResponse{}, fmt.Errorf("relay: url is required")
+	}
+	rt, err := parseType(req.RelayType)
+	if err != nil {
+		return AddResponse{}, err
+	}
+
+	rel, known := r.view.RelayByID(url)
+	if known {
+		rel.Type = rt
+		// Also carry any new address shape the caller supplied (today the
+		// Dart UI only ever sends a bare URL, and the ID equals it).
+	} else {
+		rel = network.Relay{
+			ID:        url,
+			Addresses: []network.Address{{Transport: network.TransportWSS, Addr: url}},
+			Type:      rt,
+		}
+	}
+
+	r.view.PinRelay(rel)
+	if err := r.conn.Connect(rel); err != nil {
+		// Pinning is durable — the next convergence tick will retry. Surface
+		// the dial failure without un-pinning: a transient network blip
+		// shouldn't undo the user's decision.
+		return AddResponse{}, fmt.Errorf("relay: connect %s: %w", url, err)
+	}
+	return AddResponse{OK: true}, nil
+}
+
+// handleRemove unpins, then disconnects immediately *unless the relay
+// carries a live subscription* — the same guard Convergence.converge()
+// applies (SubCount > 0 keeps the wire) — so the Node Status list reflects
+// the removal right away instead of showing a ghost entry until the next
+// convergence tick. This is ticket 04's break-then-make rule applied to an
+// explicit user removal: the pin dies now, the wire dies with it, and only
+// a standing subscription (someone's actual read stream) outranks the
+// user's decision.
+func (r *Relay) handleRemove(_ context.Context, req RemoveRequest) (RemoveResponse, error) {
+	url := strings.TrimSpace(req.URL)
+	if url == "" {
+		return RemoveResponse{}, fmt.Errorf("relay: url is required")
+	}
+	r.view.UnpinRelay(url)
+	if r.view.Health(url).SubCount == 0 {
+		// Best-effort: a relay already gone is a successful removal.
+		_ = r.conn.Disconnect(url)
+	}
+	return RemoveResponse{OK: true}, nil
+}
+
+// handleSetType flips a relay's RelayType in place. The connection is
+// untouched — only the classification changes.
+func (r *Relay) handleSetType(_ context.Context, req SetTypeRequest) (SetTypeResponse, error) {
+	url := strings.TrimSpace(req.URL)
+	if url == "" {
+		return SetTypeResponse{}, fmt.Errorf("relay: url is required")
+	}
+	rt, err := parseType(req.RelayType)
+	if err != nil {
+		return SetTypeResponse{}, err
+	}
+
+	rel, known := r.view.RelayByID(url)
+	if !known {
+		return SetTypeResponse{}, fmt.Errorf("relay: unknown relay %q", url)
+	}
+	rel.Type = rt
+	r.view.PinRelay(rel) // re-pin carries the new value through registry + pinned
+	return SetTypeResponse{OK: true}, nil
+}
+
+// firstWSSAddress returns the relay's first WSS URL, falling back to
+// whatever address it has — the UI only understands URLs, not transports.
+func firstWSSAddress(r network.Relay) string {
+	for _, a := range r.Addresses {
+		if a.Transport == network.TransportWSS {
+			return a.Addr
+		}
+	}
+	if len(r.Addresses) > 0 {
+		return r.Addresses[0].Addr
+	}
+	return ""
+}
