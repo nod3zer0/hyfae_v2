@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../shared/theme/app_theme.dart';
-import '../../src/core/contracts/backend_contracts.dart';
+import '../../shared/engine/engine_helper.dart';
 import '../../shared/engine_provider.dart';
 
 class WoTHistoryScreen extends ConsumerStatefulWidget {
@@ -15,6 +15,7 @@ class WoTHistoryScreen extends ConsumerStatefulWidget {
 class _WoTHistoryScreenState extends ConsumerState<WoTHistoryScreen> {
   List<dynamic> _evaluations = [];
   bool _loading = true;
+  Object? _error;
 
   @override
   void initState() {
@@ -23,40 +24,31 @@ class _WoTHistoryScreenState extends ConsumerState<WoTHistoryScreen> {
   }
 
   Future<void> _fetchEvaluations() async {
-    setState(() => _loading = true);
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
 
     try {
-      final engine = ref.read(engineProvider);
-      final subscription = engine.events.listen(_onEvent);
-
-      await engine.send(EngineRequest(
-        requestId: DateTime.now().millisecondsSinceEpoch,
+      // Was: fire the request, sleep a fixed 2 s, cancel, and render whatever
+      // happened to have arrived — an error event just meant an empty list and
+      // the "No evaluations yet" empty state lied about a broken fetch.
+      // Vocabulary (network.trust.*) stays until ticket 26's remap; this is
+      // only about making the failure visible.
+      final payload = await EngineHelper.sendQuery(
+        engine: ref.read(engineProvider),
         module: 'network',
         operation: 'trust.get_my_evaluations',
-        type: EngineOperationType.query,
-        payload: {},
-      ));
-
-      // Wait for response
-      await Future.delayed(const Duration(seconds: 2));
-      subscription.cancel();
-
-      if (mounted && _loading) {
-        setState(() => _loading = false);
-      }
-    } catch (e) {
-      debugPrint('Failed to fetch evaluations: $e');
-      setState(() => _loading = false);
-    }
-  }
-
-  void _onEvent(EngineEvent event) {
-    if (event.module != 'network') return;
-    if (event.operation != 'trust.get_my_evaluations') return;
-
-    if (event.type == 'result' && event.payload['items'] != null) {
+      );
+      if (!mounted) return;
       setState(() {
-        _evaluations = event.payload['items'] as List<dynamic>;
+        _evaluations = payload['items'] as List<dynamic>? ?? [];
+        _loading = false;
+      });
+    } on Object catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e;
         _loading = false;
       });
     }
@@ -96,7 +88,39 @@ class _WoTHistoryScreenState extends ConsumerState<WoTHistoryScreen> {
           ? const Center(
               child: CircularProgressIndicator(color: HyfaeColors.accent),
             )
-          : _evaluations.isEmpty
+          : _error != null
+              ? Center(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Icon(
+                        Icons.error_outline,
+                        size: 48,
+                        color: HyfaeColors.red,
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        'Could not load evaluations',
+                        style: TextStyle(color: HyfaeColors.textDim, fontSize: 16),
+                      ),
+                      const SizedBox(height: 8),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 32),
+                        child: Text(
+                          '$_error',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: HyfaeColors.textMuted, fontSize: 12),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      TextButton(
+                        onPressed: _fetchEvaluations,
+                        child: const Text('Retry'),
+                      ),
+                    ],
+                  ),
+                )
+              : _evaluations.isEmpty
               ? Center(
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,

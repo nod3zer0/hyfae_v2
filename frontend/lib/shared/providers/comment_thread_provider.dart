@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../src/core/contracts/backend_contracts.dart';
 import '../engine/engine_helper.dart';
 import '../engine_provider.dart';
 
@@ -44,31 +43,31 @@ final commentThreadProvider = NotifierProvider.autoDispose
 
 /// Thread controller, backed by the v3 comment module (comment.create /
 /// comment.list); see pkg/v3/modules/comment for the wire shape this mirrors.
+///
+/// The v3 engine emits no push events (ticket 32 tracks a resync mechanism),
+/// so the old `comment.new` subscription is gone — the thread only refreshes
+/// when [refresh] runs (on build and after [post]).
 class CommentThreadController extends Notifier<List<ThreadComment>> {
   CommentThreadController(this.root);
 
   final CommentRoot root;
-  StreamSubscription<EngineEvent>? _subscription;
-  int _requestId = 0;
 
   @override
   List<ThreadComment> build() {
-    _subscription = ref.read(engineProvider).events.listen(_onEvent);
-    ref.onDispose(() => _subscription?.cancel());
     unawaited(refresh());
     return const <ThreadComment>[];
   }
 
   Future<void> refresh() async {
-    await ref.read(engineProvider).send(
-      EngineRequest(
-        requestId: ++_requestId,
-        module: 'comment',
-        operation: 'list',
-        type: EngineOperationType.query,
-        payload: {'rootId': root.eventId},
-      ),
+    final payload = await EngineHelper.sendQuery(
+      engine: ref.read(engineProvider),
+      module: 'comment',
+      operation: 'list',
+      payload: {'rootId': root.eventId},
     );
+    final Object? items = payload['comments'];
+    if (items is! List) return;
+    state = items.whereType<Map>().map(_noteToComment).toList(growable: false);
   }
 
   /// Posts a top-level comment ([parentEventId] omitted) or a threaded reply.
@@ -84,22 +83,6 @@ class CommentThreadController extends Notifier<List<ThreadComment>> {
       },
     );
     await refresh();
-  }
-
-  void _onEvent(EngineEvent event) {
-    if (event.module != 'comment') return;
-
-    if (event.operation == 'list' && event.type == 'result') {
-      final Object? items = event.payload['comments'];
-      if (items is! List) return;
-      state = items.whereType<Map>().map(_noteToComment).toList(growable: false);
-      return;
-    }
-    if (event.operation == 'comment.new') {
-      if (event.payload['rootId']?.toString() == root.eventId) {
-        unawaited(refresh());
-      }
-    }
   }
 
   /// Maps one v3 network.Note (comment.list's payload rows) into a

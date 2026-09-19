@@ -40,7 +40,12 @@ UI is still being shaped, not reworked after.
 **Mechanism (round 3):** flags stay on `kind:1985` per ADR 0022, disambiguated
 from wiki endorsements by a label namespace rather than by value — three
 namespaces, because the user widened flags beyond negative-only in round 4
-("CW ... or some other neutral or even positive flags"):
+("CW ... or some other neutral or even positive flags"). (Correction on
+re-check: the premise that v3 wiki endorsements already consume 1985 was
+wrong — grep shows no 1985 anywhere in v3; endorse/debunk counts are unbuilt
+ticket 19 Group B work. The namespace decision stands regardless: 1985 is a
+shared NIP-32 kind, and any future Hyfae label use needs the namespace
+discipline just the same.)
 
 - `ugc` — warnings (spam, harassment, misinformation, illegal)
 - `annotation` — neutral, the CW refinement: `["L", "annotation"]` +

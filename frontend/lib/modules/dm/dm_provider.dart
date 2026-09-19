@@ -1,9 +1,13 @@
-import 'dart:async';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../shared/engine/engine_helper.dart';
-import '../../src/core/contracts/backend_contracts.dart';
 import '../../shared/engine_provider.dart';
+
+// `chat` has no v3 module (ticket 31 owns the port), so failures here are
+// permanent by construction: propagate them to the consumer's error branch
+// (both render one) instead of squashing to empty lists that read as "no
+// conversations", and skip Riverpod's default backoff-retry — it just hammers
+// a module that can only answer `unknown module`. Refreshes happen through
+// explicit invalidation (dm_chat_screen after sends).
 
 class DmConversation {
   final String peerPub;
@@ -20,23 +24,15 @@ class DmConversation {
 }
 
 final dmListProvider = FutureProvider<List<DmConversation>>((ref) async {
-  final engine = ref.watch(engineProvider);
+  final payload = await EngineHelper.sendQuery(
+    engine: ref.watch(engineProvider),
+    module: 'chat',
+    operation: 'list',
+  );
 
-  try {
-    final payload = await EngineHelper.sendQuery(
-      engine: engine,
-      module: 'chat',
-      operation: 'list',
-    );
-
-    final List<dynamic> rawItems = payload['items'] as List<dynamic>? ?? [];
-    return rawItems.map((e) => DmConversation.fromJson(Map<String, dynamic>.from(e))).toList();
-  } on TimeoutException {
-    return [];
-  } catch (e) {
-    return [];
-  }
-});
+  final List<dynamic> rawItems = payload['items'] as List<dynamic>? ?? [];
+  return rawItems.map((e) => DmConversation.fromJson(Map<String, dynamic>.from(e))).toList();
+}, retry: (_, _) => null);
 
 class DmMessage {
   final String id;
@@ -62,21 +58,13 @@ class DmMessage {
 }
 
 final dmMessagesProvider = FutureProvider.family<List<DmMessage>, String>((ref, arg) async {
-  final engine = ref.watch(engineProvider);
+  final payload = await EngineHelper.sendQuery(
+    engine: ref.watch(engineProvider),
+    module: 'chat',
+    operation: 'get_messages',
+    payload: {'pubkey': arg},
+  );
 
-  try {
-    final payload = await EngineHelper.sendQuery(
-      engine: engine,
-      module: 'chat',
-      operation: 'get_messages',
-      payload: {'pubkey': arg},
-    );
-
-    final List<dynamic> rawItems = payload['items'] as List<dynamic>? ?? [];
-    return rawItems.map((e) => DmMessage.fromJson(Map<String, dynamic>.from(e))).toList();
-  } on TimeoutException {
-    return [];
-  } catch (e) {
-    return [];
-  }
-});
+  final List<dynamic> rawItems = payload['items'] as List<dynamic>? ?? [];
+  return rawItems.map((e) => DmMessage.fromJson(Map<String, dynamic>.from(e))).toList();
+}, retry: (_, _) => null);

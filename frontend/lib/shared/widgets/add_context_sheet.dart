@@ -4,8 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../theme/app_theme.dart';
 import '../widgets/post_preview_widget.dart';
 import '../widgets/wot_score_badge.dart';
-import '../../src/core/contracts/backend_contracts.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
+import '../engine/engine_helper.dart';
 import '../../shared/engine_provider.dart';
 import '../../modules/wiki/wiki_article_screen.dart';
 import '../../modules/wiki/wiki_edit_screen.dart';
@@ -124,22 +124,28 @@ class _AddContextSheetState extends ConsumerState<AddContextSheet>
 
     setState(() => _submitting = true);
     try {
-      await ref.read(engineProvider).send(
-        EngineRequest(
-          requestId: DateTime.now().millisecondsSinceEpoch,
-          module: 'wiki',
-          operation: BackendEndpoints.postAttachWikiContext,
-          type: EngineOperationType.command,
-          payload: <String, Object?>{
-            'postId': widget.targetId,
-            'articleId': _selected!.id,
-          },
-        ),
+      await EngineHelper.sendCommand(
+        engine: ref.read(engineProvider),
+        module: 'wiki',
+        operation: BackendEndpoints.postAttachWikiContext,
+        payload: <String, Object?>{
+          'postId': widget.targetId,
+          'articleId': _selected!.id,
+        },
       );
       if (mounted) {
         Navigator.of(context).pop();
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Linked "${_selected!.title}" as context')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Context not linked: $e'),
+            backgroundColor: HyfaeColors.red,
+          ),
         );
       }
     } finally {

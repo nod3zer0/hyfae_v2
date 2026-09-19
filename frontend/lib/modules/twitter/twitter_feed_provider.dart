@@ -169,16 +169,6 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
         posts: parsed,
       );
     }
-
-    // Disabled auto-insertion of new posts to avoid disrupting reading
-    // TODO: Add a "New posts available" banner with manual refresh instead
-    // if (event.operation == BackendEndpoints.eventNew && event.type == 'event') {
-    //   final Object? raw = event.payload['item'];
-    //   if (raw is Map<String, Object?>) {
-    //     final Post post = PostSerializer.fromJson(raw);
-    //     state = state.copyWith(posts: <Post>[post, ...state.posts]);
-    //   }
-    // }
   }
 
   void _applyOptimisticAction({

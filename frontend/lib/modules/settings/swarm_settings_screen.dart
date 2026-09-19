@@ -51,26 +51,6 @@ class _SwarmSettingsScreenState extends ConsumerState<SwarmSettingsScreen> {
     }
   }
 
-  Future<void> _startVolunteer() async {
-    try {
-      await ref.read(swarmProvider.notifier).startVolunteer();
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Volunteer mode started')),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed: $e'),
-            backgroundColor: HyfaeColors.red,
-          ),
-        );
-      }
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final swarmAsync = ref.watch(swarmProvider);
@@ -248,40 +228,6 @@ class _SwarmSettingsScreenState extends ConsumerState<SwarmSettingsScreen> {
 
               if (state.running && state.p2pAvailable) ...[
                 const SizedBox(height: 16),
-
-                // Volunteer mode
-                const _SectionHeader(title: 'Volunteer Mode'),
-                const SizedBox(height: 8),
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: HyfaeColors.card,
-                    borderRadius: BorderRadius.circular(10),
-                    border:
-                        Border.all(color: HyfaeColors.border, width: 0.5),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Help mobile users upload media by volunteering your bandwidth. Your node will accept uploads and seed files to the swarm.',
-                        style: TextStyle(
-                          color: HyfaeColors.textDim,
-                          fontSize: 11,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      SizedBox(
-                        width: double.infinity,
-                        child: OutlinedButton.icon(
-                          onPressed: _startVolunteer,
-                          icon: const Icon(Icons.volunteer_activism, size: 16),
-                          label: const Text('Start Volunteering'),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
               ],
 
               const SizedBox(height: 16),

@@ -24,7 +24,10 @@ module wrapper.
       `relayUrl`/`coveredCount`/`uniqueCount`.
 - [ ] `wantlist.broadcast` accepts the four payload variants the four call sites
       send (`tag-range`, `author-range`, `event`, `d-tag`) and reaches the
-      existing wantlist machinery.
+      existing wantlist machinery — note the machinery is *not yet wired*:
+      `Backfill` is instantiated nowhere in `cmd/hyfae_ffi/engine.go`, so this
+      box includes wiring the backfill into the engine build, not just wrapping
+      a live instance.
 - [ ] `API.md` regenerated; freshness test green.
 - [ ] Dart: `coverage_provider.dart` and `backfill_status_provider.dart` cut over
       (on 22's EngineHelper base); the coverage card distinguishes "no data /

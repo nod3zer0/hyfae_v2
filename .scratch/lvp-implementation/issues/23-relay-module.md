@@ -32,6 +32,9 @@ convergence coexist rather than one silently overriding the other.
       same guard applies to an explicit user removal, or state the difference).
 - [ ] Pinned relays survive convergence: a regression test proving a pinned relay
       stays in `Convergence`'s target set when coverage would otherwise drop it.
+      (The invariant test already exists — `TestConvergence_PinnedRelayCoexistsAndIsNeverAutoDisconnected`,
+      `convergence_test.go:222`; this box reduces to: the same guarantee holds
+      when pinning happens through the new `relay` module ops, not raw NetworkView.)
 - [ ] `set_type` changes a relay's `RelayType` without dropping the connection.
 - [ ] `API.md` regenerated (`TestAPIDoc_IsUpToDate` fails until it is).
 - [ ] Dart: `relay_list_provider.dart` payload keys confirmed against the real

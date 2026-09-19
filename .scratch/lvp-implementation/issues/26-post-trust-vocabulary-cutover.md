@@ -39,7 +39,10 @@ unreachable from the UI: real backends with no caller. This ticket is the wiring
       an Agreement-axis rating, matching the glossary (Agreement is first-person and
       direct — verify the button maps to a real rating, not a synthetic blend).
 - [ ] Tag-repair: `twitter.post.tag_repair`/`get_tag_repairs` →
-      `rating.dispute`/`rating.resolveDispute` (ticket 11's tag-repair-as-dispute).
+      `rating.dispute`/`rating.resolveDispute` (tag-repair-as-dispute is ticket
+      08's design — `dispute`/`resolveDispute` with a resolved-invalid verdict
+      halving the disputer's trust in that tag — implemented in the rating
+      module; not ticket 11's).
       `tag_repair_sheet.dart`'s unconditional "Tag repair submitted" snackbar is
       removed here (22 makes the failure visible; this rewires the call).
 - [ ] Compass evaluation: `network.trust.evaluate` → `rating.rate`; WoT-history

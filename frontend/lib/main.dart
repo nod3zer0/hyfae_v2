@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:media_kit/media_kit.dart';
 
@@ -5,6 +6,18 @@ import 'package:frontend/app.dart';
 import 'package:frontend/src/app/bootstrap.dart';
 
 Future<void> main() async {
+  // Last-resort visibility: provider-level handling (EngineHelper + explicit
+  // error surfaces) is the first line, but anything that still escapes must
+  // reach the console instead of vanishing — silent failure is what let
+  // `unknown module "relay"` sit unnoticed for a full cutover.
+  FlutterError.onError = (FlutterErrorDetails details) {
+    debugPrint('[flutter-error] ${details.exception}');
+    FlutterError.presentError(details);
+  };
+  PlatformDispatcher.instance.onError = (Object error, StackTrace stack) {
+    debugPrint('[async-error] $error\n$stack');
+    return false; // let the default handler report it too
+  };
   WidgetsFlutterBinding.ensureInitialized();
   // Registers media_kit's native libraries before any Player is constructed
   // (feed_video_player.dart) — required once at process startup regardless

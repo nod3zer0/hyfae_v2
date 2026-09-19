@@ -19,7 +19,6 @@ abstract final class BackendEndpoints {
   static const String wikiCreateFromPost = 'create_wiki_from_post';
   static const String wikiGetVersions = 'get_wiki_versions';
   static const String wikiGetDag = 'wiki.get_dag';
-  static const String wikiEndorse = 'wiki.endorse';
   static const String wikiGetPostContext = 'get_post_wiki_context';
   static const String wikiProposeMerge = 'wiki.propose_merge';
   static const String wikiListMergeRequests = 'wiki.list_merge_requests';
@@ -29,22 +28,16 @@ abstract final class BackendEndpoints {
   static const String wikiListLibrary = 'wiki.list_library';
   static const String wikiGetBacklinks = 'wiki.get_backlinks';
 
-  // Comments (v3: comment module, see backend/pkg/v3/modules/comment)
-  static const String commentCreate = 'create';
-  static const String commentList = 'list';
-
   // Tags
   static const String twitterFeedByTag = 'feed.by_tag';
   static const String twitterPostTagRepair = 'post.tag_repair';
   static const String twitterPostGetTagRepairs = 'post.get_tag_repairs';
   static const String twitterPostDebug = 'post.debug';
   static const String coreTagCreate = 'tag.create';
-  static const String coreTagSearch = 'tag.search';
   static const String coreConfigSet = 'config.set';
   static const String coreConfigGetPrefix = 'config.get_prefix';
 
   // Media
-  static const String mediaUpload = 'upload';
   static const String mediaConfigGet = 'config.get';
   static const String mediaConfigSet = 'config.set';
 
@@ -54,13 +47,9 @@ abstract final class BackendEndpoints {
   static const String swarmStop = 'stop';
   static const String swarmConfigGet = 'config.get';
   static const String swarmConfigSet = 'config.set';
-  static const String swarmPeersList = 'peers.list';
   static const String swarmStatsLocal = 'stats.local';
   static const String swarmStatsCommunity = 'stats.community';
   static const String swarmMediaCached = 'media.cached';
-  static const String swarmVolunteerStart = 'volunteer.start';
-  static const String swarmUploadRequest = 'upload.request';
-  static const String swarmUploadsList = 'uploads.list';
 
   // Cross-module
   static const String postAttachWikiContext = 'attach_wiki_context';
@@ -69,23 +58,6 @@ abstract final class BackendEndpoints {
   // Network / Profile
   static const String networkGraphGet = 'graph.get';
 
-  // Relay
-  static const String relayBootstrap = 'bootstrap';
-
   // Rendezvous / Wantlist (Archive Mode)
   static const String rendezvousWantlistBroadcast = 'wantlist.broadcast';
-
-  // Event Push Types
-  static const String eventNew = 'event.new';
-  static const String relayNegotiationUpdate = 'relay.negotiation.update';
-
-  // Legacy/unused endpoints remaining from before (kept for compat)
-  static const String twitterRefresh = 'feed.refresh';
-  static const String twitterProfileOpen = 'profile.open';
-  static const String twitterPostByTag = 'post.publish.by_tag';
-  static const String twitterFollowTag = 'tag.follow';
-  static const String wikiSearch = 'page.search'; // replaced by articles.search
-  static const String wikiEdit = 'page.edit'; // replaced by article.edit
-  static const String wikiCreate = 'page.create'; // replaced by create_wiki_from_post
-  static const String wikiHistory = 'page.history';
 }

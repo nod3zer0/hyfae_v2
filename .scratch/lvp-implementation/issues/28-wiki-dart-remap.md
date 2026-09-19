@@ -35,7 +35,8 @@ remapping onto a half op set would mean cutting twice)
       — there is no server-synthesized "primary revision" anymore.
 - [ ] WoT-weighted **accept-version** — glossary: *current head is what
       consensus accepts, not what the author last saved* — is a capability v3
-      lacks (ADR 0026). The per-reader explicit revision choice above is the
+      lacks (design not yet recorded anywhere — ticket 19 Group B owns it; no
+      ADR exists yet). The per-reader explicit revision choice above is the
       interim honest behavior; WoT-weighted scoring itself lands with ticket 19
       Group B and lifts this line when it does. Do not fabricate a score.
 - [ ] Merge-request screen remapped to 27's inbox query; Accept/Reject call

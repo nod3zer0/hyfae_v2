@@ -22,6 +22,10 @@ module stays ignorant of the social graph, and by-tag feeds are untouched.
 - [ ] `follow` module registered: `follow.add`, `follow.remove`, `follow.list`
       via `module.Op[Req,Resp]`, backed by `FollowGraph` (publishing/parsing the
       kind-3 event as the graph's wire representation, per CONTEXT.md's Note).
+      Larger than it reads: `follows.go` is currently **in-memory only** — no
+      persistence, no kind-3 publish or ingest anywhere in v3 — so this box
+      includes a repository surface for the graph plus the publish/ingest
+      path, not just module plumbing.
 - [ ] `post.feed` gains optional `authors: []string` (empty/absent = no filter).
       No `followsOnly` flag, no separate `post.followsFeed` op — the post module
       does not import the social graph (decision of this batch; the same

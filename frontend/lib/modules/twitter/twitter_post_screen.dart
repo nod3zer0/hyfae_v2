@@ -7,8 +7,8 @@ import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/compass_grid.dart';
 import '../../shared/widgets/compass_toggle_button.dart';
 import '../../shared/widgets/tag_chip.dart';
-import '../../src/core/contracts/backend_contracts.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
+import '../../shared/engine/engine_helper.dart';
 import '../../shared/engine_provider.dart';
 import '../trust/trust_service.dart';
 import 'twitter_feed_provider.dart';
@@ -39,36 +39,16 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
   List<Post> _replies = [];
   List<dynamic> _tagRepairs = [];
   bool _loading = true;
-  int? _pendingRequestId;
   bool _showIntent = false;
   double _intentX = 0.0;
   double _intentY = 0.0;
+
+  Object? _error;
 
   // Which post/reply a send targets — defaults to the thread root, retargeted by
   // tapping "Thread" on any reply's card (see _setReplyTarget).
   late String _replyTargetId = widget.postId;
   String? _replyTargetLabel;
-
-  void _onEvent(EngineEvent event) {
-    if (event.module != 'twitter') return;
-
-    final baseId = _pendingRequestId ?? 0;
-    if (event.requestId == baseId || event.requestId == baseId + 1 || event.requestId == baseId + 2) {
-      if (event.operation == BackendEndpoints.twitterPostGet && event.type == 'result') {
-        setState(() => _rootPost = PostSerializer.fromJson(event.payload));
-      } else if (event.operation == BackendEndpoints.twitterPostGetReplies && event.type == 'result') {
-        if (event.payload['items'] != null) {
-          setState(() => _replies = PostSerializer.fromJsonList(event.payload['items'] as List));
-        }
-        setState(() => _loading = false);
-        _pendingRequestId = null;
-      } else if (event.operation == BackendEndpoints.twitterPostGetTagRepairs && event.type == 'result') {
-        if (event.payload['items'] != null) {
-          setState(() => _tagRepairs = event.payload['items'] as List<dynamic>);
-        }
-      }
-    }
-  }
 
   @override
   void initState() {
@@ -81,49 +61,61 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
     }
   }
 
+  /// `twitter` has no v3 module — every query below errors out of
+  /// [EngineHelper.sendQuery] and lands in `_error` instead of the old
+  /// 3 s timeout pretending "no replies". Vocabulary remap is ticket 26.
   Future<void> _fetchPostAndReplies() async {
-    setState(() => _loading = true);
-    final requestId = DateTime.now().millisecondsSinceEpoch;
-    _pendingRequestId = requestId;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
 
     try {
       final engine = ref.read(engineProvider);
 
-      final subscription = engine.events.listen(_onEvent);
+      final results = await Future.wait<dynamic>([
+        EngineHelper.sendQuery(
+          engine: engine,
+          module: 'twitter',
+          operation: BackendEndpoints.twitterPostGet,
+          payload: {'postId': widget.postId},
+        ),
+        EngineHelper.sendQuery(
+          engine: engine,
+          module: 'twitter',
+          operation: BackendEndpoints.twitterPostGetReplies,
+          payload: {'postId': widget.postId},
+        ),
+        EngineHelper.sendQuery(
+          engine: engine,
+          module: 'twitter',
+          operation: BackendEndpoints.twitterPostGetTagRepairs,
+          payload: {'postId': widget.postId},
+        ),
+      ]);
 
-      await engine.send(EngineRequest(
-        requestId: requestId,
-        module: 'twitter',
-        operation: BackendEndpoints.twitterPostGet,
-        type: EngineOperationType.query,
-        payload: {'postId': widget.postId},
-      ));
+      if (!mounted) return;
+      final postPayload = results[0] as Map<String, dynamic>;
+      final repliesPayload = results[1] as Map<String, dynamic>;
+      final repairsPayload = results[2] as Map<String, dynamic>;
 
-      await engine.send(EngineRequest(
-        requestId: requestId + 1,
-        module: 'twitter',
-        operation: BackendEndpoints.twitterPostGetReplies,
-        type: EngineOperationType.query,
-        payload: {'postId': widget.postId},
-      ));
-
-      await engine.send(EngineRequest(
-        requestId: requestId + 2,
-        module: 'twitter',
-        operation: BackendEndpoints.twitterPostGetTagRepairs,
-        type: EngineOperationType.query,
-        payload: {'postId': widget.postId},
-      ));
-
-      await Future.delayed(const Duration(seconds: 3));
-      subscription.cancel();
-
-      if (mounted && _loading) {
-        setState(() => _loading = false);
-      }
+      setState(() {
+        _rootPost = PostSerializer.fromJson(postPayload);
+        if (repliesPayload['items'] != null) {
+          _replies = PostSerializer.fromJsonList(repliesPayload['items'] as List);
+        }
+        if (repairsPayload['items'] != null) {
+          _tagRepairs = repairsPayload['items'] as List<dynamic>;
+        }
+        _loading = false;
+      });
     } catch (e) {
-      debugPrint('Failed to fetch post/replies: $e');
-      setState(() => _loading = false);
+      if (mounted) {
+        setState(() {
+          _error = e;
+          _loading = false;
+        });
+      }
     }
   }
 
@@ -214,10 +206,13 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
         });
         _clearReplyTarget();
         FocusScope.of(context).unfocus();
+        final messenger = ScaffoldMessenger.of(context);
         await _fetchPostAndReplies();
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Reply sent')),
-        );
+        if (mounted) {
+          messenger.showSnackBar(
+            const SnackBar(content: Text('Reply sent')),
+          );
+        }
       }
     } catch (e) {
       if (mounted) {
@@ -248,8 +243,30 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
       resizeToAvoidBottomInset: true,
       body: Column(
         children: <Widget>[
-          // Original post
-          if (_loading && _rootPost == null)
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                children: <Widget>[
+                  const Icon(Icons.error_outline,
+                      size: 40, color: HyfaeColors.red),
+                  const SizedBox(height: 8),
+                  Text('$_error',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                          color: HyfaeColors.textDim, fontSize: 13)),
+                  const SizedBox(height: 12),
+                  TextButton.icon(
+                    onPressed: _fetchPostAndReplies,
+                    icon: const Icon(Icons.refresh,
+                        size: 18, color: HyfaeColors.accent),
+                    label: const Text('Retry',
+                        style: TextStyle(color: HyfaeColors.accent)),
+                  ),
+                ],
+              ),
+            )
+          else if (_loading && _rootPost == null)
             const Padding(
               padding: EdgeInsets.all(24),
               child: Center(child: CircularProgressIndicator(color: HyfaeColors.accent)),

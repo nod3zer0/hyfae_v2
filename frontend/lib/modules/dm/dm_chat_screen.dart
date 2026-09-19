@@ -1,12 +1,10 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/avatar_widget.dart';
 import '../../src/core/identity/identity_provider.dart';
-import '../../src/core/contracts/backend_contracts.dart';
+import '../../shared/engine/engine_helper.dart';
 import '../../shared/engine_provider.dart';
 import 'dm_provider.dart';
 
@@ -24,65 +22,47 @@ class DmChatScreen extends ConsumerStatefulWidget {
   ConsumerState<DmChatScreen> createState() => _DmChatScreenState();
 }
 
+// No push listener: v3 emits no delivery for module-initiated events
+// (module.MemoryNotifier is an unwired placeholder; the FFI shim sends only
+// result/ack/error), so the old 'chat_update' listener was dead code. Refresh
+// happens explicitly after sends, and incoming messages need ticket 32.
 class _DmChatScreenState extends ConsumerState<DmChatScreen> {
   final TextEditingController _msgController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
-  StreamSubscription<EngineEvent>? _syncSubscription;
-
-  @override
-  void initState() {
-    super.initState();
-    // Schedule listener attachment so ref is fully available
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final engine = ref.read(engineProvider);
-      _syncSubscription = engine.events.where((e) => e.type == 'chat_update').listen((_) {
-        // External message arrived through websocket daemon!
-        ref.invalidate(dmMessagesProvider(widget.peer));
-        ref.invalidate(dmListProvider);
-        _scrollToBottom();
-      });
-    });
-  }
 
   @override
   void dispose() {
-    _syncSubscription?.cancel();
     _msgController.dispose();
     _scrollController.dispose();
     super.dispose();
   }
 
-  void _sendMessage() async {
+  Future<void> _sendMessage() async {
     final text = _msgController.text.trim();
     if (text.isEmpty) return;
-    
-    _msgController.clear(); // Clear immediately for snappy UX
 
-    final engine = ref.read(engineProvider);
-    final reqId = DateTime.now().millisecondsSinceEpoch;
-    engine.send(EngineRequest(
-      module: 'chat',
-      operation: 'send',
-      requestId: reqId,
-      type: EngineOperationType.command,
-      payload: {
-        'pubkey': widget.peer,
-        'content': text,
-      },
-    ));
-    
-    // Wait for backend confirmation (result or ack), then refresh
     try {
-      await engine.events.firstWhere(
-        (e) => e.module == 'chat' && e.operation == 'send' && e.requestId == reqId && (e.type == 'result' || e.type == 'error')
-      ).timeout(const Duration(seconds: 4));
-    } on TimeoutException catch (_) {
-      // Backend might not respond for stand-alone writes — still refresh
+      // Awaited: a `chat` module that doesn't exist must fail visibly, not
+      // after a 4 s wait on a response whose 'ack' type this waiter used to
+      // omit — which timed out successfully and refreshed to nothing.
+      await EngineHelper.sendCommand(
+        engine: ref.read(engineProvider),
+        module: 'chat',
+        operation: 'send',
+        payload: {'pubkey': widget.peer, 'content': text},
+      );
+      _msgController.clear();
+      ref.invalidate(dmMessagesProvider(widget.peer));
+      ref.invalidate(dmListProvider);
+      _scrollToBottom();
+    } on Object catch (e) {
+      // Keep the draft in the field; a message that never left the device
+      // should not look like one that did.
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Message not sent: $e')),
+      );
     }
-    
-    ref.invalidate(dmMessagesProvider(widget.peer));
-    ref.invalidate(dmListProvider);
-    _scrollToBottom();
   }
   
   void _scrollToBottom() {

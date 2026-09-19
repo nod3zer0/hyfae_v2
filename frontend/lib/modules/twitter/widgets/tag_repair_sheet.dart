@@ -4,8 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../shared/theme/app_theme.dart';
 import '../../../shared/providers/topic_provider.dart';
 import '../../../shared/widgets/tag_chip.dart';
-import '../../../src/core/contracts/backend_contracts.dart';
 import '../../../src/core/contracts/backend_endpoints.dart';
+import '../../../shared/engine/engine_helper.dart';
 import '../../../shared/engine_provider.dart';
 
 class TagRepairSheet extends ConsumerStatefulWidget {
@@ -71,23 +71,29 @@ class _TagRepairSheetState extends ConsumerState<TagRepairSheet> {
     if (_suggestedTags.isEmpty) return;
     setState(() => _submitting = true);
     try {
-      await ref.read(engineProvider).send(
-            EngineRequest(
-              requestId: DateTime.now().millisecondsSinceEpoch,
-              module: 'twitter',
-              operation: BackendEndpoints.twitterPostTagRepair,
-              type: EngineOperationType.command,
-              payload: <String, Object?>{
-                'postId': widget.postId,
-                'suggestedTags': _suggestedTags,
-                'reason': _reasonController.text.trim(),
-              },
-            ),
-          );
+      await EngineHelper.sendCommand(
+        engine: ref.read(engineProvider),
+        module: 'twitter',
+        operation: BackendEndpoints.twitterPostTagRepair,
+        payload: <String, Object?>{
+          'postId': widget.postId,
+          'suggestedTags': _suggestedTags,
+          'reason': _reasonController.text.trim(),
+        },
+      );
       if (mounted) {
         Navigator.of(context).pop();
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Tag repair submitted')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Tag repair not submitted: $e'),
+            backgroundColor: HyfaeColors.red,
+          ),
         );
       }
     } finally {

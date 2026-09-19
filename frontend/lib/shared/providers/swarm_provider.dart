@@ -161,15 +161,6 @@ class SwarmNotifier extends AsyncNotifier<SwarmState> {
     );
     ref.invalidateSelf();
   }
-
-  Future<void> startVolunteer() async {
-    final engine = ref.read(engineProvider);
-    await EngineHelper.sendCommand(
-      engine: engine,
-      module: 'swarm',
-      operation: BackendEndpoints.swarmVolunteerStart,
-    );
-  }
 }
 
 final swarmLocalStatsProvider =

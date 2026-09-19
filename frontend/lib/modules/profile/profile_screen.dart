@@ -1,16 +1,13 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../shared/engine/engine_helper.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/avatar_widget.dart';
-import '../../shared/widgets/error_handler.dart';
 import '../../shared/widgets/reputation_radar_chart.dart';
 import '../settings/settings_screen.dart';
 import '../wot_history/wot_history_screen.dart';
-import '../../src/core/contracts/backend_contracts.dart';
 import '../../src/core/identity/identity_provider.dart';
 import '../../shared/engine_provider.dart';
 import '../friendship/friendship_provider.dart';
@@ -187,39 +184,22 @@ class ProfileScreen extends ConsumerWidget {
                       return;
                     }
 
-                    final engine = ref.read(engineProvider);
                     // 'network' has no v3 backend module yet at all — this
-                    // errors out gracefully below rather than crashing.
-                    // identity no longer carries a private key (the new
-                    // engine never takes one over the wire), so there's
-                    // nothing meaningful left to put in 'activePriv'.
-                    final req = EngineRequest(
-                      module: 'network',
-                      operation: 'follow',
-                      requestId: DateTime.now().millisecondsSinceEpoch,
-                      type: EngineOperationType.command,
-                      payload: {
-                        'npub': targetNpub,
-                      },
-                    );
-
+                    // errors out below rather than crashing. identity no
+                    // longer carries a private key (the new engine never
+                    // takes one over the wire), so there's nothing meaningful
+                    // left to put in 'activePriv'.
                     try {
-                      await engine.send(req);
-                      final response = await engine.events.firstWhere(
-                        (e) => e.requestId == req.requestId &&
-                            (e.type == 'result' || e.type == 'error' || e.type == 'ack'),
-                      ).timeout(const Duration(seconds: 5));
+                      await EngineHelper.sendCommand(
+                        engine: ref.read(engineProvider),
+                        module: 'network',
+                        operation: 'follow',
+                        payload: {
+                          'npub': targetNpub,
+                        },
+                      );
 
                       if (!context.mounted) return;
-
-                      if (response.type == 'error') {
-                        final msg = response.payload['message'] as String? ?? 'Unknown error';
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text('Follow failed: $msg',
-                            style: const TextStyle(color: HyfaeColors.red))),
-                        );
-                        return;
-                      }
 
                       Navigator.pop(ctx);
                       ScaffoldMessenger.of(context).showSnackBar(
@@ -230,19 +210,11 @@ class ProfileScreen extends ConsumerWidget {
                         )),
                       );
                       ref.invalidate(networkGraphProvider);
-                    } on TimeoutException {
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Follow timed out — check backend logs',
-                            style: TextStyle(color: HyfaeColors.red))),
-                        );
-                      }
                     } catch (e) {
                       if (context.mounted) {
-                        ErrorHandler.showError(
-                          context,
-                          'Failed to extend network',
-                          e,
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('Follow failed: $e',
+                            style: const TextStyle(color: HyfaeColors.red))),
                         );
                       }
                     }
@@ -541,33 +513,23 @@ class _PostsTab extends ConsumerWidget {
                             final identity = identityState.value;
                             if (identity == null) return;
 
-                            final engine = watchRef.read(engineProvider);
                             // 'network' has no v3 backend module yet at all
-                            // — this errors out gracefully below rather
-                            // than crashing. identity no longer carries a
-                            // private key (the new engine never takes one
-                            // over the wire), so there's nothing
-                            // meaningful left to put in 'activePriv'.
-                            final req = EngineRequest(
-                              module: 'network',
-                              operation: 'unfollow',
-                              requestId: DateTime.now().millisecondsSinceEpoch,
-                              type: EngineOperationType.command,
-                              payload: {
-                                'npub': follow.id,
-                              },
-                            );
-
+                            // — this errors out below rather than crashing.
                             try {
-                              await engine.send(req);
-                              Future.delayed(const Duration(milliseconds: 300), () {
-                                watchRef.invalidate(networkGraphProvider);
-                              });
+                              await EngineHelper.sendCommand(
+                                engine: watchRef.read(engineProvider),
+                                module: 'network',
+                                operation: 'unfollow',
+                                payload: {
+                                  'npub': follow.id,
+                                },
+                              );
+                              watchRef.invalidate(networkGraphProvider);
                             } catch (e) {
                               if (context.mounted) {
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   SnackBar(
-                                      content: Text('Failed: $e',
+                                      content: Text('Unfollow failed: $e',
                                           style: const TextStyle(
                                               color: HyfaeColors.red))),
                                 );
@@ -742,6 +704,7 @@ class _ReputationTab extends ConsumerStatefulWidget {
 
 class _ReputationTabState extends ConsumerState<_ReputationTab> {
   Map<String, dynamic>? _wotData;
+  Object? _error;
   bool _loading = true;
 
   @override
@@ -751,41 +714,31 @@ class _ReputationTabState extends ConsumerState<_ReputationTab> {
   }
 
   Future<void> _fetchWoTData() async {
-    setState(() => _loading = true);
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
 
     try {
-      final engine = widget.ref.read(engineProvider);
-      final subscription = engine.events.listen(_onEvent);
-
-      await engine.send(EngineRequest(
-        requestId: DateTime.now().millisecondsSinceEpoch,
+      final data = await EngineHelper.sendQuery(
+        engine: widget.ref.read(engineProvider),
         module: 'network',
         operation: 'trust.get_profile',
-        type: EngineOperationType.query,
         payload: {'subjectPub': widget.authorPubkey ?? ''},
-      ));
-
-      await Future.delayed(const Duration(seconds: 2));
-      subscription.cancel();
-
-      if (mounted && _loading) {
-        setState(() => _loading = false);
+      );
+      if (mounted) {
+        setState(() {
+          _wotData = data;
+          _loading = false;
+        });
       }
     } catch (e) {
-      debugPrint('Failed to fetch WoT data: $e');
-      setState(() => _loading = false);
-    }
-  }
-
-  void _onEvent(EngineEvent event) {
-    if (event.module != 'network') return;
-    if (event.operation != 'trust.get_profile') return;
-
-    if (event.type == 'result') {
-      setState(() {
-        _wotData = event.payload;
-        _loading = false;
-      });
+      if (mounted) {
+        setState(() {
+          _error = e;
+          _loading = false;
+        });
+      }
     }
   }
 
@@ -794,6 +747,35 @@ class _ReputationTabState extends ConsumerState<_ReputationTab> {
     if (_loading) {
       return const Center(
         child: CircularProgressIndicator(color: HyfaeColors.accent),
+      );
+    }
+
+    final error = _error;
+    if (error != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.error_outline,
+                  size: 40, color: HyfaeColors.red),
+              const SizedBox(height: 12),
+              Text('$error',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                      color: HyfaeColors.textDim, fontSize: 13)),
+              const SizedBox(height: 16),
+              TextButton.icon(
+                onPressed: _fetchWoTData,
+                icon: const Icon(Icons.refresh,
+                    size: 18, color: HyfaeColors.accent),
+                label: const Text('Retry',
+                    style: TextStyle(color: HyfaeColors.accent)),
+              ),
+            ],
+          ),
+        ),
       );
     }
 

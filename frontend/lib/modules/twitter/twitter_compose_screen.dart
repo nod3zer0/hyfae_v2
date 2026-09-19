@@ -9,10 +9,6 @@ import '../../shared/models/post.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/compass_grid.dart';
 import '../../shared/providers/topic_provider.dart';
-import '../../src/core/contracts/backend_contracts.dart';
-import '../../shared/engine_provider.dart';
-
-import '../../shared/providers/swarm_provider.dart';
 import 'twitter_feed_provider.dart';
 
 class TwitterComposeScreen extends ConsumerStatefulWidget {
@@ -35,19 +31,13 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
 
   final List<XFile> _selectedMedia = [];
   final ImagePicker _picker = ImagePicker();
-  StreamSubscription<EngineEvent>? _uploadSub;
-  final Map<int, Completer<MediaAttachment?>> _uploadCompleters = {};
-  int _requestCounter = 0;
 
   @override
   void dispose() {
     _contentController.dispose();
     _tagSearchController.dispose();
-    _uploadSub?.cancel();
     super.dispose();
   }
-
-  int _nextRequestId() => ++_requestCounter + DateTime.now().millisecondsSinceEpoch;
 
   void _addTag(String tag) {
     final normalized = tag.trim().toLowerCase();
@@ -107,74 +97,24 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
     setState(() => _selectedMedia.removeAt(index));
   }
 
+  /// Honest stub: v3 has no `media` module (engine answers
+  /// `unknown module "media"` — the old code used to swallow that and post
+  /// the caption as if the image had attached). Fails loudly so the user
+  /// knows nothing was uploaded.
   Future<List<MediaAttachment>> _uploadMedia() async {
-    if (_selectedMedia.isEmpty) return [];
+    if (_selectedMedia.isEmpty) return const [];
 
-    final engine = ref.read(engineProvider);
-
-    _uploadSub ??= engine.events.listen((event) {
-      if (event.module == 'media' && event.operation == 'upload' && event.type == 'result') {
-        final reqId = event.requestId;
-        if (reqId != null && _uploadCompleters.containsKey(reqId)) {
-          final url = event.payload['url']?.toString();
-          final cid = event.payload['cid']?.toString();
-          // Blossom may be disabled, in which case upload only returns a
-          // cid/sha256 (the file is still stored locally and postable via
-          // P2P) — only treat it as failed if neither is present.
-          if ((url != null && url.isNotEmpty) || (cid != null && cid.isNotEmpty)) {
-            _uploadCompleters[reqId]!.complete(MediaAttachment(
-              url: (url != null && url.isNotEmpty) ? url : null,
-              cid: (cid != null && cid.isNotEmpty) ? cid : null,
-              sha256: event.payload['sha256']?.toString(),
-              mimeType: event.payload['mimeType']?.toString(),
-              width: event.payload['width'] is num ? (event.payload['width'] as num).toInt() : null,
-              height: event.payload['height'] is num ? (event.payload['height'] as num).toInt() : null,
-            ));
-          } else {
-            _uploadCompleters[reqId]!.complete(null);
-          }
-        }
-      }
-      if (event.module == 'media' && event.operation == 'upload' && event.type == 'error') {
-        final reqId = event.requestId;
-        if (reqId != null && _uploadCompleters.containsKey(reqId)) {
-          _uploadCompleters[reqId]!.complete(null);
-        }
-      }
-    });
-
-    bool useP2P = false;
-    try {
-      final swarmState = await ref.read(swarmProvider.future);
-      useP2P = swarmState.enabled == 'true';
-    } catch (_) {}
-
-    final results = <MediaAttachment>[];
-    for (final file in _selectedMedia) {
-      final reqId = _nextRequestId();
-      final completer = Completer<MediaAttachment?>();
-      _uploadCompleters[reqId] = completer;
-
-      await engine.send(EngineRequest(
-        requestId: reqId,
-        module: 'media',
-        operation: 'upload',
-        type: EngineOperationType.command,
-        payload: {'filePath': file.path, 'useP2P': useP2P},
-      ));
-
-      final attachment = await completer.future.timeout(
-        const Duration(seconds: 30),
-        onTimeout: () => null,
+    const message =
+        'Media upload is unavailable in v3; remove the attachments to post.';
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(message),
+          backgroundColor: HyfaeColors.red,
+        ),
       );
-      _uploadCompleters.remove(reqId);
-
-      if (attachment != null) {
-        results.add(attachment);
-      }
     }
-
-    return results;
+    throw Exception(message);
   }
 
   Future<void> _submitPost() async {

@@ -4,7 +4,7 @@
 compares what the frontend calls against what the engine registers*: the backend
 has `TestAPIDoc_IsUpToDate` proving `API.md` matches the registry, but no test,
 type, or tool connects the Dart side's `module:`/`operation:` strings to it, so
-61 frontend ops drifted from 43 backend ops with a green suite on both sides —
+61 frontend ops drifted from 43 backend ops (as of the audit that filed this ticket; re-measured 2026-09-19 at ~70 frontend pairs / 46 backend ops — the direction is the finding, not the digits) with a green suite on both sides —
 and ticket 19's own green test made it vivid: its live round trip called
 `wiki.search`/`wiki.trending` directly and passed while the app's providers called
 `wiki.articles.search`/`articles.trending` and silently failed. Two halves, one
