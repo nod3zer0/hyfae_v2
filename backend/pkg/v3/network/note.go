@@ -23,6 +23,13 @@ type Note struct {
 	// tags are most active, and reading a tag queries those same relays.
 	Tags []string
 
+	// DTag is the "d" tag of a parameterized-replaceable event — the stable
+	// identifier addressing one article/channel/etc. across its author's
+	// revisions (e.g. a NIP-54 wiki article). The (kind, DTag, author) triple
+	// is how a peer asks for a revision it doesn't hold, so WantList's d-tag
+	// search matches against this field.
+	DTag string
+
 	// SeenOn records the relay IDs where this client received the note. It is
 	// transient provenance — populated on ingest, never serialised to the wire —
 	// and is what lets a reply be delivered back to the relay the parent lives on.

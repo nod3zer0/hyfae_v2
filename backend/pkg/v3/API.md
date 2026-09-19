@@ -357,6 +357,46 @@ _None._
 |---|---|
 | `ok` | `bool` |
 
+## rendezvous
+
+### rendezvous.coverage.get
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `totalFollows` | `int` |
+| `reachableFollows` | `int` |
+| `coverageRatio` | `float64` |
+| `perRelay` | `[]rendezvous.RelayCoverageItem` |
+
+### rendezvous.wantlist.broadcast
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `type` | `string` |
+| `tag` | `string` |
+| `author` | `string` |
+| `since` | `int64` |
+| `until` | `int64` |
+| `mode` | `string` |
+| `eventId` | `string` |
+| `dTag` | `string` |
+| `kind` | `int` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `queryId` | `string` |
+| `handle` | `string` |
+
 ## swarm
 
 ### swarm.config.get

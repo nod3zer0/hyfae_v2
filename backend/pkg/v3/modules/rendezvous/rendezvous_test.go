@@ -1,0 +1,295 @@
+// Package rendezvous_test proves the module against a real engine, the
+// same way relay_test does: a pseudo-module host owns the composition-root
+// artefacts (NetworkView, ConnectionManager, FollowGraph, DeliveryQueue)
+// and the module resolves them as a sibling at Provision. The DeliveryQueue
+// is built over a recording publish path so wantlist.broadcast's wire note
+// is observable without a real relay.
+package rendezvous_test
+
+import (
+	"context"
+	"encoding/json"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"nod3zer0/hyfae-v2/backend/pkg/v3/engine"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/rendezvous"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
+)
+
+// host is the pseudo-module the FFI root registers under relay.HostID: it
+// owns the live NetworkView/ConnectionManager/FollowGraph/DeliveryQueue the
+// rendezvous module resolves at Provision.
+type host struct {
+	view    *network.NetworkView
+	conn    *network.ConnectionManager
+	follows *social.FollowGraph
+	queue   *network.DeliveryQueue
+	pub     *recordingPublisher
+}
+
+func (h *host) HyfaeModule() module.ModuleInfo {
+	return module.ModuleInfo{ID: "relayhost", New: func() module.Module { return h }}
+}
+
+func (h *host) View() *network.NetworkView       { return h.view }
+func (h *host) Conn() *network.ConnectionManager { return h.conn }
+func (h *host) Follows() *social.FollowGraph     { return h.follows }
+func (h *host) Queue() *network.DeliveryQueue    { return h.queue }
+
+// recordingPublisher captures what the DeliveryQueue sends so a test can
+// assert on the published want-list note instead of a real relay's word.
+type recordingPublisher struct {
+	notes []network.Note
+	fail  bool
+}
+
+func (p *recordingPublisher) publish(n network.Note) error {
+	if p.fail {
+		return context.DeadlineExceeded
+	}
+	p.notes = append(p.notes, n)
+	return nil
+}
+
+// fakeConn/fakeDialer satisfy network's interfaces without I/O, mirroring
+// relay_test's own pair.
+type fakeDialer struct{}
+
+func (fakeDialer) Transport() network.Transport { return network.TransportWSS }
+
+type fakeConn struct{ ep network.Endpoint }
+
+func (f *fakeConn) Endpoint() network.Endpoint                   { return f.ep }
+func (f *fakeConn) Publish(network.Note) error                   { return nil }
+func (f *fakeConn) Query(network.Filter) ([]network.Note, error) { return nil, nil }
+func (f *fakeConn) Subscribe(network.Filter) (<-chan network.Note, func(), error) {
+	ch := make(chan network.Note)
+	return ch, func() { close(ch) }, nil
+}
+func (f *fakeConn) Close() error { return nil }
+
+func (f fakeDialer) Dial(addr network.Address) (network.Conn, error) {
+	return &fakeConn{ep: network.Endpoint{Relay: network.Relay{ID: addr.Addr, Addresses: []network.Address{addr}}, Address: addr}}, nil
+}
+
+func newSetup(t *testing.T) (*host, *engine.Engine, *identity.Identity) {
+	t.Helper()
+	id, err := identity.Generate()
+	require.NoError(t, err)
+	self := id.Signer.Pubkey()
+
+	view := network.NewNetworkView()
+	view.SetTransportUsable(network.TransportWSS, true)
+	conn := network.NewConnectionManager(network.NewRendezvous(view, self, nil), view)
+	conn.RegisterDialer(fakeDialer{})
+
+	follows := social.NewFollowGraph()
+	pub := &recordingPublisher{}
+	queue := network.NewDeliveryQueueFunc(pub.publish)
+
+	h := &host{view: view, conn: conn, follows: follows, queue: queue, pub: pub}
+	e, err := engine.New(map[string]module.ModuleInfo{
+		"relayhost":  h.HyfaeModule(),
+		"rendezvous": (&rendezvous.Rendezvous{}).HyfaeModule(),
+	},
+		engine.WithSigner(id.Signer),
+	)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = e.Shutdown(context.Background()) })
+	return h, e, id
+}
+
+func invoke(t *testing.T, e *engine.Engine, operation string, req any) json.RawMessage {
+	t.Helper()
+	raw, err := json.Marshal(req)
+	require.NoError(t, err)
+	resp, err := e.Handle(context.Background(), "rendezvous", operation, raw)
+	require.NoError(t, err)
+	return resp
+}
+
+// follow wires self -> author with the author's outbox relays registered in
+// the view — the state "following a test peer with a known outbox".
+func follow(t *testing.T, h *host, self, author string, relayIDs ...string) {
+	t.Helper()
+	h.follows.Follow(self, author)
+	relays := make([]network.Relay, 0, len(relayIDs))
+	for _, id := range relayIDs {
+		relays = append(relays, network.Relay{
+			ID:        id,
+			Addresses: []network.Address{{Transport: network.TransportWSS, Addr: "wss://" + id}},
+			Type:      network.RelayOutbox,
+		})
+	}
+	h.view.SetRelayList(author, relays)
+}
+
+// ─── coverage.get ────────────────────────────────────────────────────────────
+
+func TestCoverageGet_ReportsCoverageOfFollowedAuthors(t *testing.T) {
+	h, e, id := newSetup(t)
+	self := id.Signer.Pubkey()
+
+	// Two followed authors: alice publishes to two relays, bob to one.
+	follow(t, h, self, "alice", "r-alpha", "r-beta")
+	follow(t, h, self, "bob", "r-beta")
+	// carol is followed but advertises no relays yet: followed but unreachable.
+	h.follows.Follow(self, "carol")
+
+	var resp struct {
+		TotalFollows     int     `json:"totalFollows"`
+		ReachableFollows int     `json:"reachableFollows"`
+		CoverageRatio    float64 `json:"coverageRatio"`
+		PerRelay         []struct {
+			RelayURL     string `json:"relayUrl"`
+			CoveredCount int    `json:"coveredCount"`
+			UniqueCount  int    `json:"uniqueCount"`
+		} `json:"perRelay"`
+	}
+	require.NoError(t, json.Unmarshal(invoke(t, e, "coverage.get", struct{}{}), &resp))
+
+	assert.Equal(t, 3, resp.TotalFollows)
+	assert.Equal(t, 2, resp.ReachableFollows)
+	assert.InDelta(t, 2.0/3.0, resp.CoverageRatio, 1e-9)
+
+	byURL := map[string]int{}
+	for _, r := range resp.PerRelay {
+		byURL[r.RelayURL] = r.CoveredCount
+	}
+	assert.Equal(t, 1, byURL["r-alpha"], "r-alpha covers only alice")
+	assert.Equal(t, 2, byURL["r-beta"], "r-beta covers alice and bob")
+}
+
+func TestCoverageGet_EmptyFollowsIsZeroNotError(t *testing.T) {
+	_, e, _ := newSetup(t)
+
+	out := invoke(t, e, "coverage.get", struct{}{})
+	assert.JSONEq(t, `{"totalFollows":0,"reachableFollows":0,"coverageRatio":0,"perRelay":[]}`, string(out),
+		"zero coverage is a valid answer, distinct from an error")
+}
+
+// ─── wantlist.broadcast ──────────────────────────────────────────────────────
+
+func TestWantlistBroadcast_TagRange(t *testing.T) {
+	h, e, _ := newSetup(t)
+
+	var resp struct {
+		QueryID string `json:"queryId"`
+		Handle  string `json:"handle"`
+	}
+	require.NoError(t, json.Unmarshal(invoke(t, e, "wantlist.broadcast", map[string]any{
+		"type": "tag-range", "tag": "mycology", "since": 1700000000, "until": 1700003600,
+	}), &resp))
+
+	assert.Equal(t, "tag-range:mycology:1700000000:1700003600", resp.QueryID)
+	assert.NotEmpty(t, resp.Handle)
+
+	w, ok := network.ParseWantList(lastPublished(t, h))
+	require.True(t, ok, "the broadcast must reach the wire as a parseable kind-21000 want-list")
+	assert.Equal(t, []string{"mycology"}, w.Tags)
+	assert.True(t, w.Since.Equal(time.Unix(1700000000, 0)))
+	assert.True(t, w.Until.Equal(time.Unix(1700003600, 0)))
+}
+
+func TestWantlistBroadcast_AuthorRange(t *testing.T) {
+	h, e, _ := newSetup(t)
+
+	var resp struct {
+		QueryID string `json:"queryId"`
+	}
+	require.NoError(t, json.Unmarshal(invoke(t, e, "wantlist.broadcast", map[string]any{
+		"type": "author-range", "author": "abc123", "since": 0, "until": 1700000000, "mode": "full",
+	}), &resp))
+
+	assert.Equal(t, "author-range:abc123:0:1700000000", resp.QueryID)
+
+	w, ok := network.ParseWantList(lastPublished(t, h))
+	require.True(t, ok, "the broadcast must reach the wire as a parseable kind-21000 want-list")
+	assert.Equal(t, []string{"abc123"}, w.Authors)
+	assert.True(t, w.Until.Equal(time.Unix(1700000000, 0)))
+}
+
+func TestWantlistBroadcast_Event(t *testing.T) {
+	h, e, _ := newSetup(t)
+
+	var resp struct {
+		QueryID string `json:"queryId"`
+	}
+	require.NoError(t, json.Unmarshal(invoke(t, e, "wantlist.broadcast", map[string]any{
+		"type": "event", "eventId": "deadbeef",
+	}), &resp))
+
+	assert.Equal(t, "event:deadbeef", resp.QueryID)
+
+	w, ok := network.ParseWantList(lastPublished(t, h))
+	require.True(t, ok)
+	assert.Equal(t, []string{"deadbeef"}, w.IDs)
+}
+
+func TestWantlistBroadcast_DTag(t *testing.T) {
+	h, e, _ := newSetup(t)
+
+	var resp struct {
+		QueryID string `json:"queryId"`
+	}
+	require.NoError(t, json.Unmarshal(invoke(t, e, "wantlist.broadcast", map[string]any{
+		"type": "d-tag", "dTag": "my-article", "kind": 30818,
+	}), &resp))
+
+	assert.Equal(t, "d-tag:30818:my-article:", resp.QueryID)
+
+	w, ok := network.ParseWantList(lastPublished(t, h))
+	require.True(t, ok)
+	assert.Equal(t, "my-article", w.DTag)
+	assert.Equal(t, []int{30818}, w.Kinds)
+	assert.Empty(t, w.Authors, "an unscoped d-tag want targets any author")
+
+	// The author-scoped variant narrows to one author's revision.
+	require.NoError(t, json.Unmarshal(invoke(t, e, "wantlist.broadcast", map[string]any{
+		"type": "d-tag", "dTag": "my-article", "kind": 30818, "author": "abc123",
+	}), &resp))
+	w, ok = network.ParseWantList(lastPublished(t, h))
+	require.True(t, ok)
+	assert.Equal(t, []string{"abc123"}, w.Authors)
+}
+
+func TestWantlistBroadcast_UnknownVariantIsRejected(t *testing.T) {
+	_, e, _ := newSetup(t)
+
+	raw, _ := json.Marshal(map[string]any{"type": "bogus"})
+	_, err := e.Handle(context.Background(), "rendezvous", "wantlist.broadcast", raw)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "unknown wantlist type")
+}
+
+func TestWantlistBroadcast_MissingFieldsAreRejected(t *testing.T) {
+	_, e, _ := newSetup(t)
+
+	for _, payload := range []map[string]any{
+		{"type": "tag-range", "since": 1, "until": 2},                       // no tag
+		{"type": "author-range", "author": "a"},                             // no until (open-ended)
+		{"type": "author-range", "author": "a", "until": 2, "since": 5},     // since > until
+		{"type": "author-range", "author": "a", "until": 2, "mode": "refs"}, // refs mode: superseded by v3's two-phase protocol
+		{"type": "event"},                                         // no eventId
+		{"type": "d-tag", "kind": 30818},                          // no dTag
+		{"type": "tag-range", "tag": "t", "since": 5, "until": 1}, // since > until
+	} {
+		raw, _ := json.Marshal(payload)
+		_, err := e.Handle(context.Background(), "rendezvous", "wantlist.broadcast", raw)
+		require.Errorf(t, err, "payload %v must be rejected", payload)
+	}
+}
+
+// lastPublished returns the most recent note the DeliveryQueue sent.
+func lastPublished(t *testing.T, h *host) network.Note {
+	t.Helper()
+	require.NotEmpty(t, h.pub.notes, "wantlist.broadcast published nothing")
+	return h.pub.notes[len(h.pub.notes)-1]
+}

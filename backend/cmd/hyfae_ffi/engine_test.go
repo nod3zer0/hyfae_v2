@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -15,11 +16,26 @@ import (
 // Convergence would dial network.DefaultBootstrapRelays (real public
 // relays) over the actual network on every InitEngine call, making the
 // suite flaky/slow in a network-isolated environment instead of
-// deterministic.
+// deterministic. Published notes are recorded (not sent) so a test can
+// observe what the engine put on the wire.
+var publishedMu sync.Mutex
+var published []network.Note
+
+func publishedNotes() []network.Note {
+	publishedMu.Lock()
+	defer publishedMu.Unlock()
+	return append([]network.Note{}, published...)
+}
+
 type noopConn struct{ ep network.Endpoint }
 
 func (c *noopConn) Endpoint() network.Endpoint                   { return c.ep }
-func (c *noopConn) Publish(network.Note) error                   { return nil }
+func (c *noopConn) Publish(n network.Note) error {
+	publishedMu.Lock()
+	published = append(published, n)
+	publishedMu.Unlock()
+	return nil
+}
 func (c *noopConn) Query(network.Filter) ([]network.Note, error) { return nil, nil }
 func (c *noopConn) Close() error                                 { return nil }
 func (c *noopConn) Subscribe(network.Filter) (<-chan network.Note, func(), error) {
@@ -436,4 +452,120 @@ func TestRelayPinsSurviveFfiRestart(t *testing.T) {
 		t.Fatalf("relay added before restart not visible after restart: %s", evt.Payload)
 	}
 	ShutdownEngine()
+}
+
+// rendezvousFfiRoundTrip drives both rendezvous ops through the real FFI
+// shim (ticket 24): coverage.get over a follow with a known outbox, and
+// wantlist.broadcast of a tag-range accepted with a query id. The follow
+// graph starts empty over a fresh data dir, so the follow is written
+// directly into the live graph the host exposes — the same state
+// follow.add (ticket 25) will produce over the wire.
+func TestRendezvousModuleFfiRoundTrip(t *testing.T) {
+	ch, _ := setupTestEngine(t)
+	defer ShutdownEngine()
+
+	// The published accumulator is package-global; reset it so this test
+	// observes only what its own broadcast put on the wire.
+	publishedMu.Lock()
+	published = nil
+	publishedMu.Unlock()
+
+	// Follow a test peer with a known outbox, the state coverage.get reads.
+	self := engSelfPubkey(t, ch)
+	netFollows.Follow(self, "testpeer")
+	netView.SetRelayList("testpeer", []network.Relay{{
+		ID:        "wss://outbox.example",
+		Addresses: []network.Address{{Transport: network.TransportWSS, Addr: "wss://outbox.example"}},
+		Type:      network.RelayOutbox,
+	}})
+	// Our own outbox: where the want-list note itself is published. Without
+	// it GetPublishRelays has no target and the broadcast silently lands
+	// nowhere (publishTo returns nil for an empty endpoint set).
+	netView.SetRelayList(self, []network.Relay{{
+		ID:        "wss://self-outbox.example",
+		Addresses: []network.Address{{Transport: network.TransportWSS, Addr: "wss://self-outbox.example"}},
+		Type:      network.RelayOutbox,
+	}})
+
+	cov := EngineRequest{RequestID: 1, Module: "rendezvous", Operation: "coverage.get", Type: "query"}
+	covJSON, _ := json.Marshal(cov)
+	EnqueueRequest(string(covJSON))
+	evt := waitForEvent(t, ch, 5*time.Second)
+	if evt.Type != "result" {
+		t.Fatalf("coverage.get expected result, got %s (%v)", evt.Type, evt.Payload)
+	}
+	var covPayload struct {
+		TotalFollows     int     `json:"totalFollows"`
+		ReachableFollows int     `json:"reachableFollows"`
+		CoverageRatio    float64 `json:"coverageRatio"`
+		PerRelay         []struct {
+			RelayURL     string `json:"relayUrl"`
+			CoveredCount int    `json:"coveredCount"`
+			UniqueCount  int    `json:"uniqueCount"`
+		} `json:"perRelay"`
+	}
+	if err := json.Unmarshal(evt.Payload, &covPayload); err != nil {
+		t.Fatalf("decode coverage.get payload: %v", err)
+	}
+	if covPayload.TotalFollows != 1 || covPayload.ReachableFollows != 1 {
+		t.Fatalf("coverage.get = %d/%d, want 1/1: %s", covPayload.ReachableFollows, covPayload.TotalFollows, evt.Payload)
+	}
+	if covPayload.CoverageRatio != 1.0 {
+		t.Fatalf("coverageRatio = %f, want 1.0", covPayload.CoverageRatio)
+	}
+	if len(covPayload.PerRelay) != 1 || covPayload.PerRelay[0].RelayURL != "wss://outbox.example" {
+		t.Fatalf("perRelay = %+v, want the peer's outbox", covPayload.PerRelay)
+	}
+
+	// wantlist.broadcast of a tag-range is accepted (ack + query id echo).
+	bcast := EngineRequest{
+		RequestID: 2, Module: "rendezvous", Operation: "wantlist.broadcast", Type: "command",
+		Payload: json.RawMessage(`{"type":"tag-range","tag":"mycology","since":1700000000,"until":1700003600}`),
+	}
+	bcastJSON, _ := json.Marshal(bcast)
+	EnqueueRequest(string(bcastJSON))
+	evt = waitForEvent(t, ch, 5*time.Second)
+	if evt.Type != "result" {
+		t.Fatalf("wantlist.broadcast expected result, got %s (%v)", evt.Type, evt.Payload)
+	}
+	var bcastPayload struct {
+		QueryID string `json:"queryId"`
+	}
+	if err := json.Unmarshal(evt.Payload, &bcastPayload); err != nil {
+		t.Fatalf("decode wantlist.broadcast payload: %v", err)
+	}
+	if bcastPayload.QueryID != "tag-range:mycology:1700000000:1700003600" {
+		t.Fatalf("queryId = %q, want the tag-range key", bcastPayload.QueryID)
+	}
+
+	// The broadcast must be observable on the wire: a kind-21000 want-list
+	// for the tag, published through the delivery queue.
+	var want *network.WantList
+	for _, n := range publishedNotes() {
+		if w, ok := network.ParseWantList(n); ok && len(w.Tags) == 1 && w.Tags[0] == "mycology" {
+			got := w
+			want = &got
+		}
+	}
+	if want == nil {
+		t.Fatal("no kind-21000 want-list for #mycology reached the wire")
+	}
+}
+
+// engSelfPubkey returns the live engine's own pubkey — the identity the
+// follow graph's edges and the want-list's author are keyed on — by asking
+// the identity module over the same FFI channel everything else uses.
+func engSelfPubkey(t *testing.T, ch chan []byte) string {
+	t.Helper()
+	who := EngineRequest{RequestID: 90, Module: "identity", Operation: "whoami", Type: "query"}
+	whoJSON, _ := json.Marshal(who)
+	EnqueueRequest(string(whoJSON))
+	evt := waitForEvent(t, ch, 5*time.Second)
+	var p struct {
+		Pubkey string `json:"pubkey"`
+	}
+	if err := json.Unmarshal(evt.Payload, &p); err != nil || p.Pubkey == "" {
+		t.Fatalf("whoami failed: %v (%s)", err, evt.Payload)
+	}
+	return p.Pubkey
 }

@@ -185,6 +185,8 @@ func noteFromEvent(evt *nostr.Event) Note {
 			n.Tags = append(n.Tags, tag[1])
 		case "p":
 			n.Mentions = append(n.Mentions, tag[1])
+		case "d":
+			n.DTag = tag[1]
 		}
 	}
 	return n

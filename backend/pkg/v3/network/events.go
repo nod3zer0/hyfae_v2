@@ -140,6 +140,7 @@ type WantList struct {
 	Tags       []string  `json:"tags,omitempty"`        // wanted topic tags
 	RefEvents  []string  `json:"ref_events,omitempty"`  // notes referencing these ids (replies/reactions)
 	RefPubkeys []string  `json:"ref_pubkeys,omitempty"` // notes referencing these pubkeys
+	DTag       string    `json:"d_tag,omitempty"`       // wanted d-tag: a revision of a parameterized-replaceable event (kind + d-tag, author optional)
 	Since      time.Time `json:"since,omitempty"`       // lower time bound
 	Until      time.Time `json:"until,omitempty"`       // upper time bound / pagination cursor
 	Limit      int       `json:"limit,omitempty"`       // soft cap on events to return
@@ -167,7 +168,7 @@ func ParseWantList(note Note) (WantList, bool) {
 // request is rejected rather than served, so it can never fan out the whole store.
 func (w WantList) isEmpty() bool {
 	return len(w.IDs) == 0 && len(w.Authors) == 0 && len(w.Kinds) == 0 &&
-		len(w.Tags) == 0 && len(w.RefEvents) == 0 && len(w.RefPubkeys) == 0
+		len(w.Tags) == 0 && len(w.RefEvents) == 0 && len(w.RefPubkeys) == 0 && w.DTag == ""
 }
 
 // ToFilter maps the want-list to the relay-expressible subset of a Filter, in
@@ -206,6 +207,9 @@ func (w WantList) Match(n Note) bool {
 		return false
 	}
 	if len(w.RefPubkeys) > 0 && !overlapStr(w.RefPubkeys, n.Recipients()) {
+		return false
+	}
+	if w.DTag != "" && n.DTag != w.DTag {
 		return false
 	}
 	if !w.Since.IsZero() && n.Timestamp.Before(w.Since) {

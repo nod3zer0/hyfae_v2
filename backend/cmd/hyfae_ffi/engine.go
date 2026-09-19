@@ -13,7 +13,10 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network/repobridge"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
 
 	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/standard"
 )
@@ -64,32 +67,40 @@ var (
 	store       *sqlstore.SQLStore
 	netView     *network.NetworkView
 	netConn     *network.ConnectionManager
+	netFollows  *social.FollowGraph
+	netNotes    *network.NoteStore
+	netQueue    *network.DeliveryQueue
+	netBackfill *network.Backfill
 	convergence *network.Convergence
 	reqQueue    chan string
 	done        chan struct{}
 )
 
-// relayHost is the sibling pseudo-module the relay module resolves during
-// Provision. It is not a real module — no operations, only the two host
-// handles the relay module needs that the module.Context contract does not
-// carry. Registered under `relay.HostID` ("relayhost").
+// relayHost is the sibling pseudo-module the relay and rendezvous modules
+// resolve during Provision. It is not a real module — no operations, only
+// the host handles those modules need that the module.Context contract
+// does not carry. Registered under `relay.HostID` ("relayhost").
 type relayHost struct{}
 
 func (relayHost) HyfaeModule() module.ModuleInfo {
 	return module.ModuleInfo{ID: "relayhost", New: func() module.Module { return relayHost{} }}
 }
 
-// View/Conn always read the package-level pointers, which newNetworkPublisher
-// assigns fresh on every InitEngine call. Provisioning happens after that
-// assignment (engine.New runs after newNetworkPublisher in InitEngine), so
-// the relay module sees this init cycle's handles, never a stale pair from
-// a previous Init.
+// View/Conn/Follows/Queue always read the package-level pointers, which
+// newNetworkPublisher assigns fresh on every InitEngine call. Provisioning
+// happens after that assignment (engine.New runs after newNetworkPublisher
+// in InitEngine), so the modules see this init cycle's handles, never a
+// stale pair from a previous Init.
 func (relayHost) View() *network.NetworkView       { return netView }
 func (relayHost) Conn() *network.ConnectionManager { return netConn }
+func (relayHost) Follows() *social.FollowGraph     { return netFollows }
+func (relayHost) Queue() *network.DeliveryQueue    { return netQueue }
 
 var _ interface {
 	View() *network.NetworkView
 	Conn() *network.ConnectionManager
+	Follows() *social.FollowGraph
+	Queue() *network.DeliveryQueue
 } = relayHost{}
 
 // eventSink delivers serialized events. In production main.go sets this to the
@@ -131,7 +142,19 @@ func InitEngine(configJSON string) {
 	}
 	store = s
 
+	// The in-memory note cache the backfill lands fetched notes in; built
+	// before newNetworkPublisher so startBackfill (called below, once the
+	// store it bridges is live) sees it.
+	netNotes = network.NewNoteStore(0)
+
 	publisher := newNetworkPublisher(id.Signer.Pubkey())
+
+	// Historical fetch: gaps detected over the merged repo+cache source,
+	// requests published through the delivery queue, as this node's identity.
+	netBackfill = startBackfill(
+		social.Contact{Node: social.NewNode(id.Signer.Pubkey(), "")},
+		store,
+	)
 
 	// The relay module resolves its NetworkView/ConnectionManager from a
 	// sibling module registered under "relayhost" — see relayHost above.
@@ -219,17 +242,51 @@ func loadOrGenerateIdentity(dataDir string) (*identity.Identity, error) {
 func newNetworkPublisher(self string) network.EnginePublisher {
 	view := network.NewNetworkView()
 	view.SetTransportUsable(network.TransportWSS, true)
-	conn := network.NewConnectionManager(network.NewRendezvous(view, self, nil), view)
+
+	// The live follow graph — the audience coverage selection, convergence,
+	// and the rendezvous module's coverage.get all read. Ticket 25 (follow
+	// module) will populate it over the wire; today it starts empty, which
+	// every consumer already handles (nil was the pre-24 state).
+	follows := social.NewFollowGraph()
+
+	conn := network.NewConnectionManager(network.NewRendezvous(view, self, follows), view)
 	conn.RegisterDialer(peerDialer())
 	netView = view
 	netConn = conn
+	netFollows = follows
 
-	convergence = network.NewConvergence(conn, view, self, nil)
+	// The single outbound publish path with retry (DeliveryQueue's own
+	// contract) that the rendezvous module's wantlist.broadcast sends
+	// through, and the backfill's peer fetches re-use.
+	queue := network.NewDeliveryQueue(conn)
+	netQueue = queue
+	if err := queue.Start(); err != nil {
+		log.Printf("Failed to start delivery queue: %v\n", err)
+	}
+
+	convergence = network.NewConvergence(conn, view, self, follows)
 	if err := convergence.Start(); err != nil {
 		log.Printf("Failed to start relay convergence: %v\n", err)
 	}
 
 	return network.EnginePublisher{Conn: conn}
+}
+
+// startBackfill builds and starts the historical-fetch machinery over the
+// live network handles (ticket 24: it existed and was tested in
+// pkg/v3/network, but nothing in this composition root ever instantiated
+// it, so archive-mode backfill never fired). store/sink layering follows
+// NewBackfill's own contract: gap detection and held-content checks see
+// the merged view (repository first — its copy is the canonical one), while
+// relay-fetched notes land in the in-memory cache only, keeping a bare
+// Note's write out of the module system's domain storage.
+func startBackfill(self social.Contact, store repository.Store) *network.Backfill {
+	source := network.NewMultiSource(repobridge.New(store), netNotes)
+	b := network.NewBackfill(netConn, source, netNotes, self, netQueue)
+	if err := b.Start(); err != nil {
+		log.Printf("Failed to start backfill: %v\n", err)
+	}
+	return b
 }
 
 func EnqueueRequest(reqJSON string) {
@@ -266,6 +323,14 @@ func shutdownLocked() {
 		close(done)
 		done = nil
 	}
+	if netBackfill != nil {
+		netBackfill.Stop()
+		netBackfill = nil
+	}
+	if netQueue != nil {
+		netQueue.Stop()
+		netQueue = nil
+	}
 	if convergence != nil {
 		convergence.Stop()
 		convergence = nil
@@ -275,6 +340,8 @@ func shutdownLocked() {
 		netConn = nil
 	}
 	netView = nil
+	netFollows = nil
+	netNotes = nil
 	if eng != nil {
 		eng.Shutdown(context.Background())
 		eng = nil

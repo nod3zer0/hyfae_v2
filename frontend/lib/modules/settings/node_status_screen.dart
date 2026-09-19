@@ -246,7 +246,20 @@ class _CoverageSection extends ConsumerWidget {
           );
         },
         loading: () => const Center(child: CircularProgressIndicator(color: HyfaeColors.accent)),
-        error: (err, st) => Text('Error: $err', style: const TextStyle(color: Colors.redAccent, fontSize: 12)),
+        error: (err, st) => Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Coverage unavailable: $err',
+                style: const TextStyle(color: Colors.redAccent, fontSize: 12),
+              ),
+            ),
+            TextButton(
+              onPressed: () => ref.invalidate(coverageProvider),
+              child: const Text('Retry', style: TextStyle(fontSize: 12)),
+            ),
+          ],
+        ),
       ),
     );
   }

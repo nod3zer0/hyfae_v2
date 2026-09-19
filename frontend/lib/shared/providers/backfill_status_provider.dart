@@ -11,6 +11,12 @@ import '../../src/core/ffi/hyfae_engine.dart';
 /// Mirrors the Go core's backfill_status state machine (pkg/rendezvous/wantlist.go):
 /// started -> receiving (zero or more times, as matching events/refs arrive) ->
 /// completed, or timeout if nothing arrives within the backend's deterministic window.
+///
+/// Gap (ticket 24): no v3 code emits a `rendezvous`/`backfill_status` push yet —
+/// `wantlist.broadcast` publishes the want-list and returns a queryId/handle,
+/// but the receiving/completed/timeout transitions need the engine's push
+/// delivery (ticket 32). Until then this map stays empty and BackfillStatusBar
+/// renders nothing; the queryId is still the right key to watch once pushes land.
 enum BackfillState { started, receiving, completed, timeout }
 
 class BackfillQueryStatus {

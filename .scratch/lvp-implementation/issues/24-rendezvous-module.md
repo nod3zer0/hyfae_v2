@@ -15,27 +15,27 @@ module wrapper.
 
 **Blocked by:** None (can start immediately; the Dart side wants 22 first)
 
-**Status:** open
+**Status:** done
 
-- [ ] `rendezvous` module registered, exposing `coverage.get` and
+- [x] `rendezvous` module registered, exposing `coverage.get` and
       `wantlist.broadcast` via `module.Op[Req,Resp]`.
-- [ ] `coverage.get` returns the shape the Dart provider already reads:
+- [x] `coverage.get` returns the shape the Dart provider already reads:
       `totalFollows`, `reachableFollows`, `coverageRatio`, `perRelay[]` with
       `relayUrl`/`coveredCount`/`uniqueCount`.
-- [ ] `wantlist.broadcast` accepts the four payload variants the four call sites
+- [x] `wantlist.broadcast` accepts the four payload variants the four call sites
       send (`tag-range`, `author-range`, `event`, `d-tag`) and reaches the
       existing wantlist machinery — note the machinery is *not yet wired*:
       `Backfill` is instantiated nowhere in `cmd/hyfae_ffi/engine.go`, so this
       box includes wiring the backfill into the engine build, not just wrapping
       a live instance.
-- [ ] `API.md` regenerated; freshness test green.
-- [ ] Dart: `coverage_provider.dart` and `backfill_status_provider.dart` cut over
+- [x] `API.md` regenerated; freshness test green.
+- [x] Dart: `coverage_provider.dart` and `backfill_status_provider.dart` cut over
       (on 22's EngineHelper base); the coverage card distinguishes "no data /
       engine error" from "0% coverage" instead of rendering zeros for both.
-- [ ] `BackfillStatusBar` still cannot light up — its trigger is a
+- [x] `BackfillStatusBar` still cannot light up — its trigger is a
       `backfill_status` **push** which no v3 code emits. Out of scope here; it
       lifts with ticket 32. Note the gap in the provider, don't fake it.
-- [ ] Live round-trip test: after following a test peer with a known outbox,
+- [x] Live round-trip test: after following a test peer with a known outbox,
       `coverage.get` returns nonzero coverage; `wantlist.broadcast` of a tag-range
       is accepted (ack) and observable on the wantlist.
 

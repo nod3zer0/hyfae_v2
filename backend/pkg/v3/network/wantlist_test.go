@@ -80,6 +80,38 @@ func TestWantList_MatchTimeWindow(t *testing.T) {
 	assert.False(t, WantList{IDs: []string{"n1"}, Until: time.Unix(500, 0)}.Match(n))
 }
 
+// TestWantList_DTagDimension proves the d-tag search (a revision of a
+// parameterized-replaceable event addressed by (kind, d-tag, author?)) is a
+// real constraint on the wire: round-tripped through the note, counted as a
+// selective constraint by the emptiness check, and matched against a stored
+// note's DTag — not just an over-matching kind filter.
+func TestWantList_DTagDimension(t *testing.T) {
+	w := WantList{DTag: "my-article", Kinds: []int{30818}}
+	note := w.ToNote(contact("requester"))
+	got, ok := ParseWantList(note)
+	require.True(t, ok)
+	assert.Equal(t, "my-article", got.DTag)
+	assert.Equal(t, []int{30818}, got.Kinds)
+
+	// DTag alone is a selective constraint: a want carrying it is not
+	// rejected as "would match the whole store".
+	_, ok = ParseWantList(WantList{DTag: "x"}.ToNote(contact("requester")))
+	require.True(t, ok, "a d-tag-only want is a constrained request")
+
+	// Matching: the d-tag must be present and equal; kind and author still
+	// apply as further narrowing dimensions.
+	rev := Note{ID: "r1", Kind: 30818, Author: contact("alice"), DTag: "my-article"}
+	other := Note{ID: "r2", Kind: 30818, Author: contact("alice"), DTag: "other-article"}
+	plain := Note{ID: "r3", Kind: 30818, Author: contact("alice")}
+	assert.True(t, w.Match(rev))
+	assert.False(t, w.Match(other))
+	assert.False(t, w.Match(plain), "a note with no d-tag never matches a d-tag want")
+
+	scoped := WantList{DTag: "my-article", Kinds: []int{30818}, Authors: []string{"alice"}}
+	assert.True(t, scoped.Match(rev))
+	assert.False(t, scoped.Match(Note{ID: "r4", Kind: 30818, Author: contact("bob"), DTag: "my-article"}))
+}
+
 func TestWantList_ToFilterIsHistoricalAndDropsRefs(t *testing.T) {
 	w := WantList{IDs: []string{"a"}, Authors: []string{"alice"}, Kinds: []int{1}, RefEvents: []string{"E"}}
 	f := w.ToFilter()

@@ -133,6 +133,7 @@ func noteFromRevision(rev repository.WikiRevision) network.Note {
 		Content: rev.Content,
 		Author:  social.Contact{Node: social.NewNode(rev.AuthorPubkey, "")},
 		Tags:    rev.Tags,
+		DTag:    rev.DTag,
 		Raw:     rev.RawEvent,
 	}
 }
