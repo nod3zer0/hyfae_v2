@@ -10,10 +10,6 @@ import '../../shared/providers/pinned_tags_provider.dart';
 import '../../shared/providers/topic_provider.dart';
 import '../../shared/providers/backfill_status_provider.dart';
 import '../../shared/engine_provider.dart';
-import '../stories/stories_bar_provider.dart';
-import '../stories/stories_bar_widget.dart';
-import '../stories/story_view_screen.dart';
-
 import 'twitter_compose_screen.dart';
 import 'twitter_feed_provider.dart';
 import 'twitter_friends_feed_provider.dart';
@@ -115,7 +111,6 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen>
       feedState = ref.watch(twitterTagFeedProvider(tag));
     }
 
-    final List<StoryBarItem> stories = ref.watch(storiesBarProvider);
     final filteredPosts = feedState.posts;
 
     return Scaffold(
@@ -169,19 +164,6 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen>
                 if (tabIndex >= 2)
                   SliverToBoxAdapter(
                     child: BackfillStatusBar(queryId: _activeBackfillQueryId),
-                  ),
-                if (tabIndex <= 1)
-                  SliverToBoxAdapter(
-                    child: StoriesBarWidget(
-                      items: stories,
-                      onTapStory: (StoryBarItem item) {
-                        Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => StoryViewScreen(storyId: item.id),
-                          ),
-                        );
-                      },
-                    ),
                   ),
                 if (filteredPosts.isEmpty)
                   SliverFillRemaining(

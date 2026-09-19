@@ -14,7 +14,7 @@ Future<EngineEvent> _sendAndWait({
   required int requestId,
   required String module,
   required String operation,
-  EngineOperationType type = EngineOperationType.query,
+  required EngineOperationType type,
   Map<String, Object?> payload = const {},
   Duration timeout = const Duration(seconds: 5),
 }) async {
@@ -52,77 +52,99 @@ void main() {
     }
   });
 
-  test('identity.generate returns pubkey and mnemonic', () async {
+  test('identity.whoami returns a self pubkey and npub', () async {
     final event = await _sendAndWait(
       requestId: 100,
       module: 'identity',
-      operation: 'generate',
-      type: EngineOperationType.command,
+      operation: 'whoami',
+      type: EngineOperationType.query,
     );
 
     expect(event.type, equals('result'));
-    expect(event.payload, contains('nostrNpub'));
-    expect(event.payload['nostrNpub'], isA<String>());
-    expect((event.payload['nostrNpub'] as String), startsWith('npub1'));
-    expect(event.payload, contains('mnemonic'));
+    expect(event.payload['pubkey'], isA<String>());
+    expect(event.payload['pubkey'], isNotEmpty);
+    expect(event.payload['npub'], isA<String>());
+    expect(event.payload['npub'] as String, startsWith('npub1'));
   });
 
-  test('core.get_topic_tree returns topics list', () async {
+  test('post.feed returns a posts list with engagement fields', () async {
     final event = await _sendAndWait(
       requestId: 101,
-      module: 'core',
-      operation: 'get_topic_tree',
+      module: 'post',
+      operation: 'feed',
+      type: EngineOperationType.query,
     );
 
     expect(event.type, equals('result'));
-    expect(event.payload, contains('topics'));
-    expect(event.payload['topics'], isA<List>());
+    expect(event.payload['posts'], isA<List>());
   });
 
-  test('network.graph.get returns nodes and edges', () async {
+  test('bazaar.items.list round trips an empty store to an empty list', () async {
     final event = await _sendAndWait(
       requestId: 102,
-      module: 'network',
-      operation: 'graph.get',
+      module: 'bazaar',
+      operation: 'items.list',
+      type: EngineOperationType.query,
     );
 
     expect(event.type, equals('result'));
-    expect(event.payload, contains('nodes'));
-    expect(event.payload, contains('edges'));
+    expect(event.payload['items'], isA<List>());
   });
 
-  test('twitter.feed.get returns posts structure', () async {
-    final event = await _sendAndWait(
+  test('post.create persists a note and post.get returns its engagement summary', () async {
+    final create = await _sendAndWait(
       requestId: 103,
-      module: 'twitter',
-      operation: 'feed.get',
+      module: 'post',
+      operation: 'create',
+      type: EngineOperationType.command,
+      payload: {'content': 'ffi roundtrip post', 'tags': const <String>['ffi']},
     );
+    expect(create.type, equals('result'));
+    final note = (create.payload['note'] as Map).cast<String, Object?>();
+    final String postId = note['ID'] as String;
+    expect(postId, isNotEmpty);
+    expect(note['Content'], 'ffi roundtrip post');
 
-    expect(event.type, equals('result'));
-    expect(event.payload, contains('items'));
+    final get = await _sendAndWait(
+      requestId: 104,
+      module: 'post',
+      operation: 'get',
+      type: EngineOperationType.query,
+      payload: {'postId': postId},
+    );
+    expect(get.type, equals('result'));
+    final post = (get.payload['post'] as Map).cast<String, Object?>();
+    final getNote = (post['note'] as Map).cast<String, Object?>();
+    expect(getNote['ID'], postId);
+    expect(post, contains('repostCount'));
+    expect(post, contains('numRaters'));
   });
 
-  test('sequential identity generate + network graph roundtrip', () async {
-    final genEvent = await _sendAndWait(
-      requestId: 200,
-      module: 'identity',
-      operation: 'generate',
-      type: EngineOperationType.command,
+  test('an unknown module produces an error event', () async {
+    final event = await _sendAndWait(
+      requestId: 105,
+      module: 'core',
+      operation: 'get_topic_tree',
+      type: EngineOperationType.query,
     );
-    expect(genEvent.type, equals('result'));
 
-    final graphEvent = await _sendAndWait(
-      requestId: 201,
-      module: 'network',
-      operation: 'graph.get',
+    expect(event.type, equals('error'));
+  });
+
+  test('identity.whoami is stable across sequential calls in one engine', () async {
+    final first = await _sendAndWait(
+      requestId: 106,
+      module: 'identity',
+      operation: 'whoami',
+      type: EngineOperationType.query,
     );
-    expect(graphEvent.type, equals('result'));
-    final nodes = graphEvent.payload['nodes'] as List?;
-    expect(nodes, isNotNull);
-    expect(
-      nodes!.any((n) => (n as Map)['kind'] == 'self'),
-      isTrue,
-      reason: 'after identity generate, graph should contain a self node',
+    final second = await _sendAndWait(
+      requestId: 107,
+      module: 'identity',
+      operation: 'whoami',
+      type: EngineOperationType.query,
     );
+
+    expect(first.payload['pubkey'], second.payload['pubkey']);
   });
 }

@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../src/core/contracts/backend_contracts.dart';
-import '../../src/core/contracts/backend_endpoints.dart';
 import '../engine/engine_helper.dart';
 import '../engine_provider.dart';
 
@@ -43,6 +42,8 @@ final commentThreadProvider = NotifierProvider.autoDispose
   (CommentRoot root) => CommentThreadController(root),
 );
 
+/// Thread controller, backed by the v3 comment module (comment.create /
+/// comment.list); see pkg/v3/modules/comment for the wire shape this mirrors.
 class CommentThreadController extends Notifier<List<ThreadComment>> {
   CommentThreadController(this.root);
 
@@ -63,9 +64,9 @@ class CommentThreadController extends Notifier<List<ThreadComment>> {
       EngineRequest(
         requestId: ++_requestId,
         module: 'comment',
-        operation: BackendEndpoints.commentList,
+        operation: 'list',
         type: EngineOperationType.query,
-        payload: {'rootEventId': root.eventId},
+        payload: {'rootId': root.eventId},
       ),
     );
   }
@@ -75,12 +76,10 @@ class CommentThreadController extends Notifier<List<ThreadComment>> {
     await EngineHelper.sendCommand(
       engine: ref.read(engineProvider),
       module: 'comment',
-      operation: BackendEndpoints.commentAdd,
+      operation: 'create',
       payload: {
-        'rootEventId': root.eventId,
-        'rootKind': root.kind,
-        'rootAuthorPub': root.authorPub,
-        if (parentEventId != null) 'parentEventId': parentEventId,
+        'rootId': root.eventId,
+        if (parentEventId != null) 'parentId': parentEventId,
         'content': content,
       },
     );
@@ -90,27 +89,44 @@ class CommentThreadController extends Notifier<List<ThreadComment>> {
   void _onEvent(EngineEvent event) {
     if (event.module != 'comment') return;
 
+    if (event.operation == 'list' && event.type == 'result') {
+      final Object? items = event.payload['comments'];
+      if (items is! List) return;
+      state = items.whereType<Map>().map(_noteToComment).toList(growable: false);
+      return;
+    }
     if (event.operation == 'comment.new') {
-      if (event.payload['rootEventId']?.toString() == root.eventId) {
+      if (event.payload['rootId']?.toString() == root.eventId) {
         unawaited(refresh());
       }
-      return;
     }
-    if (event.operation != BackendEndpoints.commentList || event.type != 'result') {
-      return;
-    }
-    final Object? items = event.payload['items'];
-    if (items is! List) return;
-    state = items.whereType<Map>().map((Map item) {
-      final Map<String, Object?> m = item.cast<String, Object?>();
-      return ThreadComment(
-        eventId: m['eventId']?.toString() ?? '',
-        parentEventId: m['parentEventId']?.toString() ?? '',
-        authorPub: m['authorPub']?.toString() ?? '',
-        authorNickname: m['authorNickname']?.toString() ?? 'anon',
-        content: m['content']?.toString() ?? '',
-        createdAt: DateTime.tryParse(m['createdAt']?.toString() ?? '') ?? DateTime.now(),
-      );
-    }).toList(growable: false);
+  }
+
+  /// Maps one v3 network.Note (comment.list's payload rows) into a
+  /// ThreadComment. network.Note serializes with Go's default field names on
+  /// the wire; a comment's parent lives under ReplyTo.ID and a top-level
+  /// comment's ReplyTo points at the root itself, matching ThreadComment's
+  /// own convention.
+  static ThreadComment _noteToComment(Map item) {
+    final Map<String, Object?> m = item.cast<String, Object?>();
+    final Object? replyTo = m['ReplyTo'];
+    final Map<String, Object?> reply =
+        replyTo is Map ? replyTo.cast<String, Object?>() : const <String, Object?>{};
+    final Object? author = m['Author'];
+    final Map<String, Object?> authorMap =
+        author is Map ? author.cast<String, Object?>() : const <String, Object?>{};
+    final Object? node = authorMap['Node'];
+    final Map<String, Object?> nodeMap =
+        node is Map ? node.cast<String, Object?>() : const <String, Object?>{};
+    final String pub = nodeMap['Pubkey']?.toString() ?? '';
+    return ThreadComment(
+      eventId: m['ID']?.toString() ?? '',
+      parentEventId: reply['ID']?.toString() ?? '',
+      authorPub: pub,
+      authorNickname: pub.isEmpty ? 'anon' : pub,
+      content: m['Content']?.toString() ?? '',
+      createdAt:
+          DateTime.tryParse(m['Timestamp']?.toString() ?? '') ?? DateTime.now(),
+    );
   }
 }

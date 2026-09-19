@@ -3,9 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'modules/bazaar/bazaar_home_screen.dart';
 import 'modules/dm/dm_home_screen.dart';
-import 'modules/market/market_home_screen.dart';
 import 'modules/profile/profile_screen.dart';
-import 'modules/reddit/reddit_home_screen.dart';
 import 'modules/twitter/twitter_feed_screen.dart';
 import 'modules/wiki/wiki_home_screen.dart';
 import 'shared/engine_provider.dart';
@@ -80,9 +78,7 @@ class _NavigationShellState extends State<_NavigationShell> {
 
   final List<Widget> _screens = const <Widget>[
     TwitterFeedScreen(),
-    RedditHomeScreen(),
     WikiHomeScreen(),
-    MarketHomeScreen(),
     BazaarHomeScreen(),
     DmHomeScreen(),
     ProfileScreen(),
@@ -96,19 +92,9 @@ class _NavigationShellState extends State<_NavigationShell> {
       label: 'feed',
     ),
     NavigationDestination(
-      icon: Icon(Icons.forum_outlined),
-      selectedIcon: Icon(Icons.forum),
-      label: 'boards',
-    ),
-    NavigationDestination(
       icon: Icon(Icons.menu_book_outlined),
       selectedIcon: Icon(Icons.menu_book),
       label: 'wiki',
-    ),
-    NavigationDestination(
-      icon: Icon(Icons.storefront_outlined),
-      selectedIcon: Icon(Icons.storefront),
-      label: 'market',
     ),
     NavigationDestination(
       icon: Icon(Icons.handshake_outlined),

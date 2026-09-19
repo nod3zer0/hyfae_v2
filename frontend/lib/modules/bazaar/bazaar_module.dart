@@ -1,7 +1,7 @@
-import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:frontend/src/core/contracts/backend_contracts.dart';
-import '../../../shared/engine_provider.dart';
+import 'package:frontend/shared/engine_provider.dart';
+
+import '../../shared/engine/engine_helper.dart';
 
 class BazaarItem {
   BazaarItem({
@@ -32,33 +32,21 @@ class BazaarItem {
   }
 }
 
+/// Bazaar items, served by the v3 bazaar module (backend/pkg/v3/modules/bazaar):
+/// bazaar.items.list answers {item: [{id,title,description,owner,type,trust}]}.
 final bazaarItemsProvider = FutureProvider<List<BazaarItem>>((ref) async {
   final engine = ref.read(engineProvider);
-  
-  // Create FFI request
-  final req = const EngineRequest(
+
+  final payload = await EngineHelper.sendQuery(
+    engine: engine,
     module: 'bazaar',
     operation: 'items.list',
-    requestId: 101,
-    type: EngineOperationType.query,
-    payload: {},
   );
 
-  final futureEvent = engine.events.firstWhere(
-    (event) => event.module == 'bazaar' && event.operation == 'items.list' && event.type == 'result',
-  );
-
-  final int status = await engine.send(req);
-  if (status != 0) {
-    throw Exception('Failed to send bazaar items query');
-  }
-
-  // Await the JSON result from the CGo event bridge
-  final event = await futureEvent.timeout(const Duration(seconds: 5));
-  final payload = Map<String, dynamic>.from(event.payload);
-  
-  if (!payload.containsKey('items')) return [];
-  
-  final itemsList = payload['items'] as List<dynamic>;
-  return itemsList.map((item) => BazaarItem.fromJson(Map<String, dynamic>.from(item))).toList();
+  final Object? items = payload['items'];
+  if (items is! List) return const <BazaarItem>[];
+  return items
+      .whereType<Map>()
+      .map((Map item) => BazaarItem.fromJson(item.cast<String, dynamic>()))
+      .toList(growable: false);
 });

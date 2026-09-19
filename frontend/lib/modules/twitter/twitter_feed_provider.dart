@@ -207,7 +207,7 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
             );
           }
 
-          if (operation == BackendEndpoints.twitterPostReply || operation == BackendEndpoints.redditPostComment) {
+          if (operation == BackendEndpoints.twitterPostReply) {
             return post.copyWith(
               replyCount: post.replyCount + 1,
               wotScore: _nextWot(post.wotScore, rating),

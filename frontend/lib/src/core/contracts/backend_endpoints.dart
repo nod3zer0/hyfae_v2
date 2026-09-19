@@ -9,17 +9,6 @@ abstract final class BackendEndpoints {
   static const String twitterPostGetReplies = 'post.get_replies';
   static const String twitterPostContext = 'post.context';
 
-  // Reddit / Boards
-  static const String redditCommunitiesList = 'communities.list';
-  static const String redditFeedGet = 'feed.get';
-  static const String redditPostVote = 'post.vote';
-  static const String redditPostComment = 'post.comment';
-
-  // Stories
-  static const String storiesList = 'stories.list';
-  static const String storyReact = 'story.react';
-  static const String storyReply = 'story.reply';
-
   // Wiki
   static const String wikiArticlesTrending = 'articles.trending';
   static const String wikiArticlesSearch = 'articles.search';
@@ -40,9 +29,9 @@ abstract final class BackendEndpoints {
   static const String wikiListLibrary = 'wiki.list_library';
   static const String wikiGetBacklinks = 'wiki.get_backlinks';
 
-  // Comments (generic, any root event - see pkg/comment)
-  static const String commentAdd = 'comment.add';
-  static const String commentList = 'comment.list';
+  // Comments (v3: comment module, see backend/pkg/v3/modules/comment)
+  static const String commentCreate = 'create';
+  static const String commentList = 'list';
 
   // Tags
   static const String twitterFeedByTag = 'feed.by_tag';
@@ -77,9 +66,6 @@ abstract final class BackendEndpoints {
   static const String postAttachWikiContext = 'attach_wiki_context';
   static const String coreGetTopicTree = 'get_topic_tree';
 
-  // Market
-  static const String marketOrderComplete = 'order.complete';
-
   // Network / Profile
   static const String networkGraphGet = 'graph.get';
 
@@ -94,19 +80,10 @@ abstract final class BackendEndpoints {
   static const String relayNegotiationUpdate = 'relay.negotiation.update';
 
   // Legacy/unused endpoints remaining from before (kept for compat)
-  static const String storiesRefresh = 'feed.refresh';
-  static const String storiesPublish = 'story.publish';
-  static const String storiesUploadVideo = 'story.video.attach';
   static const String twitterRefresh = 'feed.refresh';
   static const String twitterProfileOpen = 'profile.open';
   static const String twitterPostByTag = 'post.publish.by_tag';
   static const String twitterFollowTag = 'tag.follow';
-  static const String redditRefresh = 'feed.refresh';
-  static const String redditThreadOpen = 'thread.open';
-  static const String redditForumAdd = 'forum.add';
-  static const String redditForumSubscribe = 'forum.subscribe';
-  static const String redditForumSearch = 'forum.search';
-  static const String redditPostCreate = 'post.create';
   static const String wikiSearch = 'page.search'; // replaced by articles.search
   static const String wikiEdit = 'page.edit'; // replaced by article.edit
   static const String wikiCreate = 'page.create'; // replaced by create_wiki_from_post
