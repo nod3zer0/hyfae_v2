@@ -165,6 +165,53 @@ func (r *sqlNoteRepo) ListByRoot(ctx context.Context, rootID string) ([]network.
 	return notes, err
 }
 
+// ─── moderation labels (ticket 14) ────────────────────────────────────────────
+
+// SaveLabel upserts labeler's current label on a post, guarded by
+// created_at so a stale replay cannot flip a newer label back — the
+// same one-row-per-judge guard wiki_endorsements carries.
+func (r *sqlNoteRepo) SaveLabel(ctx context.Context, l repository.PostLabel) error {
+	return r.q.UpsertPostLabel(ctx, db.UpsertPostLabelParams{
+		PostID:        l.PostID,
+		LabelerPubkey: l.LabelerPubkey,
+		Namespace:     l.Namespace,
+		Value:         l.Value,
+		Reason:        l.Reason,
+		CreatedAt:     l.CreatedAt,
+	})
+}
+
+// ListLabels returns every labeler's current label on one post, oldest
+// first. Trust weighting is deliberately not SQL's job: the read paths
+// weight these rows by their own WoT view.
+func (r *sqlNoteRepo) ListLabels(ctx context.Context, postID string) ([]repository.PostLabel, error) {
+	rows, err := r.q.ListPostLabels(ctx, postID)
+	return postLabelsFromRows(rows), err
+}
+
+// ListLabelsByPostAuthor returns every label whose target post was
+// authored by authorPubkey, oldest first — the friend-flagged surface's
+// per-friend iteration.
+func (r *sqlNoteRepo) ListLabelsByPostAuthor(ctx context.Context, authorPubkey string) ([]repository.PostLabel, error) {
+	rows, err := r.q.ListLabelsByPostAuthor(ctx, authorPubkey)
+	return postLabelsFromRows(rows), err
+}
+
+func postLabelsFromRows(rows []db.PostLabel) []repository.PostLabel {
+	out := make([]repository.PostLabel, len(rows))
+	for i, row := range rows {
+		out[i] = repository.PostLabel{
+			PostID:        row.PostID,
+			LabelerPubkey: row.LabelerPubkey,
+			Namespace:     row.Namespace,
+			Value:         row.Value,
+			Reason:        row.Reason,
+			CreatedAt:     row.CreatedAt,
+		}
+	}
+	return out
+}
+
 // ─── mapping helpers ──────────────────────────────────────────────────────────
 
 func attachTags(ctx context.Context, q *db.Queries, note network.Note) (network.Note, error) {

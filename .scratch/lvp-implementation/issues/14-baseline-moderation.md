@@ -4,12 +4,22 @@
 
 **Blocked by:** 08
 
-**Status:** open — queued at the end of the backend chain, after ticket 19 Group B and before ticket 17 Phase B remaining (tracker-reconciliation review, `.scratch/tracker-reconciliation/issues/03-ticket-14-disposition.md`).
+**Status:** done — implemented as the `moderation` module (`pkg/v3/modules/moderation/`), kind:1985 NIP-32 labels stored in `post_labels` (namespaces `ugc`/`annotation`/`appreciation` closed at the storage CHECK constraint, values open vocabulary).
 
-- [ ] A user can flag a post; the flag is a signed event, not merely a local-only action.
-- [ ] Whether a flag affects what another user sees depends on how much that user trusts the flagger — an untrusted stranger's flag has no effect.
-- [ ] Flagging never deletes or removes a post from a relay, and no separate "report to operator" path exists.
-- [ ] A user can see when one of their direct friends has been flagged by people the user trusts.
-- [ ] No mechanism in this ticket allows a removal to apply for every user or every relay at once.
-- [ ] A flag is a `kind:1985` NIP-32 label carrying a namespace: `ugc` (warnings), `annotation` (neutral — content notes such as `cw-violence`, `cw-gore`, `cw-animal-abuse`, `cw-sexual`, `missing-source`, `outdated`), or `appreciation` (positive — `well-sourced`, `good-faith`). The namespace is the severity; consumers subscribe to and render the namespaces they support. (Shape set by the tracker-reconciliation review; amends ADR 0022's "no mechanism-level category distinction".)
-- [ ] The label-value vocabulary is a starter set, open to extension: an unknown value under a known namespace is valid and renders generically ("flagged: \<value\>") rather than being rejected.
+- [x] A user can flag a post; the flag is a signed event, not merely a local-only action. (`moderation.flag` signs kind:1985 with `L`/`l`/`e` tags, saves locally, then publishes via the relay layer — the same successful-but-unpublished pattern as every other module, with SaveLabel's created_at guard making the subscription echo a harmless no-op; `TestModeration_FlagPublishesKind1985` pins the wire shape, `TestModeration_FlagIngestedViaSubscription` pins ingest.)
+- [x] Whether a flag affects what another user sees depends on how much that user trusts the flagger — an untrusted stranger's flag has no effect. (`moderation.postLabels` rehydrates WoT per call and splits `Trusted`/`Untrusted` by overall trust ≥ 0.1; the viewer's own labels are trusted by definition. `TestModeration_TrustedFlagsCarryWeight`: a flag from a trusted labeler lands in `Trusted`, from an untrusted one in `Untrusted`. What a consumer does with the split is the consumer's call — the module only surfaces the weighting.)
+- [x] Flagging never deletes or removes a post from a relay, and no separate "report to operator" path exists. (`TestModeration_FlagNeverRemovesContent`: after a trusted flag the post is still retrievable and still feeds. The module exposes exactly three ops — flag, postLabels, friendFlags — none of which write to any table other than `post_labels` or emit anything other than kind:1985.)
+- [x] A user can see when one of their direct friends has been flagged by people the user trusts. (`moderation.friendFlags`: accepted friendships × labels on their posts, each labeler trust-filtered the same way as `postLabels`. `TestModeration_FriendFlaggedSurface` covers the trusted-labeler surface and the untrusted-labeler non-surface.)
+- [x] No mechanism in this ticket allows a removal to apply for every user or every relay at once. (Satisfied by absence, pinned by `TestModeration_FlagNeverRemovesContent`; there is no delete op, no operator role, and no path to a relay-scoped takedown.)
+- [x] A flag is a `kind:1985` NIP-32 label carrying a namespace: `ugc` (warnings), `annotation` (neutral — content notes such as `cw-violence`, `cw-gore`, `cw-animal-abuse`, `cw-sexual`, `missing-source`, `outdated`), or `appreciation` (positive — `well-sourced`, `good-faith`). The namespace is the severity; consumers subscribe to and render the namespaces they support. (Shape set by the tracker-reconciliation review; amends ADR 0022's "no mechanism-level category distinction".) (Constants `NamespaceUGC`/`NamespaceAnnotation`/`NamespaceAppreciation`; the subscription is kind:1985-only and the ingest path preserves whatever namespace/value the wire carries, so consumers already only ever see namespaces they subscribed for.)
+- [x] The label-value vocabulary is a starter set, open to extension: an unknown value under a known namespace is valid and renders generically ("flagged: \<value\>") rather than being rejected. (`TestModeration_FlagRejectsUnknownNamespace`: unknown value under `ugc` is stored verbatim; unknown namespace is rejected at the storage CHECK constraint. The read path returns the value as-is, so generic rendering is purely a frontend concern.)
+
+## Notes
+
+- Flag weight is the flagger's **overall** trust (empty tag), not tag-scoped: a spammer's trustworthiness isn't a per-topic property. Self-labels are special-cased to trusted (score 1) since the WoT engine has no self-edge and the viewer's own flags are by definition inputs to their own filtering.
+- `ListLabelsByPostAuthor` (labels on posts *by* an author) is the only labeler-scope-adjacent query the friend-flagged surface needs; a `ListLabelsByLabeler` (labels *by* an author) was initially built alongside it and then dropped in review — dead code on the repository interface until an op actually consumes a labeler's own flag list.
+- Per the tracker-reconciliation disposition, this ticket's scope is backend-only; rendering ("flagged: \<value\>") is deferred to the frontend tickets (25–33).
+
+## Open question (deferred, non-blocking)
+
+- `postLabels` currently returns both `Trusted` and `Untrusted` lists and leaves the filter/collapse choice to the consumer. If a later ticket wants the module itself to filter feeds, that needs an explicit decision about where the threshold interacts with per-user display settings — flagged for the ticket-17 Phase B review, not resolved here.

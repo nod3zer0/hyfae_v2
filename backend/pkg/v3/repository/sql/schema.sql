@@ -180,6 +180,34 @@ CREATE TABLE IF NOT EXISTS wiki_endorsements (
 
 CREATE INDEX IF NOT EXISTS idx_wiki_endorsements_revision ON wiki_endorsements(revision_id);
 
+-- Moderation labels (ticket 14): one flagging mechanism on kind:1985
+-- (NIP-32), not a separate illegal-content track - a flag's namespace
+-- (ugc warning / annotation neutral / appreciation positive) is the
+-- only category distinction, per ADR 0022 as amended by the
+-- tracker-reconciliation review. Flags never delete anything: this
+-- table exists so a viewer's own reads can weight flags by how much
+-- they trust the flagger (WoT), and so the friend-flagged surface can
+-- prompt a trust decision. Latest label per (post, labeler): a
+-- relabel replaces, never double-counts, and a stale replay cannot
+-- flip a newer label back. Deliberately NOT REFERENCES notes(id): a
+-- label can arrive over the wire before the post it targets (relay
+-- ordering during backfill, the same reasoning as wiki_endorsements),
+-- and an orphaned row is harmless - it only surfaces joined against a
+-- post this node holds. The value is open-vocabulary: unknown values
+-- under a known namespace are valid (ADR 0010's accept-and-normalise
+-- posture), rendered generically by consumers, never rejected here.
+CREATE TABLE IF NOT EXISTS post_labels (
+    post_id      TEXT NOT NULL,
+    labeler_pubkey TEXT NOT NULL,
+    namespace    TEXT NOT NULL CHECK(namespace IN ('ugc', 'annotation', 'appreciation')),
+    value        TEXT NOT NULL,
+    reason       TEXT NOT NULL DEFAULT '',
+    created_at   INTEGER NOT NULL,
+    PRIMARY KEY (post_id, labeler_pubkey)
+);
+
+CREATE INDEX IF NOT EXISTS idx_post_labels_labeler ON post_labels(labeler_pubkey);
+
 -- A node's personal wiki library: articles the local user has saved for
 -- later (ticket 19 group A). Article identity is the pair
 -- (author_pubkey, d_tag), matching ADR 0016 - the article, not any single

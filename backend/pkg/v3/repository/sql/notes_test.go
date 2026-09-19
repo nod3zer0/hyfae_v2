@@ -402,3 +402,99 @@ func TestNotes_WithTxRollsBackTagsToo(t *testing.T) {
 		t.Fatalf("Get after rollback: error = %v, want repository.ErrNotFound", err)
 	}
 }
+
+// ─── moderation labels (ticket 14) ────────────────────────────────────────────
+
+// TestNotes_LabelLatestPerLabelerWins proves the relabel rule: a newer
+// label replaces an older one, and a stale replay of the older one
+// cannot flip it back. One row per (post, labeler), either direction.
+func TestNotes_LabelLatestPerLabelerWins(t *testing.T) {
+	store := openTestStore(t)
+	ctx := context.Background()
+
+	// Bob flags as ugc/spam at t=1, then relabels annotation/cw-violence
+	// at t=2: the later label wins.
+	for _, l := range []repository.PostLabel{
+		{PostID: "p1", LabelerPubkey: "bob", Namespace: "ugc", Value: "spam", CreatedAt: 100},
+		{PostID: "p1", LabelerPubkey: "bob", Namespace: "annotation", Value: "cw-violence", Reason: "author missed it", CreatedAt: 200},
+	} {
+		if err := store.Notes().SaveLabel(ctx, l); err != nil {
+			t.Fatalf("SaveLabel: %v", err)
+		}
+	}
+	// A stale replay of bob's older label must not flip it back.
+	if err := store.Notes().SaveLabel(ctx, repository.PostLabel{
+		PostID: "p1", LabelerPubkey: "bob", Namespace: "ugc", Value: "spam", CreatedAt: 50,
+	}); err != nil {
+		t.Fatalf("SaveLabel (stale): %v", err)
+	}
+
+	labels, err := store.Notes().ListLabels(ctx, "p1")
+	if err != nil {
+		t.Fatalf("ListLabels: %v", err)
+	}
+	if len(labels) != 1 {
+		t.Fatalf("labels = %d, want 1 (bob's latest)", len(labels))
+	}
+	want := repository.PostLabel{PostID: "p1", LabelerPubkey: "bob", Namespace: "annotation", Value: "cw-violence", Reason: "author missed it", CreatedAt: 200}
+	if labels[0] != want {
+		t.Fatalf("label = %+v, want %+v", labels[0], want)
+	}
+}
+
+// TestNotes_LabelsListPerPost proves the post-scoped read behind the
+// postLabels surface: every labeler's current label on one post, oldest
+// first.
+func TestNotes_LabelsListPerPost(t *testing.T) {
+	store := openTestStore(t)
+	ctx := context.Background()
+
+	for _, l := range []repository.PostLabel{
+		{PostID: "p1", LabelerPubkey: "bob", Namespace: "ugc", Value: "spam", CreatedAt: 100},
+		{PostID: "p2", LabelerPubkey: "bob", Namespace: "appreciation", Value: "well-sourced", CreatedAt: 200},
+		{PostID: "p1", LabelerPubkey: "carol", Namespace: "annotation", Value: "outdated", CreatedAt: 300},
+	} {
+		if err := store.Notes().SaveLabel(ctx, l); err != nil {
+			t.Fatalf("SaveLabel: %v", err)
+		}
+	}
+
+	mine, err := store.Notes().ListLabels(ctx, "p1")
+	if err != nil {
+		t.Fatalf("ListLabels: %v", err)
+	}
+	if len(mine) != 2 || mine[0].LabelerPubkey != "bob" || mine[1].LabelerPubkey != "carol" {
+		t.Fatalf("p1 labels = %+v, want bob's and carol's oldest first", mine)
+	}
+}
+
+// TestNotes_LabelOpenVocabulary proves the open-vocabulary rule at the
+// storage boundary: an unknown value under a known namespace is stored
+// and returned verbatim, not rejected.
+func TestNotes_LabelOpenVocabulary(t *testing.T) {
+	store := openTestStore(t)
+	ctx := context.Background()
+
+	err := store.Notes().SaveLabel(ctx, repository.PostLabel{
+		PostID: "p1", LabelerPubkey: "bob", Namespace: "annotation", Value: "cw-self-harm", CreatedAt: 100,
+	})
+	if err != nil {
+		t.Fatalf("SaveLabel with a novel value: %v", err)
+	}
+	labels, err := store.Notes().ListLabels(ctx, "p1")
+	if err != nil {
+		t.Fatalf("ListLabels: %v", err)
+	}
+	if len(labels) != 1 || labels[0].Value != "cw-self-harm" {
+		t.Fatalf("labels = %+v, want the novel value stored verbatim", labels)
+	}
+
+	// An unknown namespace, by contrast, is a constraint violation - the
+	// three namespaces are the mechanism-level severity (ADR 0022 as
+	// amended), not an open set.
+	if err := store.Notes().SaveLabel(ctx, repository.PostLabel{
+		PostID: "p1", LabelerPubkey: "carol", Namespace: "nsfw", Value: "x", CreatedAt: 100,
+	}); err == nil {
+		t.Fatal("SaveLabel with an unknown namespace should fail the CHECK constraint")
+	}
+}

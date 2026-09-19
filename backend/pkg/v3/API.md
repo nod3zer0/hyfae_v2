@@ -138,6 +138,53 @@ _None._
 | `pubkey` | `string` |
 | `npub` | `string` |
 
+## moderation
+
+### moderation.flag
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `postId` | `string` |
+| `namespace` | `string` |
+| `value` | `string` |
+| `reason` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `label` | `repository.PostLabel` |
+| `published` | `bool` |
+
+### moderation.friendFlags
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `flags` | `[]moderation.FriendFlag` |
+
+### moderation.postLabels
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `postId` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `trusted` | `[]moderation.TrustedLabel` |
+| `untrusted` | `[]moderation.TrustedLabel` |
+
 ## post
 
 ### post.create

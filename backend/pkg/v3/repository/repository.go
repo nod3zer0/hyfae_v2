@@ -71,6 +71,41 @@ type NoteRepository interface {
 	// depth whose ReplyTo.Root is rootID), oldest first — the storage
 	// behind reading a discussion (ticket 11).
 	ListByRoot(ctx context.Context, rootID string) ([]network.Note, error)
+
+	// --- Moderation labels (ticket 14) ---
+
+	// SaveLabel records labeler's current label on one post. Latest per
+	// (post, labeler): a newer label replaces an older one, and a stale
+	// replay of an older one is ignored.
+	SaveLabel(ctx context.Context, l PostLabel) error
+	// ListLabels returns every labeler's current label on one post,
+	// oldest first — the raw material a read path weights by its own
+	// trust in each labeler (WoT is the caller's computation, never
+	// SQL's).
+	ListLabels(ctx context.Context, postID string) ([]PostLabel, error)
+	// ListLabelsByPostAuthor returns every label whose target post was
+	// authored by authorPubkey, oldest first — the friend-flagged
+	// surface's storage: the caller iterates the friend set (one call
+	// per friend, the no-IN-list idiom) and trust-weights each label
+	// in Go, never in SQL.
+	ListLabelsByPostAuthor(ctx context.Context, authorPubkey string) ([]PostLabel, error)
+}
+
+// PostLabel is one labeler's current kind:1985 NIP-32 label on one post
+// (ticket 14): a namespace (ugc warning / annotation neutral /
+// appreciation positive — the severity, per ADR 0022 as amended) plus an
+// open-vocabulary value (unknown values under a known namespace are
+// valid, ADR 0010's accept-and-normalise posture). Filter-only by
+// design: a label never deletes or removes anything, anywhere.
+type PostLabel struct {
+	PostID        string `json:"postId"`
+	LabelerPubkey string `json:"labelerPubkey"`
+	// Namespace is "ugc", "annotation", or "appreciation".
+	Namespace string `json:"namespace"`
+	Value     string `json:"value"`
+	Reason    string `json:"reason"`
+	// CreatedAt is unix seconds.
+	CreatedAt int64 `json:"createdAt"`
 }
 
 // WoTRepository persists Web-of-Trust ratings.

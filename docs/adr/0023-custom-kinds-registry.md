@@ -10,6 +10,7 @@ One indexed answer to "which event kinds are Hyfae's own?" The reuse-NIP-by-defa
 | 8802  | `pkg/v3/rating` | `KindDispute`      | One user's disagreement with another user's rating.  |
 | 8818  | `pkg/v3/wiki`   | `KindRevision`     | One immutable revision of a wiki article (ADR 0016). |
 | 8819  | `pkg/v3/wiki`   | `KindMergeRequest` | One merge proposal against a target article (0016).  |
+| 8820  | `pkg/v3/wiki`   | `KindEndorsement`  | One user's endorsement of a wiki revision (ticket 19 Group B). |
 
 **Sealed-message kinds** — only ever seen gift-wrapped, so they need to be unique only across this node's own rumor kinds (the same reasoning post gives for its own kind); collision with another Hyfae sealed kind is what matters, not with the public space.
 
@@ -26,6 +27,6 @@ One indexed answer to "which event kinds are Hyfae's own?" The reuse-NIP-by-defa
 | 21001 | `pkg/v3/network` | `KindFulfillmentMarker` | Marks a want-list entry as fulfilled.              |
 | 21002 | `pkg/v3/network` | `KindRelayCongestion`   | Congestion signal between relay-facing peers.      |
 
-Reused-but-loaded kinds that belong on the same map even though a NIP owns them: `kind:1` (posts), `kind:6` (reposts), `kind:1111` (comments), `kind:30002` (ticket 10's topic→relay signaling, per ADR 0013), and `kind:1985` (ticket 14's three-namespace flag scheme per ADR 0022 as amended — **planned, not yet implemented**: as of this registry's writing no code emits or consumes 1985; the wiki "endorsement" mechanism named in the original draft of this ADR does not exist in v3 either — endorse/debunk counts are unbuilt ticket 19 Group B work).
+Reused-but-loaded kinds that belong on the same map even though a NIP owns them: `kind:1` (posts), `kind:6` (reposts), `kind:1111` (comments), `kind:30002` (ticket 10's topic→relay signaling, per ADR 0013), and `kind:1985` (ticket 14's three-namespace flag scheme per ADR 0022 as amended — NIP-32 labels on `ugc`/`annotation`/`appreciation`).
 
 Future custom kinds: add a row here, don't write a new ADR per module. A kind graduates off this table only if a NIP absorbs it, at which point the module's constant points at the NIP and the row moves to the reused-but-loaded list.

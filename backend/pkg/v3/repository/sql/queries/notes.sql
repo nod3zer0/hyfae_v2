@@ -56,3 +56,39 @@ FROM notes n
 JOIN note_tags t ON t.note_id = n.id
 WHERE t.tag = ? AND n.kind = ?
 ORDER BY n.timestamp DESC;
+
+-- Latest label per (post, labeler): a relabel replaces, a stale replay
+-- cannot flip a newer label back (ticket 14, the wiki_endorsements guard
+-- shape).
+-- name: UpsertPostLabel :exec
+INSERT INTO post_labels (post_id, labeler_pubkey, namespace, value, reason, created_at)
+VALUES (?, ?, ?, ?, ?, ?)
+ON CONFLICT(post_id, labeler_pubkey) DO UPDATE SET
+    namespace = excluded.namespace,
+    value = excluded.value,
+    reason = excluded.reason,
+    created_at = excluded.created_at
+WHERE excluded.created_at > post_labels.created_at;
+
+-- Every labeler's current label on one post, oldest first - the raw
+-- material a read path weights by its own trust in each labeler.
+-- Per-post lookup, one query per post: the house no-IN-list idiom (see
+-- CountForPosts above).
+-- name: ListPostLabels :many
+SELECT post_id, labeler_pubkey, namespace, value, reason, created_at
+FROM post_labels
+WHERE post_id = ?
+ORDER BY created_at ASC;
+
+-- The friend-flagged surface (ticket 14): labels whose target post was
+-- authored by one specific author. Per-author lookup (the no-IN-list
+-- idiom): the caller iterates the friend set, trust-weights each label
+-- in Go - WoT is a local read-side computation, not a database
+-- aggregate. NOTE: keep this comment ASCII only - sqlc's SQLite lexer
+-- mis-parses non-ASCII and emits a truncated query.
+-- name: ListLabelsByPostAuthor :many
+SELECT pl.post_id, pl.labeler_pubkey, pl.namespace, pl.value, pl.reason, pl.created_at
+FROM post_labels pl
+JOIN notes n ON n.id = pl.post_id
+WHERE n.author_pubkey = ?
+ORDER BY pl.created_at ASC;

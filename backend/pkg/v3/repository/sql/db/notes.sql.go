@@ -65,6 +65,50 @@ func (q *Queries) GetNote(ctx context.Context, id string) (Note, error) {
 	return i, err
 }
 
+const listLabelsByPostAuthor = `-- name: ListLabelsByPostAuthor :many
+SELECT pl.post_id, pl.labeler_pubkey, pl.namespace, pl.value, pl.reason, pl.created_at
+FROM post_labels pl
+JOIN notes n ON n.id = pl.post_id
+WHERE n.author_pubkey = ?
+ORDER BY pl.created_at ASC
+`
+
+// The friend-flagged surface (ticket 14): labels whose target post was
+// authored by one specific author. Per-author lookup (the no-IN-list
+// idiom): the caller iterates the friend set, trust-weights each label
+// in Go - WoT is a local read-side computation, not a database
+// aggregate. NOTE: keep this comment ASCII only - sqlc's SQLite lexer
+// mis-parses non-ASCII and emits a truncated query.
+func (q *Queries) ListLabelsByPostAuthor(ctx context.Context, authorPubkey string) ([]PostLabel, error) {
+	rows, err := q.db.QueryContext(ctx, listLabelsByPostAuthor, authorPubkey)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PostLabel{}
+	for rows.Next() {
+		var i PostLabel
+		if err := rows.Scan(
+			&i.PostID,
+			&i.LabelerPubkey,
+			&i.Namespace,
+			&i.Value,
+			&i.Reason,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listNotes = `-- name: ListNotes :many
 SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event
 FROM notes ORDER BY timestamp DESC
@@ -269,6 +313,47 @@ func (q *Queries) ListNotesByTag(ctx context.Context, arg ListNotesByTagParams) 
 	return items, nil
 }
 
+const listPostLabels = `-- name: ListPostLabels :many
+SELECT post_id, labeler_pubkey, namespace, value, reason, created_at
+FROM post_labels
+WHERE post_id = ?
+ORDER BY created_at ASC
+`
+
+// Every labeler's current label on one post, oldest first - the raw
+// material a read path weights by its own trust in each labeler.
+// Per-post lookup, one query per post: the house no-IN-list idiom (see
+// CountForPosts above).
+func (q *Queries) ListPostLabels(ctx context.Context, postID string) ([]PostLabel, error) {
+	rows, err := q.db.QueryContext(ctx, listPostLabels, postID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PostLabel{}
+	for rows.Next() {
+		var i PostLabel
+		if err := rows.Scan(
+			&i.PostID,
+			&i.LabelerPubkey,
+			&i.Namespace,
+			&i.Value,
+			&i.Reason,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listTagsForNote = `-- name: ListTagsForNote :many
 SELECT tag FROM note_tags WHERE note_id = ? ORDER BY tag ASC
 `
@@ -333,6 +418,41 @@ func (q *Queries) SaveNote(ctx context.Context, arg SaveNoteParams) error {
 		arg.ParentID,
 		arg.ParentAuthor,
 		arg.RawEvent,
+	)
+	return err
+}
+
+const upsertPostLabel = `-- name: UpsertPostLabel :exec
+INSERT INTO post_labels (post_id, labeler_pubkey, namespace, value, reason, created_at)
+VALUES (?, ?, ?, ?, ?, ?)
+ON CONFLICT(post_id, labeler_pubkey) DO UPDATE SET
+    namespace = excluded.namespace,
+    value = excluded.value,
+    reason = excluded.reason,
+    created_at = excluded.created_at
+WHERE excluded.created_at > post_labels.created_at
+`
+
+type UpsertPostLabelParams struct {
+	PostID        string
+	LabelerPubkey string
+	Namespace     string
+	Value         string
+	Reason        string
+	CreatedAt     int64
+}
+
+// Latest label per (post, labeler): a relabel replaces, a stale replay
+// cannot flip a newer label back (ticket 14, the wiki_endorsements guard
+// shape).
+func (q *Queries) UpsertPostLabel(ctx context.Context, arg UpsertPostLabelParams) error {
+	_, err := q.db.ExecContext(ctx, upsertPostLabel,
+		arg.PostID,
+		arg.LabelerPubkey,
+		arg.Namespace,
+		arg.Value,
+		arg.Reason,
+		arg.CreatedAt,
 	)
 	return err
 }

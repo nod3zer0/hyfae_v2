@@ -863,3 +863,82 @@ func TestWikiCurationOpsRoundTrip(t *testing.T) {
 		t.Fatalf("acceptVersion = %+v, want accepted with trust 1.0", acceptPayload)
 	}
 }
+
+// TestModerationFlagRoundTrip is ticket 14 at the FFI boundary: flag
+// publishes a signed kind:1985 NIP-32 label the wire can see, the
+// label lands in storage, and the post's own labels read back split by
+// trust (a self-label is trivially trusted). Everything through the
+// standard manifest, no test hooks.
+func TestModerationFlagRoundTrip(t *testing.T) {
+	ch, _ := setupTestEngine(t)
+	defer ShutdownEngine()
+
+	// Create a post to flag.
+	create := EngineRequest{
+		RequestID: 1, Module: "post", Operation: "create", Type: "command",
+		Payload: json.RawMessage(`{"content":"flag me","tags":["golang"]}`),
+	}
+	createJSON, _ := json.Marshal(create)
+	EnqueueRequest(string(createJSON))
+	evt := waitForEvent(t, ch, 5*time.Second)
+	if evt.Type != "result" {
+		t.Fatalf("post.create expected result, got %s (%v)", evt.Type, evt.Payload)
+	}
+	var created struct {
+		Note struct {
+			ID string `json:"id"`
+		} `json:"note"`
+	}
+	if err := json.Unmarshal(evt.Payload, &created); err != nil {
+		t.Fatalf("decode post.create payload: %v", err)
+	}
+
+	// Flag it — a ugc/spam label with a reason.
+	flag := EngineRequest{
+		RequestID: 2, Module: "moderation", Operation: "flag", Type: "command",
+		Payload: json.RawMessage(`{"postId":"` + created.Note.ID + `","namespace":"ugc","value":"spam","reason":"ffi"}`),
+	}
+	flagJSON, _ := json.Marshal(flag)
+	EnqueueRequest(string(flagJSON))
+	evt = waitForEvent(t, ch, 5*time.Second)
+	if evt.Type != "result" {
+		t.Fatalf("moderation.flag expected result, got %s (%v)", evt.Type, evt.Payload)
+	}
+	var flagged struct {
+		Label struct {
+			Namespace string `json:"namespace"`
+			Value     string `json:"value"`
+		} `json:"label"`
+		Published bool `json:"published"`
+	}
+	if err := json.Unmarshal(evt.Payload, &flagged); err != nil {
+		t.Fatalf("decode moderation.flag payload: %v", err)
+	}
+	if !flagged.Published || flagged.Label.Namespace != "ugc" || flagged.Label.Value != "spam" {
+		t.Fatalf("flag = %+v, want a published ugc/spam label", flagged)
+	}
+
+	// The post's labels, split by this node's trust: the self-label is
+	// on the trusted side (trust in oneself is the strongest signal
+	// there is).
+	labels := EngineRequest{
+		RequestID: 3, Module: "moderation", Operation: "postLabels", Type: "query",
+		Payload: json.RawMessage(`{"postId":"` + created.Note.ID + `"}`),
+	}
+	labelsJSON, _ := json.Marshal(labels)
+	EnqueueRequest(string(labelsJSON))
+	evt = waitForEvent(t, ch, 5*time.Second)
+	if evt.Type != "result" {
+		t.Fatalf("moderation.postLabels expected result, got %s (%v)", evt.Type, evt.Payload)
+	}
+	var summary struct {
+		Trusted   []map[string]any `json:"trusted"`
+		Untrusted []map[string]any `json:"untrusted"`
+	}
+	if err := json.Unmarshal(evt.Payload, &summary); err != nil {
+		t.Fatalf("decode moderation.postLabels payload: %v", err)
+	}
+	if len(summary.Trusted) != 1 || len(summary.Untrusted) != 0 {
+		t.Fatalf("labels = trusted %v / untrusted %v, want the self-label trusted", summary.Trusted, summary.Untrusted)
+	}
+}
