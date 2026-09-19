@@ -61,6 +61,12 @@ type TagDispute struct {
 	CreatedAt      int64
 }
 
+type WikiLibrary struct {
+	AuthorPubkey string
+	DTag         string
+	SavedAt      int64
+}
+
 type WikiMergeRequest struct {
 	ID                 string
 	TargetAuthorPubkey string

@@ -157,3 +157,18 @@ CREATE TABLE IF NOT EXISTS post_reposts (
 );
 
 CREATE INDEX IF NOT EXISTS idx_post_reposts_reposter ON post_reposts(reposter_pubkey);
+
+-- A node's personal wiki library: articles the local user has saved for
+-- later (ticket 19 group A). Article identity is the pair
+-- (author_pubkey, d_tag), matching ADR 0016 - the article, not any single
+-- revision of it. Deliberately NOT REFERENCES wiki_revisions: saving an
+-- article before this node has fetched any of its revisions is legal
+-- (backfill ordering, same reasoning as post_reposts), and an orphaned
+-- row is harmless since a library entry only surfaces when its article is
+-- also queryable.
+CREATE TABLE IF NOT EXISTS wiki_library (
+    author_pubkey TEXT    NOT NULL,
+    d_tag         TEXT    NOT NULL,
+    saved_at      INTEGER NOT NULL,
+    PRIMARY KEY (author_pubkey, d_tag)
+);

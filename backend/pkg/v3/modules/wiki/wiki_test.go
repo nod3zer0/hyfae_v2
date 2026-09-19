@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/nbd-wtf/go-nostr"
 
@@ -13,8 +14,10 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 	wiki "nod3zer0/hyfae-v2/backend/pkg/v3/modules/wiki"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
 )
 
 // user bundles one identity's engine and store, mirroring the other
@@ -503,5 +506,170 @@ func TestWiki_IngestDropsAMalformedMergeRequest(t *testing.T) {
 	alice.handle(t, "listMergeRequests", wiki.ListMergeRequestsRequest{TargetAuthorPubkey: "someone", TargetDTag: ""}, &list)
 	if len(list.MergeRequests) != 0 {
 		t.Fatalf("listMergeRequests = %+v, want the malformed merge request dropped", list.MergeRequests)
+	}
+}
+
+func TestWiki_SearchFindsAnArticleAcrossUsers(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+
+	alice.handle(t, "publish", wiki.PublishRequest{Title: "Golang Basics", Content: "append grows a slice"}, nil)
+	alice.handle(t, "publish", wiki.PublishRequest{Title: "Rust Intro", Content: "ownership, no slice"}, nil)
+	// fakeNetwork.Publish delivers synchronously, so bob has already ingested
+	// both alice revisions.
+
+	var found wiki.SearchResponse
+	bob.handle(t, "search", wiki.SearchRequest{Query: "slice"}, &found)
+
+	if len(found.Revisions) == 0 {
+		t.Fatal("search returned nothing for a term two published articles carry")
+	}
+	for _, rev := range found.Revisions {
+		if rev.Content != "append grows a slice" && rev.Content != "ownership, no slice" {
+			t.Fatalf("search returned an article that doesn't match: %+v", rev)
+		}
+	}
+}
+
+func TestWiki_SearchOnAnEmptyQueryReturnsEmpty(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	alice.handle(t, "publish", wiki.PublishRequest{Title: "Golang Basics", Content: "x"}, nil)
+
+	var found wiki.SearchResponse
+	alice.handle(t, "search", wiki.SearchRequest{Query: ""}, &found)
+	if len(found.Revisions) != 0 {
+		t.Fatalf("search('') = %+v, want empty", found.Revisions)
+	}
+}
+
+func TestWiki_TrendingRanksRatedArticlesFirst(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+
+	alice.handle(t, "publish", wiki.PublishRequest{Title: "Golang Basics", Content: "a"}, nil)
+	bob.handle(t, "publish", wiki.PublishRequest{Title: "Rust Intro", Content: "b"}, nil)
+
+	// alice scores bob's author: bob's trending score becomes the summed
+	// quality the raw ratings table reports for him. ratings only need a
+	// post_id that exists (its REFERENCES notes(id)): seed one note by bob
+	// on alice's store and two ratings against it - the trending query reads
+	// author_pubkey, never the note's content, so any existing note id does.
+	// One note by bob so the ratings' post_id FK resolves; two SEPARATE
+	// raters score it (ratings.PK is (post_id, rater), and Save upserts —
+	// the same rater saving twice would overwrite, not stack, and that is
+	// ticket 18's documented upsert-by-PK contract, not a bug).
+	if err := alice.store.Notes().Save(context.Background(), noteBy(bob.pubkey(), "n1", 1)); err != nil {
+		t.Fatalf("alice store note: %v", err)
+	}
+	for i, rater := range []string{alice.pubkey(), "third-rater"} {
+		if err := alice.store.Ratings().Save(context.Background(), repository.Rating{
+			PostID: "n1", RaterPubkey: rater, AuthorPubkey: bob.pubkey(),
+			Agreement: 0, Quality: 1.0, CreatedAt: int64(i + 1),
+		}); err != nil {
+			t.Fatalf("save rating %d: %v", i, err)
+		}
+	}
+
+	var trending wiki.TrendingResponse
+	alice.handle(t, "trending", wiki.TrendingRequest{Limit: 50}, &trending)
+
+	if len(trending.Articles) < 2 {
+		t.Fatalf("trending = %+v, want at least two articles", trending.Articles)
+	}
+	if trending.Articles[0].AuthorPubkey != bob.pubkey() {
+		t.Fatalf("trending[0] = %+v, want bob's article first (rated)", trending.Articles[0])
+	}
+	if trending.Articles[0].WoTScore != 2.0 {
+		t.Fatalf("trending[0].WoTScore = %v, want 2.0", trending.Articles[0].WoTScore)
+	}
+}
+
+func TestWiki_LibrarySaveListUnsaveRoundTrips(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+
+	// bob publishes; alice discovers through the same synchronous feed.
+	var published wiki.PublishResponse
+	bob.handle(t, "publish", wiki.PublishRequest{Title: "Golang Basics", Content: "bob's article"}, &published)
+
+	alice.handle(t, "save", wiki.SaveRequest{AuthorPubkey: bob.pubkey(), DTag: published.Revision.DTag}, nil)
+
+	var library wiki.LibraryResponse
+	alice.handle(t, "library", wiki.LibraryRequest{}, &library)
+
+	if len(library.Saved) != 1 {
+		t.Fatalf("library.Saved = %+v, want the one article alice saved", library.Saved)
+	}
+	if library.Saved[0].AuthorPubkey != bob.pubkey() || library.Saved[0].DTag != published.Revision.DTag {
+		t.Fatalf("library.Saved[0] = %+v, want (bob, %s)", library.Saved[0], published.Revision.DTag)
+	}
+	// bob's article carries its latest revision for rendering.
+	if library.Saved[0].Revision == nil || library.Saved[0].Revision.ID != published.Revision.ID {
+		t.Fatalf("library.Saved[0].Revision = %+v, want bob's latest", library.Saved[0].Revision)
+	}
+	// alice also authored nothing of her own here.
+	if len(library.Authored) != 0 {
+		t.Fatalf("library.Authored = %+v, want empty (alice hasn't published)", library.Authored)
+	}
+
+	alice.handle(t, "unsave", wiki.UnsaveRequest{AuthorPubkey: bob.pubkey(), DTag: published.Revision.DTag}, nil)
+	alice.handle(t, "library", wiki.LibraryRequest{}, &library)
+	if len(library.Saved) != 0 {
+		t.Fatalf("library.Saved after unsave = %+v, want empty", library.Saved)
+	}
+}
+
+func TestWiki_LibraryAuthoredListsMyOwnArticles(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+
+	alice.handle(t, "publish", wiki.PublishRequest{Title: "Golang Basics", Content: "v1"}, nil)
+	alice.handle(t, "publish", wiki.PublishRequest{Title: "Golang Basics", Content: "v2"}, nil)
+	alice.handle(t, "publish", wiki.PublishRequest{Title: "Rust Intro", Content: "r1"}, nil)
+
+	var library wiki.LibraryResponse
+	alice.handle(t, "library", wiki.LibraryRequest{}, &library)
+
+	if len(library.Authored) != 2 {
+		t.Fatalf("library.Authored = %+v, want exactly the two distinct articles alice published", library.Authored)
+	}
+	// The two-revision golang-basics article groups to one entry; its
+	// Revision is the latest of the two (whatever the tie between their
+	// created_at lands them at — these two publishes land in the same
+	// second, so "latest" here means 'the query's chosen one of the two',
+	// not a created_at-guaranteed winner).
+	var golangRepo, rustRepo *repository.WikiLibraryEntry
+	for i := range library.Authored {
+		switch library.Authored[i].DTag {
+		case "golang-basics":
+			golangRepo = &library.Authored[i]
+		case "rust-intro":
+			rustRepo = &library.Authored[i]
+		}
+	}
+	if golangRepo == nil || golangRepo.Revision == nil {
+		t.Fatalf("authored golang-basics entry Revision = %+v, want one set", golangRepo)
+	}
+	if golangRepo.Revision.Content != "v1" && golangRepo.Revision.Content != "v2" {
+		t.Fatalf("authored golang-basics entry Revision.Content = %q, want v1 or v2", golangRepo.Revision.Content)
+	}
+	if rustRepo == nil || rustRepo.Revision == nil || rustRepo.Revision.Content != "r1" {
+		t.Fatalf("authored rust-intro entry Revision = %+v, want r1", rustRepo)
+	}
+}
+
+// noteBy builds the minimal note row the trending test's ratings need
+// (ratings.post_id REFERENCES notes(id)). seeded straight on the store -
+// the rating module op and its own engine wiring stay covered by rating's
+// own tests; only the row trending's read joins on matters here.
+func noteBy(author, id string, ts int64) network.Note {
+	return network.Note{
+		ID: id, Content: "note " + id, Timestamp: time.Unix(ts, 0).UTC(),
+		Author: social.Contact{Node: social.NewNode(author, "")},
+		Kind: 1, Tags: nil,
 	}
 }

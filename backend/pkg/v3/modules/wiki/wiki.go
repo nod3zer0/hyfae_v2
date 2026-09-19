@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/nbd-wtf/go-nostr"
 
@@ -212,6 +213,67 @@ type ListMergeRequestsResponse struct {
 	MergeRequests []repository.WikiMergeRequest `json:"mergeRequests"`
 }
 
+// SearchRequest asks for revisions whose title or body contains Query as a
+// substring (case-insensitive), at most Limit. Query trimmed to "" returns
+// nothing, never a match-everything scan.
+type SearchRequest struct {
+	Query string `json:"query"`
+	Limit int32  `json:"limit"`
+}
+
+type SearchResponse struct {
+	Revisions []repository.WikiRevision `json:"revisions"`
+}
+
+// TrendingRequest asks for articles ranked by the WoT-aware activity
+// signal ticket 19 group A calls for: not by tag or author alone, but by
+// the summed quality every rating this node has seen on any note by the
+// article's author (the same raw-table rule ticket 18's compass feed
+// applies). Limit is the page size; articles nobody has rated score 0
+// rather than dropping out, so a quiet network still lists what it has.
+type TrendingRequest struct {
+	Limit int32 `json:"limit"`
+}
+
+type TrendingResponse struct {
+	Articles []repository.WikiArticleSummary `json:"articles"`
+}
+
+// SaveRequest adds the article (AuthorPubkey, DTag) to the local node's
+// personal library; UnsaveRequest removes it. Saving an already-saved
+// article is a no-op (its original savedAt stays). These are node-local
+// conveniences — the library is never published anywhere, and no new event
+// kind exists for it.
+type SaveRequest struct {
+	AuthorPubkey string `json:"authorPubkey"`
+	DTag         string `json:"dTag"`
+}
+
+type SaveResponse struct {
+	Saved bool `json:"saved"`
+}
+
+type UnsaveRequest struct {
+	AuthorPubkey string `json:"authorPubkey"`
+	DTag         string `json:"dTag"`
+}
+
+type UnsaveResponse struct {
+	Saved bool `json:"saved"`
+}
+
+// LibraryRequest asks for the local node's library; LibraryResponse carries
+// both halves: articles the user has saved (whatever their author) and
+// articles they have authored. Each entry renders the article's latest
+// revision this node knows (nil Revision for a saved article the node has
+// not fetched any revision of yet).
+type LibraryRequest struct{}
+
+type LibraryResponse struct {
+	Saved    []repository.WikiLibraryEntry `json:"saved"`
+	Authored []repository.WikiLibraryEntry `json:"authored"`
+}
+
 func (w *Wiki) Operations() []module.Operation {
 	return []module.Operation{
 		module.Op("publish", w.handlePublish),
@@ -221,6 +283,11 @@ func (w *Wiki) Operations() []module.Operation {
 		module.Op("feed", w.handleFeed),
 		module.Op("proposeMerge", w.handleProposeMerge),
 		module.Op("listMergeRequests", w.handleListMergeRequests),
+		module.Op("search", w.handleSearch),
+		module.Op("trending", w.handleTrending),
+		module.Op("save", w.handleSave),
+		module.Op("unsave", w.handleUnsave),
+		module.Op("library", w.handleLibrary),
 	}
 }
 
@@ -368,6 +435,62 @@ func (w *Wiki) handleListMergeRequests(ctx context.Context, req ListMergeRequest
 		return ListMergeRequestsResponse{}, err
 	}
 	return ListMergeRequestsResponse{MergeRequests: mrs}, nil
+}
+
+func (w *Wiki) handleSearch(ctx context.Context, req SearchRequest) (SearchResponse, error) {
+	limit := req.Limit
+	if limit <= 0 {
+		limit = 40
+	}
+	revs, err := w.wiki.Search(ctx, req.Query, limit)
+	if err != nil {
+		return SearchResponse{}, err
+	}
+	return SearchResponse{Revisions: revs}, nil
+}
+
+func (w *Wiki) handleTrending(ctx context.Context, req TrendingRequest) (TrendingResponse, error) {
+	limit := req.Limit
+	if limit <= 0 {
+		limit = 40
+	}
+	articles, err := w.wiki.Trending(ctx, limit)
+	if err != nil {
+		return TrendingResponse{}, err
+	}
+	return TrendingResponse{Articles: articles}, nil
+}
+
+func (w *Wiki) handleSave(ctx context.Context, req SaveRequest) (SaveResponse, error) {
+	if req.AuthorPubkey == "" || req.DTag == "" {
+		return SaveResponse{}, fmt.Errorf("wiki: authorPubkey and dTag are both required")
+	}
+	if err := w.wiki.SaveLibraryEntry(ctx, req.AuthorPubkey, req.DTag, time.Now().Unix()); err != nil {
+		return SaveResponse{}, err
+	}
+	return SaveResponse{Saved: true}, nil
+}
+
+func (w *Wiki) handleUnsave(ctx context.Context, req UnsaveRequest) (UnsaveResponse, error) {
+	if req.AuthorPubkey == "" || req.DTag == "" {
+		return UnsaveResponse{}, fmt.Errorf("wiki: authorPubkey and dTag are both required")
+	}
+	if err := w.wiki.DeleteLibraryEntry(ctx, req.AuthorPubkey, req.DTag); err != nil {
+		return UnsaveResponse{}, err
+	}
+	return UnsaveResponse{Saved: false}, nil
+}
+
+func (w *Wiki) handleLibrary(ctx context.Context, _ LibraryRequest) (LibraryResponse, error) {
+	saved, err := w.wiki.ListLibrarySaved(ctx)
+	if err != nil {
+		return LibraryResponse{}, err
+	}
+	authored, err := w.wiki.ListLibraryAuthored(ctx, w.self)
+	if err != nil {
+		return LibraryResponse{}, err
+	}
+	return LibraryResponse{Saved: saved, Authored: authored}, nil
 }
 
 // Subscriptions ingests every kind:8818 revision and kind:8819 merge

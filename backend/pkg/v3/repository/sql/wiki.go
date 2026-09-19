@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql/db"
@@ -171,4 +172,175 @@ func wikiRevisionFromRow(row db.WikiRevision) repository.WikiRevision {
 		rev.ForkOf = row.ForkOf.String
 	}
 	return rev
+}
+
+// Search wraps the caller's term in LIKE wildcards and delegates to the
+// generated query (ticket 19 group A). LIKE over title/content rather than
+// an FTS5 virtual table: mattn/go-sqlite3 compiles FTS5 only behind the
+// sqlite_fts5 build tag every consumer (tests, cmd/hyfae_ffi's Makefile,
+// cmd/apidocgen) would have to remember forever, and a title/content
+// substring match is honest for the node-local, bounded corpus a wiki
+// library actually is. The trimmed-empty short-circuit keeps an all-space
+// query from widening into a %-matches-everything scan; a multi-word query
+// is one pattern ('foo bar' matches the literal phrase, not words in
+// either order — good enough for a v1 search bar, narrower than FTS would
+// ever return).
+func (r *sqlWikiRepo) Search(ctx context.Context, query string, limit int32) ([]repository.WikiRevision, error) {
+	query = strings.TrimSpace(query)
+	if query == "" {
+		return []repository.WikiRevision{}, nil
+	}
+	pattern := "%" + query + "%"
+
+	var out []repository.WikiRevision
+	err := withTx(ctx, r.pool, r.q, func(q *db.Queries) error {
+		rows, err := q.SearchWikiRevisions(ctx, db.SearchWikiRevisionsParams{
+			Title:   pattern,
+			Content: pattern,
+			Limit:   int64(limit),
+		})
+		if err != nil {
+			return err
+		}
+		r, err := attachTagsToAllRevisions(ctx, q, rows)
+		if err != nil {
+			return err
+		}
+		out = r
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	if out == nil {
+		out = []repository.WikiRevision{}
+	}
+	return out, nil
+}
+
+func (r *sqlWikiRepo) Trending(ctx context.Context, limit int32) ([]repository.WikiArticleSummary, error) {
+	var out []repository.WikiArticleSummary
+	err := withTx(ctx, r.pool, r.q, func(q *db.Queries) error {
+		rows, err := q.ListWikiArticleTrending(ctx, int64(limit))
+		if err != nil {
+			return err
+		}
+		// Per-article latest revision, resolved the same house idiom as the
+		// post module's per-id repo calls (no IN-list / sqlc.slice): one
+		// query per article row, fine for a bounded trending page.
+		for _, row := range rows {
+			latest, err := q.GetWikiLatestRevisionForArticle(ctx, db.GetWikiLatestRevisionForArticleParams{
+				AuthorPubkey: row.AuthorPubkey,
+				DTag:         row.DTag,
+			})
+			if err != nil {
+				return err
+			}
+			rev := wikiRevisionFromRow(latest)
+			out = append(out, repository.WikiArticleSummary{
+				AuthorPubkey: row.AuthorPubkey,
+				DTag:         row.DTag,
+				Revision:     rev,
+				WoTScore:     row.WotScore,
+			})
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	if out == nil {
+		out = []repository.WikiArticleSummary{}
+	}
+	return out, nil
+}
+
+func (r *sqlWikiRepo) SaveLibraryEntry(ctx context.Context, authorPubkey, dTag string, savedAt int64) error {
+	return r.q.SaveWikiLibraryEntry(ctx, db.SaveWikiLibraryEntryParams{
+		AuthorPubkey: authorPubkey,
+		DTag:         dTag,
+		SavedAt:      savedAt,
+	})
+}
+
+func (r *sqlWikiRepo) DeleteLibraryEntry(ctx context.Context, authorPubkey, dTag string) error {
+	return r.q.DeleteWikiLibraryEntry(ctx, db.DeleteWikiLibraryEntryParams{
+		AuthorPubkey: authorPubkey,
+		DTag:         dTag,
+	})
+}
+
+func (r *sqlWikiRepo) ListLibrarySaved(ctx context.Context) ([]repository.WikiLibraryEntry, error) {
+	rows, err := r.q.ListWikiLibrarySaved(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]repository.WikiLibraryEntry, 0, len(rows))
+	for _, row := range rows {
+		entry := repository.WikiLibraryEntry{
+			AuthorPubkey: row.AuthorPubkey,
+			DTag:         row.DTag,
+			SavedAt:      row.SavedAt,
+		}
+		// A saved article this node has no revision for yet lists with a
+		// nil Revision rather than dropping out (the LEFT JOIN's nulls).
+		if row.ID.Valid {
+			rev := repository.WikiRevision{
+				ID:           row.ID.String,
+				DTag:         row.DTag,
+				AuthorPubkey: row.AuthorPubkey,
+			}
+			if row.Title.Valid {
+				rev.Title = row.Title.String
+			}
+			if row.Content.Valid {
+				rev.Content = row.Content.String
+			}
+			if row.CreatedAt.Valid {
+				rev.CreatedAt = row.CreatedAt.Int64
+			}
+			if row.ForkOf.Valid {
+				rev.ForkOf = row.ForkOf.String
+			}
+			rev.RawEvent = row.RawEvent
+			entry.Revision = &rev
+		}
+		out = append(out, entry)
+	}
+	return out, nil
+}
+
+func (r *sqlWikiRepo) ListLibraryAuthored(ctx context.Context, selfPubkey string) ([]repository.WikiLibraryEntry, error) {
+	var out []repository.WikiLibraryEntry
+	err := withTx(ctx, r.pool, r.q, func(q *db.Queries) error {
+		rows, err := q.ListWikiArticlesAuthored(ctx, selfPubkey)
+		if err != nil {
+			return err
+		}
+		for _, row := range rows {
+			latest, err := q.GetWikiLatestRevisionForArticle(ctx, db.GetWikiLatestRevisionForArticleParams{
+				AuthorPubkey: row.AuthorPubkey,
+				DTag:         row.DTag,
+			})
+			if err != nil {
+				return err
+			}
+			rev := wikiRevisionFromRow(latest)
+			savedAt, _ := row.LatestAt.(int64)
+			out = append(out, repository.WikiLibraryEntry{
+				AuthorPubkey: row.AuthorPubkey,
+				DTag:         row.DTag,
+				SavedAt:      savedAt,
+				Revision:     &rev,
+			})
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	if out == nil {
+		out = []repository.WikiLibraryEntry{}
+	}
+	return out, nil
 }

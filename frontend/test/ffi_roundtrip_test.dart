@@ -147,4 +147,96 @@ void main() {
 
     expect(first.payload['pubkey'], second.payload['pubkey']);
   });
+
+  test('wiki group-A ops round trip: publish → search → trending → save → library → unsave', () async {
+    // Publish one article so every discovery op has something real to find.
+    final publish = await _sendAndWait(
+      requestId: 110,
+      module: 'wiki',
+      operation: 'publish',
+      type: EngineOperationType.command,
+      payload: {'title': 'FFI Group A Article', 'content': 'group a searchable body text'},
+    );
+    expect(publish.type, equals('result'));
+    final revision = (publish.payload['revision'] as Map).cast<String, Object?>();
+    final String dTag = revision['dTag'] as String;
+    final String authorPubkey = revision['authorPubkey'] as String;
+
+    // Search finds it by a body keyword.
+    final search = await _sendAndWait(
+      requestId: 111,
+      module: 'wiki',
+      operation: 'search',
+      type: EngineOperationType.query,
+      payload: {'query': 'searchable', 'limit': 40},
+    );
+    expect(search.type, equals('result'));
+    final searchRevs = search.payload['revisions'] as List;
+    expect(
+      searchRevs.any((r) => (r as Map)['dTag'] == dTag),
+      isTrue,
+      reason: 'search should find the freshly published article by a body keyword',
+    );
+
+    // Trending lists every article published here, even unrated (score 0).
+    final trending = await _sendAndWait(
+      requestId: 112,
+      module: 'wiki',
+      operation: 'trending',
+      type: EngineOperationType.query,
+      payload: {'limit': 40},
+    );
+    expect(trending.type, equals('result'));
+    final trendingArts = trending.payload['articles'] as List;
+    expect(
+      trendingArts.any((a) => (a as Map)['dTag'] == dTag),
+      isTrue,
+      reason: 'trending should list the article the FFI node just published',
+    );
+
+    // Library save → appears under saved (authored stays the same article).
+    await _sendAndWait(
+      requestId: 113,
+      module: 'wiki',
+      operation: 'save',
+      type: EngineOperationType.command,
+      payload: {'authorPubkey': authorPubkey, 'dTag': dTag},
+    );
+    final library = await _sendAndWait(
+      requestId: 114,
+      module: 'wiki',
+      operation: 'library',
+      type: EngineOperationType.query,
+    );
+    expect(library.type, equals('result'));
+    final saved = library.payload['saved'] as List;
+    final authored = library.payload['authored'] as List;
+    expect(
+      saved.any((e) => (e as Map)['dTag'] == dTag && e['authorPubkey'] == authorPubkey),
+      isTrue,
+      reason: 'library should show the article save just added',
+    );
+    expect(
+      authored.any((e) => (e as Map)['dTag'] == dTag),
+      isTrue,
+      reason: 'library should also list the article under authored (this node published it)',
+    );
+
+    // Unsave drops it from saved, leaves authored untouched.
+    await _sendAndWait(
+      requestId: 115,
+      module: 'wiki',
+      operation: 'unsave',
+      type: EngineOperationType.command,
+      payload: {'authorPubkey': authorPubkey, 'dTag': dTag},
+    );
+    final after = await _sendAndWait(
+      requestId: 116,
+      module: 'wiki',
+      operation: 'library',
+      type: EngineOperationType.query,
+    );
+    expect((after.payload['saved'] as List).where((e) => (e as Map)['dTag'] == dTag), isEmpty);
+    expect((after.payload['authored'] as List).any((e) => (e as Map)['dTag'] == dTag), isTrue);
+  });
 }

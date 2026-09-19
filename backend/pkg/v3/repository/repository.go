@@ -352,6 +352,65 @@ type WikiRepository interface {
 	// identified by (targetAuthorPubkey, targetDTag), most recently
 	// proposed first.
 	ListMergeRequests(ctx context.Context, targetAuthorPubkey, targetDTag string) ([]WikiMergeRequest, error)
+
+	// Search returns whole revisions matching query as a case-insensitive
+	// substring of title or body (LIKE, not ranked full-text — the
+	// repository/sql Search comment records why FTS5 was rejected), deduped
+	// to one row per article ordered newest revision first, at most limit.
+	// An empty query returns an empty slice, never an error — search is a
+	// discovery convenience, not a lookup that can "miss".
+	Search(ctx context.Context, query string, limit int32) ([]WikiRevision, error)
+	// Trending returns one summary per article ever revised locally,
+	// ordered most-trended first (highest WoTScore, then most recent), at
+	// most limit. WoTScore is the summed quality of every rating this node
+	// has seen on any note by the article's author — a WoT-aware activity
+	// signal read straight off the raw ratings table, never trust-propagated
+	// (the same raw-table rule ticket 18's compass feed applies). An article
+	// nobody has rated scores 0 rather than dropping out.
+	Trending(ctx context.Context, limit int32) ([]WikiArticleSummary, error)
+
+	// SaveLibraryEntry marks the article (authorPubkey, dTag) as saved by the
+	// local user at savedAt (unix seconds). Insert-or-ignore by the pair —
+	// saving an already-saved article keeps its original savedAt, not a new
+	// one.
+	SaveLibraryEntry(ctx context.Context, authorPubkey, dTag string, savedAt int64) error
+	// DeleteLibraryEntry un-saves the article. No-ops if it was never saved.
+	DeleteLibraryEntry(ctx context.Context, authorPubkey, dTag string) error
+	// ListLibrarySaved returns every entry the local user has saved, most
+	// recently saved first, each carrying the article's latest revision when
+	// this node has one (Revision nil when it does not — a saved article the
+	// node hasn't fetched yet still lists).
+	ListLibrarySaved(ctx context.Context) ([]WikiLibraryEntry, error)
+	// ListLibraryAuthored returns every entry for an article the local user
+	// (selfPubkey) authored at least one revision of, most recently revised
+	// first, each carrying its latest revision.
+	ListLibraryAuthored(ctx context.Context, selfPubkey string) ([]WikiLibraryEntry, error)
+}
+
+// WikiArticleSummary is one article's trending row (ticket 19 group A):
+// the article identity (AuthorPubkey+DTag), the revision to render for it
+// (its latest), and the WoT-aware activity score it trended with.
+type WikiArticleSummary struct {
+	AuthorPubkey string `json:"authorPubkey"`
+	DTag         string `json:"dTag"`
+	// Revision is the article's latest revision; always set on summary
+	// rows (trending only surfaces articles that have at least one).
+	Revision WikiRevision `json:"revision"`
+	// WoTScore is the summed quality of every rating this node has seen on
+	// any note by this article's author; 0 for an article nobody has rated.
+	WoTScore float64 `json:"wotScore"`
+}
+
+// WikiLibraryEntry is one row of a node's personal wiki library (ticket 19
+// group A): an article the local user saved, or one they authored.
+// Article identity is (AuthorPubkey+DTag); Revision is the article's
+// latest when this node has one, nil when it has none (saved-author
+// entry whose revisions haven't been fetched yet).
+type WikiLibraryEntry struct {
+	AuthorPubkey string        `json:"authorPubkey"`
+	DTag         string        `json:"dTag"`
+	SavedAt      int64         `json:"savedAt"`
+	Revision     *WikiRevision `json:"revision,omitempty"`
 }
 
 // Store is the top-level storage abstraction.

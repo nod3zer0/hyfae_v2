@@ -500,6 +500,19 @@ _Unknown — this operation was not built via module.Op, so no request/response 
 |---|---|
 | `revision` | `repository.WikiRevision` |
 
+### wiki.library
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `saved` | `[]repository.WikiLibraryEntry` |
+| `authored` | `[]repository.WikiLibraryEntry` |
+
 ### wiki.listMergeRequests
 
 **Request**
@@ -566,4 +579,63 @@ _Unknown — this operation was not built via module.Op, so no request/response 
 |---|---|
 | `revision` | `repository.WikiRevision` |
 | `published` | `bool` |
+
+### wiki.save
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `authorPubkey` | `string` |
+| `dTag` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `saved` | `bool` |
+
+### wiki.search
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `query` | `string` |
+| `limit` | `int32` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `revisions` | `[]repository.WikiRevision` |
+
+### wiki.trending
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `limit` | `int32` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `articles` | `[]repository.WikiArticleSummary` |
+
+### wiki.unsave
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `authorPubkey` | `string` |
+| `dTag` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `saved` | `bool` |
 

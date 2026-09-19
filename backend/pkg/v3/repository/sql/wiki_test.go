@@ -327,3 +327,205 @@ func TestWiki_WithTxRollsBackTagsToo(t *testing.T) {
 		t.Fatalf("GetRevision after rollback: error = %v, want repository.ErrNotFound", err)
 	}
 }
+
+func TestWiki_SearchFindsByContentKeywordAcrossAuthors(t *testing.T) {
+	store := openTestStore(t)
+	ctx := context.Background()
+
+	mk := func(id, author, title, body string) repository.WikiRevision {
+		return repository.WikiRevision{
+			ID: id, DTag: id, Title: title, Content: body,
+			AuthorPubkey: author, CreatedAt: 100,
+			RawEvent: []byte(`{"id":"` + id + `"}`),
+		}
+	}
+	for _, r := range []repository.WikiRevision{
+		mk("a", "alice", "Go slices", "append grows a slice by copying its backing array"),
+		mk("b", "bob", "Rust ownership", "each value has exactly one owner at a time"),
+		mk("c", "carol", "Rust borrows", "a borrow lends a slice of memory without copying"),
+	} {
+		if err := store.Wiki().SaveRevision(ctx, r); err != nil {
+			t.Fatalf("SaveRevision %s: %v", r.ID, err)
+		}
+	}
+
+	got, err := store.Wiki().Search(ctx, "slice", 50)
+	if err != nil {
+		t.Fatalf("Search: %v", err)
+	}
+	var ids []string
+	for _, r := range got {
+		ids = append(ids, r.ID)
+	}
+	if len(ids) != 2 || !(ids[0] == "a" && ids[1] == "c") && !(ids[0] == "c" && ids[1] == "a") {
+		t.Fatalf("Search(slice) ids = %v, want the two slice-mentioning revisions", ids)
+	}
+}
+
+func TestWiki_SearchOnAnEmptyStoreReturnsEmptyNotError(t *testing.T) {
+	store := openTestStore(t)
+	ctx := context.Background()
+
+	got, err := store.Wiki().Search(ctx, "anything", 50)
+	if err != nil {
+		t.Fatalf("Search: %v", err)
+	}
+	if len(got) != 0 {
+		t.Fatalf("Search on empty store = %v, want empty", got)
+	}
+}
+
+func TestWiki_TrendingRanksBySummedQualityThenRecency(t *testing.T) {
+	store := openTestStore(t)
+	ctx := context.Background()
+
+	// Three articles. alice's is rated high twice, bob's once low, carol's
+	// never — trending should score alice highest, then bob, then carol at 0
+	// (present, not dropped: an unrated article is still discoverable).
+	for _, r := range []repository.WikiRevision{
+		testRevision("a1", "alice", "go", 100),
+		testRevision("a2", "alice", "go", 200),
+		testRevision("b1", "bob", "rust", 150),
+		testRevision("c1", "carol", "nix", 300),
+	} {
+		if err := store.Wiki().SaveRevision(ctx, r); err != nil {
+			t.Fatalf("SaveRevision %s: %v", r.ID, err)
+		}
+	}
+	// Ratings live against notes, not revisions: seed one note per rated
+	// author and rate it, so trending's author-scoped SUM has something to
+	// join on. (ratings.post_id REFERENCES notes(id) - the note must exist.)
+	if err := store.Notes().Save(ctx, testNoteByAuthor("n-alice", "alice", 1)); err != nil {
+		t.Fatalf("Notes().Save alice: %v", err)
+	}
+	if err := store.Notes().Save(ctx, testNoteByAuthor("n-bob", "bob", 1)); err != nil {
+		t.Fatalf("Notes().Save bob: %v", err)
+	}
+	// Two separate raters score alice's note; bob's gets one lower rating.
+	for _, rt := range []repository.Rating{
+		{PostID: "n-alice", RaterPubkey: "r1", AuthorPubkey: "alice", Quality: 1.0, Agreement: 0, CreatedAt: 1},
+		{PostID: "n-alice", RaterPubkey: "r2", AuthorPubkey: "alice", Quality: 1.0, Agreement: 0, CreatedAt: 2},
+		{PostID: "n-bob", RaterPubkey: "r1", AuthorPubkey: "bob", Quality: 0.5, Agreement: 0, CreatedAt: 1},
+	} {
+		if err := store.Ratings().Save(ctx, rt); err != nil {
+			t.Fatalf("Ratings().Save: %v", err)
+		}
+	}
+
+	got, err := store.Wiki().Trending(ctx, 50)
+	if err != nil {
+		t.Fatalf("Trending: %v", err)
+	}
+	if len(got) != 3 {
+		t.Fatalf("Trending len = %d, want 3 (one per article): %+v", len(got), got)
+	}
+	if got[0].AuthorPubkey != "alice" {
+		t.Fatalf("Trending[0] = %+v, want alice first (highest summed quality)", got[0])
+	}
+	if got[0].WoTScore != 2.0 {
+		t.Fatalf("Trending[0].WoTScore = %v, want 2.0 (1.0 + 1.0 across two raters)", got[0].WoTScore)
+	}
+	// The revision rendered for alice is her latest.
+	if got[0].Revision.ID != "a2" {
+		t.Fatalf("Trending[0].Revision.ID = %q, want a2 (alice's latest)", got[0].Revision.ID)
+	}
+	if got[1].AuthorPubkey != "bob" || got[1].WoTScore != 0.5 {
+		t.Fatalf("Trending[1] = %+v, want bob at 0.5", got[1])
+	}
+	// carol has no ratings: present, scored 0, not dropped.
+	if got[2].AuthorPubkey != "carol" || got[2].WoTScore != 0 {
+		t.Fatalf("Trending[2] = %+v, want carol present at 0", got[2])
+	}
+}
+
+func TestWiki_LibrarySaveThenListThenUnsaveRoundTrips(t *testing.T) {
+	store := openTestStore(t)
+	ctx := context.Background()
+
+	if err := store.Wiki().SaveLibraryEntry(ctx, "alice", "go-basics", 500); err != nil {
+		t.Fatalf("SaveLibraryEntry: %v", err)
+	}
+	// A second save of the same article is a no-op, keeping the original
+	// savedAt rather than bumping it.
+	if err := store.Wiki().SaveLibraryEntry(ctx, "alice", "go-basics", 999); err != nil {
+		t.Fatalf("SaveLibraryEntry (dup): %v", err)
+	}
+
+	saved, err := store.Wiki().ListLibrarySaved(ctx)
+	if err != nil {
+		t.Fatalf("ListLibrarySaved: %v", err)
+	}
+	if len(saved) != 1 || saved[0].AuthorPubkey != "alice" || saved[0].DTag != "go-basics" {
+		t.Fatalf("ListLibrarySaved = %+v, want exactly (alice, go-basics)", saved)
+	}
+	if saved[0].SavedAt != 500 {
+		t.Fatalf("ListLibrarySaved[0].SavedAt = %d, want 500 (first save wins)", saved[0].SavedAt)
+	}
+
+	if err := store.Wiki().DeleteLibraryEntry(ctx, "alice", "go-basics"); err != nil {
+		t.Fatalf("DeleteLibraryEntry: %v", err)
+	}
+	saved, err = store.Wiki().ListLibrarySaved(ctx)
+	if err != nil {
+		t.Fatalf("ListLibrarySaved after delete: %v", err)
+	}
+	if len(saved) != 0 {
+		t.Fatalf("ListLibrarySaved after delete = %+v, want empty", saved)
+	}
+}
+
+func TestWiki_LibraryResolvesTheLatestRevisionForASavedArticle(t *testing.T) {
+	store := openTestStore(t)
+	ctx := context.Background()
+
+	for _, r := range []repository.WikiRevision{
+		testRevision("a1", "alice", "go-basics", 100),
+		testRevision("a2", "alice", "go-basics", 200),
+	} {
+		if err := store.Wiki().SaveRevision(ctx, r); err != nil {
+			t.Fatalf("SaveRevision %s: %v", r.ID, err)
+		}
+	}
+	if err := store.Wiki().SaveLibraryEntry(ctx, "alice", "go-basics", 500); err != nil {
+		t.Fatalf("SaveLibraryEntry: %v", err)
+	}
+
+	saved, err := store.Wiki().ListLibrarySaved(ctx)
+	if err != nil {
+		t.Fatalf("ListLibrarySaved: %v", err)
+	}
+	if len(saved) != 1 || saved[0].Revision == nil || saved[0].Revision.ID != "a2" {
+		t.Fatalf("ListLibrarySaved[0] = %+v, want latest revision a2", saved)
+	}
+}
+
+func TestWiki_LibraryAuthoredGroupsMultipleRevisionsIntoOneEntry(t *testing.T) {
+	store := openTestStore(t)
+	ctx := context.Background()
+
+	for _, r := range []repository.WikiRevision{
+		testRevision("a1", "me", "go-basics", 100),
+		testRevision("a2", "me", "go-basics", 200),
+		testRevision("b1", "me", "rust-basics", 150),
+		testRevision("c1", "someone-else", "nix", 999),
+	} {
+		if err := store.Wiki().SaveRevision(ctx, r); err != nil {
+			t.Fatalf("SaveRevision %s: %v", r.ID, err)
+		}
+	}
+
+	authored, err := store.Wiki().ListLibraryAuthored(ctx, "me")
+	if err != nil {
+		t.Fatalf("ListLibraryAuthored: %v", err)
+	}
+	if len(authored) != 2 {
+		t.Fatalf("ListLibraryAuthored len = %d, want 2 (one per article I authored): %+v", len(authored), authored)
+	}
+	// Most recently revised first: go-basics (200) ahead of rust-basics (150).
+	if authored[0].DTag != "go-basics" || authored[0].Revision == nil || authored[0].Revision.ID != "a2" {
+		t.Fatalf("ListLibraryAuthored[0] = %+v, want go-basics at latest revision a2", authored[0])
+	}
+	if authored[1].DTag != "rust-basics" || authored[1].Revision == nil || authored[1].Revision.ID != "b1" {
+		t.Fatalf("ListLibraryAuthored[1] = %+v, want rust-basics at latest revision b1", authored[1])
+	}
+}
