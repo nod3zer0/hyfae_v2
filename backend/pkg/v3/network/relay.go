@@ -63,14 +63,26 @@ func (r *Rendezvous) SetCoverageWeight(weight func(pubkey string) float64) {
 // the outbox relays of the authors it names, plus the relays where each requested
 // tag is most active, ranked by liveness/latency/congestion. Used by Query and
 // Subscribe.
+//
+// Per tag it also consults the discovered-relay surface (ticket 20): the
+// relays adopted from trusted peers' kind:30002 signals (ticket 10) —
+// appended *after* the locally-observed tag-activity relays, so a signal
+// can only ever add a relay to the set, never displace one this node has
+// actually watched traffic on. A tag with no adopted candidates selects
+// exactly what it did before this surface existed: the status quo is a
+// subset of the new behaviour, which is what makes the addition safe to
+// ship behind no flag.
 func (r *Rendezvous) GetOptimalRelays(filter Filter) []Endpoint {
 	var relays []Relay
 	for _, author := range filter.Authors {
 		relays = append(relays, r.view.OutboxRelays(author)...)
 	}
-	// Topical reads go to the relays where the tag actually lives.
+	// Topical reads go to the relays where the tag actually lives…
 	for _, tag := range filter.Tags {
 		relays = append(relays, r.view.RelaysByTagActivity(tag, maxTagRelays)...)
+		// …plus the ones trusted peers have signalled about (ticket 10's
+		// discovered surface), consulted alongside local observation.
+		relays = append(relays, r.view.DiscoveredRelaysByTag(tag, maxTagRelays)...)
 	}
 	return r.rankEndpoints(relays)
 }

@@ -170,6 +170,7 @@ _None._
 | Field | Type |
 |---|---|
 | `posts` | `[]post.PostWithEngagement` |
+| `consultedRelays` | `[]string` |
 
 ### post.get
 
@@ -759,6 +760,7 @@ _None._
 | Field | Type |
 |---|---|
 | `revisions` | `[]repository.WikiRevision` |
+| `consultedRelays` | `[]string` |
 
 ### wiki.trending
 
@@ -773,6 +775,7 @@ _None._
 | Field | Type |
 |---|---|
 | `articles` | `[]repository.WikiArticleSummary` |
+| `consultedRelays` | `[]string` |
 
 ### wiki.unsave
 

@@ -28,6 +28,8 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/messaging"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/relay"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 )
 
@@ -45,6 +47,12 @@ const (
 	KindMergeRequest = 8819
 )
 
+// maxConsultedRelays caps how many discovered relays ticket 20's routing
+// reports as consulted per tag — kept at the same budget as the post
+// module's feed routing and the Rendezvous planner's per-tag selection,
+// so the reported set and the dialed set can never disagree.
+const maxConsultedRelays = 2
+
 // Wiki is the module. All state is captured once, at Provision, from
 // module.Context — nothing here is constructed or resolved on its own.
 type Wiki struct {
@@ -52,6 +60,13 @@ type Wiki struct {
 	publish  messaging.Publisher
 	wiki     repository.WikiRepository
 	self     string
+	// conn/view are the network handles behind ticket 20's thin
+	// search/trending routing, resolved from the relayhost
+	// pseudo-module. Nil in an engine without that host — the ops then
+	// degrade to purely local reads, exactly the pre-ticket-20
+	// behaviour, rather than failing provisioning.
+	conn *network.ConnectionManager
+	view *network.NetworkView
 }
 
 func (*Wiki) HyfaeModule() module.ModuleInfo {
@@ -78,6 +93,16 @@ func (w *Wiki) Provision(ctx module.Context) error {
 	w.self = ""
 	if ctx.Identity != nil {
 		w.self = ctx.Identity.Pubkey()
+	}
+	// Ticket 20's routing is optional-by-design (the post module's own
+	// Provision comment explains the reasoning): resolve the relayhost
+	// pseudo-module when registered, leave both handles nil otherwise.
+	w.conn, w.view = nil, nil
+	if host, err := ctx.Module(relay.HostID); err == nil {
+		if h, ok := host.(relay.Host); ok {
+			w.conn = h.Conn()
+			w.view = h.View()
+		}
 	}
 	return nil
 }
@@ -223,6 +248,10 @@ type SearchRequest struct {
 
 type SearchResponse struct {
 	Revisions []repository.WikiRevision `json:"revisions"`
+	// ConsultedRelays lists the discovered relays ticket 20's routing
+	// asked when local results were thin — the routing decision made
+	// wire-observable, same contract as post's FeedResponse.
+	ConsultedRelays []string `json:"consultedRelays"`
 }
 
 // TrendingRequest asks for articles ranked by the WoT-aware activity
@@ -237,6 +266,8 @@ type TrendingRequest struct {
 
 type TrendingResponse struct {
 	Articles []repository.WikiArticleSummary `json:"articles"`
+	// ConsultedRelays — see SearchResponse.ConsultedRelays.
+	ConsultedRelays []string `json:"consultedRelays"`
 }
 
 // SaveRequest adds the article (AuthorPubkey, DTag) to the local node's
@@ -446,7 +477,80 @@ func (w *Wiki) handleSearch(ctx context.Context, req SearchRequest) (SearchRespo
 	if err != nil {
 		return SearchResponse{}, err
 	}
-	return SearchResponse{Revisions: revs}, nil
+	consulted, err := w.widenThinSearch(ctx, req.Query, revs)
+	if err != nil {
+		return SearchResponse{}, err
+	}
+	if len(consulted) > 0 {
+		if revs, err = w.wiki.Search(ctx, req.Query, limit); err != nil {
+			return SearchResponse{}, err
+		}
+	}
+	if consulted == nil {
+		consulted = []string{} // wire shape: always a JSON array
+	}
+	return SearchResponse{Revisions: revs, ConsultedRelays: consulted}, nil
+}
+
+// widenThinSearch is ticket 20's routing half for search: a keyword
+// search with no local matches asks the relays adopted from trusted
+// peers' kind:30002 signals for the query's most salient word (a
+// lowercase, alnum-word stand-in for "the topic this search is about" —
+// a full query-to-tag semantic mapping is out of scope) and ingests the
+// revisions that come back through the module's own event→revision
+// conversion, the same one the subscription path uses.
+//
+// Best-effort like post's widenThinTagFeed: a failed fan-in still
+// reports the attempted relays, and an engine without the network host
+// or a query with no adoptable tag is the exact pre-ticket-20 behaviour.
+func (w *Wiki) widenThinSearch(ctx context.Context, query string, local []repository.WikiRevision) ([]string, error) {
+	if len(local) > 0 || w.conn == nil {
+		return nil, nil
+	}
+	tag := queryTag(query)
+	if tag == "" {
+		return nil, nil
+	}
+	return w.widenFromDiscovered(ctx, tag, KindRevision)
+}
+
+// widenFromDiscovered is the shared fetch-and-ingest behind
+// widenThinSearch and widenThinTrending: query the relays the Rendezvous
+// planner selects for tag (which unions discovered relays in), save every
+// returned revision through revisionFromEvent, and report the discovered
+// relays that were consulted. Errors from the fan-in itself are swallowed
+// (the routing decision — attempted — is the observable; the local
+// results stand), while storage failures of ingested revisions surface.
+func (w *Wiki) widenFromDiscovered(ctx context.Context, tag string, kind int) ([]string, error) {
+	consulted := w.consultedRelayIDs(tag)
+	if len(consulted) == 0 {
+		return nil, nil
+	}
+	notes, err := w.conn.Query(network.Filter{
+		Tags:  []string{tag},
+		Kinds: []int{kind},
+		Mode:  network.QueryRecent,
+	})
+	if err != nil {
+		return consulted, nil // dialed but failed: report the attempt
+	}
+	for i := range notes {
+		if notes[i].Kind != kind || len(notes[i].Raw) == 0 {
+			continue
+		}
+		var evt nostr.Event
+		if err := json.Unmarshal(notes[i].Raw, &evt); err != nil {
+			continue // not a wire event we can re-derive; skip
+		}
+		rev := revisionFromEvent(evt)
+		if rev.DTag == "" {
+			continue
+		}
+		if err := w.wiki.SaveRevision(ctx, rev); err != nil {
+			return nil, fmt.Errorf("wiki: ingest fetched revisions: %w", err)
+		}
+	}
+	return consulted, nil
 }
 
 func (w *Wiki) handleTrending(ctx context.Context, req TrendingRequest) (TrendingResponse, error) {
@@ -458,7 +562,37 @@ func (w *Wiki) handleTrending(ctx context.Context, req TrendingRequest) (Trendin
 	if err != nil {
 		return TrendingResponse{}, err
 	}
-	return TrendingResponse{Articles: articles}, nil
+	consulted, err := w.widenThinTrending(ctx, articles)
+	if err != nil {
+		return TrendingResponse{}, err
+	}
+	if len(consulted) > 0 {
+		if articles, err = w.wiki.Trending(ctx, limit); err != nil {
+			return TrendingResponse{}, err
+		}
+	}
+	if consulted == nil {
+		consulted = []string{} // wire shape: always a JSON array
+	}
+	return TrendingResponse{Articles: articles, ConsultedRelays: consulted}, nil
+}
+
+// widenThinTrending is ticket 20's routing half for trending: an empty
+// local trending list asks the discovered relays of the node's first
+// signalled tag (sorted for determinism — trending itself carries no
+// tag dimension, so any discovered tag's relays stand in for "the
+// topics this node cares about") and surfaces whatever comes back.
+func (w *Wiki) widenThinTrending(ctx context.Context, local []repository.WikiArticleSummary) ([]string, error) {
+	if len(local) > 0 || w.conn == nil {
+		return nil, nil
+	}
+	for _, tag := range w.discoveredTags() {
+		consulted, err := w.widenFromDiscovered(ctx, tag, KindRevision)
+		if err != nil || len(consulted) > 0 {
+			return consulted, err
+		}
+	}
+	return nil, nil
 }
 
 func (w *Wiki) handleSave(ctx context.Context, req SaveRequest) (SaveResponse, error) {
@@ -711,12 +845,70 @@ func normalizeSlug(input string) string {
 	return slugTrimDash.ReplaceAllString(collapsed, "")
 }
 
+// queryTag reduces a free-text search query to the single lowercase
+// alnum word most likely to be a tag: the longest word of at least four
+// letters, lowercased. A query with no such word (empty, or all short
+// stopwords) yields "" and no routing happens — search then answers from
+// local storage exactly as it did before ticket 20.
+func queryTag(query string) string {
+	best := ""
+	for _, word := range strings.Fields(strings.ToLower(query)) {
+		word = strings.Trim(word, ".,!?;:'\"()[]")
+		if len(word) < 4 {
+			continue
+		}
+		if !isAlnumWord(word) {
+			continue
+		}
+		if len(word) > len(best) {
+			best = word
+		}
+	}
+	return best
+}
+
 // normalizeTag applies the "basic normalization" ADR 0010 sanctions —
 // trim + lowercase — and nothing more, the same rule post.go's own
 // normalizeTag applies (duplicated rather than shared: each module owns
 // this tiny piece, avoiding a cross-module dependency for three lines).
 func normalizeTag(s string) string {
 	return strings.ToLower(strings.TrimSpace(s))
+}
+
+// isAlnumWord reports whether s is entirely ASCII letters/digits — a
+// naive "could plausibly be a tag" filter, keeping punctuation-heavy or
+// non-ASCII fragments out of tag routing.
+func isAlnumWord(s string) bool {
+	for _, r := range s {
+		if !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9') {
+			return false
+		}
+	}
+	return true
+}
+
+// consultedRelayIDs lists the discovered relays adopted for tag, capped
+// the same way post's feed routing caps them, most-trusted first.
+func (w *Wiki) consultedRelayIDs(tag string) []string {
+	// An explicit empty slice, not nil — the wire shape must always be a
+	// JSON array; see the post module's own consultedRelayIDs.
+	out := []string{}
+	if w.view == nil {
+		return out
+	}
+	for _, r := range w.view.DiscoveredRelaysByTag(tag, maxConsultedRelays) {
+		out = append(out, r.ID)
+	}
+	return out
+}
+
+// discoveredTags enumerates the node's discovered-relay tags, sorted —
+// the fallback order trending consults them in.
+func (w *Wiki) discoveredTags() []string {
+	if w.view == nil {
+		return nil
+	}
+	return w.view.DiscoveredRelayTags()
 }
 
 // normalizeTags normalizes every tag, drops empties, and dedupes while

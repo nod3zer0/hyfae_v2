@@ -26,6 +26,7 @@ type user struct {
 	id     *identity.Identity
 	store  *sqlstore.SQLStore
 	engine *engine.Engine
+	view   *network.NetworkView
 }
 
 func newUser(t *testing.T, net *enginetest.FakeNetwork) *user {
@@ -672,4 +673,222 @@ func noteBy(author, id string, ts int64) network.Note {
 		Author: social.Contact{Node: social.NewNode(author, "")},
 		Kind: 1, Tags: nil,
 	}
+}
+
+// ─── discovered-relay routing (ticket 20) ──────────────────────────────────────
+
+// feedHost is the relayhost pseudo-module the FFI composition root
+// registers, the post module's own ticket-20 fixture twin: it owns the
+// NetworkView/ConnectionManager pair the wiki module resolves when
+// widening a thin search/trending read.
+type feedHost struct {
+	view *network.NetworkView
+	conn *network.ConnectionManager
+}
+
+func (h *feedHost) HyfaeModule() module.ModuleInfo {
+	return module.ModuleInfo{ID: "relayhost", New: func() module.Module { return h }}
+}
+func (h *feedHost) View() *network.NetworkView       { return h.view }
+func (h *feedHost) Conn() *network.ConnectionManager { return h.conn }
+
+// scriptedDialer hands every relay the same scripted conn, recording the
+// relay IDs it was asked to dial.
+type scriptedDialer struct {
+	dialed []string
+	conn   *scriptedConn
+}
+
+func (d *scriptedDialer) Transport() network.Transport { return network.TransportWSS }
+func (d *scriptedDialer) Dial(addr network.Address) (network.Conn, error) {
+	d.dialed = append(d.dialed, addr.Addr)
+	return d.conn, nil
+}
+
+// scriptedConn answers Query with a fixed note set.
+type scriptedConn struct {
+	queryNotes []network.Note
+}
+
+func (c *scriptedConn) Endpoint() network.Endpoint { return network.Endpoint{} }
+func (c *scriptedConn) Close() error              { return nil }
+func (c *scriptedConn) Publish(network.Note) error { return nil }
+func (c *scriptedConn) Query(_ network.Filter) ([]network.Note, error) {
+	return append([]network.Note(nil), c.queryNotes...), nil
+}
+func (c *scriptedConn) Subscribe(network.Filter) (<-chan network.Note, func(), error) {
+	ch := make(chan network.Note)
+	return ch, func() { close(ch) }, nil
+}
+
+// newRoutingUser is newUser plus the relayhost pseudo-module whose
+// dialer serves remoteNotes from any queried relay.
+func newRoutingUser(t *testing.T, net *enginetest.FakeNetwork, remoteNotes []network.Note) (*user, *scriptedDialer) {
+	t.Helper()
+	id, err := identity.Generate()
+	if err != nil {
+		t.Fatalf("identity.Generate: %v", err)
+	}
+	store, err := sqlstore.NewStore(":memory:")
+	if err != nil {
+		t.Fatalf("sqlstore.NewStore: %v", err)
+	}
+	t.Cleanup(func() { store.Close() })
+
+	view := network.NewNetworkView()
+	view.SetTransportUsable(network.TransportWSS, true)
+	dialer := &scriptedDialer{conn: &scriptedConn{queryNotes: remoteNotes}}
+	conn := network.NewConnectionManager(network.NewRendezvous(view, id.Signer.Pubkey(), nil), view)
+	conn.RegisterDialer(dialer)
+
+	e, err := engine.New(map[string]module.ModuleInfo{
+		"relayhost": (&feedHost{view: view, conn: conn}).HyfaeModule(),
+		"wiki":      (&wiki.Wiki{}).HyfaeModule(),
+	},
+		engine.WithSigner(id.Signer),
+		engine.WithPublisher(net),
+		engine.WithStore(store),
+	)
+	if err != nil {
+		t.Fatalf("engine.New: %v", err)
+	}
+	t.Cleanup(func() { e.Shutdown(context.Background()) })
+	net.Register(e)
+
+	return &user{id: id, store: store, engine: e, view: view}, dialer
+}
+
+// DiscoveredRelaysForTest installs a discovered-relay set into the view
+// the way the topic module does at runtime.
+func (u *user) DiscoveredRelaysForTest(tag string, relays []network.Relay) {
+	u.view.SetDiscoveredRelays(tag, relays)
+}
+
+// remoteRevision builds a kind:8818 network.Note standing in for what a
+// discovered relay answers a wiki search with — signed-event-shaped so
+// the module's own event→revision conversion can re-derive it.
+func remoteRevision(t *testing.T, author identity.Signer, title, content string) network.Note {
+	t.Helper()
+	evt := nostr.Event{
+		PubKey:    author.Pubkey(),
+		Kind:      wiki.KindRevision,
+		Content:   content,
+		CreatedAt: nostr.Now(),
+		Tags:      nostr.Tags{{"d", "remote-article"}, {"title", title}},
+	}
+	if err := author.Sign(&evt); err != nil {
+		t.Fatalf("sign remote revision: %v", err)
+	}
+	raw, _ := json.Marshal(evt)
+	return network.Note{
+		ID:        evt.ID,
+		Content:   evt.Content,
+		Timestamp: evt.CreatedAt.Time(),
+		Author:    social.Contact{Node: social.NewNode(evt.PubKey, "")},
+		Kind:      evt.Kind,
+		DTag:      "remote-article",
+		Raw:       raw,
+	}
+}
+
+// TestWiki_SearchWithNoDiscoveredCandidatesIsLocalOnly proves ticket
+// 20's never-worse criterion for search: with no adopted candidates,
+// nothing is dialed and the (empty) local answer stands.
+func TestWiki_SearchWithNoDiscoveredCandidatesIsLocalOnly(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	author, err := identity.Generate()
+	if err != nil {
+		t.Fatalf("identity.Generate: %v", err)
+	}
+	remote := remoteRevision(t, author.Signer, "Remote Mycology", "remote content")
+	alice, dialer := newRoutingUser(t, net, []network.Note{remote})
+
+	var resp wiki.SearchResponse
+	alice.handle(t, "search", wiki.SearchRequest{Query: "mycology"}, &resp)
+
+	if len(resp.Revisions) != 0 {
+		t.Fatalf("search = %d revisions, want 0", len(resp.Revisions))
+	}
+	if len(dialer.dialed) != 0 {
+		t.Fatalf("dialer was asked to dial %v, want no dials without discovered candidates", dialer.dialed)
+	}
+	if len(resp.ConsultedRelays) != 0 {
+		t.Fatalf("consultedRelays = %v, want empty", resp.ConsultedRelays)
+	}
+}
+
+// TestWiki_ThinSearchConsultsDiscoveredRelays proves the routing half
+// (ticket 20): a search with no local matches asks the relays adopted
+// from trusted kind:30002 signals for the query's tag and merges the
+// revisions that come back into the results.
+func TestWiki_ThinSearchConsultsDiscoveredRelays(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	author, err := identity.Generate()
+	if err != nil {
+		t.Fatalf("identity.Generate: %v", err)
+	}
+	remote := remoteRevision(t, author.Signer, "Remote Mycology", "remote content")
+	alice, dialer := newRoutingUser(t, net, []network.Note{remote})
+
+	alice.DiscoveredRelaysForTest("mycology", []network.Relay{{
+		ID:        "wss://myco.example",
+		Addresses: []network.Address{{Transport: network.TransportWSS, Addr: "wss://myco.example"}},
+		Type:      network.RelayTemp,
+	}})
+
+	var resp wiki.SearchResponse
+	alice.handle(t, "search", wiki.SearchRequest{Query: "Mycology"}, &resp)
+
+	if len(resp.Revisions) != 1 || resp.Revisions[0].Title != "Remote Mycology" {
+		t.Fatalf("search = %+v, want the remote revision merged in", resp.Revisions)
+	}
+	if len(dialer.dialed) == 0 {
+		t.Fatal("dialer was never asked to dial anything, want the discovered relay consulted")
+	}
+	if !contains(dialer.dialed, "wss://myco.example") {
+		t.Fatalf("dialer was asked to dial %v, want the discovered relay", dialer.dialed)
+	}
+	if len(resp.ConsultedRelays) != 1 || resp.ConsultedRelays[0] != "wss://myco.example" {
+		t.Fatalf("consultedRelays = %v, want the discovered relay", resp.ConsultedRelays)
+	}
+}
+
+// TestWiki_ThinTrendingConsultsDiscoveredRelays proves the same routing
+// for trending: an empty local trending list consults the discovered
+// relays of any tag (trending is tag-less, so the first discovered tag's
+// relays stand in for "the topics this node cares about") and surfaces
+// the fetched articles.
+func TestWiki_ThinTrendingConsultsDiscoveredRelays(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	author, err := identity.Generate()
+	if err != nil {
+		t.Fatalf("identity.Generate: %v", err)
+	}
+	remote := remoteRevision(t, author.Signer, "Remote Mycology", "remote content")
+	alice, dialer := newRoutingUser(t, net, []network.Note{remote})
+
+	alice.DiscoveredRelaysForTest("mycology", []network.Relay{{
+		ID:        "wss://myco.example",
+		Addresses: []network.Address{{Transport: network.TransportWSS, Addr: "wss://myco.example"}},
+		Type:      network.RelayTemp,
+	}})
+
+	var resp wiki.TrendingResponse
+	alice.handle(t, "trending", wiki.TrendingRequest{}, &resp)
+
+	if len(resp.Articles) != 1 || resp.Articles[0].Revision.Title != "Remote Mycology" {
+		t.Fatalf("trending = %+v, want the remote article surfaced", resp.Articles)
+	}
+	if !contains(dialer.dialed, "wss://myco.example") {
+		t.Fatalf("dialer was asked to dial %v, want the discovered relay", dialer.dialed)
+	}
+}
+
+func contains(list []string, want string) bool {
+	for _, s := range list {
+		if s == want {
+			return true
+		}
+	}
+	return false
 }

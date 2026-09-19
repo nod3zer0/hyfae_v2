@@ -386,3 +386,35 @@ func TestTopic_MissingFieldsAreRejected(t *testing.T) {
 		assert.Error(t, err, "%s should be rejected", name)
 	}
 }
+
+// TestTopic_SignalAdoptsImmediately proves the composition ticket 20's
+// routing depends on: a signal is in the discovered-relay surface the
+// moment handleSignal returns — no candidates call needed in between —
+// so a feed query issued right after a signal routes to the signalled
+// relay.
+func TestTopic_SignalAdoptsImmediately(t *testing.T) {
+	net := &recordingNet{FakeNetwork: &enginetest.FakeNetwork{}}
+	alice := newUser(t, net)
+
+	alice.handle(t, "topic", "signal", topic.SignalRequest{Tag: "mycology", Relay: "wss://topic.example"}, nil)
+
+	adopted := alice.view.DiscoveredRelaysByTag("mycology", 10)
+	require.Len(t, adopted, 1, "signal must adopt into the discovered surface immediately")
+	assert.Equal(t, "wss://topic.example", adopted[0].ID)
+}
+
+// TestTopic_RetractClearsTheAdoptedSurface is the flip side: a retraction
+// that empties the edition must clear the discovered surface, not leave
+// a stale relay there for ticket 20's routing to keep consulting.
+func TestTopic_RetractClearsTheAdoptedSurface(t *testing.T) {
+	net := &recordingNet{FakeNetwork: &enginetest.FakeNetwork{}}
+	alice := newUser(t, net)
+
+	alice.handle(t, "topic", "signal", topic.SignalRequest{Tag: "mycology", Relay: "wss://topic.example"}, nil)
+	require.Len(t, alice.view.DiscoveredRelaysByTag("mycology", 10), 1)
+
+	alice.handle(t, "topic", "retract", topic.RetractRequest{Tag: "mycology", Relay: "wss://topic.example"}, nil)
+
+	assert.Empty(t, alice.view.DiscoveredRelaysByTag("mycology", 10),
+		"retracting the last relay must clear the discovered surface")
+}

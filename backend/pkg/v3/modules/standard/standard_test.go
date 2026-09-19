@@ -149,7 +149,10 @@ func TestPostModule_RoundTripsThroughRealRegistration(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Handle(feed): %v", err)
 	}
-	if string(out) != `{"posts":[]}` {
+	// consultedRelays rides along (ticket 20): an empty local feed with no
+	// discovered candidates consults nothing, so the wire shape carries
+	// the routing field as an explicit empty array.
+	if string(out) != `{"posts":[],"consultedRelays":[]}` {
 		t.Fatalf("feed output = %s, want empty posts", out)
 	}
 }

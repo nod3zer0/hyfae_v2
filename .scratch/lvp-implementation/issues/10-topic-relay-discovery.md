@@ -10,3 +10,14 @@
 - [x] Another client reading these signals weighs them by its own trust in the signaling client, not by an unweighted count.
 - [x] A client can discover and connect to a relay it wasn't previously using, for a specific tag, based on these signals.
 - [x] This discovery mechanism composes with, rather than replaces, the follow-based relay convergence already built in ticket 04.
+
+## Comment (ticket 20 follow-up)
+
+Ticket 20 (feed relay routing) tightened signal semantics: `signal`/`retract`
+now re-run adoption on the module's own state change, so a self-signal is in
+the discovered-relay surface the moment its handler returns — no `candidates`
+call needed in between for a feed query to route to the signalled relay. This
+is the signaling module's contract change (adoption timing), so it is recorded
+here even though it shipped with ticket 20's diff: adoption-at-signal exists
+for ticket 20's criterion 4 flow, and the pre-ticket-10 behavior (adoption only
+on ingest/candidates) is superseded.

@@ -26,6 +26,8 @@ type user struct {
 	id     *identity.Identity
 	store  *sqlstore.SQLStore
 	engine *engine.Engine
+	view   *network.NetworkView
+	conn   *network.ConnectionManager
 }
 
 func newUser(t *testing.T, net *enginetest.FakeNetwork) *user {
@@ -682,3 +684,198 @@ func TestPost_RepostRefusesATargetWithoutSignedWireBytes(t *testing.T) {
 	}
 }
 
+
+// ─── discovered-relay feed routing (ticket 20) ─────────────────────────────────
+
+// feedHost is the relayhost pseudo-module the FFI composition root
+// registers: it owns the NetworkView/ConnectionManager pair the post
+// module resolves when routing a thin tag feed to discovered relays.
+type feedHost struct {
+	view *network.NetworkView
+	conn *network.ConnectionManager
+}
+
+func (h *feedHost) HyfaeModule() module.ModuleInfo {
+	return module.ModuleInfo{ID: "relayhost", New: func() module.Module { return h }}
+}
+func (h *feedHost) View() *network.NetworkView       { return h.view }
+func (h *feedHost) Conn() *network.ConnectionManager { return h.conn }
+
+// scriptedDialer hands every relay the same scripted conn, recording the
+// relay IDs it was asked to dial.
+type scriptedDialer struct {
+	dialed []string
+	conn   *scriptedConn
+}
+
+func (d *scriptedDialer) Transport() network.Transport { return network.TransportWSS }
+func (d *scriptedDialer) Dial(addr network.Address) (network.Conn, error) {
+	d.dialed = append(d.dialed, addr.Addr)
+	return d.conn, nil
+}
+
+// scriptedConn answers Query with a fixed note set.
+type scriptedConn struct {
+	queryNotes []network.Note
+}
+
+func (c *scriptedConn) Endpoint() network.Endpoint { return network.Endpoint{} }
+func (c *scriptedConn) Close() error              { return nil }
+func (c *scriptedConn) Publish(network.Note) error { return nil }
+func (c *scriptedConn) Query(_ network.Filter) ([]network.Note, error) {
+	return append([]network.Note(nil), c.queryNotes...), nil
+}
+func (c *scriptedConn) Subscribe(network.Filter) (<-chan network.Note, func(), error) {
+	ch := make(chan network.Note)
+	return ch, func() { close(ch) }, nil
+}
+
+// newRoutingUser is newUser plus the relayhost pseudo-module wired to a
+// fresh view/conn pair whose dialer serves remoteNotes from any queried
+// relay — the fixture every ticket-20 routing test builds on.
+func newRoutingUser(t *testing.T, net *enginetest.FakeNetwork, remoteNotes []network.Note) (*user, *scriptedDialer) {
+	t.Helper()
+	id, err := identity.Generate()
+	if err != nil {
+		t.Fatalf("identity.Generate: %v", err)
+	}
+	store, err := sqlstore.NewStore(":memory:")
+	if err != nil {
+		t.Fatalf("sqlstore.NewStore: %v", err)
+	}
+	t.Cleanup(func() { store.Close() })
+
+	view := network.NewNetworkView()
+	view.SetTransportUsable(network.TransportWSS, true)
+	dialer := &scriptedDialer{conn: &scriptedConn{queryNotes: remoteNotes}}
+	conn := network.NewConnectionManager(network.NewRendezvous(view, id.Signer.Pubkey(), nil), view)
+	conn.RegisterDialer(dialer)
+
+	e, err := engine.New(map[string]module.ModuleInfo{
+		"relayhost": (&feedHost{view: view, conn: conn}).HyfaeModule(),
+		"post":      (&post.Post{}).HyfaeModule(),
+	},
+		engine.WithSigner(id.Signer),
+		engine.WithPublisher(net),
+		engine.WithStore(store),
+	)
+	if err != nil {
+		t.Fatalf("engine.New: %v", err)
+	}
+	t.Cleanup(func() { e.Shutdown(context.Background()) })
+	net.Register(e)
+
+	return &user{id: id, store: store, engine: e, view: view, conn: conn}, dialer
+}
+
+// DiscoveredRelaysForTest installs a discovered-relay set into the view
+// the way the topic module does at runtime — the surface ticket 20's
+// routing reads.
+func (u *user) DiscoveredRelaysForTest(tag string, relays []network.Relay) {
+	u.view.SetDiscoveredRelays(tag, relays)
+}
+
+// TestPost_FeedWithNoDiscoveredCandidatesIsLocalOnly proves ticket 20's
+// never-worse criterion: with no adopted candidates for the tag, a feed
+// query never dials anything — the response is exactly what local
+// storage holds, no network round-trip at all.
+func TestPost_FeedWithNoDiscoveredCandidatesIsLocalOnly(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	remote := network.Note{ID: "remote-1", Content: "from the relay", Tags: []string{"golang"}, Kind: post.Kind}
+	alice, dialer := newRoutingUser(t, net, []network.Note{remote})
+
+	// A tag-activity relay exists but no discovered candidate does: the
+	// feed must still dial nothing — criterion 3's "exactly as today"
+	// means no new network round-trip on a feed read, even when the
+	// planner has a dialable relay it could have used.
+	alice.view.RecordTagActivity("golang", "wss://active.example")
+	alice.view.SetRelayList("someone", []network.Relay{{
+		ID:        "wss://active.example",
+		Addresses: []network.Address{{Transport: network.TransportWSS, Addr: "wss://active.example"}},
+		Type:      network.RelayOutbox,
+	}})
+
+	var feed post.FeedResponse
+	alice.handle(t, "feed", post.FeedRequest{Tag: "golang"}, &feed)
+
+	if len(feed.Posts) != 0 {
+		t.Fatalf("feed = %d posts, want 0 (local is empty and nothing should be fetched)", len(feed.Posts))
+	}
+	if len(dialer.dialed) != 0 {
+		t.Fatalf("dialer was asked to dial %v, want no dials without discovered candidates", dialer.dialed)
+	}
+	if len(feed.ConsultedRelays) != 0 {
+		t.Fatalf("consultedRelays = %v, want empty", feed.ConsultedRelays)
+	}
+}
+
+// TestPost_ThinTagFeedConsultsDiscoveredRelays proves the routing half of
+// topic discovery (ticket 20): a tag feed with nothing locally asks the
+// relays adopted from trusted kind:30002 signals (ticket 10's discovered
+// surface) — not just the bootstrap seed — and merges what comes back into
+// the feed.
+func TestPost_ThinTagFeedConsultsDiscoveredRelays(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	remote := network.Note{ID: "remote-1", Content: "from a discovered relay", Tags: []string{"mycology"}, Kind: post.Kind}
+	alice, dialer := newRoutingUser(t, net, []network.Note{remote})
+
+	// A trusted signal adopted wss://myco.example for the tag — the surface
+	// ticket 10's topic module owns and ticket 20's routing reads.
+	alice.DiscoveredRelaysForTest("mycology", []network.Relay{{
+		ID:        "wss://myco.example",
+		Addresses: []network.Address{{Transport: network.TransportWSS, Addr: "wss://myco.example"}},
+		Type:      network.RelayTemp,
+	}})
+
+	var feed post.FeedResponse
+	alice.handle(t, "feed", post.FeedRequest{Tag: "mycology"}, &feed)
+
+	if len(feed.Posts) != 1 || feed.Posts[0].Note.ID != "remote-1" {
+		t.Fatalf("feed = %+v, want the remote post merged in", feed.Posts)
+	}
+	if !contains(dialer.dialed, "wss://myco.example") {
+		t.Fatalf("dialer was asked to dial %v, want the discovered relay", dialer.dialed)
+	}
+	if len(feed.ConsultedRelays) != 1 || feed.ConsultedRelays[0] != "wss://myco.example" {
+		t.Fatalf("consultedRelays = %v, want the discovered relay", feed.ConsultedRelays)
+	}
+}
+
+// TestPost_ThickLocalFeedSkipsTheNetwork proves the thin gate: when local
+// storage already answers the tag feed, no relay is consulted at all —
+// discovery routing is a fallback for thin results, not a second opinion
+// on every read.
+func TestPost_ThickLocalFeedSkipsTheNetwork(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	remote := network.Note{ID: "remote-1", Content: "from a discovered relay", Tags: []string{"mycology"}, Kind: post.Kind}
+	alice, dialer := newRoutingUser(t, net, []network.Note{remote})
+
+	alice.handle(t, "create", post.CreateRequest{Content: "local post", Tags: []string{"mycology"}}, nil)
+	alice.DiscoveredRelaysForTest("mycology", []network.Relay{{
+		ID:        "wss://myco.example",
+		Addresses: []network.Address{{Transport: network.TransportWSS, Addr: "wss://myco.example"}},
+		Type:      network.RelayTemp,
+	}})
+
+	var feed post.FeedResponse
+	alice.handle(t, "feed", post.FeedRequest{Tag: "mycology"}, &feed)
+
+	if len(feed.Posts) != 1 || feed.Posts[0].Note.Content != "local post" {
+		t.Fatalf("feed = %+v, want the local post only", feed.Posts)
+	}
+	if len(dialer.dialed) != 0 {
+		t.Fatalf("dialer was asked to dial %v, want no dials when local answers", dialer.dialed)
+	}
+	if len(feed.ConsultedRelays) != 0 {
+		t.Fatalf("consultedRelays = %v, want empty", feed.ConsultedRelays)
+	}
+}
+
+func contains(list []string, want string) bool {
+	for _, s := range list {
+		if s == want {
+			return true
+		}
+	}
+	return false
+}

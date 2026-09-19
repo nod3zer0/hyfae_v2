@@ -17,6 +17,7 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/messaging"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/relay"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
@@ -38,6 +39,12 @@ const Kind = 1
 // to kind:1 targets, which is exactly this module's own Kind.
 const KindRepost = 6
 
+// maxConsultedRelays caps how many discovered relays ticket 20's
+// thin-feed routing reports as consulted per tag — the same budget the
+// Rendezvous planner uses per tag when selecting them (maxTagRelays),
+// so the reported set and the set actually dialed can never disagree.
+const maxConsultedRelays = 2
+
 // Post is the module. All state is captured once, at Provision, from
 // module.Context — nothing here is constructed or resolved on its own.
 type Post struct {
@@ -47,6 +54,13 @@ type Post struct {
 	ratings  repository.RatingRepository
 	identity identity.Signer
 	self     string
+	// conn/view are the network handles behind ticket 20's thin-feed
+	// routing, resolved from the relayhost pseudo-module like the relay
+	// and topic modules do it. Nil in an engine without that host —
+	// feed routing then degrades to purely local reads, exactly the
+	// pre-ticket-20 behaviour, rather than failing provisioning.
+	conn *network.ConnectionManager
+	view *network.NetworkView
 }
 
 func (*Post) HyfaeModule() module.ModuleInfo {
@@ -77,6 +91,20 @@ func (p *Post) Provision(ctx module.Context) error {
 	p.self = ""
 	if ctx.Identity != nil {
 		p.self = ctx.Identity.Pubkey()
+	}
+	// Ticket 20's feed routing is optional-by-design: resolve the
+	// relayhost pseudo-module's ConnectionManager when the host is
+	// registered, and leave conn nil otherwise (an engine without the
+	// network host — the module-test setups — gets the exact
+	// pre-ticket-20 local-only feed rather than a provisioning failure).
+	// ErrNotRegistered-style absence is not an error here; only a
+	// registered host with the wrong shape is.
+	p.conn, p.view = nil, nil
+	if host, err := ctx.Module(relay.HostID); err == nil {
+		if h, ok := host.(relay.Host); ok {
+			p.conn = h.Conn()
+			p.view = h.View()
+		}
 	}
 	return nil
 }
@@ -135,6 +163,12 @@ type FeedRequest struct {
 // card from this one response (ticket 18).
 type FeedResponse struct {
 	Posts []PostWithEngagement `json:"posts"`
+	// ConsultedRelays lists the discovered relays ticket 20's routing
+	// asked for this tag when local results were thin — the routing
+	// decision made wire-observable. Empty when the feed answered from
+	// local storage alone (which is the case for every feed until a
+	// trusted kind:30002 signal adopts a relay for the tag).
+	ConsultedRelays []string `json:"consultedRelays"`
 }
 
 // PostWithEngagement is one post plus everything the render needs to
@@ -344,15 +378,125 @@ func (p *Post) handleRepost(ctx context.Context, req RepostRequest) (RepostRespo
 // surface every comment on every tagged post here alongside the posts
 // themselves.
 func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, error) {
-	notes, err := p.notes.ListByTag(ctx, normalizeTag(req.Tag), Kind)
+	tag := normalizeTag(req.Tag)
+	notes, err := p.notes.ListByTag(ctx, tag, Kind)
 	if err != nil {
 		return FeedResponse{}, err
+	}
+	consulted, err := p.widenThinTagFeed(ctx, tag, notes)
+	if err != nil {
+		return FeedResponse{}, err
+	}
+	// Re-read after the fetch: ingested notes land in storage, so the
+	// feed below is one query over the merged local+ingested set, not a
+	// splice of two result lists assembled by hand.
+	if len(consulted) > 0 {
+		if notes, err = p.notes.ListByTag(ctx, tag, Kind); err != nil {
+			return FeedResponse{}, err
+		}
 	}
 	engaged, err := p.attachEngagement(ctx, notes)
 	if err != nil {
 		return FeedResponse{}, err
 	}
-	return FeedResponse{Posts: engaged}, nil
+	if consulted == nil {
+		consulted = []string{} // wire shape: always a JSON array
+	}
+	return FeedResponse{Posts: engaged, ConsultedRelays: consulted}, nil
+}
+
+// widenThinTagFeed is ticket 20's routing half: a tag feed that came back
+// empty locally asks the relays adopted from trusted peers' kind:30002
+// signals (ticket 10's discovered surface, consulted via the relayhost's
+// ConnectionManager whose Rendezvous planner unions them into every
+// tag-scoped read) for the tag's posts, and ingests whatever comes back
+// through the module's own event→note conversion — the same one the
+// subscription path uses, so a fetched post lands exactly where a
+// subscribed one would.
+//
+// Best-effort by design: a fetch that fails entirely returns the relays
+// it *tried* (the routing decision is the observable, not the outcome)
+// and leaves the feed as local storage holds it — this ticket can never
+// make a feed worse than the status quo, only wider. Nothing happens
+// without both a host-registered ConnectionManager and a non-empty
+// discovered set for the tag: an engine without the network host, or a
+// tag nobody signalled about, gets the byte-identical pre-ticket-20 feed.
+func (p *Post) widenThinTagFeed(ctx context.Context, tag string, local []network.Note) ([]string, error) {
+	if len(local) > 0 || p.conn == nil || tag == "" {
+		return nil, nil
+	}
+	// The routing is gated on discovered candidates — not merely on
+	// Rendezvous having *something* to dial. Without a signalled relay
+	// for the tag there is no consultation at all, even when tag-activity
+	// relays exist: "no discovered candidates behaves exactly as today"
+	// (criterion 3) means no new network round-trip, and pre-ticket-20
+	// the tag-activity relays were only ever dialed by Subscribe's
+	// long-lived paths, never by a feed read.
+	consulted := p.consultedRelayIDs(tag)
+	if len(consulted) == 0 {
+		return nil, nil
+	}
+	notes, err := p.conn.Query(network.Filter{
+		Tags:  []string{tag},
+		Kinds: []int{Kind},
+		Mode:  network.QueryRecent,
+	})
+	if err != nil {
+		// A failed fan-in still dialed: report the attempted relays so
+		// the routing decision stays observable, and let the local
+		// (empty) feed stand.
+		return consulted, nil
+	}
+	for i := range notes {
+		if notes[i].Kind != Kind {
+			continue
+		}
+		// Re-parse Raw through the module's own event→note conversion —
+		// the same one the subscription path uses — rather than saving
+		// the network-layer Note as-is: that is what normalizes tags the
+		// way ListByTag matches and keeps a fetched post bit-identical
+		// to a subscribed one in storage. A note without Raw (a fake or
+		// a legacy source) is saved as-is; its tags already came through
+		// toNostrFilter's mirror of this normalization.
+		//
+		// Both branches surface a failed ingest the same way: a note
+		// fetched but unsaved would silently vanish from the feed the
+		// caller was told was widened.
+		if len(notes[i].Raw) > 0 {
+			var evt nostr.Event
+			if err := json.Unmarshal(notes[i].Raw, &evt); err != nil {
+				continue // not a wire event we can re-derive; skip
+			}
+			if err := p.notes.Save(ctx, noteFromEvent(evt)); err != nil {
+				return nil, fmt.Errorf("post: ingest fetched tag feed: %w", err)
+			}
+			continue
+		}
+		if err := p.notes.Save(ctx, notes[i]); err != nil {
+			return nil, fmt.Errorf("post: ingest fetched tag feed: %w", err)
+		}
+	}
+	// Nothing came back is still a consultation worth reporting: the
+	// relays were asked and simply held nothing, which is different from
+	// never having been asked at all.
+	return consulted, nil
+}
+
+// consultedRelayIDs lists the discovered relays adopted for tag — what
+// the routing asked (or would ask), most-trusted first, exactly as the
+// topic module wrote the set.
+func (p *Post) consultedRelayIDs(tag string) []string {
+	// An explicit empty slice, not nil: the wire shape must always be a
+	// JSON array (attachEngagement's own rule for posts) so the frontend
+	// never has to distinguish nil from empty.
+	out := []string{}
+	if p.view == nil {
+		return out
+	}
+	for _, r := range p.view.DiscoveredRelaysByTag(tag, maxConsultedRelays) {
+		out = append(out, r.ID)
+	}
+	return out
 }
 
 // attachEngagement batches the per-post lookups (repost count, reposted-

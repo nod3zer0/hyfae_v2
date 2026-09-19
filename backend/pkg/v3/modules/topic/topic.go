@@ -240,9 +240,22 @@ func (t *Topic) handleSignal(ctx context.Context, req SignalRequest) (SignalResp
 	if relay == "" {
 		return SignalResponse{}, fmt.Errorf("topic: relay is required")
 	}
-	return t.publishEdition(ctx, tag, func(existing []string) []string {
+	resp, err := t.publishEdition(ctx, tag, func(existing []string) []string {
 		return appendUnique(existing, relay)
 	})
+	if err != nil {
+		return SignalResponse{}, err
+	}
+	// Adopt immediately: ticket 20's feed routing reads the discovered
+	// surface, and a caller that signals and then reads a tag feed in the
+	// same breath must not need a candidates call in between for its own
+	// signal to be in effect (self-signals carry implicit full trust, so
+	// nothing about the adoption is uncertain).
+	st := t.snapshot()
+	if st.view != nil {
+		t.adoptFor(st, tag)
+	}
+	return resp, nil
 }
 
 func (t *Topic) handleRetract(ctx context.Context, req RetractRequest) (RetractResponse, error) {
@@ -262,7 +275,17 @@ func (t *Topic) handleRetract(ctx context.Context, req RetractRequest) (RetractR
 		}
 		return out
 	})
-	return RetractResponse{Tag: resp.Tag, Relays: resp.Relays, Published: resp.Published}, err
+	if err != nil {
+		return RetractResponse{}, err
+	}
+	// Re-adopt after a retraction too: the edition shrank, and ticket
+	// 20's routing must see the shrunken set (or, if this was the last
+	// relay, the cleared tag) on the very next read.
+	st := t.snapshot()
+	if st.view != nil {
+		t.adoptFor(st, tag)
+	}
+	return RetractResponse{Tag: resp.Tag, Relays: resp.Relays, Published: resp.Published}, nil
 }
 
 // publishEdition signs and publishes the node's current kind:30002

@@ -239,4 +239,45 @@ void main() {
     expect((after.payload['saved'] as List).where((e) => (e as Map)['dTag'] == dTag), isEmpty);
     expect((after.payload['authored'] as List).any((e) => (e as Map)['dTag'] == dTag), isTrue);
   });
+
+  test('a topic signal flips which relay a thin-tag feed asks (ticket 20)', () async {
+    // Baseline: no signal for this tag, so a thin feed answers local-only
+    // and consults nothing.
+    final before = await _sendAndWait(
+      requestId: 120,
+      module: 'post',
+      operation: 'feed',
+      type: EngineOperationType.query,
+      payload: {'tag': 'mycology'},
+    );
+    expect(before.type, equals('result'));
+    expect((before.payload['consultedRelays'] as List), isEmpty,
+        reason: 'with no discovered candidates the feed must stay local-only');
+
+    // A self-signal adopts an (unroutable) relay for the tag — the
+    // unroutable address is deliberate: the dial fails, and the routing
+    // decision must still be observable.
+    final signal = await _sendAndWait(
+      requestId: 121,
+      module: 'topic',
+      operation: 'signal',
+      type: EngineOperationType.command,
+      payload: {'tag': 'mycology', 'relay': 'wss://127.0.0.1:1'},
+    );
+    expect(signal.type, equals('result'));
+
+    // Same thin feed again: the routing decision flips — the signalled
+    // relay is now the one the query asks.
+    final after = await _sendAndWait(
+      requestId: 122,
+      module: 'post',
+      operation: 'feed',
+      type: EngineOperationType.query,
+      payload: {'tag': 'mycology'},
+    );
+    expect(after.type, equals('result'));
+    expect(after.payload['consultedRelays'] as List,
+        equals(['wss://127.0.0.1:1']),
+        reason: 'a known signal must flip which relay a thin-tag query asks');
+  });
 }

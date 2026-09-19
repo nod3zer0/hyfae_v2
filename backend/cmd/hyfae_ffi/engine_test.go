@@ -651,3 +651,71 @@ func containsID(ids []string, want string) bool {
 	}
 	return false
 }
+
+// TestFeedRoutingObservesTopicSignals is ticket 20's criterion 4 at the
+// FFI boundary: a known self-signal flips which relay a thin-tag feed
+// query asks. Before the signal the feed answers local-only (nothing
+// consulted); after it, the same query reports the signalled relay as
+// consulted — the routing decision is wire-observable from Dart, no test
+// hook needed. The signalled relay is unroutable (nothing listens on
+// wss://127.0.0.1:1), which is exactly the point: the dial fails and the
+// decision is still observable.
+func TestFeedRoutingObservesTopicSignals(t *testing.T) {
+	ch, _ := setupTestEngine(t)
+	defer ShutdownEngine()
+
+	// Baseline: no signal yet, so a thin feed consults nothing.
+	feed := EngineRequest{
+		RequestID: 1, Module: "post", Operation: "feed", Type: "query",
+		Payload: json.RawMessage(`{"tag":"mycology"}`),
+	}
+	feedJSON, _ := json.Marshal(feed)
+	EnqueueRequest(string(feedJSON))
+	evt := waitForEvent(t, ch, 5*time.Second)
+	if evt.Type != "result" {
+		t.Fatalf("post.feed expected result, got %s (%v)", evt.Type, evt.Payload)
+	}
+	var before struct {
+		ConsultedRelays []string `json:"consultedRelays"`
+	}
+	if err := json.Unmarshal(evt.Payload, &before); err != nil {
+		t.Fatalf("decode post.feed payload: %v", err)
+	}
+	if len(before.ConsultedRelays) != 0 {
+		t.Fatalf("before signal, consultedRelays = %v, want empty", before.ConsultedRelays)
+	}
+
+	// A self-signal adopts wss://127.0.0.1:1 for the tag (unroutable on
+	// purpose: the dial fails, the decision stays observable).
+	sig := EngineRequest{
+		RequestID: 2, Module: "topic", Operation: "signal", Type: "command",
+		Payload: json.RawMessage(`{"tag":"mycology","relay":"wss://127.0.0.1:1"}`),
+	}
+	sigJSON, _ := json.Marshal(sig)
+	EnqueueRequest(string(sigJSON))
+	evt = waitForEvent(t, ch, 5*time.Second)
+	if evt.Type != "result" {
+		t.Fatalf("topic.signal expected result, got %s (%v)", evt.Type, evt.Payload)
+	}
+
+	// Same thin feed again: now the routing decision flips.
+	again := EngineRequest{
+		RequestID: 3, Module: "post", Operation: "feed", Type: "query",
+		Payload: json.RawMessage(`{"tag":"mycology"}`),
+	}
+	againJSON, _ := json.Marshal(again)
+	EnqueueRequest(string(againJSON))
+	evt = waitForEvent(t, ch, 5*time.Second)
+	if evt.Type != "result" {
+		t.Fatalf("post.feed expected result, got %s (%v)", evt.Type, evt.Payload)
+	}
+	var after struct {
+		ConsultedRelays []string `json:"consultedRelays"`
+	}
+	if err := json.Unmarshal(evt.Payload, &after); err != nil {
+		t.Fatalf("decode post.feed payload: %v", err)
+	}
+	if len(after.ConsultedRelays) != 1 || after.ConsultedRelays[0] != "wss://127.0.0.1:1" {
+		t.Fatalf("after signal, consultedRelays = %v, want [wss://127.0.0.1:1]", after.ConsultedRelays)
+	}
+}
