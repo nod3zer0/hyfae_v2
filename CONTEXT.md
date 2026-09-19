@@ -142,6 +142,10 @@ _Avoid_: relay selection (too static-sounding — convergence is ongoing, not on
 A social, WoT-filtered "I find this relay useful for this tag" declaration (`kind:30002`), read by others to learn which relay to ask about a tag they haven't found yet. Signaling, not a scored ranking.
 _Avoid_: relay set (implies curation/nomination, not an ambient signal)
 
+**Pinned relay**:
+A relay the user manually declared they want kept connected; relay convergence always includes it in its target set and never drops it, so manual choice and automatic convergence coexist instead of one overriding the other.
+_Avoid_: Custom relay (UI copy, ambiguous about persistence); static relay list (the anti-pattern Relay convergence exists to avoid — a Pin is a per-relay opt-out, not a fixed set)
+
 **Temp relay**:
 A TTL'd, ephemeral rendezvous relay for an active session; an optimization layer that always falls back to the permanent inbox/outbox.
 

@@ -4,7 +4,7 @@
 
 **Blocked by:** 02 (publishing/reading relay lists needs a signer)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] A fresh install with no configured relays can still connect to the network and start operating, via the hardcoded bootstrap seed.
 - [x] The client can publish an event to and read events from a real relay over WSS.

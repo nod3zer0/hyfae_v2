@@ -2,9 +2,9 @@
 
 **What to build:** The Flutter app's move from the old engine to the new one, all at once. The API documentation the frontend relies on is generated from the module registry rather than hand-maintained, so it can't silently drift from what the backend actually does. The app is switched to the new engine only once friendship, tagged posting, comments, and wiki are all working on it — there is no intermediate state where the app talks to both engines at once. Navigation and screens for modules that were dropped (Reddit, market, stories) are removed; the module kept purely as a demonstration of the system's modularity (bazaar) keeps its screen.
 
-**Blocked by:** 06, 09, 11, 13. Phase B's remaining work (tagged posting/wiki UI) is additionally blocked by 18, 19.
+**Blocked by:** 06, 09, 11, 13, 22, 23, 24, 25, 26, 27, 28, 29, 33. Phase B's remaining work (tagged posting/wiki UI) is additionally blocked by 18, 19, 20 (added by the tracker-reconciliation review: per-tag relay routing, so the feeds aren't built against the day-zero seed). The 22–33 additions come from the 2026-09-19 frontend↔v3 gap audit (see Comments): the full app cutover those criteria describe is now decomposed into one ticket per module cluster, and this ticket closes when they all do. Criterion 2's workflow list (friend, post, comment, react, wiki) explicitly does **not** include DM/chat — ticket 31 carries DM and must not gate this one.
 
-**Status:** in-progress (Phase A done; Phase B partially done — identity + friendship cut over; post/comment/wiki/react rewrite paused pending 18, 19)
+**Status:** in-progress (Phase A done; Phase B partially done — identity + friendship cut over, dead trees removed, comment remap and FFI round-trip suite rebuilt; the remaining post/wiki/react/dm/bazaar screens' cutover is decomposed into tickets 22–33 per the gap audit; criterion 1's remaining half — pointing `frontend/BACKEND_API.md` at the generator — folded into 33)
 
 This ticket turned out to be far larger and more architecturally ambiguous than any prior one — it spans two languages (Go backend + Dart/Flutter frontend), and scoping it (see Phase A's own research) surfaced that no FFI/HTTP bridge to `pkg/v3/engine` existed at all, `module.Operation` carried no reflectable type info, no v3 `bazaar` module existed, and every frontend provider hardcodes the old engine's entirely-different module/operation vocabulary. Per an explicit user decision, the ticket was split:
 
@@ -89,3 +89,38 @@ Full backend `go build`/`go vet`/`go test` and frontend `flutter analyze`/`flutt
 Phase B leftover session re-verified: `flutter analyze` clean on every touched file (only pre-existing deprecation/warnings elsewhere, untouched), full `flutter test` green at 47 tests including the six rebuilt FFI tests, backend `go build ./...` clean (backend codebase itself untouched — the only backend change was the rebuilt `libhyfae.so` artifact).
 
 /code-review was invoked over this diff (`jj diff --from 'description(glob:"Ticket 18*")' --to @`): both axes (standards, spec) were spawned as parallel sub-agents per the skill, but neither returned a report before the session ended, so no findings were aggregated. The manual verification above stands in for the spec axis (the four "Still open" leftovers are each traced to a concrete change + passing test in this diff); flag for a follow-up review pass if anything looks off.
+
+## Comments
+
+**2026-09-19 — gap audit and decomposition.** Triggered by a user-visible bug
+("add relay does nothing, no log"): `relay` is not in the v3 registry, every
+`relay.*` call was answered `engine: unknown module "relay"` and discarded by the
+provider. A full audit of every `module.operation` the Flutter app can send
+versus everything `module.Registered()` exposes (verified against the real
+`libhyfae.so`, not just source) found the problem is systemic, and worse than
+"dm and chat aren't ported": **only 13 of ~61 distinct frontend op calls exist in
+v3.** The whole `twitter.*` vocabulary (13 ops — the entire feed) and the whole
+`wiki.*` UI vocabulary (18 ops) are dead calls; the v3 `post` and `rating`
+modules are *entirely unreachable from the UI* despite 18/08 shipping them; v3
+has no push delivery at all (`engine.go:126-132` says so; every `*.new` handler
+in the app is dead code); several write paths show unconditional success snackbars
+over errored requests; payload shapes diverge even where op names will match. The
+"degrades gracefully rather than crashing" note above understated it: the feed
+and article reader spin *forever* (`loading` clears only on `result`), which is
+not graceful.
+
+Criterion 1's remaining half (BACKEND_API.md still the old hand-written doc) and
+the three "Still open" leftovers are re-filed, and the remaining cutover is
+decomposed one-module-per-ticket: **22** frontend honesty/hygiene (EngineHelper
+migration, false-success fixes, push-handler sweep, dead vocabulary prune,
+volunteer.start cut), **23** `relay` module (add = Pin — decision recorded in
+`CONTEXT.md` under *Pinned relay*), **24** `rendezvous` module, **25** `follow`
+module + `post.feed{authors}` + graph-tab removal, **26** post/trust vocabulary
+cutover, **27** wiki merge-inbox/context backend gaps, **28** wiki Dart remap,
+**29** retired-concepts removal (topic tree/tag registry/config — cut per the
+flat-tag glossary entry), **30** media Dart cutover (follows 21), **31** DM/chat
+(placeholder now, port later; explicitly *not* gating criterion 2), **32** push
+delivery (design-first; ADR-worthy when decided), **33** contract gate + doc
+cutover (`ops.json` + Dart conformance test so 13-of-61 can never happen again;
+absorbs criterion 1's remainder). Fog items recorded: graph-read API design,
+pinning-service/volunteering (see 22).

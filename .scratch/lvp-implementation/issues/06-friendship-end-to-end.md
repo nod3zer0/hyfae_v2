@@ -4,7 +4,7 @@
 
 **Blocked by:** 01, 02, 03, 04, 05
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] User A can send a friend request to User B, delivered as an encrypted message via the Sealer primitive.
 - [x] User B can see the incoming request and accept or reject it.

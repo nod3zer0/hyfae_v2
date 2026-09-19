@@ -4,7 +4,7 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] The P2P subsystem starts and stops correctly as a module under the new engine, using the module contract's lifecycle rather than its own bespoke startup path.
 - [x] Existing P2P functionality (content exchange, address announcement) is verified still working after the move — no behavior regression.

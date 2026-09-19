@@ -87,6 +87,7 @@ class _WikiHomeScreenState extends ConsumerState<WikiHomeScreen> {
           ),
         ),
         floatingActionButton: FloatingActionButton(
+          heroTag: 'wiki_fab',
           onPressed: () => _createNewArticle(context),
           backgroundColor: HyfaeColors.accent,
           child: const Icon(Icons.add, color: HyfaeColors.bg),

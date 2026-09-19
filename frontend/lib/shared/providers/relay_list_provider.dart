@@ -1,6 +1,5 @@
-import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../src/core/contracts/backend_contracts.dart';
+import '../engine/engine_helper.dart';
 import '../engine_provider.dart';
 
 class RelayModel {
@@ -14,72 +13,70 @@ final relayListProvider = AsyncNotifierProvider<RelayListNotifier, List<RelayMod
 
 class RelayListNotifier extends AsyncNotifier<List<RelayModel>> {
   @override
-  Future<List<RelayModel>> build() async {
-    final engine = ref.watch(engineProvider);
-    engine.send(const EngineRequest(
-      module: 'relay', 
-      operation: 'list', 
-      requestId: 1, 
-      type: EngineOperationType.query
-    ));
+  Future<List<RelayModel>> build() => _fetch();
 
-    try {
-      final event = await engine.events.firstWhere(
-        (e) => e.module == 'relay' && e.operation == 'list' && e.type == 'result'
-      ).timeout(const Duration(seconds: 4));
+  Future<List<RelayModel>> _fetch() async {
+    // sendQuery subscribes before sending (engine.events is a broadcast stream
+    // that buffers for nobody), matches on a fresh requestId, and accepts
+    // 'error' as an answer — so a rejected request now throws instead of
+    // being silently reported as an empty relay list.
+    final payload = await EngineHelper.sendQuery(
+      engine: ref.read(engineProvider),
+      module: 'relay',
+      operation: 'list',
+    );
 
-      final items = event.payload['items'] as List<dynamic>? ?? [];
-      return items.map((e) => RelayModel(
-        url: e['url'] as String,
-        isCustom: e['isCustom'] == true,
-        relayType: e['relayType'] as String? ?? 'general',
-      )).toList();
-    } on TimeoutException {
-      return [];
-    }
+    final items = payload['items'] as List<dynamic>? ?? [];
+    return items.map((e) => RelayModel(
+      url: e['url'] as String,
+      isCustom: e['isCustom'] == true,
+      relayType: e['relayType'] as String? ?? 'general',
+    )).toList();
   }
 
-  Future<void> addRelay(String url) async {
-    if (url.trim().isEmpty) return;
-    
-    final engine = ref.read(engineProvider);
-    engine.send(EngineRequest(
-      module: 'relay', 
-      operation: 'add', 
-      requestId: 2, 
-      type: EngineOperationType.command, 
-      payload: {'url': url.trim(), 'isCustom': true}
-    ));
+  /// Re-queries and publishes the result, keeping any failure visible in
+  /// [state] so the UI can render it rather than showing a stale list.
+  Future<void> _refresh() async {
+    state = const AsyncValue.loading();
+    state = await AsyncValue.guard(_fetch);
+  }
 
-    await Future.delayed(const Duration(milliseconds: 300));
-    ref.invalidateSelf();
+  /// Awaits the engine's ack/error for the write before refreshing, so the
+  /// re-query cannot race the mutation it is meant to reflect. Throws if the
+  /// engine rejects the relay, which the caller surfaces to the user.
+  Future<void> addRelay(String url) async {
+    final trimmed = url.trim();
+    if (trimmed.isEmpty) return;
+
+    await EngineHelper.sendCommand(
+      engine: ref.read(engineProvider),
+      module: 'relay',
+      operation: 'add',
+      payload: {'url': trimmed, 'isCustom': true},
+    );
+
+    await _refresh();
   }
 
   Future<void> removeRelay(String url) async {
-    final engine = ref.read(engineProvider);
-    engine.send(EngineRequest(
+    await EngineHelper.sendCommand(
+      engine: ref.read(engineProvider),
       module: 'relay',
       operation: 'remove',
-      requestId: 3,
-      type: EngineOperationType.command,
-      payload: {'url': url}
-    ));
+      payload: {'url': url},
+    );
 
-    await Future.delayed(const Duration(milliseconds: 300));
-    ref.invalidateSelf();
+    await _refresh();
   }
 
   Future<void> setRelayType(String url, String relayType) async {
-    final engine = ref.read(engineProvider);
-    engine.send(EngineRequest(
+    await EngineHelper.sendCommand(
+      engine: ref.read(engineProvider),
       module: 'relay',
       operation: 'set_type',
-      requestId: 4,
-      type: EngineOperationType.command,
       payload: {'url': url, 'relayType': relayType},
-    ));
+    );
 
-    await Future.delayed(const Duration(milliseconds: 300));
-    ref.invalidateSelf();
+    await _refresh();
   }
 }

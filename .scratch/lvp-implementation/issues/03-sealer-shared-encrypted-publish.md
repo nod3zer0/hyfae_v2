@@ -4,7 +4,7 @@
 
 **Blocked by:** 02 (needs a signer to encrypt and sign with)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] A module can send an encrypted message to a recipient's public key through one call, without itself touching encryption or gift-wrap construction.
 - [x] The recipient can decrypt and read the message using their own signer.

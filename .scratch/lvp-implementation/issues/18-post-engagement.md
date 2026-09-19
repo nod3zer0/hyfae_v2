@@ -20,6 +20,8 @@ Ticket's original first criterion ("like count visible") was removed after the u
 
 **Wire forms (NIP-first, ADR 0011).** Media: NIP-92 `imeta` tags on kind:1 (URL, MIME, sha256, dim, blurhash) plus Hyfae P2P extensions (`cid` for Bitswap, `fallback` for Yggdrasil-served mirrors — the user explicitly asked both be carried). Repost: NIP-18 kind:6, restricted to kind:1 targets per the NIP.
 
+> ⚠️ The `cid`/`fallback` extensions this ticket ships are **metadata only** — nothing in v3 can resolve a `cid` to bytes yet. The transfer plane was cut from this ticket's original scope during renegotiation and is now ticket 21 (`issues/21-media-plane.md`), queued after ticket 10 per the tracker-reconciliation review.
+
 **New repository surface.**
 - `repository.Repost` + `RepostRepository{Save, Get, CountForPosts, RepostedBy}` (`repository/repost.go`). SQL implementation in `repository/sql/reposts.go` with a new `post_reposts` table — deliberately **without** `REFERENCES notes(id)` so a kind:6 arriving before its target can still be stored (orphan rows are harmless; only posts that surface in a feed ever get their count queried).
 - `RatingRepository.SummaryForPosts(ctx, ids) map[postID]RatingSummary{NumRaters, AvgQuality, AvgAgreement}` — one-shot batch for feed.

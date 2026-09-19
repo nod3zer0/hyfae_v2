@@ -6,7 +6,7 @@ Agreement does **not** propagate. There is no derived or estimated "you would pr
 
 **Blocked by:** 08
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] A user's effective quality view of someone they haven't rated reflects their direct friends' own quality ratings, weighted by trust in each friend.
 - [x] Quality's propagated value stays bounded and comparable regardless of how many friends contribute to it — a user with many friends doesn't trivially outscore one with few.

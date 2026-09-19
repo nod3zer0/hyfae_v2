@@ -6,7 +6,7 @@ Prove the shape works with a trivial demo module: it handles one operation (echo
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] A module can be added to the running engine without any change to engine-level code — only a registration entry.
 - [x] An operation call is dispatched to the correct module and handler with a typed request/response, not a raw JSON blob threaded through by hand.

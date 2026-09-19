@@ -6,7 +6,7 @@ Trust is strictly per-tag. There is no single global reputation number for a per
 
 **Blocked by:** 07
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] A post can be rated on agreement (signed: agree/disagree) and quality (unsigned: how well-made) independently.
 - [x] Rating a post updates the author's derived per-tag trust for every tag the post carries.

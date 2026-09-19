@@ -201,6 +201,7 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen>
               ],
             ),
       floatingActionButton: FloatingActionButton(
+        heroTag: 'feed_fab',
         onPressed: () {
           Navigator.of(context).push(
             MaterialPageRoute<void>(

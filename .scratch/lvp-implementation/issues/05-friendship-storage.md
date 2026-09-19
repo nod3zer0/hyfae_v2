@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] A friend request's state (pending/accepted/rejected) can be persisted and queried.
 - [x] The storage shape is specific to friendship's needs, not a copy of the old codebase's full relationship schema.

@@ -59,12 +59,36 @@ class _ActiveRelayListState extends ConsumerState<_ActiveRelayList> {
     super.dispose();
   }
 
-  void _addRelay() {
-    final url = _controller.text.trim();
-    if (url.isNotEmpty) {
-      ref.read(relayListProvider.notifier).addRelay(url);
-      _controller.clear();
+  /// Runs a relay mutation, surfacing any rejection.
+  ///
+  /// The provider methods now await the engine's reply and throw on error, so
+  /// a fire-and-forget call would leave the rejection as an unhandled async
+  /// exception. Previously they never failed at all — the request was fired
+  /// unawaited, so a backend that rejected it produced no error, no log and no
+  /// visible change.
+  Future<void> _mutate(
+    String action,
+    Future<void> Function(RelayListNotifier notifier) op,
+  ) async {
+    try {
+      await op(ref.read(relayListProvider.notifier));
+    } on Object catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not $action: $e')),
+      );
     }
+  }
+
+  Future<void> _addRelay() async {
+    final url = _controller.text.trim();
+    if (url.isEmpty) return;
+
+    // Cleared only on success, so a typo can be corrected in place.
+    await _mutate('add relay', (n) async {
+      await n.addRelay(url);
+      if (mounted) _controller.clear();
+    });
   }
 
   @override
@@ -102,13 +126,9 @@ class _ActiveRelayListState extends ConsumerState<_ActiveRelayList> {
                   trailing: PopupMenuButton<String>(
                     icon: const Icon(Icons.more_vert, color: HyfaeColors.textMuted, size: 18),
                     color: HyfaeColors.card,
-                    onSelected: (value) {
-                      if (value == 'delete') {
-                        ref.read(relayListProvider.notifier).removeRelay(r.url);
-                      } else {
-                        ref.read(relayListProvider.notifier).setRelayType(r.url, value);
-                      }
-                    },
+                    onSelected: (value) => value == 'delete'
+                        ? _mutate('remove relay', (n) => n.removeRelay(r.url))
+                        : _mutate('set relay type', (n) => n.setRelayType(r.url, value)),
                     itemBuilder: (context) => [
                       const PopupMenuItem(value: 'general', child: Text('General', style: TextStyle(color: HyfaeColors.text, fontSize: 13))),
                       const PopupMenuItem(value: 'inbox', child: Text('Inbox (read)', style: TextStyle(color: HyfaeColors.text, fontSize: 13))),

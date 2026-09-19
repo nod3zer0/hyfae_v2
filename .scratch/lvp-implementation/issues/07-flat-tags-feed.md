@@ -6,7 +6,7 @@ A tag feed is a real, first-class view: given a tag, show the posts carrying it,
 
 **Blocked by:** 06
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] A post can be created with one or more tags.
 - [x] A post tagged with multiple tags is discoverable via a feed query for any one of those tags.

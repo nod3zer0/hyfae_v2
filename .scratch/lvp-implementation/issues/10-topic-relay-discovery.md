@@ -4,7 +4,7 @@
 
 **Blocked by:** 07, 04
 
-**Status:** ready-for-agent
+**Status:** open — first in the backend queue (10 → 20 → 19 Group B → 14 → 17 Phase B remaining, per the tracker-reconciliation review, `.scratch/tracker-reconciliation/issues/02-ticket-10-disposition.md`). Implementation spec: `../spec.md`.
 
 - [ ] A client can publish a signal that it finds a given relay useful for a given tag.
 - [ ] Another client reading these signals weighs them by its own trust in the signaling client, not by an unweighted count.

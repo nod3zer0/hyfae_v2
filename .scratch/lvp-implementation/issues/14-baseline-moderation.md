@@ -4,10 +4,12 @@
 
 **Blocked by:** 08
 
-**Status:** ready-for-agent
+**Status:** open — queued at the end of the backend chain, after ticket 19 Group B and before ticket 17 Phase B remaining (tracker-reconciliation review, `.scratch/tracker-reconciliation/issues/03-ticket-14-disposition.md`).
 
 - [ ] A user can flag a post; the flag is a signed event, not merely a local-only action.
 - [ ] Whether a flag affects what another user sees depends on how much that user trusts the flagger — an untrusted stranger's flag has no effect.
 - [ ] Flagging never deletes or removes a post from a relay, and no separate "report to operator" path exists.
 - [ ] A user can see when one of their direct friends has been flagged by people the user trusts.
 - [ ] No mechanism in this ticket allows a removal to apply for every user or every relay at once.
+- [ ] A flag is a `kind:1985` NIP-32 label carrying a namespace: `ugc` (warnings), `annotation` (neutral — content notes such as `cw-violence`, `cw-gore`, `cw-animal-abuse`, `cw-sexual`, `missing-source`, `outdated`), or `appreciation` (positive — `well-sourced`, `good-faith`). The namespace is the severity; consumers subscribe to and render the namespaces they support. (Shape set by the tracker-reconciliation review; amends ADR 0022's "no mechanism-level category distinction".)
+- [ ] The label-value vocabulary is a starter set, open to extension: an unknown value under a known namespace is valid and renders generically ("flagged: \<value\>") rather than being rejected.

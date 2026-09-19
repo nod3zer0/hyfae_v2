@@ -6,7 +6,7 @@ Remote signing (delegating to another device) is explicitly not built here — t
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] A new identity can be generated, producing a usable local signer.
 - [x] An existing identity can be restored (from whatever recovery material the identity system already supports) and produces a signer bound to the same public key as before.
