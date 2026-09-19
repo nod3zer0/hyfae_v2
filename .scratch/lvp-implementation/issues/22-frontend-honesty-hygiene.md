@@ -13,52 +13,52 @@ was already converted (EngineHelper + awaited mutations + SnackBar surfacing +
 
 **Blocked by:** None (can start immediately; must land before 26/28/29/31 touch the same files)
 
-**Status:** open
+**Status:** done
 
-- [ ] The seven remaining hand-rolled `engine.send` + `firstWhere` + swallow
+- [x] The seven remaining hand-rolled `engine.send` + `firstWhere` + swallow
       providers are migrated to `EngineHelper.sendQuery/sendCommand` (subscribes
       before send, correlates by `requestId`, treats `error` as an answer):
       `dm/dm_chat_screen.dart`, `profile/network_provider.dart`,
       `profile/profile_screen.dart`, `twitter/twitter_compose_screen.dart`,
       `twitter/twitter_post_screen.dart`, `wot_history/wot_history_screen.dart`,
       `shared/providers/coverage_provider.dart`.
-- [ ] False-success paths fixed — no discarded `send()` result in any path with
+- [x] False-success paths fixed — no discarded `send()` result in any path with
       a success affordance: `tag_repair_sheet.dart:74` ("Tag repair submitted"),
       `add_context_sheet.dart:127` ("Linked … as context"),
       `profile_screen.dart:562` (unfollow reports nothing),
       `dm_chat_screen.dart:63` (message appears locally, never leaves).
-- [ ] Dead push-event handlers deleted (v3 has no push delivery — see 32):
+- [x] Dead push-event handlers deleted (v3 has no push delivery — see 32):
       `comment.new` in `comment_thread_provider.dart:98`, `chat_update` +
       `type == 'event'` matches in `dm_chat_screen.dart:38`,
       `negotiation.update` in `relay_provider.dart:25` (its provider has zero
       consumers — remove the provider or the handler with it). Wiki/twitter-file
       push handlers are deleted by their cutover tickets (26/28), not here.
-- [ ] Media upload shows an honest unavailable state in compose instead of
+- [x] Media upload shows an honest unavailable state in compose instead of
       waiting the full 30 s timeout and silently dropping the attachment
       (`twitter_compose_screen.dart:161`) — lifted by 30 when the media plane lands.
-- [ ] Riverpod retry policy decided and applied where a permanently-failing
+- [x] Riverpod retry policy decided and applied where a permanently-failing
       provider would otherwise hammer the engine: default `retry` is bounded
       (10 attempts, ~30 s), which is correct-but-noisy for a module that doesn't
       exist yet — set `retry: (_, _) => null` (poll/invalidate on demand) on
       providers that have an explicit refresh path.
-- [ ] Global error hook in `main.dart` (`FlutterError.onError` +
+- [x] Global error hook in `main.dart` (`FlutterError.onError` +
       `PlatformDispatcher.onError`) logging to the Dart console — nothing
       vanishes silently even when a provider-level surface is missing.
-- [ ] `swarm.volunteer.start` cut — its only consumer is `swarm_settings_screen`'s
+- [x] `swarm.volunteer.start` cut — its only consumer is `swarm_settings_screen`'s
       volunteer toggle, and even the *old* `Service.Handle` switch never had the
       case (`unknown swarm operation: volunteer.start`); nothing volunteers in v3.
       Remove the call site and toggle. Recorded, not silently deleted: volunteering
       to seed/serve for others is a live future idea tied to the shelved
       pinning-service concept (`.scratch/common-vision/issues/09-p2p-scope.md`),
       to be re-raised as a real ticket if that surfaces.
-- [ ] Dead vocabulary pruned from `backend_endpoints.dart` (18 unreferenced
+- [x] Dead vocabulary pruned from `backend_endpoints.dart` (18 unreferenced
       constants incl. `twitterRefresh`, `relayNegotiationUpdate`,
       `swarmUploadRequest/UploadsList/PeersList`, the `wikiSearch/wikiEdit/
       wikiCreate/wikiHistory/wikiEndorse` "legacy" block) and dead request-builder
       classes deleted (`engine_request.dart` `GetTopicTreeRequest`/
       `AddContextRequest`, `wiki_context_requests.dart`
       `AttachWikiContextRequest` — all never instantiated).
-- [ ] Regression tests where behavior is observable without live modules:
+- [x] Regression tests where behavior is observable without live modules:
       `MockHyfaeEngine` error-event → provider state surfaces error; no
       success-affordance path completes while an `error` event is in flight.
 
