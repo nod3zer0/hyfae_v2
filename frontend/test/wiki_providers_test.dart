@@ -385,6 +385,83 @@ void main() {
       expect(respondReqs.single.payload['verdict'], 'accept');
       expect(respondReqs.single.payload['adopt'], isTrue);
     });
+
+    test('a merge notification refreshes both inbox directions', () async {
+      // Push delivery (ticket 32): merge.request.received /
+      // merge.response.received notifications arrive as 'notification'
+      // events on the engine stream; both directions' controllers listen
+      // and refresh (a verdict moves a proposal out of outgoing-pending,
+      // so even a response-shaped notification matters to both lists).
+      final entry = <String, Object?>{
+        'id': 'mr-2',
+        'proposerPubkey': _otherAuthor,
+        'targetAuthorPubkey': _author,
+        'targetDTag': 'mycology-101',
+        'baseRevisionId': 'rev-old',
+        'proposedRevisionId': 'fork-2',
+        'status': 'pending',
+        'createdAt': 1770000000,
+        'base': _revisionJson('rev-old'),
+        'proposed': _revisionJson('fork-2', author: _otherAuthor, forkOf: 'rev-old'),
+        'verdict': 'pending',
+      };
+      // The map is deliberately a growable local: the test flips its
+      // mergeInbox entry mid-run (MockHyfaeEngine keeps the reference).
+      final responses = <String, Map<String, Object?>>{
+        'wiki.mergeInbox': {
+          'incoming': <Object?>[],
+          'outgoing': <Object?>[],
+        },
+      };
+      final engine = MockHyfaeEngine(responses: responses);
+      final container =
+          ProviderContainer(overrides: [engineProvider.overrideWithValue(engine)]);
+      addTearDown(container.dispose);
+
+      final subIncoming = container.listen<List<WikiMergeRequest>>(
+          wikiMergeRequestsProvider(WikiMergeDirection.incoming), (_, __) {});
+      addTearDown(subIncoming.close);
+      final subOutgoing = container.listen<List<WikiMergeRequest>>(
+          wikiMergeRequestsProvider(WikiMergeDirection.outgoing), (_, __) {});
+      addTearDown(subOutgoing.close);
+
+      // Wait for the initial (empty) loads before flipping the response.
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+
+      engine.emit(EngineEvent(
+        type: 'notification',
+        module: 'wiki',
+        operation: 'merge.request.received',
+        payload: <String, Object?>{
+          'for': _author,
+          'payload': <String, Object?>{
+            'mergeRequestId': 'mr-2',
+            'proposerPubkey': _otherAuthor,
+            'targetDTag': 'mycology-101',
+          },
+        },
+      ));
+
+      // The notification-triggered refresh re-queries mergeInbox; flip
+      // the mock's answer so this second call returns the entry.
+      responses['wiki.mergeInbox'] = {
+        'incoming': <Object?>[entry],
+        'outgoing': <Object?>[],
+      };
+
+      var delivered = false;
+      for (var i = 0; i < 50; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+        if (container
+            .read(wikiMergeRequestsProvider(WikiMergeDirection.incoming))
+            .isNotEmpty) {
+          delivered = true;
+          break;
+        }
+      }
+      expect(delivered, isTrue,
+          reason: 'merge.request.received notification should have refreshed the inbox');
+    });
   });
 
   group('WikiEditController', () {

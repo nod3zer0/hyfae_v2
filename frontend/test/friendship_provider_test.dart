@@ -152,6 +152,76 @@ void main() {
     final state = container.read(friendshipProvider);
     expect(state.friends, ['fresh']);
   });
+
+  test('a friendship notification triggers a refresh of the list', () async {
+    // Push delivery (ticket 32): the FFI forwards module notifications
+    // as 'notification' events; the provider must re-query when one for
+    // the friendship module arrives. The response sequence serves the
+    // initial load first, then the notification-triggered refresh.
+    final engine = _SequencedListEngine([
+      (delay: const Duration(milliseconds: 1), payload: {'friendships': <Object?>[]}),
+      (
+        delay: const Duration(milliseconds: 1),
+        payload: {
+          'friendships': [
+            {'peerPubkey': 'alice', 'direction': 'incoming', 'status': 'pending', 'updatedAt': 5},
+          ],
+        },
+      ),
+    ]);
+    final container = ProviderContainer(overrides: [engineProvider.overrideWithValue(engine)]);
+    addTearDown(container.dispose);
+    await _waitUntilLoaded(container);
+    expect(container.read(friendshipProvider).pendingIncoming, isEmpty);
+
+    engine.emitEvent(const EngineEvent(
+      type: 'notification',
+      module: 'friendship',
+      operation: 'friendship.request.received',
+      payload: <String, Object?>{
+        'for': 'me',
+        'payload': <String, Object?>{'peer': 'alice'},
+      },
+    ));
+
+    // The triggered refresh resolves on its own timer; poll until the
+    // state reflects it (bounded, so a regression fails instead of hanging).
+    for (var i = 0; i < 50; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      if (container.read(friendshipProvider).pendingIncoming.isNotEmpty) break;
+    }
+    expect(
+      container.read(friendshipProvider).pendingIncoming.map((r) => r.counterpartPub),
+      ['alice'],
+    );
+  });
+
+  test('a non-friendship notification does not trigger a refresh', () async {
+    // Wiki notifications share the same stream; they must not cause
+    // friendship.list calls. The scripted engine would throw (index out
+    // of range) if a second list call were made.
+    final engine = _SequencedListEngine([
+      (delay: const Duration(milliseconds: 1), payload: {'friendships': <Object?>[]}),
+    ]);
+    final container = ProviderContainer(overrides: [engineProvider.overrideWithValue(engine)]);
+    addTearDown(container.dispose);
+    await _waitUntilLoaded(container);
+
+    engine.emitEvent(const EngineEvent(
+      type: 'notification',
+      module: 'wiki',
+      operation: 'merge.request.received',
+      payload: <String, Object?>{
+        'for': 'me',
+        'payload': <String, Object?>{'mergeRequestId': 'x'},
+      },
+    ));
+
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    // Still exactly one friendship.list call (the initial load).
+    expect(engine.callCount, 1);
+    expect(container.read(friendshipProvider).requests, isEmpty);
+  });
 }
 
 /// Emits a genuine 'error' event for friendship.list — MockHyfaeEngine has
@@ -191,6 +261,12 @@ class _SequencedListEngine implements HyfaeEngine {
   final List<({Duration delay, Map<String, Object?> payload})> _responses;
   int _callCount = 0;
   final _controller = StreamController<EngineEvent>.broadcast();
+
+  /// How many friendship.list calls have been made so far.
+  int get callCount => _callCount;
+
+  /// Injects an engine-initiated event, as the FFI push path would.
+  void emitEvent(EngineEvent event) => _controller.add(event);
 
   @override
   Stream<EngineEvent> get events => _controller.stream;

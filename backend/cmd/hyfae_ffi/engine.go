@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/nbd-wtf/go-nostr"
+
 	v3engine "nod3zer0/hyfae-v2/backend/pkg/v3/engine"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
@@ -75,6 +77,13 @@ var (
 	convergence *network.Convergence
 	reqQueue    chan string
 	done        chan struct{}
+	netPumpDone chan struct{}
+	// stopNetPump cancels the ingestion subscription started by this
+	// init cycle's startEventPump. It is the only way the pump's Notes
+	// channel ever closes — the pump's own deferred sub.Cancel runs only
+	// after the range over Notes ends — so shutdown must call this
+	// BEFORE waiting on netPumpDone, or it deadlocks on a live pump.
+	stopNetPump func()
 )
 
 // relayHost is the sibling pseudo-module the relay and rendezvous modules
@@ -185,6 +194,11 @@ func InitEngine(configJSON string) {
 		v3engine.WithPublisher(publisher),
 		v3engine.WithStore(store),
 		v3engine.WithDataDir(config.DataDir),
+		// Push delivery (ticket 32): module notifications ride the same
+		// eventSink as request/response events, as a fourth event type
+		// ("notification") carrying no requestId — EngineHelper's
+		// request/response waiters filter by type and never see them.
+		v3engine.WithNotifier(sinkNotifier{localPubkey: id.Signer.Pubkey()}),
 	)
 	if err != nil {
 		log.Fatalf("Failed to initialize engine: %v\n", err)
@@ -193,14 +207,17 @@ func InitEngine(configJSON string) {
 
 	reqQueue = make(chan string, 100)
 	done = make(chan struct{})
+	netPumpDone = make(chan struct{})
 
-	// Module-initiated push events have no delivery mechanism yet —
-	// module.MemoryNotifier (the engine's default) is explicitly "a
-	// reasonable default before persistence/push delivery lands with a
-	// later ticket" per its own doc comment. This shim forwards
-	// request/response results only, matching what the new engine
-	// currently offers; wiring push delivery is future work, not a
-	// regression introduced here.
+	// Inbound ingestion (ticket 32's other leg, without which the notifier
+	// above could never fire in production): a standing subscription to
+	// every kind any module declared interest in, pumped into the engine's
+	// DeliverEvent. See startEventPump's own doc comment.
+	if kinds := e.SubscriptionFilters(); len(kinds) > 0 {
+		stopNetPump = startEventPump(netConn, e, kinds, netPumpDone)
+	} else {
+		close(netPumpDone) // nothing to ingest; the shutdown path stays uniform
+	}
 
 	// Passed as parameters, not read from the package-level vars inside
 	// the loop: shutdownLocked nils reqQueue/done once torn down, and a
@@ -210,6 +227,105 @@ func InitEngine(configJSON string) {
 	// was launched with, immune to whatever the package-level vars are
 	// reassigned to afterward (by a Shutdown, or a subsequent Init).
 	go eventLoop(reqQueue, done)
+}
+
+// sinkNotifier is the FFI root's Notifier: it forwards each module
+// Notification onto the eventSink as a "notification" event. Payload is
+// an object (never a bare value) so the Dart-side EngineEvent.fromJson
+// keeps its Map payload path; module and operation carry the
+// notification's source module and its own type name.
+//
+// Only notifications addressed to this node's own pubkey are forwarded.
+// Module ingest paths run on every node that sees an event, not just the
+// interested party — bob's engine ingesting alice's merge request emits
+// a notification For carol, and forwarding that onto bob's app would be
+// a push-shaped leak of someone else's alert. The For check is the
+// module contract's own author-awareness (CONTEXT.md's Notifier term),
+// applied at the one place that knows whose device this is.
+type sinkNotifier struct {
+	localPubkey string
+}
+
+func (s sinkNotifier) Notify(_ context.Context, n module.Notification) error {
+	if n.For != s.localPubkey {
+		return nil
+	}
+	payload, err := json.Marshal(struct {
+		For     any `json:"for"`
+		Payload any `json:"payload"`
+	}{For: n.For, Payload: n.Payload})
+	if err != nil {
+		return err
+	}
+	evt := EngineEvent{
+		Type:      "notification",
+		Module:    n.Module,
+		Operation: n.Type,
+		Payload:   payload,
+	}
+	evtBytes, err := json.Marshal(evt)
+	if err != nil {
+		return err
+	}
+	sinkEvent(evtBytes)
+	return nil
+}
+
+// startEventPump stands up the inbound half of push delivery: one wire
+// subscription to every kind the modules declared (over-matching on
+// purpose — each module's own Filter stays authoritative inside
+// DeliverEvent), pumping each observed note into the engine so module
+// subscriptions ingest it and their handlers run, exactly as a test's
+// direct DeliverEvent call would.
+//
+// Notes arrive as verbatim signed bytes (Note.Raw), so unmarshaling back
+// into a nostr.Event preserves the signature a module handler like
+// friendship's gift-wrap opener verifies. Dedup is by note id before
+// delivery: module stores are idempotent (Save is insert-or-ignore
+// everywhere), but Notify is not, and the same note arriving on two
+// relays would otherwise fire the same notification twice.
+//
+// Known limitations, deliberate (see the ticket 32 ADR): the raw
+// ConnectionManager.Subscribe handle is not re-established onto relays
+// Convergence later adds (a relay it holds is protected from disconnect
+// by its live sub count, but newly-converged relays are not subscribed
+// until the next init), and the wire firehose on the modules' broad kind
+// filters is the modules' own declared shape pending the project's
+// WoT/anti-amplification work.
+func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds []int, pumpDone chan struct{}) (stop func()) {
+	sub, err := conn.Subscribe(network.Filter{Kinds: kinds})
+	if err != nil {
+		log.Printf("Push ingestion not started (relay subscription failed: %v) — module pushes stay poll-only this session\n", err)
+		close(pumpDone)
+		return func() {}
+	}
+	go func() {
+		defer close(pumpDone)
+		defer sub.Cancel() // belt to the stop() below: both are idempotent (sync.Once inside)
+		seen := make(map[string]struct{}, 256)
+		for n := range sub.Notes {
+			if n.ID != "" {
+				if _, dup := seen[n.ID]; dup {
+					continue
+				}
+				seen[n.ID] = struct{}{}
+				if len(seen) > 4096 { // bound the map; a re-seen note re-delivers harmlessly (stores are idempotent)
+					seen = make(map[string]struct{}, 256)
+				}
+			}
+			var evt nostr.Event
+			if err := json.Unmarshal(n.Raw, &evt); err != nil {
+				continue // not a signed event this engine could ever dispatch
+			}
+			e.DeliverEvent(&evt)
+		}
+	}()
+
+	// The stop handle for shutdown: cancelling the subscription is what
+	// closes the Notes channel and ends the pump goroutine — nothing else
+	// ever does, so without returning this, shutdown's wait on pumpDone
+	// would deadlock on a live pump.
+	return sub.Cancel
 }
 
 // loadOrGenerateIdentity loads a persisted identity's mnemonic from
@@ -338,6 +454,20 @@ func shutdownLocked() {
 	if done != nil {
 		close(done)
 		done = nil
+	}
+	if netPumpDone != nil {
+		// Cancel first, THEN wait: the pump's range over sub.Notes only
+		// ends when the subscription is cancelled, and this is the only
+		// external caller that ever cancels it — waiting without
+		// cancelling would deadlock a live pump (DisconnectAll below is
+		// deliberately ordered after, so teardown never races a
+		// mid-delivery DeliverEvent).
+		if stopNetPump != nil {
+			stopNetPump()
+			stopNetPump = nil
+		}
+		<-netPumpDone
+		netPumpDone = nil
 	}
 	if netBackfill != nil {
 		netBackfill.Stop()

@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../shared/engine/engine_helper.dart';
 import '../../shared/engine_provider.dart';
+import '../../src/core/contracts/backend_contracts.dart';
 
 class FriendRequest {
   final String counterpartPub;
@@ -65,41 +66,50 @@ final friendshipProvider =
       FriendshipController.new,
     );
 
-/// The new engine has no push-delivery mechanism yet (module.MemoryNotifier
-/// has nowhere to forward a module-initiated notification to across the
-/// FFI boundary) — see cmd/hyfae_ffi/engine.go's own doc comment. Polling
-/// friendship.list on this interval is the substitute for the old engine's
-/// request.incoming/request.accepted push events, until push delivery
-/// lands with a later ticket.
-const _pollInterval = Duration(seconds: 5);
-
+/// Push delivery (ticket 32 / ADR 0024): the engine forwards module
+/// notifications over the FFI event stream as `notification` events
+/// (module = source module, operation = the notification's type). This
+/// controller refreshes when one arrives for the friendship module, and
+/// again when the app returns to the foreground — anything that happened
+/// while the app was killed/backgrounded before this provider existed is
+/// covered by the build-time refresh. The old 5 s poll is gone: with a
+/// live notification stream it was pure load.
 class FriendshipController extends Notifier<FriendshipState> {
-  Timer? _pollTimer;
+  StreamSubscription<EngineEvent>? _subscription;
   int _refreshGeneration = 0;
 
   @override
   FriendshipState build() {
-    _pollTimer = Timer.periodic(_pollInterval, (_) {
-      // The nav shell keeps every tab mounted (IndexedStack), so this
-      // provider stays watched — and this timer running — well beyond
-      // whenever the profile tab is actually on screen. Skipping ticks
-      // while the app itself isn't in the foreground at least avoids
-      // polling a backgrounded/suspended app indefinitely.
-      if (_appIsInForeground()) unawaited(_refresh());
-    });
-    ref.onDispose(() => _pollTimer?.cancel());
+    _subscription = ref.read(engineProvider).events.listen(_onNotification);
+    ref.onDispose(() => unawaited(_subscription?.cancel()));
+    _observeAppResume();
     unawaited(_refresh());
     return const FriendshipState(loading: true);
   }
 
-  bool _appIsInForeground() {
+  void _onNotification(EngineEvent event) {
+    // Only module notifications concern us — result/error/ack belong to
+    // request/response waiters, and other modules' notifications
+    // (wiki's, today) don't change the friendship list.
+    if (event.type != 'notification' || event.module != 'friendship') {
+      return;
+    }
+    unawaited(_refresh());
+  }
+
+  void _observeAppResume() {
+    // A push the app missed while backgrounded is answered by re-query
+    // on resume (ADR 0024's stated replay semantics) — the subscription
+    // above covers everything while the isolate lives, this covers the
+    // gap the OS suspension creates.
     try {
-      final lifecycleState = WidgetsBinding.instance.lifecycleState;
-      return lifecycleState == null || lifecycleState == AppLifecycleState.resumed;
+      final binding = WidgetsBinding.instance;
+      final observer = _ResumeObserver(onResumed: () => unawaited(_refresh()));
+      binding.addObserver(observer);
+      ref.onDispose(() => binding.removeObserver(observer));
     } catch (_) {
-      // No WidgetsBinding available (e.g. a plain unit test) — default to
-      // polling rather than silently never refreshing.
-      return true;
+      // No WidgetsBinding available (e.g. a plain unit test) — the
+      // notification subscription still covers live updates.
     }
   }
 
@@ -156,5 +166,20 @@ class FriendshipController extends Notifier<FriendshipState> {
       payload: {'peerPubkey': peerPubkey, 'accept': false},
     );
     unawaited(_refresh());
+  }
+}
+
+/// Calls back when the app returns to the foreground, so
+/// FriendshipController can re-query without owning a Timer.
+class _ResumeObserver with WidgetsBindingObserver {
+  _ResumeObserver({required this.onResumed});
+
+  final void Function() onResumed;
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      onResumed();
+    }
   }
 }

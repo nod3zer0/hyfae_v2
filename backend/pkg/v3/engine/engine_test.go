@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -13,6 +14,36 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/engine"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 )
+
+// kindsModule is a one-subscription module parameterized by kind, so a
+// test can declare several subscriptions cheaply.
+type kindsModule struct{ kind int }
+
+func (k kindsModule) HyfaeModule() module.ModuleInfo {
+	return module.ModuleInfo{ID: "kinds", New: func() module.Module { return k }}
+}
+
+func (k kindsModule) Subscriptions() []module.Subscription {
+	return []module.Subscription{{
+		Name:   "sub",
+		Filter: func(module.Context) nostr.Filter { return nostr.Filter{Kinds: []int{k.kind}} },
+		Handle: func(module.Context, *nostr.Event) error { return nil },
+	}}
+}
+
+// handlerOnlyModule exposes operations but no subscriptions — the
+// SubscriptionFilters-nil contract's other side.
+type handlerOnlyModule struct{}
+
+func (handlerOnlyModule) HyfaeModule() module.ModuleInfo {
+	return module.ModuleInfo{ID: "handleronly", New: func() module.Module { return handlerOnlyModule{} }}
+}
+
+func (handlerOnlyModule) Operations() []module.Operation {
+	return []module.Operation{module.Op("noop", func(_ context.Context, _ struct{}) (struct{}, error) {
+		return struct{}{}, nil
+	})}
+}
 
 // echoModule is the smallest possible module: one operation, nothing else.
 type echoModule struct{}
@@ -206,6 +237,45 @@ func TestEngine_SubscriptionFiresOnMatchingEventAndNotifies(t *testing.T) {
 	}
 	if notifs[0].For != "abc" {
 		t.Fatalf("notification.For = %q, want %q", notifs[0].For, "abc")
+	}
+}
+
+// TestEngine_SubscriptionFiltersUnionsKindsSortedDeduped proves the wire
+// half of push delivery's inbound leg (ticket 32): a transport standing up
+// one subscription to feed DeliverEvent asks the engine for the kinds it
+// needs, and gets every installed subscription's kinds — unioned, sorted,
+// deduplicated — regardless of which module declared them.
+func TestEngine_SubscriptionFiltersUnionsKindsSortedDeduped(t *testing.T) {
+	m := &fullModule{}
+	other := &kindsModule{kind: 7} // distinct kind, plus a duplicate of fullModule's via the third below
+	e, err := engine.New(map[string]module.ModuleInfo{
+		"full":     m.HyfaeModule(),                       // kind 1
+		"other":    other.HyfaeModule(),                   // kind 7
+		"dup-kind": (&kindsModule{kind: 1}).HyfaeModule(), // duplicates fullModule's kind 1, on purpose
+	})
+	if err != nil {
+		t.Fatalf("engine.New: %v", err)
+	}
+
+	if got := e.SubscriptionFilters(); !slices.Equal(got, []int{1, 7}) {
+		t.Fatalf("SubscriptionFilters() = %v, want [1 7] (unioned, sorted, deduplicated)", got)
+	}
+}
+
+// TestEngine_SubscriptionFiltersWithNoKindSubscriptionsIsNil pins the
+// contract the FFI root relies on: nil (not an empty non-nil slice — the
+// distinction is len, but the zero value communicates "nothing to
+// subscribe to" to a caller deciding whether to stand up a pump at all).
+func TestEngine_SubscriptionFiltersWithNoKindSubscriptionsIsNil(t *testing.T) {
+	e, err := engine.New(map[string]module.ModuleInfo{
+		"handler": (&handlerOnlyModule{}).HyfaeModule(),
+	})
+	if err != nil {
+		t.Fatalf("engine.New: %v", err)
+	}
+
+	if got := e.SubscriptionFilters(); got != nil {
+		t.Fatalf("SubscriptionFilters() = %v, want nil for a module with no subscriptions", got)
 	}
 }
 

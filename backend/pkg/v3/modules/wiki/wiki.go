@@ -1315,7 +1315,35 @@ func (w *Wiki) Subscriptions() []module.Subscription {
 				if r.MergeRequestID == "" || r.ResponderPubkey == "" {
 					return nil // no target or no responder, nothing usable
 				}
-				return ctx.Store.Wiki().SaveMergeResponse(ctx, r)
+				if err := ctx.Store.Wiki().SaveMergeResponse(ctx, r); err != nil {
+					return err
+				}
+				// The proposal's author wants to hear that their merge
+				// request was answered (ticket 32's Notifier surface).
+				// A response naming a merge request this node doesn't
+				// hold notifies nobody: we can't know the proposer from
+				// the response alone, and a fabricated "for" would be a
+				// lie. Emissions live in ingest (never the local actor's
+				// own write op), so our own response echoes back as an
+				// event whose responder is us and whose For is the
+				// proposer — if we happen to be the proposer too, the
+				// For check below simply doesn't match anyone else.
+				if mr, err := ctx.Store.Wiki().GetMergeRequest(ctx, r.MergeRequestID); err == nil && mr.ProposerPubkey != "" {
+					if mr.ProposerPubkey == evt.PubKey {
+						// Our own response echoed back — the responder
+						// already knows their own verdict.
+						return nil
+					}
+					return ctx.Notify.Notify(ctx, module.Notification{
+						Type: "merge.response.received",
+						For:  mr.ProposerPubkey,
+						Payload: struct {
+							MergeRequestID string `json:"mergeRequestId"`
+							Verdict        string `json:"verdict"`
+						}{MergeRequestID: r.MergeRequestID, Verdict: r.Verdict},
+					})
+				}
+				return nil
 			},
 		},
 		{
@@ -1361,7 +1389,25 @@ func ingestMergeRequest(ctx module.Context, evt *nostr.Event) error {
 	}
 	switch err := validateMergeLineage(ctx, ctx.Store.Wiki(), mr.TargetAuthorPubkey, mr.TargetDTag, mr.BaseRevisionID, mr.ProposedRevisionID, mr.ProposerPubkey); {
 	case err == nil:
-		return ctx.Store.Wiki().SaveMergeRequest(ctx, mr)
+		if err := ctx.Store.Wiki().SaveMergeRequest(ctx, mr); err != nil {
+			return err
+		}
+		// The target author is the one who can act on a proposal (ticket
+		// 32's Notifier surface). Our own proposals echo back with us as
+		// the signer, so the self-check keeps the originator from
+		// notifying themselves — the same rule friendship applies.
+		if mr.TargetAuthorPubkey == evt.PubKey {
+			return nil
+		}
+		return ctx.Notify.Notify(ctx, module.Notification{
+			Type: "merge.request.received",
+			For:  mr.TargetAuthorPubkey,
+			Payload: struct {
+				MergeRequestID string `json:"mergeRequestId"`
+				ProposerPubkey string `json:"proposerPubkey"`
+				TargetDTag     string `json:"targetDTag"`
+			}{MergeRequestID: mr.ID, ProposerPubkey: mr.ProposerPubkey, TargetDTag: mr.TargetDTag},
+		})
 	case errors.Is(err, repository.ErrNotFound),
 		errors.Is(err, errMergeBaseNotInTargetArticle),
 		errors.Is(err, errMergeProposedNotProposersOwn),

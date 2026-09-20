@@ -1,0 +1,269 @@
+package main
+
+// Push-delivery tests (ticket 32): the sinkNotifier unit (For-filter and
+// event shape) and the inbound leg end to end — signed notes flowing
+// through a real ConnectionManager and startEventPump into a real engine's
+// module subscriptions, out to the FFI eventSink as "notification"
+// EngineEvents. Unlike the rest of this file's tests, these construct the
+// engine directly instead of going through InitEngine: the singleton
+// lifecycle's identity is not the one under test, and a module that always
+// notifies on ingest gives the same observable sink output with far less
+// machinery.
+
+import (
+	"context"
+	"encoding/json"
+	"testing"
+	"time"
+
+	"github.com/nbd-wtf/go-nostr"
+
+	"nod3zer0/hyfae-v2/backend/pkg/v3/engine"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
+)
+
+// notifierModule is the smallest possible push path: one subscription whose
+// handler unconditionally notifies a fixed party. Its filter's kind (7) and
+// its notification type vocabulary are test fixtures, nothing more.
+type notifierModule struct {
+	localPubkey string
+}
+
+func (m notifierModule) HyfaeModule() module.ModuleInfo {
+	return module.ModuleInfo{ID: "notifier", New: func() module.Module { return m }}
+}
+
+func (m notifierModule) Subscriptions() []module.Subscription {
+	return []module.Subscription{
+		{
+			Name: "incoming",
+			Filter: func(module.Context) nostr.Filter {
+				return nostr.Filter{Kinds: []int{7}}
+			},
+			Handle: func(ctx module.Context, evt *nostr.Event) error {
+				return ctx.Notify.Notify(ctx, module.Notification{
+					Type: "incoming.received",
+					For:  m.localPubkey,
+					Payload: struct {
+						Author string `json:"author"`
+					}{Author: evt.PubKey},
+				})
+			},
+		},
+	}
+}
+
+func TestSinkNotifier_ForwardsOwnNotificationsWithEventShape(t *testing.T) {
+	id, err := identity.Generate()
+	if err != nil {
+		t.Fatalf("identity.Generate: %v", err)
+	}
+
+	var captured [][]byte
+	eventSink = func(b []byte) { captured = append(captured, b) }
+	t.Cleanup(func() { eventSink = nil })
+
+	s := sinkNotifier{localPubkey: id.Signer.Pubkey()}
+
+	// Someone else's notification never reaches the sink.
+	if err := s.Notify(context.Background(), module.Notification{
+		Module: "wiki", Type: "merge.request.received", For: "somebody-else",
+		Payload: struct{}{},
+	}); err != nil {
+		t.Fatalf("Notify(for someone else): %v", err)
+	}
+	if len(captured) != 0 {
+		t.Fatalf("sink captured %d events for a foreign recipient, want 0", len(captured))
+	}
+
+	// Our own notification lands as a "notification" EngineEvent carrying
+	// the module/type and a {for, payload} object — never a bare value,
+	// which the Dart side's EngineEvent.fromJson cannot parse.
+	if err := s.Notify(context.Background(), module.Notification{
+		Module: "friendship", Type: "friendship.request.received", For: id.Signer.Pubkey(),
+		Payload: struct {
+			Peer string `json:"peer"`
+		}{Peer: "peer-pubkey"},
+	}); err != nil {
+		t.Fatalf("Notify(for us): %v", err)
+	}
+	if len(captured) != 1 {
+		t.Fatalf("sink captured %d events, want 1", len(captured))
+	}
+	var evt EngineEvent
+	if err := json.Unmarshal(captured[0], &evt); err != nil {
+		t.Fatalf("unmarshal sink event: %v", err)
+	}
+	if evt.Type != "notification" {
+		t.Fatalf("event type = %q, want notification", evt.Type)
+	}
+	if evt.Module != "friendship" || evt.Operation != "friendship.request.received" {
+		t.Fatalf("module/operation = %q/%q, want friendship/friendship.request.received", evt.Module, evt.Operation)
+	}
+	if evt.RequestID != 0 {
+		t.Fatalf("notification carried requestId %d, want 0 (request/response waiters filter on it)", evt.RequestID)
+	}
+	var payload struct {
+		For     string `json:"for"`
+		Payload struct {
+			Peer string `json:"peer"`
+		} `json:"payload"`
+	}
+	if err := json.Unmarshal(evt.Payload, &payload); err != nil {
+		t.Fatalf("unmarshal notification payload: %v", err)
+	}
+	if payload.For != id.Signer.Pubkey() || payload.Payload.Peer != "peer-pubkey" {
+		t.Fatalf("payload = %+v, want for=our pubkey and peer=peer-pubkey", payload)
+	}
+}
+
+// pumpHarness wires the whole inbound leg: a ConnectionManager whose
+// rendezvous plan is empty (kinds-only filter, no authors or tags), so
+// Subscribe falls back to DefaultBootstrapRelays and dials the in-test
+// fake conn — proving the fallback a fresh install actually takes.
+type pumpHarness struct {
+	conn   *fakeFeedConn
+	eng    *engine.Engine
+	pubkey string
+}
+
+// newPumpHarness builds the inbound leg around modsFor's modules. The
+// factory receives the harness identity's pubkey so a fixture module can
+// notify exactly the party the harness's sinkNotifier filters for.
+func newPumpHarness(t *testing.T, modsFor func(localPubkey string) map[string]module.ModuleInfo, opts ...engine.Option) *pumpHarness {
+	t.Helper()
+	id, err := identity.Generate()
+	if err != nil {
+		t.Fatalf("identity.Generate: %v", err)
+	}
+
+	view := network.NewNetworkView()
+	view.SetTransportUsable(network.TransportWSS, true)
+	conn := &fakeFeedConn{feed: make(chan network.Note, 16)}
+	mgr := network.NewConnectionManager(network.NewRendezvous(view, id.Signer.Pubkey(), nil), view)
+	mgr.RegisterDialer(feedDialer{conn: conn})
+
+	opts = append(opts,
+		engine.WithSigner(id.Signer),
+		engine.WithNotifier(sinkNotifier{localPubkey: id.Signer.Pubkey()}),
+	)
+	eng, err := engine.New(modsFor(id.Signer.Pubkey()), opts...)
+	if err != nil {
+		t.Fatalf("engine.New: %v", err)
+	}
+	t.Cleanup(func() { eng.Shutdown(context.Background()) })
+
+	pumpDone := make(chan struct{})
+	stop := startEventPump(mgr, eng, eng.SubscriptionFilters(), pumpDone)
+	t.Cleanup(func() {
+		stop()
+		<-pumpDone
+	})
+	return &pumpHarness{conn: conn, eng: eng, pubkey: id.Signer.Pubkey()}
+}
+
+// fakeFeedConn is a Conn whose subscription feed the test writes into
+// directly — the wire's eye view of relays pushing notes at us.
+type fakeFeedConn struct {
+	feed  chan network.Note
+	subFm network.Filter
+}
+
+func (c *fakeFeedConn) Endpoint() network.Endpoint {
+	return network.Endpoint{Relay: network.Relay{ID: "feed-1"}}
+}
+
+func (c *fakeFeedConn) Publish(network.Note) error                   { return nil }
+func (c *fakeFeedConn) Query(network.Filter) ([]network.Note, error) { return nil, nil }
+func (c *fakeFeedConn) Close() error                                 { return nil }
+
+func (c *fakeFeedConn) Subscribe(f network.Filter) (<-chan network.Note, func(), error) {
+	c.subFm = f
+	return c.feed, func() {}, nil
+}
+
+type feedDialer struct{ conn *fakeFeedConn }
+
+func (feedDialer) Transport() network.Transport { return network.TransportWSS }
+func (d feedDialer) Dial(network.Address) (network.Conn, error) {
+	return d.conn, nil
+}
+
+// signedNote builds a minimal signed event of the given kind, as a relay
+// would hand it over: Raw is the verbatim wire bytes.
+func signedNote(t *testing.T, kind int) network.Note {
+	t.Helper()
+	id, err := identity.Generate()
+	if err != nil {
+		t.Fatalf("identity.Generate: %v", err)
+	}
+	evt := nostr.Event{Kind: kind, Content: "hello push", CreatedAt: nostr.Now()}
+	if err := id.Signer.Sign(&evt); err != nil {
+		t.Fatalf("sign: %v", err)
+	}
+	raw, err := json.Marshal(evt)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	return network.Note{ID: evt.ID, Kind: kind, Raw: raw}
+}
+
+func waitForNotification(t *testing.T, ch chan []byte, timeout time.Duration) EngineEvent {
+	t.Helper()
+	deadline := time.After(timeout)
+	for {
+		select {
+		case raw := <-ch:
+			var evt EngineEvent
+			if err := json.Unmarshal(raw, &evt); err != nil {
+				t.Fatalf("unmarshal event: %v", err)
+			}
+			if evt.Type == "notification" {
+				return evt
+			}
+			// not a notification (error/ack etc. from some other
+			// activity) — keep waiting
+		case <-deadline:
+			t.Fatal("timed out waiting for a notification event on the sink")
+			return EngineEvent{}
+		}
+	}
+}
+
+func TestStartEventPump_DeliversWireNotesAsNotifications(t *testing.T) {
+	ch := make(chan []byte, 100)
+	eventSink = func(b []byte) { ch <- b }
+	t.Cleanup(func() { eventSink = nil })
+
+	h := newPumpHarness(t, func(localPubkey string) map[string]module.ModuleInfo {
+		return map[string]module.ModuleInfo{
+			"notifier": (notifierModule{localPubkey: localPubkey}).HyfaeModule(),
+		}
+	})
+
+	// A kinds-only plan selects nothing from an empty view — the fallback
+	// to DefaultBootstrapRelays is what dialed our fake conn, so the
+	// subscription's filter carries exactly the pump's kinds.
+	if len(h.conn.subFm.Kinds) != 1 || h.conn.subFm.Kinds[0] != 7 {
+		t.Fatalf("wire subscription filter kinds = %v, want [7]", h.conn.subFm.Kinds)
+	}
+
+	note := signedNote(t, 7)
+	h.conn.feed <- note
+
+	evt := waitForNotification(t, ch, 5*time.Second)
+	if evt.Module != "notifier" || evt.Operation != "incoming.received" {
+		t.Fatalf("module/operation = %q/%q, want notifier/incoming.received", evt.Module, evt.Operation)
+	}
+
+	// The same note arriving again (a second relay forwarding the same
+	// event) is deduped and does not fire a second notification.
+	h.conn.feed <- note
+	select {
+	case raw := <-ch:
+		t.Fatalf("duplicate note produced another sink event: %s", raw)
+	case <-time.After(300 * time.Millisecond):
+	}
+}

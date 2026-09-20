@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"log/slog"
 	"reflect"
+	"sort"
 	"sync"
 	"time"
 
@@ -406,6 +407,37 @@ func (e *Engine) DeliverEvent(evt *nostr.Event) {
 			e.logger.Error("subscription handler error", "module", inst.moduleID, "subscription", inst.sub.Name, "error", err)
 		}
 	}
+}
+
+// SubscriptionFilters evaluates every installed subscription's Filter and
+// returns the union of their kinds, sorted and deduplicated. A transport
+// standing up one wire subscription to feed DeliverEvent asks this for
+// the kinds it needs on the wire — over-matching on purpose, because each
+// module's own Filter stays authoritative for what actually dispatches.
+// An engine whose modules declare no subscriptions at all (or only
+// author/p-tag-scoped ones with no kinds) yields nil: the caller decides
+// what that means for it, not the engine.
+func (e *Engine) SubscriptionFilters() []int {
+	e.mu.RLock()
+	kinds := make(map[int]struct{}, len(e.subs))
+	for _, subMap := range e.subs {
+		for _, inst := range subMap {
+			for _, k := range inst.sub.Filter(inst.modCtx).Kinds {
+				kinds[k] = struct{}{}
+			}
+		}
+	}
+	e.mu.RUnlock()
+
+	if len(kinds) == 0 {
+		return nil
+	}
+	out := make([]int, 0, len(kinds))
+	for k := range kinds {
+		out = append(out, k)
+	}
+	sort.Ints(out)
+	return out
 }
 
 // Restart re-runs a module's Provision and Validate (whichever it

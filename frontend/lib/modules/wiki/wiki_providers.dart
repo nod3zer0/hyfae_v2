@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../shared/engine/engine_helper.dart';
 import '../../shared/engine_provider.dart';
 import '../../shared/models/wiki_version.dart';
+import '../../src/core/contracts/backend_contracts.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 
 /// One immutable wiki revision as it travels the wire (repository.WikiRevision
@@ -794,9 +795,26 @@ class WikiMergeRequestsController extends Notifier<List<WikiMergeRequest>> {
   WikiMergeRequestsController(this.direction);
 
   final WikiMergeDirection direction;
+  StreamSubscription<EngineEvent>? _subscription;
 
   @override
   List<WikiMergeRequest> build() {
+    // Push delivery (ticket 32 / ADR 0024): a merge.request.received or
+    // merge.response.received notification re-queries the inbox, so an
+    // open inbox screen updates as proposals and verdicts land instead of
+    // waiting for the user's next pull-to-refresh. Both notification
+    // types refresh both directions — the single inbox query covers
+    // incoming and outgoing halves anyway, and a verdict (response)
+    // moves a proposal out of the outgoing-pending list.
+    _subscription = ref.read(engineProvider).events.listen((event) {
+      if (event.type == 'notification' &&
+          event.module == 'wiki' &&
+          (event.operation == 'merge.request.received' ||
+              event.operation == 'merge.response.received')) {
+        unawaited(refresh());
+      }
+    });
+    ref.onDispose(() => unawaited(_subscription?.cancel()));
     unawaited(refresh());
     return const <WikiMergeRequest>[];
   }
@@ -816,13 +834,17 @@ class WikiMergeRequestsController extends Notifier<List<WikiMergeRequest>> {
           ? payload['incoming']
           : payload['outgoing'];
       if (items is! List) return;
+      // The notification subscription can fire a refresh at the moment
+      // an autoDispose watcher is closing this controller down; writing
+      // state through a disposed Ref throws, so stop here instead.
+      if (!ref.mounted) return;
       state = items.whereType<Map>().map((Map item) {
         return WikiMergeRequest.fromEntry(item.cast<String, Object?>());
       }).toList(growable: false);
     } on Exception catch (e) {
       // A failed inbox refresh shows as an empty list; the screen's own
       // refresh button retries.
-      state = <WikiMergeRequest>[];
+      if (ref.mounted) state = <WikiMergeRequest>[];
       debugPrint('wiki.mergeInbox failed: $e');
     }
   }

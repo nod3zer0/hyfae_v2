@@ -6,9 +6,11 @@ import (
 )
 
 // MemoryNotifier is a Notifier that records notifications in memory. It's
-// a reasonable default before persistence/push delivery lands with a
-// later ticket, and doubles as a test double — several tests and the
-// engine's own default previously each hand-rolled this exact type.
+// the engine's default (tests, and any embedding that never installs a
+// Notifier of its own) and doubles as a test double — several tests
+// previously each hand-rolled this exact type. Production push delivery
+// (ADR 0024) installs its own Notifier at the composition root instead;
+// this one never drains to any UI.
 type MemoryNotifier struct {
 	mu  sync.Mutex
 	log []Notification

@@ -24,10 +24,11 @@ import (
 // user bundles one identity's engine and store, mirroring the other
 // modules' own test setup.
 type user struct {
-	id     *identity.Identity
-	store  *sqlstore.SQLStore
-	engine *engine.Engine
-	view   *network.NetworkView
+	id       *identity.Identity
+	store    *sqlstore.SQLStore
+	notifier *module.MemoryNotifier
+	engine   *engine.Engine
+	view     *network.NetworkView
 }
 
 // testNet is everything newUser needs from a network: the publisher the
@@ -50,12 +51,14 @@ func newUser(t *testing.T, net testNet) *user {
 	}
 	t.Cleanup(func() { store.Close() })
 
+	notifier := &module.MemoryNotifier{}
 	e, err := engine.New(map[string]module.ModuleInfo{
 		"wiki": (&wiki.Wiki{}).HyfaeModule(),
 	},
 		engine.WithSigner(id.Signer),
 		engine.WithPublisher(net),
 		engine.WithStore(store),
+		engine.WithNotifier(notifier),
 	)
 	if err != nil {
 		t.Fatalf("engine.New: %v", err)
@@ -63,7 +66,7 @@ func newUser(t *testing.T, net testNet) *user {
 	t.Cleanup(func() { e.Shutdown(context.Background()) })
 	net.Register(e)
 
-	return &user{id: id, store: store, engine: e}
+	return &user{id: id, store: store, notifier: notifier, engine: e}
 }
 
 func (u *user) pubkey() string { return u.id.Signer.Pubkey() }
@@ -1347,6 +1350,113 @@ func TestWiki_MergeInboxListsIncomingAndOutgoing(t *testing.T) {
 	if len(aliceInbox.Outgoing) != 0 {
 		t.Fatalf("alice's outgoing inbox = %+v, want empty", aliceInbox.Outgoing)
 	}
+}
+
+// TestWiki_MergeProposalsAndResponsesNotifyTheInterestedParty proves
+// ticket 32's Notifier surface over wiki: an ingested merge request
+// notifies its target author (not the proposer), and an ingested merge
+// response notifies the proposer (not the responding author) — with the
+// payload carrying enough to route on the Dart side without a follow-up
+// query (mergeRequestId, counterpart, and for the request, the article's
+// dTag).
+func TestWiki_MergeProposalsAndResponsesNotifyTheInterestedParty(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+
+	var source wiki.PublishResponse
+	alice.handle(t, "publish", wiki.PublishRequest{Title: "Golang Basics", Content: "alice's version"}, &source)
+
+	var forked wiki.ForkResponse
+	bob.handle(t, "fork", wiki.ForkRequest{
+		SourceRevisionID: source.Revision.ID, DTag: "bobs-golang-basics", Title: "Golang Basics", Content: "bob's improvement",
+	}, &forked)
+
+	var proposed wiki.ProposeMergeResponse
+	bob.handle(t, "proposeMerge", wiki.ProposeMergeRequest{
+		TargetAuthorPubkey: alice.pubkey(), TargetDTag: source.Revision.DTag,
+		BaseRevisionID: source.Revision.ID, ProposedRevisionID: forked.Revision.ID, Message: "please merge",
+	}, &proposed)
+
+	// The proposal (delivered to alice through the FakeNetwork) fires
+	// exactly one notification, addressed to alice.
+	if got := notificationTypes(alice.notifier.All(), alice.pubkey()); len(got) != 1 || got[0] != "merge.request.received" {
+		t.Fatalf("alice's notifications after the proposal = %v, want exactly [merge.request.received]", got)
+	}
+	// The proposer gets nothing for their own action — not even an
+	// echo-back of the event they signed.
+	if got := notificationTypes(bob.notifier.All(), bob.pubkey()); len(got) != 0 {
+		t.Fatalf("bob's notifications after proposing = %v, want none (no self-notification)", got)
+	}
+	n := alice.notifier.All()[0]
+	if n.Module != "wiki" {
+		t.Fatalf("notification.Module = %q, want %q (host must fill this in)", n.Module, "wiki")
+	}
+	payload, ok := n.Payload.(struct {
+		MergeRequestID string `json:"mergeRequestId"`
+		ProposerPubkey string `json:"proposerPubkey"`
+		TargetDTag     string `json:"targetDTag"`
+	})
+	if !ok {
+		t.Fatalf("notification.Payload = %T, want the merge-request payload struct", n.Payload)
+	}
+	if payload.MergeRequestID != proposed.MergeRequest.ID || payload.ProposerPubkey != bob.pubkey() || payload.TargetDTag != source.Revision.DTag {
+		t.Fatalf("notification.Payload = %+v, want the proposal's id, proposer, and dTag", payload)
+	}
+
+	// Alice responds (accept, no adopt): the response event reaches bob
+	// through the FakeNetwork and notifies him exactly once.
+	var verdict wiki.RespondMergeResponse
+	alice.handle(t, "respondMerge", wiki.RespondMergeRequest{
+		MergeRequestID: proposed.MergeRequest.ID, Verdict: "accept",
+	}, &verdict)
+
+	if got := notificationTypes(bob.notifier.All(), bob.pubkey()); len(got) != 1 || got[0] != "merge.response.received" {
+		t.Fatalf("bob's notifications after the verdict = %v, want exactly [merge.response.received]", got)
+	}
+	// The responder doesn't notify herself, and alice's own tally is
+	// still just the one request notification.
+	if got := notificationTypes(alice.notifier.All(), alice.pubkey()); len(got) != 1 {
+		t.Fatalf("alice's notifications after responding = %v, want still exactly the one request notification", got)
+	}
+	// bob's notifier also holds the request-shaped notification For
+	// alice (his own proposal's echo — every node that ingests the event
+	// emits for the interested party, and the FFI sink's For==local check
+	// is what keeps it off bob's screen), so select by For+Type rather
+	// than position.
+	var rn module.Notification
+	for _, cand := range bob.notifier.All() {
+		if cand.For == bob.pubkey() && cand.Type == "merge.response.received" {
+			rn = cand
+			break
+		}
+	}
+	if rn.Type == "" {
+		t.Fatalf("bob's notifications = %+v, want one merge.response.received for him", bob.notifier.All())
+	}
+	respPayload, ok := rn.Payload.(struct {
+		MergeRequestID string `json:"mergeRequestId"`
+		Verdict        string `json:"verdict"`
+	})
+	if !ok {
+		t.Fatalf("response notification.Payload = %T, want the merge-response payload struct", rn.Payload)
+	}
+	if respPayload.MergeRequestID != proposed.MergeRequest.ID || respPayload.Verdict != "accept" {
+		t.Fatalf("response notification.Payload = %+v, want the merge request id and verdict", respPayload)
+	}
+}
+
+// notificationTypes returns the Type of every notification for pubkey,
+// in delivery order — the friendship suite's own helper, repeated here
+// rather than imported from a _test package.
+func notificationTypes(all []module.Notification, pubkey string) []string {
+	var out []string
+	for _, n := range all {
+		if n.For == pubkey {
+			out = append(out, n.Type)
+		}
+	}
+	return out
 }
 
 func TestWiki_SeedFromPostReturnsThePostsContent(t *testing.T) {

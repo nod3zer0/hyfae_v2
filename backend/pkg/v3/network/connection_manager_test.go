@@ -244,6 +244,73 @@ func TestPublish_NoEndpointsReturnsNil(t *testing.T) {
 	assert.NoError(t, err, "nothing to send to is not an error")
 }
 
+// ─── Subscribe ───────────────────────────────────────────────────────────────
+
+// The bootstrap fallback's own home: a Subscribe whose plan selects nothing
+// (a kinds-only filter over an empty view — exactly what the FFI's push
+// ingestion pump subscribes with) must fall back to DefaultBootstrapRelays
+// rather than standing up a stream that never delivers. Scoping matters:
+// the same empty plan through Query stays an honest empty result, which
+// TestQuery_HistoricalModeRoutesThroughHints's recent-mode half already
+// asserts — the fallback is Subscribe-only by design.
+func TestSubscribe_EmptyPlanFallsBackToBootstrapRelays(t *testing.T) {
+	view := NewNetworkView()
+	view.SetTransportUsable(TransportWSS, true)
+
+	var dialed []string
+	conn := &fakeConn{}
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	mgr.RegisterDialer(&multiConnDialer{
+		transport: TransportWSS,
+		conns:     []*fakeConn{conn},
+		onDial:    func(addr string) { dialed = append(dialed, addr) },
+	})
+
+	// A kinds-only filter names no authors/tags, so the plan is empty.
+	sub, err := mgr.Subscribe(Filter{Kinds: []int{8818}})
+	require.NoError(t, err)
+	defer sub.Cancel()
+
+	assert.NotEmpty(t, dialed, "an empty plan should have dialed the bootstrap relays")
+	for _, addr := range dialed {
+		found := false
+		for _, r := range DefaultBootstrapRelays {
+			for _, a := range r.Addresses {
+				if a.Addr == addr {
+					found = true
+				}
+			}
+		}
+		assert.True(t, found, "dialed %q, which is not a bootstrap relay address", addr)
+	}
+}
+
+// The fallback must be strictly additive: a filter the planner CAN serve
+// never dials a bootstrap relay. Without this, the fallback would silently
+// widen every standing subscription to the day-zero seed set.
+func TestSubscribe_PlannedRelaysDoNotIncludeBootstrapFallback(t *testing.T) {
+	view := NewNetworkView()
+	view.SetTransportUsable(TransportWSS, true)
+	outboxRelay(view, "alice", "author-r", "wss://author.test")
+
+	var dialed []string
+	conn := &fakeConn{}
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	mgr.RegisterDialer(&multiConnDialer{
+		transport: TransportWSS,
+		conns:     []*fakeConn{conn},
+		onDial:    func(addr string) { dialed = append(dialed, addr) },
+	})
+
+	// Authors populate the plan via alice's outbox.
+	sub, err := mgr.Subscribe(Filter{Kinds: []int{1}, Authors: []string{"alice"}})
+	require.NoError(t, err)
+	defer sub.Cancel()
+
+	require.NotEmpty(t, dialed)
+	assert.Equal(t, []string{"wss://author.test"}, dialed, "only the planned relay should be dialed, never a bootstrap fallback")
+}
+
 // ─── Connection pooling ───────────────────────────────────────────────────────
 
 func TestDial_ReusesPooledConnection(t *testing.T) {

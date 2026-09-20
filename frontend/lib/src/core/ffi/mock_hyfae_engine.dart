@@ -19,6 +19,11 @@ class MockHyfaeEngine implements HyfaeEngine {
   @override
   Stream<EngineEvent> get events => _controller.stream;
 
+  /// Injects an engine-initiated event (a `notification`, in practice) as
+  /// if the FFI callback had delivered it — the test-side stand-in for
+  /// the push path built in ticket 32.
+  void emit(EngineEvent event) => _controller.add(event);
+
   @override
   Future<void> initialize() async {
     _controller.add(

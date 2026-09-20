@@ -157,8 +157,20 @@ func (c *ConnectionManager) Query(filter Filter) ([]Note, error) {
 // each stamped with its origin relay (SeenOn), until the subscription is
 // cancelled. Callers that want the stream kept alive across relay churn should
 // use Subscriber instead of calling this raw.
+//
+// A plan that selects nothing falls back to DefaultBootstrapRelays (mirroring
+// Convergence's own targetRelaysFor fallback): unlike a one-shot Query — where
+// "no relays to ask" is an honest, observable empty result — a standing
+// subscription to nothing is a stream that never delivers and never errors,
+// which for ticket 32's kinds-only ingestion pump would mean silently
+// receiving no events at all. The fallback only ever applies to a plan that
+// would be empty, so every already-selectable filter keeps exactly its
+// previous result.
 func (c *ConnectionManager) Subscribe(filter Filter) (*Subscription, error) {
 	endpoints := c.rendezvous.GetOptimalRelays(filter)
+	if len(endpoints) == 0 {
+		endpoints = c.rendezvous.rankEndpoints(DefaultBootstrapRelays)
+	}
 
 	out := make(chan Note)
 	done := make(chan struct{})
