@@ -41,9 +41,9 @@ func (h *graphHost) Follows() *social.FollowGraph { return h.graph }
 // user bundles one identity's engine, store, and the live graph its
 // module writes through.
 type user struct {
-	id    *identity.Identity
-	graph *social.FollowGraph
-	store *sqlstore.SQLStore
+	id     *identity.Identity
+	graph  *social.FollowGraph
+	store  *sqlstore.SQLStore
 	engine *engine.Engine
 }
 

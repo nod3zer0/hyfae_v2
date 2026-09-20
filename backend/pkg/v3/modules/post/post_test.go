@@ -687,7 +687,6 @@ func TestPost_RepostRefusesATargetWithoutSignedWireBytes(t *testing.T) {
 	}
 }
 
-
 // ─── discovered-relay feed routing (ticket 20) ─────────────────────────────────
 
 // feedHost is the relayhost pseudo-module the FFI composition root
@@ -723,7 +722,7 @@ type scriptedConn struct {
 }
 
 func (c *scriptedConn) Endpoint() network.Endpoint { return network.Endpoint{} }
-func (c *scriptedConn) Close() error              { return nil }
+func (c *scriptedConn) Close() error               { return nil }
 func (c *scriptedConn) Publish(network.Note) error { return nil }
 func (c *scriptedConn) Query(_ network.Filter) ([]network.Note, error) {
 	return append([]network.Note(nil), c.queryNotes...), nil

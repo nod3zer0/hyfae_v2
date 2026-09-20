@@ -51,12 +51,12 @@ type Host interface {
 
 // Follow is the module.
 type Follow struct {
-	graph    *social.FollowGraph
-	follow   repository.FollowRepository
-	signer   identity.Signer
-	publish  messaging.Publisher
-	self     string
-	now      func() time.Time
+	graph   *social.FollowGraph
+	follow  repository.FollowRepository
+	signer  identity.Signer
+	publish messaging.Publisher
+	self    string
+	now     func() time.Time
 
 	// mu serializes the read-merge-commit sequence of add/remove (and
 	// the ingest reconcile): the FollowGraph is internally locked, but
