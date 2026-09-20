@@ -120,6 +120,13 @@ type Relay struct {
 	UserDisabled int64
 }
 
+type TagAlias struct {
+	TagA           string
+	TagB           string
+	DeclarerPubkey string
+	CreatedAt      int64
+}
+
 type TagDispute struct {
 	PostID         string
 	Tag            string

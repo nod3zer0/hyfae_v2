@@ -42,4 +42,33 @@ declaration round-trip, multiple declarers on one pair all returned,
 canonical pair order (reversed declaration reads back), self-alias
 rejected. ASCII-only comments in the .sql file.
 
-**Status:** unstarted
+**Status:** DONE
+
+Implementation notes:
+- `tag_aliases` table as specified, PK (tag_a,tag_b,declarer_pubkey),
+  created_at only - no status column (spec: soft signal, no adjudication).
+  Two indexes (tag_a, tag_b) since the canonical pair can sit on either
+  side of a lookup. queries/aliases.sql carries the ASCII-only banner.
+- Repository: surface added to RatingRepository (SaveAlias canonical
+  pair in by contract, ListAliases every declaration touching a tag
+  unfiltered) - NOT a standalone AliasRepository: there is one producer
+  and it is the rating module, matching how TagDispute lives beside
+  DisputeRepository. TagAlias type pairs the stored canonical row with
+  its declarer.
+- rating module ops live in new file aliases.go: declareAlias
+  (normalizeAliasTag = trim + lowercase + leading-# strip, self-alias
+  rejected after normalization, pair stored canonically, publishes
+  kind:8804 with two "t" tags, same published:between-success-and-failure
+  shape rate/dispute use) and aliasesFor (every declaration, each still
+  named with its declarer - trust weighting deliberately the caller's,
+  friendAgreements discipline; result is never pre-filtered).
+- Ingestion of OTHERS' alias declarations is not in v1 (spec: "No new
+  ingestion/prefetch work" - the ops are the declared surface; cross-node
+  alias propagation rides the same rating pipeline a later shelf-mentions
+  ticket wires).
+- Tests (5, aliases_test.go): canonical-direction + #-strip + publish,
+  every-declarer shape via a node's own two declarations, re-declare
+  refreshes timestamp without duplicating, self-alias rejected after
+  normalization, empty list on undeclared tag.
+- frontend/BACKEND_API.{md,json} regenerated; apidoc freshness gate
+  green.

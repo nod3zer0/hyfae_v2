@@ -439,6 +439,32 @@ type RatingRepository interface {
 	// (lvp-finishing ticket 03): the reputation tab's and WoT history
 	// screen's data source. person filters to one ratee; empty means all.
 	ListByRater(ctx context.Context, rater, person string, limit int) ([]RatingHistoryItem, error)
+
+	// --- Tag aliases (shelf-mentions) ---
+
+	// SaveAlias upserts one declarer's claim that the tag pair names the
+	// same community (insert-or-refresh by canonical pair + declarer).
+	// The pair MUST be passed in canonical (sorted) order: canonicalization
+	// is the caller's job, so a reversed declaration is the same row.
+	SaveAlias(ctx context.Context, a TagAlias) error
+	// ListAliases returns every declaration touching tag (canonical pair
+	// order means tag can be either side), most recently declared first,
+	// each row still naming its declarer — trust weighting/discarding is
+	// the caller's read-side computation, never a filter here.
+	ListAliases(ctx context.Context, tag string) ([]TagAlias, error)
+}
+
+// TagAlias is one declarer's soft claim that two tags name the same
+// community (#dune / #dune-herbert). TagA/TagB are stored in canonical
+// (sorted) order so the pair is directionless; there is deliberately no
+// status — unlike a tag dispute a declaration is never adjudicated,
+// it is weighted by the reader's trust in DeclarerPubkey at read time.
+type TagAlias struct {
+	TagA           string `json:"tagA"`
+	TagB           string `json:"tagB"`
+	DeclarerPubkey string `json:"declarerPubkey"`
+	// CreatedAt is unix seconds.
+	CreatedAt int64 `json:"createdAt"`
 }
 
 // RatingHistoryItem is one row of a rater's own history, joined with

@@ -485,6 +485,8 @@ func (r *Rating) Operations() []module.Operation {
 		module.Op("resolveDispute", r.handleResolveDispute),
 		module.Op("friendAgreements", r.handleFriendAgreements),
 		module.Op("disputesFor", r.handleDisputesForPost),
+		module.Op("declareAlias", r.handleDeclareAlias),
+		module.Op("aliasesFor", r.handleAliasesFor),
 		module.Op("history", r.handleHistory),
 	}
 }

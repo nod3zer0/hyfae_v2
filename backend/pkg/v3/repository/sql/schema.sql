@@ -108,6 +108,23 @@ CREATE TABLE IF NOT EXISTS tag_disputes (
     PRIMARY KEY (post_id, tag, disputer_pubkey)
 );
 
+-- Tag aliases (shelf-mentions): a signed declaration that two tags name
+-- the same community (#dune / #dune-herbert). The pair is stored in
+-- canonical (sorted) order so a reversed declaration is the same row,
+-- and there is deliberately NO status column - unlike tag_disputes a
+-- declaration is a soft signal weighted by trust at read time, not a
+-- claim that gets formally adjudicated.
+CREATE TABLE IF NOT EXISTS tag_aliases (
+    tag_a           TEXT    NOT NULL,
+    tag_b           TEXT    NOT NULL,
+    declarer_pubkey TEXT    NOT NULL,
+    created_at      INTEGER NOT NULL,
+    PRIMARY KEY (tag_a, tag_b, declarer_pubkey)
+);
+
+CREATE INDEX IF NOT EXISTS idx_tag_aliases_a ON tag_aliases(tag_a);
+CREATE INDEX IF NOT EXISTS idx_tag_aliases_b ON tag_aliases(tag_b);
+
 -- One immutable wiki article revision (ADR 0016 - a non-replaceable kind,
 -- not NIP-33, so publishing a new revision never destroys an old one).
 -- d_tag plus author_pubkey together identify an article's lineage; id is

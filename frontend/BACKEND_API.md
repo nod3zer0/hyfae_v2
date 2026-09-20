@@ -480,6 +480,36 @@ _None._
 
 ## rating
 
+### rating.aliasesFor
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `tag` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `aliases` | `[]rating.AliasEntry` |
+
+### rating.declareAlias
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `tagA` | `string` |
+| `tagB` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `alias` | `repository.TagAlias` |
+| `published` | `bool` |
+
 ### rating.dispute
 
 **Request**
