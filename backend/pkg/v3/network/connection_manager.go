@@ -169,7 +169,17 @@ func (c *ConnectionManager) Query(filter Filter) ([]Note, error) {
 func (c *ConnectionManager) Subscribe(filter Filter) (*Subscription, error) {
 	endpoints := c.rendezvous.GetOptimalRelays(filter)
 	if len(endpoints) == 0 {
-		endpoints = c.rendezvous.rankEndpoints(DefaultBootstrapRelays)
+		// A pinned relay is the user saying "I want this one in my
+		// plan" — the kinds-only pump's plan is otherwise empty, and
+		// without the union here a manually pinned relay would never
+		// carry a standing subscription no matter how many restarts
+		// (see ticket 35: a relay added by the user that the pump
+		// never subscribes to).
+		pinned := c.view.PinnedRelays()
+		fallback := make([]Relay, 0, len(pinned)+len(DefaultBootstrapRelays))
+		fallback = append(fallback, pinned...)
+		fallback = append(fallback, DefaultBootstrapRelays...)
+		endpoints = c.rendezvous.rankEndpoints(fallback)
 	}
 
 	out := make(chan Note)

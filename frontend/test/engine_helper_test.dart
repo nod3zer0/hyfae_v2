@@ -22,17 +22,21 @@ void main() {
     expect(payload, {'pubkey': 'abc', 'npub': 'npub1abc'});
   });
 
-  test('sendQuery throws on an error-type response', () async {
+  test('sendQuery throws on an ack/empty response instead of returning empty data', () async {
     final engine = MockHyfaeEngine(responses: {});
     // No response registered for this key means MockHyfaeEngine's
-    // fallback fires — 'ack' — which sendQuery treats as success with an
-    // empty-ish payload. Assert that path explicitly so a future change
-    // to the fallback doesn't silently start throwing here instead.
-    final payload = await EngineHelper.sendQuery(
-      engine: engine,
-      module: 'unknown',
-      operation: 'op',
-    ).timeout(const Duration(seconds: 1));
-    expect(payload, isEmpty);
+    // fallback fires — 'ack' echoing the request's own empty payload.
+    // sendQuery must reject that shape (ticket 35): handing callers an
+    // empty map for a query turned the mock fallback into null-cast
+    // crashes far from the real cause ("Null is not a subtype of type
+    // String").
+    await expectLater(
+      EngineHelper.sendQuery(
+        engine: engine,
+        module: 'unknown',
+        operation: 'op',
+      ).timeout(const Duration(seconds: 1)),
+      throwsA(isA<Exception>()),
+    );
   });
 }

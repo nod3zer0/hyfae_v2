@@ -71,7 +71,12 @@ void main() {
   test('addRelay rejects a whitespace-only url without touching the engine',
       () async {
     final requests = <EngineRequest>[];
-    final engine = MockHyfaeEngine(onSend: requests.add);
+    final engine = MockHyfaeEngine(
+      responses: {
+        'relay.list': {'items': <Map<String, Object?>>[]},
+      },
+      onSend: requests.add,
+    );
     final container = ProviderContainer(
       overrides: [engineProvider.overrideWithValue(engine)],
     );

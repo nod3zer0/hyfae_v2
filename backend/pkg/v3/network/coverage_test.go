@@ -148,6 +148,23 @@ func TestGetPublishRelays_PostComposition(t *testing.T) {
 	assert.Contains(t, ids, "r-tag", "tag-active relay included")
 }
 
+// Ticket 35: day-zero — no outbox list, no followers, no tag history — a
+// post's publish plan would be empty and the note stored-but-never-sent.
+// A manually pinned relay fills that gap: pins join the publish plan.
+func TestGetPublishRelays_PinnedRelaysFillEmptyDayZeroPlan(t *testing.T) {
+	view := NewNetworkView()
+	pinned := Relay{
+		ID:        "r-pin",
+		Addresses: []Address{{Transport: TransportWSS, Addr: "wss://pin.test"}},
+	}
+	view.PinRelay(pinned)
+
+	r := NewRendezvous(view, "self", nil)
+	ids := endpointIDs(r.GetPublishRelays(Note{Tags: []string{"go"}}))
+
+	assert.Contains(t, ids, "r-pin", "a pinned relay keeps a day-zero post's plan non-empty")
+}
+
 func TestGetPublishRelays_ReplyUsesParentSeenOnAndRecipientInbox(t *testing.T) {
 	view := NewNetworkView()
 	view.SetRelayList("self", []Relay{relayA("r-out", RelayOutbox)})

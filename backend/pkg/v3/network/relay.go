@@ -139,15 +139,24 @@ func (r *Rendezvous) GetHistoricalRelays(filter Filter) []Endpoint {
 //     parties actually receive it;
 //   - any RelayHints on the referenced note so a reply lands where the thread
 //     already lives.
+//   - every manually pinned relay (ticket 35): a pin is the user saying
+//     "this relay is mine", so day-zero — before any outbox/coverage/tag
+//     signal exists — a post still leaves the node somewhere. Without
+//     this, a first post with no kind:10002 list and no followers has an
+//     empty plan and is stored-but-never-sent (Published: false), which
+//     reads to the user as "my posts don't show up".
 //
 // For a top-level post the recipient set is empty and this reduces to outbox +
-// temp. Because the recipient set is derived from the note, Publish never has to
-// branch on post-vs-reply.
+// pins + temp. Because the recipient set is derived from the note, Publish never
+// has to branch on post-vs-reply.
 func (r *Rendezvous) GetPublishRelays(note Note) []Endpoint {
 	var relays []Relay
 
 	// Always: the author's own outbox.
 	relays = append(relays, r.view.OutboxRelays(r.self)...)
+
+	// Always: the user's manually pinned relays.
+	relays = append(relays, r.view.PinnedRelays()...)
 
 	// Plus: relays covering the most of our followers, so a post reaches them
 	// with the fewest connections.

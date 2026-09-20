@@ -13,6 +13,7 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/engine/enginetest"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/comment"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/post"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
@@ -43,7 +44,8 @@ func newUser(t *testing.T, net *enginetest.FakeNetwork) *user {
 	t.Cleanup(func() { store.Close() })
 
 	e, err := engine.New(map[string]module.ModuleInfo{
-		"post": (&post.Post{}).HyfaeModule(),
+		"post":    (&post.Post{}).HyfaeModule(),
+		"comment": (&comment.Comment{}).HyfaeModule(),
 	},
 		engine.WithSigner(id.Signer),
 		engine.WithPublisher(net),
@@ -61,12 +63,16 @@ func newUser(t *testing.T, net *enginetest.FakeNetwork) *user {
 func (u *user) pubkey() string { return u.id.Signer.Pubkey() }
 
 func (u *user) handle(t *testing.T, op string, req, resp any) {
+	u.handleModule(t, "post", op, req, resp)
+}
+
+func (u *user) handleModule(t *testing.T, module, op string, req, resp any) {
 	t.Helper()
 	payload, err := json.Marshal(req)
 	if err != nil {
 		t.Fatalf("marshal request: %v", err)
 	}
-	out, err := u.engine.Handle(context.Background(), "post", op, payload)
+	out, err := u.engine.Handle(context.Background(), module, op, payload)
 	if err != nil {
 		t.Fatalf("Handle(%s): %v", op, err)
 	}
@@ -130,6 +136,44 @@ func TestPost_CreatedNoteCarriesTheOriginalSignedEventBytes(t *testing.T) {
 		if ok, err := evt.CheckSignature(); err != nil || !ok {
 			t.Fatalf("Raw's signature does not verify: ok=%v err=%v", ok, err)
 		}
+	}
+}
+
+func TestPost_UntaggedFeedListsAllPosts(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+
+	// One tagged, one untagged, one comment (a different kind): the
+	// no-authors-no-tag feed must list the first two and not the third.
+	alice.handle(t, "create", post.CreateRequest{Content: "tagged", Tags: []string{"golang"}}, nil)
+	alice.handle(t, "create", post.CreateRequest{Content: "untagged"}, nil)
+
+	var created post.CreateResponse
+	alice.handle(t, "create", post.CreateRequest{Content: "root", Tags: []string{"golang"}}, &created)
+	alice.handleModule(t, "comment", "create", comment.CreateRequest{
+		RootID:  created.Note.ID,
+		Content: "a comment",
+	}, nil)
+
+	var feed post.FeedResponse
+	alice.handle(t, "feed", post.FeedRequest{}, &feed)
+	if len(feed.Posts) != 3 {
+		t.Fatalf("feed(no filter) = %d posts, want exactly the three kind-1 posts", len(feed.Posts))
+	}
+	for _, entry := range feed.Posts {
+		if entry.Note.Content == "a comment" {
+			t.Fatalf("feed(no filter) included a comment: %+v", feed.Posts)
+		}
+	}
+
+	// The same untagged feed on another node that ingested the posts
+	// over the fake wire: ingestion alone (no follows, no tags) must be
+	// enough to see them.
+	var bobFeed post.FeedResponse
+	bob.handle(t, "feed", post.FeedRequest{}, &bobFeed)
+	if len(bobFeed.Posts) != 3 {
+		t.Fatalf("bob feed(no filter) = %d posts, want all three kind-1 posts", len(bobFeed.Posts))
 	}
 }
 

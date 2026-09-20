@@ -15,6 +15,7 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/media"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/relay"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network/repobridge"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
@@ -174,6 +175,20 @@ func InitEngine(configJSON string) {
 	modules := module.Registered()
 	modules["relayhost"] = relayHost{}.HyfaeModule()
 
+	// The pump replan hook (ticket 35): a pre-made relay module instance
+	// so this composition root can register an OnPinsChanged listener
+	// before the engine is built — the media module's pattern of
+	// overriding the manifest entry with a configured instance, applied
+	// to wiring the pump's re-establishment instead of a source chain.
+	// The listener body reads the module-level vars; it only ever fires
+	// while this Init cycle is live (shutdownLocked nils stopNetPump, and
+	// replanNetPump is a no-op when that is already nil-safe-see its own
+	// guard), so a torn-down cycle cannot resurrect its pump.
+	relayMod := &relay.Relay{}
+	relayInfo := relayMod.HyfaeModule()
+	relayInfo.New = func() module.Module { return relayMod }
+	modules["relay"] = relayInfo
+
 	// The media module's source chain is a composition decision, not a
 	// module-internal default: replacing the standard manifest's entry
 	// with one whose New() pre-adds the real strategies is how the fixed
@@ -218,6 +233,15 @@ func InitEngine(configJSON string) {
 	} else {
 		close(netPumpDone) // nothing to ingest; the shutdown path stays uniform
 	}
+
+	// Ticket 35's live-replan half: when a user pin lands (relay.add) or
+	// dies (relay.remove), tear this cycle's pump down and stand it up
+	// again — the fresh Subscribe consults PinnedRelays() (the
+	// ConnectionManager fallback's new union), so the new relay carries
+	// the standing subscription this session, not after the next restart.
+	// Events observed between the old subscription's cancel and the new
+	// one's dial are simply missed, the same gap a relay outage leaves.
+	relayMod.OnPinsChanged(func() { replanNetPump() })
 
 	// Passed as parameters, not read from the package-level vars inside
 	// the loop: shutdownLocked nils reqQueue/done once torn down, and a
@@ -326,6 +350,39 @@ func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds [
 	// ever does, so without returning this, shutdown's wait on pumpDone
 	// would deadlock on a live pump.
 	return sub.Cancel
+}
+
+// replanNetPump tears the live cycle's ingestion pump down and stands it
+// up again with a fresh plan, so a pin that just landed (relay.add) joins
+// the standing subscription immediately. Guarded by lifecycleMu — the
+// relay op that fired the pins-changed callback runs under it (InitEngine
+// holds it for the whole init, and handleRequest -> engine.Handle ->
+// handleAdd run on the request goroutine... which does NOT hold it), so
+// the lock here is what keeps a concurrent Shutdown from racing the
+// pump swap underneath us.
+func replanNetPump() {
+	lifecycleMu.Lock()
+	defer lifecycleMu.Unlock()
+
+	if eng == nil || netConn == nil {
+		return // torn down (or never started); nothing to replan
+	}
+
+	if stopNetPump != nil {
+		stopNetPump()
+		stopNetPump = nil
+	}
+	if netPumpDone != nil {
+		<-netPumpDone // the old pump has fully drained before the new one stands
+		netPumpDone = nil
+	}
+
+	netPumpDone = make(chan struct{})
+	if kinds := eng.SubscriptionFilters(); len(kinds) > 0 {
+		stopNetPump = startEventPump(netConn, eng, kinds, netPumpDone)
+	} else {
+		close(netPumpDone)
+	}
 }
 
 // loadOrGenerateIdentity loads a persisted identity's mnemonic from

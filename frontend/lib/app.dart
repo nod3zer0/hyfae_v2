@@ -13,21 +13,28 @@ import 'src/core/ffi/hyfae_engine.dart';
 import 'src/core/identity/identity_provider.dart';
 
 class HyfaeApp extends ConsumerWidget {
-  const HyfaeApp({super.key, required this.engine});
+  const HyfaeApp({super.key, required this.engine, this.usingMockEngine = false});
 
   final HyfaeEngine engine;
+
+  /// True when the native library failed to load (bootstrap.dart): the
+  /// shell prefixes a banner so the degraded mode is visible instead of
+  /// a confusing stream of failed module calls (ticket 35).
+  final bool usingMockEngine;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return ProviderScope(
       overrides: [engineProvider.overrideWithValue(engine)],
-      child: const _HyfaeMaterialApp(),
+      child: _HyfaeMaterialApp(usingMockEngine: usingMockEngine),
     );
   }
 }
 
 class _HyfaeMaterialApp extends ConsumerWidget {
-  const _HyfaeMaterialApp();
+  const _HyfaeMaterialApp({this.usingMockEngine = false});
+
+  final bool usingMockEngine;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -38,6 +45,35 @@ class _HyfaeMaterialApp extends ConsumerWidget {
       theme: AppTheme.darkTheme,
       darkTheme: AppTheme.darkTheme,
       themeMode: ThemeMode.dark,
+      builder: (BuildContext context, Widget? child) {
+        if (!usingMockEngine) {
+          return child ?? const SizedBox.shrink();
+        }
+        return Column(
+          children: <Widget>[
+            Material(
+              color: Colors.deepOrange.shade900,
+              child: const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                child: Row(
+                  children: <Widget>[
+                    Icon(Icons.warning_amber_rounded, color: Colors.white, size: 18),
+                    SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'MOCK ENGINE: native library failed to load — '
+                        'nothing works in this build',
+                        style: TextStyle(color: Colors.white, fontSize: 12),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Expanded(child: child ?? const SizedBox.shrink()),
+          ],
+        );
+      },
       home: identityState.when(
         data: (identity) => const _NavigationShell(),
         loading: () => const OnboardingScreen(),

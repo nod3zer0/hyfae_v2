@@ -24,5 +24,5 @@ Future<void> main() async {
   // of platform.
   MediaKit.ensureInitialized();
   final AppBootstrap bootstrap = await bootstrapApp();
-  runApp(HyfaeApp(engine: bootstrap.engine));
+  runApp(HyfaeApp(engine: bootstrap.engine, usingMockEngine: bootstrap.usingMockEngine));
 }

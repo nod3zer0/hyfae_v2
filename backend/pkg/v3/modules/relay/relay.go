@@ -24,6 +24,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"sync"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
@@ -46,10 +47,52 @@ type Relay struct {
 	view   *network.NetworkView
 	conn   *network.ConnectionManager
 	relays repository.RelayRepository
+
+	// pinsMu guards pinsListeners; firePinsChanged runs callbacks without
+	// holding the lock (a re-subscribing host may itself call back into
+	// the view).
+	pinsMu        sync.Mutex
+	pinsSeq       int
+	pinsListeners map[int]func()
 }
 
 func init() {
 	module.Register(&Relay{})
+}
+
+// OnPinsChanged registers a listener fired on every successful add or
+// remove, and returns its unregister func. The composition root uses it
+// to re-establish its standing subscriptions onto the new pin set the
+// moment a pin lands (ticket 35), instead of waiting for the next
+// restart to pick it up.
+func (r *Relay) OnPinsChanged(fn func()) (unregister func()) {
+	r.pinsMu.Lock()
+	defer r.pinsMu.Unlock()
+	if r.pinsListeners == nil {
+		r.pinsListeners = make(map[int]func())
+	}
+	r.pinsSeq++
+	id := r.pinsSeq
+	r.pinsListeners[id] = fn
+	return func() {
+		r.pinsMu.Lock()
+		defer r.pinsMu.Unlock()
+		delete(r.pinsListeners, id)
+	}
+}
+
+// firePinsChanged notifies every registered listener, outside pinsMu so a
+// listener that re-enters the module (or the view) cannot deadlock.
+func (r *Relay) firePinsChanged() {
+	r.pinsMu.Lock()
+	listeners := make([]func(), 0, len(r.pinsListeners))
+	for _, fn := range r.pinsListeners {
+		listeners = append(listeners, fn)
+	}
+	r.pinsMu.Unlock()
+	for _, fn := range listeners {
+		fn()
+	}
 }
 
 // HyfaeModule identifies the module to the registry.
@@ -279,6 +322,9 @@ func (r *Relay) handleAdd(ctx context.Context, req AddRequest) (AddResponse, err
 		// shouldn't undo the user's decision.
 		return AddResponse{}, fmt.Errorf("relay: connect %s: %w", url, err)
 	}
+	// The pin is durable, persisted, and connected — tell the host so its
+	// standing subscriptions can re-plan onto it this session (ticket 35).
+	r.firePinsChanged()
 	return AddResponse{OK: true}, nil
 }
 
@@ -301,6 +347,12 @@ func (r *Relay) handleRemove(ctx context.Context, req RemoveRequest) (RemoveResp
 			return RemoveResponse{}, fmt.Errorf("relay: forget %s: %w", url, err)
 		}
 	}
+	// Re-plan BEFORE the disconnect decision: a host listener (the FFI
+	// pump) tears its standing subscriptions down synchronously here, so
+	// the SubCount check below sees the post-replan count — otherwise the
+	// pump's own subscription on this very relay would pin the wire open
+	// and the removed relay would linger in the connected list forever.
+	r.firePinsChanged()
 	if r.view.Health(url).SubCount == 0 {
 		// Best-effort: a relay already gone is a successful removal.
 		_ = r.conn.Disconnect(url)

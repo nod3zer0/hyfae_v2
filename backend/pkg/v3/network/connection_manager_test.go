@@ -285,6 +285,33 @@ func TestSubscribe_EmptyPlanFallsBackToBootstrapRelays(t *testing.T) {
 	}
 }
 
+// A manually pinned relay joins the empty-plan fallback: the user's explicit
+// "subscribe to this one" must reach the standing pump even though the
+// kinds-only filter selects nothing (ticket 35).
+func TestSubscribe_EmptyPlanIncludesPinnedRelays(t *testing.T) {
+	view := NewNetworkView()
+	view.SetTransportUsable(TransportWSS, true)
+	view.PinRelay(Relay{
+		ID:        "pinned-r",
+		Addresses: []Address{{Addr: "wss://pinned.example", Transport: TransportWSS}},
+	})
+
+	var dialed []string
+	conn := &fakeConn{}
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	mgr.RegisterDialer(&multiConnDialer{
+		transport: TransportWSS,
+		conns:     []*fakeConn{conn},
+		onDial:    func(addr string) { dialed = append(dialed, addr) },
+	})
+
+	sub, err := mgr.Subscribe(Filter{Kinds: []int{8818}})
+	require.NoError(t, err)
+	defer sub.Cancel()
+
+	require.Contains(t, dialed, "wss://pinned.example", "the pinned relay must be dialed alongside the bootstrap fallback")
+}
+
 // The fallback must be strictly additive: a filter the planner CAN serve
 // never dials a bootstrap relay. Without this, the fallback would silently
 // widen every standing subscription to the day-zero seed set.

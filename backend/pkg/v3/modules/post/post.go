@@ -561,6 +561,21 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 	}
 
 	tag := normalizeTag(req.Tag)
+	if tag == "" {
+		// No authors and no tag — the "All" feed. Falling through to
+		// ListByTag("") would join note_tags on tag = '' and match
+		// nothing (an untagged note has no note_tags rows), so the
+		// no-filter case lists every ingested post by kind instead.
+		notes, err := p.notes.ListByKind(ctx, Kind)
+		if err != nil {
+			return FeedResponse{}, err
+		}
+		engaged, err := p.attachEngagement(ctx, notes)
+		if err != nil {
+			return FeedResponse{}, err
+		}
+		return FeedResponse{Posts: engaged, ConsultedRelays: []string{}}, nil
+	}
 	notes, err := p.notes.ListByTag(ctx, tag, Kind)
 	if err != nil {
 		return FeedResponse{}, err

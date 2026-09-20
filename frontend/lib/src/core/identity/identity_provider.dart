@@ -20,9 +20,21 @@ class IdentityNotifier extends AsyncNotifier<Map<String, dynamic>> {
       module: BackendEndpoints.identityModule,
       operation: BackendEndpoints.identityWhoami,
     );
+    // Null-safe reads with a legible error: this provider gates the
+    // whole app shell, so a shape-drifted response (or a mock engine
+    // answering with an ack) must surface as a named problem, not the
+    // raw "Null is not a subtype of type String" (ticket 35).
+    final pubkey = payload['pubkey'];
+    final npub = payload['npub'];
+    if (pubkey is! String || npub is! String) {
+      throw Exception(
+        'identity.whoami returned an unexpected shape '
+        '(pubkey: $pubkey, npub: $npub) — is the real engine loaded?',
+      );
+    }
     return {
-      'pubkey': payload['pubkey'] as String,
-      'nostrNpub': payload['npub'] as String,
+      'pubkey': pubkey,
+      'nostrNpub': npub,
     };
   }
 }

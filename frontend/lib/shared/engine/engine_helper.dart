@@ -76,6 +76,18 @@ class EngineHelper {
       throw Exception(event.payload['message'] ?? 'Query failed');
     }
 
+    // A query answered by an 'ack' (nil payload) carries no data — e.g.
+    // the mock engine's fallback for any request it doesn't know. Treat
+    // that as the failure it is instead of handing callers an empty map
+    // for them to null-cast on downstream (ticket 35: the mobile crash
+    // "Null is not a subtype of type String" was exactly this shape).
+    if (event.type == 'ack' || event.payload.isEmpty) {
+      throw Exception(
+        '$module.$operation returned no data (type: ${event.type}) — '
+        'is the real engine loaded?',
+      );
+    }
+
     return event.payload;
   }
 

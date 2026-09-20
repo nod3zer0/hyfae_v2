@@ -458,6 +458,81 @@ func TestRelayPinsSurviveFfiRestart(t *testing.T) {
 	ShutdownEngine()
 }
 
+// Ticket 35: a relay pinned mid-session must join the standing ingestion
+// pump's plan the same session, not after the next restart. relay.add
+// fires the pins-changed callback, which tears the pump down and stands
+// it up again — the fresh Subscribe consults PinnedRelays() through the
+// ConnectionManager's fallback union. With the noop dialer standing in
+// for the wire, the observable is the dial: the pinned address is dialed
+// by the re-planned pump where the original one never touched it.
+func TestPinnedRelayJoinsPumpWithoutRestart(t *testing.T) {
+	var dialedMu sync.Mutex
+	var dialed []string
+	peerDialer = func() network.Dialer {
+		return dialRecordingDialer{inner: noopDialer{}, onDial: func(addr string) {
+			dialedMu.Lock()
+			dialed = append(dialed, addr)
+			dialedMu.Unlock()
+		}}
+	}
+	t.Cleanup(func() { peerDialer = func() network.Dialer { return noopDialer{} } })
+
+	ch, _ := setupTestEngine(t)
+
+	// The init-time pump dials only the bootstrap fallback (empty plan +
+	// no pins). Give it a moment to settle, then record the baseline.
+	time.Sleep(50 * time.Millisecond)
+	dialedMu.Lock()
+	baseline := len(dialed)
+	dialedMu.Unlock()
+
+	add := EngineRequest{
+		RequestID: 1, Module: "relay", Operation: "add", Type: "command",
+		Payload: json.RawMessage(`{"url":"wss://mid-session.example","relayType":"general"}`),
+	}
+	addJSON, _ := json.Marshal(add)
+	EnqueueRequest(string(addJSON))
+	evt := waitForEvent(t, ch, 5*time.Second)
+	if evt.Type != "ack" && evt.Type != "result" {
+		t.Fatalf("relay.add expected ack/result, got %s (%v)", evt.Type, evt.Payload)
+	}
+
+	// The re-planned pump dials the pinned relay (plus the bootstrap
+	// fallback again — a fresh Subscribe re-dials every plan entry).
+	dialedMu.Lock()
+	defer dialedMu.Unlock()
+	deadline := time.After(5 * time.Second)
+	for !containsString(dialed, "wss://mid-session.example") {
+		select {
+		case <-deadline:
+			t.Fatalf("re-planned pump never dialed the pinned relay; dialed=%v (baseline %d)", dialed, baseline)
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+}
+
+func containsString(list []string, s string) bool {
+	for _, v := range list {
+		if v == s {
+			return true
+		}
+	}
+	return false
+}
+
+// dialRecordingDialer wraps another dialer, recording every dialed
+// address for assertions.
+type dialRecordingDialer struct {
+	inner  network.Dialer
+	onDial func(addr string)
+}
+
+func (d dialRecordingDialer) Transport() network.Transport { return d.inner.Transport() }
+func (d dialRecordingDialer) Dial(addr network.Address) (network.Conn, error) {
+	d.onDial(addr.Addr)
+	return d.inner.Dial(addr)
+}
+
 // rendezvousFfiRoundTrip drives both rendezvous ops through the real FFI
 // shim (ticket 24): coverage.get over a follow with a known outbox, and
 // wantlist.broadcast of a tag-range accepted with a query id. The follow
