@@ -30,6 +30,45 @@ type Service struct {
 	running    bool
 	cancel     context.CancelFunc
 	mgr        *relay.Manager
+	// hostHooks run whenever the host comes up or goes away (lvp-finishing
+	// ticket 05): the v3 module's OnHostChanged forwards into these, so
+	// the composition root can wire dependents (the media module's
+	// Bitswap source) the moment a real host exists. Guarded by hookMu —
+	// deliberately NOT mu: fireHostHooks is called from inside
+	// start/stop's write-locked spans, so hook bookkeeping must be
+	// independent of the host-state lock (Go's RWMutex is not reentrant).
+	hookMu    sync.RWMutex
+	hostHooks []func(*SwarmHost)
+}
+
+// Host returns the live SwarmHost, or nil when the service is stopped.
+func (s *Service) Host() *SwarmHost {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.host
+}
+
+// OnHostChanged registers fn to run on every host up/down transition
+// (nil host = down). The hook list is copied before invocation so a
+// hook can register another hook without racing the walk.
+func (s *Service) OnHostChanged(fn func(*SwarmHost)) {
+	s.hookMu.Lock()
+	s.hostHooks = append(s.hostHooks, fn)
+	s.hookMu.Unlock()
+}
+
+// fireHostHooks invokes every registered hook with the given host
+// state. host is a parameter, not a read of s.host, exactly so this can
+// be called from inside start/stop while s.mu is still held: it never
+// touches s.mu, only hookMu (a hook itself may safely call back into
+// Handle — by then start/stop have returned and released s.mu).
+func (s *Service) fireHostHooks(host *SwarmHost) {
+	s.hookMu.RLock()
+	hooks := append([]func(*SwarmHost){}, s.hostHooks...)
+	s.hookMu.RUnlock()
+	for _, fn := range hooks {
+		fn(host)
+	}
 }
 
 // SetManager wires the live relay Manager into the service once it's
@@ -206,6 +245,12 @@ func (s *Service) start(payload json.RawMessage) (json.RawMessage, error) {
 	s.prefetcher.Start()
 
 	log.Printf("[swarm] Service started on port %d (gateway on %d)", req.Port, gatewayPort)
+
+	// Host is live: notify dependents (media's Bitswap source).
+	// fireHostHooks takes only hookMu, so firing inline here — still
+	// inside start's write-locked span — cannot deadlock.
+	s.fireHostHooks(host)
+
 	return json.Marshal(map[string]any{
 		"status": "started",
 		"peerId": peerID,
@@ -247,6 +292,10 @@ func (s *Service) stop() (json.RawMessage, error) {
 	}
 	s.host = nil
 	s.running = false
+
+	// Host is down: dependents clear their wiring. Safe inside the lock
+	// — fireHostHooks never takes s.mu (see its own doc comment).
+	s.fireHostHooks(nil)
 
 	log.Printf("[swarm] Service stopped")
 	return json.Marshal(map[string]any{"status": "stopped"})

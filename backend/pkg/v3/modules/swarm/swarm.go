@@ -45,6 +45,9 @@ type Swarm struct {
 	mu  sync.RWMutex
 	db  *store.DB
 	svc *oldswarm.Service
+	// onHostChanged holds the registered host-lifecycle hooks; see
+	// OnHostChanged. Guarded by mu.
+	onHostChanged []func(host *oldswarm.SwarmHost)
 }
 
 func (*Swarm) HyfaeModule() module.ModuleInfo {
@@ -89,8 +92,16 @@ func (s *Swarm) Provision(ctx module.Context) error {
 	if err != nil {
 		return fmt.Errorf("swarm: open database: %w", err)
 	}
+
 	s.db = db
 	s.svc = oldswarm.NewService(db, ctx.DataDir)
+	// Forward the service's host transitions to this module's
+	// OnHostChanged hooks — the bridge that lets the composition root
+	// wire dependents (the media module's Bitswap source) to the live
+	// host the moment the old Service stands one up. Safe locking-wise
+	// because Handle (where start/stop run) never holds this module's mu
+	// across the call, and the forwarder below only ever RLocks it.
+	s.svc.OnHostChanged(func(h *oldswarm.SwarmHost) { s.fireHostChangedFor(h) })
 	return nil
 }
 
@@ -109,9 +120,57 @@ func (s *Swarm) service() *oldswarm.Service {
 // constructs a relay.Manager yet — that bridge is a later ticket's job —
 // so a Swarm module composed today runs with no manager, exactly like a
 // fresh install of the old engine before its own relay startup completes.
+//
+// (Sibling seam, now wired: OnHostChanged below is the same
+// "resource exists only after Run starts it" problem, and lvp-finishing
+// ticket 05 resolved it for the media Bitswap source by pushing the
+// host through that hook from the composition root. The relay Manager
+// bridge remains the pattern's remaining not-yet-wired instance.)
 func (s *Swarm) SetManager(m *relay.Manager) {
 	if svc := s.service(); svc != nil {
 		svc.SetManager(m)
+	}
+}
+
+// OnHostChanged registers fn to run whenever the underlying P2P host
+// comes up (Run's start) or goes away (stop), with nil meaning "no live
+// host". This is the lifecycle seam that used to be recorded here as
+// not-yet-wired (lvp-finishing ticket 05): the composition root uses it
+// to wire the media module's Bitswap source to the live host, exactly
+// the way SetManager wires the relay bridge — same problem (a resource
+// the module owns but that only exists once Run has started it), same
+// answer (push it to whoever needs it the moment it appears, rather
+// than making them poll).
+//
+// If the host is already up when fn is registered (the Worker's
+// auto-start raced ahead of the composition root's registration), fn
+// fires immediately with the live host — a registered hook never
+// misses a host that exists.
+func (s *Swarm) OnHostChanged(fn func(host *oldswarm.SwarmHost)) {
+	s.mu.Lock()
+	s.onHostChanged = append(s.onHostChanged, fn)
+	svc := s.svc
+	s.mu.Unlock()
+	if svc != nil {
+		if host := svc.Host(); host != nil {
+			fn(host)
+		}
+	}
+}
+
+// fireHostChangedFor invokes every registered hook with the given host
+// state. Called with no lock of this module held (the hooks live in the
+// composition root and may touch the engine, media, or anything else —
+// holding mu across them would be a deadlock invitation), so the host
+// snapshot each hook sees is advisory, not a guarantee the host is
+// still running when the hook acts on it. Every consumer must treat a
+// non-nil host as "try it" and a nil as "clear it", never as a lease.
+func (s *Swarm) fireHostChangedFor(host *oldswarm.SwarmHost) {
+	s.mu.RLock()
+	hooks := append([]func(*oldswarm.SwarmHost){}, s.onHostChanged...)
+	s.mu.RUnlock()
+	for _, fn := range hooks {
+		fn(host)
 	}
 }
 

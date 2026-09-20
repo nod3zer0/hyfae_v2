@@ -5,6 +5,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
+	"io"
 	"log"
 	"os"
 	"path/filepath"
@@ -12,13 +14,17 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ipfs/go-cid"
 	"github.com/nbd-wtf/go-nostr"
+
+	oldswarm "nod3zer0/hyfae-v2/backend/pkg/swarm"
 
 	v3engine "nod3zer0/hyfae-v2/backend/pkg/v3/engine"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/media"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/relay"
+	v3swarm "nod3zer0/hyfae-v2/backend/pkg/v3/modules/swarm"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network/repobridge"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
@@ -209,16 +215,76 @@ func InitEngine(configJSON string) {
 	// module-internal default: replacing the standard manifest's entry
 	// with one whose New() pre-adds the real strategies is how the fixed
 	// priority gets wired without the module knowing about any concrete
-	// source. Today only the HTTP tier (the imeta url/fallback hints —
-	// Blossom and mirrors) is real; the Bitswap tier joins when the
-	// swarm host's lifecycle is reachable here, which is the same
-	// not-yet-wired state SetManager's doc comment records for the
-	// swarm module's own relay bridge.
+	// source. The Bitswap tier (lvp-finishing ticket 05) comes first:
+	// the source itself is a stable handle, and the actual fetch closure
+	// against the live swarm host is swapped in (and out) through the
+	// swarm module's OnHostChanged hook below — the host comes up inside
+	// the module's Run, long after this composition moment, so the
+	// not-yet-wired state SetManager's doc comment used to record is
+	// resolved by pushing the host to the source instead of the source
+	// polling for it. Until a host exists (swarm off, or not yet
+	// started), the Bitswap tier fails fast with ErrNotExist and the
+	// walk falls straight through to HTTP.
+	bitswapSource := &media.BitswapSource{}
 	mediaMod := &media.Media{}
+	mediaMod.AddSource(bitswapSource)
 	mediaMod.AddSource(media.HTTPSource{})
 	mediaInfo := mediaMod.HyfaeModule()
 	mediaInfo.New = func() module.Module { return mediaMod }
 	modules["media"] = mediaInfo
+
+	// The swarm module instance the host hook registers against — same
+	// pre-made-instance pattern the relay module uses above (override the
+	// manifest entry so this exact instance is what the engine runs).
+	swarmMod := &v3swarm.Swarm{}
+	swarmInfo := swarmMod.HyfaeModule()
+	swarmInfo.New = func() module.Module { return swarmMod }
+	modules["swarm"] = swarmInfo
+
+	// The wiring itself: whenever the P2P host comes up, install a fetch
+	// closure over its blockstore+Bitswap into the media source chain;
+	// when it goes away, clear it. The closure reconstructs the whole
+	// file to a temp path and hands that back — media.handleGet then
+	// sha256-verifies the bytes before they enter the v3 store, so a
+	// peer serving wrong blocks can only fail the fetch, never poison
+	// the store.
+	swarmMod.OnHostChanged(func(host *oldswarm.SwarmHost) {
+		if host == nil {
+			bitswapSource.SetFetch(nil)
+			return
+		}
+		bitswapSource.SetFetch(func(ctx context.Context, rootCID string) (string, error) {
+			root, err := cid.Decode(rootCID)
+			if err != nil {
+				return "", fmt.Errorf("bitswap source: decode cid %q: %w", rootCID, err)
+			}
+			tmp, err := media.NewTempFilePath()
+			if err != nil {
+				return "", err
+			}
+			r, err := host.BS.OpenFile(ctx, root, host.Bitswap)
+			if err != nil {
+				os.Remove(tmp)
+				return "", fmt.Errorf("bitswap source: open %s: %w", rootCID, err)
+			}
+			defer r.Close()
+			f, err := os.Create(tmp)
+			if err != nil {
+				os.Remove(tmp)
+				return "", err
+			}
+			if _, err := io.Copy(f, r); err != nil {
+				f.Close()
+				os.Remove(tmp)
+				return "", fmt.Errorf("bitswap source: copy %s: %w", rootCID, err)
+			}
+			if err := f.Close(); err != nil {
+				os.Remove(tmp)
+				return "", err
+			}
+			return tmp, nil
+		})
+	})
 
 	e, err := v3engine.New(modules,
 		v3engine.WithSigner(id.Signer),
