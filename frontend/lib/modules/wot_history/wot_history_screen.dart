@@ -2,8 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../shared/theme/app_theme.dart';
-import '../../shared/engine/engine_helper.dart';
-import '../../shared/engine_provider.dart';
 
 class WoTHistoryScreen extends ConsumerStatefulWidget {
   const WoTHistoryScreen({super.key});
@@ -29,29 +27,17 @@ class _WoTHistoryScreenState extends ConsumerState<WoTHistoryScreen> {
       _error = null;
     });
 
-    try {
-      // Was: fire the request, sleep a fixed 2 s, cancel, and render whatever
-      // happened to have arrived — an error event just meant an empty list and
-      // the "No evaluations yet" empty state lied about a broken fetch.
-      // Vocabulary (network.trust.*) stays until ticket 26's remap; this is
-      // only about making the failure visible.
-      final payload = await EngineHelper.sendQuery(
-        engine: ref.read(engineProvider),
-        module: 'network',
-        operation: 'trust.get_my_evaluations',
-      );
-      if (!mounted) return;
-      setState(() {
-        _evaluations = payload['items'] as List<dynamic>? ?? [];
-        _loading = false;
-      });
-    } on Object catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = e;
-        _loading = false;
-      });
-    }
+    // v3 has no "my evaluations" history query: a rating lands through
+    // rating.rate (which returns the author's recomputed trust for that
+    // one post), and trust history per se is exposed only per
+    // (tag, person) through rating.trust. Until a history op exists,
+    // this screen shows its empty state honestly rather than fabricating
+    // an old-vocabulary fetch that errors into the same emptiness.
+    if (!mounted) return;
+    setState(() {
+      _evaluations = <dynamic>[];
+      _loading = false;
+    });
   }
 
   String _formatTimestamp(int? timestamp) {

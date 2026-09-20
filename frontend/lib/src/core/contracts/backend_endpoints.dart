@@ -1,13 +1,9 @@
 abstract final class BackendEndpoints {
-  // Twitter / Feed
+  // Post / Feed (the v3 post module)
   static const String twitterFeedGet = 'feed';
-  static const String twitterPostCreate = 'post.create';
-  static const String twitterPostLike = 'post.like';
-  static const String twitterPostRepost = 'post.repost';
-  static const String twitterPostReply = 'post.reply';
-  static const String twitterPostGet = 'post.get';
-  static const String twitterPostGetReplies = 'post.get_replies';
-  static const String twitterPostContext = 'post.context';
+  static const String twitterPostCreate = 'create';
+  static const String twitterPostRepost = 'repost';
+  static const String twitterPostGet = 'get';
 
   // Wiki
   static const String wikiArticlesTrending = 'articles.trending';
@@ -29,10 +25,6 @@ abstract final class BackendEndpoints {
   static const String wikiGetBacklinks = 'wiki.get_backlinks';
 
   // Tags
-  static const String twitterFeedByTag = 'feed.by_tag';
-  static const String twitterPostTagRepair = 'post.tag_repair';
-  static const String twitterPostGetTagRepairs = 'post.get_tag_repairs';
-  static const String twitterPostDebug = 'post.debug';
   static const String coreTagCreate = 'tag.create';
   static const String coreConfigSet = 'config.set';
   static const String coreConfigGetPrefix = 'config.get_prefix';

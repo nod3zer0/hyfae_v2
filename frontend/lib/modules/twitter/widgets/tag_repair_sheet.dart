@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../shared/theme/app_theme.dart';
 import '../../../shared/providers/topic_provider.dart';
 import '../../../shared/widgets/tag_chip.dart';
-import '../../../src/core/contracts/backend_endpoints.dart';
 import '../../../shared/engine/engine_helper.dart';
 import '../../../shared/engine_provider.dart';
 
@@ -71,16 +70,21 @@ class _TagRepairSheetState extends ConsumerState<TagRepairSheet> {
     if (_suggestedTags.isEmpty) return;
     setState(() => _submitting = true);
     try {
-      await EngineHelper.sendCommand(
-        engine: ref.read(engineProvider),
-        module: 'twitter',
-        operation: BackendEndpoints.twitterPostTagRepair,
-        payload: <String, Object?>{
-          'postId': widget.postId,
-          'suggestedTags': _suggestedTags,
-          'reason': _reasonController.text.trim(),
-        },
-      );
+      // Tag-repair is dispute-shaped in v3 (ticket 08's design): each
+      // wrongly-attached tag is disputed on its own. The backend rejects
+      // tags the post doesn't carry — exactly the invalid claims it
+      // exists to police.
+      for (final tag in _suggestedTags) {
+        await EngineHelper.sendCommand(
+          engine: ref.read(engineProvider),
+          module: 'rating',
+          operation: 'dispute',
+          payload: <String, Object?>{
+            'postId': widget.postId,
+            'tag': tag,
+          },
+        );
+      }
       if (mounted) {
         Navigator.of(context).pop();
         ScaffoldMessenger.of(context).showSnackBar(

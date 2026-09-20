@@ -695,3 +695,41 @@ func TestRating_FriendAgreementsShowsRealValuesOrderedByTrustNeverBlended(t *tes
 		t.Fatalf("second entry = %+v, want alice's real agreement=1", got.Agreements[1])
 	}
 }
+
+// TestRating_DisputesForPostListsThePostsDisputes pins the read the
+// post screen's repair list renders: dispute, then read the post's
+// disputes back — most recent first, everyone's, not just self's.
+func TestRating_DisputesForPostListsThePostsDisputes(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+
+	var created post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "hi", Tags: []string{"golang"}}, &created)
+
+	var none rating.DisputesForPostResponse
+	alice.handle(t, "rating", "disputesFor", rating.DisputesForPostRequest{PostID: created.Note.ID}, &none)
+	if len(none.Disputes) != 0 {
+		t.Fatalf("disputes before any dispute = %v, want empty", none.Disputes)
+	}
+
+	bob.handle(t, "rating", "dispute", rating.DisputeRequest{PostID: created.Note.ID, Tag: "golang"}, nil)
+
+	var listed rating.DisputesForPostResponse
+	alice.handle(t, "rating", "disputesFor", rating.DisputesForPostRequest{PostID: created.Note.ID}, &listed)
+	if len(listed.Disputes) != 1 {
+		t.Fatalf("disputes = %v, want exactly bob's", listed.Disputes)
+	}
+	d := listed.Disputes[0]
+	if d.DisputerPubkey != bob.pubkey() || d.Tag != "golang" || d.Status != "pending" {
+		t.Fatalf("dispute = %+v, want bob/golang/pending", d)
+	}
+
+	// An empty post id is a client error, not a full-table read.
+	var empty struct{}
+	_ = empty
+	payload, _ := json.Marshal(rating.DisputesForPostRequest{PostID: ""})
+	if _, err := alice.engine.Handle(context.Background(), "rating", "disputesFor", payload); err == nil {
+		t.Fatal("empty postId should be rejected")
+	}
+}

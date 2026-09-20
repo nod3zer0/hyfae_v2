@@ -69,6 +69,18 @@ func (r *sqlDisputeRepo) List(ctx context.Context) ([]repository.TagDispute, err
 	return out, nil
 }
 
+func (r *sqlDisputeRepo) ListForPost(ctx context.Context, postID string) ([]repository.TagDispute, error) {
+	rows, err := r.q.ListDisputesForPost(ctx, postID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]repository.TagDispute, len(rows))
+	for i, row := range rows {
+		out[i] = disputeFromRow(row)
+	}
+	return out, nil
+}
+
 func disputeFromRow(row db.TagDispute) repository.TagDispute {
 	return repository.TagDispute{
 		PostID:         row.PostID,

@@ -68,6 +68,40 @@ func (q *Queries) ListDisputes(ctx context.Context) ([]TagDispute, error) {
 	return items, nil
 }
 
+const listDisputesForPost = `-- name: ListDisputesForPost :many
+SELECT post_id, tag, disputer_pubkey, status, created_at
+FROM tag_disputes WHERE post_id = ? ORDER BY created_at DESC
+`
+
+func (q *Queries) ListDisputesForPost(ctx context.Context, postID string) ([]TagDispute, error) {
+	rows, err := q.db.QueryContext(ctx, listDisputesForPost, postID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []TagDispute{}
+	for rows.Next() {
+		var i TagDispute
+		if err := rows.Scan(
+			&i.PostID,
+			&i.Tag,
+			&i.DisputerPubkey,
+			&i.Status,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const resolveDispute = `-- name: ResolveDispute :execresult
 UPDATE tag_disputes SET status = ?
 WHERE post_id = ? AND tag = ? AND disputer_pubkey = ? AND status = 'pending'

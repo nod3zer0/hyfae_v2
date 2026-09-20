@@ -369,6 +369,92 @@ void main() {
     expect((accept.payload as Map)['trust'], equals(1.0));
   });
 
+  test('post/rating/comment round trip: create -> get -> repost -> rate -> comment (ticket 26)', () async {
+    final create = await _sendAndWait(
+      requestId: 150,
+      module: 'post',
+      operation: 'create',
+      type: EngineOperationType.command,
+      payload: {
+        'content': 'ticket 26 roundtrip post',
+        'tags': const <String>['golang'],
+      },
+    );
+    expect(create.type, equals('result'));
+    final note = (create.payload['note'] as Map).cast<String, Object?>();
+    final String postId = note['ID'] as String;
+
+    final get = await _sendAndWait(
+      requestId: 151,
+      module: 'post',
+      operation: 'get',
+      type: EngineOperationType.query,
+      payload: {'postId': postId},
+    );
+    expect(get.type, equals('result'));
+    final post = (get.payload['post'] as Map).cast<String, Object?>();
+    expect((post['note'] as Map)['ID'], postId);
+
+    final repost = await _sendAndWait(
+      requestId: 152,
+      module: 'post',
+      operation: 'repost',
+      type: EngineOperationType.command,
+      payload: {'postId': postId},
+    );
+    expect(repost.type, equals('result'));
+
+    final rate = await _sendAndWait(
+      requestId: 153,
+      module: 'rating',
+      operation: 'rate',
+      type: EngineOperationType.command,
+      payload: {
+        'postId': postId,
+        'agreement': 0.8,
+        'quality': 0.9,
+      },
+    );
+    expect(rate.type, equals('result'));
+    expect((rate.payload['rating'] as Map)['postId'], postId);
+
+    final comment = await _sendAndWait(
+      requestId: 154,
+      module: 'comment',
+      operation: 'create',
+      type: EngineOperationType.command,
+      payload: {
+        'rootId': postId,
+        'content': 'a reply via the comment module',
+      },
+    );
+    expect(comment.type, equals('result'));
+
+    final list = await _sendAndWait(
+      requestId: 155,
+      module: 'comment',
+      operation: 'list',
+      type: EngineOperationType.query,
+      payload: {'rootId': postId},
+    );
+    expect(list.type, equals('result'));
+    expect((list.payload['comments'] as List), hasLength(1));
+
+    // The tag feed returns what was posted under the tag.
+    final feed = await _sendAndWait(
+      requestId: 156,
+      module: 'post',
+      operation: 'feed',
+      type: EngineOperationType.query,
+      payload: {'tag': 'golang'},
+    );
+    expect(feed.type, equals('result'));
+    final feedIds = (feed.payload['posts'] as List)
+        .map((p) => ((p as Map)['note'] as Map)['ID'])
+        .toList();
+    expect(feedIds, contains(postId));
+  });
+
   test('follow module round trip: add -> list -> authors feed -> remove (ticket 25)', () async {
     // The target: a fabricated third-party pubkey.
     final String target = 'b' * 64;

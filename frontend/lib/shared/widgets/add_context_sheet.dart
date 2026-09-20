@@ -11,7 +11,6 @@ import '../../modules/wiki/wiki_article_screen.dart';
 import '../../modules/wiki/wiki_edit_screen.dart';
 import '../../modules/wiki/wiki_providers.dart';
 import '../../modules/twitter/post_wiki_context_provider.dart';
-import '../../modules/twitter/twitter_feed_provider.dart';
 
 /// Shows the Add Context sheet, which exposes three modes:
 /// 1. Link an existing wiki article as context
@@ -177,12 +176,16 @@ class _AddContextSheetState extends ConsumerState<AddContextSheet>
     if (note.isEmpty) return;
     setState(() => _submitting = true);
     try {
-      final twitterController = ref.read(twitterFeedProvider.notifier);
-      await twitterController.sendAction(
-        postId: widget.targetId,
-        operation: BackendEndpoints.twitterPostContext,
-        content: note,
-        rating: null,
+      // A context note is a comment on the post (the comment module
+      // carries it once ticket 27's post-article context lands).
+      await EngineHelper.sendCommand(
+        engine: ref.read(engineProvider),
+        module: 'comment',
+        operation: 'create',
+        payload: <String, Object?>{
+          'rootId': widget.targetId,
+          'content': note,
+        },
       );
       if (mounted) {
         Navigator.of(context).pop();

@@ -407,6 +407,9 @@ type DisputeRepository interface {
 	Resolve(ctx context.Context, postID, tag, disputerPubkey string, valid bool) error
 	// List returns every dispute, most recently raised first.
 	List(ctx context.Context) ([]TagDispute, error)
+	// ListForPost returns one post's disputes, most recently raised
+	// first — the read behind a post screen's tag-repair list.
+	ListForPost(ctx context.Context, postID string) ([]TagDispute, error)
 }
 
 // WikiRevision is one immutable revision of a wiki article (ADR 0016: a

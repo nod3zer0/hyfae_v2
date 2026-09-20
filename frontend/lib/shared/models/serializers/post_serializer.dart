@@ -1,53 +1,45 @@
-import 'package:flutter/foundation.dart';
-
 import '../../utils/type_casting.dart';
-import '../context_note.dart';
 import '../post.dart';
 import '../profile.dart';
 
-/// Serializer for Post objects from backend JSON
+/// Serializer for Post objects from v3 backend JSON.
+///
+/// The wire shape is `post.PostWithEngagement`: a Go-cased `note`
+/// (network.Note marshals without JSON tags — `ID`, `Content`,
+/// `Author.Node.Pubkey`, `Timestamp` RFC3339) plus flat engagement
+/// fields. The friends feed and this serializer share the shape; keep
+/// both in mind when it changes.
 class PostSerializer {
-  /// Deserializes a single post from JSON payload
+  /// Deserializes a single PostWithEngagement from JSON payload.
   static Post fromJson(Map<String, Object?> json) {
-    final Map<String, Object?> authorJson =
-      (json['author'] as Map?)?.cast<String, Object?>() ?? {};
+    return fromEngagement(noteFromWire(json), json);
+  }
 
-    final String pubkey = authorJson['pubkey']?.toString() ?? '';
-    final String? nickname = authorJson['nickname']?.toString();
+  /// Deserializes a bare network.Note (comment.list returns these) into
+  /// a Post with zeroed engagement.
+  static Post fromNote(Map<String, Object?> json) {
+    return fromEngagement(noteFromWire(json), const {});
+  }
 
-    // Parse quotes into AggregatedContext
-    AggregatedContext? aggregatedContext;
-    final quotesData = json['quotes'];
-    if (quotesData is List && quotesData.isNotEmpty) {
-      try {
-        final notes = quotesData.whereType<Map<String, dynamic>>().map((q) {
-          final quotePubkey = q['pubkey']?.toString() ?? '';
-          if (quotePubkey.isEmpty) {
-            debugPrint('Warning: Quote missing pubkey in post ${json['id']}');
-          }
-          return ContextNote(
-            authorId: quotePubkey,
-            authorName: q['nickname']?.toString() ??
-              (quotePubkey.length > 8 ? quotePubkey.substring(0, 8) : 'anon'),
-            text: q['text']?.toString() ?? '',
-            trustScore: 1.0,
-          );
-        }).toList();
+  static Map<String, Object?> noteFromWire(Map<String, Object?> json) {
+    // post.get / post.feed wrap the note; comment.list returns it bare.
+    return (json['note'] as Map?)?.cast<String, Object?>() ?? json;
+  }
 
-        aggregatedContext = AggregatedContext(
-          dominantLabel: notes.length == 1 ? 'Quoted' : 'Quoted by ${notes.length} users',
-          count: notes.length,
-          notes: notes,
-        );
-      } catch (e) {
-        debugPrint('Failed to parse quotes for post ${json['id']}: $e');
-      }
-    }
+  static Post fromEngagement(
+    Map<String, Object?> note,
+    Map<String, Object?> engagement,
+  ) {
+    final Map<String, Object?> authorNode =
+        ((note['Author'] as Map?)?['Node'] as Map?)?.cast<String, Object?>() ??
+            {};
 
-    // Parse media attachments
-    List<MediaAttachment> media = [];
-    final mediaData = json['media'];
-    if (mediaData is List) {
+    final String pubkey = authorNode['Pubkey']?.toString() ?? '';
+
+    // Media attachments: NIP-92 imeta shape, url/cid/fallbackUrl...
+    List<MediaAttachment> media = const [];
+    final mediaData = note['Media'];
+    if (mediaData is List && mediaData.isNotEmpty) {
       media = mediaData.whereType<Map>().map((m) {
         final url = m['url']?.toString();
         return MediaAttachment(
@@ -62,42 +54,51 @@ class PostSerializer {
         );
       }).where((m) => m.url != null || (m.cid?.isNotEmpty ?? false)).toList();
     }
-    // Fallback: if no media array but imageUrl exists
-    if (media.isEmpty && json['imageUrl'] != null) {
-      final url = json['imageUrl'].toString();
-      if (url.isNotEmpty) {
-        media = [MediaAttachment(url: url)];
-      }
-    }
+
+    final List<String> tags = TypeCasting.asStringList(note['Tags']);
 
     return Post(
-      id: json['id']?.toString() ?? '',
-      content: json['content']?.toString() ?? '',
-      timestamp: DateTime.tryParse(json['timestamp']?.toString() ?? '')
-        ?? DateTime.now(),
+      id: note['ID']?.toString() ?? '',
+      content: note['Content']?.toString() ?? '',
+      timestamp: DateTime.tryParse(note['Timestamp']?.toString() ?? '') ??
+          DateTime.now(),
       media: media,
-      replyCount: TypeCasting.asInt(json['replyCount']),
-      repostCount: TypeCasting.asInt(json['repostCount']),
-      likeCount: TypeCasting.asInt(json['likeCount']),
-      wotScore: TypeCasting.asDouble(json['wotScore']),
-      isBoostedByNetwork: json['boostedByNetwork'] as bool? ?? false,
-      tags: TypeCasting.asStringList(json['tags']),
-      parentId: json['parentId']?.toString(),
+      // PostWithEngagement carries no reply count; the post screen fills
+      // this in from comment.list, feeds honestly render 0.
+      repostCount: TypeCasting.asInt(engagement['repostCount']),
+      // v3 has no "like": a like would map to an agreement-axis rating
+      // (ticket 26 / glossary), and numRaters is everyone's ratings on
+      // either axis combined.
+      likeCount: TypeCasting.asInt(engagement['numRaters']),
+      // The badge renders 0-5 stars; avgQuality is 0-1. Unrated is
+      // null (no badge), not a lying zero-star post.
+      wotScore: TypeCasting.asInt(engagement['numRaters']) == 0
+          ? null
+          : ((engagement['avgQuality'] as num?)?.toDouble() ?? 0) * 5.0,
+      isBoostedByNetwork:
+          engagement['repostedBySelf'] as bool? ?? false,
+      tags: tags,
+      parentId: ((note['ReplyTo'] as Map?)?['ID'])?.toString(),
       author: Profile(
         pubkey: pubkey,
-        nickname: nickname ??
-          (pubkey.length > 8 ? pubkey.substring(0, 8) : 'anon'),
-        avatarUrl: authorJson['avatarUrl']?.toString(),
-        wotScore: TypeCasting.asDouble(authorJson['wotScore']),
+        nickname: pubkey.length > 8 ? pubkey.substring(0, 8) : 'anon',
+        wotScore: null,
       ),
-      aggregatedContext: aggregatedContext,
     );
   }
 
-  /// Deserializes a list of posts from JSON array
+  /// Deserializes a list of PostWithEngagement from a JSON array.
   static List<Post> fromJsonList(List<dynamic> items) {
     return items
-      .map((item) => fromJson(item as Map<String, Object?>))
-      .toList();
+        .map((item) => fromJson(item as Map<String, Object?>))
+        .toList();
+  }
+
+  /// Deserializes a list of bare network.Notes (comment.list) from a
+  /// JSON array.
+  static List<Post> fromNoteList(List<dynamic> items) {
+    return items
+        .map((item) => fromNote(item as Map<String, Object?>))
+        .toList();
   }
 }

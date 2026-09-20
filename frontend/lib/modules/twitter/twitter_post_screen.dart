@@ -10,8 +10,7 @@ import '../../shared/widgets/tag_chip.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import '../../shared/engine/engine_helper.dart';
 import '../../shared/engine_provider.dart';
-import '../trust/trust_service.dart';
-import 'twitter_feed_provider.dart';
+import '../trust/rating_service.dart';
 import 'widgets/tag_repair_sheet.dart';
 import 'widgets/twitter_post_card.dart';
 
@@ -61,9 +60,10 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
     }
   }
 
-  /// `twitter` has no v3 module — every query below errors out of
-  /// [EngineHelper.sendQuery] and lands in `_error` instead of the old
-  /// 3 s timeout pretending "no replies". Vocabulary remap is ticket 26.
+  /// post.get for the root, comment.list for the thread's replies
+  /// (ticket 11 unified replies into comments), rating.disputesFor for
+  /// the tag-repair list. post.get returns PostWithEngagement;
+  /// comment.list returns bare network.Notes.
   Future<void> _fetchPostAndReplies() async {
     setState(() {
       _loading = true;
@@ -76,20 +76,20 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
       final results = await Future.wait<dynamic>([
         EngineHelper.sendQuery(
           engine: engine,
-          module: 'twitter',
+          module: 'post',
           operation: BackendEndpoints.twitterPostGet,
           payload: {'postId': widget.postId},
         ),
         EngineHelper.sendQuery(
           engine: engine,
-          module: 'twitter',
-          operation: BackendEndpoints.twitterPostGetReplies,
-          payload: {'postId': widget.postId},
+          module: 'comment',
+          operation: 'list',
+          payload: {'rootId': widget.postId},
         ),
         EngineHelper.sendQuery(
           engine: engine,
-          module: 'twitter',
-          operation: BackendEndpoints.twitterPostGetTagRepairs,
+          module: 'rating',
+          operation: 'disputesFor',
           payload: {'postId': widget.postId},
         ),
       ]);
@@ -101,11 +101,11 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
 
       setState(() {
         _rootPost = PostSerializer.fromJson(postPayload);
-        if (repliesPayload['items'] != null) {
-          _replies = PostSerializer.fromJsonList(repliesPayload['items'] as List);
+        if (repliesPayload['comments'] != null) {
+          _replies = PostSerializer.fromNoteList(repliesPayload['comments'] as List);
         }
-        if (repairsPayload['items'] != null) {
-          _tagRepairs = repairsPayload['items'] as List<dynamic>;
+        if (repairsPayload['disputes'] != null) {
+          _tagRepairs = repairsPayload['disputes'] as List<dynamic>;
         }
         _loading = false;
       });
@@ -119,13 +119,6 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
     }
   }
 
-  Post? _findById(String id) {
-    if (id == _rootPost?.id) return _rootPost;
-    for (final reply in _replies) {
-      if (reply.id == id) return reply;
-    }
-    return null;
-  }
 
   void _setReplyTarget(Post target) {
     setState(() {
@@ -174,28 +167,28 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
 
     setState(() => _submitting = true);
     try {
-      final controller = ref.read(twitterFeedProvider.notifier);
-      await controller.sendAction(
-        postId: _replyTargetId,
-        operation: BackendEndpoints.twitterPostReply,
-        content: _replyController.text,
-        intentX: _showIntent ? _intentX : null,
-        intentY: _showIntent ? _intentY : null,
+      // A reply is a comment on the thread root, parented at whatever
+      // post/reply is currently targeted.
+      await EngineHelper.sendCommand(
+        engine: ref.read(engineProvider),
+        module: 'comment',
+        operation: 'create',
+        payload: <String, Object?>{
+          'rootId': widget.postId,
+          'parentId': _replyTargetId,
+          'content': _replyController.text,
+        },
       );
-      // Replying with the compass set is also an evaluation of the post being
-      // replied to, not just tone-tagging the reply — same signal the rating
-      // panel sends elsewhere, so the algorithm hears it either way.
+      // Replying with the compass set is also an evaluation of the post
+      // being replied to, not just tone-tagging the reply — the same
+      // rating.rate signal the compass panel sends elsewhere.
       if (_showIntent) {
-        final Post? target = _findById(_replyTargetId);
-        if (target != null && target.author.pubkey.isNotEmpty) {
-          await TrustService.evaluateTrust(
-            engine: ref.read(engineProvider),
-            subjectPub: target.author.pubkey,
-            tags: target.tags.isNotEmpty ? target.tags : ['general'],
-            weight: (_intentY + 1) / 2,
-            agreement: _intentX,
-          );
-        }
+        await RatingService.rate(
+          engine: ref.read(engineProvider),
+          postId: _replyTargetId,
+          agreement: _intentX.clamp(-1.0, 1.0),
+          quality: ((_intentY + 1) / 2).clamp(0.0, 1.0),
+        );
       }
       if (mounted) {
         _replyController.clear();
@@ -295,13 +288,11 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
                     const SizedBox(height: 4),
                     ..._tagRepairs.map((repair) {
                       final r = repair as Map<String, dynamic>;
-                      final suggestedTags = (r['suggestedTags'] as List?)
-                              ?.map((t) => t.toString())
-                              .toList() ??
-                          [];
-                      final reason = r['reason']?.toString() ?? '';
-                      final author = r['authorNickname']?.toString() ??
-                          (r['authorPub']?.toString().substring(0, 8) ?? 'anon');
+                      final disputer = (r['disputerPubkey']?.toString() ?? 'anon');
+                      final disputerShort =
+                          disputer.length > 8 ? disputer.substring(0, 8) : disputer;
+                      final tag = r['tag']?.toString() ?? '';
+                      final status = r['status']?.toString() ?? '';
                       return Container(
                         margin: const EdgeInsets.only(bottom: 4),
                         padding: const EdgeInsets.all(8),
@@ -317,19 +308,14 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
                               children: [
                                 const Icon(Icons.label_outline, size: 12, color: HyfaeColors.accent),
                                 const SizedBox(width: 4),
-                                Text(author, style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 10)),
-                                const Text(' suggests: ', style: TextStyle(color: HyfaeColors.textMuted, fontSize: 10)),
+                                Text(disputerShort, style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 10)),
+                                const Text(' disputes ', style: TextStyle(color: HyfaeColors.textMuted, fontSize: 10)),
+                                TagChip(tag: tag),
                               ],
                             ),
-                            const SizedBox(height: 4),
-                            Wrap(
-                              spacing: 4,
-                              runSpacing: 2,
-                              children: suggestedTags.map((t) => TagChip(tag: t)).toList(),
-                            ),
-                            if (reason.isNotEmpty) ...[
+                            if (status.isNotEmpty) ...[
                               const SizedBox(height: 4),
-                              Text(reason, style: const TextStyle(color: HyfaeColors.textDim, fontSize: 11)),
+                              Text(status, style: const TextStyle(color: HyfaeColors.textDim, fontSize: 11)),
                             ],
                           ],
                         ),

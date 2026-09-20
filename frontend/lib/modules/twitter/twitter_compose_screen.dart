@@ -134,8 +134,6 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
       await ref.read(twitterFeedProvider.notifier).createPost(
         content: text,
         tags: _selectedTags.isNotEmpty ? _selectedTags : null,
-        intentX: _showIntent ? _intentX : null,
-        intentY: _showIntent ? _intentY : null,
         media: media.isNotEmpty ? media : null,
       );
 

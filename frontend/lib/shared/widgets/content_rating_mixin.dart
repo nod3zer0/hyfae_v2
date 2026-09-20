@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../modules/trust/trust_service.dart';
+import '../../modules/trust/rating_service.dart';
 import '../../modules/twitter/twitter_post_screen.dart';
 import '../../modules/wiki/wiki_edit_screen.dart';
 import '../../modules/wiki/wiki_providers.dart';
-import '../../src/core/contracts/backend_contracts.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
+import '../engine/engine_helper.dart';
 import '../engine_provider.dart';
 import '../models/post.dart';
 import '../models/trust_compass_result.dart';
@@ -51,12 +51,11 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     final double weight = TrustCompassResult.weightFromY(y);
 
     try {
-      await TrustService.evaluateTrust(
+      await RatingService.rate(
         engine: ref.read(engineProvider),
-        subjectPub: ratingSubject.author.pubkey,
-        tags: ratingTags,
-        weight: weight,
+        postId: ratingSubject.id,
         agreement: x,
+        quality: weight,
       );
       if (mounted) showRatingNudges(weight: weight, agreement: x);
     } catch (e) {
@@ -138,30 +137,38 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
 
   Future<void> submitRepost(String? content, {double? intentX, double? intentY}) async {
     try {
-      await ref.read(engineProvider).send(
-        EngineRequest(
-          requestId: DateTime.now().millisecondsSinceEpoch,
-          module: 'twitter',
+      if (content != null && content.isNotEmpty) {
+        // v3 post.repost carries no commentary, so quote text goes out as a
+        // comment on the original post instead of being silently dropped.
+        await EngineHelper.sendCommand(
+          engine: ref.read(engineProvider),
+          module: 'comment',
+          operation: 'create',
+          payload: <String, Object?>{
+            'rootId': ratingSubject.id,
+            'parentId': null,
+            'content': content,
+          },
+        );
+      } else {
+        await EngineHelper.sendCommand(
+          engine: ref.read(engineProvider),
+          module: 'post',
           operation: BackendEndpoints.twitterPostRepost,
-          type: EngineOperationType.command,
           payload: <String, Object?>{
             'postId': ratingSubject.id,
-            if (content != null && content.isNotEmpty) 'content': content,
-            if (intentX != null && intentY != null) 'intentX': intentX,
-            if (intentX != null && intentY != null) 'intentY': intentY,
           },
-        ),
-      );
+        );
+      }
       // Quoting/reposting with the compass set is also an evaluation of the
       // original post, not just tone-tagging the new one — same signal the
       // rating panel sends, so the algorithm hears it either way.
       if (intentX != null && intentY != null) {
-        await TrustService.evaluateTrust(
+        await RatingService.rate(
           engine: ref.read(engineProvider),
-          subjectPub: ratingSubject.author.pubkey,
-          tags: ratingTags,
-          weight: TrustCompassResult.weightFromY(intentY),
+          postId: ratingSubject.id,
           agreement: intentX,
+          quality: TrustCompassResult.weightFromY(intentY),
         );
       }
     } catch (e) {

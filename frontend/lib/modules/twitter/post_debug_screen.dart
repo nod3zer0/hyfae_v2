@@ -7,7 +7,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../shared/engine/engine_helper.dart';
 import '../../shared/engine_provider.dart';
 import '../../shared/theme/app_theme.dart';
-import '../../src/core/contracts/backend_contracts.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 
 /// Shows the reconstructed raw Nostr event behind a post plus resolution
@@ -34,18 +33,16 @@ class _PostDebugScreenState extends ConsumerState<PostDebugScreen> {
   }
 
   Future<Map<String, Object?>> _load() async {
-    final engine = ref.read(engineProvider);
-    final event = await EngineHelper.sendRequest(
-      engine: engine,
-      module: 'twitter',
-      operation: BackendEndpoints.twitterPostDebug,
-      type: EngineOperationType.query,
+    // v3 has no post.debug op; the raw-event view backs onto post.get.
+    // The note's Raw field (the signed wire form, exactly as published)
+    // is what this screen exists to show.
+    final payload = await EngineHelper.sendQuery(
+      engine: ref.read(engineProvider),
+      module: 'post',
+      operation: BackendEndpoints.twitterPostGet,
       payload: {'postId': widget.postId},
     );
-    if (event.type == 'error') {
-      throw Exception(event.payload['message']?.toString() ?? 'post.debug failed');
-    }
-    return event.payload;
+    return payload;
   }
 
   void _copyToClipboard(String text) {
@@ -77,10 +74,30 @@ class _PostDebugScreenState extends ConsumerState<PostDebugScreen> {
           }
 
           final payload = snapshot.data!;
-          final rawEvent = payload['event'];
-          final debug = (payload['debug'] as Map?)?.cast<String, Object?>() ?? {};
-          final eventJson = const JsonEncoder.withIndent('  ').convert(rawEvent);
-          final media = (debug['media'] as List?)?.whereType<Map>().toList() ?? const [];
+          final note = (payload['note'] as Map?)?.cast<String, Object?>() ?? {};
+
+          // The note's Raw field is the signed wire form. Go marshals the
+          // []byte as base64, so decode it back to JSON text first.
+          final rawB64 = note['Raw']?.toString();
+          dynamic rawEvent;
+          if (rawB64 != null && rawB64.isNotEmpty) {
+            String rawJson;
+            try {
+              rawJson = utf8.decode(const Base64Decoder().convert(rawB64));
+            } on FormatException {
+              // Already plain JSON text, not base64.
+              rawJson = rawB64;
+            }
+            try {
+              rawEvent = const JsonDecoder().convert(rawJson);
+            } on FormatException {
+              rawEvent = rawJson;
+            }
+          }
+          final eventJson = rawEvent == null
+              ? '(no raw event stored for this note)'
+              : const JsonEncoder.withIndent('  ').convert(rawEvent);
+          final media = (note['Media'] as List?)?.whereType<Map>().toList() ?? const [];
 
           return ListView(
             padding: const EdgeInsets.all(16),
@@ -93,26 +110,14 @@ class _PostDebugScreenState extends ConsumerState<PostDebugScreen> {
                 ),
               ),
               _CodeBlock(text: eventJson),
-              if (debug['note'] != null) ...[
-                const SizedBox(height: 6),
-                Text(
-                  debug['note'].toString(),
-                  style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 10, fontStyle: FontStyle.italic),
-                ),
-              ],
               const SizedBox(height: 16),
               const _SectionHeader(title: 'Debug Info'),
-              _DebugRow(label: 'WoT score', value: '${debug['wotScore'] ?? ''}'),
-              if ((debug['replyTo'] as String?)?.isNotEmpty ?? false)
-                _DebugRow(label: 'Reply to', value: debug['replyTo'].toString()),
-              if ((debug['quotedEvent'] as String?)?.isNotEmpty ?? false)
-                _DebugRow(label: 'Quoted event', value: debug['quotedEvent'].toString()),
+              _DebugRow(label: 'Kind', value: note['Kind']?.toString() ?? ''),
               _DebugRow(
-                label: 'Author p2p',
-                value: (debug['authorMultiaddr'] as String?)?.isNotEmpty ?? false
-                    ? debug['authorMultiaddr'].toString()
-                    : '(none known)',
+                label: 'Author',
+                value: ((note['Author'] as Map?)?['Node'] as Map?)?['Pubkey']?.toString() ?? '',
               ),
+              _DebugRow(label: 'Tags', value: (note['Tags'] as List?)?.join(', ') ?? ''),
               if (media.isNotEmpty) ...[
                 const SizedBox(height: 12),
                 const Text(
@@ -233,9 +238,9 @@ class _MediaDebugCard extends StatelessWidget {
           _DebugRow(label: 'sha256', value: media['sha256']?.toString() ?? ''),
           _DebugRow(label: 'cid', value: media['cid']?.toString() ?? ''),
           _DebugRow(label: 'mime', value: media['mimeType']?.toString() ?? ''),
-          _DebugRow(label: 'size', value: '${media['fileSize'] ?? 0} bytes'),
+          _DebugRow(label: 'dimensions', value: '${media['width'] ?? '?'}x${media['height'] ?? '?'}'),
           _DebugRow(label: 'url', value: media['url']?.toString() ?? '(none)'),
-          _DebugRow(label: 'resolved', value: media['resolvedUrl']?.toString() ?? '(unresolved)'),
+          _DebugRow(label: 'fallback', value: media['fallbackUrl']?.toString() ?? '(none)'),
         ],
       ),
     );

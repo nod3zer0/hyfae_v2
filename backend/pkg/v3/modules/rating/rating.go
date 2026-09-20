@@ -445,6 +445,18 @@ type FriendAgreementsResponse struct {
 	Agreements []FriendAgreement `json:"agreements"`
 }
 
+// DisputesForPostRequest asks for one post's tag-repair disputes — the
+// read a post screen's repair list renders.
+type DisputesForPostRequest struct {
+	PostID string `json:"postId"`
+}
+
+// DisputesForPostResponse lists the post's disputes, most recently
+// raised first.
+type DisputesForPostResponse struct {
+	Disputes []repository.TagDispute `json:"disputes"`
+}
+
 func (r *Rating) Operations() []module.Operation {
 	return []module.Operation{
 		module.Op("rate", r.handleRate),
@@ -453,6 +465,7 @@ func (r *Rating) Operations() []module.Operation {
 		module.Op("dispute", r.handleDispute),
 		module.Op("resolveDispute", r.handleResolveDispute),
 		module.Op("friendAgreements", r.handleFriendAgreements),
+		module.Op("disputesFor", r.handleDisputesForPost),
 	}
 }
 
@@ -490,6 +503,27 @@ func (r *Rating) handleFriendAgreements(ctx context.Context, req FriendAgreement
 		return out[i].FriendPubkey < out[j].FriendPubkey
 	})
 	return FriendAgreementsResponse{Agreements: out}, nil
+}
+
+// handleDisputesForPost lists one post's tag-repair disputes, most
+// recently raised first. Everyone's disputes for the post, not just
+// self's: which repairs exist is public state (each was a published
+// claim), honoring them is the resolver's private call. A storeless
+// engine gets an empty list, not an error — the degrade-without-store
+// shape every read op here uses.
+func (r *Rating) handleDisputesForPost(ctx context.Context, req DisputesForPostRequest) (DisputesForPostResponse, error) {
+	if req.PostID == "" {
+		return DisputesForPostResponse{}, fmt.Errorf("rating: postId is required")
+	}
+	st := r.snapshot()
+	if st.disputes == nil {
+		return DisputesForPostResponse{Disputes: []repository.TagDispute{}}, nil
+	}
+	disputes, err := st.disputes.ListForPost(ctx, req.PostID)
+	if err != nil {
+		return DisputesForPostResponse{}, fmt.Errorf("rating: list disputes for %q: %w", req.PostID, err)
+	}
+	return DisputesForPostResponse{Disputes: disputes}, nil
 }
 
 // averageTrust is this node's own trust in person, averaged across tags —

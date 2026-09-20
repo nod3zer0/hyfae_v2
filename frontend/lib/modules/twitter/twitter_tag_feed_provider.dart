@@ -32,13 +32,11 @@ class TwitterTagFeedController extends Notifier<TwitterFeedState> {
       await ref.read(engineProvider).send(
             EngineRequest(
               requestId: _nextRequestId(),
-              module: 'twitter',
-              operation: BackendEndpoints.twitterFeedByTag,
+              module: 'post',
+              operation: BackendEndpoints.twitterFeedGet,
               type: EngineOperationType.query,
               payload: <String, Object?>{
                 'tag': tag,
-                'includeChildren': true,
-                'limit': 40,
               },
             ),
           );
@@ -46,11 +44,11 @@ class TwitterTagFeedController extends Notifier<TwitterFeedState> {
   }
 
   void _onEvent(EngineEvent event) {
-    if (event.module != 'twitter') return;
-    if (event.operation == BackendEndpoints.twitterFeedByTag &&
+    if (event.module != 'post') return;
+    if (event.operation == BackendEndpoints.twitterFeedGet &&
         event.type == 'result') {
-      final List<dynamic> rawItems = event.payload['items'] as List? ?? [];
-      final List<Post> posts = rawItems
+      final List<dynamic> rawPosts = event.payload['posts'] as List? ?? [];
+      final List<Post> posts = rawPosts
           .map((raw) => PostSerializer.fromJson(raw as Map<String, Object?>))
           .toList();
       state = state.copyWith(posts: posts, loading: false);

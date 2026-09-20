@@ -20,3 +20,7 @@ WHERE post_id = ? AND tag = ? AND disputer_pubkey = ? AND status = 'pending';
 -- name: ListDisputes :many
 SELECT post_id, tag, disputer_pubkey, status, created_at
 FROM tag_disputes ORDER BY created_at DESC;
+
+-- name: ListDisputesForPost :many
+SELECT post_id, tag, disputer_pubkey, status, created_at
+FROM tag_disputes WHERE post_id = ? ORDER BY created_at DESC;

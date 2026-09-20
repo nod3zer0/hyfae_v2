@@ -390,6 +390,20 @@ _None._
 | `dispute` | `repository.TagDispute` |
 | `published` | `bool` |
 
+### rating.disputesFor
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `postId` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `disputes` | `[]repository.TagDispute` |
+
 ### rating.friendAgreements
 
 **Request**

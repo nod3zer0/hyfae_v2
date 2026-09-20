@@ -47,7 +47,7 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
           .send(
             EngineRequest(
               requestId: _nextRequestId(),
-              module: 'twitter',
+              module: 'post',
               operation: BackendEndpoints.twitterFeedGet,
               type: EngineOperationType.query,
               payload: const <String, Object?>{'limit': 40},
@@ -58,48 +58,10 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
     }
   }
 
-  Future<void> sendAction({
-    required String operation,
-    required String postId,
-    int? rating,
-    String? content,
-    double? intentX,
-    double? intentY,
-  }) async {
-    _applyOptimisticAction(
-      operation: operation,
-      postId: postId,
-      rating: rating,
-    );
-
-    try {
-      await ref
-          .read(engineProvider)
-          .send(
-            EngineRequest(
-              requestId: _nextRequestId(),
-              module: 'twitter',
-              operation: operation,
-              type: EngineOperationType.command,
-              payload: <String, Object?>{
-                'postId': postId,
-                if (rating != null) 'wotRating': rating,
-                if (content != null) 'content': content,
-                if (intentX != null && intentY != null) 'intentX': intentX,
-                if (intentX != null && intentY != null) 'intentY': intentY,
-              },
-            ),
-          );
-    } catch (_) {
-      // keep optimistic UI in local/demo mode
-    }
-  }
 
   Future<void> createPost({
     required String content,
     List<String>? tags,
-    double? intentX,
-    double? intentY,
     List<MediaAttachment>? media,
   }) async {
     final Post localPost = Post(
@@ -119,14 +81,12 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
           .send(
             EngineRequest(
               requestId: _nextRequestId(),
-              module: 'twitter',
+              module: 'post',
               operation: BackendEndpoints.twitterPostCreate,
               type: EngineOperationType.command,
               payload: <String, Object?>{
                 'content': content,
                 if (tags != null && tags.isNotEmpty) 'tags': tags,
-                if (intentX != null && intentY != null) 'intentX': intentX,
-                if (intentX != null && intentY != null) 'intentY': intentY,
                 if (media != null && media.isNotEmpty)
                   'media': media.map((m) => m.toJson()).toList(),
               },
@@ -138,19 +98,15 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
   }
 
   void _onEvent(EngineEvent event) {
-    if (event.module != 'twitter') {
+    if (event.module != 'post') {
       return;
     }
 
     if (event.operation == BackendEndpoints.twitterPostCreate && event.type == 'result') {
-      // The optimistic local post above was built purely from the upload
-      // response, before any server-side media resolution ever ran (see
-      // pkg/twitter/twitter.go's resolveMediaURL, only invoked when
-      // building feed responses) — post.create's own response doesn't
-      // include resolved media either. Re-fetching the feed (like the
-      // repost handler below already does) replaces it with the real,
-      // backend-resolved post instead of trying to patch fields we don't
-      // have here.
+      // The optimistic local post above was built from the create response,
+      // which reflects only what we uploaded. Re-fetching the feed (like the
+      // repost handler below) replaces it with the stored, engagement-complete
+      // post instead of trying to patch fields we don't have here.
       _requestInitialFeed();
     }
 
@@ -159,8 +115,8 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
     }
 
     if (event.operation == BackendEndpoints.twitterFeedGet && event.type == 'result') {
-      final Object? items = event.payload['items'];
-      final List<Post> parsed = (items as List?)?.whereType<Map>()
+      final Object? posts = event.payload['posts'];
+      final List<Post> parsed = (posts as List?)?.whereType<Map>()
               .map((Map item) => PostSerializer.fromJson(item.cast<String, Object?>()))
               .toList(growable: false) ??
           <Post>[];
@@ -171,55 +127,6 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
     }
   }
 
-  void _applyOptimisticAction({
-    required String operation,
-    required String postId,
-    int? rating,
-  }) {
-    final List<Post> updated = state.posts
-        .map((Post post) {
-          if (post.id != postId) {
-            return post;
-          }
-
-          if (operation == BackendEndpoints.twitterPostLike) {
-            return post.copyWith(
-              likeCount: post.likeCount + 1,
-              wotScore: _nextWot(post.wotScore, rating),
-            );
-          }
-
-          if (operation == BackendEndpoints.twitterPostRepost) {
-            return post.copyWith(
-              repostCount: post.repostCount + 1,
-              wotScore: _nextWot(post.wotScore, rating),
-              isBoostedByNetwork: true,
-            );
-          }
-
-          if (operation == BackendEndpoints.twitterPostReply) {
-            return post.copyWith(
-              replyCount: post.replyCount + 1,
-              wotScore: _nextWot(post.wotScore, rating),
-            );
-          }
-
-          return post;
-        })
-        .toList(growable: false);
-
-    state = state.copyWith(posts: updated);
-  }
-
-  double _nextWot(double? current, int? rating) {
-    if (rating == null) {
-      return current ?? 3;
-    }
-    if (current == null) {
-      return rating.toDouble();
-    }
-    return (current + rating) / 2;
-  }
 
   int _nextRequestId() => ++_requestCounter;
 }

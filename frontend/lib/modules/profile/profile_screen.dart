@@ -624,8 +624,9 @@ class _ReputationTab extends ConsumerStatefulWidget {
 class _ReputationTabState extends ConsumerState<_ReputationTab> {
   // 'network.trust.get_profile' has no v3 module, and no rating-module
   // op returns the per-tag axes the old radar chart wanted — so the tab
-  // renders an explicit empty state rather than fabricated scores. The
-  // data-driven layout returns with ticket 26's rating.trust surface.
+  // renders an explicit empty state rather than fabricated scores. If a
+  // per-tag profile read is added to the rating module later, the
+  // data-driven layout can return on top of it.
 
   @override
   Widget build(BuildContext context) {
@@ -670,8 +671,8 @@ class _ReputationTabState extends ConsumerState<_ReputationTab> {
 
           // No fabricated scores: with no graph-read API on the wire
           // there is no trust data to show, so the tab says exactly
-          // that. The radar's per-tag axes and the score card return
-          // with ticket 26's rating.trust surface.
+          // that. If a per-tag profile read lands later, the radar's
+          // per-tag axes and the score card can return on top of it.
           Container(
             padding: const EdgeInsets.all(24),
             decoration: BoxDecoration(
