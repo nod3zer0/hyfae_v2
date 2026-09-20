@@ -4,20 +4,20 @@
 
 **Blocked by:** 06, 09, 11, 13, 22, 23, 24, 25, 26, 27, 28, 29, 33. Phase B's remaining work (tagged posting/wiki UI) is additionally blocked by 18, 19, 20 (added by the tracker-reconciliation review: per-tag relay routing, so the feeds aren't built against the day-zero seed). The 22–33 additions come from the 2026-09-19 frontend↔v3 gap audit (see Comments): the full app cutover those criteria describe is now decomposed into one ticket per module cluster, and this ticket closes when they all do. Criterion 2's workflow list (friend, post, comment, react, wiki) explicitly does **not** include DM/chat — ticket 31 carries DM and must not gate this one.
 
-**Status:** in-progress (Phase A done; Phase B partially done — identity + friendship cut over, dead trees removed, comment remap and FFI round-trip suite rebuilt; the remaining post/wiki/react/dm/bazaar screens' cutover is decomposed into tickets 22–33 per the gap audit; criterion 1's remaining half — pointing `frontend/BACKEND_API.md` at the generator — folded into 33)
+**Status:** done (2026-09-20) — Phase A landed, and Phase B's decomposition (tickets 22–33, one per module cluster from the gap audit) is now fully landed: 22 honesty/hygiene, 23 relay, 24 rendezvous, 25 follow, 26 post/trust vocabulary, 27 wiki backend gaps, 28 wiki Dart remap, 29 retired-concepts removal, 30 media Dart cutover, 31 phase-1 DM placeholder (phase 2 is the port, deliberately not gating this ticket), 32 push delivery, 33 contract gate + doc cutover (which closed criterion 1's remaining half — `frontend/BACKEND_API.md` is now generator output, gated by the manifest freshness test). Criterion 2's workflow list (friend, post, comment, react, wiki) is fully live against v3; no code path talks to the old engine anymore (33's literal sweep + conformance gate enforce it mechanically); dropped-module nav/screens were removed and bazaar keeps its screen.
 
 This ticket turned out to be far larger and more architecturally ambiguous than any prior one — it spans two languages (Go backend + Dart/Flutter frontend), and scoping it (see Phase A's own research) surfaced that no FFI/HTTP bridge to `pkg/v3/engine` existed at all, `module.Operation` carried no reflectable type info, no v3 `bazaar` module existed, and every frontend provider hardcodes the old engine's entirely-different module/operation vocabulary. Per an explicit user decision, the ticket was split:
 
 - **Phase A** (backend-only Go): reflectable operation metadata, the doc generator, a minimal `bazaar` module, and retrofitting `cmd/hyfae_ffi` to construct and drive a real `pkg/v3/engine.Engine`. Done — see below.
-- **Phase B** (Flutter app rewrite/cutover): criteria 2-4 below, plus pointing `frontend/BACKEND_API.md` at the Phase A generator's output. In progress — see "Phase B: In progress" below for what's done and why the rest is paused.
+- **Phase B** (Flutter app rewrite/cutover): criteria 2-4 below, plus pointing `frontend/BACKEND_API.md` at the Phase A generator's output. Done via the 22–33 decomposition — see "Phase B: In progress" below for the in-flight history of how it landed piece by piece, and the status line above for the closing state.
 
-None of the checkboxes below are checked yet — they describe the *whole* ticket, and criteria 2-4 specifically require Phase B, which is only partially done.
+None of the checkboxes below are checked yet — they describe the *whole* ticket, and criteria 2-4 specifically require Phase B, which is only partially done. *(Superseded: all boxes are now checked — see the status line; this paragraph kept as the in-flight record.)*
 
-- [ ] The API documentation the frontend uses is produced from the module registry, not hand-written, and stays accurate as operations change.
-- [ ] The Flutter app performs its full core workflow — add a friend, post with tags, comment, react, write a wiki article — entirely against the new engine.
-- [ ] No code path in the app talks to the old engine after this ticket lands.
-- [ ] Navigation entries and screens for dropped modules (Reddit, market, stories) are removed from the app.
-- [ ] The showcase module's screen remains present and functional, demonstrating the new module contract.
+- [x] The API documentation the frontend uses is produced from the module registry, not hand-written, and stays accurate as operations change.
+- [x] The Flutter app performs its full core workflow — add a friend, post with tags, comment, react, write a wiki article — entirely against the new engine.
+- [x] No code path in the app talks to the old engine after this ticket lands.
+- [x] Navigation entries and screens for dropped modules (Reddit, market, stories) are removed from the app.
+- [x] The showcase module's screen remains present and functional, demonstrating the new module contract.
 
 ## Phase A: Done
 
@@ -42,7 +42,7 @@ While fixing #1-3, my own first attempt (nil-ing `reqQueue`/`done` after use) in
 
 All new/changed code covered by tests; full backend `go build`/`go vet`/`go test` pass green, `-race` clean across every changed package tree (the only `-race` failures are pre-existing, already-documented go-nostr-internal races in `pkg/v3/network`'s WSSDialer tests — confirmed unrelated by passing cleanly without `-race`, and by touching none of the files involved).
 
-## Phase B: In progress
+## Phase B: In progress *(now: done, via 22–33)*
 
 **New backend gap found and fixed before any Dart was written:** five `repository.*` structs (`Friendship`, `Rating`, `TagDispute`, `WikiRevision`, `WikiMergeRequest`) had no `json:"..."` tags at all, so they marshaled as PascalCase instead of the camelCase every other v3 API shape uses — invisible in `API.md` only because `apidoc`'s reflection is deliberately one level deep. Added tags matching the established convention; `pkg/v3/repository/repository_test.go` (new) pins the exact camelCase wire shape for all five so this can't regress silently again. `API.md` was regenerated and is byte-for-byte unchanged (confirms the one-level-deep limitation didn't already leak this), and `TestAPIDoc_IsUpToDate` still passes.
 
