@@ -36,4 +36,26 @@ idempotence, cascade delete of mention edges when a note is deleted,
 ListMentionsOf ordering. Remember: query comments in
 `queries/*.sql` must stay ASCII-only (sqlc lexer quirk).
 
-**Status:** unstarted
+**Status:** DONE
+
+Implementation notes:
+- `NoteRepository.ListByAuthorAndTag(ctx, author, tag, kind)` - new sqlc
+  query `ListNotesByAuthorAndTag` (notes join note_tags with the author
+  conjunct added, kind-scoped, newest-first), implemented on
+  `sqlNoteRepo` with the same deliberate tag-attach N+1 as `ListByTag`.
+- `post_mentions` table: PK `(mentioning_id, mentioned_id)`; `mentioned_id`
+  REFERENCES notes ON DELETE CASCADE, but `mentioning_id` is deliberately
+  NOT a foreign key - backfill can deliver a mention before the
+  mentioning post itself, and such a row must stay in the table rather
+  than being cascaded away (schema.sql comment records the rationale).
+  Deviation from the ticket sketch (which had both sides FK+cascade):
+  done on purpose, mirror of post_reposts / wiki_merge_responses.
+- `idx_post_mentions_mentioned` reverse index as specified.
+- `SaveMention` = insert-or-ignore (idempotent); `ListMentionsOf` returns
+  fully-loaded notes (tags attached) dropping LEFT-JOIN misses until the
+  mentioning note is ingested - the backlinks surface renders held notes
+  only.
+- New queries/mentions.sql carries the ASCII-only comment banner.
+- Tests (6, sql/notes_test.go): intersection correctness incl. kind
+  scoping, empty-result shape, idempotence, ordering+tags, invisible-
+  until-ingested backfill case, cascade on mentioned-note delete.

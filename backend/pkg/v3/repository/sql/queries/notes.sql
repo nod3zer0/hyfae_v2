@@ -57,6 +57,17 @@ JOIN note_tags t ON t.note_id = n.id
 WHERE t.tag = ? AND n.kind = ?
 ORDER BY n.timestamp DESC;
 
+-- name: ListNotesByAuthorAndTag :many
+-- The shelf's tagged path (shelf-mentions): one author's notes carrying
+-- one tag, kind-scoped exactly like ListNotesByTag - same join, same
+-- ordering, with the author filter added. Tags are flat (ADR 0010):
+-- the literal tag only, alias expansion is a module-layer decision.
+SELECT n.id, n.content, n.timestamp, n.author_pubkey, n.kind, n.root_id, n.parent_id, n.parent_author, n.raw_event
+FROM notes n
+JOIN note_tags t ON t.note_id = n.id
+WHERE n.author_pubkey = ? AND t.tag = ? AND n.kind = ?
+ORDER BY n.timestamp DESC;
+
 -- Latest label per (post, labeler): a relabel replaces, a stale replay
 -- cannot flip a newer label back (ticket 14, the wiki_endorsements guard
 -- shape).

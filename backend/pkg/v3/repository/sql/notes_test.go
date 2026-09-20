@@ -498,3 +498,199 @@ func TestNotes_LabelOpenVocabulary(t *testing.T) {
 		t.Fatal("SaveLabel with an unknown namespace should fail the CHECK constraint")
 	}
 }
+
+func testNoteBy(id, author string, kind int, ts int64, tags ...string) network.Note {
+	n := testNote(id, ts, tags...)
+	n.Author = social.Contact{Node: social.NewNode(author, "")}
+	n.Kind = kind
+	return n
+}
+
+func TestNotes_ListByAuthorAndTagIntersectsAuthorTagAndKind(t *testing.T) {
+	store := openTestStore(t)
+	ctx := context.Background()
+
+	// In the intersection: alice's kind-1 post tagged dune.
+	if err := store.Notes().Save(ctx, testNoteBy("want1", "alice", 1, 500, "dune", "books")); err != nil {
+		t.Fatal(err)
+	}
+	// Out on author.
+	if err := store.Notes().Save(ctx, testNoteBy("other-author", "bob", 1, 400, "dune")); err != nil {
+		t.Fatal(err)
+	}
+	// Out on tag.
+	if err := store.Notes().Save(ctx, testNoteBy("other-tag", "alice", 1, 300, "lotr")); err != nil {
+		t.Fatal(err)
+	}
+	// Out on kind: a comment copies its root's tags for rating credit, so
+	// the kind scope is what keeps it out of the shelf.
+	if err := store.Notes().Save(ctx, testNoteBy("other-kind", "alice", 1111, 200, "dune")); err != nil {
+		t.Fatal(err)
+	}
+	// In the intersection, older: ordering matters below.
+	if err := store.Notes().Save(ctx, testNoteBy("want2", "alice", 1, 100, "dune")); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := store.Notes().ListByAuthorAndTag(ctx, "alice", "dune", 1)
+	if err != nil {
+		t.Fatalf("ListByAuthorAndTag: %v", err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("ListByAuthorAndTag = %v notes, want exactly the 2 in the intersection", len(got))
+	}
+	if got[0].ID != "want1" || got[1].ID != "want2" {
+		t.Fatalf("order = %s,%s, want newest first (want1, want2)", got[0].ID, got[1].ID)
+	}
+	if len(got[0].Tags) != 2 {
+		t.Fatalf("tags attached = %v, want the saved tag set", got[0].Tags)
+	}
+}
+
+func TestNotes_ListByAuthorAndTagOnUnknownCombinationReturnsEmpty(t *testing.T) {
+	store := openTestStore(t)
+	ctx := context.Background()
+
+	if err := store.Notes().Save(ctx, testNoteBy("n1", "alice", 1, 100, "dune")); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := store.Notes().ListByAuthorAndTag(ctx, "alice", "lotr", 1)
+	if err != nil {
+		t.Fatalf("ListByAuthorAndTag: %v", err)
+	}
+	if len(got) != 0 {
+		t.Fatalf("ListByAuthorAndTag = %v, want empty", got)
+	}
+}
+
+func TestNotes_SaveMentionIsIdempotent(t *testing.T) {
+	store := openTestStore(t)
+	ctx := context.Background()
+
+	if err := store.Notes().Save(ctx, testNoteBy("mentioning", "alice", 1, 100)); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Notes().Save(ctx, testNoteBy("mentioned", "bob", 1, 50)); err != nil {
+		t.Fatal(err)
+	}
+
+	for i := 0; i < 3; i++ {
+		if err := store.Notes().SaveMention(ctx, "mentioning", "mentioned"); err != nil {
+			t.Fatalf("SaveMention attempt %d: %v", i, err)
+		}
+	}
+
+	got, err := store.Notes().ListMentionsOf(ctx, "mentioned")
+	if err != nil {
+		t.Fatalf("ListMentionsOf: %v", err)
+	}
+	if len(got) != 1 || got[0].ID != "mentioning" {
+		t.Fatalf("ListMentionsOf = %v, want one collapsed mention", got)
+	}
+}
+
+func TestNotes_ListMentionsOfReturnsMentioningNotesMostRecentFirst(t *testing.T) {
+	store := openTestStore(t)
+	ctx := context.Background()
+
+	if err := store.Notes().Save(ctx, testNoteBy("target", "bob", 1, 10)); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Notes().Save(ctx, testNoteBy("older", "alice", 1, 100, "dune")); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Notes().Save(ctx, testNoteBy("newer", "carol", 1, 200, "dune")); err != nil {
+		t.Fatal(err)
+	}
+	// A mention of a different post must not leak in.
+	if err := store.Notes().Save(ctx, testNoteBy("elsewhere", "dan", 1, 300)); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Notes().Save(ctx, testNoteBy("other-target", "erin", 1, 20)); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, m := range [][2]string{{"older", "target"}, {"newer", "target"}, {"elsewhere", "other-target"}} {
+		if err := store.Notes().SaveMention(ctx, m[0], m[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	got, err := store.Notes().ListMentionsOf(ctx, "target")
+	if err != nil {
+		t.Fatalf("ListMentionsOf: %v", err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("ListMentionsOf = %v notes, want the 2 mentioning target", len(got))
+	}
+	if got[0].ID != "newer" || got[1].ID != "older" {
+		t.Fatalf("order = %s,%s, want newest first (newer, older)", got[0].ID, got[1].ID)
+	}
+	if len(got[0].Tags) != 1 || got[0].Tags[0] != "dune" {
+		t.Fatalf("tags attached = %v, want the saved tag set", got[0].Tags)
+	}
+}
+
+func TestNotes_MentionOfANoteWeNeverIngestedStaysInvisibleUntilIngested(t *testing.T) {
+	store := openTestStore(t)
+	ctx := context.Background()
+
+	if err := store.Notes().Save(ctx, testNoteBy("target", "bob", 1, 10)); err != nil {
+		t.Fatal(err)
+	}
+	// Backfill ordering: the mention arrives before the mentioning post.
+	if err := store.Notes().SaveMention(ctx, "ghost", "target"); err != nil {
+		t.Fatalf("SaveMention without the mentioning note: %v", err)
+	}
+
+	got, err := store.Notes().ListMentionsOf(ctx, "target")
+	if err != nil {
+		t.Fatalf("ListMentionsOf: %v", err)
+	}
+	if len(got) != 0 {
+		t.Fatalf("ListMentionsOf = %v, want empty until the mentioner is held", got)
+	}
+
+	if err := store.Notes().Save(ctx, testNoteBy("ghost", "alice", 1, 100)); err != nil {
+		t.Fatal(err)
+	}
+	got, err = store.Notes().ListMentionsOf(ctx, "target")
+	if err != nil {
+		t.Fatalf("ListMentionsOf after ingest: %v", err)
+	}
+	if len(got) != 1 || got[0].ID != "ghost" {
+		t.Fatalf("ListMentionsOf after ingest = %v, want the mention surfaced", got)
+	}
+}
+
+func TestNotes_DeleteOfMentionedNoteCascadesItsMentions(t *testing.T) {
+	store := openTestStore(t)
+	ctx := context.Background()
+
+	if err := store.Notes().Save(ctx, testNoteBy("mentioning", "alice", 1, 100)); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Notes().Save(ctx, testNoteBy("mentioned", "bob", 1, 50)); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Notes().SaveMention(ctx, "mentioning", "mentioned"); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := store.Notes().Delete(ctx, "mentioned"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := store.Notes().ListMentionsOf(ctx, "mentioned")
+	if err != nil {
+		t.Fatalf("ListMentionsOf: %v", err)
+	}
+	if len(got) != 0 {
+		t.Fatalf("mentions after deleting the mentioned note = %v, want cascade-emptied", got)
+	}
+	// The mentioning post itself survives: only the edge and the deleted
+	// note are gone.
+	if _, err := store.Notes().Get(ctx, "mentioning"); err != nil {
+		t.Fatalf("mentioning note should survive, Get: %v", err)
+	}
+}

@@ -148,6 +148,26 @@ func (r *sqlNoteRepo) ListByTag(ctx context.Context, tag string, kind int) ([]ne
 	return notes, err
 }
 
+// ListByAuthorAndTag is the shelf's tagged path: ListByTag's indexed
+// junction lookup with the author conjunct added, same kind scoping and
+// same ordering. Same deliberate tag-attach N+1 as ListByTag.
+func (r *sqlNoteRepo) ListByAuthorAndTag(ctx context.Context, author, tag string, kind int) ([]network.Note, error) {
+	var notes []network.Note
+	err := withTx(ctx, r.pool, r.q, func(q *db.Queries) error {
+		rows, err := q.ListNotesByAuthorAndTag(ctx, db.ListNotesByAuthorAndTagParams{
+			AuthorPubkey: author,
+			Tag:          tag,
+			Kind:         int64(kind),
+		})
+		if err != nil {
+			return err
+		}
+		notes, err = attachTagsToAll(ctx, q, notesFromRows(rows))
+		return err
+	})
+	return notes, err
+}
+
 // ListByRoot is a comment thread's storage (ticket 11): every note whose
 // root_id is rootID — a comment at any nesting depth, regardless of which
 // immediate parent it replies to — oldest first, the natural order for
@@ -210,6 +230,54 @@ func postLabelsFromRows(rows []db.PostLabel) []repository.PostLabel {
 		}
 	}
 	return out
+}
+
+// ─── mentions (shelf-mentions) ────────────────────────────────────────────────
+
+func (r *sqlNoteRepo) SaveMention(ctx context.Context, mentioningID, mentionedID string) error {
+	return r.q.SavePostMention(ctx, db.SavePostMentionParams{
+		MentioningID: mentioningID,
+		MentionedID:  mentionedID,
+	})
+}
+
+// ListMentionsOf returns the mentioning side as fully-loaded notes (tags
+// attached, one tx like every other note read). ListPostMentions is a
+// LEFT JOIN by design (backfill can deliver a mention before the
+// mentioning post); rows whose note this node has never ingested scan
+// back with an invalid Timestamp and are dropped here — the backlinks
+// surface renders held notes, never bare references, and counts the
+// same set.
+func (r *sqlNoteRepo) ListMentionsOf(ctx context.Context, postID string) ([]network.Note, error) {
+	var notes []network.Note
+	err := withTx(ctx, r.pool, r.q, func(q *db.Queries) error {
+		rows, err := q.ListPostMentions(ctx, postID)
+		if err != nil {
+			return err
+		}
+		for _, row := range rows {
+			if !row.Timestamp.Valid {
+				continue
+			}
+			n, err := attachTags(ctx, q, noteFromRow(db.Note{
+				ID:           row.MentioningID,
+				Content:      row.Content.String,
+				Timestamp:    row.Timestamp.Int64,
+				AuthorPubkey: row.AuthorPubkey.String,
+				Kind:         row.Kind.Int64,
+				RootID:       row.RootID,
+				ParentID:     row.ParentID,
+				ParentAuthor: row.ParentAuthor,
+				RawEvent:     row.RawEvent,
+			}))
+			if err != nil {
+				return err
+			}
+			notes = append(notes, n)
+		}
+		return nil
+	})
+	return notes, err
 }
 
 // ─── mapping helpers ──────────────────────────────────────────────────────────

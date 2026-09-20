@@ -185,6 +185,57 @@ func (q *Queries) ListNotesByAuthor(ctx context.Context, authorPubkey string) ([
 	return items, nil
 }
 
+const listNotesByAuthorAndTag = `-- name: ListNotesByAuthorAndTag :many
+SELECT n.id, n.content, n.timestamp, n.author_pubkey, n.kind, n.root_id, n.parent_id, n.parent_author, n.raw_event
+FROM notes n
+JOIN note_tags t ON t.note_id = n.id
+WHERE n.author_pubkey = ? AND t.tag = ? AND n.kind = ?
+ORDER BY n.timestamp DESC
+`
+
+type ListNotesByAuthorAndTagParams struct {
+	AuthorPubkey string
+	Tag          string
+	Kind         int64
+}
+
+// The shelf's tagged path (shelf-mentions): one author's notes carrying
+// one tag, kind-scoped exactly like ListNotesByTag - same join, same
+// ordering, with the author filter added. Tags are flat (ADR 0010):
+// the literal tag only, alias expansion is a module-layer decision.
+func (q *Queries) ListNotesByAuthorAndTag(ctx context.Context, arg ListNotesByAuthorAndTagParams) ([]Note, error) {
+	rows, err := q.db.QueryContext(ctx, listNotesByAuthorAndTag, arg.AuthorPubkey, arg.Tag, arg.Kind)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Note{}
+	for rows.Next() {
+		var i Note
+		if err := rows.Scan(
+			&i.ID,
+			&i.Content,
+			&i.Timestamp,
+			&i.AuthorPubkey,
+			&i.Kind,
+			&i.RootID,
+			&i.ParentID,
+			&i.ParentAuthor,
+			&i.RawEvent,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listNotesByKind = `-- name: ListNotesByKind :many
 SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event
 FROM notes WHERE kind = ? ORDER BY timestamp DESC

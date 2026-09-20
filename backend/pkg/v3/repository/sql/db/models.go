@@ -84,6 +84,11 @@ type PostLabel struct {
 	CreatedAt     int64
 }
 
+type PostMention struct {
+	MentioningID string
+	MentionedID  string
+}
+
 type PostRepost struct {
 	PostID         string
 	ReposterPubkey string

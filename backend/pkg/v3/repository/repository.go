@@ -67,6 +67,11 @@ type NoteRepository interface {
 	// root's tags for rating credit, so a tag-only lookup would otherwise
 	// mix comments in with whatever kind the caller actually wants.
 	ListByTag(ctx context.Context, tag string, kind int) ([]network.Note, error)
+	// ListByAuthorAndTag is ListByTag with one more conjunct — one
+	// author's notes of the given kind carrying the literal tag, newest
+	// first (shelf-mentions): the storage behind post.shelf's tagged
+	// path. Alias expansion is deliberately not this layer's job.
+	ListByAuthorAndTag(ctx context.Context, author, tag string, kind int) ([]network.Note, error)
 	// ListByRoot returns every note in a thread (a comment at any nesting
 	// depth whose ReplyTo.Root is rootID), oldest first — the storage
 	// behind reading a discussion (ticket 11).
@@ -100,6 +105,20 @@ type NoteRepository interface {
 	// one post, most recently attached first, each carrying the joined
 	// revision when this node has it (Revision nil otherwise).
 	ListPostContext(ctx context.Context, postID string) ([]PostWikiContext, error)
+
+	// --- Mentions (shelf-mentions) ---
+
+	// SaveMention records that the note mentioningID references the note
+	// mentionedID. Idempotent: a re-ingested mention collapses to one
+	// row, matching Save's discipline.
+	SaveMention(ctx context.Context, mentioningID, mentionedID string) error
+	// ListMentionsOf returns every locally held note that mentions
+	// postID, most recently mentioned first, tags included. Backfill
+	// ordering means a mention can arrive before the mentioning note
+	// itself; such a row stays invisible to this list (and to any count
+	// the caller derives from it) until the note is ingested — the
+	// backlinks panel renders held notes, never bare references.
+	ListMentionsOf(ctx context.Context, postID string) ([]network.Note, error)
 }
 
 // PostLabel is one labeler's current kind:1985 NIP-32 label on one post

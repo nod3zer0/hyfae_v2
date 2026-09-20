@@ -81,6 +81,23 @@ CREATE TABLE IF NOT EXISTS ratings (
 -- rater_pubkey-only or rater+author predicate.
 CREATE INDEX IF NOT EXISTS idx_ratings_rater_author ON ratings(rater_pubkey, author_pubkey);
 
+-- A post-to-post reference (shelf-mentions): the mentioning post names
+-- the mentioned post inline (plain, no-stance). One direction per edge.
+-- mentioning_id must NOT FK to notes with cascade delete: a mention
+-- whose mentioning post this node no longer holds (relay backfill
+-- delivered the reference before the post itself, or the post was
+-- pruned) is still a live signal for the backlinks panel — the join in
+-- ListPostMentions degrades such a row to the bare reference rather
+-- than letting SQL vanish it. mentioned_id cascades because a mention
+-- of a post that is gone is noise regardless.
+CREATE TABLE IF NOT EXISTS post_mentions (
+    mentioning_id TEXT NOT NULL,
+    mentioned_id  TEXT NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+    PRIMARY KEY (mentioning_id, mentioned_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_post_mentions_mentioned ON post_mentions(mentioned_id);
+
 -- Tag-repair: a claim that tag is irrelevant to post_id (ADR 0008).
 CREATE TABLE IF NOT EXISTS tag_disputes (
     post_id         TEXT    NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
