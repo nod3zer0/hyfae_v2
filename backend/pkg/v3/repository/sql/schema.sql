@@ -323,3 +323,25 @@ CREATE TABLE IF NOT EXISTS follow_lists (
     follower   TEXT    NOT NULL PRIMARY KEY,
     updated_at INTEGER NOT NULL
 );
+
+-- Direct messages (ticket 31 phase 2, ADR 0025): every decrypted DM
+-- rumor this node has seen -- its own sends and ingested gift wraps
+-- alike -- one row per message, append-only. The rumor id is the
+-- primary key because it is content-derived (GiftUnwrap recomputes it
+-- from the rumor's fields), so the same wrap arriving over two relays
+-- or replayed after a restart stores one row, not two: idempotent by
+-- construction, no dedup logic needed. "peer" is the other party from
+-- this node's point of view (the recipient for a row this node
+-- authored, the author for an ingested one) so both directions of a
+-- conversation share one peer key and the conversations query is a
+-- plain GROUP BY. A conversation is a query over these rows, never a
+-- stored thread entity (ADR 0025's client-derived rule).
+CREATE TABLE IF NOT EXISTS dm_messages (
+    id         TEXT    PRIMARY KEY,
+    author     TEXT    NOT NULL,
+    peer       TEXT    NOT NULL,
+    content    TEXT    NOT NULL,
+    created_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_dm_messages_peer ON dm_messages(peer, created_at);

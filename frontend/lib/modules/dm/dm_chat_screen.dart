@@ -1,0 +1,169 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../shared/theme/app_theme.dart';
+import '../../src/core/identity/identity_provider.dart';
+import 'dm_provider.dart';
+
+/// One direct-message thread (ticket 31 phase 2): the full history with
+/// one peer, newest at the bottom, plus the composer. No local echo:
+/// a message appears when the engine has stored it — a send that failed
+/// never looks delivered (ticket 22's honesty rule).
+class DmChatScreen extends ConsumerStatefulWidget {
+  const DmChatScreen({super.key, required this.peerPubkey});
+
+  final String peerPubkey;
+
+  @override
+  ConsumerState<DmChatScreen> createState() => _DmChatScreenState();
+}
+
+class _DmChatScreenState extends ConsumerState<DmChatScreen> {
+  final _controller = TextEditingController();
+  final _scrollController = ScrollController();
+  bool _sending = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send() async {
+    final text = _controller.text.trim();
+    if (text.isEmpty || _sending) {
+      return;
+    }
+    setState(() => _sending = true);
+    try {
+      await ref.read(dmThreadProvider(widget.peerPubkey).notifier).send(text);
+      _controller.clear();
+      _jumpToBottom();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Message not sent: $e')),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _sending = false);
+      }
+    }
+  }
+
+  void _jumpToBottom() {
+    if (!_scrollController.hasClients) {
+      return;
+    }
+    _scrollController.animateTo(
+      _scrollController.position.maxScrollExtent,
+      duration: const Duration(milliseconds: 200),
+      curve: Curves.easeOut,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = ref.watch(dmThreadProvider(widget.peerPubkey));
+    // identity.whoami always resolves (the engine provisions an identity
+    // at init); the AsyncValue wrapper is just the provider's shape.
+    final identity = ref.watch(identityProvider).value;
+    final identityPubkey = (identity?['pubkey'] as String?) ?? '';
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(
+          widget.peerPubkey,
+          style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+        ),
+      ),
+      body: Column(
+        children: [
+          Expanded(
+            child: state.loading && state.messages.isEmpty
+                ? const Center(child: CircularProgressIndicator(color: HyfaeColors.accent))
+                : state.messages.isEmpty
+                    ? const Center(
+                        child: Text('No messages yet — say hi.',
+                            style: TextStyle(color: HyfaeColors.textDim)),
+                      )
+                    : ListView.builder(
+                        controller: _scrollController,
+                        itemCount: state.messages.length,
+                        itemBuilder: (context, index) {
+                          final message = state.messages[index];
+                          final mine = message.author == identityPubkey;
+                          return _MessageBubble(message: message, mine: mine);
+                        },
+                      ),
+          ),
+          SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _controller,
+                      enabled: !_sending,
+                      minLines: 1,
+                      maxLines: 4,
+                      textInputAction: TextInputAction.send,
+                      onSubmitted: (_) => _send(),
+                      decoration: InputDecoration(
+                        hintText: 'Message...',
+                        isDense: true,
+                        filled: true,
+                        fillColor: HyfaeColors.spore,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(18),
+                          borderSide: BorderSide.none,
+                        ),
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: _sending ? null : _send,
+                    icon: _sending
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.send),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MessageBubble extends StatelessWidget {
+  const _MessageBubble({required this.message, required this.mine});
+
+  final DmMessage message;
+  final bool mine;
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+      child: Container(
+        margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        constraints: const BoxConstraints(maxWidth: 320),
+        decoration: BoxDecoration(
+          color: mine ? HyfaeColors.accent : HyfaeColors.spore,
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Text(message.content),
+      ),
+    );
+  }
+}

@@ -27,6 +27,7 @@ abstract final class BackendEndpoints {
   static const String identityModule = 'identity';
   static const String bazaarModule = 'bazaar';
   static const String topicModule = 'topic';
+  static const String dmModule = 'dm';
 
   // ── post / feed (the v3 post module) ────────────────────────────────────
 
@@ -123,6 +124,12 @@ abstract final class BackendEndpoints {
 
   static const String identityWhoami = 'whoami';
 
+  // ── dm (direct messages, ticket 31 phase 2 / ADR 0025) ────────────────
+
+  static const String dmSend = 'send';
+  static const String dmHistory = 'history';
+  static const String dmConversations = 'conversations';
+
   // ── bazaar ─────────────────────────────────────────────────────────────
 
   static const String bazaarItemsList = 'items.list';
@@ -192,5 +199,6 @@ abstract final class BackendEndpoints {
     identityModule: [identityWhoami],
     bazaarModule: [bazaarItemsList],
     topicModule: [topicSignal],
+    dmModule: [dmSend, dmHistory, dmConversations],
   };
 }

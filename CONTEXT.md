@@ -95,6 +95,10 @@ Two surfaces, plus one relation that cuts across both. There is no third surface
 **Idea space**:
 The low-friction, real-time, disposable posting surface (Twitter-like).
 
+**DM (direct message)**:
+One gift-wrapped, append-only message between exactly two identities (ADR 0025). A conversation is client-derived from stored messages, never a stored thread entity; no read receipts or deletion exist. Sent and received through the same Sealer path a Friend request uses.
+_Avoid_: Chat (the old engine's server-side thread-store model — retired with the old engine); kind-4 plaintext DM conventions
+
 **Wiki**:
 The persistence surface (NIP-54, `pkg/wiki`) — the network's cumulative memory, reached via an argument path (a debate written up as an article) or a reference path (a tip clipped directly from a casual post).
 

@@ -45,8 +45,10 @@ func main() {
 		fmt.Fprintf(os.Stderr, "apidocgen: %v\n", err)
 		os.Exit(1)
 	}
-	if err := os.WriteFile(*opsOut, apidoc.OpsJSON(docs), 0o644); err != nil {
-		fmt.Fprintf(os.Stderr, "apidocgen: %v\n", err)
-		os.Exit(1)
+	if *opsOut != "" {
+		if err := os.WriteFile(*opsOut, apidoc.OpsJSON(docs), 0o644); err != nil {
+			fmt.Fprintf(os.Stderr, "apidocgen: %v\n", err)
+			os.Exit(1)
+		}
 	}
 }

@@ -66,6 +66,49 @@ _None._
 |---|---|
 | `comments` | `[]network.Note` |
 
+## dm
+
+### dm.conversations
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `conversations` | `[]repository.DM` |
+
+### dm.history
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `peerPubkey` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `messages` | `[]repository.DM` |
+
+### dm.send
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `peerPubkey` | `string` |
+| `content` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `message` | `repository.DM` |
+
 ## follow
 
 ### follow.add

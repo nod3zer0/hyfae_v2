@@ -8,6 +8,14 @@ import (
 	"database/sql"
 )
 
+type DmMessage struct {
+	ID        string
+	Author    string
+	Peer      string
+	Content   string
+	CreatedAt int64
+}
+
 type FollowEdge struct {
 	Follower  string
 	Followed  string

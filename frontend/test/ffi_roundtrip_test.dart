@@ -828,4 +828,46 @@ void main() {
     expect(stats.type, equals('result'));
     expect(stats.payload['pinnedCount'] as int, greaterThanOrEqualTo(1));
   });
+
+  test('dm 31 round trip: send (local-survival) -> history -> conversations', () async {
+    // A send to a fabricated peer either publishes (real bootstrap relays
+    // accept a gift wrap to anyone) or fails at publish — either way the
+    // message persists locally, which is the module's contract. The FFI
+    // round trip then reads the message back through history and
+    // conversations.
+    final target = 'd' * 64;
+
+    final send = await _sendAndWait(
+      requestId: 150,
+      module: BackendEndpoints.dmModule,
+      operation: BackendEndpoints.dmSend,
+      type: EngineOperationType.command,
+      payload: {'peerPubkey': target, 'content': 'over the wire'},
+    );
+    expect(send.type, anyOf(equals('result'), equals('error')));
+
+    final history = await _sendAndWait(
+      requestId: 151,
+      module: BackendEndpoints.dmModule,
+      operation: BackendEndpoints.dmHistory,
+      type: EngineOperationType.query,
+      payload: {'peerPubkey': target},
+    );
+    expect(history.type, equals('result'));
+    final messages = (history.payload['messages'] as List);
+    expect(messages, hasLength(1));
+    expect(messages.first['content'], equals('over the wire'));
+
+    final conversations = await _sendAndWait(
+      requestId: 152,
+      module: BackendEndpoints.dmModule,
+      operation: BackendEndpoints.dmConversations,
+      type: EngineOperationType.query,
+    );
+    expect(conversations.type, equals('result'));
+    final convs = (conversations.payload['conversations'] as List);
+    expect(convs, hasLength(1));
+    expect(convs.first['peer'], equals(target));
+    expect(convs.first['content'], equals('over the wire'));
+  });
 }

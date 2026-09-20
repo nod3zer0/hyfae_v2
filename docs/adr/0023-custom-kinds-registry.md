@@ -17,6 +17,7 @@ One indexed answer to "which event kinds are Hyfae's own?" The reuse-NIP-by-defa
 | Kind  | Module               | Constant         | What one event is                                     |
 | ----- | -------------------- | ---------------- | ----------------------------------------------------- |
 | 8803  | `pkg/v3/rating`      | `KindTrustShare` | One trust-share payload, gift-wrapped to friends.     |
+| 8821  | `pkg/v3/modules/dm`  | `Kind`           | One direct message rumor, gift-wrapped (ADR 0025).    |
 | 30117 | `pkg/v3/friendship`  | `Kind`           | One friendship-coordination rumor, gift-wrapped.      |
 
 **Ephemeral coordination kinds** — the backfill/direct-mode machinery's transient wire vocabulary (ADR 0015/0017): replaceable/ephemeral by design, never stored as content.

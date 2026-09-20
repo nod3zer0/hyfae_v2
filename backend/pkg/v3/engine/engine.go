@@ -50,6 +50,11 @@ type Engine struct {
 	dataDir   string
 	notifier  module.Notifier
 	logger    *slog.Logger
+	// now is module.Context's clock. nil means time.Now (the zero
+	// Option never assigns). Overridable only so a test can make
+	// same-second timestamp collisions deterministic — every other
+	// caller takes the real clock.
+	now func() time.Time
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -153,6 +158,14 @@ func normalizeNilable[T any](v T) T {
 // WithLogger overrides the engine's default logger.
 func WithLogger(l *slog.Logger) Option {
 	return func(e *Engine) { e.logger = l }
+}
+
+// WithNow overrides the clock module.Context hands modules. Production
+// never passes it; a test that needs two writes to land on strictly
+// different timestamps (DM ordering, last-write-wins assertions) uses
+// it to step the clock deterministically instead of sleeping.
+func WithNow(now func() time.Time) Option {
+	return func(e *Engine) { e.now = now }
 }
 
 // New boots every module in infos through five phases, applied to every
@@ -261,6 +274,11 @@ func (e *Engine) contextFor(id string) module.Context {
 		seal = messaging.NewSealer(signer, publisher)
 	}
 
+	now := e.now
+	if now == nil {
+		now = time.Now
+	}
+
 	return module.NewContext(module.ContextParams{
 		Parent:   e.ctx,
 		Identity: signer,
@@ -270,7 +288,7 @@ func (e *Engine) contextFor(id string) module.Context {
 		DataDir:  dataDir,
 		Notify:   boundNotifier{moduleID: id, next: e.notifier},
 		Log:      e.logger.With("module", id),
-		Now:      time.Now,
+		Now:      now,
 		Resolve: func(target string) (any, error) {
 			e.mu.RLock()
 			defer e.mu.RUnlock()

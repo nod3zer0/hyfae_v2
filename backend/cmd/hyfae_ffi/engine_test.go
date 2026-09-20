@@ -1112,3 +1112,81 @@ func TestFollowRoundTrip(t *testing.T) {
 		t.Fatalf("follow.list after remove = %v, want empty", listed.Pubkeys)
 	}
 }
+
+// Ticket 31 phase 2: the dm module's ops round-trip through the FFI
+// shim. send persists locally and (with no real peer online) errors at
+// publish — the local-survival contract the module test pins — so the
+// FFI test drives the ops that must succeed over the shim: history and
+// conversations over the rows send wrote, plus the send error path.
+func TestDmModuleFfiRoundTrip(t *testing.T) {
+	ch, _ := setupTestEngine(t)
+	defer ShutdownEngine()
+
+	// A send to a fabricated peer: publish fails (no relay plan for a
+	// stranger), which must surface as an error event, not a success.
+	send := EngineRequest{
+		RequestID: 1, Module: "dm", Operation: "send", Type: "command",
+		Payload: json.RawMessage(`{"peerPubkey":"` + strings.Repeat("b", 64) + `","content":"over ffi"}`),
+	}
+	sendJSON, _ := json.Marshal(send)
+	EnqueueRequest(string(sendJSON))
+
+	var sendErr *EngineEvent
+	for {
+		evt := waitForEvent(t, ch, 5*time.Second)
+		if evt.Type == "result" {
+			continue // not expected for this op, but never miss the error
+		}
+		if evt.Type == "error" {
+			sendErr = &evt
+			break
+		}
+	}
+	if sendErr == nil {
+		t.Fatal("dm.send to a fabricated peer must surface the publish failure as an error event")
+	}
+
+	// The message survived locally despite the failed publish.
+	hist := EngineRequest{
+		RequestID: 2, Module: "dm", Operation: "history", Type: "query",
+		Payload: json.RawMessage(`{"peerPubkey":"` + strings.Repeat("b", 64) + `"}`),
+	}
+	histJSON, _ := json.Marshal(hist)
+	EnqueueRequest(string(histJSON))
+	evt := waitForEvent(t, ch, 5*time.Second)
+	if evt.Type != "result" {
+		t.Fatalf("dm.history expected result, got %s (%v)", evt.Type, evt.Payload)
+	}
+	var histPayload struct {
+		Messages []struct {
+			Content string `json:"content"`
+			Author  string `json:"author"`
+		} `json:"messages"`
+	}
+	if err := json.Unmarshal(evt.Payload, &histPayload); err != nil {
+		t.Fatalf("decode dm.history payload: %v", err)
+	}
+	if len(histPayload.Messages) != 1 || histPayload.Messages[0].Content != "over ffi" {
+		t.Fatalf("history after failed send = %s, want the one retained message", evt.Payload)
+	}
+
+	// conversations derives the one thread from the same rows.
+	convs := EngineRequest{RequestID: 3, Module: "dm", Operation: "conversations", Type: "query"}
+	convsJSON, _ := json.Marshal(convs)
+	EnqueueRequest(string(convsJSON))
+	evt = waitForEvent(t, ch, 5*time.Second)
+	if evt.Type != "result" {
+		t.Fatalf("dm.conversations expected result, got %s (%v)", evt.Type, evt.Payload)
+	}
+	var convsPayload struct {
+		Conversations []struct {
+			Content string `json:"content"`
+		} `json:"conversations"`
+	}
+	if err := json.Unmarshal(evt.Payload, &convsPayload); err != nil {
+		t.Fatalf("decode dm.conversations payload: %v", err)
+	}
+	if len(convsPayload.Conversations) != 1 || convsPayload.Conversations[0].Content != "over ffi" {
+		t.Fatalf("conversations = %s, want the single derived thread", evt.Payload)
+	}
+}

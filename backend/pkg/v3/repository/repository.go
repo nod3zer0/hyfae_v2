@@ -242,6 +242,38 @@ type FollowRepository interface {
 	Version(ctx context.Context, follower string) (int64, error)
 }
 
+// DM is one stored direct message (ticket 31 phase 2, ADR 0025):
+// append-only, idempotent by the rumor's content-derived id. Author is
+// the sending identity; Peer is the other party from this node's point
+// of view, so both directions of a conversation share one Peer value.
+type DM struct {
+	ID string `json:"id"`
+	// Author is the message's authenticated sender (the seal's pubkey).
+	Author string `json:"author"`
+	// Peer is the conversation partner: the recipient for a row this
+	// node authored, the author for an ingested one.
+	Peer string `json:"peer"`
+	// Content is the decrypted rumor content.
+	Content string `json:"content"`
+	// CreatedAt is unix seconds, from the rumor.
+	CreatedAt int64 `json:"createdAt"`
+}
+
+// DMRepository persists direct messages. One table, no thread/conversation
+// entity — a conversation is derived (latest-per-peer), per ADR 0025's
+// client-derived rule. This is deliberately append-only: no update, no
+// delete.
+type DMRepository interface {
+	// Save appends one message. Idempotent by the rumor's content-derived
+	// id — the same message arriving twice stores one row, never an error.
+	Save(ctx context.Context, m DM) error
+	// History returns every message with one peer, oldest first.
+	History(ctx context.Context, peer string) ([]DM, error)
+	// Conversations returns the latest message of every conversation,
+	// most recent first — the derived thread list.
+	Conversations(ctx context.Context) ([]DM, error)
+}
+
 // MediaBlob is one content-addressed media file this node holds (ticket
 // 21): CIDv1/SHA2-256 identity, on-disk bytes at DataPath, and the one
 // flag the whole eviction rule turns on — Pinned means keep (my uploads,
@@ -681,6 +713,7 @@ type Store interface {
 	Relay() RelayRepository
 	Media() MediaRepository
 	Follows() FollowRepository
+	DMs() DMRepository
 
 	// WithTx runs fn inside a single atomic transaction.
 	// The Store passed to fn shares the same transaction scope.
