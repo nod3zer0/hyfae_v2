@@ -24,11 +24,12 @@ import (
 // user bundles one identity's engine and store — mirroring the friendship
 // module's own test setup.
 type user struct {
-	id     *identity.Identity
-	store  *sqlstore.SQLStore
-	engine *engine.Engine
-	view   *network.NetworkView
-	conn   *network.ConnectionManager
+	id       *identity.Identity
+	store    *sqlstore.SQLStore
+	engine   *engine.Engine
+	view     *network.NetworkView
+	conn     *network.ConnectionManager
+	notifier *module.MemoryNotifier
 }
 
 func newUser(t *testing.T, net *enginetest.FakeNetwork) *user {

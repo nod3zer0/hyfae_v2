@@ -411,6 +411,7 @@ _None._
 | `content` | `string` |
 | `tags` | `[]string` |
 | `media` | `[]network.MediaAttachment` |
+| `mentionsPostId` | `string` |
 
 **Response**
 
@@ -462,6 +463,20 @@ _None._
 | Field | Type |
 |---|---|
 | `contexts` | `[]post.ContextEntry` |
+
+### post.mentions
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `postId` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `posts` | `[]post.PostWithEngagement` |
 
 ### post.related
 

@@ -51,6 +51,7 @@ const maxConsultedRelays = 2
 // module.Context — nothing here is constructed or resolved on its own.
 type Post struct {
 	publish  messaging.Publisher
+	notify   module.Notifier
 	notes    repository.NoteRepository
 	reposts  repository.RepostRepository
 	ratings  repository.RatingRepository
@@ -112,6 +113,7 @@ var (
 
 func (p *Post) Provision(ctx module.Context) error {
 	p.publish = ctx.Publish
+	p.notify = ctx.Notify
 	p.notes = nil
 	p.reposts = nil
 	p.ratings = nil
@@ -186,6 +188,14 @@ type CreateRequest struct {
 	Content string                    `json:"content"`
 	Tags    []string                  `json:"tags"`
 	Media   []network.MediaAttachment `json:"media"`
+	// MentionsPostID optionally names one post this post references
+	// (shelf-mentions): a plain, no-stance post-to-post reference carried
+	// as a ["e", id, "mention"] NIP-10 marker plus a ["p", author] tag for
+	// the mentioned post's author (so the reference routes to their inbox
+	// relays and notifies them through the standard delivery path, with
+	// no new kind). v1 is exactly one mention per post; the author of the
+	// mentioned post must be resolvable locally (we must hold the post).
+	MentionsPostID string `json:"mentionsPostId"`
 }
 
 // CreateResponse echoes the persisted, tag-normalized post.
@@ -336,6 +346,7 @@ func (p *Post) Operations() []module.Operation {
 		module.Op("getContext", p.handleGetContext),
 		module.Op("shelf", p.handleShelf),
 		module.Op("related", p.handleRelated),
+		module.Op("mentions", p.handleMentions),
 	}
 }
 
@@ -352,6 +363,11 @@ func (p *Post) Operations() []module.Operation {
 // treating it as a failed create would tell the caller nothing was
 // created when something was — the response reports it as an
 // unpublished, not uncreated, post instead.
+// A mention is resolved against local storage before anything is signed:
+// the reference is only meaningful when this node actually holds the
+// mentioned post (its author becomes a "p" tag for inbox routing, and the
+// edge feeds the backlinks panel), so mentioning an unknown post is a
+// request error rather than an event no reader can follow back.
 func (p *Post) handleCreate(ctx context.Context, req CreateRequest) (CreateResponse, error) {
 	tags := normalizeTags(req.Tags)
 
@@ -367,6 +383,18 @@ func (p *Post) handleCreate(ctx context.Context, req CreateRequest) (CreateRespo
 	for _, m := range req.Media {
 		evt.Tags = append(evt.Tags, network.MediaToImetaTag(m))
 	}
+
+	mentioned, hasMention, err := p.resolveMention(ctx, req.MentionsPostID)
+	if err != nil {
+		return CreateResponse{}, err
+	}
+	if hasMention {
+		evt.Tags = append(evt.Tags,
+			nostr.Tag{"e", mentioned.ID, "mention"},
+			nostr.Tag{"p", mentioned.Author.Node.Pubkey},
+		)
+	}
+
 	if err := p.identity.Sign(&evt); err != nil {
 		return CreateResponse{}, fmt.Errorf("post: sign: %w", err)
 	}
@@ -375,10 +403,58 @@ func (p *Post) handleCreate(ctx context.Context, req CreateRequest) (CreateRespo
 	if err := p.notes.Save(ctx, note); err != nil {
 		return CreateResponse{}, fmt.Errorf("post: save: %w", err)
 	}
+	if hasMention {
+		// Persist the mention edge before anything else consumes the post,
+		// then notify the mentioned author locally. A notification failure
+		// is not a create failure: the post and its edge already stand,
+		// exactly the friendship module's own lesson about ordered writes.
+		if err := p.notes.SaveMention(ctx, note.ID, mentioned.ID); err != nil {
+			return CreateResponse{}, fmt.Errorf("post: save mention edge: %w", err)
+		}
+		if p.notify != nil {
+			_ = p.notify.Notify(ctx, module.Notification{
+				Type: "post.mentioned",
+				For:  mentioned.Author.Node.Pubkey,
+				Payload: struct {
+					PostID   string `json:"postId"`
+					By       string `json:"by"`
+					Excerpt  string `json:"excerpt"`
+					OnPostID string `json:"onPostId"`
+				}{PostID: note.ID, By: p.self, Excerpt: excerptOf(note.Content), OnPostID: mentioned.ID},
+			})
+		}
+	}
 	if err := p.publish.Publish(ctx, evt); err != nil {
 		return CreateResponse{Note: note, Published: false}, nil
 	}
 	return CreateResponse{Note: note, Published: true}, nil
+}
+
+// resolveMention loads the post a create-req mentions, if any. Returns
+// hasMention=false for an empty request field; an error names why the
+// mention cannot stand (unknown post, or a self-mention).
+func (p *Post) resolveMention(ctx context.Context, mentionsPostID string) (network.Note, bool, error) {
+	if mentionsPostID == "" {
+		return network.Note{}, false, nil
+	}
+	mentioned, err := p.notes.Get(ctx, mentionsPostID)
+	if err != nil {
+		return network.Note{}, false, fmt.Errorf("post: look up mentioned post %q: %w", mentionsPostID, err)
+	}
+	if mentioned.Author.Node.Pubkey == p.self {
+		return network.Note{}, false, fmt.Errorf("post: cannot mention your own post %q", mentionsPostID)
+	}
+	return mentioned, true, nil
+}
+
+// excerptOf truncates a post's content to the first 140 characters (the
+// notification's preview, mirroring rating history's excerpt rule).
+func excerptOf(content string) string {
+	runes := []rune(content)
+	if len(runes) <= 140 {
+		return content
+	}
+	return string(runes[:140])
 }
 
 // handleGet returns one post with its engagement state — the single-fetch
@@ -803,7 +879,46 @@ func (p *Post) Subscriptions() []module.Subscription {
 				return nostr.Filter{Kinds: []int{Kind}}
 			},
 			Handle: func(ctx module.Context, evt *nostr.Event) error {
-				return ctx.Store.Notes().Save(ctx, noteFromEvent(*evt))
+				note := noteFromEvent(*evt)
+				if err := ctx.Store.Notes().Save(ctx, note); err != nil {
+					return err
+				}
+				// A ["e", id, "mention"] marker (NIP-10) is the wire shape
+				// of a shelf-mention: persist the edge when this node also
+				// holds the mentioned post (backfill ordering means it may
+				// not yet — an edge whose target we never ingest simply
+				// stays out, the backlinks list is over held notes). The
+				// marker sits at index 2 on a bare tag and at index 3 once a
+				// relay-hint lands between id and marker (NIP-10's optional
+				// ["e", id, hint, marker] form), so both are honored.
+				for _, tag := range evt.Tags {
+					if len(tag) >= 3 && tag[0] == "e" && (tag[2] == "mention" || (len(tag) >= 4 && tag[3] == "mention")) {
+						target := tag[1]
+						mentioned, err := ctx.Store.Notes().Get(ctx, target)
+						if err == nil {
+							if err := ctx.Store.Notes().SaveMention(ctx, evt.ID, target); err != nil {
+								return fmt.Errorf("post: persist incoming mention: %w", err)
+							}
+							if ctx.Notify != nil {
+								_ = ctx.Notify.Notify(ctx, module.Notification{
+									Type: "post.mentioned",
+									For:  mentioned.Author.Node.Pubkey,
+									Payload: struct {
+										PostID   string `json:"postId"`
+										By       string `json:"by"`
+										Excerpt  string `json:"excerpt"`
+										OnPostID string `json:"onPostId"`
+									}{PostID: evt.ID, By: evt.PubKey, Excerpt: excerptOf(note.Content), OnPostID: target},
+								})
+							}
+						}
+						// v1 honors at most one mention per post (spec); a
+						// second marker on the same event is ignored, not
+						// half-recorded.
+						break
+					}
+				}
+				return nil
 			},
 		},
 		{

@@ -51,6 +51,38 @@ type RelatedResponse struct {
 	Posts []RelatedPost `json:"posts"`
 }
 
+// MentionsRequest asks for every post that mentions one post (the
+// backlinks panel).
+type MentionsRequest struct {
+	PostID string `json:"postId"`
+}
+
+// MentionsResponse lists the posts mentioning PostID, most recently
+// mentioned first, with engagement attached so each entry renders as a
+// standard feed card.
+type MentionsResponse struct {
+	Posts []PostWithEngagement `json:"posts"`
+}
+
+// handleMentions is the backlinks lookup: every locally held post that
+// mentions the given post (ticket 01's ListMentionsOf), with the usual
+// engagement attachment. Edges whose mentioning post this node never
+// ingested stay out — the panel renders held notes only.
+func (p *Post) handleMentions(ctx context.Context, req MentionsRequest) (MentionsResponse, error) {
+	if req.PostID == "" {
+		return MentionsResponse{}, fmt.Errorf("post: postId is required")
+	}
+	notes, err := p.notes.ListMentionsOf(ctx, req.PostID)
+	if err != nil {
+		return MentionsResponse{}, err
+	}
+	engaged, err := p.attachEngagement(ctx, notes)
+	if err != nil {
+		return MentionsResponse{}, err
+	}
+	return MentionsResponse{Posts: engaged}, nil
+}
+
 // aliasQuerier is the narrow seam the related rail resolves from the
 // rating module at Provision (the wiki module's TrustApplier pattern):
 // post never imports rating's package; it asserts the registered module

@@ -2,8 +2,12 @@ package post_test
 
 import (
 	"context"
+	"encoding/json"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/nbd-wtf/go-nostr"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/engine"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/engine/enginetest"
@@ -57,6 +61,7 @@ func newRelatedUser(t *testing.T, net *enginetest.FakeNetwork) (*user, *social.F
 	conn := network.NewConnectionManager(network.NewRendezvous(view, id.Signer.Pubkey(), nil), view)
 	conn.RegisterDialer(dialer)
 	follows := social.NewFollowGraph()
+	notifier := &module.MemoryNotifier{}
 
 	e, err := engine.New(map[string]module.ModuleInfo{
 		"relayhost": (&followsFeedHost{view: view, conn: conn, follows: follows}).HyfaeModule(),
@@ -66,6 +71,7 @@ func newRelatedUser(t *testing.T, net *enginetest.FakeNetwork) (*user, *social.F
 		engine.WithSigner(id.Signer),
 		engine.WithPublisher(net),
 		engine.WithStore(store),
+		engine.WithNotifier(notifier),
 	)
 	if err != nil {
 		t.Fatalf("engine.New: %v", err)
@@ -73,7 +79,7 @@ func newRelatedUser(t *testing.T, net *enginetest.FakeNetwork) (*user, *social.F
 	t.Cleanup(func() { e.Shutdown(context.Background()) })
 	net.Register(e)
 
-	return &user{id: id, store: store, engine: e, view: view, conn: conn}, follows
+	return &user{id: id, store: store, engine: e, view: view, conn: conn, notifier: notifier}, follows
 }
 
 // seedPost stores a kind:1 post directly (bypassing handleCreate's sign-
@@ -257,5 +263,156 @@ func TestPost_RelatedWithNoFollowGraphReturnsEmpty(t *testing.T) {
 	u.handle(t, "related", post.RelatedRequest{Tags: []string{"dune"}}, &related)
 	if len(related.Posts) != 0 {
 		t.Fatalf("related with no follow graph = %+v, want empty", related.Posts)
+	}
+}
+
+// signAs signs evt under the user's identity (the fixture for building an
+// incoming wire event as a specific author — the ingest-side mention tests
+// stand on it).
+func signAs(t *testing.T, u *user, evt *nostr.Event) {
+	t.Helper()
+	if err := u.id.Signer.Sign(evt); err != nil {
+		t.Fatalf("sign: %v", err)
+	}
+}
+
+func TestPost_CreateMentionPersistsTheEdgeRoutesAndNotifies(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	author, _ := newRelatedUser(t, net) // the mentioned post's author
+	mentioner, _ := newRelatedUser(t, net) // the post's author
+
+	// The mentioned post: authored by author, held locally (on author's own
+	// store AND on mentioner's, since handleCreate must resolve it there).
+	target := network.Note{
+		ID: "target", Content: "the mentioned post", Timestamp: unixTime(50),
+		Author: social.Contact{Node: social.NewNode(author.pubkey(), "")}, Kind: post.Kind,
+	}
+	for _, u := range []*user{author, mentioner} {
+		if err := u.store.Notes().Save(context.Background(), target); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	var created post.CreateResponse
+	mentioner.handle(t, "create", post.CreateRequest{
+		Content: "this post mentions the target", Tags: []string{"dune"}, MentionsPostID: "target",
+	}, &created)
+	if !created.Published {
+		t.Fatal("the mention-carrying post did not publish")
+	}
+
+	// The wire event carries the e-marker and the p-tag for the mentioned
+	// author. The p-tag is what Recipients()/publish routing folds into the
+	// audience - verified through the raw signed bytes the response carries.
+	raw := string(created.Note.Raw)
+	if !strings.Contains(raw, `"e","target","mention"`) {
+		t.Fatalf("raw event = %s, want an [e,target,mention] tag", raw)
+	}
+	if !strings.Contains(raw, `"p","`+author.pubkey()+`"`) {
+		t.Fatalf("raw event = %s, want a p tag for the mentioned author", raw)
+	}
+
+	// The mention edge is persisted on the mentioner's own store.
+	edges, err := mentioner.store.Notes().ListMentionsOf(context.Background(), "target")
+	if err != nil || len(edges) != 1 || edges[0].ID != created.Note.ID {
+		t.Fatalf("ListMentionsOf on mentioner = %+v, err %v, want the one new edge", edges, err)
+	}
+
+	// The mentioned author's notifier fired with For set to them (the
+	// notification is recorded on the author side, over the FakeNetwork's
+	// delivery of the same event).
+	notifs := author.notifier.All()
+	if len(notifs) != 1 || notifs[0].Type != "post.mentioned" {
+		t.Fatalf("author's notifications = %+v, want one post.mentioned", notifs)
+	}
+	if notifs[0].For != author.pubkey() {
+		t.Fatalf("notification.For = %q, want the mentioned author", notifs[0].For)
+	}
+}
+
+func TestPost_IncomingMentionEdgeIsPersistedOnIngest(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	holder, _ := newRelatedUser(t, net)    // the node that will receive the post
+	authorBob, _ := newRelatedUser(t, net) // the mentioned post's author (= holder's friend)
+	mentioner, _ := newRelatedUser(t, net) // the post's author, remote to holder
+
+	// The mentioned post lives on holder's store, authored by bob.
+	target := network.Note{
+		ID: "target", Content: "the mentioned post", Timestamp: unixTime(50),
+		Author: social.Contact{Node: social.NewNode(authorBob.pubkey(), "")}, Kind: post.Kind,
+	}
+	if err := holder.store.Notes().Save(context.Background(), target); err != nil {
+		t.Fatal(err)
+	}
+
+	// A signed kind:1 event arriving over the wire carrying the mention
+	// marker: holder's posts-subscription must persist the edge.
+	evt := &nostr.Event{
+		PubKey:    mentioner.pubkey(),
+		Kind:      post.Kind,
+		Content:   "a remote mention",
+		CreatedAt: nostr.Now(),
+		Tags: nostr.Tags{
+			{"e", "target", "", "mention"},
+			{"p", authorBob.pubkey()},
+			{"t", "dune"},
+		},
+	}
+	signAs(t, mentioner, evt)
+	holder.engine.DeliverEvent(evt)
+
+	edges, err := holder.store.Notes().ListMentionsOf(context.Background(), "target")
+	if err != nil || len(edges) != 1 || edges[0].ID != evt.ID {
+		t.Fatalf("ListMentionsOf after ingest = %+v, err %v, want the ingested edge", edges, err)
+	}
+
+	// The mentioned author's own notifier is holder's, since the mentioned
+	// post's author is bob — but bob is a remote identity here, not the
+	// holder. The notification holder fires is For: the mentioned post's
+	// author, recorded against the holder's own notifier as the
+	// locally-running node.
+	notifs := holder.notifier.All()
+	if len(notifs) != 1 || notifs[0].Type != "post.mentioned" {
+		t.Fatalf("notifications = %+v, want one post.mentioned on receive", notifs)
+	}
+	if notifs[0].For != authorBob.pubkey() {
+		t.Fatalf("notification.For = %q, want the mentioned post's author (bob)", notifs[0].For)
+	}
+}
+
+func TestPost_CreateMentionOfAnUnknownPostIsARequestError(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	u, _ := newRelatedUser(t, net)
+
+	payload, _ := json.Marshal(post.CreateRequest{Content: "x", MentionsPostID: "no-such-post"})
+	if _, err := u.engine.Handle(context.Background(), "post", "create", payload); err == nil {
+		t.Fatal("mentioning a post this node does not hold should be a request error")
+	}
+}
+
+func TestPost_MentionsBacklinksListsEveryMentioningPost(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	u, _ := newRelatedUser(t, net)
+
+	// The target post by someone else.
+	seedPost(t, u, "target", "bob", 10)
+	// Two posts mentioning it (edges seeded directly — create-side is
+	// covered by its own tests; this proves the backlinks read).
+	seedPost(t, u, "mention-old", "alice", 100, "dune")
+	seedPost(t, u, "mention-new", "carol", 200, "dune")
+	for _, m := range []string{"mention-old", "mention-new"} {
+		if err := u.store.Notes().SaveMention(context.Background(), m, "target"); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	var resp post.MentionsResponse
+	u.handle(t, "mentions", post.MentionsRequest{PostID: "target"}, &resp)
+	if len(resp.Posts) != 2 {
+		t.Fatalf("mentions = %+v, want the two mentioning posts", resp.Posts)
+	}
+	if resp.Posts[0].Note.ID != "mention-new" || resp.Posts[1].Note.ID != "mention-old" {
+		t.Fatalf("mentions order = %s,%s, want most-recent-mention first",
+			resp.Posts[0].Note.ID, resp.Posts[1].Note.ID)
 	}
 }
