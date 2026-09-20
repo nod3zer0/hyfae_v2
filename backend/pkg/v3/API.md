@@ -463,6 +463,21 @@ _None._
 |---|---|
 | `contexts` | `[]post.ContextEntry` |
 
+### post.related
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `tags` | `[]string` |
+| `postId` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `posts` | `[]post.RelatedPost` |
+
 ### post.repost
 
 **Request**
@@ -477,6 +492,21 @@ _None._
 |---|---|
 | `repost` | `repository.Repost` |
 | `published` | `bool` |
+
+### post.shelf
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `author` | `string` |
+| `tag` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `posts` | `[]post.PostWithEngagement` |
 
 ## rating
 

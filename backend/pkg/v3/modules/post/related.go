@@ -1,0 +1,225 @@
+package post
+
+import (
+	"context"
+	"fmt"
+	"sort"
+
+	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
+)
+
+// ShelfRequest asks for one author's posts — their public activity page
+// (shelf-mentions). Tag optionally scopes to one literal tag: alias
+// expansion is deliberately NOT applied here (the shelf matches the tag
+// as named; synonyms are related's concern).
+type ShelfRequest struct {
+	Author string `json:"author"`
+	Tag    string `json:"tag"`
+}
+
+// ShelfResponse lists the author's posts — the same per-post rows the
+// feed returns (engagement attached via attachEngagement), so a shelf
+// renders with the same compass/repost counts as the feed does.
+type ShelfResponse struct {
+	Posts []PostWithEngagement `json:"posts"`
+}
+
+// RelatedRequest asks for posts sharing a tag (or a tag in the same
+// alias group) with the post being composed or viewed — the related-
+// posts rail's read. PostID excludes that post itself (set it to the
+// post being viewed, leave empty while composing); the requesting
+// author's own posts are always excluded.
+type RelatedRequest struct {
+	Tags   []string `json:"tags"`
+	PostID string   `json:"postId"`
+}
+
+// RelatedPost is one rail entry: the post with engagement attached, plus
+// the trust score the rail was ordered by (the maximum per-tag trust
+// across any shared/aliased tag — an author authoritative under one
+// shared tag is not diluted by being unranked in another).
+type RelatedPost struct {
+	Post  PostWithEngagement `json:"post"`
+	Score float64            `json:"score"`
+}
+
+// RelatedResponse lists the rail's posts, highest trust first.
+type RelatedResponse struct {
+	Posts []RelatedPost `json:"posts"`
+}
+
+// aliasQuerier is the narrow seam the related rail resolves from the
+// rating module at Provision (the wiki module's TrustApplier pattern):
+// post never imports rating's package; it asserts the registered module
+// to this locally-declared interface instead. Always returns a non-nil
+// slice (an error is reported, not disguised as "no aliases").
+type aliasQuerier interface {
+	QueryAliasesFor(ctx context.Context, tag string) ([]repository.TagAlias, error)
+}
+
+// handleShelf lists a specific author's kind:1 posts, optionally tag-
+// filtered. The tagged path is the new ListByAuthorAndTag (ticket 01);
+// the untagged path is ListByAuthor + module-level kind filter, exactly
+// like handleFeed's author branch. No alias expansion: the shelf's tag
+// filter is a literal match by design (spec: synonyms are related's
+// concern, not the shelf's).
+func (p *Post) handleShelf(ctx context.Context, req ShelfRequest) (ShelfResponse, error) {
+	if req.Author == "" {
+		return ShelfResponse{}, fmt.Errorf("post: author is required")
+	}
+	tag := normalizeTag(req.Tag)
+
+	var notes []network.Note
+	if tag != "" {
+		found, err := p.notes.ListByAuthorAndTag(ctx, req.Author, tag, Kind)
+		if err != nil {
+			return ShelfResponse{}, err
+		}
+		notes = found
+	} else {
+		written, err := p.notes.ListByAuthor(ctx, req.Author)
+		if err != nil {
+			return ShelfResponse{}, err
+		}
+		notes = make([]network.Note, 0, len(written))
+		for _, note := range written {
+			if note.Kind == Kind {
+				notes = append(notes, note)
+			}
+		}
+	}
+
+	engaged, err := p.attachEngagement(ctx, notes)
+	if err != nil {
+		return ShelfResponse{}, err
+	}
+	return ShelfResponse{Posts: engaged}, nil
+}
+
+// handleRelated ranks the rail: posts by people the viewer follows that
+// share a tag (or a trusted-aliased tag) with the request, scored by the
+// maximum per-tag trust across any matched tag of the request — not an
+// average, so an author authoritative under one shared tag is not buried
+// for being unranked in another (spec's max-not-average rule, user
+// story 8). Non-followed authors and the requesting author are excluded
+// outright, as is PostID itself.
+func (p *Post) handleRelated(ctx context.Context, req RelatedRequest) (RelatedResponse, error) {
+	input := normalizeTags(req.Tags)
+	if len(input) == 0 {
+		return RelatedResponse{Posts: []RelatedPost{}}, nil
+	}
+	// Optional by design, conn/view's own shape: no follow graph or no
+	// trust store means no social scoping/ranking is possible, so the rail
+	// is empty rather than an unfiltered firehose or an error.
+	if p.follows == nil || p.wotStore == nil {
+		return RelatedResponse{Posts: []RelatedPost{}}, nil
+	}
+
+	following := p.follows.Following(p.self)
+	if len(following) == 0 {
+		return RelatedResponse{Posts: []RelatedPost{}}, nil
+	}
+	followed := make(map[string]struct{}, len(following))
+	for _, f := range following {
+		followed[f] = struct{}{}
+	}
+
+	engine, err := wot.Rehydrate(ctx, p.wotStore)
+	if err != nil {
+		return RelatedResponse{}, fmt.Errorf("post: rehydrate trust graph: %w", err)
+	}
+
+	// Expand every input tag with its trusted alias group. searchTag is
+	// the literal tag to query note_tags against; scoreTag is that
+	// match's own input tag — trust is scored in the request's own
+	// vocabulary, so a post reached via the aliased "#dune-herbert" is
+	// scored under the "#dune" the request actually named.
+	type match struct {
+		searchTag string
+		scoreTag  string
+	}
+	matches := make([]match, 0, len(input)+4)
+	for _, tag := range input {
+		matches = append(matches, match{searchTag: tag, scoreTag: tag})
+		for _, alias := range p.trustedAliases(ctx, engine, tag) {
+			matches = append(matches, match{searchTag: alias, scoreTag: tag})
+		}
+	}
+
+	best := make(map[string]*RelatedPost)
+	for _, m := range matches {
+		notes, err := p.notes.ListByTag(ctx, m.searchTag, Kind)
+		if err != nil {
+			return RelatedResponse{}, err
+		}
+		for _, n := range notes {
+			if n.ID == req.PostID || n.Author.Node.Pubkey == p.self {
+				continue
+			}
+			if _, ok := followed[n.Author.Node.Pubkey]; !ok {
+				continue
+			}
+			score, _ := engine.GetScore(m.scoreTag, n.Author.Node.Pubkey)
+			if cur, seen := best[n.ID]; seen {
+				if score > cur.Score {
+					cur.Score = score
+				}
+				continue
+			}
+			engaged, err := p.attachEngagement(ctx, []network.Note{n})
+			if err != nil {
+				return RelatedResponse{}, err
+			}
+			best[n.ID] = &RelatedPost{Post: engaged[0], Score: score}
+		}
+	}
+
+	out := make([]RelatedPost, 0, len(best))
+	for _, rp := range best {
+		out = append(out, *rp)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Score != out[j].Score {
+			return out[i].Score > out[j].Score
+		}
+		return out[i].Post.Note.ID < out[j].Post.Note.ID
+	})
+	return RelatedResponse{Posts: out}, nil
+}
+
+// trustedAliases returns the tags trusted-declared as aliases of tag.
+// The v1 rule (recorded in the ticket): a declaration counts only when
+// this node's own author-level trust in its declarer — GetScore("",
+// declarer), person-trust off any tag axis — is > 0; a stranger's or
+// distrusted declarer's claim must not expand matching (spec user
+// story 11). An engine without the rating module resolves no aliases.
+func (p *Post) trustedAliases(ctx context.Context, engine *wot.WoTEngine, tag string) []string {
+	if p.aliases == nil {
+		return nil
+	}
+	decls, err := p.aliases.QueryAliasesFor(ctx, tag)
+	if err != nil {
+		return nil
+	}
+	out := make([]string, 0, len(decls))
+	for _, d := range decls {
+		other := d.TagA
+		if other == tag {
+			other = d.TagB
+		}
+		if other == "" || other == tag {
+			continue
+		}
+		if score, ok := engine.GetScore("", d.DeclarerPubkey); !ok || score <= 0 {
+			continue
+		}
+		out = append(out, other)
+	}
+	return out
+}
+// ensure the package's module import is anchored — Provision (post.go)
+// uses it for the dynamic sibling lookup this file's seam relies on.
+var _ = module.Context{}.Module

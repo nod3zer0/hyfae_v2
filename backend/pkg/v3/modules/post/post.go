@@ -74,6 +74,26 @@ type Post struct {
 	// pre-ticket-20 behaviour, rather than failing provisioning.
 	conn *network.ConnectionManager
 	view *network.NetworkView
+	// follows is the related rail's (shelf-mentions) follow graph, resolved
+	// from a relayhost carrying social.FollowGraph the way conn/view are.
+	// Nil in an engine without such a host — related then returns empty,
+	// the same optional-by-design degrade conn's own nil carries.
+	follows *social.FollowGraph
+	// aliases is the related rail's other optional seam: the rating
+	// module's alias query, resolved at Provision the same way (the wiki
+	// module's TrustApplier pattern). Nil in an engine without rating —
+	// related then matches literal tags only, never an error.
+	aliases aliasQuerier
+}
+
+// followsHost is the optional widening of relay.Host the related rail
+// needs: a relayhost that can also name this node's follow graph. Kept
+// as a narrow private interface rather than a method added to relay.Host
+// itself, so every existing fake host (feedHost in post/wiki/topic
+// tests) satisfies the assertion exactly as it does today and only a
+// production-flavoured host (the FFI root's relayHost) opts in.
+type followsHost interface {
+	Follows() *social.FollowGraph
 }
 
 func (*Post) HyfaeModule() module.ModuleInfo {
@@ -115,10 +135,23 @@ func (p *Post) Provision(ctx module.Context) error {
 	// ErrNotRegistered-style absence is not an error here; only a
 	// registered host with the wrong shape is.
 	p.conn, p.view = nil, nil
+	p.follows = nil
 	if host, err := ctx.Module(relay.HostID); err == nil {
 		if h, ok := host.(relay.Host); ok {
 			p.conn = h.Conn()
 			p.view = h.View()
+			if fh, ok := host.(followsHost); ok {
+				p.follows = fh.Follows()
+			}
+		}
+	}
+	// The alias query seam, resolved the same way the wiki module
+	// resolves rating's TrustApplier: optional-by-design, asserted to a
+	// locally-declared interface, post never imports rating's package.
+	p.aliases = nil
+	if anyMod, err := ctx.Module("rating"); err == nil {
+		if q, ok := anyMod.(aliasQuerier); ok {
+			p.aliases = q
 		}
 	}
 	return nil
@@ -301,6 +334,8 @@ func (p *Post) Operations() []module.Operation {
 		module.Op("repost", p.handleRepost),
 		module.Op("attachContext", p.handleAttachContext),
 		module.Op("getContext", p.handleGetContext),
+		module.Op("shelf", p.handleShelf),
+		module.Op("related", p.handleRelated),
 	}
 }
 

@@ -56,4 +56,41 @@ shared-tags ranking — a high score under one shared tag beats a
 middling average across two; alias-expanded matching; correct exclusion
 of non-followed authors and of self).
 
-**Status:** unstarted
+**Status:** DONE
+
+Implementation notes:
+- post.shelf {author, tag?}: tagged path = ticket 01's
+  ListByAuthorAndTag; untagged = ListByAuthor + module kind filter
+  (same shape as handleFeed's author branch). Literal tag only - no
+  alias expansion. attachEngagement attached so a shelf renders with
+  the feed's compass/repost counts.
+- post.related {tags, postId?}: literal + trusted-alias-expanded
+  matching, scoped to FollowGraph.Following(self), ranked by the MAX
+  per-tag wot.GetScore across matched request tags (max-not-average),
+  excludes non-followed + self + postId. Returns RelatedPost{Post,
+  Score}.
+- FollowGraph seam: narrow private followsHost interface (Follows()
+  *social.FollowGraph) rather than adding to relay.Host - every
+  existing fake host (feedHost in post/wiki/topic tests) satisfies it
+  unchanged; only production-flavoured hosts opt in. Captured at
+  Provision alongside conn/view; nil graph => related returns empty
+  (optional-by-design).
+- Alias seam: narrow aliasQuerier (QueryAliasesFor) resolved from the
+  rating module at Provision via ctx.Module + assert - the wiki
+  module's TrustApplier pattern; post never imports rating. rating
+  exposes QueryAliasesFor returning raw TagAlias rows (declarer and
+  all) - weighting stays the caller's. Nil aliases => literal match.
+- Alias trust rule v1 (as the ticket prescribes): a declaration counts
+  only when GetScore("", declarer) > 0 - author-level person trust, off
+  any tag axis. Recorded here per the ticket's instruction.
+- Scoring uses a per-call rehydrated wot engine from p.wotStore (the
+  getContext path's shape), NOT rating.averageTrust - per the ticket.
+- related returns empty on no-input / no-follows / no-store / no-err -
+  never an error for the shaping-degenerate cases.
+- Tests (7, related_test.go): shelf ordering + literal-tag filter +
+  kind scoping; max-not-average ranking (0.9-max beats 0.4/0.4); alias
+  expansion surfaced under the request's own tag; stranger-declared
+  alias ignored; postId/self excluded; no-follow-graph => empty.
+- apidoc (frontend BACKEND_API.{md,json}) regenerated; apidoc freshness
+  gate green (also repaired the pre-existing stale pkg/v3/API.md that
+  ticket 02's regen had left behind).

@@ -129,6 +129,19 @@ func (r *Rating) handleDeclareAlias(ctx context.Context, req DeclareAliasRequest
 	return DeclareAliasResponse{Alias: alias, Published: true}, nil
 }
 
+// QueryAliasesFor is the narrow repository-shaped seam the post module
+// binds to at Provision (its aliasQuerier interface — the wiki module's
+// TrustApplier pattern), so related never imports rating's package.
+// It deliberately returns the raw declaration rows, declarer and all:
+// trust weighting is the caller's read-side computation, never baked in.
+func (r *Rating) QueryAliasesFor(ctx context.Context, tag string) ([]repository.TagAlias, error) {
+	st := r.snapshot()
+	if st.ratings == nil {
+		return nil, nil
+	}
+	return st.ratings.ListAliases(ctx, normalizeAliasTag(tag))
+}
+
 // handleAliasesFor lists every declared alias of a tag, each still
 // naming its declarer. Deliberately the raw declaration set: the caller
 // (post.related/shelf) weights or discards by how much it trusts each

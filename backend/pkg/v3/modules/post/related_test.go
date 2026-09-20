@@ -1,0 +1,261 @@
+package post_test
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"nod3zer0/hyfae-v2/backend/pkg/v3/engine"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/engine/enginetest"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
+	post "nod3zer0/hyfae-v2/backend/pkg/v3/modules/post"
+	rating "nod3zer0/hyfae-v2/backend/pkg/v3/modules/rating"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
+	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
+)
+
+// followsFeedHost is feedHost widened with the follow graph the related
+// rail resolves (the FFI root's relayHost shape in miniature).
+type followsFeedHost struct {
+	view    *network.NetworkView
+	conn    *network.ConnectionManager
+	follows *social.FollowGraph
+}
+
+func (h *followsFeedHost) HyfaeModule() module.ModuleInfo {
+	return module.ModuleInfo{ID: "relayhost", New: func() module.Module { return h }}
+}
+func (h *followsFeedHost) View() *network.NetworkView       { return h.view }
+func (h *followsFeedHost) Conn() *network.ConnectionManager { return h.conn }
+func (h *followsFeedHost) Follows() *social.FollowGraph     { return h.follows }
+
+// unixTime keeps the seeded rows readable (seconds from epoch).
+func unixTime(ts int64) time.Time { return time.Unix(ts, 0).UTC() }
+
+// newRelatedUser builds an engine with post + rating + a follow-graph-
+// carrying relayhost: the fixture every shelf/related test stands on.
+// The follow graph is returned alongside the user so a test can seed
+// edges directly (the rail resolves it through the FFI-root-shaped host).
+func newRelatedUser(t *testing.T, net *enginetest.FakeNetwork) (*user, *social.FollowGraph) {
+	t.Helper()
+	id, err := identity.Generate()
+	if err != nil {
+		t.Fatalf("identity.Generate: %v", err)
+	}
+	store, err := sqlstore.NewStore(":memory:")
+	if err != nil {
+		t.Fatalf("sqlstore.NewStore: %v", err)
+	}
+	t.Cleanup(func() { store.Close() })
+
+	view := network.NewNetworkView()
+	view.SetTransportUsable(network.TransportWSS, true)
+	dialer := &scriptedDialer{conn: &scriptedConn{}}
+	conn := network.NewConnectionManager(network.NewRendezvous(view, id.Signer.Pubkey(), nil), view)
+	conn.RegisterDialer(dialer)
+	follows := social.NewFollowGraph()
+
+	e, err := engine.New(map[string]module.ModuleInfo{
+		"relayhost": (&followsFeedHost{view: view, conn: conn, follows: follows}).HyfaeModule(),
+		"post":      (&post.Post{}).HyfaeModule(),
+		"rating":    (&rating.Rating{}).HyfaeModule(),
+	},
+		engine.WithSigner(id.Signer),
+		engine.WithPublisher(net),
+		engine.WithStore(store),
+	)
+	if err != nil {
+		t.Fatalf("engine.New: %v", err)
+	}
+	t.Cleanup(func() { e.Shutdown(context.Background()) })
+	net.Register(e)
+
+	return &user{id: id, store: store, engine: e, view: view, conn: conn}, follows
+}
+
+// seedPost stores a kind:1 post directly (bypassing handleCreate's sign-
+// and-publish — creating posts under several authors is test fixture, not
+// behaviour under test).
+func seedPost(t *testing.T, u *user, id, author string, ts int64, tags ...string) {
+	t.Helper()
+	err := u.store.Notes().Save(context.Background(), network.Note{
+		ID:        id,
+		Content:   "content of " + id,
+		Timestamp: unixTime(ts),
+		Author:    social.Contact{Node: social.NewNode(author, "")},
+		Kind:      post.Kind,
+		Tags:      tags,
+	})
+	if err != nil {
+		t.Fatalf("seed post %s: %v", id, err)
+	}
+}
+
+// seedTrust writes a per-tag trust score directly — the read side
+// (related's ranking) is what these tests prove, not rating's own
+// derivation of it.
+func seedTrust(t *testing.T, u *user, tag, target string, score float64) {
+	t.Helper()
+	if err := u.store.WoT().SaveSelfRating(context.Background(), tag, target, score); err != nil {
+		t.Fatalf("seed trust (%s, %s): %v", tag, target, err)
+	}
+}
+
+func TestPost_ShelfListsAAuthorsOwnPostsNewestFirst(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	u, _ := newRelatedUser(t, net)
+
+	seedPost(t, u, "old", "alice", 100, "dune")
+	seedPost(t, u, "new", "alice", 200, "lotr")
+	// Bob's post must not leak into alice's shelf.
+	seedPost(t, u, "not-alices", "bob", 300, "dune")
+	// A non-kind:1 note (comment-shaped, carrying the same tags its root
+	// does for rating credit) is not a shelf entry - the kind scope is
+	// what keeps it out.
+	if err := u.store.Notes().Save(context.Background(), network.Note{
+		ID: "comment-kind", Timestamp: unixTime(500), Content: "c",
+		Author: social.Contact{Node: social.NewNode("alice", "")}, Kind: 1111, Tags: []string{"dune"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	var shelf post.ShelfResponse
+	u.handle(t, "shelf", post.ShelfRequest{Author: "alice"}, &shelf)
+	if len(shelf.Posts) != 2 {
+		t.Fatalf("shelf(posts) = %d, want alice's 2 kind:1 posts (got %v)", len(shelf.Posts), shelf.Posts)
+	}
+	if shelf.Posts[0].Note.ID != "new" || shelf.Posts[1].Note.ID != "old" {
+		t.Fatalf("shelf order = %s,%s, want newest first (new, old)",
+			shelf.Posts[0].Note.ID, shelf.Posts[1].Note.ID)
+	}
+}
+
+func TestPost_ShelfTagFilterMatchesTheLiteralTagOnly(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	u, _ := newRelatedUser(t, net)
+
+	seedPost(t, u, "dune-post", "alice", 100, "dune")
+	seedPost(t, u, "lotr-post", "alice", 200, "lotr")
+
+	var shelf post.ShelfResponse
+	u.handle(t, "shelf", post.ShelfRequest{Author: "alice", Tag: "dune"}, &shelf)
+	if len(shelf.Posts) != 1 || shelf.Posts[0].Note.ID != "dune-post" {
+		t.Fatalf("shelf(dune) = %+v, want only the dune post", shelf.Posts)
+	}
+}
+
+func TestPost_RelatedRanksFollowedAuthorsByMaxTrustAcrossSharedTags(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	u, follows := newRelatedUser(t, net)
+
+	follows.Follow(u.pubkey(), "bob")
+	follows.Follow(u.pubkey(), "carol")
+	// Dana is a stranger: followed-by-nobody, her post must not surface.
+
+	// Carol's post shares both tags with a middling average; bob's shares
+	// just one but he is a recognized authority under it. The max-not-
+	// average rule (spec user story 8) puts bob first.
+	seedTrust(t, u, "dune", "bob", 0.9)
+	seedTrust(t, u, "dune", "carol", 0.4)
+	seedTrust(t, u, "books", "carol", 0.4)
+
+	seedPost(t, u, "bob-post", "bob", 100, "dune")
+	seedPost(t, u, "carol-post", "carol", 200, "dune", "books")
+	seedPost(t, u, "dana-post", "dana", 300, "dune")
+
+	var related post.RelatedResponse
+	u.handle(t, "related", post.RelatedRequest{Tags: []string{"dune", "books"}}, &related)
+	if len(related.Posts) != 2 {
+		t.Fatalf("related = %+v, want bob + carol (dana excluded, self excluded)", related.Posts)
+	}
+	if related.Posts[0].Post.Note.ID != "bob-post" {
+		t.Fatalf("related[0] = %s, want bob-post first (max 0.9 beats carol's 0.4/0.4)",
+			related.Posts[0].Post.Note.ID)
+	}
+	if related.Posts[0].Score != 0.9 {
+		t.Fatalf("related[0].Score = %v, want the max-across-tags 0.9", related.Posts[0].Score)
+	}
+}
+
+func TestPost_RelatedExpandsMatchingThroughATrustedAlias(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	u, follows := newRelatedUser(t, net)
+
+	follows.Follow(u.pubkey(), "bob")
+	// Bob's post carries only the aliased spelling; the declaration is
+	// what connects it to the request's "dune".
+	seedPost(t, u, "bob-post", "bob", 100, "dune-herbert")
+
+	// Declare the alias from a declarer the node trusts (author-level).
+	if err := u.store.Ratings().SaveAlias(context.Background(), repository.TagAlias{
+		TagA: "dune", TagB: "dune-herbert", DeclarerPubkey: "trusted-declarer", CreatedAt: 1,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	seedTrust(t, u, "", "trusted-declarer", 0.7)
+
+	seedTrust(t, u, "dune", "bob", 0.6)
+
+	var related post.RelatedResponse
+	u.handle(t, "related", post.RelatedRequest{Tags: []string{"dune"}}, &related)
+	if len(related.Posts) != 1 || related.Posts[0].Post.Note.ID != "bob-post" {
+		t.Fatalf("related(dune) = %+v, want bob's aliased post surfaced", related.Posts)
+	}
+	if related.Posts[0].Score != 0.6 {
+		t.Fatalf("score = %v, want trust scored under the request's own tag (dune)", related.Posts[0].Score)
+	}
+}
+
+func TestPost_RelatedIgnoresAnAliasDeclaredByAnUntrustedDeclarer(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	u, follows := newRelatedUser(t, net)
+
+	follows.Follow(u.pubkey(), "bob")
+	seedPost(t, u, "bob-post", "bob", 100, "dune-herbert")
+
+	// A stranger's (never-trusted) alias claim: user story 11 says it
+	// must not expand matching.
+	if err := u.store.Ratings().SaveAlias(context.Background(), repository.TagAlias{
+		TagA: "dune", TagB: "dune-herbert", DeclarerPubkey: "random-stranger", CreatedAt: 1,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	var related post.RelatedResponse
+	u.handle(t, "related", post.RelatedRequest{Tags: []string{"dune"}}, &related)
+	if len(related.Posts) != 0 {
+		t.Fatalf("related = %+v, want empty - a stranger's alias must not connect the post", related.Posts)
+	}
+}
+
+func TestPost_RelatedExcludesTheRequestingPostItself(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	u, follows := newRelatedUser(t, net)
+
+	follows.Follow(u.pubkey(), "bob")
+	seedTrust(t, u, "dune", "bob", 0.5)
+	seedPost(t, u, "bob-post", "bob", 100, "dune")
+
+	var related post.RelatedResponse
+	u.handle(t, "related", post.RelatedRequest{Tags: []string{"dune"}, PostID: "bob-post"}, &related)
+	if len(related.Posts) != 0 {
+		t.Fatalf("related excluding self = %+v, want empty", related.Posts)
+	}
+}
+
+func TestPost_RelatedWithNoFollowGraphReturnsEmpty(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	// newUser's engine carries no relayhost with a follow graph at all:
+	// related must be empty, never an error (optional-by-design).
+	u := newUser(t, net)
+	seedTrust(t, u, "dune", "bob", 0.9)
+
+	var related post.RelatedResponse
+	u.handle(t, "related", post.RelatedRequest{Tags: []string{"dune"}}, &related)
+	if len(related.Posts) != 0 {
+		t.Fatalf("related with no follow graph = %+v, want empty", related.Posts)
+	}
+}
