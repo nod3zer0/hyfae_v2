@@ -471,6 +471,38 @@ void main() {
     expect(list.type, equals('result'));
     expect((list.payload['comments'] as List), hasLength(1));
 
+    // The author-filtered feed (lvp-finishing ticket 04, the profile
+    // posts seam) returns this engine's own posts — the create above
+    // plus whatever earlier tests left behind, filtered to self.
+    final whoami = await _sendAndWait(
+      requestId: 159,
+      module: BackendEndpoints.identityModule,
+      operation: BackendEndpoints.identityWhoami,
+      type: EngineOperationType.query,
+      payload: const <String, Object?>{},
+    );
+    expect(whoami.type, equals('result'));
+    final selfPubkey = whoami.payload['pubkey'] as String;
+    final authorFeed = await _sendAndWait(
+      requestId: 158,
+      module: BackendEndpoints.postModule,
+      operation: BackendEndpoints.twitterFeedGet,
+      type: EngineOperationType.query,
+      payload: {
+        'authors': <String>[selfPubkey],
+      },
+    );
+    expect(authorFeed.type, equals('result'));
+    final authorFeedIds = (authorFeed.payload['posts'] as List)
+        .map((p) => ((p as Map)['note'] as Map)['ID'])
+        .toList();
+    expect(authorFeedIds, contains(postId));
+    expect(
+      authorFeedIds,
+      everyElement(isNotNull),
+      reason: 'every post in an author-filtered feed is by that author',
+    );
+
     // The tag feed returns what was posted under the tag.
     final feed = await _sendAndWait(
       requestId: 156,

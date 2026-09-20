@@ -13,6 +13,10 @@ import '../../shared/engine_provider.dart';
 import '../friendship/friendship_provider.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import 'network_provider.dart';
+import '../twitter/twitter_feed_provider.dart';
+import '../twitter/twitter_friends_feed_provider.dart';
+import '../twitter/widgets/twitter_post_card.dart';
+import '../twitter/twitter_post_screen.dart';
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key, this.authorPubkey});
@@ -466,18 +470,11 @@ class _PostsTab extends ConsumerWidget {
               ),
           ],
 
-          // Posts section (only for local user for now)
-          // TODO: Backend hook - fetch posts by authorPubkey for external users
-          if (!viewingOther)
-            const Padding(
-              padding: EdgeInsets.all(24.0),
-              child: Center(
-                child: Text(
-                  '— your posts will appear here —',
-                  style: TextStyle(color: HyfaeColors.textMuted, fontSize: 12),
-                ),
-              ),
-            ),
+          // Posts section (lvp-finishing ticket 04): the viewed author's
+          // posts via post.feed {authors} — self for the own profile,
+          // the tapped author for external ones (so profile navigation
+          // from the feed/tap-on-author shows their posts too).
+          _AuthorPostsSection(authorPubkey: authorPubkey),
 
           // Send Friend Request button (when viewing another user)
           if (viewingOther)
@@ -826,6 +823,61 @@ class _ReputationTabState extends ConsumerState<_ReputationTab> {
           ),
         ],
       ),
+    );
+  }
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// Author posts (lvp-finishing ticket 04)
+// ════════════════════════════════════════════════════════════════════════════
+
+/// The viewed author's posts, rendered with the same post cards the
+/// feeds use. Backed by authorPostsProvider (post.feed {authors}); when
+/// the shelf-mentions track lands its post.shelf op, migrating is a
+/// one-line swap inside that provider, not here.
+class _AuthorPostsSection extends ConsumerWidget {
+  const _AuthorPostsSection({required this.authorPubkey});
+
+  /// The viewed profile's pubkey; null renders self's posts.
+  final String? authorPubkey;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final TwitterFeedState posts = ref.watch(authorPostsProvider(authorPubkey));
+
+    if (posts.loading) {
+      return const Padding(
+        padding: EdgeInsets.all(24.0),
+        child: Center(
+          child: CircularProgressIndicator(color: HyfaeColors.accent),
+        ),
+      );
+    }
+    if (posts.posts.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.all(24.0),
+        child: Center(
+          child: Text(
+            authorPubkey == null
+                ? '— no posts yet —'
+                : '— no posts from this node yet —',
+            style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 12),
+          ),
+        ),
+      );
+    }
+    return Column(
+      children: <Widget>[
+        for (final post in posts.posts)
+          TwitterPostCard(
+            post: post,
+            onOpen: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => TwitterPostScreen(postId: post.id),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }
