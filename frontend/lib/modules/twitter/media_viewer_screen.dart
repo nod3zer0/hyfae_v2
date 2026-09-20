@@ -1,6 +1,10 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../shared/models/post.dart';
+import '../../shared/providers/media_provider.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/utils/media_downloader.dart';
 import '../../shared/widgets/feed_video_player.dart';
@@ -120,42 +124,95 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> {
   }
 }
 
-class _MediaPage extends StatelessWidget {
+class _MediaPage extends ConsumerStatefulWidget {
   const _MediaPage({required this.media});
 
   final MediaAttachment media;
 
   @override
+  ConsumerState<_MediaPage> createState() => _MediaPageState();
+}
+
+class _MediaPageState extends ConsumerState<_MediaPage> {
+  // Resolved once, not per rebuild: swiping pages rebuilds the page
+  // children, and a fresh FutureBuilder future would re-run the plane's
+  // source walk (up to the 30 s HTTP tier) on every swipe.
+  late final Future<String?> _resolveFuture = Future<String?>(() async {
+    final String? url = widget.media.url ?? widget.media.fallbackUrl;
+    if (url != null) return null;
+    return ref.read(mediaPlaneProvider).resolve(widget.media);
+  });
+
+  @override
   Widget build(BuildContext context) {
+    final media = widget.media;
     final primaryUrl = media.url ?? media.fallbackUrl;
-    if (primaryUrl == null) {
-      return const Center(
-        child: Icon(Icons.cloud_off_outlined, color: HyfaeColors.textMuted, size: 40),
+    if (primaryUrl != null) {
+      if (media.isVideo) {
+        return FeedVideoPlayer(
+            url: primaryUrl, width: double.infinity, height: double.infinity);
+      }
+      return InteractiveViewer(
+        minScale: 1,
+        maxScale: 5,
+        child: Center(
+          child: Image.network(
+            primaryUrl,
+            fit: BoxFit.contain,
+            loadingBuilder: (context, child, progress) {
+              if (progress == null) return child;
+              return const Center(
+                child: CircularProgressIndicator(color: HyfaeColors.accent),
+              );
+            },
+            errorBuilder: (_, __, ___) => const Center(
+              child: Icon(Icons.broken_image_outlined,
+                  color: HyfaeColors.textMuted, size: 40),
+            ),
+          ),
+        ),
       );
     }
 
-    if (media.isVideo) {
-      return FeedVideoPlayer(url: primaryUrl, width: double.infinity, height: double.infinity);
-    }
-
-    return InteractiveViewer(
-      minScale: 1,
-      maxScale: 5,
-      child: Center(
-        child: Image.network(
-          primaryUrl,
-          fit: BoxFit.contain,
-          loadingBuilder: (context, child, progress) {
-            if (progress == null) return child;
-            return const Center(
-              child: CircularProgressIndicator(color: HyfaeColors.accent),
-            );
-          },
-          errorBuilder: (_, __, ___) => const Center(
-            child: Icon(Icons.broken_image_outlined, color: HyfaeColors.textMuted, size: 40),
+    // No url: resolve through the media plane's fixed-priority source
+    // walk (local store, P2P, HTTP hints) before giving up.
+    return FutureBuilder<String?>(
+      future: _resolveFuture,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Center(
+            child: CircularProgressIndicator(color: HyfaeColors.accent),
+          );
+        }
+        final String? path = snapshot.data;
+        if (path == null) {
+          return const Center(
+            child: Icon(Icons.cloud_off_outlined,
+                color: HyfaeColors.textMuted, size: 40),
+          );
+        }
+        if (media.isVideo) {
+          return FeedVideoPlayer(
+            url: 'file://$path',
+            width: double.infinity,
+            height: double.infinity,
+          );
+        }
+        return InteractiveViewer(
+          minScale: 1,
+          maxScale: 5,
+          child: Center(
+            child: Image.file(
+              File(path),
+              fit: BoxFit.contain,
+              errorBuilder: (_, __, ___) => const Center(
+                child: Icon(Icons.broken_image_outlined,
+                    color: HyfaeColors.textMuted, size: 40),
+              ),
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }

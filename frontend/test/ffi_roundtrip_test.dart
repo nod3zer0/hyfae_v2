@@ -740,4 +740,91 @@ void main() {
       reason: 'the adopted revision should appear in the target article',
     );
   });
+
+  test('media 30 round trip: put -> post.create imeta -> media.get resolves',
+      () async {
+    // Attach a real file through the media plane: media.put stores it
+    // content-addressed (pinned), post.create folds the attachment into a
+    // NIP-92 imeta tag, the stored note carries it back as Media, and
+    // media.get resolves the same bytes through the plane (here: the
+    // local store — the first source in the fixed-priority walk).
+    final File image = File('${tmpDir.path}/attach.png')
+      ..writeAsBytesSync(List<int>.generate(256, (i) => i % 251));
+
+    final put = await _sendAndWait(
+      requestId: 180,
+      module: 'media',
+      operation: 'put',
+      type: EngineOperationType.command,
+      payload: {'filePath': image.path},
+    );
+    expect(put.type, equals('result'));
+    final String cid = put.payload['cid'] as String;
+    final String sha256 = put.payload['sha256'] as String;
+    expect(cid, isNotEmpty);
+    expect(sha256, hasLength(64));
+
+    final create = await _sendAndWait(
+      requestId: 181,
+      module: 'post',
+      operation: 'create',
+      type: EngineOperationType.command,
+      payload: {
+        'content': 'media roundtrip post',
+        'media': <Object?>[
+          <String, Object?>{
+            'cid': cid,
+            'sha256': sha256,
+            'mimeType': 'image/png',
+          },
+        ],
+      },
+    );
+    expect(create.type, equals('result'));
+    final note = (create.payload['note'] as Map).cast<String, Object?>();
+    final String postId = note['ID'] as String;
+
+    // The stored note carries the attachment back (imeta -> Media).
+    final get = await _sendAndWait(
+      requestId: 182,
+      module: 'post',
+      operation: 'get',
+      type: EngineOperationType.query,
+      payload: {'postId': postId},
+    );
+    expect(get.type, equals('result'));
+    final post = (get.payload['post'] as Map).cast<String, Object?>();
+    final storedNote = (post['note'] as Map).cast<String, Object?>();
+    final List media = storedNote['Media'] as List;
+    expect(media, hasLength(1));
+    final Map stored = media.first.cast<String, Object?>();
+    expect(stored['cid'], cid);
+    expect(stored['sha256'], sha256);
+
+    // media.get resolves the attachment to a local path with verified
+    // bytes — the plane's local-store tier, first in the source walk.
+    final resolve = await _sendAndWait(
+      requestId: 183,
+      module: 'media',
+      operation: 'get',
+      type: EngineOperationType.query,
+      payload: {'cid': cid, 'sha256': sha256},
+    );
+    expect(resolve.type, equals('result'));
+    expect(resolve.payload['source'], 'local');
+    final String path = resolve.payload['path'] as String;
+    expect(path, isNotEmpty);
+    expect(File(path).readAsBytesSync(), equals(image.readAsBytesSync()));
+
+    // The blob is pinned (own upload) and the plane's stats see it.
+    final stats = await _sendAndWait(
+      requestId: 184,
+      module: 'media',
+      operation: 'stats',
+      type: EngineOperationType.query,
+      payload: const <String, Object?>{},
+    );
+    expect(stats.type, equals('result'));
+    expect(stats.payload['pinnedCount'] as int, greaterThanOrEqualTo(1));
+  });
 }

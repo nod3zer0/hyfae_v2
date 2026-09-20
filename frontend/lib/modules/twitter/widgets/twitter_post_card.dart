@@ -1,9 +1,12 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../shared/models/context_note.dart';
 import '../../../shared/models/post.dart';
 import '../../../shared/models/profile.dart';
+import '../../../shared/providers/media_provider.dart';
 import '../../../shared/theme/app_theme.dart';
 import '../../../shared/utils/datetime_utils.dart';
 import '../../../shared/widgets/action_button.dart';
@@ -359,12 +362,10 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
   // Images: tapping anywhere opens the fullscreen viewer, since they have no
   // other interaction. Videos: the tile's own tap already means play/pause,
   // so an explicit corner icon opens the viewer instead of overloading that
-  // gesture.
+  // gesture. Applies equally to url-served and plane-resolved (cid-only)
+  // attachments — the viewer resolves those itself.
   Widget _buildMediaTile(MediaAttachment media, int index, {double? width, double? height}) {
-    final hasUrl = (media.url ?? media.fallbackUrl) != null;
     final content = _buildMediaImage(media, width: width, height: height);
-
-    if (!hasUrl) return content;
 
     if (media.isVideo) {
       return Stack(
@@ -396,18 +397,14 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
   }
 
   Widget _buildMediaImage(MediaAttachment media, {double? width, double? height}) {
-    // With Blossom disabled and no P2P source resolved yet, a media
-    // attachment can have neither a usable url nor a fallbackUrl — still
-    // valid (see MediaAttachment.cid), just nothing to display yet.
+    // An attachment can have neither a usable url nor a fallbackUrl —
+    // still valid (see MediaAttachment.cid), and the media plane may be
+    // able to resolve it (local store, P2P, then HTTP, all
+    // sha256-verified). Fall back to a placeholder only when the plane
+    // can't supply it either.
     final primaryUrl = media.url ?? media.fallbackUrl;
     if (primaryUrl == null) {
-      return Container(
-        width: width ?? double.infinity,
-        height: height ?? 160,
-        color: HyfaeColors.card,
-        alignment: Alignment.center,
-        child: const Icon(Icons.cloud_off_outlined, color: HyfaeColors.textMuted),
-      );
+      return _PlaneResolvedMedia(media: media, width: width, height: height);
     }
     if (media.isVideo) {
       return FeedVideoPlayer(
@@ -463,6 +460,116 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
       context: context,
       isScrollControlled: true,
       builder: (context) => _AuthorTrustSheet(author: widget.post.author),
+    );
+  }
+}
+
+/// An attachment with no url/fallbackUrl: ask the media plane to resolve it
+/// by cid/sha256 (its fixed-priority source walk — local store, P2P sources,
+/// HTTP hints — with every fetched byte sha256-verified). While resolving or
+/// unresolved it shows an honest placeholder, not a spinner pretending the
+/// bytes are on their way.
+class _PlaneResolvedMedia extends ConsumerStatefulWidget {
+  const _PlaneResolvedMedia({
+    required this.media,
+    this.width,
+    this.height,
+  });
+
+  final MediaAttachment media;
+  final double? width;
+  final double? height;
+
+  @override
+  ConsumerState<_PlaneResolvedMedia> createState() => _PlaneResolvedMediaState();
+}
+
+class _PlaneResolvedMediaState extends ConsumerState<_PlaneResolvedMedia> {
+  String? _resolvedPath;
+  bool _resolved = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _resolve();
+  }
+
+  @override
+  void didUpdateWidget(covariant _PlaneResolvedMedia oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // The feed's list builds without keys, so a recycled State can be
+    // handed a different post's attachment — re-resolve rather than
+    // showing the previous image.
+    final String oldKey =
+        oldWidget.media.cid ?? oldWidget.media.sha256 ?? '';
+    final String newKey =
+        widget.media.cid ?? widget.media.sha256 ?? '';
+    if (oldKey != newKey) {
+      _resolve();
+    }
+  }
+
+  Future<void> _resolve() async {
+    setState(() {
+      _resolved = false;
+      _resolvedPath = null;
+    });
+    final String? path =
+        await ref.read(mediaPlaneProvider).resolve(widget.media);
+    if (mounted) {
+      setState(() {
+        _resolvedPath = path;
+        _resolved = true;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_resolvedPath != null) {
+      if (widget.media.isVideo) {
+        // The video player takes a url; a local resolved file plays from
+        // its file:// url.
+        return FeedVideoPlayer(
+          url: 'file://$_resolvedPath',
+          width: widget.width,
+          height: widget.height ?? 300,
+        );
+      }
+      return Image.file(
+        File(_resolvedPath!),
+        fit: BoxFit.cover,
+        width: widget.width ?? double.infinity,
+        height: widget.height,
+        errorBuilder: (_, __, ___) => _placeholder(),
+      );
+    }
+    return _placeholder(resolving: !_resolved);
+  }
+
+  Widget _placeholder({bool resolving = false}) {
+    return Container(
+      width: widget.width ?? double.infinity,
+      height: widget.height ?? 160,
+      color: HyfaeColors.card,
+      alignment: Alignment.center,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Icon(
+            resolving ? Icons.downloading : Icons.cloud_off_outlined,
+            color: HyfaeColors.textMuted,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            resolving ? 'resolving…' : 'unavailable',
+            style: const TextStyle(
+              color: HyfaeColors.textMuted,
+              fontSize: 9,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

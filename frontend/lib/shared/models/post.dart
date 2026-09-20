@@ -13,9 +13,9 @@ class MediaAttachment {
     this.blurhash,
   });
 
-  // url is nullable: with Blossom disabled and no P2P source resolved yet,
-  // an attachment can be known only by its cid/sha256 (still stored and
-  // still postable — see twitter_compose_screen.dart's upload handling).
+  // url is nullable: an attachment can be known only by its cid/sha256 —
+  // still valid and still postable; the media plane resolves it on render
+  // (local store, P2P, HTTP fallback; see media_provider.dart).
   final String? url;
   final String? cid;
   final String? fallbackUrl;

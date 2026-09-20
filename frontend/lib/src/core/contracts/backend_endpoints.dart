@@ -33,9 +33,14 @@ abstract final class BackendEndpoints {
   // ticket 29: tags are flat and global with no server-side registry, and
   // settings like pinned tags live in device-local storage instead.)
 
-  // Media
-  static const String mediaConfigGet = 'config.get';
-  static const String mediaConfigSet = 'config.set';
+  // Media (the v3 media plane, ticket 21 — the old engine's
+  // media.config.get/set Blossom-toggle ops are gone; the plane's source
+  // walk is the fixed policy, not a user preference)
+  static const String mediaPut = 'put';
+  static const String mediaGet = 'get';
+  static const String mediaPin = 'pin';
+  static const String mediaUnpin = 'unpin';
+  static const String mediaStats = 'stats';
 
   // Swarm / P2P
   static const String swarmStatus = 'status';

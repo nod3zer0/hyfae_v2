@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../shared/providers/media_provider.dart';
 import '../../shared/theme/app_theme.dart';
 import 'node_status_screen.dart';
 import 'swarm_settings_screen.dart';
@@ -60,45 +58,22 @@ class SettingsScreen extends StatelessWidget {
           _SettingsSection(
             title: 'Media',
             children: <Widget>[
-              Consumer(
-                builder: (context, ref, _) {
-                  final mediaAsync = ref.watch(mediaConfigProvider);
-                  return mediaAsync.when(
-                    data: (state) => SwitchListTile(
-                      secondary: const Icon(
-                        Icons.cloud_off_outlined,
-                        color: HyfaeColors.accent,
-                      ),
-                      title: const Text('Disable Blossom Fallback'),
-                      subtitle: const Text(
-                        'Rely only on P2P for media uploads & downloads',
-                      ),
-                      value: !state.blossomEnabled,
-                      onChanged: (disabled) {
-                        ref
-                            .read(mediaConfigProvider.notifier)
-                            .setBlossomEnabled(!disabled);
-                      },
-                    ),
-                    loading: () => const ListTile(
-                      leading: Icon(
-                        Icons.cloud_off_outlined,
-                        color: HyfaeColors.textMuted,
-                      ),
-                      title: Text('Disable Blossom Fallback'),
-                      trailing: SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
-                    ),
-                    error: (err, st) => ListTile(
-                      leading: const Icon(
-                        Icons.error_outline,
-                        color: HyfaeColors.red,
-                      ),
-                      title: const Text('Disable Blossom Fallback'),
-                      subtitle: Text('Error: $err'),
+              // (The old "Disable Blossom Fallback" toggle is gone: the v3
+              // media plane's source walk — local store, P2P, HTTP
+              // fallback, all sha256-verified — is fixed policy, not a
+              // user preference. The real media settings live with the
+              // swarm/cache screens below.)
+              ListTile(
+                leading: const Icon(Icons.perm_media_outlined,
+                    color: HyfaeColors.accent),
+                title: const Text('Cached Media'),
+                subtitle: const Text(
+                    'What this node stores and serves to peers'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const SwarmSettingsScreen(),
                     ),
                   );
                 },

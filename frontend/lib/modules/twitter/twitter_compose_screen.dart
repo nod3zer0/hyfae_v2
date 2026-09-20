@@ -8,6 +8,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../shared/models/post.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/compass_grid.dart';
+import '../../shared/providers/media_provider.dart';
 import '../../shared/providers/topic_provider.dart';
 import 'twitter_feed_provider.dart';
 
@@ -97,24 +98,24 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
     setState(() => _selectedMedia.removeAt(index));
   }
 
-  /// Honest stub: v3 has no `media` module (engine answers
-  /// `unknown module "media"` — the old code used to swallow that and post
-  /// the caption as if the image had attached). Fails loudly so the user
-  /// knows nothing was uploaded.
+  /// Stores each attached file through the media plane (media.put: the
+  /// content-addressed store, pinned as an own upload) and returns the
+  /// attachment identities post.create folds into NIP-92 imeta tags.
+  /// A failed upload stops the post — posting the caption without the
+  /// media the user attached is the silent-loss bug this replaced.
   Future<List<MediaAttachment>> _uploadMedia() async {
     if (_selectedMedia.isEmpty) return const [];
 
-    const message =
-        'Media upload is unavailable in v3; remove the attachments to post.';
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(message),
-          backgroundColor: HyfaeColors.red,
-        ),
+    final plane = ref.read(mediaPlaneProvider);
+    final List<MediaAttachment> attachments = <MediaAttachment>[];
+    for (final XFile file in _selectedMedia) {
+      final MediaAttachment attachment = await plane.put(
+        file.path,
+        mimeType: file.mimeType,
       );
+      attachments.add(attachment);
     }
-    throw Exception(message);
+    return attachments;
   }
 
   Future<void> _submitPost() async {
