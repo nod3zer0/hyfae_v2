@@ -47,7 +47,7 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
           .send(
             EngineRequest(
               requestId: _nextRequestId(),
-              module: 'post',
+              module: BackendEndpoints.postModule,
               operation: BackendEndpoints.twitterFeedGet,
               type: EngineOperationType.query,
               payload: const <String, Object?>{'limit': 40},
@@ -81,7 +81,7 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
           .send(
             EngineRequest(
               requestId: _nextRequestId(),
-              module: 'post',
+              module: BackendEndpoints.postModule,
               operation: BackendEndpoints.twitterPostCreate,
               type: EngineOperationType.command,
               payload: <String, Object?>{

@@ -13,7 +13,7 @@ final postWikiContextProvider =
     FutureProvider.autoDispose.family<List<WikiBlock>, String>((ref, postId) async {
   final Map<String, Object?> payload = await EngineHelper.sendQuery(
     engine: ref.read(engineProvider),
-    module: 'post',
+    module: BackendEndpoints.postModule,
     operation: BackendEndpoints.postGetWikiContext,
     payload: <String, Object?>{'postId': postId},
   );

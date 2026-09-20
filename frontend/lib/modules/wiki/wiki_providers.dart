@@ -175,7 +175,7 @@ class WikiHomeController extends Notifier<WikiDiscoverState> {
   Future<void> refresh() async {
     final Future<Map<String, Object?>> pending = EngineHelper.sendQuery(
       engine: ref.read(engineProvider),
-      module: 'wiki',
+      module: BackendEndpoints.wikiModule,
       operation: BackendEndpoints.wikiTrending,
       payload: const <String, Object?>{'limit': 40},
     );
@@ -207,7 +207,7 @@ class WikiHomeController extends Notifier<WikiDiscoverState> {
     }
     final Future<Map<String, Object?>> pending = EngineHelper.sendQuery(
       engine: ref.read(engineProvider),
-      module: 'wiki',
+      module: BackendEndpoints.wikiModule,
       operation: BackendEndpoints.wikiSearch,
       payload: <String, Object?>{'query': trimmed, 'limit': 40},
     );
@@ -261,7 +261,7 @@ final wikiDTagSearchProvider = FutureProvider.autoDispose
     .family<List<WikiArticleSummary>, String>((ref, dTag) async {
   final Map<String, Object?> payload = await EngineHelper.sendQuery(
     engine: ref.watch(engineProvider),
-    module: 'wiki',
+    module: BackendEndpoints.wikiModule,
     operation: BackendEndpoints.wikiSearch,
     payload: <String, Object?>{'query': dTag, 'limit': 40},
   );
@@ -313,7 +313,7 @@ class WikiEditController extends Notifier<bool> {
       final bool isFork = forkOf != null && forkOf.isNotEmpty;
       return await EngineHelper.sendQuery(
         engine: ref.read(engineProvider),
-        module: 'wiki',
+        module: BackendEndpoints.wikiModule,
         operation:
             isFork ? BackendEndpoints.wikiFork : BackendEndpoints.wikiPublish,
         payload: <String, Object?>{
@@ -345,7 +345,7 @@ class WikiEditController extends Notifier<bool> {
     try {
       final Map<String, Object?> publishResult = await EngineHelper.sendQuery(
         engine: ref.read(engineProvider),
-        module: 'wiki',
+        module: BackendEndpoints.wikiModule,
         operation: BackendEndpoints.wikiPublish,
         payload: <String, Object?>{
           'title': title,
@@ -362,7 +362,7 @@ class WikiEditController extends Notifier<bool> {
           try {
             await EngineHelper.sendCommand(
               engine: ref.read(engineProvider),
-              module: 'post',
+              module: BackendEndpoints.postModule,
               operation: BackendEndpoints.postAttachWikiContext,
               payload: <String, Object?>{
                 'postId': postId,
@@ -396,7 +396,7 @@ class WikiEditController extends Notifier<bool> {
     try {
       return await EngineHelper.sendQuery(
         engine: ref.read(engineProvider),
-        module: 'wiki',
+        module: BackendEndpoints.wikiModule,
         operation: BackendEndpoints.wikiProposeMerge,
         payload: <String, Object?>{
           'targetAuthorPubkey': targetAuthorPub,
@@ -473,7 +473,7 @@ class WikiArticleController extends Notifier<WikiArticleState> {
   Future<void> refresh() async {
     final Future<Map<String, Object?>> pending = EngineHelper.sendQuery(
       engine: ref.read(engineProvider),
-      module: 'wiki',
+      module: BackendEndpoints.wikiModule,
       operation: BackendEndpoints.wikiListRevisions,
       payload: <String, Object?>{
         'authorPubkey': article.authorPubkey,
@@ -537,7 +537,7 @@ class WikiVersionController extends Notifier<List<WikiVersion>> {
   Future<void> fetchVersions(WikiArticleRef article) async {
     final Future<Map<String, Object?>> pending = EngineHelper.sendQuery(
       engine: ref.read(engineProvider),
-      module: 'wiki',
+      module: BackendEndpoints.wikiModule,
       operation: BackendEndpoints.wikiListRevisions,
       payload: <String, Object?>{
         'authorPubkey': article.authorPubkey,
@@ -578,7 +578,7 @@ class WikiVersionController extends Notifier<List<WikiVersion>> {
   Future<void> acceptVersion(String revisionId, int score) async {
     await EngineHelper.sendCommand(
       engine: ref.read(engineProvider),
-      module: 'wiki',
+      module: BackendEndpoints.wikiModule,
       operation: BackendEndpoints.wikiAcceptVersion,
       payload: <String, Object?>{
         'revisionId': revisionId,
@@ -691,7 +691,7 @@ class WikiDagController extends Notifier<WikiDagState> {
   Future<void> refresh() async {
     final Future<Map<String, Object?>> pending = EngineHelper.sendQuery(
       engine: ref.read(engineProvider),
-      module: 'wiki',
+      module: BackendEndpoints.wikiModule,
       operation: BackendEndpoints.wikiDag,
       payload: <String, Object?>{
         'authorPubkey': article.authorPubkey,
@@ -824,7 +824,7 @@ class WikiMergeRequestsController extends Notifier<List<WikiMergeRequest>> {
   Future<void> refresh() async {
     final Future<Map<String, Object?>> pending = EngineHelper.sendQuery(
       engine: ref.read(engineProvider),
-      module: 'wiki',
+      module: BackendEndpoints.wikiModule,
       operation: BackendEndpoints.wikiMergeInbox,
       payload: const <String, Object?>{},
     );
@@ -856,7 +856,7 @@ class WikiMergeRequestsController extends Notifier<List<WikiMergeRequest>> {
   Future<void> respond(String mrEventId, {required bool accept, bool adopt = false}) async {
     await EngineHelper.sendCommand(
       engine: ref.read(engineProvider),
-      module: 'wiki',
+      module: BackendEndpoints.wikiModule,
       operation: BackendEndpoints.wikiRespondMerge,
       payload: <String, Object?>{
         'mergeRequestId': mrEventId,
@@ -941,7 +941,7 @@ class WikiLibraryController extends Notifier<WikiLibraryState> {
   Future<void> refresh() async {
     final Future<Map<String, Object?>> pending = EngineHelper.sendQuery(
       engine: ref.read(engineProvider),
-      module: 'wiki',
+      module: BackendEndpoints.wikiModule,
       operation: BackendEndpoints.wikiLibrary,
       payload: const <String, Object?>{},
     );
@@ -970,7 +970,7 @@ class WikiLibraryController extends Notifier<WikiLibraryState> {
   Future<void> save(String authorPubkey, String dTag) async {
     await EngineHelper.sendCommand(
       engine: ref.read(engineProvider),
-      module: 'wiki',
+      module: BackendEndpoints.wikiModule,
       operation: BackendEndpoints.wikiSave,
       payload: <String, Object?>{'authorPubkey': authorPubkey, 'dTag': dTag},
     );
@@ -980,7 +980,7 @@ class WikiLibraryController extends Notifier<WikiLibraryState> {
   Future<void> unsave(String authorPubkey, String dTag) async {
     await EngineHelper.sendCommand(
       engine: ref.read(engineProvider),
-      module: 'wiki',
+      module: BackendEndpoints.wikiModule,
       operation: BackendEndpoints.wikiUnsave,
       payload: <String, Object?>{'authorPubkey': authorPubkey, 'dTag': dTag},
     );
@@ -1031,7 +1031,7 @@ class WikiBacklinksController extends Notifier<List<WikiBacklink>> {
   Future<void> refresh() async {
     final Future<Map<String, Object?>> pending = EngineHelper.sendQuery(
       engine: ref.read(engineProvider),
-      module: 'wiki',
+      module: BackendEndpoints.wikiModule,
       operation: BackendEndpoints.wikiBacklinks,
       payload: <String, Object?>{
         'authorPubkey': article.authorPubkey,

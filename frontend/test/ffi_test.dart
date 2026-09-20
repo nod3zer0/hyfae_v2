@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
+import 'package:frontend/src/core/contracts/backend_endpoints.dart';
 import 'package:frontend/src/core/ffi/hyfae_bindings.dart';
 import 'package:frontend/src/core/ffi/hyfae_event_bridge.dart';
 
@@ -40,8 +41,8 @@ void main() {
 
     const req = EngineRequest(
       requestId: 1,
-      module: 'identity',
-      operation: 'whoami',
+      module: BackendEndpoints.identityModule,
+      operation: BackendEndpoints.identityWhoami,
       type: EngineOperationType.query,
     );
     _bindings.sendJson(jsonEncode(req.toJson()));
@@ -87,8 +88,8 @@ void main() {
     for (var i = 10; i < 13; i++) {
       final req = EngineRequest(
         requestId: i,
-        module: 'identity',
-        operation: 'whoami',
+        module: BackendEndpoints.identityModule,
+        operation: BackendEndpoints.identityWhoami,
         type: EngineOperationType.query,
       );
       _bindings.sendJson(jsonEncode(req.toJson()));

@@ -103,13 +103,13 @@ class SwarmNotifier extends AsyncNotifier<SwarmState> {
 
     final status = await EngineHelper.sendQuery(
       engine: engine,
-      module: 'swarm',
+      module: BackendEndpoints.swarmModule,
       operation: BackendEndpoints.swarmStatus,
     );
 
     final config = await EngineHelper.sendQuery(
       engine: engine,
-      module: 'swarm',
+      module: BackendEndpoints.swarmModule,
       operation: BackendEndpoints.swarmConfigGet,
     );
 
@@ -132,7 +132,7 @@ class SwarmNotifier extends AsyncNotifier<SwarmState> {
     final engine = ref.read(engineProvider);
     await EngineHelper.sendRequest(
       engine: engine,
-      module: 'swarm',
+      module: BackendEndpoints.swarmModule,
       operation: BackendEndpoints.swarmStart,
       type: EngineOperationType.command,
       payload: port != null ? {'port': port} : {},
@@ -145,7 +145,7 @@ class SwarmNotifier extends AsyncNotifier<SwarmState> {
     final engine = ref.read(engineProvider);
     await EngineHelper.sendCommand(
       engine: engine,
-      module: 'swarm',
+      module: BackendEndpoints.swarmModule,
       operation: BackendEndpoints.swarmStop,
     );
     ref.invalidateSelf();
@@ -155,7 +155,7 @@ class SwarmNotifier extends AsyncNotifier<SwarmState> {
     final engine = ref.read(engineProvider);
     await EngineHelper.sendCommand(
       engine: engine,
-      module: 'swarm',
+      module: BackendEndpoints.swarmModule,
       operation: BackendEndpoints.swarmConfigSet,
       payload: config,
     );
@@ -169,7 +169,7 @@ final swarmLocalStatsProvider =
 
   final data = await EngineHelper.sendQuery(
     engine: engine,
-    module: 'swarm',
+    module: BackendEndpoints.swarmModule,
     operation: BackendEndpoints.swarmStatsLocal,
   );
 
@@ -189,7 +189,7 @@ final swarmCommunityProvider =
 
   final event = await EngineHelper.sendRequest(
     engine: engine,
-    module: 'swarm',
+    module: BackendEndpoints.swarmModule,
     operation: BackendEndpoints.swarmStatsCommunity,
     type: EngineOperationType.query,
   );
@@ -231,7 +231,7 @@ final swarmCachedMediaProvider =
 
   final event = await EngineHelper.sendRequest(
     engine: engine,
-    module: 'swarm',
+    module: BackendEndpoints.swarmModule,
     operation: BackendEndpoints.swarmMediaCached,
     type: EngineOperationType.query,
   );

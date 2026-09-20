@@ -1,4 +1,5 @@
 import '../../shared/engine/engine_helper.dart';
+import '../../src/core/contracts/backend_endpoints.dart';
 import '../../src/core/ffi/hyfae_engine.dart';
 
 /// Service for the v3 rating module's post-centric operations.
@@ -20,8 +21,8 @@ class RatingService {
   }) async {
     await EngineHelper.sendCommand(
       engine: engine,
-      module: 'rating',
-      operation: 'rate',
+      module: BackendEndpoints.ratingModule,
+      operation: BackendEndpoints.ratingRate,
       payload: <String, Object?>{
         'postId': postId,
         'agreement': agreement.clamp(-1.0, 1.0),

@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/shared/engine/engine_helper.dart';
+import 'package:frontend/src/core/contracts/backend_endpoints.dart';
 import 'package:frontend/src/core/ffi/mock_hyfae_engine.dart';
 
 void main() {
@@ -14,8 +15,8 @@ void main() {
 
     final payload = await EngineHelper.sendQuery(
       engine: engine,
-      module: 'identity',
-      operation: 'whoami',
+      module: BackendEndpoints.identityModule,
+      operation: BackendEndpoints.identityWhoami,
     ).timeout(const Duration(seconds: 1));
 
     expect(payload, {'pubkey': 'abc', 'npub': 'npub1abc'});

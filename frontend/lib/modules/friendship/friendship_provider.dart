@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../shared/engine/engine_helper.dart';
 import '../../shared/engine_provider.dart';
+import '../../src/core/contracts/backend_endpoints.dart';
 import '../../src/core/contracts/backend_contracts.dart';
 
 class FriendRequest {
@@ -124,8 +125,8 @@ class FriendshipController extends Notifier<FriendshipState> {
     try {
       final payload = await EngineHelper.sendQuery(
         engine: ref.read(engineProvider),
-        module: 'friendship',
-        operation: 'list',
+        module: BackendEndpoints.friendshipModule,
+        operation: BackendEndpoints.friendshipList,
       );
       if (!ref.mounted || generation != _refreshGeneration) return;
       final raw = payload['friendships'] as List? ?? [];
@@ -141,8 +142,8 @@ class FriendshipController extends Notifier<FriendshipState> {
   Future<void> sendRequest(String peerPubkey) async {
     await EngineHelper.sendCommand(
       engine: ref.read(engineProvider),
-      module: 'friendship',
-      operation: 'request',
+      module: BackendEndpoints.friendshipModule,
+      operation: BackendEndpoints.friendshipRequest,
       payload: {'peerPubkey': peerPubkey},
     );
     unawaited(_refresh());
@@ -151,8 +152,8 @@ class FriendshipController extends Notifier<FriendshipState> {
   Future<void> acceptRequest(String peerPubkey) async {
     await EngineHelper.sendCommand(
       engine: ref.read(engineProvider),
-      module: 'friendship',
-      operation: 'respond',
+      module: BackendEndpoints.friendshipModule,
+      operation: BackendEndpoints.friendshipRespond,
       payload: {'peerPubkey': peerPubkey, 'accept': true},
     );
     unawaited(_refresh());
@@ -161,8 +162,8 @@ class FriendshipController extends Notifier<FriendshipState> {
   Future<void> rejectRequest(String peerPubkey) async {
     await EngineHelper.sendCommand(
       engine: ref.read(engineProvider),
-      module: 'friendship',
-      operation: 'respond',
+      module: BackendEndpoints.friendshipModule,
+      operation: BackendEndpoints.friendshipRespond,
       payload: {'peerPubkey': peerPubkey, 'accept': false},
     );
     unawaited(_refresh());

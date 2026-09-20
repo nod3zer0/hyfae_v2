@@ -35,7 +35,7 @@ class TwitterFriendsFeedController extends Notifier<TwitterFeedState> {
       // 1. Resolve the followed set.
       final followed = await EngineHelper.sendQuery(
         engine: engine,
-        module: 'follow',
+        module: BackendEndpoints.followModule,
         operation: BackendEndpoints.followList,
       );
       final List<String> authors =
@@ -53,7 +53,7 @@ class TwitterFriendsFeedController extends Notifier<TwitterFeedState> {
       }
       final payload = await EngineHelper.sendQuery(
         engine: engine,
-        module: 'post',
+        module: BackendEndpoints.postModule,
         operation: BackendEndpoints.twitterFeedGet,
         payload: <String, Object?>{'authors': authors},
       );

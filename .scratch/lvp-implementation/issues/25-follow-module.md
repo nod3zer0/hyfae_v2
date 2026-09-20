@@ -17,7 +17,7 @@ module stays ignorant of the social graph, and by-tag feeds are untouched.
 
 **Blocked by:** None (can start immediately; the Dart side wants 22 first)
 
-**Status:** in-progress (backend + Dart cutover landed; review pending)
+**Status:** done (2026-09-20; review section below records findings + fixes)
 
 - [x] `follow` module registered: `follow.add`, `follow.remove`, `follow.list`
       via `module.Op[Req,Resp]`, backed by `FollowGraph` (publishing/parsing the
@@ -42,12 +42,19 @@ module stays ignorant of the social graph, and by-tag feeds are untouched.
       timeout; a graph-read API is a design question, kept on the map's fog list).
       Its follow/unfollow buttons move or stay per existing layout; only the
       visualization dies.
-- [ ] Live round-trip test: (FFI round-trip done; the follow-list step is
+- [x] Live round-trip test: (FFI round-trip done; the follow-list step is
       covered — the authored-post step runs as the Go post-module test
       TestPost_FeedFiltersByAuthors and the FFI round trip asserts the
       empty-authored filter instead, same mechanism from two sides) `follow.add` → `follow.list` shows the target →
       `post.feed{authors}` returns a post authored by them → `follow.remove` →
       `follow.list` empty.
+      Verified 2026-09-20: the FFI round trip at
+      `frontend/test/ffi_roundtrip_test.dart:543` runs add -> list (target
+      present) -> authored-feed (empty for a followed-but-silent author) ->
+      remove -> list (empty), all through the migrated
+      BackendEndpoints.follow* constants; the filter-positive side is
+      TestPost_FeedFiltersByAuthors at
+      `backend/pkg/v3/modules/post/post_test.go:891`.
 - [x] `test/ffi_roundtrip_test.dart` extended accordingly; `network_provider.dart`
       either reduced to what still exists or deleted with its last consumer.
 

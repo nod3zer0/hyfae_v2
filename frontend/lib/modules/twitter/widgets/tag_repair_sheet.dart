@@ -5,6 +5,7 @@ import '../../../shared/theme/app_theme.dart';
 import '../../../shared/providers/topic_provider.dart';
 import '../../../shared/widgets/tag_chip.dart';
 import '../../../shared/engine/engine_helper.dart';
+import '../../../src/core/contracts/backend_endpoints.dart';
 import '../../../shared/engine_provider.dart';
 
 class TagRepairSheet extends ConsumerStatefulWidget {
@@ -77,8 +78,8 @@ class _TagRepairSheetState extends ConsumerState<TagRepairSheet> {
       for (final tag in _suggestedTags) {
         await EngineHelper.sendCommand(
           engine: ref.read(engineProvider),
-          module: 'rating',
-          operation: 'dispute',
+          module: BackendEndpoints.ratingModule,
+          operation: BackendEndpoints.ratingDispute,
           payload: <String, Object?>{
             'postId': widget.postId,
             'tag': tag,

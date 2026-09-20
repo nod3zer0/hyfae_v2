@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/modules/friendship/friendship_provider.dart';
 import 'package:frontend/shared/engine_provider.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
+import 'package:frontend/src/core/contracts/backend_endpoints.dart';
 import 'package:frontend/src/core/ffi/hyfae_engine.dart';
 import 'package:frontend/src/core/ffi/mock_hyfae_engine.dart';
 
@@ -284,8 +285,8 @@ class _SequencedListEngine implements HyfaeEngine {
       Timer(entry.delay, () {
         _controller.add(EngineEvent(
           type: 'result',
-          module: 'friendship',
-          operation: 'list',
+          module: BackendEndpoints.friendshipModule,
+          operation: BackendEndpoints.friendshipList,
           requestId: request.requestId,
           payload: entry.payload,
         ));

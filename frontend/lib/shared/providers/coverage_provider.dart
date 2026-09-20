@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../engine/engine_helper.dart';
+import '../../src/core/contracts/backend_endpoints.dart';
 import '../engine_provider.dart';
 
 class CoverageData {
@@ -37,8 +38,8 @@ class RelayCoverageItem {
 final coverageProvider = FutureProvider<CoverageData>((ref) async {
   final payload = await EngineHelper.sendQuery(
     engine: ref.watch(engineProvider),
-    module: 'rendezvous',
-    operation: 'coverage.get',
+    module: BackendEndpoints.rendezvousModule,
+    operation: BackendEndpoints.rendezvousCoverageGet,
   );
 
   final perRelay = (payload['perRelay'] as List<dynamic>? ?? [])

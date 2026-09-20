@@ -140,7 +140,7 @@ class _AddContextSheetState extends ConsumerState<AddContextSheet>
       // article never silently change what this post's context card shows.
       await EngineHelper.sendCommand(
         engine: ref.read(engineProvider),
-        module: 'post',
+        module: BackendEndpoints.postModule,
         operation: BackendEndpoints.postAttachWikiContext,
         payload: <String, Object?>{
           'postId': widget.postId,
@@ -202,8 +202,8 @@ class _AddContextSheetState extends ConsumerState<AddContextSheet>
       // "discuss any event" wire format carries plain-text notes).
       await EngineHelper.sendCommand(
         engine: ref.read(engineProvider),
-        module: 'comment',
-        operation: 'create',
+        module: BackendEndpoints.commentModule,
+        operation: BackendEndpoints.commentCreate,
         payload: <String, Object?>{
           'rootId': widget.postId,
           'content': note,

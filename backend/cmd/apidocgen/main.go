@@ -31,6 +31,7 @@ import (
 
 func main() {
 	out := flag.String("out", "", "file to write the generated doc to (default: stdout)")
+	opsOut := flag.String("ops-out", "", "file to write the operations manifest (module -> operation names, JSON) to; the contract gate's machine-readable artifact (ticket 33)")
 	flag.Parse()
 
 	docs := apidoc.Generate(module.Registered())
@@ -41,6 +42,10 @@ func main() {
 		return
 	}
 	if err := os.WriteFile(*out, []byte(md), 0o644); err != nil {
+		fmt.Fprintf(os.Stderr, "apidocgen: %v\n", err)
+		os.Exit(1)
+	}
+	if err := os.WriteFile(*opsOut, apidoc.OpsJSON(docs), 0o644); err != nil {
 		fmt.Fprintf(os.Stderr, "apidocgen: %v\n", err)
 		os.Exit(1)
 	}

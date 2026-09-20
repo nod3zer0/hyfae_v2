@@ -76,20 +76,20 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
       final results = await Future.wait<dynamic>([
         EngineHelper.sendQuery(
           engine: engine,
-          module: 'post',
+          module: BackendEndpoints.postModule,
           operation: BackendEndpoints.twitterPostGet,
           payload: {'postId': widget.postId},
         ),
         EngineHelper.sendQuery(
           engine: engine,
-          module: 'comment',
-          operation: 'list',
+          module: BackendEndpoints.commentModule,
+          operation: BackendEndpoints.commentList,
           payload: {'rootId': widget.postId},
         ),
         EngineHelper.sendQuery(
           engine: engine,
-          module: 'rating',
-          operation: 'disputesFor',
+          module: BackendEndpoints.ratingModule,
+          operation: BackendEndpoints.ratingDisputesFor,
           payload: {'postId': widget.postId},
         ),
       ]);
@@ -171,8 +171,8 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
       // post/reply is currently targeted.
       await EngineHelper.sendCommand(
         engine: ref.read(engineProvider),
-        module: 'comment',
-        operation: 'create',
+        module: BackendEndpoints.commentModule,
+        operation: BackendEndpoints.commentCreate,
         payload: <String, Object?>{
           'rootId': widget.postId,
           'parentId': _replyTargetId,

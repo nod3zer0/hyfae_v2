@@ -16,7 +16,7 @@ import '../../src/core/contracts/backend_endpoints.dart';
 final followsProvider = FutureProvider<List<String>>((ref) async {
   final payload = await EngineHelper.sendQuery(
     engine: ref.watch(engineProvider),
-    module: 'follow',
+    module: BackendEndpoints.followModule,
     operation: BackendEndpoints.followList,
   );
 

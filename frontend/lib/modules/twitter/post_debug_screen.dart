@@ -38,7 +38,7 @@ class _PostDebugScreenState extends ConsumerState<PostDebugScreen> {
     // is what this screen exists to show.
     final payload = await EngineHelper.sendQuery(
       engine: ref.read(engineProvider),
-      module: 'post',
+      module: BackendEndpoints.postModule,
       operation: BackendEndpoints.twitterPostGet,
       payload: {'postId': widget.postId},
     );

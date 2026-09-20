@@ -10,6 +10,7 @@ import '../wot_history/wot_history_screen.dart';
 import '../../src/core/identity/identity_provider.dart';
 import '../../shared/engine_provider.dart';
 import '../friendship/friendship_provider.dart';
+import '../../src/core/contracts/backend_endpoints.dart';
 import 'network_provider.dart';
 
 class ProfileScreen extends ConsumerWidget {
@@ -185,8 +186,8 @@ class ProfileScreen extends ConsumerWidget {
                     try {
                       await EngineHelper.sendCommand(
                         engine: ref.read(engineProvider),
-                        module: 'follow',
-                        operation: 'add',
+                        module: BackendEndpoints.followModule,
+                        operation: BackendEndpoints.followAdd,
                         payload: {
                           'pubkey': targetNpub,
                         },
@@ -439,8 +440,8 @@ class _PostsTab extends ConsumerWidget {
                             try {
                               await EngineHelper.sendCommand(
                                 engine: watchRef.read(engineProvider),
-                                module: 'follow',
-                                operation: 'remove',
+                                module: BackendEndpoints.followModule,
+                                operation: BackendEndpoints.followRemove,
                                 payload: {'pubkey': follow},
                               );
                               watchRef.invalidate(followsProvider);

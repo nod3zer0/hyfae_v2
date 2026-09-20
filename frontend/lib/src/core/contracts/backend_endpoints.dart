@@ -1,14 +1,48 @@
+/// The wire contract's single home on the Dart side (ticket 33's
+/// discipline): every `module:` and `operation:` string the app sends over
+/// the FFI boundary lives here as a constant. Call sites reference the
+/// constants; a conformance test both checks every pair against
+/// `frontend/BACKEND_API.json` (the registry-generated manifest) and fails
+/// on any literal `module:`/`operation:` string found outside this file —
+/// freehand strings are how the old engine's frontend drifted 70 ops from
+/// the backend's 46 with both suites green.
+///
+/// `moduleOps` is the canonical pairing: module ID → every op constant the
+/// app can send on it. The conformance test walks it against the manifest;
+/// the companion Go test parses it to surface registry ops the UI never
+/// wires (the "unused half" — warnings, never failures).
 abstract final class BackendEndpoints {
-  // Post / Feed (the v3 post module)
+  // ── module IDs ─────────────────────────────────────────────────────────
+
+  static const String postModule = 'post';
+  static const String wikiModule = 'wiki';
+  static const String commentModule = 'comment';
+  static const String ratingModule = 'rating';
+  static const String friendshipModule = 'friendship';
+  static const String followModule = 'follow';
+  static const String relayModule = 'relay';
+  static const String rendezvousModule = 'rendezvous';
+  static const String swarmModule = 'swarm';
+  static const String mediaModule = 'media';
+  static const String identityModule = 'identity';
+  static const String bazaarModule = 'bazaar';
+  static const String topicModule = 'topic';
+
+  // ── post / feed (the v3 post module) ────────────────────────────────────
+
   static const String twitterFeedGet = 'feed';
   static const String twitterPostCreate = 'create';
   static const String twitterPostRepost = 'repost';
   static const String twitterPostGet = 'get';
 
-  // Wiki (the complete v3 wiki op surface per backend/pkg/v3/API.md — some
-  // are not
-  // called from the UI yet, but the full set is mirrored here deliberately
-  // for ticket 33's contract gate)
+  // Cross-module (post module's wiki-context pair, ticket 27)
+  static const String postAttachWikiContext = 'attachContext';
+  static const String postGetWikiContext = 'getContext';
+
+  // ── wiki (the complete v3 wiki op surface per the generated manifest —
+  // some are not called from the UI yet, but the full set is mirrored here
+  // deliberately for ticket 33's contract gate) ──────────────────────────
+
   static const String wikiTrending = 'trending';
   static const String wikiSearch = 'search';
   static const String wikiFeed = 'feed';
@@ -29,20 +63,43 @@ abstract final class BackendEndpoints {
   static const String wikiBacklinks = 'backlinks';
   static const String wikiDag = 'dag';
 
-  // (The old engine's core.tag.create / core.config.* ops are retired —
-  // ticket 29: tags are flat and global with no server-side registry, and
-  // settings like pinned tags live in device-local storage instead.)
+  // ── comment ─────────────────────────────────────────────────────────────
 
-  // Media (the v3 media plane, ticket 21 — the old engine's
-  // media.config.get/set Blossom-toggle ops are gone; the plane's source
-  // walk is the fixed policy, not a user preference)
-  static const String mediaPut = 'put';
-  static const String mediaGet = 'get';
-  static const String mediaPin = 'pin';
-  static const String mediaUnpin = 'unpin';
-  static const String mediaStats = 'stats';
+  static const String commentList = 'list';
+  static const String commentCreate = 'create';
 
-  // Swarm / P2P
+  // ── rating ──────────────────────────────────────────────────────────────
+
+  static const String ratingRate = 'rate';
+  static const String ratingDispute = 'dispute';
+  static const String ratingDisputesFor = 'disputesFor';
+
+  // ── friendship ──────────────────────────────────────────────────────────
+
+  static const String friendshipList = 'list';
+  static const String friendshipRequest = 'request';
+  static const String friendshipRespond = 'respond';
+
+  // ── follow ──────────────────────────────────────────────────────────────
+
+  static const String followList = 'list';
+  static const String followAdd = 'add';
+  static const String followRemove = 'remove';
+
+  // ── relay ───────────────────────────────────────────────────────────────
+
+  static const String relayList = 'list';
+  static const String relayAdd = 'add';
+  static const String relayRemove = 'remove';
+  static const String relaySetType = 'set_type';
+
+  // ── rendezvous / wantlist (archive mode) ────────────────────────────────
+
+  static const String rendezvousCoverageGet = 'coverage.get';
+  static const String rendezvousWantlistBroadcast = 'wantlist.broadcast';
+
+  // ── swarm / P2P ─────────────────────────────────────────────────────────
+
   static const String swarmStatus = 'status';
   static const String swarmStart = 'start';
   static const String swarmStop = 'stop';
@@ -52,12 +109,88 @@ abstract final class BackendEndpoints {
   static const String swarmStatsCommunity = 'stats.community';
   static const String swarmMediaCached = 'media.cached';
 
-  // Cross-module (post module's wiki-context pair, ticket 27)
-  static const String postAttachWikiContext = 'attachContext';
-  static const String postGetWikiContext = 'getContext';
+  // ── media (the v3 media plane, ticket 21 — the old engine's
+  // media.config.get/set Blossom-toggle ops are gone; the plane's source
+  // walk is the fixed policy, not a user preference) ─────────────────────
 
-  // Follow
-  static const String followList = 'list';
-  // Rendezvous / Wantlist (Archive Mode)
-  static const String rendezvousWantlistBroadcast = 'wantlist.broadcast';
+  static const String mediaPut = 'put';
+  static const String mediaGet = 'get';
+  static const String mediaPin = 'pin';
+  static const String mediaUnpin = 'unpin';
+  static const String mediaStats = 'stats';
+
+  // ── identity ───────────────────────────────────────────────────────────
+
+  static const String identityWhoami = 'whoami';
+
+  // ── bazaar ─────────────────────────────────────────────────────────────
+
+  static const String bazaarItemsList = 'items.list';
+
+  // ── topic (relay-routing signals, ticket 20) ────────────────────────────
+
+  static const String topicSignal = 'signal';
+
+  // (The old engine's core.tag.create / core.config.* ops are retired —
+  // ticket 29: tags are flat and global with no server-side registry, and
+  // settings like pinned tags live in device-local storage instead.)
+
+  // ── the canonical pairing ──────────────────────────────────────────────
+
+  /// Every (module, operation) pair the app can send, derived from the
+  /// constants above. The conformance test checks each against the
+  /// generated manifest; keeping this a const map of constant references
+  /// (not fresh string literals) means the analyzer ties it to the same
+  /// constants call sites use.
+  static const Map<String, List<String>> moduleOps = {
+    postModule: [
+      twitterFeedGet,
+      twitterPostCreate,
+      twitterPostRepost,
+      twitterPostGet,
+      postAttachWikiContext,
+      postGetWikiContext,
+    ],
+    wikiModule: [
+      wikiTrending,
+      wikiSearch,
+      wikiFeed,
+      wikiPublish,
+      wikiGet,
+      wikiFork,
+      wikiListRevisions,
+      wikiSave,
+      wikiUnsave,
+      wikiLibrary,
+      wikiProposeMerge,
+      wikiListMergeRequests,
+      wikiRespondMerge,
+      wikiMergeInbox,
+      wikiAcceptVersion,
+      wikiSeedFromPost,
+      wikiEndorse,
+      wikiBacklinks,
+      wikiDag,
+    ],
+    commentModule: [commentList, commentCreate],
+    ratingModule: [ratingRate, ratingDispute, ratingDisputesFor],
+    friendshipModule: [friendshipList, friendshipRequest, friendshipRespond],
+    followModule: [followList, followAdd, followRemove],
+    relayModule: [relayList, relayAdd, relayRemove, relaySetType],
+    rendezvousModule: [rendezvousCoverageGet, rendezvousWantlistBroadcast],
+    swarmModule: [
+      swarmStatus,
+      swarmStart,
+      swarmStop,
+      swarmConfigGet,
+      swarmConfigSet,
+      swarmStatsLocal,
+      swarmStatsCommunity,
+      swarmMediaCached,
+    ],
+    mediaModule: [mediaPut, mediaGet, mediaPin, mediaUnpin, mediaStats],
+    identityModule: [identityWhoami],
+    bazaarModule: [bazaarItemsList],
+    topicModule: [topicSignal],
+  };
 }

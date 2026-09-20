@@ -32,7 +32,7 @@ class TwitterTagFeedController extends Notifier<TwitterFeedState> {
       await ref.read(engineProvider).send(
             EngineRequest(
               requestId: _nextRequestId(),
-              module: 'post',
+              module: BackendEndpoints.postModule,
               operation: BackendEndpoints.twitterFeedGet,
               type: EngineOperationType.query,
               payload: <String, Object?>{

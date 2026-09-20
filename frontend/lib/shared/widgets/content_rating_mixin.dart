@@ -140,8 +140,8 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
         // comment on the original post instead of being silently dropped.
         await EngineHelper.sendCommand(
           engine: ref.read(engineProvider),
-          module: 'comment',
-          operation: 'create',
+          module: BackendEndpoints.commentModule,
+          operation: BackendEndpoints.commentCreate,
           payload: <String, Object?>{
             'rootId': ratingSubject.id,
             'parentId': null,
@@ -151,7 +151,7 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       } else {
         await EngineHelper.sendCommand(
           engine: ref.read(engineProvider),
-          module: 'post',
+          module: BackendEndpoints.postModule,
           operation: BackendEndpoints.twitterPostRepost,
           payload: <String, Object?>{
             'postId': ratingSubject.id,

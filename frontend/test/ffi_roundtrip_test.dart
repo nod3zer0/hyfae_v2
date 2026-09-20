@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
+import 'package:frontend/src/core/contracts/backend_endpoints.dart';
 import 'package:frontend/src/core/ffi/hyfae_bindings.dart';
 import 'package:frontend/src/core/ffi/hyfae_event_bridge.dart';
 
@@ -55,8 +56,8 @@ void main() {
   test('identity.whoami returns a self pubkey and npub', () async {
     final event = await _sendAndWait(
       requestId: 100,
-      module: 'identity',
-      operation: 'whoami',
+      module: BackendEndpoints.identityModule,
+      operation: BackendEndpoints.identityWhoami,
       type: EngineOperationType.query,
     );
 
@@ -70,8 +71,8 @@ void main() {
   test('post.feed returns a posts list with engagement fields', () async {
     final event = await _sendAndWait(
       requestId: 101,
-      module: 'post',
-      operation: 'feed',
+      module: BackendEndpoints.postModule,
+      operation: BackendEndpoints.twitterFeedGet,
       type: EngineOperationType.query,
     );
 
@@ -82,8 +83,8 @@ void main() {
   test('bazaar.items.list round trips an empty store to an empty list', () async {
     final event = await _sendAndWait(
       requestId: 102,
-      module: 'bazaar',
-      operation: 'items.list',
+      module: BackendEndpoints.bazaarModule,
+      operation: BackendEndpoints.bazaarItemsList,
       type: EngineOperationType.query,
     );
 
@@ -94,8 +95,8 @@ void main() {
   test('post.create persists a note and post.get returns its engagement summary', () async {
     final create = await _sendAndWait(
       requestId: 103,
-      module: 'post',
-      operation: 'create',
+      module: BackendEndpoints.postModule,
+      operation: BackendEndpoints.twitterPostCreate,
       type: EngineOperationType.command,
       payload: {'content': 'ffi roundtrip post', 'tags': const <String>['ffi']},
     );
@@ -107,8 +108,8 @@ void main() {
 
     final get = await _sendAndWait(
       requestId: 104,
-      module: 'post',
-      operation: 'get',
+      module: BackendEndpoints.postModule,
+      operation: BackendEndpoints.twitterPostGet,
       type: EngineOperationType.query,
       payload: {'postId': postId},
     );
@@ -134,14 +135,14 @@ void main() {
   test('identity.whoami is stable across sequential calls in one engine', () async {
     final first = await _sendAndWait(
       requestId: 106,
-      module: 'identity',
-      operation: 'whoami',
+      module: BackendEndpoints.identityModule,
+      operation: BackendEndpoints.identityWhoami,
       type: EngineOperationType.query,
     );
     final second = await _sendAndWait(
       requestId: 107,
-      module: 'identity',
-      operation: 'whoami',
+      module: BackendEndpoints.identityModule,
+      operation: BackendEndpoints.identityWhoami,
       type: EngineOperationType.query,
     );
 
@@ -152,8 +153,8 @@ void main() {
     // Publish one article so every discovery op has something real to find.
     final publish = await _sendAndWait(
       requestId: 110,
-      module: 'wiki',
-      operation: 'publish',
+      module: BackendEndpoints.wikiModule,
+      operation: BackendEndpoints.wikiPublish,
       type: EngineOperationType.command,
       payload: {'title': 'FFI Group A Article', 'content': 'group a searchable body text'},
     );
@@ -165,8 +166,8 @@ void main() {
     // Search finds it by a body keyword.
     final search = await _sendAndWait(
       requestId: 111,
-      module: 'wiki',
-      operation: 'search',
+      module: BackendEndpoints.wikiModule,
+      operation: BackendEndpoints.wikiSearch,
       type: EngineOperationType.query,
       payload: {'query': 'searchable', 'limit': 40},
     );
@@ -181,8 +182,8 @@ void main() {
     // Trending lists every article published here, even unrated (score 0).
     final trending = await _sendAndWait(
       requestId: 112,
-      module: 'wiki',
-      operation: 'trending',
+      module: BackendEndpoints.wikiModule,
+      operation: BackendEndpoints.wikiTrending,
       type: EngineOperationType.query,
       payload: {'limit': 40},
     );
@@ -197,15 +198,15 @@ void main() {
     // Library save → appears under saved (authored stays the same article).
     await _sendAndWait(
       requestId: 113,
-      module: 'wiki',
-      operation: 'save',
+      module: BackendEndpoints.wikiModule,
+      operation: BackendEndpoints.wikiSave,
       type: EngineOperationType.command,
       payload: {'authorPubkey': authorPubkey, 'dTag': dTag},
     );
     final library = await _sendAndWait(
       requestId: 114,
-      module: 'wiki',
-      operation: 'library',
+      module: BackendEndpoints.wikiModule,
+      operation: BackendEndpoints.wikiLibrary,
       type: EngineOperationType.query,
     );
     expect(library.type, equals('result'));
@@ -225,15 +226,15 @@ void main() {
     // Unsave drops it from saved, leaves authored untouched.
     await _sendAndWait(
       requestId: 115,
-      module: 'wiki',
-      operation: 'unsave',
+      module: BackendEndpoints.wikiModule,
+      operation: BackendEndpoints.wikiUnsave,
       type: EngineOperationType.command,
       payload: {'authorPubkey': authorPubkey, 'dTag': dTag},
     );
     final after = await _sendAndWait(
       requestId: 116,
-      module: 'wiki',
-      operation: 'library',
+      module: BackendEndpoints.wikiModule,
+      operation: BackendEndpoints.wikiLibrary,
       type: EngineOperationType.query,
     );
     expect((after.payload['saved'] as List).where((e) => (e as Map)['dTag'] == dTag), isEmpty);
@@ -245,8 +246,8 @@ void main() {
     // and consults nothing.
     final before = await _sendAndWait(
       requestId: 120,
-      module: 'post',
-      operation: 'feed',
+      module: BackendEndpoints.postModule,
+      operation: BackendEndpoints.twitterFeedGet,
       type: EngineOperationType.query,
       payload: {'tag': 'mycology'},
     );
@@ -259,8 +260,8 @@ void main() {
     // decision must still be observable.
     final signal = await _sendAndWait(
       requestId: 121,
-      module: 'topic',
-      operation: 'signal',
+      module: BackendEndpoints.topicModule,
+      operation: BackendEndpoints.topicSignal,
       type: EngineOperationType.command,
       payload: {'tag': 'mycology', 'relay': 'wss://127.0.0.1:1'},
     );
@@ -270,8 +271,8 @@ void main() {
     // relay is now the one the query asks.
     final after = await _sendAndWait(
       requestId: 122,
-      module: 'post',
-      operation: 'feed',
+      module: BackendEndpoints.postModule,
+      operation: BackendEndpoints.twitterFeedGet,
       type: EngineOperationType.query,
       payload: {'tag': 'mycology'},
     );
@@ -285,8 +286,8 @@ void main() {
     // Publish an article to endorse, wikilink, and accept.
     final publish = await _sendAndWait(
       requestId: 130,
-      module: 'wiki',
-      operation: 'publish',
+      module: BackendEndpoints.wikiModule,
+      operation: BackendEndpoints.wikiPublish,
       type: EngineOperationType.command,
       payload: {'title': 'FFI Group B Article', 'content': 'group b body text'},
     );
@@ -299,8 +300,8 @@ void main() {
     // Endorse it.
     final endorse = await _sendAndWait(
       requestId: 131,
-      module: 'wiki',
-      operation: 'endorse',
+      module: BackendEndpoints.wikiModule,
+      operation: BackendEndpoints.wikiEndorse,
       type: EngineOperationType.command,
       payload: {'revisionId': revisionId, 'verdict': 'endorse', 'reason': 'ffi'},
     );
@@ -310,8 +311,8 @@ void main() {
     // A second article wikilinks the first.
     final link = await _sendAndWait(
       requestId: 132,
-      module: 'wiki',
-      operation: 'publish',
+      module: BackendEndpoints.wikiModule,
+      operation: BackendEndpoints.wikiPublish,
       type: EngineOperationType.command,
       payload: {'title': 'FFI Group B Referencing', 'content': 'see also [[$dTag]]'},
     );
@@ -320,8 +321,8 @@ void main() {
     // The DAG renders the revision with its endorsement count.
     final dag = await _sendAndWait(
       requestId: 133,
-      module: 'wiki',
-      operation: 'dag',
+      module: BackendEndpoints.wikiModule,
+      operation: BackendEndpoints.wikiDag,
       type: EngineOperationType.query,
       payload: {'authorPubkey': authorPubkey, 'dTag': dTag},
     );
@@ -340,8 +341,8 @@ void main() {
     // — not the fork half — is what must show up).
     final backlinks = await _sendAndWait(
       requestId: 134,
-      module: 'wiki',
-      operation: 'backlinks',
+      module: BackendEndpoints.wikiModule,
+      operation: BackendEndpoints.wikiBacklinks,
       type: EngineOperationType.query,
       payload: {'authorPubkey': authorPubkey, 'dTag': dTag},
     );
@@ -359,8 +360,8 @@ void main() {
     // score the way the engine reports it, not on the graph.
     final accept = await _sendAndWait(
       requestId: 135,
-      module: 'wiki',
-      operation: 'acceptVersion',
+      module: BackendEndpoints.wikiModule,
+      operation: BackendEndpoints.wikiAcceptVersion,
       type: EngineOperationType.command,
       payload: {'revisionId': revisionId, 'score': 5},
     );
@@ -372,8 +373,8 @@ void main() {
   test('post/rating/comment round trip: create -> get -> repost -> rate -> comment (ticket 26)', () async {
     final create = await _sendAndWait(
       requestId: 150,
-      module: 'post',
-      operation: 'create',
+      module: BackendEndpoints.postModule,
+      operation: BackendEndpoints.twitterPostCreate,
       type: EngineOperationType.command,
       payload: {
         'content': 'ticket 26 roundtrip post',
@@ -386,8 +387,8 @@ void main() {
 
     final get = await _sendAndWait(
       requestId: 151,
-      module: 'post',
-      operation: 'get',
+      module: BackendEndpoints.postModule,
+      operation: BackendEndpoints.twitterPostGet,
       type: EngineOperationType.query,
       payload: {'postId': postId},
     );
@@ -397,8 +398,8 @@ void main() {
 
     final repost = await _sendAndWait(
       requestId: 152,
-      module: 'post',
-      operation: 'repost',
+      module: BackendEndpoints.postModule,
+      operation: BackendEndpoints.twitterPostRepost,
       type: EngineOperationType.command,
       payload: {'postId': postId},
     );
@@ -406,8 +407,8 @@ void main() {
 
     final rate = await _sendAndWait(
       requestId: 153,
-      module: 'rating',
-      operation: 'rate',
+      module: BackendEndpoints.ratingModule,
+      operation: BackendEndpoints.ratingRate,
       type: EngineOperationType.command,
       payload: {
         'postId': postId,
@@ -420,8 +421,8 @@ void main() {
 
     final comment = await _sendAndWait(
       requestId: 154,
-      module: 'comment',
-      operation: 'create',
+      module: BackendEndpoints.commentModule,
+      operation: BackendEndpoints.commentCreate,
       type: EngineOperationType.command,
       payload: {
         'rootId': postId,
@@ -432,8 +433,8 @@ void main() {
 
     final list = await _sendAndWait(
       requestId: 155,
-      module: 'comment',
-      operation: 'list',
+      module: BackendEndpoints.commentModule,
+      operation: BackendEndpoints.commentList,
       type: EngineOperationType.query,
       payload: {'rootId': postId},
     );
@@ -443,8 +444,8 @@ void main() {
     // The tag feed returns what was posted under the tag.
     final feed = await _sendAndWait(
       requestId: 156,
-      module: 'post',
-      operation: 'feed',
+      module: BackendEndpoints.postModule,
+      operation: BackendEndpoints.twitterFeedGet,
       type: EngineOperationType.query,
       payload: {'tag': 'golang'},
     );
@@ -460,8 +461,8 @@ void main() {
     // revision of it is what a fork proposes back.
     final publish = await _sendAndWait(
       requestId: 160,
-      module: 'wiki',
-      operation: 'publish',
+      module: BackendEndpoints.wikiModule,
+      operation: BackendEndpoints.wikiPublish,
       type: EngineOperationType.command,
       payload: {
         'title': 'Merge Inbox Basics',
@@ -477,8 +478,8 @@ void main() {
     // seedFromPost hands the editor the post's content to prefill.
     final create = await _sendAndWait(
       requestId: 161,
-      module: 'post',
-      operation: 'create',
+      module: BackendEndpoints.postModule,
+      operation: BackendEndpoints.twitterPostCreate,
       type: EngineOperationType.command,
       payload: {'content': 'a post worth escalating'},
     );
@@ -487,8 +488,8 @@ void main() {
 
     final seed = await _sendAndWait(
       requestId: 162,
-      module: 'wiki',
-      operation: 'seedFromPost',
+      module: BackendEndpoints.wikiModule,
+      operation: BackendEndpoints.wikiSeedFromPost,
       type: EngineOperationType.query,
       payload: {'postId': postId},
     );
@@ -499,8 +500,8 @@ void main() {
     // getContext reads it back with the joined revision.
     final attach = await _sendAndWait(
       requestId: 163,
-      module: 'post',
-      operation: 'attachContext',
+      module: BackendEndpoints.postModule,
+      operation: BackendEndpoints.postAttachWikiContext,
       type: EngineOperationType.command,
       payload: {
         'postId': postId,
@@ -513,8 +514,8 @@ void main() {
 
     final ctx = await _sendAndWait(
       requestId: 164,
-      module: 'post',
-      operation: 'getContext',
+      module: BackendEndpoints.postModule,
+      operation: BackendEndpoints.postGetWikiContext,
       type: EngineOperationType.query,
       payload: {'postId': postId},
     );
@@ -529,8 +530,8 @@ void main() {
     // trip its two halves as JSON arrays, never null.
     final inbox = await _sendAndWait(
       requestId: 165,
-      module: 'wiki',
-      operation: 'mergeInbox',
+      module: BackendEndpoints.wikiModule,
+      operation: BackendEndpoints.wikiMergeInbox,
       type: EngineOperationType.query,
       payload: const <String, Object?>{},
     );
@@ -545,8 +546,8 @@ void main() {
 
     final add = await _sendAndWait(
       requestId: 140,
-      module: 'follow',
-      operation: 'add',
+      module: BackendEndpoints.followModule,
+      operation: BackendEndpoints.followAdd,
       type: EngineOperationType.command,
       payload: {'pubkey': target},
     );
@@ -554,8 +555,8 @@ void main() {
 
     final list = await _sendAndWait(
       requestId: 141,
-      module: 'follow',
-      operation: 'list',
+      module: BackendEndpoints.followModule,
+      operation: BackendEndpoints.followList,
       type: EngineOperationType.query,
     );
     expect(list.type, equals('result'));
@@ -566,8 +567,8 @@ void main() {
     // the filter actually filtering, not a passthrough.
     final feed = await _sendAndWait(
       requestId: 142,
-      module: 'post',
-      operation: 'feed',
+      module: BackendEndpoints.postModule,
+      operation: BackendEndpoints.twitterFeedGet,
       type: EngineOperationType.query,
       payload: {'authors': <String>[target]},
     );
@@ -576,8 +577,8 @@ void main() {
 
     final remove = await _sendAndWait(
       requestId: 143,
-      module: 'follow',
-      operation: 'remove',
+      module: BackendEndpoints.followModule,
+      operation: BackendEndpoints.followRemove,
       type: EngineOperationType.command,
       payload: {'pubkey': target},
     );
@@ -585,8 +586,8 @@ void main() {
 
     final listAfter = await _sendAndWait(
       requestId: 144,
-      module: 'follow',
-      operation: 'list',
+      module: BackendEndpoints.followModule,
+      operation: BackendEndpoints.followList,
       type: EngineOperationType.query,
     );
     expect(listAfter.type, equals('result'));
@@ -601,8 +602,8 @@ void main() {
     // ops through the FFI boundary.
     final publish = await _sendAndWait(
       requestId: 170,
-      module: 'wiki',
-      operation: 'publish',
+      module: BackendEndpoints.wikiModule,
+      operation: BackendEndpoints.wikiPublish,
       type: EngineOperationType.command,
       payload: {'title': 'Self Merge Loop', 'content': 'original body'},
     );
@@ -616,8 +617,8 @@ void main() {
     // library — the wire paths the ticket's round trip also asks for.
     final search = await _sendAndWait(
       requestId: 176,
-      module: 'wiki',
-      operation: 'search',
+      module: BackendEndpoints.wikiModule,
+      operation: BackendEndpoints.wikiSearch,
       type: EngineOperationType.query,
       payload: {'query': 'self', 'limit': 40},
     );
@@ -631,8 +632,8 @@ void main() {
 
     final save = await _sendAndWait(
       requestId: 177,
-      module: 'wiki',
-      operation: 'save',
+      module: BackendEndpoints.wikiModule,
+      operation: BackendEndpoints.wikiSave,
       type: EngineOperationType.command,
       payload: {'authorPubkey': authorPubkey, 'dTag': dTag},
     );
@@ -640,8 +641,8 @@ void main() {
 
     final library = await _sendAndWait(
       requestId: 178,
-      module: 'wiki',
-      operation: 'library',
+      module: BackendEndpoints.wikiModule,
+      operation: BackendEndpoints.wikiLibrary,
       type: EngineOperationType.query,
       payload: const <String, Object?>{},
     );
@@ -659,8 +660,8 @@ void main() {
     // d-tag; the forked article is what proposeMerge validates lineage on).
     final fork = await _sendAndWait(
       requestId: 171,
-      module: 'wiki',
-      operation: 'fork',
+      module: BackendEndpoints.wikiModule,
+      operation: BackendEndpoints.wikiFork,
       type: EngineOperationType.command,
       payload: {
         'sourceRevisionId': revId,
@@ -676,8 +677,8 @@ void main() {
     // proposeMerge: the fork descends from the base, so lineage holds.
     final propose = await _sendAndWait(
       requestId: 172,
-      module: 'wiki',
-      operation: 'proposeMerge',
+      module: BackendEndpoints.wikiModule,
+      operation: BackendEndpoints.wikiProposeMerge,
       type: EngineOperationType.command,
       payload: {
         'targetAuthorPubkey': authorPubkey,
@@ -695,8 +696,8 @@ void main() {
     // The inbox shows the proposal in both directions (self-merge).
     final inbox = await _sendAndWait(
       requestId: 173,
-      module: 'wiki',
-      operation: 'mergeInbox',
+      module: BackendEndpoints.wikiModule,
+      operation: BackendEndpoints.wikiMergeInbox,
       type: EngineOperationType.query,
       payload: const <String, Object?>{},
     );
@@ -711,8 +712,8 @@ void main() {
     // article's own next revision.
     final respond = await _sendAndWait(
       requestId: 174,
-      module: 'wiki',
-      operation: 'respondMerge',
+      module: BackendEndpoints.wikiModule,
+      operation: BackendEndpoints.wikiRespondMerge,
       type: EngineOperationType.command,
       payload: {
         'mergeRequestId': mrId,
@@ -727,8 +728,8 @@ void main() {
     // The adopted revision shows up under the target article's revisions.
     final revisions = await _sendAndWait(
       requestId: 175,
-      module: 'wiki',
-      operation: 'listRevisions',
+      module: BackendEndpoints.wikiModule,
+      operation: BackendEndpoints.wikiListRevisions,
       type: EngineOperationType.query,
       payload: {'authorPubkey': authorPubkey, 'dTag': dTag},
     );
@@ -753,8 +754,8 @@ void main() {
 
     final put = await _sendAndWait(
       requestId: 180,
-      module: 'media',
-      operation: 'put',
+      module: BackendEndpoints.mediaModule,
+      operation: BackendEndpoints.mediaPut,
       type: EngineOperationType.command,
       payload: {'filePath': image.path},
     );
@@ -766,8 +767,8 @@ void main() {
 
     final create = await _sendAndWait(
       requestId: 181,
-      module: 'post',
-      operation: 'create',
+      module: BackendEndpoints.postModule,
+      operation: BackendEndpoints.twitterPostCreate,
       type: EngineOperationType.command,
       payload: {
         'content': 'media roundtrip post',
@@ -787,8 +788,8 @@ void main() {
     // The stored note carries the attachment back (imeta -> Media).
     final get = await _sendAndWait(
       requestId: 182,
-      module: 'post',
-      operation: 'get',
+      module: BackendEndpoints.postModule,
+      operation: BackendEndpoints.twitterPostGet,
       type: EngineOperationType.query,
       payload: {'postId': postId},
     );
@@ -805,8 +806,8 @@ void main() {
     // bytes — the plane's local-store tier, first in the source walk.
     final resolve = await _sendAndWait(
       requestId: 183,
-      module: 'media',
-      operation: 'get',
+      module: BackendEndpoints.mediaModule,
+      operation: BackendEndpoints.mediaGet,
       type: EngineOperationType.query,
       payload: {'cid': cid, 'sha256': sha256},
     );
@@ -819,8 +820,8 @@ void main() {
     // The blob is pinned (own upload) and the plane's stats see it.
     final stats = await _sendAndWait(
       requestId: 184,
-      module: 'media',
-      operation: 'stats',
+      module: BackendEndpoints.mediaModule,
+      operation: BackendEndpoints.mediaStats,
       type: EngineOperationType.query,
       payload: const <String, Object?>{},
     );

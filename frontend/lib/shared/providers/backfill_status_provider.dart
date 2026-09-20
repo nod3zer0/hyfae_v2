@@ -105,7 +105,7 @@ class WantlistBroadcaster {
     final queryId = 'tag-range:$tag:$since:$until';
     await EngineHelper.sendCommand(
       engine: engine,
-      module: 'rendezvous',
+      module: BackendEndpoints.rendezvousModule,
       operation: BackendEndpoints.rendezvousWantlistBroadcast,
       payload: {'type': 'tag-range', 'tag': tag, 'since': since, 'until': until},
     );
@@ -121,7 +121,7 @@ class WantlistBroadcaster {
     final queryId = 'author-range:$author:$since:$until';
     await EngineHelper.sendCommand(
       engine: engine,
-      module: 'rendezvous',
+      module: BackendEndpoints.rendezvousModule,
       operation: BackendEndpoints.rendezvousWantlistBroadcast,
       payload: {
         'type': 'author-range',
@@ -143,7 +143,7 @@ class WantlistBroadcaster {
     final queryId = 'd-tag:$kind:$dTag:${author ?? ''}';
     await EngineHelper.sendCommand(
       engine: engine,
-      module: 'rendezvous',
+      module: BackendEndpoints.rendezvousModule,
       operation: BackendEndpoints.rendezvousWantlistBroadcast,
       payload: {
         'type': 'd-tag',
@@ -159,7 +159,7 @@ class WantlistBroadcaster {
     final queryId = 'event:$eventId';
     await EngineHelper.sendCommand(
       engine: engine,
-      module: 'rendezvous',
+      module: BackendEndpoints.rendezvousModule,
       operation: BackendEndpoints.rendezvousWantlistBroadcast,
       payload: {'type': 'event', 'eventId': eventId},
     );

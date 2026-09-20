@@ -31,7 +31,7 @@ class MediaPlane {
   Future<MediaAttachment> put(String filePath, {String? mimeType}) async {
     final Map<String, Object?> payload = await EngineHelper.sendQuery(
       engine: _engine,
-      module: 'media',
+      module: BackendEndpoints.mediaModule,
       operation: BackendEndpoints.mediaPut,
       payload: <String, Object?>{'filePath': filePath},
       timeout: const Duration(seconds: 60),
@@ -56,7 +56,7 @@ class MediaPlane {
     try {
       final Map<String, Object?> payload = await EngineHelper.sendQuery(
         engine: _engine,
-        module: 'media',
+        module: BackendEndpoints.mediaModule,
         operation: BackendEndpoints.mediaGet,
         payload: <String, Object?>{
           if ((attachment.cid ?? '').isNotEmpty) 'cid': attachment.cid,
@@ -78,7 +78,7 @@ class MediaPlane {
   Future<MediaStats> stats() async {
     final Map<String, Object?> payload = await EngineHelper.sendQuery(
       engine: _engine,
-      module: 'media',
+      module: BackendEndpoints.mediaModule,
       operation: BackendEndpoints.mediaStats,
       payload: const <String, Object?>{},
     );

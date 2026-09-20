@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:frontend/shared/engine_provider.dart';
+import 'package:frontend/src/core/contracts/backend_endpoints.dart';
 
 import '../../shared/engine/engine_helper.dart';
 
@@ -39,8 +40,8 @@ final bazaarItemsProvider = FutureProvider<List<BazaarItem>>((ref) async {
 
   final payload = await EngineHelper.sendQuery(
     engine: engine,
-    module: 'bazaar',
-    operation: 'items.list',
+    module: BackendEndpoints.bazaarModule,
+    operation: BackendEndpoints.bazaarItemsList,
   );
 
   final Object? items = payload['items'];

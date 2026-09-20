@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../shared/engine/engine_helper.dart';
 import '../../../../shared/engine_provider.dart';
+import '../contracts/backend_endpoints.dart';
 
 /// The running node's own public identity. Unlike the old engine, the new
 /// one never accepts a private key over the wire and provisions its
@@ -16,8 +17,8 @@ class IdentityNotifier extends AsyncNotifier<Map<String, dynamic>> {
   Future<Map<String, dynamic>> build() async {
     final payload = await EngineHelper.sendQuery(
       engine: ref.read(engineProvider),
-      module: 'identity',
-      operation: 'whoami',
+      module: BackendEndpoints.identityModule,
+      operation: BackendEndpoints.identityWhoami,
     );
     return {
       'pubkey': payload['pubkey'] as String,

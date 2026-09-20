@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../engine/engine_helper.dart';
+import '../../src/core/contracts/backend_endpoints.dart';
 import '../engine_provider.dart';
 
 /// One comment on some root event (a wiki merge request today; any future event
@@ -61,8 +62,8 @@ class CommentThreadController extends Notifier<List<ThreadComment>> {
   Future<void> refresh() async {
     final payload = await EngineHelper.sendQuery(
       engine: ref.read(engineProvider),
-      module: 'comment',
-      operation: 'list',
+      module: BackendEndpoints.commentModule,
+      operation: BackendEndpoints.commentList,
       payload: {'rootId': root.eventId},
     );
     final Object? items = payload['comments'];
@@ -74,8 +75,8 @@ class CommentThreadController extends Notifier<List<ThreadComment>> {
   Future<void> post(String content, {String? parentEventId}) async {
     await EngineHelper.sendCommand(
       engine: ref.read(engineProvider),
-      module: 'comment',
-      operation: 'create',
+      module: BackendEndpoints.commentModule,
+      operation: BackendEndpoints.commentCreate,
       payload: {
         'rootId': root.eventId,
         if (parentEventId != null) 'parentId': parentEventId,

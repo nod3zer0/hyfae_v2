@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../engine/engine_helper.dart';
+import '../../src/core/contracts/backend_endpoints.dart';
 import '../engine_provider.dart';
 
 class RelayModel {
@@ -22,8 +23,8 @@ class RelayListNotifier extends AsyncNotifier<List<RelayModel>> {
     // being silently reported as an empty relay list.
     final payload = await EngineHelper.sendQuery(
       engine: ref.read(engineProvider),
-      module: 'relay',
-      operation: 'list',
+      module: BackendEndpoints.relayModule,
+      operation: BackendEndpoints.relayList,
     );
 
     final items = payload['items'] as List<dynamic>? ?? [];
@@ -50,8 +51,8 @@ class RelayListNotifier extends AsyncNotifier<List<RelayModel>> {
 
     await EngineHelper.sendCommand(
       engine: ref.read(engineProvider),
-      module: 'relay',
-      operation: 'add',
+      module: BackendEndpoints.relayModule,
+      operation: BackendEndpoints.relayAdd,
       payload: {'url': trimmed, 'isCustom': true},
     );
 
@@ -61,8 +62,8 @@ class RelayListNotifier extends AsyncNotifier<List<RelayModel>> {
   Future<void> removeRelay(String url) async {
     await EngineHelper.sendCommand(
       engine: ref.read(engineProvider),
-      module: 'relay',
-      operation: 'remove',
+      module: BackendEndpoints.relayModule,
+      operation: BackendEndpoints.relayRemove,
       payload: {'url': url},
     );
 
@@ -72,8 +73,8 @@ class RelayListNotifier extends AsyncNotifier<List<RelayModel>> {
   Future<void> setRelayType(String url, String relayType) async {
     await EngineHelper.sendCommand(
       engine: ref.read(engineProvider),
-      module: 'relay',
-      operation: 'set_type',
+      module: BackendEndpoints.relayModule,
+      operation: BackendEndpoints.relaySetType,
       payload: {'url': url, 'relayType': relayType},
     );
 
