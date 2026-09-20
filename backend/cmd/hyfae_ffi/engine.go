@@ -12,6 +12,7 @@ import (
 	v3engine "nod3zer0/hyfae-v2/backend/pkg/v3/engine"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/media"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network/repobridge"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
@@ -163,6 +164,21 @@ func InitEngine(configJSON string) {
 	// below is what holds the live pointers for this Init cycle.
 	modules := module.Registered()
 	modules["relayhost"] = relayHost{}.HyfaeModule()
+
+	// The media module's source chain is a composition decision, not a
+	// module-internal default: replacing the standard manifest's entry
+	// with one whose New() pre-adds the real strategies is how the fixed
+	// priority gets wired without the module knowing about any concrete
+	// source. Today only the HTTP tier (the imeta url/fallback hints —
+	// Blossom and mirrors) is real; the Bitswap tier joins when the
+	// swarm host's lifecycle is reachable here, which is the same
+	// not-yet-wired state SetManager's doc comment records for the
+	// swarm module's own relay bridge.
+	mediaMod := &media.Media{}
+	mediaMod.AddSource(media.HTTPSource{})
+	mediaInfo := mediaMod.HyfaeModule()
+	mediaInfo.New = func() module.Module { return mediaMod }
+	modules["media"] = mediaInfo
 
 	e, err := v3engine.New(modules,
 		v3engine.WithSigner(id.Signer),

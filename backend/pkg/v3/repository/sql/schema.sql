@@ -232,3 +232,21 @@ CREATE TABLE IF NOT EXISTS relays (
     url        TEXT    NOT NULL PRIMARY KEY,
     relay_type INTEGER NOT NULL DEFAULT 0
 );
+
+-- Media blobs the media plane knows about (ticket 21). One content-
+-- addressed store, one pin flag, one eviction rule: pinned = keep
+-- (my uploads, precached-but-unconsumed feed media), cache = evictable
+-- under pressure, least-recently-accessed first. The blob's bytes live
+-- at data_path on disk; this row is the index. sha256 duplicates the
+-- cid's multihash digest in plain hex because imeta's "x" tag and every
+-- verification path in the media plane speak sha256, never raw CIDs.
+CREATE TABLE IF NOT EXISTS media_blobs (
+    cid         TEXT    NOT NULL PRIMARY KEY,
+    sha256      TEXT    NOT NULL UNIQUE,
+    data_path   TEXT    NOT NULL,
+    size_bytes  INTEGER NOT NULL DEFAULT 0,
+    pinned      INTEGER NOT NULL DEFAULT 0,
+    last_access INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS idx_media_blobs_pinned ON media_blobs(pinned, last_access);

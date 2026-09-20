@@ -1,0 +1,662 @@
+// Package media is the media plane (ticket 21): the transfer half of
+// media that the post module's imeta tagging deliberately left out.
+// Every attachment is resolvable through a fixed priority of
+// interchangeable sources — local store first, then Bitswap peers, the
+// author's hinted mirror, and other Blossom servers — and every fetch
+// is sha256-verified against the imeta tag, so wrong bytes are a fetch
+// failure, never a silent bad render. Every consumer is by default
+// also a seeder: a fetched blob enters this node's store and is
+// re-servable, within the device's policy caps.
+//
+// This module is deliberately not a CID resolver bolted onto the feed:
+// it owns one content-addressed store with one pin flag and one
+// eviction rule (pinned = keep, cache = evictable least-recently-
+// accessed first), and exposes resolution, upload fan-out, pin
+// management, and a minimal stats surface over exactly that.
+package media
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"github.com/ipfs/go-cid"
+	"github.com/multiformats/go-multihash"
+	"github.com/nbd-wtf/go-nostr"
+
+	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
+)
+
+func init() {
+	module.Register(&Media{})
+}
+
+// FetchQuery is everything a source may need to locate one blob: the
+// hashes (imeta's "x" and the Hyfae "cid" tag) and the address hints
+// (imeta's "url" — typically a Blossom server — and the Hyfae
+// "fallback" mirror). Sources use whichever they can; the module
+// verifies whatever comes back against the sha256.
+type FetchQuery struct {
+	SHA256   string
+	CID      string
+	URL      string
+	Fallback string
+}
+
+// Source names the ways a blob's bytes can arrive. The module consults
+// its sources in the fixed priority order the ticket sets (local store,
+// then Bitswap, then hinted mirror, then Blossom) after its own
+// local-store check; each implementation reports which kind it is so
+// media.get can tell the caller where bytes actually came from.
+type Source interface {
+	// Kind names the source ("bitswap", "mirror", "blossom") for the
+	// response's provenance field.
+	Kind() string
+	// Fetch returns a filesystem path holding the bytes for the query.
+	// It must return a non-nil error when it cannot supply the bytes —
+	// an empty path with a nil error would short-circuit the priority
+	// chain.
+	Fetch(ctx context.Context, q FetchQuery) (string, error)
+}
+
+// SourceFunc adapts a function into a Source — the seam tests (and any
+// composition root that prefers a closure) inject fakes through.
+type SourceFunc struct {
+	kind  string
+	fetch func(ctx context.Context, q FetchQuery) (string, error)
+}
+
+// NewSourceFunc builds a Source from a kind name and a fetch function.
+func NewSourceFunc(kind string, fetch func(ctx context.Context, q FetchQuery) (string, error)) SourceFunc {
+	return SourceFunc{kind: kind, fetch: fetch}
+}
+
+func (s SourceFunc) Kind() string { return s.kind }
+
+func (s SourceFunc) Fetch(ctx context.Context, q FetchQuery) (string, error) {
+	return s.fetch(ctx, q)
+}
+
+// SourceLocal is the provenance of bytes that were already in this
+// node's own store — the first priority, checked before any network
+// source is consulted.
+const SourceLocal = "local"
+
+// Media is the module. Sources are added at composition time (the FFI
+// root wires the real Bitswap and Blossom strategies; tests inject
+// fakes) — the module itself owns only the store, the priority walk,
+// and the verification.
+//
+// store and dataDir are written exactly once, in Provision, before the
+// engine's constructor returns — every later read races nothing, which
+// is why they (unlike sources/precache/cacheBudget) sit outside m.mu's
+// protection.
+type Media struct {
+	mu      sync.Mutex
+	store   repository.MediaRepository
+	dataDir string
+	sources []Source
+	// cacheBudget is the byte cap on unpinned blobs; 0 means unlimited
+	// (the default until a policy is applied).
+	cacheBudget int64
+	// now is the module-context clock Provision captured, so timestamp
+	// reads (Touch on access) are controllable rather than wall-clock.
+	now func() time.Time
+
+	// precache queues attachment fetches the subscription enqueues and
+	// the Worker drains. Nil until Run starts; the subscription is
+	// delivered on the host's DeliverEvent goroutine, so the actual
+	// fetching must happen off it — a slow Bitswap fetch inside the
+	// handler would stall every event delivery in the engine.
+	precache chan GetRequest
+}
+
+// kindPost is the post module's wire kind. Declared here rather than
+// imported (modules never import each other's packages) — kind:1 is
+// NIP-standard, not post's invention, so a shared constant is a fact
+// about the wire, not a dependency on a sibling.
+const kindPost = 1
+
+func (*Media) HyfaeModule() module.ModuleInfo {
+	return module.ModuleInfo{
+		ID:  "media",
+		New: func() module.Module { return &Media{} },
+	}
+}
+
+var (
+	_ module.Provisioner = (*Media)(nil)
+	_ module.Validator   = (*Media)(nil)
+	_ module.Handler     = (*Media)(nil)
+	_ module.Subscriber  = (*Media)(nil)
+	_ module.Worker      = (*Media)(nil)
+)
+
+// Subscriptions is the subscription-time precache trigger (ticket 21):
+// as feed items arrive via normal subscriptions, their imeta
+// attachments are scheduled for fetch+pin in the background, per
+// policy cap — availability for the network only materializes if the
+// fetch doesn't wait for reads. The handler only enqueues; the Worker
+// does the fetching.
+func (m *Media) Subscriptions() []module.Subscription {
+	return []module.Subscription{
+		{
+			Name: "precache",
+			Filter: func(module.Context) nostr.Filter {
+				return nostr.Filter{Kinds: []int{kindPost}}
+			},
+			Handle: func(ctx module.Context, evt *nostr.Event) error {
+				m.mu.Lock()
+				q := m.precache
+				m.mu.Unlock()
+				if q == nil {
+					return nil // worker not running (tests without it); nothing to enqueue into
+				}
+				for _, att := range network.MediaFromEvent(evt) {
+					if att.SHA256 == "" && att.CID == "" {
+						continue // no fetchable address on the tag
+					}
+					// A held attachment is a skip, not a job: the whole
+					// point of precache is availability, and this node
+					// already has it.
+					if held, _ := m.heldBy(ctx, att.SHA256, att.CID); held {
+						continue
+					}
+					select {
+					case q <- GetRequest{CID: att.CID, SHA256: att.SHA256, URL: att.URL, Fallback: att.FallbackURL}:
+					default: // queue full: this post's media waits for read-time; dropping is the documented fallback
+					}
+				}
+				return nil
+			},
+		},
+	}
+}
+
+// heldBy reports whether the store already indexes this attachment,
+// either way it can be named.
+func (m *Media) heldBy(ctx context.Context, sha256, cid string) (bool, error) {
+	if cid != "" {
+		if _, err := m.store.Get(ctx, cid); err == nil {
+			return true, nil
+		}
+	}
+	if sha256 != "" {
+		if _, err := m.store.GetBySHA256(ctx, sha256); err == nil {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// Run drains the precache queue: each enqueued attachment is fetched
+// through the same priority walk media.get uses, then pinned — the
+// pinned entry downgrades to cache later (via unpin) once the
+// attachment is consumed, which is the consumer's call, not this
+// worker's.
+func (m *Media) Run(ctx context.Context) error {
+	m.mu.Lock()
+	m.precache = make(chan GetRequest, precacheQueueDepth)
+	q := m.precache
+	m.mu.Unlock()
+
+	for {
+		select {
+		case <-ctx.Done():
+			m.mu.Lock()
+			m.precache = nil
+			m.mu.Unlock()
+			return nil
+		case req := <-q:
+			resp, err := m.handleGet(ctx, req)
+			if err != nil {
+				continue // read-time is the fallback for anything this pass missed
+			}
+			// Precache pins what it fetches (available to the network
+			// and to the imminent read); the downgrade after
+			// consumption is a separate, deliberate act.
+			if resp.CID != "" {
+				_ = m.store.SetPinned(ctx, resp.CID, true)
+			}
+		}
+	}
+}
+
+// precacheQueueDepth bounds how many attachment fetches may pile up
+// behind the worker before the subscription starts dropping instead —
+// a slow network must never turn into unbounded memory.
+const precacheQueueDepth = 128
+
+// Provision captures the store and data directory. Sources are not
+// resolved here: they arrive via AddSource from the composition root
+// (or the test harness) before the engine starts.
+func (m *Media) Provision(ctx module.Context) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.dataDir = ctx.DataDir
+	m.store = nil
+	if ctx.Store != nil {
+		m.store = ctx.Store.Media()
+	}
+	m.now = ctx.Now
+	return nil
+}
+
+// Validate rejects a configuration that could never store a blob.
+func (m *Media) Validate() error {
+	if m.store == nil {
+		return fmt.Errorf("media: no store configured")
+	}
+	if m.dataDir == "" {
+		return fmt.Errorf("media: no data dir configured")
+	}
+	return nil
+}
+
+// AddSource appends a source at the end of the current priority chain.
+// Callers establish the full order by the order they add: the local
+// store is always first and cannot be reordered.
+func (m *Media) AddSource(s Source) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.sources = append(m.sources, s)
+}
+
+// SetCacheBudget caps the unpinned (cache) byte total; every put and
+// unpin runs the eviction walk against it.
+func (m *Media) SetCacheBudget(bytes int64) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.cacheBudget = bytes
+}
+
+// PutRequest stores one file the user attached. The module decides
+// fan-out per policy; this op itself only guarantees the local store.
+type PutRequest struct {
+	FilePath string `json:"filePath"`
+}
+
+// PutResponse is the attachment identity the caller folds into a post's
+// imeta tag.
+type PutResponse struct {
+	CID    string `json:"cid"`
+	SHA256 string `json:"sha256"`
+	Size   int64  `json:"size"`
+}
+
+// GetRequest names a blob every way a caller might hold it: by CID
+// (the imeta cid tag), by sha256 (the imeta x tag), and by the address
+// hints the tag carries (url — typically a Blossom server — and the
+// Hyfae fallback mirror). At least one identifier must be set; the
+// hints are optional and only consulted by sources that speak HTTP.
+type GetRequest struct {
+	CID      string `json:"cid,omitempty"`
+	SHA256   string `json:"sha256,omitempty"`
+	URL      string `json:"url,omitempty"`
+	Fallback string `json:"fallback,omitempty"`
+}
+
+// GetResponse is a resolved blob: where the bytes came from, where they
+// are now, and the verified identity.
+type GetResponse struct {
+	Source string `json:"source"`
+	Path   string `json:"path"`
+	SHA256 string `json:"sha256"`
+	CID    string `json:"cid,omitempty"`
+}
+
+// PinRequest names a blob by CID for pin/unpin.
+type PinRequest struct {
+	CID string `json:"cid"`
+}
+
+// StatsRequest is empty; the stats surface is deliberately minimal.
+type StatsRequest struct{}
+
+// StatsResponse is the store's footprint and provenance counters.
+type StatsResponse struct {
+	TotalBytes  int64 `json:"totalBytes"`
+	PinnedBytes int64 `json:"pinnedBytes"`
+	PinnedCount int   `json:"pinnedCount"`
+	CacheCount  int   `json:"cacheCount"`
+}
+
+func (m *Media) Operations() []module.Operation {
+	return []module.Operation{
+		module.Op("put", m.handlePut),
+		module.Op("get", m.handleGet),
+		module.Op("pin", m.handlePin),
+		module.Op("unpin", m.handleUnpin),
+		module.Op("stats", m.handleStats),
+	}
+}
+
+// handlePut blockstores a file: hash it, derive the CID, copy the bytes
+// into the content-addressed store, and index it pinned — my uploads
+// are mine to keep. Fan-out (seeding to the swarm, uploading to a
+// configured Blossom server) is a policy decision layered above this op
+// by the composition root; this op guarantees local storage.
+func (m *Media) handlePut(ctx context.Context, req PutRequest) (PutResponse, error) {
+	if req.FilePath == "" {
+		return PutResponse{}, fmt.Errorf("media: filePath is required")
+	}
+	data, err := os.ReadFile(req.FilePath)
+	if err != nil {
+		return PutResponse{}, fmt.Errorf("media: read file: %w", err)
+	}
+	sum := sha256.Sum256(data)
+	sha256Hex := hex.EncodeToString(sum[:])
+	root, err := SHA256ToCID(sha256Hex)
+	if err != nil {
+		return PutResponse{}, fmt.Errorf("media: derive cid: %w", err)
+	}
+
+	path, err := m.storeBlob(root.String(), data)
+	if err != nil {
+		return PutResponse{}, err
+	}
+	if err := m.store.Put(ctx, repository.MediaBlob{
+		CID:      root.String(),
+		SHA256:   sha256Hex,
+		DataPath: path,
+		Size:     int64(len(data)),
+		Pinned:   true,
+	}); err != nil {
+		return PutResponse{}, fmt.Errorf("media: index blob: %w", err)
+	}
+	if err := m.store.Touch(ctx, root.String(), m.nowUnix()); err != nil {
+		return PutResponse{}, err
+	}
+	m.evictOverBudget(ctx)
+	return PutResponse{CID: root.String(), SHA256: sha256Hex, Size: int64(len(data))}, nil
+}
+
+// handleGet resolves a blob through the fixed priority: the local
+// store, then each added source in order. A source's bytes are
+// sha256-verified before they're accepted — a mismatch is that source's
+// fetch failure and the walk continues, so a malicious or corrupt
+// source can't poison the store, only bore it (per the ticket: hash
+// verification replaces any need for WoT-ordered source preference).
+// A fetched blob enters the store unpinned (cache) — share-what-you-
+// have within the eviction budget.
+func (m *Media) handleGet(ctx context.Context, req GetRequest) (GetResponse, error) {
+	if req.CID == "" && req.SHA256 == "" {
+		return GetResponse{}, fmt.Errorf("media: cid or sha256 is required")
+	}
+
+	// Priority 1: the local store.
+	blob, err := m.resolveLocal(ctx, req)
+	if err == nil {
+		if err := m.verifyPath(blob.DataPath, blob.SHA256); err != nil {
+			// Corrupt local bytes fall through to the network sources
+			// like any other miss — the store row is not a promise. The
+			// orphaned file goes too: nothing else will ever claim it,
+			// and eviction walks rows, not the filesystem.
+			_ = os.Remove(blob.DataPath)
+			_ = m.store.Delete(ctx, blob.CID)
+		} else {
+			_ = m.store.Touch(ctx, blob.CID, m.nowUnix())
+			return GetResponse{Source: SourceLocal, Path: blob.DataPath, SHA256: blob.SHA256, CID: blob.CID}, nil
+		}
+	}
+
+	// An attachment with neither hash has nothing to verify a fetch
+	// against — the ticket's own security posture ("a malicious source
+	// can't poison you, only bore you") depends on every fetched byte
+	// being checked, so unverifiable content is refused outright rather
+	// than fetched blind. NIP-92 permits url-only attachments; a client
+	// that wants them rendered has the url itself and can fetch outside
+	// this plane.
+	if req.SHA256 == "" {
+		return GetResponse{}, fmt.Errorf("media: refusing unverifiable fetch (no sha256 on the attachment)")
+	}
+
+	// A caller-supplied CID becomes a blob key and a filename — decode
+	// it before either use. A real CIDv1 base32 string cannot contain
+	// path separators or ".." segments, so cid.Decode is the
+	// path-traversal gate; a tag carrying "cid ../../evil" dies here.
+	requestedCID := ""
+	if req.CID != "" {
+		if _, err := cid.Decode(req.CID); err != nil {
+			return GetResponse{}, fmt.Errorf("media: invalid cid %q", req.CID)
+		}
+		requestedCID = req.CID
+	}
+
+	m.mu.Lock()
+	sources := append([]Source{}, m.sources...)
+	m.mu.Unlock()
+
+	for _, src := range sources {
+		path, err := src.Fetch(ctx, FetchQuery{
+			SHA256: req.SHA256, CID: req.CID, URL: req.URL, Fallback: req.Fallback,
+		})
+		if err != nil || path == "" {
+			continue
+		}
+		if err := m.verifyPath(path, req.SHA256); err != nil {
+			os.Remove(path) // wrong bytes; not even the temp copy stays
+			continue        // try the next source
+		}
+		data, err := os.ReadFile(path)
+		// The source's copy is dead weight the moment the bytes are read
+		// — successful or not, the temp file never outlives this
+		// iteration (a day of feed browsing otherwise strands a full
+		// copy of every fetched blob in the temp dir forever).
+		os.Remove(path)
+		if err != nil {
+			continue
+		}
+		blobCID := requestedCID
+		if blobCID == "" {
+			root, err := SHA256ToCID(req.SHA256)
+			if err != nil {
+				continue
+			}
+			blobCID = root.String()
+		}
+		stored, err := m.storeBlob(blobCID, data)
+		if err != nil {
+			continue
+		}
+		if err := m.store.Put(ctx, repository.MediaBlob{
+			CID: blobCID, SHA256: req.SHA256, DataPath: stored, Size: int64(len(data)),
+		}); err != nil {
+			continue
+		}
+		_ = m.store.Touch(ctx, blobCID, m.nowUnix())
+		m.evictOverBudget(ctx)
+		return GetResponse{Source: src.Kind(), Path: stored, SHA256: req.SHA256, CID: blobCID}, nil
+	}
+	return GetResponse{}, fmt.Errorf("media: no source could supply %s", req.CID)
+}
+
+// PinResponse acknowledges a pin or unpin.
+type PinResponse struct {
+	Pinned bool `json:"pinned"`
+}
+
+func (m *Media) handlePin(ctx context.Context, req PinRequest) (PinResponse, error) {
+	if req.CID == "" {
+		return PinResponse{}, fmt.Errorf("media: cid is required")
+	}
+	if err := m.store.SetPinned(ctx, req.CID, true); err != nil {
+		return PinResponse{}, err
+	}
+	return PinResponse{Pinned: true}, nil
+}
+
+func (m *Media) handleUnpin(ctx context.Context, req PinRequest) (PinResponse, error) {
+	if req.CID == "" {
+		return PinResponse{}, fmt.Errorf("media: cid is required")
+	}
+	if err := m.store.SetPinned(ctx, req.CID, false); err != nil {
+		return PinResponse{}, err
+	}
+	m.evictOverBudget(ctx)
+	return PinResponse{Pinned: false}, nil
+}
+
+func (m *Media) handleStats(ctx context.Context, _ StatsRequest) (StatsResponse, error) {
+	stats, err := m.store.SizeStats(ctx)
+	if err != nil {
+		return StatsResponse{}, err
+	}
+	pinned, err := m.store.ListPinned(ctx)
+	if err != nil {
+		return StatsResponse{}, err
+	}
+	evictable, err := m.store.ListEvictable(ctx)
+	if err != nil {
+		return StatsResponse{}, err
+	}
+	return StatsResponse{
+		TotalBytes:  stats.Total,
+		PinnedBytes: stats.Pinned,
+		PinnedCount: len(pinned),
+		CacheCount:  len(evictable),
+	}, nil
+}
+
+// resolveLocal finds a held blob by either key, preferring the CID. A
+// request may carry a CID this node never derived (a UnixFS-DAG root
+// from a swarm-put client, say) while the blob is indexed under its
+// sha256 — one-key lookup would miss it and re-fetch over the network,
+// so both are consulted, exactly like heldBy's dedup check.
+func (m *Media) resolveLocal(ctx context.Context, req GetRequest) (repository.MediaBlob, error) {
+	if req.CID != "" {
+		if b, err := m.store.Get(ctx, req.CID); err == nil {
+			return b, nil
+		}
+	}
+	if req.SHA256 != "" {
+		return m.store.GetBySHA256(ctx, req.SHA256)
+	}
+	return repository.MediaBlob{}, os.ErrNotExist
+}
+
+// verifyPath hashes the file at path and compares. The one boundary
+// every byte crossing into this node passes through — callers never
+// invoke it without a hash (unverifiable fetches are refused earlier
+// in handleGet), so an empty wantSHA256 here is a programming error
+// treated as a verification failure, not trusted.
+func (m *Media) verifyPath(path, wantSHA256 string) error {
+	if wantSHA256 == "" {
+		return fmt.Errorf("media: verify with no expected sha256")
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return err
+	}
+	got := hex.EncodeToString(h.Sum(nil))
+	if got != wantSHA256 {
+		return fmt.Errorf("media: sha256 mismatch: want %s got %s", wantSHA256, got)
+	}
+	return nil
+}
+
+// storeBlob writes bytes into the content-addressed store directory and
+// returns their path. CID-keyed, matching the repository index.
+// storeBlob writes bytes into the content-addressed store directory and
+// returns their path. cidStr must already have passed cid.Decode (the
+// handleGet gate) — that check is what makes it safe as a filename.
+func (m *Media) storeBlob(cidStr string, data []byte) (string, error) {
+	dir := filepath.Join(m.dataDir, "media")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", fmt.Errorf("media: create store dir: %w", err)
+	}
+	path := filepath.Join(dir, cidStr)
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		return "", fmt.Errorf("media: write blob: %w", err)
+	}
+	return path, nil
+}
+
+// evictOverBudget walks the evictable list, oldest-accessed first,
+// deleting blobs until the cache fits the budget. Pinned blobs are
+// never on the list, so no budget can ever claim them.
+func (m *Media) evictOverBudget(ctx context.Context) {
+	m.mu.Lock()
+	budget := m.cacheBudget
+	m.mu.Unlock()
+	if budget <= 0 {
+		return
+	}
+	evictable, err := m.store.ListEvictable(ctx)
+	if err != nil {
+		return
+	}
+	var held int64
+	for _, b := range evictable {
+		held += b.Size
+	}
+	for _, b := range evictable {
+		if held <= budget {
+			return
+		}
+		if err := os.Remove(b.DataPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		_ = m.store.Delete(ctx, b.CID)
+		held -= b.Size
+	}
+}
+
+// SHA256ToCID derives the raw-leaf CIDv1 for a sha256 hex digest — the
+// same content addressing pkg/swarm established (ADR 0012): CIDv1,
+// SHA2-256 multihash, raw codec. A single raw leaf is what a
+// small-file UnixFS DAG collapses to, so this identity matches what a
+// chunked put of the same bytes would root at.
+func SHA256ToCID(hexHash string) (cid.Cid, error) {
+	hashBytes, err := hex.DecodeString(hexHash)
+	if err != nil {
+		return cid.Undef, fmt.Errorf("invalid hex hash: %w", err)
+	}
+	if len(hashBytes) != 32 {
+		return cid.Undef, fmt.Errorf("expected 32 bytes for SHA256, got %d", len(hashBytes))
+	}
+	mh, err := multihash.Encode(hashBytes, multihash.SHA2_256)
+	if err != nil {
+		return cid.Undef, fmt.Errorf("multihash encode: %w", err)
+	}
+	return cid.NewCidV1(cid.Raw, mh), nil
+}
+
+// Fixture is the test-visible twin of the put path's hashing: known
+// bytes plus the sha256 identity the module must derive for them. Lives
+// here (not in the test package) so the fixture and the module can
+// never disagree on how identity is derived.
+type Fixture struct {
+	Bytes  []byte
+	SHA256 string
+}
+
+// SumFixture derives a Fixture for known bytes.
+func SumFixture(data []byte) Fixture {
+	sum := sha256.Sum256(data)
+	return Fixture{Bytes: data, SHA256: hex.EncodeToString(sum[:])}
+}
+
+// nowUnix is the module-clock accessor behind every Touch — the
+// context's own Now, falling back to wall time only if this instance
+// was never provisioned (a zero Media built directly by a test double).
+func (m *Media) nowUnix() int64 {
+	if m.now != nil {
+		return m.now().Unix()
+	}
+	return time.Now().Unix()
+}

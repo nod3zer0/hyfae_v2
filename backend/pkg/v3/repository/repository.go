@@ -210,6 +210,63 @@ type RelayRepository interface {
 	List(ctx context.Context) ([]RelayConfig, error)
 }
 
+// MediaBlob is one content-addressed media file this node holds (ticket
+// 21): CIDv1/SHA2-256 identity, on-disk bytes at DataPath, and the one
+// flag the whole eviction rule turns on — Pinned means keep (my uploads,
+// precached-but-unconsumed feed media), cache means evictable under
+// pressure, least-recently-accessed first.
+type MediaBlob struct {
+	CID      string
+	SHA256   string
+	DataPath string
+	Size     int64
+	Pinned   bool
+	// LastAccess is unix seconds, bumped by every successful read: the
+	// LRU clock behind ListEvictable's ordering.
+	LastAccess int64
+}
+
+// MediaSizeStats is the store's footprint: everything held, and the
+// pinned subset no budget may ever claim.
+type MediaSizeStats struct {
+	Total  int64
+	Pinned int64
+}
+
+// MediaRepository is the media plane's index: one content-addressed
+// store behind the media module. The blob's bytes live at DataPath on
+// disk; rows here are the catalog the module resolves sources against
+// and the bookkeeping its policy caps enforce.
+type MediaRepository interface {
+	// Put records a blob (or refreshes an existing row — a fetch racing
+	// a background precache of the same attachment is a refresh, not a
+	// conflict). Pin state is deliberately not overwritten: pinning
+	// belongs to SetPinned and the precache lifecycle, never to whichever
+	// put landed last.
+	Put(ctx context.Context, b MediaBlob) error
+	// Get resolves a blob by CID; ErrNotFound means this node does not
+	// hold it (the module's cue to try its other sources).
+	Get(ctx context.Context, cid string) (MediaBlob, error)
+	// GetBySHA256 resolves by the imeta "x" tag's hash — the read path
+	// holds the attachment, and attachments carry sha256, never a CID.
+	GetBySHA256(ctx context.Context, sha256 string) (MediaBlob, error)
+	// SetPinned flips a blob's pin flag. Pinning an unknown CID is a
+	// no-op, not an error — the fetch paths re-put the row.
+	SetPinned(ctx context.Context, cid string, pinned bool) error
+	// Touch records an access for LRU purposes.
+	Touch(ctx context.Context, cid string, at int64) error
+	// ListPinned returns every pinned blob, least-recently-accessed first.
+	ListPinned(ctx context.Context) ([]MediaBlob, error)
+	// ListEvictable returns every cache (unpinned) blob, least-recently-
+	// accessed first — the order the eviction walk follows.
+	ListEvictable(ctx context.Context) ([]MediaBlob, error)
+	// SizeStats reports total and pinned bytes held.
+	SizeStats(ctx context.Context) (MediaSizeStats, error)
+	// Delete drops a blob's row (the module removes the file too; the
+	// row alone going away is what eviction reduces to here).
+	Delete(ctx context.Context, cid string) error
+}
+
 // Rating is one rater's two-axis judgement of one post (ADR 0008): quality
 // (unsigned — how well-made) is what person-trust derives from; agreement
 // (signed — do I agree) is stored and shown but never aggregated into
@@ -536,6 +593,7 @@ type Store interface {
 	Disputes() DisputeRepository
 	Wiki() WikiRepository
 	Relay() RelayRepository
+	Media() MediaRepository
 
 	// WithTx runs fn inside a single atomic transaction.
 	// The Store passed to fn shares the same transaction scope.

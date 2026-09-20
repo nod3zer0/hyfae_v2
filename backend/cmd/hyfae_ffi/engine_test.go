@@ -1,9 +1,12 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -940,5 +943,70 @@ func TestModerationFlagRoundTrip(t *testing.T) {
 	}
 	if len(summary.Trusted) != 1 || len(summary.Untrusted) != 0 {
 		t.Fatalf("labels = trusted %v / untrusted %v, want the self-label trusted", summary.Trusted, summary.Untrusted)
+	}
+}
+
+// TestMediaPutGetRoundTrip pins the FFI surface of the media plane
+// (ticket 21): put a file, get it back by CID, local source, verified
+// identity — the pair ticket 30's Dart cutover will sit on.
+func TestMediaPutGetRoundTrip(t *testing.T) {
+	ch, dir := setupTestEngine(t)
+	defer ShutdownEngine()
+
+	src := filepath.Join(dir, "attach.png")
+	payload := []byte("fake png bytes for the ffi round trip")
+	if err := os.WriteFile(src, payload, 0o644); err != nil {
+		t.Fatalf("write source: %v", err)
+	}
+
+	put := EngineRequest{
+		RequestID: 1, Module: "media", Operation: "put", Type: "command",
+		Payload: json.RawMessage(`{"filePath":` + strconv.Quote(src) + `}`),
+	}
+	putJSON, _ := json.Marshal(put)
+	EnqueueRequest(string(putJSON))
+	evt := waitForEvent(t, ch, 5*time.Second)
+	if evt.Type != "result" {
+		t.Fatalf("media.put expected result, got %s (%v)", evt.Type, evt.Payload)
+	}
+	var stored struct {
+		CID    string `json:"cid"`
+		SHA256 string `json:"sha256"`
+		Size   int64  `json:"size"`
+	}
+	if err := json.Unmarshal(evt.Payload, &stored); err != nil {
+		t.Fatalf("decode media.put payload: %v", err)
+	}
+	if stored.CID == "" || stored.SHA256 == "" || stored.Size != int64(len(payload)) {
+		t.Fatalf("put = %+v, want full identity", stored)
+	}
+	sum := sha256.Sum256(payload)
+	if stored.SHA256 != hex.EncodeToString(sum[:]) {
+		t.Fatalf("put sha256 = %s, want the file's", stored.SHA256)
+	}
+
+	get := EngineRequest{
+		RequestID: 2, Module: "media", Operation: "get", Type: "query",
+		Payload: json.RawMessage(`{"cid":` + strconv.Quote(stored.CID) + `}`),
+	}
+	getJSON, _ := json.Marshal(get)
+	EnqueueRequest(string(getJSON))
+	evt = waitForEvent(t, ch, 5*time.Second)
+	if evt.Type != "result" {
+		t.Fatalf("media.get expected result, got %s (%v)", evt.Type, evt.Payload)
+	}
+	var got struct {
+		Source string `json:"source"`
+		Path   string `json:"path"`
+	}
+	if err := json.Unmarshal(evt.Payload, &got); err != nil {
+		t.Fatalf("decode media.get payload: %v", err)
+	}
+	if got.Source != "local" {
+		t.Fatalf("get source = %q, want local", got.Source)
+	}
+	data, err := os.ReadFile(got.Path)
+	if err != nil || string(data) != string(payload) {
+		t.Fatalf("get bytes = %q (%v), want the originals", data, err)
 	}
 }

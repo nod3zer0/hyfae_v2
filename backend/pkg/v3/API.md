@@ -138,6 +138,87 @@ _None._
 | `pubkey` | `string` |
 | `npub` | `string` |
 
+## media
+
+### media.get
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `cid` | `string` |
+| `sha256` | `string` |
+| `url` | `string` |
+| `fallback` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `source` | `string` |
+| `path` | `string` |
+| `sha256` | `string` |
+| `cid` | `string` |
+
+### media.pin
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `cid` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `pinned` | `bool` |
+
+### media.put
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `filePath` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `cid` | `string` |
+| `sha256` | `string` |
+| `size` | `int64` |
+
+### media.stats
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `totalBytes` | `int64` |
+| `pinnedBytes` | `int64` |
+| `pinnedCount` | `int` |
+| `cacheCount` | `int` |
+
+### media.unpin
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `cid` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `pinned` | `bool` |
+
 ## moderation
 
 ### moderation.flag

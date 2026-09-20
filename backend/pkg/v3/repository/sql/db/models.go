@@ -15,6 +15,15 @@ type Friendship struct {
 	UpdatedAt  int64
 }
 
+type MediaBlob struct {
+	Cid        string
+	Sha256     string
+	DataPath   string
+	SizeBytes  int64
+	Pinned     int64
+	LastAccess int64
+}
+
 type Node struct {
 	Pubkey      string
 	Description string

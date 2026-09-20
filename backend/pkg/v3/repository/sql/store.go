@@ -36,6 +36,7 @@ type SQLStore struct {
 	disputes   *sqlDisputeRepo
 	wiki       *sqlWikiRepo
 	relay      *sqlRelayRepo
+	media      *sqlMediaRepo
 }
 
 // NewStore opens (or creates) the SQLite database at dsn and applies the schema.
@@ -173,6 +174,7 @@ func newStore(pool *sql.DB, q *db.Queries) *SQLStore {
 	s.disputes = &sqlDisputeRepo{q: q}
 	s.wiki = &sqlWikiRepo{pool: pool, q: q}
 	s.relay = &sqlRelayRepo{q: q}
+	s.media = &sqlMediaRepo{q: q}
 	return s
 }
 
@@ -191,6 +193,7 @@ func newTxStore(pool *sql.DB, q *db.Queries) *SQLStore {
 	s.disputes = &sqlDisputeRepo{q: q}
 	s.wiki = &sqlWikiRepo{pool: nil, q: q}
 	s.relay = &sqlRelayRepo{q: q}
+	s.media = &sqlMediaRepo{q: q}
 	return s
 }
 
@@ -203,6 +206,7 @@ func (s *SQLStore) Reposts() repository.RepostRepository        { return s.repos
 func (s *SQLStore) Disputes() repository.DisputeRepository      { return s.disputes }
 func (s *SQLStore) Wiki() repository.WikiRepository             { return s.wiki }
 func (s *SQLStore) Relay() repository.RelayRepository           { return s.relay }
+func (s *SQLStore) Media() repository.MediaRepository           { return s.media }
 
 // WithTx runs fn inside a single SQLite transaction.
 // All repository calls inside fn share the same *sql.Tx via a new db.Queries
