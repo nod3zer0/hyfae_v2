@@ -1,68 +1,55 @@
 import 'dart:async';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../engine_provider.dart';
-import '../../src/core/contracts/backend_contracts.dart';
-import '../../src/core/contracts/backend_endpoints.dart';
 
-final topicTreeProvider = NotifierProvider<TopicController, List<String>>(
-  TopicController.new,
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// Tag suggestions for the compose screen and tag-repair sheet. Tags are
+/// flat and global (CONTEXT.md: relatedness comes from co-occurrence, never
+/// a declared parent or a server-side registry) — so there is nothing to
+/// fetch and nothing to "create". Suggestions are harvested locally from
+/// recently used tags, and autocomplete is a convenience, never validation:
+/// any free-text tag is legitimate.
+final tagSuggestionsProvider =
+    NotifierProvider<TagSuggestionsController, List<String>>(
+  TagSuggestionsController.new,
 );
 
-class TopicController extends Notifier<List<String>> {
-  StreamSubscription<EngineEvent>? _subscription;
-  int _requestCounter = 0;
+class TagSuggestionsController extends Notifier<List<String>> {
+  static const String _storageKey = 'recent_tags';
+  static const int _maxKept = 50;
 
   @override
   List<String> build() {
-    _subscription = ref.read(engineProvider).events.listen(_onEvent);
-    ref.onDispose(() => _subscription?.cancel());
-    _fetchTopicTree();
-    return [];
+    unawaited(_load());
+    return const <String>[];
   }
 
-  void _onEvent(EngineEvent event) {
-    if (event.module != 'core') return;
-    if (event.operation == BackendEndpoints.coreGetTopicTree &&
-        event.type == 'result') {
-      final topics = (event.payload['topics'] as List?)
-              ?.map((t) => t.toString())
-              .toList() ??
-          [];
-      state = topics;
+  Future<void> _load() async {
+    try {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      // State is only written after the await (build calls this).
+      state = prefs.getStringList(_storageKey) ?? const <String>[];
+    } on Exception catch (e) {
+      // A failed read leaves the suggestion list empty — composing tags
+      // still works, they just aren't suggested.
+      debugPrint('recent-tags load failed: $e');
     }
   }
 
-  Future<void> _fetchTopicTree() async {
-    await ref.read(engineProvider).send(
-          EngineRequest(
-            requestId: _nextRequestId(),
-            module: 'core',
-            operation: BackendEndpoints.coreGetTopicTree,
-            type: EngineOperationType.query,
-          ),
-        );
+  Future<void> _persist() async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(_storageKey, state);
   }
 
-  Future<void> createTag(String name) async {
-    await ref.read(engineProvider).send(
-          EngineRequest(
-            requestId: _nextRequestId(),
-            module: 'core',
-            operation: BackendEndpoints.coreTagCreate,
-            type: EngineOperationType.command,
-            payload: {'name': name},
-          ),
-        );
-    if (!state.contains(name.toLowerCase())) {
-      state = [...state, name.toLowerCase()]..sort();
-    }
+  /// Records a tag the user actually used (compose or tag-repair), most
+  /// recent first. There is no registry to create it in — remembering it
+  /// locally is the whole story.
+  Future<void> recordUsed(String tag) async {
+    final String normalized = tag.trim().toLowerCase();
+    if (normalized.isEmpty) return;
+    final List<String> next = <String>[normalized, ...state.where((t) => t != normalized)];
+    state = next.length > _maxKept ? next.sublist(0, _maxKept) : next;
+    await _persist();
   }
-
-  List<String> search(String query) {
-    if (query.isEmpty) return state;
-    final q = query.toLowerCase();
-    return state.where((topic) => topic.contains(q)).toList();
-  }
-
-  int _nextRequestId() => ++_requestCounter;
 }

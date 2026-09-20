@@ -235,7 +235,9 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen>
   }
 
   void _showTagBrowser(BuildContext context) {
-    final topics = ref.read(topicTreeProvider);
+    // The tag browser's source is the local recent-tags list — flat tags
+    // with no registry (ticket 29); typing any tag still pins it.
+    final recent = ref.read(tagSuggestionsProvider);
     final pinned = ref.read(pinnedTagsProvider);
 
     showModalBottomSheet<void>(
@@ -245,7 +247,7 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen>
         borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
       ),
       builder: (context) => _TagBrowserSheet(
-        topics: topics,
+        recentTags: recent,
         pinned: pinned,
         onPin: (tag) {
           ref.read(pinnedTagsProvider.notifier).pinTag(tag);
@@ -270,13 +272,13 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen>
 
 class _TagBrowserSheet extends StatefulWidget {
   const _TagBrowserSheet({
-    required this.topics,
+    required this.recentTags,
     required this.pinned,
     required this.onPin,
     required this.onUnpin,
   });
 
-  final List<String> topics;
+  final List<String> recentTags;
   final List<String> pinned;
   final void Function(String) onPin;
   final void Function(String) onUnpin;
@@ -290,9 +292,17 @@ class _TagBrowserSheetState extends State<_TagBrowserSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final filtered = _query.isEmpty
-        ? widget.topics
-        : widget.topics.where((t) => t.contains(_query.toLowerCase())).toList();
+    final String normalizedQuery = _query.trim().toLowerCase();
+    final List<String> filtered = normalizedQuery.isEmpty
+        ? widget.recentTags
+        : widget.recentTags
+            .where((t) => t.contains(normalizedQuery))
+            .toList(growable: false);
+    // Free-text tags have no registry — the typed query itself is always
+    // pinnable, listed first when it isn't among the suggestions.
+    final bool queryIsNew = normalizedQuery.isNotEmpty &&
+        !widget.recentTags.contains(normalizedQuery) &&
+        !widget.pinned.contains(normalizedQuery);
 
     return Padding(
       padding: const EdgeInsets.all(16),
@@ -328,45 +338,64 @@ class _TagBrowserSheetState extends State<_TagBrowserSheet> {
           Flexible(
             child: Material(
               color: Colors.transparent,
-              child: ListView.builder(
+              child: ListView(
                 shrinkWrap: true,
-                itemCount: filtered.length,
-                itemBuilder: (context, index) {
-                  final tag = filtered[index];
-                  final isPinned = widget.pinned.contains(tag);
-                  return ListTile(
-                  dense: true,
-                  visualDensity: VisualDensity.compact,
-                  leading: Icon(
-                    isPinned ? Icons.push_pin : Icons.tag,
-                    size: 16,
-                    color: isPinned ? HyfaeColors.accent : HyfaeColors.textMuted,
-                  ),
-                  title: Text(
-                    '#$tag',
-                    style: TextStyle(
-                      color: isPinned ? HyfaeColors.accent : HyfaeColors.text,
-                      fontSize: 13,
-                    ),
-                  ),
-                  trailing: isPinned
-                      ? TextButton(
-                          onPressed: () => widget.onUnpin(tag),
-                          child: const Text(
-                            'Leave',
-                            style: TextStyle(color: HyfaeColors.textMuted, fontSize: 11),
-                          ),
-                        )
-                      : TextButton(
-                          onPressed: () => widget.onPin(tag),
-                          child: const Text(
-                            'Join',
-                            style: TextStyle(color: HyfaeColors.accent, fontSize: 11),
-                          ),
+                children: <Widget>[
+                  if (queryIsNew)
+                    ListTile(
+                      dense: true,
+                      visualDensity: VisualDensity.compact,
+                      leading: const Icon(Icons.add,
+                          size: 16, color: HyfaeColors.accent),
+                      title: Text(
+                        'Pin #$normalizedQuery',
+                        style: const TextStyle(
+                          color: HyfaeColors.accent,
+                          fontSize: 13,
                         ),
-                );
-              },
-            ),
+                      ),
+                      onTap: () => widget.onPin(normalizedQuery),
+                    ),
+                  ...filtered.map((tag) {
+                    final isPinned = widget.pinned.contains(tag);
+                    return ListTile(
+                      dense: true,
+                      visualDensity: VisualDensity.compact,
+                      leading: Icon(
+                        isPinned ? Icons.push_pin : Icons.tag,
+                        size: 16,
+                        color: isPinned
+                            ? HyfaeColors.accent
+                            : HyfaeColors.textMuted,
+                      ),
+                      title: Text(
+                        '#$tag',
+                        style: TextStyle(
+                          color: isPinned ? HyfaeColors.accent : HyfaeColors.text,
+                          fontSize: 13,
+                        ),
+                      ),
+                      trailing: isPinned
+                          ? TextButton(
+                              onPressed: () => widget.onUnpin(tag),
+                              child: const Text(
+                                'Leave',
+                                style: TextStyle(
+                                    color: HyfaeColors.textMuted, fontSize: 11),
+                              ),
+                            )
+                          : TextButton(
+                              onPressed: () => widget.onPin(tag),
+                              child: const Text(
+                                'Join',
+                                style: TextStyle(
+                                    color: HyfaeColors.accent, fontSize: 11),
+                              ),
+                            ),
+                    );
+                  }),
+                ],
+              ),
             ),
           ),
         ],

@@ -120,11 +120,11 @@ void main() {
     expect(post, contains('numRaters'));
   });
 
-  test('an unknown module produces an error event', () async {
+  test('an unknown operation produces an error event', () async {
     final event = await _sendAndWait(
       requestId: 105,
       module: 'core',
-      operation: 'get_topic_tree',
+      operation: 'retired_op',
       type: EngineOperationType.query,
     );
 

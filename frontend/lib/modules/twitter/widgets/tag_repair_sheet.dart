@@ -85,6 +85,10 @@ class _TagRepairSheetState extends ConsumerState<TagRepairSheet> {
           },
         );
       }
+      // Repaired tags also feed the local suggestion list.
+      for (final tag in _suggestedTags) {
+        await ref.read(tagSuggestionsProvider.notifier).recordUsed(tag);
+      }
       if (mounted) {
         Navigator.of(context).pop();
         ScaffoldMessenger.of(context).showSnackBar(
@@ -107,11 +111,13 @@ class _TagRepairSheetState extends ConsumerState<TagRepairSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final topics = ref.watch(topicTreeProvider);
+    // Local suggestions from recently used tags — tags are flat and global
+    // with no registry to consult (ticket 29).
+    final recentTags = ref.watch(tagSuggestionsProvider);
     final query = _searchController.text.toLowerCase();
     final filtered = query.isEmpty
-        ? topics
-        : topics.where((t) => t.contains(query)).toList();
+        ? recentTags
+        : recentTags.where((t) => t.contains(query)).toList();
     final keyboardHeight = MediaQuery.of(context).viewInsets.bottom;
 
     return Container(

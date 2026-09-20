@@ -137,6 +137,11 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
         media: media.isNotEmpty ? media : null,
       );
 
+      // Tags used in a real post feed the local suggestion list.
+      for (final tag in _selectedTags) {
+        await ref.read(tagSuggestionsProvider.notifier).recordUsed(tag);
+      }
+
       if (mounted) {
         Navigator.of(context).pop();
       }
@@ -152,11 +157,13 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final topics = ref.watch(topicTreeProvider);
+    // Local suggestions from recently used tags — flat tags need no
+    // gatekeeper (ticket 29); any free-text tag is legitimate.
+    final recentTags = ref.watch(tagSuggestionsProvider);
     final query = _tagSearchController.text.toLowerCase();
     final filtered = query.isEmpty
-        ? topics
-        : topics.where((t) => t.contains(query)).toList();
+        ? recentTags
+        : recentTags.where((t) => t.contains(query)).toList();
 
     return Scaffold(
       appBar: AppBar(title: const Text('compose')),
@@ -362,9 +369,6 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
                   onSubmitted: (value) {
                     if (value.trim().isNotEmpty) {
                       final normalized = value.trim().toLowerCase();
-                      if (!topics.contains(normalized)) {
-                        ref.read(topicTreeProvider.notifier).createTag(normalized);
-                      }
                       _addTag(normalized);
                     }
                   },
@@ -432,22 +436,23 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
                                     ),
                                     onTap: () => _addTag(tag),
                                   )),
-                          if (query.isNotEmpty && !topics.contains(query))
+                          // Free-text tags are always legitimate — this row
+                          // just adds the typed tag to the post; it lands in
+                          // the local suggestions when the post succeeds.
+                          if (query.isNotEmpty &&
+                              !_selectedTags.contains(query))
                             ListTile(
                               dense: true,
                               visualDensity: VisualDensity.compact,
                               leading: const Icon(Icons.add, size: 14, color: HyfaeColors.accent),
                               title: Text(
-                                'Create #$query',
+                                'Add #$query',
                                 style: const TextStyle(
                                   color: HyfaeColors.accent,
                                   fontSize: 12,
                                 ),
                               ),
-                              onTap: () {
-                                ref.read(topicTreeProvider.notifier).createTag(query);
-                                _addTag(query);
-                              },
+                              onTap: () => _addTag(query),
                             ),
                         ],
                       ),

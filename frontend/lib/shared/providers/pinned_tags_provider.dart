@@ -1,83 +1,66 @@
 import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../engine_provider.dart';
-import '../../src/core/contracts/backend_contracts.dart';
-import '../../src/core/contracts/backend_endpoints.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-const _pinnedTagPrefix = 'pinned_tag:';
-
+/// Pinned feed-tab tags. A personal-view preference, not network state: the
+/// v3 design has nothing that would sync them between devices, so they live
+/// in device-local storage (SharedPreferences). If syncing is ever wanted,
+/// it becomes a signed preference event of its own — not core.config, which
+/// ticket 29 retired.
 final pinnedTagsProvider = NotifierProvider<PinnedTagsController, List<String>>(
   PinnedTagsController.new,
 );
 
 class PinnedTagsController extends Notifier<List<String>> {
-  StreamSubscription<EngineEvent>? _subscription;
-  int _requestCounter = 0;
+  static const String _storageKey = 'pinned_feed_tags';
 
   @override
   List<String> build() {
-    _subscription = ref.read(engineProvider).events.listen(_onEvent);
-    ref.onDispose(() => _subscription?.cancel());
-    _loadPinnedTags();
-    return [];
+    unawaited(_load());
+    return const <String>[];
   }
 
-  void _onEvent(EngineEvent event) {
-    if (event.module != 'core') return;
-    if (event.operation == BackendEndpoints.coreConfigGetPrefix &&
-        event.type == 'result') {
-      final items = event.payload['items'] as List? ?? [];
-      final tags = <String>[];
-      for (final item in items) {
-        if (item is Map) {
-          final key = item['key']?.toString() ?? '';
-          if (key.startsWith(_pinnedTagPrefix)) {
-            tags.add(key.substring(_pinnedTagPrefix.length));
-          }
-        }
-      }
-      state = tags;
+  Future<void> _load() async {
+    try {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      // State is only written after the await (build calls this).
+      state = prefs.getStringList(_storageKey) ?? const <String>[];
+    } on Exception catch (e) {
+      // A failed read leaves the tabs at All + Friends; pinning again
+      // rewrites the stored list.
+      debugPrint('pinned-tags load failed: $e');
     }
   }
 
-  Future<void> _loadPinnedTags() async {
-    await ref.read(engineProvider).send(
-          EngineRequest(
-            requestId: _nextRequestId(),
-            module: 'core',
-            operation: BackendEndpoints.coreConfigGetPrefix,
-            type: EngineOperationType.query,
-            payload: {'prefix': _pinnedTagPrefix},
-          ),
-        );
+  Future<void> _persist() async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(_storageKey, state);
   }
 
+  /// Pin/unpin update the UI optimistically but revert on a failed write,
+  /// so storage and the tab strip never silently diverge.
   Future<void> pinTag(String tag) async {
     if (state.contains(tag)) return;
-    state = [...state, tag];
-    await ref.read(engineProvider).send(
-          EngineRequest(
-            requestId: _nextRequestId(),
-            module: 'core',
-            operation: BackendEndpoints.coreConfigSet,
-            type: EngineOperationType.command,
-            payload: {'key': '$_pinnedTagPrefix$tag', 'value': '1'},
-          ),
-        );
+    final List<String> previous = state;
+    state = <String>[...state, tag];
+    try {
+      await _persist();
+    } on Exception catch (e) {
+      state = previous;
+      debugPrint('pinned-tags persist failed: $e');
+    }
   }
 
   Future<void> unpinTag(String tag) async {
+    final List<String> previous = state;
     state = state.where((t) => t != tag).toList();
-    await ref.read(engineProvider).send(
-          EngineRequest(
-            requestId: _nextRequestId(),
-            module: 'core',
-            operation: BackendEndpoints.coreConfigSet,
-            type: EngineOperationType.command,
-            payload: {'key': '$_pinnedTagPrefix$tag', 'value': ''},
-          ),
-        );
+    try {
+      await _persist();
+    } on Exception catch (e) {
+      state = previous;
+      debugPrint('pinned-tags persist failed: $e');
+    }
   }
-
-  int _nextRequestId() => ++_requestCounter;
 }

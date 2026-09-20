@@ -29,10 +29,9 @@ abstract final class BackendEndpoints {
   static const String wikiBacklinks = 'backlinks';
   static const String wikiDag = 'dag';
 
-  // Tags
-  static const String coreTagCreate = 'tag.create';
-  static const String coreConfigSet = 'config.set';
-  static const String coreConfigGetPrefix = 'config.get_prefix';
+  // (The old engine's core.tag.create / core.config.* ops are retired —
+  // ticket 29: tags are flat and global with no server-side registry, and
+  // settings like pinned tags live in device-local storage instead.)
 
   // Media
   static const String mediaConfigGet = 'config.get';
@@ -51,7 +50,6 @@ abstract final class BackendEndpoints {
   // Cross-module (post module's wiki-context pair, ticket 27)
   static const String postAttachWikiContext = 'attachContext';
   static const String postGetWikiContext = 'getContext';
-  static const String coreGetTopicTree = 'get_topic_tree';
 
   // Follow
   static const String followList = 'list';
