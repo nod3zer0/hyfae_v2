@@ -15,19 +15,29 @@ workflow (friend, post, comment, react, wiki) and must not block that ticket.
 **Blocked by:** Phase 2 only: 32 (push transport — a chat whose new messages
 arrive only on a 5 s poll is the wrong product shape; 32 decides that)
 
-**Status:** open — phase 1 ready to start immediately
+**Status:** phase 1 done (2026-09-20); phase 2 open, blocked by 32
 
 ## Phase 1 — honest placeholder
 
-- [ ] DM home and chat screens render a clear "Direct messages are not yet
+- [x] DM home and chat screens render a clear "Direct messages are not yet
       available on the new engine" state behind the existing nav tab (kept,
       not removed — decision of this batch).
-- [ ] `dm_provider.dart`/`dm_chat_screen.dart`'s `chat.list`/`get_messages`/
+- [x] `dm_provider.dart`/`dm_chat_screen.dart`'s `chat.list`/`get_messages`/
       `send` calls parked or deleted with the screen; the fire-and-clear local
       echo that makes an unsent message appear (a false-success path 22 flags)
       goes with it. (The screen's dead `chat_update` push handler is removed by
       22 with the rest of the handler sweep — this phase retires the screen
       itself.)
+
+Implementation notes: `dm_chat_screen.dart` and `dm_provider.dart` deleted
+(the `chat.list`/`get_messages`/`send` calls, the DmConversation/DmMessage
+models, and the send path went with them — nothing else referenced them).
+`dm_home_screen.dart` is now a stateless honest placeholder rendering
+EmptyStatePlaceholder ("Direct messages are not yet available on the new
+engine") behind the unchanged nav tab in `app.dart`. The screen's follow-list
+peer browser moved out with it — that data belongs to Phase 2's real module.
+No new tests: the placeholder is a static widget with no logic to exercise;
+the full suite (82/82) and analyzer (11 pre-existing infos) stay green.
 
 ## Phase 2 — the port (scope questions to settle first)
 
