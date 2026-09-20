@@ -8,9 +8,11 @@ import 'package:image_picker/image_picker.dart';
 import '../../shared/models/post.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/compass_grid.dart';
+import '../../shared/widgets/related_posts_rail.dart';
 import '../../shared/providers/media_provider.dart';
 import '../../shared/providers/topic_provider.dart';
 import 'twitter_feed_provider.dart';
+import 'widgets/tag_alias_sheet.dart';
 
 class TwitterComposeScreen extends ConsumerStatefulWidget {
   const TwitterComposeScreen({super.key});
@@ -23,12 +25,14 @@ class TwitterComposeScreen extends ConsumerStatefulWidget {
 class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
   final TextEditingController _contentController = TextEditingController();
   final TextEditingController _tagSearchController = TextEditingController();
+  final TextEditingController _mentionController = TextEditingController();
   bool _posting = false;
   bool _showIntent = false;
   double _intentX = 0.0;
   double _intentY = 0.0;
   final List<String> _selectedTags = [];
   bool _showTagSearch = false;
+  bool _showMention = false;
 
   final List<XFile> _selectedMedia = [];
   final ImagePicker _picker = ImagePicker();
@@ -37,6 +41,7 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
   void dispose() {
     _contentController.dispose();
     _tagSearchController.dispose();
+    _mentionController.dispose();
     super.dispose();
   }
 
@@ -132,10 +137,14 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
     try {
       final media = await _uploadMedia();
 
+      final String mentionsPostId =
+          _showMention ? _mentionController.text.trim() : '';
+
       await ref.read(twitterFeedProvider.notifier).createPost(
         content: text,
         tags: _selectedTags.isNotEmpty ? _selectedTags : null,
         media: media.isNotEmpty ? media : null,
+        mentionsPostId: mentionsPostId.isEmpty ? null : mentionsPostId,
       );
 
       // Tags used in a real post feed the local suggestion list.
@@ -339,22 +348,31 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
                   spacing: 6,
                   runSpacing: 4,
                   children: _selectedTags.map((tag) {
-                    return Chip(
-                      label: Text(
-                        '#$tag',
-                        style: const TextStyle(
-                          color: HyfaeColors.accent,
-                          fontSize: 11,
+                    return GestureDetector(
+                      // Long-press → declare an alias for this tag
+                      // spelling (shelf-mentions stories 9-11). Plain tap
+                      // stays the delete-icon's domain, so the gesture is
+                      // additive.
+                      onLongPress: () {
+                        TagAliasSheet.show(context, seedTag: tag);
+                      },
+                      child: Chip(
+                        label: Text(
+                          '#$tag',
+                          style: const TextStyle(
+                            color: HyfaeColors.accent,
+                            fontSize: 11,
+                          ),
                         ),
+                        deleteIcon: const Icon(Icons.close, size: 14),
+                        deleteIconColor: HyfaeColors.textMuted,
+                        onDeleted: () => _removeTag(tag),
+                        backgroundColor: HyfaeColors.accentDim,
+                        side: BorderSide(
+                          color: HyfaeColors.accent.withValues(alpha: 0.3),
+                        ),
+                        visualDensity: VisualDensity.compact,
                       ),
-                      deleteIcon: const Icon(Icons.close, size: 14),
-                      deleteIconColor: HyfaeColors.textMuted,
-                      onDeleted: () => _removeTag(tag),
-                      backgroundColor: HyfaeColors.accentDim,
-                      side: BorderSide(
-                        color: HyfaeColors.accent.withValues(alpha: 0.3),
-                      ),
-                      visualDensity: VisualDensity.compact,
                     );
                   }).toList(),
                 ),
@@ -485,6 +503,92 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
                           ),
                         ),
                       ],
+                    ),
+                  ),
+                ),
+
+              const SizedBox(height: 12),
+
+              // The tag-driven related rail — live while composing (story 4).
+              // The backend already has the tag feed's candidates local; this
+              // widget only renders what `post.related` answers with.
+              RelatedPostsRail(tags: _selectedTags),
+
+              const SizedBox(height: 12),
+
+              // Mention a single post (v1): a post-id input the user pastes
+              // from the mention-picker. The backend resolves it before
+              // signing — an unknown/self-mention is a hard request error.
+              InkWell(
+                onTap: () => setState(() => _showMention = !_showMention),
+                borderRadius: BorderRadius.circular(8),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12, vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: _showMention ? HyfaeColors.accentDim : HyfaeColors.card,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: _showMention ? HyfaeColors.accent : HyfaeColors.border,
+                      width: 0.5,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.link_outlined,
+                        size: 16,
+                        color: _showMention
+                            ? HyfaeColors.accent
+                            : HyfaeColors.textMuted,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        _showMention ? 'Mention set' : 'Mention a post',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: _showMention
+                              ? HyfaeColors.accent
+                              : HyfaeColors.textMuted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              if (_showMention)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: TextField(
+                    controller: _mentionController,
+                    style: const TextStyle(
+                      color: HyfaeColors.text,
+                      fontSize: 12,
+                    ),
+                    decoration: InputDecoration(
+                      hintText: 'paste the post ID to mention…',
+                      hintStyle: TextStyle(
+                        color: HyfaeColors.textMuted,
+                        fontSize: 12,
+                      ),
+                      isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(
+                        vertical: 8, horizontal: 12,
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8),
+                        borderSide: BorderSide(color: HyfaeColors.border),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8),
+                        borderSide: BorderSide(color: HyfaeColors.border),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8),
+                        borderSide: BorderSide(color: HyfaeColors.accent),
+                      ),
                     ),
                   ),
                 ),

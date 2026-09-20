@@ -17,6 +17,7 @@ import '../twitter/twitter_feed_provider.dart';
 import '../twitter/twitter_friends_feed_provider.dart';
 import '../twitter/widgets/twitter_post_card.dart';
 import '../twitter/twitter_post_screen.dart';
+import '../../shared/widgets/shelf_list.dart';
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key, this.authorPubkey});
@@ -475,6 +476,22 @@ class _PostsTab extends ConsumerWidget {
           // the tapped author for external ones (so profile navigation
           // from the feed/tap-on-author shows their posts too).
           _AuthorPostsSection(authorPubkey: authorPubkey),
+
+          // The shelf (shelf-mentions): the same author's posts but flat
+          // and filtered by one tag when set — story 2/3 on the profile
+          // surface.
+          if (identityState.value != null || authorPubkey != null)
+            ShelfList(
+              author: authorPubkey ??
+                  (identityState.value!['pubkey'] as String? ?? ''),
+              onOpenPost: (post) {
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => TwitterPostScreen(postId: post.id),
+                  ),
+                );
+              },
+            ),
 
           // Send Friend Request button (when viewing another user)
           if (viewingOther)

@@ -6,6 +6,8 @@ import '../../shared/models/serializers/post_serializer.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/compass_grid.dart';
 import '../../shared/widgets/compass_toggle_button.dart';
+import '../../shared/widgets/mention_backlinks_panel.dart';
+import '../../shared/widgets/related_posts_rail.dart';
 import '../../shared/widgets/tag_chip.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import '../../shared/engine/engine_helper.dart';
@@ -340,6 +342,38 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
                     ),
                   ),
                   const SizedBox(height: 4),
+
+                  // The related-posts rail under this post (story 5): same
+                  // rail the composer renders against the same tags, now
+                  // excluding this post itself via the postId key.
+                  if (_rootPost!.tags.isNotEmpty) ...[
+                    RelatedPostsRail(
+                      tags: _rootPost!.tags,
+                      postId: widget.postId,
+                      onOpenPost: (post) {
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) =>
+                                TwitterPostScreen(postId: post.id),
+                          ),
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 4),
+                  ],
+
+                  // "N posts mention this" (story 17): the backlinks panel
+                  // for this post, collapsible on the chip.
+                  MentionBacklinksPanel(
+                    postId: widget.postId,
+                    onOpenPost: (post) {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => TwitterPostScreen(postId: post.id),
+                        ),
+                      );
+                    },
+                  ),
                 ],
               ),
             ),

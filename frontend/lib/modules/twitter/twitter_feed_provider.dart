@@ -68,6 +68,7 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
     required String content,
     List<String>? tags,
     List<MediaAttachment>? media,
+    String? mentionsPostId,
   }) async {
     final Post localPost = Post(
       id: 'local-${DateTime.now().microsecondsSinceEpoch}',
@@ -94,6 +95,8 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
                 if (tags != null && tags.isNotEmpty) 'tags': tags,
                 if (media != null && media.isNotEmpty)
                   'media': media.map((m) => m.toJson()).toList(),
+                if (mentionsPostId != null && mentionsPostId.isNotEmpty)
+                  'mentionsPostId': mentionsPostId,
               },
             ),
           );

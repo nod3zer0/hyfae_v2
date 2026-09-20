@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../shared/providers/notification_provider.dart';
 import '../../shared/theme/app_theme.dart';
+import '../twitter/twitter_post_screen.dart';
 
 /// The notification center (lvp-finishing ticket 01): every module
 /// notification this node ingested while connected, newest first,
@@ -60,7 +61,25 @@ class NotificationCenterScreen extends ConsumerWidget {
                             const Divider(color: HyfaeColors.border, height: 1),
                         itemBuilder: (BuildContext context, int index) {
                           final n = state.items[index];
-                          return _NotificationTile(notification: n);
+                          final String? targetPostId = _targetPostId(n);
+                          return InkWell(
+                            // Tapping a mention / comment / rating / etc
+                            // notification navigates to the post it names —
+                            // the target named in the payload (`postId` on
+                            // `post.mentioned`/`post.commented`/`post.rated`).
+                            onTap: targetPostId == null
+                                ? null
+                                : () {
+                                    Navigator.of(context).push(
+                                      MaterialPageRoute<void>(
+                                        builder: (_) => TwitterPostScreen(
+                                          postId: targetPostId,
+                                        ),
+                                      ),
+                                    );
+                                  },
+                            child: _NotificationTile(notification: n),
+                          );
                         },
                       ),
                     ),
@@ -141,6 +160,19 @@ class _NotificationSpec {
   final String? preview;
 }
 
+/// The post id one notification row targets, or null when the row carries
+/// no navigable post.
+String? _targetPostId(AppNotification n) {
+  switch (n.type) {
+    case 'post.mentioned':
+    case 'post.commented':
+    case 'post.rated':
+      return n.payload['postId'] as String?;
+    default:
+      return null;
+  }
+}
+
 _NotificationSpec _specFor(AppNotification n) {
   final p = n.payload;
   switch (n.type) {
@@ -169,8 +201,18 @@ _NotificationSpec _specFor(AppNotification n) {
         'rating on your post',
         q == null ? null : 'quality $q',
       );
+    case 'post.mentioned':
+      // The payload keys live on the backend's shelf-mentions ticket 04
+      // notification: postId is the mentioning post, by/excerpt/onPostId
+      // frame who said what about which of your posts.
+      final by = (p['by'] as String?) ?? 'someone';
+      final byShort = by.length > 8 ? by.substring(0, 8) : by;
+      return _NotificationSpec(
+        Icons.link_outlined,
+        'post mentions yours',
+        '$byShort: ${p['excerpt'] ?? ''}',
+      );
     case 'merge.request.received':
-      return _NotificationSpec(Icons.call_merge, 'wiki merge request', null);
     case 'merge.handled':
       return _NotificationSpec(Icons.call_merge, 'wiki merge handled', null);
     default:

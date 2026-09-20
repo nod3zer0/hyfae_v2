@@ -41,6 +41,12 @@ abstract final class BackendEndpoints {
   static const String postAttachWikiContext = 'attachContext';
   static const String postGetWikiContext = 'getContext';
 
+  // shelf-mentions: author shelf (story 2/3), related rail (story 4-8),
+  // mentions backlinks (story 17)
+  static const String postShelf = 'shelf';
+  static const String postRelated = 'related';
+  static const String postMentions = 'mentions';
+
   // ── wiki (the complete v3 wiki op surface per the generated manifest —
   // some are not called from the UI yet, but the full set is mirrored here
   // deliberately for ticket 33's contract gate) ──────────────────────────
@@ -76,6 +82,12 @@ abstract final class BackendEndpoints {
   static const String ratingDispute = 'dispute';
   static const String ratingDisputesFor = 'disputesFor';
   static const String ratingHistory = 'history';
+
+  // shelf-mentions: trust-weighted tag-alias declarations (story 9-11). The
+  // related op consumes these server-side for the candidate pool; the UI uses
+  // aliasesFor to render the "spelling group" tooltip under a filter.
+  static const String ratingDeclareAlias = 'declareAlias';
+  static const String ratingAliasesFor = 'aliasesFor';
 
   // ── friendship ──────────────────────────────────────────────────────────
 
@@ -165,6 +177,9 @@ abstract final class BackendEndpoints {
       twitterPostGet,
       postAttachWikiContext,
       postGetWikiContext,
+      postShelf,
+      postRelated,
+      postMentions,
     ],
     wikiModule: [
       wikiTrending,
@@ -188,7 +203,14 @@ abstract final class BackendEndpoints {
       wikiDag,
     ],
     commentModule: [commentList, commentCreate],
-    ratingModule: [ratingRate, ratingDispute, ratingDisputesFor, ratingHistory],
+    ratingModule: [
+      ratingRate,
+      ratingDispute,
+      ratingDisputesFor,
+      ratingHistory,
+      ratingDeclareAlias,
+      ratingAliasesFor,
+    ],
     friendshipModule: [friendshipList, friendshipRequest, friendshipRespond],
     followModule: [followList, followAdd, followRemove],
     relayModule: [relayList, relayAdd, relayRemove, relaySetType, relaySetEnabled],
