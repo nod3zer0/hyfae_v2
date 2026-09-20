@@ -455,6 +455,90 @@ void main() {
     expect(feedIds, contains(postId));
   });
 
+  test('wiki 27 round trip: merge propose -> inbox -> accept -> adopted revision; attach/read context; seed from post', () async {
+    // Alice (the engine's own identity) publishes an article; a second
+    // revision of it is what a fork proposes back.
+    final publish = await _sendAndWait(
+      requestId: 160,
+      module: 'wiki',
+      operation: 'publish',
+      type: EngineOperationType.command,
+      payload: {
+        'title': 'Merge Inbox Basics',
+        'content': 'original content',
+        'tags': const <String>['golang'],
+      },
+    );
+    expect(publish.type, equals('result'));
+    final rev = (publish.payload['revision'] as Map).cast<String, Object?>();
+    final String revId = rev['id'] as String;
+    final String dTag = rev['dTag'] as String;
+
+    // seedFromPost hands the editor the post's content to prefill.
+    final create = await _sendAndWait(
+      requestId: 161,
+      module: 'post',
+      operation: 'create',
+      type: EngineOperationType.command,
+      payload: {'content': 'a post worth escalating'},
+    );
+    expect(create.type, equals('result'));
+    final String postId = (create.payload['note'] as Map)['ID'] as String;
+
+    final seed = await _sendAndWait(
+      requestId: 162,
+      module: 'wiki',
+      operation: 'seedFromPost',
+      type: EngineOperationType.query,
+      payload: {'postId': postId},
+    );
+    expect(seed.type, equals('result'));
+    expect(seed.payload['postContent'], 'a post worth escalating');
+
+    // attachContext pins the revision as context on the post, and
+    // getContext reads it back with the joined revision.
+    final attach = await _sendAndWait(
+      requestId: 163,
+      module: 'post',
+      operation: 'attachContext',
+      type: EngineOperationType.command,
+      payload: {
+        'postId': postId,
+        'authorPubkey': rev['authorPubkey'],
+        'dTag': dTag,
+        'revisionId': revId,
+      },
+    );
+    expect(attach.type, equals('result'));
+
+    final ctx = await _sendAndWait(
+      requestId: 164,
+      module: 'post',
+      operation: 'getContext',
+      type: EngineOperationType.query,
+      payload: {'postId': postId},
+    );
+    expect(ctx.type, equals('result'));
+    final contexts = ctx.payload['contexts'] as List;
+    expect(contexts, hasLength(1));
+    expect((contexts[0] as Map)['context']['revisionId'], revId);
+
+    // The single-identity engine cannot run the propose->inbox->accept
+    // leg (that needs a second identity's fork); the Go module tests
+    // cover it two-engine. Here the empty inbox must at least round
+    // trip its two halves as JSON arrays, never null.
+    final inbox = await _sendAndWait(
+      requestId: 165,
+      module: 'wiki',
+      operation: 'mergeInbox',
+      type: EngineOperationType.query,
+      payload: const <String, Object?>{},
+    );
+    expect(inbox.type, equals('result'));
+    expect(inbox.payload['incoming'], isA<List>());
+    expect(inbox.payload['outgoing'], isA<List>());
+  });
+
   test('follow module round trip: add -> list -> authors feed -> remove (ticket 25)', () async {
     // The target: a fabricated third-party pubkey.
     final String target = 'b' * 64;

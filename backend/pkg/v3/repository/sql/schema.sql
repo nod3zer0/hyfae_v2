@@ -137,6 +137,31 @@ CREATE TABLE IF NOT EXISTS wiki_merge_requests (
 
 CREATE INDEX IF NOT EXISTS idx_wiki_merge_requests_target ON wiki_merge_requests(target_author_pubkey, target_d_tag);
 
+CREATE INDEX IF NOT EXISTS idx_wiki_merge_requests_proposer ON wiki_merge_requests(proposer_pubkey);
+
+-- One target author's current accept/reject verdict on one merge request
+-- (ticket 27). Latest-per-(merge request, responder): a newer response
+-- replaces an older one, and a stale replay can't resurrect a retracted
+-- verdict, the same guard pattern wiki_endorsements uses. Verdict is
+-- 'accept' or 'reject'. Only the merge request's target author's response
+-- counts as the verdict (enforced at the op level, not by SQL: the
+-- subscription ingests any well-formed kind:8821 and the read side
+-- ignores responders who are not the target author). Deliberately NOT
+-- REFERENCES wiki_merge_requests(id): a response can arrive over the wire
+-- before the merge request it responds to (relay ordering during
+-- backfill, the same reasoning as post_reposts), and an orphaned row is
+-- harmless since verdicts only ever render joined against a merge
+-- request this node holds.
+CREATE TABLE IF NOT EXISTS wiki_merge_responses (
+    merge_request_id TEXT    NOT NULL,
+    responder_pubkey TEXT    NOT NULL,
+    verdict          TEXT    NOT NULL CHECK(verdict IN ('accept', 'reject')),
+    created_at       INTEGER NOT NULL,
+    PRIMARY KEY (merge_request_id, responder_pubkey)
+);
+
+CREATE INDEX IF NOT EXISTS idx_wiki_merge_responses_mr ON wiki_merge_responses(merge_request_id);
+
 -- One reposter's NIP-18 kind:6 repost of one post (ticket 18). The pair
 -- (post, reposter) is the identity — reposting twice does not create a
 -- second row, so "how many reposts" is a straight row count, and the
@@ -207,6 +232,29 @@ CREATE TABLE IF NOT EXISTS post_labels (
 );
 
 CREATE INDEX IF NOT EXISTS idx_post_labels_labeler ON post_labels(labeler_pubkey);
+
+-- A post's attached wiki context (ticket 27): one attacher's current
+-- article-as-context reference on one post. The article is named by the
+-- pair (author_pubkey, d_tag), ADR 0016's article identity, plus the
+-- revision id at attach time so the reader sees which revision the
+-- attacher endorsed as context (an article's later revisions do not
+-- silently change what a post's context card shows). Latest-per-
+-- (post, attacher): a re-attach replaces, and a stale replay can't
+-- resurrect a retracted reference. Deliberately NOT REFERENCES
+-- wiki_revisions(id) or notes(id): backfill ordering (same reasoning as
+-- post_labels), and an orphaned row is harmless since it only surfaces
+-- joined against a post and a revision this node holds.
+CREATE TABLE IF NOT EXISTS post_wiki_context (
+    post_id        TEXT    NOT NULL,
+    attacher_pubkey TEXT    NOT NULL,
+    author_pubkey  TEXT    NOT NULL,
+    d_tag          TEXT    NOT NULL,
+    revision_id    TEXT    NOT NULL,
+    attached_at    INTEGER NOT NULL,
+    PRIMARY KEY (post_id, attacher_pubkey)
+);
+
+CREATE INDEX IF NOT EXISTS idx_post_wiki_context_post ON post_wiki_context(post_id);
 
 -- A node's personal wiki library: articles the local user has saved for
 -- later (ticket 19 group A). Article identity is the pair

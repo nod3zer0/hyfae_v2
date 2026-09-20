@@ -942,3 +942,78 @@ func TestPost_FeedFiltersByAuthors(t *testing.T) {
 		t.Fatalf("tag-only feed = %d posts, want both tagged posts (alice's and bob's)", len(feed.Posts))
 	}
 }
+
+func TestPost_AttachContextThenReadItBack(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+
+	var created post.CreateResponse
+	alice.handle(t, "create", post.CreateRequest{Content: "a post with context", Tags: []string{"golang"}}, &created)
+
+	// The context target is a wiki revision alice holds; the post module
+	// does not own wiki, so seed the revision through the store directly.
+	rev := repository.WikiRevision{
+		ID: "rev-1", DTag: "golang-basics", Title: "Golang Basics",
+		Content: "the article body", AuthorPubkey: alice.pubkey(), CreatedAt: 1000,
+	}
+	if err := alice.store.Wiki().SaveRevision(context.Background(), rev); err != nil {
+		t.Fatalf("save revision: %v", err)
+	}
+
+	var attached post.AttachContextResponse
+	alice.handle(t, "attachContext", post.AttachContextRequest{
+		PostID: created.Note.ID, AuthorPubkey: alice.pubkey(), DTag: rev.DTag, RevisionID: rev.ID,
+	}, &attached)
+	if !attached.Attached {
+		t.Fatal("attachContext reported not attached")
+	}
+
+	var got post.GetContextResponse
+	alice.handle(t, "getContext", post.GetContextRequest{PostID: created.Note.ID}, &got)
+	if len(got.Contexts) != 1 {
+		t.Fatalf("contexts = %+v, want the one attachment", got.Contexts)
+	}
+	c := got.Contexts[0]
+	if c.Context.DTag != rev.DTag || c.Context.RevisionID != rev.ID {
+		t.Fatalf("context = %+v, want the attached revision", c.Context)
+	}
+	if c.Context.Revision == nil || c.Context.Revision.Content != "the article body" {
+		t.Fatalf("joined revision = %+v, want the stored one", c.Context.Revision)
+	}
+	if c.Context.AttacherPubkey != alice.pubkey() {
+		t.Fatalf("attacher = %s, want alice", c.Context.AttacherPubkey)
+	}
+}
+
+// Attaching context to a post the caller's node does not hold must fail:
+// the reference's post endpoint has to exist locally, orphans come only
+// from backfill ordering.
+func TestPost_AttachContextRejectsAnUnknownPost(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+
+	var created post.CreateResponse
+	alice.handle(t, "create", post.CreateRequest{Content: "alice's post"}, &created)
+
+	rev := repository.WikiRevision{
+		ID: "rev-1", DTag: "golang-basics", Title: "Golang Basics",
+		Content: "the article body", AuthorPubkey: bob.pubkey(), CreatedAt: 1000,
+	}
+	if err := bob.store.Wiki().SaveRevision(context.Background(), rev); err != nil {
+		t.Fatalf("save revision: %v", err)
+	}
+
+	payload, _ := json.Marshal(post.AttachContextRequest{
+		PostID: created.Note.ID, AuthorPubkey: alice.pubkey(), DTag: rev.DTag, RevisionID: rev.ID,
+	})
+	if _, err := bob.engine.Handle(context.Background(), "post", "attachContext", payload); err == nil {
+		t.Fatal("bob attaching context naming a revision he does not hold should fail")
+	}
+
+	var got post.GetContextResponse
+	alice.handle(t, "getContext", post.GetContextRequest{PostID: created.Note.ID}, &got)
+	if len(got.Contexts) != 0 {
+		t.Fatalf("contexts after refused attach = %+v, want empty", got.Contexts)
+	}
+}

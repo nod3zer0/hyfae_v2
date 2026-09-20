@@ -92,3 +92,22 @@ FROM post_labels pl
 JOIN notes n ON n.id = pl.post_id
 WHERE n.author_pubkey = ?
 ORDER BY pl.created_at ASC;
+
+-- A post's attached wiki context (ticket 27). Latest-per-(post,
+-- attacher): a re-attach replaces, never double-counts.
+-- name: SavePostWikiContext :exec
+INSERT INTO post_wiki_context (post_id, attacher_pubkey, author_pubkey, d_tag, revision_id, attached_at)
+VALUES (?, ?, ?, ?, ?, ?)
+ON CONFLICT(post_id, attacher_pubkey) DO UPDATE SET
+    author_pubkey = excluded.author_pubkey,
+    d_tag = excluded.d_tag,
+    revision_id = excluded.revision_id,
+    attached_at = excluded.attached_at;
+
+-- name: ListPostWikiContext :many
+SELECT c.attacher_pubkey, c.author_pubkey, c.d_tag, c.revision_id, c.attached_at,
+       r.title, r.content, r.created_at AS revision_created_at, r.raw_event
+FROM post_wiki_context c
+LEFT JOIN wiki_revisions r ON r.id = c.revision_id
+WHERE c.post_id = ?
+ORDER BY c.attached_at DESC;

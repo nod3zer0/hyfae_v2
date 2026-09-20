@@ -73,6 +73,15 @@ type PostRepost struct {
 	CreatedAt      int64
 }
 
+type PostWikiContext struct {
+	PostID         string
+	AttacherPubkey string
+	AuthorPubkey   string
+	DTag           string
+	RevisionID     string
+	AttachedAt     int64
+}
+
 type Rating struct {
 	PostID       string
 	RaterPubkey  string
@@ -118,6 +127,13 @@ type WikiMergeRequest struct {
 	Message            string
 	ProposerPubkey     string
 	CreatedAt          int64
+}
+
+type WikiMergeResponse struct {
+	MergeRequestID  string
+	ResponderPubkey string
+	Verdict         string
+	CreatedAt       int64
 }
 
 type WikiRevision struct {

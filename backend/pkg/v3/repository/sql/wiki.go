@@ -120,11 +120,115 @@ func (r *sqlWikiRepo) SaveMergeRequest(ctx context.Context, m repository.WikiMer
 	})
 }
 
+// GetMergeRequest is respondMerge's keyed lookup by merge-request
+// event id; ErrNotFound distinguishes "no such proposal" from a storage
+// error.
+func (r *sqlWikiRepo) GetMergeRequest(ctx context.Context, id string) (repository.WikiMergeRequest, error) {
+	row, err := r.q.GetWikiMergeRequest(ctx, id)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return repository.WikiMergeRequest{}, repository.ErrNotFound
+		}
+		return repository.WikiMergeRequest{}, err
+	}
+	return repository.WikiMergeRequest{
+		ID:                 row.ID,
+		TargetAuthorPubkey: row.TargetAuthorPubkey,
+		TargetDTag:         row.TargetDTag,
+		BaseRevisionID:     row.BaseRevisionID,
+		ProposedRevisionID: row.ProposedRevisionID,
+		Message:            row.Message,
+		ProposerPubkey:     row.ProposerPubkey,
+		CreatedAt:          row.CreatedAt,
+	}, nil
+}
+
 func (r *sqlWikiRepo) ListMergeRequests(ctx context.Context, targetAuthorPubkey, targetDTag string) ([]repository.WikiMergeRequest, error) {
 	rows, err := r.q.ListWikiMergeRequestsByTarget(ctx, db.ListWikiMergeRequestsByTargetParams{
 		TargetAuthorPubkey: targetAuthorPubkey,
 		TargetDTag:         targetDTag,
 	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]repository.WikiMergeRequest, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, repository.WikiMergeRequest{
+			ID:                 row.ID,
+			TargetAuthorPubkey: row.TargetAuthorPubkey,
+			TargetDTag:         row.TargetDTag,
+			BaseRevisionID:     row.BaseRevisionID,
+			ProposedRevisionID: row.ProposedRevisionID,
+			Message:            row.Message,
+			ProposerPubkey:     row.ProposerPubkey,
+			CreatedAt:          row.CreatedAt,
+		})
+	}
+	return out, nil
+}
+
+// SaveMergeResponse applies the latest-per-(merge request, responder)
+// upsert; see UpsertWikiMergeResponse's own query comment for the
+// stale-replay guard.
+func (r *sqlWikiRepo) SaveMergeResponse(ctx context.Context, resp repository.WikiMergeResponse) error {
+	return r.q.UpsertWikiMergeResponse(ctx, db.UpsertWikiMergeResponseParams{
+		MergeRequestID:  resp.MergeRequestID,
+		ResponderPubkey: resp.ResponderPubkey,
+		Verdict:         resp.Verdict,
+		CreatedAt:       resp.CreatedAt,
+	})
+}
+
+// MergeResponse is the keyed lookup the (merge request, responder) pair
+// makes natural: the wiki module always asks for exactly the target
+// author's verdict, so a list-shaped read would force it to guess which
+// row is the one that counts. ErrNotFound when responder has not
+// responded — a real "no verdict yet" signal the module renders as
+// pending, distinct from a storage error.
+func (r *sqlWikiRepo) MergeResponse(ctx context.Context, mergeRequestID, responderPubkey string) (repository.WikiMergeResponse, error) {
+	row, err := r.q.GetWikiMergeResponse(ctx, db.GetWikiMergeResponseParams{
+		MergeRequestID:  mergeRequestID,
+		ResponderPubkey: responderPubkey,
+	})
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return repository.WikiMergeResponse{}, repository.ErrNotFound
+		}
+		return repository.WikiMergeResponse{}, err
+	}
+	return repository.WikiMergeResponse{
+		MergeRequestID:  mergeRequestID,
+		ResponderPubkey: responderPubkey,
+		Verdict:         row.Verdict,
+		CreatedAt:       row.CreatedAt,
+	}, nil
+}
+
+// ListMergeRequestsTargetingAuthor backs the inbox's incoming half.
+func (r *sqlWikiRepo) ListMergeRequestsTargetingAuthor(ctx context.Context, authorPubkey string) ([]repository.WikiMergeRequest, error) {
+	rows, err := r.q.ListWikiMergeRequestsTargetingAuthor(ctx, authorPubkey)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]repository.WikiMergeRequest, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, repository.WikiMergeRequest{
+			ID:                 row.ID,
+			TargetAuthorPubkey: row.TargetAuthorPubkey,
+			TargetDTag:         row.TargetDTag,
+			BaseRevisionID:     row.BaseRevisionID,
+			ProposedRevisionID: row.ProposedRevisionID,
+			Message:            row.Message,
+			ProposerPubkey:     row.ProposerPubkey,
+			CreatedAt:          row.CreatedAt,
+		})
+	}
+	return out, nil
+}
+
+// ListMergeRequestsByProposer backs the inbox's outgoing half.
+func (r *sqlWikiRepo) ListMergeRequestsByProposer(ctx context.Context, proposerPubkey string) ([]repository.WikiMergeRequest, error) {
+	rows, err := r.q.ListWikiMergeRequestsByProposer(ctx, proposerPubkey)
 	if err != nil {
 		return nil, err
 	}

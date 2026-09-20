@@ -22,6 +22,7 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
 )
 
 func init() {
@@ -55,6 +56,17 @@ type Post struct {
 	ratings  repository.RatingRepository
 	identity identity.Signer
 	self     string
+	// wotStore backs the wiki-context read's per-attacher scores
+	// (ticket 27): rehydrated per call, the topic module's per-read
+	// rule, so a trust change takes effect on the next read without
+	// invalidation plumbing.
+	wotStore repository.WoTRepository
+	// wiki backs attachContext's revision lookup (ticket 27): the
+	// reference must name a revision this node actually holds and that
+	// belongs to the named article. Optional — an engine with no wiki
+	// store skips the check and records the reference as given (the
+	// module-test setups that provision post without wiki).
+	wiki repository.WikiRepository
 	// conn/view are the network handles behind ticket 20's thin-feed
 	// routing, resolved from the relayhost pseudo-module like the relay
 	// and topic modules do it. Nil in an engine without that host —
@@ -87,6 +99,8 @@ func (p *Post) Provision(ctx module.Context) error {
 		p.notes = ctx.Store.Notes()
 		p.reposts = ctx.Store.Reposts()
 		p.ratings = ctx.Store.Ratings()
+		p.wotStore = ctx.Store.WoT()
+		p.wiki = ctx.Store.Wiki()
 	}
 	p.identity = ctx.Identity
 	p.self = ""
@@ -215,6 +229,48 @@ type GetResponse struct {
 	Post PostWithEngagement `json:"post"`
 }
 
+// AttachContextRequest names a wiki article as context on one of the
+// caller's own posts (ticket 27): the article is identified by its ADR
+// 0016 identity pair (AuthorPubkey, DTag), and RevisionID pins which
+// revision the attacher is endorsing as context — a later revision of
+// the article never silently changes what the post's context card
+// shows. The op lives under post because it modifies a post, the
+// ticket's own call; the wire request names no key (the engine signs
+// as itself).
+type AttachContextRequest struct {
+	PostID       string `json:"postId"`
+	AuthorPubkey string `json:"authorPubkey"`
+	DTag         string `json:"dTag"`
+	RevisionID   string `json:"revisionId"`
+}
+
+type AttachContextResponse struct {
+	Attached bool `json:"attached"`
+}
+
+// GetContextRequest asks for a post's attached wiki articles (ticket
+// 27) — the cheap read behind post cards: one keyed list plus this
+// node's overall WoT score for each attacher, so a reader can weight
+// whose context recommendation they see. No tag walk, no DAG.
+type GetContextRequest struct {
+	PostID string `json:"postId"`
+}
+
+// ContextEntry is one attached article on a post: the reference itself
+// plus this node's trust in the attacher (0 when unrated), and the
+// joined revision when this node holds it (nil when it holds only the
+// reference — backfill ordering).
+type ContextEntry struct {
+	Context repository.PostWikiContext `json:"context"`
+	// WotScore is this node's overall (empty-tag) trust in the
+	// attacher, 0 when the attacher is unrated.
+	WotScore float64 `json:"wotScore"`
+}
+
+type GetContextResponse struct {
+	Contexts []ContextEntry `json:"contexts"`
+}
+
 // RepostRequest asks to repost a post — NIP-18 kind:6, idempotent per
 // (post, self) pair: reposting a post you already reposted is a no-op
 // that still returns the previously-created state, never a second row
@@ -243,6 +299,8 @@ func (p *Post) Operations() []module.Operation {
 		module.Op("feed", p.handleFeed),
 		module.Op("get", p.handleGet),
 		module.Op("repost", p.handleRepost),
+		module.Op("attachContext", p.handleAttachContext),
+		module.Op("getContext", p.handleGetContext),
 	}
 }
 
@@ -387,6 +445,83 @@ func (p *Post) handleRepost(ctx context.Context, req RepostRequest) (RepostRespo
 // now a first-class tag-credit target"), which would otherwise also
 // surface every comment on every tagged post here alongside the posts
 // themselves.
+// handleAttachContext records the caller's wiki-context reference on a
+// post — a local, read-side annotation (the v2 op's own reasoning
+// carried over: not federated, no new event kind; a context card is
+// the attacher's own view of what supports the post, weightable by
+// each reader's WoT, not a broadcast claim — anyone may attach context
+// to anyone's post, which is exactly what makes weighting necessary).
+// Both endpoints of the reference must exist locally: the post (a note
+// this node holds) and the article's revision, so a bogus revision id
+// can't mint an orphan reference from local input — orphans only ever
+// come from backfill ordering, never from a fresh attach.
+func (p *Post) handleAttachContext(ctx context.Context, req AttachContextRequest) (AttachContextResponse, error) {
+	if req.PostID == "" || req.AuthorPubkey == "" || req.DTag == "" || req.RevisionID == "" {
+		return AttachContextResponse{}, fmt.Errorf("post: postId, authorPubkey, dTag, and revisionId are all required")
+	}
+	if _, err := p.notes.Get(ctx, req.PostID); err != nil {
+		return AttachContextResponse{}, fmt.Errorf("post: look up post %q: %w", req.PostID, err)
+	}
+	if p.wiki != nil {
+		rev, err := p.wiki.GetRevision(ctx, req.RevisionID)
+		if err != nil {
+			return AttachContextResponse{}, fmt.Errorf("post: look up revision %q: %w", req.RevisionID, err)
+		}
+		// The referenced revision must actually belong to the named
+		// article — otherwise the (author, dTag) shown next to a card
+		// could name an article the pinned revision has nothing to do
+		// with.
+		if rev.AuthorPubkey != req.AuthorPubkey || rev.DTag != req.DTag {
+			return AttachContextResponse{}, fmt.Errorf("post: revision %q belongs to (%s, %s), not the named article (%s, %s)",
+				req.RevisionID, rev.AuthorPubkey, rev.DTag, req.AuthorPubkey, req.DTag)
+		}
+	}
+	if err := p.notes.SavePostContext(ctx, repository.PostWikiContext{
+		PostID:         req.PostID,
+		AttacherPubkey: p.self,
+		AuthorPubkey:   req.AuthorPubkey,
+		DTag:           req.DTag,
+		RevisionID:     req.RevisionID,
+		AttachedAt:     int64(nostr.Now()),
+	}); err != nil {
+		return AttachContextResponse{}, fmt.Errorf("post: save context: %w", err)
+	}
+	return AttachContextResponse{Attached: true}, nil
+}
+
+// handleGetContext is the cheap read behind post cards: the post's
+// attached articles plus this node's overall trust in each attacher.
+// wot.Rehydrate per call is the topic module's cold-path shape — a
+// bounded read buying live trust without invalidation state.
+func (p *Post) handleGetContext(ctx context.Context, req GetContextRequest) (GetContextResponse, error) {
+	if req.PostID == "" {
+		return GetContextResponse{}, fmt.Errorf("post: postId is required")
+	}
+	contexts, err := p.notes.ListPostContext(ctx, req.PostID)
+	if err != nil {
+		return GetContextResponse{}, err
+	}
+
+	var engine *wot.WoTEngine
+	if p.wotStore != nil {
+		engine, err = wot.Rehydrate(ctx, p.wotStore)
+		if err != nil {
+			return GetContextResponse{}, fmt.Errorf("post: rehydrate trust graph: %w", err)
+		}
+	}
+	attacherScores := map[string]float64{}
+	out := make([]ContextEntry, 0, len(contexts))
+	for _, c := range contexts {
+		score, seen := attacherScores[c.AttacherPubkey]
+		if !seen && engine != nil {
+			score, _ = engine.GetScore("", c.AttacherPubkey)
+		}
+		attacherScores[c.AttacherPubkey] = score
+		out = append(out, ContextEntry{Context: c, WotScore: score})
+	}
+	return GetContextResponse{Contexts: out}, nil
+}
+
 func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, error) {
 	// The author-filtered path: posts by the requested author set, tag
 	// still applied when present (the intersection case). Notes carries

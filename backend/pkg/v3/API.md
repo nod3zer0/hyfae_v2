@@ -310,6 +310,23 @@ _None._
 
 ## post
 
+### post.attachContext
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `postId` | `string` |
+| `authorPubkey` | `string` |
+| `dTag` | `string` |
+| `revisionId` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `attached` | `bool` |
+
 ### post.create
 
 **Request**
@@ -356,6 +373,20 @@ _None._
 | Field | Type |
 |---|---|
 | `post` | `post.PostWithEngagement` |
+
+### post.getContext
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `postId` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `contexts` | `[]post.ContextEntry` |
 
 ### post.repost
 
@@ -943,6 +974,19 @@ _None._
 |---|---|
 | `revisions` | `[]repository.WikiRevision` |
 
+### wiki.mergeInbox
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `incoming` | `[]wiki.MergeInboxEntry` |
+| `outgoing` | `[]wiki.MergeInboxEntry` |
+
 ### wiki.proposeMerge
 
 **Request**
@@ -980,6 +1024,26 @@ _None._
 | `revision` | `repository.WikiRevision` |
 | `published` | `bool` |
 
+### wiki.respondMerge
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `mergeRequestId` | `string` |
+| `verdict` | `string` |
+| `adopt` | `bool` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `response` | `repository.WikiMergeResponse` |
+| `acceptedRevision` | `repository.WikiRevision` |
+| `published` | `bool` |
+| `adoptionPublished` | `bool` |
+| `adoptionError` | `string` |
+
 ### wiki.save
 
 **Request**
@@ -1010,6 +1074,24 @@ _None._
 |---|---|
 | `revisions` | `[]repository.WikiRevision` |
 | `consultedRelays` | `[]string` |
+
+### wiki.seedFromPost
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `postId` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `postId` | `string` |
+| `postContent` | `string` |
+| `postAuthorPubkey` | `string` |
+| `postTimestamp` | `int64` |
+| `tags` | `[]string` |
 
 ### wiki.trending
 

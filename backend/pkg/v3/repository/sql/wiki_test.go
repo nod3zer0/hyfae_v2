@@ -659,3 +659,171 @@ func TestWiki_BacklinksExcludesSelfForks(t *testing.T) {
 		t.Fatalf("Backlinks = %+v, want empty (own forks are not backlinks)", links)
 	}
 }
+
+func TestWiki_MergeResponseLatestPerResponderWins(t *testing.T) {
+	store := openTestStore(t)
+	ctx := context.Background()
+
+	if err := store.Wiki().SaveMergeResponse(ctx, repository.WikiMergeResponse{
+		MergeRequestID: "mr-1", ResponderPubkey: "alice", Verdict: "accept", CreatedAt: 100,
+	}); err != nil {
+		t.Fatalf("SaveMergeResponse: %v", err)
+	}
+	// Same (mr, responder) with an older timestamp: the stale replay is
+	// ignored, not resurrected.
+	if err := store.Wiki().SaveMergeResponse(ctx, repository.WikiMergeResponse{
+		MergeRequestID: "mr-1", ResponderPubkey: "alice", Verdict: "reject", CreatedAt: 50,
+	}); err != nil {
+		t.Fatalf("SaveMergeResponse (stale): %v", err)
+	}
+	got, err := store.Wiki().MergeResponse(ctx, "mr-1", "alice")
+	if err != nil {
+		t.Fatalf("MergeResponse: %v", err)
+	}
+	if got.Verdict != "accept" {
+		t.Fatalf("verdict after stale replay = %q, want accept", got.Verdict)
+	}
+
+	// A newer response replaces the older one.
+	if err := store.Wiki().SaveMergeResponse(ctx, repository.WikiMergeResponse{
+		MergeRequestID: "mr-1", ResponderPubkey: "alice", Verdict: "reject", CreatedAt: 200,
+	}); err != nil {
+		t.Fatalf("SaveMergeResponse (newer): %v", err)
+	}
+	got, err = store.Wiki().MergeResponse(ctx, "mr-1", "alice")
+	if err != nil {
+		t.Fatalf("MergeResponse: %v", err)
+	}
+	if got.Verdict != "reject" {
+		t.Fatalf("verdict after newer response = %q, want reject", got.Verdict)
+	}
+
+	// A different responder is a different row, never Alice's verdict.
+	if err := store.Wiki().SaveMergeResponse(ctx, repository.WikiMergeResponse{
+		MergeRequestID: "mr-1", ResponderPubkey: "carol", Verdict: "accept", CreatedAt: 300,
+	}); err != nil {
+		t.Fatalf("SaveMergeResponse (carol): %v", err)
+	}
+	got, err = store.Wiki().MergeResponse(ctx, "mr-1", "alice")
+	if err != nil {
+		t.Fatalf("MergeResponse (alice after carol): %v", err)
+	}
+	if got.Verdict != "reject" {
+		t.Fatalf("alice's verdict after carol responded = %q, want reject", got.Verdict)
+	}
+
+	if _, err := store.Wiki().MergeResponse(ctx, "mr-1", "nobody"); err != repository.ErrNotFound {
+		t.Fatalf("MergeResponse for unknown responder err = %v, want ErrNotFound", err)
+	}
+}
+
+func TestWiki_MergeRequestInboxHalves(t *testing.T) {
+	store := openTestStore(t)
+	ctx := context.Background()
+
+	// wiki_merge_requests has FK constraints on its revision ids, so the
+	// referenced revisions must exist first.
+	for _, r := range []repository.WikiRevision{
+		testRevision("a1", "alice", "go-basics", 100),
+		testRevision("b1", "bob", "bobs-go-basics", 150),
+		testRevision("b2", "bob", "bobs-other", 150),
+		testRevision("c1", "carol", "other", 100),
+		testRevision("e1", "erin", "erins-go-basics", 150),
+	} {
+		if err := store.Wiki().SaveRevision(ctx, r); err != nil {
+			t.Fatalf("SaveRevision %s: %v", r.ID, err)
+		}
+	}
+
+	for _, m := range []repository.WikiMergeRequest{
+		{ID: "mr-1", TargetAuthorPubkey: "alice", TargetDTag: "go-basics", BaseRevisionID: "a1", ProposedRevisionID: "b1", Message: "first", ProposerPubkey: "bob", CreatedAt: 100},
+		{ID: "mr-2", TargetAuthorPubkey: "carol", TargetDTag: "other", BaseRevisionID: "c1", ProposedRevisionID: "b2", Message: "second", ProposerPubkey: "bob", CreatedAt: 200},
+		{ID: "mr-3", TargetAuthorPubkey: "alice", TargetDTag: "go-basics", BaseRevisionID: "a1", ProposedRevisionID: "e1", Message: "third", ProposerPubkey: "erin", CreatedAt: 300},
+	} {
+		if err := store.Wiki().SaveMergeRequest(ctx, m); err != nil {
+			t.Fatalf("SaveMergeRequest %s: %v", m.ID, err)
+		}
+	}
+
+	incoming, err := store.Wiki().ListMergeRequestsTargetingAuthor(ctx, "alice")
+	if err != nil {
+		t.Fatalf("ListMergeRequestsTargetingAuthor: %v", err)
+	}
+	if len(incoming) != 2 || incoming[0].ID != "mr-3" || incoming[1].ID != "mr-1" {
+		t.Fatalf("alice's incoming = %+v, want [mr-3 mr-1] newest first", incoming)
+	}
+
+	outgoing, err := store.Wiki().ListMergeRequestsByProposer(ctx, "bob")
+	if err != nil {
+		t.Fatalf("ListMergeRequestsByProposer: %v", err)
+	}
+	if len(outgoing) != 2 || outgoing[0].ID != "mr-2" || outgoing[1].ID != "mr-1" {
+		t.Fatalf("bob's outgoing = %+v, want [mr-2 mr-1] newest first", outgoing)
+	}
+
+	got, err := store.Wiki().GetMergeRequest(ctx, "mr-2")
+	if err != nil {
+		t.Fatalf("GetMergeRequest: %v", err)
+	}
+	if got.Message != "second" || got.TargetAuthorPubkey != "carol" {
+		t.Fatalf("GetMergeRequest = %+v, want mr-2's row", got)
+	}
+	if _, err := store.Wiki().GetMergeRequest(ctx, "missing"); err != repository.ErrNotFound {
+		t.Fatalf("GetMergeRequest(missing) err = %v, want ErrNotFound", err)
+	}
+}
+
+func TestWiki_PostContextRoundTripAndReattach(t *testing.T) {
+	store := openTestStore(t)
+	ctx := context.Background()
+
+	rev := testRevision("r1", "alice", "go-basics", 100)
+	if err := store.Wiki().SaveRevision(ctx, rev); err != nil {
+		t.Fatalf("SaveRevision: %v", err)
+	}
+	later := testRevision("r2", "alice", "go-basics", 200)
+	if err := store.Wiki().SaveRevision(ctx, later); err != nil {
+		t.Fatalf("SaveRevision: %v", err)
+	}
+
+	// Attach r1, then re-attach r2: latest-per-(post, attacher) replaces,
+	// and the card keeps showing the exact referenced revision.
+	for i, r := range []repository.WikiRevision{rev, later} {
+		if err := store.Notes().SavePostContext(ctx, repository.PostWikiContext{
+			PostID: "p1", AttacherPubkey: "alice", AuthorPubkey: "alice",
+			DTag: "go-basics", RevisionID: r.ID, AttachedAt: int64(100 + i),
+		}); err != nil {
+			t.Fatalf("SavePostContext (%s): %v", r.ID, err)
+		}
+	}
+
+	contexts, err := store.Notes().ListPostContext(ctx, "p1")
+	if err != nil {
+		t.Fatalf("ListPostContext: %v", err)
+	}
+	if len(contexts) != 1 {
+		t.Fatalf("contexts = %+v, want the one (replaced) attachment", contexts)
+	}
+	if contexts[0].RevisionID != "r2" {
+		t.Fatalf("revision after re-attach = %q, want r2 (the re-attached one)", contexts[0].RevisionID)
+	}
+	if contexts[0].Revision == nil || contexts[0].Revision.ID != "r2" {
+		t.Fatalf("joined revision = %+v, want r2's row", contexts[0].Revision)
+	}
+
+	// A reference to a revision the node doesn't hold (LEFT JOIN miss):
+	// the reference survives, Revision is nil.
+	if err := store.Notes().SavePostContext(ctx, repository.PostWikiContext{
+		PostID: "p2", AttacherPubkey: "alice", AuthorPubkey: "bob",
+		DTag: "unfetched", RevisionID: "r-missing", AttachedAt: 100,
+	}); err != nil {
+		t.Fatalf("SavePostContext (p2): %v", err)
+	}
+	contexts, err = store.Notes().ListPostContext(ctx, "p2")
+	if err != nil {
+		t.Fatalf("ListPostContext (p2): %v", err)
+	}
+	if len(contexts) != 1 || contexts[0].Revision != nil {
+		t.Fatalf("orphaned reference = %+v, want one entry with nil Revision", contexts)
+	}
+}

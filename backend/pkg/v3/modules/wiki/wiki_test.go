@@ -1171,3 +1171,218 @@ func TestWiki_DagRendersSelfForkIntoSameTagOnce(t *testing.T) {
 		t.Fatalf("dag edges = %+v, want one fork edge v1->self-fork", dag.Edges)
 	}
 }
+
+func mustJSON(t *testing.T, v any) json.RawMessage {
+	t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	return b
+}
+
+func TestWiki_RespondMergeAcceptsAndAdoptsTheProposedRevision(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+
+	var source wiki.PublishResponse
+	alice.handle(t, "publish", wiki.PublishRequest{Title: "Golang Basics", Content: "alice's version"}, &source)
+
+	var forked wiki.ForkResponse
+	bob.handle(t, "fork", wiki.ForkRequest{
+		SourceRevisionID: source.Revision.ID, DTag: "bobs-golang-basics", Title: "Golang Basics", Content: "bob's improvement",
+	}, &forked)
+
+	var proposed wiki.ProposeMergeResponse
+	bob.handle(t, "proposeMerge", wiki.ProposeMergeRequest{
+		TargetAuthorPubkey: alice.pubkey(), TargetDTag: source.Revision.DTag,
+		BaseRevisionID: source.Revision.ID, ProposedRevisionID: forked.Revision.ID, Message: "please merge",
+	}, &proposed)
+
+	// Bob's outgoing inbox sees his own proposal, pending.
+	var bobInbox wiki.MergeInboxResponse
+	bob.handle(t, "mergeInbox", wiki.MergeInboxRequest{}, &bobInbox)
+	if len(bobInbox.Outgoing) != 1 || bobInbox.Outgoing[0].MergeRequest.ID != proposed.MergeRequest.ID {
+		t.Fatalf("bob's outgoing inbox = %+v, want his one proposal", bobInbox.Outgoing)
+	}
+	if bobInbox.Outgoing[0].Verdict != "pending" {
+		t.Fatalf("verdict before response = %q, want pending", bobInbox.Outgoing[0].Verdict)
+	}
+	if bobInbox.Outgoing[0].Proposed == nil || bobInbox.Outgoing[0].Proposed.Content != "bob's improvement" {
+		t.Fatalf("outgoing entry does not carry the proposed revision: %+v", bobInbox.Outgoing[0].Proposed)
+	}
+
+	// Alice accepts without adopting: the verdict records, the article
+	// gains nothing — adoption is the explicit Adopt step.
+	var verdictOnly wiki.RespondMergeResponse
+	alice.handle(t, "respondMerge", wiki.RespondMergeRequest{
+		MergeRequestID: proposed.MergeRequest.ID, Verdict: "accept",
+	}, &verdictOnly)
+	if verdictOnly.Response.Verdict != "accept" {
+		t.Fatalf("response verdict = %q, want accept", verdictOnly.Response.Verdict)
+	}
+	if verdictOnly.AcceptedRevision != nil {
+		t.Fatal("accept without adopt published a revision")
+	}
+	var revsBefore wiki.ListRevisionsResponse
+	alice.handle(t, "listRevisions", wiki.ListRevisionsRequest{
+		AuthorPubkey: alice.pubkey(), DTag: source.Revision.DTag,
+	}, &revsBefore)
+	if len(revsBefore.Revisions) != 1 {
+		t.Fatalf("article has %d revisions after adoptless accept, want 1", len(revsBefore.Revisions))
+	}
+
+	// Alice then adopts: the accepted revision lands under her own authorship.
+	var accepted wiki.RespondMergeResponse
+	alice.handle(t, "respondMerge", wiki.RespondMergeRequest{
+		MergeRequestID: proposed.MergeRequest.ID, Verdict: "accept", Adopt: true,
+	}, &accepted)
+	if accepted.Response.Verdict != "accept" {
+		t.Fatalf("response verdict = %q, want accept", accepted.Response.Verdict)
+	}
+	if accepted.AcceptedRevision == nil {
+		t.Fatal("accept-with-adopt did not adopt the proposed revision")
+	}
+	if accepted.AdoptionError != "" {
+		t.Fatalf("adoption error = %q, want none", accepted.AdoptionError)
+	}
+	if accepted.AcceptedRevision.AuthorPubkey != alice.pubkey() {
+		t.Fatalf("adopted revision author = %s, want alice (%s)", accepted.AcceptedRevision.AuthorPubkey, alice.pubkey())
+	}
+	if accepted.AcceptedRevision.Content != "bob's improvement" {
+		t.Fatalf("adopted revision content = %q, want bob's improvement", accepted.AcceptedRevision.Content)
+	}
+	if accepted.AcceptedRevision.DTag != source.Revision.DTag {
+		t.Fatalf("adopted revision dTag = %q, want the article's own %q", accepted.AcceptedRevision.DTag, source.Revision.DTag)
+	}
+
+	// The adoption is a real revision of alice's article: ListRevisions
+	// now holds it alongside the original.
+	var revs wiki.ListRevisionsResponse
+	alice.handle(t, "listRevisions", wiki.ListRevisionsRequest{
+		AuthorPubkey: alice.pubkey(), DTag: source.Revision.DTag,
+	}, &revs)
+	if len(revs.Revisions) != 2 {
+		t.Fatalf("article has %d revisions after adoption, want 2", len(revs.Revisions))
+	}
+
+	// Bob's inbox now shows alice's verdict.
+	var bobInboxAfter wiki.MergeInboxResponse
+	bob.handle(t, "mergeInbox", wiki.MergeInboxRequest{}, &bobInboxAfter)
+	if len(bobInboxAfter.Outgoing) != 1 || bobInboxAfter.Outgoing[0].Verdict != "accept" {
+		t.Fatalf("bob's outgoing verdict after accept = %+v, want accept", bobInboxAfter.Outgoing)
+	}
+}
+
+func TestWiki_RespondMergeRejectsARequestTargetingSomeoneElsesArticle(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+	carol := newUser(t, net)
+
+	var source wiki.PublishResponse
+	alice.handle(t, "publish", wiki.PublishRequest{Title: "Golang Basics", Content: "alice's version"}, &source)
+
+	var forked wiki.ForkResponse
+	bob.handle(t, "fork", wiki.ForkRequest{
+		SourceRevisionID: source.Revision.ID, DTag: "bobs-golang-basics", Title: "Golang Basics", Content: "bob's improvement",
+	}, &forked)
+
+	var proposed wiki.ProposeMergeResponse
+	bob.handle(t, "proposeMerge", wiki.ProposeMergeRequest{
+		TargetAuthorPubkey: alice.pubkey(), TargetDTag: source.Revision.DTag,
+		BaseRevisionID: source.Revision.ID, ProposedRevisionID: forked.Revision.ID, Message: "please merge",
+	}, &proposed)
+
+	// Carol is not the target author; her response must be refused.
+	if _, err := carol.engine.Handle(context.Background(), "wiki", "respondMerge", mustJSON(t, wiki.RespondMergeRequest{
+		MergeRequestID: proposed.MergeRequest.ID, Verdict: "accept",
+	})); err == nil {
+		t.Fatal("carol responding to alice's merge request should fail")
+	}
+
+	// And it must not have been recorded as a verdict either.
+	var aliceInbox wiki.MergeInboxResponse
+	alice.handle(t, "mergeInbox", wiki.MergeInboxRequest{}, &aliceInbox)
+	if len(aliceInbox.Incoming) != 1 || aliceInbox.Incoming[0].Verdict != "pending" {
+		t.Fatalf("verdict after carol's refused response = %+v, want pending", aliceInbox.Incoming)
+	}
+}
+
+func TestWiki_MergeInboxListsIncomingAndOutgoing(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+
+	var source wiki.PublishResponse
+	alice.handle(t, "publish", wiki.PublishRequest{Title: "Golang Basics", Content: "alice's version"}, &source)
+
+	var forked wiki.ForkResponse
+	bob.handle(t, "fork", wiki.ForkRequest{
+		SourceRevisionID: source.Revision.ID, DTag: "bobs-golang-basics", Title: "Golang Basics", Content: "bob's improvement",
+	}, &forked)
+
+	var proposed wiki.ProposeMergeResponse
+	bob.handle(t, "proposeMerge", wiki.ProposeMergeRequest{
+		TargetAuthorPubkey: alice.pubkey(), TargetDTag: source.Revision.DTag,
+		BaseRevisionID: source.Revision.ID, ProposedRevisionID: forked.Revision.ID, Message: "please merge",
+	}, &proposed)
+
+	var aliceInbox wiki.MergeInboxResponse
+	alice.handle(t, "mergeInbox", wiki.MergeInboxRequest{}, &aliceInbox)
+	if len(aliceInbox.Incoming) != 1 {
+		t.Fatalf("alice's incoming inbox = %+v, want bob's proposal", aliceInbox.Incoming)
+	}
+	entry := aliceInbox.Incoming[0]
+	if entry.MergeRequest.ID != proposed.MergeRequest.ID || entry.Verdict != "pending" {
+		t.Fatalf("incoming entry = %+v, want bob's pending proposal", entry)
+	}
+	if entry.Base == nil || entry.Base.Content != "alice's version" {
+		t.Fatalf("incoming entry does not carry the base revision: %+v", entry.Base)
+	}
+	if entry.Proposed == nil || entry.Proposed.Content != "bob's improvement" {
+		t.Fatalf("incoming entry does not carry the proposed revision: %+v", entry.Proposed)
+	}
+	if len(aliceInbox.Outgoing) != 0 {
+		t.Fatalf("alice's outgoing inbox = %+v, want empty", aliceInbox.Outgoing)
+	}
+}
+
+func TestWiki_SeedFromPostReturnsThePostsContent(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+
+	// seedFromPost reads the notes store; publish a post through the
+	// post module's own shape by saving a note directly.
+	note := network.Note{
+		ID:      "seed-post-1",
+		Content: "a post worth escalating",
+		Author:  social.Contact{Node: social.Node{Pubkey: alice.pubkey()}},
+		Tags:    []string{"golang"},
+	}
+	if err := alice.store.Notes().Save(context.Background(), note); err != nil {
+		t.Fatalf("save note: %v", err)
+	}
+
+	var seeded wiki.SeedFromPostResponse
+	alice.handle(t, "seedFromPost", wiki.SeedFromPostRequest{PostID: "seed-post-1"}, &seeded)
+	if seeded.PostContent != "a post worth escalating" {
+		t.Fatalf("seeded content = %q, want the post's", seeded.PostContent)
+	}
+	if seeded.PostAuthorPubkey != alice.pubkey() {
+		t.Fatalf("seeded author = %s, want alice", seeded.PostAuthorPubkey)
+	}
+	if len(seeded.Tags) != 1 || seeded.Tags[0] != "golang" {
+		t.Fatalf("seeded tags = %v, want [golang]", seeded.Tags)
+	}
+}
+
+func TestWiki_SeedFromPostRequiresThePostToExist(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+
+	if _, err := alice.engine.Handle(context.Background(), "wiki", "seedFromPost", mustJSON(t, wiki.SeedFromPostRequest{PostID: "missing"})); err == nil {
+		t.Fatal("seeding from a missing post should fail")
+	}
+}

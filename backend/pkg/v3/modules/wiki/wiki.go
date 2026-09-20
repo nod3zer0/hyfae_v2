@@ -51,6 +51,14 @@ const (
 	// sibling of rating's kind:8801 post rating. Same custom-range
 	// reasoning as KindRevision above.
 	KindEndorsement = 8820
+	// KindMergeResponse is the target author's accept/reject verdict on a
+	// merge request (ticket 27) — a signed, world-readable response, the
+	// merge-domain sibling of rating's kind:8801 and wiki's own kind:8820.
+	// The pre-v3 engine used a NIP-25 kind:7 reaction for this, whose
+	// e-tag/p-tag/+-content shape is indistinguishable from an ordinary
+	// post like — the custom kind removes that ambiguity (see
+	// ParseWikiMergeResponse's v2 doc comment for the confusion it caused).
+	KindMergeResponse = 8821
 )
 
 // maxConsultedRelays caps how many discovered relays ticket 20's routing
@@ -66,6 +74,12 @@ type Wiki struct {
 	publish  messaging.Publisher
 	wiki     repository.WikiRepository
 	self     string
+	// notes backs seedFromPost's post read (ticket 27) — the one place
+	// this module touches the notes store. Kept as its own handle so the
+	// op can degrade with an explicit "no note store configured" error
+	// rather than a nil dereference in engines that provision wiki
+	// without one.
+	notes repository.NoteRepository
 	// conn/view are the network handles behind ticket 20's thin
 	// search/trending routing, resolved from the relayhost
 	// pseudo-module. Nil in an engine without that host — the ops then
@@ -122,6 +136,7 @@ func (w *Wiki) Provision(ctx module.Context) error {
 	w.wiki = nil
 	if ctx.Store != nil {
 		w.wiki = ctx.Store.Wiki()
+		w.notes = ctx.Store.Notes()
 	}
 	w.identity = ctx.Identity
 	w.self = ""
@@ -288,6 +303,95 @@ type ListMergeRequestsResponse struct {
 	MergeRequests []repository.WikiMergeRequest `json:"mergeRequests"`
 }
 
+// RespondMergeRequest accepts or rejects a merge request — as the merge
+// request's target author (the engine's own identity; the wire request
+// names the proposal, never a key). Responding does NOT itself adopt the
+// proposed revision: per the merge model (and NIP-54's own spirit), the
+// target author still publishes the proposed content as their own next
+// revision deliberately if they accept — see the accept half of the
+// request type below.
+type RespondMergeRequest struct {
+	MergeRequestID string `json:"mergeRequestId"`
+	// Verdict is "accept" or "reject".
+	Verdict string `json:"verdict"`
+	// Adopt, on an accept verdict, also publishes the proposed revision's
+	// content as the target author's own next revision of the article in
+	// the same operation — the "apply" step, deliberately explicit (the
+	// pre-v3 model's separate "Apply to my article" action). False (the
+	// default) records the verdict alone: accepting praises the proposal
+	// without publishing its content, exactly like rejecting changes
+	// nothing.
+	Adopt bool `json:"adopt"`
+}
+
+type RespondMergeResponse struct {
+	Response repository.WikiMergeResponse `json:"response"`
+	// AcceptedRevision is set only when Verdict is "accept" and Adopt was
+	// true: the new revision published under the target author's own
+	// pubkey, the actual content change the verdict alone never makes.
+	// nil otherwise — and when adoption was requested but failed, see
+	// AdoptionError.
+	AcceptedRevision *repository.WikiRevision `json:"acceptedRevision,omitempty"`
+	// Published reports the verdict event's own network fate — false when
+	// the kind:8821 was saved locally but the network send failed.
+	Published bool `json:"published"`
+	// AdoptionPublished reports the adopted revision event's network fate;
+	// meaningful only when AcceptedRevision is set.
+	AdoptionPublished bool `json:"adoptionPublished"`
+	// AdoptionError carries why a requested adoption (Adopt=true, accept)
+	// did not happen — empty on success. The verdict itself always stands
+	// regardless: it was saved before adoption runs, so a failed adoption
+	// is reported, never returned as an error that would hide the verdict.
+	AdoptionError string `json:"adoptionError"`
+}
+
+// MergeInboxRequest asks for the caller's merge-request inbox: proposals
+// targeting any of the caller's own articles (incoming) plus proposals
+// the caller sent to others (outgoing), one response rendering both
+// directions of the same screen.
+type MergeInboxRequest struct{}
+
+// MergeInboxEntry is one inbox row: the merge request itself, the base
+// and proposed revisions' contents (what a diff view renders), and the
+// current verdict — "pending" when the target author has not responded,
+// else their verdict.
+type MergeInboxEntry struct {
+	MergeRequest repository.WikiMergeRequest `json:"mergeRequest"`
+	Base         *repository.WikiRevision    `json:"base,omitempty"`
+	Proposed     *repository.WikiRevision    `json:"proposed,omitempty"`
+	// Verdict is "pending", "accept", or "reject".
+	Verdict string `json:"verdict"`
+}
+
+type MergeInboxResponse struct {
+	Incoming []MergeInboxEntry `json:"incoming"`
+	Outgoing []MergeInboxEntry `json:"outgoing"`
+}
+
+// SeedFromPostRequest asks for a draft article seeded from a post: the
+// post's content and author, whatever the editor needs to pre-fill
+// (ticket 27). Escalation per the glossary is manual authoring — the
+// seed is a prefill, never a publish; the actual article lands through
+// wiki.publish once the author has edited and chosen to send it.
+type SeedFromPostRequest struct {
+	PostID string `json:"postId"`
+}
+
+type SeedFromPostResponse struct {
+	// PostID echoes the source post's id, so the editor's provenance
+	// (which post this draft was seeded from) is rebuildable from the
+	// response alone.
+	PostID string `json:"postId"`
+	// PostContent is the post's text as the draft's starting point.
+	PostContent string `json:"postContent"`
+	// PostAuthorPubkey is the post's author (the draftee is the caller:
+	// whoever escalates the post does the authoring).
+	PostAuthorPubkey string `json:"postAuthorPubkey"`
+	// PostTimestamp is unix seconds.
+	PostTimestamp int64    `json:"postTimestamp"`
+	Tags          []string `json:"tags"`
+}
+
 // SearchRequest asks for revisions whose title or body contains Query as a
 // substring (case-insensitive), at most Limit. Query trimmed to "" returns
 // nothing, never a match-everything scan.
@@ -452,6 +556,9 @@ func (w *Wiki) Operations() []module.Operation {
 		module.Op("backlinks", w.handleBacklinks),
 		module.Op("dag", w.handleDag),
 		module.Op("acceptVersion", w.handleAcceptVersion),
+		module.Op("respondMerge", w.handleRespondMerge),
+		module.Op("mergeInbox", w.handleMergeInbox),
+		module.Op("seedFromPost", w.handleSeedFromPost),
 	}
 }
 
@@ -946,6 +1053,218 @@ func (w *Wiki) handleAcceptVersion(ctx context.Context, req AcceptVersionRequest
 	return AcceptVersionResponse{Accepted: true, Trust: trust}, nil
 }
 
+// handleRespondMerge signs and publishes the target author's verdict on
+// a merge request as a kind:8821 event, then saves it locally — the same
+// sign-save-publish shape every write op in this module uses. Only the
+// merge request's target author may respond: the engine's identity is
+// the responder, and a request targeting someone else's article is
+// rejected rather than recorded as if it were authoritative.
+//
+// Adopting the proposed content is deliberately a separate, explicit
+// choice (Adopt=true, the pre-v3 UI's own "Apply to my article" step):
+// the verdict alone never changes article content. Everything the
+// verdict needs is validated before any mutation runs, so an adoption
+// failure can never return an error that hides an already-recorded
+// verdict — it is reported in AdoptionError instead.
+func (w *Wiki) handleRespondMerge(ctx context.Context, req RespondMergeRequest) (RespondMergeResponse, error) {
+	if req.MergeRequestID == "" {
+		return RespondMergeResponse{}, fmt.Errorf("wiki: mergeRequestId is required")
+	}
+	if req.Verdict != "accept" && req.Verdict != "reject" {
+		return RespondMergeResponse{}, fmt.Errorf("wiki: verdict must be accept or reject, got %q", req.Verdict)
+	}
+	mr, err := w.wiki.GetMergeRequest(ctx, req.MergeRequestID)
+	if err != nil {
+		return RespondMergeResponse{}, fmt.Errorf("wiki: look up merge request %q: %w", req.MergeRequestID, err)
+	}
+	if mr.TargetAuthorPubkey != w.self {
+		return RespondMergeResponse{}, fmt.Errorf("wiki: merge request %q targets %s's article, not the caller's", req.MergeRequestID, mr.TargetAuthorPubkey)
+	}
+	// Pre-fetch the proposed revision before any mutation: an accept-with-
+	// adopt whose proposed revision is missing must fail cleanly, before
+	// the verdict is saved, rather than half-way through.
+	var proposed *repository.WikiRevision
+	if req.Verdict == "accept" && req.Adopt {
+		p, err := w.wiki.GetRevision(ctx, mr.ProposedRevisionID)
+		if err != nil {
+			return RespondMergeResponse{}, fmt.Errorf("wiki: look up proposed revision %q: %w", mr.ProposedRevisionID, err)
+		}
+		proposed = &p
+	}
+
+	evt := nostr.Event{
+		PubKey:    w.self,
+		Kind:      KindMergeResponse,
+		Content:   req.Verdict,
+		CreatedAt: nostr.Now(),
+		Tags: nostr.Tags{
+			{"e", mr.ID},
+			{"p", mr.ProposerPubkey},
+		},
+	}
+	if err := w.identity.Sign(&evt); err != nil {
+		return RespondMergeResponse{}, fmt.Errorf("wiki: sign: %w", err)
+	}
+	resp := repository.WikiMergeResponse{
+		MergeRequestID:  mr.ID,
+		ResponderPubkey: w.self,
+		Verdict:         req.Verdict,
+		CreatedAt:       int64(evt.CreatedAt),
+	}
+	if err := w.wiki.SaveMergeResponse(ctx, resp); err != nil {
+		return RespondMergeResponse{}, fmt.Errorf("wiki: save response: %w", err)
+	}
+
+	out := RespondMergeResponse{Response: resp}
+	out.Published = w.publish.Publish(ctx, evt) == nil
+
+	if proposed != nil {
+		rev, err := w.publishAdoptedRevision(ctx, *proposed, mr)
+		if err != nil {
+			// The verdict stands — saved and reported above. The adoption
+			// is the part that failed, and it is surfaced as data on the
+			// response, never as an op error that would discard the
+			// verdict payload (module.Op never delivers a response
+			// alongside an error).
+			out.AdoptionError = err.Error()
+			return out, nil
+		}
+		out.AcceptedRevision = &rev
+		out.AdoptionPublished = true
+	}
+	return out, nil
+}
+
+// publishAdoptedRevision saves and publishes the proposed revision's
+// content as the target author's own next revision of the target
+// article — the "apply" half of an accepted merge. The new revision
+// carries an e-tag pointing at the proposed revision (marker "adopted")
+// so the lineage of every adopted revision stays queryable, mirroring
+// handleFork's "fork" marker.
+func (w *Wiki) publishAdoptedRevision(ctx context.Context, proposed repository.WikiRevision, mr repository.WikiMergeRequest) (repository.WikiRevision, error) {
+	evt := nostr.Event{
+		PubKey:    w.self,
+		Kind:      KindRevision,
+		Content:   proposed.Content,
+		CreatedAt: nostr.Now(),
+		Tags: nostr.Tags{
+			{"d", mr.TargetDTag},
+			{"title", proposed.Title},
+			{"e", proposed.ID, "", "adopted"},
+		},
+	}
+	for _, tag := range normalizeTags(proposed.Tags) {
+		evt.Tags = append(evt.Tags, nostr.Tag{"t", tag})
+	}
+	if err := w.identity.Sign(&evt); err != nil {
+		return repository.WikiRevision{}, fmt.Errorf("wiki: sign adopted revision: %w", err)
+	}
+	rev := revisionFromEvent(evt)
+	if err := w.wiki.SaveRevision(ctx, rev); err != nil {
+		return repository.WikiRevision{}, fmt.Errorf("wiki: save adopted revision: %w", err)
+	}
+	// A failed publish is not an adoption failure: the revision is saved
+	// and surfaces in every local read, exactly like an unpublished
+	// publish/fork. The caller learns the network fate from
+	// AdoptionPublished.
+	_ = w.publish.Publish(ctx, evt)
+	return rev, nil
+}
+
+// handleMergeInbox answers "what are MY merge requests" in both
+// directions — proposals against the caller's articles (incoming) and
+// proposals the caller sent (outgoing) — the one query the screen's
+// two-tab layout needs, instead of the per-article listMergeRequests
+// which cannot enumerate an author's articles. Each entry carries the
+// base and proposed revisions this node has (nil fields when it doesn't
+// — backfill ordering, same reasoning as the library's Revision nil) and
+// the current verdict: "pending" when the target author hasn't
+// responded, else their stored verdict. Only the target author's
+// response counts; any other responder's kind:8821 is stored but never
+// surfaces here.
+func (w *Wiki) handleMergeInbox(ctx context.Context, _ MergeInboxRequest) (MergeInboxResponse, error) {
+	incomingReqs, err := w.wiki.ListMergeRequestsTargetingAuthor(ctx, w.self)
+	if err != nil {
+		return MergeInboxResponse{}, err
+	}
+	outgoingReqs, err := w.wiki.ListMergeRequestsByProposer(ctx, w.self)
+	if err != nil {
+		return MergeInboxResponse{}, err
+	}
+
+	buildEntry := func(mr repository.WikiMergeRequest) (MergeInboxEntry, error) {
+		entry := MergeInboxEntry{MergeRequest: mr, Verdict: "pending"}
+		// ErrNotFound means this node hasn't fetched the revision yet
+		// (backfill ordering) and renders as the bare reference; any
+		// other error is a real storage failure the caller must see.
+		if base, err := w.wiki.GetRevision(ctx, mr.BaseRevisionID); err == nil {
+			entry.Base = &base
+		} else if !errors.Is(err, repository.ErrNotFound) {
+			return entry, err
+		}
+		if proposed, err := w.wiki.GetRevision(ctx, mr.ProposedRevisionID); err == nil {
+			entry.Proposed = &proposed
+		} else if !errors.Is(err, repository.ErrNotFound) {
+			return entry, err
+		}
+		if resp, err := w.wiki.MergeResponse(ctx, mr.ID, mr.TargetAuthorPubkey); err == nil {
+			entry.Verdict = resp.Verdict
+		} else if !errors.Is(err, repository.ErrNotFound) {
+			return entry, err
+		}
+		return entry, nil
+	}
+
+	incoming := make([]MergeInboxEntry, 0, len(incomingReqs))
+	for _, mr := range incomingReqs {
+		entry, err := buildEntry(mr)
+		if err != nil {
+			return MergeInboxResponse{}, err
+		}
+		incoming = append(incoming, entry)
+	}
+	outgoing := make([]MergeInboxEntry, 0, len(outgoingReqs))
+	for _, mr := range outgoingReqs {
+		entry, err := buildEntry(mr)
+		if err != nil {
+			return MergeInboxResponse{}, err
+		}
+		outgoing = append(outgoing, entry)
+	}
+	return MergeInboxResponse{Incoming: incoming, Outgoing: outgoing}, nil
+}
+
+// handleSeedFromPost is a read, not a write: it hands the editor the
+// post's content/author/tags to pre-fill a draft with (ticket 27's
+// escalation), and the resulting article lands through wiki.publish once
+// the author has actually authored it — no automatic synthesis, ever
+// (the glossary's escalation definition). Reading the post needs the
+// notes repository, which wiki does not otherwise hold: it is resolved
+// from the same ctx.Store the rest of Provision captures, captured once
+// here per call through the module context's store — the same
+// optional-handle pattern the wiki module's Provision already uses.
+func (w *Wiki) handleSeedFromPost(ctx context.Context, req SeedFromPostRequest) (SeedFromPostResponse, error) {
+	if req.PostID == "" {
+		return SeedFromPostResponse{}, fmt.Errorf("wiki: postId is required")
+	}
+	if w.notes == nil {
+		return SeedFromPostResponse{}, fmt.Errorf("wiki: no note store configured")
+	}
+	note, err := w.notes.Get(ctx, req.PostID)
+	if err != nil {
+		return SeedFromPostResponse{}, fmt.Errorf("wiki: look up post %q: %w", req.PostID, err)
+	}
+	tags := make([]string, 0, len(note.Tags))
+	tags = append(tags, note.Tags...)
+	return SeedFromPostResponse{
+		PostID:           note.ID,
+		PostContent:      note.Content,
+		PostAuthorPubkey: note.Author.Node.Pubkey,
+		PostTimestamp:    note.Timestamp.Unix(),
+		Tags:             tags,
+	}, nil
+}
+
 // Subscriptions ingests every kind:8818 revision and kind:8819 merge
 // request this node's engine sees — its own (echoed back, redundantly
 // with the handlers' own save, which SaveRevision/SaveMergeRequest's
@@ -975,6 +1294,28 @@ func (w *Wiki) Subscriptions() []module.Subscription {
 			},
 			Handle: func(ctx module.Context, evt *nostr.Event) error {
 				return ingestMergeRequest(ctx, evt)
+			},
+		},
+		{
+			// Merge responses are latest-per-(merge request, responder):
+			// the UpsertWikiMergeResponse guard ignores a stale replay,
+			// so ingestion needs no ordering of its own. Any responder's
+			// well-formed kind:8821 is stored — the read side (the inbox)
+			// only ever asks for the target author's verdict, so a
+			// third-party response is recorded but never rendered as
+			// authoritative. A response naming a merge request this node
+			// doesn't hold is still stored (backfill ordering, the same
+			// reasoning as endorsements).
+			Name: "wiki-merge-responses",
+			Filter: func(module.Context) nostr.Filter {
+				return nostr.Filter{Kinds: []int{KindMergeResponse}}
+			},
+			Handle: func(ctx module.Context, evt *nostr.Event) error {
+				r := mergeResponseFromEvent(*evt)
+				if r.MergeRequestID == "" || r.ResponderPubkey == "" {
+					return nil // no target or no responder, nothing usable
+				}
+				return ctx.Store.Wiki().SaveMergeResponse(ctx, r)
 			},
 		},
 		{
@@ -1167,6 +1508,32 @@ func revisionFromEvent(evt nostr.Event) repository.WikiRevision {
 		ForkOf:       forkOf,
 		RawEvent:     raw,
 	}
+}
+
+// mergeResponseFromEvent builds the local storage representation of a
+// signed kind:8821 event — shared by handleRespondMerge and Subscriptions'
+// Handle, the same reasoning revisionFromEvent carries. A verdict outside
+// {accept, reject} yields a record with an empty MergeRequestID, which the
+// subscription's Handle treats as nothing-to-record and the handler never
+// produces. The e tag names the merge request (last one wins, the same
+// rule revisionFromEvent applies to d tags).
+func mergeResponseFromEvent(evt nostr.Event) repository.WikiMergeResponse {
+	r := repository.WikiMergeResponse{
+		MergeRequestID:  "",
+		ResponderPubkey: evt.PubKey,
+		CreatedAt:       int64(evt.CreatedAt),
+	}
+	var target string
+	for _, tag := range evt.Tags {
+		if len(tag) >= 2 && tag[0] == "e" {
+			target = tag[1]
+		}
+	}
+	if target == "" || (evt.Content != "accept" && evt.Content != "reject") {
+		return r
+	}
+	r.MergeRequestID, r.Verdict = target, evt.Content
+	return r
 }
 
 // mergeRequestFromEvent builds the local storage representation of a

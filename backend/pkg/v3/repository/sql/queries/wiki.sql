@@ -177,3 +177,40 @@ FROM wiki_revisions child
 JOIN wiki_revisions target ON child.fork_of = target.id
 WHERE target.author_pubkey = ? AND target.d_tag = ?
 ORDER BY child.created_at ASC;
+
+-- One target author's response to a merge request (ticket 27).
+-- Latest-per-(merge request, responder): a newer response replaces, so
+-- accept-then-reject flips rather than double-counts. Only the merge
+-- request's target author's response counts as the verdict (the read
+-- side ignores other responders).
+-- name: UpsertWikiMergeResponse :exec
+INSERT INTO wiki_merge_responses (merge_request_id, responder_pubkey, verdict, created_at)
+VALUES (?, ?, ?, ?)
+ON CONFLICT(merge_request_id, responder_pubkey) DO UPDATE SET
+    verdict = excluded.verdict,
+    created_at = excluded.created_at
+WHERE excluded.created_at > wiki_merge_responses.created_at;
+
+-- name: GetWikiMergeResponse :one
+SELECT verdict, created_at FROM wiki_merge_responses
+WHERE merge_request_id = ? AND responder_pubkey = ?;
+
+-- Merge requests targeting me (the inbox's incoming half, ticket 27):
+-- every proposal against any article of mine, most recent first.
+-- name: ListWikiMergeRequestsTargetingAuthor :many
+SELECT id, target_author_pubkey, target_d_tag, base_revision_id, proposed_revision_id, message, proposer_pubkey, created_at
+FROM wiki_merge_requests
+WHERE target_author_pubkey = ?
+ORDER BY created_at DESC;
+
+-- Merge requests I proposed (the inbox's outgoing half, ticket 27),
+-- most recent first.
+-- name: ListWikiMergeRequestsByProposer :many
+SELECT id, target_author_pubkey, target_d_tag, base_revision_id, proposed_revision_id, message, proposer_pubkey, created_at
+FROM wiki_merge_requests
+WHERE proposer_pubkey = ?
+ORDER BY created_at DESC;
+
+-- name: GetWikiMergeRequest :one
+SELECT id, target_author_pubkey, target_d_tag, base_revision_id, proposed_revision_id, message, proposer_pubkey, created_at
+FROM wiki_merge_requests WHERE id = ?;

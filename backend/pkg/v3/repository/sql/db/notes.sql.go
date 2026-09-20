@@ -354,6 +354,60 @@ func (q *Queries) ListPostLabels(ctx context.Context, postID string) ([]PostLabe
 	return items, nil
 }
 
+const listPostWikiContext = `-- name: ListPostWikiContext :many
+SELECT c.attacher_pubkey, c.author_pubkey, c.d_tag, c.revision_id, c.attached_at,
+       r.title, r.content, r.created_at AS revision_created_at, r.raw_event
+FROM post_wiki_context c
+LEFT JOIN wiki_revisions r ON r.id = c.revision_id
+WHERE c.post_id = ?
+ORDER BY c.attached_at DESC
+`
+
+type ListPostWikiContextRow struct {
+	AttacherPubkey    string
+	AuthorPubkey      string
+	DTag              string
+	RevisionID        string
+	AttachedAt        int64
+	Title             sql.NullString
+	Content           sql.NullString
+	RevisionCreatedAt sql.NullInt64
+	RawEvent          []byte
+}
+
+func (q *Queries) ListPostWikiContext(ctx context.Context, postID string) ([]ListPostWikiContextRow, error) {
+	rows, err := q.db.QueryContext(ctx, listPostWikiContext, postID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPostWikiContextRow{}
+	for rows.Next() {
+		var i ListPostWikiContextRow
+		if err := rows.Scan(
+			&i.AttacherPubkey,
+			&i.AuthorPubkey,
+			&i.DTag,
+			&i.RevisionID,
+			&i.AttachedAt,
+			&i.Title,
+			&i.Content,
+			&i.RevisionCreatedAt,
+			&i.RawEvent,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listTagsForNote = `-- name: ListTagsForNote :many
 SELECT tag FROM note_tags WHERE note_id = ? ORDER BY tag ASC
 `
@@ -418,6 +472,39 @@ func (q *Queries) SaveNote(ctx context.Context, arg SaveNoteParams) error {
 		arg.ParentID,
 		arg.ParentAuthor,
 		arg.RawEvent,
+	)
+	return err
+}
+
+const savePostWikiContext = `-- name: SavePostWikiContext :exec
+INSERT INTO post_wiki_context (post_id, attacher_pubkey, author_pubkey, d_tag, revision_id, attached_at)
+VALUES (?, ?, ?, ?, ?, ?)
+ON CONFLICT(post_id, attacher_pubkey) DO UPDATE SET
+    author_pubkey = excluded.author_pubkey,
+    d_tag = excluded.d_tag,
+    revision_id = excluded.revision_id,
+    attached_at = excluded.attached_at
+`
+
+type SavePostWikiContextParams struct {
+	PostID         string
+	AttacherPubkey string
+	AuthorPubkey   string
+	DTag           string
+	RevisionID     string
+	AttachedAt     int64
+}
+
+// A post's attached wiki context (ticket 27). Latest-per-(post,
+// attacher): a re-attach replaces, never double-counts.
+func (q *Queries) SavePostWikiContext(ctx context.Context, arg SavePostWikiContextParams) error {
+	_, err := q.db.ExecContext(ctx, savePostWikiContext,
+		arg.PostID,
+		arg.AttacherPubkey,
+		arg.AuthorPubkey,
+		arg.DTag,
+		arg.RevisionID,
+		arg.AttachedAt,
 	)
 	return err
 }

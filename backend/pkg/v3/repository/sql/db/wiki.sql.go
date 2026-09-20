@@ -99,6 +99,49 @@ func (q *Queries) GetWikiLatestRevisionForArticle(ctx context.Context, arg GetWi
 	return i, err
 }
 
+const getWikiMergeRequest = `-- name: GetWikiMergeRequest :one
+SELECT id, target_author_pubkey, target_d_tag, base_revision_id, proposed_revision_id, message, proposer_pubkey, created_at
+FROM wiki_merge_requests WHERE id = ?
+`
+
+func (q *Queries) GetWikiMergeRequest(ctx context.Context, id string) (WikiMergeRequest, error) {
+	row := q.db.QueryRowContext(ctx, getWikiMergeRequest, id)
+	var i WikiMergeRequest
+	err := row.Scan(
+		&i.ID,
+		&i.TargetAuthorPubkey,
+		&i.TargetDTag,
+		&i.BaseRevisionID,
+		&i.ProposedRevisionID,
+		&i.Message,
+		&i.ProposerPubkey,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const getWikiMergeResponse = `-- name: GetWikiMergeResponse :one
+SELECT verdict, created_at FROM wiki_merge_responses
+WHERE merge_request_id = ? AND responder_pubkey = ?
+`
+
+type GetWikiMergeResponseParams struct {
+	MergeRequestID  string
+	ResponderPubkey string
+}
+
+type GetWikiMergeResponseRow struct {
+	Verdict   string
+	CreatedAt int64
+}
+
+func (q *Queries) GetWikiMergeResponse(ctx context.Context, arg GetWikiMergeResponseParams) (GetWikiMergeResponseRow, error) {
+	row := q.db.QueryRowContext(ctx, getWikiMergeResponse, arg.MergeRequestID, arg.ResponderPubkey)
+	var i GetWikiMergeResponseRow
+	err := row.Scan(&i.Verdict, &i.CreatedAt)
+	return i, err
+}
+
 const getWikiRevision = `-- name: GetWikiRevision :one
 SELECT id, d_tag, title, content, author_pubkey, created_at, fork_of, raw_event
 FROM wiki_revisions WHERE id = ?
@@ -409,6 +452,47 @@ func (q *Queries) ListWikiLibrarySaved(ctx context.Context) ([]ListWikiLibrarySa
 	return items, nil
 }
 
+const listWikiMergeRequestsByProposer = `-- name: ListWikiMergeRequestsByProposer :many
+SELECT id, target_author_pubkey, target_d_tag, base_revision_id, proposed_revision_id, message, proposer_pubkey, created_at
+FROM wiki_merge_requests
+WHERE proposer_pubkey = ?
+ORDER BY created_at DESC
+`
+
+// Merge requests I proposed (the inbox's outgoing half, ticket 27),
+// most recent first.
+func (q *Queries) ListWikiMergeRequestsByProposer(ctx context.Context, proposerPubkey string) ([]WikiMergeRequest, error) {
+	rows, err := q.db.QueryContext(ctx, listWikiMergeRequestsByProposer, proposerPubkey)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []WikiMergeRequest{}
+	for rows.Next() {
+		var i WikiMergeRequest
+		if err := rows.Scan(
+			&i.ID,
+			&i.TargetAuthorPubkey,
+			&i.TargetDTag,
+			&i.BaseRevisionID,
+			&i.ProposedRevisionID,
+			&i.Message,
+			&i.ProposerPubkey,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listWikiMergeRequestsByTarget = `-- name: ListWikiMergeRequestsByTarget :many
 SELECT id, target_author_pubkey, target_d_tag, base_revision_id, proposed_revision_id, message, proposer_pubkey, created_at
 FROM wiki_merge_requests WHERE target_author_pubkey = ? AND target_d_tag = ?
@@ -422,6 +506,47 @@ type ListWikiMergeRequestsByTargetParams struct {
 
 func (q *Queries) ListWikiMergeRequestsByTarget(ctx context.Context, arg ListWikiMergeRequestsByTargetParams) ([]WikiMergeRequest, error) {
 	rows, err := q.db.QueryContext(ctx, listWikiMergeRequestsByTarget, arg.TargetAuthorPubkey, arg.TargetDTag)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []WikiMergeRequest{}
+	for rows.Next() {
+		var i WikiMergeRequest
+		if err := rows.Scan(
+			&i.ID,
+			&i.TargetAuthorPubkey,
+			&i.TargetDTag,
+			&i.BaseRevisionID,
+			&i.ProposedRevisionID,
+			&i.Message,
+			&i.ProposerPubkey,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listWikiMergeRequestsTargetingAuthor = `-- name: ListWikiMergeRequestsTargetingAuthor :many
+SELECT id, target_author_pubkey, target_d_tag, base_revision_id, proposed_revision_id, message, proposer_pubkey, created_at
+FROM wiki_merge_requests
+WHERE target_author_pubkey = ?
+ORDER BY created_at DESC
+`
+
+// Merge requests targeting me (the inbox's incoming half, ticket 27):
+// every proposal against any article of mine, most recent first.
+func (q *Queries) ListWikiMergeRequestsTargetingAuthor(ctx context.Context, targetAuthorPubkey string) ([]WikiMergeRequest, error) {
+	rows, err := q.db.QueryContext(ctx, listWikiMergeRequestsTargetingAuthor, targetAuthorPubkey)
 	if err != nil {
 		return nil, err
 	}
@@ -736,6 +861,37 @@ func (q *Queries) UpsertWikiEndorsement(ctx context.Context, arg UpsertWikiEndor
 		arg.LabelerPubkey,
 		arg.Verdict,
 		arg.Reason,
+		arg.CreatedAt,
+	)
+	return err
+}
+
+const upsertWikiMergeResponse = `-- name: UpsertWikiMergeResponse :exec
+INSERT INTO wiki_merge_responses (merge_request_id, responder_pubkey, verdict, created_at)
+VALUES (?, ?, ?, ?)
+ON CONFLICT(merge_request_id, responder_pubkey) DO UPDATE SET
+    verdict = excluded.verdict,
+    created_at = excluded.created_at
+WHERE excluded.created_at > wiki_merge_responses.created_at
+`
+
+type UpsertWikiMergeResponseParams struct {
+	MergeRequestID  string
+	ResponderPubkey string
+	Verdict         string
+	CreatedAt       int64
+}
+
+// One target author's response to a merge request (ticket 27).
+// Latest-per-(merge request, responder): a newer response replaces, so
+// accept-then-reject flips rather than double-counts. Only the merge
+// request's target author's response counts as the verdict (the read
+// side ignores other responders).
+func (q *Queries) UpsertWikiMergeResponse(ctx context.Context, arg UpsertWikiMergeResponseParams) error {
+	_, err := q.db.ExecContext(ctx, upsertWikiMergeResponse,
+		arg.MergeRequestID,
+		arg.ResponderPubkey,
+		arg.Verdict,
 		arg.CreatedAt,
 	)
 	return err

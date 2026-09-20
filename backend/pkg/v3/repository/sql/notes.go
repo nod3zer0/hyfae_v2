@@ -267,3 +267,57 @@ func notesFromRows(rows []db.Note) []network.Note {
 	}
 	return notes
 }
+
+// SavePostContext applies the latest-per-(post, attacher) upsert; see
+// SavePostWikiContext's own query comment for the shape.
+func (r *sqlNoteRepo) SavePostContext(ctx context.Context, c repository.PostWikiContext) error {
+	return r.q.SavePostWikiContext(ctx, db.SavePostWikiContextParams{
+		PostID:         c.PostID,
+		AttacherPubkey: c.AttacherPubkey,
+		AuthorPubkey:   c.AuthorPubkey,
+		DTag:           c.DTag,
+		RevisionID:     c.RevisionID,
+		AttachedAt:     c.AttachedAt,
+	})
+}
+
+// ListPostContext joins each reference against the revision it names —
+// a LEFT JOIN, because a reference can outlive this node's copy of the
+// revision (backfill ordering, the same reasoning the schema records);
+// those rows carry a nil Revision and the caller renders the reference
+// without content rather than dropping it.
+func (r *sqlNoteRepo) ListPostContext(ctx context.Context, postID string) ([]repository.PostWikiContext, error) {
+	rows, err := r.q.ListPostWikiContext(ctx, postID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]repository.PostWikiContext, 0, len(rows))
+	for _, row := range rows {
+		c := repository.PostWikiContext{
+			PostID:         postID,
+			AttacherPubkey: row.AttacherPubkey,
+			AuthorPubkey:   row.AuthorPubkey,
+			DTag:           row.DTag,
+			RevisionID:     row.RevisionID,
+			AttachedAt:     row.AttachedAt,
+		}
+		// The joined row is the exact revision the attacher referenced,
+		// not the article's latest — a re-attach is what moves a card
+		// forward, never a silent revision change. A row whose revision
+		// this node no longer holds (LEFT JOIN miss) renders as the bare
+		// reference.
+		if row.Title.Valid {
+			c.Revision = &repository.WikiRevision{
+				ID:           row.RevisionID,
+				DTag:         row.DTag,
+				Title:        row.Title.String,
+				Content:      row.Content.String,
+				AuthorPubkey: row.AuthorPubkey,
+				CreatedAt:    row.RevisionCreatedAt.Int64,
+				RawEvent:     row.RawEvent,
+			}
+		}
+		out = append(out, c)
+	}
+	return out, nil
+}

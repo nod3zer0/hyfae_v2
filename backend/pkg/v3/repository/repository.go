@@ -89,6 +89,17 @@ type NoteRepository interface {
 	// per friend, the no-IN-list idiom) and trust-weights each label
 	// in Go, never in SQL.
 	ListLabelsByPostAuthor(ctx context.Context, authorPubkey string) ([]PostLabel, error)
+
+	// --- Post wiki context (ticket 27) ---
+
+	// SavePostContext records attacher's current wiki-context reference
+	// on one post. Latest-per-(post, attacher): a re-attach replaces, and
+	// a stale replay of an older reference is ignored.
+	SavePostContext(ctx context.Context, c PostWikiContext) error
+	// ListPostContext returns every current wiki-context reference on
+	// one post, most recently attached first, each carrying the joined
+	// revision when this node has it (Revision nil otherwise).
+	ListPostContext(ctx context.Context, postID string) ([]PostWikiContext, error)
 }
 
 // PostLabel is one labeler's current kind:1985 NIP-32 label on one post
@@ -487,6 +498,9 @@ type WikiRepository interface {
 	// SaveMergeRequest inserts a merge request (insert-or-ignore by ID,
 	// same reasoning as SaveRevision).
 	SaveMergeRequest(ctx context.Context, m WikiMergeRequest) error
+	// GetMergeRequest returns one merge request by its event id. Returns
+	// ErrNotFound if absent — respondMerge's keyed lookup (ticket 27).
+	GetMergeRequest(ctx context.Context, id string) (WikiMergeRequest, error)
 	// ListMergeRequests returns every merge request targeting the article
 	// identified by (targetAuthorPubkey, targetDTag), most recently
 	// proposed first.
@@ -524,6 +538,25 @@ type WikiRepository interface {
 	// (selfPubkey) authored at least one revision of, most recently revised
 	// first, each carrying its latest revision.
 	ListLibraryAuthored(ctx context.Context, selfPubkey string) ([]WikiLibraryEntry, error)
+
+	// SaveMergeResponse records responder's current verdict on one merge
+	// request. Latest-per-(merge request, responder): a newer verdict
+	// replaces an older one, and a stale replay of an older one is
+	// ignored (ticket 27).
+	SaveMergeResponse(ctx context.Context, r WikiMergeResponse) error
+	// MergeResponse returns responder's current verdict on one merge
+	// request, or ErrNotFound when responder has not responded. Callers
+	// always know the responder they care about (the merge request's
+	// target author), so this is a keyed lookup rather than a list.
+	MergeResponse(ctx context.Context, mergeRequestID, responderPubkey string) (WikiMergeResponse, error)
+	// ListMergeRequestsTargetingAuthor returns every merge request whose
+	// target author is authorPubkey (any of their articles), most
+	// recently proposed first — the inbox's incoming half (ticket 27).
+	ListMergeRequestsTargetingAuthor(ctx context.Context, authorPubkey string) ([]WikiMergeRequest, error)
+	// ListMergeRequestsByProposer returns every merge request
+	// proposerPubkey sent (against anyone's articles), most recently
+	// proposed first — the inbox's outgoing half (ticket 27).
+	ListMergeRequestsByProposer(ctx context.Context, proposerPubkey string) ([]WikiMergeRequest, error)
 
 	// SaveEndorsement records labeler's current verdict on one revision.
 	// Latest-per-(revision, labeler): a newer verdict replaces an older
@@ -567,6 +600,35 @@ type WikiEndorsement struct {
 type WikiEndorsementCounts struct {
 	Endorse int `json:"endorse"`
 	Debunk  int `json:"debunk"`
+}
+
+// WikiMergeResponse is one responder's current accept/reject verdict on
+// one merge request (ticket 27). Latest-per-(merge request, responder):
+// a newer response replaces an older one. Only the target author's
+// response counts as the merge request's verdict — the read side (the
+// inbox) ignores other responders.
+type WikiMergeResponse struct {
+	MergeRequestID  string `json:"mergeRequestId"`
+	ResponderPubkey string `json:"responderPubkey"`
+	// Verdict is "accept" or "reject".
+	Verdict   string `json:"verdict"`
+	CreatedAt int64  `json:"createdAt"`
+}
+
+// PostWikiContext is one post's attached wiki article (ticket 27): the
+// article (named by its ADR 0016 identity pair) plus the specific
+// revision the attacher referenced, so a later revision of the article
+// never silently changes what the post's context card shows. The wire
+// carries the joined revision when this node has it (Revision nil when
+// it only has the reference — backfill ordering).
+type PostWikiContext struct {
+	PostID         string        `json:"postId"`
+	AttacherPubkey string        `json:"attacherPubkey"`
+	AuthorPubkey   string        `json:"authorPubkey"`
+	DTag           string        `json:"dTag"`
+	RevisionID     string        `json:"revisionId"`
+	AttachedAt     int64         `json:"attachedAt"`
+	Revision       *WikiRevision `json:"revision,omitempty"`
 }
 
 // WikiBacklink is one article referencing another (ticket 19 group B):
