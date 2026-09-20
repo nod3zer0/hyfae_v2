@@ -1,6 +1,8 @@
 .PHONY: all build clean copy android android-arm64 android-x86_64 android-copy testbench docs resetdb
 
-NDK_ROOT ?= $(HOME)/Android/Sdk/ndk/28.2.13676358
+# Points at the NDK this machine actually has installed (see
+# ~/Android/Sdk/ndk/); override with NDK_ROOT=... if yours differs.
+NDK_ROOT ?= $(HOME)/Android/Sdk/ndk/27.0.12077973
 NDK_TOOLCHAIN = $(NDK_ROOT)/toolchains/llvm/prebuilt/linux-x86_64
 ANDROID_API ?= 30
 JNILIBS = ../frontend/android/app/src/main/jniLibs
