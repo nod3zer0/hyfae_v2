@@ -8,6 +8,17 @@ import (
 	"database/sql"
 )
 
+type FollowEdge struct {
+	Follower  string
+	Followed  string
+	UpdatedAt int64
+}
+
+type FollowList struct {
+	Follower  string
+	UpdatedAt int64
+}
+
 type Friendship struct {
 	PeerPubkey string
 	Direction  string

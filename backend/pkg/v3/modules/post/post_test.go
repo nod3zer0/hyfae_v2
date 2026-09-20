@@ -271,7 +271,7 @@ func TestPost_CreateSucceedsAsUnpublishedWhenTheSendFails(t *testing.T) {
 	}
 }
 
-func TestPost_SubscriberDropsUntaggedPostsFromOthersButKeepsOwnUntaggedPosts(t *testing.T) {
+func TestPost_SubscriberIngestsUntaggedPosts(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
 	alice := newUser(t, net)
 	bob := newUser(t, net)
@@ -282,8 +282,11 @@ func TestPost_SubscriberDropsUntaggedPostsFromOthersButKeepsOwnUntaggedPosts(t *
 		t.Fatal("created note has no ID")
 	}
 
-	if _, err := bob.store.Notes().Get(context.Background(), created.Note.ID); !errors.Is(err, repository.ErrNotFound) {
-		t.Fatalf("bob stored an untagged post from alice (err=%v), want it dropped as pure noise — it can never surface in any tag feed", err)
+	// Ticket 25 flipped the old drop-untagged rule: the follow feed's
+	// authors filter surfaces untagged posts, so persisting them is no
+	// longer pure waste. Both parties hold the note now.
+	if _, err := bob.store.Notes().Get(context.Background(), created.Note.ID); err != nil {
+		t.Fatalf("bob should have ingested alice's untagged post (the follow feed needs it): %v", err)
 	}
 	if _, err := alice.store.Notes().Get(context.Background(), created.Note.ID); err != nil {
 		t.Fatalf("alice's own untagged post should still be saved locally (her own authored record, not the broad-ingestion path): %v", err)
@@ -878,4 +881,64 @@ func contains(list []string, want string) bool {
 		}
 	}
 	return false
+}
+
+// TestPost_FeedFiltersByAuthors pins the follow-feed's query shape
+// (ticket 25): authors limits the feed to posts by the followed set,
+// tag still intersects when present, comments stay out (kind-scoped),
+// and an empty authors list is no filter at all — the pre-ticket-25
+// tag feed byte for byte.
+func TestPost_FeedFiltersByAuthors(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+	carol := newUser(t, net)
+
+	alice.handle(t, "create", post.CreateRequest{Content: "alice's tagged post", Tags: []string{"myco"}}, nil)
+	bob.handle(t, "create", post.CreateRequest{Content: "bob's tagged post", Tags: []string{"myco"}}, nil)
+	bob.handle(t, "create", post.CreateRequest{Content: "bob's other post"}, nil)
+	carol.handle(t, "create", post.CreateRequest{Content: "carol's post"}, nil)
+
+	// Follows bob and carol: their three posts, not alice's own.
+	var feed post.FeedResponse
+	alice.handle(t, "feed", post.FeedRequest{Authors: []string{bob.pubkey(), carol.pubkey()}}, &feed)
+	if len(feed.Posts) != 3 {
+		t.Fatalf("feed = %d posts, want bob's two and carol's one", len(feed.Posts))
+	}
+	contents := map[string]bool{}
+	for _, p := range feed.Posts {
+		contents[p.Note.Content] = true
+	}
+	for _, want := range []string{"bob's tagged post", "bob's other post", "carol's post"} {
+		if !contents[want] {
+			t.Fatalf("feed contents = %v, missing %q", contents, want)
+		}
+	}
+	if contents["alice's tagged post"] {
+		t.Fatalf("feed contents = %v, alice's own post must not surface in the follow feed", contents)
+	}
+
+	// Follows only bob: his two posts, neither carol's nor alice's.
+	alice.handle(t, "feed", post.FeedRequest{Authors: []string{bob.pubkey()}}, &feed)
+	if len(feed.Posts) != 2 {
+		t.Fatalf("feed = %d posts, want bob's two", len(feed.Posts))
+	}
+	for _, p := range feed.Posts {
+		if p.Note.Content == "carol's post" || p.Note.Content == "alice's tagged post" {
+			t.Fatalf("feed = %+v, non-bob post surfaced", feed.Posts)
+		}
+	}
+
+	// Tag intersects with the author set: bob's tagged post only.
+	alice.handle(t, "feed", post.FeedRequest{Authors: []string{bob.pubkey()}, Tag: "myco"}, &feed)
+	if len(feed.Posts) != 1 || feed.Posts[0].Note.Content != "bob's tagged post" {
+		t.Fatalf("tag+authors feed = %+v, want bob's tagged post only", feed.Posts)
+	}
+
+	// Empty authors: no filter — the ordinary tag feed, both tagged
+	// posts regardless of who authored them.
+	alice.handle(t, "feed", post.FeedRequest{Tag: "myco"}, &feed)
+	if len(feed.Posts) != 2 {
+		t.Fatalf("tag-only feed = %d posts, want both tagged posts (alice's and bob's)", len(feed.Posts))
+	}
 }

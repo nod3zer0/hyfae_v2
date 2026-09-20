@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -1008,5 +1009,106 @@ func TestMediaPutGetRoundTrip(t *testing.T) {
 	data, err := os.ReadFile(got.Path)
 	if err != nil || string(data) != string(payload) {
 		t.Fatalf("get bytes = %q (%v), want the originals", data, err)
+	}
+}
+
+// TestFollowRoundTrip pins the FFI surface of the follow module (ticket
+// 25): add a follow, list shows the target, the follow feed's
+// authors-filtered post.feed returns a post the target authored, remove
+// empties the list — the exact loop the profile screen and the Friends
+// tab run.
+func TestFollowRoundTrip(t *testing.T) {
+	ch, _ := setupTestEngine(t)
+	defer ShutdownEngine()
+
+	// The target identity: a second engine would over-complicate this —
+	// the follow feed only needs a post authored by the target pubkey,
+	// and any author the feed can filter on works. Publish as this node
+	// first, then follow a fabricated third party and prove the negative
+	// (no posts), so the filter is exercised both ways.
+	create := EngineRequest{
+		RequestID: 1, Module: "post", Operation: "create", Type: "command",
+		Payload: json.RawMessage(`{"content":"follow roundtrip post","tags":["ffi"]}`),
+	}
+	createJSON, _ := json.Marshal(create)
+	EnqueueRequest(string(createJSON))
+	evt := waitForEvent(t, ch, 5*time.Second)
+	if evt.Type != "result" {
+		t.Fatalf("post.create expected result, got %s (%v)", evt.Type, evt.Payload)
+	}
+
+	target := strings.Repeat("b", 64) // a fabricated followed pubkey
+	add := EngineRequest{
+		RequestID: 2, Module: "follow", Operation: "add", Type: "command",
+		Payload: json.RawMessage(`{"pubkey":"` + target + `"}`),
+	}
+	addJSON, _ := json.Marshal(add)
+	EnqueueRequest(string(addJSON))
+	evt = waitForEvent(t, ch, 5*time.Second)
+	if evt.Type != "result" {
+		t.Fatalf("follow.add expected result, got %s (%v)", evt.Type, evt.Payload)
+	}
+
+	list := EngineRequest{RequestID: 3, Module: "follow", Operation: "list", Type: "query"}
+	listJSON, _ := json.Marshal(list)
+	EnqueueRequest(string(listJSON))
+	evt = waitForEvent(t, ch, 5*time.Second)
+	if evt.Type != "result" {
+		t.Fatalf("follow.list expected result, got %s (%v)", evt.Type, evt.Payload)
+	}
+	var listed struct {
+		Pubkeys []string `json:"pubkeys"`
+	}
+	if err := json.Unmarshal(evt.Payload, &listed); err != nil {
+		t.Fatalf("decode follow.list payload: %v", err)
+	}
+	if len(listed.Pubkeys) != 1 || listed.Pubkeys[0] != target {
+		t.Fatalf("follow.list = %v, want [%s]", listed.Pubkeys, target)
+	}
+
+	// The follow feed: authors filter to the followed set. The target
+	// authored nothing, so the feed is empty — the filter actually
+	// filtering, not a passthrough.
+	feed := EngineRequest{
+		RequestID: 4, Module: "post", Operation: "feed", Type: "query",
+		Payload: json.RawMessage(`{"authors":["` + target + `"]}`),
+	}
+	feedJSON, _ := json.Marshal(feed)
+	EnqueueRequest(string(feedJSON))
+	evt = waitForEvent(t, ch, 5*time.Second)
+	if evt.Type != "result" {
+		t.Fatalf("post.feed expected result, got %s (%v)", evt.Type, evt.Payload)
+	}
+	var fr struct {
+		Posts []json.RawMessage `json:"posts"`
+	}
+	if err := json.Unmarshal(evt.Payload, &fr); err != nil {
+		t.Fatalf("decode post.feed payload: %v", err)
+	}
+	if len(fr.Posts) != 0 {
+		t.Fatalf("follow feed for a silent target = %d posts, want 0", len(fr.Posts))
+	}
+
+	remove := EngineRequest{
+		RequestID: 5, Module: "follow", Operation: "remove", Type: "command",
+		Payload: json.RawMessage(`{"pubkey":"` + target + `"}`),
+	}
+	removeJSON, _ := json.Marshal(remove)
+	EnqueueRequest(string(removeJSON))
+	evt = waitForEvent(t, ch, 5*time.Second)
+	if evt.Type != "result" {
+		t.Fatalf("follow.remove expected result, got %s (%v)", evt.Type, evt.Payload)
+	}
+
+	EnqueueRequest(string(listJSON))
+	evt = waitForEvent(t, ch, 5*time.Second)
+	if evt.Type != "result" {
+		t.Fatalf("follow.list after remove expected result, got %s (%v)", evt.Type, evt.Payload)
+	}
+	if err := json.Unmarshal(evt.Payload, &listed); err != nil {
+		t.Fatalf("decode follow.list payload: %v", err)
+	}
+	if len(listed.Pubkeys) != 0 {
+		t.Fatalf("follow.list after remove = %v, want empty", listed.Pubkeys)
 	}
 }

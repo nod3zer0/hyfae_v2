@@ -1,6 +1,6 @@
 abstract final class BackendEndpoints {
   // Twitter / Feed
-  static const String twitterFeedGet = 'feed.get';
+  static const String twitterFeedGet = 'feed';
   static const String twitterPostCreate = 'post.create';
   static const String twitterPostLike = 'post.like';
   static const String twitterPostRepost = 'post.repost';
@@ -55,9 +55,8 @@ abstract final class BackendEndpoints {
   static const String postAttachWikiContext = 'attach_wiki_context';
   static const String coreGetTopicTree = 'get_topic_tree';
 
-  // Network / Profile
-  static const String networkGraphGet = 'graph.get';
-
+  // Follow
+  static const String followList = 'list';
   // Rendezvous / Wantlist (Archive Mode)
   static const String rendezvousWantlistBroadcast = 'wantlist.broadcast';
 }

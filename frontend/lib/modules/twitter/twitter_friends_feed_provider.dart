@@ -1,80 +1,73 @@
 import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../shared/engine/engine_helper.dart';
 import '../../shared/engine_provider.dart';
 import '../../shared/models/post.dart';
 import '../../shared/models/serializers/post_serializer.dart';
-import '../../src/core/contracts/backend_contracts.dart';
+import '../../src/core/contracts/backend_endpoints.dart';
 import 'twitter_feed_provider.dart';
 
+/// The Friends tab's feed: posts by the people the local user follows
+/// (ticket 25). Two ops, in the order the resolution rule settled:
+/// `follow.list` resolves the followed set, then `post.feed{authors: …}`
+/// filters posts by it — the post module stays ignorant of the social
+/// graph, and Dart conforms to v3 rather than the backend growing a
+/// followsFeed op. Follows, never friends: the glossary is emphatic the
+/// two are different things.
 final twitterFriendsFeedProvider =
     NotifierProvider.autoDispose<TwitterFriendsFeedController, TwitterFeedState>(
       TwitterFriendsFeedController.new,
     );
 
 class TwitterFriendsFeedController extends Notifier<TwitterFeedState> {
-  StreamSubscription<EngineEvent>? _subscription;
-  int _requestCounter = 0;
-
   @override
   TwitterFeedState build() {
-    _subscription = ref.read(engineProvider).events.listen(_onEvent);
-    ref.onDispose(() => _subscription?.cancel());
     unawaited(_requestInitialFeed());
     return const TwitterFeedState(posts: <Post>[], loading: true);
   }
 
   Future<void> _requestInitialFeed() async {
     try {
-      await ref
-          .read(engineProvider)
-          .send(
-            EngineRequest(
-              requestId: _nextRequestId(),
-              module: 'twitter',
-              operation: 'feed.friends',
-              type: EngineOperationType.query,
-              payload: const <String, Object?>{'limit': 40},
-            ),
-          );
-    } catch (_) {
-      // keep local fallback data
-    }
-  }
+      final engine = ref.read(engineProvider);
 
-  void _onEvent(EngineEvent event) {
-    if (event.module != 'twitter') return;
-    if (event.operation == 'feed.friends' && event.type == 'result') {
-      final List<dynamic> rawItems = event.payload['items'] as List? ?? [];
-      final List<Post> posts = rawItems
-          .map((raw) => PostSerializer.fromJson(raw as Map<String, Object?>))
+      // 1. Resolve the followed set.
+      final followed = await EngineHelper.sendQuery(
+        engine: engine,
+        module: 'follow',
+        operation: BackendEndpoints.followList,
+      );
+      final List<String> authors =
+          (followed['pubkeys'] as List? ?? <String>[])
+              .map((dynamic pk) => pk as String)
+              .toList();
+
+      // 2. Ask for their posts. No follows yet (day-zero) is a plain
+      // empty feed, not an error — an author-less request would be the
+      // unfiltered firehose instead, which is the one thing this tab
+      // must never show.
+      if (authors.isEmpty) {
+        state = state.copyWith(posts: <Post>[], loading: false);
+        return;
+      }
+      final payload = await EngineHelper.sendQuery(
+        engine: engine,
+        module: 'post',
+        operation: BackendEndpoints.twitterFeedGet,
+        payload: <String, Object?>{'authors': authors},
+      );
+
+      final List<dynamic> rawPosts = payload['posts'] as List? ?? [];
+      final List<Post> posts = rawPosts
+          .map((raw) => PostSerializer.fromJson(
+              (raw as Map).cast<String, Object?>()))
           .toList();
       state = state.copyWith(posts: posts, loading: false);
+    } catch (_) {
+      // A failed resolution leaves the empty feed; the loading state is
+      // cleared either way so the tab is never stuck on a spinner.
+      state = state.copyWith(posts: <Post>[], loading: false);
     }
-  }
-
-  int _nextRequestId() => ++_requestCounter;
-
-  // Action handler for post interactions
-  Future<void> sendAction({
-    required String operation,
-    required String postId,
-    String? content,
-    double? rating,
-  }) async {
-    final Map<String, Object?> payload = <String, Object?>{
-      'postId': postId,
-      if (content != null) 'content': content,
-      if (rating != null) 'rating': rating,
-    };
-
-    await ref.read(engineProvider).send(
-      EngineRequest(
-        requestId: _nextRequestId(),
-        module: 'twitter',
-        operation: operation,
-        type: EngineOperationType.command,
-        payload: payload,
-      ),
-    );
   }
 }

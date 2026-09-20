@@ -1,0 +1,421 @@
+// Package follow puts the FollowGraph on the wire (ticket 25): NIP-02
+// follow ops over the module surface, with kind-3 replaceable events as
+// the graph's wire representation.
+//
+// Follow deliberately gets its own module rather than folding into
+// friendship: a Follow is a one-way, public declaration of interest
+// (kind-3) while a Friend is bilateral and consented (NIP-59) — the
+// glossary is emphatic the two are different things, and the module
+// vocabulary should not contradict that where two tickets already spent
+// effort separating the concepts.
+//
+// The graph this module reads and writes is the composition root's live
+// one — the same *social.FollowGraph convergence computes audience
+// coverage over and the rendezvous module's coverage.get reports —
+// arrived through the relayhost sibling-module pattern, so a follow
+// added here is visible to relay selection immediately, with no second
+// copy of the edges to drift. Persistence goes through
+// repository.FollowRepository in parallel: the graph is the live index,
+// the table the durable one, and both are written on every change.
+package follow
+
+import (
+	"context"
+	"fmt"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/nbd-wtf/go-nostr"
+	"github.com/nbd-wtf/go-nostr/nip19"
+
+	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/messaging"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/relay"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
+)
+
+// KindFollow is the wire kind of a follow list (NIP-02): replaceable,
+// public, one event carrying the author's complete follow set.
+const KindFollow = nostr.KindFollowList
+
+// Host is what the FFI root (or a test) registers under relay.HostID
+// beyond the relay module's own View/Conn pair. Only the live graph is
+// needed here; it is the same subset style rendezvous.Host established.
+type Host interface {
+	Follows() *social.FollowGraph
+}
+
+// Follow is the module.
+type Follow struct {
+	graph    *social.FollowGraph
+	follow   repository.FollowRepository
+	signer   identity.Signer
+	publish  messaging.Publisher
+	self     string
+	now      func() time.Time
+
+	// mu serializes the read-merge-commit sequence of add/remove (and
+	// the ingest reconcile): the FollowGraph is internally locked, but
+	// "read the list, splice the delta, write it back" spans three
+	// unlocked steps, and the FFI dispatches each request on its own
+	// goroutine — two concurrent adds would both read the same baseline
+	// and the second commit would silently drop the first's target.
+	mu sync.Mutex
+}
+
+func init() {
+	module.Register(&Follow{})
+}
+
+// HyfaeModule identifies the module to the registry.
+func (*Follow) HyfaeModule() module.ModuleInfo {
+	return module.ModuleInfo{
+		ID:  "follow",
+		New: func() module.Module { return &Follow{} },
+	}
+}
+
+var (
+	_ module.Provisioner = (*Follow)(nil)
+	_ module.Validator   = (*Follow)(nil)
+	_ module.Handler     = (*Follow)(nil)
+	_ module.Subscriber  = (*Follow)(nil)
+)
+
+// Provision pulls the live graph from the sibling host module and the
+// follow table from the engine's store.
+func (f *Follow) Provision(ctx module.Context) error {
+	anyMod, err := ctx.Module(relay.HostID)
+	if err != nil {
+		return fmt.Errorf("follow: %q not registered: %w", relay.HostID, err)
+	}
+	host, ok := anyMod.(Host)
+	if !ok {
+		return fmt.Errorf("follow: %q does not satisfy follow.Host", relay.HostID)
+	}
+	f.graph = host.Follows()
+	if f.graph == nil {
+		return fmt.Errorf("follow: host has no FollowGraph")
+	}
+	f.follow = nil
+	if ctx.Store != nil {
+		f.follow = ctx.Store.Follows()
+	}
+	f.signer = ctx.Identity
+	f.publish = ctx.Publish
+	f.self = ""
+	if ctx.Identity != nil {
+		f.self = ctx.Identity.Pubkey()
+	}
+	f.now = ctx.Now
+	// Seed the live graph from the persisted table right here, in
+	// Provision, rather than from a worker: the composition root creates
+	// an empty *social.FollowGraph each InitEngine, and the seed must be
+	// complete before the first op answers — a Run worker races every
+	// caller, Provision cannot (the engine boots before Handle is ever
+	// reachable). Without it, a restart loses the graph half of the
+	// state until the next add/remove rebuilds it: convergence's
+	// audience coverage and the rendezvous module's coverage.get would
+	// both see a day-zero graph over data the node actually holds.
+	// Skipped, not fatal, when no store is configured: the module then
+	// runs graph-only, exactly like every other module that degrades
+	// without persistence rather than failing Provision.
+	if f.follow != nil {
+		if followers, err := f.follow.KnownFollowers(ctx); err != nil {
+			// A seed read that fails outright is reported, not swallowed:
+			// booting a day-zero graph over a table this node holds
+			// would silently falsify every graph read. One unreadable
+			// follower list, below, still only skips that list.
+			return fmt.Errorf("follow: seed graph: %w", err)
+		} else {
+			for _, follower := range followers {
+				followed, err := f.follow.List(ctx, follower)
+				if err != nil {
+					// One unreadable list must not block seeding the rest.
+					continue
+				}
+				for _, pk := range followed {
+					f.graph.Follow(follower, pk)
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// Validate rejects a configuration that could never actually follow
+// anyone, before boot completes — same reasoning as friendship's own
+// Validate.
+func (f *Follow) Validate() error {
+	if f.self == "" {
+		return fmt.Errorf("follow: no identity configured")
+	}
+	if f.graph == nil {
+		return fmt.Errorf("follow: no live graph (is %q registered?)", relay.HostID)
+	}
+	if f.follow == nil {
+		return fmt.Errorf("follow: no store configured")
+	}
+	return nil
+}
+
+// AddRequest asks to follow one pubkey.
+type AddRequest struct {
+	Pubkey string `json:"pubkey"`
+}
+
+// AddResponse echoes the wire outcome.
+type AddResponse struct {
+	// Published is false when the new kind-3 edition was persisted and
+	// applied to the live graph but the network send failed — the follow
+	// already exists locally and already routes feeds, with an explicit
+	// signal that the declaration did not reach the network.
+	Published bool `json:"published"`
+}
+
+// RemoveRequest asks to unfollow one pubkey.
+type RemoveRequest struct {
+	Pubkey string `json:"pubkey"`
+}
+
+// RemoveResponse echoes the wire outcome, with Published carrying the
+// same meaning as AddResponse's.
+type RemoveResponse struct {
+	Published bool `json:"published"`
+}
+
+// ListRequest asks for the caller's own followed set (self's list — the
+// module follows on behalf of the local identity only, so there is no
+// pubkey parameter to get wrong).
+type ListRequest struct{}
+
+// ListResponse carries the followed pubkeys, sorted for determinism.
+type ListResponse struct {
+	Pubkeys []string `json:"pubkeys"`
+}
+
+func (f *Follow) Operations() []module.Operation {
+	return []module.Operation{
+		module.Op("add", f.handleAdd),
+		module.Op("remove", f.handleRemove),
+		module.Op("list", f.handleList),
+	}
+}
+
+// handleAdd applies one new follow and republishes the whole list as a
+// fresh kind-3 edition — that is the NIP-02 model: the list is the unit,
+// so a single add is an add in our store and a full-list event on the
+// wire. Local state (table + graph) is written before the publish, the
+// same ordering friendship and post both learned the hard way: our own
+// record must be authoritative regardless of whether the send that
+// follows succeeds.
+func (f *Follow) handleAdd(ctx context.Context, req AddRequest) (AddResponse, error) {
+	target, err := normalizePubkey(req.Pubkey)
+	if err != nil {
+		return AddResponse{}, err
+	}
+	// The lock covers read-merge-commit only: the publish below it
+	// must not hold it, because a synchronous network (the test
+	// FakeNetwork, an in-process relay) delivers our own edition right
+	// back into ingestEdition, which takes the same lock.
+	f.mu.Lock()
+	followed := f.mergedFollowing(target, true)
+	err = f.commit(ctx, followed)
+	f.mu.Unlock()
+	if err != nil {
+		return AddResponse{}, err
+	}
+	return AddResponse{Published: f.publishEdition(ctx, followed)}, nil
+}
+
+// handleRemove drops one follow the same way handleAdd adds it: the list
+// minus the target, committed locally, republished as one edition.
+// Removing a pubkey that was never followed is not an error — the
+// resulting list is the list the user asked for either way.
+func (f *Follow) handleRemove(ctx context.Context, req RemoveRequest) (RemoveResponse, error) {
+	target, err := normalizePubkey(req.Pubkey)
+	if err != nil {
+		return RemoveResponse{}, err
+	}
+	f.mu.Lock()
+	followed := f.mergedFollowing(target, false)
+	err = f.commit(ctx, followed)
+	f.mu.Unlock()
+	if err != nil {
+		return RemoveResponse{}, err
+	}
+	return RemoveResponse{Published: f.publishEdition(ctx, followed)}, nil
+}
+
+func (f *Follow) handleList(ctx context.Context, _ ListRequest) (ListResponse, error) {
+	pubkeys := f.graph.Following(f.self)
+	sort.Strings(pubkeys)
+	if pubkeys == nil {
+		pubkeys = []string{} // wire shape: always a JSON array
+	}
+	return ListResponse{Pubkeys: pubkeys}, nil
+}
+
+// mergedFollowing returns self's current followed set with target
+// added (want=true) or removed (want=false) — the input to the next
+// kind-3 edition.
+func (f *Follow) mergedFollowing(target string, want bool) []string {
+	followed := f.graph.Following(f.self)
+	out := make([]string, 0, len(followed)+1)
+	for _, pk := range followed {
+		if pk == target && !want {
+			continue
+		}
+		out = append(out, pk)
+	}
+	if want && !contains(out, target) {
+		out = append(out, target)
+	}
+	return out
+}
+
+// commit writes the new list to both durable storage and the live
+// graph. The timestamp is the module clock, so two editions of the same
+// second remain strictly ordered by commit sequence in the store (a
+// same-second replay is not older and is allowed to apply — the graph
+// converges either way; NIP-02 has no finer-grained tiebreak on the
+// wire either).
+func (f *Follow) commit(ctx context.Context, followed []string) error {
+	if err := f.follow.ReplaceAll(ctx, f.self, followed, f.now().Unix()); err != nil {
+		return fmt.Errorf("follow: persist list: %w", err)
+	}
+	// The graph is a whole-set API: rebuild self's edges from the new
+	// list rather than applying the single delta, so the graph can never
+	// hold a splice of two editions even if the module crashed between
+	// the two writes.
+	for _, pk := range f.graph.Following(f.self) {
+		if !contains(followed, pk) {
+			f.graph.Unfollow(f.self, pk)
+		}
+	}
+	for _, pk := range followed {
+		f.graph.Follow(f.self, pk)
+	}
+	return nil
+}
+
+// publishEdition signs and publishes self's complete follow list as a
+// kind-3 replaceable event. Best-effort by the same contract every
+// publishing module here uses: a send failure is reported, not fatal —
+// the local state already committed, and the next add/remove (or a
+// restart) republishes the same list.
+func (f *Follow) publishEdition(ctx context.Context, followed []string) bool {
+	evt := nostr.Event{
+		PubKey: f.self,
+		Kind:   KindFollow,
+		// The module clock, the same one commit stamped the table with,
+		// so the stored version and the wire event's created_at agree
+		// (a nostr.Now() here could drift a second and re-open the
+		// same-second ambiguity on the ingest side).
+		CreatedAt: nostr.Timestamp(f.now().Unix()),
+	}
+	for _, pk := range followed {
+		evt.Tags = append(evt.Tags, nostr.Tag{"p", pk})
+	}
+	if f.signer == nil || f.publish == nil {
+		return false
+	}
+	if err := f.signer.Sign(&evt); err != nil {
+		return false
+	}
+	return f.publish.Publish(ctx, evt) == nil
+}
+
+// Subscriptions ingests everyone else's kind-3 editions into the graph
+// and the table: the public half of the wire representation. Relay
+// coverage over the follows this node cares about (whose lists to ask
+// for) is convergence's own concern, not this module's.
+func (f *Follow) Subscriptions() []module.Subscription {
+	return []module.Subscription{
+		{
+			Name: "follow-lists",
+			Filter: func(module.Context) nostr.Filter {
+				return nostr.Filter{Kinds: []int{KindFollow}}
+			},
+			Handle: f.ingestEdition,
+		},
+	}
+}
+
+// ingestEdition applies one party's kind-3 edition. Events from anyone
+// are stored — the graph's reverse index (who follows me) is how relay
+// coverage selects audience, and that needs other parties' lists, not
+// just our own.
+func (f *Follow) ingestEdition(ctx module.Context, evt *nostr.Event) error {
+	createdAt := evt.CreatedAt.Time().Unix()
+	// A stale edition (older than what the table already holds for this
+	// follower) is dropped by ReplaceAll's own guard; the graph is
+	// reconciled from the same input either way.
+	var followed []string
+	for _, tag := range evt.Tags {
+		if len(tag) >= 2 && tag[0] == "p" {
+			followed = append(followed, tag[1])
+		}
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.follow.ReplaceAll(ctx, evt.PubKey, followed, createdAt); err != nil {
+		return fmt.Errorf("follow: ingest edition from %s: %w", evt.PubKey, err)
+	}
+	// Only apply the graph side when the edition actually won the
+	// timestamp guard; otherwise a late replay would roll the reverse
+	// index backwards too.
+	stored, err := f.follow.Version(ctx, evt.PubKey)
+	if err != nil {
+		return fmt.Errorf("follow: read version for %s: %w", evt.PubKey, err)
+	}
+	if stored != createdAt {
+		return nil
+	}
+	for _, pk := range f.graph.Following(evt.PubKey) {
+		if !contains(followed, pk) {
+			f.graph.Unfollow(evt.PubKey, pk)
+		}
+	}
+	for _, pk := range followed {
+		f.graph.Follow(evt.PubKey, pk)
+	}
+	return nil
+}
+
+// normalizePubkey accepts the two spellings a user can paste — hex or
+// npub (the same accept-both idiom identity.RestoreKey uses for nsec)
+// — and returns the hex the graph and table key on. The follow modal
+// asks for an npub; the wire has always been hex.
+func normalizePubkey(pubkey string) (string, error) {
+	if pubkey == "" {
+		return "", fmt.Errorf("follow: pubkey is required")
+	}
+	if strings.HasPrefix(pubkey, "npub1") {
+		_, decoded, err := nip19.Decode(pubkey)
+		if err != nil {
+			return "", fmt.Errorf("follow: invalid npub: %w", err)
+		}
+		hex, ok := decoded.(string)
+		if !ok {
+			return "", fmt.Errorf("follow: npub did not decode to a pubkey")
+		}
+		return hex, nil
+	}
+	return pubkey, nil
+}
+
+// contains is the tiny membership check the whole file leans on; the
+// sets here never grow past a follow list, so a linear scan beats a map.
+func contains(list []string, target string) bool {
+	for _, v := range list {
+		if v == target {
+			return true
+		}
+	}
+	return false
+}

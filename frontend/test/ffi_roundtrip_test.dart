@@ -368,4 +368,58 @@ void main() {
     expect((accept.payload as Map)['accepted'], isTrue);
     expect((accept.payload as Map)['trust'], equals(1.0));
   });
+
+  test('follow module round trip: add -> list -> authors feed -> remove (ticket 25)', () async {
+    // The target: a fabricated third-party pubkey.
+    final String target = 'b' * 64;
+
+    final add = await _sendAndWait(
+      requestId: 140,
+      module: 'follow',
+      operation: 'add',
+      type: EngineOperationType.command,
+      payload: {'pubkey': target},
+    );
+    expect(add.type, equals('result'));
+
+    final list = await _sendAndWait(
+      requestId: 141,
+      module: 'follow',
+      operation: 'list',
+      type: EngineOperationType.query,
+    );
+    expect(list.type, equals('result'));
+    expect((list.payload['pubkeys'] as List), equals(<String>[target]));
+
+    // The follow feed's query: authors filter to the followed set. The
+    // target authored nothing this node has seen, so the feed is empty —
+    // the filter actually filtering, not a passthrough.
+    final feed = await _sendAndWait(
+      requestId: 142,
+      module: 'post',
+      operation: 'feed',
+      type: EngineOperationType.query,
+      payload: {'authors': <String>[target]},
+    );
+    expect(feed.type, equals('result'));
+    expect((feed.payload['posts'] as List), isEmpty);
+
+    final remove = await _sendAndWait(
+      requestId: 143,
+      module: 'follow',
+      operation: 'remove',
+      type: EngineOperationType.command,
+      payload: {'pubkey': target},
+    );
+    expect(remove.type, equals('result'));
+
+    final listAfter = await _sendAndWait(
+      requestId: 144,
+      module: 'follow',
+      operation: 'list',
+      type: EngineOperationType.query,
+    );
+    expect(listAfter.type, equals('result'));
+    expect((listAfter.payload['pubkeys'] as List), isEmpty);
+  });
 }

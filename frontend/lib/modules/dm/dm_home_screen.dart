@@ -15,7 +15,7 @@ class DmHomeScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final dmsAsync = ref.watch(dmListProvider);
-    final graphAsync = ref.watch(networkGraphProvider);
+    final followsAsync = ref.watch(followsProvider);
 
     return Scaffold(
       appBar: AppBar(
@@ -23,30 +23,43 @@ class DmHomeScreen extends ConsumerWidget {
       ),
       body: dmsAsync.when(
         data: (dms) {
-          return graphAsync.when(
-            data: (graphData) {
-              final friends = graphData.nodes.where((n) => n.kind == 'follow').toList();
-              
-              if (dms.isEmpty && friends.isEmpty) {
+          return followsAsync.when(
+            data: (following) {
+              if (dms.isEmpty && following.isEmpty) {
                 return const EmptyStatePlaceholder(
                   message: 'No active network connections or messages.',
                   icon: Icons.chat_bubble_outline,
                 );
               }
 
-              // Build merged list of peers mapping active DM channels AND generic Friends
+              // Merged list of peers: active DM channels first, then
+              // everyone the local user follows who has no channel yet.
+              // follow.list returns raw hex pubkeys, so the label is the
+              // truncated key.
               final Set<String> allPeers = {};
               final List<Map<String, dynamic>> consolidated = [];
 
               for (final dm in dms) {
                 allPeers.add(dm.peerPub);
-                consolidated.add({ 'peer': dm.peerPub, 'isDm': true, 'name': dm.peerPub.length > 15 ? '${dm.peerPub.substring(0, 12)}...' : dm.peerPub });
+                consolidated.add({
+                  'peer': dm.peerPub,
+                  'isDm': true,
+                  'name': dm.peerPub.length > 15
+                      ? '${dm.peerPub.substring(0, 12)}...'
+                      : dm.peerPub,
+                });
               }
 
-              for (final friend in friends) {
-                if (!allPeers.contains(friend.id)) {
-                   consolidated.add({ 'peer': friend.id, 'isDm': false, 'name': friend.label });
-                   allPeers.add(friend.id);
+              for (final follow in following) {
+                if (!allPeers.contains(follow)) {
+                  consolidated.add({
+                    'peer': follow,
+                    'isDm': false,
+                    'name': follow.length > 15
+                        ? '${follow.substring(0, 12)}...'
+                        : follow,
+                  });
+                  allPeers.add(follow);
                 }
               }
 
@@ -100,7 +113,7 @@ class DmHomeScreen extends ConsumerWidget {
                       ],
                     ),
                     onTap: () {
-                      // Navigate to profile for friends, DM chat for active conversations
+                      // Navigate to profile for followed peers, DM chat for active conversations
                       Navigator.of(context).push(
                         MaterialPageRoute<void>(
                           builder: (_) => isDm
@@ -116,7 +129,7 @@ class DmHomeScreen extends ConsumerWidget {
             loading: () => const Center(child: CircularProgressIndicator(color: HyfaeColors.accent)),
             error: (e, st) => Center(
               child: Text(
-                'Error resolving friends: $e',
+                'Error resolving follows: $e',
                 style: const TextStyle(color: HyfaeColors.red),
               ),
             ),

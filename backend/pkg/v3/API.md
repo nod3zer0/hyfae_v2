@@ -66,6 +66,48 @@ _None._
 |---|---|
 | `comments` | `[]network.Note` |
 
+## follow
+
+### follow.add
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `pubkey` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `published` | `bool` |
+
+### follow.list
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `pubkeys` | `[]string` |
+
+### follow.remove
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `pubkey` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `published` | `bool` |
+
 ## friendship
 
 ### friendship.get
@@ -292,6 +334,7 @@ _None._
 | Field | Type |
 |---|---|
 | `tag` | `string` |
+| `authors` | `[]string` |
 
 **Response**
 

@@ -210,6 +210,27 @@ type RelayRepository interface {
 	List(ctx context.Context) ([]RelayConfig, error)
 }
 
+// FollowRepository persists follow edges (ticket 25): one-way public
+// declarations of interest, distinct from Friendship by every dimension
+// the glossary draws. The unit of change is a follower's whole list —
+// kind-3 is replaceable, so each edition carries the complete set — with
+// a per-list version so a stale replay cannot resurrect removed edges.
+type FollowRepository interface {
+	// ReplaceAll installs followed as follower's complete follow list as
+	// of updatedAt, discarding any edge the new edition drops. A stale
+	// edition (updatedAt older than the stored one) is rejected, not
+	// silently applied.
+	ReplaceAll(ctx context.Context, follower string, followed []string, updatedAt int64) error
+	// List returns who follower follows, sorted for determinism.
+	List(ctx context.Context, follower string) ([]string, error)
+	// KnownFollowers returns every follower with at least one stored
+	// edge — the boot-time seed set for the live graph.
+	KnownFollowers(ctx context.Context) ([]string, error)
+	// Version is the highest updated_at ever stored for follower's list
+	// (0 when none). The "have I seen this kind-3 edition before" check.
+	Version(ctx context.Context, follower string) (int64, error)
+}
+
 // MediaBlob is one content-addressed media file this node holds (ticket
 // 21): CIDv1/SHA2-256 identity, on-disk bytes at DataPath, and the one
 // flag the whole eviction rule turns on — Pinned means keep (my uploads,
@@ -594,6 +615,7 @@ type Store interface {
 	Wiki() WikiRepository
 	Relay() RelayRepository
 	Media() MediaRepository
+	Follows() FollowRepository
 
 	// WithTx runs fn inside a single atomic transaction.
 	// The Store passed to fn shares the same transaction scope.

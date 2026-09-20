@@ -250,3 +250,28 @@ CREATE TABLE IF NOT EXISTS media_blobs (
 );
 
 CREATE INDEX IF NOT EXISTS idx_media_blobs_pinned ON media_blobs(pinned, last_access);
+
+-- Follow lists (ticket 25). A follow is a one-way public declaration
+-- of interest (NIP-02 kind-3 on the wire); the whole list is the unit
+-- of change there -- kind-3 is a replaceable event, so each edition
+-- carries the follower's complete set. The graph table stores one row
+-- per edge with the owning list's updated_at so a stale kind-3 replay
+-- cannot resurrect an edge an unfollow removed: wholesale replacement
+-- guarded by timestamp, the wiki_endorsements shape. The follow_lists
+-- version row is the guard's anchor: the highest edition ever stored
+-- for the list, kept in its own row so it survives the edge deletion of
+-- an emptied list (MAX over the edges would fall back to 0 and let a
+-- stale replay resurrect what the emptying edition removed).
+CREATE TABLE IF NOT EXISTS follow_edges (
+    follower   TEXT    NOT NULL,
+    followed   TEXT    NOT NULL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (follower, followed)
+);
+
+CREATE INDEX IF NOT EXISTS idx_follow_edges_followed ON follow_edges(followed);
+
+CREATE TABLE IF NOT EXISTS follow_lists (
+    follower   TEXT    NOT NULL PRIMARY KEY,
+    updated_at INTEGER NOT NULL
+);

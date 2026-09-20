@@ -5,14 +5,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../shared/engine/engine_helper.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/avatar_widget.dart';
-import '../../shared/widgets/reputation_radar_chart.dart';
 import '../settings/settings_screen.dart';
 import '../wot_history/wot_history_screen.dart';
 import '../../src/core/identity/identity_provider.dart';
 import '../../shared/engine_provider.dart';
 import '../friendship/friendship_provider.dart';
 import 'network_provider.dart';
-import 'widgets/network_visualization_widget.dart';
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key, this.authorPubkey});
@@ -22,7 +20,7 @@ class ProfileScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final AsyncValue<NetworkGraphData> graphAsync = ref.watch(networkGraphProvider);
+    final AsyncValue<List<String>> followsAsync = ref.watch(followsProvider);
     final identityState = ref.watch(identityProvider);
     final bool viewingOther = authorPubkey != null;
 
@@ -58,25 +56,25 @@ class ProfileScreen extends ConsumerWidget {
             unselectedLabelStyle: TextStyle(fontSize: 12),
           ),
         ),
-        body: graphAsync.when(
+        // The old network-graph visualization is gone (ticket 25): it
+        // rendered hard-coded fake nodes, and a real graph-read API
+        // stays on the map's fog list. The follow list below is the
+        // real data that survives.
+        body: followsAsync.when(
           loading: () => const Center(
             child: CircularProgressIndicator(color: HyfaeColors.accent),
           ),
           error: (error, stack) => Center(
             child: Text(
-              'Failed to load network: $error',
+              'Failed to load follows: $error',
               style: const TextStyle(color: HyfaeColors.red),
             ),
           ),
-          data: (NetworkGraphData data) {
-            final List<NetworkNode> follows =
-                data.nodes.where((n) => n.kind == 'follow').toList();
-
+          data: (List<String> follows) {
             return TabBarView(
               children: <Widget>[
                 // ── Tab 1: Posts ───────────────────────────────────────
                 _PostsTab(
-                  data: data,
                   follows: follows,
                   identityState: identityState,
                   authorPubkey: authorPubkey,
@@ -184,18 +182,13 @@ class ProfileScreen extends ConsumerWidget {
                       return;
                     }
 
-                    // 'network' has no v3 backend module yet at all — this
-                    // errors out below rather than crashing. identity no
-                    // longer carries a private key (the new engine never
-                    // takes one over the wire), so there's nothing meaningful
-                    // left to put in 'activePriv'.
                     try {
                       await EngineHelper.sendCommand(
                         engine: ref.read(engineProvider),
-                        module: 'network',
-                        operation: 'follow',
+                        module: 'follow',
+                        operation: 'add',
                         payload: {
-                          'npub': targetNpub,
+                          'pubkey': targetNpub,
                         },
                       );
 
@@ -209,7 +202,7 @@ class ProfileScreen extends ConsumerWidget {
                           style: TextStyle(color: HyfaeColors.accent),
                         )),
                       );
-                      ref.invalidate(networkGraphProvider);
+                      ref.invalidate(followsProvider);
                     } catch (e) {
                       if (context.mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
@@ -245,7 +238,6 @@ class ProfileScreen extends ConsumerWidget {
 
 class _PostsTab extends ConsumerWidget {
   const _PostsTab({
-    required this.data,
     required this.follows,
     required this.identityState,
     this.authorPubkey,
@@ -253,8 +245,7 @@ class _PostsTab extends ConsumerWidget {
     required this.ref,
   });
 
-  final NetworkGraphData data;
-  final List<NetworkNode> follows;
+  final List<String> follows;
   final AsyncValue<Map<String, dynamic>?> identityState;
   final String? authorPubkey;
   final bool viewingOther;
@@ -352,41 +343,10 @@ class _PostsTab extends ConsumerWidget {
             error: (_, __) => const SizedBox.shrink(),
           ),
 
-          // Network Visualization (only for local user)
+          // Follows section (only for local user) — the network-map
+          // visualization that used to sit above it is removed, not
+          // stubbed (ticket 25): it rendered hard-coded fake nodes.
           if (!viewingOther) ...[
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  'Network Map',
-                  style: TextStyle(
-                    color: HyfaeColors.textDim,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: 0.5,
-                  ),
-                ),
-              ),
-            ),
-            Container(
-              height: 320,
-              width: double.infinity,
-              margin: const EdgeInsets.symmetric(horizontal: 16),
-              clipBehavior: Clip.antiAlias,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: HyfaeColors.border, width: 0.5),
-              ),
-              child: NetworkVisualizationWidget(
-                initialNodes: data.nodes,
-                initialEdges: data.edges,
-              ),
-            ),
-
-            const SizedBox(height: 24),
-
-            // Friends list
             const Padding(
               padding: EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
               child: Align(
@@ -427,16 +387,14 @@ class _PostsTab extends ConsumerWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 itemCount: follows.length,
                 itemBuilder: (context, index) {
-                  final follow = follows[index];
-                  final String initial =
-                      follow.label.substring(0, 1).toUpperCase();
-                  final bool trusted = follow.trusted;
+                  final String follow = follows[index];
+                  final String initial = follow.substring(0, 1).toUpperCase();
 
                   return InkWell(
                     onTap: () {
                       Navigator.of(context).push(
                         MaterialPageRoute<void>(
-                          builder: (_) => ProfileScreen(authorPubkey: follow.id),
+                          builder: (_) => ProfileScreen(authorPubkey: follow),
                         ),
                       );
                     },
@@ -457,51 +415,16 @@ class _PostsTab extends ConsumerWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: <Widget>[
                               Text(
-                                follow.label,
+                                follow,
                                 style: const TextStyle(
                                   color: HyfaeColors.text,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                              const SizedBox(height: 3),
-                              Text(
-                                follow.sub,
-                                style: const TextStyle(
-                                  color: HyfaeColors.textMuted,
-                                  fontSize: 11,
+                                  fontSize: 12,
+                                  fontFamily: 'monospace',
                                 ),
                               ),
                             ],
                           ),
                         ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: trusted
-                                ? HyfaeColors.accentGlow
-                                : HyfaeColors.spore,
-                            borderRadius: BorderRadius.circular(4),
-                            border: Border.all(
-                              color: trusted
-                                  ? HyfaeColors.accentDim
-                                  : HyfaeColors.border,
-                              width: 0.5,
-                            ),
-                          ),
-                          child: Text(
-                            trusted ? 'trusted' : 'verifying',
-                            style: TextStyle(
-                              color: trusted
-                                  ? HyfaeColors.accent
-                                  : HyfaeColors.textDim,
-                              fontSize: 9,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 4),
                         IconButton(
                           icon: const Icon(Icons.link_off,
                               color: Colors.redAccent, size: 18),
@@ -513,18 +436,14 @@ class _PostsTab extends ConsumerWidget {
                             final identity = identityState.value;
                             if (identity == null) return;
 
-                            // 'network' has no v3 backend module yet at all
-                            // — this errors out below rather than crashing.
                             try {
                               await EngineHelper.sendCommand(
                                 engine: watchRef.read(engineProvider),
-                                module: 'network',
-                                operation: 'unfollow',
-                                payload: {
-                                  'npub': follow.id,
-                                },
+                                module: 'follow',
+                                operation: 'remove',
+                                payload: {'pubkey': follow},
                               );
-                              watchRef.invalidate(networkGraphProvider);
+                              watchRef.invalidate(followsProvider);
                             } catch (e) {
                               if (context.mounted) {
                                 ScaffoldMessenger.of(context).showSnackBar(
@@ -703,104 +622,13 @@ class _ReputationTab extends ConsumerStatefulWidget {
 }
 
 class _ReputationTabState extends ConsumerState<_ReputationTab> {
-  Map<String, dynamic>? _wotData;
-  Object? _error;
-  bool _loading = true;
-
-  @override
-  void initState() {
-    super.initState();
-    _fetchWoTData();
-  }
-
-  Future<void> _fetchWoTData() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-
-    try {
-      final data = await EngineHelper.sendQuery(
-        engine: widget.ref.read(engineProvider),
-        module: 'network',
-        operation: 'trust.get_profile',
-        payload: {'subjectPub': widget.authorPubkey ?? ''},
-      );
-      if (mounted) {
-        setState(() {
-          _wotData = data;
-          _loading = false;
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _error = e;
-          _loading = false;
-        });
-      }
-    }
-  }
+  // 'network.trust.get_profile' has no v3 module, and no rating-module
+  // op returns the per-tag axes the old radar chart wanted — so the tab
+  // renders an explicit empty state rather than fabricated scores. The
+  // data-driven layout returns with ticket 26's rating.trust surface.
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) {
-      return const Center(
-        child: CircularProgressIndicator(color: HyfaeColors.accent),
-      );
-    }
-
-    final error = _error;
-    if (error != null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.error_outline,
-                  size: 40, color: HyfaeColors.red),
-              const SizedBox(height: 12),
-              Text('$error',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                      color: HyfaeColors.textDim, fontSize: 13)),
-              const SizedBox(height: 16),
-              TextButton.icon(
-                onPressed: _fetchWoTData,
-                icon: const Icon(Icons.refresh,
-                    size: 18, color: HyfaeColors.accent),
-                label: const Text('Retry',
-                    style: TextStyle(color: HyfaeColors.accent)),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    final double overallScore = ((_wotData?['overallScore'] as num?)?.toDouble() ?? 2.5);
-    final List<dynamic> tags = _wotData?['tags'] as List<dynamic>? ?? [];
-
-    // Convert tags to RadarAxis for the chart
-    final List<RadarAxis> axes = tags
-        .take(5)
-        .map((t) {
-          final tag = t as Map<String, dynamic>;
-          return RadarAxis(
-            label: (tag['tag']?.toString() ?? 'unknown').toUpperCase(),
-            value: (tag['weight'] as num?)?.toDouble() ?? 0.5,
-          );
-        })
-        .toList();
-
-    // If no tags, show default axes
-    final List<RadarAxis> displayAxes = axes.isEmpty
-        ? [
-            RadarAxis(label: 'General', value: overallScore / 5.0),
-          ]
-        : axes;
-
     return SingleChildScrollView(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       child: Column(
@@ -840,9 +668,12 @@ class _ReputationTabState extends ConsumerState<_ReputationTab> {
           ),
           const SizedBox(height: 24),
 
-          // Overall score card
+          // No fabricated scores: with no graph-read API on the wire
+          // there is no trust data to show, so the tab says exactly
+          // that. The radar's per-tag axes and the score card return
+          // with ticket 26's rating.trust surface.
           Container(
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.all(24),
             decoration: BoxDecoration(
               color: HyfaeColors.card,
               borderRadius: BorderRadius.circular(12),
@@ -850,40 +681,25 @@ class _ReputationTabState extends ConsumerState<_ReputationTab> {
             ),
             child: Column(
               children: [
-                const Text(
-                  'Overall Trust Score',
-                  style: TextStyle(
-                    color: HyfaeColors.textMuted,
-                    fontSize: 12,
+                Icon(
+                  Icons.shield_outlined,
+                  size: 40,
+                  color: HyfaeColors.textMuted,
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  'No trust data available',
+                  style: const TextStyle(
+                    color: HyfaeColors.text,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
                 const SizedBox(height: 8),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      Icons.star,
-                      size: 32,
-                      color: overallScore >= 4.0
-                          ? HyfaeColors.accent
-                          : overallScore >= 2.5
-                              ? HyfaeColors.amber
-                              : HyfaeColors.red,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      '${overallScore.toStringAsFixed(1)} / 5.0',
-                      style: const TextStyle(
-                        color: HyfaeColors.text,
-                        fontSize: 24,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
                 Text(
-                  '${tags.length} topic${tags.length != 1 ? 's' : ''} evaluated',
+                  'A graph-read API for trust does not exist yet; '
+                  'per-topic trust returns with the rating module cut.',
+                  textAlign: TextAlign.center,
                   style: const TextStyle(
                     color: HyfaeColors.textMuted,
                     fontSize: 11,
@@ -892,153 +708,6 @@ class _ReputationTabState extends ConsumerState<_ReputationTab> {
               ],
             ),
           ),
-
-          const SizedBox(height: 24),
-
-          // Radar chart if we have enough axes (need at least 3 for radar)
-          if (displayAxes.length >= 3) ...[
-            const Text(
-              'Trust by Topic',
-              style: TextStyle(
-                color: HyfaeColors.textDim,
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 12),
-            Center(
-              child: Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: HyfaeColors.card,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: HyfaeColors.border, width: 0.5),
-                ),
-                child: ReputationRadarChart(axes: displayAxes, size: 200),
-              ),
-            ),
-            const SizedBox(height: 24),
-          ],
-
-          // Per-tag breakdown
-          const Text(
-            'Topic Breakdown',
-            style: TextStyle(
-              color: HyfaeColors.textDim,
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 12),
-
-          if (tags.isEmpty)
-            const Padding(
-              padding: EdgeInsets.all(24.0),
-              child: Center(
-                child: Text(
-                  'No trust evaluations yet.',
-                  style: TextStyle(color: HyfaeColors.textMuted, fontSize: 12),
-                ),
-              ),
-            )
-          else
-            ...tags.map(
-              (t) {
-                final tag = t as Map<String, dynamic>;
-                final double weight = (tag['weight'] as num?)?.toDouble() ?? 0.5;
-                final double score = weight * 5.0;
-                final String tagName = tag['tag']?.toString() ?? 'general';
-
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: HyfaeColors.card,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: HyfaeColors.border, width: 0.5),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 2,
-                              ),
-                              decoration: BoxDecoration(
-                                color: HyfaeColors.spore,
-                                borderRadius: BorderRadius.circular(4),
-                              ),
-                              child: Text(
-                                '#$tagName',
-                                style: const TextStyle(
-                                  color: HyfaeColors.accent,
-                                  fontSize: 10,
-                                  fontFamily: 'monospace',
-                                ),
-                              ),
-                            ),
-                            Row(
-                              children: [
-                                Icon(
-                                  Icons.star,
-                                  size: 14,
-                                  color: score >= 4.0
-                                      ? HyfaeColors.accent
-                                      : score >= 2.5
-                                          ? HyfaeColors.amber
-                                          : HyfaeColors.red,
-                                ),
-                                const SizedBox(width: 4),
-                                Text(
-                                  '${score.toStringAsFixed(1)}',
-                                  style: const TextStyle(
-                                    color: HyfaeColors.text,
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(4),
-                          child: LinearProgressIndicator(
-                            value: weight,
-                            backgroundColor: HyfaeColors.spore,
-                            valueColor: AlwaysStoppedAnimation<Color>(
-                              score >= 4.0
-                                  ? HyfaeColors.accent
-                                  : score >= 2.5
-                                      ? HyfaeColors.amber
-                                      : HyfaeColors.red,
-                            ),
-                            minHeight: 6,
-                          ),
-                        ),
-                        if (tag['note'] != null && (tag['note'] as String).isNotEmpty) ...[
-                          const SizedBox(height: 8),
-                          Text(
-                            tag['note'] as String,
-                            style: const TextStyle(
-                              color: HyfaeColors.textDim,
-                              fontSize: 10,
-                              fontStyle: FontStyle.italic,
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                );
-              },
-            ),
 
           const SizedBox(height: 80), // FAB clearance
         ],

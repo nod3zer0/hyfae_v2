@@ -8,9 +8,9 @@ import 'package:frontend/src/core/contracts/backend_contracts.dart';
 import 'package:frontend/src/core/ffi/hyfae_engine.dart';
 import 'package:frontend/src/core/ffi/mock_hyfae_engine.dart';
 
-/// Mock engine that answers every `network.*` request with the v3 engine's
+/// Mock engine that answers every `follow.*` request with the v3 engine's
 /// unknown-module error event instead of an ack, simulating a real failure.
-class _FailingNetworkEngine implements HyfaeEngine {
+class _FailingFollowEngine implements HyfaeEngine {
   final StreamController<EngineEvent> _controller =
       StreamController<EngineEvent>.broadcast();
 
@@ -27,14 +27,14 @@ class _FailingNetworkEngine implements HyfaeEngine {
 
   @override
   Future<int> send(EngineRequest request) async {
-    if (request.module == 'network') {
+    if (request.module == 'follow') {
       _controller.add(EngineEvent(
         type: 'error',
         module: request.module,
         operation: request.operation,
         requestId: request.requestId,
         payload: const {
-          'message': 'unknown module "network"',
+          'message': 'unknown module "follow"',
         },
       ));
     }
@@ -43,29 +43,16 @@ class _FailingNetworkEngine implements HyfaeEngine {
 }
 
 void main() {
-  group('networkGraphProvider', () {
-    test('maps v3 nodes/edges into NetworkGraphData', () async {
+  group('followsProvider', () {
+    test('maps the follow.list payload into a pubkey list', () async {
       final engine = MockHyfaeEngine(responses: {
-        'network.graph.get': {
+        'follow.list': {
           'success': true,
-          'nodes': [
-            {
-              'id': 'self',
-              'kind': 'self',
-              'label': 'you',
-              'sub': 'local',
-              'trusted': false,
-            },
-            {
-              'id': 'a1',
-              'kind': 'follow',
-              'label': 'alice',
-              'sub': 'follow',
-              'trusted': true,
-            },
-          ],
-          'edges': [
-            {'a': 'self', 'b': 'a1', 'kind': 'follow'},
+          'pubkeys': [
+            'aaaa',
+            'bbbb',
+            // Empty entries are dropped rather than rendering as blank rows.
+            '',
           ],
         },
       });
@@ -75,19 +62,14 @@ void main() {
       ]);
       addTearDown(container.dispose);
 
-      final graph = await container.read(networkGraphProvider.future);
+      final follows = await container.read(followsProvider.future);
 
-      expect(graph, isA<NetworkGraphData>());
-      expect(graph.nodes, hasLength(2));
-      expect(graph.nodes.first.id, 'self');
-      expect(graph.nodes.last.trusted, isTrue);
-      expect(graph.edges, hasLength(1));
-      expect(graph.edges.first.kind, 'follow');
+      expect(follows, ['aaaa', 'bbbb']);
     });
 
     test('surfaces unknown-module engine errors to the provider state',
         () async {
-      final engine = _FailingNetworkEngine();
+      final engine = _FailingFollowEngine();
 
       final container = ProviderContainer(overrides: [
         engineProvider.overrideWithValue(engine),
@@ -95,12 +77,12 @@ void main() {
       addTearDown(container.dispose);
 
       await expectLater(
-        container.read(networkGraphProvider.future),
+        container.read(followsProvider.future),
         throwsA(isA<Exception>()),
       );
 
-      final state = container.read(networkGraphProvider);
-      expect(state, isA<AsyncError<NetworkGraphData>>(),
+      final state = container.read(followsProvider);
+      expect(state, isA<AsyncError<List<String>>>(),
           reason: 'provider should not fabricate data on failure');
       expect(state.asError?.error.toString(),
           contains('unknown module'));

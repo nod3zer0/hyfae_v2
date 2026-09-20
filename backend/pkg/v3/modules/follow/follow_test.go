@@ -1,0 +1,321 @@
+// Package follow_test exercises the follow module (ticket 25) against
+// real engines with a FakeNetwork standing in for relays — the same
+// shape every module suite here uses. The wire representation (kind-3
+// replaceable events carrying the complete follow list) is asserted
+// via a RecordingNet, so the NIP-02 contract is observable without any
+// network at all.
+package follow_test
+
+import (
+	"context"
+	"encoding/json"
+	"testing"
+
+	"github.com/nbd-wtf/go-nostr"
+	"github.com/nbd-wtf/go-nostr/nip19"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"nod3zer0/hyfae-v2/backend/pkg/v3/engine"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/engine/enginetest"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/follow"
+	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
+)
+
+// graphHost is the pseudo-module the composition root registers: it
+// owns the live FollowGraph convergence and rendezvous read, which the
+// follow module resolves as a sibling at Provision.
+type graphHost struct {
+	graph *social.FollowGraph
+}
+
+func (h *graphHost) HyfaeModule() module.ModuleInfo {
+	return module.ModuleInfo{ID: "relayhost", New: func() module.Module { return h }}
+}
+
+func (h *graphHost) Follows() *social.FollowGraph { return h.graph }
+
+// user bundles one identity's engine, store, and the live graph its
+// module writes through.
+type user struct {
+	id    *identity.Identity
+	graph *social.FollowGraph
+	store *sqlstore.SQLStore
+	engine *engine.Engine
+}
+
+func newUser(t *testing.T, net interface {
+	Publish(context.Context, nostr.Event) error
+	Register(*engine.Engine)
+}) *user {
+	t.Helper()
+	id, err := identity.Generate()
+	require.NoError(t, err)
+	store, err := sqlstore.NewStore(":memory:")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = store.Close() })
+
+	graph := social.NewFollowGraph()
+	host := &graphHost{graph: graph}
+	e, err := engine.New(map[string]module.ModuleInfo{
+		"relayhost": host.HyfaeModule(),
+		"follow":    (&follow.Follow{}).HyfaeModule(),
+	},
+		engine.WithSigner(id.Signer),
+		engine.WithPublisher(net),
+		engine.WithStore(store),
+	)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = e.Shutdown(context.Background()) })
+	net.Register(e)
+	return &user{id: id, graph: graph, store: store, engine: e}
+}
+
+func (u *user) handle(t *testing.T, op string, req, resp any) {
+	t.Helper()
+	payload, err := json.Marshal(req)
+	require.NoError(t, err)
+	out, err := u.engine.Handle(context.Background(), "follow", op, payload)
+	require.NoError(t, err, "Handle(follow/%s)", op)
+	if resp != nil {
+		require.NoError(t, json.Unmarshal(out, resp))
+	}
+}
+
+func (u *user) list(t *testing.T) []string {
+	t.Helper()
+	var resp struct {
+		Pubkeys []string `json:"pubkeys"`
+	}
+	u.handle(t, "list", struct{}{}, &resp)
+	return resp.Pubkeys
+}
+
+func (u *user) add(t *testing.T, pubkey string) {
+	t.Helper()
+	u.handle(t, "add", map[string]string{"pubkey": pubkey}, nil)
+}
+
+// TestFollow_AddListRemoveRoundTrip pins the core ops surface: add puts
+// the target in list, list is sorted, remove takes it back out, and an
+// empty list is a plain empty array on the wire.
+func TestFollow_AddListRemoveRoundTrip(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bobPK := "bob0000000000000000000000000000000000000000000000000000000"
+	carolPK := "carol0000000000000000000000000000000000000000000000000000"
+
+	alice.add(t, carolPK)
+	alice.add(t, bobPK)
+	assert.Equal(t, []string{bobPK, carolPK}, alice.list(t))
+
+	alice.handle(t, "remove", map[string]string{"pubkey": carolPK}, nil)
+	assert.Equal(t, []string{bobPK}, alice.list(t))
+
+	alice.handle(t, "remove", map[string]string{"pubkey": bobPK}, nil)
+	assert.Empty(t, alice.list(t))
+}
+
+// TestFollow_AddPublishesKind3 proves the wire representation: every
+// add emits one kind-3 carrying the complete new list as p tags — one
+// edition per change, the NIP-02 model, not one event per edge.
+func TestFollow_AddPublishesKind3(t *testing.T) {
+	net := &enginetest.RecordingNet{FakeNetwork: &enginetest.FakeNetwork{}}
+	alice := newUser(t, net)
+	bobPK := "bob0000000000000000000000000000000000000000000000000000000"
+	carolPK := "carol0000000000000000000000000000000000000000000000000000"
+
+	alice.add(t, bobPK)
+	alice.add(t, carolPK)
+
+	events := net.OfKind(nostrKindFollowList)
+	require.Len(t, events, 2, "one kind-3 per add")
+
+	// The second edition carries the whole list, bob included.
+	var ps []string
+	for _, tag := range events[1].Tags {
+		if len(tag) >= 2 && tag[0] == "p" {
+			ps = append(ps, tag[1])
+		}
+	}
+	assert.ElementsMatch(t, []string{bobPK, carolPK}, ps)
+	assert.Equal(t, alice.id.Signer.Pubkey(), events[1].PubKey)
+}
+
+// TestFollow_RemovePublishesWholeList pins that a remove is a full-list
+// edition too: the unfollowed key is absent from the wire event.
+func TestFollow_RemovePublishesWholeList(t *testing.T) {
+	net := &enginetest.RecordingNet{FakeNetwork: &enginetest.FakeNetwork{}}
+	alice := newUser(t, net)
+	bobPK := "bob0000000000000000000000000000000000000000000000000000000"
+
+	alice.add(t, bobPK)
+	alice.handle(t, "remove", map[string]string{"pubkey": bobPK}, nil)
+
+	events := net.OfKind(nostrKindFollowList)
+	require.Len(t, events, 2)
+	for _, tag := range events[1].Tags {
+		if len(tag) >= 2 && tag[0] == "p" {
+			assert.NotEqual(t, bobPK, tag[1], "unfollowed key must be absent from the new edition")
+		}
+	}
+}
+
+// TestFollow_ListSurvivesEngineRestart pins the persistence half: a
+// fresh engine over the same store (a restart) rebuilds the graph from
+// the table before list answers — the graph the composition root
+// creates is empty at boot, so the module has to seed it.
+func TestFollow_ListSurvivesEngineRestart(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	dir := t.TempDir()
+
+	// Boot one, follow, shut down — and capture the identity so the
+	// second engine is the same node, not a stranger reading someone
+	// else's table.
+	id, err := identity.Generate()
+	require.NoError(t, err)
+	dsn := "file:" + dir + "/follow.db?mode=rwc"
+	{
+		store, err := sqlstore.NewStore(dsn)
+		require.NoError(t, err)
+		graph := social.NewFollowGraph()
+		host := &graphHost{graph: graph}
+		e, err := engine.New(map[string]module.ModuleInfo{
+			"relayhost": host.HyfaeModule(),
+			"follow":    (&follow.Follow{}).HyfaeModule(),
+		},
+			engine.WithSigner(id.Signer),
+			engine.WithPublisher(net),
+			engine.WithStore(store),
+		)
+		require.NoError(t, err)
+		out, err := e.Handle(context.Background(), "follow", "add",
+			[]byte(`{"pubkey":"bob0000000000000000000000000000000000000000000000000000000"}`))
+		require.NoError(t, err)
+		_ = out
+		require.NoError(t, e.Shutdown(context.Background()))
+		require.NoError(t, store.Close())
+	}
+
+	{
+		store, err := sqlstore.NewStore(dsn)
+		require.NoError(t, err)
+		graph := social.NewFollowGraph()
+		host := &graphHost{graph: graph}
+		e, err := engine.New(map[string]module.ModuleInfo{
+			"relayhost": host.HyfaeModule(),
+			"follow":    (&follow.Follow{}).HyfaeModule(),
+		},
+			engine.WithSigner(id.Signer),
+			engine.WithPublisher(net),
+			engine.WithStore(store),
+		)
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = e.Shutdown(context.Background()) })
+
+		// The restart seed runs in Provision, before Handle is
+		// reachable, so by the time an op answers, the graph already
+		// holds the persisted list.
+		var resp struct {
+			Pubkeys []string `json:"pubkeys"`
+		}
+		payload, err := json.Marshal(struct{}{})
+		require.NoError(t, err)
+		out, err := e.Handle(context.Background(), "follow", "list", payload)
+		require.NoError(t, err)
+		require.NoError(t, json.Unmarshal(out, &resp))
+		assert.Equal(t, []string{"bob0000000000000000000000000000000000000000000000000000000"}, resp.Pubkeys)
+	}
+}
+
+// TestFollow_PeerEditionIngests proves the subscription half: another
+// party's kind-3 lands in both the local table and the live graph —
+// the reverse index (who follows me) that relay coverage needs.
+func TestFollow_PeerEditionIngests(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+
+	// bob follows alice — published through the shared fake relay, so
+	// alice's subscription ingests the edition.
+	alicePK := alice.id.Signer.Pubkey()
+	bob.add(t, alicePK)
+
+	// alice's graph now knows bob follows her.
+	assert.True(t, alice.graph.IsFollowing(bob.id.Signer.Pubkey(), alicePK),
+		"ingested edition must land in the live graph's reverse index")
+
+	stored, err := alice.store.Follows().List(context.Background(), bob.id.Signer.Pubkey())
+	require.NoError(t, err)
+	assert.Equal(t, []string{alicePK}, stored)
+}
+
+// TestFollow_StalePeerEditionDoesNotResurrect pins the timestamp guard
+// end-to-end: a replayed older kind-3 cannot re-add an edge a newer
+// edition removed.
+func TestFollow_StalePeerEditionDoesNotResurrect(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+	bobPK := bob.id.Signer.Pubkey()
+
+	// alice currently follows bob (edition 2, "now").
+	alice.add(t, bobPK)
+
+	// A stale edition claiming alice followed bob at t=1... is actually
+	// indistinguishable from a legitimate one in same-second tests, so
+	// prove the guard at the layer that owns it: a backdated edition
+	// cannot resurrect a removed edge. Remove first.
+	alice.handle(t, "remove", map[string]string{"pubkey": bobPK}, nil)
+	require.False(t, alice.graph.IsFollowing(alice.id.Signer.Pubkey(), bobPK))
+
+	// Build a backdated kind-3 from bob's signer claiming alice follows
+	// bob long ago. It is signed by alice's key to be a well-formed
+	// edition of alice's list.
+	evt := signedEvent(t, alice.id, []string{bobPK}, 1)
+	net.Publish(context.Background(), *evt)
+
+	assert.False(t, alice.graph.IsFollowing(alice.id.Signer.Pubkey(), bobPK),
+		"a stale edition must not resurrect a removed edge")
+}
+
+// nostrKindFollowList mirrors nostr.KindFollowList without importing
+// the library here (the module package owns the canonical constant).
+const nostrKindFollowList = 3
+
+func signedEvent(t *testing.T, id *identity.Identity, followed []string, createdAt int64) *nostr.Event {
+	t.Helper()
+	evt := nostr.Event{
+		PubKey:    id.Signer.Pubkey(),
+		Kind:      nostrKindFollowList,
+		CreatedAt: nostr.Timestamp(createdAt),
+	}
+	for _, pk := range followed {
+		evt.Tags = append(evt.Tags, nostr.Tag{"p", pk})
+	}
+	require.NoError(t, id.Signer.Sign(&evt))
+	return &evt
+}
+
+// TestFollow_AddAcceptsNpub pins the accept-both idiom: the modal asks
+// for an npub, the graph keys on hex, so an npub target decodes to the
+// same edge a hex target would have produced.
+func TestFollow_AddAcceptsNpub(t *testing.T) {
+	net := &enginetest.RecordingNet{FakeNetwork: &enginetest.FakeNetwork{}}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+	bobPK := bob.id.Signer.Pubkey()
+	npub, err := nip19.EncodePublicKey(bobPK)
+	require.NoError(t, err)
+
+	alice.add(t, npub)
+
+	var listed struct {
+		Pubkeys []string `json:"pubkeys"`
+	}
+	alice.handle(t, "list", map[string]string{}, &listed)
+	assert.Equal(t, []string{bobPK}, listed.Pubkeys)
+}

@@ -37,6 +37,7 @@ type SQLStore struct {
 	wiki       *sqlWikiRepo
 	relay      *sqlRelayRepo
 	media      *sqlMediaRepo
+	follows    *sqlFollowRepo
 }
 
 // NewStore opens (or creates) the SQLite database at dsn and applies the schema.
@@ -175,13 +176,14 @@ func newStore(pool *sql.DB, q *db.Queries) *SQLStore {
 	s.wiki = &sqlWikiRepo{pool: pool, q: q}
 	s.relay = &sqlRelayRepo{q: q}
 	s.media = &sqlMediaRepo{q: q}
+	s.follows = &sqlFollowRepo{pool: pool, q: q}
 	return s
 }
 
 // newTxStore creates a store scoped to an existing transaction.
-// notes.pool, wot.pool, and wiki.pool are nil so their own internal
-// transactions reuse the tx's Queries directly instead of starting a
-// nested one.
+// notes.pool, wot.pool, wiki.pool, and follows.pool are nil so their
+// own internal transactions reuse the tx's Queries directly instead of
+// starting a nested one.
 func newTxStore(pool *sql.DB, q *db.Queries) *SQLStore {
 	s := &SQLStore{pool: pool, q: q}
 	s.nodes = &sqlNodeRepo{q: q}
@@ -194,6 +196,7 @@ func newTxStore(pool *sql.DB, q *db.Queries) *SQLStore {
 	s.wiki = &sqlWikiRepo{pool: nil, q: q}
 	s.relay = &sqlRelayRepo{q: q}
 	s.media = &sqlMediaRepo{q: q}
+	s.follows = &sqlFollowRepo{pool: nil, q: q}
 	return s
 }
 
@@ -207,6 +210,7 @@ func (s *SQLStore) Disputes() repository.DisputeRepository      { return s.dispu
 func (s *SQLStore) Wiki() repository.WikiRepository             { return s.wiki }
 func (s *SQLStore) Relay() repository.RelayRepository           { return s.relay }
 func (s *SQLStore) Media() repository.MediaRepository           { return s.media }
+func (s *SQLStore) Follows() repository.FollowRepository          { return s.follows }
 
 // WithTx runs fn inside a single SQLite transaction.
 // All repository calls inside fn share the same *sql.Tx via a new db.Queries

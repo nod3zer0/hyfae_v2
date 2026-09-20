@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"sort"
 	"strings"
 
 	"github.com/nbd-wtf/go-nostr"
@@ -152,9 +153,18 @@ type CreateResponse struct {
 	Published bool `json:"published"`
 }
 
-// FeedRequest asks for the feed of posts carrying Tag.
+// FeedRequest asks for a feed of posts. Either half can scope it: Tag
+// alone is the tag feed; Authors alone (any order, empty/absent = no
+// filter) is the follow feed's query — posts by the followed set. Both
+// set is the intersection. The post module deliberately does not know
+// what a follow is: the caller resolves the author list itself (ticket
+// 25's decision — the same Follow/Friend conflation the glossary
+// rejects stays rejected at op level too), so this op stays a dumb
+// author-set filter with no social-graph import.
 type FeedRequest struct {
 	Tag string `json:"tag"`
+	// Authors filters to posts authored by any of these pubkeys.
+	Authors []string `json:"authors"`
 }
 
 // FeedResponse carries every post found for the requested tag, most
@@ -378,6 +388,43 @@ func (p *Post) handleRepost(ctx context.Context, req RepostRequest) (RepostRespo
 // surface every comment on every tagged post here alongside the posts
 // themselves.
 func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, error) {
+	// The author-filtered path: posts by the requested author set, tag
+	// still applied when present (the intersection case). Notes carries
+	// every kind this node ingested, so the kind scope below keeps
+	// comments out of a follow feed exactly like it keeps them out of a
+	// tag feed.
+	if len(req.Authors) > 0 {
+		// Deduplicated set: a repeated author would fetch and append
+		// their notes twice otherwise.
+		authors := make(map[string]struct{}, len(req.Authors))
+		for _, a := range req.Authors {
+			authors[a] = struct{}{}
+		}
+		tag := normalizeTag(req.Tag)
+		var notes []network.Note
+		for author := range authors {
+			written, err := p.notes.ListByAuthor(ctx, author)
+			if err != nil {
+				return FeedResponse{}, err
+			}
+			for _, note := range written {
+				if note.Kind != Kind {
+					continue
+				}
+				if tag != "" && !containsTag(note.Tags, tag) {
+					continue
+				}
+				notes = append(notes, note)
+			}
+		}
+		sort.Slice(notes, func(i, j int) bool { return notes[i].Timestamp.After(notes[j].Timestamp) })
+		engaged, err := p.attachEngagement(ctx, notes)
+		if err != nil {
+			return FeedResponse{}, err
+		}
+		return FeedResponse{Posts: engaged, ConsultedRelays: []string{}}, nil
+	}
+
 	tag := normalizeTag(req.Tag)
 	notes, err := p.notes.ListByTag(ctx, tag, Kind)
 	if err != nil {
@@ -545,18 +592,18 @@ func (p *Post) attachEngagement(ctx context.Context, notes []network.Note) ([]Po
 	return out, nil
 }
 
-// Subscriptions ingests kind:1 posts this node's engine sees that carry at
-// least one tag — its own (echoed back by the network, redundantly with
-// handleCreate's own save, which Save's upsert makes harmless) and
-// everyone else's — into local storage under the same normalized tags, so
-// the feed can find a post regardless of which client authored it or how
-// it cased its tags. An untagged kind:1 event is dropped rather than
-// stored: it can never surface in any tag feed, so persisting it would be
-// pure waste.
+// Subscriptions ingests kind:1 posts this node's engine sees — its own
+// (echoed back by the network, redundantly with handleCreate's own save,
+// which Save's upsert makes harmless) and everyone else's — into local
+// storage under the same normalized tags, so the feed can find a post
+// regardless of which client authored it or how it cased its tags.
+// Untagged posts are stored too (ticket 25): the follow feed's authors
+// filter surfaces them, so the pre-25 "no tag feed can ever show it"
+// argument for dropping them no longer holds.
 //
 // Known, deliberately deferred limitation: this filter still ingests any
-// tagged kind:1 event from anywhere on the network, not just from this
-// node's own social graph — unlike friendship's subscription, which scopes
+// kind:1 event from anywhere on the network, not just from this node's
+// own social graph — unlike friendship's subscription, which scopes
 // to events addressed to this node specifically. Bounding that (by trust,
 // by follow graph, by volume) is exactly what this project's WoT
 // integration and NIP-HR anti-amplification work is for (see the trust
@@ -571,11 +618,7 @@ func (p *Post) Subscriptions() []module.Subscription {
 				return nostr.Filter{Kinds: []int{Kind}}
 			},
 			Handle: func(ctx module.Context, evt *nostr.Event) error {
-				note := noteFromEvent(*evt)
-				if len(note.Tags) == 0 {
-					return nil
-				}
-				return ctx.Store.Notes().Save(ctx, note)
+				return ctx.Store.Notes().Save(ctx, noteFromEvent(*evt))
 			},
 		},
 		{
@@ -664,4 +707,15 @@ func normalizeTags(in []string) []string {
 		out = append(out, t)
 	}
 	return out
+}
+
+// containsTag reports whether tags carries tag, compared the same
+// normalized way the tag feed matches (normalizeTag's lowercase trim).
+func containsTag(tags []string, tag string) bool {
+	for _, t := range tags {
+		if strings.EqualFold(t, tag) {
+			return true
+		}
+	}
+	return false
 }
