@@ -65,6 +65,16 @@ type NoteTag struct {
 	Tag    string
 }
 
+type Notification struct {
+	ID        string
+	Module    string
+	Type      string
+	ForPubkey string
+	Payload   string
+	CreatedAt int64
+	ReadAt    sql.NullInt64
+}
+
 type PostLabel struct {
 	PostID        string
 	LabelerPubkey string

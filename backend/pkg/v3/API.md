@@ -351,6 +351,38 @@ _None._
 | `trusted` | `[]moderation.TrustedLabel` |
 | `untrusted` | `[]moderation.TrustedLabel` |
 
+## notification
+
+### notification.list
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `unreadOnly` | `bool` |
+| `limit` | `int` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `items` | `[]notification.ListItem` |
+| `unreadCount` | `int` |
+
+### notification.markRead
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `ids` | `[]string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `unreadCount` | `int` |
+
 ## post
 
 ### post.attachContext

@@ -1,0 +1,96 @@
+package sql
+
+import (
+	"context"
+	"database/sql"
+	"time"
+
+	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql/db"
+)
+
+// sqlNotificationRepo is the SQLite-backed NotificationRepository: plain
+// storage under the storing notifier's content-derived ids, so Save is
+// INSERT OR IGNORE and every method is a single query. MarkRead with a
+// nil/empty id list marks every unread row for the recipient — the
+// center's "mark all read" action.
+type sqlNotificationRepo struct {
+	q *db.Queries
+}
+
+func (r *sqlNotificationRepo) Save(ctx context.Context, n repository.StoredNotification) error {
+	return r.q.SaveNotification(ctx, db.SaveNotificationParams{
+		ID:        n.ID,
+		Module:    n.Module,
+		Type:      n.Type,
+		ForPubkey: n.ForPubkey,
+		Payload:   n.Payload,
+		CreatedAt: n.CreatedAt,
+	})
+}
+
+func (r *sqlNotificationRepo) List(ctx context.Context, forPubkey string, unreadOnly bool, limit int) ([]repository.StoredNotification, error) {
+	var rows []db.Notification
+	var err error
+	if unreadOnly {
+		rows, err = r.q.ListUnreadNotifications(ctx, db.ListUnreadNotificationsParams{
+			ForPubkey: forPubkey,
+			Limit:     int64(limit),
+		})
+	} else {
+		rows, err = r.q.ListNotifications(ctx, db.ListNotificationsParams{
+			ForPubkey: forPubkey,
+			Limit:     int64(limit),
+		})
+	}
+	if err != nil {
+		return nil, err
+	}
+	out := make([]repository.StoredNotification, len(rows))
+	for i, row := range rows {
+		out[i] = notificationFromRow(row)
+	}
+	return out, nil
+}
+
+func (r *sqlNotificationRepo) UnreadCount(ctx context.Context, forPubkey string) (int, error) {
+	n, err := r.q.CountUnreadNotifications(ctx, forPubkey)
+	return int(n), err
+}
+
+func (r *sqlNotificationRepo) MarkRead(ctx context.Context, forPubkey string, ids []string) error {
+	if len(ids) == 0 {
+		_, err := r.q.MarkAllNotificationsRead(ctx, db.MarkAllNotificationsReadParams{
+			ReadAt:    sql.NullInt64{Int64: time.Now().Unix(), Valid: true},
+			ForPubkey: forPubkey,
+		})
+		return err
+	}
+	now := sql.NullInt64{Int64: time.Now().Unix(), Valid: true}
+	for _, id := range ids {
+		if _, err := r.q.MarkNotificationRead(ctx, db.MarkNotificationReadParams{
+			ReadAt:    now,
+			ID:        id,
+			ForPubkey: forPubkey,
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func notificationFromRow(row db.Notification) repository.StoredNotification {
+	readAt := int64(0)
+	if row.ReadAt.Valid {
+		readAt = row.ReadAt.Int64
+	}
+	return repository.StoredNotification{
+		ID:        row.ID,
+		Module:    row.Module,
+		Type:      row.Type,
+		ForPubkey: row.ForPubkey,
+		Payload:   row.Payload,
+		CreatedAt: row.CreatedAt,
+		ReadAt:    readAt,
+	}
+}

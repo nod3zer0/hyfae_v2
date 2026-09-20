@@ -2,12 +2,15 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"log"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/nbd-wtf/go-nostr"
 
@@ -213,7 +216,7 @@ func InitEngine(configJSON string) {
 		// eventSink as request/response events, as a fourth event type
 		// ("notification") carrying no requestId — EngineHelper's
 		// request/response waiters filter by type and never see them.
-		v3engine.WithNotifier(sinkNotifier{localPubkey: id.Signer.Pubkey()}),
+		v3engine.WithNotifier(sinkNotifier{localPubkey: id.Signer.Pubkey(), store: store.Notifications()}),
 	)
 	if err != nil {
 		log.Fatalf("Failed to initialize engine: %v\n", err)
@@ -253,24 +256,32 @@ func InitEngine(configJSON string) {
 	go eventLoop(reqQueue, done)
 }
 
-// sinkNotifier is the FFI root's Notifier: it forwards each module
-// Notification onto the eventSink as a "notification" event. Payload is
-// an object (never a bare value) so the Dart-side EngineEvent.fromJson
+// sinkNotifier is the FFI root's Notifier: it persists each module
+// Notification for the notification center (lvp-finishing ticket 01),
+// then forwards it onto the eventSink as a "notification" event. Payload
+// is an object (never a bare value) so the Dart-side EngineEvent.fromJson
 // keeps its Map payload path; module and operation carry the
 // notification's source module and its own type name.
 //
-// Only notifications addressed to this node's own pubkey are forwarded.
-// Module ingest paths run on every node that sees an event, not just the
-// interested party — bob's engine ingesting alice's merge request emits
-// a notification For carol, and forwarding that onto bob's app would be
-// a push-shaped leak of someone else's alert. The For check is the
-// module contract's own author-awareness (CONTEXT.md's Notifier term),
-// applied at the one place that knows whose device this is.
+// Only notifications addressed to this node's own pubkey are stored and
+// forwarded. Module ingest paths run on every node that sees an event,
+// not just the interested party — bob's engine ingesting alice's merge
+// request emits a notification For carol, and forwarding that onto bob's
+// app would be a push-shaped leak of someone else's alert. The For check
+// is the module contract's own author-awareness (CONTEXT.md's Notifier
+// term), applied at the one place that knows whose device this is.
+//
+// Persistence failures are logged, not returned: a notification that
+// fails to store must still reach the live app (the center is a
+// convenience over the event, never a gate on it), and failing the
+// emitting module's ingest over a badge-rows problem would trade a
+// cosmetic loss for a data one.
 type sinkNotifier struct {
 	localPubkey string
+	store       repository.NotificationRepository
 }
 
-func (s sinkNotifier) Notify(_ context.Context, n module.Notification) error {
+func (s sinkNotifier) Notify(ctx context.Context, n module.Notification) error {
 	if n.For != s.localPubkey {
 		return nil
 	}
@@ -278,6 +289,26 @@ func (s sinkNotifier) Notify(_ context.Context, n module.Notification) error {
 		For     any `json:"for"`
 		Payload any `json:"payload"`
 	}{For: n.For, Payload: n.Payload})
+	if err != nil {
+		return err
+	}
+	if s.store != nil {
+		// Content-derived id: module + type + the payload bytes mean the
+		// same notification computed twice (a note re-ingested over a
+		// second relay after a restart) stores one row, not two — the
+		// same idempotence-by-construction the dm table keys on.
+		digest := sha256.Sum256([]byte(n.Module + "\x00" + n.Type + "\x00" + string(payload)))
+		if err := s.store.Save(ctx, repository.StoredNotification{
+			ID:        hex.EncodeToString(digest[:]),
+			Module:    n.Module,
+			Type:      n.Type,
+			ForPubkey: n.For,
+			Payload:   string(payload),
+			CreatedAt: time.Now().Unix(),
+		}); err != nil {
+			log.Printf("Failed to persist notification %s.%s: %v\n", n.Module, n.Type, err)
+		}
+	}
 	if err != nil {
 		return err
 	}

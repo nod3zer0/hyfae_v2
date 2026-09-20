@@ -870,4 +870,30 @@ void main() {
     expect(convs.first['peer'], equals(target));
     expect(convs.first['content'], equals('over the wire'));
   });
+
+  test('notification module round trip: empty list -> mark all read (lvp-finishing 01)', () async {
+    // A single-identity engine never receives its own notifications (ADR
+    // 0024: the signer is the one party a notification is never for), so
+    // the day-one shape is an empty, well-formed center.
+    final list = await _sendAndWait(
+      requestId: 160,
+      module: BackendEndpoints.notificationModule,
+      operation: BackendEndpoints.notificationList,
+      type: EngineOperationType.query,
+      payload: const <String, Object?>{},
+    );
+    expect(list.type, equals('result'));
+    expect(list.payload['items'], isA<List>());
+    expect(list.payload['unreadCount'], equals(0));
+
+    final marked = await _sendAndWait(
+      requestId: 161,
+      module: BackendEndpoints.notificationModule,
+      operation: BackendEndpoints.notificationMarkRead,
+      type: EngineOperationType.command,
+      payload: const <String, Object?>{'ids': <String>[]},
+    );
+    expect(marked.type, equals('result'));
+    expect(marked.payload['unreadCount'], equals(0));
+  });
 }

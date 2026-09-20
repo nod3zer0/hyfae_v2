@@ -274,6 +274,39 @@ type DMRepository interface {
 	Conversations(ctx context.Context) ([]DM, error)
 }
 
+// StoredNotification is one persisted user-facing notification
+// (lvp-finishing ticket 01): what the notification center lists. Payload
+// is the module's JSON-encoded notification payload, kept verbatim so
+// the center renders whatever the emitting module chose to send.
+type StoredNotification struct {
+	ID        string `json:"id"`
+	Module    string `json:"module"`
+	Type      string `json:"type"`
+	ForPubkey string `json:"forPubkey"`
+	Payload   string `json:"payload"`
+	CreatedAt int64  `json:"createdAt"`
+	// ReadAt is unix seconds, zero when unread.
+	ReadAt int64 `json:"readAt"`
+}
+
+// NotificationRepository persists the notification center's list. The
+// storing happens in the host's notifier wrapper (one place, every
+// module covered); this is the read/mark side the notification module
+// and the badge count sit on.
+type NotificationRepository interface {
+	// Save appends one notification. Idempotent by content-derived id —
+	// the same notification computed twice stores one row.
+	Save(ctx context.Context, n StoredNotification) error
+	// List returns notifications for one recipient, newest first.
+	// UnreadOnly narrows to the badge's denominator source.
+	List(ctx context.Context, forPubkey string, unreadOnly bool, limit int) ([]StoredNotification, error)
+	// UnreadCount is the badge count.
+	UnreadCount(ctx context.Context, forPubkey string) (int, error)
+	// MarkRead stamps read_at on the given ids (or every unread row for
+	// the recipient when ids is nil).
+	MarkRead(ctx context.Context, forPubkey string, ids []string) error
+}
+
 // MediaBlob is one content-addressed media file this node holds (ticket
 // 21): CIDv1/SHA2-256 identity, on-disk bytes at DataPath, and the one
 // flag the whole eviction rule turns on — Pinned means keep (my uploads,
@@ -714,6 +747,9 @@ type Store interface {
 	Media() MediaRepository
 	Follows() FollowRepository
 	DMs() DMRepository
+	// Notifications returns the stored-notification repository (the
+	// notification center's persistence).
+	Notifications() NotificationRepository
 
 	// WithTx runs fn inside a single atomic transaction.
 	// The Store passed to fn shares the same transaction scope.

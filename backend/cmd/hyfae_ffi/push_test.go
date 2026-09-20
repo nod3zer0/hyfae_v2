@@ -13,6 +13,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"testing"
 	"time"
 
@@ -22,6 +23,8 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
+	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
 )
 
 // notifierModule is the smallest possible push path: one subscription whose
@@ -267,3 +270,86 @@ func TestStartEventPump_DeliversWireNotesAsNotifications(t *testing.T) {
 	case <-time.After(300 * time.Millisecond):
 	}
 }
+
+// TestSinkNotifier_PersistsOwnNotificationsForTheCenter proves the
+// persist half of the FFI root's notifier (lvp-finishing ticket 01):
+// everything it forwards to the live app also lands in the notification
+// store, under a content-derived id that dedupes the wire echo.
+func TestSinkNotifier_PersistsOwnNotificationsForTheCenter(t *testing.T) {
+	id, err := identity.Generate()
+	if err != nil {
+		t.Fatalf("identity.Generate: %v", err)
+	}
+	store, err := sqlstore.NewStore(":memory:")
+	if err != nil {
+		t.Fatalf("sqlstore.NewStore: %v", err)
+	}
+	t.Cleanup(func() { store.Close() })
+
+	var captured [][]byte
+	eventSink = func(b []byte) { captured = append(captured, b) }
+	t.Cleanup(func() { eventSink = nil })
+
+	s := sinkNotifier{localPubkey: id.Signer.Pubkey(), store: store.Notifications()}
+
+	// A foreign recipient's notification: neither forwarded nor stored.
+	if err := s.Notify(context.Background(), module.Notification{
+		Module: "wiki", Type: "merge.request.received", For: "somebody-else",
+		Payload: struct{}{},
+	}); err != nil {
+		t.Fatalf("Notify(for someone else): %v", err)
+	}
+
+	// Ours: stored (unread), forwarded, and stored exactly once across a
+	// wire echo.
+	ours := module.Notification{
+		Module: "friendship", Type: "friendship.request.received", For: id.Signer.Pubkey(),
+		Payload: struct {
+			Peer string `json:"peer"`
+		}{Peer: "peer-pubkey"},
+	}
+	for range 2 {
+		if err := s.Notify(context.Background(), ours); err != nil {
+			t.Fatalf("Notify(for us): %v", err)
+		}
+	}
+
+	rows, err := store.Notifications().List(context.Background(), id.Signer.Pubkey(), false, 100)
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if len(rows) != 1 {
+		t.Fatalf("stored rows = %d, want 1 (the echo must dedupe through the content id)", len(rows))
+	}
+	if rows[0].Module != "friendship" || rows[0].Type != "friendship.request.received" || rows[0].Payload == "" {
+		t.Fatalf("stored row = %+v, want friendship/friendship.request.received with a payload", rows[0])
+	}
+	unread, err := store.Notifications().UnreadCount(context.Background(), id.Signer.Pubkey())
+	if err != nil {
+		t.Fatalf("UnreadCount: %v", err)
+	}
+	if unread != 1 {
+		t.Fatalf("UnreadCount = %d, want 1", unread)
+	}
+
+	// Persistence is never a gate on the live event: a store that errors
+	// still forwards. The failing repo pattern from engine_test.go, applied
+	// to the notification repo's own Save.
+	failing := failingNotifRepo{err: errors.New("disk on fire")}
+	s2 := sinkNotifier{localPubkey: id.Signer.Pubkey(), store: failing}
+	if err := s2.Notify(context.Background(), ours); err != nil {
+		t.Fatalf("Notify with a failing store: %v", err)
+	}
+	if len(captured) != 1+1+1 {
+		t.Fatalf("sink captured %d events, want 3 (foreign suppressed, ours twice, ours once more despite the failing store)", len(captured))
+	}
+}
+
+// failingNotifRepo fails every operation — the minimal stand-in for a
+// broken store behind the persisting notifier.
+type failingNotifRepo struct {
+	repository.NotificationRepository
+	err error
+}
+
+func (f failingNotifRepo) Save(context.Context, repository.StoredNotification) error { return f.err }

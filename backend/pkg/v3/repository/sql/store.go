@@ -39,6 +39,7 @@ type SQLStore struct {
 	media      *sqlMediaRepo
 	follows    *sqlFollowRepo
 	dms        *sqlDMRepo
+	notifs     *sqlNotificationRepo
 }
 
 // NewStore opens (or creates) the SQLite database at dsn and applies the schema.
@@ -179,6 +180,7 @@ func newStore(pool *sql.DB, q *db.Queries) *SQLStore {
 	s.media = &sqlMediaRepo{q: q}
 	s.follows = &sqlFollowRepo{pool: pool, q: q}
 	s.dms = &sqlDMRepo{q: q}
+	s.notifs = &sqlNotificationRepo{q: q}
 	return s
 }
 
@@ -200,21 +202,23 @@ func newTxStore(pool *sql.DB, q *db.Queries) *SQLStore {
 	s.media = &sqlMediaRepo{q: q}
 	s.follows = &sqlFollowRepo{pool: nil, q: q}
 	s.dms = &sqlDMRepo{q: q}
+	s.notifs = &sqlNotificationRepo{q: q}
 	return s
 }
 
-func (s *SQLStore) Nodes() repository.NodeRepository            { return s.nodes }
-func (s *SQLStore) Notes() repository.NoteRepository            { return s.notes }
-func (s *SQLStore) WoT() repository.WoTRepository               { return s.wot }
-func (s *SQLStore) Friendship() repository.FriendshipRepository { return s.friendship }
-func (s *SQLStore) Ratings() repository.RatingRepository        { return s.ratings }
-func (s *SQLStore) Reposts() repository.RepostRepository        { return s.reposts }
-func (s *SQLStore) Disputes() repository.DisputeRepository      { return s.disputes }
-func (s *SQLStore) Wiki() repository.WikiRepository             { return s.wiki }
-func (s *SQLStore) Relay() repository.RelayRepository           { return s.relay }
-func (s *SQLStore) Media() repository.MediaRepository           { return s.media }
-func (s *SQLStore) Follows() repository.FollowRepository        { return s.follows }
-func (s *SQLStore) DMs() repository.DMRepository                { return s.dms }
+func (s *SQLStore) Nodes() repository.NodeRepository                 { return s.nodes }
+func (s *SQLStore) Notes() repository.NoteRepository                 { return s.notes }
+func (s *SQLStore) WoT() repository.WoTRepository                    { return s.wot }
+func (s *SQLStore) Friendship() repository.FriendshipRepository      { return s.friendship }
+func (s *SQLStore) Ratings() repository.RatingRepository             { return s.ratings }
+func (s *SQLStore) Reposts() repository.RepostRepository             { return s.reposts }
+func (s *SQLStore) Disputes() repository.DisputeRepository           { return s.disputes }
+func (s *SQLStore) Wiki() repository.WikiRepository                  { return s.wiki }
+func (s *SQLStore) Relay() repository.RelayRepository                { return s.relay }
+func (s *SQLStore) Media() repository.MediaRepository                { return s.media }
+func (s *SQLStore) Follows() repository.FollowRepository             { return s.follows }
+func (s *SQLStore) DMs() repository.DMRepository                     { return s.dms }
+func (s *SQLStore) Notifications() repository.NotificationRepository { return s.notifs }
 
 // WithTx runs fn inside a single SQLite transaction.
 // All repository calls inside fn share the same *sql.Tx via a new db.Queries

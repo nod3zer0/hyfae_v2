@@ -345,3 +345,27 @@ CREATE TABLE IF NOT EXISTS dm_messages (
 );
 
 CREATE INDEX IF NOT EXISTS idx_dm_messages_peer ON dm_messages(peer, created_at);
+
+-- One persisted user-facing notification (lvp-finishing ticket 01): a
+-- module notification the host stored so the app can list it in the
+-- notification center, mark it read, and badge on the unread count --
+-- the only record that survives the app being closed when the event
+-- fired. The id is content-derived (module + type + for + payload
+-- digest) by the storing notifier, so the same notification computed
+-- twice -- a note re-ingested over a second relay after a restart --
+-- stores one row, not two. For is the local node's pubkey by the time
+-- anything stores here (the sink filters to For == local first); the
+-- column exists so a future multi-identity host does not need a
+-- migration. read_at NULL means unread.
+CREATE TABLE IF NOT EXISTS notifications (
+    id         TEXT PRIMARY KEY,
+    module     TEXT    NOT NULL,
+    type       TEXT    NOT NULL,
+    for_pubkey TEXT    NOT NULL,
+    payload    TEXT    NOT NULL,
+    created_at INTEGER NOT NULL,
+    read_at    INTEGER
+);
+
+CREATE INDEX IF NOT EXISTS idx_notifications_unread
+    ON notifications(for_pubkey, read_at);

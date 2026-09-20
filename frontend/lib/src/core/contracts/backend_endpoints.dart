@@ -28,6 +28,7 @@ abstract final class BackendEndpoints {
   static const String bazaarModule = 'bazaar';
   static const String topicModule = 'topic';
   static const String dmModule = 'dm';
+  static const String notificationModule = 'notification';
 
   // ── post / feed (the v3 post module) ────────────────────────────────────
 
@@ -130,6 +131,11 @@ abstract final class BackendEndpoints {
   static const String dmHistory = 'history';
   static const String dmConversations = 'conversations';
 
+  // ── notification (the notification center, lvp-finishing ticket 01) ────
+
+  static const String notificationList = 'list';
+  static const String notificationMarkRead = 'markRead';
+
   // ── bazaar ─────────────────────────────────────────────────────────────
 
   static const String bazaarItemsList = 'items.list';
@@ -200,5 +206,6 @@ abstract final class BackendEndpoints {
     bazaarModule: [bazaarItemsList],
     topicModule: [topicSignal],
     dmModule: [dmSend, dmHistory, dmConversations],
+    notificationModule: [notificationList, notificationMarkRead],
   };
 }

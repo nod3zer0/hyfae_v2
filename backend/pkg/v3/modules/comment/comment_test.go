@@ -44,6 +44,7 @@ func (f fakeStoreNotes) Notes() repository.NoteRepository { return f.notes }
 // comment exercises the existing rating mechanism unchanged.
 type user struct {
 	id     *identity.Identity
+	store  *sqlstore.SQLStore
 	engine *engine.Engine
 }
 
@@ -74,7 +75,7 @@ func newUser(t *testing.T, net *enginetest.FakeNetwork) *user {
 	t.Cleanup(func() { e.Shutdown(context.Background()) })
 	net.Register(e)
 
-	return &user{id: id, engine: e}
+	return &user{id: id, store: store, engine: e}
 }
 
 func (u *user) pubkey() string { return u.id.Signer.Pubkey() }
@@ -285,6 +286,99 @@ func TestComment_CanBeRatedExactlyLikeAPostWithNoChangesToRating(t *testing.T) {
 	if !trust.Found || trust.Score != 0.9 {
 		t.Fatalf("carol's trust in bob = %+v, want found=true score=0.9", trust)
 	}
+}
+
+func TestComment_IngestNotifiesTheRootAuthorButNotTheCommenter(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+
+	var created post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "hi", Tags: []string{"golang"}}, &created)
+
+	notifier := &module.MemoryNotifier{}
+	ctx := module.Context{
+		Context: context.Background(),
+		Store:   fakeStoreNotes{notes: aliceNotesRepo(t, alice)},
+		Notify:  notifier,
+	}
+	evt := &nostr.Event{
+		ID:      "comment-from-bob",
+		PubKey:  "bob",
+		Kind:    comment.Kind,
+		Content: "nice post",
+		Tags: nostr.Tags{
+			{"E", created.Note.ID},
+			{"e", created.Note.ID},
+			{"p", alice.pubkey()},
+		},
+	}
+	handle := (&comment.Comment{}).Subscriptions()[0].Handle
+	if err := handle(ctx, evt); err != nil {
+		t.Fatalf("Handle: %v", err)
+	}
+
+	notifs := notifier.All()
+	if len(notifs) != 1 {
+		t.Fatalf("notifications = %d, want exactly one (bob's comment on alice's post)", len(notifs))
+	}
+	n := notifs[0]
+	// Module is filled in by the host's pre-bound notifier at dispatch
+	// time, so a direct Handle call can't assert it — Type and For are
+	// what this module owns.
+	if n.Type != "post.commented" || n.For != alice.pubkey() {
+		t.Fatalf("notification = %+v, want post.commented for alice", n)
+	}
+	var payload struct {
+		CommentID string `json:"commentId"`
+		RootID    string `json:"rootId"`
+		Author    string `json:"author"`
+		Excerpt   string `json:"excerpt"`
+	}
+	if err := json.Unmarshal(mustJSON(t, n.Payload), &payload); err != nil {
+		t.Fatalf("unmarshal payload: %v", err)
+	}
+	if payload.Author != "bob" || payload.RootID != created.Note.ID || payload.Excerpt != "nice post" {
+		t.Fatalf("payload = %+v, want bob's comment on the post with its excerpt", payload)
+	}
+
+	// The same comment authored by alice herself — the root's own author
+	// — must not notify: ADR 0024's skip-when-signer-is-the-interested-
+	// party rule.
+	notifier2 := &module.MemoryNotifier{}
+	ctx2 := module.Context{
+		Context: context.Background(),
+		Store:   fakeStoreNotes{notes: aliceNotesRepo(t, alice)},
+		Notify:  notifier2,
+	}
+	selfEvt := &nostr.Event{
+		ID:      "comment-from-alice",
+		PubKey:  alice.pubkey(),
+		Kind:    comment.Kind,
+		Content: "replying to myself",
+		Tags:    evt.Tags,
+	}
+	if err := handle(ctx2, selfEvt); err != nil {
+		t.Fatalf("Handle self: %v", err)
+	}
+	if got := len(notifier2.All()); got != 0 {
+		t.Fatalf("self-authored comment produced %d notifications, want 0", got)
+	}
+}
+
+// aliceNotesRepo returns the note repo behind alice's engine's store, so
+// the ingest handler sees the same posts the engine does.
+func aliceNotesRepo(t *testing.T, u *user) repository.NoteRepository {
+	t.Helper()
+	return u.store.Notes()
+}
+
+func mustJSON(t *testing.T, v any) []byte {
+	t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	return b
 }
 
 func TestComment_IngestPrefersTheLastOccurrenceOfADuplicatedContextTag(t *testing.T) {

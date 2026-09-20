@@ -733,3 +733,99 @@ func TestRating_DisputesForPostListsThePostsDisputes(t *testing.T) {
 		t.Fatal("empty postId should be rejected")
 	}
 }
+
+func TestRating_IngestNotifiesThePostAuthorButNotTheSelfRater(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+
+	var created post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "hi", Tags: []string{"golang"}}, &created)
+
+	payload, _ := json.Marshal(struct {
+		Agreement float64 `json:"agreement"`
+		Quality   float64 `json:"quality"`
+	}{Agreement: 0.5, Quality: 0.9})
+	evt := &nostr.Event{
+		ID:      "rating-from-bob",
+		PubKey:  "bob",
+		Kind:    rating.KindRating,
+		Content: string(payload),
+		Tags: nostr.Tags{
+			{"e", created.Note.ID},
+			{"p", alice.pubkey()},
+			{"t", "golang"},
+		},
+	}
+
+	notifier := &module.MemoryNotifier{}
+	ctx := module.Context{
+		Context: context.Background(),
+		Store:   alice.store,
+		Notify:  notifier,
+	}
+	ingest := ratingHandle(t)
+	if err := ingest(ctx, evt); err != nil {
+		t.Fatalf("ingest: %v", err)
+	}
+
+	notifs := notifier.All()
+	if len(notifs) != 1 {
+		t.Fatalf("notifications = %d, want exactly one (bob's rating of alice's post)", len(notifs))
+	}
+	n := notifs[0]
+	// Module is filled in by the host's pre-bound notifier at dispatch
+	// time, so a direct Handle call can't assert it — Type and For are
+	// what this module owns.
+	if n.Type != "post.rated" || n.For != alice.pubkey() {
+		t.Fatalf("notification = %+v, want post.rated for alice", n)
+	}
+	var p struct {
+		PostID string  `json:"postId"`
+		Rater  string  `json:"rater"`
+		Tag    string  `json:"tag"`
+		Value  float64 `json:"quality"`
+	}
+	if err := json.Unmarshal(mustMarshal(t, n.Payload), &p); err != nil {
+		t.Fatalf("unmarshal payload: %v", err)
+	}
+	if p.PostID != created.Note.ID || p.Rater != "bob" || p.Tag != "golang" || p.Value != 0.9 {
+		t.Fatalf("payload = %+v, want bob's rating of the post under golang at 0.9", p)
+	}
+
+	// The same rating authored by alice — the post's own author — must
+	// not notify: ADR 0024's skip-when-signer-is-the-interested-party rule.
+	notifier2 := &module.MemoryNotifier{}
+	ctx2 := module.Context{Context: context.Background(), Store: alice.store, Notify: notifier2}
+	selfEvt := &nostr.Event{
+		ID: "self-rating", PubKey: alice.pubkey(), Kind: rating.KindRating, Content: string(payload),
+		Tags: evt.Tags,
+	}
+	if err := ingest(ctx2, selfEvt); err != nil {
+		t.Fatalf("ingest self: %v", err)
+	}
+	if got := len(notifier2.All()); got != 0 {
+		t.Fatalf("self-authored rating produced %d notifications, want 0", got)
+	}
+}
+
+// ratingHandle pulls the "ratings" subscription's Handle out of a fresh
+// module instance, the same boundary the engine dispatches through.
+func ratingHandle(t *testing.T) func(module.Context, *nostr.Event) error {
+	t.Helper()
+	for _, sub := range (&rating.Rating{}).Subscriptions() {
+		if sub.Name == "ratings" {
+			return sub.Handle
+		}
+	}
+	t.Fatal(`no "ratings" subscription found`)
+	return nil
+}
+
+func mustMarshal(t *testing.T, v any) []byte {
+	t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	return b
+}

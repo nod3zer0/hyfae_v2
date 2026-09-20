@@ -1,0 +1,188 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:frontend/shared/engine_provider.dart';
+import 'package:frontend/shared/providers/notification_provider.dart';
+import 'package:frontend/src/core/contracts/backend_contracts.dart';
+import 'package:frontend/src/core/contracts/backend_endpoints.dart';
+import 'package:frontend/src/core/ffi/hyfae_engine.dart';
+
+/// Answers notification.list and notification.markRead with scripted
+/// payloads — the same shape dm's suite uses.
+class _NotificationEngine implements HyfaeEngine {
+  _NotificationEngine({
+    Map<String, Object?> Function(String op)? onQuery,
+    void Function(EngineRequest request)? onSend,
+  })  : _onQuery = onQuery,
+        _onSend = onSend;
+
+  final Map<String, Object?> Function(String op)? _onQuery;
+  final void Function(EngineRequest request)? _onSend;
+  final _controller = StreamController<EngineEvent>.broadcast();
+
+  void emitEvent(EngineEvent event) => _controller.add(event);
+
+  @override
+  Stream<EngineEvent> get events => _controller.stream;
+
+  @override
+  Future<void> initialize() async {}
+
+  @override
+  Future<void> shutdown() async => _controller.close();
+
+  @override
+  Future<int> send(EngineRequest request) async {
+    _onSend?.call(request);
+    if (request.module == BackendEndpoints.notificationModule) {
+      final payload = _onQuery?.call(request.operation) ??
+          <String, Object?>{'items': <Object>[], 'unreadCount': 0};
+      _controller.add(EngineEvent(
+        type: 'result',
+        module: request.module,
+        operation: request.operation,
+        requestId: request.requestId,
+        payload: payload,
+      ));
+    } else {
+      _controller.add(EngineEvent(
+        type: 'ack',
+        module: request.module,
+        operation: request.operation,
+        requestId: request.requestId,
+      ));
+    }
+    return 0;
+  }
+}
+
+Future<void> _waitUntilLoaded(ProviderContainer container) async {
+  final completer = Completer<void>();
+  container.listen<NotificationCenterState>(
+    notificationCenterProvider,
+    (prev, next) {
+      if (!next.loading && !completer.isCompleted) completer.complete();
+    },
+    fireImmediately: true,
+  );
+  await completer.future.timeout(const Duration(seconds: 2));
+}
+
+void main() {
+  test('notificationCenterProvider maps items and the unread count', () async {
+    final engine = _NotificationEngine(onQuery: (op) {
+      if (op == BackendEndpoints.notificationList) {
+        return {
+          'items': [
+            {
+              'id': 'n1',
+              'module': 'comment',
+              'type': 'post.commented',
+              'payload': {'author': 'bob', 'excerpt': 'nice post'},
+              'createdAt': 300,
+              'read': false,
+            },
+            {
+              'id': 'n2',
+              'module': 'dm',
+              'type': 'dm.message.received',
+              'payload': {'from': 'carol', 'content': 'hi'},
+              'createdAt': 100,
+              'read': true,
+            },
+          ],
+          'unreadCount': 1,
+        };
+      }
+      return {'unreadCount': 0};
+    });
+
+    final container = ProviderContainer(
+      overrides: [engineProvider.overrideWithValue(engine)],
+    );
+    addTearDown(container.dispose);
+
+    await _waitUntilLoaded(container);
+    final state = container.read(notificationCenterProvider);
+    expect(state.items, hasLength(2));
+    expect(state.items.first.type, 'post.commented');
+    expect(state.items.first.payload['excerpt'], 'nice post');
+    expect(state.items.last.read, isTrue);
+    expect(state.unreadCount, 1);
+    expect(state.error, isNull);
+  });
+
+  test('a notification event from any module refreshes the center', () async {
+    var listCalls = 0;
+    final engine = _NotificationEngine(onQuery: (op) {
+      if (op == BackendEndpoints.notificationList) {
+        listCalls++;
+        return {
+          'items': <Object>[],
+          'unreadCount': listCalls > 1 ? 1 : 0,
+        };
+      }
+      return {'unreadCount': 1};
+    });
+
+    final container = ProviderContainer(
+      overrides: [engineProvider.overrideWithValue(engine)],
+    );
+    addTearDown(container.dispose);
+
+    await _waitUntilLoaded(container);
+    expect(container.read(notificationCenterProvider).unreadCount, 0);
+
+    // A friendship notification (not dm) must still refresh — the center
+    // is a parallel consumer of every module's events, not one module's.
+    engine.emitEvent(const EngineEvent(
+      type: 'notification',
+      module: 'friendship',
+      operation: 'friendship.request.received',
+      payload: <String, Object?>{},
+    ));
+
+    final completer = Completer<void>();
+    container.listen<NotificationCenterState>(
+      notificationCenterProvider,
+      (prev, next) {
+        if (next.unreadCount == 1 && !completer.isCompleted) {
+          completer.complete();
+        }
+      },
+    );
+    await completer.future.timeout(const Duration(seconds: 2));
+    expect(listCalls, greaterThanOrEqualTo(2));
+  });
+
+  test('markRead forwards the ids and refreshes', () async {
+    String? seenOp;
+    Map<String, Object?>? seenPayload;
+    final engine = _NotificationEngine(
+      onQuery: (op) {
+        if (op == BackendEndpoints.notificationList) {
+          return {'items': <Object>[], 'unreadCount': 2};
+        }
+        return {'unreadCount': 0};
+      },
+      onSend: (req) {
+        if (req.operation == BackendEndpoints.notificationMarkRead) {
+          seenOp = req.operation;
+          seenPayload = req.payload;
+        }
+      },
+    );
+
+    final container = ProviderContainer(
+      overrides: [engineProvider.overrideWithValue(engine)],
+    );
+    addTearDown(container.dispose);
+
+    await _waitUntilLoaded(container);
+    await container.read(notificationCenterProvider.notifier).markRead(ids: ['n1']);
+
+    expect(seenOp, BackendEndpoints.notificationMarkRead);
+    expect(seenPayload?['ids'], ['n1']);
+  });
+}

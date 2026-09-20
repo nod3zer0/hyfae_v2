@@ -266,7 +266,46 @@ func ingestComment(ctx module.Context, evt *nostr.Event) error {
 	}
 
 	note := noteFromCommentEvent(*evt, root.Tags, &network.NoteRef{ID: parentID, Root: rootID, Author: parentAuthor})
-	return ctx.Store.Notes().Save(ctx, note)
+	if err := ctx.Store.Notes().Save(ctx, note); err != nil {
+		return err
+	}
+
+	// ADR 0024's emission discipline: notify from ingest only (never a
+	// module's own write op — handleCreate's author already knows what they
+	// just wrote), and never the signer themselves — the one person this
+	// comment is definitively not news for.
+	if root.Author.Node.Pubkey != evt.PubKey {
+		if err := ctx.Notify.Notify(ctx, module.Notification{
+			Type: "post.commented",
+			For:  root.Author.Node.Pubkey,
+			Payload: struct {
+				CommentID string `json:"commentId"`
+				RootID     string `json:"rootId"`
+				Author    string `json:"author"`
+				Excerpt   string `json:"excerpt"`
+			}{
+				CommentID: evt.ID,
+				RootID:    rootID,
+				Author:    evt.PubKey,
+				Excerpt:   excerpt(evt.Content, 140),
+			},
+		}); err != nil {
+			return fmt.Errorf("comment: notify post author: %w", err)
+		}
+	}
+	return nil
+}
+
+// excerpt truncates content to at most limit runes on a rune boundary (a
+// byte-index slice would split a multi-byte character mid-sequence),
+// appending an ellipsis when anything was cut — a notification's payload
+// carries a preview, not the whole comment.
+func excerpt(content string, limit int) string {
+	runes := []rune(content)
+	if len(runes) <= limit {
+		return content
+	}
+	return string(runes[:limit]) + "…"
 }
 
 // noteFromCommentEvent builds the local storage representation of a signed

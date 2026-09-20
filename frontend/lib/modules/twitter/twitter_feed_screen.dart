@@ -15,6 +15,7 @@ import 'twitter_feed_provider.dart';
 import 'twitter_friends_feed_provider.dart';
 import 'twitter_tag_feed_provider.dart';
 import '../profile/profile_screen.dart';
+import '../notifications/notification_bell.dart';
 import 'twitter_post_screen.dart';
 import 'widgets/twitter_post_card.dart';
 
@@ -131,6 +132,7 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen>
           ],
         ),
         actions: <Widget>[
+          const NotificationBell(),
           IconButton(
             icon: const Icon(Icons.add_circle_outline, size: 20),
             color: HyfaeColors.textMuted,

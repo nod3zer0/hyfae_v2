@@ -855,14 +855,54 @@ func ingestRating(ctx module.Context, evt *nostr.Event) error {
 		ctx.Log.Error("malformed rating event", "error", err)
 		return nil
 	}
-	return ctx.Store.Ratings().Save(ctx, repository.Rating{
+	if err := ctx.Store.Ratings().Save(ctx, repository.Rating{
 		PostID:       postTag[1],
 		RaterPubkey:  evt.PubKey,
 		AuthorPubkey: authorTag[1],
 		Agreement:    w.Agreement,
 		Quality:      w.Quality,
 		CreatedAt:    int64(evt.CreatedAt),
-	})
+	}); err != nil {
+		return err
+	}
+
+	// ADR 0024's emission discipline: notify from ingest only (never
+	// handleRate's own write op), and never the signer themselves — the
+	// one person whose rating of their own post this is definitively not
+	// news for.
+	if authorTag[1] != evt.PubKey {
+		if err := ctx.Notify.Notify(ctx, module.Notification{
+			Type: "post.rated",
+			For:  authorTag[1],
+			Payload: struct {
+				PostID string  `json:"postId"`
+				Rater  string  `json:"rater"`
+				Tag    string  `json:"tag"`
+				Value float64 `json:"quality"`
+			}{
+				PostID: postTag[1],
+				Rater:  evt.PubKey,
+				Tag:    ratingTag(evt),
+				Value:  w.Quality,
+			},
+		}); err != nil {
+			return fmt.Errorf("rating: notify post author: %w", err)
+		}
+	}
+	return nil
+}
+
+// ratingTag picks the single tag a post.rated notification names: the
+// event's first t-tag — the rating applies to all of the post's tags at
+// once, but a notification previews one, and the first is the post's own
+// primary one. Empty when the post carries none.
+func ratingTag(evt *nostr.Event) string {
+	for _, tag := range evt.Tags {
+		if len(tag) >= 2 && tag[0] == "t" {
+			return tag[1]
+		}
+	}
+	return ""
 }
 
 func ingestDispute(ctx module.Context, evt *nostr.Event) error {
