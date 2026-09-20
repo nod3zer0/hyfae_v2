@@ -235,13 +235,41 @@ func TestPublish_FailsWhenPublishErrorOnAllRelays(t *testing.T) {
 	assert.ErrorContains(t, err, "write timeout")
 }
 
-func TestPublish_NoEndpointsReturnsNil(t *testing.T) {
-	// Owner has no relay list → Rendezvous returns empty endpoints.
+func TestPublish_NoEndpointsFallsBackToBootstrapRelays(t *testing.T) {
+	// Owner has no relay list, no pins, no followers → Rendezvous
+	// returns an empty plan. Lvp-finishing ticket 02 changed the
+	// contract: an empty publish plan falls back to DefaultBootstrapRelays
+	// (the same treatment Subscribe got in ticket 35) — a day-zero
+	// friend request or DM must leave the node somewhere, not be
+	// stored-but-never-sent.
 	view := NewNetworkView()
+	view.SetTransportUsable(TransportWSS, true)
+	conn := &fakeConn{}
 	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	mgr.RegisterDialer(&fakeDialer{transport: TransportWSS, conn: conn})
 
 	err := mgr.Publish(makeNote())
-	assert.NoError(t, err, "nothing to send to is not an error")
+	assert.NoError(t, err, "the fallback plan carries the send")
+	assert.Len(t, conn.publishedSnapshot(), len(DefaultBootstrapRelays),
+		"the note left the node via every bootstrap relay")
+}
+
+// The user's off-verdict overrides the fallback too: a disabled bootstrap
+// relay is not a fallback target (lvp-finishing ticket 02).
+func TestPublish_FallbackSkipsUserDisabledRelays(t *testing.T) {
+	view := NewNetworkView()
+	view.SetTransportUsable(TransportWSS, true)
+	for _, r := range DefaultBootstrapRelays {
+		view.SetUserDisabled(r.ID, true)
+	}
+
+	conn := &fakeConn{}
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	mgr.RegisterDialer(&fakeDialer{transport: TransportWSS, conn: conn})
+
+	err := mgr.Publish(makeNote())
+	assert.NoError(t, err, "nothing left to send to is not an error")
+	assert.Empty(t, conn.publishedSnapshot(), "a fully disabled fallback set sends nothing")
 }
 
 // ─── Subscribe ───────────────────────────────────────────────────────────────

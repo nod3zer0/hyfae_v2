@@ -244,3 +244,78 @@ func TestPinnedRelaysSurviveRestart(t *testing.T) {
 	require.Len(t, out3.Items, 1)
 	assert.Equal(t, "wss://keep2.example", out3.Items[0].URL)
 }
+
+type listResponseFull struct {
+	Items []struct {
+		URL       string `json:"url"`
+		IsCustom  bool   `json:"isCustom"`
+		RelayType string `json:"relayType"`
+		Source    string `json:"source"`
+		Disabled  bool   `json:"disabled"`
+	} `json:"items"`
+}
+
+// TestSetEnabledPersistsAndRestoresAcrossRestart (lvp-finishing ticket 02):
+// disabling a fallback relay is a durable verdict — it must be excluded
+// from the fallback set after a restart, not just until one.
+func TestSetEnabledPersistsAndRestoresAcrossRestart(t *testing.T) {
+	dir := t.TempDir()
+	dsn := filepath.Join(dir, "relays.db")
+
+	_, e1, _ := newSetupWithStore(t, dsn)
+	// A pin and a disable in session one.
+	invoke(t, e1, "relay", "add", map[string]string{"url": "wss://pinned.example"})
+	// Disable one of the DefaultBootstrapRelays seeds.
+	invoke(t, e1, "relay", "set_enabled", map[string]any{"url": network.DefaultBootstrapRelays[0].ID, "enabled": false})
+
+	// Session two, same database: the verdict survives.
+	host2, e2, _ := newSetupWithStore(t, dsn)
+
+	// The pinned relay came back as a pin.
+	resp := invoke(t, e2, "relay", "list", struct{}{})
+	var list listResponseFull
+	require.NoError(t, json.Unmarshal(resp, &list))
+	sawPinned := false
+	for _, it := range list.Items {
+		if it.URL == "wss://pinned.example" && it.Source == relay.SourcePinned {
+			sawPinned = true
+		}
+	}
+	assert.True(t, sawPinned, "pin survived the restart: %+v", list.Items)
+
+	// The disabled fallback is off the plan: rankEndpoints skips it, so
+	// the manager's publish fallback must not dial it. Direct check on
+	// the view the module restored into.
+	assert.True(t, host2.view.IsUserDisabled(network.DefaultBootstrapRelays[0].ID),
+		"the disabled verdict survived the restart into the view")
+}
+
+// TestSetEnabledRoundTripListsDisabledVerdicts: a disabled relay that is
+// not connected still shows in the list, flagged, so the verdict is
+// visible and reversible (lvp-finishing ticket 02).
+func TestSetEnabledRoundTripListsDisabledVerdicts(t *testing.T) {
+	_, e, _ := newSetupWithStore(t, filepath.Join(t.TempDir(), "relays.db"))
+	invoke(t, e, "relay", "set_enabled", map[string]any{"url": "wss://never-connected.example", "enabled": false})
+
+	resp := invoke(t, e, "relay", "list", struct{}{})
+	var list listResponseFull
+	require.NoError(t, json.Unmarshal(resp, &list))
+	found := false
+	for _, it := range list.Items {
+		if it.URL == "wss://never-connected.example" && it.Disabled {
+			found = true
+		}
+	}
+	assert.True(t, found, "disabled verdict for an unconnected relay surfaced in the list: %+v", list.Items)
+
+	// Re-enable: the row loses the flag and, being unpinned and
+	// unconnected, leaves the list again.
+	invoke(t, e, "relay", "set_enabled", map[string]any{"url": "wss://never-connected.example", "enabled": true})
+	resp = invoke(t, e, "relay", "list", struct{}{})
+	require.NoError(t, json.Unmarshal(resp, &list))
+	for _, it := range list.Items {
+		if it.URL == "wss://never-connected.example" {
+			t.Fatalf("re-enabled, unpinned, unconnected relay still listed: %+v", it)
+		}
+	}
+}

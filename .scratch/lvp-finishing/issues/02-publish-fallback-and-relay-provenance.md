@@ -32,4 +32,25 @@ seeds). Each row removable/disable-able.
 day-zero empty-publish-plan bug (wiring itself is correct both sides;
 the gift wrap never left the node).
 
-**Status:** unstarted
+**Status:** done (2026-09-20)
+
+Implemented as designed. Notes:
+- Publish fallback lives in ConnectionManager.Publish (same place as
+  Subscribe's): empty plan -> DefaultBootstrapRelays through
+  rankEndpoints, which filters user-disabled relays.
+- user_disabled is a column on the relays table (ensureRelayColumns
+  data-preserving migration); SetDisabled upserts the flag without
+  touching relay_type, so a disable on a pinned relay survives a re-add.
+- rankEndpoints filters disabled relays everywhere; Convergence's
+  targetRelaysFor skips disabled pins too.
+- relay.set_enabled fires the pump replan asynchronously (unlike
+  remove's synchronous fire -- nothing in its flow depends on the
+  replan ordering, and a replan re-dials live relays).
+- handleList is now a three-source view: connected relays tagged
+  pinned/discovered/fallback, plus disabled-but-unconnected verdicts from
+  the store so a verdict is always visible and reversible.
+- New FFI init flag disableBootstrapRelays pre-seeds off-verdicts before
+  the engine starts, making the roundtrip suite hermetic (its post.create
+  previously sent real test events to damus.io/nos.lol/nostr.band!).
+- Environmental, not this ticket: swarm Go tests + gateway still fail on
+  port 4002 held by the running desktop app.

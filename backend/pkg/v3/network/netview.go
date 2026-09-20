@@ -65,6 +65,12 @@ type NetworkView struct {
 	// Convergence always keeps every pinned relay connected regardless of
 	// whether it also wins coverage selection.
 	pinned map[string]Relay
+
+	// userDisabled holds the user's off-verdicts (lvp-finishing ticket
+	// 02), the inverse of pinned: relays the node would otherwise use
+	// (a bootstrap fallback, a discovered adoptee, a pin) that the user
+	// explicitly turned off. Excluded from every plan, both directions.
+	userDisabled map[string]bool
 }
 
 // congestionEntry is one trusted peer's congestion report about a relay.
@@ -105,7 +111,32 @@ func NewNetworkView() *NetworkView {
 		discovered:     make(map[string][]Relay),
 		peerCongestion: make(map[string][]congestionEntry),
 		pinned:         make(map[string]Relay),
+		userDisabled:   make(map[string]bool),
 	}
+}
+
+// ─── User-disabled relays ──────────────────────────────────────────────────────
+
+// SetUserDisabled records the user's verdict on a relay (lvp-finishing
+// ticket 02). A disabled relay is excluded from every plan the view feeds
+// -- rankEndpoints skips it, the pump's fallback union drops it, and
+// Convergence neither connects nor keeps it. The relay module persists the
+// same verdict in the store and restores it here at Provision.
+func (v *NetworkView) SetUserDisabled(id string, disabled bool) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if disabled {
+		v.userDisabled[id] = true
+	} else {
+		delete(v.userDisabled, id)
+	}
+}
+
+// IsUserDisabled reports whether the user turned this relay off.
+func (v *NetworkView) IsUserDisabled(id string) bool {
+	v.mu.RLock()
+	defer v.mu.RUnlock()
+	return v.userDisabled[id]
 }
 
 // ─── Pinned relays ─────────────────────────────────────────────────────────────

@@ -94,6 +94,7 @@ abstract final class BackendEndpoints {
   static const String relayAdd = 'add';
   static const String relayRemove = 'remove';
   static const String relaySetType = 'set_type';
+  static const String relaySetEnabled = 'set_enabled';
 
   // ── rendezvous / wantlist (archive mode) ────────────────────────────────
 
@@ -189,7 +190,7 @@ abstract final class BackendEndpoints {
     ratingModule: [ratingRate, ratingDispute, ratingDisputesFor],
     friendshipModule: [friendshipList, friendshipRequest, friendshipRespond],
     followModule: [followList, followAdd, followRemove],
-    relayModule: [relayList, relayAdd, relayRemove, relaySetType],
+    relayModule: [relayList, relayAdd, relayRemove, relaySetType, relaySetEnabled],
     rendezvousModule: [rendezvousCoverageGet, rendezvousWantlistBroadcast],
     swarmModule: [
       swarmStatus,

@@ -634,6 +634,21 @@ _None._
 |---|---|
 | `ok` | `bool` |
 
+### relay.set_enabled
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `url` | `string` |
+| `enabled` | `bool` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `ok` | `bool` |
+
 ### relay.set_type
 
 **Request**

@@ -70,6 +70,10 @@ func NewStore(dsn string) (*SQLStore, error) {
 		pool.Close()
 		return nil, fmt.Errorf("ensure wiki_revisions columns: %w", err)
 	}
+	if err := ensureRelayColumns(pool); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("ensure relays columns: %w", err)
+	}
 	if _, err = pool.Exec(schema); err != nil {
 		pool.Close()
 		return nil, fmt.Errorf("apply schema: %w", err)
@@ -97,6 +101,13 @@ func ensureNoteColumns(pool *sql.DB) error {
 // reasoning and mechanism as ensureNoteThreadColumns.
 func ensureWikiRevisionColumns(pool *sql.DB) error {
 	return ensureColumns(pool, "wiki_revisions", columnDef{"raw_event", "BLOB"})
+}
+
+// ensureRelayColumns adds lvp-finishing ticket 02's user_disabled flag to
+// a relays table created by a build predating it -- same data-preserving
+// PRAGMA convention as ensureNoteColumns.
+func ensureRelayColumns(pool *sql.DB) error {
+	return ensureColumns(pool, "relays", columnDef{"user_disabled", "INTEGER NOT NULL DEFAULT 0"})
 }
 
 // columnDef is one column ensureColumns can add if missing.

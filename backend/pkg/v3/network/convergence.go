@@ -202,6 +202,11 @@ func (c *Convergence) targetRelaysFor(pinned []Relay) []Relay {
 	seen := make(map[string]struct{}, len(pinned)+len(coverage)+len(discovered))
 	out := make([]Relay, 0, len(pinned)+len(coverage)+len(discovered))
 	for _, r := range pinned {
+		// The user's off-verdict outranks even a pin here (lvp-finishing
+		// ticket 02): a disabled relay is connected by nobody.
+		if c.view.IsUserDisabled(r.ID) {
+			continue
+		}
 		seen[r.ID] = struct{}{}
 		out = append(out, r)
 	}

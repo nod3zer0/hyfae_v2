@@ -113,23 +113,60 @@ class _ActiveRelayListState extends ConsumerState<_ActiveRelayList> {
                 );
               }
               return Column(
-                children: relays.map((r) => ListTile(
+                children: relays.map((r) {
+                  final enabled = !r.disabled;
+                  return ListTile(
                   dense: true,
                   contentPadding: EdgeInsets.zero,
                   title: Row(
                     children: [
-                      Expanded(child: Text(r.url, style: const TextStyle(color: HyfaeColors.text, fontSize: 14))),
+                      Expanded(
+                        child: Text(
+                          r.url,
+                          style: TextStyle(
+                            color: enabled ? HyfaeColors.text : HyfaeColors.textMuted,
+                            fontSize: 14,
+                            decoration: r.disabled ? TextDecoration.lineThrough : null,
+                          ),
+                        ),
+                      ),
                       _RelayTypeBadge(relayType: r.relayType),
+                      const SizedBox(width: 4),
+                      _ProvenanceBadge(source: r.source),
                     ],
                   ),
-                  subtitle: Text(r.isCustom ? "Custom Relay" : "Bootstrapped Relay", style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 11)),
+                  subtitle: Text(
+                    r.source == 'pinned'
+                        ? (r.disabled ? 'Pinned - disabled' : 'Pinned relay')
+                        : r.source == 'fallback'
+                            ? (r.disabled ? 'Bootstrap fallback - disabled' : 'Bootstrap fallback relay')
+                            : (r.disabled ? 'Discovered - disabled' : 'Discovered relay'),
+                    style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 11),
+                  ),
                   trailing: PopupMenuButton<String>(
                     icon: const Icon(Icons.more_vert, color: HyfaeColors.textMuted, size: 18),
                     color: HyfaeColors.card,
-                    onSelected: (value) => value == 'delete'
-                        ? _mutate('remove relay', (n) => n.removeRelay(r.url))
-                        : _mutate('set relay type', (n) => n.setRelayType(r.url, value)),
+                    onSelected: (value) {
+                      switch (value) {
+                        case 'delete':
+                          _mutate('remove relay', (n) => n.removeRelay(r.url));
+                        case 'toggle':
+                          _mutate(
+                            r.disabled ? 'enable relay' : 'disable relay',
+                            (n) => n.setRelayEnabled(r.url, !r.disabled),
+                          );
+                        default:
+                          _mutate('set relay type', (n) => n.setRelayType(r.url, value));
+                      }
+                    },
                     itemBuilder: (context) => [
+                      PopupMenuItem(
+                        value: 'toggle',
+                        child: Text(
+                          r.disabled ? 'Enable' : 'Disable',
+                          style: const TextStyle(color: HyfaeColors.text, fontSize: 13),
+                        ),
+                      ),
                       const PopupMenuItem(value: 'general', child: Text('General', style: TextStyle(color: HyfaeColors.text, fontSize: 13))),
                       const PopupMenuItem(value: 'inbox', child: Text('Inbox (read)', style: TextStyle(color: HyfaeColors.text, fontSize: 13))),
                       const PopupMenuItem(value: 'outbox', child: Text('Outbox (write)', style: TextStyle(color: HyfaeColors.text, fontSize: 13))),
@@ -137,7 +174,7 @@ class _ActiveRelayListState extends ConsumerState<_ActiveRelayList> {
                       const PopupMenuItem(value: 'delete', child: Text('Remove', style: TextStyle(color: Colors.redAccent, fontSize: 13))),
                     ],
                   ),
-                )).toList(),
+                );}).toList(),
               );
             },
             loading: () => const Center(child: CircularProgressIndicator(color: HyfaeColors.accent)),
@@ -261,6 +298,30 @@ class _CoverageSection extends ConsumerWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _ProvenanceBadge extends StatelessWidget {
+  const _ProvenanceBadge({required this.source});
+  final String source;
+
+  @override
+  Widget build(BuildContext context) {
+    final (label, color) = switch (source) {
+      'pinned' => ('PIN', HyfaeColors.accent),
+      'fallback' => ('SEED', HyfaeColors.amber),
+      _ => ('DSC', Colors.blueGrey),
+    };
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.15),
+        borderRadius: BorderRadius.circular(4),
+        border: Border.all(color: color.withValues(alpha: 0.4), width: 0.5),
+      ),
+      child: Text(label, style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.bold)),
     );
   }
 }

@@ -61,7 +61,18 @@ func (c *ConnectionManager) RegisterDialer(d Dialer) {
 // Fan-out is best-effort: a failed relay is skipped and the next is tried.
 // Returns an error only when every endpoint failed.
 func (c *ConnectionManager) Publish(note Note) error {
-	return c.publishTo(note, c.rendezvous.GetPublishRelays(note), "publish")
+	endpoints := c.rendezvous.GetPublishRelays(note)
+	if len(endpoints) == 0 {
+		// The same treatment Subscribe already got (ticket 35): a
+		// day-zero node with no pins, no outbox, and no followers
+		// would otherwise store a friend request or DM locally and
+		// silently never send it -- Published: false, nothing
+		// surfaced. A message that goes somewhere public is the
+		// nostr model's own assumption, so the empty plan falls back
+		// to the bootstrap seeds (lvp-finishing ticket 02).
+		endpoints = c.rendezvous.rankEndpoints(DefaultBootstrapRelays)
+	}
+	return c.publishTo(note, endpoints, "publish")
 }
 
 // Mirror re-publishes note verbatim to relays that do not already have it (those

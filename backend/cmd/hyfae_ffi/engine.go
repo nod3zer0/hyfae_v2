@@ -142,6 +142,13 @@ func InitEngine(configJSON string) {
 
 	var config struct {
 		DataDir string `json:"dataDir"`
+		// DisableBootstrapRelays pre-seeds an off-verdict for every
+		// DefaultBootstrapRelays seed before the engine starts (test
+		// isolation, lvp-finishing ticket 02): the relay module's
+		// Provision restores the verdicts into the view before the
+		// standing pump stands, so a hermetic test engine dials nothing.
+		// Production never sets it.
+		DisableBootstrapRelays bool `json:"disableBootstrapRelays"`
 	}
 	_ = json.Unmarshal([]byte(configJSON), &config)
 
@@ -169,6 +176,12 @@ func InitEngine(configJSON string) {
 		social.Contact{Node: social.NewNode(id.Signer.Pubkey(), "")},
 		store,
 	)
+
+	if config.DisableBootstrapRelays {
+		for _, seed := range network.DefaultBootstrapRelays {
+			_ = store.Relay().SetDisabled(context.Background(), seed.ID, true)
+		}
+	}
 
 	// The relay module resolves its NetworkView/ConnectionManager from a
 	// sibling module registered under "relayhost" — see relayHost above.

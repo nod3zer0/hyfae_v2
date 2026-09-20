@@ -110,8 +110,9 @@ type Rating struct {
 }
 
 type Relay struct {
-	Url       string
-	RelayType int64
+	Url          string
+	RelayType    int64
+	UserDisabled int64
 }
 
 type TagDispute struct {

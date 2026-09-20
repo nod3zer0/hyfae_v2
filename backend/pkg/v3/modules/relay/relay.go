@@ -132,6 +132,18 @@ func (r *Relay) Provision(ctx module.Context) error {
 		if err != nil {
 			return fmt.Errorf("relay: restore pinned relays: %w", err)
 		}
+		// The stored off-verdicts ride along on the same read: a disabled
+		// relay must stay out of every plan across a restart, not just
+		// until the next one (lvp-finishing ticket 02).
+		all, err := r.relays.ListAll(ctx)
+		if err != nil {
+			return fmt.Errorf("relay: restore relay verdicts: %w", err)
+		}
+		for _, row := range all {
+			if row.UserDisabled {
+				r.view.SetUserDisabled(row.URL, true)
+			}
+		}
 		for _, pin := range pins {
 			rel := network.Relay{
 				ID:        pin.URL,
@@ -192,17 +204,33 @@ func parseType(s string) (network.RelayType, error) {
 }
 
 // ListItem matches the Dart `RelayModel` fields exactly — the UI parses
-// url / isCustom / relayType directly off `items[]`.
+// url / isCustom / relayType directly off `items[]` — plus the
+// provenance field (lvp-finishing ticket 02): which of the three sources
+// put this relay in front of the user.
 type ListItem struct {
 	URL       string `json:"url"`
 	IsCustom  bool   `json:"isCustom"`
 	RelayType string `json:"relayType"`
+	// Source is "pinned" (the user added it), "discovered" (a trusted
+	// peer's signal / coverage / tag activity chose it), or "fallback"
+	// (a DefaultBootstrapRelays seed). Empty on rows from older servers.
+	Source string `json:"source,omitempty"`
+	// Disabled is the persisted off-verdict: the relay is excluded from
+	// every plan, both directions, until re-enabled.
+	Disabled bool `json:"disabled,omitempty"`
 }
 
 // ListResponse is `relay.list`'s payload.
 type ListResponse struct {
 	Items []ListItem `json:"items"`
 }
+
+// Provenance labels for ListItem.Source.
+const (
+	SourcePinned     = "pinned"
+	SourceDiscovered = "discovered"
+	SourceFallback   = "fallback"
+)
 
 // AddRequest is `relay.add`'s payload: URL plus optional type (default
 // general).
@@ -237,6 +265,19 @@ type SetTypeResponse struct {
 	OK bool `json:"ok"`
 }
 
+// SetEnabledRequest is `relay.set_enabled`'s payload (lvp-finishing
+// ticket 02): the off/on verdict for one relay, whichever source it
+// came from.
+type SetEnabledRequest struct {
+	URL     string `json:"url"`
+	Enabled bool   `json:"enabled"`
+}
+
+// SetEnabledResponse acknowledges the verdict.
+type SetEnabledResponse struct {
+	OK bool `json:"ok"`
+}
+
 // Operations exposes list / add / remove / set_type, all built through
 // module.Op so apidoc reflects their request/response types.
 func (r *Relay) Operations() []module.Operation {
@@ -247,16 +288,25 @@ func (r *Relay) Operations() []module.Operation {
 		module.Op("add", r.handleAdd),
 		module.Op("remove", r.handleRemove),
 		module.Op("set_type", r.handleSetType),
+		module.Op("set_enabled", r.handleSetEnabled),
 	}
 }
 
-// handleList returns every relay with a live pooled connection, decorated
-// with the fields the Node Status UI renders today. isCustom is derived
-// from the pinned set, relayType from each relay's RelayType.
+// handleList is the Node Status relay list as a three-source view
+// (lvp-finishing ticket 02): every relay the node is actually using,
+// each labeled with its provenance — pinned (user-added), discovered
+// (coverage / tag activity / trusted peers' signals chose it), fallback
+// (a DefaultBootstrapRelays seed). A user-disabled relay still lists,
+// flagged, so the verdict is visible and reversible; it is excluded
+// from every plan but never hidden from the person who made it.
 func (r *Relay) handleList(_ context.Context) (ListResponse, error) {
 	pinned := make(map[string]struct{})
 	for _, p := range r.view.PinnedRelays() {
 		pinned[p.ID] = struct{}{}
+	}
+	fallback := make(map[string]struct{})
+	for _, b := range network.DefaultBootstrapRelays {
+		fallback[b.ID] = struct{}{}
 	}
 
 	connected := r.conn.ConnectedRelayIDs()
@@ -272,11 +322,58 @@ func (r *Relay) handleList(_ context.Context) (ListResponse, error) {
 			continue // no dialable address surfaced — would confuse the UI
 		}
 		_, isCustom := pinned[id]
+		source := SourceDiscovered
+		if _, isPinned := pinned[id]; isPinned {
+			source = SourcePinned
+		} else if _, isFallback := fallback[id]; isFallback {
+			source = SourceFallback
+		}
 		items = append(items, ListItem{
 			URL:       url,
 			IsCustom:  isCustom,
 			RelayType: typeString(rel.Type),
+			Source:    source,
+			Disabled:  r.view.IsUserDisabled(id),
 		})
+	}
+
+	// Disabled verdicts for relays not currently connected surface too —
+	// a verdict the user can't see is a verdict they can't undo. Sourced
+	// from the store, the only place a disable for an unconnected relay
+	// is recorded at all.
+	if r.relays != nil {
+		rows, err := r.relays.ListAll(context.Background())
+		if err == nil {
+			listed := make(map[string]struct{}, len(items))
+			for _, it := range items {
+				listed[it.URL] = struct{}{}
+			}
+			for _, row := range rows {
+				if !row.UserDisabled {
+					continue
+				}
+				if _, have := listed[row.URL]; have {
+					continue
+				}
+				_, isPinned := pinned[row.URL]
+				_, isFallback := fallback[row.URL]
+				source := SourceDiscovered
+				if isPinned {
+					source = SourcePinned
+				} else if isFallback {
+					source = SourceFallback
+				}
+				items = append(items, ListItem{
+					URL:       row.URL,
+					IsCustom:  isPinned,
+					RelayType: typeGeneral,
+					Source:    source,
+					Disabled:  true,
+				})
+			}
+		}
+		// A failed read degrades the list to its connected half — the
+		// shape every other read op here degrades to.
 	}
 	return ListResponse{Items: items}, nil
 }
@@ -384,6 +481,39 @@ func (r *Relay) handleSetType(ctx context.Context, req SetTypeRequest) (SetTypeR
 		}
 	}
 	return SetTypeResponse{OK: true}, nil
+}
+
+// handleSetEnabled persists and applies the user's off/on verdict for a
+// relay from any source (lvp-finishing ticket 02). Disabling applies to
+// both directions — the pump's fallback union and every publish plan —
+// because per-direction toggles are a v2 concern if ever needed; relay
+// type (inbox/outbox) already expresses direction.
+func (r *Relay) handleSetEnabled(ctx context.Context, req SetEnabledRequest) (SetEnabledResponse, error) {
+	url := strings.TrimSpace(req.URL)
+	if url == "" {
+		return SetEnabledResponse{}, fmt.Errorf("relay: url is required")
+	}
+	r.view.SetUserDisabled(url, !req.Enabled)
+	if r.relays != nil {
+		if err := r.relays.SetDisabled(ctx, url, !req.Enabled); err != nil {
+			return SetEnabledResponse{}, fmt.Errorf("relay: persist verdict for %s: %w", url, err)
+		}
+	}
+	// The pump re-plans on a verdict change just like on a pin change --
+	// but asynchronously, unlike handleRemove's synchronous fire. Remove
+	// must tear the standing subscription down before its SubCount-based
+	// disconnect decision, so its replan has to complete first; nothing
+	// here depends on that ordering, and a replan that re-dials live
+	// relays can take seconds -- an eternity to hold a module response
+	// for. The verdict itself is already durable and already applied to
+	// the view; the pump and Convergence each honor it on their own
+	// clocks, and a relay disabled while connected is disconnected by
+	// the next convergence tick even if the SubCount guard below skips.
+	go r.firePinsChanged()
+	if !req.Enabled && r.view.Health(url).SubCount == 0 {
+		_ = r.conn.Disconnect(url)
+	}
+	return SetEnabledResponse{OK: true}, nil
 }
 
 // firstWSSAddress returns the relay's first WSS URL, falling back to

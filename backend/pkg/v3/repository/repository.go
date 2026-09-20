@@ -198,14 +198,21 @@ type FriendshipRepository interface {
 	Delete(ctx context.Context, peerPubkey string) error
 }
 
-// RelayConfig is one manually pinned relay (ticket 34): every stored row is
-// a pin — auto-managed convergence relays are never written — so there is no
-// pinned flag, just the identity and the user's chosen classification.
+// RelayConfig is one stored relay row. Ticket 34 made every row a pin;
+// lvp-finishing ticket 02 adds the user_disabled flag so a fallback or
+// discovered relay the user turned off is itself a row — otherwise a
+// disable could not survive a restart (the store is the only state that
+// does). A row with UserDisabled set and no live pin is a disabled
+// relay, not a pin.
 type RelayConfig struct {
 	URL string
 	// RelayType is the user's classification (inbox/outbox/general),
 	// mirroring network.RelayType's integer values on the wire.
 	RelayType network.RelayType
+	// UserDisabled is the persisted "off" switch (lvp-finishing ticket
+	// 02): a disabled relay is excluded from the pump's fallback union,
+	// from discovered-set adoption, and from every publish plan.
+	UserDisabled bool
 }
 
 // RelayRepository persists pinned relays so manual configuration survives
@@ -219,6 +226,16 @@ type RelayRepository interface {
 	Delete(ctx context.Context, url string) error
 	// List returns every pinned relay, URL-ordered for determinism.
 	List(ctx context.Context) ([]RelayConfig, error)
+	// SetDisabled persists the user's enable/disable verdict for url.
+	// Disabling an unpinned relay inserts a row (that is the whole
+	// point: the verdict must outlive the process); enabling removes
+	// the flag, leaving any pin intact.
+	SetDisabled(ctx context.Context, url string, disabled bool) error
+	// ListAll returns every stored relay row, pins and disabled
+	// verdicts both, URL-ordered — the relay module's three-source
+	// provenance list reads this plus the view's pinned set plus the
+	// bootstrap defaults.
+	ListAll(ctx context.Context) ([]RelayConfig, error)
 }
 
 // FollowRepository persists follow edges (ticket 25): one-way public

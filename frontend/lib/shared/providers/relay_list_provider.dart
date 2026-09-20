@@ -7,7 +7,24 @@ class RelayModel {
   final String url;
   final bool isCustom;
   final String relayType;
-  RelayModel({required this.url, required this.isCustom, this.relayType = 'general'});
+
+  /// Which of the three sources put this relay in front of the user
+  /// (lvp-finishing ticket 02): pinned (user-added), discovered
+  /// (coverage / tag activity / trusted peers' signals), fallback
+  /// (a bootstrap seed).
+  final String source;
+
+  /// The persisted off-verdict: excluded from every plan, both
+  /// directions, until re-enabled.
+  final bool disabled;
+
+  RelayModel({
+    required this.url,
+    required this.isCustom,
+    this.relayType = 'general',
+    this.source = 'discovered',
+    this.disabled = false,
+  });
 }
 
 final relayListProvider = AsyncNotifierProvider<RelayListNotifier, List<RelayModel>>(RelayListNotifier.new);
@@ -32,6 +49,8 @@ class RelayListNotifier extends AsyncNotifier<List<RelayModel>> {
       url: e['url'] as String,
       isCustom: e['isCustom'] == true,
       relayType: e['relayType'] as String? ?? 'general',
+      source: e['source'] as String? ?? 'discovered',
+      disabled: e['disabled'] == true,
     )).toList();
   }
 
@@ -76,6 +95,20 @@ class RelayListNotifier extends AsyncNotifier<List<RelayModel>> {
       module: BackendEndpoints.relayModule,
       operation: BackendEndpoints.relaySetType,
       payload: {'url': url, 'relayType': relayType},
+    );
+
+    await _refresh();
+  }
+
+  /// Persists the user's enable/disable verdict for a relay from any
+  /// source (lvp-finishing ticket 02). Disabling applies to both
+  /// directions — the pump's fallback union and every publish plan.
+  Future<void> setRelayEnabled(String url, bool enabled) async {
+    await EngineHelper.sendCommand(
+      engine: ref.read(engineProvider),
+      module: BackendEndpoints.relayModule,
+      operation: BackendEndpoints.relaySetEnabled,
+      payload: {'url': url, 'enabled': enabled},
     );
 
     await _refresh();

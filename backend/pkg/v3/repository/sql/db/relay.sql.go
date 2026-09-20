@@ -19,7 +19,7 @@ func (q *Queries) DeleteRelay(ctx context.Context, url string) error {
 }
 
 const listRelays = `-- name: ListRelays :many
-SELECT url, relay_type FROM relays ORDER BY url
+SELECT url, relay_type, user_disabled FROM relays ORDER BY url
 `
 
 func (q *Queries) ListRelays(ctx context.Context) ([]Relay, error) {
@@ -31,7 +31,7 @@ func (q *Queries) ListRelays(ctx context.Context) ([]Relay, error) {
 	items := []Relay{}
 	for rows.Next() {
 		var i Relay
-		if err := rows.Scan(&i.Url, &i.RelayType); err != nil {
+		if err := rows.Scan(&i.Url, &i.RelayType, &i.UserDisabled); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -45,6 +45,21 @@ func (q *Queries) ListRelays(ctx context.Context) ([]Relay, error) {
 	return items, nil
 }
 
+const setRelayDisabled = `-- name: SetRelayDisabled :exec
+INSERT INTO relays (url, relay_type, user_disabled) VALUES (?, 0, ?)
+ON CONFLICT(url) DO UPDATE SET user_disabled = excluded.user_disabled
+`
+
+type SetRelayDisabledParams struct {
+	Url          string
+	UserDisabled int64
+}
+
+func (q *Queries) SetRelayDisabled(ctx context.Context, arg SetRelayDisabledParams) error {
+	_, err := q.db.ExecContext(ctx, setRelayDisabled, arg.Url, arg.UserDisabled)
+	return err
+}
+
 const upsertRelay = `-- name: UpsertRelay :exec
 INSERT INTO relays (url, relay_type) VALUES (?, ?)
 ON CONFLICT(url) DO UPDATE SET relay_type = excluded.relay_type
@@ -55,6 +70,9 @@ type UpsertRelayParams struct {
 	RelayType int64
 }
 
+// Upsert only rewrites relay_type: a disable flag set on an existing
+// row must survive a re-add of the same relay (UpsertRelay's ON CONFLICT
+// clause never touches user_disabled).
 func (q *Queries) UpsertRelay(ctx context.Context, arg UpsertRelayParams) error {
 	_, err := q.db.ExecContext(ctx, upsertRelay, arg.Url, arg.RelayType)
 	return err

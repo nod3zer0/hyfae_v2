@@ -41,7 +41,14 @@ void main() {
     _bindings = HyfaeBindings(dylib);
     _bridge = HyfaeEventBridge(_bindings);
     tmpDir = Directory.systemTemp.createTempSync('ffi_roundtrip_');
-    _bindings.init(jsonEncode({'dataDir': tmpDir.path}));
+    _bindings.init(jsonEncode({
+      'dataDir': tmpDir.path,
+      // Hermetic (lvp-finishing ticket 02): the publish fallback would
+      // otherwise send real test events to public relays and pay real
+      // network latency inside 5s timeouts. The engine itself pre-seeds
+      // the off-verdicts before the standing pump dials anything.
+      'disableBootstrapRelays': true,
+    }));
     _bridge.start();
   });
 
@@ -869,6 +876,50 @@ void main() {
     expect(convs, hasLength(1));
     expect(convs.first['peer'], equals(target));
     expect(convs.first['content'], equals('over the wire'));
+  });
+
+  test('relay set_enabled round trip: disable a fallback, list shows the verdict (lvp-finishing 02)', () async {
+    // The first DefaultBootstrapRelays seed (wss://relay.damus.io) — a
+    // stable constant on the Go side; mirrored here rather than adding
+    // a wire op just for the test.
+    const seed = 'wss://relay.damus.io';
+
+    final disable = await _sendAndWait(
+      requestId: 170,
+      module: BackendEndpoints.relayModule,
+      operation: BackendEndpoints.relaySetEnabled,
+      type: EngineOperationType.command,
+      payload: {'url': seed, 'enabled': false},
+    );
+    expect(disable.type, equals('result'));
+    expect(disable.payload['ok'], isTrue);
+
+    // The disabled seed surfaces in the list flagged with its provenance,
+    // so the verdict is visible and reversible.
+    final list = await _sendAndWait(
+      requestId: 171,
+      module: BackendEndpoints.relayModule,
+      operation: BackendEndpoints.relayList,
+      type: EngineOperationType.query,
+    );
+    expect(list.type, equals('result'));
+    final items = (list.payload['items'] as List).cast<Map>();
+    final row = items.firstWhere(
+      (i) => i['url'] == seed,
+      orElse: () => fail('disabled seed not listed'),
+    );
+    expect(row['disabled'], isTrue);
+    expect(row['source'], anyOf(equals('fallback'), equals('discovered')));
+
+    // Re-enable: the flag clears.
+    final enable = await _sendAndWait(
+      requestId: 172,
+      module: BackendEndpoints.relayModule,
+      operation: BackendEndpoints.relaySetEnabled,
+      type: EngineOperationType.command,
+      payload: {'url': seed, 'enabled': true},
+    );
+    expect(enable.type, equals('result'));
   });
 
   test('notification module round trip: empty list -> mark all read (lvp-finishing 01)', () async {

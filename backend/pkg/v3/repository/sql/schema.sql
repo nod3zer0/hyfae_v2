@@ -277,8 +277,9 @@ CREATE TABLE IF NOT EXISTS wiki_library (
 -- a restart is the whole point of the table (relay.add/remove/set_type
 -- write through; Provision restores).
 CREATE TABLE IF NOT EXISTS relays (
-    url        TEXT    NOT NULL PRIMARY KEY,
-    relay_type INTEGER NOT NULL DEFAULT 0
+    url          TEXT    NOT NULL PRIMARY KEY,
+    relay_type   INTEGER NOT NULL DEFAULT 0,
+    user_disabled INTEGER NOT NULL DEFAULT 0
 );
 
 -- Media blobs the media plane knows about (ticket 21). One content-

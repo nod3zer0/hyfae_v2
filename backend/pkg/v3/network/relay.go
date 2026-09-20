@@ -232,6 +232,12 @@ func (r *Rendezvous) rankEndpoints(relays []Relay) []Endpoint {
 		if _, dup := seen[relay.ID]; dup {
 			continue
 		}
+		// The user's off-verdict outranks every planner (lvp-finishing
+		// ticket 02): a disabled relay never lands in any plan, whichever
+		// source proposed it -- pin, coverage, discovery, or fallback.
+		if r.view.IsUserDisabled(relay.ID) {
+			continue
+		}
 		seen[relay.ID] = struct{}{}
 		if ep, ok := r.bestEndpoint(relay); ok {
 			out = append(out, ep)

@@ -34,12 +34,47 @@ func (r *sqlRelayRepo) List(ctx context.Context) ([]repository.RelayConfig, erro
 	if err != nil {
 		return nil, err
 	}
+	out := make([]repository.RelayConfig, 0, len(rows))
+	for _, row := range rows {
+		// A disabled row is a verdict, not a pin — Provision restores
+		// only pins, the module reads the verdicts separately.
+		if row.UserDisabled != 0 {
+			continue
+		}
+		out = append(out, repository.RelayConfig{
+			URL:       row.Url,
+			RelayType: network.RelayType(row.RelayType),
+		})
+	}
+	return out, nil
+}
+
+// ListAll returns every stored row — pins and disabled verdicts both — so
+// callers that need the provenance of each (the relay module's
+// three-source list) can see the whole table.
+func (r *sqlRelayRepo) ListAll(ctx context.Context) ([]repository.RelayConfig, error) {
+	rows, err := r.q.ListRelays(ctx)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]repository.RelayConfig, len(rows))
 	for i, row := range rows {
 		out[i] = repository.RelayConfig{
-			URL:       row.Url,
-			RelayType: network.RelayType(row.RelayType),
+			URL:          row.Url,
+			RelayType:    network.RelayType(row.RelayType),
+			UserDisabled: row.UserDisabled != 0,
 		}
 	}
 	return out, nil
+}
+
+// SetDisabled persists the user's verdict. INSERT ... ON CONFLICT keeps
+// any existing pin (its relay_type and its pinned-ness) and flips only
+// the flag.
+func (r *sqlRelayRepo) SetDisabled(ctx context.Context, url string, disabled bool) error {
+	d := int64(0)
+	if disabled {
+		d = 1
+	}
+	return r.q.SetRelayDisabled(ctx, db.SetRelayDisabledParams{Url: url, UserDisabled: d})
 }
