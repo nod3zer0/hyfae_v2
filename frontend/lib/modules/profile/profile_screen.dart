@@ -6,6 +6,7 @@ import '../../shared/engine/engine_helper.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/avatar_widget.dart';
 import '../settings/settings_screen.dart';
+import '../trust/rating_service.dart';
 import '../wot_history/wot_history_screen.dart';
 import '../../src/core/identity/identity_provider.dart';
 import '../../shared/engine_provider.dart';
@@ -623,11 +624,42 @@ class _ReputationTab extends ConsumerStatefulWidget {
 }
 
 class _ReputationTabState extends ConsumerState<_ReputationTab> {
-  // 'network.trust.get_profile' has no v3 module, and no rating-module
-  // op returns the per-tag axes the old radar chart wanted — so the tab
-  // renders an explicit empty state rather than fabricated scores. If a
-  // per-tag profile read is added to the rating module later, the
-  // data-driven layout can return on top of it.
+  // For the own profile, the tab now renders the node's own rating
+  // history (rating.history, lvp-finishing ticket 03) — a summary card
+  // plus the five most recent evaluations, with the full list behind
+  // "View My Evaluations". For other users it still renders the honest
+  // empty state: rating.history is inherently first-person (this
+  // node's own ratings), and a per-person per-tag trust profile read
+  // still doesn't exist on the wire.
+  List<RatingHistoryItem> _recent = const [];
+  bool _loading = true;
+  Object? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!widget.viewingOther) _loadHistory();
+  }
+
+  Future<void> _loadHistory() async {
+    try {
+      final items = await RatingService.history(
+        engine: ref.read(engineProvider),
+        limit: 5,
+      );
+      if (!mounted) return;
+      setState(() {
+        _recent = items;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e;
+        _loading = false;
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -670,48 +702,128 @@ class _ReputationTabState extends ConsumerState<_ReputationTab> {
           ),
           const SizedBox(height: 24),
 
-          // No fabricated scores: with no graph-read API on the wire
-          // there is no trust data to show, so the tab says exactly
-          // that. If a per-tag profile read lands later, the radar's
-          // per-tag axes and the score card can return on top of it.
-          Container(
-            padding: const EdgeInsets.all(24),
-            decoration: BoxDecoration(
-              color: HyfaeColors.card,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: HyfaeColors.border, width: 0.5),
+          if (widget.viewingOther)
+            _emptyState(
+              'No trust data available',
+              'Per-person per-tag trust profiles are not on the wire yet; '
+              'this node can only show its own evaluations.',
+            )
+          else if (_loading)
+            const Center(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: CircularProgressIndicator(color: HyfaeColors.accent),
+              ),
+            )
+          else if (_error != null)
+            _emptyState('Could not load evaluations', '$_error')
+          else if (_recent.isEmpty)
+            _emptyState(
+              'No evaluations yet',
+              'Rate posts using the Trust Compass and your history '
+              'shows up here.',
+            )
+          else ...<Widget>[
+            for (final item in _recent) _historyRow(item),
+          ],
+
+          const SizedBox(height: 80), // FAB clearance
+        ],
+      ),
+    );
+  }
+
+  Widget _emptyState(String title, String subtitle) {
+    return Container(
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        color: HyfaeColors.card,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: HyfaeColors.border, width: 0.5),
+      ),
+      child: Column(
+        children: [
+          Icon(
+            Icons.shield_outlined,
+            size: 40,
+            color: HyfaeColors.textMuted,
+          ),
+          const SizedBox(height: 12),
+          Text(
+            title,
+            style: const TextStyle(
+              color: HyfaeColors.text,
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
             ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            subtitle,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: HyfaeColors.textMuted,
+              fontSize: 11,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _historyRow(RatingHistoryItem item) {
+    final double score = item.quality * 5.0;
+    final String tag = item.tags.isNotEmpty ? item.tags.first : 'general';
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: HyfaeColors.card,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: HyfaeColors.border, width: 0.5),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            score >= 4.0
+                ? Icons.star
+                : score >= 2.5
+                    ? Icons.star_half
+                    : Icons.star_outline,
+            size: 16,
+            color: score >= 4.0
+                ? HyfaeColors.accent
+                : score >= 2.5
+                    ? HyfaeColors.amber
+                    : HyfaeColors.red,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(
-                  Icons.shield_outlined,
-                  size: 40,
-                  color: HyfaeColors.textMuted,
-                ),
-                const SizedBox(height: 12),
                 Text(
-                  'No trust data available',
-                  style: const TextStyle(
-                    color: HyfaeColors.text,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                  ),
+                  item.excerpt.isEmpty ? '(no content)' : item.excerpt,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: HyfaeColors.textDim, fontSize: 12),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 2),
                 Text(
-                  'A graph-read API for trust does not exist yet; '
-                  'per-topic trust returns with the rating module cut.',
-                  textAlign: TextAlign.center,
+                  '#$tag',
                   style: const TextStyle(
-                    color: HyfaeColors.textMuted,
-                    fontSize: 11,
+                    color: HyfaeColors.accent,
+                    fontSize: 10,
+                    fontFamily: 'monospace',
                   ),
                 ),
               ],
             ),
           ),
-
-          const SizedBox(height: 80), // FAB clearance
+          Text(
+            '${score.toStringAsFixed(1)}/5',
+            style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 11),
+          ),
         ],
       ),
     );

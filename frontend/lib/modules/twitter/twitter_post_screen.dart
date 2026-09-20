@@ -155,6 +155,7 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
             post: reply.copyWith(replyCount: childrenOf[reply.id]?.length ?? 0),
             onOpen: () {},
             onStartThread: () => _setReplyTarget(reply),
+            onRated: _fetchPostAndReplies,
           ),
         ),
         ..._buildReplyTree(reply.id, childrenOf, depth + 1),
@@ -269,6 +270,10 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
               post: _rootPost!.copyWith(replyCount: childrenOf[widget.postId]?.length ?? 0),
               onOpen: () {},
               onStartThread: () => _setReplyTarget(_rootPost!),
+              // Rating the root changes its aggregate (and the author's
+              // trust); re-fetch the thread so the compass badge shows
+              // the new one instead of the stale copy.
+              onRated: _fetchPostAndReplies,
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),

@@ -35,6 +35,7 @@ class TwitterPostCard extends ConsumerStatefulWidget {
     this.aggregatedContext,
     this.onTapAuthor,
     this.onTapTag,
+    this.onRated,
   });
 
   final Post post;
@@ -46,6 +47,12 @@ class TwitterPostCard extends ConsumerStatefulWidget {
   final VoidCallback? onStartThread;
   final void Function(Profile author)? onTapAuthor;
   final void Function(String tag)? onTapTag;
+  /// Fired after the compass's own rating on this card succeeded (the
+  /// card's copy of the post is final — the host owns refreshing whatever
+  /// feed/provider the card came from, so the badge re-renders from the
+  /// post's new aggregate instead of the stale one; lvp-finishing
+  /// ticket 03's symptom A).
+  final VoidCallback? onRated;
   final AggregatedContext? aggregatedContext;
 
   @override
@@ -56,6 +63,9 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
     with ContentRatingMixin<TwitterPostCard> {
   @override
   Post get ratingSubject => widget.post;
+
+  @override
+  VoidCallback? get onRatedSelf => widget.onRated;
 
   @override
   void navigateToThread() {

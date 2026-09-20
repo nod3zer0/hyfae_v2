@@ -40,6 +40,11 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
     return const TwitterFeedState(posts: <Post>[], loading: true);
   }
 
+  /// Re-runs the feed query — called after an action changes a post's
+  /// on-screen aggregate (e.g. rating it through the compass), so the
+  /// badges re-render from fresh data instead of the stale copy.
+  Future<void> refreshFeed() => _requestInitialFeed();
+
   Future<void> _requestInitialFeed() async {
     try {
       await ref

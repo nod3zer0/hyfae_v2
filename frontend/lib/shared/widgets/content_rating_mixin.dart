@@ -30,6 +30,11 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   /// The post/reply/quote this rating targets.
   Post get ratingSubject;
 
+  /// Called after a successful compass rating so the host can refresh
+  /// whatever backing store the rating invalidated. Mixin users that are
+  /// plain cards (not hosted in a refreshing screen) leave this null.
+  VoidCallback? get onRatedSelf => null;
+
   List<String> get ratingTags =>
       ratingSubject.tags.isNotEmpty ? ratingSubject.tags : const ['general'];
 
@@ -56,7 +61,15 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
         agreement: x,
         quality: weight,
       );
-      if (mounted) showRatingNudges(weight: weight, agreement: x);
+      if (mounted) {
+        // The rating persisted; the on-screen wotScore/compass is now
+        // stale. The host re-queries (feed or post.get) so the badge
+        // re-renders from the new aggregate instead of never changing —
+        // lvp-finishing ticket 03's symptom A: the backend was right,
+        // only nothing invalidated the old number.
+        onRatedSelf?.call();
+        showRatingNudges(weight: weight, agreement: x);
+      }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

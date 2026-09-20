@@ -524,6 +524,21 @@ _None._
 |---|---|
 | `agreements` | `[]rating.FriendAgreement` |
 
+### rating.history
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `person` | `string` |
+| `limit` | `int` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `ratings` | `[]repository.RatingHistoryItem` |
+
 ### rating.rate
 
 **Request**

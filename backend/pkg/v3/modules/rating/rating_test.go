@@ -829,3 +829,77 @@ func mustMarshal(t *testing.T, v any) []byte {
 	}
 	return b
 }
+
+func TestRating_HistoryListsSelfRatingsNewestFirstWithFilterAndCap(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+
+	var first, second post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "first post", Tags: []string{"mycology"}}, &first)
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "second post", Tags: []string{"golang"}}, &second)
+	var bobPost post.CreateResponse
+	bob.handle(t, "post", "create", post.CreateRequest{Content: "bob's own", Tags: []string{"golang"}}, &bobPost)
+
+	bob.handle(t, "rating", "rate", rating.RateRequest{PostID: first.Note.ID, Agreement: 0.5, Quality: 0.4}, nil)
+	bob.handle(t, "rating", "rate", rating.RateRequest{PostID: second.Note.ID, Agreement: -0.5, Quality: 0.9}, nil)
+	alice.handle(t, "rating", "rate", rating.RateRequest{PostID: bobPost.Note.ID, Agreement: 1, Quality: 1}, nil)
+
+	// Unfiltered: exactly bob's own two ratings, newest first, each carrying
+	// the rated post's excerpt and tags for the history screen.
+	var hist rating.HistoryResponse
+	bob.handle(t, "rating", "history", rating.HistoryRequest{}, &hist)
+	if len(hist.Ratings) != 2 {
+		t.Fatalf("history returned %d rows, want 2 (only self's own): %+v", len(hist.Ratings), hist.Ratings)
+	}
+	// Both ratings were created in the same nostr.Now() second, so
+	// created_at ties and the post-id tiebreak orders arbitrarily — assert
+	// the weak newest-first property (non-increasing createdAt) plus the
+	// exact row set, not one specific arrangement.
+	if hist.Ratings[0].CreatedAt < hist.Ratings[1].CreatedAt {
+		t.Fatalf("history not newest-first: createdAt [%d, %d]", hist.Ratings[0].CreatedAt, hist.Ratings[1].CreatedAt)
+	}
+	seen := map[string]bool{}
+	for _, rt := range hist.Ratings {
+		seen[rt.PostID] = true
+	}
+	if !seen[first.Note.ID] || !seen[second.Note.ID] {
+		t.Fatalf("history rows = %v, want both %s and %s", seen, first.Note.ID, second.Note.ID)
+	}
+	if hist.Ratings[0].RaterPubkey != bob.pubkey() {
+		t.Fatalf("history row rater = %s, want bob (first-person)", hist.Ratings[0].RaterPubkey)
+	}
+	// Both rows tie on createdAt; check each row's joined fields against
+	// its own post rather than assuming an arrangement.
+	excerptOf := map[string]string{first.Note.ID: "first post", second.Note.ID: "second post"}
+	tagsOf := map[string]string{first.Note.ID: "mycology", second.Note.ID: "golang"}
+	for _, row := range hist.Ratings {
+		if row.Excerpt != excerptOf[row.PostID] {
+			t.Fatalf("history row %s excerpt = %q, want %q", row.PostID, row.Excerpt, excerptOf[row.PostID])
+		}
+		if len(row.Tags) != 1 || row.Tags[0] != tagsOf[row.PostID] {
+			t.Fatalf("history row %s tags = %v, want [%s]", row.PostID, row.Tags, tagsOf[row.PostID])
+		}
+	}
+
+	// Per-person filter: only the one ratee's row.
+	var filtered rating.HistoryResponse
+	bob.handle(t, "rating", "history", rating.HistoryRequest{Person: alice.pubkey()}, &filtered)
+	if len(filtered.Ratings) != 2 {
+		t.Fatalf("filtered history returned %d rows, want 2 (both of alice's posts)", len(filtered.Ratings))
+	}
+
+	// Limit caps the list.
+	var capped rating.HistoryResponse
+	bob.handle(t, "rating", "history", rating.HistoryRequest{Limit: 1}, &capped)
+	if len(capped.Ratings) != 1 {
+		t.Fatalf("capped history has %d rows, want 1", len(capped.Ratings))
+	}
+
+	// The other side sees only their own single rating.
+	var aliceHist rating.HistoryResponse
+	alice.handle(t, "rating", "history", rating.HistoryRequest{}, &aliceHist)
+	if len(aliceHist.Ratings) != 1 || aliceHist.Ratings[0].PostID != bobPost.Note.ID {
+		t.Fatalf("alice's history = %+v, want exactly [bob's post]", aliceHist.Ratings)
+	}
+}

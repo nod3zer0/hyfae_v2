@@ -31,3 +31,27 @@ SELECT COUNT(*)       AS num_raters,
        AVG(agreement) AS avg_agreement
 FROM ratings
 WHERE post_id = sqlc.arg('post_id');
+
+-- name: ListRatingsByRater :many
+-- This node's own rating history (lvp-finishing ticket 03): every rating
+-- self has given, newest first, optionally filtered to one ratee. The
+-- per-person filter is a top-level bind (sqlc drops binds nested inside
+-- subqueries), so an empty person means "no filter" in the repo, not a
+-- magic value here. The excerpt and tag joins exist because the
+-- reputation tab and the history screen both render what was rated (a
+-- content preview and a #tag chip), and fetching them per-row from Dart
+-- would turn one list read into N+1 module round-trips.
+SELECT
+    r.post_id,
+    r.rater_pubkey,
+    r.author_pubkey,
+    r.agreement,
+    r.quality,
+    r.created_at,
+    substr(n.content, 1, 140) AS excerpt,
+    (SELECT group_concat(nt.tag, ' ') FROM note_tags nt WHERE nt.note_id = r.post_id) AS tags
+FROM ratings r
+JOIN notes n ON n.id = r.post_id
+WHERE r.rater_pubkey = ? AND (? = '' OR r.author_pubkey = ?)
+ORDER BY r.created_at DESC, r.post_id DESC
+LIMIT ?;

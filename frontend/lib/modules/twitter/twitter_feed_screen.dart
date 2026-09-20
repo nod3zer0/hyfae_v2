@@ -180,6 +180,10 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen>
                       final post = filteredPosts[index];
                       return TwitterPostCard(
                         post: post,
+                        // A rating changes the post's aggregate; re-run the
+                        // feed query so the compass badge re-renders
+                        // (lvp-finishing ticket 03, symptom A).
+                        onRated: () => ref.read(twitterFeedProvider.notifier).refreshFeed(),
                         onOpen: () => Navigator.of(context).push(
                           MaterialPageRoute<void>(
                             builder: (_) =>

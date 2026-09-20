@@ -1,8 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../modules/trust/rating_service.dart';
+import '../../shared/engine_provider.dart';
 import '../../shared/theme/app_theme.dart';
 
+/// This node's own rating history (rating.history, lvp-finishing
+/// ticket 03): every compass evaluation self has given, newest first,
+/// each row rendered from the excerpt/tags the backend joined in.
 class WoTHistoryScreen extends ConsumerStatefulWidget {
   const WoTHistoryScreen({super.key});
 
@@ -11,7 +16,7 @@ class WoTHistoryScreen extends ConsumerStatefulWidget {
 }
 
 class _WoTHistoryScreenState extends ConsumerState<WoTHistoryScreen> {
-  List<dynamic> _evaluations = [];
+  List<RatingHistoryItem> _evaluations = const [];
   bool _loading = true;
   Object? _error;
 
@@ -27,21 +32,26 @@ class _WoTHistoryScreenState extends ConsumerState<WoTHistoryScreen> {
       _error = null;
     });
 
-    // v3 has no "my evaluations" history query: a rating lands through
-    // rating.rate (which returns the author's recomputed trust for that
-    // one post), and trust history per se is exposed only per
-    // (tag, person) through rating.trust. Until a history op exists,
-    // this screen shows its empty state honestly rather than fabricating
-    // an old-vocabulary fetch that errors into the same emptiness.
-    if (!mounted) return;
-    setState(() {
-      _evaluations = <dynamic>[];
-      _loading = false;
-    });
+    try {
+      final items = await RatingService.history(
+        engine: ref.read(engineProvider),
+      );
+      if (!mounted) return;
+      setState(() {
+        _evaluations = items;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e;
+        _loading = false;
+      });
+    }
   }
 
   String _formatTimestamp(int? timestamp) {
-    if (timestamp == null) return '';
+    if (timestamp == null || timestamp == 0) return '';
     final date = DateTime.fromMillisecondsSinceEpoch(timestamp * 1000);
     final now = DateTime.now();
     final diff = now.difference(date);
@@ -107,191 +117,156 @@ class _WoTHistoryScreenState extends ConsumerState<WoTHistoryScreen> {
                   ),
                 )
               : _evaluations.isEmpty
-              ? Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        Icons.compass_calibration_outlined,
-                        size: 64,
-                        color: HyfaeColors.textMuted,
-                      ),
-                      const SizedBox(height: 16),
-                      Text(
-                        'No evaluations yet',
-                        style: TextStyle(
-                          color: HyfaeColors.textDim,
-                          fontSize: 16,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'Rate posts using the Trust Compass\nto see your evaluation history here.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: HyfaeColors.textMuted,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ],
-                  ),
-                )
-              : ListView.builder(
-                  padding: const EdgeInsets.all(12),
-                  itemCount: _evaluations.length,
-                  itemBuilder: (context, index) {
-                    final eval = _evaluations[index] as Map<String, dynamic>;
-                    final double score = ((eval['weight'] as num?)?.toDouble() ?? 0.5) * 5.0;
-                    final String tag = eval['tag']?.toString() ?? 'general';
-                    final String? note = eval['note']?.toString();
-                    final String? postContent = eval['postContent']?.toString();
-                    final String subjectPub = eval['subjectPub']?.toString() ?? '';
-                    final int? evaluatedAt = eval['evaluatedAt'] as int?;
-
-                    return Container(
-                      margin: const EdgeInsets.only(bottom: 12),
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: HyfaeColors.card,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: HyfaeColors.border, width: 0.5),
-                      ),
+                  ? Center(
                       child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Row(
+                          Icon(
+                            Icons.compass_calibration_outlined,
+                            size: 64,
+                            color: HyfaeColors.textMuted,
+                          ),
+                          const SizedBox(height: 16),
+                          Text(
+                            'No evaluations yet',
+                            style: TextStyle(
+                              color: HyfaeColors.textDim,
+                              fontSize: 16,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            'Rate posts using the Trust Compass\nto see your evaluation history here.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: HyfaeColors.textMuted,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  : ListView.builder(
+                      padding: const EdgeInsets.all(12),
+                      itemCount: _evaluations.length,
+                      itemBuilder: (context, index) {
+                        final eval = _evaluations[index];
+                        // The badge renders 0-5 stars; quality is 0-1.
+                        final double score = eval.quality * 5.0;
+                        final String tag = eval.tags.isNotEmpty ? eval.tags.first : 'general';
+
+                        return Container(
+                          margin: const EdgeInsets.only(bottom: 12),
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            color: HyfaeColors.card,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: HyfaeColors.border, width: 0.5),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
-                                        Icon(
-                                          Icons.star,
-                                          size: 16,
-                                          color: _getScoreColor(score),
+                                        Row(
+                                          children: [
+                                            Icon(
+                                              Icons.star,
+                                              size: 16,
+                                              color: _getScoreColor(score),
+                                            ),
+                                            const SizedBox(width: 4),
+                                            Text(
+                                              '${score.toStringAsFixed(1)} / 5.0',
+                                              style: const TextStyle(
+                                                color: HyfaeColors.text,
+                                                fontSize: 14,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                          ],
                                         ),
-                                        const SizedBox(width: 4),
-                                        Text(
-                                          '${score.toStringAsFixed(1)} / 5.0',
-                                          style: const TextStyle(
-                                            color: HyfaeColors.text,
-                                            fontSize: 14,
-                                            fontWeight: FontWeight.w600,
+                                        const SizedBox(height: 4),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 2,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: HyfaeColors.spore,
+                                            borderRadius: BorderRadius.circular(4),
+                                            border: Border.all(
+                                              color: HyfaeColors.border,
+                                              width: 0.5,
+                                            ),
+                                          ),
+                                          child: Text(
+                                            '#$tag',
+                                            style: const TextStyle(
+                                              color: HyfaeColors.accent,
+                                              fontSize: 10,
+                                              fontFamily: 'monospace',
+                                            ),
                                           ),
                                         ),
                                       ],
                                     ),
-                                    const SizedBox(height: 4),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
-                                        vertical: 2,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: HyfaeColors.spore,
-                                        borderRadius: BorderRadius.circular(4),
-                                        border: Border.all(
-                                          color: HyfaeColors.border,
-                                          width: 0.5,
-                                        ),
-                                      ),
-                                      child: Text(
-                                        '#$tag',
-                                        style: const TextStyle(
-                                          color: HyfaeColors.accent,
-                                          fontSize: 10,
-                                          fontFamily: 'monospace',
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              Text(
-                                _formatTimestamp(evaluatedAt),
-                                style: const TextStyle(
-                                  color: HyfaeColors.textMuted,
-                                  fontSize: 10,
-                                ),
-                              ),
-                            ],
-                          ),
-                          if (postContent != null && postContent.isNotEmpty) ...[
-                            const SizedBox(height: 12),
-                            const Divider(color: HyfaeColors.border),
-                            const SizedBox(height: 8),
-                            Text(
-                              postContent.length > 150
-                                  ? '${postContent.substring(0, 150)}...'
-                                  : postContent,
-                              style: const TextStyle(
-                                color: HyfaeColors.textDim,
-                                fontSize: 12,
-                              ),
-                              maxLines: 3,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ],
-                          if (note != null && note.isNotEmpty) ...[
-                            const SizedBox(height: 8),
-                            Container(
-                              padding: const EdgeInsets.all(8),
-                              decoration: BoxDecoration(
-                                color: HyfaeColors.spore,
-                                borderRadius: BorderRadius.circular(6),
-                                border: Border.all(
-                                  color: HyfaeColors.border,
-                                  width: 0.5,
-                                ),
-                              ),
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Icon(
-                                    Icons.note_outlined,
-                                    size: 14,
-                                    color: HyfaeColors.textMuted,
                                   ),
-                                  const SizedBox(width: 6),
-                                  Expanded(
-                                    child: Text(
-                                      note,
-                                      style: const TextStyle(
-                                        color: HyfaeColors.textDim,
-                                        fontSize: 11,
-                                      ),
+                                  Text(
+                                    _formatTimestamp(eval.createdAt),
+                                    style: const TextStyle(
+                                      color: HyfaeColors.textMuted,
+                                      fontSize: 10,
                                     ),
                                   ),
                                 ],
                               ),
-                            ),
-                          ],
-                          const SizedBox(height: 8),
-                          Row(
-                            children: [
-                              Icon(
-                                Icons.person_outline,
-                                size: 12,
-                                color: HyfaeColors.textMuted,
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                '${subjectPub.substring(0, 8)}...',
-                                style: const TextStyle(
-                                  color: HyfaeColors.textMuted,
-                                  fontSize: 10,
-                                  fontFamily: 'monospace',
+                              if (eval.excerpt.isNotEmpty) ...[
+                                const SizedBox(height: 12),
+                                const Divider(color: HyfaeColors.border),
+                                const SizedBox(height: 8),
+                                Text(
+                                  eval.excerpt.length > 150
+                                      ? '${eval.excerpt.substring(0, 150)}...'
+                                      : eval.excerpt,
+                                  style: const TextStyle(
+                                    color: HyfaeColors.textDim,
+                                    fontSize: 12,
+                                  ),
+                                  maxLines: 3,
+                                  overflow: TextOverflow.ellipsis,
                                 ),
+                              ],
+                              const SizedBox(height: 8),
+                              Row(
+                                children: [
+                                  Icon(
+                                    Icons.person_outline,
+                                    size: 12,
+                                    color: HyfaeColors.textMuted,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    eval.authorPubkey.length > 8
+                                        ? '${eval.authorPubkey.substring(0, 8)}...'
+                                        : eval.authorPubkey,
+                                    style: const TextStyle(
+                                      color: HyfaeColors.textMuted,
+                                      fontSize: 10,
+                                      fontFamily: 'monospace',
+                                    ),
+                                  ),
+                                ],
                               ),
                             ],
                           ),
-                        ],
-                      ),
-                    );
-                  },
-                ),
+                        );
+                      },
+                    ),
     );
   }
 }

@@ -62,6 +62,86 @@ func (q *Queries) GetRating(ctx context.Context, arg GetRatingParams) (Rating, e
 	return i, err
 }
 
+const listRatingsByRater = `-- name: ListRatingsByRater :many
+SELECT
+    r.post_id,
+    r.rater_pubkey,
+    r.author_pubkey,
+    r.agreement,
+    r.quality,
+    r.created_at,
+    substr(n.content, 1, 140) AS excerpt,
+    (SELECT group_concat(nt.tag, ' ') FROM note_tags nt WHERE nt.note_id = r.post_id) AS tags
+FROM ratings r
+JOIN notes n ON n.id = r.post_id
+WHERE r.rater_pubkey = ? AND (? = '' OR r.author_pubkey = ?)
+ORDER BY r.created_at DESC, r.post_id DESC
+LIMIT ?
+`
+
+type ListRatingsByRaterParams struct {
+	RaterPubkey  string
+	Column2      interface{}
+	AuthorPubkey string
+	Limit        int64
+}
+
+type ListRatingsByRaterRow struct {
+	PostID       string
+	RaterPubkey  string
+	AuthorPubkey string
+	Agreement    float64
+	Quality      float64
+	CreatedAt    int64
+	Excerpt      string
+	Tags         string
+}
+
+// This node's own rating history (lvp-finishing ticket 03): every rating
+// self has given, newest first, optionally filtered to one ratee. The
+// per-person filter is a top-level bind (sqlc drops binds nested inside
+// subqueries), so an empty person means "no filter" in the repo, not a
+// magic value here. The excerpt and tag joins exist because the
+// reputation tab and the history screen both render what was rated (a
+// content preview and a #tag chip), and fetching them per-row from Dart
+// would turn one list read into N+1 module round-trips.
+func (q *Queries) ListRatingsByRater(ctx context.Context, arg ListRatingsByRaterParams) ([]ListRatingsByRaterRow, error) {
+	rows, err := q.db.QueryContext(ctx, listRatingsByRater,
+		arg.RaterPubkey,
+		arg.Column2,
+		arg.AuthorPubkey,
+		arg.Limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRatingsByRaterRow{}
+	for rows.Next() {
+		var i ListRatingsByRaterRow
+		if err := rows.Scan(
+			&i.PostID,
+			&i.RaterPubkey,
+			&i.AuthorPubkey,
+			&i.Agreement,
+			&i.Quality,
+			&i.CreatedAt,
+			&i.Excerpt,
+			&i.Tags,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const ratingSummaryForPost = `-- name: RatingSummaryForPost :one
 SELECT COUNT(*)       AS num_raters,
        AVG(quality)   AS avg_quality,

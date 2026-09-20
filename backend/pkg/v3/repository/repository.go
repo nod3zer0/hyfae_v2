@@ -416,6 +416,23 @@ type RatingRepository interface {
 	// rated is simply absent from the map — the caller treats a missing
 	// key as "no ratings yet", not as a zero-valued post.
 	SummaryForPosts(ctx context.Context, postIDs []string) (map[string]RatingSummary, error)
+	// ListByRater returns rater's own rating history, newest first
+	// (lvp-finishing ticket 03): the reputation tab's and WoT history
+	// screen's data source. person filters to one ratee; empty means all.
+	ListByRater(ctx context.Context, rater, person string, limit int) ([]RatingHistoryItem, error)
+}
+
+// RatingHistoryItem is one row of a rater's own history, joined with
+// what the rating was about: a content excerpt and the post's tags,
+// which the reputation tab and history screen render per row — the
+// join lives in the query so one list read doesn't become N+1 module
+// round-trips from the UI.
+type RatingHistoryItem struct {
+	Rating `json:",inline"`
+	// Excerpt is the rated post's first 140 characters.
+	Excerpt string `json:"excerpt"`
+	// Tags is the rated post's tags, space-joined in query order.
+	Tags []string `json:"tags"`
 }
 
 // RatingSummary is the per-post read-side aggregate of every rating this

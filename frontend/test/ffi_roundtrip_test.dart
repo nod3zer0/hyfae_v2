@@ -426,6 +426,29 @@ void main() {
     expect(rate.type, equals('result'));
     expect((rate.payload['rating'] as Map)['postId'], postId);
 
+    // The own-rating history (lvp-finishing ticket 03) lists the rating
+    // just given, joined with the post's excerpt and tags.
+    final history = await _sendAndWait(
+      requestId: 157,
+      module: BackendEndpoints.ratingModule,
+      operation: BackendEndpoints.ratingHistory,
+      type: EngineOperationType.query,
+      payload: const <String, Object?>{},
+    );
+    expect(history.type, equals('result'));
+    final ratings = (history.payload['ratings'] as List)
+        .whereType<Map>()
+        .map((m) => m.cast<String, Object?>())
+        .toList();
+    expect(ratings, isNotEmpty);
+    final own = ratings.firstWhere(
+      (m) => m['postId'] == postId,
+      orElse: () => <String, Object?>{},
+    );
+    expect(own['postId'], postId);
+    expect(own['excerpt'], 'ticket 26 roundtrip post');
+    expect(own['tags'], contains('golang'));
+
     final comment = await _sendAndWait(
       requestId: 154,
       module: BackendEndpoints.commentModule,

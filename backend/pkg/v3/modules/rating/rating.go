@@ -457,6 +457,25 @@ type DisputesForPostResponse struct {
 	Disputes []repository.TagDispute `json:"disputes"`
 }
 
+// HistoryRequest asks for this node's own rating history (lvp-finishing
+// ticket 03): every rating self has given, newest first. Person optionally
+// filters to one ratee's posts; empty means all. Limit defaults to 100,
+// capped at 500 — a scrolling history screen pages with a cursor of "older
+// than the last item's createdAt", not an unbounded dump.
+type HistoryRequest struct {
+	Person string `json:"person"`
+	Limit  int    `json:"limit"`
+}
+
+// HistoryResponse lists the ratings self has given. Each row is the
+// rating itself plus the rated post's excerpt and tags (joined in the
+// repo query, not re-fetched per row) so the reputation tab and history
+// screen render from this one response. RaterPubkey is always self's own
+// pubkey — the history is inherently first-person.
+type HistoryResponse struct {
+	Ratings []repository.RatingHistoryItem `json:"ratings"`
+}
+
 func (r *Rating) Operations() []module.Operation {
 	return []module.Operation{
 		module.Op("rate", r.handleRate),
@@ -466,6 +485,7 @@ func (r *Rating) Operations() []module.Operation {
 		module.Op("resolveDispute", r.handleResolveDispute),
 		module.Op("friendAgreements", r.handleFriendAgreements),
 		module.Op("disputesFor", r.handleDisputesForPost),
+		module.Op("history", r.handleHistory),
 	}
 }
 
@@ -524,6 +544,32 @@ func (r *Rating) handleDisputesForPost(ctx context.Context, req DisputesForPostR
 		return DisputesForPostResponse{}, fmt.Errorf("rating: list disputes for %q: %w", req.PostID, err)
 	}
 	return DisputesForPostResponse{Disputes: disputes}, nil
+}
+
+// handleHistory lists this node's own ratings, newest first, optionally
+// filtered to one ratee — the reputation tab's and the WoT history
+// screen's data source. A storeless engine gets an empty list, not an
+// error: the same degrade-without-store shape handleDisputesForPost uses.
+func (r *Rating) handleHistory(ctx context.Context, req HistoryRequest) (HistoryResponse, error) {
+	limit := req.Limit
+	if limit <= 0 {
+		limit = 100
+	}
+	if limit > 500 {
+		limit = 500
+	}
+	st := r.snapshot()
+	if st.ratings == nil {
+		return HistoryResponse{Ratings: []repository.RatingHistoryItem{}}, nil
+	}
+	rts, err := st.ratings.ListByRater(ctx, st.self, req.Person, limit)
+	if err != nil {
+		return HistoryResponse{}, fmt.Errorf("rating: list own ratings: %w", err)
+	}
+	if rts == nil {
+		rts = []repository.RatingHistoryItem{}
+	}
+	return HistoryResponse{Ratings: rts}, nil
 }
 
 // averageTrust is this node's own trust in person, averaged across tags —
@@ -878,7 +924,7 @@ func ingestRating(ctx module.Context, evt *nostr.Event) error {
 				PostID string  `json:"postId"`
 				Rater  string  `json:"rater"`
 				Tag    string  `json:"tag"`
-				Value float64 `json:"quality"`
+				Value  float64 `json:"quality"`
 			}{
 				PostID: postTag[1],
 				Rater:  evt.PubKey,

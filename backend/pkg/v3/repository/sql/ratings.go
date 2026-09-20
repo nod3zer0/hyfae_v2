@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql/db"
@@ -85,4 +86,35 @@ func ratingFromRow(row db.Rating) repository.Rating {
 		Quality:      row.Quality,
 		CreatedAt:    row.CreatedAt,
 	}
+}
+
+// ListByRater returns rater's own rating history, newest first, optionally
+// filtered to one ratee (lvp-finishing ticket 03), each row joined with
+// the rated post's excerpt and tags for one-round-trip rendering.
+func (r *sqlRatingRepo) ListByRater(ctx context.Context, rater, person string, limit int) ([]repository.RatingHistoryItem, error) {
+	rows, err := r.q.ListRatingsByRater(ctx, db.ListRatingsByRaterParams{
+		RaterPubkey:  rater,
+		Column2:      person,
+		AuthorPubkey: person,
+		Limit:        int64(limit),
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]repository.RatingHistoryItem, len(rows))
+	for i, row := range rows {
+		out[i] = repository.RatingHistoryItem{
+			Rating: repository.Rating{
+				PostID:       row.PostID,
+				RaterPubkey:  row.RaterPubkey,
+				AuthorPubkey: row.AuthorPubkey,
+				Agreement:    row.Agreement,
+				Quality:      row.Quality,
+				CreatedAt:    row.CreatedAt,
+			},
+			Excerpt: row.Excerpt,
+			Tags:    strings.Fields(row.Tags),
+		}
+	}
+	return out, nil
 }

@@ -222,3 +222,61 @@ func testNoteByAuthor(id, author string, ts int64, tags ...string) network.Note 
 	n.Author = social.Contact{Node: social.NewNode(author, "")}
 	return n
 }
+
+func TestRatings_ListByRaterJoinsExcerptAndTagsNewestFirst(t *testing.T) {
+	store := openTestStore(t)
+	ctx := context.Background()
+
+	// Two rated posts by different authors, plus one by someone else that
+	// this rater never touched — the history must show exactly self's
+	// own rows, newest first, each carrying what was rated.
+	if err := store.Notes().Save(ctx, testNote("old", 100, "mycology")); err != nil {
+		t.Fatalf("Notes().Save old: %v", err)
+	}
+	if err := store.Notes().Save(ctx, testNote("new", 200, "mycology", "golang")); err != nil {
+		t.Fatalf("Notes().Save new: %v", err)
+	}
+	if err := store.Notes().Save(ctx, testNoteByAuthor("other", "someone-else", 300, "golang")); err != nil {
+		t.Fatalf("Notes().Save other: %v", err)
+	}
+	for _, rt := range []repository.Rating{
+		{PostID: "old", RaterPubkey: "self", AuthorPubkey: "author-old", Agreement: 0.2, Quality: 0.4, CreatedAt: 100},
+		{PostID: "new", RaterPubkey: "self", AuthorPubkey: "author-new", Agreement: -0.5, Quality: 0.9, CreatedAt: 200},
+		{PostID: "other", RaterPubkey: "stranger", AuthorPubkey: "someone-else", Agreement: 1, Quality: 1, CreatedAt: 300},
+	} {
+		if err := store.Ratings().Save(ctx, rt); err != nil {
+			t.Fatalf("Save %+v: %v", rt, err)
+		}
+	}
+
+	got, err := store.Ratings().ListByRater(ctx, "self", "", 100)
+	if err != nil {
+		t.Fatalf("ListByRater: %v", err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("ListByRater returned %d rows, want 2 (only self's own): %+v", len(got), got)
+	}
+	if got[0].PostID != "new" || got[1].PostID != "old" {
+		t.Fatalf("rows not newest-first: got [%s, %s], want [new, old]", got[0].PostID, got[1].PostID)
+	}
+	if got[0].Excerpt != "content of new" {
+		t.Fatalf("new row excerpt = %q, want %q", got[0].Excerpt, "content of new")
+	}
+	// group_concat order isn't the note's own tag order — compare as a set.
+	tagSet := map[string]bool{}
+	for _, tag := range got[0].Tags {
+		tagSet[tag] = true
+	}
+	if len(got[0].Tags) != 2 || !tagSet["mycology"] || !tagSet["golang"] {
+		t.Fatalf("new row tags = %v, want {mycology, golang}", got[0].Tags)
+	}
+
+	// The per-person filter narrows to one ratee's rows only.
+	onlyOld, err := store.Ratings().ListByRater(ctx, "self", "author-old", 100)
+	if err != nil {
+		t.Fatalf("ListByRater filtered: %v", err)
+	}
+	if len(onlyOld) != 1 || onlyOld[0].PostID != "old" {
+		t.Fatalf("filtered rows = %+v, want exactly [old]", onlyOld)
+	}
+}

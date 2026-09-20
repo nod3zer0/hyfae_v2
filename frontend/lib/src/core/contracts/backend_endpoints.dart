@@ -75,6 +75,7 @@ abstract final class BackendEndpoints {
   static const String ratingRate = 'rate';
   static const String ratingDispute = 'dispute';
   static const String ratingDisputesFor = 'disputesFor';
+  static const String ratingHistory = 'history';
 
   // ── friendship ──────────────────────────────────────────────────────────
 
@@ -187,7 +188,7 @@ abstract final class BackendEndpoints {
       wikiDag,
     ],
     commentModule: [commentList, commentCreate],
-    ratingModule: [ratingRate, ratingDispute, ratingDisputesFor],
+    ratingModule: [ratingRate, ratingDispute, ratingDisputesFor, ratingHistory],
     friendshipModule: [friendshipList, friendshipRequest, friendshipRespond],
     followModule: [followList, followAdd, followRemove],
     relayModule: [relayList, relayAdd, relayRemove, relaySetType, relaySetEnabled],
