@@ -5,19 +5,19 @@ import '../../shared/theme/app_theme.dart';
 import 'wiki_article_screen.dart';
 import 'wiki_providers.dart';
 
-/// "Linked from" panel: surfaces who forked/deferred to this exact article, and which
+/// "Linked from" panel: surfaces who forked this exact article, and which
 /// other articles reference it via an Obsidian-style [[wikilink]] - in-place on the
 /// article itself rather than only visible by opening the full revision DAG
 /// (ui-ux-principles.md #6: "surface lineage in-place... so the connective tissue
 /// between tiers is visible from wherever a user happens to be").
 class WikiBacklinksPanel extends ConsumerWidget {
-  const WikiBacklinksPanel({super.key, required this.articleId});
+  const WikiBacklinksPanel({super.key, required this.article});
 
-  final String articleId;
+  final WikiArticleRef article;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final List<WikiLibraryEntry> backlinks = ref.watch(wikiBacklinksProvider(articleId));
+    final List<WikiBacklink> backlinks = ref.watch(wikiBacklinksProvider(article));
     if (backlinks.isEmpty) return const SizedBox.shrink();
 
     return Container(
@@ -40,13 +40,21 @@ class WikiBacklinksPanel extends ConsumerWidget {
             runSpacing: 6,
             children: backlinks
                 .map(
-                  (WikiLibraryEntry entry) => ActionChip(
-                    label: Text(entry.title, style: const TextStyle(fontSize: 11)),
+                  (WikiBacklink link) => ActionChip(
+                    label: Text(
+                      link.title,
+                      style: const TextStyle(fontSize: 11),
+                    ),
                     backgroundColor: HyfaeColors.spore,
                     side: const BorderSide(color: HyfaeColors.border, width: 0.5),
                     onPressed: () => Navigator.of(context).push(
                       MaterialPageRoute<void>(
-                        builder: (_) => WikiArticleScreen(articleId: entry.id),
+                        builder: (_) => WikiArticleScreen(
+                          article: WikiArticleRef(
+                            authorPubkey: link.authorPubkey,
+                            dTag: link.dTag,
+                          ),
+                        ),
                       ),
                     ),
                   ),

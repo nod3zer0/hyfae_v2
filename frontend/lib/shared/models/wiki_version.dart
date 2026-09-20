@@ -19,7 +19,7 @@ class WikiVersion {
     required this.dTag,
     required this.title,
     required this.content,
-    required this.wotScore,
+    this.wotScore,
     required this.createdAt,
     required this.sections,
   });
@@ -31,7 +31,10 @@ class WikiVersion {
   final String dTag;
   final String title;
   final String content;
-  final double wotScore;
+
+  /// Null when no WoT read exists for this version's author — rendered as
+  /// "unrated", never a fabricated 0 (which would read as distrust).
+  final double? wotScore;
   final DateTime createdAt;
   final List<WikiSection> sections;
 }

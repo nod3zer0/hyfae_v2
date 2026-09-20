@@ -8,28 +8,32 @@ import 'wiki_article_screen.dart';
 import 'wiki_providers.dart';
 
 /// A per-article local link graph: this article, everything that links here
-/// (backlinks - forks/defers of this exact revision, plus other articles'
+/// (backlinks - forks of this article's revisions, plus other articles'
 /// [[wikilink]] mentions), and everything this article links out to. Deliberately
 /// scoped to one article's immediate neighborhood rather than the whole wiki's link
 /// graph - Obsidian's "local graph" mode is explicitly the practically useful one once
 /// a vault grows past a handful of notes, versus a global hairball nobody can read.
 /// This is a different graph from [WikiRevisionScreen]'s DAG: that one shows every
-/// *revision* of a single d-tag; this one shows *other articles* connected to it.
+/// *revision* of one article; this one shows *other articles* connected to it.
 class WikiGraphScreen extends ConsumerWidget {
-  const WikiGraphScreen({super.key, required this.articleId});
+  const WikiGraphScreen({super.key, required this.article});
 
-  final String articleId;
+  final WikiArticleRef article;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final WikiArticleState article = ref.watch(wikiArticleProvider(articleId));
-    final List<WikiLibraryEntry> backlinks = ref.watch(wikiBacklinksProvider(articleId));
-    final List<WikilinkTarget> outbound =
-        article.primary != null ? extractWikilinks(article.primary!.content) : const <WikilinkTarget>[];
+    final WikiArticleState articleState = ref.watch(wikiArticleProvider(article));
+    final List<WikiBacklink> backlinks = ref.watch(wikiBacklinksProvider(article));
+    final String selectedTitle = articleState.selected?.title ?? '';
+    final List<WikilinkTarget> outbound = articleState.selected != null
+        ? extractWikilinks(articleState.selected!.content)
+        : const <WikilinkTarget>[];
 
+    // Node keys: the center article, every backlink (an article identity
+    // pair), and every outbound wikilink (a d-tag only — see below).
     final Map<String, String> labelsById = <String, String>{
-      articleId: article.primary?.title.isNotEmpty == true ? article.primary!.title : articleId,
-      for (final WikiLibraryEntry b in backlinks) b.id: b.title,
+      article.dTag: selectedTitle.isNotEmpty ? selectedTitle : article.dTag,
+      for (final WikiBacklink b in backlinks) b.dTag: b.title,
       for (final WikilinkTarget o in outbound) o.dTag: o.label,
     };
 
@@ -42,10 +46,10 @@ class WikiGraphScreen extends ConsumerWidget {
     for (final String id in labelsById.keys) {
       graph.addNode(Node.Id(id));
     }
-    for (final WikiLibraryEntry b in backlinks) {
+    for (final WikiBacklink b in backlinks) {
       graph.addEdge(
-        Node.Id(b.id),
-        Node.Id(articleId),
+        Node.Id(b.dTag),
+        Node.Id(article.dTag),
         paint: Paint()
           ..color = HyfaeColors.border
           ..strokeWidth = 1.5
@@ -54,7 +58,7 @@ class WikiGraphScreen extends ConsumerWidget {
     }
     for (final WikilinkTarget o in outbound) {
       graph.addEdge(
-        Node.Id(articleId),
+        Node.Id(article.dTag),
         Node.Id(o.dTag),
         paint: Paint()
           ..color = HyfaeColors.textMuted
@@ -87,15 +91,18 @@ class WikiGraphScreen extends ConsumerWidget {
                   ..style = PaintingStyle.stroke,
                 builder: (Node node) {
                   final String id = node.key!.value as String;
-                  final bool isCenter = id == articleId;
+                  final bool isCenter = id == article.dTag;
                   return _GraphNode(
                     label: labelsById[id] ?? id,
                     isCenter: isCenter,
                     onTap: isCenter
                         ? null
+                        // A wikilink names only a d-tag (no author), so
+                        // open the d-tag search screen rather than guessing
+                        // whose article the link meant.
                         : () => Navigator.of(context).push(
                               MaterialPageRoute<void>(
-                                builder: (_) => WikiArticleScreen(articleId: id),
+                                builder: (_) => WikiDTagSearchScreen(dTag: id),
                               ),
                             ),
                   );

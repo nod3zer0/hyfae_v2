@@ -16,35 +16,35 @@ import 'wiki_providers.dart';
 class WikiEditScreen extends ConsumerStatefulWidget {
   const WikiEditScreen({
     super.key,
-    required this.articleId,
+    this.article,
     this.boundPostId,
     this.boundPostSnippet,
-    this.forkOfEventId,
-    this.forkOfAuthorPub,
+    this.forkOfRevision,
     this.initialTitle,
     this.initialContent,
     this.isNewArticle = false,
   });
 
-  final String articleId;
+  /// The article being edited, when known (an existing article or a wikilink
+  /// target). Null for a brand-new article whose d-tag derives from the title.
+  final WikiArticleRef? article;
   /// If this article was created from a post, both should be non-null.
   final String? boundPostId;
   final String? boundPostSnippet;
   /// If this edit is a fork of an existing revision (opened from the multiverse
-  /// DAG inspector's "Fork this revision" action), both should be non-null.
-  final String? forkOfEventId;
-  final String? forkOfAuthorPub;
-  /// Pre-fills the title field — used when creating a brand-new article from the
-  /// wiki home screen's "New article" action, where the title was already entered
-  /// to derive [articleId] and shouldn't have to be retyped; also used when editing
-  /// an existing article or forking a specific revision, so the editor doesn't open
-  /// blank and silently discard whatever was already there.
+  /// DAG inspector's "Fork this revision" action), the revision being forked.
+  final WikiRevision? forkOfRevision;
+  /// Pre-fills the title field — used when creating a brand-new article from
+  /// the wiki home screen's "New article" action or the Add Context sheet,
+  /// where the title was already entered; also used when editing an existing
+  /// article or forking a specific revision, so the editor doesn't open blank
+  /// and silently discard whatever was already there.
   final String? initialTitle;
   /// Pre-fills the markdown body — required when editing an existing article's
-  /// current primary revision, or forking a specific DAG node, so the author starts
+  /// current revision, or forking a specific DAG node, so the author starts
   /// from the real content instead of an empty editor.
   final String? initialContent;
-  /// True when opened from the "New article" action rather than an existing
+  /// True when opened from a "New article" action rather than an existing
   /// article's edit icon — only affects the submit button's label.
   final bool isNewArticle;
 
@@ -69,9 +69,11 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
     if (widget.initialContent != null) {
       _markdownController.text = widget.initialContent!;
     }
-    Future.microtask(
-      () => ref.read(wikiVersionsProvider.notifier).fetchVersions(widget.articleId),
-    );
+    if (widget.article != null) {
+      Future.microtask(
+        () => ref.read(wikiVersionsProvider.notifier).fetchVersions(widget.article!),
+      );
+    }
   }
 
   @override
@@ -82,8 +84,12 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
   }
 
   Future<void> _submit(BuildContext context, WikiEditController controller) async {
+    // Publishing always happens under the caller's own pubkey: a fresh
+    // d-tag (or the same one for the caller's own article) via publish, a
+    // lineage-marked copy of another author's revision via fork.
+    final bool isFork = widget.forkOfRevision != null;
     final bool fromPost = widget.boundPostId != null && widget.isNewArticle;
-    String resolvedArticleId = widget.articleId;
+    WikiArticleRef? resolvedArticle = widget.article;
     try {
       if (fromPost) {
         final Map<String, Object?> result = await controller.submitFromPost(
@@ -91,42 +97,80 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
           title: _titleController.text,
           markdown: _markdownController.text,
         );
-        resolvedArticleId = result['dTag']?.toString() ?? widget.articleId;
+        final Map<String, Object?>? rev =
+            (result['revision'] as Map?)?.cast<String, Object?>();
+        if (rev != null) {
+          resolvedArticle = WikiArticleRef.fromRevision(
+            WikiRevision.fromWire(rev),
+          );
+        }
       } else {
         final Map<String, Object?> result = await controller.submitEdit(
-          articleId: widget.articleId,
           markdown: _markdownController.text,
           title: _titleController.text,
-          forkOfEventId: widget.forkOfEventId,
-          forkOfAuthorPub: widget.forkOfAuthorPub,
+          // A fork keeps the forked article's d-tag by default; a plain
+          // edit keeps the article's; a brand-new article derives it from
+          // the title (the backend's normalizeSlug is the authority).
+          dTag: isFork
+              ? widget.forkOfRevision!.dTag
+              : widget.article?.dTag ?? '',
+          forkOf: isFork ? widget.forkOfRevision!.id : null,
         );
+        final Map<String, Object?>? rev =
+            (result['revision'] as Map?)?.cast<String, Object?>();
+        if (rev != null) {
+          resolvedArticle = WikiArticleRef.fromRevision(
+            WikiRevision.fromWire(rev),
+          );
+        }
 
-        // The fork above already published unconditionally under the caller's own
-        // pubkey — proposing it back is an additional, optional step asking the
-        // original author to review and adopt it.
-        if (_alsoPropose && widget.forkOfEventId != null && widget.forkOfAuthorPub != null) {
-          final String? proposedEventId = result['eventId']?.toString();
-          if (proposedEventId != null && proposedEventId.isNotEmpty) {
-            await controller.proposeMerge(
-              targetDTag: widget.articleId,
-              targetAuthorPub: widget.forkOfAuthorPub!,
-              baseEventId: widget.forkOfEventId!,
-              proposedEventId: proposedEventId,
-            );
+        // The fork above already published unconditionally under the caller's
+        // own pubkey — proposing it back is an additional, optional step asking
+        // the original author to review and adopt it. Best-effort: a failed
+        // proposal must not read as a failed publish (the fork exists).
+        if (_alsoPropose && isFork) {
+          final String? proposedId =
+              (result['revision'] as Map?)?['id']?.toString();
+          if (proposedId != null && proposedId.isNotEmpty) {
+            try {
+              await controller.proposeMerge(
+                targetDTag: widget.forkOfRevision!.dTag,
+                targetAuthorPub: widget.forkOfRevision!.authorPubkey,
+                baseRevisionId: widget.forkOfRevision!.id,
+                proposedRevisionId: proposedId,
+              );
+            } on Exception catch (e) {
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                        'Published, but the merge proposal failed: $e'),
+                    backgroundColor: HyfaeColors.red),
+                );
+              }
+            }
           }
         }
       }
-    } catch (e) {
+    } on Exception catch (e) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to publish: $e'), backgroundColor: HyfaeColors.red),
+        SnackBar(
+            content: Text('Failed to publish: $e'),
+            backgroundColor: HyfaeColors.red),
       );
       return;
     }
 
     if (!context.mounted) return;
+    if (resolvedArticle == null) {
+      // Publish returned no revision (or an unusable one) — nothing to open.
+      Navigator.of(context).pop();
+      return;
+    }
     Navigator.of(context).pushReplacement(
-      MaterialPageRoute<void>(builder: (_) => WikiArticleScreen(articleId: resolvedArticleId)),
+      MaterialPageRoute<void>(
+          builder: (_) => WikiArticleScreen(article: resolvedArticle!)),
     );
   }
 
@@ -262,7 +306,8 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: <Widget>[
-                          const Icon(Icons.link, size: 12, color: HyfaeColors.accent),
+                          const Icon(Icons.link,
+                              size: 12, color: HyfaeColors.accent),
                           const SizedBox(width: 4),
                           Text(
                             'Bound to post: ${widget.boundPostId}',
@@ -286,7 +331,7 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
               ),
             ),
 
-            if (widget.forkOfEventId != null) ...<Widget>[
+            if (widget.forkOfRevision != null) ...<Widget>[
               const SizedBox(height: 8),
               CheckboxListTile(
                 value: _alsoPropose,
@@ -454,7 +499,7 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
                       )
                     : const Icon(Icons.save_outlined),
                 label: Text(
-                  widget.forkOfEventId != null
+                  widget.forkOfRevision != null
                       ? (_alsoPropose ? 'Publish & propose to author' : 'Publish fork')
                       : widget.isNewArticle
                           ? 'Publish article'

@@ -4,33 +4,36 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../theme/app_theme.dart';
 import '../widgets/post_preview_widget.dart';
 import '../widgets/wot_score_badge.dart';
-import '../../src/core/contracts/backend_endpoints.dart';
 import '../engine/engine_helper.dart';
 import '../../shared/engine_provider.dart';
 import '../../modules/wiki/wiki_article_screen.dart';
 import '../../modules/wiki/wiki_edit_screen.dart';
 import '../../modules/wiki/wiki_providers.dart';
 import '../../modules/twitter/post_wiki_context_provider.dart';
+import '../../modules/wiki/models/wiki_block.dart';
+import '../../src/core/contracts/backend_endpoints.dart';
 
 /// Shows the Add Context sheet, which exposes three modes:
 /// 1. Link an existing wiki article as context
-/// 2. Create a new anonymous wiki article bound to this post
-/// 3. Write a plain-text context note (legacy)
+/// 2. Create a new wiki article seeded from this post
+/// 3. Write a plain-text context note (a comment on the post)
 class AddContextSheet extends ConsumerStatefulWidget {
   const AddContextSheet({
     super.key,
-    required this.targetId,
+    required this.postId,
     required this.targetNickname,
     required this.targetContent,
   });
 
-  final String targetId;
+  /// The post the context attaches to. v3's post.attachContext keys the
+  /// attachment on the post id — an article id is not a post id.
+  final String postId;
   final String targetNickname;
   final String targetContent;
 
   static Future<void> show(
     BuildContext context, {
-    required String targetId,
+    required String postId,
     required String targetNickname,
     required String targetContent,
   }) {
@@ -39,7 +42,7 @@ class AddContextSheet extends ConsumerStatefulWidget {
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (_) => AddContextSheet(
-        targetId: targetId,
+        postId: postId,
         targetNickname: targetNickname,
         targetContent: targetContent,
       ),
@@ -56,7 +59,7 @@ class _AddContextSheetState extends ConsumerState<AddContextSheet>
 
   // Tab 0: Link Article
   final TextEditingController _searchController = TextEditingController();
-  List<WikiArticleSummary> _searchResults = [];
+  final List<WikiArticleSummary> _searchResults = <WikiArticleSummary>[];
   bool _searching = false;
   WikiArticleSummary? _selected;
 
@@ -72,8 +75,9 @@ class _AddContextSheetState extends ConsumerState<AddContextSheet>
   void initState() {
     super.initState();
     _tabController = TabController(length: 3, vsync: this);
-    // Populate an initial set of articles
-    _searchResults = ref.read(wikiTrendingProvider);
+    // Seed the list from trending (the discover tab's own data) so tab 0 has
+    // something to show before the first search.
+    Future.microtask(() => _runSearch(''));
   }
 
   @override
@@ -87,58 +91,78 @@ class _AddContextSheetState extends ConsumerState<AddContextSheet>
 
   Future<void> _runSearch(String query) async {
     setState(() => _searching = true);
-    // Use engine to search; for now just filter stub list
-    final all = ref.read(wikiTrendingProvider);
-    await Future<void>.delayed(const Duration(milliseconds: 300));
-    if (!mounted) return;
-    setState(() {
-      _searchResults = query.isEmpty
-          ? all
-          : all
-              .where((a) =>
-                  a.title.toLowerCase().contains(query.toLowerCase()))
-              .toList();
-      _searching = false;
-    });
+    try {
+      if (query.trim().isEmpty) {
+        await ref.read(wikiTrendingProvider.notifier).refresh();
+      } else {
+        await ref.read(wikiTrendingProvider.notifier).search(query);
+      }
+      if (!mounted) return;
+      setState(() {
+        _searchResults
+          ..clear()
+          ..addAll(ref.read(wikiTrendingProvider).articles);
+        _searching = false;
+      });
+    } on Exception {
+      if (mounted) setState(() => _searching = false);
+    }
   }
 
-  bool _isAlreadyAttached(String articleId) {
-    final attached = ref.read(postWikiContextProvider(widget.targetId)).value ?? const [];
-    return attached.any((b) => b.id == articleId);
+  bool _isAlreadyAttached(WikiArticleSummary article) {
+    final attached =
+        ref.read(postWikiContextProvider(widget.postId)).value ?? const <WikiBlock>[];
+    // The post's context list is keyed by revision id; an article is
+    // attached when the pinned revision is its current latest.
+    return attached.any((b) => b.id == article.revision.id);
   }
 
   Future<void> _attachArticle() async {
     if (_selected == null) return;
 
-    // Already attached — attaching again would just create a duplicate row
-    // (pre-fix, this crashed the post card's context list with a duplicate-key
-    // error). Open the existing attachment instead of re-attaching it.
-    if (_isAlreadyAttached(_selected!.id)) {
+    // Already attached — attaching again would just create a duplicate row.
+    // Open the existing attachment instead of re-attaching it.
+    if (_isAlreadyAttached(_selected!)) {
       Navigator.of(context).pop();
       Navigator.of(context).push(
-        MaterialPageRoute<void>(builder: (_) => WikiArticleScreen(articleId: _selected!.id)),
+        MaterialPageRoute<void>(
+          builder: (_) => WikiArticleScreen(
+            article: WikiArticleRef.fromSummary(_selected!),
+          ),
+        ),
       );
       return;
     }
 
     setState(() => _submitting = true);
     try {
+      // post.attachContext pins the exact revision: later edits of the
+      // article never silently change what this post's context card shows.
       await EngineHelper.sendCommand(
         engine: ref.read(engineProvider),
-        module: 'wiki',
+        module: 'post',
         operation: BackendEndpoints.postAttachWikiContext,
         payload: <String, Object?>{
-          'postId': widget.targetId,
-          'articleId': _selected!.id,
+          'postId': widget.postId,
+          'authorPubkey': _selected!.authorPubkey,
+          'dTag': _selected!.dTag,
+          'revisionId': _selected!.revision.id,
         },
       );
+      // Invalidate so the post's context list re-fetches with the new row.
+      ref.invalidate(postWikiContextProvider(widget.postId));
       if (mounted) {
         Navigator.of(context).pop();
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Linked "${_selected!.title}" as context')),
+          SnackBar(
+            content: Text('Linked "${_selected!.revision.title}" as context'),
+            duration: const Duration(seconds: 2),
+          ),
         );
       }
-    } catch (e) {
+    } on Exception catch (e) {
+      // Ticket 22 made failures visible; an attach that fails says so
+      // instead of silently claiming success.
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -155,13 +179,11 @@ class _AddContextSheetState extends ConsumerState<AddContextSheet>
   void _openArticleEditor() {
     final String title = _titleController.text.trim();
     if (title.isEmpty) return;
-    final String dTag = normalizeWikiSlug(title);
     Navigator.of(context).pop();
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => WikiEditScreen(
-          articleId: dTag,
-          boundPostId: widget.targetId,
+          boundPostId: widget.postId,
           boundPostSnippet: widget.targetContent,
           initialTitle: title,
           initialContent: '> ${widget.targetContent.trim()}\n\n',
@@ -172,18 +194,18 @@ class _AddContextSheetState extends ConsumerState<AddContextSheet>
   }
 
   Future<void> _submitNote() async {
-    final note = _noteController.text.trim();
+    final String note = _noteController.text.trim();
     if (note.isEmpty) return;
     setState(() => _submitting = true);
     try {
-      // A context note is a comment on the post (the comment module
-      // carries it once ticket 27's post-article context lands).
+      // A context note is a comment on the post (comment.create's
+      // "discuss any event" wire format carries plain-text notes).
       await EngineHelper.sendCommand(
         engine: ref.read(engineProvider),
         module: 'comment',
         operation: 'create',
         payload: <String, Object?>{
-          'rootId': widget.targetId,
+          'rootId': widget.postId,
           'content': note,
         },
       );
@@ -201,9 +223,10 @@ class _AddContextSheetState extends ConsumerState<AddContextSheet>
   @override
   Widget build(BuildContext context) {
     final double keyboardHeight = MediaQuery.of(context).viewInsets.bottom;
-    final List<String> attachedArticleIds =
-        ref.watch(postWikiContextProvider(widget.targetId)).value?.map((b) => b.id).toList() ??
-            const [];
+    final Set<String> attachedRevisionIds =
+        (ref.watch(postWikiContextProvider(widget.postId)).value ?? const <WikiBlock>[])
+            .map((b) => b.id)
+            .toSet();
 
     return Container(
       decoration: const BoxDecoration(
@@ -286,7 +309,7 @@ class _AddContextSheetState extends ConsumerState<AddContextSheet>
                         prefixIcon: Icon(Icons.search, size: 18),
                         isDense: true,
                       ),
-                      onChanged: _runSearch,
+                      onSubmitted: _runSearch,
                     ),
                     const SizedBox(height: 12),
                     Expanded(
@@ -305,8 +328,12 @@ class _AddContextSheetState extends ConsumerState<AddContextSheet>
                                   itemCount: _searchResults.length,
                                   itemBuilder: (context, i) {
                                     final article = _searchResults[i];
+                                    // Compare by revision id: _searchResults is
+                                    // rebuilt from fresh provider instances
+                                    // each search, so identity comparison
+                                    // would silently drop the selection.
                                     final bool isSelected =
-                                        _selected?.id == article.id;
+                                        _selected?.revision.id == article.revision.id;
                                     return GestureDetector(
                                       onTap: () => setState(
                                           () => _selected = isSelected ? null : article),
@@ -329,7 +356,7 @@ class _AddContextSheetState extends ConsumerState<AddContextSheet>
                                           children: <Widget>[
                                             Expanded(
                                               child: Text(
-                                                article.title,
+                                                article.revision.title,
                                                 style: TextStyle(
                                                   color: isSelected
                                                       ? HyfaeColors.accent
@@ -369,14 +396,14 @@ class _AddContextSheetState extends ConsumerState<AddContextSheet>
                               child: CircularProgressIndicator(
                                   strokeWidth: 2, color: HyfaeColors.accent),
                             )
-                          : Icon(_selected != null && attachedArticleIds.contains(_selected!.id)
+                          : Icon(_selected != null && attachedRevisionIds.contains(_selected!.revision.id)
                               ? Icons.open_in_new
                               : Icons.link),
                       label: Text(_selected == null
                           ? 'Select an article'
-                          : attachedArticleIds.contains(_selected!.id)
-                              ? 'Open "${_selected!.title}"'
-                              : 'Attach "${_selected!.title}"'),
+                          : attachedRevisionIds.contains(_selected!.revision.id)
+                              ? 'Open "${_selected!.revision.title}"'
+                              : 'Attach "${_selected!.revision.title}"'),
                     ),
                   ],
                 ),

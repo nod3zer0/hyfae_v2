@@ -13,23 +13,23 @@ import 'wiki_providers.dart';
 import 'widgets/wiki_alternate_versions_sheet.dart' show WikiVersionAction;
 
 /// The "multiverse" branch inspector — a visual DAG of every revision published under
-/// one d-tag, color-coded by WoT trust score and sized by net endorsements. Explicit
-/// fork/defer tags become edges; a plain re-edit with no lineage tag is chained to
+/// one article, color-coded by WoT trust score and sized by net endorsements. Explicit
+/// fork tags become edges; a plain re-edit with no lineage tag is chained to
 /// that same author's immediately preceding revision (edge kind "revision") so a
 /// linear edit history doesn't render as disconnected, overlapping nodes. Nodes
-/// referenced only via a fork/defer tag but not yet fetched locally render as dashed
+/// referenced only via a fork tag but not yet fetched locally render as dashed
 /// "ghost" nodes with a Fetch action (wantlist d-tag want). Tapping any real node opens
-/// an action sheet: compare with the current primary, adopt it as primary, or fork
-/// from it.
+/// an action sheet: compare with the currently selected revision, adopt it as your
+/// current view, or fork from it.
 class WikiRevisionScreen extends ConsumerWidget {
-  const WikiRevisionScreen({super.key, required this.articleId});
+  const WikiRevisionScreen({super.key, required this.article});
 
-  final String articleId;
+  final WikiArticleRef article;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final WikiDagState dag = ref.watch(wikiDagProvider(articleId));
-    final WikiArticleState article = ref.watch(wikiArticleProvider(articleId));
+    final WikiDagState dag = ref.watch(wikiDagProvider(article));
+    final WikiArticleState articleState = ref.watch(wikiArticleProvider(article));
 
     final graph = Graph()..isTree = false;
     final builder = SugiyamaConfiguration()
@@ -57,11 +57,20 @@ class WikiRevisionScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text('${dag.nodes.length} revision${dag.nodes.length == 1 ? '' : 's'} for $articleId'),
+        title: Text(
+            '${dag.nodes.length} revision${dag.nodes.length == 1 ? '' : 's'} for ${article.dTag}'),
       ),
       body: dag.loading && dag.nodes.isEmpty
           ? const Center(child: CircularProgressIndicator(color: HyfaeColors.accent))
-          : dag.nodes.isEmpty
+          : dag.error != null
+              ? Center(
+                  child: Text(
+                    'Failed to load the revision graph: ${dag.error}',
+                    style: const TextStyle(color: HyfaeColors.textMuted),
+                    textAlign: TextAlign.center,
+                  ),
+                )
+              : dag.nodes.isEmpty
               ? const Center(
                   child: Text('No revisions yet.', style: TextStyle(color: HyfaeColors.textMuted)),
                 )
@@ -83,13 +92,14 @@ class WikiRevisionScreen extends ConsumerWidget {
                       if (data == null) {
                         return _GhostNodeWidget(
                           eventId: eventId,
-                          articleId: articleId,
+                          article: article,
                           engine: ref.read(engineProvider),
                         );
                       }
                       return _RevisionNodeWidget(
                         node: data,
-                        onTap: () => _showNodeActions(context, ref, articleId, data, article.primary),
+                        onTap: () => _showNodeActions(
+                            context, ref, article, data, articleState.selected),
                       );
                     },
                   ),
@@ -98,15 +108,16 @@ class WikiRevisionScreen extends ConsumerWidget {
   }
 }
 
-/// Opens a discoverable action menu for one DAG node — view diff vs the current
-/// primary, adopt it as primary (accept_wiki_version), or fork from it — rather than
-/// relying on a hidden long-press gesture for anything beyond the default tap.
+/// Opens a discoverable action menu for one DAG node — view diff vs the
+/// currently selected revision, adopt it as your current view
+/// (wiki.acceptVersion), or fork from it — rather than relying on a hidden
+/// long-press gesture for anything beyond the default tap.
 Future<void> _showNodeActions(
   BuildContext context,
   WidgetRef ref,
-  String articleId,
+  WikiArticleRef article,
   WikiDagNode data,
-  WikiArticlePrimary? primary,
+  WikiRevision? selected,
 ) async {
   final action = await showModalBottomSheet<WikiVersionAction>(
     context: context,
@@ -141,10 +152,10 @@ Future<void> _showNodeActions(
       final String? resolved = await Navigator.of(context).push<String>(
         MaterialPageRoute<String>(
           builder: (_) => WikiDiffScreen(
-            primaryLabel: primary?.eventId == data.eventId
+            primaryLabel: selected?.id == data.eventId
                 ? '${data.authorNickname} (current)'
                 : 'your current version',
-            primaryContent: primary?.content ?? '',
+            primaryContent: selected?.content ?? '',
             alternateLabel: data.authorNickname,
             alternateContent: data.content,
           ),
@@ -156,9 +167,8 @@ Future<void> _showNodeActions(
       Navigator.of(context).push(
         MaterialPageRoute<void>(
           builder: (_) => WikiEditScreen(
-            articleId: articleId,
-            forkOfEventId: data.eventId,
-            forkOfAuthorPub: data.authorPub,
+            article: article,
+            forkOfRevision: data.revision,
             initialTitle: data.title,
             initialContent: resolved,
           ),
@@ -166,9 +176,12 @@ Future<void> _showNodeActions(
       );
       return;
     case WikiVersionAction.use:
+      // The per-reader explicit revision choice (score 5: choosing a version
+      // is the strongest possible trust signal) — the interim behavior until
+      // ticket 19 group B's WoT-weighted accept lands.
       try {
-        await ref.read(wikiVersionsProvider.notifier).acceptVersion(data.authorPub, articleId, 5);
-      } catch (e) {
+        await ref.read(wikiVersionsProvider.notifier).acceptVersion(data.eventId, 5);
+      } on Exception catch (e) {
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text('Failed to switch version: $e'), backgroundColor: HyfaeColors.red),
@@ -176,7 +189,9 @@ Future<void> _showNodeActions(
         }
         return;
       }
-      await ref.read(wikiArticleProvider(articleId).notifier).refresh();
+      await ref
+          .read(wikiArticleProvider(article).notifier)
+          .selectRevision(data.eventId);
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -190,9 +205,8 @@ Future<void> _showNodeActions(
       Navigator.of(context).push(
         MaterialPageRoute<void>(
           builder: (_) => WikiEditScreen(
-            articleId: articleId,
-            forkOfEventId: data.eventId,
-            forkOfAuthorPub: data.authorPub,
+            article: article,
+            forkOfRevision: data.revision,
             initialTitle: data.title,
             initialContent: data.content,
           ),
@@ -251,16 +265,16 @@ class _RevisionNodeWidget extends StatelessWidget {
 }
 
 class _GhostNodeWidget extends StatelessWidget {
-  const _GhostNodeWidget({required this.eventId, required this.articleId, required this.engine});
+  const _GhostNodeWidget({required this.eventId, required this.article, required this.engine});
 
   final String eventId;
-  final String articleId;
+  final WikiArticleRef article;
   final HyfaeEngine engine;
 
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
-      onTap: () => WantlistBroadcaster(engine).dTag(articleId),
+      onTap: () => WantlistBroadcaster(engine).dTag(article.dTag),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[

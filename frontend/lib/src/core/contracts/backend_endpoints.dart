@@ -5,24 +5,29 @@ abstract final class BackendEndpoints {
   static const String twitterPostRepost = 'repost';
   static const String twitterPostGet = 'get';
 
-  // Wiki
-  static const String wikiArticlesTrending = 'articles.trending';
-  static const String wikiArticlesSearch = 'articles.search';
-  static const String wikiArticleEdit = 'article.edit';
-  static const String wikiArticleGet = 'article.get';
-  static const String wikiArticleFork = 'article.fork';
-  static const String wikiAcceptVersion = 'accept_wiki_version';
-  static const String wikiCreateFromPost = 'create_wiki_from_post';
-  static const String wikiGetVersions = 'get_wiki_versions';
-  static const String wikiGetDag = 'wiki.get_dag';
-  static const String wikiGetPostContext = 'get_post_wiki_context';
-  static const String wikiProposeMerge = 'wiki.propose_merge';
-  static const String wikiListMergeRequests = 'wiki.list_merge_requests';
-  static const String wikiRespondMerge = 'wiki.respond_merge';
-  static const String wikiSaveArticle = 'wiki.save_article';
-  static const String wikiUnsaveArticle = 'wiki.unsave_article';
-  static const String wikiListLibrary = 'wiki.list_library';
-  static const String wikiGetBacklinks = 'wiki.get_backlinks';
+  // Wiki (the complete v3 wiki op surface per backend/pkg/v3/API.md — some
+  // are not
+  // called from the UI yet, but the full set is mirrored here deliberately
+  // for ticket 33's contract gate)
+  static const String wikiTrending = 'trending';
+  static const String wikiSearch = 'search';
+  static const String wikiFeed = 'feed';
+  static const String wikiPublish = 'publish';
+  static const String wikiGet = 'get';
+  static const String wikiFork = 'fork';
+  static const String wikiListRevisions = 'listRevisions';
+  static const String wikiSave = 'save';
+  static const String wikiUnsave = 'unsave';
+  static const String wikiLibrary = 'library';
+  static const String wikiProposeMerge = 'proposeMerge';
+  static const String wikiListMergeRequests = 'listMergeRequests';
+  static const String wikiRespondMerge = 'respondMerge';
+  static const String wikiMergeInbox = 'mergeInbox';
+  static const String wikiAcceptVersion = 'acceptVersion';
+  static const String wikiSeedFromPost = 'seedFromPost';
+  static const String wikiEndorse = 'endorse';
+  static const String wikiBacklinks = 'backlinks';
+  static const String wikiDag = 'dag';
 
   // Tags
   static const String coreTagCreate = 'tag.create';
@@ -43,8 +48,9 @@ abstract final class BackendEndpoints {
   static const String swarmStatsCommunity = 'stats.community';
   static const String swarmMediaCached = 'media.cached';
 
-  // Cross-module
-  static const String postAttachWikiContext = 'attach_wiki_context';
+  // Cross-module (post module's wiki-context pair, ticket 27)
+  static const String postAttachWikiContext = 'attachContext';
+  static const String postGetWikiContext = 'getContext';
   static const String coreGetTopicTree = 'get_topic_tree';
 
   // Follow

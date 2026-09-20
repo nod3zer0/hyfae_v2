@@ -74,7 +74,7 @@ class AuthorHeaderCard extends StatelessWidget {
           if (showWotScore)
             GestureDetector(
               onTap: onTrustTap,
-              child: WotScoreBadge(score: author.wotScore ?? 0.0),
+              child: WotScoreBadge(score: author.wotScore),
             ),
         ],
       ),

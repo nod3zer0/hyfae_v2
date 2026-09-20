@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../modules/trust/rating_service.dart';
 import '../../modules/twitter/twitter_post_screen.dart';
 import '../../modules/wiki/wiki_edit_screen.dart';
-import '../../modules/wiki/wiki_providers.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import '../engine/engine_helper.dart';
 import '../engine_provider.dart';
@@ -112,7 +111,6 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => WikiEditScreen(
-          articleId: normalizeWikiSlug(derivedTitle),
           boundPostId: ratingSubject.id,
           boundPostSnippet: content,
           initialTitle: derivedTitle,

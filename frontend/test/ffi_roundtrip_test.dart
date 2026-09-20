@@ -592,4 +592,152 @@ void main() {
     expect(listAfter.type, equals('result'));
     expect((listAfter.payload['pubkeys'] as List), isEmpty);
   });
+
+  test('wiki 28 round trip: fork own article -> proposeMerge -> respondMerge adopt', () async {
+    // A single-identity engine can run the full self-merge loop: fork your
+    // own revision (wiki.fork works on any source), propose it back to your
+    // own article, then accept with adopt. The two-identity propose/respond
+    // leg is covered by the Go module tests; this exercises the same wire
+    // ops through the FFI boundary.
+    final publish = await _sendAndWait(
+      requestId: 170,
+      module: 'wiki',
+      operation: 'publish',
+      type: EngineOperationType.command,
+      payload: {'title': 'Self Merge Loop', 'content': 'original body'},
+    );
+    expect(publish.type, equals('result'));
+    final rev = (publish.payload['revision'] as Map).cast<String, Object?>();
+    final String revId = rev['id'] as String;
+    final String dTag = rev['dTag'] as String;
+    final String authorPubkey = rev['authorPubkey'] as String;
+
+    // Search finds the published article (by d-tag) and save puts it in the
+    // library — the wire paths the ticket's round trip also asks for.
+    final search = await _sendAndWait(
+      requestId: 176,
+      module: 'wiki',
+      operation: 'search',
+      type: EngineOperationType.query,
+      payload: {'query': 'self', 'limit': 40},
+    );
+    expect(search.type, equals('result'));
+    expect(
+      (search.payload['revisions'] as List)
+          .any((r) => (r as Map)['id'] == revId),
+      isTrue,
+      reason: 'wiki.search should find the just-published revision',
+    );
+
+    final save = await _sendAndWait(
+      requestId: 177,
+      module: 'wiki',
+      operation: 'save',
+      type: EngineOperationType.command,
+      payload: {'authorPubkey': authorPubkey, 'dTag': dTag},
+    );
+    expect(save.type, equals('result'));
+
+    final library = await _sendAndWait(
+      requestId: 178,
+      module: 'wiki',
+      operation: 'library',
+      type: EngineOperationType.query,
+      payload: const <String, Object?>{},
+    );
+    expect(library.type, equals('result'));
+    final List saved = library.payload['saved'] as List;
+    expect(
+      saved.any((e) =>
+          (e as Map)['authorPubkey'] == authorPubkey &&
+          e['dTag'] == dTag),
+      isTrue,
+      reason: 'wiki.library should list the saved article',
+    );
+
+    // Fork the own revision into a second article (wiki.fork requires a
+    // d-tag; the forked article is what proposeMerge validates lineage on).
+    final fork = await _sendAndWait(
+      requestId: 171,
+      module: 'wiki',
+      operation: 'fork',
+      type: EngineOperationType.command,
+      payload: {
+        'sourceRevisionId': revId,
+        'dTag': 'self-merge-fork',
+        'title': 'Self Merge Loop (fork)',
+        'content': 'improved body',
+      },
+    );
+    expect(fork.type, equals('result'));
+    final forked = (fork.payload['revision'] as Map).cast<String, Object?>();
+    final String forkId = forked['id'] as String;
+
+    // proposeMerge: the fork descends from the base, so lineage holds.
+    final propose = await _sendAndWait(
+      requestId: 172,
+      module: 'wiki',
+      operation: 'proposeMerge',
+      type: EngineOperationType.command,
+      payload: {
+        'targetAuthorPubkey': authorPubkey,
+        'targetDTag': dTag,
+        'baseRevisionId': revId,
+        'proposedRevisionId': forkId,
+        'message': 'self merge',
+      },
+    );
+    expect(propose.type, equals('result'));
+    final mr =
+        (propose.payload['mergeRequest'] as Map).cast<String, Object?>();
+    final String mrId = mr['id'] as String;
+
+    // The inbox shows the proposal in both directions (self-merge).
+    final inbox = await _sendAndWait(
+      requestId: 173,
+      module: 'wiki',
+      operation: 'mergeInbox',
+      type: EngineOperationType.query,
+      payload: const <String, Object?>{},
+    );
+    expect(inbox.type, equals('result'));
+    expect(
+      (inbox.payload['outgoing'] as List).any((e) => (e as Map)['mergeRequest']['id'] == mrId),
+      isTrue,
+      reason: 'outgoing inbox should list the self-proposed merge request',
+    );
+
+    // Accept with adopt: the proposed content is published as the target
+    // article's own next revision.
+    final respond = await _sendAndWait(
+      requestId: 174,
+      module: 'wiki',
+      operation: 'respondMerge',
+      type: EngineOperationType.command,
+      payload: {
+        'mergeRequestId': mrId,
+        'verdict': 'accept',
+        'adopt': true,
+      },
+    );
+    expect(respond.type, equals('result'));
+    expect(respond.payload['published'], isTrue);
+    expect(respond.payload['adoptionPublished'], isTrue);
+
+    // The adopted revision shows up under the target article's revisions.
+    final revisions = await _sendAndWait(
+      requestId: 175,
+      module: 'wiki',
+      operation: 'listRevisions',
+      type: EngineOperationType.query,
+      payload: {'authorPubkey': authorPubkey, 'dTag': dTag},
+    );
+    expect(revisions.type, equals('result'));
+    final revs = revisions.payload['revisions'] as List;
+    expect(
+      revs.any((r) => (r as Map)['content'] == 'improved body'),
+      isTrue,
+      reason: 'the adopted revision should appear in the target article',
+    );
+  });
 }

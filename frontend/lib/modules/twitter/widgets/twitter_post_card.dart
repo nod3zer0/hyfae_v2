@@ -321,7 +321,7 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                       label: 'Context',
                       onPressed: () => AddContextSheet.show(
                         context,
-                        targetId: widget.post.id,
+                        postId: widget.post.id,
                         targetNickname: widget.post.author.nickname ?? 'anon',
                         targetContent: widget.post.content,
                       ),

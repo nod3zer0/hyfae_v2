@@ -57,13 +57,9 @@ class _WikiHomeScreenState extends ConsumerState<WikiHomeScreen> {
 
     if (title == null || title.trim().isEmpty || !context.mounted) return;
 
-    final String dTag = normalizeWikiSlug(title);
-    if (dTag.isEmpty) return;
-
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => WikiEditScreen(
-          articleId: dTag,
           initialTitle: title.trim(),
           isNewArticle: true,
         ),
@@ -111,8 +107,7 @@ class _DiscoverTab extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final List<WikiArticleSummary> articles = ref.watch(wikiTrendingProvider);
-    final WikiHomeController controller = ref.read(wikiTrendingProvider.notifier);
+    final WikiDiscoverState discover = ref.watch(wikiTrendingProvider);
 
     return Column(
       children: <Widget>[
@@ -122,35 +117,70 @@ class _DiscoverTab extends ConsumerWidget {
             controller: searchController,
             hintText: 'Search articles',
             leading: const Icon(Icons.search, size: 18),
-            onSubmitted: controller.search,
+            onSubmitted: ref.read(wikiTrendingProvider.notifier).search,
           ),
         ),
         Expanded(
-          child: articles.isEmpty
+          child: discover.loading && discover.articles.isEmpty
               ? const Center(
-                  child: Text('No articles yet.', style: TextStyle(color: HyfaeColors.textMuted)),
+                  child:
+                      CircularProgressIndicator(color: HyfaeColors.accent),
                 )
-              : ListView.builder(
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  itemCount: articles.length,
-                  itemBuilder: (BuildContext context, int index) {
-                    final WikiArticleSummary article = articles[index];
-                    return _WikiCard(
-                      title: article.title,
-                      wotScore: article.wotScore,
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => WikiArticleScreen(articleId: article.id),
-                        ),
+              : discover.error != null && discover.articles.isEmpty
+                  ? Center(
+                      child: Text(
+                        'Failed to load: ${discover.error}',
+                        style: const TextStyle(
+                            color: HyfaeColors.textMuted, fontSize: 12),
+                        textAlign: TextAlign.center,
                       ),
-                    );
-                  },
-                ),
+                    )
+                  : discover.articles.isEmpty
+                      ? const Center(
+                          child: Text(
+                            discoverEmptyText,
+                            style: TextStyle(
+                                color: HyfaeColors.textMuted),
+                            textAlign: TextAlign.center,
+                          ),
+                        )
+                      : RefreshIndicator(
+                          onRefresh:
+                              ref.read(wikiTrendingProvider.notifier).refresh,
+                          child: ListView.builder(
+                            padding:
+                                const EdgeInsets.symmetric(horizontal: 10),
+                            itemCount: discover.articles.length,
+                            itemBuilder: (BuildContext context, int index) {
+                              final WikiArticleSummary article =
+                                  discover.articles[index];
+                              return _WikiCard(
+                                title: article.revision.title.isEmpty
+                                    ? article.dTag
+                                    : article.revision.title,
+                                subtitle: article.revision.content,
+                                wotScore: article.wotScore,
+                                showAccuracy: true,
+                                onTap: () => Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => WikiArticleScreen(
+                                      article:
+                                          WikiArticleRef.fromSummary(article),
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
         ),
       ],
     );
   }
 }
+
+const String discoverEmptyText =
+    'No articles yet.\nPublish one with the + button.';
 
 enum _LibrarySection { authored, saved }
 
@@ -167,6 +197,15 @@ class _LibraryTab extends ConsumerWidget {
 
     if (library.loading && entries.isEmpty) {
       return const Center(child: CircularProgressIndicator(color: HyfaeColors.accent));
+    }
+    if (library.error != null && entries.isEmpty) {
+      return Center(
+        child: Text(
+          'Failed to load: ${library.error}',
+          style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 12),
+          textAlign: TextAlign.center,
+        ),
+      );
     }
     if (entries.isEmpty) {
       return Center(
@@ -187,17 +226,26 @@ class _LibraryTab extends ConsumerWidget {
         final WikiLibraryEntry entry = entries[index];
         return _WikiCard(
           title: entry.title,
-          wotScore: entry.wotScore,
+          subtitle: entry.revision?.content,
+          wotScore: 0,
           onTap: () => Navigator.of(context).push(
             MaterialPageRoute<void>(
-              builder: (_) => WikiArticleScreen(articleId: entry.id),
+              builder: (_) => WikiArticleScreen(
+                article: WikiArticleRef(
+                  authorPubkey: entry.authorPubkey,
+                  dTag: entry.dTag,
+                ),
+              ),
             ),
           ),
           trailing: section == _LibrarySection.saved
               ? IconButton(
                   tooltip: 'Remove from library',
-                  icon: const Icon(Icons.bookmark_remove_outlined, color: HyfaeColors.textMuted, size: 18),
-                  onPressed: () => ref.read(wikiLibraryProvider.notifier).unsave(entry.id),
+                  icon: const Icon(Icons.bookmark_remove_outlined,
+                      color: HyfaeColors.textMuted, size: 18),
+                  onPressed: () => ref
+                      .read(wikiLibraryProvider.notifier)
+                      .unsave(entry.authorPubkey, entry.dTag),
                 )
               : null,
         );
@@ -209,24 +257,28 @@ class _LibraryTab extends ConsumerWidget {
 class _WikiCard extends StatelessWidget {
   const _WikiCard({
     required this.title,
-    required this.wotScore,
     required this.onTap,
+    this.subtitle,
+    this.wotScore,
     this.trailing,
+    this.showAccuracy = false,
   });
 
   final String title;
-  final double wotScore;
+  final String? subtitle;
+
+  /// Null when no real score exists for the row — rendered "unrated",
+  /// never a fabricated 0 (which would read as distrust).
+  final double? wotScore;
   final VoidCallback onTap;
   final Widget? trailing;
 
+  /// Only the discover tab carries a real per-article score (trending's
+  /// WoT-aware activity); library rows honestly show none.
+  final bool showAccuracy;
+
   @override
   Widget build(BuildContext context) {
-    final Color barColor = wotScore >= 4
-        ? HyfaeColors.accent
-        : wotScore >= 3
-            ? HyfaeColors.amber
-            : HyfaeColors.red;
-
     return GestureDetector(
       onTap: onTap,
       child: Container(
@@ -255,49 +307,67 @@ class _WikiCard extends StatelessWidget {
                 if (trailing != null) trailing!,
               ],
             ),
-            const SizedBox(height: 6),
-
-            // Network accuracy bar
-            Row(
-              children: <Widget>[
-                const Text(
-                  'network accuracy',
-                  style: TextStyle(color: HyfaeColors.textMuted, fontSize: 10),
-                ),
-                const Spacer(),
-                Text(
-                  '${wotScore.toStringAsFixed(1)} / 5',
-                  style: TextStyle(color: barColor, fontSize: 10),
-                ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(2),
-              child: SizedBox(
-                height: 4,
-                child: LinearProgressIndicator(
-                  value: wotScore / 5,
-                  backgroundColor: HyfaeColors.spore,
-                  color: barColor,
-                  minHeight: 4,
+            if (showAccuracy) ...<Widget>[
+              const SizedBox(height: 6),
+              Row(
+                children: <Widget>[
+                  const Text(
+                    'network accuracy',
+                    style: TextStyle(color: HyfaeColors.textMuted, fontSize: 10),
+                  ),
+                  const Spacer(),
+                  if (wotScore == null)
+                    const Text(
+                      'unrated',
+                      style:
+                          TextStyle(color: HyfaeColors.textMuted, fontSize: 10),
+                    )
+                  else
+                    Text(
+                      '${wotScore!.toStringAsFixed(1)} / 5',
+                      style:
+                          TextStyle(color: _barColor(wotScore!), fontSize: 10),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(2),
+                child: SizedBox(
+                  height: 4,
+                  child: LinearProgressIndicator(
+                    value: wotScore == null ? null : wotScore! / 5,
+                    backgroundColor: HyfaeColors.spore,
+                    color: wotScore == null
+                        ? HyfaeColors.border
+                        : _barColor(wotScore!),
+                    minHeight: 4,
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'Tap to read article...',
-              style: TextStyle(
-                color: HyfaeColors.textDim,
-                fontSize: 11,
-                height: 1.5,
+            ],
+            if (subtitle != null && subtitle!.isNotEmpty) ...<Widget>[
+              const SizedBox(height: 8),
+              Text(
+                subtitle!,
+                style: const TextStyle(
+                  color: HyfaeColors.textDim,
+                  fontSize: 11,
+                  height: 1.5,
+                ),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
               ),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
+            ],
           ],
         ),
       ),
     );
   }
+
+  static Color _barColor(double wotScore) => wotScore >= 4
+      ? HyfaeColors.accent
+      : wotScore >= 3
+          ? HyfaeColors.amber
+          : HyfaeColors.red;
 }

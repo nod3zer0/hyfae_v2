@@ -99,7 +99,7 @@ class _CompassRatingSheetState extends State<CompassRatingSheet> {
                   Navigator.of(context).pop();
                   AddContextSheet.show(
                     context,
-                    targetId: widget.targetId,
+                    postId: widget.targetId,
                     targetNickname: widget.targetNickname,
                     targetContent: widget.targetContent,
                   );

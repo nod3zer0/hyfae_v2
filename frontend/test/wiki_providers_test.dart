@@ -1,0 +1,618 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:frontend/modules/twitter/post_wiki_context_provider.dart';
+import 'package:frontend/modules/wiki/models/wiki_block.dart';
+import 'package:frontend/modules/wiki/wiki_providers.dart';
+import 'package:frontend/shared/engine_provider.dart';
+import 'package:frontend/src/core/contracts/backend_contracts.dart';
+import 'package:frontend/src/core/ffi/mock_hyfae_engine.dart';
+
+final String _author = 'a' * 64;
+final String _otherAuthor = 'b' * 64;
+
+Map<String, Object?> _revisionJson(
+  String id, {
+  String? author,
+  String dTag = 'mycology-101',
+  String title = 'Mycology 101',
+  String content = 'fruiting bodies',
+  int createdAt = 1770000000,
+  String forkOf = '',
+}) =>
+    <String, Object?>{
+      'id': id,
+      'dTag': dTag,
+      'title': title,
+      'content': content,
+      'tags': const <String>['fungi'],
+      'authorPubkey': author ?? _author,
+      'createdAt': createdAt,
+      'forkOf': forkOf,
+      'rawEvent': '',
+    };
+
+void main() {
+  group('WikiHomeController', () {
+    test('trending maps articles[] into summaries', () async {
+      final engine = MockHyfaeEngine(responses: {
+        'wiki.trending': {
+          'articles': <Object?>[
+            <String, Object?>{
+              'authorPubkey': _author,
+              'dTag': 'mycology-101',
+              'revision': _revisionJson('rev-1'),
+              'wotScore': 3.5,
+            },
+          ],
+          'consultedRelays': const <String>[],
+        },
+      });
+      final container =
+          ProviderContainer(overrides: [engineProvider.overrideWithValue(engine)]);
+      addTearDown(container.dispose);
+
+      final loaded = Completer<void>();
+      container.listen<WikiDiscoverState>(wikiTrendingProvider, (prev, next) {
+        if (!loaded.isCompleted && !next.loading) loaded.complete();
+      });
+      container.read(wikiTrendingProvider);
+      await loaded.future.timeout(const Duration(seconds: 2));
+
+      final state = container.read(wikiTrendingProvider);
+      expect(state.articles, hasLength(1));
+      expect(state.articles.first.authorPubkey, _author);
+      expect(state.articles.first.dTag, 'mycology-101');
+      expect(state.articles.first.revision.title, 'Mycology 101');
+      expect(state.articles.first.wotScore, 3.5);
+    });
+
+    test('search dedupes revisions[] to the newest per article', () async {
+      // wiki.search returns whole revisions newest-first; several revisions
+      // of the same article can match a query.
+      final engine = MockHyfaeEngine(responses: {
+        'wiki.search': {
+          'revisions': <Object?>[
+            _revisionJson('rev-new', createdAt: 1770000100),
+            _revisionJson('rev-old', createdAt: 1770000000),
+            _revisionJson('other-1', author: _otherAuthor, dTag: 'other-article'),
+          ],
+          'consultedRelays': const <String>[],
+        },
+      });
+      final container =
+          ProviderContainer(overrides: [engineProvider.overrideWithValue(engine)]);
+      addTearDown(container.dispose);
+
+      await container.read(wikiTrendingProvider.notifier).search('mycology');
+
+      final state = container.read(wikiTrendingProvider);
+      expect(state.articles, hasLength(2));
+      final mine =
+          state.articles.firstWhere((a) => a.authorPubkey == _author);
+      expect(mine.revision.id, 'rev-new',
+          reason: 'the newest revision represents the article');
+      expect(state.articles.any((a) => a.dTag == 'other-article'), isTrue);
+    });
+
+    test('wotScore stays null when the wire carries none (search results)', () async {
+      // wiki.search returns no wotScore — the row must render unrated, not
+      // a fabricated 0 that would read as distrust.
+      final engine = MockHyfaeEngine(responses: {
+        'wiki.search': {
+          'revisions': <Object?>[_revisionJson('rev-1')],
+          'consultedRelays': const <String>[],
+        },
+      });
+      final container =
+          ProviderContainer(overrides: [engineProvider.overrideWithValue(engine)]);
+      addTearDown(container.dispose);
+
+      await container.read(wikiTrendingProvider.notifier).search('mycology');
+      expect(container.read(wikiTrendingProvider).articles.first.wotScore, isNull);
+    });
+  });
+
+  group('wikiDTagSearchProvider', () {
+    test('a tapped wikilink searches the d-tag and dedupes per article', () async {
+      // Wikilinks carry no author — the d-tag search lists every author's
+      // matching article, one row per article.
+      final engine = MockHyfaeEngine(responses: {
+        'wiki.search': {
+          'revisions': <Object?>[
+            _revisionJson('rev-a', createdAt: 1770000100),
+            _revisionJson('rev-a-old', createdAt: 1770000000),
+            _revisionJson('rev-b', author: _otherAuthor),
+          ],
+          'consultedRelays': const <String>[],
+        },
+      });
+      final container =
+          ProviderContainer(overrides: [engineProvider.overrideWithValue(engine)]);
+      addTearDown(container.dispose);
+
+      final List<WikiArticleSummary> result =
+          await container.read(wikiDTagSearchProvider('mycology-101').future);
+      expect(result, hasLength(2));
+      expect(result.first.revision.id, 'rev-a',
+          reason: 'first-seen wins per article (newest-first wire order)');
+      expect(result.any((a) => a.authorPubkey == _otherAuthor), isTrue);
+    });
+  });
+
+  group('WikiArticleController', () {
+    final article =
+        WikiArticleRef(authorPubkey: _author, dTag: 'mycology-101');
+
+    test('listRevisions populates the state, latest as the default view', () async {
+      // The wire order is oldest-first (SQL ORDER BY created_at ASC); the
+      // controller reverses so index 0 — the default current view — is the
+      // newest revision.
+      final engine = MockHyfaeEngine(responses: {
+        'wiki.listRevisions': {
+          'revisions': <Object?>[
+            _revisionJson('rev-old', createdAt: 1770000000),
+            _revisionJson('rev-new', createdAt: 1770000100),
+          ],
+        },
+      });
+      final container =
+          ProviderContainer(overrides: [engineProvider.overrideWithValue(engine)]);
+      addTearDown(container.dispose);
+
+      final loaded = Completer<void>();
+      container.listen<WikiArticleState>(wikiArticleProvider(article), (prev, next) {
+        if (!loaded.isCompleted && !next.loading) loaded.complete();
+      });
+      container.read(wikiArticleProvider(article));
+      await loaded.future.timeout(const Duration(seconds: 2));
+
+      final state = container.read(wikiArticleProvider(article));
+      expect(state.revisions, hasLength(2));
+      // Default current view: the newest revision.
+      expect(state.selected?.id, 'rev-new');
+      // createdAt is unix seconds on the wire.
+      expect(
+          state.selected?.createdAt, DateTime.fromMillisecondsSinceEpoch(1770000100 * 1000));
+      // No author nickname on the wire — the pubkey prefix is the handle.
+      expect(state.selected?.authorNickname, 'aaaaaaaa');
+      // 2 revisions, 1 distinct author.
+      expect(state.authorCount, 1);
+    });
+
+    test("select switches the reader's current view", () async {
+      // Wire order is oldest-first; after the controller's reversal the
+      // newest is index 0 and the older revision index 1.
+      final engine = MockHyfaeEngine(responses: {
+        'wiki.listRevisions': {
+          'revisions': <Object?>[
+            _revisionJson('rev-old', createdAt: 1770000000),
+            _revisionJson('rev-new', createdAt: 1770000100),
+          ],
+        },
+      });
+      final container =
+          ProviderContainer(overrides: [engineProvider.overrideWithValue(engine)]);
+      addTearDown(container.dispose);
+
+      final loaded = Completer<void>();
+      container.listen<WikiArticleState>(wikiArticleProvider(article), (prev, next) {
+        if (!loaded.isCompleted && !next.loading) loaded.complete();
+      });
+      container.read(wikiArticleProvider(article));
+      await loaded.future.timeout(const Duration(seconds: 2));
+
+      container.read(wikiArticleProvider(article).notifier).select(1);
+      expect(container.read(wikiArticleProvider(article)).selected?.id, 'rev-old');
+    });
+  });
+
+  group('WikiLibraryController', () {
+    test('library maps saved and authored halves', () async {
+      final engine = MockHyfaeEngine(responses: {
+        'wiki.library': {
+          'authored': <Object?>[
+            <String, Object?>{
+              'authorPubkey': _author,
+              'dTag': 'mine',
+              'savedAt': 1770000000,
+              'revision': _revisionJson('rev-1', dTag: 'mine'),
+            },
+          ],
+          'saved': <Object?>[
+            <String, Object?>{
+              'authorPubkey': _otherAuthor,
+              'dTag': 'theirs',
+              'savedAt': 1770000001,
+              // A saved-but-unfetched article carries no revision.
+            },
+          ],
+        },
+      });
+      final container =
+          ProviderContainer(overrides: [engineProvider.overrideWithValue(engine)]);
+      addTearDown(container.dispose);
+
+      final loaded = Completer<void>();
+      container.listen<WikiLibraryState>(wikiLibraryProvider, (prev, next) {
+        if (!loaded.isCompleted && !next.loading) loaded.complete();
+      });
+      container.read(wikiLibraryProvider);
+      await loaded.future.timeout(const Duration(seconds: 2));
+
+      final state = container.read(wikiLibraryProvider);
+      expect(state.authored, hasLength(1));
+      expect(state.authored.first.title, 'Mycology 101');
+      expect(state.saved, hasLength(1));
+      // A saved entry without a fetched revision falls back to the d-tag
+      // as its title — never a blank card.
+      expect(state.saved.first.title, 'theirs');
+    });
+
+    test('save sends the identity pair and refreshes', () async {
+      final requests = <EngineRequest>[];
+      final engine = MockHyfaeEngine(
+        responses: {
+          'wiki.library': {
+            'authored': <Object?>[],
+            'saved': <Object?>[],
+          },
+        },
+        onSend: requests.add,
+      );
+      final container =
+          ProviderContainer(overrides: [engineProvider.overrideWithValue(engine)]);
+      addTearDown(container.dispose);
+
+      final loaded = Completer<void>();
+      container.listen<WikiLibraryState>(wikiLibraryProvider, (prev, next) {
+        if (!loaded.isCompleted && !next.loading) loaded.complete();
+      });
+      container.read(wikiLibraryProvider);
+      await loaded.future.timeout(const Duration(seconds: 2));
+
+      await container.read(wikiLibraryProvider.notifier).save(_author, 'mycology-101');
+
+      final saveReqs = requests.where(
+          (r) => r.module == 'wiki' && r.operation == 'save');
+      expect(saveReqs, hasLength(1));
+      expect(saveReqs.single.payload['authorPubkey'], _author);
+      expect(saveReqs.single.payload['dTag'], 'mycology-101');
+      // save() terminates with a refresh, so library is queried again.
+      final listReqs = requests.where(
+          (r) => r.module == 'wiki' && r.operation == 'library');
+      expect(listReqs.length, greaterThanOrEqualTo(2));
+    });
+  });
+
+  group('WikiMergeRequestsController', () {
+    test('mergeInbox splits into the two directions', () async {
+      final entry = <String, Object?>{
+        'mergeRequest': <String, Object?>{
+          'id': 'mr-1',
+          'targetAuthorPubkey': _author,
+          'targetDTag': 'mycology-101',
+          'baseRevisionId': 'rev-old',
+          'proposedRevisionId': 'fork-1',
+          'message': 'please take my edit',
+          'proposerPubkey': _otherAuthor,
+          'createdAt': 1770000000,
+        },
+        'base': _revisionJson('rev-old'),
+        'proposed': _revisionJson('fork-1', author: _otherAuthor, forkOf: 'rev-old'),
+        'verdict': 'pending',
+      };
+      final engine = MockHyfaeEngine(responses: {
+        'wiki.mergeInbox': {
+          'incoming': <Object?>[entry],
+          'outgoing': <Object?>[],
+        },
+      });
+      final container =
+          ProviderContainer(overrides: [engineProvider.overrideWithValue(engine)]);
+      addTearDown(container.dispose);
+
+      final loadedIncoming = Completer<void>();
+      final loadedOutgoing = Completer<void>();
+      // Both directions are kept alive for the whole test: autoDispose
+      // would tear the controllers down between reads (each read only
+      // triggers build; the controller's in-flight refresh then writes
+      // state through a disposed Ref).
+      final subIncoming = container.listen<List<WikiMergeRequest>>(
+          wikiMergeRequestsProvider(WikiMergeDirection.incoming), (prev, next) {
+        if (!loadedIncoming.isCompleted && next.isNotEmpty) loadedIncoming.complete();
+      }, fireImmediately: true);
+      addTearDown(subIncoming.close);
+      final subOutgoing = container.listen<List<WikiMergeRequest>>(
+          wikiMergeRequestsProvider(WikiMergeDirection.outgoing), (prev, next) {
+        if (!loadedOutgoing.isCompleted) loadedOutgoing.complete();
+      }, fireImmediately: true);
+      addTearDown(subOutgoing.close);
+      await loadedIncoming.future.timeout(const Duration(seconds: 2));
+      await loadedOutgoing.future.timeout(const Duration(seconds: 2));
+
+      final incoming =
+          container.read(wikiMergeRequestsProvider(WikiMergeDirection.incoming));
+      expect(incoming, hasLength(1));
+      expect(incoming.first.eventId, 'mr-1');
+      expect(incoming.first.proposerPub, _otherAuthor);
+      expect(incoming.first.targetDTag, 'mycology-101');
+      expect(incoming.first.verdict, 'pending');
+      expect(incoming.first.baseContent, 'fruiting bodies');
+      expect(incoming.first.proposedTitle, 'Mycology 101');
+
+      final outgoing =
+          container.read(wikiMergeRequestsProvider(WikiMergeDirection.outgoing));
+      expect(outgoing, isEmpty);
+    });
+
+    test('respond sends respondMerge with verdict and adopt flag', () async {
+      final requests = <EngineRequest>[];
+      final engine = MockHyfaeEngine(
+        responses: {
+          'wiki.mergeInbox': {
+            'incoming': <Object?>[],
+            'outgoing': <Object?>[],
+          },
+          'wiki.respondMerge': <String, Object?>{
+            'response': <String, Object?>{
+              'mergeRequestId': 'mr-1',
+              'responderPubkey': _author,
+              'verdict': 'accept',
+              'createdAt': 1770000000,
+            },
+            'acceptedRevision': _revisionJson('fork-1', author: _otherAuthor),
+            'published': true,
+            'adoptionPublished': true,
+            'adoptionError': '',
+          },
+        },
+        onSend: requests.add,
+      );
+      final container =
+          ProviderContainer(overrides: [engineProvider.overrideWithValue(engine)]);
+      addTearDown(container.dispose);
+
+      await container
+          .read(wikiMergeRequestsProvider(WikiMergeDirection.incoming).notifier)
+          .respond('mr-1', accept: true, adopt: true);
+
+      final respondReqs = requests.where(
+          (r) => r.module == 'wiki' && r.operation == 'respondMerge');
+      expect(respondReqs, hasLength(1));
+      expect(respondReqs.single.payload['mergeRequestId'], 'mr-1');
+      expect(respondReqs.single.payload['verdict'], 'accept');
+      expect(respondReqs.single.payload['adopt'], isTrue);
+    });
+  });
+
+  group('WikiEditController', () {
+    test('submitEdit fork routes to wiki.fork with sourceRevisionId', () async {
+      final requests = <EngineRequest>[];
+      final engine = MockHyfaeEngine(
+        responses: {
+          'wiki.fork': <String, Object?>{
+            'revision': _revisionJson('fork-9', forkOf: 'rev-old'),
+            'published': true,
+          },
+        },
+        onSend: requests.add,
+      );
+      final container =
+          ProviderContainer(overrides: [engineProvider.overrideWithValue(engine)]);
+      addTearDown(container.dispose);
+
+      await container.read(wikiEditProvider.notifier).submitEdit(
+            markdown: 'my take',
+            title: 'Mycology 101',
+            dTag: 'mycology-101',
+            forkOf: 'rev-old',
+          );
+
+      final forkReqs =
+          requests.where((r) => r.module == 'wiki' && r.operation == 'fork');
+      expect(forkReqs, hasLength(1));
+      expect(forkReqs.single.payload['sourceRevisionId'], 'rev-old');
+      expect(forkReqs.single.payload['dTag'], 'mycology-101');
+      expect(forkReqs.single.payload['content'], 'my take');
+      expect(
+          requests.where((r) => r.operation == 'publish'), isEmpty,
+          reason: 'a fork must not double-publish');
+    });
+
+    test('submitFromPost publishes and attaches the revision back to the post',
+        () async {
+      final requests = <EngineRequest>[];
+      final engine = MockHyfaeEngine(
+        responses: {
+          'wiki.publish': <String, Object?>{
+            'revision': _revisionJson('rev-7'),
+            'published': true,
+          },
+          'post.attachContext': <String, Object?>{'attached': true},
+        },
+        onSend: requests.add,
+      );
+      final container =
+          ProviderContainer(overrides: [engineProvider.overrideWithValue(engine)]);
+      addTearDown(container.dispose);
+
+      await container.read(wikiEditProvider.notifier).submitFromPost(
+            postId: 'post-1',
+            title: 'Mycology 101',
+            markdown: 'escalated body',
+          );
+
+      final publishReqs =
+          requests.where((r) => r.module == 'wiki' && r.operation == 'publish');
+      expect(publishReqs, hasLength(1));
+      expect(publishReqs.single.payload['title'], 'Mycology 101');
+
+      final attachReqs = requests.where(
+          (r) => r.module == 'post' && r.operation == 'attachContext');
+      expect(attachReqs, hasLength(1));
+      expect(attachReqs.single.payload['postId'], 'post-1');
+      expect(attachReqs.single.payload['revisionId'], 'rev-7');
+      expect(attachReqs.single.payload['dTag'], 'mycology-101');
+    });
+
+    test('proposeMerge sends the full lineage', () async {
+      final requests = <EngineRequest>[];
+      final engine = MockHyfaeEngine(
+        responses: {
+          'wiki.proposeMerge': <String, Object?>{
+            'mergeRequest': <String, Object?>{
+              'id': 'mr-2',
+              'targetAuthorPubkey': _otherAuthor,
+              'targetDTag': 'mycology-101',
+              'baseRevisionId': 'rev-old',
+              'proposedRevisionId': 'fork-1',
+              'message': 'take a look',
+              'proposerPubkey': _author,
+              'createdAt': 1770000000,
+            },
+            'published': true,
+          },
+        },
+        onSend: requests.add,
+      );
+      final container =
+          ProviderContainer(overrides: [engineProvider.overrideWithValue(engine)]);
+      addTearDown(container.dispose);
+
+      await container.read(wikiEditProvider.notifier).proposeMerge(
+            targetAuthorPub: _otherAuthor,
+            targetDTag: 'mycology-101',
+            baseRevisionId: 'rev-old',
+            proposedRevisionId: 'fork-1',
+            message: 'take a look',
+          );
+
+      final proposeReqs = requests.where(
+          (r) => r.module == 'wiki' && r.operation == 'proposeMerge');
+      expect(proposeReqs, hasLength(1));
+      expect(proposeReqs.single.payload['targetAuthorPubkey'], _otherAuthor);
+      expect(proposeReqs.single.payload['baseRevisionId'], 'rev-old');
+      expect(proposeReqs.single.payload['proposedRevisionId'], 'fork-1');
+    });
+  });
+
+  group('WikiDagController', () {
+    test('dag maps nodes with embedded revisions and edges', () async {
+      final article =
+          WikiArticleRef(authorPubkey: _author, dTag: 'mycology-101');
+      final engine = MockHyfaeEngine(responses: {
+        'wiki.dag': {
+          'nodes': <Object?>[
+            <String, Object?>{
+              'revision': _revisionJson('rev-1'),
+              'wotScore': 2.5,
+              'endorseCount': 3,
+              'debunkCount': 1,
+            },
+            <String, Object?>{
+              'revision':
+                  _revisionJson('fork-1', author: _otherAuthor, forkOf: 'rev-1'),
+              'wotScore': 0,
+              'endorseCount': 0,
+              'debunkCount': 0,
+            },
+          ],
+          'edges': <Object?>[
+            <String, Object?>{'from': 'rev-1', 'to': 'fork-1', 'kind': 'fork'},
+            <String, Object?>{'from': 'rev-ghost', 'to': 'rev-1', 'kind': 'fork'},
+          ],
+        },
+      });
+      final container =
+          ProviderContainer(overrides: [engineProvider.overrideWithValue(engine)]);
+      addTearDown(container.dispose);
+
+      final loaded = Completer<void>();
+      container.listen<WikiDagState>(wikiDagProvider(article), (prev, next) {
+        if (!loaded.isCompleted && !next.loading) loaded.complete();
+      });
+      container.read(wikiDagProvider(article));
+      await loaded.future.timeout(const Duration(seconds: 2));
+
+      final state = container.read(wikiDagProvider(article));
+      expect(state.nodes, hasLength(2));
+      expect(state.nodes.first.eventId, 'rev-1');
+      expect(state.nodes.first.endorseCount, 3);
+      expect(state.nodes.first.debunkCount, 1);
+      expect(state.nodes.first.wotScore, 2.5);
+      expect(state.edges, hasLength(2));
+      // Ghost nodes: an edge endpoint this node has no revision for.
+      expect(state.ghostEventIds, <String>{'rev-ghost'});
+    });
+  });
+
+  group('WikiBacklinksController', () {
+    test('backlinks maps fork and wikilink rows', () async {
+      final article =
+          WikiArticleRef(authorPubkey: _author, dTag: 'mycology-101');
+      final engine = MockHyfaeEngine(responses: {
+        'wiki.backlinks': {
+          'backlinks': <Object?>[
+            <String, Object?>{
+              'authorPubkey': _otherAuthor,
+              'dTag': 'related',
+              'title': 'A related article',
+              'kind': 'wikilink',
+            },
+          ],
+        },
+      });
+      final container =
+          ProviderContainer(overrides: [engineProvider.overrideWithValue(engine)]);
+      addTearDown(container.dispose);
+
+      final loaded = Completer<void>();
+      container.listen<List<WikiBacklink>>(wikiBacklinksProvider(article), (prev, next) {
+        if (!loaded.isCompleted && next.isNotEmpty) loaded.complete();
+      });
+      container.read(wikiBacklinksProvider(article));
+      await loaded.future.timeout(const Duration(seconds: 2));
+
+      final backlinks = container.read(wikiBacklinksProvider(article));
+      expect(backlinks, hasLength(1));
+      expect(backlinks.first.kind, 'wikilink');
+      expect(backlinks.first.title, 'A related article');
+    });
+  });
+
+  group('postWikiContextProvider', () {
+    test('getContext maps ContextEntry rows into WikiBlocks', () async {
+      final engine = MockHyfaeEngine(responses: {
+        'post.getContext': {
+          'contexts': <Object?>[
+            <String, Object?>{
+              'context': <String, Object?>{
+                'postId': 'post-1',
+                'attacherPubkey': _author,
+                'authorPubkey': _author,
+                'dTag': 'mycology-101',
+                'revisionId': 'rev-1',
+                'attachedAt': 1770000000,
+                'revision': _revisionJson('rev-1'),
+              },
+              'wotScore': 4.0,
+            },
+          ],
+        },
+      });
+      final container =
+          ProviderContainer(overrides: [engineProvider.overrideWithValue(engine)]);
+      addTearDown(container.dispose);
+
+      final List<WikiBlock> blocks =
+          await container.read(postWikiContextProvider('post-1').future);
+      expect(blocks, hasLength(1));
+      expect(blocks.first.id, 'rev-1',
+          reason: 'context cards key on the pinned revision id');
+      expect(blocks.first.content, 'fruiting bodies');
+      expect(blocks.first.wotScore, 4.0);
+    });
+  });
+}

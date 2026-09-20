@@ -1,164 +1,326 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../shared/engine/engine_helper.dart';
 import '../../shared/engine_provider.dart';
 import '../../shared/models/wiki_version.dart';
-import '../../src/core/contracts/backend_contracts.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 
-/// Mirrors the backend's NormalizeSlug (pkg/wiki/events.go): lowercase, runs of
+/// One immutable wiki revision as it travels the wire (repository.WikiRevision
+/// in API.md): an article's identity is (authorPubkey, dTag) and this revision
+/// is one immutable kind:8818 event under it — there is no server-synthesized
+/// "primary" anymore (ADR 0016: the current revision is whatever the reader
+/// decides from the list, latest by default).
+class WikiRevision {
+  const WikiRevision({
+    required this.id,
+    required this.dTag,
+    required this.title,
+    required this.content,
+    required this.authorPubkey,
+    required this.createdAt,
+    this.tags = const <String>[],
+    this.forkOf = '',
+  });
+
+  factory WikiRevision.fromWire(Map<String, Object?> m) => WikiRevision(
+        id: m['id']?.toString() ?? '',
+        dTag: m['dTag']?.toString() ?? '',
+        title: m['title']?.toString() ?? '',
+        content: m['content']?.toString() ?? '',
+        authorPubkey: m['authorPubkey']?.toString() ?? '',
+        tags: (m['tags'] as List?)?.map((t) => t.toString()).toList() ?? const <String>[],
+        createdAt: DateTime.fromMillisecondsSinceEpoch(
+            ((m['createdAt'] as num?)?.toInt() ?? 0) * 1000),
+        forkOf: m['forkOf']?.toString() ?? '',
+      );
+
+  final String id;
+  final String dTag;
+  final String title;
+  final String content;
+  final String authorPubkey;
+  final List<String> tags;
+  final DateTime createdAt;
+  final String forkOf;
+
+  /// The display handle: v3 carries no author nickname, only the pubkey.
+  String get authorNickname => _shortPub(authorPubkey);
+}
+
+/// Mirrors the backend's normalizeSlug (wiki.go): lowercase, runs of
 /// non-alphanumeric characters (any script) collapsed to a single '-', leading/
-/// trailing dashes trimmed. Only used to derive a proposed d-tag before the editor
-/// opens — the backend is the source of truth and applies the same normalization
-/// again on publish.
+/// trailing dashes trimmed. Only used to derive a proposed d-tag before the
+/// editor opens — the backend is the source of truth and applies the same
+/// normalization again on publish.
 String normalizeWikiSlug(String input) {
   final String lowered = input.trim().toLowerCase();
   final String collapsed = lowered.replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '-');
   return collapsed.replaceAll(RegExp(r'^-+|-+$'), '');
 }
 
+String _shortPub(String pub) =>
+    pub.length > 8 ? pub.substring(0, 8) : (pub.isEmpty ? 'anon' : pub);
+
+double _asDouble(Object? value) {
+  if (value is double) return value;
+  if (value is int) return value.toDouble();
+  if (value is String) return double.tryParse(value) ?? 0;
+  return 0;
+}
+
+/// One article in a trending list (repository.WikiArticleSummary): the
+/// article's identity pair plus its latest revision, and the WoT-aware
+/// activity score it trended with. Null when the source carries no score
+/// (wiki.search) — never a fabricated 0, which would read as distrust.
 class WikiArticleSummary {
   const WikiArticleSummary({
-    required this.id,
-    required this.title,
-    required this.wotScore,
+    required this.authorPubkey,
+    required this.dTag,
+    required this.revision,
+    this.wotScore,
   });
 
-  final String id;
-  final String title;
-  final double wotScore;
+  factory WikiArticleSummary.fromWire(Map<String, Object?> m) =>
+      WikiArticleSummary(
+        authorPubkey: m['authorPubkey']?.toString() ?? '',
+        dTag: m['dTag']?.toString() ?? '',
+        revision: WikiRevision.fromWire(
+            (m['revision'] as Map?)?.cast<String, Object?>() ?? const {}),
+        wotScore: m['wotScore'] == null ? null : _asDouble(m['wotScore']),
+      );
+
+  final String authorPubkey;
+  final String dTag;
+  final WikiRevision revision;
+  final double? wotScore;
+}
+
+/// The article identity a reader screen is opened with: (authorPubkey, dTag)
+/// is the article; which revision to show is the reader's choice, not part of
+/// the identity.
+class WikiArticleRef {
+  const WikiArticleRef({required this.authorPubkey, required this.dTag});
+
+  final String authorPubkey;
+  final String dTag;
+
+
+  factory WikiArticleRef.fromSummary(WikiArticleSummary s) =>
+      WikiArticleRef(authorPubkey: s.authorPubkey, dTag: s.dTag);
+
+  factory WikiArticleRef.fromRevision(WikiRevision r) =>
+      WikiArticleRef(authorPubkey: r.authorPubkey, dTag: r.dTag);
+
+  @override
+  bool operator ==(Object other) =>
+      other is WikiArticleRef &&
+      other.authorPubkey == authorPubkey &&
+      other.dTag == dTag;
+
+  @override
+  int get hashCode => Object.hash(authorPubkey, dTag);
+
+  @override
+  String toString() => '($authorPubkey, $dTag)';
+}
+
+/// Discover-tab state: trending lists whole articles; search returns whole
+/// revisions (possibly several of the same article), deduped here to the
+/// newest revision per article so the list stays one-row-per-article.
+class WikiDiscoverState {
+  const WikiDiscoverState({
+    this.articles = const <WikiArticleSummary>[],
+    this.query = '',
+    this.loading = true,
+    this.error,
+  });
+
+  final List<WikiArticleSummary> articles;
+  final String query;
+  final bool loading;
+  final String? error;
+
+  WikiDiscoverState copyWith({
+    List<WikiArticleSummary>? articles,
+    String? query,
+    bool? loading,
+    String? error,
+  }) {
+    return WikiDiscoverState(
+      articles: articles ?? this.articles,
+      query: query ?? this.query,
+      loading: loading ?? this.loading,
+      error: error,
+    );
+  }
 }
 
 final wikiTrendingProvider =
-    NotifierProvider.autoDispose<WikiHomeController, List<WikiArticleSummary>>(
+    NotifierProvider.autoDispose<WikiHomeController, WikiDiscoverState>(
       WikiHomeController.new,
     );
 
+class WikiHomeController extends Notifier<WikiDiscoverState> {
+  @override
+  WikiDiscoverState build() {
+    unawaited(refresh());
+    return const WikiDiscoverState();
+  }
+
+  /// Trending: whole articles with their latest revision.
+  Future<void> refresh() async {
+    final Future<Map<String, Object?>> pending = EngineHelper.sendQuery(
+      engine: ref.read(engineProvider),
+      module: 'wiki',
+      operation: BackendEndpoints.wikiTrending,
+      payload: const <String, Object?>{'limit': 40},
+    );
+    // state is only written after the await: build() calls this, and a
+    // synchronous state write there (before the initial value is assigned)
+    // throws. The initial state is already loading: true, so nothing is
+    // lost by deferring.
+    try {
+      final Map<String, Object?> payload = await pending;
+      final Object? items = payload['articles'];
+      state = state.copyWith(
+        articles: _parseSummaries(items),
+        loading: false,
+        query: '',
+      );
+    } on Exception catch (e) {
+      state = state.copyWith(loading: false, error: e.toString());
+    }
+  }
+
+  /// Search: wiki.search returns whole revisions, newest first — more than
+  /// one revision of the same article can match, so keep only each article's
+  /// newest (the response is already ordered, so first-seen wins per article).
+  Future<void> search(String query) async {
+    final String trimmed = query.trim();
+    if (trimmed.isEmpty) {
+      await refresh();
+      return;
+    }
+    final Future<Map<String, Object?>> pending = EngineHelper.sendQuery(
+      engine: ref.read(engineProvider),
+      module: 'wiki',
+      operation: BackendEndpoints.wikiSearch,
+      payload: <String, Object?>{'query': trimmed, 'limit': 40},
+    );
+    // See refresh(): state is only written after the await (search is never
+    // called from build, but the same synchronous-write hazard applies if it
+    // ever is).
+    try {
+      final Map<String, Object?> payload = await pending;
+      final Object? raw = payload['revisions'];
+      final Map<String, WikiArticleSummary> newestPerArticle =
+          <String, WikiArticleSummary>{};
+      if (raw is List) {
+        for (final Object? item in raw) {
+          if (item is! Map) continue;
+          final WikiRevision rev =
+              WikiRevision.fromWire(item.cast<String, Object?>());
+          if (newestPerArticle.containsKey('${rev.authorPubkey}/${rev.dTag}')) {
+            continue; // response is newest-first; later hits are older
+          }
+          newestPerArticle['${rev.authorPubkey}/${rev.dTag}'] =
+              WikiArticleSummary(
+            authorPubkey: rev.authorPubkey,
+            dTag: rev.dTag,
+            revision: rev,
+          );
+        }
+      }
+      state = state.copyWith(
+        articles: newestPerArticle.values.toList(growable: false),
+        loading: false,
+        query: trimmed,
+      );
+    } on Exception catch (e) {
+      state = state.copyWith(loading: false, error: e.toString());
+    }
+  }
+
+  List<WikiArticleSummary> _parseSummaries(Object? items) {
+    if (items is! List) return const <WikiArticleSummary>[];
+    return items.whereType<Map>().map((Map item) {
+      return WikiArticleSummary.fromWire(item.cast<String, Object?>());
+    }).toList(growable: false);
+  }
+}
+
+/// Wikilink d-tag search: a wikilink knows only the target article's d-tag,
+/// so the reader gets every author's article under that d-tag and picks one.
+/// Separate from [wikiTrendingProvider] so opening a wikilink never clobbers
+/// the Discover tab's state (and vice versa).
+final wikiDTagSearchProvider = FutureProvider.autoDispose
+    .family<List<WikiArticleSummary>, String>((ref, dTag) async {
+  final Map<String, Object?> payload = await EngineHelper.sendQuery(
+    engine: ref.watch(engineProvider),
+    module: 'wiki',
+    operation: BackendEndpoints.wikiSearch,
+    payload: <String, Object?>{'query': dTag, 'limit': 40},
+  );
+  // wiki.search returns whole revisions, newest first — several revisions of
+  // the same article can match, so keep only each article's newest (the
+  // response is already ordered, so first-seen wins per article).
+  final Object? raw = payload['revisions'];
+  if (raw is! List) return const <WikiArticleSummary>[];
+  final Map<String, WikiArticleSummary> newestPerArticle =
+      <String, WikiArticleSummary>{};
+  for (final Object? item in raw) {
+    if (item is! Map) continue;
+    final WikiRevision rev =
+        WikiRevision.fromWire(item.cast<String, Object?>());
+    if (newestPerArticle.containsKey('${rev.authorPubkey}/${rev.dTag}')) {
+      continue; // response is newest-first; later hits are older
+    }
+    newestPerArticle['${rev.authorPubkey}/${rev.dTag}'] = WikiArticleSummary(
+      authorPubkey: rev.authorPubkey,
+      dTag: rev.dTag,
+      revision: rev,
+    );
+  }
+  return newestPerArticle.values.toList(growable: false);
+});
+
+/// Editing state: true while any wiki write (publish/fork/propose) is in
+/// flight, so submit buttons can disable.
 final wikiEditProvider = NotifierProvider.autoDispose<WikiEditController, bool>(
   WikiEditController.new,
 );
-
-class WikiHomeController extends Notifier<List<WikiArticleSummary>> {
-  StreamSubscription<EngineEvent>? _subscription;
-  int _requestId = 0;
-
-  @override
-  List<WikiArticleSummary> build() {
-    _subscription = ref.read(engineProvider).events.listen(_onEvent);
-    ref.onDispose(() => _subscription?.cancel());
-    unawaited(_requestTrending());
-    return const <WikiArticleSummary>[];
-  }
-
-  Future<void> search(String query) async {
-    await ref
-        .read(engineProvider)
-        .send(
-          EngineRequest(
-            requestId: _nextRequestId(),
-            module: 'wiki',
-            operation: BackendEndpoints.wikiArticlesSearch,
-            type: EngineOperationType.query,
-            payload: <String, Object?>{'query': query, 'limit': 40},
-          ),
-        );
-  }
-
-  Future<void> _requestTrending() async {
-    await ref
-        .read(engineProvider)
-        .send(
-          EngineRequest(
-            requestId: _nextRequestId(),
-            module: 'wiki',
-            operation: BackendEndpoints.wikiArticlesTrending,
-            type: EngineOperationType.query,
-          ),
-        );
-  }
-
-  void _onEvent(EngineEvent event) {
-    if (event.module != 'wiki') {
-      return;
-    }
-    // A new revision from anyone (e.g. a friend on the same relay) can change
-    // trending order or introduce a new article — re-fetch rather than waiting for
-    // the user to manually pull-to-refresh.
-    if (event.operation == 'wiki_article.new') {
-      unawaited(_requestTrending());
-      return;
-    }
-    if (event.operation != BackendEndpoints.wikiArticlesTrending &&
-        event.operation != BackendEndpoints.wikiArticlesSearch) {
-      return;
-    }
-    final Object? items = event.payload['items'];
-    if (items is! List) {
-      return;
-    }
-    state = items
-        .whereType<Map>()
-        .map((Map item) => item.cast<String, Object?>())
-        .map(
-          (Map<String, Object?> item) => WikiArticleSummary(
-            id: item['id']?.toString() ?? '',
-            title: item['title']?.toString() ?? '',
-            wotScore: _asDouble(item['wotScore']) ?? 3,
-          ),
-        )
-        .toList(growable: false);
-  }
-
-  double? _asDouble(Object? value) {
-    if (value is double) {
-      return value;
-    }
-    if (value is int) {
-      return value.toDouble();
-    }
-    if (value is String) {
-      return double.tryParse(value);
-    }
-    return null;
-  }
-
-  int _nextRequestId() => ++_requestId;
-}
 
 class WikiEditController extends Notifier<bool> {
   @override
   bool build() => false;
 
-  /// Publishes an article.edit or article.fork command and waits for the backend's
-  /// actual result/error (via EngineHelper.sendRequest) rather than just confirming
-  /// the request was dispatched — a bare engine.send() only resolves once the request
-  /// is enqueued, not once it's processed, so it can neither report a backend error
-  /// nor confirm the article was actually created. Returns the response payload
-  /// ({eventId, dTag}) on success; throws on failure.
+  /// Publishes a new revision of an article (or a fork, when [forkOf] names
+  /// the revision being forked from). Returns the op's response payload
+  /// ({revision, published}) so the caller can extract the revision id.
   Future<Map<String, Object?>> submitEdit({
-    required String articleId,
     required String markdown,
     String? title,
-    String? forkOfEventId,
-    String? forkOfAuthorPub,
+    String? dTag,
+    String? forkOf,
+    List<String> tags = const <String>[],
   }) async {
     state = true;
     try {
-      final bool isFork = forkOfEventId != null && forkOfAuthorPub != null;
+      final bool isFork = forkOf != null && forkOf.isNotEmpty;
       return await EngineHelper.sendQuery(
         engine: ref.read(engineProvider),
         module: 'wiki',
-        operation: isFork
-            ? BackendEndpoints.wikiArticleFork
-            : BackendEndpoints.wikiArticleEdit,
+        operation:
+            isFork ? BackendEndpoints.wikiFork : BackendEndpoints.wikiPublish,
         payload: <String, Object?>{
-          if (isFork) 'dTag': articleId else 'articleId': articleId,
-          'markdown': markdown,
-          if (title != null && title.isNotEmpty) 'title': title,
-          if (isFork) 'forkOfEventId': forkOfEventId,
-          if (isFork) 'forkOfAuthorPub': forkOfAuthorPub,
+          'dTag': dTag ?? '',
+          'title': title ?? '',
+          'content': markdown,
+          'tags': tags,
+          if (isFork) 'sourceRevisionId': forkOf,
         },
       );
     } finally {
@@ -166,12 +328,13 @@ class WikiEditController extends Notifier<bool> {
     }
   }
 
-  /// Seeds a brand-new article from a post via create_wiki_from_post, then attaches
-  /// the resulting article back onto the source post as context — createWikiFromPost
-  /// only stores a one-way source_post tag on the article event, it never calls
-  /// attachWikiContext itself, so without this the post would show no queryable link
-  /// to the article it spawned. Returns {eventId, dTag} from the create step; throws
-  /// if either step fails.
+  /// Publishes a brand-new article seeded from a post. v3's escalation is
+  /// manual authoring (glossary): seedFromPost is a read that prefills the
+  /// editor; this helper does both steps — publish, then attach the new
+  /// revision back onto the source post as context (post.attachContext pins
+  /// the exact revision). The attach is best-effort: the article exists
+  /// either way, a failed attach is a missing context card, not a failed
+  /// escalation.
   Future<Map<String, Object?>> submitFromPost({
     required String postId,
     required String title,
@@ -179,41 +342,53 @@ class WikiEditController extends Notifier<bool> {
   }) async {
     state = true;
     try {
-      final Map<String, Object?> created = await EngineHelper.sendQuery(
+      final Map<String, Object?> publishResult = await EngineHelper.sendQuery(
         engine: ref.read(engineProvider),
         module: 'wiki',
-        operation: BackendEndpoints.wikiCreateFromPost,
+        operation: BackendEndpoints.wikiPublish,
         payload: <String, Object?>{
-          'postId': postId,
           'title': title,
-          'markdown': markdown,
+          'content': markdown,
         },
       );
-      final String? dTag = created['dTag']?.toString();
-      if (dTag != null && dTag.isNotEmpty) {
-        await EngineHelper.sendCommand(
-          engine: ref.read(engineProvider),
-          module: 'wiki',
-          operation: BackendEndpoints.postAttachWikiContext,
-          payload: <String, Object?>{'postId': postId, 'articleId': dTag},
-        );
+      final Map<String, Object?>? rev =
+          (publishResult['revision'] as Map?)?.cast<String, Object?>();
+      if (rev != null) {
+        final String revId = rev['id']?.toString() ?? '';
+        final String authorPubkey = rev['authorPubkey']?.toString() ?? '';
+        final String dTag = rev['dTag']?.toString() ?? '';
+        if (revId.isNotEmpty && authorPubkey.isNotEmpty && dTag.isNotEmpty) {
+          try {
+            await EngineHelper.sendCommand(
+              engine: ref.read(engineProvider),
+              module: 'post',
+              operation: BackendEndpoints.postAttachWikiContext,
+              payload: <String, Object?>{
+                'postId': postId,
+                'authorPubkey': authorPubkey,
+                'dTag': dTag,
+                'revisionId': revId,
+              },
+            );
+          } on Exception {
+            // Best-effort — see the doc comment.
+          }
+        }
       }
-      return created;
+      return publishResult;
     } finally {
       state = false;
     }
   }
 
-  /// Proposes a fork the caller already published as an update to the original
-  /// author's article (a kind:818 merge request) — the optional "publish back" step
-  /// after forking. The fork itself (submitEdit's isFork path) already published
-  /// unconditionally under the caller's own pubkey; this just additionally asks
-  /// [targetAuthorPub] to review and adopt it.
+  /// Proposes that the article (targetAuthorPub, targetDTag) adopt one of the
+  /// caller's own revisions (a kind:8819 merge request). [baseRevisionId] is
+  /// the target's revision the proposal builds on.
   Future<Map<String, Object?>> proposeMerge({
-    required String targetDTag,
     required String targetAuthorPub,
-    required String baseEventId,
-    required String proposedEventId,
+    required String targetDTag,
+    required String baseRevisionId,
+    required String proposedRevisionId,
     String? message,
   }) async {
     state = true;
@@ -223,11 +398,11 @@ class WikiEditController extends Notifier<bool> {
         module: 'wiki',
         operation: BackendEndpoints.wikiProposeMerge,
         payload: <String, Object?>{
+          'targetAuthorPubkey': targetAuthorPub,
           'targetDTag': targetDTag,
-          'targetAuthorPub': targetAuthorPub,
-          'baseEventId': baseEventId,
-          'proposedEventId': proposedEventId,
-          if (message != null && message.isNotEmpty) 'message': message,
+          'baseRevisionId': baseRevisionId,
+          'proposedRevisionId': proposedRevisionId,
+          'message': message ?? '',
         },
       );
     } finally {
@@ -236,400 +411,328 @@ class WikiEditController extends Notifier<bool> {
   }
 }
 
-/// The WoT-synthesized primary revision for one article, as returned by the
-/// article.get operation.
-class WikiArticlePrimary {
-  const WikiArticlePrimary({
-    required this.eventId,
-    required this.dTag,
-    required this.authorPub,
-    required this.title,
-    required this.content,
-    required this.wotScore,
-    required this.createdAt,
-  });
-
-  final String eventId;
-  final String dTag;
-  final String authorPub;
-  final String title;
-  final String content;
-  final double wotScore;
-  final DateTime createdAt;
-}
-
+/// The article reader's state: every revision of one article this node holds,
+/// with the currently selected one. ADR 0016: no server-synthesized primary —
+/// the reader picks a revision explicitly (latest by default).
 class WikiArticleState {
   const WikiArticleState({
-    this.primary,
-    this.revisionCount = 0,
-    this.authorCount = 0,
+    this.revisions = const <WikiRevision>[],
+    this.selectedIndex = 0,
     this.loading = true,
+    this.error,
   });
 
-  final WikiArticlePrimary? primary;
-  final int revisionCount;
-  final int authorCount;
+  final List<WikiRevision> revisions;
+  final int selectedIndex;
   final bool loading;
+  final String? error;
+
+  /// The revision the reader is currently viewing — their own explicit choice,
+  /// latest by default. Null only while the article has no local revisions.
+  WikiRevision? get selected {
+    if (revisions.isEmpty) return null;
+    return revisions[selectedIndex.clamp(0, revisions.length - 1)];
+  }
+
+  int get authorCount => revisions.map((r) => r.authorPubkey).toSet().length;
 
   WikiArticleState copyWith({
-    WikiArticlePrimary? primary,
-    int? revisionCount,
-    int? authorCount,
+    List<WikiRevision>? revisions,
+    int? selectedIndex,
     bool? loading,
+    String? error,
   }) {
     return WikiArticleState(
-      primary: primary ?? this.primary,
-      revisionCount: revisionCount ?? this.revisionCount,
-      authorCount: authorCount ?? this.authorCount,
+      revisions: revisions ?? this.revisions,
+      selectedIndex: selectedIndex ?? this.selectedIndex,
       loading: loading ?? this.loading,
+      error: error,
     );
   }
 }
 
 final wikiArticleProvider = NotifierProvider.autoDispose
-    .family<WikiArticleController, WikiArticleState, String>(
-  (String articleId) => WikiArticleController(articleId),
+    .family<WikiArticleController, WikiArticleState, WikiArticleRef>(
+  (WikiArticleRef ref_) => WikiArticleController(ref_),
 );
 
 class WikiArticleController extends Notifier<WikiArticleState> {
-  WikiArticleController(this.articleId);
+  WikiArticleController(this.article);
 
-  final String articleId;
-  StreamSubscription<EngineEvent>? _subscription;
-  int _requestId = 0;
+  final WikiArticleRef article;
 
   @override
   WikiArticleState build() {
-    _subscription = ref.read(engineProvider).events.listen(_onEvent);
-    ref.onDispose(() => _subscription?.cancel());
-    unawaited(_requestArticle());
+    unawaited(refresh());
     return const WikiArticleState();
   }
 
-  Future<void> _requestArticle() async {
-    await ref.read(engineProvider).send(
-      EngineRequest(
-        requestId: ++_requestId,
-        module: 'wiki',
-        operation: BackendEndpoints.wikiArticleGet,
-        type: EngineOperationType.query,
-        payload: {'dTag': articleId},
-      ),
-    );
-  }
-
-  void _onEvent(EngineEvent event) {
-    if (event.module != 'wiki') return;
-
-    // A revision for this exact article arrived via relay sync — from ourselves
-    // (another device) or anyone else, e.g. a friend on the same relay. Without this,
-    // an already-open reader screen would never learn about it: article.get is
-    // pull-only, so the screen would keep showing stale content until manually
-    // reopened.
-    if (event.operation == 'wiki_article.new') {
-      if (event.payload['dTag']?.toString() == articleId) {
-        unawaited(refresh());
-      }
-      return;
-    }
-
-    if (event.operation != BackendEndpoints.wikiArticleGet || event.type != 'result') {
-      return;
-    }
-
-    WikiArticlePrimary? primary;
-    final Object? rawPrimary = event.payload['primary'];
-    if (rawPrimary is Map) {
-      final Map<String, Object?> m = rawPrimary.cast<String, Object?>();
-      primary = WikiArticlePrimary(
-        eventId: m['eventId']?.toString() ?? '',
-        dTag: m['dTag']?.toString() ?? articleId,
-        authorPub: m['authorPub']?.toString() ?? '',
-        title: m['title']?.toString() ?? '',
-        content: m['content']?.toString() ?? '',
-        wotScore: _asDouble(m['wotScore']) ?? 2.5,
-        createdAt: DateTime.tryParse(m['createdAt']?.toString() ?? '') ?? DateTime.now(),
-      );
-    }
-
-    state = state.copyWith(
-      primary: primary,
-      revisionCount: (event.payload['revisionCount'] as num?)?.toInt() ?? 0,
-      authorCount: (event.payload['authorCount'] as num?)?.toInt() ?? 0,
-      loading: false,
-    );
-  }
-
+  /// listRevisions returns oldest-first on the wire; the state list is stored
+  /// reversed so index 0 (the default current view) is the latest revision.
   Future<void> refresh() async {
-    state = state.copyWith(loading: true);
-    await _requestArticle();
+    final Future<Map<String, Object?>> pending = EngineHelper.sendQuery(
+      engine: ref.read(engineProvider),
+      module: 'wiki',
+      operation: BackendEndpoints.wikiListRevisions,
+      payload: <String, Object?>{
+        'authorPubkey': article.authorPubkey,
+        'dTag': article.dTag,
+      },
+    );
+    // state is only written after the await — see WikiHomeController.refresh.
+    try {
+      final Map<String, Object?> payload = await pending;
+      final Object? raw = payload['revisions'];
+      // The wire order is oldest-first (the SQL is ORDER BY created_at ASC);
+      // the reader's default view is the latest revision, so store the list
+      // reversed — index 0 is the newest, matching selectedIndex's default.
+      final List<WikiRevision> revisions = raw is List
+          ? raw
+              .whereType<Map>()
+              .map((Map item) =>
+                  WikiRevision.fromWire(item.cast<String, Object?>()))
+              .toList(growable: false)
+              .reversed
+              .toList(growable: false)
+          : const <WikiRevision>[];
+      state = state.copyWith(revisions: revisions, loading: false);
+    } on Exception catch (e) {
+      state = state.copyWith(loading: false, error: e.toString());
+    }
   }
 
-  double? _asDouble(Object? value) {
-    if (value is double) return value;
-    if (value is int) return value.toDouble();
-    if (value is String) return double.tryParse(value);
-    return null;
+  /// Selects a revision explicitly — the reader's own current-view choice
+  /// (ADR 0016); there is no server-synthesized primary anymore.
+  void select(int index) {
+    if (index >= 0 && index < state.revisions.length) {
+      state = state.copyWith(selectedIndex: index);
+    }
+  }
+
+  /// Refreshes, then points the reader's current view at [revisionId] —
+  /// "use this version" must actually switch what the reader sees, not just
+  /// record the preference.
+  Future<void> selectRevision(String revisionId) async {
+    await refresh();
+    final int index =
+        state.revisions.indexWhere((WikiRevision r) => r.id == revisionId);
+    if (index >= 0) {
+      state = state.copyWith(selectedIndex: index);
+    }
   }
 }
 
+/// The alternate-versions sheet's model — the same wire revision shape,
+/// adapted to the existing WikiVersion UI class.
 final wikiVersionsProvider =
     NotifierProvider.autoDispose<WikiVersionController, List<WikiVersion>>(
       WikiVersionController.new,
     );
 
 class WikiVersionController extends Notifier<List<WikiVersion>> {
-  StreamSubscription<EngineEvent>? _subscription;
-  int _requestId = 0;
-  String? _lastDTag;
-
   @override
-  List<WikiVersion> build() {
-    _subscription = ref.read(engineProvider).events.listen(_onEvent);
-    ref.onDispose(() => _subscription?.cancel());
-    return [];
-  }
+  List<WikiVersion> build() => const <WikiVersion>[];
 
-  Future<void> fetchVersions(String dTag) async {
-    _lastDTag = dTag;
-    await ref.read(engineProvider).send(
-      EngineRequest(
-        requestId: ++_requestId,
-        module: 'wiki',
-        operation: BackendEndpoints.wikiGetVersions,
-        type: EngineOperationType.query,
-        payload: {'dTag': dTag},
-      ),
+  Future<void> fetchVersions(WikiArticleRef article) async {
+    final Future<Map<String, Object?>> pending = EngineHelper.sendQuery(
+      engine: ref.read(engineProvider),
+      module: 'wiki',
+      operation: BackendEndpoints.wikiListRevisions,
+      payload: <String, Object?>{
+        'authorPubkey': article.authorPubkey,
+        'dTag': article.dTag,
+      },
     );
+    try {
+      final Map<String, Object?> payload = await pending;
+      final Object? raw = payload['revisions'];
+      if (raw is! List) return;
+      state = raw.whereType<Map>().map((Map item) {
+        final WikiRevision rev =
+            WikiRevision.fromWire(item.cast<String, Object?>());
+        return WikiVersion(
+          eventId: rev.id,
+          authorPub: rev.authorPubkey,
+          authorNickname: rev.authorNickname,
+          dTag: rev.dTag,
+          title: rev.title,
+          content: rev.content,
+          // listRevisions carries no WoT read — unrated, not a fabricated 0.
+          createdAt: rev.createdAt,
+          sections: const [],
+        );
+      }).toList(growable: false);
+    } on Exception catch (e) {
+      // A failed fetch leaves the sheet empty (its rows render nothing);
+      // reopening the sheet retries.
+      debugPrint('wiki.listRevisions failed: $e');
+    }
   }
 
-  void _onEvent(EngineEvent event) {
-    if (event.module != 'wiki') return;
-
-    // A new revision for the d-tag we're currently showing alternates for — from a
-    // friend on the same relay, most notably — should refresh the list rather than
-    // leaving an already-open "Alternate versions" sheet stale.
-    if (event.operation == 'wiki_article.new') {
-      if (_lastDTag != null && event.payload['dTag']?.toString() == _lastDTag) {
-        unawaited(fetchVersions(_lastDTag!));
-      }
-      return;
-    }
-
-    if (event.operation != BackendEndpoints.wikiGetVersions || event.type != 'result') {
-      return;
-    }
-    final Object? items = event.payload['items'];
-    if (items is! List) return;
-    state = items.whereType<Map>().map((Map item) {
-      final Map<String, Object?> m = item.cast<String, Object?>();
-      return WikiVersion(
-        eventId: m['eventId']?.toString() ?? '',
-        authorPub: m['authorPub']?.toString() ?? '',
-        authorNickname: m['authorNickname']?.toString() ?? 'anon',
-        dTag: m['dTag']?.toString() ?? '',
-        title: m['title']?.toString() ?? '',
-        content: m['content']?.toString() ?? '',
-        wotScore: _asDouble(m['wotScore']) ?? 3.0,
-        createdAt: DateTime.tryParse(m['createdAt']?.toString() ?? '') ?? DateTime.now(),
-        sections: const [],
-      );
-    }).toList(growable: false);
-  }
-
-  /// Records the reader's explicit preference for [authorPub]'s revision as a direct
-  /// trust bump (score 1-5) — the backend
-  /// then picks the highest-trust revision as primary on the next article.get. Waits
-  /// for the actual backend result/error (EngineHelper.sendCommand) rather than a bare
-  /// engine.send(), so a failure surfaces instead of silently no-op'ing and callers can
-  /// safely re-fetch article.get right after this resolves.
-  Future<void> acceptVersion(String authorPub, String dTag, int score) async {
+  /// Records the reader's explicit preference for one revision (score 1-5,
+  /// mapping to direct trust in the revision's author). The per-reader choice
+  /// is the interim honest behavior; WoT-weighted accept scoring is ticket 19
+  /// group B's capability, and this stays a plain direct-trust write until it
+  /// lands. No score is fabricated on the display side.
+  Future<void> acceptVersion(String revisionId, int score) async {
     await EngineHelper.sendCommand(
       engine: ref.read(engineProvider),
       module: 'wiki',
       operation: BackendEndpoints.wikiAcceptVersion,
-      payload: {
-        'authorPub': authorPub,
-        'dTag': dTag,
+      payload: <String, Object?>{
+        'revisionId': revisionId,
         'score': score,
       },
     );
   }
-
-  double? _asDouble(Object? value) {
-    if (value is double) return value;
-    if (value is int) return value.toDouble();
-    if (value is String) return double.tryParse(value);
-    return null;
-  }
 }
 
-/// One revision node in the multiverse DAG — every event ever seen for a d-tag, not
-/// just each author's current head.
+/// One revision node in the multiverse DAG (wiki.dag): every revision this
+/// node has for the article plus its forks, with per-revision endorsement
+/// tallies and this node's WoT score for the author.
 class WikiDagNode {
   const WikiDagNode({
-    required this.eventId,
-    required this.authorPub,
-    required this.authorNickname,
-    required this.title,
-    required this.content,
+    required this.revision,
     required this.wotScore,
     required this.endorseCount,
     required this.debunkCount,
-    required this.createdAt,
   });
 
-  final String eventId;
-  final String authorPub;
-  final String authorNickname;
-  final String title;
-  final String content;
+  factory WikiDagNode.fromWire(Map<String, Object?> m) => WikiDagNode(
+        revision: WikiRevision.fromWire(
+            (m['revision'] as Map?)?.cast<String, Object?>() ?? const {}),
+        wotScore: _asDouble(m['wotScore']),
+        endorseCount: (m['endorseCount'] as num?)?.toInt() ?? 0,
+        debunkCount: (m['debunkCount'] as num?)?.toInt() ?? 0,
+      );
+
+  final WikiRevision revision;
+
+  /// Shorthands for the node's revision-scoped identity, kept because every
+  /// consumer of the old node type read them directly.
+  String get eventId => revision.id;
+  String get authorPub => revision.authorPubkey;
+  String get title => revision.title;
+  String get content => revision.content;
+  String get authorNickname => revision.authorNickname;
+
   final double wotScore;
   final int endorseCount;
   final int debunkCount;
-  final DateTime createdAt;
 }
 
 class WikiDagEdge {
   const WikiDagEdge({required this.from, required this.to, required this.kind});
 
+  factory WikiDagEdge.fromWire(Map<String, Object?> m) => WikiDagEdge(
+        from: m['from']?.toString() ?? '',
+        to: m['to']?.toString() ?? '',
+        kind: m['kind']?.toString() ?? 'fork',
+      );
+
   final String from;
   final String to;
-  final String kind; // "fork" | "defer" | "revision"
+  final String kind; // "fork" | "revision"
 }
 
 class WikiDagState {
-  const WikiDagState({this.nodes = const [], this.edges = const [], this.loading = true});
+  const WikiDagState({
+    this.nodes = const [],
+    this.edges = const [],
+    this.loading = true,
+    this.error,
+  });
 
   final List<WikiDagNode> nodes;
   final List<WikiDagEdge> edges;
   final bool loading;
+  final String? error;
 
-  /// Edge endpoints (from a fork/defer tag) that reference a revision not present in
-  /// [nodes] — we know it exists somewhere but haven't fetched it locally yet.
+  /// Edge endpoints that reference a revision not present in [nodes] — we know
+  /// it exists somewhere but haven't fetched it locally yet.
   Set<String> get ghostEventIds {
     final known = nodes.map((n) => n.eventId).toSet();
     final referenced = <String>{...edges.map((e) => e.from), ...edges.map((e) => e.to)};
     return referenced.difference(known);
   }
 
-  WikiDagState copyWith({List<WikiDagNode>? nodes, List<WikiDagEdge>? edges, bool? loading}) {
+  WikiDagState copyWith({
+    List<WikiDagNode>? nodes,
+    List<WikiDagEdge>? edges,
+    bool? loading,
+    String? error,
+  }) {
     return WikiDagState(
       nodes: nodes ?? this.nodes,
       edges: edges ?? this.edges,
       loading: loading ?? this.loading,
+      error: error,
     );
   }
 }
 
 final wikiDagProvider = NotifierProvider.autoDispose
-    .family<WikiDagController, WikiDagState, String>(
-  (String articleId) => WikiDagController(articleId),
+    .family<WikiDagController, WikiDagState, WikiArticleRef>(
+  (WikiArticleRef article) => WikiDagController(article),
 );
 
 class WikiDagController extends Notifier<WikiDagState> {
-  WikiDagController(this.articleId);
+  WikiDagController(this.article);
 
-  final String articleId;
-  StreamSubscription<EngineEvent>? _subscription;
-  int _requestId = 0;
+  final WikiArticleRef article;
 
   @override
   WikiDagState build() {
-    _subscription = ref.read(engineProvider).events.listen(_onEvent);
-    ref.onDispose(() => _subscription?.cancel());
     unawaited(refresh());
     return const WikiDagState();
   }
 
   Future<void> refresh() async {
-    await ref.read(engineProvider).send(
-      EngineRequest(
-        requestId: ++_requestId,
-        module: 'wiki',
-        operation: BackendEndpoints.wikiGetDag,
-        type: EngineOperationType.query,
-        payload: {'dTag': articleId},
-      ),
+    final Future<Map<String, Object?>> pending = EngineHelper.sendQuery(
+      engine: ref.read(engineProvider),
+      module: 'wiki',
+      operation: BackendEndpoints.wikiDag,
+      payload: <String, Object?>{
+        'authorPubkey': article.authorPubkey,
+        'dTag': article.dTag,
+      },
     );
-  }
-
-  void _onEvent(EngineEvent event) {
-    if (event.module != 'wiki') return;
-
-    // A new revision for this d-tag, or a new endorsement on one of the revisions
-    // already shown in this DAG, changes what should be rendered (a new node, or a
-    // node's size via endorseCount/debunkCount) — refresh rather than leaving an
-    // already-open inspector stale.
-    if (event.operation == 'wiki_article.new') {
-      if (event.payload['dTag']?.toString() == articleId) {
-        unawaited(refresh());
+    // state is only written after the await — see WikiHomeController.refresh.
+    try {
+      final Map<String, Object?> payload = await pending;
+      final Object? rawNodes = payload['nodes'];
+      final Object? rawEdges = payload['edges'];
+      if (rawNodes is! List || rawEdges is! List) {
+        state = state.copyWith(loading: false);
+        return;
       }
-      return;
-    }
-    if (event.operation == 'wiki_endorsement.new') {
-      final String? targetEventId = event.payload['targetEventId']?.toString();
-      if (targetEventId != null && state.nodes.any((n) => n.eventId == targetEventId)) {
-        unawaited(refresh());
-      }
-      return;
-    }
-
-    if (event.operation != BackendEndpoints.wikiGetDag || event.type != 'result') {
-      return;
-    }
-
-    final Object? rawNodes = event.payload['nodes'];
-    final Object? rawEdges = event.payload['edges'];
-    if (rawNodes is! List || rawEdges is! List) return;
-
-    final nodes = rawNodes.whereType<Map>().map((raw) {
-      final m = raw.cast<String, Object?>();
-      return WikiDagNode(
-        eventId: m['eventId']?.toString() ?? '',
-        authorPub: m['authorPub']?.toString() ?? '',
-        authorNickname: m['authorNickname']?.toString() ?? 'anon',
-        title: m['title']?.toString() ?? '',
-        content: m['content']?.toString() ?? '',
-        wotScore: _asDouble(m['wotScore']) ?? 2.5,
-        endorseCount: (m['endorseCount'] as num?)?.toInt() ?? 0,
-        debunkCount: (m['debunkCount'] as num?)?.toInt() ?? 0,
-        createdAt: DateTime.tryParse(m['createdAt']?.toString() ?? '') ?? DateTime.now(),
+      state = state.copyWith(
+        nodes: rawNodes.whereType<Map>().map((Map raw) {
+          return WikiDagNode.fromWire(raw.cast<String, Object?>());
+        }).toList(growable: false),
+        edges: rawEdges.whereType<Map>().map((Map raw) {
+          return WikiDagEdge.fromWire(raw.cast<String, Object?>());
+        }).toList(growable: false),
+        loading: false,
       );
-    }).toList(growable: false);
-
-    final edges = rawEdges.whereType<Map>().map((raw) {
-      final m = raw.cast<String, Object?>();
-      return WikiDagEdge(
-        from: m['from']?.toString() ?? '',
-        to: m['to']?.toString() ?? '',
-        kind: m['kind']?.toString() ?? 'fork',
-      );
-    }).toList(growable: false);
-
-    state = state.copyWith(nodes: nodes, edges: edges, loading: false);
-  }
-
-  double? _asDouble(Object? value) {
-    if (value is double) return value;
-    if (value is int) return value.toDouble();
-    if (value is String) return double.tryParse(value);
-    return null;
+    } on Exception catch (e) {
+      state = state.copyWith(loading: false, error: e.toString());
+    }
   }
 }
 
-/// A kind:818 merge request proposing [proposedContent] (already published under the
-/// proposer's own pubkey) as an update to [targetAuthorPub]'s article, built on top of
-/// [baseContent] (the revision the proposer forked from). [verdict] is "pending",
-/// "accept" or "reject" — set once the target author responds; accepting never changes
-/// this record's content, since NIP-54 doesn't auto-merge (see wiki_merge_requests_screen's
-/// "Apply to my article" action for the actual adoption step).
+/// A kind:8819 merge request, as the mergeInbox wires it: the request itself
+/// plus the base/proposed revisions when this node has them, and the verdict
+/// ("pending", "accept", or "reject" — only the target author's response
+/// counts).
 class WikiMergeRequest {
   const WikiMergeRequest({
     required this.eventId,
     required this.targetDTag,
     required this.targetAuthorPub,
     required this.proposerPub,
+    required this.baseRevisionId,
+    required this.proposedRevisionId,
     required this.message,
     required this.verdict,
     required this.createdAt,
@@ -639,10 +742,38 @@ class WikiMergeRequest {
     this.proposedContent,
   });
 
+  factory WikiMergeRequest.fromEntry(Map<String, Object?> m) {
+    final Map<String, Object?> mr =
+        (m['mergeRequest'] as Map?)?.cast<String, Object?>() ?? const {};
+    final WikiRevision? base = _optRevision(m['base']);
+    final WikiRevision? proposed = _optRevision(m['proposed']);
+    return WikiMergeRequest(
+      eventId: mr['id']?.toString() ?? '',
+      targetDTag: mr['targetDTag']?.toString() ?? '',
+      targetAuthorPub: mr['targetAuthorPubkey']?.toString() ?? '',
+      proposerPub: mr['proposerPubkey']?.toString() ?? '',
+      baseRevisionId: mr['baseRevisionId']?.toString() ?? '',
+      proposedRevisionId: mr['proposedRevisionId']?.toString() ?? '',
+      message: mr['message']?.toString() ?? '',
+      verdict: m['verdict']?.toString() ?? 'pending',
+      createdAt: DateTime.fromMillisecondsSinceEpoch(
+          ((mr['createdAt'] as num?)?.toInt() ?? 0) * 1000),
+      baseTitle: base?.title,
+      baseContent: base?.content,
+      proposedTitle: proposed?.title,
+      proposedContent: proposed?.content,
+    );
+  }
+
+  static WikiRevision? _optRevision(Object? raw) =>
+      raw is Map ? WikiRevision.fromWire(raw.cast<String, Object?>()) : null;
+
   final String eventId;
   final String targetDTag;
   final String targetAuthorPub;
   final String proposerPub;
+  final String baseRevisionId;
+  final String proposedRevisionId;
   final String message;
   final String verdict;
   final DateTime createdAt;
@@ -663,86 +794,88 @@ class WikiMergeRequestsController extends Notifier<List<WikiMergeRequest>> {
   WikiMergeRequestsController(this.direction);
 
   final WikiMergeDirection direction;
-  StreamSubscription<EngineEvent>? _subscription;
-  int _requestId = 0;
 
   @override
   List<WikiMergeRequest> build() {
-    _subscription = ref.read(engineProvider).events.listen(_onEvent);
-    ref.onDispose(() => _subscription?.cancel());
     unawaited(refresh());
     return const <WikiMergeRequest>[];
   }
 
+  /// The inbox (ticket 27): one query returns both halves; this controller
+  /// keeps only its own direction's list.
   Future<void> refresh() async {
-    await ref.read(engineProvider).send(
-      EngineRequest(
-        requestId: ++_requestId,
-        module: 'wiki',
-        operation: BackendEndpoints.wikiListMergeRequests,
-        type: EngineOperationType.query,
-        payload: {
-          'direction': direction == WikiMergeDirection.incoming ? 'incoming' : 'outgoing',
-        },
-      ),
+    final Future<Map<String, Object?>> pending = EngineHelper.sendQuery(
+      engine: ref.read(engineProvider),
+      module: 'wiki',
+      operation: BackendEndpoints.wikiMergeInbox,
+      payload: const <String, Object?>{},
     );
+    try {
+      final Map<String, Object?> payload = await pending;
+      final Object? items = direction == WikiMergeDirection.incoming
+          ? payload['incoming']
+          : payload['outgoing'];
+      if (items is! List) return;
+      state = items.whereType<Map>().map((Map item) {
+        return WikiMergeRequest.fromEntry(item.cast<String, Object?>());
+      }).toList(growable: false);
+    } on Exception catch (e) {
+      // A failed inbox refresh shows as an empty list; the screen's own
+      // refresh button retries.
+      state = <WikiMergeRequest>[];
+      debugPrint('wiki.mergeInbox failed: $e');
+    }
   }
 
-  void _onEvent(EngineEvent event) {
-    if (event.module != 'wiki') return;
-
-    // A new proposal or a response to one we're tracking - refresh rather than
-    // leaving an already-open merge-request list stale.
-    if (event.operation == 'wiki_merge_request.new' || event.operation == 'wiki_merge_response.new') {
-      unawaited(refresh());
-      return;
-    }
-
-    if (event.operation != BackendEndpoints.wikiListMergeRequests || event.type != 'result') {
-      return;
-    }
-    final Object? items = event.payload['items'];
-    if (items is! List) return;
-    state = items.whereType<Map>().map((Map item) {
-      final Map<String, Object?> m = item.cast<String, Object?>();
-      return WikiMergeRequest(
-        eventId: m['eventId']?.toString() ?? '',
-        targetDTag: m['targetDTag']?.toString() ?? '',
-        targetAuthorPub: m['targetAuthorPub']?.toString() ?? '',
-        proposerPub: m['proposerPub']?.toString() ?? '',
-        message: m['message']?.toString() ?? '',
-        verdict: m['verdict']?.toString() ?? 'pending',
-        createdAt: DateTime.tryParse(m['createdAt']?.toString() ?? '') ?? DateTime.now(),
-        baseTitle: m['baseTitle']?.toString(),
-        baseContent: m['baseContent']?.toString(),
-        proposedTitle: m['proposedTitle']?.toString(),
-        proposedContent: m['proposedContent']?.toString(),
-      );
-    }).toList(growable: false);
-  }
-
-  /// Publishes a NIP-25 accept/reject reaction on the merge request and refreshes.
-  /// Note: accepting doesn't itself change any content — the target author still has to
-  /// explicitly apply the proposed content (see wiki_merge_requests_screen.dart).
-  Future<void> respond(String mrEventId, {required bool accept}) async {
+  /// Records the target author's verdict (a kind:8821 response). With [adopt]
+  /// on an accept, the proposed revision's content is also published as the
+  /// target author's own next revision — one flag instead of v2's separate
+  /// "apply" button.
+  Future<void> respond(String mrEventId, {required bool accept, bool adopt = false}) async {
     await EngineHelper.sendCommand(
       engine: ref.read(engineProvider),
       module: 'wiki',
       operation: BackendEndpoints.wikiRespondMerge,
-      payload: {'mrEventId': mrEventId, 'verdict': accept ? 'accept' : 'reject'},
+      payload: <String, Object?>{
+        'mergeRequestId': mrEventId,
+        'verdict': accept ? 'accept' : 'reject',
+        'adopt': adopt,
+      },
     );
     await refresh();
   }
 }
 
-/// One article's authored-or-saved library entry, or one backlink into an article -
-/// both shapes are {id/dTag, title, wotScore}, so a single lightweight model covers both.
+/// One article's authored-or-saved library entry. The wire shape is
+/// repository.WikiLibraryEntry: (authorPubkey, dTag, savedAt, revision?) — the
+/// article's identity is the (author, dTag) pair, and revision is nil for a
+/// saved article this node hasn't fetched.
 class WikiLibraryEntry {
-  const WikiLibraryEntry({required this.id, required this.title, required this.wotScore});
+  const WikiLibraryEntry({
+    required this.authorPubkey,
+    required this.dTag,
+    this.revision,
+  });
 
-  final String id;
-  final String title;
-  final double wotScore;
+  factory WikiLibraryEntry.fromWire(Map<String, Object?> m) {
+    final Map<String, Object?>? rev =
+        (m['revision'] as Map?)?.cast<String, Object?>();
+    return WikiLibraryEntry(
+      authorPubkey: m['authorPubkey']?.toString() ?? '',
+      dTag: m['dTag']?.toString() ?? '',
+      revision: rev == null ? null : WikiRevision.fromWire(rev),
+    );
+  }
+
+  /// The row's title: the latest revision's when this node has one, the raw
+  /// d-tag otherwise (better than a blank card for a saved-but-unfetched
+  /// article).
+  String get title =>
+      (revision?.title.isNotEmpty ?? false) ? revision!.title : dTag;
+
+  final String authorPubkey;
+  final String dTag;
+  final WikiRevision? revision;
 }
 
 class WikiLibraryState {
@@ -750,21 +883,25 @@ class WikiLibraryState {
     this.authored = const <WikiLibraryEntry>[],
     this.saved = const <WikiLibraryEntry>[],
     this.loading = true,
+    this.error,
   });
 
   final List<WikiLibraryEntry> authored;
   final List<WikiLibraryEntry> saved;
   final bool loading;
+  final String? error;
 
   WikiLibraryState copyWith({
     List<WikiLibraryEntry>? authored,
     List<WikiLibraryEntry>? saved,
     bool? loading,
+    String? error,
   }) {
     return WikiLibraryState(
       authored: authored ?? this.authored,
       saved: saved ?? this.saved,
       loading: loading ?? this.loading,
+      error: error,
     );
   }
 }
@@ -773,137 +910,124 @@ final wikiLibraryProvider =
     NotifierProvider.autoDispose<WikiLibraryController, WikiLibraryState>(WikiLibraryController.new);
 
 class WikiLibraryController extends Notifier<WikiLibraryState> {
-  StreamSubscription<EngineEvent>? _subscription;
-  int _requestId = 0;
-
   @override
   WikiLibraryState build() {
-    _subscription = ref.read(engineProvider).events.listen(_onEvent);
-    ref.onDispose(() => _subscription?.cancel());
     unawaited(refresh());
     return const WikiLibraryState();
   }
 
   Future<void> refresh() async {
-    await ref.read(engineProvider).send(
-      EngineRequest(
-        requestId: ++_requestId,
-        module: 'wiki',
-        operation: BackendEndpoints.wikiListLibrary,
-        type: EngineOperationType.query,
-      ),
+    final Future<Map<String, Object?>> pending = EngineHelper.sendQuery(
+      engine: ref.read(engineProvider),
+      module: 'wiki',
+      operation: BackendEndpoints.wikiLibrary,
+      payload: const <String, Object?>{},
     );
+    // state is only written after the await — see WikiHomeController.refresh.
+    try {
+      final Map<String, Object?> payload = await pending;
+      List<WikiLibraryEntry> parse(Object? raw) {
+        if (raw is! List) return const <WikiLibraryEntry>[];
+        return raw.whereType<Map>().map((Map item) {
+          return WikiLibraryEntry.fromWire(item.cast<String, Object?>());
+        }).toList(growable: false);
+      }
+
+      state = state.copyWith(
+        authored: parse(payload['authored']),
+        saved: parse(payload['saved']),
+        loading: false,
+      );
+    } on Exception catch (e) {
+      state = state.copyWith(loading: false, error: e.toString());
+    }
   }
 
-  Future<void> save(String dTag) async {
+  /// The library is keyed by the article's identity pair, so both the author
+  /// and the d-tag are needed.
+  Future<void> save(String authorPubkey, String dTag) async {
     await EngineHelper.sendCommand(
       engine: ref.read(engineProvider),
       module: 'wiki',
-      operation: BackendEndpoints.wikiSaveArticle,
-      payload: {'dTag': dTag},
+      operation: BackendEndpoints.wikiSave,
+      payload: <String, Object?>{'authorPubkey': authorPubkey, 'dTag': dTag},
     );
     await refresh();
   }
 
-  Future<void> unsave(String dTag) async {
+  Future<void> unsave(String authorPubkey, String dTag) async {
     await EngineHelper.sendCommand(
       engine: ref.read(engineProvider),
       module: 'wiki',
-      operation: BackendEndpoints.wikiUnsaveArticle,
-      payload: {'dTag': dTag},
+      operation: BackendEndpoints.wikiUnsave,
+      payload: <String, Object?>{'authorPubkey': authorPubkey, 'dTag': dTag},
     );
     await refresh();
-  }
-
-  void _onEvent(EngineEvent event) {
-    if (event.module != 'wiki') return;
-
-    if (event.operation == 'wiki_article.new') {
-      unawaited(refresh());
-      return;
-    }
-    if (event.operation != BackendEndpoints.wikiListLibrary || event.type != 'result') {
-      return;
-    }
-
-    List<WikiLibraryEntry> parse(Object? raw) {
-      if (raw is! List) return const <WikiLibraryEntry>[];
-      return raw.whereType<Map>().map((Map item) {
-        final Map<String, Object?> m = item.cast<String, Object?>();
-        return WikiLibraryEntry(
-          id: m['id']?.toString() ?? '',
-          title: m['title']?.toString() ?? '',
-          wotScore: _asDouble(m['wotScore']) ?? 3.0,
-        );
-      }).toList(growable: false);
-    }
-
-    state = state.copyWith(
-      authored: parse(event.payload['authored']),
-      saved: parse(event.payload['saved']),
-      loading: false,
-    );
-  }
-
-  double? _asDouble(Object? value) {
-    if (value is double) return value;
-    if (value is int) return value.toDouble();
-    if (value is String) return double.tryParse(value);
-    return null;
   }
 }
 
+/// One backlink into an article (repository.WikiBacklink): the referencing
+/// article's identity pair, its title, and which reference mechanism produced
+/// it ("fork" or "wikilink").
+class WikiBacklink {
+  const WikiBacklink({
+    required this.authorPubkey,
+    required this.dTag,
+    required this.title,
+    required this.kind,
+  });
+
+  factory WikiBacklink.fromWire(Map<String, Object?> m) => WikiBacklink(
+        authorPubkey: m['authorPubkey']?.toString() ?? '',
+        dTag: m['dTag']?.toString() ?? '',
+        title: m['title']?.toString() ?? '',
+        kind: m['kind']?.toString() ?? 'fork',
+      );
+
+  final String authorPubkey;
+  final String dTag;
+  final String title;
+  final String kind;
+}
+
 final wikiBacklinksProvider = NotifierProvider.autoDispose
-    .family<WikiBacklinksController, List<WikiLibraryEntry>, String>(
-  (String articleId) => WikiBacklinksController(articleId),
+    .family<WikiBacklinksController, List<WikiBacklink>, WikiArticleRef>(
+  (WikiArticleRef article) => WikiBacklinksController(article),
 );
 
-class WikiBacklinksController extends Notifier<List<WikiLibraryEntry>> {
-  WikiBacklinksController(this.articleId);
+class WikiBacklinksController extends Notifier<List<WikiBacklink>> {
+  WikiBacklinksController(this.article);
 
-  final String articleId;
-  StreamSubscription<EngineEvent>? _subscription;
-  int _requestId = 0;
+  final WikiArticleRef article;
 
   @override
-  List<WikiLibraryEntry> build() {
-    _subscription = ref.read(engineProvider).events.listen(_onEvent);
-    ref.onDispose(() => _subscription?.cancel());
+  List<WikiBacklink> build() {
     unawaited(refresh());
-    return const <WikiLibraryEntry>[];
+    return const <WikiBacklink>[];
   }
 
   Future<void> refresh() async {
-    await ref.read(engineProvider).send(
-      EngineRequest(
-        requestId: ++_requestId,
-        module: 'wiki',
-        operation: BackendEndpoints.wikiGetBacklinks,
-        type: EngineOperationType.query,
-        payload: {'dTag': articleId},
-      ),
+    final Future<Map<String, Object?>> pending = EngineHelper.sendQuery(
+      engine: ref.read(engineProvider),
+      module: 'wiki',
+      operation: BackendEndpoints.wikiBacklinks,
+      payload: <String, Object?>{
+        'authorPubkey': article.authorPubkey,
+        'dTag': article.dTag,
+      },
     );
-  }
-
-  void _onEvent(EngineEvent event) {
-    if (event.module != 'wiki') return;
-
-    if (event.operation == 'wiki_article.new') {
-      unawaited(refresh());
-      return;
+    try {
+      final Map<String, Object?> payload = await pending;
+      final Object? items = payload['backlinks'];
+      if (items is! List) return;
+      state = items.whereType<Map>().map((Map item) {
+        return WikiBacklink.fromWire(item.cast<String, Object?>());
+      }).toList(growable: false);
+    } on Exception catch (e) {
+      // A failed backlinks query shows as an empty panel; the reader retries
+      // by reopening the article.
+      state = <WikiBacklink>[];
+      debugPrint('wiki.backlinks failed: $e');
     }
-    if (event.operation != BackendEndpoints.wikiGetBacklinks || event.type != 'result') {
-      return;
-    }
-    final Object? items = event.payload['items'];
-    if (items is! List) return;
-    state = items.whereType<Map>().map((Map item) {
-      final Map<String, Object?> m = item.cast<String, Object?>();
-      return WikiLibraryEntry(
-        id: m['dTag']?.toString() ?? '',
-        title: m['title']?.toString() ?? '',
-        wotScore: 3.0,
-      );
-    }).toList(growable: false);
   }
 }

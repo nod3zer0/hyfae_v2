@@ -17,16 +17,14 @@ class WikiVersionSelection {
 }
 
 class WikiAlternateVersionsSheet extends ConsumerWidget {
-  const WikiAlternateVersionsSheet({super.key, required this.articleId});
+  const WikiAlternateVersionsSheet({super.key});
 
-  final String articleId;
-
-  static Future<WikiVersionSelection?> show(BuildContext context, String articleId) {
+  static Future<WikiVersionSelection?> show(BuildContext context) {
     return showModalBottomSheet<WikiVersionSelection?>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => WikiAlternateVersionsSheet(articleId: articleId),
+      builder: (_) => WikiAlternateVersionsSheet(),
     );
   }
 
