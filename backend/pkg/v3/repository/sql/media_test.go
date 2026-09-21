@@ -126,3 +126,43 @@ func TestMediaRepo_TotalAndPinnedSize(t *testing.T) {
 	assert.Equal(t, int64(150), stats.Total)
 	assert.Equal(t, int64(100), stats.Pinned)
 }
+
+// TestMediaRepo_PinnedSetSurvivesReopen is ticket 21's restart-survival
+// criterion pinned at the store layer: a media store opened on one file,
+// closed, and reopened on the same file still serves every pinned blob —
+// the composition root guarantees one DataDir per identity, and this test
+// proves the store half of that story (the FFI root passing the same dir
+// twice is the trivially-true other half). Cache-flag blobs survive too —
+// eviction is the only thing allowed to drop a blob, never an app restart.
+func TestMediaRepo_PinnedSetSurvivesReopen(t *testing.T) {
+	dir := t.TempDir()
+	dsn := dir + "/media.db"
+	ctx := context.Background()
+
+	s1, err := sqlstore.NewStore(dsn)
+	require.NoError(t, err)
+	require.NoError(t, s1.Media().Put(ctx, repository.MediaBlob{
+		CID: "bafy-pinned", SHA256: "sha-1", DataPath: "/data/1", Size: 10, Pinned: true,
+	}))
+	require.NoError(t, s1.Media().Put(ctx, repository.MediaBlob{
+		CID: "bafy-cached", SHA256: "sha-2", DataPath: "/data/2", Size: 20,
+	}))
+	require.NoError(t, s1.Close())
+
+	s2, err := sqlstore.NewStore(dsn)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = s2.Close() })
+
+	pinned, err := s2.Media().Get(ctx, "bafy-pinned")
+	require.NoError(t, err)
+	assert.True(t, pinned.Pinned)
+
+	cached, err := s2.Media().Get(ctx, "bafy-cached")
+	require.NoError(t, err)
+	assert.False(t, cached.Pinned)
+
+	stats, err := s2.Media().SizeStats(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, int64(30), stats.Total)
+	assert.Equal(t, int64(10), stats.Pinned)
+}

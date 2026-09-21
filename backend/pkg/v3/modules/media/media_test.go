@@ -9,6 +9,7 @@ package media_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -478,5 +479,70 @@ func TestMedia_HTTPSourceFetchesFromURL(t *testing.T) {
 	data, err := os.ReadFile(got.Path)
 	if err != nil || string(data) != string(fx.Bytes) {
 		t.Fatalf("bytes = %q (%v), want the originals", data, err)
+	}
+}
+
+// --- put fan-out hook (lvp-impl ticket 21) ---
+
+// TestMedia_PutInvokesTheOnPutHook pins the seam the composition root
+// hangs put fan-out (swarm seeding) on: once the blob is stored and
+// pinned locally, the module calls the bound hook with the put's CID,
+// sha256, and the data path of the file just written.
+func TestMedia_PutInvokesTheOnPutHook(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	var called int
+	var gotCID, gotSHA, gotPath string
+	alice := newUser(t, net, func(m *media.Media) {
+		m.SetOnPut(func(ctx context.Context, cid, sha256Hex, dataPath string) error {
+			called++
+			gotCID, gotSHA, gotPath = cid, sha256Hex, dataPath
+			return nil
+		})
+	})
+	fx := newFixture(t, "seed me")
+
+	var put media.PutResponse
+	alice.handle(t, "put", media.PutRequest{FilePath: writeSourceFile(t, alice.dir, "src.bin", fx.Bytes)}, &put)
+
+	if called != 1 {
+		t.Fatalf("onPut called %d times, want 1", called)
+	}
+	if gotCID != put.CID || gotSHA != put.SHA256 {
+		t.Fatalf("hook got (cid=%s sha=%s), put returned (cid=%s sha=%s)", gotCID, gotSHA, put.CID, put.SHA256)
+	}
+	data, err := os.ReadFile(gotPath)
+	if err != nil || string(data) != string(fx.Bytes) {
+		t.Fatalf("hook path unreadable or wrong bytes: %v", err)
+	}
+}
+
+// TestMedia_PutWithNoHookOrAFailingHookStillSucceeds proves the put's
+// contract is local storage only: no hook bound is a no-op, and a hook
+// error degrades the fan-out without failing the put.
+func TestMedia_PutWithNoHookOrAFailingHookStillSucceeds(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+
+	// No hook at all: the default state until the composition root binds one.
+	alice := newUser(t, net, nil)
+	fx := newFixture(t, "fan-out optional")
+	var put media.PutResponse
+	alice.handle(t, "put", media.PutRequest{FilePath: writeSourceFile(t, alice.dir, "a.bin", fx.Bytes)}, &put)
+	if put.CID == "" {
+		t.Fatal("put with no onPut hook failed")
+	}
+
+	// A failing hook: the seeding leg can die without taking the put down.
+	bob := newUser(t, net, func(m *media.Media) {
+		m.SetOnPut(func(ctx context.Context, cid, sha256Hex, dataPath string) error {
+			return errors.New("no peers to seed to")
+		})
+	})
+	var put2 media.PutResponse
+	bob.handle(t, "put", media.PutRequest{FilePath: writeSourceFile(t, bob.dir, "b.bin", fx.Bytes)}, &put2)
+	if put2.CID != put.CID || put2.SHA256 != put.SHA256 {
+		t.Fatalf("failing-hook put got (cid=%s sha=%s), want the same identity as a clean put", put2.CID, put2.SHA256)
+	}
+	if _, err := bob.store.Media().Get(context.Background(), put2.CID); err != nil {
+		t.Fatalf("blob must be stored despite the hook error: %v", err)
 	}
 }

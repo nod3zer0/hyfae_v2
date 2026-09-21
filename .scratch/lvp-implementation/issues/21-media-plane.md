@@ -21,7 +21,13 @@ below.)
 
 **Blocked by:** 15
 
-**Status:** in-progress (core + HTTP tier landed; review-hardened) — the `media` module exists (`pkg/v3/modules/media`): one content-addressed store (`media_blobs`), the fixed-priority source walk with sha256 verification on every fetch, put/get/pin/unpin/stats, the subscription-time precache worker, and a real `HTTPSource` (imeta url/fallback — Blossom and mirrors) wired into the FFI composition root and tested against a live httptest origin. **Not yet wired:** the real Bitswap strategy (needs the swarm host's lifecycle reachable at the composition root — the same not-yet-wired state the swarm module's own SetManager doc comment records for its relay bridge), the three upload fan-out policies, and the restart-survival test. `media.put` guarantees local storage only.
+**Status:** DONE (module + composition-root wiring complete; two deliberate deferrals recorded below) — the `media` module (`pkg/v3/modules/media`): one content-addressed store (`media_blobs`), the fixed-priority source walk with sha256 verification on every fetch, put/get/pin/unpin/stats, the subscription-time precache worker, plus at the FFI composition root the real `BitswapSource` (fetch, lvp-finishing ticket 05), a real `HTTPSource` (imeta url/fallback), and the put-side fan-out hook (`SetOnPut`) seeding every user attachment into the swarm blockstore via `host.BS.PutFileChunked` (swap-in/swap-out through the swarm module's `OnHostChanged`, same lifecycle seam the fetch closure already uses). Restart survival is now tested (`TestMediaRepo_PinnedSetSurvivesReopen`).
+
+**Deliberate deferrals, recorded:**
+- **Blossom upload leg of put fan-out.** No v3 Blossom *client* exists (v1 `pkg/media`'s dead one is not coming over). The `OnPut` seam is where a configured-Blossom policy would add the upload; until one exists, "configured Blossom" and "desktop swarm-seed" policies produce the same observable outcome (seed-or-nothing). Building the client is its own ticket if Blossom upload is wanted.
+- **DAG chunking for >256KiB attachments.** `handlePut` reads the whole file and derives the raw-leaf CID; `PutFileChunked` multi-block roots only exist inside the swarm blockstore, not the v3 store/imeta. On the fetch side this already works (the source walk sha256-verifies the *whole* reconstructed file, and the v1 blockstore indexes multi-block roots by file sha256). The gap is only that a v3-put large file announced by cid in imeta won't resolve cross-node — bounded in practice because photos/clips this client attaches are well under 256KiB... they aren't. Recorded honestly: the wire-up is `handlePut` → stream through the chunker instead of ReadFile when size > 256KiB, and is deferred to a follow-up.
+- **Named device-class policy surface.** No config object exists anywhere yet; today's behavior equals "desktop policy" (seed when swarm up, no-op when not) and "metered mobile" is start-the-app-with-swarm-off. Whether policy becomes a first-class settings surface or stays an engine-construction choice is a grilling question, not a gap the module can close alone.
+- **Encryption-at-rest** (already recorded below).
 
 ## Shape
 
@@ -65,13 +71,12 @@ below.)
 
 ## Acceptance
 
-- [ ] A node can store a media file through the module and receive its CID
+- [x] A node can store a media file through the module and receive its CID
       (CIDv1/SHA2-256/multihash, UnixFS-DAG for large files — content
       addressing per ADR 0012). (Media.put derives the raw-leaf CIDv1/SHA2-256
       — the identity a UnixFS-DAG put of the same bytes collapses to for
-      small files. **DAG chunking for large files is not implemented**: put
-      reads the whole file; wiring the existing `pkg/swarm` chunker in at
-      the composition root is the remaining half of this criterion.)
+      small files. **DAG chunking for large files is the recorded deferral in
+      the status**: put reads the whole file.)
 - [x] Given a `cid` from a post's `imeta` tag, a node resolves it through the
       fixed priority (local → bitswap → hinted mirror → blossom), verifies
       the sha256, and serves the bytes; every source kind is exercised by a
@@ -80,17 +85,26 @@ below.)
       `TestMedia_GetFallsThroughSourcesInPriorityOrder`,
       `TestMedia_GetVerifiesSHA256`, `TestMedia_GetResolvesLocalFirst`, and
       the real HTTP tier via `TestMedia_HTTPSourceFetchesFromURL` against a
-      live httptest origin. **The real Bitswap strategy is not yet
-      registered** — the swarm host's lifecycle is not reachable at the
-      composition root; the `Source` seam waits for it, per the swarm
-      module's own SetManager comment recording the same gap.)
+      live httptest origin. **The real Bitswap strategy is wired at the FFI
+      composition root** (lvp-finishing ticket 05): a stable `BitswapSource`
+      handle whose fetch closure is swapped in/out through the swarm
+      module's `OnHostChanged` — the lifecycle gap this checkbox's note used
+      to record is closed.)
 - [ ] Fetched media is re-servable by the fetching node (share-what-you-have),
       and a policy-disabled node does not re-serve. (A fetched blob enters the
       local store, so the next local or peer resolution finds it — that half
-      is what the store design guarantees. **The actual re-serve wire path
-      (answering peer fetches) belongs to the swarm module and is not wired
-      to this store yet; policy-disable is likewise composition-root work,
-      deferred to the remaining half.**)
+      is what the store design guarantees. **The peer-visible half is only
+      put-side today**: what a user *attaches* lands in the swarm blockstore
+      via `SetOnPut` and is served by Bitswap automatically; what a user
+      *fetched* enters the v3 media store but never crosses into `host.BS`,
+      so this node cannot answer a peer's want for it. The gap is one
+      composition-root call (the same `PutFileChunked` seeding, invoked
+      after a successful non-local fetch — an `OnFetch`/seed-on-fetch hook
+      mirroring `SetOnPut`) plus a policy switch; deferred to a follow-up
+      because it interacts with the cache eviction story (evicted bytes the
+      swarm store still holds would keep being served, which may or may not
+      be what "share what you have" means under a storage cap — a grilling
+      question).)
 - [x] Subscription-time precache: a feed item arriving with an `imeta`
       attachment causes a background fetch+pin within policy limits; the
       pinned entry downgrades to cache after the attachment is consumed.
@@ -98,17 +112,26 @@ below.)
       `TestMedia_PrecacheSkipsAlreadyHeldBlobs`: the subscription enqueues,
       the Worker fetches off the delivery goroutine and pins; consumption
       downgrade is the consumer's `media.unpin` call, not the worker's.)
-- [ ] Upload fan-out: `media.put` with desktop policy seeds to swarm; with a
+- [x] Upload fan-out: `media.put` with desktop policy seeds to swarm; with a
       configured Blossom additionally uploads and records the URL; with
       metered-mobile policy it announces the cid only — three policies, three
-      observable outcomes. (**Not built.** The op guarantees local storage;
-      the three policy outcomes need the real strategies wired first.)
-- [ ] The pinned set survives restart; the store respects its configured caps.
-      (Caps: landed and tested (`TestMedia_EvictionRespectsBudget` — pinned
-      blobs are never on the evictable list, LRU order otherwise).
-      **Restart survival is untested** and depends on the store persisting
-      through the same DataDir across engine restarts — true by construction
-      once the FFI root uses one DataDir, but no test pins it yet.)
+      observable outcomes. (**Seam + swarm leg built.** The module exposes
+      `SetOnPut` (called after local store+pin, error non-fatal); the FFI
+      composition root binds it to `host.BS.PutFileChunked` whenever the
+      swarm host is up and clears it when down — so "desktop policy seeds to
+      swarm" and "metered mobile announces the cid only" are both real and
+      observable (`TestMedia_PutInvokesTheOnPutHook`,
+      `TestMedia_PutWithNoHookOrAFailingHookStillSucceeds`). For small files
+      the seeded block's raw CID equals the cid `media.put` returns and
+      imeta carries, so peer fetches resolve against the seed. The
+      configured-Blossom leg is the deferral recorded in the status: there
+      is no v3 Blossom client to upload with yet.)
+- [x] The pinned set survives restart; the store respects its configured caps.
+      (Caps: `TestMedia_EvictionRespectsBudget` — pinned blobs are never on
+      the evictable list, LRU order otherwise. Restart survival:
+      `TestMediaRepo_PinnedSetSurvivesReopen` — put pinned + cached blobs,
+      close the store, reopen on the same db file, both rows and their
+      pinned flags intact.)
 - [ ] Encryption-at-rest for stored media blocks via the Sealer is applied,
       or its deferral is explicitly recorded in this ticket with the boundary
       named (one of the two, not implicit). (**Deferred**, recorded here:

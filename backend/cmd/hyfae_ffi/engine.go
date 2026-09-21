@@ -251,6 +251,7 @@ func InitEngine(configJSON string) {
 	swarmMod.OnHostChanged(func(host *oldswarm.SwarmHost) {
 		if host == nil {
 			bitswapSource.SetFetch(nil)
+			mediaMod.SetOnPut(nil)
 			return
 		}
 		bitswapSource.SetFetch(func(ctx context.Context, rootCID string) (string, error) {
@@ -283,6 +284,21 @@ func InitEngine(configJSON string) {
 				return "", err
 			}
 			return tmp, nil
+		})
+
+		// Put-side fan-out (lvp-impl ticket 21): whenever a user attaches
+		// media, seed the file's blocks into the swarm blockstore so the
+		// node's own Bitswap session answers peer wants for it. Peer fetches
+		// come in CID-addressed, and PutFileChunked roots the dag-pb tree at
+		// the same raw-sha256 CID the module derives on small files, so the
+		// imeta cid on the post resolves against this seeding path. A bind-
+		// error or a duplicate seed is not the media module's problem — the
+		// hook's error degrades availability, never the local put.
+		mediaMod.SetOnPut(func(ctx context.Context, rootCID, _ /* sha256Hex */, dataPath string) error {
+			if _, _, err := host.BS.PutFileChunked(ctx, dataPath); err != nil {
+				return fmt.Errorf("seed %s to swarm blockstore: %w", rootCID, err)
+			}
+			return nil
 		})
 	})
 

@@ -22,6 +22,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sync"
@@ -118,6 +119,10 @@ type Media struct {
 	// fetching must happen off it — a slow Bitswap fetch inside the
 	// handler would stall every event delivery in the engine.
 	precache chan GetRequest
+
+	// onPut is the put-time fan-out hook — nil until the composition
+	// root binds one via SetOnPut.
+	onPut OnPut
 }
 
 // kindPost is the post module's wire kind. Declared here rather than
@@ -271,6 +276,21 @@ func (m *Media) AddSource(s Source) {
 	m.sources = append(m.sources, s)
 }
 
+// OnPut is called once per handlePut, after the blob is stored locally
+// and indexed: the composition root binds whatever put fan-out policy
+// it wants (seed to the swarm blockstore, upload to a configured
+// Blossom server, or nothing at all — the metered-mobile policy).
+// What fan-out happens, if any, is a device-class policy decision made
+// at the root; the module only names the seam. An error from the hook
+// degrades the fan-out but never the local put.
+type OnPut func(ctx context.Context, cid string, sha256Hex string, dataPath string) error
+
+func (m *Media) SetOnPut(f OnPut) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.onPut = f
+}
+
 // SetCacheBudget caps the unpinned (cache) byte total; every put and
 // unpin runs the eviction walk against it.
 func (m *Media) SetCacheBudget(bytes int64) {
@@ -377,6 +397,17 @@ func (m *Media) handlePut(ctx context.Context, req PutRequest) (PutResponse, err
 		return PutResponse{}, err
 	}
 	m.evictOverBudget(ctx)
+	m.mu.Lock()
+	onPut := m.onPut
+	m.mu.Unlock()
+	if onPut != nil {
+		// Fan-out is an availability boost layered on top of local
+		// storage, which has already happened — a seeding failure never
+		// fails the put.
+		if err := onPut(ctx, root.String(), sha256Hex, path); err != nil {
+			slog.Default().Warn("media: put fan-out failed", "cid", root.String(), "err", err)
+		}
+	}
 	return PutResponse{CID: root.String(), SHA256: sha256Hex, Size: int64(len(data))}, nil
 }
 
