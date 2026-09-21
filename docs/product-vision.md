@@ -154,6 +154,22 @@ governing WoT everywhere else in this vision, not a new principle.
 
 ## Two-axis Trust Compass — revived, and made the escalation trigger
 
+> **Status note (2026-09-21): LANDED, section retained as design rationale.**
+> This section describes as future work a redesign that has since shipped:
+> ratings are stored two-axis (agreement × quality, quality-only per-tag
+> trust derivation, `backend/pkg/v3/modules/rating`), the frontend carries
+> one canonical compass path (`ContentRatingMixin` + `CompassGrid`; the
+> three parallel UIs named below are gone — TrustCompassSheet and
+> WotRatingSheet deleted, WotRatingHoldWrapper dead), and both escalation
+> triggers below are live: low-quality offers "Improve" →
+> `WikiEditScreen(boundPostId)` pre-filled, disagree offers "Reply"
+> (`frontend/lib/shared/widgets/content_rating_mixin.dart`). The
+> outstanding leftovers this section no longer names live in
+> `.scratch/next-horizon/issues/05-escalation-tail.md` (merge-hint on
+> wiki-linked content, `wiki.seedFromPost` wiring, draft-from-thread
+> experimentation). Do not plan work from this section's "Concretely"
+> bullets without checking them against the code.
+
 The compass isn't dormant code waiting to be turned back on — it's actually
 two separate, duplicate UI implementations today (`TrustCompassSheet`, dead
 code with zero call sites, and `WotRatingHoldWrapper`, actively used in
