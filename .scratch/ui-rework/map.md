@@ -74,18 +74,30 @@ deeply integrated with each other than the other modules.
   anchor model (Q10 = b). Optimistic WoT automerge is recorded as ADR 0026
   (Q11 = agree).
 
+- **Issue 07 resolved: the text-anchored context-note anchor model.**
+  `post.attachContext` carries no span today (post.go:569, post_wiki_context
+  schema — article-level, revision-pinned, local-only), so the model is new.
+  Quote-based anchors (quote + prefix/suffix + birth revisionId, W3C Web
+  Annotation style) — ADR 0016 revisions are whole-string immutable
+  markdown, so offsets cannot survive edits. Drift: re-anchor by search on
+  the rendered revision, park as stale-unanchored when no match. Wire:
+  anchor as tags (quote/prefix/suffix) on a kind:1111 comment rooted at the
+  revision (ADR 0019 pattern), v3 local table as read model, re-anchoring
+  computed per read. `.scratch/ui-rework/issues/07-text-anchored-context-notes.md`
+
+- **Issue 01 resolved: token layer and visual design language.**
+  Inter-only (bundled RSMS v4.1 statics, 5 weights), palette evolved not
+  redesigned, `HyfaeTokens`/`HyfaeText` in
+  `frontend/lib/shared/theme/hyfae_tokens.dart` as the token source of
+  truth (surface/outline/text/accent/semantic tiers, 4pt spacing scale,
+  radius scale, role-named text styles), and `HyfaeColors` kept as a pure
+  alias layer so untouched screens render unchanged. New surface
+  tickets use the tokens only. `.scratch/ui-rework/issues/01-token-layer-and-visual-design.md`
+
 ## Fog
 
-- The text-span anchor model for context notes (quote-based vs offsets,
-  drift rules) — issue 07's research question, blocking the context-note
-  surface tickets.
-- Whether `wiki.attachContext` / `getContext` payloads already carry span
-  data — to be answered by issue 07's backend inspection.
 - How the feed filter's axes map onto backend sort/filter support (is there
   a sort parameter at all?) — issue 05's research question.
-- The visual design language itself (typography, spacing, component
-  styling) — authored by Claude during ticket 01 (token layer) and applied
-  throughout; no separate design phase.
 - Desktop layout adaptation — not blocking mobile work; revisit after the
   mobile surfaces land.
 - Whether the moderation sheet includes block/mute (no backend op exists)

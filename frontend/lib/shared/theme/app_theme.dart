@@ -1,23 +1,28 @@
 import 'package:flutter/material.dart';
+import 'hyfae_tokens.dart';
 
-/// Hyfae design‐token colours extracted from the HTML mockup.
+export 'hyfae_tokens.dart';
+
+/// Hyfae design-token colours, aliased onto the token layer
+/// (hyfae_tokens.dart) so untouched screens keep rendering unchanged.
+/// New code should use `HyfaeTokens` / `HyfaeText` directly.
 class HyfaeColors {
   HyfaeColors._();
 
-  static const Color bg = Color(0xFF0E0F0D);
-  static const Color surface = Color(0xFF161814);
-  static const Color card = Color(0xFF1C1F1A);
-  static const Color border = Color(0x2E78A05A); // rgba(120,160,90,0.18)
-  static const Color borderActive = Color(0x7378A05A); // rgba(120,160,90,0.45)
-  static const Color accent = Color(0xFF7AA35A);
-  static const Color accentDim = Color(0xFF4A6836);
-  static const Color accentGlow = Color(0x1F7AA35A); // rgba(122,163,90,0.12)
-  static const Color amber = Color(0xFFC9933A);
-  static const Color red = Color(0xFFB85050);
-  static const Color text = Color(0xFFD8DDD2);
-  static const Color textDim = Color(0xFF7A8572);
-  static const Color textMuted = Color(0xFF4A5244);
-  static const Color spore = Color(0xFF2A3328);
+  static const Color bg = HyfaeTokens.bg;
+  static const Color surface = HyfaeTokens.surface;
+  static const Color card = HyfaeTokens.surfaceHigh;
+  static const Color border = HyfaeTokens.outline;
+  static const Color borderActive = HyfaeTokens.outlineActive;
+  static const Color accent = HyfaeTokens.accent;
+  static const Color accentDim = HyfaeTokens.accentDim;
+  static const Color accentGlow = HyfaeTokens.accentGlow;
+  static const Color amber = HyfaeTokens.amber;
+  static const Color red = HyfaeTokens.red;
+  static const Color text = HyfaeTokens.textPrimary;
+  static const Color textDim = HyfaeTokens.textSecondary;
+  static const Color textMuted = HyfaeTokens.textTertiary;
+  static const Color spore = HyfaeTokens.spore;
 }
 
 class AppTheme {
@@ -43,6 +48,7 @@ class AppTheme {
       useMaterial3: true,
       brightness: Brightness.dark,
       colorScheme: colorScheme,
+      fontFamily: 'Inter',
       scaffoldBackgroundColor: HyfaeColors.bg,
 
       // AppBar
@@ -52,6 +58,7 @@ class AppTheme {
         elevation: 0,
         scrolledUnderElevation: 0,
         titleTextStyle: TextStyle(
+          fontFamily: 'Inter',
           color: HyfaeColors.text,
           fontSize: 16,
           fontWeight: FontWeight.w500,
@@ -86,12 +93,13 @@ class AppTheme {
             WidgetStateProperty.resolveWith((Set<WidgetState> states) {
           if (states.contains(WidgetState.selected)) {
             return const TextStyle(
+              fontFamily: 'Inter',
               color: HyfaeColors.accent,
               fontSize: 11,
               fontWeight: FontWeight.w500,
             );
           }
-          return const TextStyle(color: HyfaeColors.textMuted, fontSize: 11);
+          return const TextStyle(fontFamily: 'Inter', color: HyfaeColors.textMuted, fontSize: 11);
         }),
       ),
 
