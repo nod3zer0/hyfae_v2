@@ -94,6 +94,16 @@ deeply integrated with each other than the other modules.
   alias layer so untouched screens render unchanged. New surface
   tickets use the tokens only. `.scratch/ui-rework/issues/01-token-layer-and-visual-design.md`
 
+- **Issue 02 resolved: provider and request plumbing cleanup.**
+  `EngineHelper.sendQuery`/`sendCommand` is the one request style (no
+  direct `engine.send` in new code); wiki module is the reference
+  implementation, pattern codified in
+  `frontend/lib/shared/engine/README.md`. Provider shape: plain
+  `Notifier` under `NotifierProvider.autoDispose.family`, unawaited
+  `refresh()` from `build()`, errors into state (never swallowed). Six
+  dead files deleted (old feed cluster, trust dummies, orphaned rating
+  widgets) — analyzer clean. `.scratch/ui-rework/issues/02-provider-and-request-plumbing.md`
+
 ## Fog
 
 - How the feed filter's axes map onto backend sort/filter support (is there

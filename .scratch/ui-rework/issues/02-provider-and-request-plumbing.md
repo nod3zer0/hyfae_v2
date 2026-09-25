@@ -1,6 +1,7 @@
 # 02: Provider and request plumbing cleanup
 
 Type: task
+Status: resolved
 
 Foundation ticket two of two (see 01 for the other). The audit found two
 coexisting request styles — `EngineHelper` and direct `engine.send` with
@@ -30,3 +31,35 @@ their own.
 A surface ticket can copy one documented pattern for "call a backend op,
 hold the result in a provider, react to engine events" without consulting
 more than one example.
+
+## Answer
+
+Resolved 2026-09-25.
+
+**Pattern picked (the one request style):** `EngineHelper.sendQuery` /
+`sendCommand` for everything — no direct `engine.send` in new code. The
+wiki module is the reference implementation; the pattern is codified in
+`frontend/lib/shared/engine/README.md` (request style, provider shape,
+event-listen rule, ordering rule, anti-patterns).
+
+**Provider pattern for new surfaces:** `NotifierProvider.autoDispose
+.family<Controller, State, Arg>` with plain `Notifier`, `build()` kicks
+off `refresh()` unawaited and returns loading-state, immutable state
+classes with `copyWith`, errors caught into `state.error` (never
+swallowed), `EngineHelper.sendQuery` future assigned to a local before
+the `await` so `state` is never written synchronously from `build()`.
+Event-reactive surfaces (feeds) subscribe via
+`engineProvider.events.listen` in `build()` + `ref.onDispose` cancel.
+No riverpod_generator — hand-written providers remain the convention.
+
+**Dead code deleted** (all verified zero-importer first):
+`lib/src/shared/feed/feed_card.dart`, `module_composer.dart`,
+`lib/src/core/domain/feed_models.dart`,
+`lib/modules/trust/trust_evaluation_provider.dart` (engine-free
+dummies), `lib/shared/widgets/wot_rating_hold_wrapper.dart`,
+`lib/shared/widgets/accuracy_slider.dart` (orphaned rating widgets).
+
+Verification: `flutter analyze` — 9 issues, all pre-existing
+(`withOpacity` deprecations in compass_grid, one null-check info, one
+private-type info); zero new issues, and the deleted files took the
+trust_evaluation warning with them.
