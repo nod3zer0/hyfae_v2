@@ -526,6 +526,20 @@ _None._
 |---|---|
 | `posts` | `[]post.PostWithEngagement` |
 
+### post.tagCounts
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `prefix` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `tags` | `[]repository.TagCount` |
+
 ## rating
 
 ### rating.aliasesFor

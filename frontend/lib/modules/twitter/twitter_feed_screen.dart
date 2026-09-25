@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../shared/engine_provider.dart';
 import '../../shared/models/post.dart';
 import '../../shared/providers/pinned_tags_provider.dart';
+import '../../shared/providers/tag_counts_provider.dart';
+import '../../shared/providers/topic_candidates_provider.dart';
 import '../../shared/providers/topic_provider.dart';
 import '../../shared/providers/backfill_status_provider.dart';
 import '../../shared/theme/app_theme.dart';
@@ -109,6 +111,12 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
   @override
   Widget build(BuildContext context) {
     final pinnedTags = ref.watch(pinnedTagsProvider);
+    // The census behind the rail's counts (ticket 10): a count is entry
+    // into the idea space, never a moderation statement.
+    final Map<String, int> tagCounts = <String, int>{
+      for (final TagCountView c in ref.watch(tagCountsProvider('')).value ?? const <TagCountView>[])
+        c.tag: c.count,
+    };
 
     final TwitterFeedState feedState;
     switch (_slice) {
@@ -156,6 +164,7 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
           SliverToBoxAdapter(
             child: _TagRail(
               pinnedTags: pinnedTags,
+              tagCounts: tagCounts,
               activeTag: _slice is _TagSlice ? (_slice as _TagSlice).tag : null,
               friendsActive: _slice is _FriendsSlice,
               onAll: () => setState(() {
@@ -333,10 +342,13 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
 }
 
 /// Horizontal tag rail: All / Friends / pinned-tag chips + an add-tag
-/// action. Replaces the old design's tab strip.
+/// action. Replaces the old design's tab strip. Pinned chips carry the
+/// tag's post count from the census (ticket 10) — a count of held
+/// posts, entry into the idea space, never a moderation statement.
 class _TagRail extends StatelessWidget {
   const _TagRail({
     required this.pinnedTags,
+    required this.tagCounts,
     required this.activeTag,
     required this.friendsActive,
     required this.onAll,
@@ -346,6 +358,10 @@ class _TagRail extends StatelessWidget {
   });
 
   final List<String> pinnedTags;
+
+  /// Tag → held-post count, from post.tagCounts. Tags absent from the
+  /// census (pinned but never posted locally) render without a count.
+  final Map<String, int> tagCounts;
   final String? activeTag;
   final bool friendsActive;
   final VoidCallback onAll;
@@ -378,7 +394,9 @@ class _TagRail extends StatelessWidget {
             for (final String tag in pinnedTags) ...<Widget>[
               const SizedBox(width: HyfaeTokens.space2),
               _railChip(
-                label: '#$tag',
+                label: tagCounts.containsKey(tag)
+                    ? '#$tag · ${tagCounts[tag]}'
+                    : '#$tag',
                 active: activeTag == tag,
                 onTap: () => onTag(tag),
               ),
@@ -422,7 +440,7 @@ class _TagRail extends StatelessWidget {
   }
 }
 
-class _TagBrowserSheet extends StatefulWidget {
+class _TagBrowserSheet extends ConsumerStatefulWidget {
   const _TagBrowserSheet({
     required this.recentTags,
     required this.pinned,
@@ -436,24 +454,35 @@ class _TagBrowserSheet extends StatefulWidget {
   final void Function(String) onUnpin;
 
   @override
-  State<_TagBrowserSheet> createState() => _TagBrowserSheetState();
+  ConsumerState<_TagBrowserSheet> createState() => _TagBrowserSheetState();
 }
 
-class _TagBrowserSheetState extends State<_TagBrowserSheet> {
+class _TagBrowserSheetState extends ConsumerState<_TagBrowserSheet> {
   String _query = '';
 
   @override
   Widget build(BuildContext context) {
     final String normalizedQuery = _query.trim().toLowerCase();
-    final List<String> filtered = normalizedQuery.isEmpty
-        ? widget.recentTags
-        : widget.recentTags
-            .where((t) => t.contains(normalizedQuery))
-            .toList(growable: false);
+    // Discovery is the census now (ticket 10): every tag on held posts,
+    // most-used first, prefix-filtered by the search box server-side.
+    // Recents ride alongside — a tag you used is a tag you may pin,
+    // whether or not this node holds any posts carrying it.
+    final AsyncValue<List<TagCountView>> census =
+        ref.watch(tagCountsProvider(normalizedQuery));
+    final Map<String, int> counts = <String, int>{
+      for (final TagCountView c in census.value ?? const <TagCountView>[])
+        c.tag: c.count,
+    };
+    final List<String> discovered = counts.keys.toList(growable: false);
+    final List<String> recents = widget.recentTags
+        .where((String t) =>
+            normalizedQuery.isEmpty && !counts.containsKey(t))
+        .toList(growable: false);
     // Free-text tags have no registry — the typed query itself is always
     // pinnable, listed first when it isn't among the suggestions.
     final bool queryIsNew = normalizedQuery.isNotEmpty &&
-        !widget.recentTags.contains(normalizedQuery) &&
+        !counts.containsKey(normalizedQuery) &&
+        !recents.contains(normalizedQuery) &&
         !widget.pinned.contains(normalizedQuery);
 
     return Padding(
@@ -474,57 +503,147 @@ class _TagBrowserSheetState extends State<_TagBrowserSheet> {
           ),
           const SizedBox(height: HyfaeTokens.space3),
           Flexible(
-            child: Material(
-              color: Colors.transparent,
-              child: ListView(
-                shrinkWrap: true,
-                children: <Widget>[
-                  if (queryIsNew)
-                    ListTile(
-                      dense: true,
-                      visualDensity: VisualDensity.compact,
-                      leading: const Icon(Icons.add,
-                          size: 16, color: HyfaeTokens.accent),
-                      title: Text('Pin #$normalizedQuery', style: HyfaeText.label),
-                      onTap: () => widget.onPin(normalizedQuery),
-                    ),
-                  ...filtered.map((tag) {
-                    final isPinned = widget.pinned.contains(tag);
-                    return ListTile(
-                      dense: true,
-                      visualDensity: VisualDensity.compact,
-                      leading: Icon(
-                        isPinned ? Icons.push_pin : Icons.tag,
-                        size: 16,
-                        color: isPinned
-                            ? HyfaeTokens.accent
-                            : HyfaeTokens.textSecondary,
+            child: census.when(
+              loading: () => const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(HyfaeTokens.space4),
+                  child: SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                        strokeWidth: 2, color: HyfaeTokens.accent),
+                  ),
+                ),
+              ),
+              error: (Object e, StackTrace _) => Text(
+                'Tag discovery failed: $e',
+                style: HyfaeText.caption
+                    .copyWith(color: HyfaeTokens.textTertiary),
+              ),
+              data: (List<TagCountView> rows) => Material(
+                color: Colors.transparent,
+                child: ListView(
+                  shrinkWrap: true,
+                  children: <Widget>[
+                    if (queryIsNew)
+                      ListTile(
+                        dense: true,
+                        visualDensity: VisualDensity.compact,
+                        leading: const Icon(Icons.add,
+                            size: 16, color: HyfaeTokens.accent),
+                        title: Text('Pin #$normalizedQuery',
+                            style: HyfaeText.label),
+                        onTap: () => widget.onPin(normalizedQuery),
                       ),
-                      title: Text(
-                        '#$tag',
-                        style: HyfaeText.body.copyWith(
-                          color: isPinned
-                              ? HyfaeTokens.accent
-                              : HyfaeTokens.textPrimary,
-                        ),
-                      ),
-                      trailing: isPinned
-                          ? TextButton(
-                              onPressed: () => widget.onUnpin(tag),
-                              child: const Text('Leave'),
-                            )
-                          : TextButton(
-                              onPressed: () => widget.onPin(tag),
-                              child: const Text('Join'),
-                            ),
-                    );
-                  }),
-                ],
+                    ...discovered.map((tag) => _tagTile(tag, counts[tag]!)),
+                    ...recents.map((tag) => _tagTile(tag, null)),
+                    // Relay routing for the exact tag being searched
+                    // (ticket 10's topic.candidates read): which relays
+                    // trusted peers signalled for this tag, WoT-weighted
+                    // — how the feed reaches beyond local posts.
+                    if (normalizedQuery.isNotEmpty)
+                      _CandidatesLine(tag: normalizedQuery),
+                  ],
+                ),
               ),
             ),
           ),
         ],
       ),
+    );
+  }
+
+  Widget _tagTile(String tag, int? count) {
+    final bool isPinned = widget.pinned.contains(tag);
+    return ListTile(
+      dense: true,
+      visualDensity: VisualDensity.compact,
+      leading: Icon(
+        isPinned ? Icons.push_pin : Icons.tag,
+        size: 16,
+        color: isPinned ? HyfaeTokens.accent : HyfaeTokens.textSecondary,
+      ),
+      title: Text(
+        '#$tag',
+        style: HyfaeText.body.copyWith(
+          color: isPinned ? HyfaeTokens.accent : HyfaeTokens.textPrimary,
+        ),
+      ),
+      // The count is held posts carrying the tag — the idea space's own
+      // size, never a moderation statement (the map's tags rule).
+      subtitle: count == null
+          ? null
+          : Text(
+              '$count post${count == 1 ? '' : 's'}',
+              style: HyfaeText.caption
+                  .copyWith(color: HyfaeTokens.textTertiary),
+            ),
+      trailing: isPinned
+          ? TextButton(
+              onPressed: () => widget.onUnpin(tag),
+              child: const Text('Leave'),
+            )
+          : TextButton(
+              onPressed: () => widget.onPin(tag),
+              child: const Text('Join'),
+            ),
+    );
+  }
+}
+
+/// Relay candidates for one tag (topic.candidates, ticket 10's
+/// discovery read): the WoT-weighted relays trusted peers signalled as
+/// serving this tag. Rendered as routing information in the tag
+/// browser — a signaler count is entry into the idea space, never a
+/// moderation statement.
+class _CandidatesLine extends ConsumerWidget {
+  const _CandidatesLine({required this.tag});
+
+  final String tag;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AsyncValue<List<TopicCandidateView>> candidates =
+        ref.watch(topicCandidatesProvider(tag));
+    return candidates.maybeWhen(
+      data: (List<TopicCandidateView> rows) {
+        if (rows.isEmpty) return const SizedBox.shrink();
+        return Padding(
+          padding: const EdgeInsets.only(
+              left: HyfaeTokens.space2, top: HyfaeTokens.space3),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  const Icon(Icons.alt_route,
+                      size: 12, color: HyfaeTokens.textTertiary),
+                  SizedBox(width: HyfaeTokens.space1),
+                  Text(
+                    'routed via ${rows.length} trusted '
+                    '${rows.length == 1 ? 'signal' : 'signals'}',
+                    style: HyfaeText.caption
+                        .copyWith(color: HyfaeTokens.textTertiary),
+                  ),
+                ],
+              ),
+              for (final TopicCandidateView c in rows)
+                Padding(
+                  padding: const EdgeInsets.only(
+                      left: HyfaeTokens.space4, top: HyfaeTokens.space1),
+                  child: Text(
+                    '${c.relay} · ${c.signalerCount} '
+                    '${c.signalerCount == 1 ? 'signaler' : 'signalers'}',
+                    style: HyfaeText.caption.copyWith(
+                        color: HyfaeTokens.textTertiary,
+                        fontSize: 10),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+      orElse: () => const SizedBox.shrink(),
     );
   }
 }

@@ -72,6 +72,13 @@ type NoteRepository interface {
 	// first (shelf-mentions): the storage behind post.shelf's tagged
 	// path. Alias expansion is deliberately not this layer's job.
 	ListByAuthorAndTag(ctx context.Context, author, tag string, kind int) ([]network.Note, error)
+	// CountPostsPerTag is the tag census (ui-rework ticket 10): every
+	// flat tag on notes of the given kind, with how many such notes
+	// carry it, most-used first. Prefix filters the tag (empty = all)
+	// for the tag browser's search. A count is a count of held notes,
+	// never a moderation statement — the rail renders it as entry into
+	// the idea space and nothing more.
+	CountPostsPerTag(ctx context.Context, kind int, prefix string) ([]TagCount, error)
 	// ListByRoot returns every note in a thread (a comment at any nesting
 	// depth whose ReplyTo.Root is rootID), oldest first — the storage
 	// behind reading a discussion (ticket 11).
@@ -119,6 +126,13 @@ type NoteRepository interface {
 	// the caller derives from it) until the note is ingested — the
 	// backlinks panel renders held notes, never bare references.
 	ListMentionsOf(ctx context.Context, postID string) ([]network.Note, error)
+}
+
+// TagCount is one row of the tag census (ui-rework ticket 10): a flat
+// tag and how many notes of the queried kind carry it.
+type TagCount struct {
+	Tag   string `json:"tag"`
+	Count int    `json:"count"`
 }
 
 // PostLabel is one labeler's current kind:1985 NIP-32 label on one post

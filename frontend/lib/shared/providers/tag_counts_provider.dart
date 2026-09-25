@@ -1,0 +1,44 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../src/core/contracts/backend_endpoints.dart';
+import '../engine/engine_helper.dart';
+import '../engine_provider.dart';
+
+/// One row of the tag census (post.tagCounts, ui-rework ticket 10): a
+/// flat tag and how many held posts carry it. A count is entry into
+/// the idea space — the rail and browser render it and nothing more,
+/// never a moderation statement or an endorsement.
+class TagCountView {
+  const TagCountView({required this.tag, required this.count});
+
+  factory TagCountView.fromJson(Map<String, Object?> row) {
+    String str(Object? key, Object? fallbackKey) =>
+        (row[key] ?? row[fallbackKey])?.toString() ?? '';
+    return TagCountView(
+      tag: str('tag', 'Tag'),
+      count: int.tryParse(str('count', 'Count')) ?? 0,
+    );
+  }
+
+  final String tag;
+  final int count;
+}
+
+/// The tag census over held posts, most-used first. A FutureProvider:
+/// there is nothing to write — surfaces invalidate it (pin/unpin, a
+/// compose, a pull-to-refresh) and the next read is current.
+final tagCountsProvider = FutureProvider.autoDispose
+    .family<List<TagCountView>, String>((ref, prefix) async {
+  final Map<String, Object?> payload = await EngineHelper.sendQuery(
+    engine: ref.watch(engineProvider),
+    module: BackendEndpoints.postModule,
+    operation: BackendEndpoints.postTagCounts,
+    payload: <String, Object?>{'prefix': prefix},
+  );
+  final Object? raw = payload['tags'];
+  if (raw is! List) return const <TagCountView>[];
+  return raw
+      .whereType<Map>()
+      .map((row) => TagCountView.fromJson(row.cast<String, Object?>()))
+      .toList(growable: false);
+});

@@ -19,25 +19,6 @@ const WikiAnchor _anchor = WikiAnchor(
   suffix: ' connect trees.',
 );
 
-Widget _wrap(Widget child) => ProviderScope(
-      overrides: [
-        engineProvider.overrideWithValue(
-          MockHyfaeEngine(responses: const <String, Map<String, Object?>>{}),
-        ),
-      ],
-      child: MaterialApp(home: Scaffold(body: Builder(builder: (_) => child))),
-    );
-
-Future<void> _openSheet(WidgetTester tester) async {
-  await tester.pumpWidget(_wrap(AttachContextSheet(
-    article: _article,
-    revisionId: 'rev-1',
-    authorNickname: 'alice',
-    preAnchor: _anchor,
-  )));
-  await tester.pumpAndSettle();
-}
-
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 

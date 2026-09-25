@@ -210,3 +210,11 @@ deeply integrated with each other than the other modules.
   instead). Highlights are tappable: span text = anchor quote = the
   note lookup key.
   `.scratch/ui-rework/issues/09-label-and-context-attach.md`
+- The tag rail's counts + discovery come from a new post.tagCounts
+  census op (GROUP BY over note_tags, kind-scoped to posts, prefix-
+  filterable) — topic.candidates could not enumerate tags (it is a
+  per-tag relay-routing read); it is now wired as what it is: the
+  routing info under a searched tag in the browser. The browser's
+  discovery is census-driven; recents ride alongside census-absent
+  tags; a count is entry into the idea space, never moderation.
+  `.scratch/ui-rework/issues/10-tag-rail.md`

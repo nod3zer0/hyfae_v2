@@ -168,6 +168,28 @@ func (r *sqlNoteRepo) ListByAuthorAndTag(ctx context.Context, author, tag string
 	return notes, err
 }
 
+// CountPostsPerTag is the tag census (ui-rework ticket 10): one GROUP
+// BY over the note_tags junction, kind-scoped, prefix-filtered for the
+// tag browser's search. No per-row attach, no N+1 — the census is a
+// pure aggregate, unlike every List method above it.
+func (r *sqlNoteRepo) CountPostsPerTag(ctx context.Context, kind int, prefix string) ([]repository.TagCount, error) {
+	var counts []repository.TagCount
+	err := withTx(ctx, r.pool, r.q, func(q *db.Queries) error {
+		rows, err := q.CountPostsPerTag(ctx, db.CountPostsPerTagParams{
+			Kind: int64(kind),
+			Tag:  prefix + "%",
+		})
+		if err != nil {
+			return err
+		}
+		for _, row := range rows {
+			counts = append(counts, repository.TagCount{Tag: row.Tag, Count: int(row.N)})
+		}
+		return nil
+	})
+	return counts, err
+}
+
 // ListByRoot is a comment thread's storage (ticket 11): every note whose
 // root_id is rootID — a comment at any nesting depth, regardless of which
 // immediate parent it replies to — oldest first, the natural order for

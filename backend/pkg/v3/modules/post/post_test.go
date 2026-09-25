@@ -1061,3 +1061,40 @@ func TestPost_AttachContextRejectsAnUnknownPost(t *testing.T) {
 		t.Fatalf("contexts after refused attach = %+v, want empty", got.Contexts)
 	}
 }
+
+// TestPost_TagCountsCensusAndPrefixFilter proves the tag census
+// (ui-rework ticket 10): most-used-first ordering, kind scoping (a
+// comment carrying its root's tags does not inflate the count), and
+// the prefix filter the tag browser's search box sends.
+func TestPost_TagCountsCensusAndPrefixFilter(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+
+	var first post.CreateResponse
+	alice.handle(t, "create", post.CreateRequest{Content: "a", Tags: []string{"golang", "nostr"}}, &first)
+	var second post.CreateResponse
+	alice.handle(t, "create", post.CreateRequest{Content: "b", Tags: []string{"golang"}}, &second)
+
+	// A comment on the first post carries its root's tags (rating
+	// credit, ADR 0008) but must not count toward the census.
+	alice.handleModule(t, "comment", "create", comment.CreateRequest{
+		RootID: first.Note.ID, Content: "c",
+	}, nil)
+
+	var counts post.TagCountsResponse
+	alice.handle(t, "tagCounts", post.TagCountsRequest{}, &counts)
+	if len(counts.Tags) != 2 {
+		t.Fatalf("census = %+v, want 2 tags", counts.Tags)
+	}
+	if counts.Tags[0].Tag != "golang" || counts.Tags[0].Count != 2 {
+		t.Fatalf("census[0] = %+v, want golang x2 (most used first)", counts.Tags[0])
+	}
+	if counts.Tags[1].Tag != "nostr" || counts.Tags[1].Count != 1 {
+		t.Fatalf("census[1] = %+v, want nostr x1", counts.Tags[1])
+	}
+
+	alice.handle(t, "tagCounts", post.TagCountsRequest{Prefix: "go"}, &counts)
+	if len(counts.Tags) != 1 || counts.Tags[0].Tag != "golang" {
+		t.Fatalf("prefix census = %+v, want golang only", counts.Tags)
+	}
+}

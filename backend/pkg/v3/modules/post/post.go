@@ -224,6 +224,23 @@ type FeedRequest struct {
 	Authors []string `json:"authors"`
 }
 
+// TagCountsRequest asks for the tag census (ui-rework ticket 10): every
+// flat tag on held kind-1 posts with how many posts carry each, most
+// used first — the data behind the feed's tag rail and the tag
+// browser. Prefix optionally filters (the browser's search box);
+// empty means all tags.
+type TagCountsRequest struct {
+	Prefix string `json:"prefix"`
+}
+
+// TagCountsResponse carries the census. A count is a count of held
+// notes, never a moderation statement or a popularity ranking the
+// backend enforces — the rail renders it as entry into the idea space
+// (the map's own rule) and nothing more.
+type TagCountsResponse struct {
+	Tags []repository.TagCount `json:"tags"`
+}
+
 // FeedResponse carries every post found for the requested tag, most
 // recent first — with each post's engagement state (repost count, reposted-
 // by-self, compass aggregates) already attached, so the frontend renders a
@@ -340,6 +357,7 @@ func (p *Post) Operations() []module.Operation {
 	return []module.Operation{
 		module.Op("create", p.handleCreate),
 		module.Op("feed", p.handleFeed),
+		module.Op("tagCounts", p.handleTagCounts),
 		module.Op("get", p.handleGet),
 		module.Op("repost", p.handleRepost),
 		module.Op("attachContext", p.handleAttachContext),
@@ -631,6 +649,19 @@ func (p *Post) handleGetContext(ctx context.Context, req GetContextRequest) (Get
 		out = append(out, ContextEntry{Context: c, WotScore: score})
 	}
 	return GetContextResponse{Contexts: out}, nil
+}
+
+// handleTagCounts is the tag census (ui-rework ticket 10): one indexed
+// GROUP BY over the note_tags junction, kind-scoped to posts for the
+// same reason handleFeed is (comments carry their root's tags for
+// rating credit and would otherwise inflate every count a discussion
+// touches).
+func (p *Post) handleTagCounts(ctx context.Context, req TagCountsRequest) (TagCountsResponse, error) {
+	tags, err := p.notes.CountPostsPerTag(ctx, Kind, strings.TrimSpace(req.Prefix))
+	if err != nil {
+		return TagCountsResponse{}, fmt.Errorf("post: tag census: %w", err)
+	}
+	return TagCountsResponse{Tags: tags}, nil
 }
 
 func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, error) {

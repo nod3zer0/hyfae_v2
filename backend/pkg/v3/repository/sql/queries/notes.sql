@@ -122,3 +122,19 @@ FROM post_wiki_context c
 LEFT JOIN wiki_revisions r ON r.id = c.revision_id
 WHERE c.post_id = ?
 ORDER BY c.attached_at DESC;
+
+-- Tag census (ui-rework ticket 10): which flat tags exist on kind-1
+-- posts this node holds and how many posts carry each. Kind-scoped for
+-- the same reason ListNotesByTag is: comments copy their root's tags,
+-- so an unscoped count would double every tag a discussion touches.
+-- The LIKE filter feeds the tag browser's search box (prefix match,
+-- case-insensitive per SQLite's ASCII LIKE). NOTE: keep this comment
+-- ASCII only - sqlc's SQLite lexer mis-parses non-ASCII and emits a
+-- truncated query.
+-- name: CountPostsPerTag :many
+SELECT t.tag AS tag, COUNT(*) AS n
+FROM note_tags t
+JOIN notes n ON n.id = t.note_id
+WHERE n.kind = ? AND t.tag LIKE ?
+GROUP BY t.tag
+ORDER BY n DESC, t.tag ASC;

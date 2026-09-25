@@ -25,6 +25,56 @@ func (q *Queries) AddNoteTag(ctx context.Context, arg AddNoteTagParams) error {
 	return err
 }
 
+const countPostsPerTag = `-- name: CountPostsPerTag :many
+SELECT t.tag AS tag, COUNT(*) AS n
+FROM note_tags t
+JOIN notes n ON n.id = t.note_id
+WHERE n.kind = ? AND t.tag LIKE ?
+GROUP BY t.tag
+ORDER BY n DESC, t.tag ASC
+`
+
+type CountPostsPerTagParams struct {
+	Kind int64
+	Tag  string
+}
+
+type CountPostsPerTagRow struct {
+	Tag string
+	N   int64
+}
+
+// Tag census (ui-rework ticket 10): which flat tags exist on kind-1
+// posts this node holds and how many posts carry each. Kind-scoped for
+// the same reason ListNotesByTag is: comments copy their root's tags,
+// so an unscoped count would double every tag a discussion touches.
+// The LIKE filter feeds the tag browser's search box (prefix match,
+// case-insensitive per SQLite's ASCII LIKE). NOTE: keep this comment
+// ASCII only - sqlc's SQLite lexer mis-parses non-ASCII and emits a
+// truncated query.
+func (q *Queries) CountPostsPerTag(ctx context.Context, arg CountPostsPerTagParams) ([]CountPostsPerTagRow, error) {
+	rows, err := q.db.QueryContext(ctx, countPostsPerTag, arg.Kind, arg.Tag)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CountPostsPerTagRow{}
+	for rows.Next() {
+		var i CountPostsPerTagRow
+		if err := rows.Scan(&i.Tag, &i.N); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const deleteNote = `-- name: DeleteNote :exec
 DELETE FROM notes WHERE id = ?
 `

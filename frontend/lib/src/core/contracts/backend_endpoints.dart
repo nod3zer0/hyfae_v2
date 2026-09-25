@@ -48,6 +48,10 @@ abstract final class BackendEndpoints {
   static const String postRelated = 'related';
   static const String postMentions = 'mentions';
 
+  // Tag census (ui-rework ticket 10): every flat tag on held posts with
+  // its post count — the tag rail's counts and the tag browser's data.
+  static const String postTagCounts = 'tagCounts';
+
   // ── wiki (the complete v3 wiki op surface per the generated manifest —
   // some are not called from the UI yet, but the full set is mirrored here
   // deliberately for ticket 33's contract gate) ──────────────────────────
@@ -171,6 +175,11 @@ abstract final class BackendEndpoints {
 
   static const String topicSignal = 'signal';
 
+  /// The relay candidates trusted peers signalled for a tag, WoT-weighted
+  /// (ui-rework ticket 10 wires the read). A count of signalers is entry
+  /// into the idea space, never a moderation statement.
+  static const String topicCandidates = 'candidates';
+
   // (The old engine's core.tag.create / core.config.* ops are retired —
   // ticket 29: tags are flat and global with no server-side registry, and
   // settings like pinned tags live in device-local storage instead.)
@@ -193,6 +202,7 @@ abstract final class BackendEndpoints {
       postShelf,
       postRelated,
       postMentions,
+      postTagCounts,
     ],
     wikiModule: [
       wikiTrending,
@@ -241,7 +251,7 @@ abstract final class BackendEndpoints {
     mediaModule: [mediaPut, mediaGet, mediaPin, mediaUnpin, mediaStats],
     identityModule: [identityWhoami],
     bazaarModule: [bazaarItemsList],
-    topicModule: [topicSignal],
+    topicModule: [topicSignal, topicCandidates],
     dmModule: [dmSend, dmHistory, dmConversations],
     notificationModule: [notificationList, notificationMarkRead],
     moderationModule: [
