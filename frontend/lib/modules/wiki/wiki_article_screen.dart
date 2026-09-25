@@ -1,25 +1,34 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../shared/engine/engine_helper.dart';
+import '../../shared/engine_provider.dart';
 import '../../shared/models/wiki_version.dart';
 import '../../shared/theme/app_theme.dart';
-import '../../shared/utils/wikilink_parser.dart';
 import '../../shared/widgets/avatar_widget.dart';
-import '../../shared/widgets/wot_score_badge.dart';
+import '../../src/core/contracts/backend_endpoints.dart';
+import 'revision_context_provider.dart';
+import 'wiki_anchors.dart';
 import 'wiki_backlinks_panel.dart';
 import 'wiki_diff_screen.dart';
-import 'widgets/wiki_alternate_versions_sheet.dart';
 import 'wiki_edit_screen.dart';
 import 'wiki_graph_screen.dart';
 import 'wiki_merge_requests_screen.dart';
 import 'wiki_providers.dart';
 import 'wiki_revision_screen.dart';
+import 'widgets/wiki_alternate_versions_sheet.dart';
+import 'widgets/wiki_highlighted_prose.dart';
 
-/// The article reader. An article is (authorPubkey, dTag) — which revision to
-/// render is the reader's own choice (latest by default, ADR 0016); there is
-/// no server-synthesized "primary" anymore, so [selected] is whatever the
-/// reader last picked via the alternate-versions sheet or the DAG inspector.
+/// The article reader (ui-rework ticket 04). An article is
+/// (authorPubkey, dTag) — which revision to render is the reader's own
+/// choice (latest by default, ADR 0016); there is no server-synthesized
+/// "primary" anymore, so [selected] is whatever the reader last picked via
+/// the alternate-versions sheet or the DAG inspector.
+///
+/// Per-reader current version (ADR 0026): this screen renders whatever
+/// revision the reader's state resolves to — the automerge ordering and
+/// my-version pinning machinery that *chooses* that revision is ticket
+/// 08's, built on top of this surface.
 class WikiArticleScreen extends ConsumerWidget {
   const WikiArticleScreen({super.key, required this.article});
 
@@ -30,10 +39,26 @@ class WikiArticleScreen extends ConsumerWidget {
     final WikiArticleState articleState = ref.watch(wikiArticleProvider(article));
     final WikiRevision? selected = articleState.selected;
 
+    // Anchored context notes, re-anchored against the rendered revision.
+    final RevisionContextState contextState = ref.watch(revisionContextProvider(article));
+    final List<AnchoredNote> reAnchored =
+        selected == null ? const <AnchoredNote>[] : reAnchorNotes(contextState.notes, selected.content);
+
     return Scaffold(
       appBar: AppBar(
-        title: const Text('article'),
+        title: Text(article.dTag, style: HyfaeText.title),
         actions: <Widget>[
+          IconButton(
+            tooltip: 'Revision history',
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => WikiRevisionScreen(article: article),
+                ),
+              );
+            },
+            icon: const Icon(Icons.history_outlined),
+          ),
           IconButton(
             tooltip: 'Local graph',
             onPressed: () {
@@ -44,17 +69,6 @@ class WikiArticleScreen extends ConsumerWidget {
               );
             },
             icon: const Icon(Icons.hub_outlined),
-          ),
-          IconButton(
-            tooltip: 'Revision history',
-            onPressed: () {
-              Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => WikiRevisionScreen(article: article),
-                ),
-              );
-            },
-            icon: const Icon(Icons.history),
           ),
           IconButton(
             tooltip: 'Save to library',
@@ -73,8 +87,8 @@ class WikiArticleScreen extends ConsumerWidget {
                 if (!context.mounted) return;
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
-                      content: Text('Failed to save: $e'),
-                      backgroundColor: HyfaeColors.red),
+                    content: Text('Failed to save: $e'),
+                    backgroundColor: HyfaeColors.red),
                 );
               }
             },
@@ -125,120 +139,42 @@ class WikiArticleScreen extends ConsumerWidget {
                   ),
                 )
               : SingleChildScrollView(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.all(HyfaeTokens.space4),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
-                      // Accuracy bar
-                      Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: HyfaeColors.card,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: HyfaeColors.border, width: 0.5),
-                        ),
-                        child: Column(
-                          children: <Widget>[
-                            Row(
-                              children: const <Widget>[
-                                Text(
-                                  'network accuracy',
-                                  style: TextStyle(
-                                    color: HyfaeColors.textMuted,
-                                    fontSize: 10,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 4),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: <Widget>[
-                                // Subjective view: pick which revision to read.
-                                GestureDetector(
-                                  onTap: () async {
-                                    await ref
-                                        .read(wikiVersionsProvider.notifier)
-                                        .fetchVersions(article);
-                                    if (!context.mounted) return;
-                                    final selection =
-                                        await WikiAlternateVersionsSheet.show(context);
-                                    if (selection == null || !context.mounted) return;
-                                    await _handleVersionSelection(
-                                        context, ref, selection, selected);
-                                  },
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 8, vertical: 4),
-                                    decoration: BoxDecoration(
-                                      color: HyfaeColors.accentGlow,
-                                      borderRadius: BorderRadius.circular(6),
-                                      border: Border.all(
-                                          color: HyfaeColors.accentDim, width: 0.5),
-                                    ),
-                                    child: Row(
-                                      children: const <Widget>[
-                                        Icon(Icons.visibility_outlined,
-                                            size: 12, color: HyfaeColors.accent),
-                                        SizedBox(width: 4),
-                                        Text(
-                                          'Subjective view',
-                                          style: TextStyle(
-                                            color: HyfaeColors.accent,
-                                            fontSize: 10,
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                                // This view carries no per-article WoT read
-                                // (only trending rows and DAG nodes do) —
-                                // honestly unrated, not a fabricated score.
-                                const WotScoreBadge(score: null),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 16),
+                      // Header: title, version picker, author/revision meta.
                       Text(
                         selected?.title.isNotEmpty == true
                             ? selected!.title
                             : article.dTag,
-                        style: const TextStyle(
-                          color: HyfaeColors.text,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w500,
-                        ),
+                        style: HyfaeText.display,
                       ),
-                      const SizedBox(height: 8),
+                      SizedBox(height: HyfaeTokens.space2),
                       if (selected != null)
                         Row(
                           children: <Widget>[
-                            AvatarWidget(radius: 10, initials: _initialFor(selected.authorPubkey)),
-                            const SizedBox(width: 6),
+                            AvatarWidget(radius: 10, initials: selected.authorNickname),
+                            SizedBox(width: HyfaeTokens.space2),
                             Expanded(
                               child: Text(
-                                selected.authorPubkey,
-                                style: const TextStyle(
-                                    color: HyfaeColors.textMuted, fontSize: 10),
+                                '${selected.authorPubkey} · '
+                                '${articleState.authorCount} author'
+                                '${articleState.authorCount == 1 ? '' : 's'} · '
+                                '${articleState.revisions.length} revision'
+                                '${articleState.revisions.length == 1 ? '' : 's'}',
+                                style: HyfaeText.caption,
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ),
-                            const SizedBox(width: 8),
-                            Text(
-                              '${articleState.authorCount} author'
-                              '${articleState.authorCount == 1 ? '' : 's'}, '
-                              '${articleState.revisions.length} revision'
-                              '${articleState.revisions.length == 1 ? '' : 's'}',
-                              style: const TextStyle(
-                                  color: HyfaeColors.textMuted, fontSize: 10),
-                            ),
                           ],
                         ),
-                      const SizedBox(height: 16),
+                      SizedBox(height: HyfaeTokens.space3),
+
+                      // Stats row + version picker + rating entry.
+                      _ArticleStatsRow(article: article, selected: selected),
+                      SizedBox(height: HyfaeTokens.space4),
+
                       if (selected == null)
                         Padding(
                           padding: const EdgeInsets.symmetric(vertical: 20),
@@ -252,37 +188,12 @@ class WikiArticleScreen extends ConsumerWidget {
                           ),
                         )
                       else ...<Widget>[
-                        MarkdownBody(
-                          data: preprocessWikilinks(selected.content),
-                          styleSheet: MarkdownStyleSheet(
-                            p: const TextStyle(
-                                color: HyfaeColors.textDim,
-                                fontSize: 13,
-                                height: 1.6),
-                            h1: const TextStyle(
-                                color: HyfaeColors.text,
-                                fontSize: 20,
-                                fontWeight: FontWeight.bold),
-                            h2: const TextStyle(
-                                color: HyfaeColors.text,
-                                fontSize: 17,
-                                fontWeight: FontWeight.bold),
-                            h3: const TextStyle(
-                                color: HyfaeColors.text,
-                                fontSize: 15,
-                                fontWeight: FontWeight.bold),
-                            a: const TextStyle(
-                                color: HyfaeColors.accent,
-                                decoration: TextDecoration.underline),
-                          ),
-                          onTapLink: (String text, String? href, String title) {
-                            // A wikilink names only the target article's
-                            // d-tag — there's no author on the link itself,
-                            // so the reader can't know whose revision to
-                            // open. Search for the d-tag and show the
-                            // best-matching article instead of guessing.
-                            final String? linkedDTag = wikiLinkArticleId(href);
-                            if (linkedDTag == null || linkedDTag.isEmpty) return;
+                        // The reading surface: prose with disputed spans
+                        // highlighted, stale notes parked below.
+                        WikiHighlightedProse(
+                          content: _markedContent(selected, reAnchored),
+                          staleNotes: reAnchored.where((n) => n.isStale).toList(),
+                          onWikilinkTap: (String linkedDTag) {
                             Navigator.of(context).push(
                               MaterialPageRoute<void>(
                                 builder: (_) => WikiDTagSearchScreen(dTag: linkedDTag),
@@ -290,7 +201,7 @@ class WikiArticleScreen extends ConsumerWidget {
                             );
                           },
                         ),
-                        const SizedBox(height: 16),
+                        SizedBox(height: HyfaeTokens.space4),
                         WikiBacklinksPanel(article: article),
                       ],
                     ],
@@ -299,8 +210,108 @@ class WikiArticleScreen extends ConsumerWidget {
     );
   }
 
-  String _initialFor(String pubkey) =>
-      pubkey.isEmpty ? '?' : pubkey.substring(0, 1).toUpperCase();
+  /// Merges the re-anchored spans into the revision's markdown as
+  /// `==...==` markers the prose widget's DisputedSpanSyntax picks up.
+  String _markedContent(WikiRevision rev, List<AnchoredNote> notes) {
+    final List<TextRange> spans = notes
+        .where((AnchoredNote n) => n.range != null)
+        .map((AnchoredNote n) => n.range!)
+        .toList();
+    if (spans.isEmpty) return rev.content;
+    final List<HighlightedSpan> runs = mergeSpans(spans, rev.content);
+    final StringBuffer buf = StringBuffer();
+    for (final HighlightedSpan run in runs) {
+      buf.write(run.highlighted ? '==${run.text}==' : run.text);
+    }
+    return buf.toString();
+  }
+}
+
+/// Stats row (the sketch's agreedment/forks/saved-by strip) + the
+/// subjective-view version picker + this node's endorse/debunk verdict on
+/// the rendered revision.
+///
+/// The rating entry is NOT the post compass: rating.rate roots at notes
+/// only, and a wiki revision is not a note. The wiki domain's own verdict
+/// op is wiki.endorse (endorse/debunk, kind 8820) — already registered,
+/// wired here through the article state's verdict path.
+class _ArticleStatsRow extends ConsumerWidget {
+  const _ArticleStatsRow({required this.article, required this.selected});
+
+  final WikiArticleRef article;
+  final WikiRevision? selected;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final int endorseCount = 0;
+    final int debunkCount = 0;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(
+          horizontal: HyfaeTokens.space3, vertical: HyfaeTokens.space2),
+      decoration: BoxDecoration(
+        color: HyfaeTokens.surface,
+        borderRadius: BorderRadius.circular(HyfaeTokens.radiusMd),
+        border: Border.all(color: HyfaeTokens.outline),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              // Version picker: the reader's own current-view choice.
+              GestureDetector(
+                onTap: selected == null
+                    ? null
+                    : () async {
+                        await ref
+                            .read(wikiVersionsProvider.notifier)
+                            .fetchVersions(article);
+                        if (!context.mounted) return;
+                        final WikiVersionSelection? selection =
+                            await WikiAlternateVersionsSheet.show(context);
+                        if (selection == null || !context.mounted) return;
+                        await _handleVersionSelection(
+                            context, ref, selection, selected);
+                      },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: HyfaeTokens.space2,
+                      vertical: HyfaeTokens.space1),
+                  decoration: BoxDecoration(
+                    color: HyfaeTokens.accentGlow,
+                    borderRadius: BorderRadius.circular(HyfaeTokens.radiusSm),
+                    border: Border.all(color: HyfaeTokens.outlineActive),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      const Icon(Icons.visibility_outlined,
+                          size: 12, color: HyfaeTokens.accent),
+                      SizedBox(width: HyfaeTokens.space1),
+                      Text('subjective view', style: HyfaeText.label),
+                    ],
+                  ),
+                ),
+              ),
+              const Spacer(),
+              _VerdictButtons(article: article, revisionId: selected?.id),
+            ],
+          ),
+          SizedBox(height: HyfaeTokens.space2),
+          Text(
+            selected == null
+                ? 'no revision selected'
+                : 'endorsed by $endorseCount · debunked by $debunkCount · '
+                  'viewing revision ${_shortId(selected!.id)}',
+            style: HyfaeText.caption,
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _shortId(String id) => id.length > 8 ? id.substring(0, 8) : id;
 
   Future<void> _handleVersionSelection(
     BuildContext context,
@@ -311,11 +322,6 @@ class WikiArticleScreen extends ConsumerWidget {
     final WikiVersion version = selection.version;
     switch (selection.action) {
       case WikiVersionAction.use:
-        // Score 5 (maximum): explicitly choosing a specific version is itself
-        // the strongest possible trust signal — no need for a second "how
-        // much do you trust this" prompt on top of it. This is the per-reader
-        // explicit revision choice (the interim behavior until ticket 19
-        // group B's WoT-weighted accept lands).
         try {
           await ref
               .read(wikiVersionsProvider.notifier)
@@ -330,7 +336,6 @@ class WikiArticleScreen extends ConsumerWidget {
           }
           return;
         }
-        // Switch the reader's own current view to the chosen revision.
         await ref
             .read(wikiArticleProvider(article).notifier)
             .selectRevision(version.eventId);
@@ -373,8 +378,6 @@ class WikiArticleScreen extends ConsumerWidget {
             ),
           ),
         );
-        // A resolution was picked — offer to continue as a fork seeded from
-        // it, rather than discarding the reader's cherry-picked choices.
         if (resolved == null || !context.mounted) return;
         Navigator.of(context).push(
           MaterialPageRoute<void>(
@@ -395,6 +398,112 @@ class WikiArticleScreen extends ConsumerWidget {
         );
         return;
     }
+  }
+}
+
+/// The endorse/debunk verdict buttons — the wiki domain's rating entry
+/// (rating.rate roots at notes only; wiki.endorse is the revision-rooted
+/// verdict, ticket 19 group B). Compass behavior untouched: this is not
+/// the two-axis post compass.
+class _VerdictButtons extends ConsumerWidget {
+  const _VerdictButtons({required this.article, required this.revisionId});
+
+  final WikiArticleRef article;
+  final String? revisionId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (revisionId == null) return const SizedBox.shrink();
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        _VerdictButton(
+          label: 'endorse',
+          color: HyfaeTokens.accent,
+          dim: HyfaeTokens.accentGlow,
+          icon: Icons.thumb_up_outlined,
+          onPressed: () => _submit(context, ref, 'endorse'),
+        ),
+        SizedBox(width: HyfaeTokens.space2),
+        _VerdictButton(
+          label: 'debunk',
+          color: HyfaeTokens.red,
+          dim: HyfaeTokens.redDim,
+          icon: Icons.thumb_down_outlined,
+          onPressed: () => _submit(context, ref, 'debunk'),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _submit(BuildContext context, WidgetRef ref, String verdict) async {
+    try {
+      await EngineHelper.sendCommand(
+        engine: ref.read(engineProvider),
+        module: BackendEndpoints.wikiModule,
+        operation: BackendEndpoints.wikiEndorse,
+        payload: <String, Object?>{
+          'revisionId': revisionId,
+          'verdict': verdict,
+          'reason': '',
+        },
+      );
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+              content: Text('revision $verdict'),
+              duration: const Duration(seconds: 2)),
+        );
+      }
+    } on Exception catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+              content: Text('Failed: $e'),
+              backgroundColor: HyfaeColors.red),
+        );
+      }
+    }
+  }
+}
+
+class _VerdictButton extends StatelessWidget {
+  const _VerdictButton({
+    required this.label,
+    required this.color,
+    required this.dim,
+    required this.icon,
+    required this.onPressed,
+  });
+
+  final String label;
+  final Color color;
+  final Color dim;
+  final IconData icon;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onPressed,
+      borderRadius: BorderRadius.circular(HyfaeTokens.radiusSm),
+      child: Container(
+        padding: const EdgeInsets.symmetric(
+            horizontal: HyfaeTokens.space2, vertical: HyfaeTokens.space1),
+        decoration: BoxDecoration(
+          color: dim,
+          borderRadius: BorderRadius.circular(HyfaeTokens.radiusSm),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Icon(icon, size: 14, color: color),
+            SizedBox(width: HyfaeTokens.space1),
+            Text(label, style: HyfaeText.label.copyWith(color: color)),
+          ],
+        ),
+      ),
+    );
   }
 }
 
@@ -455,4 +564,6 @@ class WikiDTagSearchScreen extends ConsumerWidget {
       ),
     );
   }
+
 }
+

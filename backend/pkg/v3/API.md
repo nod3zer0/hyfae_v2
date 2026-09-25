@@ -44,6 +44,9 @@ _None._
 | `rootId` | `string` |
 | `parentId` | `string` |
 | `content` | `string` |
+| `quote` | `string` |
+| `prefix` | `string` |
+| `suffix` | `string` |
 
 **Response**
 

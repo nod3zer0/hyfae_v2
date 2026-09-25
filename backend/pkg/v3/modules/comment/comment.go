@@ -25,6 +25,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"time"
 
 	"github.com/nbd-wtf/go-nostr"
 
@@ -46,6 +47,13 @@ func init() {
 // NIP by default).
 const Kind = 1111
 
+// wikiKindRevision mirrors wiki.KindRevision (8818). The comment module
+// deliberately does not import the wiki module for one integer — the
+// same cross-module kind mirroring moderation already does — so the
+// kinds can drift only as fast as two lines drift, and the drift is
+// visible in one diff rather than hidden behind an import.
+const wikiKindRevision = 8818
+
 // Comment is the module. All state is captured once, at Provision, from
 // module.Context — nothing here is constructed or resolved on its own.
 type Comment struct {
@@ -53,6 +61,13 @@ type Comment struct {
 	publish  messaging.Publisher
 	notes    repository.NoteRepository
 	self     string
+	// wiki backs the revision-rooted half of the root lookup: a comment
+	// may discuss a wiki revision (ADR 0019's "any event" includes the
+	// 8818 revision kind), but revisions live in the wiki store, not the
+	// notes store — see resolveRoot. Nil in an engine that provisions
+	// comment without the wiki module; revision-rooted comments then fail
+	// with "root not found" rather than panicking.
+	wiki repository.WikiRepository
 }
 
 func (*Comment) HyfaeModule() module.ModuleInfo {
@@ -72,8 +87,10 @@ var (
 func (c *Comment) Provision(ctx module.Context) error {
 	c.publish = ctx.Publish
 	c.notes = nil
+	c.wiki = nil
 	if ctx.Store != nil {
 		c.notes = ctx.Store.Notes()
+		c.wiki = ctx.Store.Wiki()
 	}
 	c.identity = ctx.Identity
 	c.self = ""
@@ -103,10 +120,21 @@ func (c *Comment) Validate() error {
 // is the immediate reply target; leave it empty for a top-level comment
 // on the root itself. Content is freeform: no stance, source, or citation
 // field exists to fill in.
+//
+// The anchor fields carry the ui-rework text-anchored context-note model
+// (ticket 07's answer, W3C Web Annotation style): when set, the comment is
+// anchored to a span of its root revision's text — Quote is the selected
+// text verbatim, Prefix/Suffix ~32-64 chars of surrounding context, and
+// all three ride the wire event as lowercase quote/prefix/suffix tags so
+// any client can re-anchor from text alone. Empty for an ordinary
+// freeform comment; Quote alone (without prefix/suffix) is valid.
 type CreateRequest struct {
 	RootID   string `json:"rootId"`
 	ParentID string `json:"parentId"`
 	Content  string `json:"content"`
+	Quote    string `json:"quote"`
+	Prefix   string `json:"prefix"`
+	Suffix   string `json:"suffix"`
 }
 
 // CreateResponse echoes the persisted comment.
@@ -140,13 +168,45 @@ func (c *Comment) Operations() []module.Operation {
 // it locally carrying the root's own tags — the one thing that makes it
 // ratable exactly like the root would be, through the existing rating
 // module unchanged.
+// resolveRoot finds the root a comment discusses: a note first (a post,
+// another comment, anything the notes store holds), then — the wiki
+// bridge — a wiki revision by event id, since revisions live in their own
+// store, never in notes. The revision case synthesizes the minimal
+// note-shape the create path needs: E/K/P tags come from the revision's
+// own id/kind/author, and the note's Tags from the revision's own t tags
+// (the same "a comment inherits its root's tags" rule the notes path
+// applies, so a revision-rooted comment stays rating-creditable).
+func (c *Comment) resolveRoot(ctx context.Context, rootID string) (network.Note, error) {
+	root, err := c.notes.Get(ctx, rootID)
+	if err == nil {
+		return root, nil
+	}
+	if !errors.Is(err, repository.ErrNotFound) {
+		return network.Note{}, fmt.Errorf("comment: look up root %q: %w", rootID, err)
+	}
+	if c.wiki == nil {
+		return network.Note{}, fmt.Errorf("comment: look up root %q: %w", rootID, err)
+	}
+	rev, err := c.wiki.GetRevision(ctx, rootID)
+	if err != nil {
+		return network.Note{}, fmt.Errorf("comment: look up root %q: %w", rootID, err)
+	}
+	return network.Note{
+		ID:        rev.ID,
+		Kind:      wikiKindRevision,
+		Timestamp: time.Unix(rev.CreatedAt, 0).UTC(),
+		Author:    social.Contact{Node: social.NewNode(rev.AuthorPubkey, "")},
+		Tags:      rev.Tags,
+	}, nil
+}
+
 func (c *Comment) handleCreate(ctx context.Context, req CreateRequest) (CreateResponse, error) {
 	if req.RootID == "" {
 		return CreateResponse{}, fmt.Errorf("comment: rootId is required")
 	}
-	root, err := c.notes.Get(ctx, req.RootID)
+	root, err := c.resolveRoot(ctx, req.RootID)
 	if err != nil {
-		return CreateResponse{}, fmt.Errorf("comment: look up root %q: %w", req.RootID, err)
+		return CreateResponse{}, err
 	}
 
 	parentID := req.ParentID
@@ -183,6 +243,17 @@ func (c *Comment) handleCreate(ctx context.Context, req CreateRequest) (CreateRe
 			{"k", strconv.Itoa(parentKind)},
 			{"p", parentAuthor},
 		},
+	}
+	// Anchor tags ride the wire event (ticket 07's model): any client can
+	// re-anchor from the text alone, without this repo's backend.
+	if req.Quote != "" {
+		evt.Tags = append(evt.Tags, nostr.Tag{"quote", req.Quote})
+		if req.Prefix != "" {
+			evt.Tags = append(evt.Tags, nostr.Tag{"prefix", req.Prefix})
+		}
+		if req.Suffix != "" {
+			evt.Tags = append(evt.Tags, nostr.Tag{"suffix", req.Suffix})
+		}
 	}
 	if err := c.identity.Sign(&evt); err != nil {
 		return CreateResponse{}, fmt.Errorf("comment: sign: %w", err)
@@ -260,9 +331,24 @@ func ingestComment(ctx module.Context, evt *nostr.Event) error {
 	root, err := ctx.Store.Notes().Get(ctx, rootID)
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
-			return nil // root not known locally; can't resolve tags for credit
+			// The wiki bridge: the root may be a revision this node holds
+			// in its own store even though it's not a note. Without the
+			// revision, tags can't be resolved — the same drop rule as an
+			// unknown note root.
+			rev, revErr := ctx.Store.Wiki().GetRevision(ctx, rootID)
+			if revErr != nil {
+				return nil // root not known locally; can't resolve tags for credit
+			}
+			root = network.Note{
+				ID:        rev.ID,
+				Kind:      wikiKindRevision,
+				Timestamp: time.Unix(rev.CreatedAt, 0).UTC(),
+				Author:    social.Contact{Node: social.NewNode(rev.AuthorPubkey, "")},
+				Tags:      rev.Tags,
+			}
+		} else {
+			return err
 		}
-		return err
 	}
 
 	note := noteFromCommentEvent(*evt, root.Tags, &network.NoteRef{ID: parentID, Root: rootID, Author: parentAuthor})
@@ -327,5 +413,6 @@ func noteFromCommentEvent(evt nostr.Event, tags []string, replyTo *network.NoteR
 		Tags:      tags,
 		ReplyTo:   replyTo,
 		Raw:       raw,
+		Anchor:    network.AnchorFromEvent(&evt),
 	}
 }

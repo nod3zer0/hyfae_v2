@@ -49,6 +49,15 @@ type Note struct {
 	// when authoring — the two directions can never drift because they
 	// share the same conversion in the module.
 	Media []MediaAttachment
+
+	// Anchor is the comment's text-span anchor (quote/prefix/suffix) when
+	// it discusses a span of its root's text rather than the whole root —
+	// the ui-rework context-note model. Populated from the event's anchor
+	// tags at ingest and re-derived from Raw on repository reads, exactly
+	// Media's own rule. Nil on ordinary freeform comments and on any note
+	// that isn't a comment at all.
+	Anchor *Anchor `json:"anchor,omitempty"`
+
 }
 
 // MediaAttachment is one attachment on a note. NIP-92 imeta tags give the

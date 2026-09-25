@@ -15,6 +15,7 @@ import (
 	comment "nod3zer0/hyfae-v2/backend/pkg/v3/modules/comment"
 	post "nod3zer0/hyfae-v2/backend/pkg/v3/modules/post"
 	rating "nod3zer0/hyfae-v2/backend/pkg/v3/modules/rating"
+	wiki "nod3zer0/hyfae-v2/backend/pkg/v3/modules/wiki"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
@@ -38,6 +39,21 @@ type fakeStoreNotes struct {
 }
 
 func (f fakeStoreNotes) Notes() repository.NoteRepository { return f.notes }
+
+// fakeWikiRepoGetErr reports ErrNotFound from GetRevision — the ingest
+// fallback's wiki-bridge half, so a genuinely-unknown root still drops
+// silently rather than panicking on a nil wiki repository.
+type fakeWikiRepoGetErr struct {
+	repository.WikiRepository
+}
+
+func (fakeWikiRepoGetErr) GetRevision(context.Context, string) (repository.WikiRevision, error) {
+	return repository.WikiRevision{}, repository.ErrNotFound
+}
+
+func (f fakeStoreNotes) Wiki() repository.WikiRepository {
+	return fakeWikiRepoGetErr{}
+}
 
 // user bundles one identity's engine — post, comment, and rating modules
 // all registered, since commenting needs a root to exist and rating a
@@ -64,6 +80,7 @@ func newUser(t *testing.T, net *enginetest.FakeNetwork) *user {
 		"post":    (&post.Post{}).HyfaeModule(),
 		"comment": (&comment.Comment{}).HyfaeModule(),
 		"rating":  (&rating.Rating{}).HyfaeModule(),
+		"wiki":    (&wiki.Wiki{}).HyfaeModule(),
 	},
 		engine.WithSigner(id.Signer),
 		engine.WithPublisher(net),
@@ -198,6 +215,69 @@ func TestComment_ReplyingWithAParentFromADifferentThreadFails(t *testing.T) {
 	})
 	if _, err := bob.engine.Handle(context.Background(), "comment", "create", payload); err == nil {
 		t.Fatal("expected create to fail when ParentID belongs to a different thread than RootID")
+	}
+}
+
+func TestComment_CanCommentOnAWikiRevisionWithASpanAnchor(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+
+	// A wiki revision is a valid comment root even though it lives in the
+	// wiki store, not the notes store — the ui-rework context-note bridge.
+	var published wiki.PublishResponse
+	alice.handle(t, "wiki", "publish", wiki.PublishRequest{
+		DTag: "anchoring", Title: "Anchoring", Content: "the quoted span sits here", Tags: []string{"testing"},
+	}, &published)
+
+	var commented comment.CreateResponse
+	bob.handle(t, "comment", "create", comment.CreateRequest{
+		RootID:  published.Revision.ID,
+		Content: "this specific claim is disputed",
+		Quote:   "quoted span",
+		Prefix:  "the ",
+		Suffix:  " sits here",
+	}, &commented)
+
+	if commented.Comment.ReplyTo == nil || commented.Comment.ReplyTo.Root != published.Revision.ID {
+		t.Fatalf("ReplyTo = %+v, want the revision as root", commented.Comment.ReplyTo)
+	}
+	if commented.Comment.Anchor == nil || commented.Comment.Anchor.Quote != "quoted span" {
+		t.Fatalf("Anchor = %+v, want the quote to round-trip on create", commented.Comment.Anchor)
+	}
+
+	// The anchor survives the repository round-trip: list re-derives it
+	// from the stored raw event, so the reader can re-anchor against
+	// whatever revision it is rendering.
+	var list comment.ListResponse
+	bob.handle(t, "comment", "list", comment.ListRequest{RootID: published.Revision.ID}, &list)
+	if len(list.Comments) != 1 {
+		t.Fatalf("list = %+v, want the one revision-rooted comment", list)
+	}
+	if list.Comments[0].Anchor == nil || list.Comments[0].Anchor.Quote != "quoted span" ||
+		list.Comments[0].Anchor.Prefix != "the " || list.Comments[0].Anchor.Suffix != " sits here" {
+		t.Fatalf("Anchor = %+v, want quote/prefix/suffix re-derived from the raw event", list.Comments[0].Anchor)
+	}
+}
+
+func TestComment_AnAnchorlessCommentCarriesNoAnchor(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+
+	var created post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "hi", Tags: []string{"golang"}}, &created)
+
+	var commented comment.CreateResponse
+	bob.handle(t, "comment", "create", comment.CreateRequest{RootID: created.Note.ID, Content: "nice post"}, &commented)
+	if commented.Comment.Anchor != nil {
+		t.Fatalf("Anchor = %+v, want nil on an ordinary freeform comment", commented.Comment.Anchor)
+	}
+
+	var list comment.ListResponse
+	bob.handle(t, "comment", "list", comment.ListRequest{RootID: created.Note.ID}, &list)
+	if list.Comments[0].Anchor != nil {
+		t.Fatalf("Anchor = %+v, want nil through the repository round-trip too", list.Comments[0].Anchor)
 	}
 }
 

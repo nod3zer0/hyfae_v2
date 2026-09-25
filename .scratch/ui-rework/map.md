@@ -125,6 +125,26 @@ deeply integrated with each other than the other modules.
   the Post wire model. Presets persisted in SharedPreferences.
   `.scratch/ui-rework/issues/05-feed-filter-dials.md`
 
+- **Issue 04 resolved: article detail and prose.** First the substrate
+  fix: comment roots resolved only through the notes store, but wiki
+  revisions live in `wiki_revisions` — 07's revision-rooted comments
+  had no wire/storage path. `comment.create`/ingest now fall back to
+  the wiki store for roots (revision inherits E/K/P tags → comment
+  stays rating-creditable), and 07's anchor triple rides the wire as
+  `quote`/`prefix`/`suffix` tags on the kind:1111 event, re-derived
+  from raw_event on reads like Media. The ticket's "wiki dispute
+  machinery" assumption was wrong — `rating.dispute` is post tag-repair,
+  nothing span-level exists anywhere — so the article verdict row is
+  `wiki.endorse` (endorse/debunk), not the post compass (`rating.rate`
+  roots at notes only; a revision is not a note). Frontend: reworked
+  article screen (token-styled, version picker, backlinks), re-anchoring
+  ladder + span merge in `wiki_anchors.dart`, revision-thread provider,
+  `==...==` merged into markdown → amber wavy-underline disputed spans
+  (flutter_markdown_plus custom DelimiterSyntax), stale notes parked
+  visibly per 07's rule b. Known gap: endorse/debunk counts hardcoded
+  0 — `wiki.dag` carries them; wiring stats off the DAG is ticket 08
+  territory. `.scratch/ui-rework/issues/04-article-detail-and-prose.md`
+
 ## Fog
 
 - Backend sort/filter support for the feed filter, if ranking past one

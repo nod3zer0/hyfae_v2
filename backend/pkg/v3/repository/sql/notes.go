@@ -317,6 +317,10 @@ func noteFromRow(row db.Note) network.Note {
 		// RawEvents to the store (or one authored locally before signing
 		// ever ran) simply returns no attachments.
 		Media: network.MediaFromNoteRaw(row.RawEvent),
+		// The comment anchor rides the same rule: quote/prefix/suffix tags
+		// have no columns, so the repository re-derives them from Raw. A
+		// note saved before anchors existed simply returns none.
+		Anchor: network.AnchorFromNoteRaw(row.RawEvent),
 	}
 	if row.RootID.Valid {
 		n.ReplyTo = &network.NoteRef{
