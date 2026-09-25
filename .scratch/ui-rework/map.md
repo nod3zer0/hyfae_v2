@@ -104,6 +104,16 @@ deeply integrated with each other than the other modules.
   dead files deleted (old feed cluster, trust dummies, orphaned rating
   widgets) — analyzer clean. `.scratch/ui-rework/issues/02-provider-and-request-plumbing.md`
 
+- **Issue 03 resolved: post card feed rework.** Tab strip replaced by
+  search row + tag rail (All/Friends/pinned chips); `TwitterPostCard`
+  restyled onto tokens (compass behavior untouched); new
+  `WikiArticleTeaserCard` + `wikiTeaserProvider` interleave wiki-article
+  teasers above posts on the All slice. `wiki.feed` settled as
+  `ListByTag`, not a unified feed op — the twitter feed controller stays
+  the feed's engine. Filter-FAB hook left for the dials ticket. Analyzer
+  clean, debug APK builds.
+  `.scratch/ui-rework/issues/03-post-card-feed-rework.md`
+
 ## Fog
 
 - How the feed filter's axes map onto backend sort/filter support (is there
@@ -112,9 +122,9 @@ deeply integrated with each other than the other modules.
   mobile surfaces land.
 - Whether the moderation sheet includes block/mute (no backend op exists)
   or stays report-only — issue 06's first question.
-- `` `wiki.feed` `` is declared but dead in the frontend; whether the
-  sketched feed consolidates onto it or the twitter feed controller is
-  extended — issue 05's second question.
 - Rating UI is out of scope, but `rating.setTrust`, `rating.trust`,
   `rating.friendAgreements`, `rating.resolveDispute` are unwired — whether
   any in-scope surface picks them up is per-ticket.
+- Teaser interleaving is currently teasers-first (above the post list);
+  once ticket 05 defines a ranking, interleave posts and teasers by that
+  rank instead.

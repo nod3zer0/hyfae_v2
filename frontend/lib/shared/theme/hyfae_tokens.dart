@@ -58,6 +58,7 @@ class HyfaeTokens {
   static const double radiusSm = 8;
   static const double radiusMd = 10;
   static const double radiusLg = 14;
+  static const double radiusFull = 999;
 }
 
 /// Text styles on the scale. Named for their role, not their size, so

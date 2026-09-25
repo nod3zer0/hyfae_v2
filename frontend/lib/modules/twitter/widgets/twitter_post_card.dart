@@ -93,13 +93,14 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
         }
       },
       child: Container(
-        margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-        padding: const EdgeInsets.all(10),
+        margin: const EdgeInsets.symmetric(
+            horizontal: HyfaeTokens.space2, vertical: HyfaeTokens.space1),
+        padding: const EdgeInsets.all(HyfaeTokens.space3),
         decoration: BoxDecoration(
-          color: HyfaeColors.card,
-          borderRadius: BorderRadius.circular(10),
+          color: HyfaeTokens.surfaceHigh,
+          borderRadius: BorderRadius.circular(HyfaeTokens.radiusMd),
           border: Border.all(
-            color: showCompass ? HyfaeColors.accent : HyfaeColors.border,
+            color: showCompass ? HyfaeTokens.accent : HyfaeTokens.outline,
             width: showCompass ? 1.0 : 0.5,
           ),
         ),
@@ -136,19 +137,11 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                       children: <Widget>[
                         Text(
                           widget.post.author.nickname ?? 'anon',
-                          style: const TextStyle(
-                            color: HyfaeColors.text,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w500,
-                            height: 1.2,
-                          ),
+                          style: HyfaeText.heading.copyWith(height: 1.2),
                         ),
                         Text(
                           DateTimeUtils.timeAgo(widget.post.timestamp),
-                          style: const TextStyle(
-                            color: HyfaeColors.textMuted,
-                            fontSize: 10,
-                          ),
+                          style: HyfaeText.caption,
                         ),
                       ],
                     ),
@@ -169,14 +162,7 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
             const SizedBox(height: 7),
 
             // Post text
-            Text(
-              widget.post.content,
-              style: const TextStyle(
-                color: HyfaeColors.text,
-                fontSize: 12,
-                height: 1.5,
-              ),
-            ),
+            Text(widget.post.content, style: HyfaeText.body),
 
             if (widget.post.media.isNotEmpty) ...<Widget>[
               const SizedBox(height: 8),
@@ -194,9 +180,11 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                   child: ListView.separated(
                     scrollDirection: Axis.horizontal,
                     itemCount: widget.post.media.length,
-                    separatorBuilder: (_, __) => const SizedBox(width: 6),
+                    separatorBuilder: (_, __) =>
+                        const SizedBox(width: HyfaeTokens.space2),
                     itemBuilder: (_, i) => ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius:
+                          BorderRadius.circular(HyfaeTokens.radiusSm),
                       child: _buildMediaTile(
                         widget.post.media[i],
                         i,
@@ -293,7 +281,7 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
               padding: const EdgeInsets.only(top: 4),
               decoration: const BoxDecoration(
                 border: Border(
-                  top: BorderSide(color: HyfaeColors.border, width: 0.5),
+                  top: BorderSide(color: HyfaeTokens.outline, width: 0.5),
                 ),
               ),
               child: SingleChildScrollView(
