@@ -2,8 +2,10 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:frontend/modules/twitter/post_wiki_context_provider.dart';
 import 'package:frontend/modules/wiki/models/wiki_block.dart';
+import 'package:frontend/modules/wiki/wiki_my_version_provider.dart';
 import 'package:frontend/modules/wiki/wiki_providers.dart';
 import 'package:frontend/shared/engine_provider.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
@@ -34,6 +36,12 @@ Map<String, Object?> _revisionJson(
     };
 
 void main() {
+  // The article controller now consults the my-version pin provider
+  // (SharedPreferences) on refresh, so the binding and mock prefs must
+  // exist before any controller test runs.
+  TestWidgetsFlutterBinding.ensureInitialized();
+  SharedPreferences.setMockInitialValues(<String, Object>{});
+
   group('WikiHomeController', () {
     test('trending maps articles[] into summaries', () async {
       final engine = MockHyfaeEngine(responses: {
@@ -205,6 +213,70 @@ void main() {
 
       container.read(wikiArticleProvider(article).notifier).select(1);
       expect(container.read(wikiArticleProvider(article)).selected?.id, 'rev-old');
+    });
+
+    test('a pinned my-version revision wins over latest-by-default', () async {
+      // ADR 0026's per-reader current version: the local pin survives
+      // the provider's autoDispose, so refresh consults it.
+      final engine = MockHyfaeEngine(responses: {
+        'wiki.listRevisions': {
+          'revisions': <Object?>[
+            _revisionJson('rev-old', createdAt: 1770000000),
+            _revisionJson('rev-new', createdAt: 1770000100),
+          ],
+        },
+      });
+      final container =
+          ProviderContainer(overrides: [engineProvider.overrideWithValue(engine)]);
+      addTearDown(container.dispose);
+
+      await container
+          .read(wikiMyVersionProvider.notifier)
+          .pin(article, 'rev-old');
+
+      final loaded = Completer<void>();
+      container.listen<WikiArticleState>(wikiArticleProvider(article), (prev, next) {
+        if (!loaded.isCompleted && !next.loading) loaded.complete();
+      });
+      container.read(wikiArticleProvider(article));
+      await loaded.future.timeout(const Duration(seconds: 2));
+
+      // The pin (not the newest) is the reader's current view.
+      expect(container.read(wikiArticleProvider(article)).selected?.id, 'rev-old');
+
+      // Unpinning falls back to latest — the automerge default.
+      await container.read(wikiMyVersionProvider.notifier).unpin(article);
+      await container.read(wikiArticleProvider(article).notifier).refresh();
+      expect(container.read(wikiArticleProvider(article)).selected?.id, 'rev-new');
+    });
+
+    test('a stale pin for a missing revision degrades to latest', () async {
+      // A pin this node no longer has revisions for must not crash or
+      // blank the screen — honest fallback to latest-by-default.
+      final engine = MockHyfaeEngine(responses: {
+        'wiki.listRevisions': {
+          'revisions': <Object?>[
+            _revisionJson('rev-old', createdAt: 1770000000),
+            _revisionJson('rev-new', createdAt: 1770000100),
+          ],
+        },
+      });
+      final container =
+          ProviderContainer(overrides: [engineProvider.overrideWithValue(engine)]);
+      addTearDown(container.dispose);
+
+      await container
+          .read(wikiMyVersionProvider.notifier)
+          .pin(article, 'rev-gone');
+
+      final loaded = Completer<void>();
+      container.listen<WikiArticleState>(wikiArticleProvider(article), (prev, next) {
+        if (!loaded.isCompleted && !next.loading) loaded.complete();
+      });
+      container.read(wikiArticleProvider(article));
+      await loaded.future.timeout(const Duration(seconds: 2));
+
+      expect(container.read(wikiArticleProvider(article)).selected?.id, 'rev-new');
     });
   });
 

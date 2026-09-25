@@ -9,17 +9,21 @@ import '../../src/core/ffi/hyfae_engine.dart';
 import 'wiki_dag_style.dart';
 import 'wiki_diff_screen.dart';
 import 'wiki_edit_screen.dart';
+import 'wiki_my_version_provider.dart';
 import 'wiki_providers.dart';
 import 'widgets/wiki_alternate_versions_sheet.dart' show WikiVersionAction;
 
 /// The "multiverse" branch inspector — a visual DAG of every revision published under
-/// one article, color-coded by WoT trust score and sized by net endorsements. Explicit
+/// one article, color-coded by WoT trust score and sized by net endorsements, with
+/// high-disagreement revisions (debunks outweighing endorsements) ringed red — the
+/// ADR 0026 visibility half of optimistic automerge: what merges without review is
+/// always visible as flagged, diffable, forking-able. Explicit
 /// fork tags become edges; a plain re-edit with no lineage tag is chained to
 /// that same author's immediately preceding revision (edge kind "revision") so a
 /// linear edit history doesn't render as disconnected, overlapping nodes. Nodes
 /// referenced only via a fork tag but not yet fetched locally render as dashed
 /// "ghost" nodes with a Fetch action (wantlist d-tag want). Tapping any real node opens
-/// an action sheet: compare with the currently selected revision, adopt it as your
+/// an action sheet: compare with any revision, adopt it as your
 /// current view, or fork from it.
 class WikiRevisionScreen extends ConsumerWidget {
   const WikiRevisionScreen({super.key, required this.article});
@@ -98,37 +102,61 @@ class WikiRevisionScreen extends ConsumerWidget {
                       }
                       return _RevisionNodeWidget(
                         node: data,
-                        onTap: () => _showNodeActions(
-                            context, ref, article, data, articleState.selected),
+                        onTap: () => _showNodeActions(context, ref, article,
+                            data, articleState.selected, dag.nodes),
                       );
                     },
                   ),
                 ),
+      // The visibility legend (ADR 0026): what the color-coding means,
+      // visible on the screen that uses it.
+      persistentFooterButtons: <Widget>[
+        const Text('● trust (green/amber/red)',
+            style: TextStyle(color: HyfaeColors.textMuted, fontSize: 10)),
+        const Text('⬤ size = net endorsements',
+            style: TextStyle(color: HyfaeColors.textMuted, fontSize: 10)),
+        const Text('◯ red ring = debunked',
+            style: TextStyle(color: HyfaeColors.textMuted, fontSize: 10)),
+      ],
     );
   }
 }
 
-/// Opens a discoverable action menu for one DAG node — view diff vs the
-/// currently selected revision, adopt it as your current view
-/// (wiki.acceptVersion), or fork from it — rather than relying on a hidden
-/// long-press gesture for anything beyond the default tap.
+/// Opens a discoverable action menu for one DAG node — view diff against
+/// any revision, adopt it as your current view (wiki.acceptVersion + the
+/// local my-version pin), or fork from it — rather than relying on a
+/// hidden long-press gesture for anything beyond the default tap. The
+/// branch-comparison agreement (map decision Q5's "agreedment 70%")
+/// rides the sheet header so it's visible before acting.
 Future<void> _showNodeActions(
   BuildContext context,
   WidgetRef ref,
   WikiArticleRef article,
   WikiDagNode data,
   WikiRevision? selected,
+  List<WikiDagNode> allNodes,
 ) async {
   final action = await showModalBottomSheet<WikiVersionAction>(
     context: context,
+    isScrollControlled: true,
     backgroundColor: HyfaeColors.card,
     builder: (sheetContext) => SafeArea(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                '${data.authorNickname} · ${_agreementText(data)}',
+                style: const TextStyle(color: HyfaeColors.text, fontSize: 13),
+              ),
+            ),
+          ),
           ListTile(
             leading: const Icon(Icons.compare_arrows, color: HyfaeColors.textDim),
-            title: const Text('Compare with current', style: TextStyle(color: HyfaeColors.text)),
+            title: const Text('Compare with any revision', style: TextStyle(color: HyfaeColors.text)),
             onTap: () => Navigator.of(sheetContext).pop(WikiVersionAction.compare),
           ),
           ListTile(
@@ -149,13 +177,19 @@ Future<void> _showNodeActions(
 
   switch (action) {
     case WikiVersionAction.compare:
+      // Pick which revision to diff against — "any revision", not just
+      // the currently selected one (the sketch's per-revision diff view).
+      // The current selection leads the picker list.
+      final WikiRevision? toCompare = await _pickRevision(
+          context, allNodes, selected, exclude: data.revision);
+      if (toCompare == null || !context.mounted) return;
       final String? resolved = await Navigator.of(context).push<String>(
         MaterialPageRoute<String>(
           builder: (_) => WikiDiffScreen(
-            primaryLabel: selected?.id == data.eventId
-                ? '${data.authorNickname} (current)'
-                : 'your current version',
-            primaryContent: selected?.content ?? '',
+            primaryLabel: toCompare.id == selected?.id
+                ? '${toCompare.authorNickname} (current)'
+                : toCompare.authorNickname,
+            primaryContent: toCompare.content,
             alternateLabel: data.authorNickname,
             alternateContent: data.content,
           ),
@@ -189,6 +223,12 @@ Future<void> _showNodeActions(
         }
         return;
       }
+      // Pin the choice locally too (ADR 0026: the per-reader current
+      // version is device-local state, never a network claim) so it
+      // survives the provider's autoDispose and the app restart.
+      await ref
+          .read(wikiMyVersionProvider.notifier)
+          .pin(article, data.eventId);
       await ref
           .read(wikiArticleProvider(article).notifier)
           .selectRevision(data.eventId);
@@ -216,6 +256,66 @@ Future<void> _showNodeActions(
   }
 }
 
+/// The sheet-header agreement line (map decision Q5): the share of
+/// current endorse/debunk verdicts that are endorsements, with n —
+/// "unrated" when nobody has verdicted, never a fabricated 0%.
+String _agreementText(WikiDagNode node) {
+  final (double, int)? share =
+      agreementShare(node.endorseCount, node.debunkCount);
+  if (share == null) return 'unrated';
+  return 'agreement ${(share.$1 * 100).round()}% (n ${share.$2})';
+}
+
+/// A one-screen revision picker for the diff-against-any-revision flow:
+/// current selection first, then the rest, newest first.
+Future<WikiRevision?> _pickRevision(
+  BuildContext context,
+  List<WikiDagNode> allNodes,
+  WikiRevision? selected, {
+  WikiRevision? exclude,
+}) {
+  final List<WikiDagNode> ordered = <WikiDagNode>[...allNodes]
+    ..sort((WikiDagNode a, WikiDagNode b) =>
+        b.revision.createdAt.compareTo(a.revision.createdAt));
+  if (selected != null) {
+    ordered.removeWhere((WikiDagNode n) => n.eventId == selected.id);
+    final WikiDagNode? selectedNode =
+        allNodes.where((WikiDagNode n) => n.eventId == selected.id).firstOrNull;
+    if (selectedNode != null) ordered.insert(0, selectedNode);
+  }
+  ordered.removeWhere((WikiDagNode n) => n.revision == exclude);
+  return showModalBottomSheet<WikiRevision>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: HyfaeColors.card,
+    builder: (sheetContext) => SafeArea(
+      child: ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        children: <Widget>[
+          for (final WikiDagNode n in ordered)
+            ListTile(
+              dense: true,
+              title: Text(
+                n.authorNickname,
+                style: const TextStyle(color: HyfaeColors.text, fontSize: 13),
+              ),
+              subtitle: Text(
+                _agreementText(n),
+                style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 10),
+              ),
+              trailing: n.eventId == selected?.id
+                  ? const Text('current',
+                      style: TextStyle(color: HyfaeColors.accent, fontSize: 10))
+                  : null,
+              onTap: () => Navigator.of(sheetContext).pop(n.revision),
+            ),
+        ],
+      ),
+    ),
+  );
+}
+
 class _RevisionNodeWidget extends StatelessWidget {
   const _RevisionNodeWidget({required this.node, required this.onTap});
 
@@ -226,6 +326,11 @@ class _RevisionNodeWidget extends StatelessWidget {
   Widget build(BuildContext context) {
     final double radius = radiusForEndorsements(node.endorseCount, node.debunkCount);
     final Color color = colorForWotScore(node.wotScore);
+    // The ADR 0026 visibility half: debunks currently outweighing
+    // endorsements ring the node red regardless of author trust — a
+    // trusted author's debunked revision is exactly what the reader most
+    // needs to see flagged.
+    final bool disputed = isHighDisagreement(node.endorseCount, node.debunkCount);
 
     return GestureDetector(
       onTap: onTap,
@@ -238,7 +343,10 @@ class _RevisionNodeWidget extends StatelessWidget {
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               color: color.withValues(alpha: 0.18),
-              border: Border.all(color: color, width: 2),
+              border: Border.all(
+                color: disputed ? HyfaeColors.red : color,
+                width: disputed ? 3 : 2,
+              ),
             ),
             child: Center(
               child: Text(

@@ -14,6 +14,7 @@ import 'wiki_diff_screen.dart';
 import 'wiki_edit_screen.dart';
 import 'wiki_graph_screen.dart';
 import 'wiki_merge_requests_screen.dart';
+import 'wiki_my_version_provider.dart';
 import 'wiki_providers.dart';
 import 'wiki_revision_screen.dart';
 import 'widgets/wiki_alternate_versions_sheet.dart';
@@ -243,8 +244,18 @@ class _ArticleStatsRow extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final int endorseCount = 0;
-    final int debunkCount = 0;
+    // Live endorse/debunk counts for the rendered revision come from the
+    // DAG provider (wiki.dag already carries EndorsementCounts per node)
+    // — the gap ticket 04 recorded when it hardcoded these to 0. Falls
+    // back to 0/0 while the DAG loads or the revision isn't in it yet.
+    final WikiDagState dag = ref.watch(wikiDagProvider(article));
+    final WikiDagNode? node = selected == null
+        ? null
+        : dag.nodes
+            .where((WikiDagNode n) => n.eventId == selected!.id)
+            .firstOrNull;
+    final int endorseCount = node?.endorseCount ?? 0;
+    final int debunkCount = node?.debunkCount ?? 0;
 
     return Container(
       padding: const EdgeInsets.symmetric(
@@ -336,6 +347,11 @@ class _ArticleStatsRow extends ConsumerWidget {
           }
           return;
         }
+        // Pin locally (ADR 0026 per-reader current version) so the
+        // choice survives restarts, alongside the trust write above.
+        await ref
+            .read(wikiMyVersionProvider.notifier)
+            .pin(article, version.eventId);
         await ref
             .read(wikiArticleProvider(article).notifier)
             .selectRevision(version.eventId);

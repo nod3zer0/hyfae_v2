@@ -24,3 +24,36 @@ double radiusForEndorsements(int endorseCount, int debunkCount) {
   final double radius = _baseNodeRadius + net * _radiusPerEndorsement;
   return radius.clamp(_baseNodeRadius, _maxNodeRadius);
 }
+
+/// The sketch's "big disagreement" color-coding (ADR 0026's visibility
+/// half): a revision the network's verdicts currently lean *against*.
+/// Debunks outweighing endorsements marks the node regardless of author
+/// trust — a trusted author's debunked revision is exactly the case the
+/// reader most needs to see flagged. Standalone/pure, like the functions
+/// above, so it's unit-testable without a widget tree.
+///
+/// ("Removed" revisions from the same sketch comment have no analog:
+/// revisions are immutable and nothing is ever deleted — permanent
+/// architecture per ADR 0016/0022 — so there is no removed state to
+/// color-code.)
+bool isHighDisagreement(int endorseCount, int debunkCount) {
+  return debunkCount > endorseCount && debunkCount > 0;
+}
+
+/// The branch-comparison agreement quantity (map decision Q5): the share
+/// of current endorse-vs-debunk verdicts that are endorsements, with the
+/// labeler count n returned alongside. Null when nobody has verdicted —
+/// rendered "unrated", never a fabricated 0%.
+///
+/// Honest deviation from Q5's wording ("mean stated Agreement over the
+/// viewer's WoT raters"): agreement ratings root at posts only
+/// (rating.rate), and per-labeler endorsement rows are not exposed by the
+/// backend — the repository carries counts only — so WoT weighting is
+/// not computable from the wire. The unweighted verdict share is the
+/// real stated-aggregate quantity the wiki domain has; see ticket 08's
+/// answer for the parked backend gap.
+(double, int)? agreementShare(int endorseCount, int debunkCount) {
+  final int n = endorseCount + debunkCount;
+  if (n == 0) return null;
+  return (endorseCount / n, n);
+}

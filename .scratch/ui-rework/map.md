@@ -157,6 +157,22 @@ deeply integrated with each other than the other modules.
   territory out of scope here.
   `.scratch/ui-rework/issues/06-moderation-sheet.md`
 
+- **Issue 08 resolved: fork graph, revisions, and choose-my-version.**
+  The DAG/diff/actions machinery already existed; this ticket added the
+  ADR 0026 visibility half: high-disagreement color-coding (debunks >
+  endorsements ring red — "removed" revisions have no analog, nothing is
+  ever deleted), the `agreedment` branch-comparison quantity as the
+  unweighted endorse/debunk share with n (WoT-weighting impossible from
+  the wire — per-labeler endorsement rows don't exist, parked as backend
+  fog), diff-against-any-revision via a revision picker, and my-version
+  pinning persisted in SharedPreferences (per-reader current version,
+  ADR 0026), consulted on refresh, stale-pin-degrades-to-latest. Ticket
+  04's hardcoded endorse/debunk counts now read live from wiki.dag.
+  Automerge = latest-by-default (already the behavior; ADR 0026: the
+  safety valve is visibility, not gating). Public/private switch parked:
+  no backend visibility concept exists.
+  `.scratch/ui-rework/issues/08-fork-graph-and-my-version.md`
+
 ## Fog
 
 - Backend sort/filter support for the feed filter, if ranking past one
@@ -166,6 +182,15 @@ deeply integrated with each other than the other modules.
 - **Block/mute as a whole mechanism** — out of scope for this effort (no
   op exists; report-only is landed). If the user wants it later, it is a
   new decision spanning backend + storage + UI, ADR 0022's natural home.
+- **WoT-weighted branch agreement** — the backend exposes endorsement
+  counts only, not per-labeler rows, so Q5's "mean stated Agreement over
+  the viewer's WoT raters" is not computable from the wire. The landed
+  unweighted verdict share is the honest interim; the backend gap (a
+  per-labeler endorsement listing op) is the upgrade path.
+- **Article visibility (public/private switch)** — the sketch wanted it,
+  but the wiki module has no visibility concept anywhere (no op, no
+  field), and kind:8818-relay semantics make "private revision" a design
+  question, not a wiring one. Backend work first if the user wants it.
 - Rating UI is out of scope, but `rating.setTrust`, `rating.trust`,
   `rating.friendAgreements`, `rating.resolveDispute` are unwired — whether
   any in-scope surface picks them up is per-ticket. (`moderation.friendFlags`

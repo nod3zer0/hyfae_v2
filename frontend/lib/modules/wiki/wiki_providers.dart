@@ -8,6 +8,7 @@ import '../../shared/engine_provider.dart';
 import '../../shared/models/wiki_version.dart';
 import '../../src/core/contracts/backend_contracts.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
+import 'wiki_my_version_provider.dart';
 
 /// One immutable wiki revision as it travels the wire (repository.WikiRevision
 /// in API.md): an article's identity is (authorPubkey, dTag) and this revision
@@ -496,7 +497,21 @@ class WikiArticleController extends Notifier<WikiArticleState> {
               .reversed
               .toList(growable: false)
           : const <WikiRevision>[];
-      state = state.copyWith(revisions: revisions, loading: false);
+      // The reader's my-version pin (ADR 0026 per-reader current version)
+      // survives the autoDispose provider and the app restart: a pinned
+      // revision wins over latest-by-default. A pin for a revision this
+      // node no longer has falls back to latest — an honest degrade, not
+      // a crash on a stale local preference.
+      final String? pinned =
+          ref.read(wikiMyVersionProvider.notifier).pinnedRevisionId(article);
+      int index = 0;
+      if (pinned != null) {
+        final int pinnedIndex =
+            revisions.indexWhere((WikiRevision r) => r.id == pinned);
+        if (pinnedIndex >= 0) index = pinnedIndex;
+      }
+      state = state.copyWith(
+          revisions: revisions, selectedIndex: index, loading: false);
     } on Exception catch (e) {
       state = state.copyWith(loading: false, error: e.toString());
     }

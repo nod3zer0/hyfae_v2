@@ -45,4 +45,35 @@ void main() {
       expect(huge, atCap);
     });
   });
+
+  group('isHighDisagreement', () {
+    test('debunks outweighing endorsements is high disagreement', () {
+      expect(isHighDisagreement(1, 3), isTrue);
+      expect(isHighDisagreement(0, 1), isTrue);
+    });
+
+    test('endorsements at or above debunks is not', () {
+      expect(isHighDisagreement(3, 3), isFalse);
+      expect(isHighDisagreement(5, 1), isFalse);
+      expect(isHighDisagreement(0, 0), isFalse);
+    });
+  });
+
+  group('agreementShare', () {
+    test('null when nobody has verdicted', () {
+      expect(agreementShare(0, 0), isNull);
+    });
+
+    test('share of endorsements with n', () {
+      final (double share, int n) = agreementShare(7, 3)!;
+      expect(share, closeTo(0.7, 0.001));
+      expect(n, 10);
+    });
+
+    test('unanimous endorsement is 1.0', () {
+      final (double share, int n) = agreementShare(4, 0)!;
+      expect(share, 1.0);
+      expect(n, 4);
+    });
+  });
 }
