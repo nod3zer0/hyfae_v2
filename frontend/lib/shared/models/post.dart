@@ -50,6 +50,7 @@ class Post {
     this.replyCount = 0,
     this.repostCount = 0,
     this.likeCount = 0,
+    this.avgAgreement,
     this.isBoostedByNetwork = false,
     this.tags = const [],
     this.aggregatedContext,
@@ -65,6 +66,11 @@ class Post {
   final int replyCount;
   final int repostCount;
   final int likeCount;
+  /// Mean stated agreement over the post's ratings (avgAgreement on the
+  /// wire, -1..1). Null = unrated. Kept distinct from wotScore (quality
+  /// display) — the feed-filter's agreement axis ranks consensus
+  /// strength, not direction (ui-rework ticket 05).
+  final double? avgAgreement;
   final bool isBoostedByNetwork;
   final List<String> tags;
   final AggregatedContext? aggregatedContext;
@@ -85,6 +91,7 @@ class Post {
     int? replyCount,
     int? repostCount,
     int? likeCount,
+    double? avgAgreement,
     bool? isBoostedByNetwork,
     List<String>? tags,
     AggregatedContext? aggregatedContext,
@@ -100,6 +107,7 @@ class Post {
       replyCount: replyCount ?? this.replyCount,
       repostCount: repostCount ?? this.repostCount,
       likeCount: likeCount ?? this.likeCount,
+      avgAgreement: avgAgreement ?? this.avgAgreement,
       isBoostedByNetwork: isBoostedByNetwork ?? this.isBoostedByNetwork,
       tags: tags ?? this.tags,
       aggregatedContext: aggregatedContext ?? this.aggregatedContext,

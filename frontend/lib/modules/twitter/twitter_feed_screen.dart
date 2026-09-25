@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../shared/engine_provider.dart';
+import '../../shared/models/post.dart';
 import '../../shared/providers/pinned_tags_provider.dart';
 import '../../shared/providers/topic_provider.dart';
 import '../../shared/providers/backfill_status_provider.dart';
@@ -19,6 +20,8 @@ import 'twitter_feed_provider.dart';
 import 'twitter_friends_feed_provider.dart';
 import 'twitter_post_screen.dart';
 import 'twitter_tag_feed_provider.dart';
+import 'feed_filter_provider.dart';
+import 'widgets/feed_filter_sheet.dart';
 import 'wiki_teaser_provider.dart';
 import 'widgets/twitter_post_card.dart';
 import 'widgets/wiki_article_teaser_card.dart';
@@ -123,6 +126,14 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
         (!showingAll || !ref.watch(wikiTeaserProvider).loading) &&
         (!showingAll || ref.watch(wikiTeaserProvider).articles.isEmpty);
 
+    // The feed filter ranks the fetched posts client-side (ticket 05:
+    // post.feed has no sort params; the dials never touch rating state).
+    final FeedFilter filter = ref.watch(feedFilterProvider).filter;
+    final List<Post> rankedPosts = filter.isNeutral
+        ? feedState.posts
+        : <Post>[...feedState.posts]..sort((Post a, Post b) =>
+            filter.score(b, DateTime.now()).compareTo(filter.score(a, DateTime.now())));
+
     return Scaffold(
       body: CustomScrollView(
         controller: _scrollController,
@@ -175,7 +186,7 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
           SliverList(
             delegate: SliverChildBuilderDelegate(
               (BuildContext context, int index) {
-                final post = feedState.posts[index];
+                final post = rankedPosts[index];
                 return TwitterPostCard(
                   post: post,
                   // A rating changes the post's aggregate; re-run the
@@ -200,7 +211,7 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
                   onTapTag: (tag) => setState(() => _slice = _TagSlice(tag)),
                 );
               },
-              childCount: feedState.posts.length,
+              childCount: rankedPosts.length,
             ),
           ),
         ],
@@ -273,27 +284,12 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
   }
 
   void _openFilterSheet() {
-    // Ticket 05 (feed filter dials) owns the sheet itself. This stub
-    // records where it opens from; the dials never touch rating state.
+    // The dial sheet (ticket 05). The dials rank the fetched feed
+    // client-side; they never touch rating state.
     showModalBottomSheet<void>(
       context: context,
-      builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(HyfaeTokens.space4),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Text('Filter feed', style: HyfaeText.title),
-              const SizedBox(height: HyfaeTokens.space2),
-              Text(
-                'Feed filter presets arrive with the next ticket.',
-                style: HyfaeText.bodySmall,
-              ),
-            ],
-          ),
-        ),
-      ),
+      isScrollControlled: true,
+      builder: (sheetContext) => const FeedFilterSheet(),
     );
   }
 

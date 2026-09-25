@@ -114,10 +114,21 @@ deeply integrated with each other than the other modules.
   clean, debug APK builds.
   `.scratch/ui-rework/issues/03-post-card-feed-rework.md`
 
+- **Issue 05 resolved: feed filter dials (Component 1).** Client-side
+  ranking — `post.feed` has no sort parameter (tag/authors only, recency
+  order), but `attachEngagement` already carries
+  avgQuality/avgAgreement/numRaters per post, so the dials rank the
+  fetched page on-device. Axes: quality (avgQuality), agreement
+  (|avgAgreement| — consensus strength), trust (author wotScore —
+  currently inert on feed wires, serializer doesn't walk authors; wired
+  for when that lands), recency (7-day decay). `avgAgreement` added to
+  the Post wire model. Presets persisted in SharedPreferences.
+  `.scratch/ui-rework/issues/05-feed-filter-dials.md`
+
 ## Fog
 
-- How the feed filter's axes map onto backend sort/filter support (is there
-  a sort parameter at all?) — issue 05's research question.
+- Backend sort/filter support for the feed filter, if ranking past one
+  fetched page ever matters — client-side ranking is the landed answer.
 - Desktop layout adaptation — not blocking mobile work; revisit after the
   mobile surfaces land.
 - Whether the moderation sheet includes block/mute (no backend op exists)

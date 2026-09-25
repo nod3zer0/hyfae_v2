@@ -75,6 +75,11 @@ class PostSerializer {
       wotScore: TypeCasting.asInt(engagement['numRaters']) == 0
           ? null
           : ((engagement['avgQuality'] as num?)?.toDouble() ?? 0) * 5.0,
+      // Mean stated agreement, -1..1; null when unrated (the feed
+      // filter's agreement axis ranks consensus strength, not direction).
+      avgAgreement: TypeCasting.asInt(engagement['numRaters']) == 0
+          ? null
+          : (engagement['avgAgreement'] as num?)?.toDouble(),
       isBoostedByNetwork:
           engagement['repostedBySelf'] as bool? ?? false,
       tags: tags,

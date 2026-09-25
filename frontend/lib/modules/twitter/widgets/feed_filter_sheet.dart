@@ -1,0 +1,203 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../shared/theme/app_theme.dart';
+import '../feed_filter_provider.dart';
+
+/// The feed-filter dial sheet (ui-rework ticket 05, Penpot "Component 1").
+///
+/// Four dials — quality, agreement, trust, recency — with a presets row
+/// and a save action. This is a **feed filter**, never a rating (map
+/// decision Q4): dial positions rank the already-fetched feed
+/// client-side; no rating state is read or written.
+class FeedFilterSheet extends ConsumerStatefulWidget {
+  const FeedFilterSheet({super.key});
+
+  @override
+  ConsumerState<FeedFilterSheet> createState() => _FeedFilterSheetState();
+}
+
+class _FeedFilterSheetState extends ConsumerState<FeedFilterSheet> {
+  late FeedFilter _draft;
+  final TextEditingController _saveNameController = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _draft = ref.read(feedFilterProvider).filter;
+  }
+
+  @override
+  void dispose() {
+    _saveNameController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final FeedFilterState filterState = ref.watch(feedFilterProvider);
+
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.all(HyfaeTokens.space4),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Expanded(child: Text('Filter feed', style: HyfaeText.title)),
+                if (!_draft.isNeutral)
+                  TextButton(
+                    onPressed: () =>
+                        setState(() => _draft = FeedFilter.neutral),
+                    child: const Text('Reset'),
+                  ),
+              ],
+            ),
+            const SizedBox(height: HyfaeTokens.space2),
+            _Dial(
+              label: 'Quality',
+              value: _draft.quality,
+              onChanged: (v) =>
+                  setState(() => _draft = _draft.copyWith(quality: v)),
+            ),
+            _Dial(
+              label: 'Agreement',
+              value: _draft.agreement,
+              onChanged: (v) =>
+                  setState(() => _draft = _draft.copyWith(agreement: v)),
+            ),
+            _Dial(
+              label: 'Trust',
+              value: _draft.trust,
+              onChanged: (v) =>
+                  setState(() => _draft = _draft.copyWith(trust: v)),
+            ),
+            _Dial(
+              label: 'Recency',
+              value: _draft.recency,
+              onChanged: (v) =>
+                  setState(() => _draft = _draft.copyWith(recency: v)),
+            ),
+            const SizedBox(height: HyfaeTokens.space3),
+
+            // Presets row
+            if (filterState.presets.isNotEmpty) ...<Widget>[
+              Text('presets', style: HyfaeText.label),
+              const SizedBox(height: HyfaeTokens.space1),
+              Wrap(
+                spacing: HyfaeTokens.space2,
+                runSpacing: HyfaeTokens.space1,
+                children: <Widget>[
+                  for (final MapEntry<String, FeedFilter> entry
+                      in filterState.presets.entries)
+                    InputChip(
+                      label: Text(entry.key),
+                      selected: entry.value == _draft,
+                      onSelected: (_) =>
+                          setState(() => _draft = entry.value),
+                      onDeleted: () => ref
+                          .read(feedFilterProvider.notifier)
+                          .deletePreset(entry.key),
+                    ),
+                ],
+              ),
+              const SizedBox(height: HyfaeTokens.space3),
+            ],
+
+            // Save-as-preset + apply row
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: TextField(
+                    controller: _saveNameController,
+                    style: HyfaeText.body,
+                    decoration: const InputDecoration(
+                      hintText: 'Preset name…',
+                      isDense: true,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: HyfaeTokens.space2),
+                OutlinedButton(
+                  onPressed: () async {
+                    await ref
+                        .read(feedFilterProvider.notifier)
+                        .savePreset(_saveNameController.text);
+                    if (mounted) _saveNameController.clear();
+                  },
+                  child: const Text('save'),
+                ),
+                const SizedBox(width: HyfaeTokens.space2),
+                FilledButton(
+                  onPressed: () {
+                    ref
+                        .read(feedFilterProvider.notifier)
+                        .setFilter(_draft);
+                    Navigator.of(context).pop();
+                  },
+                  child: const Text('Apply'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// One dial: label, slider (0..1, center 0.5 = neutral), and a value
+/// readout. Snaps near center so "neutral" is easy to hit.
+class _Dial extends StatelessWidget {
+  const _Dial({
+    required this.label,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final String label;
+  final double value;
+  final ValueChanged<double> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: <Widget>[
+        SizedBox(
+          width: 88,
+          child: Text(label, style: HyfaeText.bodySmall),
+        ),
+        Expanded(
+          child: SliderTheme(
+            data: SliderTheme.of(context).copyWith(
+              trackHeight: 3,
+              activeTrackColor: HyfaeTokens.accentDim,
+              inactiveTrackColor: HyfaeTokens.spore,
+              thumbColor: HyfaeTokens.accent,
+              overlayColor: HyfaeTokens.accentGlow,
+            ),
+            child: Slider(
+              value: value,
+              onChanged: (double v) {
+                // Snap to center within +/- 0.04 — neutral should be
+                // effortless to recover.
+                if ((v - 0.5).abs() < 0.04) v = 0.5;
+                onChanged(v);
+              },
+            ),
+          ),
+        ),
+        SizedBox(
+          width: 40,
+          child: Text(
+            value == 0.5 ? '—' : (value > 0.5 ? '+' : '−'),
+            style: HyfaeText.caption,
+            textAlign: TextAlign.end,
+          ),
+        ),
+      ],
+    );
+  }
+}
