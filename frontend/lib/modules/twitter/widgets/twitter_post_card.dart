@@ -7,10 +7,12 @@ import '../../../shared/models/context_note.dart';
 import '../../../shared/models/post.dart';
 import '../../../shared/models/profile.dart';
 import '../../../shared/providers/media_provider.dart';
+import '../../../shared/providers/post_labels_provider.dart';
 import '../../../shared/theme/app_theme.dart';
 import '../../../shared/utils/datetime_utils.dart';
 import '../../../shared/widgets/action_button.dart';
 import '../../../shared/widgets/add_context_sheet.dart';
+import 'moderation_sheet.dart';
 import 'tag_repair_sheet.dart';
 import '../../../shared/widgets/aggregated_context_box.dart';
 import '../../../shared/widgets/avatar_widget.dart';
@@ -163,6 +165,31 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
 
             // Post text
             Text(widget.post.content, style: HyfaeText.body),
+
+            // Trusted labels on this post (moderation, passive render):
+            // a compact badge row, warnings amber, positives green.
+            if (!showCompass)
+              Consumer(builder: (context, ref, _) {
+                final AsyncValue<List<PostLabelView>> labels =
+                    ref.watch(postLabelsProvider(widget.post.id));
+                return labels.maybeWhen(
+                  data: (rows) => rows.isEmpty
+                      ? const SizedBox.shrink()
+                      : Padding(
+                          padding:
+                              const EdgeInsets.only(top: HyfaeTokens.space2),
+                          child: Wrap(
+                            spacing: HyfaeTokens.space1,
+                            runSpacing: HyfaeTokens.space1,
+                            children: <Widget>[
+                              for (final PostLabelView label in rows)
+                                _TrustedLabelBadge(label: label),
+                            ],
+                          ),
+                        ),
+                  orElse: () => const SizedBox.shrink(),
+                );
+              }),
 
             if (widget.post.media.isNotEmpty) ...<Widget>[
               const SizedBox(height: 8),
@@ -433,21 +460,38 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
   }
 
   void _showPostOptionsSheet() {
-    showModalBottomSheet(
+    showModalBottomSheet<void>(
       context: context,
       backgroundColor: HyfaeColors.card,
       builder: (sheetContext) => SafeArea(
-        child: ListTile(
-          leading: const Icon(Icons.data_object, color: HyfaeColors.textMuted),
-          title: const Text('View raw event', style: TextStyle(color: HyfaeColors.text, fontSize: 13)),
-          onTap: () {
-            Navigator.of(sheetContext).pop();
-            Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => PostDebugScreen(postId: widget.post.id),
-              ),
-            );
-          },
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            ListTile(
+              leading: const Icon(Icons.flag_outlined, color: HyfaeColors.textMuted),
+              title: const Text('Report', style: TextStyle(color: HyfaeColors.text, fontSize: 13)),
+              onTap: () {
+                Navigator.of(sheetContext).pop();
+                ModerationSheet.show(
+                  context,
+                  postId: widget.post.id,
+                  authorNickname: widget.post.author.nickname ?? 'anon',
+                );
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.data_object, color: HyfaeColors.textMuted),
+              title: const Text('View raw event', style: TextStyle(color: HyfaeColors.text, fontSize: 13)),
+              onTap: () {
+                Navigator.of(sheetContext).pop();
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => PostDebugScreen(postId: widget.post.id),
+                  ),
+                );
+              },
+            ),
+          ],
         ),
       ),
     );
@@ -458,6 +502,49 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
       context: context,
       isScrollControlled: true,
       builder: (context) => _AuthorTrustSheet(author: widget.post.author),
+    );
+  }
+}
+
+/// One trusted label rendered as a compact badge on a post card: the
+/// namespace severity picks the color (warning amber, neutral outline,
+/// positive green), the open-vocabulary value is the text. Passively
+/// informational — the label never hides or collapses the post itself;
+/// what a viewer does with flags is their WoT's business, not this
+/// badge's (ADR 0022: the module never hides anything on its own).
+class _TrustedLabelBadge extends StatelessWidget {
+  const _TrustedLabelBadge({required this.label});
+
+  final PostLabelView label;
+
+  @override
+  Widget build(BuildContext context) {
+    final Color fg;
+    final Color bg;
+    if (label.isWarning) {
+      fg = HyfaeTokens.amber;
+      bg = HyfaeTokens.amberDim;
+    } else if (label.isPositive) {
+      fg = HyfaeTokens.accent;
+      bg = HyfaeTokens.accentGlow;
+    } else {
+      fg = HyfaeTokens.textSecondary;
+      bg = HyfaeTokens.surface;
+    }
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: HyfaeTokens.space2,
+        vertical: 2,
+      ),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(HyfaeTokens.radiusFull),
+        border: Border.all(color: fg.withValues(alpha: 0.3), width: 0.5),
+      ),
+      child: Text(
+        label.value,
+        style: HyfaeText.label.copyWith(color: fg, fontSize: 10),
+      ),
     );
   }
 }

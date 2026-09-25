@@ -29,6 +29,7 @@ abstract final class BackendEndpoints {
   static const String topicModule = 'topic';
   static const String dmModule = 'dm';
   static const String notificationModule = 'notification';
+  static const String moderationModule = 'moderation';
 
   // ── post / feed (the v3 post module) ────────────────────────────────────
 
@@ -150,6 +151,18 @@ abstract final class BackendEndpoints {
   static const String notificationList = 'list';
   static const String notificationMarkRead = 'markRead';
 
+  // ── moderation (baseline flags, ADR 0022 / backend ticket 14) ──────────
+  //
+  // report-only surface (ui-rework ticket 06): flag attaches a NIP-32
+  // kind:1985 label; postLabels renders the trusted/untrusted split.
+  // friendFlags exists on the backend but stays unwired (parked in the
+  // ui-rework map) — it prompts a trust decision, which is rating-UI
+  // territory the map keeps out of scope.
+
+  static const String moderationFlag = 'flag';
+  static const String moderationPostLabels = 'postLabels';
+  static const String moderationFriendFlags = 'friendFlags';
+
   // ── bazaar ─────────────────────────────────────────────────────────────
 
   static const String bazaarItemsList = 'items.list';
@@ -231,5 +244,10 @@ abstract final class BackendEndpoints {
     topicModule: [topicSignal],
     dmModule: [dmSend, dmHistory, dmConversations],
     notificationModule: [notificationList, notificationMarkRead],
+    moderationModule: [
+      moderationFlag,
+      moderationPostLabels,
+      moderationFriendFlags,
+    ],
   };
 }

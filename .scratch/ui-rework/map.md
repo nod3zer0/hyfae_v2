@@ -145,17 +145,31 @@ deeply integrated with each other than the other modules.
   0 — `wiki.dag` carries them; wiring stats off the DAG is ticket 08
   territory. `.scratch/ui-rework/issues/04-article-detail-and-prose.md`
 
+- **Issue 06 resolved: moderation sheet.** Report-only (block/mute has no
+  op anywhere; deferred to its own decision under ADR 0022 if ever
+  wanted). Moderation ops registered in `backend_endpoints.dart`
+  (flag/postLabels/friendFlags, conformance-gated), token-styled
+  `ModerationSheet` with namespace-grouped reason picker (starter
+  vocabulary + custom value, open per ADR 0010), `postLabelsProvider`
+  read, passive trusted-label badge row on the post card (severity-
+  colored, never hides anything), "Report" in the post options sheet.
+  friendFlags parked: it prompts a trust decision, which is rating-UI
+  territory out of scope here.
+  `.scratch/ui-rework/issues/06-moderation-sheet.md`
+
 ## Fog
 
 - Backend sort/filter support for the feed filter, if ranking past one
   fetched page ever matters — client-side ranking is the landed answer.
 - Desktop layout adaptation — not blocking mobile work; revisit after the
   mobile surfaces land.
-- Whether the moderation sheet includes block/mute (no backend op exists)
-  or stays report-only — issue 06's first question.
+- **Block/mute as a whole mechanism** — out of scope for this effort (no
+  op exists; report-only is landed). If the user wants it later, it is a
+  new decision spanning backend + storage + UI, ADR 0022's natural home.
 - Rating UI is out of scope, but `rating.setTrust`, `rating.trust`,
   `rating.friendAgreements`, `rating.resolveDispute` are unwired — whether
-  any in-scope surface picks them up is per-ticket.
+  any in-scope surface picks them up is per-ticket. (`moderation.friendFlags`
+  is likewise parked with them: it prompts a trust decision.)
 - Teaser interleaving is currently teasers-first (above the post list);
   once ticket 05 defines a ranking, interleave posts and teasers by that
   rank instead.
