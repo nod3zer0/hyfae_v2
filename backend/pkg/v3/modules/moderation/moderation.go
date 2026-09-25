@@ -24,6 +24,7 @@ package moderation
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/nbd-wtf/go-nostr"
@@ -76,7 +77,15 @@ type Moderation struct {
 	notes    repository.NoteRepository
 	friend   repository.FriendshipRepository
 	wotStore repository.WoTRepository
-	self     string
+	// wiki backs the revision-rooted half of the flag lookup (ui-rework
+	// ticket 09's whole-article labels): a wiki revision lives in the
+	// wiki store, never in notes, so a flag against it must be resolved
+	// there or the op fails "post not found" on a perfectly real target.
+	// Nil in an engine that provisions moderation without the wiki
+	// module; revision-rooted flags then fail the same way they did
+	// before the bridge existed.
+	wiki repository.WikiRepository
+	self string
 }
 
 func (*Moderation) HyfaeModule() module.ModuleInfo {
@@ -93,13 +102,19 @@ var (
 	_ module.Subscriber  = (*Moderation)(nil)
 )
 
+// wikiKindRevision mirrors wiki.KindRevision (8818) — see the field
+// comment on Moderation.wiki for why this is a constant here rather
+// than an import.
+const wikiKindRevision = 8818
+
 func (m *Moderation) Provision(ctx module.Context) error {
 	m.publish = ctx.Publish
-	m.notes, m.friend, m.wotStore = nil, nil, nil
+	m.notes, m.friend, m.wotStore, m.wiki = nil, nil, nil, nil
 	if ctx.Store != nil {
 		m.notes = ctx.Store.Notes()
 		m.friend = ctx.Store.Friendship()
 		m.wotStore = ctx.Store.WoT()
+		m.wiki = ctx.Store.Wiki()
 	}
 	m.identity = ctx.Identity
 	m.self = ""
@@ -212,8 +227,8 @@ func (m *Moderation) handleFlag(ctx context.Context, req FlagRequest) (FlagRespo
 	if req.Value == "" {
 		return FlagResponse{}, fmt.Errorf("moderation: value is required (open vocabulary: any string is valid)")
 	}
-	if _, err := m.notes.Get(ctx, req.PostID); err != nil {
-		return FlagResponse{}, fmt.Errorf("moderation: look up post %q: %w", req.PostID, err)
+	if err := m.rootExists(ctx, req.PostID); err != nil {
+		return FlagResponse{}, err
 	}
 
 	evt := nostr.Event{
@@ -239,6 +254,29 @@ func (m *Moderation) handleFlag(ctx context.Context, req FlagRequest) (FlagRespo
 		return FlagResponse{Label: label, Published: false}, nil
 	}
 	return FlagResponse{Label: label, Published: true}, nil
+}
+
+// rootExists proves the flagged target is real before anything is
+// signed: a note first (a post, a comment, anything the notes store
+// holds), then — the wiki bridge comment's own resolveRoot inspired — a
+// wiki revision by event id, since revisions live in their own store.
+// Whole-article labels (ticket 09) flag the revision id the reader is
+// viewing; without this half, that flag fails as "post not found" on a
+// perfectly real target.
+func (m *Moderation) rootExists(ctx context.Context, postID string) error {
+	if _, err := m.notes.Get(ctx, postID); err == nil {
+		return nil
+	} else if !errors.Is(err, repository.ErrNotFound) {
+		return fmt.Errorf("moderation: look up post %q: %w", postID, err)
+	}
+	if m.wiki != nil {
+		if _, err := m.wiki.GetRevision(ctx, postID); err == nil {
+			return nil
+		} else if !errors.Is(err, repository.ErrNotFound) {
+			return fmt.Errorf("moderation: look up revision %q: %w", postID, err)
+		}
+	}
+	return fmt.Errorf("moderation: look up post %q: %w", postID, repository.ErrNotFound)
 }
 
 // handlePostLabels is the read that makes a flag's effect WoT-weighted:

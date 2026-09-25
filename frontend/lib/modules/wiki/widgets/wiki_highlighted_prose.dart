@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:markdown/markdown.dart' as md;
@@ -6,8 +7,8 @@ import '../../../shared/theme/hyfae_tokens.dart';
 import '../../../shared/utils/wikilink_parser.dart';
 import '../wiki_anchors.dart';
 
-/// The article reading surface (ui-rework ticket 04): the rendered revision
-/// with disputed spans highlighted inline.
+/// The article reading surface (ui-rework tickets 04 + 09): the rendered
+/// revision with disputed spans highlighted inline and tappable.
 ///
 /// Highlights: anchored context notes (revision-rooted comments carrying a
 /// quote anchor) whose quote re-anchors into the rendered revision become
@@ -16,12 +17,19 @@ import '../wiki_anchors.dart';
 /// Stale notes — the anchor's quote no longer in the text — park in a
 /// footer list with their quoted text shown, so drift is visible rather
 /// than silently article-level (ticket 07's drift rule b).
+///
+/// Tapping a highlighted span opens its note (ticket 09): the span's
+/// exact text is the anchor quote the sheet wrote, so the note is found
+/// by exact quote match among the re-anchored notes. Multiple notes on
+/// one span all match; the callback receives them all.
 class WikiHighlightedProse extends StatelessWidget {
   const WikiHighlightedProse({
     super.key,
     required this.content,
     required this.staleNotes,
+    required this.anchoredNotes,
     this.onWikilinkTap,
+    this.onSpanTap,
   });
 
   /// The revision's markdown, with anchored spans already merged in as
@@ -32,7 +40,15 @@ class WikiHighlightedProse extends StatelessWidget {
   /// visibly below the prose.
   final List<AnchoredNote> staleNotes;
 
+  /// All re-anchored notes, consulted when a highlighted span is tapped
+  /// to find the note(s) whose quote is that span's text.
+  final List<AnchoredNote> anchoredNotes;
+
   final void Function(String dTag)? onWikilinkTap;
+
+  /// A highlighted span was tapped: the note(s) whose quote is the
+  /// span's exact text.
+  final void Function(List<AnchoredNote> notes)? onSpanTap;
 
   @override
   Widget build(BuildContext context) {
@@ -43,7 +59,13 @@ class WikiHighlightedProse extends StatelessWidget {
           data: content,
           inlineSyntaxes: <md.InlineSyntax>[DisputedSpanSyntax()],
           builders: <String, MarkdownElementBuilder>{
-            'disputed': DisputedSpanBuilder(),
+            'disputed': DisputedSpanBuilder(
+              onSpanTap: onSpanTap == null
+                  ? null
+                  : (String text) => onSpanTap!(anchoredNotes
+                      .where((AnchoredNote n) => n.anchor.quote == text)
+                      .toList(growable: false)),
+            ),
           },
           styleSheet: MarkdownStyleSheet(
             p: HyfaeText.body,
@@ -83,10 +105,15 @@ class DisputedSpanSyntax extends md.DelimiterSyntax {
 }
 
 /// Renders the `disputed` element: the highlight is paint, not structure —
-/// an amber wash and a wavy underline over the span's own text. Tap
-/// behavior (opening the anchored note) arrives with the attach sheet in
-/// ticket 09.
+/// an amber wash and a wavy underline over the span's own text, tappable
+/// to open the anchored note(s) (ticket 09). The span's own text is the
+/// anchor quote; [onSpanTap] receives it and resolves the notes.
 class DisputedSpanBuilder extends MarkdownElementBuilder {
+  DisputedSpanBuilder({this.onSpanTap});
+
+  /// Called with the tapped span's exact text (the anchor quote).
+  final void Function(String text)? onSpanTap;
+
   @override
   bool isBlockElement() => false;
 
@@ -99,16 +126,34 @@ class DisputedSpanBuilder extends MarkdownElementBuilder {
   ) {
     final String? text = _textOf(element);
     if (text == null) return null;
-    return Text(
-      text,
-      style: (preferredStyle ?? HyfaeText.body).copyWith(
+    final void Function(String)? tap = onSpanTap;
+    if (tap == null) {
+      return Text(
+        text,
+        style: _spanStyle(preferredStyle),
+      );
+    }
+    // The recognizer is created per build and never disposed: the
+    // element builder API offers no dispose hook, and a TapGestureRecognizer
+    // with no listeners beyond this Text holds nothing that needs one.
+    final TapGestureRecognizer recognizer = TapGestureRecognizer()
+      ..onTap = () => tap(text);
+    return Text.rich(
+      TextSpan(
+        text: text,
+        recognizer: recognizer,
+        style: _spanStyle(preferredStyle),
+      ),
+    );
+  }
+
+  TextStyle _spanStyle(TextStyle? preferredStyle) =>
+      (preferredStyle ?? HyfaeText.body).copyWith(
         decoration: TextDecoration.underline,
         decorationColor: HyfaeTokens.amber,
         decorationStyle: TextDecorationStyle.wavy,
         backgroundColor: HyfaeTokens.amberDim,
-      ),
-    );
-  }
+      );
 
   String? _textOf(md.Node node) {
     if (node is md.Text) return node.text;

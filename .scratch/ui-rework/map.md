@@ -198,3 +198,15 @@ deeply integrated with each other than the other modules.
 - Teaser interleaving is currently teasers-first (above the post list);
   once ticket 05 defines a ranking, interleave posts and teasers by that
   rank instead.
+- Anchored context notes ride comment.create rooted at the revision
+  (07's substrate), not wiki.attachContext — the wiki op is
+  article-level post context. The attach sheet (09) submits the 07
+  triple; whole-content labels ride moderation.flag against the
+  revision id, which the backend now resolves through a wiki-store
+  bridge (the same resolveRoot shape comment has). Selection → anchor
+  resolves the selected string back into markdown-source space, exact
+  first then markup-tolerant (`==`/`*`/`_`/backtick); unmatchable
+  selections anchor nothing (un-anchored revision-rooted comment
+  instead). Highlights are tappable: span text = anchor quote = the
+  note lookup key.
+  `.scratch/ui-rework/issues/09-label-and-context-attach.md`

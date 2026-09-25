@@ -25,6 +25,74 @@ class WikiAnchor {
   bool get isEmpty => quote.isEmpty;
 }
 
+/// Builds the anchor triple for a freshly selected span (ticket 07's
+/// model, ticket 09's selection flow): the quote verbatim plus the
+/// surrounding context window the re-anchor ladder disambiguates with.
+///
+/// The window is taken from [content] in markdown-source space — the
+/// same space [reAnchorNotes] searches, so an anchor built here
+/// round-trips across revisions without a space conversion. ~32 chars
+/// of prefix and suffix match the backend's documented 32-64 window.
+WikiAnchor buildAnchor(String content, int start, int end) {
+  final String quote = content.substring(start, end);
+  const int window = 32;
+  final int prefixStart = math.max(0, start - window);
+  final int suffixEnd = math.min(content.length, end + window);
+  return WikiAnchor(
+    quote: quote,
+    prefix: content.substring(prefixStart, start),
+    suffix: content.substring(end, suffixEnd),
+  );
+}
+
+/// Finds the plain text a reader selected in the rendered prose inside
+/// [source], the revision's markdown — the inverse of what the renderer
+/// does when it strips markup. A SelectionArea reports only the selected
+/// string, not offsets, and the rendered text omits the markup runs the
+/// parser consumes: the `==` highlight wrappers this pipeline injects,
+/// `*`/`_` emphasis, backtick code spans. The exact match runs first;
+/// the tolerant pass then allows the source to carry those marker runs
+/// the selection does not see. Returns null when the selection crosses
+/// markup this cannot skip (link syntax, whose parenthesised URL never
+/// renders) — the honest failure: the caller anchors nothing rather
+/// than a span that would immediately park stale.
+TextRange? findSelectionRange(String selection, String source) {
+  if (selection.isEmpty) return null;
+  final int exact = source.indexOf(selection);
+  if (exact >= 0) return TextRange(start: exact, end: exact + selection.length);
+  for (int start = 0; start < source.length; start++) {
+    final TextRange? r = _matchTolerant(selection, source, start);
+    if (r != null) return r;
+  }
+  return null;
+}
+
+TextRange? _matchTolerant(String selection, String source, int start) {
+  int s = start;
+  int p = 0;
+  while (p < selection.length) {
+    if (s >= source.length) return null;
+    if (source.codeUnitAt(s) == selection.codeUnitAt(p)) {
+      s++;
+      p++;
+      continue;
+    }
+    // A marker run in the source the rendered text omits: the `==`
+    // wrappers, `*`/`_` emphasis, or a backtick. Skip one run and keep
+    // matching; if the selection's next character is not what follows
+    // the run, this start was wrong and the caller tries the next one.
+    final int c = source.codeUnitAt(s);
+    if (c == 0x3D /* = */ || c == 0x2A /* * */ || c == 0x5F /* _ */ || c == 0x60 /* ` */) {
+      while (s < source.length && source.codeUnitAt(s) == c) {
+        s++;
+      }
+      continue;
+    }
+    return null;
+  }
+  return TextRange(start: start, end: s);
+}
+
 /// One anchored context note, re-anchored against the revision the reader
 /// is currently viewing: [range] is the quote's span in [content], null
 /// when no match survived (parked as stale — 07's drift rule b).

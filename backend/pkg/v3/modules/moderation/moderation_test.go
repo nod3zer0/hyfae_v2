@@ -18,6 +18,7 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/moderation"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/post"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/rating"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/wiki"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
 )
@@ -32,8 +33,8 @@ type user struct {
 
 // newModules is the module set each engine boots: moderation always,
 // plus whatever a test's read paths need (rating for trust, post for
-// the flagged feed surface).
-func newModules(withPost, withRating bool) map[string]module.ModuleInfo {
+// the flagged feed surface, wiki for revision-rooted flags).
+func newModules(withPost, withRating, withWiki bool) map[string]module.ModuleInfo {
 	mods := map[string]module.ModuleInfo{
 		"moderation": (&moderation.Moderation{}).HyfaeModule(),
 	}
@@ -42,6 +43,9 @@ func newModules(withPost, withRating bool) map[string]module.ModuleInfo {
 	}
 	if withRating {
 		mods["rating"] = (&rating.Rating{}).HyfaeModule()
+	}
+	if withWiki {
+		mods["wiki"] = (&wiki.Wiki{}).HyfaeModule()
 	}
 	return mods
 }
@@ -55,6 +59,13 @@ type testNet interface {
 }
 
 func newUser(t *testing.T, net testNet, withPost, withRating bool) *user {
+	return newUserModules(t, net, newModules(withPost, withRating, false))
+}
+
+// newUserModules boots an engine with an explicit module set, for the
+// tests whose flag targets need a module the standard newUser does not
+// boot (wiki, for revision-rooted flags).
+func newUserModules(t *testing.T, net testNet, mods map[string]module.ModuleInfo) *user {
 	t.Helper()
 	id, err := identity.Generate()
 	if err != nil {
@@ -66,7 +77,7 @@ func newUser(t *testing.T, net testNet, withPost, withRating bool) *user {
 	}
 	t.Cleanup(func() { store.Close() })
 
-	e, err := engine.New(newModules(withPost, withRating),
+	e, err := engine.New(mods,
 		engine.WithSigner(id.Signer),
 		engine.WithPublisher(net),
 		engine.WithStore(store),
@@ -297,5 +308,39 @@ func TestModeration_FlagNeverRemovesContent(t *testing.T) {
 	alice.handle(t, "post", "feed", post.FeedRequest{Tag: "golang"}, &feed)
 	if len(feed.Posts) != 1 || feed.Posts[0].Note.ID != created.Note.ID {
 		t.Fatalf("feed after a flag = %+v, want the flagged post still present (filtering is the viewer's call)", feed.Posts)
+	}
+}
+
+// TestModeration_FlagAcceptsWikiRevision proves the wiki half of the
+// root lookup (ui-rework ticket 09's whole-article labels): a flag whose
+// target is a wiki revision event id resolves through the wiki store,
+// not the notes store, and publishes the same kind:1985 label it would
+// for a post. The label is whole-content — a revision id is the only
+// immutable thing to point at — and postLabels on that id reads it back
+// the same way.
+func TestModeration_FlagAcceptsWikiRevision(t *testing.T) {
+	net := enginetest.NewRecordingNet()
+	alice := newUserModules(t, net, newModules(false, false, true))
+
+	var published wiki.PublishResponse
+	alice.handle(t, "wiki", "publish", wiki.PublishRequest{
+		DTag: "mycology-101", Title: "Mycology 101", Content: "fruiting bodies", Tags: []string{"fungi"},
+	}, &published)
+
+	var flagged moderation.FlagResponse
+	alice.handle(t, "moderation", "flag", moderation.FlagRequest{
+		PostID: published.Revision.ID, Namespace: "annotation", Value: "missing-source", Reason: "no citations",
+	}, &flagged)
+	if !flagged.Published {
+		t.Fatalf("flag = %+v, want published", flagged)
+	}
+	if flagged.Label.PostID != published.Revision.ID {
+		t.Fatalf("label PostID = %q, want the revision id", flagged.Label.PostID)
+	}
+
+	var labels moderation.PostLabelsResponse
+	alice.handle(t, "moderation", "postLabels", moderation.PostLabelsRequest{PostID: published.Revision.ID}, &labels)
+	if len(labels.Trusted) != 1 || labels.Trusted[0].Value != "missing-source" {
+		t.Fatalf("postLabels on the revision = %+v, want the stored flag", labels.Trusted)
 	}
 }

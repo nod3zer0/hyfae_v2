@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show SelectedContent;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../shared/engine/engine_helper.dart';
@@ -17,8 +18,11 @@ import 'wiki_merge_requests_screen.dart';
 import 'wiki_my_version_provider.dart';
 import 'wiki_providers.dart';
 import 'wiki_revision_screen.dart';
+import 'widgets/anchored_notes_sheet.dart';
+import 'widgets/attach_context_sheet.dart';
 import 'widgets/wiki_alternate_versions_sheet.dart';
 import 'widgets/wiki_highlighted_prose.dart';
+import 'widgets/wiki_label_badges.dart';
 
 /// The article reader (ui-rework ticket 04). An article is
 /// (authorPubkey, dTag) — which revision to render is the reader's own
@@ -49,6 +53,20 @@ class WikiArticleScreen extends ConsumerWidget {
       appBar: AppBar(
         title: Text(article.dTag, style: HyfaeText.title),
         actions: <Widget>[
+          IconButton(
+            tooltip: 'Attach context or label',
+            onPressed: selected == null
+                ? null
+                : () {
+                    AttachContextSheet.show(
+                      context,
+                      article: article,
+                      revisionId: selected.id,
+                      authorNickname: selected.authorNickname,
+                    );
+                  },
+            icon: const Icon(Icons.add_comment_outlined),
+          ),
           IconButton(
             tooltip: 'Revision history',
             onPressed: () {
@@ -189,18 +207,19 @@ class WikiArticleScreen extends ConsumerWidget {
                           ),
                         )
                       else ...<Widget>[
+                        // Labels on this revision (trusted side only —
+                        // ADR 0022: a stranger's label has no effect on
+                        // what this viewer sees).
+                        WikiLabelBadges(revisionId: selected.id),
+                        SizedBox(height: HyfaeTokens.space3),
                         // The reading surface: prose with disputed spans
-                        // highlighted, stale notes parked below.
-                        WikiHighlightedProse(
-                          content: _markedContent(selected, reAnchored),
-                          staleNotes: reAnchored.where((n) => n.isStale).toList(),
-                          onWikilinkTap: (String linkedDTag) {
-                            Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => WikiDTagSearchScreen(dTag: linkedDTag),
-                              ),
-                            );
-                          },
+                        // highlighted, stale notes parked below. Selectable
+                        // so a span can be picked for the attach sheet
+                        // (ticket 09's selection flow).
+                        _SelectableProse(
+                          article: article,
+                          revision: selected,
+                          reAnchored: reAnchored,
                         ),
                         SizedBox(height: HyfaeTokens.space4),
                         WikiBacklinksPanel(article: article),
@@ -209,22 +228,6 @@ class WikiArticleScreen extends ConsumerWidget {
                   ),
                 ),
     );
-  }
-
-  /// Merges the re-anchored spans into the revision's markdown as
-  /// `==...==` markers the prose widget's DisputedSpanSyntax picks up.
-  String _markedContent(WikiRevision rev, List<AnchoredNote> notes) {
-    final List<TextRange> spans = notes
-        .where((AnchoredNote n) => n.range != null)
-        .map((AnchoredNote n) => n.range!)
-        .toList();
-    if (spans.isEmpty) return rev.content;
-    final List<HighlightedSpan> runs = mergeSpans(spans, rev.content);
-    final StringBuffer buf = StringBuffer();
-    for (final HighlightedSpan run in runs) {
-      buf.write(run.highlighted ? '==${run.text}==' : run.text);
-    }
-    return buf.toString();
   }
 }
 
@@ -414,6 +417,133 @@ class _ArticleStatsRow extends ConsumerWidget {
         );
         return;
     }
+  }
+}
+
+/// The selectable reading surface (ticket 09's selection flow): the
+/// highlighted prose wrapped in a SelectionArea whose context menu
+/// carries an "attach context" button alongside copy. A SelectionArea
+/// reports only the selected string, not offsets — the anchor's span
+/// is recovered by matching the selection back into the revision's
+/// markdown ([findSelectionRange]), tolerant of the markup runs the
+/// renderer strips (`==` wrappers, emphasis) but honest about the rest:
+/// a selection that cannot be matched anchors nothing rather than
+/// creating a note that parks stale on arrival.
+///
+/// Tapping a highlighted span (no selection active) opens the notes
+/// anchored there instead.
+class _SelectableProse extends ConsumerStatefulWidget {
+  const _SelectableProse({
+    required this.article,
+    required this.revision,
+    required this.reAnchored,
+  });
+
+  final WikiArticleRef article;
+  final WikiRevision revision;
+  final List<AnchoredNote> reAnchored;
+
+  @override
+  ConsumerState<_SelectableProse> createState() => _SelectableProseState();
+}
+
+class _SelectableProseState extends ConsumerState<_SelectableProse> {
+  String? _selection;
+
+  void _openAttachSheet([WikiAnchor? preAnchor]) {
+    AttachContextSheet.show(
+      context,
+      article: widget.article,
+      revisionId: widget.revision.id,
+      authorNickname: widget.revision.authorNickname,
+      preAnchor: preAnchor,
+    );
+  }
+
+  /// The "attach context" toolbar button: resolve the selection into a
+  /// markdown span and open the sheet pre-anchored. An unmatchable
+  /// selection still opens the sheet, un-anchored — attaching context
+  /// to the revision is better than failing the reader's intent, and
+  /// the note simply rides as a root-level comment.
+  void _handleAttach(SelectableRegionState region) {
+    final String? selection = _selection;
+    region.clearSelection();
+    if (selection == null || selection.trim().isEmpty) {
+      _openAttachSheet();
+      return;
+    }
+    final TextRange? range = findSelectionRange(selection, widget.revision.content);
+    if (range == null) {
+      _openAttachSheet();
+      return;
+    }
+    _openAttachSheet(buildAnchor(widget.revision.content, range.start, range.end));
+  }
+
+  /// Merges the re-anchored spans into the revision's markdown as
+  /// `==...==` markers the prose widget's DisputedSpanSyntax picks up.
+  String _markedContent(WikiRevision rev, List<AnchoredNote> notes) {
+    final List<TextRange> spans = notes
+        .where((AnchoredNote n) => n.range != null)
+        .map((AnchoredNote n) => n.range!)
+        .toList();
+    if (spans.isEmpty) return rev.content;
+    final List<HighlightedSpan> runs = mergeSpans(spans, rev.content);
+    final StringBuffer buf = StringBuffer();
+    for (final HighlightedSpan run in runs) {
+      buf.write(run.highlighted ? '==${run.text}==' : run.text);
+    }
+    return buf.toString();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SelectionArea(
+      onSelectionChanged: (SelectedContent? content) {
+        // The callback fires with the toolbar's own copy action too —
+        // plainText is null once the selection collapses.
+        final String? text = content?.plainText;
+        _selection = (text == null || text.isEmpty) ? null : text;
+      },
+      contextMenuBuilder: (
+        BuildContext context,
+        SelectableRegionState selectableRegionState,
+      ) {
+        final bool canAttach =
+            _selection != null && _selection!.trim().isNotEmpty;
+        return AdaptiveTextSelectionToolbar.buttonItems(
+          anchors: selectableRegionState.contextMenuAnchors,
+          buttonItems: <ContextMenuButtonItem>[
+            ...selectableRegionState.contextMenuButtonItems,
+            ContextMenuButtonItem(
+              label: 'attach context',
+              onPressed: canAttach
+                  ? () {
+                      ContextMenuController.removeAny();
+                      _handleAttach(selectableRegionState);
+                    }
+                  : null,
+            ),
+          ],
+        );
+      },
+      child: WikiHighlightedProse(
+        content: _markedContent(widget.revision, widget.reAnchored),
+        staleNotes: widget.reAnchored.where((n) => n.isStale).toList(),
+        anchoredNotes: widget.reAnchored,
+        onWikilinkTap: (String linkedDTag) {
+          Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => WikiDTagSearchScreen(dTag: linkedDTag),
+            ),
+          );
+        },
+        onSpanTap: (List<AnchoredNote> notes) {
+          if (notes.isEmpty) return;
+          AnchoredNotesSheet.show(context, notes: notes);
+        },
+      ),
+    );
   }
 }
 
