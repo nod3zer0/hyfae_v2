@@ -13,6 +13,7 @@ import '../../shared/providers/backfill_status_provider.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/backfill_status_bar.dart';
 import '../../shared/widgets/empty_state_placeholder.dart';
+import '../../shared/widgets/menu_sheet.dart';
 import '../profile/profile_screen.dart';
 import '../wiki/wiki_article_screen.dart';
 import '../wiki/wiki_home_screen.dart';
@@ -157,6 +158,15 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
                 icon: const Icon(Icons.search, size: 20),
                 color: HyfaeTokens.textSecondary,
                 onPressed: _openWikiSearch,
+              ),
+              const SizedBox(width: HyfaeTokens.space2),
+              // The hamburger (ui-rework ticket 11): destinations and
+              // settings in one sheet, next to search in the top chrome.
+              IconButton(
+                tooltip: 'Menu',
+                icon: const Icon(Icons.menu, size: 20),
+                color: HyfaeTokens.textSecondary,
+                onPressed: () => MenuSheet.show(context),
               ),
               const SizedBox(width: HyfaeTokens.space2),
             ],

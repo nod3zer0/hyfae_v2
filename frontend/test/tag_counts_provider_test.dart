@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/shared/engine_provider.dart';
 import 'package:frontend/shared/providers/tag_counts_provider.dart';
 import 'package:frontend/shared/providers/topic_candidates_provider.dart';
-import 'package:frontend/src/core/contracts/backend_contracts.dart';
 import 'package:frontend/src/core/ffi/mock_hyfae_engine.dart';
 
 void main() {

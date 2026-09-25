@@ -218,3 +218,13 @@ deeply integrated with each other than the other modules.
   discovery is census-driven; recents ride alongside census-absent
   tags; a count is entry into the idea space, never moderation.
   `.scratch/ui-rework/issues/10-tag-rail.md`
+- Profile expertise is viewer-relative by construction (Q7): the
+  other-user reputation tab aggregates this node's own rating.history
+  rows (person-filtered) per tag client-side; the header states the
+  frame and an unrated author reads as empty, never zero — no global
+  reputation anywhere. The menu sheet gives the notification center
+  its first reachable shell entry (NotificationBell was orphaned),
+  pushes screens rather than switching the bottom bar's tabs (Q2: the
+  5-destination bar survives underneath). Bio/header-art surfaced as
+  fog: no profile-publish op exists anywhere.
+  `.scratch/ui-rework/issues/11-profile-and-menu-sheets.md`

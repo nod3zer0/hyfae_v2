@@ -7,6 +7,7 @@ import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/avatar_widget.dart';
 import '../settings/settings_screen.dart';
 import '../trust/rating_service.dart';
+import 'expertise_provider.dart';
 import '../wot_history/wot_history_screen.dart';
 import '../../src/core/identity/identity_provider.dart';
 import '../../shared/engine_provider.dart';
@@ -641,10 +642,11 @@ class _ReputationTabState extends ConsumerState<_ReputationTab> {
   // For the own profile, the tab now renders the node's own rating
   // history (rating.history, lvp-finishing ticket 03) — a summary card
   // plus the five most recent evaluations, with the full list behind
-  // "View My Evaluations". For other users it still renders the honest
-  // empty state: rating.history is inherently first-person (this
-  // node's own ratings), and a per-person per-tag trust profile read
-  // still doesn't exist on the wire.
+  // "View My Evaluations". For other users it renders the
+  // viewer-relative expertise section (ui-rework ticket 11, Q7): this
+  // node's own ratings of that author's posts, aggregated per tag —
+  // computed from the viewer's own trust data, never published by the
+  // profile owner, never presented as objective.
   List<RatingHistoryItem> _recent = const [];
   bool _loading = true;
   Object? _error;
@@ -710,18 +712,20 @@ class _ReputationTabState extends ConsumerState<_ReputationTab> {
           const SizedBox(height: 4),
           Text(
             widget.viewingOther
-                ? 'Trust breakdown for this user across topics.'
+                ? 'Your own view: how you have rated this author\'s posts, '
+                  'per tag. Never an objective reputation.'
                 : 'Your trust evaluations across different topics.',
             style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 11),
           ),
           const SizedBox(height: 24),
 
           if (widget.viewingOther)
-            _emptyState(
-              'No trust data available',
-              'Per-person per-tag trust profiles are not on the wire yet; '
-              'this node can only show its own evaluations.',
-            )
+            // Viewer-relative expertise (ui-rework ticket 11, Q7): how
+            // *this viewer* has rated this author's posts, per tag. The
+            // header states the frame — never presented as objective
+            // reputation, and a stranger the viewer never rated reads as
+            // unrated, not zero.
+            _ExpertiseSection(authorPubkey: widget.authorPubkey!)
           else if (_loading)
             const Center(
               child: Padding(
@@ -1050,6 +1054,125 @@ class _SendFriendRequestButton extends ConsumerWidget {
           }
         },
       ),
+    );
+  }
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// Viewer-relative expertise (ui-rework ticket 11, Q7)
+// ════════════════════════════════════════════════════════════════════════════
+
+/// The expertise section of another user's profile (ui-rework ticket
+/// 11): tag rows with the viewer's own average quality rating and the
+/// count of that author's posts the viewer rated. Viewer-relative by
+/// construction — the header says so in plain words, and no global
+/// reputation score is rendered anywhere (the ui-ux principle).
+class _ExpertiseSection extends ConsumerWidget {
+  const _ExpertiseSection({required this.authorPubkey});
+
+  final String authorPubkey;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AsyncValue<List<ExpertiseView>> expertise =
+        ref.watch(expertiseProvider(authorPubkey));
+    return expertise.when(
+      loading: () => const Center(
+        child: Padding(
+          padding: EdgeInsets.all(24),
+          child: CircularProgressIndicator(color: HyfaeColors.accent),
+        ),
+      ),
+      error: (Object e, StackTrace _) => Container(
+        padding: const EdgeInsets.all(24),
+        decoration: BoxDecoration(
+          color: HyfaeColors.card,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: HyfaeColors.border, width: 0.5),
+        ),
+        child: Text(
+          'Could not load your ratings for this author: $e',
+          style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 12),
+        ),
+      ),
+      data: (List<ExpertiseView> rows) {
+        if (rows.isEmpty) {
+          return Container(
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              color: HyfaeColors.card,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: HyfaeColors.border, width: 0.5),
+            ),
+            child: Column(
+              children: <Widget>[
+                const Icon(Icons.shield_outlined,
+                    size: 40, color: HyfaeColors.textMuted),
+                const SizedBox(height: 12),
+                const Text(
+                  'You have not rated this author yet',
+                  style: TextStyle(
+                    color: HyfaeColors.text,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Expertise here is your own view: rate this author\'s '
+                  'posts with the Trust Compass and your per-tag '
+                  'evaluations appear here.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: HyfaeColors.textMuted, fontSize: 11),
+                ),
+              ],
+            ),
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            for (final ExpertiseView row in rows)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: HyfaeColors.card,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: HyfaeColors.border, width: 0.5),
+                  ),
+                  child: Row(
+                    children: <Widget>[
+                      const Icon(Icons.tag,
+                          size: 14, color: HyfaeColors.accent),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          '#${row.tag}',
+                          style: const TextStyle(
+                            color: HyfaeColors.text,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      // The viewer's own mean quality — labeled by the
+                      // section header as your view, never a global score.
+                      Text(
+                        '${(row.avgQuality * 5).toStringAsFixed(1)}/5 '
+                        '· ${row.count} rated',
+                        style: const TextStyle(
+                            color: HyfaeColors.textMuted, fontSize: 11),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 }
