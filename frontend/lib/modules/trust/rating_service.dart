@@ -15,6 +15,7 @@ class RatingHistoryItem {
     required this.createdAt,
     required this.excerpt,
     required this.tags,
+    this.source = 'compass',
   });
 
   factory RatingHistoryItem.fromJson(Map<String, Object?> json) {
@@ -26,6 +27,7 @@ class RatingHistoryItem {
       createdAt: (json['createdAt'] as num?)?.toInt() ?? 0,
       excerpt: json['excerpt']?.toString() ?? '',
       tags: (json['tags'] as List?)?.whereType<String>().toList() ?? const [],
+      source: json['source']?.toString() ?? 'compass',
     );
   }
 
@@ -36,6 +38,11 @@ class RatingHistoryItem {
   final int createdAt;
   final String excerpt;
   final List<String> tags;
+
+  /// The row's provenance (implicit-endorsement spec Q7): 'compass' for
+  /// a first-person rating, 'repost'/'reaction' for a row derived from
+  /// a kind:6/7 endorsement event.
+  final String source;
 }
 
 /// Service for the v3 rating module's post-centric operations.

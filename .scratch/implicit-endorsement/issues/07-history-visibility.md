@@ -1,6 +1,6 @@
 # 07 - Derived-signal visibility in history surfaces
 
-Status: open
+Status: resolved
 
 Blocked by: 01, 02
 

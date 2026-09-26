@@ -66,9 +66,11 @@ class PostSerializer {
       // PostWithEngagement carries no reply count; the post screen fills
       // this in from comment.list, feeds honestly render 0.
       repostCount: TypeCasting.asInt(engagement['repostCount']),
-      // v3 has no "like": a like would map to an agreement-axis rating
-      // (ticket 26 / glossary), and numRaters is everyone's ratings on
-      // either axis combined.
+      // No explicit "like" surface exists (Q12 deferred emission), but
+      // numRaters counts everyone's ratings on either axis combined —
+      // including the repost/reaction-derived rows the endorsement
+      // path writes (implicit-endorsement spec Q5/Q11a), so a stranger's
+      // mirror-bot repost of this post still moves this number.
       likeCount: TypeCasting.asInt(engagement['numRaters']),
       // The badge renders 0-5 stars; avgQuality is 0-1. Unrated is
       // null (no badge), not a lying zero-star post.

@@ -508,6 +508,10 @@ type GetResponse struct {
 	Rated     bool    `json:"rated"`
 	Agreement float64 `json:"agreement"`
 	Quality   float64 `json:"quality"`
+	// Source is the row's provenance (implicit-endorsement spec Q7):
+	// "compass" for self's own rating, "repost"/"reaction" for a row the
+	// endorsement path derived for self. Empty means unrated.
+	Source string `json:"source"`
 }
 
 // handleGet reads self's own rating of a post back at full precision.
@@ -524,7 +528,7 @@ func (r *Rating) handleGet(ctx context.Context, req GetRequest) (GetResponse, er
 	if err != nil {
 		return GetResponse{}, fmt.Errorf("rating: look up own rating for %q: %w", req.PostID, err)
 	}
-	return GetResponse{Rated: true, Agreement: rt.Agreement, Quality: rt.Quality}, nil
+	return GetResponse{Rated: true, Agreement: rt.Agreement, Quality: rt.Quality, Source: rt.Source}, nil
 }
 
 // handleFriendAgreements shows each direct friend's own, real, stated

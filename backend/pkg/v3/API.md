@@ -632,6 +632,7 @@ _None._
 | `rated` | `bool` |
 | `agreement` | `float64` |
 | `quality` | `float64` |
+| `source` | `string` |
 
 ### rating.history
 

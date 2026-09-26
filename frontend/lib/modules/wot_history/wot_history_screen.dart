@@ -174,8 +174,19 @@ class _WoTHistoryScreenState extends ConsumerState<WoTHistoryScreen> {
                                       children: [
                                         Row(
                                           children: [
+                                            // Source-aware leading icon
+                                            // (implicit-endorsement
+                                            // spec Q5): compass rows keep
+                                            // the star, derived rows show
+                                            // the wire shape (repost/
+                                            // reaction) the signal came
+                                            // from.
                                             Icon(
-                                              Icons.star,
+                                              eval.source == 'repost'
+                                                  ? Icons.repeat
+                                                  : eval.source == 'reaction'
+                                                      ? Icons.favorite_border
+                                                      : Icons.star,
                                               size: 16,
                                               color: _getScoreColor(score),
                                             ),

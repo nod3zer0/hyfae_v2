@@ -802,19 +802,7 @@ class _ReputationTabState extends ConsumerState<_ReputationTab> {
       ),
       child: Row(
         children: [
-          Icon(
-            score >= 4.0
-                ? Icons.star
-                : score >= 2.5
-                    ? Icons.star_half
-                    : Icons.star_outline,
-            size: 16,
-            color: score >= 4.0
-                ? HyfaeColors.accent
-                : score >= 2.5
-                    ? HyfaeColors.amber
-                    : HyfaeColors.red,
-          ),
+          _sourceIcon(item.source, score),
           const SizedBox(width: 8),
           Expanded(
             child: Column(
@@ -850,6 +838,34 @@ class _ReputationTabState extends ConsumerState<_ReputationTab> {
           ),
         ],
       ),
+    );
+  }
+
+  /// Source-aware leading icon for a history row (implicit-endorsement
+  /// spec Q5): compass rows keep the quality-star glyph; derived rows
+  /// (repost/reaction) show the wire shape the signal came from, tinted
+  /// by the lean it carried, so a glance tells whether a trust effect
+  /// was self-judged or inferred from someone's repost.
+  Widget _sourceIcon(String source, double score) {
+    if (source == 'repost') {
+      return Icon(Icons.repeat, size: 16, color: score >= 2.5 ? HyfaeColors.accent : HyfaeColors.red);
+    }
+    if (source == 'reaction') {
+      return Icon(Icons.favorite_border,
+          size: 16, color: score >= 2.5 ? HyfaeColors.accent : HyfaeColors.red);
+    }
+    return Icon(
+      score >= 4.0
+          ? Icons.star
+          : score >= 2.5
+              ? Icons.star_half
+              : Icons.star_outline,
+      size: 16,
+      color: score >= 4.0
+          ? HyfaeColors.accent
+          : score >= 2.5
+              ? HyfaeColors.amber
+              : HyfaeColors.red,
     );
   }
 
