@@ -188,6 +188,41 @@ class _WoTHistoryScreenState extends ConsumerState<WoTHistoryScreen> {
                                                 fontWeight: FontWeight.w600,
                                               ),
                                             ),
+                                            const SizedBox(width: 10),
+                                            // The agreement axis, shown as
+                                            // stored: without it the row
+                                            // claims left/right was ignored
+                                            // (it was only ever omitted).
+                                            if (eval.agreement.abs() >= 0.05) ...<Widget>[
+                                              Icon(
+                                                eval.agreement > 0
+                                                    ? Icons.east
+                                                    : Icons.west,
+                                                size: 12,
+                                                color: eval.agreement > 0
+                                                    ? HyfaeColors.accent
+                                                    : HyfaeColors.red,
+                                              ),
+                                              const SizedBox(width: 2),
+                                              Text(
+                                                eval.agreement > 0
+                                                    ? 'agree'
+                                                    : 'disagree',
+                                                style: TextStyle(
+                                                  color: eval.agreement > 0
+                                                      ? HyfaeColors.accent
+                                                      : HyfaeColors.red,
+                                                  fontSize: 10,
+                                                ),
+                                              ),
+                                            ] else
+                                              const Text(
+                                                'neutral',
+                                                style: TextStyle(
+                                                  color: HyfaeColors.textMuted,
+                                                  fontSize: 10,
+                                                ),
+                                              ),
                                           ],
                                         ),
                                         const SizedBox(height: 4),

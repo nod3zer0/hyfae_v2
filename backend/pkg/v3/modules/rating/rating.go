@@ -24,6 +24,7 @@ package rating
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"sync"
@@ -488,7 +489,40 @@ func (r *Rating) Operations() []module.Operation {
 		module.Op("declareAlias", r.handleDeclareAlias),
 		module.Op("aliasesFor", r.handleAliasesFor),
 		module.Op("history", r.handleHistory),
+		module.Op("get", r.handleGet),
 	}
+}
+
+// GetRequest asks for this node's own current rating of one post.
+type GetRequest struct {
+	PostID string `json:"postId"`
+}
+
+// GetResponse is the node's own stored rating, exactly as rated —
+// both axes at full precision, so the compass re-opens where the user
+// left it rather than assuming a fresh center. Rated=false with zero
+// axes when self has never rated the post.
+type GetResponse struct {
+	Rated     bool    `json:"rated"`
+	Agreement float64 `json:"agreement"`
+	Quality   float64 `json:"quality"`
+}
+
+// handleGet reads self's own rating of a post back at full precision.
+// The read-back contract the compass depends on: rating a post, then
+// re-opening its compass, must show the exact position stored —
+// agreement included, which every aggregate display (stars, averages)
+// omits, and whose loss reads to the user as "left/right is ignored".
+func (r *Rating) handleGet(ctx context.Context, req GetRequest) (GetResponse, error) {
+	st := r.snapshot()
+	rt, err := st.ratings.Get(ctx, req.PostID, st.self)
+	if errors.Is(err, repository.ErrNotFound) {
+		return GetResponse{}, nil // never rated: an honest zero, not an error
+	}
+	if err != nil {
+		return GetResponse{}, fmt.Errorf("rating: look up own rating for %q: %w", req.PostID, err)
+	}
+	return GetResponse{Rated: true, Agreement: rt.Agreement, Quality: rt.Quality}, nil
 }
 
 // handleFriendAgreements shows each direct friend's own, real, stated

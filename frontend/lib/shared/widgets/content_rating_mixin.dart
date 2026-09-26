@@ -38,13 +38,33 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   List<String> get ratingTags =>
       ratingSubject.tags.isNotEmpty ? ratingSubject.tags : const ['general'];
 
-  void toggleRatingPanel() => setState(() {
-        showCompass = !showCompass;
-        compassY = ratingSubject.wotScore != null
-            ? ((ratingSubject.wotScore! / 5.0).clamp(0.0, 1.0) * 2) - 1
-            : 0.0;
-        compassX = 0.0;
+  /// Opens/closes the compass panel. Opening reads this node's own
+  /// stored rating back at full precision (rating.get) so the marker
+  /// re-appears exactly where the user left it — both axes, agreement
+  /// included. Until the read lands the marker sits at a neutral
+  /// center (an unrated post legitimately starts there); the previous
+  /// behavior always reset X to 0 and derived Y from the community
+  /// average, which read to the user as "left/right is ignored"
+  /// (the stored agreement was never shown back anywhere).
+  void toggleRatingPanel() {
+    setState(() {
+      showCompass = !showCompass;
+      compassX = 0.0;
+      compassY = 0.0;
+    });
+    if (!showCompass) return;
+    RatingService.ownRating(
+      engine: ref.read(engineProvider),
+      postId: ratingSubject.id,
+    ).then((own) {
+      if (!mounted || !showCompass || own == null) return;
+      setState(() {
+        compassX = own.agreement.clamp(-1.0, 1.0);
+        // Stored quality is 0..1; the grid's Y is -1..1.
+        compassY = (own.quality * 2) - 1;
       });
+    }).catchError((_) {}); // a failed read-back leaves the neutral center
+  }
 
   void updateCompassPosition(double x, double y) => setState(() {
         compassX = x;

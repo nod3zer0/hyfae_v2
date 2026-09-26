@@ -838,12 +838,45 @@ class _ReputationTabState extends ConsumerState<_ReputationTab> {
               ],
             ),
           ),
+          // Both axes, as stored: quality stars plus the agreement
+          // direction shown as an arrow — one row must carry what the
+          // compass actually recorded, or the left/right axis reads as
+          // ignored (it was being stored all along).
+          _agreementIndicator(item.agreement),
+          const SizedBox(width: 6),
           Text(
             '${score.toStringAsFixed(1)}/5',
             style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 11),
           ),
         ],
       ),
+    );
+  }
+
+  /// Compact agreement readout: an arrow glyph plus the value's
+  /// magnitude, muted when neutral.
+  Widget _agreementIndicator(double agreement) {
+    if (agreement.abs() < 0.05) {
+      return const Text('·',
+          style: TextStyle(color: HyfaeColors.textMuted, fontSize: 11));
+    }
+    final bool agree = agreement > 0;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        Icon(
+          agree ? Icons.east : Icons.west,
+          size: 12,
+          color: agree ? HyfaeColors.accent : HyfaeColors.red,
+        ),
+        Text(
+          agreement.abs().toStringAsFixed(1),
+          style: TextStyle(
+            color: agree ? HyfaeColors.accent : HyfaeColors.red,
+            fontSize: 10,
+          ),
+        ),
+      ],
     );
   }
 }

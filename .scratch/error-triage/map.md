@@ -9,6 +9,7 @@ record for the one that resisted a root cause.
 - 01 firehose scoping (resolved)
 - 02 unmodifiable-list error handler (resolved)
 - 03 feed polish open questions (resolved — recorded, answered)
+- 04 compass agreement read-back (resolved)
 
 ## Notes
 
@@ -16,6 +17,14 @@ record for the one that resisted a root cause.
   `~/.local/share/.../hyfae.db`); all counts below were measured there.
 
 ## Decisions-so-far
+
+- **04 compass read-back**: storage was precise all along (live DB
+  floats, float64 JSON, REAL columns); the loss was display-side —
+  toggleRatingPanel always reset compassX to 0 and seeded Y from the
+  community average, and no surface showed agreement. New `rating.get`
+  op returns self's own stored (agreement, quality); the compass
+  re-opens at the exact position; history rows render both axes.
+  `.scratch/error-triage/issues/04-compass-readback.md`
 
 - **01 firehose (and the PC freeze)**: measured `kind:1` census at
   24,011 notes, 2,933 distinct authors, ~1,300/day arrival rate, ~8%

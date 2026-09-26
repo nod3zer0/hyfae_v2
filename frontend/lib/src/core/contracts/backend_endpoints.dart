@@ -84,6 +84,7 @@ abstract final class BackendEndpoints {
   // ── rating ──────────────────────────────────────────────────────────────
 
   static const String ratingRate = 'rate';
+  static const String ratingGet = 'get';
   static const String ratingDispute = 'dispute';
   static const String ratingDisputesFor = 'disputesFor';
   static const String ratingHistory = 'history';
@@ -228,6 +229,7 @@ abstract final class BackendEndpoints {
     commentModule: [commentList, commentCreate],
     ratingModule: [
       ratingRate,
+      ratingGet,
       ratingDispute,
       ratingDisputesFor,
       ratingHistory,

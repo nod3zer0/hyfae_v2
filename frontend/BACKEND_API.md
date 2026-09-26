@@ -617,6 +617,22 @@ _None._
 |---|---|
 | `agreements` | `[]rating.FriendAgreement` |
 
+### rating.get
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `postId` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `rated` | `bool` |
+| `agreement` | `float64` |
+| `quality` | `float64` |
+
 ### rating.history
 
 **Request**

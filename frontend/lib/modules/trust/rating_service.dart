@@ -67,6 +67,26 @@ class RatingService {
     );
   }
 
+  /// This node's own stored rating of one post, at full precision on
+  /// both axes — what the compass re-opens at. Null when self never
+  /// rated the post (a fresh center, not a fake zero).
+  static Future<({double agreement, double quality})?> ownRating({
+    required HyfaeEngine engine,
+    required String postId,
+  }) async {
+    final Map<String, Object?> payload = await EngineHelper.sendQuery(
+      engine: engine,
+      module: BackendEndpoints.ratingModule,
+      operation: BackendEndpoints.ratingGet,
+      payload: <String, Object?>{'postId': postId},
+    );
+    if (payload['rated'] != true) return null;
+    return (
+      agreement: (payload['agreement'] as num?)?.toDouble() ?? 0,
+      quality: (payload['quality'] as num?)?.toDouble() ?? 0,
+    );
+  }
+
   /// This node's own rating history, newest first, optionally filtered
   /// to one ratee's posts (person is a pubkey; empty means all).
   static Future<List<RatingHistoryItem>> history({
