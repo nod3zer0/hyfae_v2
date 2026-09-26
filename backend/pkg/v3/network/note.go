@@ -1,8 +1,13 @@
 package network
 
 import (
-	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
+	"encoding/json"
+	"strings"
 	"time"
+
+	"github.com/nbd-wtf/go-nostr"
+
+	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
 )
 
 type Note struct {
@@ -76,6 +81,33 @@ type MediaAttachment struct {
 	Blurhash    string `json:"blurhash,omitempty"`
 }
 
+// NoteFromEvent builds the storage representation of a signed kind:1
+// event, tags normalized — the one place a nostr.Event becomes a Note
+// outside a module. The post module's own noteFromEvent mirrors this
+// shape (it predates the shared copy; both normalize identically so
+// rows can never drift by origin). Added for the implicit-endorsement
+// path: a kind:6 repost embeds the original event in its content, and
+// materializing that original needs the same normalization any other
+// ingested note gets.
+func NoteFromEvent(evt nostr.Event) Note {
+	var tags []string
+	for tag := range evt.Tags.FindAll("t") {
+		tags = append(tags, tag[1])
+	}
+	raw, _ := json.Marshal(evt)
+	n := Note{
+		ID:        evt.ID,
+		Content:   evt.Content,
+		Timestamp: evt.CreatedAt.Time(),
+		Author:    social.Contact{Node: social.NewNode(evt.PubKey, "")},
+		Kind:      evt.Kind,
+		Tags:      normalizeTags(tags),
+		Raw:       raw,
+		Media:     MediaFromEvent(&evt),
+	}
+	return n
+}
+
 // NoteRef points at another note in a thread (NIP-10). RelayHints record where
 // the referenced note was seen so a reply can be delivered back to the thread.
 type NoteRef struct {
@@ -117,5 +149,27 @@ func (n Note) Recipients() []string {
 		out = append(out, n.ReplyTo.Author)
 	}
 	out = append(out, n.Mentions...)
+	return out
+}
+
+// normalizeTags normalizes every tag, drops empties, and dedupes while
+// preserving first-occurrence order — the same "basic normalization"
+// (trim + lowercase) ADR 0010 sanctions and the post module's own
+// normalizeTags applies. Duplicated here because the network package
+// cannot import the module that consumes it.
+func normalizeTags(in []string) []string {
+	seen := make(map[string]struct{}, len(in))
+	out := make([]string, 0, len(in))
+	for _, s := range in {
+		t := strings.ToLower(strings.TrimSpace(s))
+		if t == "" {
+			continue
+		}
+		if _, dup := seen[t]; dup {
+			continue
+		}
+		seen[t] = struct{}{}
+		out = append(out, t)
+	}
 	return out
 }

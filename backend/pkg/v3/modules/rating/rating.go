@@ -114,6 +114,7 @@ type state struct {
 	disputes   repository.DisputeRepository
 	wotStore   repository.WoTRepository
 	friendship repository.FriendshipRepository
+	followRepo repository.FollowRepository
 	self       string
 	engine     *wot.WoTEngine
 }
@@ -180,6 +181,7 @@ func (r *Rating) Provision(ctx module.Context) error {
 		st.disputes = ctx.Store.Disputes()
 		st.wotStore = ctx.Store.WoT()
 		st.friendship = ctx.Store.Friendship()
+		st.followRepo = ctx.Store.Follows()
 	}
 	st.identity = ctx.Identity
 	if ctx.Identity != nil {
@@ -701,6 +703,13 @@ func (r *Rating) handleRate(ctx context.Context, req RateRequest) (RateResponse,
 		return RateResponse{}, err
 	}
 
+	// Mechanism A maintenance: every other rater of this post has a
+	// (prediction, truth) pair whose truth half just changed, so their
+	// endorsement-derived trust needs recomputing. Logged-not-failed on
+	// error (see recomputeAfterOwnRating) so maintenance can never fail
+	// the user-facing rating op that triggered it.
+	r.recomputeAfterOwnRating(ctx, req.PostID)
+
 	if err := st.publish.Publish(ctx, evt); err != nil {
 		return RateResponse{Rating: rt, UpdatedTrust: updated, Published: false}, nil
 	}
@@ -844,7 +853,7 @@ func containsTag(tags []string, tag string) bool {
 // what gets stored here, since nothing exists yet to gate on before
 // ticket 09 lands.
 func (r *Rating) Subscriptions() []module.Subscription {
-	return []module.Subscription{
+	subs := []module.Subscription{
 		{
 			Name: "ratings",
 			Filter: func(module.Context) nostr.Filter {
@@ -874,6 +883,7 @@ func (r *Rating) Subscriptions() []module.Subscription {
 			Handle: r.ingestTrustShare,
 		},
 	}
+	return append(subs, r.endorsements()...)
 }
 
 // ingestTrustShare unwraps a gift-wrapped trust-share, verifies the sender

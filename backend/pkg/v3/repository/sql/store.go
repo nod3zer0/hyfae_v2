@@ -120,7 +120,10 @@ func ensureRelayColumns(pool *sql.DB) error {
 // PRAGMA convention as ensureNoteColumns. Existing rows are all compass
 // ratings, which is exactly what the column's default asserts.
 func ensureRatingColumns(pool *sql.DB) error {
-	return ensureColumns(pool, "ratings", columnDef{"source", "TEXT NOT NULL DEFAULT 'compass'"})
+	return ensureColumns(pool, "ratings",
+		columnDef{"source", "TEXT NOT NULL DEFAULT 'compass'"},
+		columnDef{"source_event_id", "TEXT"},
+	)
 }
 
 // columnDef is one column ensureColumns can add if missing.

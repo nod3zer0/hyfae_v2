@@ -74,6 +74,10 @@ CREATE TABLE IF NOT EXISTS ratings (
     quality       REAL    NOT NULL,
     created_at    INTEGER NOT NULL,
     source        TEXT    NOT NULL DEFAULT 'compass',
+    -- The wire event a derived row (source repost/reaction) came from:
+    -- what a NIP-09 kind:5 deletion of that event must reference to
+    -- retract the derived signal. NULL for compass rows.
+    source_event_id TEXT,
     PRIMARY KEY (post_id, rater_pubkey)
 );
 

@@ -455,6 +455,10 @@ type Rating struct {
 	// from kind:6/7 events). Empty is treated as compass by the store,
 	// so pre-spec callers are unaffected.
 	Source string `json:"source"`
+	// SourceEventID is the wire event a derived row came from — what a
+	// NIP-09 kind:5 deletion must reference to retract the signal
+	// (spec Q6). Empty for compass rows.
+	SourceEventID string `json:"sourceEventId"`
 }
 
 // RatingRepository persists individual ratings — the raw material
@@ -482,6 +486,26 @@ type RatingRepository interface {
 	// screen's data source. person filters to one ratee; empty means all.
 	ListByRater(ctx context.Context, rater, person string, limit int) ([]RatingHistoryItem, error)
 
+	// --- Implicit endorsement (spec Q6-Q9) ---
+
+	// GetBySourceEvent returns the derived rating row whose wire event
+	// carried it. ErrNotFound when no derived row came from that event.
+	GetBySourceEvent(ctx context.Context, sourceEventID string) (Rating, error)
+	// DeleteBySourceEvent retracts the derived row a NIP-09 deletion
+	// pointed at; returns the number of rows removed (0 = nothing to
+	// retract).
+	DeleteBySourceEvent(ctx context.Context, sourceEventID string) (int64, error)
+	// EndorserAlignmentForTag is mechanism A's material: for every post
+	// carrying tag that both endorser and self have judged, the
+	// endorser's lean and self's own quality — one (prediction, truth)
+	// pair each.
+	EndorserAlignmentForTag(ctx context.Context, endorser, self, tag string) ([]EndorserAlignment, error)
+	// ListRatersOfPost returns every rater of a post except exclude —
+	// mechanism A maintenance: when self's own rating of a post changes,
+	// every endorser who also judged it needs their derived trust
+	// recomputed.
+	ListRatersOfPost(ctx context.Context, postID, exclude string) ([]string, error)
+
 	// --- Tag aliases (shelf-mentions) ---
 
 	// SaveAlias upserts one declarer's claim that the tag pair names the
@@ -507,6 +531,15 @@ type TagAlias struct {
 	DeclarerPubkey string `json:"declarerPubkey"`
 	// CreatedAt is unix seconds.
 	CreatedAt int64 `json:"createdAt"`
+}
+
+// EndorserAlignment is one doubly-judged post from
+// EndorserAlignmentForAuthorTag: the endorser's lean (their derived-or-
+// compass agreement, signed) and self's own quality judgement of the
+// same post — one (prediction, truth) pair for the mechanism-A average.
+type EndorserAlignment struct {
+	EndorserAgreement float64 `json:"endorserAgreement"`
+	SelfQuality       float64 `json:"selfQuality"`
 }
 
 // RatingHistoryItem is one row of a rater's own history, joined with

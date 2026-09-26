@@ -20,13 +20,14 @@ func (r *sqlRatingRepo) Save(ctx context.Context, rt repository.Rating) error {
 		source = repository.RatingSourceCompass
 	}
 	return r.q.UpsertRating(ctx, db.UpsertRatingParams{
-		PostID:       rt.PostID,
-		RaterPubkey:  rt.RaterPubkey,
-		AuthorPubkey: rt.AuthorPubkey,
-		Agreement:    rt.Agreement,
-		Quality:      rt.Quality,
-		CreatedAt:    rt.CreatedAt,
-		Source:       source,
+		PostID:          rt.PostID,
+		RaterPubkey:     rt.RaterPubkey,
+		AuthorPubkey:    rt.AuthorPubkey,
+		Agreement:       rt.Agreement,
+		Quality:         rt.Quality,
+		CreatedAt:       rt.CreatedAt,
+		Source:          source,
+		SourceEventID:   sql.NullString{String: rt.SourceEventID, Valid: rt.SourceEventID != ""},
 	})
 }
 
@@ -91,7 +92,64 @@ func ratingFromRow(row db.Rating) repository.Rating {
 		Quality:      row.Quality,
 		CreatedAt:    row.CreatedAt,
 		Source:       row.Source,
+		SourceEventID: row.SourceEventID.String,
 	}
+}
+
+// GetBySourceEvent is the NIP-09 retraction lookup: which derived row
+// came from this wire event. Compass rows never match.
+func (r *sqlRatingRepo) GetBySourceEvent(ctx context.Context, sourceEventID string) (repository.Rating, error) {
+	row, err := r.q.GetRatingBySourceEvent(ctx, sql.NullString{String: sourceEventID, Valid: true})
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return repository.Rating{}, repository.ErrNotFound
+		}
+		return repository.Rating{}, err
+	}
+	return ratingFromRow(row), nil
+}
+
+// DeleteBySourceEvent retracts the derived row a NIP-09 deletion named.
+func (r *sqlRatingRepo) DeleteBySourceEvent(ctx context.Context, sourceEventID string) (int64, error) {
+	return r.q.DeleteRatingBySourceEvent(ctx, sql.NullString{String: sourceEventID, Valid: true})
+}
+
+// EndorserAlignmentForTag returns every (endorser lean, self quality)
+// pair over posts carrying tag that both parties have judged —
+// mechanism A's material.
+func (r *sqlRatingRepo) EndorserAlignmentForTag(ctx context.Context, endorser, self, tag string) ([]repository.EndorserAlignment, error) {
+	rows, err := r.q.EndorserAlignmentForTag(ctx, db.EndorserAlignmentForTagParams{
+		RaterPubkey:   endorser,
+		RaterPubkey_2: self,
+		Tag:           tag,
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]repository.EndorserAlignment, len(rows))
+	for i, row := range rows {
+		out[i] = repository.EndorserAlignment{
+			EndorserAgreement: row.EndorserAgreement,
+			SelfQuality:       row.SelfQuality,
+		}
+	}
+	return out, nil
+}
+
+// ListRatersOfPost returns every rater of a post except exclude.
+func (r *sqlRatingRepo) ListRatersOfPost(ctx context.Context, postID, exclude string) ([]string, error) {
+	rows, err := r.q.ListRatersOfPost(ctx, db.ListRatersOfPostParams{
+		PostID:      postID,
+		RaterPubkey: exclude,
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]string, len(rows))
+	for i, row := range rows {
+		out[i] = row
+	}
+	return out, nil
 }
 
 // ListByRater returns rater's own rating history, newest first, optionally
@@ -118,6 +176,7 @@ func (r *sqlRatingRepo) ListByRater(ctx context.Context, rater, person string, l
 				Quality:      row.Quality,
 				CreatedAt:    row.CreatedAt,
 				Source:       row.Source,
+				SourceEventID: row.SourceEventID.String,
 			},
 			Excerpt: row.Excerpt,
 			Tags:    strings.Fields(row.Tags),

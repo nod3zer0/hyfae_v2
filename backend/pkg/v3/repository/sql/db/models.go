@@ -106,13 +106,14 @@ type PostWikiContext struct {
 }
 
 type Rating struct {
-	PostID       string
-	RaterPubkey  string
-	AuthorPubkey string
-	Agreement    float64
-	Quality      float64
-	CreatedAt    int64
-	Source       string
+	PostID        string
+	RaterPubkey   string
+	AuthorPubkey  string
+	Agreement     float64
+	Quality       float64
+	CreatedAt     int64
+	Source        string
+	SourceEventID sql.NullString
 }
 
 type Relay struct {

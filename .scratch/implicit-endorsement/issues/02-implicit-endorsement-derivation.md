@@ -1,6 +1,6 @@
 # 02 - Implicit endorsement derivation
 
-Status: open
+Status: claimed
 
 Blocked by: 01
 

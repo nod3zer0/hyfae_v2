@@ -39,7 +39,7 @@ func (q *Queries) AverageQualityForAuthorTag(ctx context.Context, arg AverageQua
 }
 
 const getRating = `-- name: GetRating :one
-SELECT post_id, rater_pubkey, author_pubkey, agreement, quality, created_at, source
+SELECT post_id, rater_pubkey, author_pubkey, agreement, quality, created_at, source, source_event_id
 FROM ratings WHERE post_id = ? AND rater_pubkey = ?
 `
 
@@ -59,6 +59,7 @@ func (q *Queries) GetRating(ctx context.Context, arg GetRatingParams) (Rating, e
 		&i.Quality,
 		&i.CreatedAt,
 		&i.Source,
+		&i.SourceEventID,
 	)
 	return i, err
 }
@@ -72,6 +73,7 @@ SELECT
     r.quality,
     r.created_at,
     r.source,
+    r.source_event_id,
     substr(n.content, 1, 140) AS excerpt,
     (SELECT group_concat(nt.tag, ' ') FROM note_tags nt WHERE nt.note_id = r.post_id) AS tags
 FROM ratings r
@@ -89,15 +91,16 @@ type ListRatingsByRaterParams struct {
 }
 
 type ListRatingsByRaterRow struct {
-	PostID       string
-	RaterPubkey  string
-	AuthorPubkey string
-	Agreement    float64
-	Quality      float64
-	CreatedAt    int64
-	Source       string
-	Excerpt      string
-	Tags         string
+	PostID        string
+	RaterPubkey   string
+	AuthorPubkey  string
+	Agreement     float64
+	Quality       float64
+	CreatedAt     int64
+	Source        string
+	SourceEventID sql.NullString
+	Excerpt       string
+	Tags          string
 }
 
 // This node's own rating history (lvp-finishing ticket 03): every rating
@@ -130,6 +133,7 @@ func (q *Queries) ListRatingsByRater(ctx context.Context, arg ListRatingsByRater
 			&i.Quality,
 			&i.CreatedAt,
 			&i.Source,
+			&i.SourceEventID,
 			&i.Excerpt,
 			&i.Tags,
 		); err != nil {
@@ -174,23 +178,25 @@ func (q *Queries) RatingSummaryForPost(ctx context.Context, postID string) (Rati
 }
 
 const upsertRating = `-- name: UpsertRating :exec
-INSERT INTO ratings (post_id, rater_pubkey, author_pubkey, agreement, quality, created_at, source)
-VALUES (?, ?, ?, ?, ?, ?, ?)
+INSERT INTO ratings (post_id, rater_pubkey, author_pubkey, agreement, quality, created_at, source, source_event_id)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(post_id, rater_pubkey) DO UPDATE SET
-    agreement  = excluded.agreement,
-    quality    = excluded.quality,
-    created_at = excluded.created_at,
-    source     = excluded.source
+    agreement        = excluded.agreement,
+    quality          = excluded.quality,
+    created_at       = excluded.created_at,
+    source           = excluded.source,
+    source_event_id  = excluded.source_event_id
 `
 
 type UpsertRatingParams struct {
-	PostID       string
-	RaterPubkey  string
-	AuthorPubkey string
-	Agreement    float64
-	Quality      float64
-	CreatedAt    int64
-	Source       string
+	PostID        string
+	RaterPubkey   string
+	AuthorPubkey  string
+	Agreement     float64
+	Quality       float64
+	CreatedAt     int64
+	Source        string
+	SourceEventID sql.NullString
 }
 
 // source is the signal's provenance (implicit-endorsement spec Q7):
@@ -208,6 +214,7 @@ func (q *Queries) UpsertRating(ctx context.Context, arg UpsertRatingParams) erro
 		arg.Quality,
 		arg.CreatedAt,
 		arg.Source,
+		arg.SourceEventID,
 	)
 	return err
 }

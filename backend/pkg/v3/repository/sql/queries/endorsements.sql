@@ -1,0 +1,38 @@
+-- Implicit endorsement (spec Q1-Q9): repost/reaction-derived rating rows
+-- and their retraction path. Kept in a file of their own because the
+-- mechanism-A recompute join spans notes + note_tags + ratings in a way
+-- the plain rating queries never do. ASCII only (sqlc lexer discipline).
+
+-- name: GetRatingBySourceEvent :one
+-- The NIP-09 retraction lookup: which derived row (if any) came from
+-- this wire event. Compass rows never match (source_event_id is NULL).
+SELECT post_id, rater_pubkey, author_pubkey, agreement, quality, created_at, source, source_event_id
+FROM ratings WHERE source_event_id = ?;
+
+-- name: DeleteRatingBySourceEvent :execrows
+-- Retract the derived row whose wire event was NIP-09 deleted.
+DELETE FROM ratings WHERE source_event_id = ?;
+
+-- name: EndorserAlignmentForTag :many
+-- Mechanism A's material: every post carrying tag that BOTH the
+-- endorser and self have judged, with the endorser's lean (agreement
+-- axis, signed) and self's own quality judgement. The join to
+-- note_tags resolves which posts carry the tag; the two ratings
+-- self-joins pick out the doubly-judged ones. No author filter: the
+-- endorser's alignment in a tag is over everything either of us judged
+-- under it, not one author's posts.
+SELECT
+    e.agreement AS endorser_agreement,
+    s.quality  AS self_quality
+FROM notes n
+JOIN note_tags nt ON nt.note_id = n.id
+JOIN ratings e ON e.post_id = n.id AND e.rater_pubkey = ?
+JOIN ratings s ON s.post_id = n.id AND s.rater_pubkey = ?
+WHERE nt.tag = ?;
+
+-- name: ListRatersOfPost :many
+-- Who has rated this post (mechanism A maintenance: self's own rating of
+-- a post changes every endorser's alignment on it, so their derived
+-- trust must be recomputed). exclude drops self, whose trust recompute
+-- handleRate already did.
+SELECT rater_pubkey FROM ratings WHERE post_id = ? AND rater_pubkey != ?;
