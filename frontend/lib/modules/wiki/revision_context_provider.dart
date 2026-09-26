@@ -61,10 +61,18 @@ class RevisionContextController extends Notifier<RevisionContextState> {
         unawaited(refresh(revisionId: id));
       }
     });
-    unawaited(refresh(revisionId: ref
+    final String? initialId = ref
         .read(wikiArticleProvider(article))
         .selected
-        ?.id));
+        ?.id;
+    if (initialId == null || initialId.isEmpty) {
+      // No revision selected yet: not loading, just empty. Returning here
+      // instead of calling refresh keeps build() free of any state write —
+      // the version-switch listener above re-enters once a revision is
+      // picked.
+      return const RevisionContextState(loading: false);
+    }
+    unawaited(refresh(revisionId: initialId));
     return const RevisionContextState();
   }
 
@@ -73,7 +81,15 @@ class RevisionContextController extends Notifier<RevisionContextState> {
   Future<void> refresh({String? revisionId}) async {
     final String? rootId = revisionId;
     if (rootId == null || rootId.isEmpty) {
-      state = state.copyWith(loading: false, notes: const <AnchoredNote>[]);
+      // The very first call comes from build(), before this provider's
+      // state exists — a synchronous `state =` there reads uninitialized
+      // state (the "circular dependency" Bad state error). scheduleMicrotask
+      // defers the write until after build completes; a plain early return
+      // would instead leave the loading flag stuck on for the no-selection
+      // frame.
+      scheduleMicrotask(() {
+        state = state.copyWith(loading: false, notes: const <AnchoredNote>[]);
+      });
       return;
     }
     try {
