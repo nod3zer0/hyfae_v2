@@ -40,6 +40,7 @@ type SQLStore struct {
 	follows    *sqlFollowRepo
 	dms        *sqlDMRepo
 	notifs     *sqlNotificationRepo
+	settings   *sqlSettingsRepo
 }
 
 // NewStore opens (or creates) the SQLite database at dsn and applies the schema.
@@ -192,6 +193,7 @@ func newStore(pool *sql.DB, q *db.Queries) *SQLStore {
 	s.follows = &sqlFollowRepo{pool: pool, q: q}
 	s.dms = &sqlDMRepo{q: q}
 	s.notifs = &sqlNotificationRepo{q: q}
+	s.settings = &sqlSettingsRepo{q: q}
 	return s
 }
 
@@ -214,6 +216,7 @@ func newTxStore(pool *sql.DB, q *db.Queries) *SQLStore {
 	s.follows = &sqlFollowRepo{pool: nil, q: q}
 	s.dms = &sqlDMRepo{q: q}
 	s.notifs = &sqlNotificationRepo{q: q}
+	s.settings = &sqlSettingsRepo{q: q}
 	return s
 }
 
@@ -229,6 +232,7 @@ func (s *SQLStore) Relay() repository.RelayRepository                { return s.
 func (s *SQLStore) Media() repository.MediaRepository                { return s.media }
 func (s *SQLStore) Follows() repository.FollowRepository             { return s.follows }
 func (s *SQLStore) DMs() repository.DMRepository                     { return s.dms }
+func (s *SQLStore) Settings() repository.SettingsRepository          { return s.settings }
 func (s *SQLStore) Notifications() repository.NotificationRepository { return s.notifs }
 
 // WithTx runs fn inside a single SQLite transaction.

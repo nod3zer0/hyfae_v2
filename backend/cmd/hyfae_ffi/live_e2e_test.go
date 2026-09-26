@@ -249,6 +249,23 @@ func buildLivePair(relayURL string) (*liveNode, *liveNode, error) {
 	if err != nil {
 		return nil, nil, fmt.Errorf("build bob: %w", err)
 	}
+
+	// The pair follows each other before any flow posts: the pump's
+	// posts sub is follow-scoped now (error-triage ticket 01), so
+	// without an edge, alice's kind:1 events fall outside bob's
+	// authors-scoped REQ and every cross-node post flow would starve.
+	// Best-effort like the rest of the pair's plumbing — a failed
+	// follow surfaces as the flows' existing polls timing out, not a
+	// pair-build abort, keeping "infrastructure fails -> skip" intact.
+	for _, edge := range []struct {
+		follower, target *liveNode
+	}{{bob, alice}, {alice, bob}} {
+		payload, _ := json.Marshal(map[string]string{"pubkey": edge.target.pubkey})
+		if _, err := edge.follower.eng.Handle(context.Background(), "follow", "add", payload); err != nil {
+			return nil, nil, fmt.Errorf("arm %s follows %s: %w", edge.follower.name, edge.target.name, err)
+		}
+	}
+
 	return alice, bob, nil
 }
 
@@ -379,7 +396,7 @@ func newLiveNode(name, relayURL string, events chan []byte) (*liveNode, func(), 
 	})
 
 	pumpDone := make(chan struct{})
-	stop := startEventPump(conn, eng, eng.SubscriptionFilters(), pumpDone)
+	stop := startEventPump(conn, eng, eng.SubscriptionFilters(), id.Signer.Pubkey(), follows, pumpDone)
 	// The pump degrades silently to poll-only when the subscription
 	// cannot be opened — which for a static two-node suite means every
 	// cross-node assertion would poll against an empty local store until
@@ -412,7 +429,7 @@ func newLiveNode(name, relayURL string, events chan []byte) (*liveNode, func(), 
 		stop()
 		<-pumpDone
 		pumpDone = make(chan struct{})
-		stop = startEventPump(conn, eng, eng.SubscriptionFilters(), pumpDone)
+		stop = startEventPump(conn, eng, eng.SubscriptionFilters(), id.Signer.Pubkey(), follows, pumpDone)
 		time.Sleep(time.Second) // the relay needs the breath between refusals
 	}
 

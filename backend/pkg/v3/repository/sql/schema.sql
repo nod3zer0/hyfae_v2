@@ -404,3 +404,12 @@ CREATE TABLE IF NOT EXISTS notifications (
 
 CREATE INDEX IF NOT EXISTS idx_notifications_unread
     ON notifications(for_pubkey, read_at);
+
+-- One-off flags and small host-side values keyed by string (kv). The
+-- composition root uses it for one-time migrations like the firehose
+-- purge marker; a dedicated column per flag on some existing table
+-- would imply a per-flag migration instead of a row.
+CREATE TABLE IF NOT EXISTS settings (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);

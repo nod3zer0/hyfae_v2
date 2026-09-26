@@ -3,7 +3,9 @@ package sql
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
@@ -205,6 +207,36 @@ func (r *sqlNoteRepo) ListByRoot(ctx context.Context, rootID string) ([]network.
 		return err
 	})
 	return notes, err
+}
+
+// DeleteByKindOutsideAuthors is the one-time firehose purge's storage:
+// every note of kind whose author is not in authors (the caller
+// guarantees self is in the set, so the SQL's NOT IN never sees an
+// empty list — SQLite treats NOT IN over an empty set as always-true,
+// which would delete everything of the kind). FK cascades clear
+// note_tags and post_mentions rows referencing the removed notes.
+// Executed raw, not through sqlc: the analyzer does not resolve a bind
+// parameter inside json_each() (the query text is kept in
+// queries/notes.sql for documentation), and the followed set's arity
+// rules out a plain NOT IN placeholder list anyway.
+func (r *sqlNoteRepo) DeleteByKindOutsideAuthors(ctx context.Context, kind int, authors []string) (int64, error) {
+	if len(authors) == 0 {
+		return 0, nil // never purge on an empty set; self is always a member
+	}
+	authorsJSON, err := json.Marshal(authors)
+	if err != nil {
+		return 0, fmt.Errorf("marshal authors: %w", err)
+	}
+	const q = "DELETE FROM notes WHERE kind = ? AND author_pubkey NOT IN (SELECT value FROM json_each(?))"
+	// Top-level repo only (pool non-nil): the purge runs from the
+	// composition root outside any WithTx scope, so there is no tx
+	// branch — a nil pool here is a programming error, not a case to
+	// silently skip.
+	res, err := r.pool.ExecContext(ctx, q, kind, string(authorsJSON))
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
 }
 
 // ─── moderation labels (ticket 14) ────────────────────────────────────────────

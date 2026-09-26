@@ -138,3 +138,18 @@ JOIN notes n ON n.id = t.note_id
 WHERE n.kind = ? AND t.tag LIKE ?
 GROUP BY t.tag
 ORDER BY n DESC, t.tag ASC;
+
+-- name: DeleteFirehosePostsByOthers :execrows
+-- One-time purge of firehose-ingested kind:1 notes whose author is
+-- neither self nor followed. SQLite does not allow bound parameter
+-- lists inside NOT IN with variable arity, so the followed set is
+-- materialized as a JSON array and membership is tested with json_each
+-- (at least one element is guaranteed: self is always present).
+-- Hand-written Exec, not sqlc: the analyzer does not resolve a bind
+-- parameter inside json_each() (see DeleteByKindOutsideAuthors), so
+-- the query lives here for documentation while the code runs it raw.
+-- DELETE FROM notes
+-- WHERE kind = 1
+--   AND author_pubkey NOT IN (
+--       SELECT value FROM json_each(?)
+--   );

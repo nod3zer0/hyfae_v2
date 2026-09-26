@@ -11,7 +11,10 @@ Future<void> main() async {
   // reach the console instead of vanishing — silent failure is what let
   // `unknown module "relay"` sit unnoticed for a full cutover.
   FlutterError.onError = (FlutterErrorDetails details) {
-    debugPrint('[flutter-error] ${details.exception}');
+    // The exception AND its stack: an error without a stack ("Cannot
+    // modify an unmodifiable list") is unattributable — the trace is
+    // what turns a repeat occurrence into a one-line fix.
+    debugPrint('[flutter-error] ${details.exception}\n${details.stack}');
     FlutterError.presentError(details);
   };
   PlatformDispatcher.instance.onError = (Object error, StackTrace stack) {

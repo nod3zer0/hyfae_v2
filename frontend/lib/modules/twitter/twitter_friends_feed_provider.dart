@@ -68,7 +68,10 @@ class AuthorPostsController extends Notifier<TwitterFeedState> {
         engine: engine,
         module: BackendEndpoints.postModule,
         operation: BackendEndpoints.twitterFeedGet,
-        payload: <String, Object?>{'authors': <String>[target]},
+        payload: <String, Object?>{
+            'authors': <String>[target],
+            'limit': 50,
+          },
       );
       final List<dynamic> rawPosts = payload['posts'] as List? ?? [];
       final List<Post> posts = rawPosts
@@ -117,7 +120,10 @@ class TwitterFriendsFeedController extends Notifier<TwitterFeedState> {
         engine: engine,
         module: BackendEndpoints.postModule,
         operation: BackendEndpoints.twitterFeedGet,
-        payload: <String, Object?>{'authors': authors},
+        payload: <String, Object?>{
+          'authors': authors,
+          'limit': 50,
+        },
       );
 
       final List<dynamic> rawPosts = payload['posts'] as List? ?? [];

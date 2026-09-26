@@ -431,6 +431,7 @@ _None._
 |---|---|
 | `tag` | `string` |
 | `authors` | `[]string` |
+| `limit` | `int` |
 
 **Response**
 

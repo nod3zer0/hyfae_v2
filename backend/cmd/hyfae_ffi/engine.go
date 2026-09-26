@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -24,6 +25,7 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/media"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/relay"
+	v3follow "nod3zer0/hyfae-v2/backend/pkg/v3/modules/follow"
 	v3swarm "nod3zer0/hyfae-v2/backend/pkg/v3/modules/swarm"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network/repobridge"
@@ -88,6 +90,10 @@ var (
 	reqQueue    chan string
 	done        chan struct{}
 	netPumpDone chan struct{}
+	// selfPubkey is this init cycle's identity pubkey, for callers that
+	// run outside InitEngine's own scope (replanNetPump building the
+	// follow-scoped posts sub) but still inside the cycle.
+	selfPubkey string
 	// stopNetPump cancels the ingestion subscription started by this
 	// init cycle's startEventPump. It is the only way the pump's Notes
 	// channel ever closes — the pump's own deferred sub.Cancel runs only
@@ -127,6 +133,13 @@ var _ interface {
 // CGo callback path; tests replace it with a channel-based collector.
 var eventSink func([]byte)
 
+// postKind is the wire kind the post module publishes (kind:1). The
+// pump treats it specially — the one kind scoped to followed authors
+// on the wire (see startEventPump's doc comment) — and the FFI root
+// names it here rather than importing the post module just for a
+// constant the module manifest already guarantees is in SubscriptionFilters.
+const postKind = 1
+
 // peerDialer is injectable so tests never make real outbound network
 // connections: newNetworkPublisher registers whatever this returns as
 // the relay dialer, and Convergence's own initial reconciliation pass
@@ -162,6 +175,7 @@ func InitEngine(configJSON string) {
 	if err != nil {
 		log.Fatalf("Failed to load or generate identity: %v\n", err)
 	}
+	selfPubkey = id.Signer.Pubkey()
 
 	s, err := sqlstore.NewStore(filepath.Join(config.DataDir, "hyfae_v3.db"))
 	if err != nil {
@@ -210,6 +224,17 @@ func InitEngine(configJSON string) {
 	relayInfo := relayMod.HyfaeModule()
 	relayInfo.New = func() module.Module { return relayMod }
 	modules["relay"] = relayInfo
+
+	// The follow module gets the same pre-made-instance treatment, for
+	// the pump's follow hook: OnFollowsChanged re-scopes the standing
+	// posts subscription the moment a follow lands or dies (the same
+	// contract relayMod's OnPinsChanged gives a landing pin), so a
+	// freshly-followed author's posts arrive this session, not after
+	// the next restart.
+	followMod := &v3follow.Follow{}
+	followInfo := followMod.HyfaeModule()
+	followInfo.New = func() module.Module { return followMod }
+	modules["follow"] = followInfo
 
 	// The media module's source chain is a composition decision, not a
 	// module-internal default: replacing the standard manifest's entry
@@ -318,16 +343,20 @@ func InitEngine(configJSON string) {
 	}
 	eng = e
 
+	purgeFirehose(id.Signer.Pubkey())
+
 	reqQueue = make(chan string, 100)
 	done = make(chan struct{})
 	netPumpDone = make(chan struct{})
 
 	// Inbound ingestion (ticket 32's other leg, without which the notifier
-	// above could never fire in production): a standing subscription to
+	// above could never fire in production): standing subscriptions over
 	// every kind any module declared interest in, pumped into the engine's
-	// DeliverEvent. See startEventPump's own doc comment.
+	// DeliverEvent. See startEventPump's own doc comment. The follow
+	// module's Provision has already run inside engine.New above, so the
+	// graph it seeded is what scopes the posts sub here.
 	if kinds := e.SubscriptionFilters(); len(kinds) > 0 {
-		stopNetPump = startEventPump(netConn, e, kinds, netPumpDone)
+		stopNetPump = startEventPump(netConn, e, kinds, id.Signer.Pubkey(), netFollows, netPumpDone)
 	} else {
 		close(netPumpDone) // nothing to ingest; the shutdown path stays uniform
 	}
@@ -340,6 +369,11 @@ func InitEngine(configJSON string) {
 	// Events observed between the old subscription's cancel and the new
 	// one's dial are simply missed, the same gap a relay outage leaves.
 	relayMod.OnPinsChanged(func() { replanNetPump() })
+	// The pump's follow hook: the posts sub's authors set is read at
+	// subscribe time, so a follow change has to re-plan it — the same
+	// replan, the same reasons (a listener body that only ever fires
+	// while this Init cycle is live; shutdownLocked nils its guards).
+	followMod.OnFollowsChanged(func() { replanNetPump() })
 
 	// Passed as parameters, not read from the package-level vars inside
 	// the loop: shutdownLocked nils reqQueue/done once torn down, and a
@@ -421,9 +455,50 @@ func (s sinkNotifier) Notify(ctx context.Context, n module.Notification) error {
 	return nil
 }
 
-// startEventPump stands up the inbound half of push delivery: one wire
-// subscription to every kind the modules declared (over-matching on
-// purpose — each module's own Filter stays authoritative inside
+// purgeFirehose runs the one-time cleanup of what the pump's old
+// kinds-only REQ ingested (error-triage ticket 01): every kind:1 note
+// from an author this node neither is nor follows. Runs after
+// engine.New — the follow module's Provision has seeded the graph from
+// follow_edges by then — and is guarded by a settings-row marker so it
+// fires exactly once per database, ever. Failure is logged, not fatal:
+// a failed purge leaves spam in the feed, which the scoping fix stops
+// growing, and the next start retries it (the marker is written only
+// on success).
+//
+// Runs synchronously in InitEngine on purpose: the posts feed's first
+// query races the purge otherwise, and a purge concurrent with
+// ingestion would need per-note coordination to avoid deleting a note
+// a just-arrived followed-author post references.
+func purgeFirehose(self string) {
+	if _, err := store.Settings().Get(context.Background(), firehosePurgeFlag); err == nil {
+		return // already purged
+	} else if !errors.Is(err, repository.ErrNotFound) {
+		log.Printf("Firehose purge: could not read marker: %v\n", err)
+		return
+	}
+	keep := append([]string{self}, netFollows.Following(self)...)
+	removed, err := store.Notes().DeleteByKindOutsideAuthors(context.Background(), postKind, keep)
+	if err != nil {
+		log.Printf("Firehose purge: %v (will retry next start)\n", err)
+		return
+	}
+	if err := store.Settings().Save(context.Background(), firehosePurgeFlag, "done"); err != nil {
+		// The purge itself succeeded; a marker we cannot write means the
+		// next start re-runs it over an already-clean DB, which deletes
+		// nothing (idempotent by the same authors set) — log and move on.
+		log.Printf("Firehose purge: could not write marker: %v\n", err)
+	}
+	if removed > 0 {
+		log.Printf("Firehose purge: removed %d ingested kind:1 notes from non-followed authors\n", removed)
+	}
+}
+
+// firehosePurgeFlag is the settings key guarding the one-time purge.
+const firehosePurgeFlag = "firehose_purge_done"
+
+// startEventPump stands up the inbound half of push delivery: wire
+// subscriptions covering every kind the modules declared (over-matching
+// on purpose — each module's own Filter stays authoritative inside
 // DeliverEvent), pumping each observed note into the engine so module
 // subscriptions ingest it and their handlers run, exactly as a test's
 // direct DeliverEvent call would.
@@ -446,50 +521,124 @@ func (s sinkNotifier) Notify(ctx context.Context, n module.Notification) error {
 // skew and the dial gap; a duplicate slipping through the overlap is
 // harmless (the note-id dedup below).
 //
+// The posts sub is follow-scoped (ticket 01, error-triage): kind:1 is
+// the one module kind where "any event from anyone, anywhere" is pure
+// firehose — a kinds-only REQ on public relays streams the global feed
+// (24k bot-JSON notes measured in a week of real use, ~8% from followed
+// authors). Its authors set is self plus everyone self follows, read
+// from the live graph the follow module's Provision seeded from
+// follow_edges before this pump stands. Every other kind stays
+// kinds-only on purpose: follow lists, ratings, labels, wiki events,
+// comments and replies are stranger-legitimate (the people rating your
+// posts and replying to you are, by definition, mostly not followed),
+// and gift wraps are p-tagged to us on the wire anyway.
+//
+// Follow-scoping changes the plan shape: an authors filter selects the
+// union of those authors' outbox relays, and a day-zero graph (or one
+// where no followed author has a known outbox) selects nothing — the
+// same empty plan the kinds-only REQ had — so the ConnectionManager's
+// pinned+bootstrap fallback still carries the sub, now with an
+// authors-scoped REQ that a public relay answers with only followed
+// authors' posts instead of the whole world's.
+//
 // Known limitations, deliberate (see the ticket 32 ADR): the raw
 // ConnectionManager.Subscribe handle is not re-established onto relays
 // Convergence later adds (a relay it holds is protected from disconnect
 // by its live sub count, but newly-converged relays are not subscribed
-// until the next init), and the wire firehose on the modules' broad kind
-// filters is the modules' own declared shape pending the project's
-// WoT/anti-amplification work.
-func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds []int, pumpDone chan struct{}) (stop func()) {
+// until the next init), and the authors set is fixed at subscribe time
+// — a follow.add/remove fires OnFollowsChanged, which replans the
+// pump, so it stays current within a session, but a follow acquired by
+// another client between replans is invisible until the next replan.
+func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds []int, self string, follows *social.FollowGraph, pumpDone chan struct{}) (stop func()) {
 	// The startup cutoff: everything older than this is history the
 	// backfill owns, not the live tail.
 	since := time.Now().Add(-time.Minute)
-	sub, err := conn.Subscribe(network.Filter{Kinds: kinds, Since: since})
-	if err != nil {
-		log.Printf("Push ingestion not started (relay subscription failed: %v) — module pushes stay poll-only this session\n", err)
+
+	var postKinds, otherKinds []int
+	for _, k := range kinds {
+		if k == postKind {
+			postKinds = append(postKinds, k)
+		} else {
+			otherKinds = append(otherKinds, k)
+		}
+	}
+
+	var subs []*network.Subscription
+	if len(postKinds) > 0 {
+		authors := []string{self}
+		if follows != nil {
+			authors = append(authors, follows.Following(self)...)
+		}
+		sub, err := conn.Subscribe(network.Filter{Kinds: postKinds, Authors: authors, Since: since})
+		if err != nil {
+			log.Printf("Push ingestion of posts not started (relay subscription failed: %v) — post pushes stay poll-only this session\n", err)
+		} else {
+			subs = append(subs, sub)
+		}
+	}
+	if len(otherKinds) > 0 {
+		sub, err := conn.Subscribe(network.Filter{Kinds: otherKinds, Since: since})
+		if err != nil {
+			log.Printf("Push ingestion not started (relay subscription failed: %v) — module pushes stay poll-only this session\n", err)
+		} else {
+			subs = append(subs, sub)
+		}
+	}
+	if len(subs) == 0 {
 		close(pumpDone)
 		return func() {}
 	}
+	stopAll := func() {
+		for _, sub := range subs {
+			sub.Cancel()
+		}
+	}
+
 	go func() {
 		defer close(pumpDone)
-		defer sub.Cancel() // belt to the stop() below: both are idempotent (sync.Once inside)
+		defer stopAll() // belt to the stop() below: both are idempotent (sync.Once inside)
 		seen := make(map[string]struct{}, 256)
-		for n := range sub.Notes {
-			if n.ID != "" {
-				if _, dup := seen[n.ID]; dup {
-					continue
+		var mu sync.Mutex
+		var wg sync.WaitGroup
+		for _, sub := range subs {
+			// One reader per subscription, all sharing one dedup map:
+			// both REQs overlap in nothing today, but the same note
+			// arriving on two subs (or two relays under one sub)
+			// delivers once.
+			wg.Add(1)
+			go func(sub *network.Subscription) {
+				defer wg.Done()
+				for n := range sub.Notes {
+					if n.ID != "" {
+						mu.Lock()
+						_, dup := seen[n.ID]
+						if !dup {
+							seen[n.ID] = struct{}{}
+							if len(seen) > 4096 { // bound the map; a re-seen note re-delivers harmlessly (stores are idempotent)
+								seen = make(map[string]struct{}, 256)
+							}
+						}
+						mu.Unlock()
+						if dup {
+							continue
+						}
+					}
+					var evt nostr.Event
+					if err := json.Unmarshal(n.Raw, &evt); err != nil {
+						continue // not a signed event this engine could ever dispatch
+					}
+					e.DeliverEvent(&evt)
 				}
-				seen[n.ID] = struct{}{}
-				if len(seen) > 4096 { // bound the map; a re-seen note re-delivers harmlessly (stores are idempotent)
-					seen = make(map[string]struct{}, 256)
-				}
-			}
-			var evt nostr.Event
-			if err := json.Unmarshal(n.Raw, &evt); err != nil {
-				continue // not a signed event this engine could ever dispatch
-			}
-			e.DeliverEvent(&evt)
+			}(sub)
 		}
+		wg.Wait()
 	}()
 
-	// The stop handle for shutdown: cancelling the subscription is what
-	// closes the Notes channel and ends the pump goroutine — nothing else
+	// The stop handle for shutdown: cancelling the subscriptions is what
+	// closes the Notes channels and ends the pump goroutine — nothing else
 	// ever does, so without returning this, shutdown's wait on pumpDone
 	// would deadlock on a live pump.
-	return sub.Cancel
+	return stopAll
 }
 
 // replanNetPump tears the live cycle's ingestion pump down and stands it
@@ -519,7 +668,13 @@ func replanNetPump() {
 
 	netPumpDone = make(chan struct{})
 	if kinds := eng.SubscriptionFilters(); len(kinds) > 0 {
-		stopNetPump = startEventPump(netConn, eng, kinds, netPumpDone)
+		// The pump's own self pubkey: netFollows is graph-wide, so the
+		// posts sub needs to be told whose "following" set to read, and
+		// replanNetPump runs in whatever init cycle owns eng — that
+		// cycle's identity pubkey, held in a package var for exactly
+		// this read (InitEngine sets it right after loading the
+		// identity, and shutdownLocked nils it with the rest).
+		stopNetPump = startEventPump(netConn, eng, kinds, selfPubkey, netFollows, netPumpDone)
 	} else {
 		close(netPumpDone)
 	}
@@ -685,6 +840,7 @@ func shutdownLocked() {
 	netView = nil
 	netFollows = nil
 	netNotes = nil
+	selfPubkey = ""
 	if eng != nil {
 		eng.Shutdown(context.Background())
 		eng = nil

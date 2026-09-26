@@ -65,6 +65,14 @@ type Follow struct {
 	// goroutine — two concurrent adds would both read the same baseline
 	// and the second commit would silently drop the first's target.
 	mu sync.Mutex
+
+	// followsListeners mirror relay's pinsListeners (same pattern, same
+	// reasons): the composition root registers a replan hook so a follow
+	// add/remove re-scopes the standing ingestion subscription this
+	// session, instead of waiting for the next restart.
+	followsMu        sync.Mutex
+	followsSeq       int
+	followsListeners map[int]func()
 }
 
 func init() {
@@ -85,6 +93,43 @@ var (
 	_ module.Handler     = (*Follow)(nil)
 	_ module.Subscriber  = (*Follow)(nil)
 )
+
+// OnFollowsChanged registers a listener fired after self's followed set
+// changes via add/remove (not on ingested other-party editions, which
+// never move self's edges), and returns its unregister func. The
+// composition root uses it to re-scope its follow-limited standing
+// subscriptions the moment the set changes, the same contract relay's
+// OnPinsChanged gives a landing pin.
+func (f *Follow) OnFollowsChanged(fn func()) (unregister func()) {
+	f.followsMu.Lock()
+	defer f.followsMu.Unlock()
+	if f.followsListeners == nil {
+		f.followsListeners = make(map[int]func())
+	}
+	f.followsSeq++
+	id := f.followsSeq
+	f.followsListeners[id] = fn
+	return func() {
+		f.followsMu.Lock()
+		defer f.followsMu.Unlock()
+		delete(f.followsListeners, id)
+	}
+}
+
+// fireFollowsChanged notifies every registered listener, outside
+// followsMu so a listener that re-enters the module cannot deadlock —
+// relay's firePinsChanged, verbatim in structure.
+func (f *Follow) fireFollowsChanged() {
+	f.followsMu.Lock()
+	listeners := make([]func(), 0, len(f.followsListeners))
+	for _, fn := range f.followsListeners {
+		listeners = append(listeners, fn)
+	}
+	f.followsMu.Unlock()
+	for _, fn := range listeners {
+		fn()
+	}
+}
 
 // Provision pulls the live graph from the sibling host module and the
 // follow table from the engine's store.
@@ -229,6 +274,9 @@ func (f *Follow) handleAdd(ctx context.Context, req AddRequest) (AddResponse, er
 	if err != nil {
 		return AddResponse{}, err
 	}
+	// After the commit, not before it: a listener re-scoping the
+	// ingestion pump reads the graph the commit above just rebuilt.
+	f.fireFollowsChanged()
 	return AddResponse{Published: f.publishEdition(ctx, followed)}, nil
 }
 
@@ -248,6 +296,7 @@ func (f *Follow) handleRemove(ctx context.Context, req RemoveRequest) (RemoveRes
 	if err != nil {
 		return RemoveResponse{}, err
 	}
+	f.fireFollowsChanged()
 	return RemoveResponse{Published: f.publishEdition(ctx, followed)}, nil
 }
 

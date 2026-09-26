@@ -222,6 +222,13 @@ type FeedRequest struct {
 	Tag string `json:"tag"`
 	// Authors filters to posts authored by any of these pubkeys.
 	Authors []string `json:"authors"`
+	// Limit caps the response length after sorting (0 = no cap). The
+	// feed is rendered newest-first through a UI viewport of a dozen
+	// cards, and the whole list crosses the FFI boundary as one JSON
+	// payload — a 24k-post "All" feed answers with megabytes of JSON
+	// and freezes the app while the UI thread decodes it (observed as
+	// the PC build locking up seconds after start).
+	Limit int `json:"limit"`
 }
 
 // TagCountsRequest asks for the tag census (ui-rework ticket 10): every
@@ -664,6 +671,17 @@ func (p *Post) handleTagCounts(ctx context.Context, req TagCountsRequest) (TagCo
 	return TagCountsResponse{Tags: tags}, nil
 }
 
+// capFeed applies req.Limit after sorting, not in SQL: every feed path
+// already sorts newest-first in Go, and the limit is a payload bound
+// (FFI JSON size), not a query semantic — the same reasoning wiki's
+// trending limit uses.
+func capFeed(notes []network.Note, limit int) []network.Note {
+	if limit <= 0 || len(notes) <= limit {
+		return notes
+	}
+	return notes[:limit]
+}
+
 func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, error) {
 	// The author-filtered path: posts by the requested author set, tag
 	// still applied when present (the intersection case). Notes carries
@@ -695,6 +713,7 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 			}
 		}
 		sort.Slice(notes, func(i, j int) bool { return notes[i].Timestamp.After(notes[j].Timestamp) })
+		notes = capFeed(notes, req.Limit)
 		engaged, err := p.attachEngagement(ctx, notes)
 		if err != nil {
 			return FeedResponse{}, err
@@ -712,6 +731,7 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 		if err != nil {
 			return FeedResponse{}, err
 		}
+		notes = capFeed(notes, req.Limit)
 		engaged, err := p.attachEngagement(ctx, notes)
 		if err != nil {
 			return FeedResponse{}, err
@@ -734,6 +754,7 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 			return FeedResponse{}, err
 		}
 	}
+	notes = capFeed(notes, req.Limit)
 	engaged, err := p.attachEngagement(ctx, notes)
 	if err != nil {
 		return FeedResponse{}, err

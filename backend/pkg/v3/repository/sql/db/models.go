@@ -120,6 +120,11 @@ type Relay struct {
 	UserDisabled int64
 }
 
+type Setting struct {
+	Key   string
+	Value string
+}
+
 type TagAlias struct {
 	TagA           string
 	TagB           string

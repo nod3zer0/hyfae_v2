@@ -37,6 +37,7 @@ class TwitterTagFeedController extends Notifier<TwitterFeedState> {
               type: EngineOperationType.query,
               payload: <String, Object?>{
                 'tag': tag,
+                'limit': 50,
               },
             ),
           );

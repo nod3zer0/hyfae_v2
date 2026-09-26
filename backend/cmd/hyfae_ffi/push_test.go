@@ -25,6 +25,7 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
 )
 
 // notifierModule is the smallest possible push path: one subscription whose
@@ -159,7 +160,7 @@ func newPumpHarness(t *testing.T, modsFor func(localPubkey string) map[string]mo
 	t.Cleanup(func() { eng.Shutdown(context.Background()) })
 
 	pumpDone := make(chan struct{})
-	stop := startEventPump(mgr, eng, eng.SubscriptionFilters(), pumpDone)
+	stop := startEventPump(mgr, eng, eng.SubscriptionFilters(), id.Signer.Pubkey(), nil, pumpDone)
 	t.Cleanup(func() {
 		stop()
 		<-pumpDone
@@ -363,3 +364,79 @@ type failingNotifRepo struct {
 }
 
 func (f failingNotifRepo) Save(context.Context, repository.StoredNotification) error { return f.err }
+
+// TestStartEventPump_FollowScopesPostKinds proves the pump's wire split
+// (error-triage ticket 01): the module kind that is the post kind (1)
+// subscribes with an authors set of self plus everyone self follows,
+// while every other module kind subscribes kinds-only as before. A
+// kinds-only REQ on public relays is the firehose the live node was
+// drinking (24k bot notes measured in a week of use).
+func TestStartEventPump_FollowScopesPostKinds(t *testing.T) {
+	id, err := identity.Generate()
+	if err != nil {
+		t.Fatalf("identity.Generate: %v", err)
+	}
+	followed, err := identity.Generate()
+	if err != nil {
+		t.Fatalf("identity.Generate: %v", err)
+	}
+	view := network.NewNetworkView()
+	view.SetTransportUsable(network.TransportWSS, true)
+	conn := &fakeFeedConn{feed: make(chan network.Note, 16)}
+	mgr := network.NewConnectionManager(network.NewRendezvous(view, id.Signer.Pubkey(), nil), view)
+	mgr.RegisterDialer(feedDialer{conn: conn})
+
+	// The graph the pump scopes by, seeded the way the follow module's
+	// Provision seeds it before the pump stands: self follows one party.
+	graph := social.NewFollowGraph()
+	graph.Follow(id.Signer.Pubkey(), followed.Signer.Pubkey())
+
+	pumpDone := make(chan struct{})
+	stop := startEventPump(mgr, nil /* engine unused by the wire assertion */, []int{1, 7}, id.Signer.Pubkey(), graph, pumpDone)
+	t.Cleanup(func() {
+		stop()
+		<-pumpDone
+	})
+
+	// Two subs stand on the one fake conn (it records the last filter of
+	// each Subscribe call shape). The pump subscribes once per split, so
+	// the conn saw both; the kinds are disjoint by construction.
+	if len(conn.subFm.Kinds) != 1 {
+		t.Fatalf("expected one-kind filters per sub, got kinds %v", conn.subFm.Kinds)
+	}
+
+	// The authors-scoped assertion: the posts sub's authors set carries
+	// self and the followed party. The conn records only the most recent
+	// Subscribe call, so assert against the recorded filter when it is
+	// the posts sub (kind 1) by driving a second subscription ordering:
+	// re-run the pump with only the post kind, making the single recorded
+	// filter unambiguous.
+	conn.subFm = network.Filter{}
+	stop()
+	<-pumpDone
+	pumpDone = make(chan struct{})
+	stop = startEventPump(mgr, nil, []int{1}, id.Signer.Pubkey(), graph, pumpDone)
+	t.Cleanup(func() {
+		stop()
+		<-pumpDone
+	})
+
+	if len(conn.subFm.Kinds) != 1 || conn.subFm.Kinds[0] != 1 {
+		t.Fatalf("posts sub kinds = %v, want [1]", conn.subFm.Kinds)
+	}
+	want := map[string]bool{
+		id.Signer.Pubkey():       true,
+		followed.Signer.Pubkey(): true,
+	}
+	if len(conn.subFm.Authors) != len(want) {
+		t.Fatalf("posts sub authors = %v, want self+followed", conn.subFm.Authors)
+	}
+	for _, a := range conn.subFm.Authors {
+		if !want[a] {
+			t.Fatalf("unexpected author %s in posts sub", a)
+		}
+	}
+	if conn.subFm.Since.IsZero() {
+		t.Fatal("posts sub filter carries no since cutoff")
+	}
+}

@@ -83,6 +83,11 @@ type NoteRepository interface {
 	// depth whose ReplyTo.Root is rootID), oldest first — the storage
 	// behind reading a discussion (ticket 11).
 	ListByRoot(ctx context.Context, rootID string) ([]network.Note, error)
+	// DeleteByKindOutsideAuthors is the one-time firehose purge: every
+	// note of kind whose author is not in the authors set (which callers
+	// guarantee non-empty). FK cascades clear note_tags and post_mentions
+	// rows referencing a deleted note. Returns the number of rows removed.
+	DeleteByKindOutsideAuthors(ctx context.Context, kind int, authors []string) (int64, error)
 
 	// --- Moderation labels (ticket 14) ---
 
@@ -322,6 +327,15 @@ type DMRepository interface {
 	// Conversations returns the latest message of every conversation,
 	// most recent first — the derived thread list.
 	Conversations(ctx context.Context) ([]DM, error)
+}
+
+// SettingsRepository is the kv store for one-time flags and small
+// host-side values (composition-root concerns, not module state).
+type SettingsRepository interface {
+	// Get returns the value stored at key. ErrNotFound when absent.
+	Get(ctx context.Context, key string) (string, error)
+	// Save upserts key = value.
+	Save(ctx context.Context, key, value string) error
 }
 
 // StoredNotification is one persisted user-facing notification
@@ -840,6 +854,9 @@ type Store interface {
 	Media() MediaRepository
 	Follows() FollowRepository
 	DMs() DMRepository
+	// Settings returns the kv repository (one-time flags and small
+	// host-side values).
+	Settings() SettingsRepository
 	// Notifications returns the stored-notification repository (the
 	// notification center's persistence).
 	Notifications() NotificationRepository
