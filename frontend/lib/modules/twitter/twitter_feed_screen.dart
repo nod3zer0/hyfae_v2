@@ -18,6 +18,7 @@ import '../profile/profile_screen.dart';
 import '../wiki/wiki_article_screen.dart';
 import '../wiki/wiki_home_screen.dart';
 import '../wiki/wiki_providers.dart';
+import 'feed_page_size.dart';
 import 'twitter_compose_screen.dart';
 import 'twitter_feed_provider.dart';
 import 'twitter_friends_feed_provider.dart';
@@ -69,6 +70,26 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
   void initState() {
     super.initState();
     _scrollController.addListener(_onScroll);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Spec Q13: the page size is computed from the viewport (what fits
+    // + buffer), not a fixed constant. didChangeDependencies rather
+    // than build: a recompute is only meaningful when the actual
+    // viewport metrics change (rotation, window resize), and pushing
+    // into the provider during build would fire a request per rebuild.
+    // Every slice's provider gets the same push — whichever slice is
+    // showing re-requests at the new size.
+    final int pageSize = feedPageSizeOf(context);
+    ref.read(twitterFeedProvider.notifier).setPageSize(pageSize);
+    ref.read(twitterFriendsFeedProvider.notifier).setPageSize(pageSize);
+    if (_slice is _TagSlice) {
+      ref
+          .read(twitterTagFeedProvider((_slice as _TagSlice).tag).notifier)
+          .setPageSize(pageSize);
+    }
   }
 
   @override

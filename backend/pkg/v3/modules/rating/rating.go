@@ -114,7 +114,7 @@ type state struct {
 	disputes   repository.DisputeRepository
 	wotStore   repository.WoTRepository
 	friendship repository.FriendshipRepository
-	followRepo repository.FollowRepository
+	follows    repository.FollowRepository
 	self       string
 	engine     *wot.WoTEngine
 }
@@ -181,7 +181,7 @@ func (r *Rating) Provision(ctx module.Context) error {
 		st.disputes = ctx.Store.Disputes()
 		st.wotStore = ctx.Store.WoT()
 		st.friendship = ctx.Store.Friendship()
-		st.followRepo = ctx.Store.Follows()
+		st.follows = ctx.Store.Follows()
 	}
 	st.identity = ctx.Identity
 	if ctx.Identity != nil {

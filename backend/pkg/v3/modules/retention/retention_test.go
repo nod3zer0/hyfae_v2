@@ -259,3 +259,42 @@ func TestRetention_SweepRemovesOrphanedComments(t *testing.T) {
 		t.Fatal("orphaned comment must be swept (Q15)")
 	}
 }
+
+// TestRetention_CommentsCountTowardAuthorsBudget proves Q15's
+// "others' comments" evictable leg: a followed author's comments are
+// budgeted together with their posts, so a prolific commenter cannot
+// grow the cache unboundedly (the orphan sweep only ever removes
+// comments whose root is already gone).
+func TestRetention_CommentsCountTowardAuthorsBudget(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	self := newUser(t, net)
+	author := newUser(t, net)
+	follow(t, self, author)
+
+	// The author posts, then comments on their own post three times —
+	// the comments are the author's notes too.
+	postID := publishPost(t, author, self, "post", 0)
+	for i := 0; i < 3; i++ {
+		author.handle(t, "comment", "create", comment.CreateRequest{
+			RootID:  postID,
+			Content: fmt.Sprintf("self comment %d", i),
+		}, nil)
+	}
+
+	// Budget 0: everything the author said goes.
+	self.handle(t, "retention", "set", retention.SetRequest{
+		Scope: "friend:" + author.pubkey(), Count: 0,
+	}, nil)
+	runRetention(t, self, nil)
+
+	if noteExists(t, self, postID) {
+		t.Fatal("author's post must be evicted at budget 0")
+	}
+	comments, err := self.store.Notes().ListByRoot(context.Background(), postID)
+	if err != nil {
+		t.Fatalf("list thread: %v", err)
+	}
+	if len(comments) != 0 {
+		t.Fatalf("%d of the author's comments survived a budget-0 pass; comments must count toward the author's budget", len(comments))
+	}
+}

@@ -20,12 +20,28 @@ class TwitterTagFeedController extends Notifier<TwitterFeedState> {
   StreamSubscription<EngineEvent>? _subscription;
   int _requestCounter = 0;
 
+  /// Viewport-computed page size (spec Q13), pushed in by the feed
+  /// screen; defaultFeedPageSize until a widget has measured the
+  /// viewport (build runs pre-layout).
+  int _pageSize = defaultFeedPageSize;
+
   @override
   TwitterFeedState build() {
     _subscription = ref.read(engineProvider).events.listen(_onEvent);
     ref.onDispose(() => _subscription?.cancel());
     unawaited(_requestTagFeed());
     return const TwitterFeedState(posts: <Post>[], loading: true);
+  }
+
+  /// Records the viewport-computed page size and refreshes when it
+  /// grew (a small default page under-fills the viewport).
+  void setPageSize(int size) {
+    if (size <= _pageSize) {
+      _pageSize = size;
+      return;
+    }
+    _pageSize = size;
+    unawaited(refresh());
   }
 
   Future<void> _requestTagFeed() async {
@@ -38,10 +54,10 @@ class TwitterTagFeedController extends Notifier<TwitterFeedState> {
               type: EngineOperationType.query,
               payload: <String, Object?>{
                 'tag': tag,
-                // Viewport-computed page (spec Q13), not a fixed 50: the
-                // notifier has no BuildContext to measure, so the shared
-                // default applies; the backend ceiling clamps the top.
-                'limit': defaultFeedPageSize,
+                // Viewport-computed page (spec Q13): the screen pushes
+                // feedPageSizeOf(context) in once it can measure; the
+                // backend ceiling clamps the top.
+                'limit': _pageSize,
               },
             ),
           );

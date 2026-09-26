@@ -33,12 +33,32 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
   StreamSubscription<EngineEvent>? _subscription;
   int _requestCounter = 0;
 
+  /// Viewport-computed page size (spec Q13), pushed in by the feed
+  /// screen once it can measure the viewport. Falls back to
+  /// defaultFeedPageSize until then — build() runs before any widget
+  /// has laid out, so the first request necessarily uses the default
+  /// and the screen's setter supersedes it for every refresh after.
+  int _pageSize = defaultFeedPageSize;
+
   @override
   TwitterFeedState build() {
     _subscription = ref.read(engineProvider).events.listen(_onEvent);
     ref.onDispose(() => _subscription?.cancel());
     unawaited(_requestInitialFeed());
     return const TwitterFeedState(posts: <Post>[], loading: true);
+  }
+
+  /// Records the viewport-computed page size and refreshes when it
+  /// grew (a small default asked for less than the viewport can show;
+  /// a bigger page fills the screen in one request instead of leaving
+  /// it half-empty until the next refresh).
+  void setPageSize(int size) {
+    if (size <= _pageSize) {
+      _pageSize = size;
+      return;
+    }
+    _pageSize = size;
+    unawaited(refreshFeed());
   }
 
   /// Re-runs the feed query — called after an action changes a post's
@@ -56,11 +76,11 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
               module: BackendEndpoints.postModule,
               operation: BackendEndpoints.twitterFeedGet,
               type: EngineOperationType.query,
-              payload: const <String, Object?>{
-                // Viewport-computed page (spec Q13), not a fixed 40:
-                // the shared default (no BuildContext to measure from
-                // here); the backend ceiling clamps the top.
-                'limit': defaultFeedPageSize,
+              payload: <String, Object?>{
+                // Viewport-computed page (spec Q13): the screen pushes
+                // feedPageSizeOf(context) in as soon as it can measure;
+                // the backend ceiling clamps the top.
+                'limit': _pageSize,
               },
             ),
           );

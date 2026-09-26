@@ -104,7 +104,9 @@ func (q *Queries) GetRatingBySourceEvent(ctx context.Context, sourceEventID sql.
 }
 
 const listRatersOfPost = `-- name: ListRatersOfPost :many
-SELECT rater_pubkey FROM ratings WHERE post_id = ? AND rater_pubkey != ?
+SELECT rater_pubkey FROM ratings
+WHERE post_id = ? AND rater_pubkey != ?
+  AND source IN ('repost', 'reaction')
 `
 
 type ListRatersOfPostParams struct {
@@ -115,7 +117,10 @@ type ListRatersOfPostParams struct {
 // Who has rated this post (mechanism A maintenance: self's own rating of
 // a post changes every endorser's alignment on it, so their derived
 // trust must be recomputed). exclude drops self, whose trust recompute
-// handleRate already did.
+// handleRate already did. Derived rows only: a compass rater's trust
+// comes from AverageQualityForAuthorTag aggregation, never the
+// alignment path, so recomputing them here would overwrite
+// compass-built trust with a capped alignment score.
 func (q *Queries) ListRatersOfPost(ctx context.Context, arg ListRatersOfPostParams) ([]string, error) {
 	rows, err := q.db.QueryContext(ctx, listRatersOfPost, arg.PostID, arg.RaterPubkey)
 	if err != nil {

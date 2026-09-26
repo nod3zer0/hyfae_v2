@@ -1,3 +1,4 @@
+import 'rating_source.dart';
 import '../../shared/engine/engine_helper.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import '../../src/core/ffi/hyfae_engine.dart';
@@ -15,7 +16,7 @@ class RatingHistoryItem {
     required this.createdAt,
     required this.excerpt,
     required this.tags,
-    this.source = 'compass',
+    this.source = RatingSource.compass,
   });
 
   factory RatingHistoryItem.fromJson(Map<String, Object?> json) {
@@ -27,7 +28,7 @@ class RatingHistoryItem {
       createdAt: (json['createdAt'] as num?)?.toInt() ?? 0,
       excerpt: json['excerpt']?.toString() ?? '',
       tags: (json['tags'] as List?)?.whereType<String>().toList() ?? const [],
-      source: json['source']?.toString() ?? 'compass',
+      source: json['source']?.toString() ?? RatingSource.compass,
     );
   }
 

@@ -34,5 +34,10 @@ WHERE nt.tag = ?;
 -- Who has rated this post (mechanism A maintenance: self's own rating of
 -- a post changes every endorser's alignment on it, so their derived
 -- trust must be recomputed). exclude drops self, whose trust recompute
--- handleRate already did.
-SELECT rater_pubkey FROM ratings WHERE post_id = ? AND rater_pubkey != ?;
+-- handleRate already did. Derived rows only: a compass rater's trust
+-- comes from AverageQualityForAuthorTag aggregation, never the
+-- alignment path, so recomputing them here would overwrite
+-- compass-built trust with a capped alignment score.
+SELECT rater_pubkey FROM ratings
+WHERE post_id = ? AND rater_pubkey != ?
+  AND source IN ('repost', 'reaction');

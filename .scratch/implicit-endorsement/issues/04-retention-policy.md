@@ -48,3 +48,12 @@ Frontend:
   evicted, protected survive, orphans swept, budget met.
 - Test: rating a post then evicting keeps the rated post.
 - frontend `flutter test` green.
+
+## Post-review notes (code-review pass, 2026-09-26)
+
+- Follow/Friend naming: the wire keys (perFriend, "friend:<pub>") are
+  spec-locked (Q19 names them literally) and stay; Go names, comments,
+  and UI copy now use follow language per CONTEXT.md's glossary.
+- Q15 comment leg: others' comments are evictable and count toward
+  the author's per-follow budget (posts + comments budgeted together
+  — a separate comment budget would leave comment growth unbounded).

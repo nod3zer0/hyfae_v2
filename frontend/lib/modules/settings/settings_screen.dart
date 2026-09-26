@@ -80,13 +80,13 @@ class SettingsScreen extends StatelessWidget {
                 },
               ),
               // Cache budgets (implicit-endorsement ticket 04): how many
-              // posts to keep per friend and per subscribed tag.
+              // notes to keep per followed author and per subscribed tag.
               ListTile(
                 leading: const Icon(Icons.storage_outlined,
                     color: HyfaeColors.accent),
                 title: const Text('Storage'),
                 subtitle: const Text(
-                    'Cache budgets for posts from friends and tags'),
+                    'Cache budgets for notes from followed authors and tags'),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () {
                   Navigator.of(context).push(

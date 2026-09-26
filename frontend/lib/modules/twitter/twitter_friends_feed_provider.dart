@@ -89,10 +89,26 @@ class AuthorPostsController extends Notifier<TwitterFeedState> {
 }
 
 class TwitterFriendsFeedController extends Notifier<TwitterFeedState> {
+  /// Viewport-computed page size (spec Q13), pushed in by the feed
+  /// screen; defaultFeedPageSize until a widget has measured the
+  /// viewport (build runs pre-layout).
+  int _pageSize = defaultFeedPageSize;
+
   @override
   TwitterFeedState build() {
     unawaited(_requestInitialFeed());
     return const TwitterFeedState(posts: <Post>[], loading: true);
+  }
+
+  /// Records the viewport-computed page size and refreshes when it
+  /// grew (a small default page under-fills the viewport).
+  void setPageSize(int size) {
+    if (size <= _pageSize) {
+      _pageSize = size;
+      return;
+    }
+    _pageSize = size;
+    unawaited(_requestInitialFeed());
   }
 
   Future<void> _requestInitialFeed() async {
@@ -124,9 +140,10 @@ class TwitterFriendsFeedController extends Notifier<TwitterFeedState> {
         operation: BackendEndpoints.twitterFeedGet,
         payload: <String, Object?>{
           'authors': authors,
-          // Viewport-computed page (spec Q13): what fits plus buffer,
-          // never a fixed over-ask.
-          'limit': defaultFeedPageSize,
+          // Viewport-computed page (spec Q13): the screen pushes
+          // feedPageSizeOf(context) in once it can measure; what fits
+          // plus buffer, never a fixed over-ask.
+          'limit': _pageSize,
         },
       );
 

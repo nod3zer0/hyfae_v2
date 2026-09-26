@@ -29,3 +29,17 @@ size. Today providers send a fixed 'limit': 50.
 - Page size observed to scale with screen (small window asks fewer, large
   asks more) in a widget test or at least verified by manual run.
 - `flutter test` green.
+
+## Post-review notes (code-review pass, 2026-09-26)
+
+- The viewport helpers were dead code (all providers sent the
+  constant). Now wired: the feed screen pushes feedPageSizeOf(context)
+  into all three slice providers in didChangeDependencies (covers
+  rotation/resize); a provider only re-requests when the page grew.
+  The first request still uses defaultFeedPageSize (build runs
+  pre-layout, before anything can measure).
+- The All-feed backfill path (wantlist tagRange) carries no page size
+  at all — the wantlist protocol has no limit parameter, so the
+  next-page-of-same-size half of Q13 applies to the tag feed's
+  backfill only. Noted as an open item for the discovery ticket (05),
+  which touches the same wantlist surface.

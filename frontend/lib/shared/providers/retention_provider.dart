@@ -5,7 +5,7 @@ import '../engine/engine_helper.dart';
 import '../engine_provider.dart';
 
 /// Cache-budget configuration (implicit-endorsement ticket 04): how
-/// many posts to keep per followed friend and per subscribed tag, the
+/// many notes to keep per followed author and per subscribed tag, the
 /// RetroShare-style local storage knobs. The backend owns the policy
 /// (the eviction pass itself); this provider is just the settings
 /// screen's read/write handle on it.

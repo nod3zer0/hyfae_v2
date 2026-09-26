@@ -222,12 +222,14 @@ type FeedRequest struct {
 	Tag string `json:"tag"`
 	// Authors filters to posts authored by any of these pubkeys.
 	Authors []string `json:"authors"`
-	// Limit caps the response length after sorting (0 = no cap). The
-	// feed is rendered newest-first through a UI viewport of a dozen
-	// cards, and the whole list crosses the FFI boundary as one JSON
-	// payload — a 24k-post "All" feed answers with megabytes of JSON
-	// and freezes the app while the UI thread decodes it (observed as
-	// the PC build locking up seconds after start).
+	// Limit caps the response length after sorting; 0 or negative means
+	// one default page (DefaultFeedLimit), never uncapped. The feed is
+	// rendered newest-first through a UI viewport of a dozen cards, and
+	// the whole list crosses the FFI boundary as one JSON payload — a
+	// 24k-post "All" feed answers with megabytes of JSON and freezes
+	// the app while the UI thread decodes it (observed as the PC build
+	// locking up seconds after start), which is why an omitted limit is
+	// a default page rather than "everything this node holds".
 	Limit int `json:"limit"`
 }
 
@@ -679,15 +681,27 @@ func (p *Post) handleTagCounts(ctx context.Context, req TagCountsRequest) (TagCo
 // original freeze was.
 const maxFeedLimit = 100
 
+// DefaultFeedLimit is what an omitted or non-positive limit means. A
+// caller sending limit 0 or negative used to get every stored note back
+// (the exact freeze payload Q13's ceiling exists to make impossible);
+// an absent limit is a caller that never thought about paging, and the
+// safest reading of "never thought about paging" is one default page,
+// not unbounded. Exported: the frontend's defaultFeedPageSize mirrors
+// it so both sides of the FFI boundary agree on what "no limit" means.
+const DefaultFeedLimit = 15
+
 // capFeed applies req.Limit after sorting, not in SQL: every feed path
 // already sorts newest-first in Go, and the limit is a payload bound
 // (FFI JSON size), not a query semantic — the same reasoning wiki's
 // trending limit uses.
 func capFeed(notes []network.Note, limit int) []network.Note {
+	if limit <= 0 {
+		limit = DefaultFeedLimit
+	}
 	if limit > maxFeedLimit {
 		limit = maxFeedLimit
 	}
-	if limit <= 0 || len(notes) <= limit {
+	if len(notes) <= limit {
 		return notes
 	}
 	return notes[:limit]

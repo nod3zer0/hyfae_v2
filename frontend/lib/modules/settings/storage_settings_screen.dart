@@ -91,8 +91,8 @@ class _StorageSettingsScreenState
               ),
               _BudgetField(
                 controller: _perFriend,
-                label: 'Posts per friend',
-                hint: 'Newest posts kept per followed author',
+                label: 'Notes per followed author',
+                hint: 'Newest posts and comments kept per follow',
               ),
               _BudgetField(
                 controller: _perTag,

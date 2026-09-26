@@ -83,20 +83,35 @@ func (r *Rating) endorsements() []module.Subscription {
 	}
 }
 
-// isFollowed reports whether pub is in self's follow list, read from
-// the FollowRepository the pump's author-scoped REQ also reads — the
-// same ground truth on both sides of the wire/ingest boundary.
-func (st state) isFollowed(ctx context.Context, pub string) bool {
-	if st.followRepo == nil {
-		return false
+// isGraphMember reports whether pub is connected to self's graph (spec
+// Q3: self, follows, or a wot_peers entry). The FollowRepository leg
+// reads the same ground truth the pump's author-scoped REQ does; the
+// peer-matrix leg catches a peer whose trust-shares self received
+// before (or without) following them — the ratings sub is
+// stranger-legitimate, so a peer's endorsement can arrive over it even
+// though the pump's authors sub never carried their kind:6/7.
+func (st state) isGraphMember(ctx context.Context, pub string) bool {
+	if pub == st.self {
+		return true
 	}
-	follows, err := st.followRepo.List(ctx, st.self)
-	if err != nil {
-		return false
+	if st.follows != nil {
+		follows, err := st.follows.List(ctx, st.self)
+		if err == nil {
+			for _, f := range follows {
+				if f == pub {
+					return true
+				}
+			}
+		}
 	}
-	for _, f := range follows {
-		if f == pub {
-			return true
+	if st.wotStore != nil {
+		matrix, err := st.wotStore.LoadPeerMatrix(ctx)
+		if err == nil {
+			for _, tagTargets := range matrix {
+				if _, ok := tagTargets[pub]; ok {
+					return true
+				}
+			}
 		}
 	}
 	return false
@@ -115,7 +130,7 @@ func (r *Rating) ingestEndorsement(ctx module.Context, evt *nostr.Event) error {
 		return nil // no store; nothing to derive into
 	}
 
-	if evt.PubKey != st.self && !st.isFollowed(ctx, evt.PubKey) {
+	if evt.PubKey != st.self && !st.isGraphMember(ctx, evt.PubKey) {
 		return nil // Q3: only graph members' signals derive
 	}
 
@@ -147,8 +162,19 @@ func (r *Rating) ingestEndorsement(ctx module.Context, evt *nostr.Event) error {
 
 	// Q7's collapse rule: an explicit compass rating of the same post by
 	// the same rater outranks any derived row — never overwrite it.
-	if existing, err := st.ratings.Get(ctx, post.ID, evt.PubKey); err == nil && existing.Source == repository.RatingSourceCompass {
-		return nil
+	if existing, err := st.ratings.Get(ctx, post.ID, evt.PubKey); err == nil {
+		if existing.Source == repository.RatingSourceCompass {
+			return nil
+		}
+		// Q6's guard discipline (the ratings-table created_at rule):
+		// a replayed older endorsement event must not overwrite a newer
+		// derived row — the row keys by (post, rater), so a kind:6 and a
+		// later kind:7 from the same endorser collide, and whichever
+		// arrives last would otherwise win regardless of which actually
+		// happened last.
+		if int64(evt.CreatedAt) < existing.CreatedAt {
+			return nil
+		}
 	}
 
 	rt := repository.Rating{
@@ -189,7 +215,11 @@ func resolveEndorsementTarget(ctx module.Context, st state, evt *nostr.Event) (n
 		// attribution and the community average both have something real
 		// to work with, exactly as if the original had arrived on its
 		// own. The saved note carries the embedded event's own tags,
-		// author, and signed raw form.
+		// author, and a Raw re-marshal — not the original JSON bytes,
+		// but still valid, verifiable wire bytes for the same reason the
+		// post module's noteFromEvent documents: a nostr signature is
+		// computed over the structured fields, not any particular JSON
+		// byte layout.
 		var embedded nostr.Event
 		if err := json.Unmarshal([]byte(evt.Content), &embedded); err != nil {
 			return network.Note{}, false
@@ -355,10 +385,15 @@ func (r *Rating) ingestDeletion(ctx module.Context, evt *nostr.Event) error {
 }
 
 // recomputeAfterOwnRating is the mechanism-A maintenance hook handleRate
-// calls after self's own compass rating lands: every other rater of the
-// same post has a (prediction, truth) pair whose truth just changed, so
-// their derived trust needs the same recompute the endorsement path
-// itself runs. Errors are swallowed by design: this is a post-write
+// calls after self's own compass rating lands: every endorser whose
+// derived row sits on the same post has a (prediction, truth) pair
+// whose truth just changed, so their derived trust needs the same
+// recompute the endorsement path itself runs. Only derived-row raters
+// (ListRatersOfPost filters to source repost/reaction): a compass
+// rater's trust comes from AverageQualityForAuthorTag aggregation, and
+// running the alignment formula over them would overwrite compass-built
+// trust with a capped score — mechanism A never touches what mechanism
+// A did not build. Errors are swallowed by design: this is a post-write
 // maintenance pass, not a user-facing operation — one rater's failed
 // recompute must not fail the whole rating op that triggered it.
 func (r *Rating) recomputeAfterOwnRating(ctx context.Context, postID string) {

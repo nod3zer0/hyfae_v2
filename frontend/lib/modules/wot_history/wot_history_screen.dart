@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../modules/trust/rating_source.dart';
 import '../../modules/trust/rating_service.dart';
 import '../../shared/engine_provider.dart';
 import '../../shared/theme/app_theme.dart';
@@ -176,19 +177,16 @@ class _WoTHistoryScreenState extends ConsumerState<WoTHistoryScreen> {
                                           children: [
                                             // Source-aware leading icon
                                             // (implicit-endorsement
-                                            // spec Q5): compass rows keep
-                                            // the star, derived rows show
-                                            // the wire shape (repost/
-                                            // reaction) the signal came
-                                            // from.
-                                            Icon(
-                                              eval.source == 'repost'
-                                                  ? Icons.repeat
-                                                  : eval.source == 'reaction'
-                                                      ? Icons.favorite_border
-                                                      : Icons.star,
-                                              size: 16,
-                                              color: _getScoreColor(score),
+                                            // spec Q5): the shared
+                                            // ratingSourceIcon so both
+                                            // history surfaces render the
+                                            // same mapping, tinted by the
+                                            // row's score color.
+                                            ratingSourceIcon(
+                                              source: eval.source,
+                                              positive: _getScoreColor(score),
+                                              negative: _getScoreColor(score),
+                                              quality: eval.quality,
                                             ),
                                             const SizedBox(width: 4),
                                             Text(

@@ -21,11 +21,11 @@ func init() {
 // called at startup after the pump settles and on scope changes).
 //
 // Budgets:
-//   - per friend: newest N kind:1 notes of each followed author
+//   - per followed author: newest N of their notes
 //   - per subscribed tag: newest N tagged posts of that tag
 //
 // Protections (Q15, never evicted):
-//   - self's own posts (author == self)
+//   - self's own notes (author == self)
 //   - any post self rated (compass or derived) — the rating row is the
 //     audit trail; evicting its target would orphan it (FK cascade
 //     would silently delete the rating)
@@ -37,10 +37,15 @@ func init() {
 //
 // Storage (Q19): settings keys retention.defaults (JSON
 // {perFriend, perTag}) and retention.overrides (JSON map
-// "friend:<pubkey>"|"tag:<tag>" -> count). The run op accepts the
-// caller's subscribed tag list (pinned tags live frontend-side in
-// SharedPreferences; the backend has no subscription registry), so the
-// per-tag budget is computed per caller-provided scope.
+// "friend:<pubkey>"|"tag:<tag>" -> count). Those wire key spellings
+// are spec-locked (Q19 names them literally) even though the budgeted
+// set is follows, not friends — the glossary's Follow/Friend split
+// came later than the spec's wording; the JSON keys keep the spec
+// contract, the Go names and comments use follow language. The run op
+// accepts the caller's subscribed tag list (pinned tags live
+// frontend-side in SharedPreferences; the backend has no subscription
+// registry), so the per-tag budget is computed per caller-provided
+// scope.
 //
 // Subscribed tags are passed per run rather than stored because the
 // pin list is the frontend's personal-view preference (its own doc
@@ -139,7 +144,8 @@ func (r *Retention) handleGet(ctx context.Context, req struct{}) (GetResponse, e
 type SetRequest struct {
 	Config *RetentionConfig `json:"config"`
 	// Scope, when set, writes a single per-scope override instead of
-	// the defaults: "friend:<pubkey>" or "tag:<tag>" (Q19, UI-deferred).
+	// the defaults: "friend:<pubkey>" (the spec-locked wire spelling of
+	// a followed-author scope, per Q19) or "tag:<tag>" (UI-deferred).
 	Scope string `json:"scope"`
 	// Count is the override's budget, ignored without scope. Zero is a
 	// real budget — "cache nothing from this scope" (the spec's
@@ -190,11 +196,11 @@ type RunResponse struct {
 	Evicted int64 `json:"evicted"`
 }
 
-// handleRun runs one eviction pass: per-friend and per-tag budgets,
-// newest kept, oldest evicted first, protections honored. Attachment
-// rows referencing an evicted post (ratings, mentions, labels) are
-// removed by the schema's ON DELETE CASCADE — the orphan sweep is
-// structural.
+// handleRun runs one eviction pass: per-followed-author and per-tag
+// budgets, newest kept, oldest evicted first, protections honored.
+// Attachment rows referencing an evicted post (ratings, mentions,
+// labels) are removed by the schema's ON DELETE CASCADE — the orphan
+// sweep is structural.
 func (r *Retention) handleRun(ctx context.Context, req RunRequest) (RunResponse, error) {
 	if r.notes == nil {
 		return RunResponse{}, fmt.Errorf("retention: no store configured")
@@ -208,18 +214,24 @@ func (r *Retention) handleRun(ctx context.Context, req RunRequest) (RunResponse,
 
 	var evicted int64
 
-	// Per-friend budget: each followed author's kind:1 notes, newest N.
-	// The budget counts posts only — an author's comments and other
-	// kinds are not posts, and spending budget on them would starve the
-	// post cache (the protected() kind check keeps them from being
-	// deleted anyway).
+	// Per-followed-author budget: each followed author's notes, newest N
+	// — posts and comments both, per Q15's "others' posts, others'
+	// comments" evictable list (comments-only growth would otherwise be
+	// unbounded: the orphan sweep only deletes comments whose root is
+	// gone, never live-threaded ones). Budgeting them together, rather
+	// than a separate comment budget, matches how one author's output
+	// reads: a budget of N keeps the N newest things they said, whatever
+	// kind. Self's own notes are excluded here (own notes never evict)
+	// and hit their own budget only as raters of others' threads.
 	for _, f := range follows {
+		// "friend:" prefix is the spec-locked wire spelling (Q19); the
+		// set is follows.
 		budget := r.budget(ctx, "friend:"+f, cfg.PerFriend)
 		notes, err := r.notes.ListByAuthor(ctx, f)
 		if err != nil {
 			continue // one author's read failing must not fail the pass
 		}
-		evicted += r.evict(ctx, postsOnly(notes), budget)
+		evicted += r.evict(ctx, notes, budget)
 	}
 
 	// Per-tag budget: each subscribed tag's posts, newest N.
@@ -257,19 +269,17 @@ func (r *Retention) evict(ctx context.Context, notes []network.Note, budget int)
 	return removed
 }
 
-// protected is Q15's never-evict set: self's own posts, and posts self
-// has engaged with — rated (compass or derived; the rating row is the
-// audit trail and the schema's FK cascade would delete it with the
-// post, silently losing the signal that produced trust), reposted
-// (the post module materializes a repost row pointing at the target),
-// or commented on (the comment is itself a note this node must keep
-// serving; deleting its root would orphan the thread).
+// protected is Q15's never-evict set: self's own notes (posts and
+// comments both), and posts self has engaged with — rated (compass or
+// derived; the rating row is the audit trail and the schema's FK
+// cascade would delete it with the post, silently losing the signal
+// that produced trust), reposted (the post module materializes a
+// repost row pointing at the target), or commented on (the comment is
+// itself a note this node must keep serving; deleting its root would
+// orphan the thread).
 func (r *Retention) protected(ctx context.Context, n network.Note) bool {
 	if r.self != "" && n.Author.Node.Pubkey == r.self {
-		return true // own posts: never evicted
-	}
-	if n.Kind != postKind {
-		return true // only kind:1 posts are ever budget-evicted
+		return true // own notes: never evicted
 	}
 	if _, err := r.ratings.Get(ctx, n.ID, r.self); err == nil {
 		return true // self's rating (either source) protects it
@@ -350,15 +360,4 @@ func (r *Retention) budget(ctx context.Context, scope string, dflt int) int {
 		return n
 	}
 	return dflt
-}
-
-// postsOnly filters a note list down to kind:1 posts, preserving order.
-func postsOnly(notes []network.Note) []network.Note {
-	out := make([]network.Note, 0, len(notes))
-	for _, n := range notes {
-		if n.Kind == postKind {
-			out = append(out, n)
-		}
-	}
-	return out
 }

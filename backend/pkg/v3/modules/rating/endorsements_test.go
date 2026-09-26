@@ -2,7 +2,6 @@ package rating_test
 
 import (
 	"context"
-	"encoding/json"
 	"testing"
 
 	"github.com/nbd-wtf/go-nostr"
@@ -29,9 +28,9 @@ func deliver(t *testing.T, u *user, evt *nostr.Event) {
 	u.engine.DeliverEvent(evt)
 }
 
-// signedEndorsement builds and signs a kind:6 or kind:7 event from
-// endorser pointing at target, as the wire would deliver it.
-func signedEndorsement(t *testing.T, endorser *user, target *user, evt *nostr.Event) {
+// signedEndorsement signs a kind:6/7/5 event as endorser, as the wire
+// would deliver it. The event's Tags carry the target.
+func signedEndorsement(t *testing.T, endorser *user, evt *nostr.Event) {
 	t.Helper()
 	evt.PubKey = endorser.pubkey()
 	if err := endorser.id.Signer.Sign(evt); err != nil {
@@ -60,7 +59,7 @@ func TestEndorsement_RepostFromFollowedAuthorDerivesTrust(t *testing.T) {
 
 	evt := &nostr.Event{Kind: 6, Content: string(created.Note.Raw), CreatedAt: nostr.Now()}
 	evt.Tags = append(evt.Tags, nostr.Tag{"e", created.Note.ID}, nostr.Tag{"p", alice.pubkey()})
-	signedEndorsement(t, carol, alice, evt)
+	signedEndorsement(t, carol, evt)
 	deliver(t, bob, evt)
 
 	var trust rating.TrustResponse
@@ -88,7 +87,7 @@ func TestEndorsement_RepostFromStrangerDerivesNothing(t *testing.T) {
 
 	evt := &nostr.Event{Kind: 6, Content: string(created.Note.Raw), CreatedAt: nostr.Now()}
 	evt.Tags = append(evt.Tags, nostr.Tag{"e", created.Note.ID}, nostr.Tag{"p", alice.pubkey()})
-	signedEndorsement(t, carol, alice, evt)
+	signedEndorsement(t, carol, evt)
 	deliver(t, bob, evt)
 
 	var trust rating.TrustResponse
@@ -116,7 +115,7 @@ func TestEndorsement_NegativeReactionLowersDerivedTrust(t *testing.T) {
 
 	evt := &nostr.Event{Kind: 7, Content: "-", CreatedAt: nostr.Now()}
 	evt.Tags = append(evt.Tags, nostr.Tag{"e", created.Note.ID}, nostr.Tag{"p", alice.pubkey()})
-	signedEndorsement(t, carol, alice, evt)
+	signedEndorsement(t, carol, evt)
 	deliver(t, bob, evt)
 
 	var trust rating.TrustResponse
@@ -142,7 +141,7 @@ func TestEndorsement_EmojiReactionIsIgnored(t *testing.T) {
 
 	evt := &nostr.Event{Kind: 7, Content: "👍", CreatedAt: nostr.Now()}
 	evt.Tags = append(evt.Tags, nostr.Tag{"e", created.Note.ID}, nostr.Tag{"p", alice.pubkey()})
-	signedEndorsement(t, carol, alice, evt)
+	signedEndorsement(t, carol, evt)
 	deliver(t, bob, evt)
 
 	// The derived row must not exist at all. rating.get reads self's own
@@ -176,7 +175,7 @@ func TestEndorsement_DeletionRetractsDerivedSignal(t *testing.T) {
 
 	evt := &nostr.Event{Kind: 6, Content: string(created.Note.Raw), CreatedAt: nostr.Now()}
 	evt.Tags = append(evt.Tags, nostr.Tag{"e", created.Note.ID}, nostr.Tag{"p", alice.pubkey()})
-	signedEndorsement(t, carol, alice, evt)
+	signedEndorsement(t, carol, evt)
 	deliver(t, bob, evt)
 
 	// Sanity: derived row exists and trust moved.
@@ -189,7 +188,7 @@ func TestEndorsement_DeletionRetractsDerivedSignal(t *testing.T) {
 	// NIP-09 deletion from carol naming her endorsement event.
 	del := &nostr.Event{Kind: nostr.KindDeletion, Content: "", CreatedAt: nostr.Now()}
 	del.Tags = append(del.Tags, nostr.Tag{"e", evt.ID})
-	signedEndorsement(t, carol, alice, del)
+	signedEndorsement(t, carol, del)
 	deliver(t, bob, del)
 
 	// After retraction the endorser's only alignment pair is gone, so
@@ -221,21 +220,13 @@ func TestEndorsement_CompassOutranksDerived(t *testing.T) {
 	// Then carol's repost of the same post arrives on bob's wire.
 	evt := &nostr.Event{Kind: 6, Content: string(created.Note.Raw), CreatedAt: nostr.Now()}
 	evt.Tags = append(evt.Tags, nostr.Tag{"e", created.Note.ID}, nostr.Tag{"p", alice.pubkey()})
-	signedEndorsement(t, carol, alice, evt)
+	signedEndorsement(t, carol, evt)
 	deliver(t, bob, evt)
 
 	// The rating row bob holds for (post, carol) must still be carol's
-	// explicit compass rating, not a derived row. rating.get reads
-	// self's row only, so prove it via the trust score: carol's compass
-	// rating (0.9 quality) with bob also having rated the post 1.0
-	// means... check instead that the ingest of a derived row for a
-	// rater whose compass row exists leaves no source=repost row.
-	// The simplest observable: bob's community summary for the post
-	// still averages carol's 0.9 quality (a derived row would read 0.75).
-	var feed post.FeedResponse
-	bob.handle(t, "post", "feed", post.FeedRequest{Tag: "golang"}, &feed)
-	_ = feed
-	// Direct row read via store is the honest assertion:
+	// explicit compass rating, not a derived row — the direct store
+	// read is the honest assertion (rating.get reads self's row only,
+	// so it can't observe carol's).
 	row, err := bob.store.Ratings().Get(context.Background(), created.Note.ID, carol.pubkey())
 	if err != nil {
 		t.Fatalf("get rating row: %v", err)
@@ -261,7 +252,7 @@ func TestEndorsement_ReplayDoesNotStack(t *testing.T) {
 
 	evt := &nostr.Event{Kind: 6, Content: string(created.Note.Raw), CreatedAt: nostr.Now()}
 	evt.Tags = append(evt.Tags, nostr.Tag{"e", created.Note.ID}, nostr.Tag{"p", alice.pubkey()})
-	signedEndorsement(t, carol, alice, evt)
+	signedEndorsement(t, carol, evt)
 	deliver(t, bob, evt)
 	deliver(t, bob, evt)
 
@@ -272,6 +263,81 @@ func TestEndorsement_ReplayDoesNotStack(t *testing.T) {
 	}
 }
 
-// jsonNoop keeps the json import used if assertions evolve; helper for
-// future payload checks.
-var _ = json.Marshal
+// TestEndorsement_OwnRatingDoesNotTouchCompassCoRater proves the
+// mechanism-A maintenance hook stays scoped to derived rows: when self
+// rates a post a friend rated with the compass (no endorsement
+// involved), the friend's compass-built trust must survive the
+// post-rating maintenance recompute untouched. The bug this pins:
+// recomputeAfterOwnRating used to recompute every co-rater through the
+// capped alignment formula, overwriting explicit-rating trust.
+func TestEndorsement_OwnRatingDoesNotTouchCompassCoRater(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+	carol := newUser(t, net)
+	follow(t, bob, carol)
+
+	var created post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "post", Tags: []string{"golang"}}, &created)
+
+	// Carol's explicit compass rating builds her trust through the
+	// ordinary aggregation path — the kind of trust mechanism A never
+	// built.
+	carol.handle(t, "rating", "rate", rating.RateRequest{PostID: created.Note.ID, Agreement: 1.0, Quality: 1.0}, nil)
+
+	// Bob rates the same post: the maintenance hook fires for every
+	// co-rater, but only derived-row raters may be recomputed.
+	bob.handle(t, "rating", "rate", rating.RateRequest{PostID: created.Note.ID, Quality: 1.0}, nil)
+
+	// Carol's row is still her compass rating, not an alignment
+	// overwrite (the store read is the honest observable).
+	row, err := bob.store.Ratings().Get(context.Background(), created.Note.ID, carol.pubkey())
+	if err != nil {
+		t.Fatalf("get carol's rating row: %v", err)
+	}
+	if row.Source != "compass" || row.Quality != 1.0 {
+		t.Fatalf("carol's row = %+v, want untouched compass 1.0", row)
+	}
+}
+
+// TestEndorsement_StaleReplayDoesNotOverwriteNewerDerivedRow proves
+// Q6's created_at guard discipline on the derived path: rows key by
+// (post, rater), so a kind:6 and a later kind:7 from the same endorser
+// collide — whichever event is newer must win, regardless of arrival
+// order. A replayed older event overwrites nothing.
+func TestEndorsement_StaleReplayDoesNotOverwriteNewerDerivedRow(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+	carol := newUser(t, net)
+	follow(t, bob, carol)
+
+	var created post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "post", Tags: []string{"golang"}}, &created)
+
+	// The older signal first: carol's repost at t.
+	repost := &nostr.Event{Kind: 6, Content: string(created.Note.Raw), CreatedAt: nostr.Now()}
+	repost.Tags = append(repost.Tags, nostr.Tag{"e", created.Note.ID}, nostr.Tag{"p", alice.pubkey()})
+	signedEndorsement(t, carol, repost)
+	deliver(t, bob, repost)
+
+	// The newer signal: carol's "-" reaction at t+100, arriving later.
+	reaction := &nostr.Event{Kind: 7, Content: "-", CreatedAt: nostr.Now() + 100}
+	reaction.Tags = append(reaction.Tags, nostr.Tag{"e", created.Note.ID}, nostr.Tag{"p", alice.pubkey()})
+	signedEndorsement(t, carol, reaction)
+	deliver(t, bob, reaction)
+
+	// The stale replay of the older repost, after the newer row landed.
+	deliver(t, bob, repost)
+
+	row, err := bob.store.Ratings().Get(context.Background(), created.Note.ID, carol.pubkey())
+	if err != nil {
+		t.Fatalf("get derived row: %v", err)
+	}
+	if row.Source != "reaction" {
+		t.Fatalf("row source = %q, want reaction (newer signal wins over stale replay)", row.Source)
+	}
+	if row.SourceEventID != reaction.ID {
+		t.Fatalf("row sourceEventId = %q, want the reaction's event id", row.SourceEventID)
+	}
+}

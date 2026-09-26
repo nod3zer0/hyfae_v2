@@ -6,6 +6,7 @@ import '../../shared/engine/engine_helper.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/avatar_widget.dart';
 import '../settings/settings_screen.dart';
+import '../trust/rating_source.dart';
 import '../trust/rating_service.dart';
 import 'expertise_provider.dart';
 import '../wot_history/wot_history_screen.dart';
@@ -842,30 +843,16 @@ class _ReputationTabState extends ConsumerState<_ReputationTab> {
   }
 
   /// Source-aware leading icon for a history row (implicit-endorsement
-  /// spec Q5): compass rows keep the quality-star glyph; derived rows
-  /// (repost/reaction) show the wire shape the signal came from, tinted
-  /// by the lean it carried, so a glance tells whether a trust effect
-  /// was self-judged or inferred from someone's repost.
+  /// spec Q5), delegated to the shared ratingSourceIcon so both history
+  /// surfaces render the same mapping. Score here is the history row's
+  /// 0-5 readout; the star thresholds mirror the shared helper's 0-1
+  /// quality scale.
   Widget _sourceIcon(String source, double score) {
-    if (source == 'repost') {
-      return Icon(Icons.repeat, size: 16, color: score >= 2.5 ? HyfaeColors.accent : HyfaeColors.red);
-    }
-    if (source == 'reaction') {
-      return Icon(Icons.favorite_border,
-          size: 16, color: score >= 2.5 ? HyfaeColors.accent : HyfaeColors.red);
-    }
-    return Icon(
-      score >= 4.0
-          ? Icons.star
-          : score >= 2.5
-              ? Icons.star_half
-              : Icons.star_outline,
-      size: 16,
-      color: score >= 4.0
-          ? HyfaeColors.accent
-          : score >= 2.5
-              ? HyfaeColors.amber
-              : HyfaeColors.red,
+    return ratingSourceIcon(
+      source: source,
+      positive: HyfaeColors.accent,
+      negative: HyfaeColors.red,
+      quality: score / 5.0,
     );
   }
 

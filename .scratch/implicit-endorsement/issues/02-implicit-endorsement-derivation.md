@@ -48,3 +48,24 @@ Frontend (Q11a visibility, first cut):
   reaction moves it down; a NIP-09 delete reverts it.
 - A reaction with emoji content changes nothing.
 - apidocgen docs regenerated if any op surface changes.
+
+## Post-review notes (code-review pass, 2026-09-26)
+
+- Q3 gate now reads self + follows + wot_peers (was follows only); the
+  pump's author-scoped sub still carries only followed authors'
+  kind:6/7, so the peer leg fires only on signals arriving through the
+  stranger-legitimate ratings sub path.
+- recomputeAfterOwnRating is scoped to derived-row raters only: a
+  compass co-rater's trust (aggregation-built) is never overwritten by
+  the capped alignment formula. ListRatersOfPost filters source IN
+  (repost, reaction).
+- Stale-replay guard: an endorsement event older than the existing
+  (post, rater) row is dropped, per Q6's created_at discipline — a
+  kind:6 and later kind:7 from one endorser collide on the row key, so
+  arrival order must not decide the winner.
+- Open item (spec ambiguity, not fixed): alignment uses
+  min(fraction, 0.5), so 50% agreement and 100% agreement both read
+  0.5 — the useful range above half-agreement is flattened. Scaling
+  (cap x fraction) would preserve discrimination; the spec's "capped"
+  wording is satisfied by the current min(), and the existing test
+  pins full agreement at exactly 0.5. Left for a user decision.

@@ -2,6 +2,7 @@ package post_test
 
 import (
 	"context"
+	"fmt"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -176,6 +177,29 @@ func TestPost_UntaggedFeedListsAllPosts(t *testing.T) {
 	if len(bobFeed.Posts) != 3 {
 		t.Fatalf("bob feed(no filter) = %d posts, want all three kind-1 posts", len(bobFeed.Posts))
 	}
+}
+
+// TestPost_FeedOmittedLimitIsOneDefaultPage proves the ceiling's
+// omitted-limit leg (implicit-endorsement spec Q13): a request with no
+// limit at all answers with one default page, never every stored
+// note — an absent limit is a caller that never thought about paging,
+// and the freeze payload is exactly what it must not get back.
+func TestPost_FeedOmittedLimitIsOneDefaultPage(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+
+	for i := 0; i < post.DefaultFeedLimit+10; i++ {
+		alice.handle(t, "create", post.CreateRequest{Content: fmt.Sprintf("post %d", i), Tags: []string{"golang"}}, nil)
+	}
+
+	var feed post.FeedResponse
+	alice.handle(t, "feed", post.FeedRequest{Tag: "golang"}, &feed)
+	if len(feed.Posts) != post.DefaultFeedLimit {
+		t.Fatalf("feed(no limit) = %d posts, want exactly the default page %d", len(feed.Posts), post.DefaultFeedLimit)
+	}
+	// (No order assertion: every post here was created in the same
+	// second, so the repository's timestamp-DESC ordering is arbitrary
+	// among ties. The count is what proves the omitted-limit leg.)
 }
 
 func TestPost_FeedIsScopedToItsOwnTagOnly(t *testing.T) {
