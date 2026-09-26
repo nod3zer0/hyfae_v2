@@ -112,6 +112,7 @@ type Rating struct {
 	Agreement    float64
 	Quality      float64
 	CreatedAt    int64
+	Source       string
 }
 
 type Relay struct {

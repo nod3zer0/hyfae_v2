@@ -25,7 +25,7 @@ func TestDomainStructs_MarshalCamelCaseJSON(t *testing.T) {
 		{
 			"Rating",
 			Rating{PostID: "post", RaterPubkey: "rater", AuthorPubkey: "author", Agreement: 0.5, Quality: 0.75, CreatedAt: 2},
-			`{"postId":"post","raterPubkey":"rater","authorPubkey":"author","agreement":0.5,"quality":0.75,"createdAt":2}`,
+			`{"postId":"post","raterPubkey":"rater","authorPubkey":"author","agreement":0.5,"quality":0.75,"createdAt":2,"source":""}`,
 		},
 		{
 			"TagDispute",

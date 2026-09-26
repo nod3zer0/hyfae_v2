@@ -1,13 +1,20 @@
 -- name: UpsertRating :exec
-INSERT INTO ratings (post_id, rater_pubkey, author_pubkey, agreement, quality, created_at)
-VALUES (?, ?, ?, ?, ?, ?)
+-- source is the signal's provenance (implicit-endorsement spec Q7):
+-- 'compass' for first-person ratings, 'repost'/'reaction' for rows
+-- derived from kind:6/7 events. Upsert is unconditional on source --
+-- the caller decides overwrite precedence (explicit compass overwrites
+-- a derived row; a derived signal never overwrites an explicit compass
+-- rating), so mixed-source collapse lives in the module layer, not SQL.
+INSERT INTO ratings (post_id, rater_pubkey, author_pubkey, agreement, quality, created_at, source)
+VALUES (?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(post_id, rater_pubkey) DO UPDATE SET
     agreement  = excluded.agreement,
     quality    = excluded.quality,
-    created_at = excluded.created_at;
+    created_at = excluded.created_at,
+    source     = excluded.source;
 
 -- name: GetRating :one
-SELECT post_id, rater_pubkey, author_pubkey, agreement, quality, created_at
+SELECT post_id, rater_pubkey, author_pubkey, agreement, quality, created_at, source
 FROM ratings WHERE post_id = ? AND rater_pubkey = ?;
 
 -- name: AverageQualityForAuthorTag :one
@@ -48,6 +55,7 @@ SELECT
     r.agreement,
     r.quality,
     r.created_at,
+    r.source,
     substr(n.content, 1, 140) AS excerpt,
     (SELECT group_concat(nt.tag, ' ') FROM note_tags nt WHERE nt.note_id = r.post_id) AS tags
 FROM ratings r

@@ -1,6 +1,6 @@
 # 03 - Pump wire split for endorsement kinds
 
-Status: open
+Status: resolved
 
 Blocked by: (none)
 

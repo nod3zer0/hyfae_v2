@@ -140,6 +140,17 @@ var eventSink func([]byte)
 // constant the module manifest already guarantees is in SubscriptionFilters.
 const postKind = 1
 
+// Wire kinds that ride the follow-scoped authors sub alongside postKind
+// (implicit-endorsement spec Q10): a NIP-18 repost (kind:6) and a NIP-25
+// reaction (kind:7) are endorsement signals we only ever derive from
+// graph members, so they belong on the author-scoped REQ, never the
+// global one. Kept here for the same reason as postKind: the pump's
+// kind split is transport policy, not module vocabulary.
+const (
+	KindRepost   = 6
+	KindReaction = 7
+)
+
 // peerDialer is injectable so tests never make real outbound network
 // connections: newNetworkPublisher registers whatever this returns as
 // the relay dialer, and Convergence's own initial reconciliation pass
@@ -501,7 +512,12 @@ const firehosePurgeFlag = "firehose_purge_done"
 // on purpose — each module's own Filter stays authoritative inside
 // DeliverEvent), pumping each observed note into the engine so module
 // subscriptions ingest it and their handlers run, exactly as a test's
-// direct DeliverEvent call would.
+// direct DeliverEvent call would. The pump's kind split: kind:1 posts,
+// kind:6 reposts and kind:7 reactions ride the follow-scoped authors
+// sub; everything else (follow lists, ratings, labels, wiki, comments,
+// gift wraps) rides the global kinds-only sub. Kind 6/7 never ride the
+// global sub (spec Q10) — stranger reposts and reactions are not
+// derivable signal.
 //
 // Notes arrive as verbatim signed bytes (Note.Raw), so unmarshaling back
 // into a nostr.Event preserves the signature a module handler like
@@ -527,11 +543,16 @@ const firehosePurgeFlag = "firehose_purge_done"
 // (24k bot-JSON notes measured in a week of real use, ~8% from followed
 // authors). Its authors set is self plus everyone self follows, read
 // from the live graph the follow module's Provision seeded from
-// follow_edges before this pump stands. Every other kind stays
-// kinds-only on purpose: follow lists, ratings, labels, wiki events,
-// comments and replies are stranger-legitimate (the people rating your
-// posts and replying to you are, by definition, mostly not followed),
-// and gift wraps are p-tagged to us on the wire anyway.
+// follow_edges before this pump stands. The same sub also carries
+// kind:6 reposts and kind:7 reactions from those authors
+// (implicit-endorsement spec Q10): the endorsement signals we derive
+// per-tag trust from are, by spec Q3, only ever graph members' — a
+// stranger's repost is engagement noise we do not derive from — so
+// they ride the author-scoped REQ, not the global one. Every other
+// kind stays kinds-only on purpose: follow lists, ratings, labels,
+// wiki events, comments and replies are stranger-legitimate (the people
+// rating your posts and replying to you are, by definition, mostly not
+// followed), and gift wraps are p-tagged to us on the wire anyway.
 //
 // Follow-scoping changes the plan shape: an authors filter selects the
 // union of those authors' outbox relays, and a day-zero graph (or one
@@ -556,7 +577,7 @@ func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds [
 
 	var postKinds, otherKinds []int
 	for _, k := range kinds {
-		if k == postKind {
+		if k == postKind || k == KindRepost || k == KindReaction {
 			postKinds = append(postKinds, k)
 		} else {
 			otherKinds = append(otherKinds, k)

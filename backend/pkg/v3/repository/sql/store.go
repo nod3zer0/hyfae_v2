@@ -75,6 +75,10 @@ func NewStore(dsn string) (*SQLStore, error) {
 		pool.Close()
 		return nil, fmt.Errorf("ensure relays columns: %w", err)
 	}
+	if err := ensureRatingColumns(pool); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("ensure ratings columns: %w", err)
+	}
 	if _, err = pool.Exec(schema); err != nil {
 		pool.Close()
 		return nil, fmt.Errorf("apply schema: %w", err)
@@ -109,6 +113,14 @@ func ensureWikiRevisionColumns(pool *sql.DB) error {
 // PRAGMA convention as ensureNoteColumns.
 func ensureRelayColumns(pool *sql.DB) error {
 	return ensureColumns(pool, "relays", columnDef{"user_disabled", "INTEGER NOT NULL DEFAULT 0"})
+}
+
+// ensureRatingColumns adds the implicit-endorsement spec's source column
+// to a ratings table created by a build predating it -- same data-preserving
+// PRAGMA convention as ensureNoteColumns. Existing rows are all compass
+// ratings, which is exactly what the column's default asserts.
+func ensureRatingColumns(pool *sql.DB) error {
+	return ensureColumns(pool, "ratings", columnDef{"source", "TEXT NOT NULL DEFAULT 'compass'"})
 }
 
 // columnDef is one column ensureColumns can add if missing.

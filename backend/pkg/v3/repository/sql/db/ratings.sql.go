@@ -39,7 +39,7 @@ func (q *Queries) AverageQualityForAuthorTag(ctx context.Context, arg AverageQua
 }
 
 const getRating = `-- name: GetRating :one
-SELECT post_id, rater_pubkey, author_pubkey, agreement, quality, created_at
+SELECT post_id, rater_pubkey, author_pubkey, agreement, quality, created_at, source
 FROM ratings WHERE post_id = ? AND rater_pubkey = ?
 `
 
@@ -58,6 +58,7 @@ func (q *Queries) GetRating(ctx context.Context, arg GetRatingParams) (Rating, e
 		&i.Agreement,
 		&i.Quality,
 		&i.CreatedAt,
+		&i.Source,
 	)
 	return i, err
 }
@@ -70,6 +71,7 @@ SELECT
     r.agreement,
     r.quality,
     r.created_at,
+    r.source,
     substr(n.content, 1, 140) AS excerpt,
     (SELECT group_concat(nt.tag, ' ') FROM note_tags nt WHERE nt.note_id = r.post_id) AS tags
 FROM ratings r
@@ -93,6 +95,7 @@ type ListRatingsByRaterRow struct {
 	Agreement    float64
 	Quality      float64
 	CreatedAt    int64
+	Source       string
 	Excerpt      string
 	Tags         string
 }
@@ -126,6 +129,7 @@ func (q *Queries) ListRatingsByRater(ctx context.Context, arg ListRatingsByRater
 			&i.Agreement,
 			&i.Quality,
 			&i.CreatedAt,
+			&i.Source,
 			&i.Excerpt,
 			&i.Tags,
 		); err != nil {
@@ -170,12 +174,13 @@ func (q *Queries) RatingSummaryForPost(ctx context.Context, postID string) (Rati
 }
 
 const upsertRating = `-- name: UpsertRating :exec
-INSERT INTO ratings (post_id, rater_pubkey, author_pubkey, agreement, quality, created_at)
-VALUES (?, ?, ?, ?, ?, ?)
+INSERT INTO ratings (post_id, rater_pubkey, author_pubkey, agreement, quality, created_at, source)
+VALUES (?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(post_id, rater_pubkey) DO UPDATE SET
     agreement  = excluded.agreement,
     quality    = excluded.quality,
-    created_at = excluded.created_at
+    created_at = excluded.created_at,
+    source     = excluded.source
 `
 
 type UpsertRatingParams struct {
@@ -185,8 +190,15 @@ type UpsertRatingParams struct {
 	Agreement    float64
 	Quality      float64
 	CreatedAt    int64
+	Source       string
 }
 
+// source is the signal's provenance (implicit-endorsement spec Q7):
+// 'compass' for first-person ratings, 'repost'/'reaction' for rows
+// derived from kind:6/7 events. Upsert is unconditional on source --
+// the caller decides overwrite precedence (explicit compass overwrites
+// a derived row; a derived signal never overwrites an explicit compass
+// rating), so mixed-source collapse lives in the module layer, not SQL.
 func (q *Queries) UpsertRating(ctx context.Context, arg UpsertRatingParams) error {
 	_, err := q.db.ExecContext(ctx, upsertRating,
 		arg.PostID,
@@ -195,6 +207,7 @@ func (q *Queries) UpsertRating(ctx context.Context, arg UpsertRatingParams) erro
 		arg.Agreement,
 		arg.Quality,
 		arg.CreatedAt,
+		arg.Source,
 	)
 	return err
 }

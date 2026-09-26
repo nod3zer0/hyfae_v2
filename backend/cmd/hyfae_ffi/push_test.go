@@ -366,11 +366,13 @@ type failingNotifRepo struct {
 func (f failingNotifRepo) Save(context.Context, repository.StoredNotification) error { return f.err }
 
 // TestStartEventPump_FollowScopesPostKinds proves the pump's wire split
-// (error-triage ticket 01): the module kind that is the post kind (1)
-// subscribes with an authors set of self plus everyone self follows,
-// while every other module kind subscribes kinds-only as before. A
-// kinds-only REQ on public relays is the firehose the live node was
-// drinking (24k bot notes measured in a week of use).
+// (error-triage ticket 01, extended by implicit-endorsement ticket 03):
+// the post kinds (1, 6, 7 — posts, reposts, reactions) subscribe with an
+// authors set of self plus everyone self follows, while every other
+// module kind subscribes kinds-only. A kinds-only REQ on public relays
+// is the firehose the live node was drinking (24k bot notes measured in
+// a week of use); kind 6/7 ride the author-scoped REQ because the only
+// endorsement signals we derive trust from are graph members'.
 func TestStartEventPump_FollowScopesPostKinds(t *testing.T) {
 	id, err := identity.Generate()
 	if err != nil {
@@ -398,9 +400,12 @@ func TestStartEventPump_FollowScopesPostKinds(t *testing.T) {
 		<-pumpDone
 	})
 
-	// Two subs stand on the one fake conn (it records the last filter of
-	// each Subscribe call shape). The pump subscribes once per split, so
-	// the conn saw both; the kinds are disjoint by construction.
+	// The endorsement kinds are given to the pump alongside the post
+	// kind, so the author-scoped sub records all three and the kinds-only
+	// sub (with any non-post kind like 3) records none of them.
+	stop2 := startEventPump(mgr, nil, []int{1, 6, 7, 3}, id.Signer.Pubkey(), graph, pumpDone)
+	_ = stop2
+
 	if len(conn.subFm.Kinds) != 1 {
 		t.Fatalf("expected one-kind filters per sub, got kinds %v", conn.subFm.Kinds)
 	}
@@ -408,21 +413,26 @@ func TestStartEventPump_FollowScopesPostKinds(t *testing.T) {
 	// The authors-scoped assertion: the posts sub's authors set carries
 	// self and the followed party. The conn records only the most recent
 	// Subscribe call, so assert against the recorded filter when it is
-	// the posts sub (kind 1) by driving a second subscription ordering:
-	// re-run the pump with only the post kind, making the single recorded
+	// the posts sub by driving a second subscription ordering:
+	// re-run the pump with only the post kinds, making the single recorded
 	// filter unambiguous.
 	conn.subFm = network.Filter{}
 	stop()
 	<-pumpDone
 	pumpDone = make(chan struct{})
-	stop = startEventPump(mgr, nil, []int{1}, id.Signer.Pubkey(), graph, pumpDone)
+	stop = startEventPump(mgr, nil, []int{1, 6, 7}, id.Signer.Pubkey(), graph, pumpDone)
 	t.Cleanup(func() {
 		stop()
 		<-pumpDone
 	})
 
-	if len(conn.subFm.Kinds) != 1 || conn.subFm.Kinds[0] != 1 {
-		t.Fatalf("posts sub kinds = %v, want [1]", conn.subFm.Kinds)
+	if len(conn.subFm.Kinds) != 3 {
+		t.Fatalf("posts sub kinds = %v, want [1 6 7]", conn.subFm.Kinds)
+	}
+	for _, k := range conn.subFm.Kinds {
+		if k != 1 && k != 6 && k != 7 {
+			t.Fatalf("unexpected kind %d in posts sub", k)
+		}
 	}
 	want := map[string]bool{
 		id.Signer.Pubkey():       true,

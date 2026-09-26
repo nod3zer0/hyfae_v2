@@ -25,12 +25,48 @@ func TestRatings_SaveThenGetRoundTrips(t *testing.T) {
 		Agreement:    0.5,
 		Quality:      0.8,
 		CreatedAt:    100,
+		// Empty source is normalized to compass at the store boundary, so
+		// the round-trip reads it back as an explicit compass row.
+		Source: repository.RatingSourceCompass,
 	}
 	if err := store.Ratings().Save(ctx, rt); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
 
 	got, err := store.Ratings().Get(ctx, "p1", "rater1")
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if got != rt {
+		t.Fatalf("Get = %+v, want %+v", got, rt)
+	}
+}
+
+// TestRatings_DerivedSourceRoundTrips proves the implicit-endorsement
+// spec's source column survives the save/get path for derived rows too
+// (repost/reaction), not just the default compass normalization.
+func TestRatings_DerivedSourceRoundTrips(t *testing.T) {
+	store := openTestStore(t)
+	ctx := context.Background()
+
+	if err := store.Notes().Save(ctx, testNote("p2", 100)); err != nil {
+		t.Fatalf("Notes().Save: %v", err)
+	}
+
+	rt := repository.Rating{
+		PostID:       "p2",
+		RaterPubkey:  "rater1",
+		AuthorPubkey: "author-p2",
+		Agreement:    1,
+		Quality:      0.5,
+		CreatedAt:    101,
+		Source:       repository.RatingSourceRepost,
+	}
+	if err := store.Ratings().Save(ctx, rt); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+
+	got, err := store.Ratings().Get(ctx, "p2", "rater1")
 	if err != nil {
 		t.Fatalf("Get: %v", err)
 	}

@@ -73,6 +73,7 @@ CREATE TABLE IF NOT EXISTS ratings (
     agreement     REAL    NOT NULL,
     quality       REAL    NOT NULL,
     created_at    INTEGER NOT NULL,
+    source        TEXT    NOT NULL DEFAULT 'compass',
     PRIMARY KEY (post_id, rater_pubkey)
 );
 

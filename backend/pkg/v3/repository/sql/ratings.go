@@ -15,6 +15,10 @@ type sqlRatingRepo struct {
 }
 
 func (r *sqlRatingRepo) Save(ctx context.Context, rt repository.Rating) error {
+	source := rt.Source
+	if source == "" {
+		source = repository.RatingSourceCompass
+	}
 	return r.q.UpsertRating(ctx, db.UpsertRatingParams{
 		PostID:       rt.PostID,
 		RaterPubkey:  rt.RaterPubkey,
@@ -22,6 +26,7 @@ func (r *sqlRatingRepo) Save(ctx context.Context, rt repository.Rating) error {
 		Agreement:    rt.Agreement,
 		Quality:      rt.Quality,
 		CreatedAt:    rt.CreatedAt,
+		Source:       source,
 	})
 }
 
@@ -85,6 +90,7 @@ func ratingFromRow(row db.Rating) repository.Rating {
 		Agreement:    row.Agreement,
 		Quality:      row.Quality,
 		CreatedAt:    row.CreatedAt,
+		Source:       row.Source,
 	}
 }
 
@@ -111,6 +117,7 @@ func (r *sqlRatingRepo) ListByRater(ctx context.Context, rater, person string, l
 				Agreement:    row.Agreement,
 				Quality:      row.Quality,
 				CreatedAt:    row.CreatedAt,
+				Source:       row.Source,
 			},
 			Excerpt: row.Excerpt,
 			Tags:    strings.Fields(row.Tags),

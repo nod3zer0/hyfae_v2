@@ -433,6 +433,15 @@ type MediaRepository interface {
 // (signed — do I agree) is stored and shown but never aggregated into
 // trust (ADR 0009 — agreement is never derived or propagated, not even
 // one hop, not even locally).
+
+// Rating sources (implicit-endorsement spec Q7). Every rating row carries
+// one of these; the empty string means compass at the store boundary so
+// pre-spec callers need no migration of their own call sites.
+const (
+	RatingSourceCompass  = "compass"
+	RatingSourceRepost   = "repost"
+	RatingSourceReaction = "reaction"
+)
 type Rating struct {
 	PostID       string  `json:"postId"`
 	RaterPubkey  string  `json:"raterPubkey"`
@@ -441,6 +450,11 @@ type Rating struct {
 	Quality      float64 `json:"quality"`   // unsigned, e.g. 0..1
 	// CreatedAt is unix seconds.
 	CreatedAt int64 `json:"createdAt"`
+	// Source is the signal's provenance (implicit-endorsement spec Q7):
+	// "compass" (first-person rating), "repost" or "reaction" (derived
+	// from kind:6/7 events). Empty is treated as compass by the store,
+	// so pre-spec callers are unaffected.
+	Source string `json:"source"`
 }
 
 // RatingRepository persists individual ratings — the raw material

@@ -1,6 +1,6 @@
 # 01 - Ratings source column
 
-Status: open
+Status: resolved
 
 Blocked by: (none)
 
