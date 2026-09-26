@@ -253,6 +253,16 @@ func TestStartEventPump_DeliversWireNotesAsNotifications(t *testing.T) {
 		t.Fatalf("wire subscription filter kinds = %v, want [7]", h.conn.subFm.Kinds)
 	}
 
+	// The pump is a live tail, not a history pull: the filter must carry a
+	// startup cutoff, or a kinds-only REQ with no since asks the relay for
+	// its entire stored history of those kinds (observed as a self-hosted
+	// relay streaming its whole database at every app start). The cutoff
+	// sits a minute behind "now" to cover clock skew and the dial gap; a
+	// duplicate from that overlap is deduped by note id.
+	if h.conn.subFm.Since.IsZero() || time.Since(h.conn.subFm.Since) > 5*time.Minute {
+		t.Fatalf("wire subscription filter since = %v, want a cutoff shortly before now", h.conn.subFm.Since)
+	}
+
 	note := signedNote(t, 7)
 	h.conn.feed <- note
 

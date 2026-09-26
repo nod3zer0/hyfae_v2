@@ -435,6 +435,17 @@ func (s sinkNotifier) Notify(ctx context.Context, n module.Notification) error {
 // everywhere), but Notify is not, and the same note arriving on two
 // relays would otherwise fire the same notification twice.
 //
+// The filter carries a startup cutoff (Since), not just kinds: a
+// standing stream's job is events from now on — history missed while
+// offline belongs to the backfill (ADR 0015) and the resume-time
+// re-query, per ADR 0024's replay semantics. A kinds-only REQ with no
+// since asks a relay for its entire stored history of those kinds, which
+// a relay without its own max_limit answers by scanning and streaming
+// its whole database at us (observed as a self-hosted relay melting down
+// at every app start). The one-minute overlap behind "now" covers clock
+// skew and the dial gap; a duplicate slipping through the overlap is
+// harmless (the note-id dedup below).
+//
 // Known limitations, deliberate (see the ticket 32 ADR): the raw
 // ConnectionManager.Subscribe handle is not re-established onto relays
 // Convergence later adds (a relay it holds is protected from disconnect
@@ -443,7 +454,10 @@ func (s sinkNotifier) Notify(ctx context.Context, n module.Notification) error {
 // filters is the modules' own declared shape pending the project's
 // WoT/anti-amplification work.
 func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds []int, pumpDone chan struct{}) (stop func()) {
-	sub, err := conn.Subscribe(network.Filter{Kinds: kinds})
+	// The startup cutoff: everything older than this is history the
+	// backfill owns, not the live tail.
+	since := time.Now().Add(-time.Minute)
+	sub, err := conn.Subscribe(network.Filter{Kinds: kinds, Since: since})
 	if err != nil {
 		log.Printf("Push ingestion not started (relay subscription failed: %v) — module pushes stay poll-only this session\n", err)
 		close(pumpDone)
