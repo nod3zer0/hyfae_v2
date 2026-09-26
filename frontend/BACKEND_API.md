@@ -829,6 +829,49 @@ _None._
 | `queryId` | `string` |
 | `handle` | `string` |
 
+## retention
+
+### retention.get
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `config` | `retention.RetentionConfig` |
+| `storedPosts` | `int` |
+
+### retention.run
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `subscribedTags` | `[]string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `evicted` | `int64` |
+
+### retention.set
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `config` | `retention.RetentionConfig` |
+| `scope` | `string` |
+| `count` | `int` |
+
+**Response**
+
+_None._
+
 ## swarm
 
 ### swarm.config.get

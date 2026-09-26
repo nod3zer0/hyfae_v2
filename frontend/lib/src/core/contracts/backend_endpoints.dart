@@ -30,6 +30,7 @@ abstract final class BackendEndpoints {
   static const String dmModule = 'dm';
   static const String notificationModule = 'notification';
   static const String moderationModule = 'moderation';
+  static const String retentionModule = 'retention';
 
   // ── post / feed (the v3 post module) ────────────────────────────────────
 
@@ -168,6 +169,12 @@ abstract final class BackendEndpoints {
   static const String moderationPostLabels = 'postLabels';
   static const String moderationFriendFlags = 'friendFlags';
 
+  // ── retention (cache budgets, implicit-endorsement ticket 04) ───────────
+
+  static const String retentionGet = 'get';
+  static const String retentionSet = 'set';
+  static const String retentionRun = 'run';
+
   // ── bazaar ─────────────────────────────────────────────────────────────
 
   static const String bazaarItemsList = 'items.list';
@@ -261,5 +268,10 @@ abstract final class BackendEndpoints {
       moderationPostLabels,
       moderationFriendFlags,
     ],
+    // Retention (implicit-endorsement ticket 04): RetroShare-style cache
+    // budgets. get/set power the Storage settings section; run fires on
+    // tag pin/unpin (a scope change) with the pinned-tag list, which
+    // lives frontend-side.
+    retentionModule: [retentionGet, retentionSet, retentionRun],
   };
 }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../shared/theme/app_theme.dart';
 import 'node_status_screen.dart';
+import 'storage_settings_screen.dart';
 import 'swarm_settings_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
@@ -74,6 +75,23 @@ class SettingsScreen extends StatelessWidget {
                   Navigator.of(context).push(
                     MaterialPageRoute<void>(
                       builder: (_) => const SwarmSettingsScreen(),
+                    ),
+                  );
+                },
+              ),
+              // Cache budgets (implicit-endorsement ticket 04): how many
+              // posts to keep per friend and per subscribed tag.
+              ListTile(
+                leading: const Icon(Icons.storage_outlined,
+                    color: HyfaeColors.accent),
+                title: const Text('Storage'),
+                subtitle: const Text(
+                    'Cache budgets for posts from friends and tags'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const StorageSettingsScreen(),
                     ),
                   );
                 },

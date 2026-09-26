@@ -1,6 +1,6 @@
 # 04 - Retention policy (RetroShare-style cache budgets)
 
-Status: open
+Status: resolved
 
 Blocked by: 01
 

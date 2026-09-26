@@ -385,6 +385,19 @@ func InitEngine(configJSON string) {
 	// replan, the same reasons (a listener body that only ever fires
 	// while this Init cycle is live; shutdownLocked nils its guards).
 	followMod.OnFollowsChanged(func() { replanNetPump() })
+	// ... and a follow change is also a retention scope change: the
+	// newly followed author's cache is unbudgeted until a pass runs.
+	// The startup pass below carries no subscribed tags (the pinned-tag
+	// list lives frontend-side in SharedPreferences); the frontend
+	// triggers the tag-scoped pass on pin/unpin with its tag list.
+	followMod.OnFollowsChanged(func() { runRetentionPass(e, nil) })
+
+	// Retention (implicit-endorsement ticket 04): one opportunistic
+	// eviction pass once the pump is standing — the per-friend budgets
+	// trim the cache left by the previous session. Runs on its own
+	// goroutine: Init must not block on store cleanup, and a failure
+	// here degrades storage hygiene, never startup.
+	go runRetentionPass(e, nil)
 
 	// Passed as parameters, not read from the package-level vars inside
 	// the loop: shutdownLocked nils reqQueue/done once torn down, and a
@@ -506,6 +519,27 @@ func purgeFirehose(self string) {
 
 // firehosePurgeFlag is the settings key guarding the one-time purge.
 const firehosePurgeFlag = "firehose_purge_done"
+
+// runRetentionPass triggers one retention.run eviction pass on e
+// (implicit-endorsement ticket 04): per-friend budget trim, per-tag
+// budget trim over tags, and the orphaned-comment sweep. Called at
+// startup after the pump stands and on follow changes; the frontend
+// calls it with its pinned-tag list on tag pin/unpin (pinned tags are
+// a frontend-SharedPreferences preference, so the backend has no
+// registry of them to read here). Failure is logged, never fatal —
+// storage hygiene degrades, the app does not.
+func runRetentionPass(e *v3engine.Engine, tags []string) {
+	payload, err := json.Marshal(struct {
+		SubscribedTags []string `json:"subscribedTags"`
+	}{SubscribedTags: tags})
+	if err != nil {
+		log.Printf("retention pass: %v\n", err)
+		return
+	}
+	if _, err := e.Handle(context.Background(), "retention", "run", payload); err != nil {
+		log.Printf("retention pass: %v\n", err)
+	}
+}
 
 // startEventPump stands up the inbound half of push delivery: wire
 // subscriptions covering every kind the modules declared (over-matching
