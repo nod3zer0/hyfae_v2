@@ -8,6 +8,14 @@ import (
 	"database/sql"
 )
 
+type CommunityNote struct {
+	PostID       string
+	AuthorPubkey string
+	Content      string
+	RawEvent     []byte
+	CreatedAt    int64
+}
+
 type DmMessage struct {
 	ID        string
 	Author    string

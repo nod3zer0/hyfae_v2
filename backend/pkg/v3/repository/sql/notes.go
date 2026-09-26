@@ -302,6 +302,52 @@ func (r *sqlNoteRepo) SaveMention(ctx context.Context, mentioningID, mentionedID
 // back with an invalid Timestamp and are dropped here — the backlinks
 // surface renders held notes, never bare references, and counts the
 // same set.
+
+// ─── community notes (sketch-gaps ticket 01) ──────────────────────────────────
+
+// SaveCommunityNote applies the latest-per-(post, author) upsert; see
+// UpsertCommunityNote's own query comment for the guard shape.
+func (r *sqlNoteRepo) SaveCommunityNote(ctx context.Context, n repository.CommunityNote) error {
+	return r.q.UpsertCommunityNote(ctx, db.UpsertCommunityNoteParams{
+		PostID:       n.PostID,
+		AuthorPubkey: n.AuthorPubkey,
+		Content:      n.Content,
+		RawEvent:     n.RawEvent,
+		CreatedAt:    n.CreatedAt,
+	})
+}
+
+// ListCommunityNotes returns every author's current note on one post,
+// oldest first. The anchor is re-derived from the raw event (Media's
+// rule: no columns of their own, never lost on a round-trip).
+func (r *sqlNoteRepo) ListCommunityNotes(ctx context.Context, postID string) ([]repository.CommunityNote, error) {
+	rows, err := r.q.ListCommunityNotesForPost(ctx, postID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]repository.CommunityNote, len(rows))
+	for i, row := range rows {
+		out[i] = repository.CommunityNote{
+			PostID:       row.PostID,
+			AuthorPubkey: row.AuthorPubkey,
+			Content:      row.Content,
+			Anchor:       network.AnchorFromNoteRaw(row.RawEvent),
+			RawEvent:     row.RawEvent,
+			CreatedAt:    row.CreatedAt,
+		}
+	}
+	return out, nil
+}
+
+// ─── mentions (shelf-mentions) ────────────────────────────────────────────────
+
+// ListMentionsOf returns the mentioning side as fully-loaded notes (tags
+// attached, one tx like every other note read). ListPostMentions is a
+// LEFT JOIN by design (backfill can deliver a mention before the
+// mentioning post); rows whose note this node has never ingested scan
+// back with an invalid Timestamp and are dropped here — the backlinks
+// surface renders held notes, never bare references, and counts the
+// same set.
 func (r *sqlNoteRepo) ListMentionsOf(ctx context.Context, postID string) ([]network.Note, error) {
 	var notes []network.Note
 	err := withTx(ctx, r.pool, r.q, func(q *db.Queries) error {

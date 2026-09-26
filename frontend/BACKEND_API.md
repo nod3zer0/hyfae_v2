@@ -69,6 +69,41 @@ _None._
 |---|---|
 | `comments` | `[]network.Note` |
 
+## community
+
+### community.create
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `postId` | `string` |
+| `content` | `string` |
+| `quote` | `string` |
+| `prefix` | `string` |
+| `suffix` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `note` | `repository.CommunityNote` |
+| `published` | `bool` |
+
+### community.list
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `postId` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `notes` | `[]repository.CommunityNote` |
+
 ## dm
 
 ### dm.conversations

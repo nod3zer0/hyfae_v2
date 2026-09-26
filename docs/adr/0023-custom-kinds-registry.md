@@ -30,4 +30,10 @@ One indexed answer to "which event kinds are Hyfae's own?" The reuse-NIP-by-defa
 
 Reused-but-loaded kinds that belong on the same map even though a NIP owns them: `kind:1` (posts), `kind:6` (reposts), `kind:1111` (comments), `kind:30002` (ticket 10's topic→relay signaling, per ADR 0013), and `kind:1985` (ticket 14's three-namespace flag scheme per ADR 0022 as amended — NIP-32 labels on `ugc`/`annotation`/`appreciation`).
 
+**Public, parameterized replaceable** — NIP-33 kinds whose (kind, pubkey, d-tag) address *is* the one-per-person-replaceable semantics, so the module registers the kind rather than reusing a comment kind:
+
+| Kind  | Module      | Constant           | What one event is                                          |
+| ----- | ----------- | ------------------ | ---------------------------------------------------------- |
+| 30005 | `community` | `KindCommunityNote` | One user's current community note on one post (sketch-gaps 01). |
+
 Future custom kinds: add a row here, don't write a new ADR per module. A kind graduates off this table only if a NIP absorbs it, at which point the module's constant points at the NIP and the row moves to the reused-but-loaded list.

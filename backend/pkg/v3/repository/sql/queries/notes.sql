@@ -139,6 +139,29 @@ WHERE n.kind = ? AND t.tag LIKE ?
 GROUP BY t.tag
 ORDER BY n DESC, t.tag ASC;
 
+
+-- Community notes on posts (sketch-gaps ticket 01): one author's
+-- current note on one post. Latest-per-(post, author), the wiki
+-- endorsements guard shape: a newer note replaces, a stale replay
+-- cannot flip a newer note back.
+-- name: UpsertCommunityNote :exec
+INSERT INTO community_notes (post_id, author_pubkey, content, raw_event, created_at)
+VALUES (?, ?, ?, ?, ?)
+ON CONFLICT(post_id, author_pubkey) DO UPDATE SET
+    content = excluded.content,
+    raw_event = excluded.raw_event,
+    created_at = excluded.created_at
+WHERE excluded.created_at > community_notes.created_at;
+
+-- Every author's current note on one post, oldest first - the post
+-- card's inline read.
+-- name: ListCommunityNotesForPost :many
+SELECT post_id, author_pubkey, content, raw_event, created_at
+FROM community_notes
+WHERE post_id = ?
+ORDER BY created_at ASC;
+
+
 -- name: DeleteFirehosePostsByOthers :execrows
 -- One-time purge of firehose-ingested kind:1 notes whose author is
 -- neither self nor followed. SQLite does not allow bound parameter

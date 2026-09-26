@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show SelectedContent;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../shared/models/context_note.dart';
@@ -22,8 +23,13 @@ import '../../../shared/widgets/context_list_widget.dart';
 import '../../../shared/widgets/feed_video_player.dart';
 import '../../../shared/widgets/tag_chip.dart';
 import '../../../shared/widgets/wot_score_badge.dart';
+import '../../community/community_note_provider.dart';
+import '../../community/widgets/community_note_card.dart';
+import '../../community/widgets/community_note_composer.dart';
 import '../../profile/profile_screen.dart';
+import '../../../src/core/identity/identity_provider.dart';
 import '../../wiki/models/wiki_block.dart';
+import '../../wiki/wiki_anchors.dart';
 import '../media_viewer_screen.dart';
 import '../post_debug_screen.dart';
 import '../post_wiki_context_provider.dart';
@@ -63,6 +69,11 @@ class TwitterPostCard extends ConsumerStatefulWidget {
 
 class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
     with ContentRatingMixin<TwitterPostCard> {
+  /// The currently selected span of the post's prose, when a
+  /// SelectionArea reports one (sketch-gaps ticket 01). Null when no
+  /// selection is active.
+  String? _selection;
+
   @override
   Post get ratingSubject => widget.post;
 
@@ -76,6 +87,48 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
     } else {
       super.navigateToThread();
     }
+  }
+
+  /// The "add context" toolbar button (sketch-gaps ticket 01): resolve
+  /// the selection into a span of the post's plain text and open the
+  /// community-note composer pre-anchored. A post is plain text, so
+  /// the selection matches directly — no markdown-tolerant pass
+  /// needed (unlike the wiki reading surface). An unmatchable or empty
+  /// selection still opens the composer, un-anchored: a whole-post
+  /// note beats failing the reader's intent.
+  void _handleAddCommunityNote(SelectableRegionState region) {
+    final String? selection = _selection;
+    region.clearSelection();
+    _selection = null;
+    WikiAnchor? anchor;
+    if (selection != null && selection.trim().isNotEmpty) {
+      final int start = widget.post.content.indexOf(selection);
+      if (start >= 0) {
+        anchor = buildAnchor(
+            widget.post.content, start, start + selection.length);
+      }
+    }
+    // Seed the composer with the viewer's own existing note when the
+    // loaded list already has one — one note per person, so an update
+    // is an edit of their own text, not a rewrite from scratch.
+    final AsyncValue<Map<String, dynamic>?> identity =
+        ref.read(identityProvider);
+    final String? selfPubkey = identity.value?['pubkey'] as String?;
+    final CommunityNoteView? existing = selfPubkey == null
+        ? null
+        : ref
+                .read(communityNotesProvider(widget.post.id))
+                .notes
+                .where(
+                    (CommunityNoteView n) => n.authorPubkey == selfPubkey)
+                .firstOrNull;
+    CommunityNoteComposer.show(
+      context,
+      postId: widget.post.id,
+      postAuthorNickname: widget.post.author.nickname ?? 'anon',
+      preAnchor: anchor,
+      existingNote: existing,
+    );
   }
 
   @override
@@ -163,8 +216,53 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
             ),
             const SizedBox(height: 7),
 
-            // Post text
-            Text(widget.post.content, style: HyfaeText.body),
+            // Post text — selectable so a span can be anchored a
+            // community note to (sketch-gaps ticket 01); the tap-to-
+            // open gesture stays on the card's InkWell, the
+            // SelectionArea only owns the selection toolbar.
+            SelectionArea(
+              onSelectionChanged: (SelectedContent? content) {
+                // plainText is null once the selection collapses; the
+                // toolbar's own copy action fires this too.
+                final String? text = content?.plainText;
+                _selection =
+                    (text == null || text.isEmpty) ? null : text;
+              },
+              contextMenuBuilder: (
+                BuildContext context,
+                SelectableRegionState selectableRegionState,
+              ) {
+                final bool canNote =
+                    _selection != null && _selection!.trim().isNotEmpty;
+                return AdaptiveTextSelectionToolbar.buttonItems(
+                  anchors: selectableRegionState.contextMenuAnchors,
+                  buttonItems: <ContextMenuButtonItem>[
+                    ...selectableRegionState.contextMenuButtonItems,
+                    ContextMenuButtonItem(
+                      label: 'add context',
+                      onPressed: canNote
+                          ? () {
+                              ContextMenuController.removeAny();
+                              _handleAddCommunityNote(selectableRegionState);
+                            }
+                          : null,
+                    ),
+                  ],
+                );
+              },
+              child: Text(widget.post.content, style: HyfaeText.body),
+            ),
+
+            // Community notes on this post (sketch-gaps ticket 01):
+            // the inline note rows, rendered under the prose. Never
+            // shown while the compass is out — the rating gesture owns
+            // the card then.
+            if (!showCompass)
+              CommunityNoteCard(
+                postId: widget.post.id,
+                postContent: widget.post.content,
+                postAuthorNickname: widget.post.author.nickname ?? 'anon',
+              ),
 
             // Trusted labels on this post (moderation, passive render):
             // a compact badge row, warnings amber, positives green.

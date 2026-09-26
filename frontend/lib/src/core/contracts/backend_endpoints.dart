@@ -31,6 +31,7 @@ abstract final class BackendEndpoints {
   static const String notificationModule = 'notification';
   static const String moderationModule = 'moderation';
   static const String retentionModule = 'retention';
+  static const String communityModule = 'community';
 
   // ── post / feed (the v3 post module) ────────────────────────────────────
 
@@ -175,6 +176,16 @@ abstract final class BackendEndpoints {
   static const String retentionSet = 'set';
   static const String retentionRun = 'run';
 
+  // ── community (notes on posts, sketch-gaps ticket 01) ───────────────────
+  //
+  // kind:30005 NIP-33 parameterized replaceable, d tag = post id: one
+  // note per person per post, replaced by address when re-noted. The
+  // create op's quote/prefix/suffix carry the anchor triple when the
+  // note is anchored to a selected span.
+
+  static const String communityCreate = 'create';
+  static const String communityList = 'list';
+
   // ── bazaar ─────────────────────────────────────────────────────────────
 
   static const String bazaarItemsList = 'items.list';
@@ -273,5 +284,6 @@ abstract final class BackendEndpoints {
     // tag pin/unpin (a scope change) with the pinned-tag list, which
     // lives frontend-side.
     retentionModule: [retentionGet, retentionSet, retentionRun],
+    communityModule: [communityCreate, communityList],
   };
 }

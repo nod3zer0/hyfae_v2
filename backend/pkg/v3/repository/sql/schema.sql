@@ -295,6 +295,26 @@ CREATE TABLE IF NOT EXISTS post_wiki_context (
 
 CREATE INDEX IF NOT EXISTS idx_post_wiki_context_post ON post_wiki_context(post_id);
 
+-- Community notes on posts (sketch-gaps ticket 01): one author's
+-- current note on one post, keyed exactly like the wire's NIP-33
+-- address (kind:30005, d tag = post id): latest-per-(post, author),
+-- where a newer note replaces an older one and a stale replay cannot
+-- resurrect a retracted one. The anchor triple lives in the raw event
+-- (re-derived on read, Media's rule); Content is denormalized here
+-- so the post card's read never parses raw JSON. Deliberately NOT
+-- REFERENCES notes(id): a note can arrive over the wire before the
+-- post it annotates (backfill ordering, same reasoning as
+-- post_labels), and an orphaned row is harmless since it only
+-- surfaces joined against a post this node holds.
+CREATE TABLE IF NOT EXISTS community_notes (
+    post_id      TEXT NOT NULL,
+    author_pubkey TEXT NOT NULL,
+    content      TEXT NOT NULL,
+    raw_event    BLOB NOT NULL,
+    created_at   INTEGER NOT NULL,
+    PRIMARY KEY (post_id, author_pubkey)
+);
+
 -- A node's personal wiki library: articles the local user has saved for
 -- later (ticket 19 group A). Article identity is the pair
 -- (author_pubkey, d_tag), matching ADR 0016 - the article, not any single

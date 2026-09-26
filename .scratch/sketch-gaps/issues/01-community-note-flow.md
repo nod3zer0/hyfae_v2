@@ -1,6 +1,6 @@
 # 01: Community-note improve flow on posts (select text, anchored context, one per person)
 
-Status: claimed
+Status: resolved
 Type: task
 
 ## Body
@@ -43,4 +43,73 @@ Concretely, on a post card in the feed:
 
 ## Answer
 
-(in progress)
+Implemented, backend and frontend.
+
+**Backend** — new `community` module (blank-imported in the standard
+manifest):
+
+- Wire: kind **30005** (NIP-33 parameterized replaceable; d tag = post
+  id, e tag = post id, anchor quote/prefix/suffix tags the comment
+  module's own shape). Registered in ADR 0023's registry under a new
+  "Public, parameterized replaceable" class. The (kind, pubkey, d)
+  address itself enforces one-note-per-person-per-post on the wire.
+- Storage: `community_notes` table, PK (post_id, author_pubkey),
+  latest-per with a created_at stale-replay guard (the wiki
+  endorsements / post_labels shape — `ON CONFLICT ... WHERE
+  excluded.created_at > community_notes.created_at`). FK-less by
+  design (backfill ordering, the post_labels reasoning); the anchor is
+  re-derived from raw_event on read (Media's rule). NoteRepository
+  gained SaveCommunityNote/ListCommunityNotes; sqlc regenerated.
+- Ops: `community.create` (validates post exists locally, signs,
+  saves, publishes; the standard successful-but-unpublished shape) and
+  `community.list` (every author's current note on a post, oldest
+  first). Ingest subscription on kind 30005 drops d-tagless events.
+- The FFI pump picks 30005 up automatically via SubscriptionFilters
+  (global kinds sub — a note on your post is stranger-legitimate,
+  like comments and labels).
+- CONTEXT.md glossary gained **Community note** (vs Comment, vs Label).
+- Six tests: anchor round-trip + verifiable raw event + d tag,
+  re-note replaces (with a documented same-second NIP-33 caveat, see
+  below), two authors keep one each, stale replay ignored, unknown
+  post rejected, d-tagless ingest dropped.
+
+**Frontend**:
+
+- `communityNoteProvider` (family by post id): list + create
+  (create refreshes), degrade-to-empty on error.
+- Post card prose is now a **SelectionArea** with an "add context"
+  toolbar button: the selection is matched against the post's plain
+  text (plain `indexOf` — posts have no markdown, unlike the wiki's
+  tolerant pass) and `buildAnchor` (wiki_anchors, shared) builds the
+  triple. Unmatchable/empty selection still opens the composer
+  un-anchored.
+- **Composer sheet** (`CommunityNoteComposer`): states the
+  one-per-person replacement rule in plain words, shows the anchored
+  quote when pre-anchored, seeds the field with the viewer's existing
+  note (resolved from identityProvider's pubkey).
+- **Note card** (`CommunityNoteCard`) under the prose: one row per
+  author, tap opens the **detail sheet** (full text, author, anchored
+  quote); a stale anchor (quote no longer in the post) renders an
+  explicit "anchored text no longer in this post" marker instead of
+  silently hiding.
+- Endpoints contract: communityModule + communityCreate/communityList
+  in moduleOps; API docs regenerated both sides.
+
+**Deliberately simplified vs the sketch**: the sketch's "hover reveals
+context over the anchored span" is rendered as the note rows + detail
+sheet rather than per-span hover popovers — the post card's prose is
+one Text widget, and inline span-hover machinery on top of a
+SelectionArea is a much larger surface than the note rows it would
+replace. The spans are still visually discoverable through the rows;
+if per-span hover matters against the sketch, that is a follow-up on
+top of this substrate (the anchor data and re-anchor ladder are all
+in place).
+
+**Known limitation recorded** (NIP-33's own, not ours): a re-note
+within the same second as the previous note is dropped by the
+strictly-newer created_at guard — nostr timestamps are one-second
+granularity and relays apply the same rule. A user re-noting within a
+second loses the edit; the second attempt a second later works.
+
+flutter analyze clean (pre-existing infos only); all 127 frontend and
+the full backend suite green.

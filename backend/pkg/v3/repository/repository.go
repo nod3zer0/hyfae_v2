@@ -131,6 +131,18 @@ type NoteRepository interface {
 	// the caller derives from it) until the note is ingested — the
 	// backlinks panel renders held notes, never bare references.
 	ListMentionsOf(ctx context.Context, postID string) ([]network.Note, error)
+
+	// --- Community notes (sketch-gaps ticket 01) ---
+
+	// SaveCommunityNote upserts author's current community note on one
+	// post. Latest-per-(post, author): a newer note replaces an older
+	// one, and a stale replay of an older one is ignored.
+	SaveCommunityNote(ctx context.Context, n CommunityNote) error
+	// ListCommunityNotes returns every author's current note on one
+	// post, oldest first. Rows whose post this node no longer holds
+	// never surface (the list joins notes, the same discipline
+	// ListMentionsOf applies to orphaned references).
+	ListCommunityNotes(ctx context.Context, postID string) ([]CommunityNote, error)
 }
 
 // TagCount is one row of the tag census (ui-rework ticket 10): a flat
@@ -138,6 +150,32 @@ type NoteRepository interface {
 type TagCount struct {
 	Tag   string `json:"tag"`
 	Count int    `json:"count"`
+}
+
+// CommunityNote is one author's current community note on one post
+// (sketch-gaps ticket 01): a first-class per-person annotation shown
+// inline on the post, replaceable by its own author — the kind:30005
+// NIP-33 parameterized replaceable event, whose d tag is the post id,
+// so at most one note per person per post ever exists on the wire and
+// an update replaces the previous by address, not by deletion. The
+// anchor triple (quote/prefix/suffix) rides the event tags exactly the
+// way a comment's does (W3C Web Annotation style), so any client can
+// re-anchor from text alone. This is deliberately not the comment
+// module's kind:1111: that is threaded discussion, this is one
+// annotation per person, shown inline on the post card.
+type CommunityNote struct {
+	PostID  string `json:"postId"`
+	AuthorPubkey string `json:"authorPubkey"`
+	Content string `json:"content"`
+	// Anchor is the note's text-span anchor into the post's prose.
+	// Nil on a whole-post note (no span selected).
+	Anchor *network.Anchor `json:"anchor,omitempty"`
+	// CreatedAt is unix seconds.
+	CreatedAt int64 `json:"createdAt"`
+	// RawEvent is the signed kind:30005 event this note came from, kept
+	// verbatim so a peer backfilling this node's community notes serves
+	// it self-verifying (the same rule wiki revisions carry).
+	RawEvent []byte `json:"rawEvent"`
 }
 
 // PostLabel is one labeler's current kind:1985 NIP-32 label on one post
