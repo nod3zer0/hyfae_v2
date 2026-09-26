@@ -671,11 +671,22 @@ func (p *Post) handleTagCounts(ctx context.Context, req TagCountsRequest) (TagCo
 	return TagCountsResponse{Tags: tags}, nil
 }
 
+// maxFeedLimit is the hard ceiling on any feed request's limit
+// (implicit-endorsement spec Q13): the frontend computes page sizes
+// from its viewport, and this clamp is what makes "the frontend asks
+// reasonably" a structural guarantee rather than a convention — no
+// caller, present or future, can resurrect the all-posts payload the
+// original freeze was.
+const maxFeedLimit = 100
+
 // capFeed applies req.Limit after sorting, not in SQL: every feed path
 // already sorts newest-first in Go, and the limit is a payload bound
 // (FFI JSON size), not a query semantic — the same reasoning wiki's
 // trending limit uses.
 func capFeed(notes []network.Note, limit int) []network.Note {
+	if limit > maxFeedLimit {
+		limit = maxFeedLimit
+	}
 	if limit <= 0 || len(notes) <= limit {
 		return notes
 	}

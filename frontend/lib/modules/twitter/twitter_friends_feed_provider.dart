@@ -7,6 +7,7 @@ import '../../shared/engine_provider.dart';
 import '../../shared/models/post.dart';
 import '../../shared/models/serializers/post_serializer.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
+import 'feed_page_size.dart';
 import 'twitter_feed_provider.dart';
 
 /// The Friends tab's feed: posts by the people the local user follows
@@ -70,7 +71,8 @@ class AuthorPostsController extends Notifier<TwitterFeedState> {
         operation: BackendEndpoints.twitterFeedGet,
         payload: <String, Object?>{
             'authors': <String>[target],
-            'limit': 50,
+            // Viewport-computed page (spec Q13), not a fixed 50.
+            'limit': defaultFeedPageSize,
           },
       );
       final List<dynamic> rawPosts = payload['posts'] as List? ?? [];
@@ -122,7 +124,9 @@ class TwitterFriendsFeedController extends Notifier<TwitterFeedState> {
         operation: BackendEndpoints.twitterFeedGet,
         payload: <String, Object?>{
           'authors': authors,
-          'limit': 50,
+          // Viewport-computed page (spec Q13): what fits plus buffer,
+          // never a fixed over-ask.
+          'limit': defaultFeedPageSize,
         },
       );
 

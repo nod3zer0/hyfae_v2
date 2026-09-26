@@ -8,6 +8,7 @@ import '../../shared/models/profile.dart';
 import '../../shared/models/serializers/post_serializer.dart';
 import '../../src/core/contracts/backend_contracts.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
+import 'feed_page_size.dart';
 
 class TwitterFeedState {
   const TwitterFeedState({this.posts = const <Post>[], this.loading = false});
@@ -55,7 +56,12 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
               module: BackendEndpoints.postModule,
               operation: BackendEndpoints.twitterFeedGet,
               type: EngineOperationType.query,
-              payload: const <String, Object?>{'limit': 40},
+              payload: const <String, Object?>{
+                // Viewport-computed page (spec Q13), not a fixed 40:
+                // the shared default (no BuildContext to measure from
+                // here); the backend ceiling clamps the top.
+                'limit': defaultFeedPageSize,
+              },
             ),
           );
     } catch (_) {

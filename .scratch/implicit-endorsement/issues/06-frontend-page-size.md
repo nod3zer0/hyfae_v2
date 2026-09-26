@@ -1,6 +1,6 @@
 # 06 - Frontend viewport-computed page size
 
-Status: open
+Status: resolved
 
 Blocked by: (none)
 

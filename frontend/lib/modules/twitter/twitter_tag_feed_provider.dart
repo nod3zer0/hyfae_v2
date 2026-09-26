@@ -5,6 +5,7 @@ import '../../shared/models/post.dart';
 import '../../shared/models/serializers/post_serializer.dart';
 import '../../src/core/contracts/backend_contracts.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
+import 'feed_page_size.dart';
 import 'twitter_feed_provider.dart';
 
 final twitterTagFeedProvider = NotifierProvider.autoDispose
@@ -37,7 +38,10 @@ class TwitterTagFeedController extends Notifier<TwitterFeedState> {
               type: EngineOperationType.query,
               payload: <String, Object?>{
                 'tag': tag,
-                'limit': 50,
+                // Viewport-computed page (spec Q13), not a fixed 50: the
+                // notifier has no BuildContext to measure, so the shared
+                // default applies; the backend ceiling clamps the top.
+                'limit': defaultFeedPageSize,
               },
             ),
           );
