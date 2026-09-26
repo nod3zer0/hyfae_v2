@@ -137,11 +137,22 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
 
     // The feed filter ranks the fetched posts client-side (ticket 05:
     // post.feed has no sort params; the dials never touch rating state).
+    // NOTE: the sort must happen on a plain if, not a conditional
+    // expression — `cond ? a : b..sort()` parses the cascade onto the
+    // whole ternary result, which at the neutral default IS the
+    // provider's const [] (unmodifiable: the "Cannot modify an
+    // unmodifiable list" crash on every feed rebuild) and otherwise
+    // is the provider's own list being mutated in place as a build
+    // side effect.
     final FeedFilter filter = ref.watch(feedFilterProvider).filter;
-    final List<Post> rankedPosts = filter.isNeutral
-        ? feedState.posts
-        : <Post>[...feedState.posts]..sort((Post a, Post b) =>
-            filter.score(b, DateTime.now()).compareTo(filter.score(a, DateTime.now())));
+    final List<Post> rankedPosts;
+    if (filter.isNeutral) {
+      rankedPosts = feedState.posts;
+    } else {
+      rankedPosts = <Post>[...feedState.posts];
+      rankedPosts.sort((Post a, Post b) =>
+          filter.score(b, DateTime.now()).compareTo(filter.score(a, DateTime.now())));
+    }
 
     return Scaffold(
       body: CustomScrollView(

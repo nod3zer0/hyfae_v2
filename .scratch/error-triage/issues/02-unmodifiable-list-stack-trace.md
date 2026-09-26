@@ -31,16 +31,39 @@ No root cause identified from static reading.
 
 ## Answer
 
-Mitigation shipped: `FlutterError.onError` in `frontend/lib/main.dart`
-now prints `details.stack` alongside the exception, so the next
-occurrence names its caller and turns this from a diagnosis into a
-one-line fix. The error is non-fatal (the framework recovers), so this
-waits on reproduction rather than speculative patching.
+Root cause found and fixed (the stack-trace mitigation paid off
+immediately — the user sent the trace on the next occurrence):
 
-Related finding from the user's follow-up report ("in few seconds it
-freezes. Its too resource hungry"): the freeze itself is ticket 01's
-firehose (ingestion flood + a 24k-post feed payload), not this
-unmodifiable-list error. The error is non-fatal (the framework recovers), so
+`twitter_feed_screen.dart:143` ranked posts with a conditional
+expression carrying a cascade:
+
+```dart
+final rankedPosts = filter.isNeutral
+    ? feedState.posts
+    : <Post>[...feedState.posts]..sort(...);
+```
+
+Dart's grammar types conditional branches as `expressionWithoutCascade`,
+so the cascade binds to the whole ternary *result*:
+
+```dart
+(filter.isNeutral ? feedState.posts : <Post>[...])..sort(...)
+```
+
+At the neutral default (what every fresh install runs) that sorts the
+provider's own `const <Post>[]` — unmodifiable, hence the throw on
+every feed rebuild (x4 = one per slice/state rebuild; the media_kit
+correlation was coincidence: the first Player constructs in the same
+rebuild batch). The non-neutral path had a second latent bug — the
+copy was the intended sort target but the provider's list got mutated
+in place on the neutral path.
+
+Fix: plain `if/else` — neutral passes the list through untouched, the
+ranked path sorts its own copy. Audited every other cascade-mutation
+site in the codebase (`..sort`/`..clear`/`..addAll`): all the others
+are statement-position cascades over locally-built lists, which is the
+safe form. The `FlutterError.onError` stack-trace printing stays — it
+is what turned a two-week mystery into a one-minute fix. The error is non-fatal (the framework recovers), so
 this waits on reproduction rather than speculative patching.
 
 ## Comments

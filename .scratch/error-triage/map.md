@@ -57,13 +57,14 @@ record for the one that resisted a root cause.
   appears unwrapped on the wire (NIP-59 only exposes the gift wrap's
   kind 1059), wiki's 8821 is a public kind. The two never meet. Closed
   with no code change.
-- **02 unmodifiable list**: no root cause found in app code or the
-  pinned package versions (markdown, flutter_markdown_plus, media_kit
-  1.2.6/1.3.1, shared_preferences, Flutter framework selection/
-  toolbar/table code). Error appears immediately after the first
-  media_kit `NativeReferenceHolder: Allocated` log (first Player
-  construction for a video post). Mitigation: FlutterError.onError now
-  prints the full stack trace so the next occurrence names its caller.
+- **02 unmodifiable list**: root cause was a conditional-expression
+  cascade in `twitter_feed_screen.dart`'s build — `cond ? a : b..sort()`
+  binds the cascade to the ternary result, so the neutral-filter
+  default sorted the provider's own `const []` (unmodifiable). The
+  media_kit timing correlation was coincidence (same rebuild batch).
+  Fixed with a plain if/else; every other cascade site in the codebase
+  audited safe (statement position, local lists). The stack-trace
+  printing in FlutterError.onError is what identified it.
   `.scratch/error-triage/issues/02-unmodifiable-list-stack-trace.md`
 - **revision-context provider error**: fixed in change `xllysxrp`
   (build() returning empty state + scheduleMicrotask deferral);
