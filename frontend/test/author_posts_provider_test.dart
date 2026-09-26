@@ -99,9 +99,9 @@ void main() {
         ProviderContainer(overrides: [engineProvider.overrideWithValue(engine)]);
     addTearDown(container.dispose);
 
-    // Watch the own-profile family member (arg: null).
+    // Watch the own-profile family member (author: null).
     final listener = container.listen(
-      authorPostsProvider(null),
+      authorPostsProvider((author: null, tag: null)),
       (_, __) {},
     );
 
@@ -126,7 +126,7 @@ void main() {
     addTearDown(container.dispose);
 
     final listener = container.listen(
-      authorPostsProvider('other-key'),
+      authorPostsProvider((author: 'other-key', tag: null)),
       (_, __) {},
     );
 
@@ -142,6 +142,31 @@ void main() {
     final feed = _feedRequestIn(engine);
     expect(feed, isNotNull);
     expect(feed!.payload['authors'], <String>['other-key']);
+    expect(feed.payload.containsKey('tag'), isFalse,
+        reason: 'an unset tag filter omits the key entirely');
+
+    final state = listener.read();
+    expect(state.loading, isFalse);
+    expect(state.posts, hasLength(1));
+  });
+
+  test('a tag filter rides the family key into the feed query', () async {
+    final engine = _AuthorPostsEngine(selfPubkey: 'self-key');
+    final container =
+        ProviderContainer(overrides: [engineProvider.overrideWithValue(engine)]);
+    addTearDown(container.dispose);
+    final listener = container.listen(
+      authorPostsProvider((author: 'other-key', tag: 'mycology')),
+      (_, __) {},
+    );
+
+    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+
+    final feed = _feedRequestIn(engine);
+    expect(feed, isNotNull);
+    expect(feed!.payload['authors'], <String>['other-key']);
+    expect(feed.payload['tag'], 'mycology');
 
     final state = listener.read();
     expect(state.loading, isFalse);
@@ -155,7 +180,7 @@ void main() {
         ProviderContainer(overrides: [engineProvider.overrideWithValue(engine)]);
     addTearDown(container.dispose);
     final listener = container.listen(
-      authorPostsProvider('other-key'),
+      authorPostsProvider((author: 'other-key', tag: null)),
       (_, __) {},
     );
 

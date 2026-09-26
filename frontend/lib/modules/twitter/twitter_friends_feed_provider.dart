@@ -22,6 +22,14 @@ final twitterFriendsFeedProvider =
       TwitterFriendsFeedController.new,
     );
 
+/// What the profile's posts section is reading (sketch-gaps ticket 02):
+/// the viewed pubkey (null = self, the profile screen's own
+/// viewingOther distinction) plus an optional tag filter — the
+/// expertise cloud's chip tap selects it, and the posts list narrows to
+/// the author's posts under that tag via the same `post.feed
+/// {authors, tag}` intersection the tag feed uses.
+typedef AuthorPostsQuery = ({String? author, String? tag});
+
 /// One author's posts (lvp-finishing ticket 04): the profile screen's
 /// posts section, family-keyed by the viewed pubkey (null = self, the
 /// profile screen's own viewingOther distinction). Backed by
@@ -30,17 +38,44 @@ final twitterFriendsFeedProvider =
 /// (author + optional tag filter over the same read), migrating is a
 /// one-line op swap here.
 final authorPostsProvider = NotifierProvider.autoDispose
-    .family<AuthorPostsController, TwitterFeedState, String?>(
-  (String? author) => AuthorPostsController(author),
+    .family<AuthorPostsController, TwitterFeedState, AuthorPostsQuery>(
+  (AuthorPostsQuery query) => AuthorPostsController(query),
 );
 
-class AuthorPostsController extends Notifier<TwitterFeedState> {
-  AuthorPostsController(this.author);
+/// The tag currently filtering the profile's posts section
+/// (sketch-gaps ticket 02), keyed by the viewed pubkey (null = self) so
+/// two open profiles keep separate selections. null means no filter.
+/// Set by the expertise cloud's chip taps, cleared by the filter banner
+/// on the posts section.
+final selectedProfileTagProvider = NotifierProvider.autoDispose
+    .family<SelectedProfileTagController, String?, String?>(
+  (String? author) => SelectedProfileTagController(author),
+);
 
-  /// The viewed profile's pubkey, or null for the own profile — resolved
-  /// to self's pubkey inside _fetch, since post.feed's authors filter
-  /// always needs a concrete key.
+class SelectedProfileTagController extends Notifier<String?> {
+  SelectedProfileTagController(this.author);
+
+  /// The viewed profile's pubkey, or null for self — the family key.
   final String? author;
+
+  @override
+  String? build() => null;
+
+  /// Selects [tag] (null clears), tap-to-toggle semantics handled by
+  /// the caller.
+  void select(String? tag) => state = tag;
+}
+
+class AuthorPostsController extends Notifier<TwitterFeedState> {
+  AuthorPostsController(this.query);
+
+  /// The viewed profile's pubkey (null for the own profile — resolved
+  /// to self's pubkey inside _fetch, since post.feed's authors filter
+  /// always needs a concrete key) and the optional tag filter from the
+  /// expertise cloud.
+  final AuthorPostsQuery query;
+
+  String? get author => query.author;
 
   @override
   TwitterFeedState build() {
@@ -70,10 +105,16 @@ class AuthorPostsController extends Notifier<TwitterFeedState> {
         module: BackendEndpoints.postModule,
         operation: BackendEndpoints.twitterFeedGet,
         payload: <String, Object?>{
-            'authors': <String>[target],
-            // Viewport-computed page (spec Q13), not a fixed 50.
-            'limit': defaultFeedPageSize,
-          },
+          'authors': <String>[target],
+          // The expertise cloud's tag filter (sketch-gaps ticket 02):
+          // post.feed intersects authors and tag backend-side; omit the
+          // key entirely when unset so the request stays the unfiltered
+          // author feed, not an explicit empty-string tag.
+          if (query.tag != null && query.tag!.isNotEmpty)
+            'tag': query.tag!,
+          // Viewport-computed page (spec Q13), not a fixed 50.
+          'limit': defaultFeedPageSize,
+        },
       );
       final List<dynamic> rawPosts = payload['posts'] as List? ?? [];
       final List<Post> posts = rawPosts

@@ -476,7 +476,9 @@ class _PostsTab extends ConsumerWidget {
           // Posts section (lvp-finishing ticket 04): the viewed author's
           // posts via post.feed {authors} — self for the own profile,
           // the tapped author for external ones (so profile navigation
-          // from the feed/tap-on-author shows their posts too).
+          // from the feed/tap-on-author shows their posts too). The
+          // expertise cloud's chip tap (sketch-gaps ticket 02) narrows
+          // this list to one tag.
           _AuthorPostsSection(authorPubkey: authorPubkey),
 
           // The shelf (shelf-mentions): the same author's posts but flat
@@ -900,40 +902,89 @@ class _AuthorPostsSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final TwitterFeedState posts = ref.watch(authorPostsProvider(authorPubkey));
+    // The expertise cloud's chip tap (sketch-gaps ticket 02): the tag
+    // lives in selectedProfileTagProvider and rides the family key into
+    // the fetch, so a tap re-queries with {authors, tag} and a clear
+    // restores the unfiltered author feed.
+    final String? selectedTag = ref.watch(
+      selectedProfileTagProvider(authorPubkey),
+    );
+    final TwitterFeedState posts = ref.watch(
+      authorPostsProvider((author: authorPubkey, tag: selectedTag)),
+    );
 
-    if (posts.loading) {
-      return const Padding(
-        padding: EdgeInsets.all(24.0),
-        child: Center(
-          child: CircularProgressIndicator(color: HyfaeColors.accent),
-        ),
-      );
-    }
-    if (posts.posts.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.all(24.0),
-        child: Center(
-          child: Text(
-            authorPubkey == null
-                ? '— no posts yet —'
-                : '— no posts from this node yet —',
-            style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 12),
-          ),
-        ),
-      );
-    }
     return Column(
       children: <Widget>[
-        for (final post in posts.posts)
-          TwitterPostCard(
-            post: post,
-            onOpen: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => TwitterPostScreen(postId: post.id),
-              ),
+        // The active filter, stated plainly above the narrowed list —
+        // without it, a filtered list looks like the author having
+        // written only posts about one topic.
+        if (selectedTag != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(0, 0, 0, 8),
+            child: Row(
+              children: <Widget>[
+                const Icon(Icons.filter_alt_outlined,
+                    size: 13, color: HyfaeColors.accent),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'posts in #$selectedTag',
+                    style: const TextStyle(
+                        color: HyfaeColors.textMuted, fontSize: 11),
+                  ),
+                ),
+                InkWell(
+                  onTap: () {
+                    ref
+                        .read(selectedProfileTagProvider(authorPubkey).notifier)
+                        .select(null);
+                  },
+                  borderRadius: BorderRadius.circular(10),
+                  child: const Padding(
+                    padding:
+                        EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    child: Text(
+                      'clear',
+                      style: TextStyle(
+                          color: HyfaeColors.accent, fontSize: 11),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
+        if (posts.loading)
+          const Padding(
+            padding: EdgeInsets.all(24.0),
+            child: Center(
+              child: CircularProgressIndicator(color: HyfaeColors.accent),
+            ),
+          )
+        else if (posts.posts.isEmpty)
+          Padding(
+            padding: const EdgeInsets.all(24.0),
+            child: Center(
+              child: Text(
+                selectedTag != null
+                    ? '— no posts in #$selectedTag yet —'
+                    : authorPubkey == null
+                        ? '— no posts yet —'
+                        : '— no posts from this node yet —',
+                style: const TextStyle(
+                    color: HyfaeColors.textMuted, fontSize: 12),
+              ),
+            ),
+          )
+        else
+          for (final post in posts.posts)
+            TwitterPostCard(
+              post: post,
+              onOpen: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => TwitterPostScreen(postId: post.id),
+                ),
+              ),
+            ),
       ],
     );
   }
@@ -1099,14 +1150,23 @@ class _SendFriendRequestButton extends ConsumerWidget {
 // ════════════════════════════════════════════════════════════════════════════
 
 /// The expertise section of another user's profile (ui-rework ticket
-/// 11): tag rows with the viewer's own average quality rating and the
-/// count of that author's posts the viewer rated. Viewer-relative by
+/// 11, reshaped per the sketch in sketch-gaps ticket 02): a tag cloud
+/// of the viewer's own per-tag ratings — the top tags rendered large
+/// (more expertise = bigger), the rest as a smaller pile. Tapping a chip
+/// filters the profile's posts list to that tag. Viewer-relative by
 /// construction — the header says so in plain words, and no global
 /// reputation score is rendered anywhere (the ui-ux principle).
 class _ExpertiseSection extends ConsumerWidget {
   const _ExpertiseSection({required this.authorPubkey});
 
   final String authorPubkey;
+
+  /// How many tags render in the large top row before the rest fall
+  /// into the "rest of tags" pile. The cloud is a ranking of the
+  /// viewer's own rating volume (expertiseProvider sorts count desc),
+  /// so a fixed top slice keeps the chart readable for tag-heavy
+  /// authors without hiding the tail.
+  static const int _topTags = 5;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1165,47 +1225,90 @@ class _ExpertiseSection extends ConsumerWidget {
             ),
           );
         }
+
+        final String? selectedTag =
+            ref.watch(selectedProfileTagProvider(authorPubkey));
+        final List<ExpertiseView> top = rows.take(_topTags).toList();
+        final List<ExpertiseView> rest = rows.skip(_topTags).toList();
+
+        Widget chip(ExpertiseView row, {required bool large}) {
+          final bool selected = row.tag == selectedTag;
+          return InkWell(
+            onTap: () {
+              // Tap-to-toggle: tapping the active tag clears the filter
+              // again, so the way back out is the same gesture as the
+              // way in.
+              ref
+                  .read(selectedProfileTagProvider(authorPubkey).notifier)
+                  .select(selected ? null : row.tag);
+            },
+            borderRadius: BorderRadius.circular(large ? 14 : 10),
+            child: Container(
+              padding: EdgeInsets.symmetric(
+                  horizontal: large ? 14 : 10, vertical: large ? 8 : 5),
+              decoration: BoxDecoration(
+                color: selected ? HyfaeColors.accent : HyfaeColors.card,
+                borderRadius: BorderRadius.circular(large ? 14 : 10),
+                border: Border.all(
+                  color: selected ? HyfaeColors.accent : HyfaeColors.border,
+                  width: 0.5,
+                ),
+              ),
+              child: Text(
+                '#${row.tag}',
+                // The viewer's own mean quality and count — the numbers
+                // the old text rows carried. They don't belong on the
+                // chip itself (a cloud is the ranking), but they stay one
+                // long-press away, still labeled as the viewer's view.
+                semanticsLabel:
+                    '#${row.tag}: ${(row.avgQuality * 5).toStringAsFixed(1)} '
+                    'out of 5, ${row.count} rated by you',
+                style: TextStyle(
+                  // More expertise = bigger: the top tags scale up with
+                  // their rank within the top slice (the count-desc sort
+                  // is the rank), the pile stays small and flat.
+                  fontSize: large
+                      ? (18.0 - top.indexOf(row) * 1.5).clamp(12.0, 18.0)
+                      : 11.0,
+                  fontWeight: large ? FontWeight.w600 : FontWeight.w400,
+                  color: selected ? Colors.white : HyfaeColors.text,
+                ),
+              ),
+            ),
+          );
+        }
+
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            for (final ExpertiseView row in rows)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 12, vertical: 10),
-                  decoration: BoxDecoration(
-                    color: HyfaeColors.card,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: HyfaeColors.border, width: 0.5),
-                  ),
-                  child: Row(
-                    children: <Widget>[
-                      const Icon(Icons.tag,
-                          size: 14, color: HyfaeColors.accent),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          '#${row.tag}',
-                          style: const TextStyle(
-                            color: HyfaeColors.text,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                      // The viewer's own mean quality — labeled by the
-                      // section header as your view, never a global score.
-                      Text(
-                        '${(row.avgQuality * 5).toStringAsFixed(1)}/5 '
-                        '· ${row.count} rated',
-                        style: const TextStyle(
-                            color: HyfaeColors.textMuted, fontSize: 11),
-                      ),
-                    ],
-                  ),
+            // The cloud: top tags at rank-scaled sizes.
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: <Widget>[
+                for (final ExpertiseView row in top) chip(row, large: true),
+              ],
+            ),
+            if (rest.isNotEmpty) ...<Widget>[
+              const SizedBox(height: 12),
+              Text(
+                'rest of tags',
+                style: const TextStyle(
+                  color: HyfaeColors.textDim,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 0.5,
                 ),
               ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: <Widget>[
+                  for (final ExpertiseView row in rest) chip(row, large: false),
+                ],
+              ),
+            ],
           ],
         );
       },
