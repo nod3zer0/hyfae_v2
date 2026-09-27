@@ -341,6 +341,51 @@ func (e *WoTEngine) GetRankedFeed(tag string) []ScoredNode {
 	return ranked
 }
 
+// PeerTrustIn averages every peer's reported score for targetID under
+// tag, over the peers whose friendship this node has already honored by
+// ingesting their vectors (IngestBulk's gatekeeping wrote only accepted
+// friends' rows — see ingestTrustShare's sender check). This is the
+// inbound view the own-profile radar renders: "how the people who share
+// their trust with me rate me, per tag". Self's own self-vector scores
+// never appear here; a target nobody reported on is simply absent from
+// every row, not zero.
+func (e *WoTEngine) PeerTrustIn(tag, targetID string) (float64, int) {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+
+	sum, n := 0.0, 0
+	for _, row := range e.peerMatrix[tag] {
+		if s, ok := row[targetID]; ok {
+			sum += s
+			n++
+		}
+	}
+	if n == 0 {
+		return 0, 0
+	}
+	return sum / float64(n), n
+}
+
+// PeerTagsFor lists every tag at least one ingested peer has reported a
+// score for targetID under — the axis set for the own-profile radar,
+// derived from the data rather than assumed.
+func (e *WoTEngine) PeerTagsFor(targetID string) []string {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+
+	tags := make([]string, 0, len(e.peerMatrix))
+	for tag, senders := range e.peerMatrix {
+		for _, targets := range senders {
+			if _, ok := targets[targetID]; ok {
+				tags = append(tags, tag)
+				break
+			}
+		}
+	}
+	sort.Strings(tags)
+	return tags
+}
+
 // ─── Rehydration ───────────────────────────────────────────────────────────────
 
 // Rehydrate rebuilds a fully materialised engine from a persisted trust

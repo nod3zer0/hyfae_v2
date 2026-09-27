@@ -283,6 +283,13 @@ type PostWithEngagement struct {
 	NumRaters    int     `json:"numRaters"`
 	AvgQuality   float64 `json:"avgQuality"`
 	AvgAgreement float64 `json:"avgAgreement"`
+	// AuthorTrust is this node's materialised trust in the post's
+	// author, per tag the post carries — the expertise read the tag
+	// chips render next to each tag and the feed filter's trust axis
+	// ranks on. A tag the viewer never rated the author under is
+	// absent, never a lying zero. Nil only when no trust graph is
+	// configured (the storeless test shape).
+	AuthorTrust map[string]float64 `json:"authorTrust,omitempty"`
 }
 
 // GetRequest asks for one post by event id — the single-post read behind
@@ -946,6 +953,20 @@ func (p *Post) attachEngagement(ctx context.Context, notes []network.Note) ([]Po
 		return nil, fmt.Errorf("post: load rating summaries: %w", err)
 	}
 
+	// The author-trust walk (trust-surfacing ticket 01): one engine
+	// rehydrate for the whole batch, then one GetScore per distinct
+	// (author, tag) — the per-author memo means a multi-post,
+	// multi-tag feed never re-queries an author's tag twice. Same
+	// Rehydrate-per-call shape handleGetContext already established.
+	var engine *wot.WoTEngine
+	if p.wotStore != nil {
+		engine, err = wot.Rehydrate(ctx, p.wotStore)
+		if err != nil {
+			return nil, fmt.Errorf("post: rehydrate trust graph: %w", err)
+		}
+	}
+	authorMemo := map[string]map[string]float64{}
+
 	out := make([]PostWithEngagement, len(notes))
 	for i, n := range notes {
 		eng := PostWithEngagement{
@@ -957,6 +978,30 @@ func (p *Post) attachEngagement(ctx context.Context, notes []network.Note) ([]Po
 			eng.NumRaters = s.NumRaters
 			eng.AvgQuality = s.AvgQuality
 			eng.AvgAgreement = s.AvgAgreement
+		}
+		if engine != nil && len(n.Tags) > 0 {
+			pk := n.Author.Node.Pubkey
+			trust, memoed := authorMemo[pk]
+			if !memoed {
+				trust = make(map[string]float64, len(n.Tags))
+				for _, tag := range n.Tags {
+					if score, found := engine.GetScore(tag, pk); found {
+						trust[tag] = score
+					}
+				}
+				authorMemo[pk] = trust
+			}
+			if len(trust) > 0 {
+				// Per-post copy: every post carries only its own
+				// tags' trust entries, never another post's tags that
+				// happen to share the author.
+				eng.AuthorTrust = make(map[string]float64, len(n.Tags))
+				for _, tag := range n.Tags {
+					if score, ok := trust[tag]; ok {
+						eng.AuthorTrust[tag] = score
+					}
+				}
+			}
 		}
 		out[i] = eng
 	}

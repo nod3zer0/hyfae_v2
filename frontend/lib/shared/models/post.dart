@@ -51,6 +51,7 @@ class Post {
     this.repostCount = 0,
     this.likeCount = 0,
     this.avgAgreement,
+    this.authorTrustPerTag = const {},
     this.isBoostedByNetwork = false,
     this.tags = const [],
     this.aggregatedContext,
@@ -71,6 +72,12 @@ class Post {
   /// display) — the feed-filter's agreement axis ranks consensus
   /// strength, not direction (ui-rework ticket 05).
   final double? avgAgreement;
+  /// The *viewer's* trust in this post's author, per tag the post
+  /// carries (authorTrust on the wire, 0..1, trust-surfacing ticket 01).
+  /// A tag the viewer never rated the author under is absent — the
+  /// tag-chip expertise read; an empty map means "rated nothing under
+  /// any of this post's tags".
+  final Map<String, double> authorTrustPerTag;
   final bool isBoostedByNetwork;
   final List<String> tags;
   final AggregatedContext? aggregatedContext;
@@ -92,6 +99,7 @@ class Post {
     int? repostCount,
     int? likeCount,
     double? avgAgreement,
+    Map<String, double>? authorTrustPerTag,
     bool? isBoostedByNetwork,
     List<String>? tags,
     AggregatedContext? aggregatedContext,
@@ -108,6 +116,7 @@ class Post {
       repostCount: repostCount ?? this.repostCount,
       likeCount: likeCount ?? this.likeCount,
       avgAgreement: avgAgreement ?? this.avgAgreement,
+      authorTrustPerTag: authorTrustPerTag ?? this.authorTrustPerTag,
       isBoostedByNetwork: isBoostedByNetwork ?? this.isBoostedByNetwork,
       tags: tags ?? this.tags,
       aggregatedContext: aggregatedContext ?? this.aggregatedContext,

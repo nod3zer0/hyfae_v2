@@ -667,6 +667,18 @@ _None._
 |---|---|
 | `agreements` | `[]rating.FriendAgreement` |
 
+### rating.friendTrustOf
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `tags` | `[]rating.FriendTrustTag` |
+
 ### rating.get
 
 **Request**
@@ -765,6 +777,21 @@ _None._
 |---|---|
 | `score` | `float64` |
 | `found` | `bool` |
+
+### rating.trustForPerson
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `person` | `string` |
+| `tags` | `[]string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `trust` | `map[string]float64` |
 
 ## relay
 

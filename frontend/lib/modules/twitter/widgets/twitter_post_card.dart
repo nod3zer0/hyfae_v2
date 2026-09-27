@@ -355,6 +355,11 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                 children: widget.post.tags
                     .map((tag) => TagChip(
                           tag: tag,
+                          // Author expertise next to the tag
+                          // (trust-surfacing ticket 01): the viewer's
+                          // trust in this post's author under this tag.
+                          // Absent when unrated — never zero.
+                          trust: widget.post.authorTrustPerTag[tag],
                           onTap: widget.onTapTag != null
                               ? () => widget.onTapTag!(tag)
                               : null,

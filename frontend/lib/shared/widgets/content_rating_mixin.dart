@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../modules/profile/expertise_provider.dart';
 import '../../modules/trust/rating_service.dart';
 import '../../modules/twitter/twitter_post_screen.dart';
 import '../../modules/wiki/wiki_edit_screen.dart';
@@ -88,6 +89,13 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
         // lvp-finishing ticket 03's symptom A: the backend was right,
         // only nothing invalidated the old number.
         onRatedSelf?.call();
+        // Same staleness for the author's per-tag trust (trust-surfacing
+        // ticket 01): rating a post recomputes the author's trust under
+        // its tags, so the profile radar/cloud and any other live
+        // expertise read of this author must refetch. Invalidating the
+        // family drops every cached instance, keyed as they are by
+        // person — over-broad only in that other authors' caches go too.
+        ref.invalidate(expertiseProvider);
         showRatingNudges(weight: weight, agreement: x);
       }
     } catch (e) {

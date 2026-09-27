@@ -96,6 +96,13 @@ abstract final class BackendEndpoints {
   static const String ratingDisputesFor = 'disputesFor';
   static const String ratingHistory = 'history';
 
+  // trust-surfacing ticket 01: the per-tag author-trust reads. The
+  // batched trust lookup behind the profile radar and the post card's
+  // tag-chip expertise numbers; friendTrustOf is the own-profile radar
+  // (how accepted friends report trusting self, per tag).
+  static const String ratingTrustForPerson = 'trustForPerson';
+  static const String ratingFriendTrustOf = 'friendTrustOf';
+
   // shelf-mentions: trust-weighted tag-alias declarations (story 9-11). The
   // related op consumes these server-side for the candidate pool; the UI uses
   // aliasesFor to render the "spelling group" tooltip under a filter.
@@ -259,6 +266,8 @@ abstract final class BackendEndpoints {
       ratingHistory,
       ratingDeclareAlias,
       ratingAliasesFor,
+      ratingTrustForPerson,
+      ratingFriendTrustOf,
     ],
     friendshipModule: [friendshipList, friendshipRequest, friendshipRespond],
     followModule: [followList, followAdd, followRemove],

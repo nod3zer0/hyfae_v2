@@ -57,6 +57,17 @@ class PostSerializer {
 
     final List<String> tags = TypeCasting.asStringList(note['Tags']);
 
+    // The viewer's per-tag trust in the author (trust-surfacing ticket
+    // 01): absent tags mean "never rated under this tag", an absent
+    // map means the backend carried none at all.
+    final Map<String, double> authorTrust = <String, double>{};
+    final Object? rawTrust = engagement['authorTrust'];
+    if (rawTrust is Map) {
+      rawTrust.forEach((key, value) {
+        if (value is num) authorTrust[key.toString()] = value.toDouble();
+      });
+    }
+
     return Post(
       id: note['ID']?.toString() ?? '',
       content: note['Content']?.toString() ?? '',
@@ -82,6 +93,7 @@ class PostSerializer {
       avgAgreement: TypeCasting.asInt(engagement['numRaters']) == 0
           ? null
           : (engagement['avgAgreement'] as num?)?.toDouble(),
+      authorTrustPerTag: authorTrust,
       isBoostedByNetwork:
           engagement['repostedBySelf'] as bool? ?? false,
       tags: tags,

@@ -903,3 +903,68 @@ func TestRating_HistoryListsSelfRatingsNewestFirstWithFilterAndCap(t *testing.T)
 		t.Fatalf("alice's history = %+v, want exactly [bob's post]", aliceHist.Ratings)
 	}
 }
+
+// TestRating_TrustForPersonBatchesPerTagTrust (trust-surfacing ticket 01):
+// one op returns the viewer's trust in the author under each requested
+// tag, absent for tags never rated — never a fake zero spoke.
+func TestRating_TrustForPersonBatchesPerTagTrust(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+
+	var golangPost, rustPost post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "go", Tags: []string{"golang"}}, &golangPost)
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "rust", Tags: []string{"rust"}}, &rustPost)
+	bob.handle(t, "rating", "rate", rating.RateRequest{PostID: golangPost.Note.ID, Quality: 1.0}, nil)
+
+	var resp rating.TrustForPersonResponse
+	bob.handle(t, "rating", "trustForPerson", rating.TrustForPersonRequest{
+		Person: alice.pubkey(), Tags: []string{"golang", "rust"},
+	}, &resp)
+	if len(resp.Trust) != 1 || resp.Trust["golang"] != 1.0 {
+		t.Fatalf("trustForPerson = %+v, want only golang:1.0 (rust never rated — absent, not zero)", resp.Trust)
+	}
+}
+
+// TestRating_FriendTrustOfAggregatesPeerReports (trust-surfacing ticket
+// 01): the own-profile radar's read. Two friends' trust shares each
+// carry self under a tag; the op averages their reports and derives
+// the tag set from the data.
+func TestRating_FriendTrustOfAggregatesPeerReports(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	self := newUser(t, net)
+	friend1 := newUser(t, net)
+	friend2 := newUser(t, net)
+
+	befriend(t, friend1, self)
+	befriend(t, friend2, self)
+
+	// The real flow's precondition, mirroring the propagation tests:
+	// IngestBulk's gatekeeping only writes a sender's rows when self
+	// trusts them, so self must trust both friends under the tag
+	// before their shares can land in its peer matrix.
+	self.handle(t, "rating", "setTrust", rating.SetTrustRequest{
+		Tag: "mycology", Person: friend1.pubkey(), Score: 0.8}, nil)
+	self.handle(t, "rating", "setTrust", rating.SetTrustRequest{
+		Tag: "mycology", Person: friend2.pubkey(), Score: 0.8}, nil)
+
+	// Both friends' ingested trust shares report self under mycology:
+	// friend1 at 0.8, friend2 at 1.0 — written the way ingestTrustShare
+	// would have landed them (the friendship-sender check and the
+	// ingest path itself are the propagation tests' subject).
+	ctx := context.Background()
+	if err := self.store.WoT().BatchSavePeerRatings(ctx, friend1.pubkey(),
+		map[string]map[string]float64{"mycology": {self.pubkey(): 0.8}}); err != nil {
+		t.Fatalf("self BatchSavePeerRatings(f1): %v", err)
+	}
+	if err := self.store.WoT().BatchSavePeerRatings(ctx, friend2.pubkey(),
+		map[string]map[string]float64{"mycology": {self.pubkey(): 1.0}}); err != nil {
+		t.Fatalf("self BatchSavePeerRatings(f2): %v", err)
+	}
+
+	var resp rating.FriendTrustOfResponse
+	self.handle(t, "rating", "friendTrustOf", struct{}{}, &resp)
+	if len(resp.Tags) != 1 || resp.Tags[0].Tag != "mycology" || resp.Tags[0].Score != 0.9 || resp.Tags[0].Peers != 2 {
+		t.Fatalf("friendTrustOf = %+v, want one axis mycology:0.9 over 2 peers", resp.Tags)
+	}
+}

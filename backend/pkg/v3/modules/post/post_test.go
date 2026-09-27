@@ -16,6 +16,7 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/comment"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/post"
+	rating "nod3zer0/hyfae-v2/backend/pkg/v3/modules/rating"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
@@ -48,6 +49,7 @@ func newUser(t *testing.T, net *enginetest.FakeNetwork) *user {
 	e, err := engine.New(map[string]module.ModuleInfo{
 		"post":    (&post.Post{}).HyfaeModule(),
 		"comment": (&comment.Comment{}).HyfaeModule(),
+		"rating":  (&rating.Rating{}).HyfaeModule(),
 	},
 		engine.WithSigner(id.Signer),
 		engine.WithPublisher(net),
@@ -1337,5 +1339,52 @@ func TestPost_DiscoverySaveNeverFlagsAnOrdinaryRow(t *testing.T) {
 	alice.handle(t, "discoveryFeed", post.DiscoveryFeedRequest{}, &disc)
 	if len(disc.Posts) != 0 {
 		t.Fatalf("ring after sampling an ordinary row = %d posts, want 0 (an ordinary row never joins the ring)", len(disc.Posts))
+	}
+}
+
+// TestPost_FeedCarriesAuthorTrustPerTag (trust-surfacing ticket 01):
+// the per-tag author-trust read the tag chips and the feed filter's
+// trust axis consume. Rating an author under one tag surfaces trust in
+// that tag only — absent, never zero, for tags never rated; and the
+// same author's other posts carry it too (the reported symptom: only
+// the rated post's own aggregate ever changed on screen).
+func TestPost_FeedCarriesAuthorTrustPerTag(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+
+	var golangPost, rustPost post.CreateResponse
+	alice.handle(t, "create", post.CreateRequest{Content: "go things", Tags: []string{"golang", "nostr"}}, &golangPost)
+	alice.handle(t, "create", post.CreateRequest{Content: "rust things", Tags: []string{"rust"}}, &rustPost)
+
+	// Bob rates the golang post at quality 0.8: his trust in alice
+	// under golang and nostr becomes 0.8 — through the rating module so
+	// the wot store gets the self-vector rows the feed read rehydrates.
+	bob.handleModule(t, "rating", "rate", rating.RateRequest{
+		PostID: golangPost.Note.ID, Quality: 0.8}, nil)
+
+	// AuthorTrust is the *viewer's* trust in the author, so the feed
+	// read happens on bob's engine (alice's own view of herself is
+	// unrated by definition — self-rating is a separate mechanism).
+	var feed post.FeedResponse
+	bob.handle(t, "feed", post.FeedRequest{}, &feed)
+	if len(feed.Posts) != 2 {
+		t.Fatalf("feed = %d posts, want both", len(feed.Posts))
+	}
+	for _, p := range feed.Posts {
+		switch p.Note.ID {
+		case golangPost.Note.ID:
+			if len(p.AuthorTrust) != 2 || p.AuthorTrust["golang"] != 0.8 || p.AuthorTrust["nostr"] != 0.8 {
+				t.Fatalf("golang post AuthorTrust = %v, want golang:0.8 nostr:0.8 (every tag the post carries)", p.AuthorTrust)
+			}
+		case rustPost.Note.ID:
+			// The same author's other post: bob never rated alice
+			// under rust — absent, not a fake zero. This is the
+			// reported bug's other half: the rating's effect on the
+			// author must be visible on their other posts' tags.
+			if _, ok := p.AuthorTrust["rust"]; ok {
+				t.Fatalf("rust post AuthorTrust = %v, want rust absent (never rated under it)", p.AuthorTrust)
+			}
+		}
 	}
 }

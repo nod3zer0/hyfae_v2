@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../shared/engine/engine_helper.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/avatar_widget.dart';
+import '../../shared/widgets/radar_chart.dart';
 import '../settings/settings_screen.dart';
 import '../trust/rating_source.dart';
 import '../trust/rating_service.dart';
@@ -722,30 +723,68 @@ class _ReputationTabState extends ConsumerState<_ReputationTab> {
           ),
           const SizedBox(height: 24),
 
-          if (widget.viewingOther)
+          if (widget.viewingOther) ...<Widget>[
+            // Trust radar (trust-surfacing ticket 01): the same
+            // viewer-relative data as the cloud below, drawn as spokes —
+            // one axis per tag the viewer has established trust in the
+            // author under (rated posts feed it through the wot engine's
+            // GetScore). Absent tags have no spoke, never a zero one.
+            _TrustRadarCard(
+              watcher: (WidgetRef ref) =>
+                  ref.watch(expertiseProvider(widget.authorPubkey!)),
+              axisOf: (List<ExpertiseView> rows) => <RadarAxis>[
+                for (final row in rows)
+                  if (row.trust != null)
+                    RadarAxis(label: row.tag, value: row.trust!),
+              ],
+              title: 'Your trust in this author',
+              subtitle: 'How much you trust them per tag, from your own '
+                  'ratings and your friends\' shared trust. No objective '
+                  'reputation is shown.',
+            ),
+            const SizedBox(height: 24),
             // Viewer-relative expertise (ui-rework ticket 11, Q7): how
             // *this viewer* has rated this author's posts, per tag. The
             // header states the frame — never presented as objective
             // reputation, and a stranger the viewer never rated reads as
             // unrated, not zero.
-            _ExpertiseSection(authorPubkey: widget.authorPubkey!)
-          else if (_loading)
-            const Center(
-              child: Padding(
-                padding: EdgeInsets.all(24),
-                child: CircularProgressIndicator(color: HyfaeColors.accent),
-              ),
-            )
-          else if (_error != null)
-            _emptyState('Could not load evaluations', '$_error')
-          else if (_recent.isEmpty)
-            _emptyState(
-              'No evaluations yet',
-              'Rate posts using the Trust Compass and your history '
-              'shows up here.',
-            )
+            _ExpertiseSection(authorPubkey: widget.authorPubkey!),
+          ]
           else ...<Widget>[
-            for (final item in _recent) _historyRow(item),
+            // Own profile (trust-surfacing ticket 01): how the accepted
+            // friends whose trust shares this node ingested report
+            // trusting *self*, per tag. The user's call: show it when the
+            // data exists, nothing at all when it doesn't — no
+            // fabricated placeholder axes.
+            _TrustRadarCard(
+              watcher: (WidgetRef ref) => ref.watch(friendTrustProvider),
+              axisOf: (List<FriendTrustView> rows) => <RadarAxis>[
+                for (final row in rows)
+                  RadarAxis(label: row.tag, value: row.score, peers: row.peers),
+              ],
+              title: 'How your friends trust you',
+              subtitle: 'Averaged from the trust your friends shared with '
+                  'this node, per tag.',
+            ),
+            const SizedBox(height: 24),
+            if (_loading)
+              const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(24),
+                  child: CircularProgressIndicator(color: HyfaeColors.accent),
+                ),
+              )
+            else if (_error != null)
+              _emptyState('Could not load evaluations', '$_error')
+            else if (_recent.isEmpty)
+              _emptyState(
+                'No evaluations yet',
+                'Rate posts using the Trust Compass and your history '
+                'shows up here.',
+              )
+            else ...<Widget>[
+              for (final item in _recent) _historyRow(item),
+            ],
           ],
 
           const SizedBox(height: 80), // FAB clearance
@@ -1141,6 +1180,79 @@ class _SendFriendRequestButton extends ConsumerWidget {
           }
         },
       ),
+    );
+  }
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// Trust radar (trust-surfacing ticket 01)
+// ════════════════════════════════════════════════════════════════════════════
+
+/// A card drawing one [RadarChart] over a provider's rows. The card
+/// disappears entirely while loading, on error, or when the rows yield
+/// no axes: an absent radar reads as "no data yet", never as a
+/// zero-trust polygon — the same absence-over-zero stance as the rest
+/// of the trust UI. (The user's own instruction for the own-profile
+/// variant: show it when the data exists, otherwise don't put it
+/// there.)
+class _TrustRadarCard<T> extends ConsumerWidget {
+  const _TrustRadarCard({
+    required this.watcher,
+    required this.axisOf,
+    required this.title,
+    required this.subtitle,
+  });
+
+  /// How to read this card's provider instance from [WidgetRef] —
+  /// typically `ref.watch(family(arg))` as a closure. Typed over the
+  /// provider's row type so the same card serves both expertise rows
+  /// and friend-trust rows.
+  final AsyncValue<T> Function(WidgetRef ref) watcher;
+  final List<RadarAxis> Function(T rows) axisOf;
+  final String title;
+  final String subtitle;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AsyncValue<T> state = watcher(ref);
+    return state.when(
+      // Absent, not zero: while loading or on error the radar is simply
+      // not there — the sections around it carry the screen.
+      loading: () => const SizedBox.shrink(),
+      error: (Object _, StackTrace _) => const SizedBox.shrink(),
+      data: (T rows) {
+        final List<RadarAxis> axes = axisOf(rows);
+        if (axes.isEmpty) return const SizedBox.shrink();
+        return Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: HyfaeColors.card,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: HyfaeColors.border, width: 0.5),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                title,
+                style: const TextStyle(
+                  color: HyfaeColors.text,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                subtitle,
+                style: const TextStyle(
+                    color: HyfaeColors.textMuted, fontSize: 11),
+              ),
+              const SizedBox(height: 16),
+              Center(child: RadarChart(axes: axes)),
+            ],
+          ),
+        );
+      },
     );
   }
 }

@@ -397,6 +397,39 @@ type TrustResponse struct {
 	Found bool    `json:"found"`
 }
 
+// TrustForPersonRequest asks this node's current trust in one person
+// across several tags at once — the batched read the profile radar and
+// the post card's tag-chip expertise numbers need (one op, not one
+// rating.trust per tag).
+type TrustForPersonRequest struct {
+	Person string   `json:"person"`
+	Tags   []string `json:"tags"`
+}
+
+// TrustForPersonResponse is one entry per requested tag. A tag this
+// node never rated the person under is absent from the map — the radar
+// renders a missing axis, not a fake zero spoke.
+type TrustForPersonResponse struct {
+	Trust map[string]float64 `json:"trust"`
+}
+
+// FriendTrustOfResponse is how the ingested peers — accepted friends
+// whose trust shares IngestBulk's gatekeeping already honored — report
+// trusting self, per tag. Tags is derived from the data (PeerTagsFor):
+// every tag at least one friend reported self under. Empty when no
+// friend has ever shared trust containing self — the honest empty
+// state, not a fabricated flat zero.
+type FriendTrustOfResponse struct {
+	Tags []FriendTrustTag `json:"tags"`
+}
+
+// FriendTrustTag is one radar axis for the own profile.
+type FriendTrustTag struct {
+	Tag   string  `json:"tag"`
+	Score float64 `json:"score"`
+	Peers int     `json:"peers"`
+}
+
 // DisputeRequest claims tag is irrelevant to a specific post (tag-repair).
 // Tag must actually be one of the post's tags.
 type DisputeRequest struct {
@@ -492,6 +525,8 @@ func (r *Rating) Operations() []module.Operation {
 		module.Op("aliasesFor", r.handleAliasesFor),
 		module.Op("history", r.handleHistory),
 		module.Op("get", r.handleGet),
+		module.Op("trustForPerson", r.handleTrustForPerson),
+		module.Op("friendTrustOf", r.handleFriendTrustOf),
 	}
 }
 
@@ -718,6 +753,54 @@ func (r *Rating) handleRate(ctx context.Context, req RateRequest) (RateResponse,
 		return RateResponse{Rating: rt, UpdatedTrust: updated, Published: false}, nil
 	}
 	return RateResponse{Rating: rt, UpdatedTrust: updated, Published: true}, nil
+}
+
+// handleTrustForPerson is the batched per-tag read the profile radar
+// and the post card's tag-chip expertise numbers call: one request,
+// every tag at once, straight off the materialised score cache.
+func (r *Rating) handleTrustForPerson(_ context.Context, req TrustForPersonRequest) (TrustForPersonResponse, error) {
+	if req.Person == "" {
+		return TrustForPersonResponse{}, fmt.Errorf("rating: person is required")
+	}
+	st := r.snapshot()
+	trust := make(map[string]float64, len(req.Tags))
+	for _, tag := range req.Tags {
+		if score, found := st.engine.GetScore(tag, req.Person); found {
+			trust[tag] = score
+		}
+	}
+	return TrustForPersonResponse{Trust: trust}, nil
+}
+
+// handleFriendTrustOf is the own-profile radar's read: how the peers
+// this node honors (accepted friends whose trust shares passed
+// IngestBulk's gatekeeping) report trusting self, per tag. The tag set
+// comes from the data itself — every tag any ingested peer reported
+// self under — so the radar's axes are what friends actually talk
+// about, never an assumed list. Reads through a fresh Rehydrate, not
+// the live engine: the persisted peer matrix is the full record of
+// what was ingested, and the cold-path shape means a revoked
+// friendship's cleanup (or a test seeding rows after Provision)
+// reflects on the very next read.
+func (r *Rating) handleFriendTrustOf(ctx context.Context, req struct{}) (FriendTrustOfResponse, error) {
+	st := r.snapshot()
+	if st.wotStore == nil {
+		return FriendTrustOfResponse{}, nil
+	}
+	engine, err := wot.Rehydrate(ctx, st.wotStore)
+	if err != nil {
+		return FriendTrustOfResponse{}, fmt.Errorf("rating: rehydrate trust graph: %w", err)
+	}
+	tags := engine.PeerTagsFor(st.self)
+	out := make([]FriendTrustTag, 0, len(tags))
+	for _, tag := range tags {
+		score, peers := engine.PeerTrustIn(tag, st.self)
+		if peers == 0 {
+			continue
+		}
+		out = append(out, FriendTrustTag{Tag: tag, Score: score, Peers: peers})
+	}
+	return FriendTrustOfResponse{Tags: out}, nil
 }
 
 func (r *Rating) handleSetTrust(ctx context.Context, req SetTrustRequest) (SetTrustResponse, error) {

@@ -19,7 +19,7 @@ import '../../shared/models/post.dart';
 /// Axes (each 0..1, default 0.5 = neutral):
 /// - quality: avgQuality of the post's ratings
 /// - agreement: |avgAgreement| — consensus strength, not direction
-/// - trust: the author's wotScore
+/// - trust: the viewer's mean trust in the post's author (per-tag)
 /// - recency: how fresh the post is
 class FeedFilter {
   const FeedFilter({
@@ -103,11 +103,17 @@ class FeedFilter {
   double _agreement(Post post) =>
       post.avgAgreement == null ? 0 : post.avgAgreement!.abs();
 
-  // The author's overall trust where the wire carries it; the feed's
-  // Profile carries wotScore null (serializer), so this axis currently
-  // ranks nothing on post feeds — kept wired for when the author walk
-  // lands (see ticket answer).
-  double _trust(Post post) => post.author.wotScore ?? 0;
+  // Trust axis (trust-surfacing ticket 01): the viewer's trust in the
+  // author, as the feed now carries it per tag — the mean of the
+  // post's authorTrustPerTag values (each on the 0..1 wire scale).
+  // Unrated authors score 0, not a middling 0.5, matching the other
+  // axes' absence-over-zero stance.
+  double _trust(Post post) {
+    final Map<String, double> t = post.authorTrustPerTag;
+    if (t.isEmpty) return 0;
+    return t.values.fold<double>(0, (double a, double b) => a + b) /
+        t.length;
+  }
 
   // Recency as a 0..1 decay over a week: a post from "now" is 1, a
   // week-old post approaches 0.

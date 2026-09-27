@@ -110,8 +110,62 @@ class RatingService {
     );
     final Object? items = payload['ratings'];
     if (items is! List) return const <RatingHistoryItem>[];
-    return items.whereType<Map>().map((raw) {
-      return RatingHistoryItem.fromJson(raw.cast<String, Object?>());
-    }).toList(growable: false);
+    return items
+        .whereType<Map>()
+        .map((raw) {
+          return RatingHistoryItem.fromJson(raw.cast<String, Object?>());
+        })
+        .toList(growable: false);
+  }
+
+  /// The viewer's trust in one person across several tags at once
+  /// (rating.trustForPerson, trust-surfacing ticket 01): the profile
+  /// radar's axes. Tags the viewer never rated the person under are
+  /// absent from the map — never a fake zero spoke.
+  static Future<Map<String, double>> trustForPerson({
+    required HyfaeEngine engine,
+    required String person,
+    required List<String> tags,
+  }) async {
+    if (tags.isEmpty) return const <String, double>{};
+    final Map<String, Object?> payload = await EngineHelper.sendQuery(
+      engine: engine,
+      module: BackendEndpoints.ratingModule,
+      operation: BackendEndpoints.ratingTrustForPerson,
+      payload: <String, Object?>{'person': person, 'tags': tags},
+    );
+    final Object? raw = payload['trust'];
+    if (raw is! Map) return const <String, double>{};
+    final Map<String, double> out = <String, double>{};
+    raw.forEach((key, value) {
+      if (value is num) out[key.toString()] = value.toDouble();
+    });
+    return out;
+  }
+
+  /// One radar axis of the own profile (rating.friendTrustOf,
+  /// trust-surfacing ticket 01): a tag and how the accepted friends
+  /// whose trust shares this node ingested report trusting self.
+  static Future<List<({String tag, double score, int peers})>> friendTrustOf({
+    required HyfaeEngine engine,
+  }) async {
+    final Map<String, Object?> payload = await EngineHelper.sendQuery(
+      engine: engine,
+      module: BackendEndpoints.ratingModule,
+      operation: BackendEndpoints.ratingFriendTrustOf,
+      payload: const <String, Object?>{},
+    );
+    final Object? raw = payload['tags'];
+    if (raw is! List) return const <({String tag, double score, int peers})>[];
+    return raw
+        .whereType<Map>()
+        .map((m) {
+          return (
+            tag: m['tag']?.toString() ?? '',
+            score: (m['score'] as num?)?.toDouble() ?? 0,
+            peers: (m['peers'] as num?)?.toInt() ?? 0,
+          );
+        })
+        .toList(growable: false);
   }
 }

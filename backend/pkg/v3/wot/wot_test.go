@@ -516,3 +516,33 @@ func TestScoreFeedItems_WithTransitiveScores(t *testing.T) {
 	require.Len(t, ranked, 1)
 	assert.InDelta(t, 0.5*0.5*0.7, ranked[0].Score, eps)
 }
+
+// ─── Peer-trust-in reads (trust-surfacing ticket 01) ─────────────────────────
+
+func TestPeerTrustIn_AveragesAcrossSenders(t *testing.T) {
+	e := NewWoTEngine(cfg(1, 0.5, 0.5, 0, 0))
+	e.IngestBulk("bob", map[string]BulkUpdate{"go": {"self": 0.8}})
+	e.IngestBulk("carol", map[string]BulkUpdate{"go": {"self": 1.0}})
+
+	score, n := e.PeerTrustIn("go", "self")
+	assert.InDelta(t, 0.9, score, eps)
+	assert.Equal(t, 2, n)
+}
+
+func TestPeerTrustIn_NoReportsIsZeroCount(t *testing.T) {
+	e := NewWoTEngine(cfg(1, 0.5, 0.5, 0, 0))
+	score, n := e.PeerTrustIn("go", "nobody")
+	assert.Equal(t, 0.0, score)
+	assert.Equal(t, 0, n, "an unreported target is (0,0), never a fake zero average")
+}
+
+func TestPeerTagsFor_DerivesAxesFromTheMatrix(t *testing.T) {
+	e := NewWoTEngine(cfg(1, 0.5, 0.5, 0, 0))
+	e.IngestBulk("bob", map[string]BulkUpdate{"go": {"self": 0.8}, "rust": {"dave": 0.9}})
+	e.IngestBulk("carol", map[string]BulkUpdate{"rust": {"self": 0.6}})
+
+	// self is reported under go (by bob) and rust (by carol); dave's
+	// presence under rust must not add dave's tags to self's axis set.
+	assert.Equal(t, []string{"go", "rust"}, e.PeerTagsFor("self"))
+	assert.Equal(t, []string{"rust"}, e.PeerTagsFor("dave"))
+}

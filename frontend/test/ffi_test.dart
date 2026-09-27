@@ -12,7 +12,16 @@ late HyfaeBindings _bindings;
 late HyfaeEventBridge _bridge;
 
 void _initEngine(String dataDir) {
-  final config = jsonEncode({'dataDir': dataDir});
+  // Hermetic (same flag as ffi_roundtrip_test, lvp-finishing ticket
+  // 02): without it the engine dials real bootstrap relays, and the
+  // standing pump's relay connects plus the discovery sampler's
+  // subscription attempt compete with the 5s request timeouts — on a
+  // network-restricted test host the whoami result races real
+  // connection backoff and loses.
+  final config = jsonEncode({
+    'dataDir': dataDir,
+    'disableBootstrapRelays': true,
+  });
   _bindings.init(config);
   _bridge.start();
 }
