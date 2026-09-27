@@ -661,6 +661,7 @@ ON CONFLICT(id) DO UPDATE SET
     parent_author = excluded.parent_author,
     raw_event     = excluded.raw_event,
     discovered    = 1
+WHERE notes.discovered = 1
 `
 
 type SaveDiscoveryNoteParams struct {
@@ -677,8 +678,14 @@ type SaveDiscoveryNoteParams struct {
 
 // Discovery ring (implicit-endorsement ticket 05): stranger posts
 // sampled by the bounded cold-start sub, flagged so the ordinary feeds
-// exclude them. Same upsert shape as SaveNote; the discovered flag is
-// what separates this ring from ordinary ingested notes.
+// exclude them. Same upsert shape as SaveNote, with one guard: the
+// DO UPDATE only touches rows that are already ring rows. A stranger's
+// post can already exist as an ordinary row - a followed friend's
+// kind:6 repost materializes the embedded original through Save - and
+// flagging it here would pull the friend's reposted target out of the
+// ordinary feeds and under the ring trim. An ordinary row stays
+// ordinary; the pump's dedup map can't catch this because the embedded
+// original enters storage through the engine, never a sub reader.
 func (q *Queries) SaveDiscoveryNote(ctx context.Context, arg SaveDiscoveryNoteParams) error {
 	_, err := q.db.ExecContext(ctx, saveDiscoveryNote,
 		arg.ID,

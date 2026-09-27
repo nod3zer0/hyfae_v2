@@ -174,8 +174,14 @@ ORDER BY created_at ASC;
 
 -- Discovery ring (implicit-endorsement ticket 05): stranger posts
 -- sampled by the bounded cold-start sub, flagged so the ordinary feeds
--- exclude them. Same upsert shape as SaveNote; the discovered flag is
--- what separates this ring from ordinary ingested notes.
+-- exclude them. Same upsert shape as SaveNote, with one guard: the
+-- DO UPDATE only touches rows that are already ring rows. A stranger's
+-- post can already exist as an ordinary row - a followed friend's
+-- kind:6 repost materializes the embedded original through Save - and
+-- flagging it here would pull the friend's reposted target out of the
+-- ordinary feeds and under the ring trim. An ordinary row stays
+-- ordinary; the pump's dedup map can't catch this because the embedded
+-- original enters storage through the engine, never a sub reader.
 -- name: SaveDiscoveryNote :exec
 INSERT INTO notes (id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, discovered)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
@@ -188,7 +194,8 @@ ON CONFLICT(id) DO UPDATE SET
     parent_id     = excluded.parent_id,
     parent_author = excluded.parent_author,
     raw_event     = excluded.raw_event,
-    discovered    = 1;
+    discovered    = 1
+WHERE notes.discovered = 1;
 
 -- The discovery feed's storage: the ring, newest first.
 -- name: ListDiscoveryNotes :many

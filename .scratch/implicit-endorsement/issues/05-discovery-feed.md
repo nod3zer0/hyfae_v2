@@ -145,3 +145,22 @@ Two bugs found by re-reviewing the landed commit:
    ordinary read path; the ring's only exits are `discoveryFeed`, the
    trim, and the follow flip. Regression: the List-exclusion assertion
    in `TestPost_DiscoveryFeedPagesTheRingAndOrdinaryFeedsExcludeIt`.
+
+3. **SaveDiscoveryNote flagging an ordinary row.** A stranger's post
+   can already exist as an ordinary row: a followed friend's kind:6
+   repost materializes the embedded original through `Save`
+   (rating/endorsements.go), and the pump's dedup map never saw that id
+   because it entered storage through the engine, not a sub reader.
+   The old `ON CONFLICT ... SET discovered = 1` then flagged the
+   friend's reposted target, pulling it out of every ordinary feed and
+   under the ring trim. Fix: the upsert's DO UPDATE now carries
+   `WHERE notes.discovered = 1` — an ordinary row stays ordinary; the
+   ring only ever owns rows it created. Regression:
+   `TestPost_DiscoverySaveNeverFlagsAnOrdinaryRow`.
+
+Also checked and found safe: `ListNotesByRoot` (thread views) can't
+match ring rows — `NoteFromEvent` never sets `ReplyTo`, so a stranger
+reply's `root_id` is NULL and the `WHERE root_id = ?` filter excludes
+it. And `SaveNote`'s own upsert leaves `discovered` untouched, so a
+ring row re-saved through the ordinary path (the follow-flip promotion
+followed by backfill re-save) never silently un-flags.

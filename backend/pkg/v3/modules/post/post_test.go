@@ -1291,3 +1291,51 @@ func TestPost_RingTrimKeepsNewestAndFollowFlipPromotes(t *testing.T) {
 		t.Fatalf("all feed after follow flip = %d posts, want the 3 promoted stranger posts", len(all.Posts))
 	}
 }
+
+// TestPost_DiscoverySaveNeverFlagsAnOrdinaryRow is the third
+// self-review fix (found reviewing the upsert clauses): a stranger's
+// post can already exist as an ordinary row — a followed friend's
+// kind:6 repost materializes the embedded original through Save, and
+// the pump's dedup map never saw that id (it entered storage through
+// the engine, not a sub reader). SaveDiscoveryNote's ON CONFLICT used
+// to force discovered = 1, pulling the friend's reposted target out
+// of the ordinary feeds and under the ring trim. The upsert now only
+// touches rows that are already ring rows.
+func TestPost_DiscoverySaveNeverFlagsAnOrdinaryRow(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+
+	// The friend's reposted target: an ordinary row by a stranger,
+	// stored through the ordinary path (exactly the materialized
+	// embedded original in rating/endorsements.go).
+	evt := nostr.Event{
+		ID: "embedded-original", PubKey: "stranger-key", Kind: post.Kind,
+		Content: "reposted by a friend", CreatedAt: nostr.Now(),
+	}
+	ordinary := network.NoteFromEvent(evt)
+	if err := alice.store.Notes().Save(context.Background(), ordinary); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+
+	// The discovery sub later samples the same id.
+	if err := alice.store.Notes().SaveDiscoveryNote(context.Background(), ordinary); err != nil {
+		t.Fatalf("SaveDiscoveryNote: %v", err)
+	}
+
+	// The row stays ordinary: the all feed still shows it, the ring
+	// stays empty.
+	var all post.FeedResponse
+	alice.handle(t, "feed", post.FeedRequest{}, &all)
+	if len(all.Posts) != 1 || all.Posts[0].Note.ID != "embedded-original" {
+		ids := make([]string, 0, len(all.Posts))
+		for _, p := range all.Posts {
+			ids = append(ids, p.Note.ID)
+		}
+		t.Fatalf("all feed after the ring sampled an ordinary row = %v, want the ordinary post", ids)
+	}
+	var disc post.FeedResponse
+	alice.handle(t, "discoveryFeed", post.DiscoveryFeedRequest{}, &disc)
+	if len(disc.Posts) != 0 {
+		t.Fatalf("ring after sampling an ordinary row = %d posts, want 0 (an ordinary row never joins the ring)", len(disc.Posts))
+	}
+}
