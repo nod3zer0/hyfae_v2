@@ -715,7 +715,7 @@ func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds [
 				// non-nil Authors even at day zero). A note the module
 				// subs also saw is deduped above before this branch,
 				// so the ring only ever receives the strangers' copy.
-				isDiscovery := discovery.enabled() && sub.Filter.Authors == nil &&
+				isDiscoverySub := discovery.enabled() && sub.Filter.Authors == nil &&
 					len(sub.Filter.Kinds) == 1 && sub.Filter.Kinds[0] == postKind
 				for n := range sub.Notes {
 					if n.ID != "" {
@@ -735,8 +735,19 @@ func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds [
 					// Discovery-sub notes never reach the engine: the
 					// ring is a bounded storage sample, not module
 					// input (spec Q20 — the notes are flagged precisely
-					// so no ordinary feed ever mixes them in).
-					if isDiscovery {
+					// so no ordinary feed ever mixes them in). The one
+					// exception is self or a followed author's note:
+					// the discovery sub is global, so it sees those
+					// too, and this reader races the authors sub's
+					// reader on the shared dedup map — routing them to
+					// the ring on a win would flag a followed author's
+					// post out of every ordinary feed (the authors
+					// sub's copy would then be dropped as a dup). They
+					// take the ordinary path here instead; Save's
+					// upsert makes the authors sub's later copy a
+					// harmless no-op.
+					followed := follows != nil && follows.IsFollowing(self, n.Author.Node.Pubkey)
+					if isDiscoverySub && n.Author.Node.Pubkey != self && !followed {
 						discovery.ingest(n)
 						continue
 					}

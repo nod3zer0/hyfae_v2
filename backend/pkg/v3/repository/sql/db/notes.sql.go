@@ -257,9 +257,14 @@ func (q *Queries) ListLabelsByPostAuthor(ctx context.Context, authorPubkey strin
 
 const listNotes = `-- name: ListNotes :many
 SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, discovered
-FROM notes ORDER BY timestamp DESC
+FROM notes WHERE discovered = 0 ORDER BY timestamp DESC
 `
 
+// Discovery rows excluded - see ListNotesByAuthor. The unfiltered list
+// backs the repobridge snapshot (content this node offers peers and
+// gap-detects against) and the retention readout: strangers' sampled
+// posts are neither, and Fulfiller advertising them would break the
+// "never silently mixed" rule at the network layer.
 func (q *Queries) ListNotes(ctx context.Context) ([]Note, error) {
 	rows, err := q.db.QueryContext(ctx, listNotes)
 	if err != nil {

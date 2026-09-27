@@ -216,6 +216,20 @@ func signedNote(t *testing.T, kind int) network.Note {
 	return network.Note{ID: evt.ID, Kind: kind, Raw: raw}
 }
 
+// pollFor spins on cond until it holds or the 5s deadline trips.
+func pollFor(t *testing.T, cond func() bool, what string) {
+	t.Helper()
+	deadline := time.After(5 * time.Second)
+	for !cond() {
+		select {
+		case <-deadline:
+			t.Fatalf("timed out waiting for %s", what)
+		default:
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+}
+
 func waitForNotification(t *testing.T, ch chan []byte, timeout time.Duration) EngineEvent {
 	t.Helper()
 	deadline := time.After(timeout)
@@ -523,15 +537,7 @@ func TestStartEventPump_DiscoverySubSeparateRingStorage(t *testing.T) {
 	conn.feed <- strangerNote
 	waitFor := func(cond func() bool, what string) {
 		t.Helper()
-		deadline := time.After(5 * time.Second)
-		for !cond() {
-			select {
-			case <-deadline:
-				t.Fatalf("timed out waiting for %s", what)
-			default:
-				time.Sleep(10 * time.Millisecond)
-			}
-		}
+		pollFor(t, cond, what)
 	}
 	waitFor(func() bool {
 		rows, err := store.Notes().ListDiscoveryNotes(context.Background())
@@ -570,5 +576,93 @@ func TestStartEventPump_DiscoverySubSeparateRingStorage(t *testing.T) {
 	}
 	if len(disc.Posts) != 1 || disc.Posts[0].Note.ID != strangerNote.ID {
 		t.Fatalf("discoveryFeed = %+v, want the stranger's note", disc.Posts)
+	}
+}
+
+// TestStartEventPump_DiscoverySubDropsFollowedAuthorCopy is the
+// followed-author race regression (found in self-review of ticket 05):
+// the discovery sub is global, so a followed author's kind:1 arrives on
+// it too, and both readers share the dedup map — if this one wins, the
+// note was routed to the ring as discovered=1 and the authors sub's
+// copy was dropped as a dup, silently excluding a followed author's
+// post from every ordinary feed. The fix routes self/followed-author
+// notes down the ordinary path from whichever sub they arrive on;
+// Save's upsert makes the later copy harmless.
+func TestStartEventPump_DiscoverySubDropsFollowedAuthorCopy(t *testing.T) {
+	id, err := identity.Generate()
+	if err != nil {
+		t.Fatalf("identity.Generate: %v", err)
+	}
+	followedID, err := identity.Generate()
+	if err != nil {
+		t.Fatalf("identity.Generate: %v", err)
+	}
+	view := network.NewNetworkView()
+	view.SetTransportUsable(network.TransportWSS, true)
+	conn := &fakeFeedConn{feed: make(chan network.Note, 16)}
+	mgr := network.NewConnectionManager(network.NewRendezvous(view, id.Signer.Pubkey(), nil), view)
+	mgr.RegisterDialer(feedDialer{conn: conn})
+
+	graph := social.NewFollowGraph()
+	graph.Follow(id.Signer.Pubkey(), followedID.Signer.Pubkey())
+
+	store, err := sqlstore.NewStore(":memory:")
+	if err != nil {
+		t.Fatalf("sqlstore.NewStore: %v", err)
+	}
+	t.Cleanup(func() { store.Close() })
+
+	e, err := engine.New(map[string]module.ModuleInfo{
+		"post": (&post.Post{}).HyfaeModule(),
+	},
+		engine.WithSigner(id.Signer),
+		engine.WithPublisher(&enginetest.FakeNetwork{}),
+		engine.WithStore(store),
+	)
+	if err != nil {
+		t.Fatalf("engine.New: %v", err)
+	}
+	t.Cleanup(func() { e.Shutdown(context.Background()) })
+
+	pumpDone := make(chan struct{})
+	stop := startEventPump(mgr, e, []int{1}, id.Signer.Pubkey(), graph, pumpDone, discoverySink{store: store})
+	t.Cleanup(func() {
+		stop()
+		<-pumpDone
+	})
+	time.Sleep(50 * time.Millisecond) // let both subs stand
+
+	// The followed author's note, arriving on the discovery sub first
+	// (the worst case for the race): it must still land as an ordinary
+	// note, never in the ring.
+	evt := nostr.Event{Kind: 1, Content: "followed author speaks", CreatedAt: nostr.Now(), PubKey: followedID.Signer.Pubkey()}
+	if err := followedID.Signer.Sign(&evt); err != nil {
+		t.Fatalf("sign: %v", err)
+	}
+	raw, err := json.Marshal(evt)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	conn.feed <- network.Note{
+		ID:     evt.ID,
+		Kind:   1,
+		Raw:    raw,
+		Author: social.Contact{Node: social.NewNode(followedID.Signer.Pubkey(), "")},
+	}
+
+	pollFor(t, func() bool {
+		rows, err := store.Notes().ListByAuthor(context.Background(), followedID.Signer.Pubkey())
+		return err == nil && len(rows) == 1 && rows[0].ID == evt.ID
+	}, "the followed author's note to land as an ordinary note")
+
+	// And it never entered the ring.
+	rows, err := store.Notes().ListDiscoveryNotes(context.Background())
+	if err != nil {
+		t.Fatalf("ListDiscoveryNotes: %v", err)
+	}
+	for _, r := range rows {
+		if r.ID == evt.ID {
+			t.Fatal("the followed author's note landed in the discovery ring")
+		}
 	}
 }

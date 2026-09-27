@@ -1204,6 +1204,21 @@ func TestPost_DiscoveryFeedPagesTheRingAndOrdinaryFeedsExcludeIt(t *testing.T) {
 	if len(authorFeed.Posts) != 0 {
 		t.Fatalf("author feed for a stranger = %d posts, want 0 (ring rows are not the author's first-class output)", len(authorFeed.Posts))
 	}
+
+	// The unfiltered list excludes the ring too: that read backs
+	// repobridge's Snapshot (the content this node offers peers via
+	// Fulfiller and gap-detects against via Backfill), and the
+	// retention settings readout — a ring row in either would offer a
+	// stranger's post as our content or count the sample as cache.
+	listed, err := alice.store.Notes().List(context.Background())
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	for _, n := range listed {
+		if n.ID != created.Note.ID {
+			t.Fatalf("unfiltered List contains %s, want only the ordinary post (ring rows never reach Snapshot)", n.ID)
+		}
+	}
 }
 
 // TestPost_DiscoveryFeedHonorsLimitAndCeiling proves the pagination
