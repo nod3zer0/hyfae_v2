@@ -119,3 +119,29 @@ Design decisions worth keeping:
 - Promotion (unflag) over deletion on follow: the sampled posts are
   real notes from a now-followed author; deleting them would make the
   backfill want re-fetch what's already local.
+
+## Post-review fixes (self-review pass over the committed change)
+
+Two bugs found by re-reviewing the landed commit:
+
+1. **Followed-author race in the pump readers.** The discovery sub is
+   global, so a followed author's (or self's) kind:1 arrives on it as
+   well — and all reader goroutines share one dedup map. Whichever
+   reader saw the id first owned it: if the discovery reader won, the
+   note was stored `discovered = 1` and the authors sub's copy dropped
+   as a dup, silently excluding a followed author's post from every
+   ordinary feed. Fix: the discovery branch checks the note's author —
+   self or a followed author takes the ordinary `DeliverEvent` path
+   regardless of which sub delivered it (Save's upsert makes the later
+   copy harmless); only strangers' copies reach the ring. Regression:
+   `TestStartEventPump_DiscoverySubDropsFollowedAuthorCopy`.
+
+2. **Snapshot leakage.** `repobridge.Source.Snapshot` builds on the
+   unfiltered `ListNotes`, so ring rows were (a) advertised to peers by
+   `Fulfiller.matchingIDs` — a stranger's sampled post offered as this
+   node's content — and (b) treated as held history by
+   `Backfill`/`DetectGaps`, plus (c) counted in the retention settings
+   readout. Fix: `ListNotes` excludes `discovered = 1` like every other
+   ordinary read path; the ring's only exits are `discoveryFeed`, the
+   trim, and the follow flip. Regression: the List-exclusion assertion
+   in `TestPost_DiscoveryFeedPagesTheRingAndOrdinaryFeedsExcludeIt`.
