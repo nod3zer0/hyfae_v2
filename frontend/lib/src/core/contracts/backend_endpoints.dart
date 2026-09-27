@@ -36,6 +36,11 @@ abstract final class BackendEndpoints {
   // ── post / feed (the v3 post module) ────────────────────────────────────
 
   static const String twitterFeedGet = 'feed';
+
+  // The bounded cold-start discovery ring (implicit-endorsement ticket 05):
+  // stranger kind:1 posts sampled by the third pump sub, flagged in
+  // storage and excluded from every ordinary feed.
+  static const String postDiscoveryFeed = 'discoveryFeed';
   static const String twitterPostCreate = 'create';
   static const String twitterPostRepost = 'repost';
   static const String twitterPostGet = 'get';
@@ -213,6 +218,7 @@ abstract final class BackendEndpoints {
   static const Map<String, List<String>> moduleOps = {
     postModule: [
       twitterFeedGet,
+      postDiscoveryFeed,
       twitterPostCreate,
       twitterPostRepost,
       twitterPostGet,

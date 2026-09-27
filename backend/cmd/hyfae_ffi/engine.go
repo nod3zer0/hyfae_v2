@@ -23,9 +23,9 @@ import (
 	v3engine "nod3zer0/hyfae-v2/backend/pkg/v3/engine"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
+	v3follow "nod3zer0/hyfae-v2/backend/pkg/v3/modules/follow"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/media"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/relay"
-	v3follow "nod3zer0/hyfae-v2/backend/pkg/v3/modules/follow"
 	v3swarm "nod3zer0/hyfae-v2/backend/pkg/v3/modules/swarm"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network/repobridge"
@@ -139,6 +139,12 @@ var eventSink func([]byte)
 // names it here rather than importing the post module just for a
 // constant the module manifest already guarantees is in SubscriptionFilters.
 const postKind = 1
+
+// discoveryRingSize is the bounded cold-start sample's budget
+// (implicit-endorsement spec Q20: ~150 newest posts): the discovery
+// sub's ring trim keeps this many stranger kind:1 posts, oldest
+// dropped, no protection rules.
+const discoveryRingSize = 150
 
 // Wire kinds that ride the follow-scoped authors sub alongside postKind
 // (implicit-endorsement spec Q10): a NIP-18 repost (kind:6) and a NIP-25
@@ -367,7 +373,7 @@ func InitEngine(configJSON string) {
 	// module's Provision has already run inside engine.New above, so the
 	// graph it seeded is what scopes the posts sub here.
 	if kinds := e.SubscriptionFilters(); len(kinds) > 0 {
-		stopNetPump = startEventPump(netConn, e, kinds, id.Signer.Pubkey(), netFollows, netPumpDone)
+		stopNetPump = startEventPump(netConn, e, kinds, id.Signer.Pubkey(), netFollows, netPumpDone, discoverySink{store: store})
 	} else {
 		close(netPumpDone) // nothing to ingest; the shutdown path stays uniform
 	}
@@ -391,6 +397,14 @@ func InitEngine(configJSON string) {
 	// list lives frontend-side in SharedPreferences); the frontend
 	// triggers the tag-scoped pass on pin/unpin with its tag list.
 	followMod.OnFollowsChanged(func() { runRetentionPass(e, nil) })
+	// ... and the follow flip (implicit-endorsement ticket 05): the
+	// newly followed author's discovery-sampled posts become
+	// first-class followed-author notes — the flag clears, so the
+	// feeds that exclude discovery rows now surface them and the
+	// ring trim stops owning their lifetime. Best-effort and logged:
+	// a failed unflag leaves the rows ring-owned until the next follow
+	// change, never a failed follow.
+	followMod.OnFollowsChanged(func() { clearDiscoveryFor(store, netFollows, selfPubkey) })
 
 	// Retention (implicit-endorsement ticket 04): one opportunistic
 	// eviction pass once the pump is standing — the per-friend budgets
@@ -553,6 +567,18 @@ func runRetentionPass(e *v3engine.Engine, tags []string) {
 // global sub (spec Q10) — stranger reposts and reactions are not
 // derivable signal.
 //
+// A third REQ is the discovery sub (implicit-endorsement spec Q20): a
+// global, kind:1-only live tail whose events bypass the engine
+// entirely and land in the discovery ring instead — the bounded
+// cold-start sample (discoveryRingSize newest, oldest dropped, no
+// protection rules) that makes an empty follow graph something other
+// than silence. It reuses the same since-cutoff discipline as the
+// other subs (live tail, not history pull) and the same shared dedup
+// map, so a note that both a module sub and the discovery sub see is
+// stored once by whichever sub got there first (Save's upsert makes
+// the module path's re-save harmless; the ring's own flag stays set
+// because SaveDiscoveryNote's ON CONFLICT forces it back on).
+//
 // Notes arrive as verbatim signed bytes (Note.Raw), so unmarshaling back
 // into a nostr.Event preserves the signature a module handler like
 // friendship's gift-wrap opener verifies. Dedup is by note id before
@@ -588,6 +614,14 @@ func runRetentionPass(e *v3engine.Engine, tags []string) {
 // rating your posts and replying to you are, by definition, mostly not
 // followed), and gift wraps are p-tagged to us on the wire anyway.
 //
+// The discovery sub deliberately drinks a bounded slice of exactly the
+// firehose the posts sub's authors filter exists to avoid: cold start
+// is the one state where "any event from anyone" is the feature, and
+// the ring's count bound is what keeps it from being the 24k-note
+// regression — the sub is kind:1 only, the ring trims to
+// discoveryRingSize, and the discovery flag keeps the sample out of
+// every ordinary feed (spec Q21: never silently mixed).
+//
 // Follow-scoping changes the plan shape: an authors filter selects the
 // union of those authors' outbox relays, and a day-zero graph (or one
 // where no followed author has a known outbox) selects nothing — the
@@ -604,7 +638,7 @@ func runRetentionPass(e *v3engine.Engine, tags []string) {
 // — a follow.add/remove fires OnFollowsChanged, which replans the
 // pump, so it stays current within a session, but a follow acquired by
 // another client between replans is invisible until the next replan.
-func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds []int, self string, follows *social.FollowGraph, pumpDone chan struct{}) (stop func()) {
+func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds []int, self string, follows *social.FollowGraph, pumpDone chan struct{}, discovery discoverySink) (stop func()) {
 	// The startup cutoff: everything older than this is history the
 	// backfill owns, not the live tail.
 	since := time.Now().Add(-time.Minute)
@@ -619,6 +653,19 @@ func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds [
 	}
 
 	var subs []*network.Subscription
+	// The discovery sub (spec Q20): a third REQ, global and kind:1
+	// only, with the same since discipline as the others. Its notes go
+	// to the ring, not DeliverEvent — see the doc comment above. A nil
+	// discovery sink (the pump harness tests that assert wire shape
+	// only) still stands the sub so the wire split stays observable,
+	// but drops the events.
+	if discovery.enabled() {
+		if sub, err := conn.Subscribe(network.Filter{Kinds: []int{postKind}, Since: since}); err != nil {
+			log.Printf("Discovery sampling not started (relay subscription failed: %v) — the discovery tab stays empty this session\n", err)
+		} else {
+			subs = append(subs, sub)
+		}
+	}
 	if len(postKinds) > 0 {
 		authors := []string{self}
 		if follows != nil {
@@ -663,6 +710,13 @@ func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds [
 			wg.Add(1)
 			go func(sub *network.Subscription) {
 				defer wg.Done()
+				// The discovery sub's identity: kinds == [1] with no
+				// authors set (the authors-scoped posts sub carries a
+				// non-nil Authors even at day zero). A note the module
+				// subs also saw is deduped above before this branch,
+				// so the ring only ever receives the strangers' copy.
+				isDiscovery := discovery.enabled() && sub.Filter.Authors == nil &&
+					len(sub.Filter.Kinds) == 1 && sub.Filter.Kinds[0] == postKind
 				for n := range sub.Notes {
 					if n.ID != "" {
 						mu.Lock()
@@ -677,6 +731,14 @@ func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds [
 						if dup {
 							continue
 						}
+					}
+					// Discovery-sub notes never reach the engine: the
+					// ring is a bounded storage sample, not module
+					// input (spec Q20 — the notes are flagged precisely
+					// so no ordinary feed ever mixes them in).
+					if isDiscovery {
+						discovery.ingest(n)
+						continue
 					}
 					var evt nostr.Event
 					if err := json.Unmarshal(n.Raw, &evt); err != nil {
@@ -694,6 +756,79 @@ func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds [
 	// ever does, so without returning this, shutdown's wait on pumpDone
 	// would deadlock on a live pump.
 	return stopAll
+}
+
+// clearDiscoveryFor unflags every discovery row authored by anyone
+// self follows (the follow flip, implicit-endorsement ticket 05): their
+// sampled posts are promoted to first-class notes the ordinary feeds
+// surface. Runs on its own goroutine from the follow-changed callback
+// so a follow.add's response never waits on the store.
+func clearDiscoveryFor(store *sqlstore.SQLStore, follows *social.FollowGraph, self string) {
+	if store == nil || follows == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	for _, pk := range follows.Following(self) {
+		if n, err := store.Notes().ClearDiscoveryForAuthor(ctx, pk); err != nil {
+			log.Printf("Follow flip for %s: %v\n", pk[:min(8, len(pk))], err)
+		} else if n > 0 {
+			log.Printf("Follow flip: promoted %d discovery-sampled posts from %s\n", n, pk[:min(8, len(pk))])
+		}
+	}
+}
+
+// discoverySink is the discovery ring's ingest half (implicit-
+// endorsement spec Q20): the bounded cold-start sample the pump's
+// third REQ fills. It is a transport-glue type, not a module — the
+// ring is storage-level sampling with no module vocabulary of its own
+// (the spec's discovery.feed read op lives on the post module, which
+// owns every feed-shaped read). Reads and the ring trim go through the
+// same store; ingest is synchronous and best-effort: a Save failure
+// is logged and the note is dropped, never propagated — the sample is
+// lossy by design and a failed write is one stranger's post not shown.
+type discoverySink struct {
+	store *sqlstore.SQLStore
+}
+
+// nil for the pump harness's wire-shape assertions: the caller passes
+// discoverySink{} (a nil store) to stand the sub without a ring.
+func (d discoverySink) enabled() bool { return d.store != nil }
+
+func (d discoverySink) ingest(n network.Note) {
+	if d.store == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	// Rebuild through the same noteFromEvent the post module's
+	// subscription path uses (via network.NoteFromEvent, the shared
+	// mirror), so the ring's rows are tag-normalized exactly like a
+	// module-ingested note's; a note without Raw is dropped — the
+	// discovery feed renders from stored notes, and a Raw-less row
+	// could never be re-served or reposted verifiably.
+	if len(n.Raw) == 0 {
+		return
+	}
+	var evt nostr.Event
+	if err := json.Unmarshal(n.Raw, &evt); err != nil {
+		return // not a signed event the ring could ever evaluate
+	}
+	if evt.Kind != postKind {
+		return // the sub is kind:1-only, but the ring enforces it too
+	}
+	if err := d.store.Notes().SaveDiscoveryNote(ctx, network.NoteFromEvent(evt)); err != nil {
+		log.Printf("Discovery ring ingest: %v\n", err)
+		return
+	}
+	// The trim rides every ingest — the ring is bounded by
+	// construction this way, not by a separate sweep cadence (spec
+	// Q20: newest ~150, oldest first trim). Cheap at this scale: the
+	// sub delivers at most a relay page's worth per event and the
+	// DELETE's NOT IN subquery walks a ring that is already bounded.
+	if _, err := d.store.Notes().TrimDiscoveryRing(ctx, discoveryRingSize); err != nil {
+		log.Printf("Discovery ring trim: %v\n", err)
+	}
 }
 
 // replanNetPump tears the live cycle's ingestion pump down and stands it
@@ -729,7 +864,7 @@ func replanNetPump() {
 		// cycle's identity pubkey, held in a package var for exactly
 		// this read (InitEngine sets it right after loading the
 		// identity, and shutdownLocked nils it with the rest).
-		stopNetPump = startEventPump(netConn, eng, kinds, selfPubkey, netFollows, netPumpDone)
+		stopNetPump = startEventPump(netConn, eng, kinds, selfPubkey, netFollows, netPumpDone, discoverySink{store: store})
 	} else {
 		close(netPumpDone)
 	}

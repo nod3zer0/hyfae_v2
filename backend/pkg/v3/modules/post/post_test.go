@@ -1122,3 +1122,157 @@ func TestPost_TagCountsCensusAndPrefixFilter(t *testing.T) {
 		t.Fatalf("prefix census = %+v, want golang only", counts.Tags)
 	}
 }
+
+// TestPost_DiscoveryFeedPagesTheRingAndOrdinaryFeedsExcludeIt proves
+// the discovery ring's read side (implicit-endorsement ticket 05): the
+// discoveryFeed op returns the flagged rows newest first with the
+// engagement readouts an ordinary card renders, and every ordinary
+// feed path (all, tag, author) excludes the flagged rows — the spec's
+// "never silently mixed" (Q21).
+func TestPost_DiscoveryFeedPagesTheRingAndOrdinaryFeedsExcludeIt(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+
+	// An ordinary post by alice (tagged, so both the tag feed and the
+	// all feed can be checked against the ring's rows).
+	var created post.CreateResponse
+	alice.handle(t, "create", post.CreateRequest{Content: "ordinary", Tags: []string{"golang"}}, &created)
+
+	// Two stranger posts into the ring, directly through the repo (the
+	// sub's ingest is transport glue tested at the FFI root; the
+	// module's contract is only the read side).
+	strangers := make([]network.Note, 2)
+	for i := range strangers {
+		id, err := identity.Generate()
+		if err != nil {
+			t.Fatalf("identity.Generate: %v", err)
+		}
+		evt := nostr.Event{
+			ID: fmt.Sprintf("discovery-%d", i), PubKey: id.Signer.Pubkey(),
+			Kind: post.Kind, Content: fmt.Sprintf("stranger post %d", i),
+			CreatedAt: nostr.Now() + nostr.Timestamp(i),
+		}
+		strangers[i] = network.NoteFromEvent(evt)
+		if err := alice.store.Notes().SaveDiscoveryNote(context.Background(), strangers[i]); err != nil {
+			t.Fatalf("SaveDiscoveryNote: %v", err)
+		}
+	}
+
+	var disc post.FeedResponse
+	alice.handle(t, "discoveryFeed", post.DiscoveryFeedRequest{}, &disc)
+	if len(disc.Posts) != 2 {
+		t.Fatalf("discoveryFeed returned %d posts, want the ring's 2", len(disc.Posts))
+	}
+	// Newest first.
+	if disc.Posts[0].Note.ID != strangers[1].ID || disc.Posts[1].Note.ID != strangers[0].ID {
+		t.Fatalf("discoveryFeed order = [%s, %s], want newest first", disc.Posts[0].Note.ID, disc.Posts[1].Note.ID)
+	}
+	// Ordinary feeds exclude the ring: the all feed shows only
+	// alice's ordinary post.
+	var all post.FeedResponse
+	alice.handle(t, "feed", post.FeedRequest{}, &all)
+	if len(all.Posts) != 1 || all.Posts[0].Note.ID != created.Note.ID {
+		ids := make([]string, 0, len(all.Posts))
+		for _, p := range all.Posts {
+			ids = append(ids, p.Note.ID)
+		}
+		t.Fatalf("all feed = %v, want only the ordinary post (never silently mixed)", ids)
+	}
+
+	// The census excludes the ring too (a stranger's tagged sample is
+	// not held-post count).
+	strangerTagged := network.NoteFromEvent(func() nostr.Event {
+		evt := nostr.Event{ID: "discovery-tagged", PubKey: "stranger-key", Kind: post.Kind,
+			Content: "tagged stranger", CreatedAt: nostr.Now()}
+		evt.Tags = nostr.Tags{{"t", "golang"}}
+		return evt
+	}())
+	if err := alice.store.Notes().SaveDiscoveryNote(context.Background(), strangerTagged); err != nil {
+		t.Fatalf("SaveDiscoveryNote: %v", err)
+	}
+	var counts post.TagCountsResponse
+	alice.handle(t, "tagCounts", post.TagCountsRequest{}, &counts)
+	for _, c := range counts.Tags {
+		if c.Tag == "golang" && c.Count != 1 {
+			t.Fatalf("golang census = %d, want 1 (discovery rows never count)", c.Count)
+		}
+	}
+
+	// The author path excludes the ring: nothing by the stranger.
+	var authorFeed post.FeedResponse
+	alice.handle(t, "feed", post.FeedRequest{Authors: []string{"stranger-key"}}, &authorFeed)
+	if len(authorFeed.Posts) != 0 {
+		t.Fatalf("author feed for a stranger = %d posts, want 0 (ring rows are not the author's first-class output)", len(authorFeed.Posts))
+	}
+}
+
+// TestPost_DiscoveryFeedHonorsLimitAndCeiling proves the pagination
+// contract: an omitted limit answers one default page (DefaultFeedLimit),
+// never the whole ring.
+func TestPost_DiscoveryFeedHonorsLimitAndCeiling(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+
+	for i := range post.DefaultFeedLimit + 10 {
+		evt := nostr.Event{
+			ID: fmt.Sprintf("d-%d", i), PubKey: "stranger-key", Kind: post.Kind,
+			Content: fmt.Sprintf("post %d", i), CreatedAt: nostr.Now() + nostr.Timestamp(i),
+		}
+		if err := alice.store.Notes().SaveDiscoveryNote(context.Background(), network.NoteFromEvent(evt)); err != nil {
+			t.Fatalf("SaveDiscoveryNote: %v", err)
+		}
+	}
+
+	var disc post.FeedResponse
+	alice.handle(t, "discoveryFeed", post.DiscoveryFeedRequest{}, &disc)
+	if len(disc.Posts) != post.DefaultFeedLimit {
+		t.Fatalf("discoveryFeed(no limit) = %d posts, want the default page %d", len(disc.Posts), post.DefaultFeedLimit)
+	}
+	alice.handle(t, "discoveryFeed", post.DiscoveryFeedRequest{Limit: 3}, &disc)
+	if len(disc.Posts) != 3 {
+		t.Fatalf("discoveryFeed(limit 3) = %d posts, want 3", len(disc.Posts))
+	}
+}
+
+// TestPost_RingTrimKeepsNewestAndFollowFlipPromotes proves the ring's
+// lifetime rules (spec Q20): the trim keeps the newest rows oldest
+// dropped with no protection, and ClearDiscoveryForAuthor is the follow
+// flip — the rows stay, the ring stops owning them, and the ordinary
+// feeds surface them.
+func TestPost_RingTrimKeepsNewestAndFollowFlipPromotes(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+
+	for i := range 5 {
+		evt := nostr.Event{
+			ID: fmt.Sprintf("trim-%d", i), PubKey: "stranger-key", Kind: post.Kind,
+			Content: fmt.Sprintf("post %d", i), CreatedAt: nostr.Now() + nostr.Timestamp(i),
+		}
+		if err := alice.store.Notes().SaveDiscoveryNote(context.Background(), network.NoteFromEvent(evt)); err != nil {
+			t.Fatalf("SaveDiscoveryNote: %v", err)
+		}
+	}
+	if removed, err := alice.store.Notes().TrimDiscoveryRing(context.Background(), 3); err != nil || removed != 2 {
+		t.Fatalf("TrimDiscoveryRing(3) = (%d, %v), want (2, nil)", removed, err)
+	}
+	var disc post.FeedResponse
+	alice.handle(t, "discoveryFeed", post.DiscoveryFeedRequest{}, &disc)
+	if len(disc.Posts) != 3 {
+		t.Fatalf("ring after trim = %d posts, want 3 newest", len(disc.Posts))
+	}
+
+	// The follow flip: promote the kept rows and read them from the
+	// ordinary all feed.
+	if n, err := alice.store.Notes().ClearDiscoveryForAuthor(context.Background(), "stranger-key"); err != nil || n != 3 {
+		t.Fatalf("ClearDiscoveryForAuthor = (%d, %v), want (3, nil)", n, err)
+	}
+	alice.handle(t, "discoveryFeed", post.DiscoveryFeedRequest{}, &disc)
+	if len(disc.Posts) != 0 {
+		t.Fatalf("ring after follow flip = %d posts, want 0 (unflagged rows leave the ring)", len(disc.Posts))
+	}
+	var all post.FeedResponse
+	alice.handle(t, "feed", post.FeedRequest{}, &all)
+	if len(all.Posts) != 3 {
+		t.Fatalf("all feed after follow flip = %d posts, want the 3 promoted stranger posts", len(all.Posts))
+	}
+}

@@ -23,7 +23,15 @@ CREATE TABLE IF NOT EXISTS notes (
     -- The original signed event, JSON-marshaled (ticket 13): what makes
     -- this note servable to a peer requesting it by id, verbatim and
     -- self-verifying. NULL for a note saved before this column existed.
-    raw_event     BLOB
+    raw_event     BLOB,
+    -- Discovery ring membership (implicit-endorsement ticket 05): 1
+    -- when this note arrived through the bounded cold-start discovery
+    -- sub (a stranger's post sampled for evaluation), 0 otherwise.
+    -- Discovery rows are excluded from the ordinary feeds and evicted
+    -- oldest-first by the ring trim, no protection rules (spec Q20);
+    -- following the author clears the flag so their posts become
+    -- first-class followed-author notes.
+    discovered    INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE INDEX IF NOT EXISTS idx_notes_root ON notes(root_id);

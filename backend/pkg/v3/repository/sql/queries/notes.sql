@@ -1,24 +1,29 @@
 -- name: GetNote :one
-SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event
+SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, discovered
 FROM notes WHERE id = ?;
 
 -- name: ListNotes :many
-SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event
+SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, discovered
 FROM notes ORDER BY timestamp DESC;
 
 -- name: ListNotesByAuthor :many
-SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event
-FROM notes WHERE author_pubkey = ? ORDER BY timestamp DESC;
+-- Discovery rows are excluded (implicit-endorsement ticket 05): the
+-- bounded cold-start ring is not an author's first-class output, it is
+-- a sample owned by the ring trim - the follow flip unflags an
+-- author's rows, which is the one path into this list for them.
+SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, discovered
+FROM notes WHERE author_pubkey = ? AND discovered = 0 ORDER BY timestamp DESC;
 
 -- name: ListNotesByKind :many
-SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event
-FROM notes WHERE kind = ? ORDER BY timestamp DESC;
+-- Discovery rows excluded - see ListNotesByAuthor.
+SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, discovered
+FROM notes WHERE kind = ? AND discovered = 0 ORDER BY timestamp DESC;
 
 -- name: ListNotesByRoot :many
 -- Every note in a thread (a comment, at any nesting depth, whose root_id
 -- is this thread's root), oldest first: the natural reading order for a
 -- discussion, unlike every other List* here which orders newest first.
-SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event
+SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, discovered
 FROM notes WHERE root_id = ? ORDER BY timestamp ASC;
 
 -- name: SaveNote :exec
@@ -51,10 +56,10 @@ SELECT tag FROM note_tags WHERE note_id = ? ORDER BY tag ASC;
 -- Filtered to a single kind, not just a tag: a comment (ticket 11) copies
 -- its root's tags for rating credit, so a plain tag-only query would mix
 -- comments in with whatever kind the caller actually wants back.
-SELECT n.id, n.content, n.timestamp, n.author_pubkey, n.kind, n.root_id, n.parent_id, n.parent_author, n.raw_event
+SELECT n.id, n.content, n.timestamp, n.author_pubkey, n.kind, n.root_id, n.parent_id, n.parent_author, n.raw_event, n.discovered
 FROM notes n
 JOIN note_tags t ON t.note_id = n.id
-WHERE t.tag = ? AND n.kind = ?
+WHERE t.tag = ? AND n.kind = ? AND n.discovered = 0
 ORDER BY n.timestamp DESC;
 
 -- name: ListNotesByAuthorAndTag :many
@@ -62,10 +67,10 @@ ORDER BY n.timestamp DESC;
 -- one tag, kind-scoped exactly like ListNotesByTag - same join, same
 -- ordering, with the author filter added. Tags are flat (ADR 0010):
 -- the literal tag only, alias expansion is a module-layer decision.
-SELECT n.id, n.content, n.timestamp, n.author_pubkey, n.kind, n.root_id, n.parent_id, n.parent_author, n.raw_event
+SELECT n.id, n.content, n.timestamp, n.author_pubkey, n.kind, n.root_id, n.parent_id, n.parent_author, n.raw_event, n.discovered
 FROM notes n
 JOIN note_tags t ON t.note_id = n.id
-WHERE n.author_pubkey = ? AND t.tag = ? AND n.kind = ?
+WHERE n.author_pubkey = ? AND t.tag = ? AND n.kind = ? AND n.discovered = 0
 ORDER BY n.timestamp DESC;
 
 -- Latest label per (post, labeler): a relabel replaces, a stale replay
@@ -135,7 +140,7 @@ ORDER BY c.attached_at DESC;
 SELECT t.tag AS tag, COUNT(*) AS n
 FROM note_tags t
 JOIN notes n ON n.id = t.note_id
-WHERE n.kind = ? AND t.tag LIKE ?
+WHERE n.kind = ? AND n.discovered = 0 AND t.tag LIKE ?
 GROUP BY t.tag
 ORDER BY n DESC, t.tag ASC;
 
@@ -160,6 +165,50 @@ SELECT post_id, author_pubkey, content, raw_event, created_at
 FROM community_notes
 WHERE post_id = ?
 ORDER BY created_at ASC;
+
+
+-- Discovery ring (implicit-endorsement ticket 05): stranger posts
+-- sampled by the bounded cold-start sub, flagged so the ordinary feeds
+-- exclude them. Same upsert shape as SaveNote; the discovered flag is
+-- what separates this ring from ordinary ingested notes.
+-- name: SaveDiscoveryNote :exec
+INSERT INTO notes (id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, discovered)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+ON CONFLICT(id) DO UPDATE SET
+    content       = excluded.content,
+    timestamp     = excluded.timestamp,
+    author_pubkey = excluded.author_pubkey,
+    kind          = excluded.kind,
+    root_id       = excluded.root_id,
+    parent_id     = excluded.parent_id,
+    parent_author = excluded.parent_author,
+    raw_event     = excluded.raw_event,
+    discovered    = 1;
+
+-- The discovery feed's storage: the ring, newest first.
+-- name: ListDiscoveryNotes :many
+SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, discovered
+FROM notes
+WHERE discovered = 1 AND kind = 1
+ORDER BY timestamp DESC;
+
+-- Ring trim (spec Q20): keep the newest N discovery rows, delete the
+-- rest oldest-first. The subquery names the surviving boundary row by
+-- offset, so no bound parameter rides inside a window function (the
+-- analyzer resolves a plain ? in an OFFSET just fine).
+-- name: TrimDiscoveryRing :execrows
+DELETE FROM notes
+WHERE discovered = 1 AND id NOT IN (
+    SELECT id FROM notes WHERE discovered = 1
+    ORDER BY timestamp DESC
+    LIMIT ?
+);
+
+-- The follow flip: a followed author's sampled posts become
+-- first-class. Unflags, never deletes - the notes stay, the ring
+-- simply stops owning their lifetime.
+-- name: ClearDiscoveryForAuthor :execrows
+UPDATE notes SET discovered = 0 WHERE author_pubkey = ? AND discovered = 1;
 
 
 -- name: DeleteFirehosePostsByOthers :execrows

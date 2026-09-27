@@ -25,11 +25,26 @@ func (q *Queries) AddNoteTag(ctx context.Context, arg AddNoteTagParams) error {
 	return err
 }
 
+const clearDiscoveryForAuthor = `-- name: ClearDiscoveryForAuthor :execrows
+UPDATE notes SET discovered = 0 WHERE author_pubkey = ? AND discovered = 1
+`
+
+// The follow flip: a followed author's sampled posts become
+// first-class. Unflags, never deletes - the notes stay, the ring
+// simply stops owning their lifetime.
+func (q *Queries) ClearDiscoveryForAuthor(ctx context.Context, authorPubkey string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, clearDiscoveryForAuthor, authorPubkey)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const countPostsPerTag = `-- name: CountPostsPerTag :many
 SELECT t.tag AS tag, COUNT(*) AS n
 FROM note_tags t
 JOIN notes n ON n.id = t.note_id
-WHERE n.kind = ? AND t.tag LIKE ?
+WHERE n.kind = ? AND n.discovered = 0 AND t.tag LIKE ?
 GROUP BY t.tag
 ORDER BY n DESC, t.tag ASC
 `
@@ -94,7 +109,7 @@ func (q *Queries) DeleteNoteTags(ctx context.Context, noteID string) error {
 }
 
 const getNote = `-- name: GetNote :one
-SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event
+SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, discovered
 FROM notes WHERE id = ?
 `
 
@@ -111,6 +126,7 @@ func (q *Queries) GetNote(ctx context.Context, id string) (Note, error) {
 		&i.ParentID,
 		&i.ParentAuthor,
 		&i.RawEvent,
+		&i.Discovered,
 	)
 	return i, err
 }
@@ -139,6 +155,48 @@ func (q *Queries) ListCommunityNotesForPost(ctx context.Context, postID string) 
 			&i.Content,
 			&i.RawEvent,
 			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDiscoveryNotes = `-- name: ListDiscoveryNotes :many
+SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, discovered
+FROM notes
+WHERE discovered = 1 AND kind = 1
+ORDER BY timestamp DESC
+`
+
+// The discovery feed's storage: the ring, newest first.
+func (q *Queries) ListDiscoveryNotes(ctx context.Context) ([]Note, error) {
+	rows, err := q.db.QueryContext(ctx, listDiscoveryNotes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Note{}
+	for rows.Next() {
+		var i Note
+		if err := rows.Scan(
+			&i.ID,
+			&i.Content,
+			&i.Timestamp,
+			&i.AuthorPubkey,
+			&i.Kind,
+			&i.RootID,
+			&i.ParentID,
+			&i.ParentAuthor,
+			&i.RawEvent,
+			&i.Discovered,
 		); err != nil {
 			return nil, err
 		}
@@ -198,7 +256,7 @@ func (q *Queries) ListLabelsByPostAuthor(ctx context.Context, authorPubkey strin
 }
 
 const listNotes = `-- name: ListNotes :many
-SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event
+SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, discovered
 FROM notes ORDER BY timestamp DESC
 `
 
@@ -221,6 +279,7 @@ func (q *Queries) ListNotes(ctx context.Context) ([]Note, error) {
 			&i.ParentID,
 			&i.ParentAuthor,
 			&i.RawEvent,
+			&i.Discovered,
 		); err != nil {
 			return nil, err
 		}
@@ -236,10 +295,14 @@ func (q *Queries) ListNotes(ctx context.Context) ([]Note, error) {
 }
 
 const listNotesByAuthor = `-- name: ListNotesByAuthor :many
-SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event
-FROM notes WHERE author_pubkey = ? ORDER BY timestamp DESC
+SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, discovered
+FROM notes WHERE author_pubkey = ? AND discovered = 0 ORDER BY timestamp DESC
 `
 
+// Discovery rows are excluded (implicit-endorsement ticket 05): the
+// bounded cold-start ring is not an author's first-class output, it is
+// a sample owned by the ring trim - the follow flip unflags an
+// author's rows, which is the one path into this list for them.
 func (q *Queries) ListNotesByAuthor(ctx context.Context, authorPubkey string) ([]Note, error) {
 	rows, err := q.db.QueryContext(ctx, listNotesByAuthor, authorPubkey)
 	if err != nil {
@@ -259,6 +322,7 @@ func (q *Queries) ListNotesByAuthor(ctx context.Context, authorPubkey string) ([
 			&i.ParentID,
 			&i.ParentAuthor,
 			&i.RawEvent,
+			&i.Discovered,
 		); err != nil {
 			return nil, err
 		}
@@ -274,10 +338,10 @@ func (q *Queries) ListNotesByAuthor(ctx context.Context, authorPubkey string) ([
 }
 
 const listNotesByAuthorAndTag = `-- name: ListNotesByAuthorAndTag :many
-SELECT n.id, n.content, n.timestamp, n.author_pubkey, n.kind, n.root_id, n.parent_id, n.parent_author, n.raw_event
+SELECT n.id, n.content, n.timestamp, n.author_pubkey, n.kind, n.root_id, n.parent_id, n.parent_author, n.raw_event, n.discovered
 FROM notes n
 JOIN note_tags t ON t.note_id = n.id
-WHERE n.author_pubkey = ? AND t.tag = ? AND n.kind = ?
+WHERE n.author_pubkey = ? AND t.tag = ? AND n.kind = ? AND n.discovered = 0
 ORDER BY n.timestamp DESC
 `
 
@@ -310,6 +374,7 @@ func (q *Queries) ListNotesByAuthorAndTag(ctx context.Context, arg ListNotesByAu
 			&i.ParentID,
 			&i.ParentAuthor,
 			&i.RawEvent,
+			&i.Discovered,
 		); err != nil {
 			return nil, err
 		}
@@ -325,10 +390,11 @@ func (q *Queries) ListNotesByAuthorAndTag(ctx context.Context, arg ListNotesByAu
 }
 
 const listNotesByKind = `-- name: ListNotesByKind :many
-SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event
-FROM notes WHERE kind = ? ORDER BY timestamp DESC
+SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, discovered
+FROM notes WHERE kind = ? AND discovered = 0 ORDER BY timestamp DESC
 `
 
+// Discovery rows excluded - see ListNotesByAuthor.
 func (q *Queries) ListNotesByKind(ctx context.Context, kind int64) ([]Note, error) {
 	rows, err := q.db.QueryContext(ctx, listNotesByKind, kind)
 	if err != nil {
@@ -348,6 +414,7 @@ func (q *Queries) ListNotesByKind(ctx context.Context, kind int64) ([]Note, erro
 			&i.ParentID,
 			&i.ParentAuthor,
 			&i.RawEvent,
+			&i.Discovered,
 		); err != nil {
 			return nil, err
 		}
@@ -363,7 +430,7 @@ func (q *Queries) ListNotesByKind(ctx context.Context, kind int64) ([]Note, erro
 }
 
 const listNotesByRoot = `-- name: ListNotesByRoot :many
-SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event
+SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, discovered
 FROM notes WHERE root_id = ? ORDER BY timestamp ASC
 `
 
@@ -389,6 +456,7 @@ func (q *Queries) ListNotesByRoot(ctx context.Context, rootID sql.NullString) ([
 			&i.ParentID,
 			&i.ParentAuthor,
 			&i.RawEvent,
+			&i.Discovered,
 		); err != nil {
 			return nil, err
 		}
@@ -404,10 +472,10 @@ func (q *Queries) ListNotesByRoot(ctx context.Context, rootID sql.NullString) ([
 }
 
 const listNotesByTag = `-- name: ListNotesByTag :many
-SELECT n.id, n.content, n.timestamp, n.author_pubkey, n.kind, n.root_id, n.parent_id, n.parent_author, n.raw_event
+SELECT n.id, n.content, n.timestamp, n.author_pubkey, n.kind, n.root_id, n.parent_id, n.parent_author, n.raw_event, n.discovered
 FROM notes n
 JOIN note_tags t ON t.note_id = n.id
-WHERE t.tag = ? AND n.kind = ?
+WHERE t.tag = ? AND n.kind = ? AND n.discovered = 0
 ORDER BY n.timestamp DESC
 `
 
@@ -438,6 +506,7 @@ func (q *Queries) ListNotesByTag(ctx context.Context, arg ListNotesByTagParams) 
 			&i.ParentID,
 			&i.ParentAuthor,
 			&i.RawEvent,
+			&i.Discovered,
 		); err != nil {
 			return nil, err
 		}
@@ -574,6 +643,52 @@ func (q *Queries) ListTagsForNote(ctx context.Context, noteID string) ([]string,
 	return items, nil
 }
 
+const saveDiscoveryNote = `-- name: SaveDiscoveryNote :exec
+INSERT INTO notes (id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, discovered)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+ON CONFLICT(id) DO UPDATE SET
+    content       = excluded.content,
+    timestamp     = excluded.timestamp,
+    author_pubkey = excluded.author_pubkey,
+    kind          = excluded.kind,
+    root_id       = excluded.root_id,
+    parent_id     = excluded.parent_id,
+    parent_author = excluded.parent_author,
+    raw_event     = excluded.raw_event,
+    discovered    = 1
+`
+
+type SaveDiscoveryNoteParams struct {
+	ID           string
+	Content      string
+	Timestamp    int64
+	AuthorPubkey string
+	Kind         int64
+	RootID       sql.NullString
+	ParentID     sql.NullString
+	ParentAuthor sql.NullString
+	RawEvent     []byte
+}
+
+// Discovery ring (implicit-endorsement ticket 05): stranger posts
+// sampled by the bounded cold-start sub, flagged so the ordinary feeds
+// exclude them. Same upsert shape as SaveNote; the discovered flag is
+// what separates this ring from ordinary ingested notes.
+func (q *Queries) SaveDiscoveryNote(ctx context.Context, arg SaveDiscoveryNoteParams) error {
+	_, err := q.db.ExecContext(ctx, saveDiscoveryNote,
+		arg.ID,
+		arg.Content,
+		arg.Timestamp,
+		arg.AuthorPubkey,
+		arg.Kind,
+		arg.RootID,
+		arg.ParentID,
+		arg.ParentAuthor,
+		arg.RawEvent,
+	)
+	return err
+}
+
 const saveNote = `-- name: SaveNote :exec
 INSERT INTO notes (id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -646,6 +761,27 @@ func (q *Queries) SavePostWikiContext(ctx context.Context, arg SavePostWikiConte
 		arg.AttachedAt,
 	)
 	return err
+}
+
+const trimDiscoveryRing = `-- name: TrimDiscoveryRing :execrows
+DELETE FROM notes
+WHERE discovered = 1 AND id NOT IN (
+    SELECT id FROM notes WHERE discovered = 1
+    ORDER BY timestamp DESC
+    LIMIT ?
+)
+`
+
+// Ring trim (spec Q20): keep the newest N discovery rows, delete the
+// rest oldest-first. The subquery names the surviving boundary row by
+// offset, so no bound parameter rides inside a window function (the
+// analyzer resolves a plain ? in an OFFSET just fine).
+func (q *Queries) TrimDiscoveryRing(ctx context.Context, limit int64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, trimDiscoveryRing, limit)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const upsertCommunityNote = `-- name: UpsertCommunityNote :exec

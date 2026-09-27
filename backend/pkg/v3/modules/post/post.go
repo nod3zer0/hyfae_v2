@@ -366,6 +366,7 @@ func (p *Post) Operations() []module.Operation {
 	return []module.Operation{
 		module.Op("create", p.handleCreate),
 		module.Op("feed", p.handleFeed),
+		module.Op("discoveryFeed", p.handleDiscoveryFeed),
 		module.Op("tagCounts", p.handleTagCounts),
 		module.Op("get", p.handleGet),
 		module.Op("repost", p.handleRepost),
@@ -788,6 +789,38 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 		consulted = []string{} // wire shape: always a JSON array
 	}
 	return FeedResponse{Posts: engaged, ConsultedRelays: consulted}, nil
+}
+
+// DiscoveryFeedRequest asks for the bounded cold-start sample
+// (implicit-endorsement spec Q20): stranger kind:1 posts the discovery
+// sub has sampled into the ring, newest first. The same Limit contract
+// as FeedRequest — omitted or non-positive means one default page, the
+// hard ceiling above applies — because the ring is capped at ~150
+// rows but the payload still crosses the FFI boundary as one JSON
+// document and the spec's "bounded chunks" rule is the same one.
+type DiscoveryFeedRequest struct {
+	Limit int `json:"limit"`
+}
+
+// handleDiscoveryFeed is the discovery tab's read: the ring, newest
+// first, enriched with exactly the engagement readouts an ordinary
+// feed card carries (spec Q22 — discovery posts live in the notes
+// table, so the compass aggregates and repost counts the card renders
+// work identically; a stranger may already be rated by friends through
+// the global ratings sub). No local-feed exclusion applies here:
+// exclusion is the ordinary feeds' rule (Q21), and this op is the one
+// place the sample is meant to surface.
+func (p *Post) handleDiscoveryFeed(ctx context.Context, req DiscoveryFeedRequest) (FeedResponse, error) {
+	notes, err := p.notes.ListDiscoveryNotes(ctx)
+	if err != nil {
+		return FeedResponse{}, err
+	}
+	notes = capFeed(notes, req.Limit)
+	engaged, err := p.attachEngagement(ctx, notes)
+	if err != nil {
+		return FeedResponse{}, err
+	}
+	return FeedResponse{Posts: engaged, ConsultedRelays: []string{}}, nil
 }
 
 // widenThinTagFeed is ticket 20's routing half: a tag feed that came back

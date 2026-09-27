@@ -22,7 +22,11 @@ discovery (05), frontend page size (06), history visibility (07).
   posts protected, orphan sweep (Q14/Q15/Q18/Q19).
 - [05] Bounded discovery ring (~150) in the main notes table flagged, so
   friends'/fof ratings evaluate strangers; dedicated tab + pointer card
-  on empty All feed (Q20/Q21/Q22).
+  on empty All feed (Q20/Q21/Q22). Done: third pump REQ (global kind:1
+  live-tail via discoverySink, shared dedup map keeps module-sub-first
+  notes ordinary), SQL-level feed exclusions, per-ingest trim,
+  post.discoveryFeed op, Discover rail chip, follow flip promotes
+  sampled posts to first-class notes.
 - [06] Frontend computes page size from viewport + buffer; backend
   ceiling 100 (Q13).
 - [07] Derived rows visible in history with source icons (Q5/Q11b).

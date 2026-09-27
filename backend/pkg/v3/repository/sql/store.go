@@ -98,6 +98,7 @@ func ensureNoteColumns(pool *sql.DB) error {
 		columnDef{"parent_id", "TEXT"},
 		columnDef{"parent_author", "TEXT"},
 		columnDef{"raw_event", "BLOB"},
+		columnDef{"discovered", "INTEGER NOT NULL DEFAULT 0"},
 	)
 }
 

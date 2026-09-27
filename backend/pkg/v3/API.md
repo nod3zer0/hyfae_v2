@@ -458,6 +458,21 @@ _None._
 | `note` | `network.Note` |
 | `published` | `bool` |
 
+### post.discoveryFeed
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `limit` | `int` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `posts` | `[]post.PostWithEngagement` |
+| `consultedRelays` | `[]string` |
+
 ### post.feed
 
 **Request**

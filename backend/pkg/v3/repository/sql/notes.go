@@ -239,8 +239,80 @@ func (r *sqlNoteRepo) DeleteByKindOutsideAuthors(ctx context.Context, kind int, 
 	return res.RowsAffected()
 }
 
-// ─── moderation labels (ticket 14) ────────────────────────────────────────────
+// ─── discovery ring (implicit-endorsement ticket 05) ──────────────────────────
 
+// SaveDiscoveryNote upserts a note into the discovery ring: Save's
+// exact shape with the discovered flag set, so the ring's rows live in
+// the same notes table as ordinary ingests (spec Q22 — existing
+// rating/compass read paths evaluate strangers) while feeds and the
+// retention pass exclude them by that flag.
+func (r *sqlNoteRepo) SaveDiscoveryNote(ctx context.Context, note network.Note) error {
+	var rootID, parentID, parentAuthor sql.NullString
+	if note.ReplyTo != nil {
+		rootID = sql.NullString{String: note.ReplyTo.Root, Valid: true}
+		parentID = sql.NullString{String: note.ReplyTo.ID, Valid: true}
+		parentAuthor = sql.NullString{String: note.ReplyTo.Author, Valid: true}
+	}
+	return withTx(ctx, r.pool, r.q, func(q *db.Queries) error {
+		if err := q.SaveDiscoveryNote(ctx, db.SaveDiscoveryNoteParams{
+			ID:           note.ID,
+			Content:      note.Content,
+			Timestamp:    note.Timestamp.UTC().Unix(),
+			AuthorPubkey: note.Author.Node.Pubkey,
+			Kind:         int64(note.Kind),
+			RootID:       rootID,
+			ParentID:     parentID,
+			ParentAuthor: parentAuthor,
+			RawEvent:     note.Raw,
+		}); err != nil {
+			return err
+		}
+		if err := q.DeleteNoteTags(ctx, note.ID); err != nil {
+			return err
+		}
+		for _, tag := range note.Tags {
+			if err := q.AddNoteTag(ctx, db.AddNoteTagParams{NoteID: note.ID, Tag: tag}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// ListDiscoveryNotes is the discovery feed's storage: the ring, newest
+// first, kind:1 only (spec Q20 — the sub samples posts, nothing else).
+func (r *sqlNoteRepo) ListDiscoveryNotes(ctx context.Context) ([]network.Note, error) {
+	var notes []network.Note
+	err := withTx(ctx, r.pool, r.q, func(q *db.Queries) error {
+		rows, err := q.ListDiscoveryNotes(ctx)
+		if err != nil {
+			return err
+		}
+		notes, err = attachTagsToAll(ctx, q, notesFromRows(rows))
+		return err
+	})
+	return notes, err
+}
+
+// TrimDiscoveryRing keeps the newest keep discovery rows and deletes
+// the rest. No protection rules (spec Q20): the ring is a bounded
+// sample by construction, and a note worth keeping is a note worth
+// rating — rating protects ordinary rows, and a rated discovery row
+// still deletes here by design; the rating's FK cascade is the same
+// one every other note deletion takes.
+func (r *sqlNoteRepo) TrimDiscoveryRing(ctx context.Context, keep int) (int64, error) {
+	return r.q.TrimDiscoveryRing(ctx, int64(keep))
+}
+
+// ClearDiscoveryForAuthor is the follow flip: a followed author's
+// sampled posts become first-class followed-author notes, so the ring
+// stops owning their lifetime (the follow module's listener fires
+// this on every add).
+func (r *sqlNoteRepo) ClearDiscoveryForAuthor(ctx context.Context, pubkey string) (int64, error) {
+	return r.q.ClearDiscoveryForAuthor(ctx, pubkey)
+}
+
+// ─── moderation labels (ticket 14) ────────────────────────────────────────────
 // SaveLabel upserts labeler's current label on a post, guarded by
 // created_at so a stale replay cannot flip a newer label back — the
 // same one-row-per-judge guard wiki_endorsements carries.

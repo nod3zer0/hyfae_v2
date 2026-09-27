@@ -20,6 +20,7 @@ import '../wiki/wiki_home_screen.dart';
 import '../wiki/wiki_providers.dart';
 import 'feed_page_size.dart';
 import 'twitter_compose_screen.dart';
+import 'twitter_discovery_feed_provider.dart';
 import 'twitter_feed_provider.dart';
 import 'twitter_friends_feed_provider.dart';
 import 'twitter_post_screen.dart';
@@ -60,6 +61,13 @@ class _TagSlice extends _FeedSlice {
   final String tag;
 }
 
+/// The Discovery rail slice (implicit-endorsement ticket 05): the
+/// bounded cold-start sample — stranger posts, never silently mixed
+/// into All (spec Q21).
+class _DiscoverySlice extends _FeedSlice {
+  const _DiscoverySlice();
+}
+
 class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
   final ScrollController _scrollController = ScrollController();
   Timer? _scrollDebounce;
@@ -85,6 +93,7 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
     final int pageSize = feedPageSizeOf(context);
     ref.read(twitterFeedProvider.notifier).setPageSize(pageSize);
     ref.read(twitterFriendsFeedProvider.notifier).setPageSize(pageSize);
+    ref.read(twitterDiscoveryFeedProvider.notifier).setPageSize(pageSize);
     if (_slice is _TagSlice) {
       ref
           .read(twitterTagFeedProvider((_slice as _TagSlice).tag).notifier)
@@ -146,6 +155,8 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
         feedState = ref.watch(twitterFeedProvider);
       case _FriendsSlice():
         feedState = ref.watch(twitterFriendsFeedProvider);
+      case _DiscoverySlice():
+        feedState = ref.watch(twitterDiscoveryFeedProvider);
       case _TagSlice(:final tag):
         feedState = ref.watch(twitterTagFeedProvider(tag));
     }
@@ -209,12 +220,17 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
               tagCounts: tagCounts,
               activeTag: _slice is _TagSlice ? (_slice as _TagSlice).tag : null,
               friendsActive: _slice is _FriendsSlice,
+              discoveryActive: _slice is _DiscoverySlice,
               onAll: () => setState(() {
                 _slice = const _AllSlice();
                 _activeBackfillQueryId = null;
               }),
               onFriends: () => setState(() {
                 _slice = const _FriendsSlice();
+                _activeBackfillQueryId = null;
+              }),
+              onDiscovery: () => setState(() {
+                _slice = const _DiscoverySlice();
                 _activeBackfillQueryId = null;
               }),
               onTag: (tag) => setState(() {
@@ -231,7 +247,23 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
           if (empty)
             SliverFillRemaining(
               hasScrollBody: false,
-              child: EmptyStatePlaceholder(message: _emptyMessage()),
+              child: Column(
+                children: <Widget>[
+                  Expanded(child: EmptyStatePlaceholder(message: _emptyMessage())),
+                  // Spec Q21's pointer: an empty All feed is a cold-start
+                  // state with a way out, never dead silence. The card is
+                  // All-slice-only — the Friends and tag slices already
+                  // say what to do in their own empty copy.
+                  if (_slice is _AllSlice)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                          HyfaeTokens.space4, 0, HyfaeTokens.space4, HyfaeTokens.space4),
+                      child: _DiscoverPeopleCard(
+                        onTap: () => setState(() => _slice = const _DiscoverySlice()),
+                      ),
+                    ),
+                ],
+              ),
             ),
           if (showingAll) _wikiTeasersSliver(),
           SliverList(
@@ -350,6 +382,8 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
         return 'No posts yet. Tap + to post.';
       case _FriendsSlice():
         return 'No posts from follows yet.\nFollow people to see their posts.';
+      case _DiscoverySlice():
+        return 'Nothing sampled yet.\nThe discovery ring fills as relays stream.';
       case _TagSlice(:final tag):
         return 'No posts in #$tag yet.\nBe the first to post here.';
     }
@@ -383,6 +417,55 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
   }
 }
 
+/// The "discover people" pointer card (implicit-endorsement spec Q21):
+/// what an empty All feed shows instead of silence — a one-tap way into
+/// the Discovery slice, where the bounded cold-start sample renders.
+class _DiscoverPeopleCard extends StatelessWidget {
+  const _DiscoverPeopleCard({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(HyfaeTokens.space4),
+        decoration: BoxDecoration(
+          color: HyfaeTokens.spore,
+          borderRadius: BorderRadius.circular(HyfaeTokens.radiusLg),
+          border: Border.all(color: HyfaeTokens.outline, width: 0.5),
+        ),
+        child: Row(
+          children: <Widget>[
+            const Icon(Icons.travel_explore,
+                size: 20, color: HyfaeTokens.accent),
+            const SizedBox(width: HyfaeTokens.space3),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text('Discover people',
+                      style: HyfaeText.label
+                          .copyWith(color: HyfaeTokens.textPrimary)),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Browse posts from the wider network to find people worth following.',
+                    style: HyfaeText.caption
+                        .copyWith(color: HyfaeTokens.textSecondary),
+                  ),
+                ],
+              ),
+            ),
+            const Icon(Icons.chevron_right,
+                size: 18, color: HyfaeTokens.textSecondary),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// Horizontal tag rail: All / Friends / pinned-tag chips + an add-tag
 /// action. Replaces the old design's tab strip. Pinned chips carry the
 /// tag's post count from the census (ticket 10) — a count of held
@@ -393,8 +476,10 @@ class _TagRail extends StatelessWidget {
     required this.tagCounts,
     required this.activeTag,
     required this.friendsActive,
+    required this.discoveryActive,
     required this.onAll,
     required this.onFriends,
+    required this.onDiscovery,
     required this.onTag,
     required this.onAddTag,
   });
@@ -406,14 +491,16 @@ class _TagRail extends StatelessWidget {
   final Map<String, int> tagCounts;
   final String? activeTag;
   final bool friendsActive;
+  final bool discoveryActive;
   final VoidCallback onAll;
   final VoidCallback onFriends;
+  final VoidCallback onDiscovery;
   final ValueChanged<String> onTag;
   final VoidCallback onAddTag;
 
   @override
   Widget build(BuildContext context) {
-    final bool allActive = !friendsActive && activeTag == null;
+    final bool allActive = !friendsActive && !discoveryActive && activeTag == null;
 
     return Container(
       padding: const EdgeInsets.symmetric(
@@ -432,6 +519,17 @@ class _TagRail extends StatelessWidget {
               label: 'Friends',
               active: friendsActive,
               onTap: onFriends,
+            ),
+            const SizedBox(width: HyfaeTokens.space2),
+            // The Discovery chip (implicit-endorsement ticket 05):
+            // the bounded cold-start sample's one surface — stranger
+            // posts sampled by the backend's discovery sub, always
+            // available (spec Q21: an empty follow graph shows this
+            // pointer, never silence).
+            _railChip(
+              label: 'Discover',
+              active: discoveryActive,
+              onTap: onDiscovery,
             ),
             for (final String tag in pinnedTags) ...<Widget>[
               const SizedBox(width: HyfaeTokens.space2),

@@ -66,6 +66,7 @@ type Note struct {
 	ParentID     sql.NullString
 	ParentAuthor sql.NullString
 	RawEvent     []byte
+	Discovered   int64
 }
 
 type NoteTag struct {

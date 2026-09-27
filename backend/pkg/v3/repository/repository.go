@@ -89,6 +89,23 @@ type NoteRepository interface {
 	// rows referencing a deleted note. Returns the number of rows removed.
 	DeleteByKindOutsideAuthors(ctx context.Context, kind int, authors []string) (int64, error)
 
+	// --- Discovery ring (implicit-endorsement ticket 05) ---
+
+	// SaveDiscoveryNote upserts a note into the discovery ring: like
+	// Save, but flags the row discovered so the ordinary feeds exclude
+	// it and the ring trim owns its lifetime (no protection rules,
+	// spec Q20).
+	SaveDiscoveryNote(ctx context.Context, note network.Note) error
+	// ListDiscoveryNotes returns the discovery ring, newest first.
+	ListDiscoveryNotes(ctx context.Context) ([]network.Note, error)
+	// TrimDiscoveryRing keeps the newest keep of the discovery ring and
+	// deletes the rest, oldest first. Returns the number of rows removed.
+	TrimDiscoveryRing(ctx context.Context, keep int) (int64, error)
+	// ClearDiscoveryForAuthor unflags every discovery row authored by
+	// pubkey — the follow flip: their sampled posts become first-class
+	// followed-author notes. Returns the number of rows unflagged.
+	ClearDiscoveryForAuthor(ctx context.Context, pubkey string) (int64, error)
+
 	// --- Moderation labels (ticket 14) ---
 
 	// SaveLabel records labeler's current label on one post. Latest per
@@ -164,9 +181,9 @@ type TagCount struct {
 // module's kind:1111: that is threaded discussion, this is one
 // annotation per person, shown inline on the post card.
 type CommunityNote struct {
-	PostID  string `json:"postId"`
+	PostID       string `json:"postId"`
 	AuthorPubkey string `json:"authorPubkey"`
-	Content string `json:"content"`
+	Content      string `json:"content"`
 	// Anchor is the note's text-span anchor into the post's prose.
 	// Nil on a whole-post note (no span selected).
 	Anchor *network.Anchor `json:"anchor,omitempty"`
@@ -480,6 +497,7 @@ const (
 	RatingSourceRepost   = "repost"
 	RatingSourceReaction = "reaction"
 )
+
 type Rating struct {
 	PostID       string  `json:"postId"`
 	RaterPubkey  string  `json:"raterPubkey"`
