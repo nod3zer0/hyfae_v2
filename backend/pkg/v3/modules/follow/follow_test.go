@@ -345,3 +345,99 @@ func TestFollow_AddAcceptsNpub(t *testing.T) {
 	alice.handle(t, "list", map[string]string{}, &listed)
 	assert.Equal(t, []string{bobPK}, listed.Pubkeys)
 }
+
+// TestFollow_AddRefusesSelf pins the self-follow guard: self is not a
+// followable target. The user report behind it — "it follows me" — was
+// the profile screen copying the LOCAL identity's npub on other users'
+// profiles, so pasting it back into the follow modal followed yourself.
+// The frontend half is fixed separately (the card now renders the viewed
+// author's key); this is the backend's own backstop for any client that
+// still sends it.
+func TestFollow_AddRefusesSelf(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+
+	payload, err := json.Marshal(map[string]string{"pubkey": alice.id.Signer.Pubkey()})
+	require.NoError(t, err)
+	_, err = alice.engine.Handle(context.Background(), "follow", "add", payload)
+	require.Error(t, err, "following self must be refused")
+	assert.Contains(t, err.Error(), "yourself")
+
+	// And the refusal left no state behind: the list stays empty.
+	assert.Empty(t, alice.list(t))
+}
+
+// TestFollow_AddReturnsBeforeSlowListener pins the enqueue-not-send rule
+// applied to the listener fan-out (the follow-timeout user report): the
+// composition root's OnFollowsChanged listeners replan the ingestion pump
+// (a re-dial of every relay — tens of seconds on a relay-restricted
+// host), and running them on the request goroutine made follow.add
+// itself take that long, which the frontend's 4s request timeout
+// reports as a failed follow even though the commit landed immediately.
+// The listener here blocks until released; the add must return long
+// before that, with the commit already visible.
+func TestFollow_AddReturnsBeforeSlowListener(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+
+	// The engine owns the module instance it builds, and the engine
+	// API offers no lookup — so this test hands the engine a pre-made
+	// instance whose listener registration it can reach directly.
+	id, err := identity.Generate()
+	require.NoError(t, err)
+	store, err := sqlstore.NewStore(":memory:")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = store.Close() })
+
+	graph := social.NewFollowGraph()
+	host := &graphHost{graph: graph}
+	mod := &follow.Follow{}
+	e, err := engine.New(map[string]module.ModuleInfo{
+		"relayhost": host.HyfaeModule(),
+		"follow":    module.ModuleInfo{ID: "follow", New: func() module.Module { return mod }},
+	},
+		engine.WithSigner(id.Signer),
+		engine.WithPublisher(net),
+		engine.WithStore(store),
+	)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = e.Shutdown(context.Background()) })
+	net.Register(e)
+
+	release := make(chan struct{})
+	started := make(chan struct{})
+	unregister := mod.OnFollowsChanged(func() {
+		close(started)
+		<-release // block until the test lets go
+	})
+	defer unregister()
+
+	bobPK := "bob0000000000000000000000000000000000000000000000000000000"
+	done := make(chan struct{})
+	go func() {
+		payload, err := json.Marshal(map[string]string{"pubkey": bobPK})
+		require.NoError(t, err)
+		_, err = e.Handle(context.Background(), "follow", "add", payload)
+		require.NoError(t, err)
+		close(done)
+	}()
+
+	select {
+	case <-started:
+		t.Fatal("listener ran on the request goroutine (the add must return before the listeners run)")
+	case <-done:
+		// The add returned while the listener had not even started —
+		// the request path is clean of the listener's cost.
+	}
+	// The commit is already visible: the authoritative half of the
+	// follow does not wait for any listener.
+	var listed struct {
+		Pubkeys []string `json:"pubkeys"`
+	}
+	payload, err := json.Marshal(struct{}{})
+	require.NoError(t, err)
+	out, err := e.Handle(context.Background(), "follow", "list", payload)
+	require.NoError(t, err)
+	require.NoError(t, json.Unmarshal(out, &listed))
+	assert.Equal(t, []string{bobPK}, listed.Pubkeys)
+	close(release)
+}

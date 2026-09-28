@@ -64,3 +64,35 @@ scroll trigger in the feed screen).
   TestBootstrapSeedsAlwaysListAndToggle - disabled seed listed but
   flagged, fallback Query dials only the enabled seeds). Full
   backend suite green, 144 frontend tests green, libhyfae.so rebuilt.
+- [05-follow-timeout-profile-button-wire-shape](issues/05-follow-timeout-profile-button-wire-shape.md)
+  — done 2026-09-29: "follow by npub just timeouts", "there should be
+  button directly at user profile", plus three mid-ticket reports
+  ("it follows me / long string as my follows", "view raw event is
+  broken", "comment view does not load name/picture/original text").
+  Five root causes: 1) fireFollowsChanged ran its listeners (pump
+  replan = serial relay dials, retention pass, discovery flip) on the
+  request goroutine — tens of seconds vs the 4s frontend timeout; now
+  fired on its own goroutine (enqueue-not-send applied to the listener
+  fan-out), and relay.handleAdd's firePinsChanged made async the same
+  way (set_enabled's precedent; remove stays synchronous for its
+  SubCount ordering). 2) The profile screen's pubkey card rendered the
+  LOCAL identity's npub on other users' profiles — the user copied
+  their own key off someone else's profile and followed themselves;
+  the card now renders the viewed author's npub, the follows list rows
+  render stored names/avatars instead of raw hex, and handleAdd
+  refuses self as a backend backstop. 3) post.get wraps the note as
+  payload['post']['note'] but PostDebugScreen and the serializer both
+  read ['note'] — every raw-event view said "nothing stored" and the
+  comment screen's root post deserialized empty; both now unwrap every
+  wire spelling (post.note / note / bare). 4) comment.list returned
+  bare notes with no kind-0 fill — handleList enriches author
+  Name/AvatarURL per the post module's memo idiom. 5) _FollowAuthorButton
+  added to the profile screen (Follow/Unfollow from current follows,
+  wired to follow.add/remove), and the post screen backfills thread
+  authors' kind-0s. Tests: TestFollow_AddRefusesSelf,
+  TestFollow_AddReturnsBeforeSlowListener (pre-made module instance so
+  the test can block the listener),
+  TestComment_ListCarriesAuthorNameAndAvatar, serializer post.get
+  shape + bare comment note, profile_follow_button_test.dart (pumps
+  the real screen over a MockHyfaeEngine). Full backend suite green,
+  148 frontend tests green, analyze clean, libhyfae.so rebuilt.

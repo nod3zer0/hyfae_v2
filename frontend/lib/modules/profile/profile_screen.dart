@@ -285,18 +285,29 @@ class _PostsTab extends ConsumerWidget {
             ),
           ),
 
-          // Pubkey card
-          identityState.when(
-            data: (identity) {
-              final npub = identity?['nostrNpub'] as String? ?? '';
-              if (npub.isEmpty) return const SizedBox.shrink();
+          // Pubkey card: the VIEWED author's key, not the local identity's.
+          // The old unconditional read of identityState showed your own
+          // npub on other users' profiles — copying it and following it
+          // followed yourself (user report: "it follows me"). Viewing
+          // someone else renders their hex as an npub; the local identity
+          // keeps its stored nostrNpub spelling.
+          Builder(
+            builder: (context) {
+              String pubkeyNpub;
+              if (viewingOther) {
+                pubkeyNpub = npub.encodeNpub(authorPubkey ?? '') ?? '';
+              } else {
+                pubkeyNpub =
+                    (identityState.value?['nostrNpub'] as String?) ?? '';
+              }
+              if (pubkeyNpub.isEmpty) return const SizedBox.shrink();
               final short =
-                  '${npub.substring(0, 10)}...${npub.substring(npub.length - 6)}';
+                  '${pubkeyNpub.substring(0, 10)}...${pubkeyNpub.substring(pubkeyNpub.length - 6)}';
               return Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                 child: InkWell(
                   onTap: () {
-                    Clipboard.setData(ClipboardData(text: npub));
+                    Clipboard.setData(ClipboardData(text: pubkeyNpub));
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
                         content: Text('Public key copied to clipboard'),
@@ -322,23 +333,27 @@ class _PostsTab extends ConsumerWidget {
                         Text(
                           short,
                           style: const TextStyle(
-                            color: HyfaeColors.textDim,
-                            fontSize: 12,
+                            color: HyfaeColors.textMuted,
+                            fontSize: 11,
                             fontFamily: 'monospace',
                           ),
                         ),
                         const SizedBox(width: 6),
-                        const Icon(Icons.copy_outlined,
-                            size: 12, color: HyfaeColors.accent),
+                        const Icon(Icons.copy,
+                            size: 12, color: HyfaeColors.textMuted),
                       ],
                     ),
                   ),
                 ),
               );
             },
-            loading: () => const SizedBox.shrink(),
-            error: (_, __) => const SizedBox.shrink(),
           ),
+
+          // Follow/unfollow directly on the viewed author's profile
+          // (user report): the npub-paste modal stays for following
+          // someone by pasted key, this covers the tapped-in case.
+          if (viewingOther) _FollowAuthorButton(authorPubkey: authorPubkey!),
+
 
           // Follows section (only for local user) — the network-map
           // visualization that used to sit above it is removed, not
@@ -405,21 +420,41 @@ class _PostsTab extends ConsumerWidget {
                       ),
                       child: Row(
                         children: <Widget>[
-                          AvatarWidget(radius: 20, initials: initial),
+                          FutureBuilder<({String name, String avatarUrl})>(
+                            future: ProfileService.get(
+                              engine: watchRef.read(engineProvider),
+                              pubkey: follow,
+                            ),
+                            builder: (context, snapshot) {
+                              final String url = snapshot.data?.avatarUrl ?? '';
+                              if (url.isNotEmpty) {
+                                return AvatarWidget(url: url, radius: 20, initials: initial);
+                              }
+                              return AvatarWidget(radius: 20, initials: initial);
+                            },
+                          ),
                         const SizedBox(width: 12),
                         Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: <Widget>[
-                              Text(
-                                follow,
+                          child: FutureBuilder<({String name, String avatarUrl})>(
+                            future: ProfileService.get(
+                              engine: watchRef.read(engineProvider),
+                              pubkey: follow,
+                            ),
+                            builder: (context, snapshot) {
+                              // The stored kind-0 name when this node
+                              // holds one; the short npub spelling
+                              // otherwise — the raw hex this row used
+                              // to render read as "some long string"
+                              // (user report).
+                              final String name = snapshot.data?.name ?? '';
+                              return Text(
+                                name.isNotEmpty ? name : npub.shortPubkey(follow),
                                 style: const TextStyle(
                                   color: HyfaeColors.text,
                                   fontSize: 12,
-                                  fontFamily: 'monospace',
                                 ),
-                              ),
-                            ],
+                              );
+                            },
                           ),
                         ),
                         IconButton(
@@ -502,6 +537,78 @@ class _PostsTab extends ConsumerWidget {
 // Tab 2 – Corrections
 // ════════════════════════════════════════════════════════════════════════════
 
+
+// _FollowAuthorButton follows/unfollows the viewed author directly from
+// their profile (user report: "there should be button directly at user
+// profile for following users" — the npub-paste modal was the only path).
+// Reads the current follows to render Follow vs Unfollow, then calls
+// follow.add / follow.remove and invalidates followsProvider so the
+// button (and the local profile's own follows list) re-render.
+class _FollowAuthorButton extends ConsumerWidget {
+  const _FollowAuthorButton({required this.authorPubkey});
+
+  final String authorPubkey;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AsyncValue<List<String>> followsAsync = ref.watch(followsProvider);
+    final bool following =
+        followsAsync.maybeWhen(data: (f) => f.contains(authorPubkey), orElse: () => false);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: SizedBox(
+        width: double.infinity,
+        child: ElevatedButton.icon(
+          onPressed: () => _toggle(context, ref, following),
+          icon: Icon(following ? Icons.link_off : Icons.person_add,
+              size: 18, color: following ? Colors.redAccent : Colors.white),
+          label: Text(
+            following ? 'Unfollow' : 'Follow',
+            style: TextStyle(
+              color: following ? Colors.redAccent : Colors.white,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: following ? HyfaeColors.card : HyfaeColors.accent,
+            foregroundColor: following ? Colors.redAccent : Colors.white,
+            side: following ? const BorderSide(color: Colors.redAccent) : null,
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _toggle(BuildContext context, WidgetRef ref, bool following) async {
+    try {
+      await EngineHelper.sendCommand(
+        engine: ref.read(engineProvider),
+        module: BackendEndpoints.followModule,
+        operation: following ? BackendEndpoints.followRemove : BackendEndpoints.followAdd,
+        payload: {'pubkey': authorPubkey},
+      );
+      ref.invalidate(followsProvider);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(following ? 'Unfollowed' : 'Followed. Contact list broadcast queued.',
+                style: const TextStyle(color: HyfaeColors.accent)),
+          ),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+              content: Text('${following ? 'Unfollow' : 'Follow'} failed: $e',
+                  style: const TextStyle(color: HyfaeColors.red))),
+        );
+      }
+    }
+  }
+}
 
 // _ProfileIdentityHeader renders the profile's identity card from
 // the stored kind-0 metadata (kind-0-profiles ticket 03): the

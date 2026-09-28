@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -14,6 +16,7 @@ import '../../src/core/contracts/backend_endpoints.dart';
 import '../../shared/engine/engine_helper.dart';
 import '../../shared/engine_provider.dart';
 import '../trust/rating_service.dart';
+import '../profile/profile_service.dart';
 import 'widgets/tag_repair_sheet.dart';
 import 'widgets/twitter_post_card.dart';
 
@@ -112,6 +115,14 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
         }
         _loading = false;
       });
+      // Author name/avatar backfill (kind-0-profiles ticket 03): the
+      // thread's authors may never have been fetched (a comment section
+      // is exactly where strangers surface). One best-effort ask for the
+      // authors still on the npub fallback; whatever it ingests shows on
+      // the next re-fetch of this thread.
+      unawaited(_backfillProfiles(
+        [_rootPost, ..._replies].where((p) => p != null).cast<Post>().toList(),
+      ));
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -123,8 +134,30 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
   }
 
 
-  void _setReplyTarget(Post target) {
-    setState(() {
+  /// The feed provider's own backfill idiom (kind-0-profiles ticket 03):
+  /// authors whose nickname came back as the npub fallback are worth one
+  /// best-effort network ask, then a re-fetch of the thread renders the
+  /// ingested kind-0s.
+  Future<void> _backfillProfiles(List<Post> posts) async {
+    final Set<String> missing = <String>{};
+    for (final Post post in posts) {
+      if (post.author.nickname == null ||
+          post.author.nickname!.startsWith('npub1')) {
+        if (post.author.pubkey.isNotEmpty &&
+            !post.author.pubkey.startsWith('hyfae:')) {
+          missing.add(post.author.pubkey);
+        }
+      }
+    }
+    if (missing.isEmpty) return;
+    await ProfileService.fetchMissing(
+      engine: ref.read(engineProvider),
+      pubkeys: missing.toList(growable: false),
+    );
+    if (mounted) _fetchPostAndReplies();
+  }
+
+  void _setReplyTarget(Post target) {    setState(() {
       _replyTargetId = target.id;
       _replyTargetLabel = target.id == widget.postId ? null : (target.author.nickname ?? 'anon');
     });

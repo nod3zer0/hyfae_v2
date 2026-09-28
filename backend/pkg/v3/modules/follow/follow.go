@@ -118,7 +118,21 @@ func (f *Follow) OnFollowsChanged(fn func()) (unregister func()) {
 
 // fireFollowsChanged notifies every registered listener, outside
 // followsMu so a listener that re-enters the module cannot deadlock —
-// relay's firePinsChanged, verbatim in structure.
+// relay's firePinsChanged, verbatim in structure, with one divergence:
+// the listeners run on their own goroutine, not the caller's.
+//
+// The listeners a composition root registers are pump replans, retention
+// passes and discovery flips — work that dials relays and walks the store,
+// tens of seconds on a relay-restricted host. Running them on the request
+// goroutine made follow.add itself take that long, which the frontend's
+// 4s request timeout reports as a failed follow even though the local
+// commit — the authoritative part — landed immediately: the same
+// enqueue-not-send rule the edition publish already follows, applied to
+// the listener fan-out. The graph is committed before the fire, so a
+// listener scheduled here reads the post-commit state whichever goroutine
+// wins; and the listeners themselves serialize on the composition
+// root's own locks (lifecycleMu for the pump replan), so two rapid adds
+// firing two goroutines cannot interleave half a replan.
 func (f *Follow) fireFollowsChanged() {
 	f.followsMu.Lock()
 	listeners := make([]func(), 0, len(f.followsListeners))
@@ -126,9 +140,11 @@ func (f *Follow) fireFollowsChanged() {
 		listeners = append(listeners, fn)
 	}
 	f.followsMu.Unlock()
-	for _, fn := range listeners {
-		fn()
-	}
+	go func() {
+		for _, fn := range listeners {
+			fn()
+		}
+	}()
 }
 
 // Provision pulls the live graph from the sibling host module and the
@@ -274,6 +290,18 @@ func (f *Follow) handleAdd(ctx context.Context, req AddRequest) (AddResponse, er
 	target, err := normalizePubkey(req.Pubkey)
 	if err != nil {
 		return AddResponse{}, err
+	}
+	// Self is not a followable target. The wire protocol would carry it
+	// (a kind:3 listing your own key is just a weird list), but every
+	// consumer is built on the assumption that follows are edges to
+	// OTHER nodes — the pump's authors sub would double-read self, the
+	// profile backfill would fetch itself twice, and the UI's follow
+	// list would render the user's own hex as a stranger. A follow-self
+	// request is a user error (a wrong paste — the profile screen's own
+	// pubkey card copies the local key even on other users' profiles),
+	// so it is refused as one rather than silently stored.
+	if target == f.self {
+		return AddResponse{}, fmt.Errorf("follow: cannot follow yourself")
 	}
 	// The lock covers read-merge-commit only: the publish below it
 	// must not hold it, because a synchronous network (the test

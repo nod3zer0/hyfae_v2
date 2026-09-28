@@ -60,7 +60,14 @@ type Comment struct {
 	identity identity.Signer
 	publish  messaging.Publisher
 	notes    repository.NoteRepository
-	self     string
+	// nodes backs the kind-0 profile enrichment of handleList: a
+	// comment's wire shape carries its author as a bare pubkey, and the
+	// thread UI has nowhere to ask "who is this" — the same name/avatar
+	// fill the post module's feed path does, applied to the comment
+	// list. Nil in an engine that provisions comment without a store;
+	// the list then carries bare pubkeys, the frontend's npub fallback.
+	nodes repository.NodeRepository
+	self  string
 	// wiki backs the revision-rooted half of the root lookup: a comment
 	// may discuss a wiki revision (ADR 0019's "any event" includes the
 	// 8818 revision kind), but revisions live in the wiki store, not the
@@ -88,9 +95,11 @@ func (c *Comment) Provision(ctx module.Context) error {
 	c.publish = ctx.Publish
 	c.notes = nil
 	c.wiki = nil
+	c.nodes = nil
 	if ctx.Store != nil {
 		c.notes = ctx.Store.Notes()
 		c.wiki = ctx.Store.Wiki()
+		c.nodes = ctx.Store.Nodes()
 	}
 	c.identity = ctx.Identity
 	c.self = ""
@@ -273,6 +282,38 @@ func (c *Comment) handleList(ctx context.Context, req ListRequest) (ListResponse
 	comments, err := c.notes.ListByRoot(ctx, req.RootID)
 	if err != nil {
 		return ListResponse{}, err
+	}
+	// Kind-0 enrichment, the post module's own per-author memo idiom: one
+	// nodes.Get per distinct commenter, a missing row leaves the bare
+	// pubkey (never a failed thread). The frontend's npub fallback stands
+	// until the profile backfill ingests the author's kind-0.
+	if c.nodes != nil {
+		profiles := make(map[string]social.Node, len(comments))
+		for i := range comments {
+			pk := comments[i].Author.Node.Pubkey
+			if pk == "" {
+				continue
+			}
+			if _, seen := profiles[pk]; seen {
+				continue
+			}
+			node, err := c.nodes.Get(ctx, pk)
+			if err != nil {
+				continue // ErrNotFound or worse: the bare pubkey stands
+			}
+			profiles[pk] = node
+		}
+		for i := range comments {
+			node, ok := profiles[comments[i].Author.Node.Pubkey]
+			if ok && (node.Name != "" || node.AvatarURL != "") {
+				if comments[i].Author.Node.Name == "" {
+					comments[i].Author.Node.Name = node.Name
+				}
+				if comments[i].Author.Node.AvatarURL == "" {
+					comments[i].Author.Node.AvatarURL = node.AvatarURL
+				}
+			}
+		}
 	}
 	return ListResponse{Comments: comments}, nil
 }

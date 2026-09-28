@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/nbd-wtf/go-nostr"
+	"github.com/stretchr/testify/require"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/engine"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/engine/enginetest"
@@ -19,6 +20,7 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
 )
 
 // fakeNoteRepoGetErr embeds a nil repository.NoteRepository and overrides
@@ -574,5 +576,57 @@ func TestComment_ValidateFailsWithoutPublisher(t *testing.T) {
 	}, engine.WithSigner(id.Signer), engine.WithStore(store))
 	if err == nil {
 		t.Fatal("expected engine.New to fail Validate with no publisher configured")
+	}
+}
+
+// TestComment_ListCarriesAuthorNameAndAvatar pins the kind-0 enrichment
+// of the thread list (user report: "when I click comment on something it
+// does not load name and profile picture"): a commenter whose kind-0
+// this node holds renders with name and avatar; one without keeps the
+// bare pubkey — never a failed thread.
+func TestComment_ListCarriesAuthorNameAndAvatar(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+
+	// A stored kind-0 for bob only: the post module's feed path does
+	// this through ingest; here the row is written directly so the test
+	// observes only the comment list's fill.
+	require.NoError(t, alice.store.Nodes().Save(context.Background(), social.Node{
+		Pubkey:    bob.pubkey(),
+		Name:      "bob",
+		AvatarURL: "https://example.com/bob.png",
+	}))
+
+	// Carol joins BEFORE the root is published: her comment needs the
+	// root in her own store, and that arrives through her kind:1
+	// subscription ingesting alice's published post over the FakeNetwork.
+	carol := newUser(t, net)
+
+	var created post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "hi", Tags: []string{"golang"}}, &created)
+	bob.handle(t, "comment", "create", comment.CreateRequest{RootID: created.Note.ID, Content: "nice"}, nil)
+
+	var list comment.ListResponse
+	alice.handle(t, "comment", "list", comment.ListRequest{RootID: created.Note.ID}, &list)
+	if len(list.Comments) != 1 {
+		t.Fatalf("list = %+v, want exactly 1 comment", list.Comments)
+	}
+	got := list.Comments[0]
+	if got.Author.Node.Name != "bob" || got.Author.Node.AvatarURL != "https://example.com/bob.png" {
+		t.Fatalf("commenter's kind-0 = %q / %q, want bob / the avatar URL", got.Author.Node.Name, got.Author.Node.AvatarURL)
+	}
+
+	// The anonymous commenter (no stored kind-0) keeps the bare pubkey.
+	carol.handle(t, "comment", "create", comment.CreateRequest{RootID: created.Note.ID, Content: "me too"}, nil)
+	alice.handle(t, "comment", "list", comment.ListRequest{RootID: created.Note.ID}, &list)
+	if len(list.Comments) != 2 {
+		t.Fatalf("list = %+v, want exactly 2 comments", list.Comments)
+	}
+	for _, c := range list.Comments {
+		if c.Author.Node.Pubkey == carol.pubkey() &&
+			(c.Author.Node.Name != "" || c.Author.Node.AvatarURL != "") {
+			t.Fatalf("carol has no stored kind-0 but rendered %q / %q", c.Author.Node.Name, c.Author.Node.AvatarURL)
+		}
 	}
 }

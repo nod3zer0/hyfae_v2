@@ -64,4 +64,46 @@ void main() {
     expect(post.author.nickname, startsWith('npub1'));
     expect(post.author.avatarUrl, isNull);
   });
+
+  test('post.get wraps the note as "post" — the root post deserializes',
+      () {
+    // The exact shape the post screen and the raw-event viewer read
+    // (user report: both showed nothing for the root post).
+    final Map<String, Object?> postGetPayload = <String, Object?>{
+      'post': <String, Object?>{
+        'note': <String, Object?>{
+          'ID': 'post-1',
+          'Content': 'the original text',
+          'Author': <String, Object?>{
+            'Node': <String, Object?>{'Pubkey': namedPubkey, 'Name': 'Alice'},
+          },
+          'Timestamp': '2026-01-01T00:00:00Z',
+        },
+        'repostCount': 0,
+        'numRaters': 0,
+      },
+    };
+    final Post post = PostSerializer.fromJson(postGetPayload);
+    // The old read of json['note'] fell through to the empty wrapper —
+    // no content, no author. All three must survive now.
+    expect(post.id, 'post-1');
+    expect(post.content, 'the original text');
+    expect(post.author.nickname, 'Alice');
+    expect(post.author.pubkey, namedPubkey);
+  });
+
+  test('comment.list rows (bare notes) still deserialize', () {
+    final Map<String, Object?> bare = <String, Object?>{
+      'ID': 'comment-1',
+      'Content': 'a reply',
+      'Author': <String, Object?>{
+        'Node': <String, Object?>{'Pubkey': namedPubkey},
+      },
+      'Timestamp': '2026-01-01T00:00:00Z',
+    };
+    final Post reply = PostSerializer.fromNote(bare);
+    expect(reply.id, 'comment-1');
+    expect(reply.content, 'a reply');
+    expect(reply.author.nickname, startsWith('npub1'));
+  });
 }

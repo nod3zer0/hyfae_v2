@@ -452,7 +452,11 @@ func (r *Relay) handleAdd(ctx context.Context, req AddRequest) (AddResponse, err
 	}
 	// The pin is durable, persisted, and connected — tell the host so its
 	// standing subscriptions can re-plan onto it this session (ticket 35).
-	r.firePinsChanged()
+	// Asynchronously, like set_enabled's fire and unlike handleRemove's:
+	// the replan re-dials the whole plan (seconds on a relay-restricted
+	// host) and nothing in this response depends on it having completed —
+	// the pin itself is already durable and connected above.
+	go r.firePinsChanged()
 	return AddResponse{OK: true}, nil
 }
 

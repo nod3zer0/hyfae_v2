@@ -13,7 +13,13 @@ import '../profile.dart';
 class PostSerializer {
   /// Deserializes a single PostWithEngagement from JSON payload.
   static Post fromJson(Map<String, Object?> json) {
-    return fromEngagement(noteFromWire(json), json);
+    // The post.get shape nests the engagement fields INSIDE its "post"
+    // wrapper, siblings of the note — fromEngagement reads them there.
+    final Map? postWrapper = json['post'] as Map?;
+    return fromEngagement(
+      noteFromWire(json),
+      postWrapper?.cast<String, Object?>() ?? json,
+    );
   }
 
   /// Deserializes a bare network.Note (comment.list returns these) into
@@ -23,8 +29,19 @@ class PostSerializer {
   }
 
   static Map<String, Object?> noteFromWire(Map<String, Object?> json) {
-    // post.get / post.feed wrap the note; comment.list returns it bare.
-    return (json['note'] as Map?)?.cast<String, Object?>() ?? json;
+    // post.get wraps the note twice — "post" (PostWithEngagement) around
+    // its "note" — while post.feed's rows wrap it as "note" directly and
+    // comment.list returns it bare. Accept every spelling so the post
+    // screen's root post (the post.get shape) never deserializes from an
+    // empty object.
+    final Map? post = json['post'] as Map?;
+    if (post != null) {
+      // The PostWithEngagement wrapper: the note is one level deeper.
+      final Map? inner = post['note'] as Map?;
+      return inner?.cast<String, Object?>() ?? post.cast<String, Object?>();
+    }
+    final Map? wrapped = json['note'] as Map?;
+    return wrapped?.cast<String, Object?>() ?? json;
   }
 
   static Post fromEngagement(
