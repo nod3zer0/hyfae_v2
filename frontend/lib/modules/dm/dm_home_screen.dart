@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import '../../shared/utils/npub.dart' as npub;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../shared/theme/app_theme.dart';
@@ -75,6 +77,6 @@ class DmHomeScreen extends ConsumerWidget {
     );
   }
 
-  static String _shortPubkey(String pubkey) =>
-      pubkey.length > 8 ? pubkey.substring(0, 8) : pubkey;
+  // The npub spelling (kind-0-profiles ticket 03), not raw hex stubs.
+  static String _shortPubkey(String pubkey) => npub.shortPubkey(pubkey);
 }

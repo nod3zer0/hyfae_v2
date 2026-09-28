@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../shared/utils/npub.dart' as npub;
 import '../../shared/models/post.dart';
 import '../../shared/models/serializers/post_serializer.dart';
 import '../../shared/theme/app_theme.dart';
@@ -296,8 +297,7 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
                     ..._tagRepairs.map((repair) {
                       final r = repair as Map<String, dynamic>;
                       final disputer = (r['disputerPubkey']?.toString() ?? 'anon');
-                      final disputerShort =
-                          disputer.length > 8 ? disputer.substring(0, 8) : disputer;
+                      final disputerShort = npub.shortPubkey(disputer);
                       final tag = r['tag']?.toString() ?? '';
                       final status = r['status']?.toString() ?? '';
                       return Container(

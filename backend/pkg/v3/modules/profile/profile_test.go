@@ -1,0 +1,308 @@
+package profile_test
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/nbd-wtf/go-nostr"
+
+	"nod3zer0/hyfae-v2/backend/pkg/v3/engine"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/engine/enginetest"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/messaging"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/profile"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
+	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
+)
+
+// feedHost is the relayhost pseudo-module, the same subset shape the
+// post module's routing tests use.
+type feedHost struct {
+	view *network.NetworkView
+	conn *network.ConnectionManager
+}
+
+func (h *feedHost) HyfaeModule() module.ModuleInfo {
+	return module.ModuleInfo{ID: "relayhost", New: func() module.Module { return h }}
+}
+func (h *feedHost) View() *network.NetworkView       { return h.view }
+func (h *feedHost) Conn() *network.ConnectionManager { return h.conn }
+
+// scriptedDialer hands every relay the same scripted conn, the same
+// shape the post module's routing tests use.
+type scriptedDialer struct{ conn *scriptedConn }
+
+func (d *scriptedDialer) Transport() network.Transport { return network.TransportWSS }
+func (d *scriptedDialer) Dial(network.Address) (network.Conn, error) {
+	return d.conn, nil
+}
+
+// scriptedConn answers Query with a fixed note set.
+type scriptedConn struct{ queryNotes []network.Note }
+
+func (c *scriptedConn) Endpoint() network.Endpoint { return network.Endpoint{} }
+func (c *scriptedConn) Close() error               { return nil }
+func (c *scriptedConn) Publish(network.Note) error { return nil }
+func (c *scriptedConn) Query(network.Filter) ([]network.Note, error) {
+	return append([]network.Note(nil), c.queryNotes...), nil
+}
+func (c *scriptedConn) Subscribe(network.Filter) (<-chan network.Note, func(), error) {
+	ch := make(chan network.Note)
+	return ch, func() { close(ch) }, nil
+}
+
+type testUser struct {
+	id     *identity.Identity
+	store  *sqlstore.SQLStore
+	engine *engine.Engine
+}
+
+func newTestUser(t *testing.T, net messaging.Publisher, extra map[string]module.ModuleInfo) *testUser {
+	t.Helper()
+	id, err := identity.Generate()
+	if err != nil {
+		t.Fatalf("identity.Generate: %v", err)
+	}
+	store, err := sqlstore.NewStore(":memory:")
+	if err != nil {
+		t.Fatalf("sqlstore.NewStore: %v", err)
+	}
+	t.Cleanup(func() { store.Close() })
+
+	mods := map[string]module.ModuleInfo{
+		"profile": (&profile.Profile{}).HyfaeModule(),
+	}
+	for k, v := range extra {
+		mods[k] = v
+	}
+	e, err := engine.New(mods,
+		engine.WithSigner(id.Signer),
+		engine.WithPublisher(net),
+		engine.WithStore(store),
+	)
+	if err != nil {
+		t.Fatalf("engine.New: %v", err)
+	}
+	t.Cleanup(func() { e.Shutdown(context.Background()) })
+	if fn, ok := net.(*enginetest.FakeNetwork); ok {
+		fn.Register(e)
+	}
+	if rn, ok := net.(*enginetest.RecordingNet); ok {
+		rn.Register(e)
+	}
+
+	return &testUser{id: id, store: store, engine: e}
+}
+
+func (u *testUser) pubkey() string { return u.id.Signer.Pubkey() }
+
+func (u *testUser) call(t *testing.T, op string, req, resp any) {
+	t.Helper()
+	payload, err := json.Marshal(req)
+	if err != nil {
+		t.Fatalf("marshal request: %v", err)
+	}
+	out, err := u.engine.Handle(context.Background(), "profile", op, payload)
+	if err != nil {
+		t.Fatalf("profile.%s: %v", op, err)
+	}
+	if err := json.Unmarshal(out, resp); err != nil {
+		t.Fatalf("unmarshal %s response: %v", op, err)
+	}
+}
+
+func (u *testUser) get(t *testing.T, pubkey string) profile.GetResponse {
+	var resp profile.GetResponse
+	u.call(t, "get", profile.GetRequest{Pubkey: pubkey}, &resp)
+	return resp
+}
+
+// signerKey signs stranger events. The ingest path never verifies
+// signatures (the wire layer did), so one throwaway identity serves.
+var signerKey = func() string {
+	id, err := identity.Generate()
+	if err != nil {
+		panic(err)
+	}
+	return id.Signer.Pubkey()
+}()
+
+func metaEvent(pubkey, content string, createdAt int64) *nostr.Event {
+	return &nostr.Event{
+		PubKey:    pubkey,
+		Kind:      profile.KindMetadata,
+		Content:   content,
+		CreatedAt: nostr.Timestamp(createdAt),
+	}
+}
+
+func timeFromUnix(sec int64) time.Time { return time.Unix(sec, 0).UTC() }
+
+func socialContact(pubkey string) social.Contact {
+	return social.Contact{Node: social.Node{Pubkey: pubkey}}
+}
+
+func nodeWith(pubkey, name, avatar string, updatedAt int64) social.Node {
+	return social.Node{Pubkey: pubkey, Name: name, AvatarURL: avatar, UpdatedAt: updatedAt}
+}
+
+// TestProfile_IngestStoresNameAndPicture pins the happy path: a
+// kind-0 with name + picture lands in the nodes table and profile.get
+// reads it back.
+func TestProfile_IngestStoresNameAndPicture(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	u := newTestUser(t, net, nil)
+
+	stranger := strings.Repeat("ab", 32)
+	e := metaEvent(stranger, `{"name":"alice","picture":"https://example.com/a.png","about":"hi"}`, 1000)
+	u.engine.DeliverEvent(e)
+
+	resp := u.get(t, stranger)
+	if resp.Name != "alice" {
+		t.Fatalf("name = %q, want alice", resp.Name)
+	}
+	if resp.AvatarURL != "https://example.com/a.png" {
+		t.Fatalf("avatar = %q, want the picture url", resp.AvatarURL)
+	}
+}
+
+// TestProfile_DisplayNameOutranksName pins NIP-01 precedence.
+func TestProfile_DisplayNameOutranksName(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	u := newTestUser(t, net, nil)
+
+	stranger := strings.Repeat("cd", 32)
+	e := metaEvent(stranger, `{"name":"alice","display_name":"Alice The Great","picture":""}`, 1000)
+	u.engine.DeliverEvent(e)
+
+	if resp := u.get(t, stranger); resp.Name != "Alice The Great" {
+		t.Fatalf("name = %q, want the display_name", resp.Name)
+	}
+}
+
+// TestProfile_StaleReplayDoesNotRollBack pins the updated_at guard: an
+// older kind-0 arriving after a newer one must not overwrite it.
+func TestProfile_StaleReplayDoesNotRollBack(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	u := newTestUser(t, net, nil)
+
+	stranger := strings.Repeat("ef", 32)
+	u.engine.DeliverEvent(metaEvent(stranger, `{"name":"new"}`, 2000))
+	u.engine.DeliverEvent(metaEvent(stranger, `{"name":"old"}`, 1000))
+
+	if resp := u.get(t, stranger); resp.Name != "new" {
+		t.Fatalf("name = %q, want the newer edition to win", resp.Name)
+	}
+}
+
+// TestProfile_SelfEchoIsSkipped pins the single-writer rule: self's
+// kind-0 echoes never write self's row, only profile.set does.
+func TestProfile_SelfEchoIsSkipped(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	u := newTestUser(t, net, nil)
+
+	// Set a profile locally first.
+	var setResp profile.SetResponse
+	u.call(t, "set", profile.SetRequest{Name: "me", AvatarURL: "https://example.com/me.png"}, &setResp)
+	if !setResp.Published {
+		t.Fatal("set did not report the enqueue")
+	}
+
+	// A delayed echo of an older edition must not roll it back.
+	u.engine.DeliverEvent(metaEvent(u.pubkey(), `{"name":"stale-echo"}`, 1))
+
+	if resp := u.get(t, u.pubkey()); resp.Name != "me" {
+		t.Fatalf("name = %q, want the committed set to survive the echo", resp.Name)
+	}
+}
+
+// TestProfile_SetPublishesKind0 pins the wire half: the publish path
+// signed and sent a kind-0 carrying the metadata JSON.
+func TestProfile_SetPublishesKind0(t *testing.T) {
+	net := enginetest.NewRecordingNet()
+	u := newTestUser(t, net, nil)
+
+	var setResp profile.SetResponse
+	u.call(t, "set", profile.SetRequest{Name: "me", AvatarURL: "https://example.com/me.png"}, &setResp)
+
+	// The publish runs on its own goroutine (the enqueue-not-send
+	// rule), so poll for it with a deadline.
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		for _, evt := range net.OfKind(profile.KindMetadata) {
+			var meta profile.Metadata
+			if err := json.Unmarshal([]byte(evt.Content), &meta); err != nil {
+				t.Fatalf("kind-0 content not metadata JSON: %v", err)
+			}
+			if meta.Name != "me" || meta.Picture != "https://example.com/me.png" {
+				t.Fatalf("published metadata = %+v", meta)
+			}
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("no kind-0 reached the wire")
+}
+
+// TestProfile_FetchQueriesNetworkAndIngests pins the fetch path: a
+// missing author's kind-0 comes back from the network through the
+// same ingest parse the subscription uses, and an author already
+// held is not re-asked.
+func TestProfile_FetchQueriesNetworkAndIngests(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+
+	stranger := strings.Repeat("12", 32)
+	known := strings.Repeat("34", 32)
+	remote := []network.Note{{
+		ID:        "evt-remote",
+		Kind:      profile.KindMetadata,
+		Content:   `{"name":"remote-name","picture":"https://example.com/r.png"}`,
+		Timestamp: timeFromUnix(5000),
+		Author:    socialContact(stranger),
+	}}
+
+	view := network.NewNetworkView()
+	view.SetTransportUsable(network.TransportWSS, true)
+	conn := network.NewConnectionManager(network.NewRendezvous(view, "viewer", nil), view)
+	conn.RegisterDialer(&scriptedDialer{conn: &scriptedConn{queryNotes: remote}})
+
+	u := newTestUser(t, net, map[string]module.ModuleInfo{
+		"relayhost": (&feedHost{view: view, conn: conn}).HyfaeModule(),
+	})
+
+	// The known author is already stored; fetch must not re-query it
+	// (the query only names the missing stranger).
+	if err := u.store.Nodes().Save(context.Background(), nodeWith(known, "known-name", "", 4000)); err != nil {
+		t.Fatalf("seed known node: %v", err)
+	}
+
+	var resp profile.FetchResponse
+	u.call(t, "fetch", profile.FetchRequest{Pubkeys: []string{stranger, known}}, &resp)
+	if resp.Fetched != 1 {
+		t.Fatalf("fetched = %d, want 1", resp.Fetched)
+	}
+	if got := u.get(t, stranger); got.Name != "remote-name" {
+		t.Fatalf("stranger name = %q, want the fetched one", got.Name)
+	}
+	if got := u.get(t, known); got.Name != "known-name" {
+		t.Fatalf("known name = %q, want the stored one (not re-queried)", got.Name)
+	}
+}
+
+// TestProfile_GetMissingIsTheNullShape pins the absent case: an
+// author whose kind-0 was never seen returns empty fields, not an
+// error and not a fabricated name.
+func TestProfile_GetMissingIsTheNullShape(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	u := newTestUser(t, net, nil)
+
+	resp := u.get(t, strings.Repeat("77", 32))
+	if resp.Name != "" || resp.AvatarURL != "" {
+		t.Fatalf("missing author = %+v, want the empty null shape", resp)
+	}
+}

@@ -10,6 +10,8 @@ import '../settings/settings_screen.dart';
 import '../trust/rating_source.dart';
 import '../trust/rating_service.dart';
 import 'expertise_provider.dart';
+import 'profile_service.dart';
+import '../../shared/utils/npub.dart' as npub;
 import '../wot_history/wot_history_screen.dart';
 import '../../src/core/identity/identity_provider.dart';
 import '../../shared/engine_provider.dart';
@@ -271,28 +273,13 @@ class _PostsTab extends ConsumerWidget {
             padding: const EdgeInsets.symmetric(vertical: 24.0),
             child: Column(
               children: [
-                Container(
-                  width: 72,
-                  height: 72,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: HyfaeColors.spore,
-                    border: Border.all(color: HyfaeColors.accent, width: 2),
-                  ),
-                  child: const Icon(Icons.person, size: 36, color: HyfaeColors.accent),
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  viewingOther ? (authorPubkey!.substring(0, 8)) : 'you',
-                  style: const TextStyle(
-                      color: HyfaeColors.text,
-                      fontSize: 18,
-                      fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  viewingOther ? 'external node' : 'local node',
-                  style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 13),
+                // The stored kind-0 profile when this node holds one
+                // (kind-0-profiles ticket 03): the author's own avatar
+                // and name, falling back to the previous person icon
+                // and short-key/you text otherwise.
+                _ProfileIdentityHeader(
+                  authorPubkey: authorPubkey,
+                  viewingOther: viewingOther,
                 ),
               ],
             ),
@@ -514,6 +501,82 @@ class _PostsTab extends ConsumerWidget {
 // ════════════════════════════════════════════════════════════════════════════
 // Tab 2 – Corrections
 // ════════════════════════════════════════════════════════════════════════════
+
+
+// _ProfileIdentityHeader renders the profile's identity card from
+// the stored kind-0 metadata (kind-0-profiles ticket 03): the
+// author's avatar and name when this node holds them, the previous
+// person-icon + short-key presentation otherwise. Self resolves
+// through the identity provider (own pubkey); others through
+// profile.get directly.
+class _ProfileIdentityHeader extends ConsumerWidget {
+  const _ProfileIdentityHeader({
+    required this.authorPubkey,
+    required this.viewingOther,
+  });
+
+  final String? authorPubkey;
+  final bool viewingOther;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return FutureBuilder<({String name, String avatarUrl})>(
+      future: _load(ref),
+      builder: (BuildContext context,
+          AsyncSnapshot<({String name, String avatarUrl})> snapshot) {
+        final String name = snapshot.data?.name ?? '';
+        final String avatarUrl = snapshot.data?.avatarUrl ?? '';
+        final bool loaded = snapshot.connectionState == ConnectionState.done;
+        final String displayName = name.isNotEmpty
+            ? name
+            : (viewingOther ? npub.shortPubkey(authorPubkey ?? '') : 'you');
+        return Column(
+          children: <Widget>[
+            avatarUrl.isNotEmpty
+                ? AvatarWidget(url: avatarUrl, radius: 36, initials: 'U')
+                : Container(
+                    width: 72,
+                    height: 72,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: HyfaeColors.spore,
+                      border: Border.all(color: HyfaeColors.accent, width: 2),
+                    ),
+                    child: const Icon(Icons.person,
+                        size: 36, color: HyfaeColors.accent),
+                  ),
+            const SizedBox(height: 12),
+            Text(
+              // While the profile loads (and forever, when nothing was
+              // ever ingested) the old short-key display stands.
+              loaded ? displayName : (viewingOther ? '…' : 'you'),
+              style: const TextStyle(
+                  color: HyfaeColors.text,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              viewingOther ? 'external node' : 'local node',
+              style:
+                  const TextStyle(color: HyfaeColors.textMuted, fontSize: 13),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Future<({String name, String avatarUrl})> _load(WidgetRef ref) async {
+    final String pubkey = viewingOther
+        ? (authorPubkey ?? '')
+        : (await ref.read(identityProvider.future))['pubkey'] as String;
+    return ProfileService.get(
+      engine: ref.read(engineProvider),
+      pubkey: pubkey,
+    );
+  }
+}
 
 class _CorrectionsTab extends StatelessWidget {
   const _CorrectionsTab();
@@ -1070,7 +1133,8 @@ class _PendingFriendRequests extends ConsumerWidget {
           itemCount: pending.length,
           itemBuilder: (context, index) {
             final request = pending[index];
-            final shortPub = '${request.counterpartPub.substring(0, 8)}...';
+            // The npub spelling (kind-0-profiles ticket 03).
+            final shortPub = npub.shortPubkey(request.counterpartPub);
 
             return Card(
               color: HyfaeColors.surface,

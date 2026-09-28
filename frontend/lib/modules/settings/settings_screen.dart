@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../shared/theme/app_theme.dart';
+import '../profile/profile_editor_screen.dart';
 import 'node_status_screen.dart';
 import 'storage_settings_screen.dart';
 import 'swarm_settings_screen.dart';
@@ -118,8 +119,10 @@ class SettingsScreen extends StatelessWidget {
                 subtitle: const Text('Update nickname and avatar'),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Profile editor coming soon')),
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const ProfileEditorScreen(),
+                    ),
                   );
                 },
               ),

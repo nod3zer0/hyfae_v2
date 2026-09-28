@@ -32,6 +32,7 @@ abstract final class BackendEndpoints {
   static const String moderationModule = 'moderation';
   static const String retentionModule = 'retention';
   static const String communityModule = 'community';
+  static const String profileModule = 'profile';
 
   // ── post / feed (the v3 post module) ────────────────────────────────────
 
@@ -58,6 +59,12 @@ abstract final class BackendEndpoints {
   // Tag census (ui-rework ticket 10): every flat tag on held posts with
   // its post count — the tag rail's counts and the tag browser's data.
   static const String postTagCounts = 'tagCounts';
+
+  // kind-0 profile metadata (kind-0-profiles ticket 03): NIP-01 names
+  // and avatars, ingested from the standard kind-0 event.
+  static const String profileGet = 'get';
+  static const String profileSet = 'set';
+  static const String profileFetch = 'fetch';
 
   // ── wiki (the complete v3 wiki op surface per the generated manifest —
   // some are not called from the UI yet, but the full set is mirrored here
@@ -285,6 +292,7 @@ abstract final class BackendEndpoints {
     ],
     mediaModule: [mediaPut, mediaGet, mediaPin, mediaUnpin, mediaStats],
     identityModule: [identityWhoami],
+    profileModule: [profileGet, profileSet, profileFetch],
     bazaarModule: [bazaarItemsList],
     topicModule: [topicSignal, topicCandidates],
     dmModule: [dmSend, dmHistory, dmConversations],

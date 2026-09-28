@@ -8,6 +8,7 @@ import '../../shared/models/profile.dart';
 import '../../shared/models/serializers/post_serializer.dart';
 import '../../src/core/contracts/backend_contracts.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
+import '../profile/profile_service.dart';
 import 'feed_page_size.dart';
 
 class TwitterFeedState {
@@ -158,7 +159,37 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
         loading: false,
         posts: parsed,
       );
+      unawaited(_backfillProfiles(parsed));
     }
+  }
+
+  /// kind-0-profiles ticket 03: an author whose nickname came back as
+  /// the npub fallback (no ingested kind-0) is worth one network ask.
+  /// Best-effort and off the critical path — the fetch is fire-and-
+  /// forget, and whatever it ingests shows up on the next feed read
+  /// (the backend's boot-time fetch covers followed authors; this
+  /// one catches the discovery ring's strangers).
+  Future<void> _backfillProfiles(List<Post> posts) async {
+    final Set<String> missing = <String>{};
+    for (final Post post in posts) {
+      // The serializer's fallback marks an unnamed author: its pubkey
+      // renders as the short npub form. Asking for every author's
+      // kind-0 would re-query the whole feed every refresh.
+      if (post.author.nickname == null ||
+          post.author.nickname!.startsWith('npub1')) {
+        if (post.author.pubkey.isNotEmpty &&
+            !post.author.pubkey.startsWith('hyfae:')) {
+          missing.add(post.author.pubkey);
+        }
+      }
+    }
+    if (missing.isEmpty) {
+      return;
+    }
+    await ProfileService.fetchMissing(
+      engine: ref.read(engineProvider),
+      pubkeys: missing.toList(growable: false),
+    );
   }
 
 

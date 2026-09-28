@@ -592,6 +592,52 @@ _None._
 |---|---|
 | `tags` | `[]repository.TagCount` |
 
+## profile
+
+### profile.fetch
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `pubkeys` | `[]string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `fetched` | `int` |
+
+### profile.get
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `pubkey` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `name` | `string` |
+| `avatarUrl` | `string` |
+
+### profile.set
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `name` | `string` |
+| `avatarUrl` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `published` | `bool` |
+
 ## rating
 
 ### rating.aliasesFor

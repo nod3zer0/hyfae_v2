@@ -27,3 +27,22 @@ scroll trigger in the feed screen).
   (was ingesting the relay's whole tag history), and the filter sheet
   live-applies its dials (scrollable, no commit step, FAB shows the
   active state).
+- [03-kind0-profiles-usernames-avatars](issues/03-kind0-profiles-usernames-avatars.md)
+  — done 2026-09-29: every user showed as a truncated pubkey hex stub
+  — three compounding gaps: no kind-0 ingestion anywhere in the
+  backend, the frontend serializer fabricating an 8-hex nickname for
+  every author, and no profile editor. The nodes table gains
+  name/avatar_url/updated_at (ensureColumns migration, timestamp-
+  guarded upsert); a new profile module owns the whole kind-0 surface
+  (subscription ingest riding the pump's global sub, profile.get/set/
+  fetch — set commits locally then publishes asynchronously, fetch
+  opts into the bootstrap fallback); attachEngagement enriches every
+  PostWithEngagement author shape from the nodes table; the frontend
+  serializer reads Name/AvatarURL with a dependency-free bech32 npub
+  fallback (verified against go-nostr's own encoding of the same
+  key); the feed provider fires one best-effort profile.fetch for
+  unnamed authors; the settings screen's "coming soon" snackbar became
+  a real editor; the FFI root backfills followed authors' kind-0s at
+  boot (the live tail only sees publishes after startup). 144
+  frontend tests green, full backend suite green, analyze clean,
+  API docs regenerated, libhyfae.so rebuilt.

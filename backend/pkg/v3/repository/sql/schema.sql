@@ -3,7 +3,13 @@ PRAGMA foreign_keys=ON;
 
 CREATE TABLE IF NOT EXISTS nodes (
     pubkey      TEXT PRIMARY KEY,
-    description TEXT NOT NULL DEFAULT ''
+    description TEXT NOT NULL DEFAULT '',
+    -- Profile metadata (kind-0-profiles ticket 03): what the newest
+    -- kind-0 event this node ingested says about the author. updated_at
+    -- is that event's created_at, the stale-replay guard.
+    name        TEXT NOT NULL DEFAULT '',
+    avatar_url  TEXT NOT NULL DEFAULT '',
+    updated_at  INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS notes (

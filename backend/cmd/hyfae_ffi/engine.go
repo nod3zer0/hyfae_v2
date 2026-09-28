@@ -25,6 +25,7 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 	v3follow "nod3zer0/hyfae-v2/backend/pkg/v3/modules/follow"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/media"
+	v3profile "nod3zer0/hyfae-v2/backend/pkg/v3/modules/profile"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/relay"
 	v3swarm "nod3zer0/hyfae-v2/backend/pkg/v3/modules/swarm"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
@@ -405,6 +406,28 @@ func InitEngine(configJSON string) {
 	// a failed unflag leaves the rows ring-owned until the next follow
 	// change, never a failed follow.
 	followMod.OnFollowsChanged(func() { clearDiscoveryFor(store, netFollows, selfPubkey) })
+
+	// Profile backfill (kind-0-profiles ticket 03): the pump's live
+	// tail only sees kind-0s published after startup, so everyone
+	// else's stored profile is history the fetch owns. One profile
+	// .fetch per boot for self plus the followed set — a name set in
+	// any standard Nostr client while this node was offline arrives
+	// here, not after the next lucky publish. On its own goroutine
+	// for the same reason every other boot-time network work is:
+	// Init must not block on relay round trips (on a
+	// relay-restricted host this is tens of seconds of WSS
+	// timeouts), and a failed fetch degrades to "no profiles", never
+	// a failed boot.
+	go func() {
+		authors := append([]string{selfPubkey}, netFollows.Following(selfPubkey)...)
+		payload, err := json.Marshal(v3profile.FetchRequest{Pubkeys: authors})
+		if err != nil {
+			return
+		}
+		if _, err := e.Handle(context.Background(), "profile", "fetch", payload); err != nil {
+			log.Printf("Profile backfill not started (%v) — names/avatars stay as last ingested\n", err)
+		}
+	}()
 
 	// Retention (implicit-endorsement ticket 04): one opportunistic
 	// eviction pass once the pump is standing — the per-friend budgets

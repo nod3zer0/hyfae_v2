@@ -1480,3 +1480,50 @@ func TestPost_FeedCarriesAuthorTrustPerTag(t *testing.T) {
 		}
 	}
 }
+
+// TestPost_FeedCarriesAuthorNameAndAvatar pins the profile enrichment
+// (kind-0-profiles ticket 03): a note's author shape arrives on the
+// wire with the name/avatar the profile module ingested for them, and
+// an author with no stored kind-0 keeps empty fields (the frontend
+// falls back to npub) rather than a fabricated one. Both authors share
+// the feed so the per-author memo's copy rule is exercised too: each
+// post carries only its own author's fields.
+func TestPost_FeedCarriesAuthorNameAndAvatar(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+
+	named := strings.Repeat("aa", 32)
+	anonymous := strings.Repeat("bb", 32)
+	for i, author := range []string{named, anonymous} {
+		evt := nostr.Event{
+			ID: fmt.Sprintf("enrich-%d", i), PubKey: author, Kind: post.Kind,
+			Content: "a post", CreatedAt: nostr.Now() + nostr.Timestamp(i),
+		}
+		if err := alice.store.Notes().Save(context.Background(), network.NoteFromEvent(evt)); err != nil {
+			t.Fatalf("Save: %v", err)
+		}
+	}
+	if err := alice.store.Nodes().Save(context.Background(), social.Node{
+		Pubkey: named, Name: "Alice", AvatarURL: "https://example.com/a.png", UpdatedAt: 4000,
+	}); err != nil {
+		t.Fatalf("save profile node: %v", err)
+	}
+
+	var feed post.FeedResponse
+	alice.handle(t, "feed", post.FeedRequest{Authors: []string{named, anonymous}}, &feed)
+	if len(feed.Posts) != 2 {
+		t.Fatalf("feed = %d posts, want 2", len(feed.Posts))
+	}
+	for _, p := range feed.Posts {
+		switch p.Note.Author.Node.Pubkey {
+		case named:
+			if p.Note.Author.Node.Name != "Alice" || p.Note.Author.Node.AvatarURL != "https://example.com/a.png" {
+				t.Fatalf("named author = %+v, want the stored name and avatar", p.Note.Author.Node)
+			}
+		case anonymous:
+			if p.Note.Author.Node.Name != "" || p.Note.Author.Node.AvatarURL != "" {
+				t.Fatalf("anonymous author = %+v, want empty fields (the npub fallback's input)", p.Note.Author.Node)
+			}
+		}
+	}
+}

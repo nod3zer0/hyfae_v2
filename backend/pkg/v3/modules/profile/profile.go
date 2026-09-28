@@ -1,0 +1,340 @@
+// Package profile puts NIP-01 kind-0 metadata (usernames, avatars)
+// on the module surface (kind-0-profiles ticket 03): the standard
+// every Nostr client already speaks, so a name or picture set in any
+// of them arrives here through this module's subscription and every
+// feed this node renders shows it — and the local user can set their
+// own, which no screen could before ("Profile editor coming soon").
+//
+// Storage is the nodes table the repository already carried
+// (pubkey-keyed, now with name/avatar columns and a created_at
+// guard). The ingest path is deliberately unopinionated: any
+// author's kind-0 is stored — a profile is public self-description,
+// not a trust statement, so a stranger's name is exactly as real as
+// a friend's. Display precedence is the NIP-01 one: display_name
+// when present, else name; the wire picture field is the avatar.
+package profile
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+
+	"github.com/nbd-wtf/go-nostr"
+
+	"time"
+
+	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/messaging"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/relay"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
+)
+
+func init() {
+	module.Register(&Profile{})
+}
+
+// KindMetadata is the wire kind of profile metadata (NIP-01): a
+// replaceable event whose content is a JSON object of profile
+// fields. Not a Hyfae extension — the whole point is that every
+// standard Nostr client's profiles arrive unmodified.
+const KindMetadata = nostr.KindProfileMetadata
+
+// Profile is the module. All state is captured once, at Provision,
+// from module.Context — nothing here is constructed or resolved on
+// its own.
+type Profile struct {
+	nodes   repository.NodeRepository
+	signer  identity.Signer
+	publish messaging.Publisher
+	self    string
+	// now is the clock every timestamped write stamps from, the same
+	// commit-stamped rule follow's edition carries: never a clock read
+	// at send time, or a delayed publish could stamp newer than a later
+	// set's and ingest's guard could not tell them apart.
+	now func() time.Time
+	// conn is the relayhost's ConnectionManager behind profile.fetch,
+	// resolved the same way the post module resolves its own routing
+	// seam. Nil in an engine without that host — fetch then reports
+	// nothing fetched, the same optional-by-design degrade post's
+	// feed routing carries.
+	conn *network.ConnectionManager
+}
+
+var (
+	_ module.Provisioner = (*Profile)(nil)
+	_ module.Validator   = (*Profile)(nil)
+	_ module.Handler     = (*Profile)(nil)
+	_ module.Subscriber  = (*Profile)(nil)
+)
+
+func (*Profile) HyfaeModule() module.ModuleInfo {
+	return module.ModuleInfo{
+		ID:  "profile",
+		New: func() module.Module { return &Profile{} },
+	}
+}
+
+func (p *Profile) Provision(ctx module.Context) error {
+	p.nodes = nil
+	if ctx.Store != nil {
+		p.nodes = ctx.Store.Nodes()
+	}
+	p.signer = ctx.Identity
+	p.publish = ctx.Publish
+	p.now = ctx.Now
+	p.self = ""
+	if ctx.Identity != nil {
+		p.self = ctx.Identity.Pubkey()
+	}
+	p.conn = nil
+	if host, err := ctx.Module(relay.HostID); err == nil {
+		if h, ok := host.(relay.Host); ok {
+			p.conn = h.Conn()
+		}
+	}
+	return nil
+}
+
+// Validate rejects a configuration that could never read or write a
+// profile, before boot completes.
+func (p *Profile) Validate() error {
+	if p.self == "" {
+		return fmt.Errorf("profile: no identity configured")
+	}
+	if p.nodes == nil {
+		return fmt.Errorf("profile: no store configured")
+	}
+	return nil
+}
+
+// Metadata is the subset of the NIP-01 kind-0 content this module
+// ingests. Unknown fields are ignored, exactly as NIP-01's forward
+// compatibility demands — a future field this node does not read is
+// no reason to drop the profile.
+type Metadata struct {
+	Name        string `json:"name"`
+	DisplayName string `json:"display_name"`
+	Picture     string `json:"picture"`
+}
+
+// GetRequest asks for one author's stored profile.
+type GetRequest struct {
+	Pubkey string `json:"pubkey"`
+}
+
+// GetResponse is what this node knows about the author. Name and
+// AvatarURL are empty strings when nothing was ever ingested — the
+// caller falls back to the pubkey (rendered as npub), never a
+// fabricated name.
+type GetResponse struct {
+	Name      string `json:"name"`
+	AvatarURL string `json:"avatarUrl"`
+}
+
+// SetRequest sets the *local node's own* profile and publishes the
+// kind-0 event. There is no pubkey parameter to get wrong: the
+// module always writes self.
+type SetRequest struct {
+	Name      string `json:"name"`
+	AvatarURL string `json:"avatarUrl"`
+}
+
+// SetResponse echoes the enqueue, the same meaning follow's
+// Published carries: true when the kind-0 event was handed to the
+// publish path, not a claim about the send's outcome.
+type SetResponse struct {
+	Published bool `json:"published"`
+}
+
+// FetchRequest names authors whose kind-0 this node lacks; the
+// network is asked for their latest metadata and results land
+// through the same ingest parse the subscription uses.
+type FetchRequest struct {
+	Pubkeys []string `json:"pubkeys"`
+}
+
+// FetchResponse reports how many distinct author profiles came back
+// with a parseable kind-0.
+type FetchResponse struct {
+	Fetched int `json:"fetched"`
+}
+
+func (p *Profile) Operations() []module.Operation {
+	return []module.Operation{
+		module.Op("get", p.handleGet),
+		module.Op("set", p.handleSet),
+		module.Op("fetch", p.handleFetch),
+	}
+}
+
+func (p *Profile) handleGet(ctx context.Context, req GetRequest) (GetResponse, error) {
+	if req.Pubkey == "" {
+		return GetResponse{}, fmt.Errorf("profile: pubkey is required")
+	}
+	node, err := p.nodes.Get(ctx, req.Pubkey)
+	if err != nil {
+		if err == repository.ErrNotFound {
+			return GetResponse{}, nil // the null shape: nothing ingested
+		}
+		return GetResponse{}, err
+	}
+	return GetResponse{Name: node.Name, AvatarURL: node.AvatarURL}, nil
+}
+
+// handleSet writes self's profile locally first, then signs and
+// publishes the kind-0 event on its own goroutine — the enqueue-not-
+// send rule follow.publishEditionAsync established (a relay-restricted
+// host must not blow the caller's timeout when the local commit has
+// already made the change real). The event carries the full metadata
+// JSON, NIP-01's shape, so any standard Nostr client renders it.
+func (p *Profile) handleSet(ctx context.Context, req SetRequest) (SetResponse, error) {
+	name := strings.TrimSpace(req.Name)
+	avatar := strings.TrimSpace(req.AvatarURL)
+	content, err := json.Marshal(Metadata{Name: name, DisplayName: "", Picture: avatar})
+	if err != nil {
+		return SetResponse{}, fmt.Errorf("profile: marshal metadata: %w", err)
+	}
+	createdAt := p.now()
+	if err := p.nodes.Save(ctx, social.Node{
+		Pubkey:    p.self,
+		Name:      name,
+		AvatarURL: avatar,
+		UpdatedAt: createdAt.Unix(),
+	}); err != nil {
+		return SetResponse{}, fmt.Errorf("profile: save own profile: %w", err)
+	}
+	published := p.publishMetadata(content, createdAt)
+	return SetResponse{Published: published}, nil
+}
+
+// publishMetadata signs and sends the kind-0 event off the calling
+// goroutine. A fresh context, not the request's: the request ctx
+// dies the moment the op returns, but this send outlives it by
+// design.
+func (p *Profile) publishMetadata(content []byte, createdAt time.Time) bool {
+	if p.signer == nil || p.publish == nil {
+		return false
+	}
+	go func() {
+		evt := nostr.Event{
+			PubKey:    p.self,
+			Kind:      KindMetadata,
+			Content:   string(content),
+			CreatedAt: nostr.Timestamp(createdAt.Unix()),
+		}
+		if p.signer == nil {
+			return
+		}
+		if err := p.signer.Sign(&evt); err != nil {
+			return
+		}
+		_ = p.publish.Publish(context.Background(), evt)
+	}()
+	return true
+}
+
+// handleFetch asks the relays for kind-0s this node lacks. The query
+// opts into the bootstrap fallback (the user's own "benefit of the
+// doubt" rule, ticket 01, applied to profiles): a node with no relay
+// signals still asks the seeds, because an empty answer here is
+// otherwise indistinguishable from "these authors have no profile".
+// A kind-0 this node already holds newer is dropped by the ingest
+// guard, so a re-fetch is always safe.
+func (p *Profile) handleFetch(ctx context.Context, req FetchRequest) (FetchResponse, error) {
+	if p.conn == nil {
+		return FetchResponse{}, nil
+	}
+	missing := make([]string, 0, len(req.Pubkeys))
+	for _, pk := range req.Pubkeys {
+		if pk == "" {
+			continue
+		}
+		if _, err := p.nodes.Get(ctx, pk); err == repository.ErrNotFound {
+			missing = append(missing, pk)
+		}
+	}
+	if len(missing) == 0 {
+		return FetchResponse{}, nil
+	}
+	notes, err := p.conn.Query(network.Filter{
+		Authors:             missing,
+		Kinds:               []int{KindMetadata},
+		Mode:                network.QueryRecent,
+		FallbackToBootstrap: true,
+	})
+	if err != nil {
+		// Best-effort by design: an unreachable network degrades to
+		// "nothing fetched", never a failed op the UI must handle.
+		return FetchResponse{}, nil
+	}
+	fetched := 0
+	for _, n := range notes {
+		if n.Kind != KindMetadata {
+			continue
+		}
+		if _, err := p.ingest(ctx, n.Author.Node.Pubkey, n.Content, n.Timestamp.Unix()); err == nil {
+			fetched++
+		}
+	}
+	return FetchResponse{Fetched: fetched}, nil
+}
+
+// Subscriptions ingests every kind-0 the pump delivers: the public
+// half of the wire representation. Any author's metadata is stored
+// — a profile is public self-description, not a trust statement.
+func (p *Profile) Subscriptions() []module.Subscription {
+	return []module.Subscription{
+		{
+			Name: "profile-metadata",
+			Filter: func(module.Context) nostr.Filter {
+				return nostr.Filter{Kinds: []int{KindMetadata}}
+			},
+			Handle: p.ingestEvent,
+		},
+	}
+}
+
+// ingestEvent adapts the subscription's event shape onto ingest.
+// Self's own echoes are skipped, the rule follow's ingestEdition
+// established: the commit path wrote the same metadata with the same
+// timestamp before the publish left, and a delayed echo landing
+// after a later set could otherwise roll the row back within the
+// same second where the guard cannot tell them apart. Self's row
+// has exactly one writer: handleSet.
+func (p *Profile) ingestEvent(ctx module.Context, evt *nostr.Event) error {
+	if evt.PubKey == p.self {
+		return nil
+	}
+	_, err := p.ingest(ctx, evt.PubKey, evt.Content, evt.CreatedAt.Time().Unix())
+	return err
+}
+
+// ingest parses one kind-0's content and upserts the row. Malformed
+// JSON is skipped (returns false, no error): a bad event is one
+// author's problem, not this node's.
+func (p *Profile) ingest(ctx context.Context, pubkey, content string, updatedAt int64) (bool, error) {
+	var meta Metadata
+	if err := json.Unmarshal([]byte(content), &meta); err != nil {
+		return false, nil
+	}
+	name := strings.TrimSpace(meta.Name)
+	if display := strings.TrimSpace(meta.DisplayName); display != "" {
+		name = display // NIP-01 precedence: display_name over name
+	}
+	if name == "" && strings.TrimSpace(meta.Picture) == "" {
+		return false, nil // nothing this node reads; not worth a row
+	}
+	if err := p.nodes.Save(ctx, social.Node{
+		Pubkey:    pubkey,
+		Name:      name,
+		AvatarURL: strings.TrimSpace(meta.Picture),
+		UpdatedAt: updatedAt,
+	}); err != nil {
+		return false, fmt.Errorf("profile: ingest kind-0 from %s: %w", pubkey, err)
+	}
+	return true, nil
+}

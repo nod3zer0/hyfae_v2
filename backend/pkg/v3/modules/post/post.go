@@ -55,6 +55,12 @@ type Post struct {
 	notes    repository.NoteRepository
 	reposts  repository.RepostRepository
 	ratings  repository.RatingRepository
+	// profiles is the nodes table behind the author name/avatar
+	// enrichment (kind-0-profiles ticket 03): the profile module
+	// writes it, this read side only reads. Nil in the storeless test
+	// shape — enrichment then degrades to the pubkey, exactly the
+	// pre-ticket rendering.
+	profiles repository.NodeRepository
 	identity identity.Signer
 	self     string
 	// wotStore backs the wiki-context read's per-attacher scores
@@ -123,6 +129,7 @@ func (p *Post) Provision(ctx module.Context) error {
 		p.ratings = ctx.Store.Ratings()
 		p.wotStore = ctx.Store.WoT()
 		p.wiki = ctx.Store.Wiki()
+		p.profiles = ctx.Store.Nodes()
 	}
 	p.identity = ctx.Identity
 	p.self = ""
@@ -1008,8 +1015,47 @@ func (p *Post) attachEngagement(ctx context.Context, notes []network.Note) ([]Po
 	}
 	authorMemo := map[string]map[string]float64{}
 
+	// The author-profile walk (kind-0-profiles ticket 03): one
+	// nodes.Get per distinct author — the per-author memo the trust
+	// walk above uses, applied to a point lookup — filling Name and
+	// AvatarURL on the note's own author shape so every feed carrying
+	// PostWithEngagement renders real names with no frontend protocol
+	// work. A missing row leaves the fields empty and the frontend
+	// falls back to npub; enrichment never fails the feed.
+	profileMemo := map[string]social.Node{}
+	if p.profiles != nil {
+		for _, n := range notes {
+			pk := n.Author.Node.Pubkey
+			if pk == "" {
+				continue
+			}
+			if _, memoed := profileMemo[pk]; memoed {
+				continue
+			}
+			node, err := p.profiles.Get(ctx, pk)
+			if err != nil {
+				if err != repository.ErrNotFound {
+					return nil, fmt.Errorf("post: load author profile: %w", err)
+				}
+				node = social.Node{Pubkey: pk} // absent: fields stay empty
+			}
+			profileMemo[pk] = node
+		}
+	}
+
 	out := make([]PostWithEngagement, len(notes))
 	for i, n := range notes {
+		// The profile enrichment's per-post copy: the note's own author
+		// shape carries the name/avatar, so the wire (and the cached
+		// note the caller may keep) never sees another author's row.
+		if node, ok := profileMemo[n.Author.Node.Pubkey]; ok && (node.Name != "" || node.AvatarURL != "") {
+			if n.Author.Node.Name == "" {
+				n.Author.Node.Name = node.Name
+			}
+			if n.Author.Node.AvatarURL == "" {
+				n.Author.Node.AvatarURL = node.AvatarURL
+			}
+		}
 		eng := PostWithEngagement{
 			Note:           n,
 			RepostCount:    counts[n.ID], // missing key reads as 0

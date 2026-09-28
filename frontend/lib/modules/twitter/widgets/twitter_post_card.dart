@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../shared/models/context_note.dart';
 import '../../../shared/models/post.dart';
 import '../../../shared/models/profile.dart';
+import '../../../shared/utils/npub.dart' as npub;
 import '../../../shared/providers/media_provider.dart';
 import '../../../shared/providers/post_labels_provider.dart';
 import '../../../shared/theme/app_theme.dart';
@@ -781,10 +782,18 @@ class _AuthorTrustSheet extends StatelessWidget {
                 CircleAvatar(
                   radius: 24,
                   backgroundColor: HyfaeColors.accentGlow,
-                  child: Text(
-                    (author.nickname ?? 'A').substring(0, 1).toUpperCase(),
-                    style: const TextStyle(color: HyfaeColors.accent),
-                  ),
+                  // The author's kind-0 avatar when there is one
+                  // (kind-0-profiles ticket 03); the initial
+                  // otherwise, as before.
+                  backgroundImage: author.avatarUrl != null
+                      ? NetworkImage(author.avatarUrl!)
+                      : null,
+                  child: author.avatarUrl != null
+                      ? null
+                      : Text(
+                          (author.nickname ?? 'A').substring(0, 1).toUpperCase(),
+                          style: const TextStyle(color: HyfaeColors.accent),
+                        ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -800,9 +809,7 @@ class _AuthorTrustSheet extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        author.pubkey.length > 20
-                            ? '${author.pubkey.substring(0, 10)}...${author.pubkey.substring(author.pubkey.length - 8)}'
-                            : author.pubkey,
+                        npub.shortPubkey(author.pubkey),
                         style: const TextStyle(
                           fontSize: 10,
                           color: HyfaeColors.textMuted,

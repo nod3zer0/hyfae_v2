@@ -1,3 +1,4 @@
+import '../../utils/npub.dart' as npub;
 import '../../utils/type_casting.dart';
 import '../post.dart';
 import '../profile.dart';
@@ -98,9 +99,19 @@ class PostSerializer {
           engagement['repostedBySelf'] as bool? ?? false,
       tags: tags,
       parentId: ((note['ReplyTo'] as Map?)?['ID'])?.toString(),
+      // Real kind-0 metadata when the backend ingested it
+      // (kind-0-profiles ticket 03); the npub spelling of the pubkey
+      // otherwise — never the old fabricated 8-hex stub, which made
+      // every author look like a truncated key regardless of what
+      // the network knew about them.
       author: Profile(
         pubkey: pubkey,
-        nickname: pubkey.length > 8 ? pubkey.substring(0, 8) : 'anon',
+        nickname: (authorNode['Name']?.toString() ?? '').isNotEmpty
+            ? authorNode['Name'].toString()
+            : npub.shortPubkey(pubkey),
+        avatarUrl: (authorNode['AvatarURL']?.toString() ?? '').isNotEmpty
+            ? authorNode['AvatarURL'].toString()
+            : null,
         wotScore: null,
       ),
     );

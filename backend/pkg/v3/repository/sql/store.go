@@ -79,6 +79,10 @@ func NewStore(dsn string) (*SQLStore, error) {
 		pool.Close()
 		return nil, fmt.Errorf("ensure ratings columns: %w", err)
 	}
+	if err := ensureNodeColumns(pool); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("ensure nodes columns: %w", err)
+	}
 	if _, err = pool.Exec(schema); err != nil {
 		pool.Close()
 		return nil, fmt.Errorf("apply schema: %w", err)
@@ -124,6 +128,17 @@ func ensureRatingColumns(pool *sql.DB) error {
 	return ensureColumns(pool, "ratings",
 		columnDef{"source", "TEXT NOT NULL DEFAULT 'compass'"},
 		columnDef{"source_event_id", "TEXT"},
+	)
+}
+
+// ensureNodeColumns adds the kind-0 profile columns (kind-0-profiles
+// ticket 03) to a nodes table created by a build predating them --
+// same data-preserving PRAGMA convention as ensureNoteColumns.
+func ensureNodeColumns(pool *sql.DB) error {
+	return ensureColumns(pool, "nodes",
+		columnDef{"name", "TEXT NOT NULL DEFAULT ''"},
+		columnDef{"avatar_url", "TEXT NOT NULL DEFAULT ''"},
+		columnDef{"updated_at", "INTEGER NOT NULL DEFAULT 0"},
 	)
 }
 

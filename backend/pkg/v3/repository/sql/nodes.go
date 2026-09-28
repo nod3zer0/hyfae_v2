@@ -14,10 +14,19 @@ type sqlNodeRepo struct {
 	q *db.Queries
 }
 
+// Save is the timestamp-guarded upsert the kind-0 ingest path rides
+// (kind-0-profiles ticket 03): a Node whose UpdatedAt is older than
+// the stored one is silently dropped by the SQL guard, so a replayed
+// or late-arriving profile event can never roll a newer one back.
+// The caller cannot observe which side won -- a stale write reports
+// success either way, exactly what the ingest path wants.
 func (r *sqlNodeRepo) Save(ctx context.Context, node social.Node) error {
 	return r.q.SaveNode(ctx, db.SaveNodeParams{
 		Pubkey:      node.Pubkey,
 		Description: node.Description,
+		Name:        node.Name,
+		AvatarUrl:   node.AvatarURL,
+		UpdatedAt:   node.UpdatedAt,
 	})
 }
 
@@ -29,7 +38,12 @@ func (r *sqlNodeRepo) Get(ctx context.Context, pubkey string) (social.Node, erro
 		}
 		return social.Node{}, err
 	}
-	return social.Node{Pubkey: row.Pubkey, Description: row.Description}, nil
+	return social.Node{
+		Pubkey:      row.Pubkey,
+		Description: row.Description,
+		Name:        row.Name,
+		AvatarURL:    row.AvatarUrl,
+	}, nil
 }
 
 func (r *sqlNodeRepo) Delete(ctx context.Context, pubkey string) error {
@@ -43,7 +57,12 @@ func (r *sqlNodeRepo) List(ctx context.Context) ([]social.Node, error) {
 	}
 	nodes := make([]social.Node, len(rows))
 	for i, row := range rows {
-		nodes[i] = social.Node{Pubkey: row.Pubkey, Description: row.Description}
+		nodes[i] = social.Node{
+			Pubkey:      row.Pubkey,
+			Description: row.Description,
+			Name:        row.Name,
+			AvatarURL:   row.AvatarUrl,
+		}
 	}
 	return nodes, nil
 }

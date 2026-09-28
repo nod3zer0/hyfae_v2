@@ -54,6 +54,9 @@ type MediaBlob struct {
 type Node struct {
 	Pubkey      string
 	Description string
+	Name        string
+	AvatarUrl   string
+	UpdatedAt   int64
 }
 
 type Note struct {
