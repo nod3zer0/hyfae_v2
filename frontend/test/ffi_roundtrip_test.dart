@@ -249,8 +249,10 @@ void main() {
   });
 
   test('a topic signal flips which relay a thin-tag feed asks (ticket 20)', () async {
-    // Baseline: no signal for this tag, so a thin feed answers local-only
-    // and consults nothing.
+    // Baseline: no signal for this tag, so the cold tag asks the bootstrap
+    // seeds — the day-zero "benefit of the doubt" rule (a freshly pinned
+    // tag searches the network even with no peer signals), replacing the
+    // old local-only baseline.
     final before = await _sendAndWait(
       requestId: 120,
       module: BackendEndpoints.postModule,
@@ -259,8 +261,9 @@ void main() {
       payload: {'tag': 'mycology'},
     );
     expect(before.type, equals('result'));
-    expect((before.payload['consultedRelays'] as List), isEmpty,
-        reason: 'with no discovered candidates the feed must stay local-only');
+    expect((before.payload['consultedRelays'] as List),
+        contains('wss://relay.damus.io'),
+        reason: 'a cold tag must consult the bootstrap seeds');
 
     // A self-signal adopts an (unroutable) relay for the tag — the
     // unroutable address is deliberate: the dial fails, and the routing

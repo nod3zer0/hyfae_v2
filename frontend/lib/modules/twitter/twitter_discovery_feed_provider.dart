@@ -32,6 +32,24 @@ class TwitterDiscoveryFeedController extends Notifier<TwitterFeedState> {
   /// viewport (build runs pre-layout).
   int _pageSize = defaultFeedPageSize;
 
+  /// Offset of the next ring page to fetch: 0 while only the head page
+  /// has been loaded, then advancing by each page's length so a scroll
+  /// walks the ring toward older posts (the user's report: "when I
+  /// scroll down it's not updated with new posts" — the head-only page
+  /// meant the scroll could never reach past the first fetch).
+  int _offset = 0;
+
+  /// True when the ring has no more pages past what's loaded — set when
+  /// a page comes back short of the requested limit (or empty), reset
+  /// by every refresh.
+  bool _exhausted = false;
+
+  /// The request ids whose results should append rather than replace:
+  /// a loadMore's page joins the list, a refresh's head page rewrites
+  /// it. Results arrive as engine events matched by requestId, so the
+  /// intent has to be remembered per request.
+  final Set<int> _appendRequestIds = <int>{};
+
   @override
   TwitterFeedState build() {
     _subscription = ref.read(engineProvider).events.listen(_onEvent);
@@ -51,11 +69,15 @@ class TwitterDiscoveryFeedController extends Notifier<TwitterFeedState> {
     unawaited(refresh());
   }
 
-  Future<void> _requestDiscoveryFeed() async {
+  Future<void> _requestDiscoveryFeed({int offset = 0}) async {
+    final int requestId = _nextRequestId();
+    if (offset > 0) {
+      _appendRequestIds.add(requestId);
+    }
     try {
       await ref.read(engineProvider).send(
             EngineRequest(
-              requestId: _nextRequestId(),
+              requestId: requestId,
               module: BackendEndpoints.postModule,
               operation: BackendEndpoints.postDiscoveryFeed,
               type: EngineOperationType.query,
@@ -66,6 +88,9 @@ class TwitterDiscoveryFeedController extends Notifier<TwitterFeedState> {
                 // bounded (~150), so this page is a chunk of a bounded
                 // sample, never a full ring dump.
                 'limit': _pageSize,
+                // The scroll cursor: the page's position in the
+                // newest-first ring.
+                'offset': offset,
               },
             ),
           );
@@ -80,6 +105,18 @@ class TwitterDiscoveryFeedController extends Notifier<TwitterFeedState> {
     }
   }
 
+  /// Fetches the next ring page and appends it (the Discovery slice's
+  /// scroll-to-bottom trigger, the user's live report: scrolling the
+  /// discovery feed showed no new posts because nothing re-queried past
+  /// the head page). A page that comes back short of the limit marks
+  /// the ring exhausted so the trigger stops firing until a refresh
+  /// resets it.
+  Future<void> loadMore() async {
+    if (_exhausted || state.loading) return;
+    state = state.copyWith(loading: true);
+    await _requestDiscoveryFeed(offset: _offset);
+  }
+
   void _onEvent(EngineEvent event) {
     if (event.module != 'post') return;
     if (event.operation == BackendEndpoints.postDiscoveryFeed &&
@@ -88,16 +125,47 @@ class TwitterDiscoveryFeedController extends Notifier<TwitterFeedState> {
       // already delivered to _onEvent races the dispose — the same
       // mounted guard the fetch path needs.
       if (!ref.mounted) return;
+      final bool append = _appendRequestIds.remove(event.requestId);
       final List<dynamic> rawPosts = event.payload['posts'] as List? ?? [];
-      final List<Post> posts = rawPosts
+      final List<Post> page = rawPosts
           .map((raw) =>
               PostSerializer.fromJson((raw as Map).cast<String, Object?>()))
           .toList();
-      state = state.copyWith(posts: posts, loading: false);
+      if (!append) {
+        // The head page (build, refresh, page-size grow): a rewrite.
+        state = state.copyWith(posts: page, loading: false);
+        _offset = page.length;
+        if (page.length < _pageSize) {
+          _exhausted = true;
+        }
+        return;
+      }
+      // A scroll page: dedupe against what's already shown — the ring
+      // keeps sampling in the background, so a later page's window can
+      // overlap the head page's (rows shifted by newly ingested newer
+      // posts). A post is identified by its note id.
+      final Set<String> shown = state.posts.map((p) => p.id).toSet();
+      final List<Post> fresh = page
+          .where((p) => !shown.contains(p.id))
+          .toList(growable: false);
+      state = state.copyWith(
+        posts: <Post>[...state.posts, ...fresh],
+        loading: false,
+      );
+      if (fresh.length < _pageSize) {
+        _exhausted = true;
+      } else {
+        _offset += fresh.length;
+      }
     }
   }
 
   Future<void> refresh() async {
+    _offset = 0;
+    _exhausted = false;
+    // A refresh rewrites the list, so any loadMore still in flight must
+    // not append its page onto the rewritten state when it lands.
+    _appendRequestIds.clear();
     state = state.copyWith(loading: true);
     await _requestDiscoveryFeed();
   }

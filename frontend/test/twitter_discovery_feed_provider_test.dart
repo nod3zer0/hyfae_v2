@@ -80,6 +80,65 @@ class _FailingEngine implements HyfaeEngine {
   Future<int> send(EngineRequest request) async => throw Exception('boom');
 }
 
+/// An engine answering post.discoveryFeed pages by offset: a ring of 33
+/// posts served at the requested limit (the controller's default page
+/// size is 15, so the walk is 15 + 15 + a short 3, then exhausted).
+class _PagedEngine implements HyfaeEngine {
+  final List<EngineRequest> requests = <EngineRequest>[];
+  final _controller = StreamController<EngineEvent>.broadcast();
+
+  static const int _ringSize = 33;
+
+  @override
+  Stream<EngineEvent> get events => _controller.stream;
+
+  @override
+  Future<void> initialize() async {}
+
+  @override
+  Future<void> shutdown() async => _controller.close();
+
+  @override
+  Future<int> send(EngineRequest request) async {
+    requests.add(request);
+    final Map<String, Object?> payload;
+    if (request.module == BackendEndpoints.postModule &&
+        request.operation == BackendEndpoints.postDiscoveryFeed) {
+      final int limit = request.payload['limit'] as int;
+      final int offset = request.payload['offset'] as int? ?? 0;
+      final List<Object> posts = <Object>[];
+      for (int i = offset; i < offset + limit && i < _ringSize; i++) {
+        posts.add(<String, Object?>{
+          'note': <String, Object?>{
+            'ID': 'ring-$i',
+            'Content': 'ring post $i',
+            'Author': <String, Object?>{
+              'Node': <String, Object?>{'Pubkey': 'stranger-key'},
+            },
+            'Timestamp': '2026-01-01T00:00:00Z',
+          },
+          'repostCount': 0,
+          'repostedBySelf': false,
+          'numRaters': 0,
+          'avgQuality': 0,
+          'avgAgreement': 0,
+        });
+      }
+      payload = <String, Object?>{'posts': posts};
+    } else {
+      payload = const <String, Object?>{};
+    }
+    _controller.add(EngineEvent(
+      type: 'result',
+      module: request.module,
+      operation: request.operation,
+      requestId: request.requestId,
+      payload: payload,
+    ));
+    return 0;
+  }
+}
+
 void main() {
   test('the provider queries post.discoveryFeed and parses ring posts',
       () async {
@@ -127,5 +186,83 @@ void main() {
     final state = listener.read();
     expect(state.loading, isFalse);
     expect(state.posts, isEmpty);
+  });
+
+  test('loadMore pages the ring by offset, appends, then exhausts',
+      () async {
+    final engine = _PagedEngine();
+    final container =
+        ProviderContainer(overrides: [engineProvider.overrideWithValue(engine)]);
+    addTearDown(container.dispose);
+
+    final listener = container.listen(
+      twitterDiscoveryFeedProvider,
+      (_, __) {},
+    );
+
+    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(listener.read().posts, hasLength(15),
+        reason: 'the head page loads the first fifteen ring posts');
+
+    // The scroll trigger: page two appends, no overlap with page one.
+    await container.read(twitterDiscoveryFeedProvider.notifier).loadMore();
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    final List<String> afterTwo =
+        listener.read().posts.map((p) => p.id).toList();
+    expect(afterTwo, hasLength(30));
+    expect(afterTwo.toSet().length, 30,
+        reason: 'no post repeats across pages');
+
+    // The ring has three posts past the two full pages; the next
+    // loadMore fetches the short page and marks the ring exhausted.
+    await container.read(twitterDiscoveryFeedProvider.notifier).loadMore();
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(listener.read().posts, hasLength(33));
+    final int pagedRequests = engine.requests
+        .where((r) => r.operation == BackendEndpoints.postDiscoveryFeed)
+        .length;
+    await container.read(twitterDiscoveryFeedProvider.notifier).loadMore();
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    final int afterExhausted = engine.requests
+        .where((r) => r.operation == BackendEndpoints.postDiscoveryFeed)
+        .length;
+    expect(afterExhausted, pagedRequests,
+        reason: 'an exhausted ring issues no further page requests');
+
+    // The offsets actually asked for: 0, 15, 30.
+    final List<int?> offsets = engine.requests
+        .where((r) => r.operation == BackendEndpoints.postDiscoveryFeed)
+        .map((r) => r.payload['offset'] as int?)
+        .toList();
+    expect(offsets, <int?>[0, 15, 30]);
+  });
+
+  test('refresh rewrites the list instead of appending', () async {
+    final engine = _PagedEngine();
+    final container =
+        ProviderContainer(overrides: [engineProvider.overrideWithValue(engine)]);
+    addTearDown(container.dispose);
+
+    final listener = container.listen(
+      twitterDiscoveryFeedProvider,
+      (_, __) {},
+    );
+
+    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    await container.read(twitterDiscoveryFeedProvider.notifier).loadMore();
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(listener.read().posts, hasLength(30));
+
+    await container.read(twitterDiscoveryFeedProvider.notifier).refresh();
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(listener.read().posts, hasLength(15),
+        reason: 'a refresh replaces with the head page, not appends to 30');
+
+    // And the walk resumes from the rewritten state.
+    await container.read(twitterDiscoveryFeedProvider.notifier).loadMore();
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(listener.read().posts, hasLength(30));
   });
 }

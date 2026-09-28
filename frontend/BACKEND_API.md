@@ -465,6 +465,7 @@ _None._
 | Field | Type |
 |---|---|
 | `limit` | `int` |
+| `offset` | `int` |
 
 **Response**
 

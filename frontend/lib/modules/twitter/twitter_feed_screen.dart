@@ -122,6 +122,17 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
     final pos = _scrollController.position;
     if (pos.pixels < pos.maxScrollExtent - 200) return;
 
+    // The Discovery slice pages the ring by offset (the user's live
+    // report: "when I scroll down it's not updated with new posts" —
+    // the head page is all the feed fetched, so the scroll reached
+    // nothing new). The controller's own guards (loading, exhausted)
+    // keep this from firing per scroll tick past the end.
+    if (_slice is _DiscoverySlice) {
+      unawaited(
+          ref.read(twitterDiscoveryFeedProvider.notifier).loadMore());
+      return;
+    }
+
     final tag = _slice is _TagSlice ? (_slice as _TagSlice).tag : null;
     if (tag == null) return;
 

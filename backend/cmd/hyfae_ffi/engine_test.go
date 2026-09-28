@@ -92,6 +92,17 @@ func waitForEvent(t *testing.T, ch chan []byte, timeout time.Duration) EngineEve
 	}
 }
 
+// ffiContains reports whether list holds want — the tiny membership
+// check consultedRelays assertions share.
+func ffiContains(list []string, want string) bool {
+	for _, s := range list {
+		if s == want {
+			return true
+		}
+	}
+	return false
+}
+
 func setupTestEngine(t *testing.T) (chan []byte, string) {
 	t.Helper()
 	dir := t.TempDir()
@@ -732,18 +743,20 @@ func containsID(ids []string, want string) bool {
 }
 
 // TestFeedRoutingObservesTopicSignals is ticket 20's criterion 4 at the
-// FFI boundary: a known self-signal flips which relay a thin-tag feed
-// query asks. Before the signal the feed answers local-only (nothing
-// consulted); after it, the same query reports the signalled relay as
-// consulted — the routing decision is wire-observable from Dart, no test
-// hook needed. The signalled relay is unroutable (nothing listens on
-// wss://127.0.0.1:1), which is exactly the point: the dial fails and the
-// decision is still observable.
+// FFI boundary, as amended by the day-zero fallback: a known self-signal
+// flips which relay a thin-tag feed query asks. Before the signal the
+// cold tag still asks the bootstrap seeds (the user's "benefit of the
+// doubt" rule — a freshly pinned tag must search the network, not stay
+// empty until a peer posts); after it, the same query reports only the
+// signalled relay as consulted — the routing decision is wire-observable
+// from Dart, no test hook needed. The signalled relay is unroutable
+// (nothing listens on wss://127.0.0.1:1), which is exactly the point:
+// the dial fails and the decision is still observable.
 func TestFeedRoutingObservesTopicSignals(t *testing.T) {
 	ch, _ := setupTestEngine(t)
 	defer ShutdownEngine()
 
-	// Baseline: no signal yet, so a thin feed consults nothing.
+	// Baseline: no signal yet, so a cold tag consults the bootstrap seeds.
 	feed := EngineRequest{
 		RequestID: 1, Module: "post", Operation: "feed", Type: "query",
 		Payload: json.RawMessage(`{"tag":"mycology"}`),
@@ -760,8 +773,8 @@ func TestFeedRoutingObservesTopicSignals(t *testing.T) {
 	if err := json.Unmarshal(evt.Payload, &before); err != nil {
 		t.Fatalf("decode post.feed payload: %v", err)
 	}
-	if len(before.ConsultedRelays) != 0 {
-		t.Fatalf("before signal, consultedRelays = %v, want empty", before.ConsultedRelays)
+	if !ffiContains(before.ConsultedRelays, "wss://relay.damus.io") {
+		t.Fatalf("before signal, consultedRelays = %v, want the bootstrap seeds (cold tag)", before.ConsultedRelays)
 	}
 
 	// A self-signal adopts wss://127.0.0.1:1 for the tag (unroutable on

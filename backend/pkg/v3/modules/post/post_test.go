@@ -848,19 +848,24 @@ func (u *user) DiscoveredRelaysForTest(tag string, relays []network.Relay) {
 	u.view.SetDiscoveredRelays(tag, relays)
 }
 
-// TestPost_FeedWithNoDiscoveredCandidatesIsLocalOnly proves ticket 20's
-// never-worse criterion: with no adopted candidates for the tag, a feed
-// query never dials anything — the response is exactly what local
-// storage holds, no network round-trip at all.
+// TestPost_FeedWithNoDiscoveredCandidatesIsLocalOnly pins the never-worse
+// boundary as it survives the day-zero fallback: when the planner already
+// has a relay for the tag (observed tag activity), a feed query consults
+// exactly that relay — the bootstrap seeds do not pile on top of a
+// non-empty plan.
+//
+// The pre-fallback assertion (zero dials on a cold tag) encoded ticket
+// 20's "exactly as today" stance, which the user's live report overruled: a
+// freshly pinned tag must search the network even with no peer signals
+// ("unknown users should have benefit of the doubt"). That case moved to
+// TestPost_ColdTagFallsBackToBootstrapRelays below.
 func TestPost_FeedWithNoDiscoveredCandidatesIsLocalOnly(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
 	remote := network.Note{ID: "remote-1", Content: "from the relay", Tags: []string{"golang"}, Kind: post.Kind}
 	alice, dialer := newRoutingUser(t, net, []network.Note{remote})
 
 	// A tag-activity relay exists but no discovered candidate does: the
-	// feed must still dial nothing — criterion 3's "exactly as today"
-	// means no new network round-trip on a feed read, even when the
-	// planner has a dialable relay it could have used.
+	// feed consults the observed relay and nothing else.
 	alice.view.RecordTagActivity("golang", "wss://active.example")
 	alice.view.SetRelayList("someone", []network.Relay{{
 		ID:        "wss://active.example",
@@ -871,14 +876,46 @@ func TestPost_FeedWithNoDiscoveredCandidatesIsLocalOnly(t *testing.T) {
 	var feed post.FeedResponse
 	alice.handle(t, "feed", post.FeedRequest{Tag: "golang"}, &feed)
 
-	if len(feed.Posts) != 0 {
-		t.Fatalf("feed = %d posts, want 0 (local is empty and nothing should be fetched)", len(feed.Posts))
+	if len(feed.Posts) != 1 || feed.Posts[0].Note.ID != "remote-1" {
+		t.Fatalf("feed = %+v, want the tag-activity relay's post merged in", feed.Posts)
 	}
-	if len(dialer.dialed) != 0 {
-		t.Fatalf("dialer was asked to dial %v, want no dials without discovered candidates", dialer.dialed)
+	for _, dialed := range dialer.dialed {
+		if dialed != "wss://active.example" {
+			t.Fatalf("dialer was asked to dial %v, want no relay beyond the tag-activity one", dialer.dialed)
+		}
 	}
-	if len(feed.ConsultedRelays) != 0 {
-		t.Fatalf("consultedRelays = %v, want empty", feed.ConsultedRelays)
+	if len(feed.ConsultedRelays) != 1 || feed.ConsultedRelays[0] != "wss://active.example" {
+		t.Fatalf("consultedRelays = %v, want exactly the tag-activity relay", feed.ConsultedRelays)
+	}
+}
+
+// TestPost_ColdTagFallsBackToBootstrapRelays proves the day-zero half of
+// the user's report ("when I pin a new tag it's always empty unless me or
+// my friends posted something… unknown users should have benefit of the
+// doubt"): a tag with no observed activity and no trusted signal still
+// asks the network — the empty plan falls back to the bootstrap seeds,
+// exactly the treatment Publish already gives an empty plan, and what
+// comes back lands in the feed.
+func TestPost_ColdTagFallsBackToBootstrapRelays(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	remote := network.Note{ID: "remote-1", Content: "from a bootstrap relay", Tags: []string{"mycology"}, Kind: post.Kind}
+	alice, dialer := newRoutingUser(t, net, []network.Note{remote})
+
+	// No tag activity, no discovered relay, no followed author: a truly
+	// cold tag, the exact shape of a freshly pinned one.
+	var feed post.FeedResponse
+	alice.handle(t, "feed", post.FeedRequest{Tag: "mycology"}, &feed)
+
+	if len(feed.Posts) != 1 || feed.Posts[0].Note.ID != "remote-1" {
+		t.Fatalf("feed = %+v, want the bootstrap-relay post merged in", feed.Posts)
+	}
+	for _, want := range []string{"wss://relay.damus.io", "wss://nos.lol", "wss://relay.nostr.band"} {
+		if !contains(dialer.dialed, want) {
+			t.Fatalf("dialer was asked to dial %v, want the bootstrap seed %s consulted", dialer.dialed, want)
+		}
+	}
+	if !contains(feed.ConsultedRelays, "wss://relay.damus.io") {
+		t.Fatalf("consultedRelays = %v, want the bootstrap seeds reported", feed.ConsultedRelays)
 	}
 }
 
@@ -1253,6 +1290,56 @@ func TestPost_DiscoveryFeedHonorsLimitAndCeiling(t *testing.T) {
 	alice.handle(t, "discoveryFeed", post.DiscoveryFeedRequest{Limit: 3}, &disc)
 	if len(disc.Posts) != 3 {
 		t.Fatalf("discoveryFeed(limit 3) = %d posts, want 3", len(disc.Posts))
+	}
+}
+
+// TestPost_DiscoveryFeedPagesByOffset proves the scroll cursor: offset
+// walks the newest-first ring toward older posts without overlap, and a
+// past-the-end offset answers the empty page the frontend reads as "no
+// more to load" (the user's report: "when I scroll down it's not updated
+// with new posts" — a head-only page meant the scroll could never reach
+// past the first fetch).
+func TestPost_DiscoveryFeedPagesByOffset(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+
+	for i := range 7 {
+		evt := nostr.Event{
+			ID: fmt.Sprintf("page-%d", i), PubKey: "stranger-key", Kind: post.Kind,
+			Content: fmt.Sprintf("post %d", i), CreatedAt: nostr.Now() + nostr.Timestamp(i),
+		}
+		if err := alice.store.Notes().SaveDiscoveryNote(context.Background(), network.NoteFromEvent(evt)); err != nil {
+			t.Fatalf("SaveDiscoveryNote: %v", err)
+		}
+	}
+
+	// Pages of three walking the ring: all seven posts, no post
+	// repeated — the third page is short (one left), which is the
+	// exhausted signal the frontend reads.
+	seen := map[string]bool{}
+	want := []int{3, 3, 1}
+	for page, n := range want {
+		var disc post.FeedResponse
+		alice.handle(t, "discoveryFeed", post.DiscoveryFeedRequest{Limit: 3, Offset: page * 3}, &disc)
+		if len(disc.Posts) != n {
+			t.Fatalf("discoveryFeed(offset %d) = %d posts, want %d", page*3, len(disc.Posts), n)
+		}
+		for _, p := range disc.Posts {
+			if seen[p.Note.ID] {
+				t.Fatalf("post %s repeated across pages", p.Note.ID)
+			}
+			seen[p.Note.ID] = true
+		}
+	}
+	if len(seen) != 7 {
+		t.Fatalf("pages covered %d distinct posts, want all 7", len(seen))
+	}
+
+	// Past the end: the empty page, not an error.
+	var disc post.FeedResponse
+	alice.handle(t, "discoveryFeed", post.DiscoveryFeedRequest{Limit: 3, Offset: 7}, &disc)
+	if len(disc.Posts) != 0 {
+		t.Fatalf("discoveryFeed(offset 7) = %d posts, want 0 (past the end of the ring)", len(disc.Posts))
 	}
 }
 

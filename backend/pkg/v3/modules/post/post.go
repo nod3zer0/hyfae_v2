@@ -805,8 +805,17 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 // hard ceiling above applies — because the ring is capped at ~150
 // rows but the payload still crosses the FFI boundary as one JSON
 // document and the spec's "bounded chunks" rule is the same one.
+//
+// Offset pages through the ring for the feed's scroll (the user's
+// report: "when I scroll down it's not updated with new posts"): the
+// ring keeps growing in the background while the tab is open, and a
+// head-only limit meant the scroll could never reach past the first
+// page. Offset is applied to the newest-first list, so offset 0 is
+// the head page a fresh fetch returns and a growing offset walks the
+// ring toward older posts.
 type DiscoveryFeedRequest struct {
-	Limit int `json:"limit"`
+	Limit  int `json:"limit"`
+	Offset int `json:"offset"`
 }
 
 // handleDiscoveryFeed is the discovery tab's read: the ring, newest
@@ -821,6 +830,16 @@ func (p *Post) handleDiscoveryFeed(ctx context.Context, req DiscoveryFeedRequest
 	notes, err := p.notes.ListDiscoveryNotes(ctx)
 	if err != nil {
 		return FeedResponse{}, err
+	}
+	// Offset before the cap: capFeed bounds the payload, the offset is
+	// the scroll cursor. A negative or past-the-end offset yields the
+	// empty page the frontend reads as "no more to load".
+	if req.Offset > 0 {
+		if req.Offset >= len(notes) {
+			notes = nil
+		} else {
+			notes = notes[req.Offset:]
+		}
 	}
 	notes = capFeed(notes, req.Limit)
 	engaged, err := p.attachEngagement(ctx, notes)
@@ -843,28 +862,42 @@ func (p *Post) handleDiscoveryFeed(ctx context.Context, req DiscoveryFeedRequest
 // it *tried* (the routing decision is the observable, not the outcome)
 // and leaves the feed as local storage holds it — this ticket can never
 // make a feed worse than the status quo, only wider. Nothing happens
-// without both a host-registered ConnectionManager and a non-empty
-// discovered set for the tag: an engine without the network host, or a
-// tag nobody signalled about, gets the byte-identical pre-ticket-20 feed.
+// without a host-registered ConnectionManager; a tag nobody signalled
+// about falls back to the bootstrap seeds (the user's call: "unknown
+// users should have benefit of the doubt" — a freshly pinned tag with
+// no peer signals must still ask the network, not stay empty until
+// someone you know posts under it).
 func (p *Post) widenThinTagFeed(ctx context.Context, tag string, local []network.Note) ([]string, error) {
 	if len(local) > 0 || p.conn == nil || tag == "" {
 		return nil, nil
 	}
-	// The routing is gated on discovered candidates — not merely on
-	// Rendezvous having *something* to dial. Without a signalled relay
-	// for the tag there is no consultation at all, even when tag-activity
-	// relays exist: "no discovered candidates behaves exactly as today"
-	// (criterion 3) means no new network round-trip, and pre-ticket-20
-	// the tag-activity relays were only ever dialed by Subscribe's
-	// long-lived paths, never by a feed read.
 	consulted := p.consultedRelayIDs(tag)
+	if p.view != nil && len(p.view.RelaysByTagActivity(tag, 1)) > 0 {
+		// The planner's set is non-empty (observed tag activity): the
+		// routing decision is the local observation, which a trusted
+		// signal may extend — reported below — but bootstrap never is.
+		// Keeping the report in lockstep with GetOptimalRelays matters
+		// because the plan itself never consults the seeds in this
+		// case, and reporting relays the query did not ask would make
+		// the routing observable say something the routing didn't do.
+		for _, r := range p.view.RelaysByTagActivity(tag, maxConsultedRelays) {
+			consulted = append(consulted, r.ID)
+		}
+	}
 	if len(consulted) == 0 {
-		return nil, nil
+		// Day-zero ignition, the same fallback Publish already uses: a
+		// tag nobody signalled about is still worth asking the bootstrap
+		// relays for. The consulted IDs stay reportable so the routing
+		// decision remains observable, exactly as with signalled relays.
+		for _, r := range network.DefaultBootstrapRelays {
+			consulted = append(consulted, r.ID)
+		}
 	}
 	notes, err := p.conn.Query(network.Filter{
-		Tags:  []string{tag},
-		Kinds: []int{Kind},
-		Mode:  network.QueryRecent,
+		Tags:                []string{tag},
+		Kinds:               []int{Kind},
+		Mode:                network.QueryRecent,
+		FallbackToBootstrap: true,
 	})
 	if err != nil {
 		// A failed fan-in still dialed: report the attempted relays so

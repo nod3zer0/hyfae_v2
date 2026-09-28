@@ -126,6 +126,14 @@ func (c *ConnectionManager) Query(filter Filter) ([]Note, error) {
 	} else {
 		endpoints = c.rendezvous.GetOptimalRelays(filter)
 	}
+	if len(endpoints) == 0 && filter.FallbackToBootstrap {
+		// Publish's own day-zero rule (lvp-finishing ticket 02), applied
+		// to reads whose caller opted in: an empty plan that queries
+		// nothing silently returns an empty answer that looks identical
+		// to "the network has nothing", which for a fallback-enabled
+		// read is never the message.
+		endpoints = c.rendezvous.rankEndpoints(DefaultBootstrapRelays)
+	}
 	var out []Note
 	idx := make(map[string]int) // note ID -> position in out, for merging origins
 	var lastErr error

@@ -35,6 +35,13 @@ type Filter struct {
 	// thread-home relays where a referenced note was seen. Only consulted by the
 	// historical planner; ignored for recent reads.
 	RelayHints []string
+	// FallbackToBootstrap makes an empty relay plan fall back to
+	// DefaultBootstrapRelays instead of querying nothing — the same
+	// day-zero treatment Publish already gives an empty plan. Set by
+	// callers whose read must ask the network even when no peer has
+	// signalled a relay for the topic (a freshly pinned tag's first
+	// fetch: "unknown users should have benefit of the doubt").
+	FallbackToBootstrap bool
 }
 
 // Subscription is a live handle to a Subscribe call. Notes matching the filter
