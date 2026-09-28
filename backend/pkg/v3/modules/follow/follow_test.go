@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/nbd-wtf/go-nostr"
 	"github.com/nbd-wtf/go-nostr/nip19"
@@ -131,22 +132,39 @@ func TestFollow_AddPublishesKind3(t *testing.T) {
 	alice.add(t, bobPK)
 	alice.add(t, carolPK)
 
+	// The publishes run on separate goroutines (handleAdd), so arrival
+	// order is not the add order — wait until the two-key edition (the
+	// second add's) lands, then assert its shape.
+	require.Eventually(t, func() bool {
+		for _, evt := range net.OfKind(nostrKindFollowList) {
+			if len(evt.Tags) == 2 {
+				return true
+			}
+		}
+		return false
+	}, 2*time.Second, 5*time.Millisecond, "the whole-list edition must land")
+
 	events := net.OfKind(nostrKindFollowList)
 	require.Len(t, events, 2, "one kind-3 per add")
-
-	// The second edition carries the whole list, bob included.
 	var ps []string
-	for _, tag := range events[1].Tags {
+	whole := events[0]
+	if len(whole.Tags) < 2 {
+		whole = events[1]
+	}
+	for _, tag := range whole.Tags {
 		if len(tag) >= 2 && tag[0] == "p" {
 			ps = append(ps, tag[1])
 		}
 	}
 	assert.ElementsMatch(t, []string{bobPK, carolPK}, ps)
-	assert.Equal(t, alice.id.Signer.Pubkey(), events[1].PubKey)
+	assert.Equal(t, alice.id.Signer.Pubkey(), whole.PubKey)
 }
 
 // TestFollow_RemovePublishesWholeList pins that a remove is a full-list
-// edition too: the unfollowed key is absent from the wire event.
+// edition too: the unfollowed key is absent from the wire event. The
+// add and remove publishes run on separate goroutines (see handleAdd),
+// so arrival order is not guaranteed — wait until some edition without
+// bob lands, then assert it.
 func TestFollow_RemovePublishesWholeList(t *testing.T) {
 	net := &enginetest.RecordingNet{FakeNetwork: &enginetest.FakeNetwork{}}
 	alice := newUser(t, net)
@@ -155,13 +173,20 @@ func TestFollow_RemovePublishesWholeList(t *testing.T) {
 	alice.add(t, bobPK)
 	alice.handle(t, "remove", map[string]string{"pubkey": bobPK}, nil)
 
-	events := net.OfKind(nostrKindFollowList)
-	require.Len(t, events, 2)
-	for _, tag := range events[1].Tags {
-		if len(tag) >= 2 && tag[0] == "p" {
-			assert.NotEqual(t, bobPK, tag[1], "unfollowed key must be absent from the new edition")
+	require.Eventually(t, func() bool {
+		for _, evt := range net.OfKind(nostrKindFollowList) {
+			hasBob := false
+			for _, tag := range evt.Tags {
+				if len(tag) >= 2 && tag[0] == "p" && tag[1] == bobPK {
+					hasBob = true
+				}
+			}
+			if !hasBob {
+				return true
+			}
 		}
-	}
+		return false
+	}, 2*time.Second, 5*time.Millisecond, "a post-remove edition without the unfollowed key must land")
 }
 
 // TestFollow_ListSurvivesEngineRestart pins the persistence half: a
@@ -240,13 +265,14 @@ func TestFollow_PeerEditionIngests(t *testing.T) {
 	bob := newUser(t, net)
 
 	// bob follows alice — published through the shared fake relay, so
-	// alice's subscription ingests the edition.
+	// alice's subscription ingests the edition. The publish is off the
+	// request path (handleAdd), so wait for it to land before asserting
+	// on what alice ingested.
 	alicePK := alice.id.Signer.Pubkey()
 	bob.add(t, alicePK)
-
-	// alice's graph now knows bob follows her.
-	assert.True(t, alice.graph.IsFollowing(bob.id.Signer.Pubkey(), alicePK),
-		"ingested edition must land in the live graph's reverse index")
+	require.Eventually(t, func() bool {
+		return alice.graph.IsFollowing(bob.id.Signer.Pubkey(), alicePK)
+	}, 2*time.Second, 5*time.Millisecond, "ingested edition must land in the live graph's reverse index")
 
 	stored, err := alice.store.Follows().List(context.Background(), bob.id.Signer.Pubkey())
 	require.NoError(t, err)

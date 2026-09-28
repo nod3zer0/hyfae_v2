@@ -3,8 +3,9 @@ SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_a
 FROM notes WHERE id = ?;
 
 -- name: ListNotes :many
--- Discovery rows excluded - see ListNotesByAuthor. The unfiltered list
--- backs the repobridge snapshot (content this node offers peers and
+-- Discovery rows excluded - unlike the author-scoped ListNotesByAuthor
+-- below, which deliberately includes them. The unfiltered list backs
+-- the repobridge snapshot (content this node offers peers and
 -- gap-detects against) and the retention readout: strangers' sampled
 -- posts are neither, and Fulfiller advertising them would break the
 -- "never silently mixed" rule at the network layer.
@@ -12,12 +13,17 @@ SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_a
 FROM notes WHERE discovered = 0 ORDER BY timestamp DESC;
 
 -- name: ListNotesByAuthor :many
--- Discovery rows are excluded (implicit-endorsement ticket 05): the
--- bounded cold-start ring is not an author's first-class output, it is
--- a sample owned by the ring trim - the follow flip unflags an
--- author's rows, which is the one path into this list for them.
+-- Discovery rows are INCLUDED here (unlike the timeline reads above):
+-- the author-scoped reads are the profile page and the shelf, which a
+-- viewer reached by deliberately opening one author - the one place a
+-- sampled stranger's posts must actually show, or clicking a Discovery
+-- card's author lands on an empty profile (user report, trust-surfacing
+-- follow-up). The timeline-style reads (ListNotes, ByKind, ByTag) keep
+-- the exclusion, and the feed's authors branch never sees a flagged
+-- row either: discovery only samples strangers, and following one
+-- unflags their rows wholesale.
 SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, discovered
-FROM notes WHERE author_pubkey = ? AND discovered = 0 ORDER BY timestamp DESC;
+FROM notes WHERE author_pubkey = ? ORDER BY timestamp DESC;
 
 -- name: ListNotesByKind :many
 -- Discovery rows excluded - see ListNotesByAuthor.
@@ -72,10 +78,12 @@ ORDER BY n.timestamp DESC;
 -- one tag, kind-scoped exactly like ListNotesByTag - same join, same
 -- ordering, with the author filter added. Tags are flat (ADR 0010):
 -- the literal tag only, alias expansion is a module-layer decision.
+-- Discovery rows are included for the same reason as ListNotesByAuthor
+-- above: the shelf is one deliberately-opened author's page.
 SELECT n.id, n.content, n.timestamp, n.author_pubkey, n.kind, n.root_id, n.parent_id, n.parent_author, n.raw_event, n.discovered
 FROM notes n
 JOIN note_tags t ON t.note_id = n.id
-WHERE n.author_pubkey = ? AND t.tag = ? AND n.kind = ? AND n.discovered = 0
+WHERE n.author_pubkey = ? AND t.tag = ? AND n.kind = ?
 ORDER BY n.timestamp DESC;
 
 -- Latest label per (post, labeler): a relabel replaces, a stale replay

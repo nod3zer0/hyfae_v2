@@ -68,6 +68,11 @@ class TwitterTagFeedController extends Notifier<TwitterFeedState> {
     if (event.module != 'post') return;
     if (event.operation == BackendEndpoints.twitterFeedGet &&
         event.type == 'result') {
+      // An in-flight event can be delivered in the same window the
+      // autoDispose family disposes this instance (a tag chip un-tap,
+      // screen pop) — guard the state write the same way the fetch
+      // paths do.
+      if (!ref.mounted) return;
       final List<dynamic> rawPosts = event.payload['posts'] as List? ?? [];
       final List<Post> posts = rawPosts
           .map((raw) => PostSerializer.fromJson(raw as Map<String, Object?>))

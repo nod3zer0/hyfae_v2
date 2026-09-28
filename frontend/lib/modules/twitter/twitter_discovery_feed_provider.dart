@@ -71,8 +71,12 @@ class TwitterDiscoveryFeedController extends Notifier<TwitterFeedState> {
           );
     } catch (_) {
       // Degrade to an empty ring, never a stuck spinner — matches the
-      // other feed slices' failure handling.
-      state = state.copyWith(posts: <Post>[], loading: false);
+      // other feed slices' failure handling. The guard: this autoDispose
+      // tab can close mid-request, and a state write on the disposed
+      // ref would throw (see the friends controller's note).
+      if (ref.mounted) {
+        state = state.copyWith(posts: <Post>[], loading: false);
+      }
     }
   }
 
@@ -80,6 +84,10 @@ class TwitterDiscoveryFeedController extends Notifier<TwitterFeedState> {
     if (event.module != 'post') return;
     if (event.operation == BackendEndpoints.postDiscoveryFeed &&
         event.type == 'result') {
+      // The subscription is cancelled in onDispose, but an event
+      // already delivered to _onEvent races the dispose — the same
+      // mounted guard the fetch path needs.
+      if (!ref.mounted) return;
       final List<dynamic> rawPosts = event.payload['posts'] as List? ?? [];
       final List<Post> posts = rawPosts
           .map((raw) =>

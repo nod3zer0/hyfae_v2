@@ -75,6 +75,11 @@ class AuthorPostsController extends Notifier<TwitterFeedState> {
   /// expertise cloud.
   final AuthorPostsQuery query;
 
+  /// Same disposed-ref guard as the friends controller: the profile
+  /// screen can close while the whoami+feed round-trip is in flight
+  /// (autoDispose), and an unguarded state write then throws.
+  int _fetchGeneration = 0;
+
   String? get author => query.author;
 
   @override
@@ -84,6 +89,7 @@ class AuthorPostsController extends Notifier<TwitterFeedState> {
   }
 
   Future<void> _fetch() async {
+    final generation = ++_fetchGeneration;
     try {
       final engine = ref.read(engineProvider);
       String target = author ?? '';
@@ -94,6 +100,7 @@ class AuthorPostsController extends Notifier<TwitterFeedState> {
           module: BackendEndpoints.identityModule,
           operation: BackendEndpoints.identityWhoami,
         );
+        if (!ref.mounted || generation != _fetchGeneration) return;
         target = identity['pubkey']?.toString() ?? '';
       }
       if (target.isEmpty) {
@@ -116,6 +123,7 @@ class AuthorPostsController extends Notifier<TwitterFeedState> {
           'limit': defaultFeedPageSize,
         },
       );
+      if (!ref.mounted || generation != _fetchGeneration) return;
       final List<dynamic> rawPosts = payload['posts'] as List? ?? [];
       final List<Post> posts = rawPosts
           .map((raw) => PostSerializer.fromJson(
@@ -124,7 +132,9 @@ class AuthorPostsController extends Notifier<TwitterFeedState> {
       state = state.copyWith(posts: posts, loading: false);
     } catch (_) {
       // Degrade to an empty section, never a stuck spinner.
-      state = state.copyWith(posts: <Post>[], loading: false);
+      if (ref.mounted && generation == _fetchGeneration) {
+        state = state.copyWith(posts: <Post>[], loading: false);
+      }
     }
   }
 }
@@ -134,6 +144,14 @@ class TwitterFriendsFeedController extends Notifier<TwitterFeedState> {
   /// screen; defaultFeedPageSize until a widget has measured the
   /// viewport (build runs pre-layout).
   int _pageSize = defaultFeedPageSize;
+
+  /// Bumps on every _requestInitialFeed start: a result whose
+  /// generation has been superseded (the page size grew mid-flight) is
+  /// dropped, and a disposed provider's writes are skipped via
+  /// ref.mounted — the unawaited fetch outliving the autoDispose tab
+  /// used to throw "Cannot use the Ref ... after it has been disposed"
+  /// (dm_provider's own guard pattern, applied here).
+  int _refreshGeneration = 0;
 
   @override
   TwitterFeedState build() {
@@ -153,6 +171,7 @@ class TwitterFriendsFeedController extends Notifier<TwitterFeedState> {
   }
 
   Future<void> _requestInitialFeed() async {
+    final generation = ++_refreshGeneration;
     try {
       final engine = ref.read(engineProvider);
 
@@ -162,6 +181,7 @@ class TwitterFriendsFeedController extends Notifier<TwitterFeedState> {
         module: BackendEndpoints.followModule,
         operation: BackendEndpoints.followList,
       );
+      if (!ref.mounted || generation != _refreshGeneration) return;
       final List<String> authors =
           (followed['pubkeys'] as List? ?? <String>[])
               .map((dynamic pk) => pk as String)
@@ -187,6 +207,7 @@ class TwitterFriendsFeedController extends Notifier<TwitterFeedState> {
           'limit': _pageSize,
         },
       );
+      if (!ref.mounted || generation != _refreshGeneration) return;
 
       final List<dynamic> rawPosts = payload['posts'] as List? ?? [];
       final List<Post> posts = rawPosts
@@ -197,7 +218,9 @@ class TwitterFriendsFeedController extends Notifier<TwitterFeedState> {
     } catch (_) {
       // A failed resolution leaves the empty feed; the loading state is
       // cleared either way so the tab is never stuck on a spinner.
-      state = state.copyWith(posts: <Post>[], loading: false);
+      if (ref.mounted && generation == _refreshGeneration) {
+        state = state.copyWith(posts: <Post>[], loading: false);
+      }
     }
   }
 }

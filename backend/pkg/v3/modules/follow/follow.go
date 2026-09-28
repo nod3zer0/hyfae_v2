@@ -215,10 +215,13 @@ type AddRequest struct {
 
 // AddResponse echoes the wire outcome.
 type AddResponse struct {
-	// Published is false when the new kind-3 edition was persisted and
-	// applied to the live graph but the network send failed — the follow
-	// already exists locally and already routes feeds, with an explicit
-	// signal that the declaration did not reach the network.
+	// Published is true when the new kind-3 edition was handed to the
+	// publish path. The send itself is asynchronous (see handleAdd): a
+	// relay-restricted host would otherwise make the op block for tens
+	// of seconds, so the field now reports the enqueue, not the send's
+	// outcome — the local commit already made the follow real either
+	// way, and a failed send is healed by the next add/remove or a
+	// restart, both of which republish the complete list.
 	Published bool `json:"published"`
 }
 
@@ -228,7 +231,7 @@ type RemoveRequest struct {
 }
 
 // RemoveResponse echoes the wire outcome, with Published carrying the
-// same meaning as AddResponse's.
+// same enqueue-not-send meaning as AddResponse's.
 type RemoveResponse struct {
 	Published bool `json:"published"`
 }
@@ -258,6 +261,15 @@ func (f *Follow) Operations() []module.Operation {
 // same ordering friendship and post both learned the hard way: our own
 // record must be authoritative regardless of whether the send that
 // follows succeeds.
+//
+// The publish runs in its own goroutine, not on the request path: a
+// relay-restricted host makes the serial publish path take tens of
+// seconds (one 10s WSS timeout per relay), which the caller's own
+// timeout treats as a failed follow even though the local commit — the
+// authoritative part — already happened. The edition is republished by
+// the next add/remove anyway, so a send that fails here is only ever
+// delayed, never lost; AddResponse.Published reports the enqueue, not
+// the send.
 func (f *Follow) handleAdd(ctx context.Context, req AddRequest) (AddResponse, error) {
 	target, err := normalizePubkey(req.Pubkey)
 	if err != nil {
@@ -269,7 +281,7 @@ func (f *Follow) handleAdd(ctx context.Context, req AddRequest) (AddResponse, er
 	// back into ingestEdition, which takes the same lock.
 	f.mu.Lock()
 	followed := f.mergedFollowing(target, true)
-	err = f.commit(ctx, followed)
+	stamped, err := f.commit(ctx, followed)
 	f.mu.Unlock()
 	if err != nil {
 		return AddResponse{}, err
@@ -277,13 +289,15 @@ func (f *Follow) handleAdd(ctx context.Context, req AddRequest) (AddResponse, er
 	// After the commit, not before it: a listener re-scoping the
 	// ingestion pump reads the graph the commit above just rebuilt.
 	f.fireFollowsChanged()
-	return AddResponse{Published: f.publishEdition(ctx, followed)}, nil
+	f.publishEditionAsync(followed, stamped)
+	return AddResponse{Published: true}, nil
 }
 
 // handleRemove drops one follow the same way handleAdd adds it: the list
 // minus the target, committed locally, republished as one edition.
 // Removing a pubkey that was never followed is not an error — the
-// resulting list is the list the user asked for either way.
+// resulting list is the list the user asked for either way. The publish
+// is off the request path for the same reason as handleAdd's.
 func (f *Follow) handleRemove(ctx context.Context, req RemoveRequest) (RemoveResponse, error) {
 	target, err := normalizePubkey(req.Pubkey)
 	if err != nil {
@@ -291,13 +305,32 @@ func (f *Follow) handleRemove(ctx context.Context, req RemoveRequest) (RemoveRes
 	}
 	f.mu.Lock()
 	followed := f.mergedFollowing(target, false)
-	err = f.commit(ctx, followed)
+	stamped, err := f.commit(ctx, followed)
 	f.mu.Unlock()
 	if err != nil {
 		return RemoveResponse{}, err
 	}
 	f.fireFollowsChanged()
-	return RemoveResponse{Published: f.publishEdition(ctx, followed)}, nil
+	f.publishEditionAsync(followed, stamped)
+	return RemoveResponse{Published: true}, nil
+}
+
+// publishEditionAsync signs and sends one follow-list edition off the
+// request path. The list and its created_at are snapshotted by the
+// caller (under the module lock, stamped by the same commit that wrote
+// the table) before this runs, so a rapid add-add never publishes a
+// stale list and a delayed goroutine never stamps an old edition with a
+// newer timestamp than a later remove's — whichever edition lands on
+// the wire last is the newest one, and any edition at all restores the
+// full list (NIP-02's own convergence property: the event carries the
+// complete set, so a lost older edition is fully superseded by the
+// next publish).
+func (f *Follow) publishEditionAsync(followed []string, createdAt int64) {
+	go func() {
+		// A fresh context, not the request's: the request ctx dies the
+		// moment the op returns, but this send outlives it by design.
+		f.publishEdition(context.Background(), followed, createdAt)
+	}()
 }
 
 func (f *Follow) handleList(ctx context.Context, _ ListRequest) (ListResponse, error) {
@@ -332,10 +365,13 @@ func (f *Follow) mergedFollowing(target string, want bool) []string {
 // second remain strictly ordered by commit sequence in the store (a
 // same-second replay is not older and is allowed to apply — the graph
 // converges either way; NIP-02 has no finer-grained tiebreak on the
-// wire either).
-func (f *Follow) commit(ctx context.Context, followed []string) error {
-	if err := f.follow.ReplaceAll(ctx, f.self, followed, f.now().Unix()); err != nil {
-		return fmt.Errorf("follow: persist list: %w", err)
+// wire either). The stamped timestamp is returned so the caller can
+// carry it onto the wire edition's created_at — commit time, not send
+// time (see publishEdition).
+func (f *Follow) commit(ctx context.Context, followed []string) (int64, error) {
+	stamped := f.now().Unix()
+	if err := f.follow.ReplaceAll(ctx, f.self, followed, stamped); err != nil {
+		return 0, fmt.Errorf("follow: persist list: %w", err)
 	}
 	// The graph is a whole-set API: rebuild self's edges from the new
 	// list rather than applying the single delta, so the graph can never
@@ -349,7 +385,7 @@ func (f *Follow) commit(ctx context.Context, followed []string) error {
 	for _, pk := range followed {
 		f.graph.Follow(f.self, pk)
 	}
-	return nil
+	return stamped, nil
 }
 
 // publishEdition signs and publishes self's complete follow list as a
@@ -357,15 +393,17 @@ func (f *Follow) commit(ctx context.Context, followed []string) error {
 // publishing module here uses: a send failure is reported, not fatal —
 // the local state already committed, and the next add/remove (or a
 // restart) republishes the same list.
-func (f *Follow) publishEdition(ctx context.Context, followed []string) bool {
+//
+// createdAt is the commit-time timestamp the caller stamped, never a
+// fresh f.now() read: the publish runs on its own goroutine, and a
+// delayed goroutine reading the clock at send time could stamp an add's
+// edition newer than a later remove's — re-opening, via ingest's
+// timestamp guard, exactly the resurrection the guard exists to stop.
+func (f *Follow) publishEdition(ctx context.Context, followed []string, createdAt int64) bool {
 	evt := nostr.Event{
 		PubKey: f.self,
 		Kind:   KindFollow,
-		// The module clock, the same one commit stamped the table with,
-		// so the stored version and the wire event's created_at agree
-		// (a nostr.Now() here could drift a second and re-open the
-		// same-second ambiguity on the ingest side).
-		CreatedAt: nostr.Timestamp(f.now().Unix()),
+		CreatedAt: nostr.Timestamp(createdAt),
 	}
 	for _, pk := range followed {
 		evt.Tags = append(evt.Tags, nostr.Tag{"p", pk})
@@ -400,6 +438,19 @@ func (f *Follow) Subscriptions() []module.Subscription {
 // coverage selects audience, and that needs other parties' lists, not
 // just our own.
 func (f *Follow) ingestEdition(ctx module.Context, evt *nostr.Event) error {
+	// Our own editions echo back (a publish reaching a relay we are also
+	// subscribed to), and they are always redundant: the local commit in
+	// handleAdd/handleRemove wrote the same list with the same timestamp
+	// *before* the publish left. Applying the echo anyway is not just
+	// wasted work — with the publish now off the request path, a delayed
+	// echo can land after a *later* local commit of a different list and
+	// roll the graph back to the echoed (older) list within the same
+	// second, where the timestamp guard cannot tell them apart. Self's
+	// table row is never written by ingest, so self's list has exactly
+	// one writer: the commit path.
+	if evt.PubKey == f.self {
+		return nil
+	}
 	createdAt := evt.CreatedAt.Time().Unix()
 	// A stale edition (older than what the table already holds for this
 	// follower) is dropped by ReplaceAll's own guard; the graph is

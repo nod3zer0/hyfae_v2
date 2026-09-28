@@ -52,10 +52,12 @@ docs:
 	PUPPETEER_EXECUTABLE_PATH=$$(which google-chrome-stable || which chromium-browser || echo chrome) \
 		mmdc -i docs/schema-erd.mmd -o docs/schema-erd.png -b white -w 2048
 
+# Deletes the v3 engine's database (what FfiHyfaeEngine opens under the
+# platform documents dir -- ~/Documents on Linux desktop). The identity
+# mnemonic is kept, so a reset keeps the same pubkey.
 resetdb:
-	rm -f local.db local.db-wal local.db-shm
-	rm -f $(HOME)/Documents/hyfae.db $(HOME)/Documents/hyfae.db-wal $(HOME)/Documents/hyfae.db-shm
-	@echo "Database deleted (local + ~/Documents). It will be recreated on next run."
+	rm -f $(HOME)/Documents/hyfae_v3.db $(HOME)/Documents/hyfae_v3.db-wal $(HOME)/Documents/hyfae_v3.db-shm
+	@echo "Database deleted (~/Documents/hyfae_v3.db). It will be recreated on next run."
 
 clean:
 	rm -f libhyfae.so libhyfae.h testbench-cli

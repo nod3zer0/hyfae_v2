@@ -1200,11 +1200,16 @@ func TestPost_DiscoveryFeedPagesTheRingAndOrdinaryFeedsExcludeIt(t *testing.T) {
 		}
 	}
 
-	// The author path excludes the ring: nothing by the stranger.
+	// The author path INCLUDES the ring (user report against ticket
+	// 05's original exclusion): clicking a Discovery card's author opens
+	// their profile, and an empty posts section there reads as "this
+	// person has nothing" — worse than showing the sampled posts. The
+	// author-scoped read is exactly the one deliberately-opened place
+	// stranger rows may show; the timeline reads above stay excluded.
 	var authorFeed post.FeedResponse
 	alice.handle(t, "feed", post.FeedRequest{Authors: []string{"stranger-key"}}, &authorFeed)
-	if len(authorFeed.Posts) != 0 {
-		t.Fatalf("author feed for a stranger = %d posts, want 0 (ring rows are not the author's first-class output)", len(authorFeed.Posts))
+	if len(authorFeed.Posts) == 0 {
+		t.Fatalf("author feed for a stranger = 0 posts, want their sampled ring rows (a Discovery author's profile must show their posts)")
 	}
 
 	// The unfiltered list excludes the ring too: that read backs
