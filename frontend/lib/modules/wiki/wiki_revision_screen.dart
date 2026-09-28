@@ -380,7 +380,6 @@ class _GhostNodeWidget extends ConsumerWidget {
   final HyfaeEngine engine;
 
   @override
-  @override
   Widget build(BuildContext context, WidgetRef ref) {
     return GestureDetector(
       onTap: () async {

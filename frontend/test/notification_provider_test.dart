@@ -113,6 +113,43 @@ void main() {
     expect(state.error, isNull);
   });
 
+  test('a legacy wrapped payload row still renders its inner payload', () async {
+    // Rows written before the stored-payload fix carry the live event's
+    // {for, payload} wrapper; the center must read the module's payload
+    // out of them so old rows don't render blank.
+    final engine = _NotificationEngine(onQuery: (op) {
+      if (op == BackendEndpoints.notificationList) {
+        return {
+          'items': <Object>[
+            {
+              'id': 'wrapped-row',
+              'module': 'dm',
+              'type': 'dm.message.received',
+              'payload': {
+                'for': 'some-pubkey',
+                'payload': {'from': 'carol', 'content': 'hi'},
+              },
+              'createdAt': 1,
+              'read': false,
+            },
+          ],
+          'unreadCount': 1,
+        };
+      }
+      return {'unreadCount': 0};
+    });
+
+    final container = ProviderContainer(
+      overrides: [engineProvider.overrideWithValue(engine)],
+    );
+    addTearDown(container.dispose);
+
+    await _waitUntilLoaded(container);
+    final payload = container.read(notificationCenterProvider).items.first.payload;
+    expect(payload['content'], 'hi');
+    expect(payload.containsKey('for'), isFalse);
+  });
+
   test('a notification event from any module refreshes the center', () async {
     var listCalls = 0;
     final engine = _NotificationEngine(onQuery: (op) {

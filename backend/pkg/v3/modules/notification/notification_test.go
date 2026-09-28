@@ -169,6 +169,19 @@ func TestNotification_RaiseFilesLocallyRaisedRow(t *testing.T) {
 	if row.Module != "notification" || row.Type != "action.failed" {
 		t.Fatalf("raised row = %s.%s, want notification.action.failed", row.Module, row.Type)
 	}
+	// The payload is stored verbatim — the center's renderer reads its
+	// keys at the top level (n.payload['action']), so a wrapper here
+	// would render every action.failed detail line blank.
+	var raisedPayload struct {
+		Action string `json:"action"`
+		Target string `json:"target"`
+	}
+	if err := json.Unmarshal(row.Payload, &raisedPayload); err != nil {
+		t.Fatalf("raised payload is not a readable object: %v (%s)", err, row.Payload)
+	}
+	if raisedPayload.Action != "follow" || raisedPayload.Target != "bob" {
+		t.Fatalf("raised payload = %+v, want the caller's verbatim {action:follow, target:bob}", raisedPayload)
+	}
 	if list.UnreadCount != 1 {
 		t.Fatalf("unread = %d, want 1 (the raised row is unread)", list.UnreadCount)
 	}

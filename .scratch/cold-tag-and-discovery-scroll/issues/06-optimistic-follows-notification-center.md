@@ -142,3 +142,32 @@ and relay.list's connected are new on the wire), libhyfae.so rebuilt.
   only, so a timeout the user never opens the center for lingers in
   memory harmlessly. The clear-on-resolve cadence is a UI polish
   question, deferred.
+
+## Code review findings (fixed post-commit, 2026-09-29)
+
+1. **Stored notification payloads were wrapped one level too deep**
+   (pre-existing, surfaced by this ticket's action.failed rows):
+   `sinkNotifier` marshalled the module payload as `{for, payload:{...}}`
+   and stored THOSE bytes, while the center's renderer reads keys at the
+   top level (`n.payload['action']`, `n.payload['excerpt']`,
+   `n.payload['content']`). Every stored notification row — dm previews,
+   comment excerpts, friendship peers, and the new action.failed
+   details — rendered blank on a real device; the module tests and
+   frontend tests never caught it because both seed the store with the
+   unwrapped shape directly, bypassing the real write path. Fix on
+   three sides: `sinkNotifier` and `notification.handleRaise` now store
+   the module's own payload verbatim (the live event keeps the {for,
+   payload} wrapper — it exists for the Dart `EngineEvent.fromJson`
+   Map-parse path and no consumer reads its contents; all live-event
+   consumers only re-query), `AppNotification.fromJson` unwraps legacy
+   wrapped rows already in the user's DB (a payload whose only keys are
+   "for" and "payload" is a wrapper — no module payload uses either
+   key), and both Go tests plus a new frontend test pin the stored
+   shape. Note the content-derived id digest changed for raise rows
+   (it hashes the stored bytes) — raise ids are not persisted anywhere
+   long-lived, so nothing keys on the old ones.
+
+2. Minor: `_applyOptimistic`'s empty-list sentinel used `identical(...)`
+   (an empty-but-loaded list would skip optimistic applies) — now
+   `current.isEmpty`; a dangling trailing doc comment and a doubled
+   `@override` removed.

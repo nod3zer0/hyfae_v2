@@ -351,6 +351,20 @@ func TestSinkNotifier_PersistsOwnNotificationsForTheCenter(t *testing.T) {
 	if rows[0].Module != "friendship" || rows[0].Type != "friendship.request.received" || rows[0].Payload == "" {
 		t.Fatalf("stored row = %+v, want friendship/friendship.request.received with a payload", rows[0])
 	}
+	// The stored payload is the module's own inner shape — NOT the {for,
+	// payload} wrapper the forwarded event carries. notification.list
+	// passes this row through verbatim and the center's renderer indexes
+	// its keys at the top level (n.payload['peer']), so a wrapped row
+	// would render every detail line blank.
+	var stored struct {
+		Peer string `json:"peer"`
+	}
+	if err := json.Unmarshal([]byte(rows[0].Payload), &stored); err != nil {
+		t.Fatalf("stored payload is not the module's own object: %v (%s)", err, rows[0].Payload)
+	}
+	if stored.Peer != "peer-pubkey" {
+		t.Fatalf("stored payload.peer = %q, want peer-pubkey (stored verbatim, not wrapped)", stored.Peer)
+	}
 	unread, err := store.Notifications().UnreadCount(context.Background(), id.Signer.Pubkey())
 	if err != nil {
 		t.Fatalf("UnreadCount: %v", err)

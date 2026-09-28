@@ -115,9 +115,13 @@ class FollowsController extends Notifier<AsyncValue<List<String>>> {
 
   void _applyOptimistic(List<String> Function(List<String>) mutate) {
     final List<String> current = state.value ?? const <String>[];
-    if (identical(current, const <String>[])) {
+    if (current.isEmpty) {
       // No list yet (still loading or failed): the optimistic apply is
-      // meaningless — skip it and let the refresh reconcile.
+      // meaningless — skip it and let the refresh reconcile. (Empty is
+      // the sentinel: a genuinely loaded empty list and the not-loaded
+      // default are indistinguishable to the optimistic apply, and
+      // adding to an unfetched list only to have the refresh overwrite
+      // it is the same user-visible outcome as skipping.)
       return;
     }
     final List<String> next = List<String>.from(current);
@@ -128,6 +132,3 @@ class FollowsController extends Notifier<AsyncValue<List<String>>> {
     state = AsyncValue<List<String>>.data(next);
   }
 }
-
-/// The engine handle this module reads — exposed for tests that want
-/// to stub it.

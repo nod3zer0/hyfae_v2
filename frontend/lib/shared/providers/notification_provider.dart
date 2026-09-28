@@ -35,12 +35,25 @@ class AppNotification {
       id: json['id'] as String,
       module: json['module'] as String,
       type: json['type'] as String,
-      payload: Map<String, dynamic>.from(
-        (json['payload'] as Map?)?.cast<String, dynamic>() ?? {},
-      ),
+      payload: _unwrapPayload(json['payload']),
       createdAt: (json['createdAt'] as num?)?.toInt() ?? 0,
       read: json['read'] as bool? ?? false,
     );
+  }
+
+  /// Rows written before the stored-payload fix carry the {for, payload}
+  /// wrapper the live event uses (the backend's sinkNotifier used to
+  /// store it verbatim); this reads the inner payload out of them so old
+  /// rows still render. New rows store the module's payload directly and
+  /// skip this path — a payload whose ONLY recognizable keys are "for"
+  /// and "payload" is a wrapper; no module payload uses either key.
+  static Map<String, dynamic> _unwrapPayload(Object? raw) {
+    final map = (raw as Map?)?.cast<String, dynamic>() ?? <String, dynamic>{};
+    final inner = map['payload'];
+    if (map.keys.length == 2 && map.containsKey('for') && inner is Map) {
+      return Map<String, dynamic>.from(inner.cast<String, dynamic>());
+    }
+    return map;
   }
 }
 

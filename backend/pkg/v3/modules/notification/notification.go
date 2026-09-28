@@ -176,25 +176,27 @@ func (n *Notification) handleMarkRead(ctx context.Context, req MarkReadRequest) 
 
 // handleRaise stores one locally-raised notification. The row is
 // addressed to self (the user whose action failed is the one who needs
-// to know) and its payload keeps the module-notifications' own shape
-// ({for, payload}) so the center's renderer treats it identically to a
-// module-emitted row. Idempotent by the same content-derived id the
-// sink notifier uses, so a retry of the raise cannot double-file.
+// to know) and its payload is the caller's own JSON, stored verbatim
+// the way the center's renderer expects to read it (the module
+// notifications' inner payload — see the FFI's sinkNotifier, whose
+// rows carry the module's payload directly too). Idempotent by the
+// same content-derived id the sink notifier uses, so a retry of the
+// raise cannot double-file.
 func (n *Notification) handleRaise(ctx context.Context, req RaiseRequest) (RaiseResponse, error) {
 	if req.Type == "" {
 		return RaiseResponse{}, fmt.Errorf("notification: raise requires a type")
 	}
-	payload, err := json.Marshal(struct {
-		For     any `json:"for"`
-		Payload any `json:"payload"`
-	}{For: n.self, Payload: json.RawMessage(req.Payload)})
-	if err != nil {
-		return RaiseResponse{}, err
+	// Stored verbatim (the module notifications' own payload shape), with
+	// a non-null fallback so the row still parses as a JSON object on the
+	// Dart side even when the caller raised with no payload.
+	payload := string(req.Payload)
+	if payload == "" || payload == "null" {
+		payload = "{}"
 	}
 	// The same digest scheme the FFI's sinkNotifier applies: module +
 	// type + payload bytes, one row no matter how many times the same
 	// failure is filed.
-	digest := sha256.Sum256([]byte("notification" + "\x00" + req.Type + "\x00" + string(payload)))
+	digest := sha256.Sum256([]byte("notification" + "\x00" + req.Type + "\x00" + payload))
 	id := hex.EncodeToString(digest[:])
 	if err := n.nots.Save(ctx, repository.StoredNotification{
 		ID:        id,

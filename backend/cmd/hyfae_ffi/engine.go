@@ -469,10 +469,13 @@ func InitEngine(configJSON string) {
 
 // sinkNotifier is the FFI root's Notifier: it persists each module
 // Notification for the notification center (lvp-finishing ticket 01),
-// then forwards it onto the eventSink as a "notification" event. Payload
-// is an object (never a bare value) so the Dart-side EngineEvent.fromJson
-// keeps its Map payload path; module and operation carry the
-// notification's source module and its own type name.
+// then forwards it onto the eventSink as a "notification" event. The
+// stored row carries the module's own payload verbatim (what the
+// center's renderer reads its keys from), while the forwarded event
+// wraps it as {for, payload} — an object (never a bare value) so the
+// Dart-side EngineEvent.fromJson keeps its Map payload path; module
+// and operation carry the notification's source module and its own
+// type name.
 //
 // Only notifications addressed to this node's own pubkey are stored and
 // forwarded. Module ingest paths run on every node that sees an event,
@@ -496,10 +499,7 @@ func (s sinkNotifier) Notify(ctx context.Context, n module.Notification) error {
 	if n.For != s.localPubkey {
 		return nil
 	}
-	payload, err := json.Marshal(struct {
-		For     any `json:"for"`
-		Payload any `json:"payload"`
-	}{For: n.For, Payload: n.Payload})
+	inner, err := json.Marshal(n.Payload)
 	if err != nil {
 		return err
 	}
@@ -507,19 +507,28 @@ func (s sinkNotifier) Notify(ctx context.Context, n module.Notification) error {
 		// Content-derived id: module + type + the payload bytes mean the
 		// same notification computed twice (a note re-ingested over a
 		// second relay after a restart) stores one row, not two — the
-		// same idempotence-by-construction the dm table keys on.
-		digest := sha256.Sum256([]byte(n.Module + "\x00" + n.Type + "\x00" + string(payload)))
+		// same idempotence-by-construction the dm table keys on. The
+		// stored bytes are the module's own payload: the center's list
+		// reads its keys at the top level (notification.list passes the
+		// row through verbatim and the renderer indexes payload keys
+		// directly), while the forwarded event carries the {for,
+		// payload} wrapper the Dart parser needs.
+		digest := sha256.Sum256([]byte(n.Module + "\x00" + n.Type + "\x00" + string(inner)))
 		if err := s.store.Save(ctx, repository.StoredNotification{
 			ID:        hex.EncodeToString(digest[:]),
 			Module:    n.Module,
 			Type:      n.Type,
 			ForPubkey: n.For,
-			Payload:   string(payload),
+			Payload:   string(inner),
 			CreatedAt: time.Now().Unix(),
 		}); err != nil {
 			log.Printf("Failed to persist notification %s.%s: %v\n", n.Module, n.Type, err)
 		}
 	}
+	wrapped, err := json.Marshal(struct {
+		For     any `json:"for"`
+		Payload any `json:"payload"`
+	}{For: n.For, Payload: json.RawMessage(inner)})
 	if err != nil {
 		return err
 	}
@@ -527,7 +536,7 @@ func (s sinkNotifier) Notify(ctx context.Context, n module.Notification) error {
 		Type:      "notification",
 		Module:    n.Module,
 		Operation: n.Type,
-		Payload:   payload,
+		Payload:   wrapped,
 	}
 	evtBytes, err := json.Marshal(evt)
 	if err != nil {
