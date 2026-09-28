@@ -46,3 +46,21 @@ scroll trigger in the feed screen).
   boot (the live tail only sees publishes after startup). 144
   frontend tests green, full backend suite green, analyze clean,
   API docs regenerated, libhyfae.so rebuilt.
+- [04-fallback-relay-visibility](issues/04-fallback-relay-visibility.md)
+  — done 2026-09-29: "the settings page does not show the relays that
+  are used as fallback and no option to turn them off." One root
+  cause, both halves: relay.handleList listed only connected relays,
+  and on a host where the bootstrap seeds are unreachable they never
+  connect — used (Publish/cold-tag/profile.fetch fallbacks) but
+  unmanageable. The off-switch already existed and already worked
+  (set_enabled's verdict is honored by rankEndpoints even when
+  ranking the seeds, the pump's fallback union, and Convergence);
+  it was simply unreachable. handleList now always appends the
+  three DefaultBootstrapRelays seeds (source: fallback, disabled
+  flag carried), so the existing UI badges and Enable/Disable menu
+  become the management surface with zero frontend change. Tests
+  renamed/added with the reasoning recorded
+  (TestListShowsBootstrapSeedsWhenNothingConnected,
+  TestBootstrapSeedsAlwaysListAndToggle - disabled seed listed but
+  flagged, fallback Query dials only the enabled seeds). Full
+  backend suite green, 144 frontend tests green, libhyfae.so rebuilt.

@@ -375,6 +375,37 @@ func (r *Relay) handleList(_ context.Context) (ListResponse, error) {
 		// A failed read degrades the list to its connected half — the
 		// shape every other read op here degrades to.
 	}
+
+	// The bootstrap seeds always list, connected or not (the fallback
+	// relay report): Publish, the cold-tag read and profile.fetch all
+	// fall back to them on an empty plan, and on a host where the
+	// seeds are unreachable they never connect — a connected-only list
+	// would render the fallback invisible and its off-verdict
+	// undiscoverable, exactly the "used but unmanageable" state. The
+	// existing Disable toggle is the whole management surface they
+	// need: rankEndpoints drops a user-disabled relay from the
+	// fallback plan too, so one verdict turns the fallback off
+	// everywhere at once.
+	listed := make(map[string]struct{}, len(items))
+	for _, it := range items {
+		listed[it.URL] = struct{}{}
+	}
+	for _, seed := range network.DefaultBootstrapRelays {
+		url := firstWSSAddress(seed)
+		if url == "" {
+			continue
+		}
+		if _, have := listed[url]; have {
+			continue // a connected or verdict-listed seed already shows
+		}
+		items = append(items, ListItem{
+			URL:       url,
+			IsCustom:  false,
+			RelayType: typeString(seed.Type),
+			Source:    SourceFallback,
+			Disabled:  r.view.IsUserDisabled(seed.ID),
+		})
+	}
 	return ListResponse{Items: items}, nil
 }
 

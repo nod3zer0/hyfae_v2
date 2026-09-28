@@ -112,12 +112,29 @@ type listResponse struct {
 	} `json:"items"`
 }
 
-func TestListEmptyWhenNothingConnected(t *testing.T) {
+// TestListShowsBootstrapSeedsWhenNothingConnected pins the fallback
+// relay report (kind-0-profiles follow-up): the three bootstrap seeds
+// always list, connected or not, because Publish, the cold-tag read
+// and profile.fetch all fall back to them on an empty plan — a
+// connected-only list would render the fallback invisible and its
+// off-verdict undiscoverable. The pre-report assertion (empty on
+// nothing connected) encoded the connected-only view, which the
+// user's report overruled: "the settings page does not show the
+// relays that are used as fallback and no option to turn them off."
+// The empty list survives as the seeds-with-no-verdicts shape below.
+func TestListShowsBootstrapSeedsWhenNothingConnected(t *testing.T) {
 	_, e := newSetup(t)
 	resp := invoke(t, e, "relay", "list", map[string]any{})
 	var out listResponse
 	require.NoError(t, json.Unmarshal(resp, &out))
-	assert.Empty(t, out.Items)
+	assert.Len(t, out.Items, len(network.DefaultBootstrapRelays))
+	for _, seed := range network.DefaultBootstrapRelays {
+		assert.Contains(t, out.Items, struct {
+			URL       string `json:"url"`
+			IsCustom  bool   `json:"isCustom"`
+			RelayType string `json:"relayType"`
+		}{URL: seed.ID, IsCustom: false, RelayType: "general"})
+	}
 }
 
 func TestAddPinsAndConnects(t *testing.T) {
@@ -135,10 +152,21 @@ func TestAddPinsAndConnects(t *testing.T) {
 	resp := invoke(t, e, "relay", "list", map[string]any{})
 	var out listResponse
 	require.NoError(t, json.Unmarshal(resp, &out))
-	require.Len(t, out.Items, 1)
-	assert.Equal(t, "wss://relay.example", out.Items[0].URL)
-	assert.True(t, out.Items[0].IsCustom)
-	assert.Equal(t, "general", out.Items[0].RelayType)
+	// 1 pinned + the 3 always-listed bootstrap seeds.
+	require.Len(t, out.Items, 1+len(network.DefaultBootstrapRelays))
+	var pinnedItem *struct {
+		URL       string `json:"url"`
+		IsCustom  bool   `json:"isCustom"`
+		RelayType string `json:"relayType"`
+	}
+	for i := range out.Items {
+		if out.Items[i].URL == "wss://relay.example" {
+			pinnedItem = &out.Items[i]
+		}
+	}
+	require.NotNil(t, pinnedItem, "the pinned relay must still list")
+	assert.True(t, pinnedItem.IsCustom)
+	assert.Equal(t, "general", pinnedItem.RelayType)
 }
 
 func TestAddRejectsEmptyURL(t *testing.T) {
@@ -225,24 +253,47 @@ func TestPinnedRelaysSurviveRestart(t *testing.T) {
 	assert.Equal(t, "wss://keep2.example", pinned[1].ID)
 	assert.Equal(t, network.RelayOutbox, pinned[1].Type)
 
+	// 2 pinned + the 3 always-listed bootstrap seeds (the fallback
+	// relay report — see TestListShowsBootstrapSeedsWhenNothingConnected).
 	resp := invoke(t, e2, "relay", "list", map[string]any{})
 	var out listResponse
 	require.NoError(t, json.Unmarshal(resp, &out))
-	require.Len(t, out.Items, 2)
-	assert.Equal(t, "wss://keep.example", out.Items[0].URL)
-	assert.True(t, out.Items[0].IsCustom)
-	assert.Equal(t, "inbox", out.Items[0].RelayType)
-	assert.Equal(t, "outbox", out.Items[1].RelayType)
+	require.Len(t, out.Items, 2+len(network.DefaultBootstrapRelays))
+	var keep1, keep2 *struct {
+		URL       string `json:"url"`
+		IsCustom  bool   `json:"isCustom"`
+		RelayType string `json:"relayType"`
+	}
+	for i := range out.Items {
+		switch out.Items[i].URL {
+		case "wss://keep.example":
+			keep1 = &out.Items[i]
+		case "wss://keep2.example":
+			keep2 = &out.Items[i]
+		}
+	}
+	require.NotNil(t, keep1)
+	require.NotNil(t, keep2)
+	assert.True(t, keep1.IsCustom)
+	assert.Equal(t, "inbox", keep1.RelayType)
+	assert.Equal(t, "outbox", keep2.RelayType)
 
 	// And a removal is just as durable in the other direction.
 	invoke(t, e2, "relay", "remove", map[string]any{"url": "wss://keep.example"})
 	_, e3, _ := newSetupWithStore(t, dsn)
 	assert.Len(t, host2.view.PinnedRelays(), 1, "post-restart removal unpinned only in its own view")
+	// 1 pinned + the 3 seeds.
 	resp3 := invoke(t, e3, "relay", "list", map[string]any{})
 	var out3 listResponse
 	require.NoError(t, json.Unmarshal(resp3, &out3))
-	require.Len(t, out3.Items, 1)
-	assert.Equal(t, "wss://keep2.example", out3.Items[0].URL)
+	require.Len(t, out3.Items, 1+len(network.DefaultBootstrapRelays))
+	found := false
+	for _, it := range out3.Items {
+		if it.URL == "wss://keep2.example" {
+			found = true
+		}
+	}
+	assert.True(t, found, "the surviving pin must still list")
 }
 
 type listResponseFull struct {
@@ -318,4 +369,65 @@ func TestSetEnabledRoundTripListsDisabledVerdicts(t *testing.T) {
 			t.Fatalf("re-enabled, unpinned, unconnected relay still listed: %+v", it)
 		}
 	}
+}
+
+// TestBootstrapSeedsAlwaysListAndToggle pins the fallback relay
+// report: "the settings page does not show the relays that are used
+// as fallback and no option to turn them off." The three seeds always
+// list (connected or not — here nothing is connected, the exact
+// shape of a host where the seeds are unreachable), and disabling
+// one both flags it in the list and removes it from the fallback
+// plan the ConnectionManager would dial — the off-switch is the
+// existing set_enabled verdict, which rankEndpoints honors even
+// when ranking the seeds themselves.
+func TestBootstrapSeedsAlwaysListAndToggle(t *testing.T) {
+	host, e, _ := newSetupWithStore(t, filepath.Join(t.TempDir(), "relays.db"))
+
+	// Nothing connected: the seeds list anyway, enabled.
+	resp := invoke(t, e, "relay", "list", struct{}{})
+	var list listResponseFull
+	require.NoError(t, json.Unmarshal(resp, &list))
+	require.Len(t, list.Items, len(network.DefaultBootstrapRelays),
+		"all three seeds list with nothing connected: %+v", list.Items)
+	for _, it := range list.Items {
+		assert.Equal(t, relay.SourceFallback, it.Source)
+		assert.False(t, it.Disabled)
+	}
+
+	// Turn one off: still listed (visible verdict), now flagged.
+	invoke(t, e, "relay", "set_enabled", map[string]any{
+		"url": network.DefaultBootstrapRelays[0].ID, "enabled": false})
+	resp = invoke(t, e, "relay", "list", struct{}{})
+	require.NoError(t, json.Unmarshal(resp, &list))
+	require.Len(t, list.Items, len(network.DefaultBootstrapRelays))
+	var disabledSeed *struct {
+		URL       string `json:"url"`
+		IsCustom  bool   `json:"isCustom"`
+		RelayType string `json:"relayType"`
+		Source    string `json:"source"`
+		Disabled  bool   `json:"disabled"`
+	}
+	for i := range list.Items {
+		if list.Items[i].URL == network.DefaultBootstrapRelays[0].ID {
+			disabledSeed = &list.Items[i]
+		}
+	}
+	require.NotNil(t, disabledSeed, "the disabled seed must still list")
+	assert.True(t, disabledSeed.Disabled)
+
+	// And the plan actually drops it: the fallback-with-no-plan path
+	// (the one Publish and the cold-tag read take) dials the seeds,
+	// so after a fallback Query the two enabled seeds are pooled and
+	// the disabled one is not — the off-switch reaches the wire.
+	_, _ = host.conn.Query(network.Filter{
+		Kinds:               []int{1},
+		Mode:                network.QueryRecent,
+		FallbackToBootstrap: true,
+	})
+	connected := host.conn.ConnectedRelayIDs()
+	assert.NotContains(t, connected, network.DefaultBootstrapRelays[0].ID,
+		"the disabled seed must not be dialed by the fallback plan")
+	assert.Contains(t, connected, network.DefaultBootstrapRelays[1].ID,
+		"the enabled seeds are the fallback")
+	assert.Contains(t, connected, network.DefaultBootstrapRelays[2].ID)
 }
