@@ -140,3 +140,65 @@ func TestNotification_MarkReadDrivesTheBadge(t *testing.T) {
 		t.Fatalf("UnreadCount after mark-all = %d, want 0", all.UnreadCount)
 	}
 }
+
+// TestNotification_RaiseFilesLocallyRaisedRow pins the raise op (the
+// follow-timeout ticket): the frontend files its failed actions here —
+// the class of event no module ever sees, because the action never
+// reached a module handler. The row must list like any module-emitted
+// notification, count toward the unread badge, and be idempotent (a
+// retried raise of the same failure files one row, not two).
+func TestNotification_RaiseFilesLocallyRaisedRow(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+
+	var raised notification.RaiseResponse
+	alice.handle(t, "raise", notification.RaiseRequest{
+		Type:    "action.failed",
+		Payload: json.RawMessage(`{"action":"follow","target":"bob","reason":"relay unreachable"}`),
+	}, &raised)
+	if raised.ID == "" {
+		t.Fatal("raise returned no id")
+	}
+
+	var list notification.ListResponse
+	alice.handle(t, "list", notification.ListRequest{}, &list)
+	if len(list.Items) != 1 {
+		t.Fatalf("list = %d items, want the raised row", len(list.Items))
+	}
+	row := list.Items[0]
+	if row.Module != "notification" || row.Type != "action.failed" {
+		t.Fatalf("raised row = %s.%s, want notification.action.failed", row.Module, row.Type)
+	}
+	if list.UnreadCount != 1 {
+		t.Fatalf("unread = %d, want 1 (the raised row is unread)", list.UnreadCount)
+	}
+
+	// Idempotent: the same failure raised twice is one row.
+	alice.handle(t, "raise", notification.RaiseRequest{
+		Type:    "action.failed",
+		Payload: json.RawMessage(`{"action":"follow","target":"bob","reason":"relay unreachable"}`),
+	}, &raised)
+	alice.handle(t, "list", notification.ListRequest{}, &list)
+	if len(list.Items) != 1 {
+		t.Fatalf("duplicate raise = %d items, want 1 (content-derived id)", len(list.Items))
+	}
+
+	// markRead clears it like any other row.
+	alice.handle(t, "markRead", notification.MarkReadRequest{}, nil)
+	alice.handle(t, "list", notification.ListRequest{UnreadOnly: true}, &list)
+	if len(list.Items) != 0 {
+		t.Fatalf("unread-only list after markRead = %d items, want 0", len(list.Items))
+	}
+}
+
+// TestNotification_RaiseRequiresType pins the request error shape: a
+// typeless raise is a malformed request, not a silently-typed row.
+func TestNotification_RaiseRequiresType(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+
+	payload, _ := json.Marshal(notification.RaiseRequest{Type: ""})
+	if _, err := alice.engine.Handle(context.Background(), "notification", "raise", payload); err == nil {
+		t.Fatal("empty type must be refused")
+	}
+}

@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -1285,4 +1286,93 @@ func TestDmModuleFfiRoundTrip(t *testing.T) {
 	if len(convsPayload.Conversations) != 1 || convsPayload.Conversations[0].Content != "over ffi" {
 		t.Fatalf("conversations = %s, want the single derived thread", evt.Payload)
 	}
+}
+
+// hangingDialer simulates this host's relay-restricted reality once
+// armed: every dial after arm() blocks until release — the 10s WSS
+// timeouts that made follow.add's replan freeze the whole request
+// channel. Unarmed it behaves like noopDialer, because InitEngine's
+// own initial pump start dials synchronously inside the constructor
+// and would otherwise deadlock init before the test even starts.
+type hangingDialer struct {
+	armed   atomic.Bool
+	release chan struct{}
+}
+
+func (h *hangingDialer) arm() { h.armed.Store(true) }
+
+func (h *hangingDialer) Transport() network.Transport { return network.TransportWSS }
+func (h *hangingDialer) Dial(addr network.Address) (network.Conn, error) {
+	if h.armed.Load() {
+		<-h.release // hang until the test lets go
+	}
+	return &noopConn{ep: network.Endpoint{Address: addr}}, nil
+}
+
+// TestFollowDoesNotFreezeRequestChannel pins the follow-timeout fix's
+// second half (user report: "when I click follow it freezes then says
+// failed to load follows"): the pump replan that follow.add triggers
+// re-dials every endpoint serially, and when it ran under lifecycleMu
+// — the same lock EnqueueRequest takes for EVERY request — one follow
+// froze the whole FFI request channel (every follow.list refresh timed
+// out behind it). The replan now runs on its own goroutine serialized
+// by pumpMu; here, with every dial hanging forever, the follow must ack
+// and a follow.list immediately after must answer within the budget a
+// real UI would give it.
+func TestFollowDoesNotFreezeRequestChannel(t *testing.T) {
+	d := &hangingDialer{release: make(chan struct{})}
+	peerDialer = func() network.Dialer { return d }
+	t.Cleanup(func() {
+		peerDialer = func() network.Dialer { return noopDialer{} }
+		close(d.release) // never leave the suite's dials hanging
+	})
+
+	ch, _ := setupTestEngine(t)
+	defer ShutdownEngine()
+
+	d.arm() // from here on, every dial the replan makes hangs
+
+	self := engSelfPubkey(t, ch)
+	target := strings.Repeat("c", 64)
+
+	// follow.add must ack even though every dial the replan makes hangs.
+	add := EngineRequest{
+		RequestID: 1, Module: "follow", Operation: "add", Type: "command",
+		Payload: json.RawMessage(`{"pubkey":"` + target + `"}`),
+	}
+	addJSON, _ := json.Marshal(add)
+	EnqueueRequest(string(addJSON))
+	evt := waitForEvent(t, ch, 2*time.Second)
+	if evt.Type != "result" && evt.Type != "ack" {
+		t.Fatalf("follow.add = %s (%v), want ack/result despite hanging dials", evt.Type, evt.Payload)
+	}
+
+	// The immediate follow.list — the profile screen's own refresh —
+	// must answer within a UI budget, not queue behind the replan. The
+	// old code held lifecycleMu across the drain-and-redial, which
+	// EnqueueRequest needs for every request: 2s is generous for a
+	// graph read, hopeless for a minute of hung dials.
+	list := EngineRequest{
+		RequestID: 2, Module: "follow", Operation: "list", Type: "query",
+	}
+	listJSON, _ := json.Marshal(list)
+	start := time.Now()
+	EnqueueRequest(string(listJSON))
+	evt = waitForEvent(t, ch, 2*time.Second)
+	if evt.Type != "result" {
+		t.Fatalf("follow.list = %s (%v), want result (the request channel must not freeze behind the replan)", evt.Type, evt.Payload)
+	}
+	if elapsed := time.Since(start); elapsed > 2*time.Second {
+		t.Fatalf("follow.list took %v behind the replan — the request channel froze", elapsed)
+	}
+	var listed struct {
+		Pubkeys []string `json:"pubkeys"`
+	}
+	if err := json.Unmarshal(evt.Payload, &listed); err != nil {
+		t.Fatalf("decode follow.list: %v", err)
+	}
+	if len(listed.Pubkeys) != 1 || listed.Pubkeys[0] != target {
+		t.Fatalf("follow.list = %v, want the followed target (self is %s)", listed.Pubkeys, self)
+	}
+
 }

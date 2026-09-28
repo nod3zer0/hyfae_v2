@@ -421,6 +421,21 @@ _None._
 |---|---|
 | `unreadCount` | `int` |
 
+### notification.raise
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `type` | `string` |
+| `payload` | `[]uint8` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `id` | `string` |
+
 ## post
 
 ### post.attachContext

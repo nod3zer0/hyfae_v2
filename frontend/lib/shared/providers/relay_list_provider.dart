@@ -18,12 +18,18 @@ class RelayModel {
   /// directions, until re-enabled.
   final bool disabled;
 
+  /// Whether a transport to this relay is up right now. Rows are listed
+  /// even when down (disabled verdicts, bootstrap seeds) — the
+  /// notification center's network section reports live state.
+  final bool connected;
+
   RelayModel({
     required this.url,
     required this.isCustom,
     this.relayType = 'general',
     this.source = 'discovered',
     this.disabled = false,
+    this.connected = false,
   });
 }
 
@@ -51,6 +57,7 @@ class RelayListNotifier extends AsyncNotifier<List<RelayModel>> {
       relayType: e['relayType'] as String? ?? 'general',
       source: e['source'] as String? ?? 'discovered',
       disabled: e['disabled'] == true,
+      connected: e['connected'] == true,
     )).toList();
   }
 

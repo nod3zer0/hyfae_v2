@@ -105,3 +105,55 @@ String shortPubkey(String pubkeyHex) {
   }
   return '${s.substring(0, 8)}…${s.substring(s.length - 4)}';
 }
+
+/// Decodes an `npub1...` back to its 64-char hex pubkey. Returns null
+/// for anything malformed — the follow modal now needs this (the
+/// optimistic set keys on hex while the user pastes an npub), and the
+/// backend's own normalizePubkey accepting both spellings is not
+/// reachable from Dart.
+String? decodeNpub(String npub) {
+  if (npub.length < 10 || !npub.startsWith('npub1')) {
+    return null;
+  }
+  final String body = npub.substring(5);
+  final List<int> data = <int>[];
+  for (final String c in body.split('')) {
+    final int v = _charset.indexOf(c);
+    if (v < 0) {
+      return null;
+    }
+    data.add(v);
+  }
+  if (data.length < 7) {
+    return null;
+  }
+  // Verify the checksum before trusting the payload: polymod over
+  // hrp+data(including the last 6 checksum chars) must be 1.
+  final int chk = _bech32Polymod(<int>[..._hrpExpand('npub'), ...data]);
+  if (chk != 1) {
+    return null;
+  }
+  final List<int> payload = data.sublist(0, data.length - 6);
+  try {
+    final List<int> bytes = _convertBits(payload, 5, 8, false);
+    if (bytes.length != 32) {
+      return null;
+    }
+    return bytes
+        .map((int b) => b.toRadixString(16).padLeft(2, '0'))
+        .join();
+  } on FormatException {
+    return null;
+  }
+}
+
+/// Normalizes either pubkey spelling (hex or npub1) to hex. Returns
+/// null when neither parses — the caller decides whether that is a
+/// request error or a display fallback.
+String? normalizePubkey(String input) {
+  final String trimmed = input.trim();
+  if (trimmed.length == 64 && RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(trimmed)) {
+    return trimmed.toLowerCase();
+  }
+  return decodeNpub(trimmed);
+}

@@ -90,6 +90,22 @@ class BackfillStatusNotifier extends Notifier<Map<String, BackfillQueryStatus>> 
     final updated = Map<String, BackfillQueryStatus>.from(state)..remove(queryId);
     state = updated;
   }
+
+  /// Registers a locally-launched query as started. No v3 code emits
+  /// the `rendezvous`/`backfill_status` push (the provider's own header
+  /// documents the gap), so without this the map stays empty forever
+  /// and the notification center's "fetching in progress" section
+  /// would report nothing even while a want-list is on the wire. The
+  /// queryId is the same key the backend's transitions would use, so
+  /// a future push emitter simply overwrites the row.
+  void markStarted(String queryId) {
+    final updated = Map<String, BackfillQueryStatus>.from(state);
+    updated[queryId] = BackfillQueryStatus(
+      queryId: queryId,
+      state: BackfillState.started,
+    );
+    state = updated;
+  }
 }
 
 /// Broadcasts a wantlist query and returns the query_id the caller should watch on

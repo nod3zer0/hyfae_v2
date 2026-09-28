@@ -14,6 +14,7 @@ import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/backfill_status_bar.dart';
 import '../../shared/widgets/empty_state_placeholder.dart';
 import '../../shared/widgets/menu_sheet.dart';
+import '../notifications/notification_bell.dart';
 import '../profile/profile_screen.dart';
 import '../wiki/wiki_article_screen.dart';
 import '../wiki/wiki_home_screen.dart';
@@ -146,6 +147,10 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
 
     final broadcaster = WantlistBroadcaster(ref.read(engineProvider));
     broadcaster.tagRange(tag: tag, until: untilSeconds).then((queryId) {
+      // Locally-launched: mark it in the backfill map so the
+      // notification center's "fetching" section sees it (no v3 push
+      // emitter exists yet — markStarted's doc records the gap).
+      ref.read(backfillStatusProvider.notifier).markStarted(queryId);
       if (mounted) setState(() => _activeBackfillQueryId = queryId);
     });
   }
@@ -213,6 +218,12 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
                 color: HyfaeTokens.textSecondary,
                 onPressed: _openWikiSearch,
               ),
+              const SizedBox(width: HyfaeTokens.space2),
+              // The bell (user report: "cant find the bell in UI"): the
+              // NotificationBell existed but was mounted nowhere — the
+              // center was reachable only through the menu sheet. Live in
+              // the top chrome next to search, badge and all.
+              const NotificationBell(),
               const SizedBox(width: HyfaeTokens.space2),
               // The hamburger (ui-rework ticket 11): destinations and
               // settings in one sheet, next to search in the top chrome.

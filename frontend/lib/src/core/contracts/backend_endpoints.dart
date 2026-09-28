@@ -177,6 +177,11 @@ abstract final class BackendEndpoints {
   static const String notificationList = 'list';
   static const String notificationMarkRead = 'markRead';
 
+  /// The frontend's own failure record (the follow-timeout ticket): an
+  /// action the UI attempted that failed — the class of event no module
+  /// ever sees, because the action never reached a module handler.
+  static const String notificationRaise = 'raise';
+
   // ── moderation (baseline flags, ADR 0022 / backend ticket 14) ──────────
   //
   // report-only surface (ui-rework ticket 06): flag attaches a NIP-32
@@ -296,7 +301,7 @@ abstract final class BackendEndpoints {
     bazaarModule: [bazaarItemsList],
     topicModule: [topicSignal, topicCandidates],
     dmModule: [dmSend, dmHistory, dmConversations],
-    notificationModule: [notificationList, notificationMarkRead],
+    notificationModule: [notificationList, notificationMarkRead, notificationRaise],
     moderationModule: [
       moderationFlag,
       moderationPostLabels,

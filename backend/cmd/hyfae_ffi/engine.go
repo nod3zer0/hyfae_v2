@@ -365,7 +365,6 @@ func InitEngine(configJSON string) {
 
 	reqQueue = make(chan string, 100)
 	done = make(chan struct{})
-	netPumpDone = make(chan struct{})
 
 	// Inbound ingestion (ticket 32's other leg, without which the notifier
 	// above could never fire in production): standing subscriptions over
@@ -373,11 +372,21 @@ func InitEngine(configJSON string) {
 	// DeliverEvent. See startEventPump's own doc comment. The follow
 	// module's Provision has already run inside engine.New above, so the
 	// graph it seeded is what scopes the posts sub here.
+	//
+	// The whole setup runs under pumpMu: the previous cycle's async
+	// firePinsChanged (a relay.add acked moments before a restart) may
+	// still be running replanNetPump's teardown, and these assignments
+	// must not interleave with its reads of the same vars. Lock order is
+	// the shutdownLocked order (lifecycleMu already held, pumpMu nested).
+	pumpMu.Lock()
+	pumpGen++
+	netPumpDone = make(chan struct{})
 	if kinds := e.SubscriptionFilters(); len(kinds) > 0 {
 		stopNetPump = startEventPump(netConn, e, kinds, id.Signer.Pubkey(), netFollows, netPumpDone, discoverySink{store: store})
 	} else {
 		close(netPumpDone) // nothing to ingest; the shutdown path stays uniform
 	}
+	pumpMu.Unlock()
 
 	// Ticket 35's live-replan half: when a user pin lands (relay.add) or
 	// dies (relay.remove), tear this cycle's pump down and stand it up
@@ -404,8 +413,13 @@ func InitEngine(configJSON string) {
 	// feeds that exclude discovery rows now surface them and the
 	// ring trim stops owning their lifetime. Best-effort and logged:
 	// a failed unflag leaves the rows ring-owned until the next follow
-	// change, never a failed follow.
-	followMod.OnFollowsChanged(func() { clearDiscoveryFor(store, netFollows, selfPubkey) })
+	// change, never a failed follow. The graph, pubkey, and store are
+	// captured as locals: the listener fires on its own goroutine, and
+	// reading the package vars there races the next InitEngine's
+	// reassignments (a fast Shutdown→Init cycle would hand it a nil
+	// graph or a foreign store).
+	followsRef, selfRef, storeRef := netFollows, selfPubkey, store
+	followMod.OnFollowsChanged(func() { clearDiscoveryFor(storeRef, followsRef, selfRef) })
 
 	// Profile backfill (kind-0-profiles ticket 03): the pump's live
 	// tail only sees kind-0s published after startup, so everyone
@@ -418,8 +432,15 @@ func InitEngine(configJSON string) {
 	// relay-restricted host this is tens of seconds of WSS
 	// timeouts), and a failed fetch degrades to "no profiles", never
 	// a failed boot.
+	//
+	// The graph and pubkey are captured as locals, not read from the
+	// package vars inside the goroutine: shutdownLocked nils
+	// netFollows/selfPubkey, and a fast Shutdown→Init cycle (the test
+	// suite's repeated init, or a user's quick restart) would otherwise
+	// leave this goroutine dereferencing a nil graph.
+	graphRef, ownerRef := netFollows, selfPubkey
 	go func() {
-		authors := append([]string{selfPubkey}, netFollows.Following(selfPubkey)...)
+		authors := append([]string{ownerRef}, graphRef.Following(ownerRef)...)
 		payload, err := json.Marshal(v3profile.FetchRequest{Pubkeys: authors})
 		if err != nil {
 			return
@@ -867,20 +888,50 @@ func (d discoverySink) ingest(n network.Note) {
 
 // replanNetPump tears the live cycle's ingestion pump down and stands it
 // up again with a fresh plan, so a pin that just landed (relay.add) joins
-// the standing subscription immediately. Guarded by lifecycleMu — the
-// relay op that fired the pins-changed callback runs under it (InitEngine
-// holds it for the whole init, and handleRequest -> engine.Handle ->
-// handleAdd run on the request goroutine... which does NOT hold it), so
-// the lock here is what keeps a concurrent Shutdown from racing the
-// pump swap underneath us.
+// the standing subscription immediately.
+//
+// The teardown half runs synchronously: relay.handleRemove's documented
+// contract fires its pins-changed listeners expecting the replan (pump
+// teardown included) to have completed before it re-reads SubCount for
+// its disconnect decision — a deferred teardown left the pump's live
+// subscriptions counted, the disconnect was skipped, and the removed
+// relay lingered in the connected list forever. The teardown is safe to
+// run synchronously precisely because it is fast: cancelling
+// subscriptions and draining the pump involve no wire round trips (the
+// slow part, startEventPump's serial relay dials, is what follows).
+//
+// The start half runs on its own goroutine: the dials take tens of
+// seconds on a relay-restricted host, and the original freeze ("freeze
+// then failed to load follows") was this whole replan running under
+// lifecycleMu — EnqueueRequest takes that lock for every FFI request,
+// so one follow's replan froze the entire request channel and every
+// screen's reads timed out behind it. Nothing in the start path holds
+// lifecycleMu or pumpMu across a dial (startMu below serializes starts
+// only, and shutdown never takes it), so neither a follow's response
+// nor ShutdownEngine can be parked behind a dial marathon.
+//
+// pumpMu guards stopNetPump/netPumpDone/pumpGen: the synchronous
+// teardown here, the start goroutine's assignment, and shutdownLocked's
+// own teardown all take it, so no two of them can interleave their
+// reads and writes of the pair. pumpGen is bumped by every teardown —
+// a start goroutine that wakes up superseded (a newer replan already
+// tore down what it was about to stand, or stood its own pump since)
+// recognizes the mismatch and cleans up after itself instead of
+// assigning.
+var (
+	pumpMu  sync.Mutex
+	pumpGen uint64
+	startMu sync.Mutex // serializes pump starts; never taken by shutdown
+)
+
 func replanNetPump() {
-	lifecycleMu.Lock()
-	defer lifecycleMu.Unlock()
-
-	if eng == nil || netConn == nil {
-		return // torn down (or never started); nothing to replan
-	}
-
+	// Teardown synchronously (see the doc comment above): the old
+	// pump's subscriptions must be cancelled — and their SubCount
+	// effects visible — before handleRemove's disconnect decision
+	// re-reads them.
+	pumpMu.Lock()
+	pumpGen++
+	gen := pumpGen
 	if stopNetPump != nil {
 		stopNetPump()
 		stopNetPump = nil
@@ -889,19 +940,81 @@ func replanNetPump() {
 		<-netPumpDone // the old pump has fully drained before the new one stands
 		netPumpDone = nil
 	}
+	pumpMu.Unlock()
 
-	netPumpDone = make(chan struct{})
-	if kinds := eng.SubscriptionFilters(); len(kinds) > 0 {
-		// The pump's own self pubkey: netFollows is graph-wide, so the
-		// posts sub needs to be told whose "following" set to read, and
-		// replanNetPump runs in whatever init cycle owns eng — that
-		// cycle's identity pubkey, held in a package var for exactly
-		// this read (InitEngine sets it right after loading the
-		// identity, and shutdownLocked nils it with the rest).
-		stopNetPump = startEventPump(netConn, eng, kinds, selfPubkey, netFollows, netPumpDone, discoverySink{store: store})
-	} else {
-		close(netPumpDone)
+	// Snapshot this cycle's handles under lifecycleMu — taken AFTER
+	// releasing pumpMu, never nested: shutdownLocked holds lifecycleMu
+	// while it takes pumpMu, and taking them the other way around here
+	// is a textbook AB-BA. A nil snapshot means the cycle is gone (torn
+	// down while we drained); nothing to replan.
+	lifecycleMu.Lock()
+	engRef, connRef := eng, netConn
+	var kinds []int
+	if engRef != nil {
+		kinds = engRef.SubscriptionFilters()
 	}
+	selfRef, followsRef, storeRef, doneRef := selfPubkey, netFollows, store, done
+	lifecycleMu.Unlock()
+	if engRef == nil || connRef == nil || doneRef == nil {
+		return // torn down (or never started); nothing to replan
+	}
+
+	go func() {
+		startMu.Lock()
+		defer startMu.Unlock()
+
+		// Superseded before we began? A newer replan's teardown already
+		// ran (pumpGen moved on) — its own start goroutine is behind us
+		// on startMu and will stand the newer plan; standing ours too
+		// would only be torn right back down.
+		pumpMu.Lock()
+		if gen != pumpGen {
+			pumpMu.Unlock()
+			return
+		}
+		pumpMu.Unlock()
+
+		// Stand the pump on the snapshot. This is the slow part — the
+		// serial relay dials — and it deliberately holds no lock, so a
+		// hung dial parks only this goroutine (and the next start
+		// behind startMu), never a request or a shutdown.
+		pumpDone := make(chan struct{})
+		var stop func()
+		if len(kinds) > 0 {
+			stop = startEventPump(connRef, engRef, kinds, selfRef, followsRef, pumpDone, discoverySink{store: storeRef})
+		} else {
+			close(pumpDone)
+		}
+
+		// Assign only if still current: a newer replan or a shutdown
+		// may have torn the cycle down while we dialed. If so, nobody
+		// knows this pump exists to cancel it — so we cancel it
+		// ourselves before returning. doneRef is the cycle's shutdown
+		// signal (shutdownLocked closes it before its own pumpMu
+		// teardown, so reading it here under pumpMu cannot miss a
+		// teardown that already assigned its own cancellation).
+		pumpMu.Lock()
+		superseded := false
+		select {
+		case <-doneRef:
+			superseded = true
+		default:
+			if gen != pumpGen {
+				superseded = true
+			}
+		}
+		if !superseded {
+			stopNetPump = stop
+			netPumpDone = pumpDone
+		}
+		pumpMu.Unlock()
+		if superseded {
+			if stop != nil {
+				stop()
+			}
+			<-pumpDone
+		}
+	}()
 }
 
 // loadOrGenerateIdentity loads a persisted identity's mnemonic from
@@ -1031,6 +1144,16 @@ func shutdownLocked() {
 		close(done)
 		done = nil
 	}
+	// Take pumpMu before the pump teardown: an in-flight replan holds it
+	// across its drain-and-redial, so this waits for the replan to finish
+	// standing its pump (and then tears that pump down below) rather than
+	// racing it — a replan that grabbed the cycle snapshot before shutdown
+	// began would otherwise stand a pump onto a cycle this function is
+	// about to nil out. The replan's own post-drain liveness re-check
+	// (under lifecycleMu, which this caller holds) is the other half of
+	// the handshake; either order ends with no live pump.
+	pumpMu.Lock()
+	defer pumpMu.Unlock()
 	if netPumpDone != nil {
 		// Cancel first, THEN wait: the pump's range over sub.Notes only
 		// ends when the subscription is cancelled, and this is the only

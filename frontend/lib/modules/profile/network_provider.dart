@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../shared/engine/engine_helper.dart';
 import '../../shared/engine_provider.dart';
+import '../../shared/notifications/action_failure_notifier.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 
 /// The follow list (ticket 25): who the local user follows, read
@@ -13,22 +16,118 @@ import '../../src/core/contracts/backend_endpoints.dart';
 /// it is not a Friendship, which is bilateral and consented and has
 /// its own provider (friendship_provider.dart). Consumers that need
 /// "people I know" for chat pickup use this list.
-final followsProvider = FutureProvider<List<String>>((ref) async {
-  final payload = await EngineHelper.sendQuery(
-    engine: ref.watch(engineProvider),
-    module: BackendEndpoints.followModule,
-    operation: BackendEndpoints.followList,
-  );
+///
+/// The follow-timeout ticket made this a Notifier with optimistic
+/// add/remove: the backend's local commit is authoritative and lands
+/// in milliseconds, but the wire publish and the pump replan behind it
+/// can be slow on a relay-restricted host — the UI applies the change
+/// immediately and reconciles on the response. A failure rolls the
+/// optimistic state back and files a notification-center row
+/// (ActionFailureNotifier) so the error survives in history even if
+/// the snackbar was missed.
+final followsProvider =
+    NotifierProvider<FollowsController, AsyncValue<List<String>>>(
+  FollowsController.new,
+);
 
-  final Object? pubkeysRaw = payload['pubkeys'];
-  final List<String> pubkeys = <String>[];
-  if (pubkeysRaw is List) {
-    for (final dynamic raw in pubkeysRaw) {
-      final String pubkey = raw.toString();
-      if (pubkey.isNotEmpty) {
-        pubkeys.add(pubkey);
+class FollowsController extends Notifier<AsyncValue<List<String>>> {
+  @override
+  AsyncValue<List<String>> build() {
+    unawaited(_refresh());
+    return const AsyncValue<List<String>>.loading();
+  }
+
+  Future<void> _refresh() async {
+    try {
+      final payload = await EngineHelper.sendQuery(
+        engine: ref.read(engineProvider),
+        module: BackendEndpoints.followModule,
+        operation: BackendEndpoints.followList,
+      );
+
+      final Object? pubkeysRaw = payload['pubkeys'];
+      final List<String> pubkeys = <String>[];
+      if (pubkeysRaw is List) {
+        for (final dynamic raw in pubkeysRaw) {
+          final String pubkey = raw.toString();
+          if (pubkey.isNotEmpty) {
+            pubkeys.add(pubkey);
+          }
+        }
       }
+      state = AsyncValue<List<String>>.data(pubkeys);
+    } catch (e, st) {
+      state = AsyncValue<List<String>>.error(e, st);
     }
   }
-  return pubkeys;
-}, retry: (_, _) => null);
+
+  bool isFollowing(String pubkey) =>
+      state.value?.contains(pubkey) ?? false;
+
+  /// Optimistically applies the follow, then reconciles with the
+  /// engine. [target] is the display form named in any failure
+  /// notification (a name, or the key spelling the user acted on).
+  Future<void> follow(String pubkey, {String? target}) async {
+    _applyOptimistic((follows) => follows..add(pubkey));
+    try {
+      await EngineHelper.sendCommand(
+        engine: ref.read(engineProvider),
+        module: BackendEndpoints.followModule,
+        operation: BackendEndpoints.followAdd,
+        payload: {'pubkey': pubkey},
+      );
+      unawaited(_refresh()); // reconcile with the authoritative list
+    } catch (e) {
+      _applyOptimistic((follows) => follows..remove(pubkey));
+      unawaited(ActionFailureNotifier.raise(
+        ref.read(engineProvider),
+        action: 'follow',
+        target: target ?? pubkey,
+        reason: e.toString(),
+      ));
+      rethrow; // the caller still shows its inline snackbar
+    }
+  }
+
+  /// Optimistically drops the follow, then reconciles. Same contract
+  /// as [follow].
+  Future<void> unfollow(String pubkey, {String? target}) async {
+    _applyOptimistic((follows) => follows..remove(pubkey));
+    try {
+      await EngineHelper.sendCommand(
+        engine: ref.read(engineProvider),
+        module: BackendEndpoints.followModule,
+        operation: BackendEndpoints.followRemove,
+        payload: {'pubkey': pubkey},
+      );
+      unawaited(_refresh());
+    } catch (e) {
+      _applyOptimistic((follows) => follows..add(pubkey));
+      unawaited(ActionFailureNotifier.raise(
+        ref.read(engineProvider),
+        action: 'unfollow',
+        target: target ?? pubkey,
+        reason: e.toString(),
+      ));
+      rethrow;
+    }
+  }
+
+  void _applyOptimistic(List<String> Function(List<String>) mutate) {
+    final List<String> current = state.value ?? const <String>[];
+    if (identical(current, const <String>[])) {
+      // No list yet (still loading or failed): the optimistic apply is
+      // meaningless — skip it and let the refresh reconcile.
+      return;
+    }
+    final List<String> next = List<String>.from(current);
+    mutate(next);
+    // The backend list is sorted; keep the optimistic view consistent
+    // so list rendering does not jump between shapes.
+    next.sort();
+    state = AsyncValue<List<String>>.data(next);
+  }
+}
+
+/// The engine handle this module reads — exposed for tests that want
+/// to stub it.

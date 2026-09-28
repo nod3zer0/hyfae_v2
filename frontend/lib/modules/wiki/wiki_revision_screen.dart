@@ -372,7 +372,7 @@ class _RevisionNodeWidget extends StatelessWidget {
   }
 }
 
-class _GhostNodeWidget extends StatelessWidget {
+class _GhostNodeWidget extends ConsumerWidget {
   const _GhostNodeWidget({required this.eventId, required this.article, required this.engine});
 
   final String eventId;
@@ -380,9 +380,18 @@ class _GhostNodeWidget extends StatelessWidget {
   final HyfaeEngine engine;
 
   @override
-  Widget build(BuildContext context) {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
     return GestureDetector(
-      onTap: () => WantlistBroadcaster(engine).dTag(article.dTag),
+      onTap: () async {
+        final queryId =
+            await WantlistBroadcaster(engine).dTag(article.dTag);
+        // Locally-launched: register it so the notification center's
+        // "fetching" section sees it (see markStarted's doc for why).
+        ref
+            .read(backfillStatusProvider.notifier)
+            .markStarted(queryId);
+      },
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[

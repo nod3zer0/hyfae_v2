@@ -10,8 +10,11 @@ package notification
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
@@ -25,6 +28,7 @@ func init() {
 type Notification struct {
 	self string
 	nots repository.NotificationRepository
+	now  func() time.Time
 }
 
 func (*Notification) HyfaeModule() module.ModuleInfo {
@@ -48,6 +52,10 @@ func (n *Notification) Provision(ctx module.Context) error {
 	n.nots = nil
 	if ctx.Store != nil {
 		n.nots = ctx.Store.Notifications()
+	}
+	n.now = ctx.Now
+	if n.now == nil {
+		n.now = time.Now
 	}
 	return nil
 }
@@ -100,10 +108,28 @@ type MarkReadResponse struct {
 	UnreadCount int `json:"unreadCount"`
 }
 
+// RaiseRequest files one locally-raised notification: the frontend's
+// record of an action IT attempted that failed (an optimistic follow
+// whose command errored, a publish that timed out) — the class of
+// event no module ever sees, because the action never reached one.
+// Type is the caller's own vocabulary (e.g. "action.failed"); Payload
+// is passed through verbatim.
+type RaiseRequest struct {
+	Type    string          `json:"type"`
+	Payload json.RawMessage `json:"payload"`
+}
+
+// RaiseResponse confirms the stored row's id, so the caller can key on
+// it if it ever wants to clear its own record.
+type RaiseResponse struct {
+	ID string `json:"id"`
+}
+
 func (n *Notification) Operations() []module.Operation {
 	return []module.Operation{
 		module.Op("list", n.handleList),
 		module.Op("markRead", n.handleMarkRead),
+		module.Op("raise", n.handleRaise),
 	}
 }
 
@@ -146,4 +172,39 @@ func (n *Notification) handleMarkRead(ctx context.Context, req MarkReadRequest) 
 		return MarkReadResponse{}, err
 	}
 	return MarkReadResponse{UnreadCount: unread}, nil
+}
+
+// handleRaise stores one locally-raised notification. The row is
+// addressed to self (the user whose action failed is the one who needs
+// to know) and its payload keeps the module-notifications' own shape
+// ({for, payload}) so the center's renderer treats it identically to a
+// module-emitted row. Idempotent by the same content-derived id the
+// sink notifier uses, so a retry of the raise cannot double-file.
+func (n *Notification) handleRaise(ctx context.Context, req RaiseRequest) (RaiseResponse, error) {
+	if req.Type == "" {
+		return RaiseResponse{}, fmt.Errorf("notification: raise requires a type")
+	}
+	payload, err := json.Marshal(struct {
+		For     any `json:"for"`
+		Payload any `json:"payload"`
+	}{For: n.self, Payload: json.RawMessage(req.Payload)})
+	if err != nil {
+		return RaiseResponse{}, err
+	}
+	// The same digest scheme the FFI's sinkNotifier applies: module +
+	// type + payload bytes, one row no matter how many times the same
+	// failure is filed.
+	digest := sha256.Sum256([]byte("notification" + "\x00" + req.Type + "\x00" + string(payload)))
+	id := hex.EncodeToString(digest[:])
+	if err := n.nots.Save(ctx, repository.StoredNotification{
+		ID:        id,
+		Module:    "notification",
+		Type:      req.Type,
+		ForPubkey: n.self,
+		Payload:   string(payload),
+		CreatedAt: n.now().Unix(),
+	}); err != nil {
+		return RaiseResponse{}, err
+	}
+	return RaiseResponse{ID: id}, nil
 }

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../shared/engine/engine_helper.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/avatar_widget.dart';
 import '../../shared/widgets/radar_chart.dart';
@@ -16,7 +15,6 @@ import '../wot_history/wot_history_screen.dart';
 import '../../src/core/identity/identity_provider.dart';
 import '../../shared/engine_provider.dart';
 import '../friendship/friendship_provider.dart';
-import '../../src/core/contracts/backend_endpoints.dart';
 import 'network_provider.dart';
 import '../twitter/twitter_feed_provider.dart';
 import '../twitter/twitter_friends_feed_provider.dart';
@@ -194,15 +192,39 @@ class ProfileScreen extends ConsumerWidget {
                       return;
                     }
 
-                    try {
-                      await EngineHelper.sendCommand(
-                        engine: ref.read(engineProvider),
-                        module: BackendEndpoints.followModule,
-                        operation: BackendEndpoints.followAdd,
-                        payload: {
-                          'pubkey': targetNpub,
-                        },
+                    // The optimistic set keys on hex; the user may paste
+                    // either spelling. A malformed key is a request
+                    // error the user can fix, not a follow attempt.
+                    final String? targetPubkey =
+                        npub.normalizePubkey(targetNpub);
+                    if (targetPubkey == null) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                            content: Text(
+                                'Not a valid pubkey or npub',
+                                style: TextStyle(color: HyfaeColors.red))),
                       );
+                      return;
+                    }
+                    if (targetPubkey == identity['pubkey']) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                            content: Text(
+                                'That is your own key — following yourself is not a follow',
+                                style: TextStyle(color: HyfaeColors.red))),
+                      );
+                      return;
+                    }
+
+                    try {
+                      // Optimistic: the controller applies the edge
+                      // immediately and reconciles on the response —
+                      // a slow publish/replan on a relay-restricted
+                      // host no longer freezes the modal on this await.
+                      await ref.read(followsProvider.notifier).follow(
+                            targetPubkey,
+                            target: targetNpub,
+                          );
 
                       if (!context.mounted) return;
 
@@ -214,7 +236,6 @@ class ProfileScreen extends ConsumerWidget {
                           style: TextStyle(color: HyfaeColors.accent),
                         )),
                       );
-                      ref.invalidate(followsProvider);
                     } catch (e) {
                       if (context.mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
@@ -465,17 +486,13 @@ class _PostsTab extends ConsumerWidget {
                           padding: EdgeInsets.zero,
                           constraints: const BoxConstraints(),
                           onPressed: () async {
-                            final identity = identityState.value;
-                            if (identity == null) return;
-
                             try {
-                              await EngineHelper.sendCommand(
-                                engine: watchRef.read(engineProvider),
-                                module: BackendEndpoints.followModule,
-                                operation: BackendEndpoints.followRemove,
-                                payload: {'pubkey': follow},
-                              );
-                              watchRef.invalidate(followsProvider);
+                              // Optimistic: the row disappears
+                              // immediately; a failure restores it and
+                              // files a center notification.
+                              await watchRef
+                                  .read(followsProvider.notifier)
+                                  .unfollow(follow);
                             } catch (e) {
                               if (context.mounted) {
                                 ScaffoldMessenger.of(context).showSnackBar(
@@ -541,9 +558,9 @@ class _PostsTab extends ConsumerWidget {
 // _FollowAuthorButton follows/unfollows the viewed author directly from
 // their profile (user report: "there should be button directly at user
 // profile for following users" — the npub-paste modal was the only path).
-// Reads the current follows to render Follow vs Unfollow, then calls
-// follow.add / follow.remove and invalidates followsProvider so the
-// button (and the local profile's own follows list) re-render.
+// Reads the current follows to render Follow vs Unfollow; the toggle goes
+// through the optimistic FollowsController, so the button flips instantly
+// and a failure rolls back and files a center notification.
 class _FollowAuthorButton extends ConsumerWidget {
   const _FollowAuthorButton({required this.authorPubkey});
 
@@ -583,13 +600,14 @@ class _FollowAuthorButton extends ConsumerWidget {
 
   Future<void> _toggle(BuildContext context, WidgetRef ref, bool following) async {
     try {
-      await EngineHelper.sendCommand(
-        engine: ref.read(engineProvider),
-        module: BackendEndpoints.followModule,
-        operation: following ? BackendEndpoints.followRemove : BackendEndpoints.followAdd,
-        payload: {'pubkey': authorPubkey},
-      );
-      ref.invalidate(followsProvider);
+      final controller = ref.read(followsProvider.notifier);
+      // Optimistic: the button flips immediately; a failure restores the
+      // previous state and files a center notification before rethrowing.
+      if (following) {
+        await controller.unfollow(authorPubkey);
+      } else {
+        await controller.follow(authorPubkey);
+      }
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(

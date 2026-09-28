@@ -42,6 +42,27 @@ class _FailingFollowEngine implements HyfaeEngine {
   }
 }
 
+/// The FollowsController refreshes its state asynchronously from build()
+/// (loading state returned immediately, list set when follow.list answers),
+/// so tests poll for the terminal state instead of an awaiting a future.
+Future<AsyncValue<List<String>>> _waitForTerminal(ProviderContainer container) {
+  final completer = Completer<AsyncValue<List<String>>>();
+  late final ProviderSubscription sub;
+  sub = container.listen(
+    followsProvider,
+    (Object? _, Object? nextRaw) {
+      final AsyncValue<List<String>> next =
+          nextRaw as AsyncValue<List<String>>;
+      if (next.hasValue || next.hasError) {
+        completer.complete(next);
+        sub.close();
+      }
+    },
+    fireImmediately: true,
+  );
+  return completer.future;
+}
+
 void main() {
   group('followsProvider', () {
     test('maps the follow.list payload into a pubkey list', () async {
@@ -62,7 +83,7 @@ void main() {
       ]);
       addTearDown(container.dispose);
 
-      final follows = await container.read(followsProvider.future);
+      final follows = (await _waitForTerminal(container)).value;
 
       expect(follows, ['aaaa', 'bbbb']);
     });
@@ -76,12 +97,7 @@ void main() {
       ]);
       addTearDown(container.dispose);
 
-      await expectLater(
-        container.read(followsProvider.future),
-        throwsA(isA<Exception>()),
-      );
-
-      final state = container.read(followsProvider);
+      final state = await _waitForTerminal(container);
       expect(state, isA<AsyncError<List<String>>>(),
           reason: 'provider should not fabricate data on failure');
       expect(state.asError?.error.toString(),

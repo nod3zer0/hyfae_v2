@@ -218,6 +218,12 @@ type ListItem struct {
 	// Disabled is the persisted off-verdict: the relay is excluded from
 	// every plan, both directions, until re-enabled.
 	Disabled bool `json:"disabled,omitempty"`
+	// Connected is whether a transport to this relay is up right now.
+	// Rows are listed even when not connected (disabled verdicts,
+	// bootstrap seeds), and "listed but down" was indistinguishable from
+	// "listed and up" — the notification center's network section
+	// reports live state, not plan membership.
+	Connected bool `json:"connected,omitempty"`
 }
 
 // ListResponse is `relay.list`'s payload.
@@ -311,6 +317,10 @@ func (r *Relay) handleList(_ context.Context) (ListResponse, error) {
 
 	connected := r.conn.ConnectedRelayIDs()
 	sort.Strings(connected)
+	isConnected := make(map[string]bool, len(connected))
+	for _, id := range connected {
+		isConnected[id] = true
+	}
 	items := make([]ListItem, 0, len(connected))
 	for _, id := range connected {
 		rel, ok := r.view.RelayByID(id)
@@ -334,6 +344,7 @@ func (r *Relay) handleList(_ context.Context) (ListResponse, error) {
 			RelayType: typeString(rel.Type),
 			Source:    source,
 			Disabled:  r.view.IsUserDisabled(id),
+			Connected: true,
 		})
 	}
 
@@ -404,6 +415,7 @@ func (r *Relay) handleList(_ context.Context) (ListResponse, error) {
 			RelayType: typeString(seed.Type),
 			Source:    SourceFallback,
 			Disabled:  r.view.IsUserDisabled(seed.ID),
+			Connected: isConnected[seed.ID],
 		})
 	}
 	return ListResponse{Items: items}, nil

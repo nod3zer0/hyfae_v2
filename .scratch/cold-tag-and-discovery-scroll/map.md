@@ -96,3 +96,27 @@ scroll trigger in the feed screen).
   shape + bare comment note, profile_follow_button_test.dart (pumps
   the real screen over a MockHyfaeEngine). Full backend suite green,
   148 frontend tests green, analyze clean, libhyfae.so rebuilt.
+- [06-optimistic-follows-notification-center](issues/06-optimistic-follows-notification-center.md)
+  — done 2026-09-29: the follow freeze was replanNetPump holding
+  lifecycleMu across startEventPump's serial dials — every FFI request
+  (EnqueueRequest) queues behind it, so the post-ack follows refresh
+  timed out. The replan is split by what each half costs: synchronous
+  teardown (fast, and a hard handleRemove contract — its SubCount
+  disconnect decision reads post-teardown state; deferring it left
+  removed relays lingering as connected, TestRelayModuleFfiRoundTrip
+  caught the regression) and an async lock-free start with a pumpGen
+  generation guard. Follows are optimistic (apply, send, reconcile;
+  rollback + a notification.raise row + rethrow on failure), the
+  follow dialog normalizes hex/npub (bech32 checksum verified) and
+  refuses self. The bell is mounted in the feed app bar (it existed,
+  reachable only via the menu), and the center gained fetching (in-
+  flight wantlist queries, markStarted registers locally-launched
+  ones under the future push emitter's key), network (relay connected
+  state, new wire field), and action.failed sections. Two pre-existing
+  cross-cycle package-var races fixed (profile backfill goroutine,
+  clearDiscoveryFor listener). Tests: TestFollowDoesNotFreezeRequest-
+  Channel (armed-hanging dialer; ack + follow.list answer in 2s),
+  notification.raise module tests, FFI suite race-clean under
+  -count=3 across 8 runs. Full backend suite green, 148 frontend
+  tests green, analyze clean, API docs regenerated (notification.raise
+  + relay connected are new on the wire), libhyfae.so rebuilt.

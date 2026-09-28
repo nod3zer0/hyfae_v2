@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../shared/providers/backfill_status_provider.dart';
 import '../../shared/providers/notification_provider.dart';
+import '../../shared/providers/relay_list_provider.dart';
 import '../../shared/theme/app_theme.dart';
 import '../twitter/twitter_post_screen.dart';
 
@@ -9,6 +11,13 @@ import '../twitter/twitter_post_screen.dart';
 /// notification this node ingested while connected, newest first,
 /// unread highlighted. Semantics match the feed's — no offline history
 /// is promised, only everything since the node last ran.
+///
+/// The follow-timeout ticket made it the network's status surface too:
+/// a "fetching" section for in-flight wantlist queries (whatever the
+/// frontend launched this session), a network section for relay
+/// connection state (listed = planned; connected = a transport is up),
+/// and action-failure rows filed by the optimistic follow/unfollow
+/// rollback path.
 class NotificationCenterScreen extends ConsumerWidget {
   const NotificationCenterScreen({super.key});
 
@@ -42,47 +51,203 @@ class NotificationCenterScreen extends ConsumerWidget {
                   icon: Icons.error_outline,
                   text: state.error!,
                 )
-              : state.items.isEmpty
-                  ? const _Message(
-                      icon: Icons.notifications_none,
-                      text: 'nothing yet — notifications for what your '
-                          'node ingests appear here',
-                    )
-                  : RefreshIndicator(
-                      color: HyfaeColors.accent,
-                      onRefresh: () async {
-                        await ref
-                            .read(notificationCenterProvider.notifier)
-                            .markRead();
-                      },
-                      child: ListView.separated(
-                        itemCount: state.items.length,
-                        separatorBuilder: (_, __) =>
-                            const Divider(color: HyfaeColors.border, height: 1),
-                        itemBuilder: (BuildContext context, int index) {
-                          final n = state.items[index];
-                          final String? targetPostId = _targetPostId(n);
-                          return InkWell(
+              : RefreshIndicator(
+                  color: HyfaeColors.accent,
+                  onRefresh: () async {
+                    await ref
+                        .read(notificationCenterProvider.notifier)
+                        .markRead();
+                  },
+                  child: ListView(
+                    children: <Widget>[
+                      const _FetchingSection(),
+                      const _NetworkSection(),
+                      if (state.items.isEmpty)
+                        const _Message(
+                          icon: Icons.notifications_none,
+                          text: 'nothing yet — notifications for what your '
+                              'node ingests appear here',
+                        )
+                      else ...<Widget>[
+                        const _SectionHeader('history'),
+                        for (final n in state.items)
+                          InkWell(
                             // Tapping a mention / comment / rating / etc
                             // notification navigates to the post it names —
                             // the target named in the payload (`postId` on
                             // `post.mentioned`/`post.commented`/`post.rated`).
-                            onTap: targetPostId == null
+                            onTap: _targetPostId(n) == null
                                 ? null
                                 : () {
                                     Navigator.of(context).push(
                                       MaterialPageRoute<void>(
                                         builder: (_) => TwitterPostScreen(
-                                          postId: targetPostId,
+                                          postId: _targetPostId(n)!,
                                         ),
                                       ),
                                     );
                                   },
                             child: _NotificationTile(notification: n),
-                          );
-                        },
-                      ),
-                    ),
+                          ),
+                      ],
+                    ],
+                  ),
+                ),
+    );
+  }
+}
+
+/// One section heading in the center's stacked layout.
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader(this.title);
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+      child: Text(
+        title,
+        style: const TextStyle(
+          color: HyfaeColors.textDim,
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.5,
+        ),
+      ),
+    );
+  }
+}
+
+/// "Fetching in progress" — every wantlist query the frontend launched
+/// this session that has not resolved. Rows come from the backfill
+/// status map: locally-launched queries are marked started by their
+/// call sites (no v3 push emitter exists yet, the provider's header
+/// records the gap), and any future backend transitions overwrite the
+/// same key. Resolved queries (completed/timeout) show as their
+/// terminal state until dismissed.
+class _FetchingSection extends ConsumerWidget {
+  const _FetchingSection();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final queries = ref.watch(backfillStatusProvider).values.toList()
+      ..sort((a, b) => a.queryId.compareTo(b.queryId));
+    final inFlight = queries
+        .where((q) =>
+            q.state == BackfillState.started ||
+            q.state == BackfillState.receiving)
+        .toList();
+    if (inFlight.isEmpty) return const SizedBox.shrink();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        const _SectionHeader('fetching'),
+        for (final q in inFlight)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+            child: Row(
+              children: <Widget>[
+                const SizedBox(
+                  width: 12,
+                  height: 12,
+                  child: CircularProgressIndicator(
+                      strokeWidth: 1.5, color: HyfaeColors.accent),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    _describeQuery(q.queryId),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                        color: HyfaeColors.textMuted, fontSize: 13),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// Turns a WantQuery key ("tag-range:mytag:0:1234") into a human line.
+String _describeQuery(String queryId) {
+  final parts = queryId.split(':');
+  switch (parts) {
+    case ['tag-range', ...]:
+      return 'fetching posts tagged #${parts[1]} from the network';
+    case ['author-range', ...]:
+      return 'fetching an author\'s history from the network';
+    case ['d-tag', ...]:
+      return 'fetching a wiki article revision from the network';
+    case ['event', ...]:
+      return 'fetching a missing event from the network';
+    default:
+      return 'querying the network ($queryId)';
+  }
+}
+
+/// "Network" — relay connection state, the "subscribed / waiting"
+/// surface for a network like this: every relay the node planned
+/// (pinned, discovered, or bootstrap fallback), each marked with
+/// whether a transport is actually up. A relay-restricted host shows
+/// its unreachable seeds here as down, not silently absent.
+class _NetworkSection extends ConsumerWidget {
+  const _NetworkSection();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final relays = ref.watch(relayListProvider).value ?? const <RelayModel>[];
+    if (relays.isEmpty) return const SizedBox.shrink();
+
+    final connected = relays.where((r) => r.connected).length;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        _SectionHeader('network ($connected/${relays.length} connected)'),
+        for (final r in relays)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
+            child: Row(
+              children: <Widget>[
+                Icon(
+                  r.connected
+                      ? Icons.check_circle_outline
+                      : Icons.hourglass_empty,
+                  size: 14,
+                  color: r.connected ? HyfaeColors.accent : HyfaeColors.textDim,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    r.url.replaceFirst('wss://', ''),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                        color: HyfaeColors.textMuted, fontSize: 13),
+                  ),
+                ),
+                if (r.disabled)
+                  const Text(
+                    'off',
+                    style:
+                        TextStyle(color: HyfaeColors.red, fontSize: 11),
+                  ),
+                if (!r.disabled)
+                  Text(
+                    r.source,
+                    style: const TextStyle(
+                        color: HyfaeColors.textDim, fontSize: 11),
+                  ),
+              ],
+            ),
+          ),
+      ],
     );
   }
 }
@@ -215,6 +380,18 @@ _NotificationSpec _specFor(AppNotification n) {
     case 'merge.request.received':
     case 'merge.handled':
       return _NotificationSpec(Icons.call_merge, 'wiki merge handled', null);
+    case 'action.failed':
+      // Filed by the optimistic follow/unfollow rollback path
+      // (ActionFailureNotifier): an engine command failed, the UI state
+      // was restored, and the error landed here to survive in history.
+      final action = (p['action'] as String?) ?? 'action';
+      final target = (p['target'] as String?) ?? '';
+      final reason = (p['reason'] as String?) ?? '';
+      return _NotificationSpec(
+        Icons.error_outline,
+        '$action failed${target.isEmpty ? '' : ' — $target'}',
+        reason.isEmpty ? null : reason,
+      );
     default:
       return _NotificationSpec(Icons.notifications_none, '${n.module}.${n.type}', null);
   }
