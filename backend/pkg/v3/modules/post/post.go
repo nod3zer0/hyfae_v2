@@ -898,6 +898,14 @@ func (p *Post) widenThinTagFeed(ctx context.Context, tag string, local []network
 		Kinds:               []int{Kind},
 		Mode:                network.QueryRecent,
 		FallbackToBootstrap: true,
+		// A bounded chunk, not the relay's whole tag history — the
+		// user's report: "if I open new tag it seems to have once again
+		// that issue where it loads everything". The Nostr limit returns
+		// the most recent N, so this is the same shape as every other
+		// read: one page now, the scroll's wantlist backfill asks for
+		// older ranges on demand. Fan-in across the three seeds merges
+		// and dedupes, so the worst case is 3x this, still bounded.
+		Limit: maxFeedLimit,
 	})
 	if err != nil {
 		// A failed fan-in still dialed: report the attempted relays so

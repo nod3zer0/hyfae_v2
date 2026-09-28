@@ -629,12 +629,20 @@ func TestRendezvousModuleFfiRoundTrip(t *testing.T) {
 	}
 
 	// The broadcast must be observable on the wire: a kind-21000 want-list
-	// for the tag, published through the delivery queue.
+	// for the tag, published through the delivery queue. handleBroadcast
+	// enqueues on its own goroutine (the ack must not block on the wire),
+	// so poll for the note instead of asserting it had already landed.
 	var want *network.WantList
-	for _, n := range publishedNotes() {
-		if w, ok := network.ParseWantList(n); ok && len(w.Tags) == 1 && w.Tags[0] == "mycology" {
-			got := w
-			want = &got
+	deadline := time.Now().Add(5 * time.Second)
+	for want == nil && time.Now().Before(deadline) {
+		for _, n := range publishedNotes() {
+			if w, ok := network.ParseWantList(n); ok && len(w.Tags) == 1 && w.Tags[0] == "mycology" {
+				got := w
+				want = &got
+			}
+		}
+		if want == nil {
+			time.Sleep(10 * time.Millisecond)
 		}
 	}
 	if want == nil {

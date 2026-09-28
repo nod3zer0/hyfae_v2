@@ -20,3 +20,10 @@ scroll trigger in the feed screen).
   + the Discovery slice's scroll trigger. Ticket 20's cold-tag-dials-
   nothing rule overruled per the user's "benefit of the doubt" call,
   reasoning recorded in the ticket and in each updated test.
+- [02-wantlist-timeout-tag-fetch-limit-filter-sheet](issues/02-wantlist-timeout-tag-fetch-limit-filter-sheet.md)
+  — done 2026-09-28: wantlist.broadcast enqueues off the request path
+  (unreachable relays were blowing the 4s UI timeout from inside the
+  scroll handler), widenThinTagFeed's fetch bounded to maxFeedLimit
+  (was ingesting the relay's whole tag history), and the filter sheet
+  live-applies its dials (scrollable, no commit step, FAB shows the
+  active state).

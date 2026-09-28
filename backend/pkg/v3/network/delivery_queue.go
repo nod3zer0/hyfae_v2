@@ -65,6 +65,16 @@ func NewDeliveryQueueFunc(publish func(Note) error) *DeliveryQueue {
 // Enqueue attempts to publish note immediately via ConnectionManager. If every
 // relay fails the note is added to the retry queue — the caller does not need to
 // handle transient relay failures.
+//
+// The immediate attempt runs on the caller's goroutine: the publish path's
+// own rule (widenThinTagFeed's fetch, follow's edition publish, the app's
+// request timeout) is that a network round trip must never block the
+// requester longer than it takes to hand the note off, so Enqueue only
+// blocks for the local bookkeeping — the deferred-retry Loop owns
+// re-delivery, and an Enqueue whose publish hangs on an unreachable relay
+// is the caller's latency budget, not the queue's. Callers that cannot
+// afford that latency (an engine op answering a UI request) wrap their
+// Enqueue in their own goroutine, exactly like follow.publishEditionAsync.
 func (q *DeliveryQueue) Enqueue(note Note) {
 	if err := q.publish(note); err == nil {
 		return

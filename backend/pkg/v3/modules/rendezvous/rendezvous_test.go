@@ -9,6 +9,7 @@ package rendezvous_test
 import (
 	"context"
 	"encoding/json"
+	"sync"
 	"testing"
 	"time"
 
@@ -45,7 +46,11 @@ func (h *host) Queue() *network.DeliveryQueue    { return h.queue }
 
 // recordingPublisher captures what the DeliveryQueue sends so a test can
 // assert on the published want-list note instead of a real relay's word.
+// recordingPublisher records everything Enqueue sends. Mutex-guarded:
+// handleBroadcast enqueues on its own goroutine, so publishes arrive
+// concurrently with the test's reads.
 type recordingPublisher struct {
+	mu    sync.Mutex
 	notes []network.Note
 	fail  bool
 }
@@ -54,8 +59,27 @@ func (p *recordingPublisher) publish(n network.Note) error {
 	if p.fail {
 		return context.DeadlineExceeded
 	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
 	p.notes = append(p.notes, n)
 	return nil
+}
+
+// count reports how many notes have landed so far.
+func (p *recordingPublisher) count() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return len(p.notes)
+}
+
+// latest returns the most recent note, if any.
+func (p *recordingPublisher) latest() (network.Note, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if len(p.notes) == 0 {
+		return network.Note{}, false
+	}
+	return p.notes[len(p.notes)-1], true
 }
 
 // fakeConn/fakeDialer satisfy network's interfaces without I/O, mirroring
@@ -184,6 +208,7 @@ func TestWantlistBroadcast_TagRange(t *testing.T) {
 		QueryID string `json:"queryId"`
 		Handle  string `json:"handle"`
 	}
+	baseline := h.pub.count()
 	require.NoError(t, json.Unmarshal(invoke(t, e, "wantlist.broadcast", map[string]any{
 		"type": "tag-range", "tag": "mycology", "since": 1700000000, "until": 1700003600,
 	}), &resp))
@@ -191,7 +216,7 @@ func TestWantlistBroadcast_TagRange(t *testing.T) {
 	assert.Equal(t, "tag-range:mycology:1700000000:1700003600", resp.QueryID)
 	assert.NotEmpty(t, resp.Handle)
 
-	w, ok := network.ParseWantList(lastPublished(t, h))
+	w, ok := network.ParseWantList(lastPublished(t, h, baseline))
 	require.True(t, ok, "the broadcast must reach the wire as a parseable kind-21000 want-list")
 	assert.Equal(t, []string{"mycology"}, w.Tags)
 	assert.True(t, w.Since.Equal(time.Unix(1700000000, 0)))
@@ -204,13 +229,14 @@ func TestWantlistBroadcast_AuthorRange(t *testing.T) {
 	var resp struct {
 		QueryID string `json:"queryId"`
 	}
+	baseline := h.pub.count()
 	require.NoError(t, json.Unmarshal(invoke(t, e, "wantlist.broadcast", map[string]any{
 		"type": "author-range", "author": "abc123", "since": 0, "until": 1700000000, "mode": "full",
 	}), &resp))
 
 	assert.Equal(t, "author-range:abc123:0:1700000000", resp.QueryID)
 
-	w, ok := network.ParseWantList(lastPublished(t, h))
+	w, ok := network.ParseWantList(lastPublished(t, h, baseline))
 	require.True(t, ok, "the broadcast must reach the wire as a parseable kind-21000 want-list")
 	assert.Equal(t, []string{"abc123"}, w.Authors)
 	assert.True(t, w.Until.Equal(time.Unix(1700000000, 0)))
@@ -222,13 +248,14 @@ func TestWantlistBroadcast_Event(t *testing.T) {
 	var resp struct {
 		QueryID string `json:"queryId"`
 	}
+	baseline := h.pub.count()
 	require.NoError(t, json.Unmarshal(invoke(t, e, "wantlist.broadcast", map[string]any{
 		"type": "event", "eventId": "deadbeef",
 	}), &resp))
 
 	assert.Equal(t, "event:deadbeef", resp.QueryID)
 
-	w, ok := network.ParseWantList(lastPublished(t, h))
+	w, ok := network.ParseWantList(lastPublished(t, h, baseline))
 	require.True(t, ok)
 	assert.Equal(t, []string{"deadbeef"}, w.IDs)
 }
@@ -239,23 +266,25 @@ func TestWantlistBroadcast_DTag(t *testing.T) {
 	var resp struct {
 		QueryID string `json:"queryId"`
 	}
+	baseline := h.pub.count()
 	require.NoError(t, json.Unmarshal(invoke(t, e, "wantlist.broadcast", map[string]any{
 		"type": "d-tag", "dTag": "my-article", "kind": 30818,
 	}), &resp))
 
 	assert.Equal(t, "d-tag:30818:my-article:", resp.QueryID)
 
-	w, ok := network.ParseWantList(lastPublished(t, h))
+	w, ok := network.ParseWantList(lastPublished(t, h, baseline))
 	require.True(t, ok)
 	assert.Equal(t, "my-article", w.DTag)
 	assert.Equal(t, []int{30818}, w.Kinds)
 	assert.Empty(t, w.Authors, "an unscoped d-tag want targets any author")
 
 	// The author-scoped variant narrows to one author's revision.
+	baseline = h.pub.count()
 	require.NoError(t, json.Unmarshal(invoke(t, e, "wantlist.broadcast", map[string]any{
 		"type": "d-tag", "dTag": "my-article", "kind": 30818, "author": "abc123",
 	}), &resp))
-	w, ok = network.ParseWantList(lastPublished(t, h))
+	w, ok = network.ParseWantList(lastPublished(t, h, baseline))
 	require.True(t, ok)
 	assert.Equal(t, []string{"abc123"}, w.Authors)
 }
@@ -287,9 +316,26 @@ func TestWantlistBroadcast_MissingFieldsAreRejected(t *testing.T) {
 	}
 }
 
-// lastPublished returns the most recent note the DeliveryQueue sent.
-func lastPublished(t *testing.T, h *host) network.Note {
+// lastPublished returns the most recent note the DeliveryQueue sent past
+// baseline. handleBroadcast enqueues on its own goroutine (the request
+// path must not block on the wire), so the note may land before or after
+// this call: the baseline is captured BEFORE the broadcast is invoked,
+// and this polls until one more note than that has arrived. Passing the
+// baseline from the caller rather than reading it here is what makes it
+// correct — a goroutine that already published would otherwise be waited
+// on for a second note that never comes.
+func lastPublished(t *testing.T, h *host, baseline int) network.Note {
 	t.Helper()
-	require.NotEmpty(t, h.pub.notes, "wantlist.broadcast published nothing")
-	return h.pub.notes[len(h.pub.notes)-1]
+	deadline := time.Now().Add(2 * time.Second)
+	for h.pub.count() <= baseline {
+		if time.Now().After(deadline) {
+			t.Fatalf("wantlist.broadcast published nothing past the %d notes already seen", baseline)
+		}
+		time.Sleep(time.Millisecond)
+	}
+	note, ok := h.pub.latest()
+	if !ok {
+		t.Fatal("wantlist.broadcast published nothing")
+	}
+	return note
 }

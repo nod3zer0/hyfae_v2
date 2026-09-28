@@ -295,7 +295,14 @@ func (r *Rendezvous) handleBroadcast(ctx context.Context, req BroadcastRequest) 
 	// (ticket 32) can key status events on it.
 	w.Handle = newHandle()
 	note := w.ToNote(social.Contact{Node: social.NewNode(r.self, "")})
-	r.queue.Enqueue(note)
+	// Enqueue off the request path, the rule follow.publishEditionAsync
+	// established (ui-crash-fixes 01): Enqueue's immediate attempt runs on
+	// the caller's goroutine, and an unreachable relay means serial 10s WSS
+	// timeouts — the UI's 4s request timeout would fire while the local
+	// decision had long since been made. The want-list is handed off the
+	// moment this returns; when it reaches the wire is the queue's
+	// business, and the retry Loop owns it if the first attempt fails.
+	go r.queue.Enqueue(note)
 	return BroadcastResponse{QueryID: queryID, Handle: w.Handle}, nil
 }
 

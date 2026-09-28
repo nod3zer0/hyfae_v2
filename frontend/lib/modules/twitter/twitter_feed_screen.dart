@@ -313,15 +313,19 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
       floatingActionButton: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          // Feed filter (ticket 05's widget opens here; the dial sheet is
-          // not built yet, so this entry point is the hook it plugs into)
+          // Feed filter (ticket 05's dial sheet). The icon visibly
+          // changes while a non-neutral filter ranks the feed, so "is
+          // the filter doing anything" is answerable from the chrome
+          // without opening the sheet.
           FloatingActionButton.small(
             heroTag: 'feed_filter_fab',
-            tooltip: 'Filter feed',
-            backgroundColor: HyfaeTokens.surfaceHighest,
-            foregroundColor: HyfaeTokens.accent,
+            tooltip: filter.isNeutral ? 'Filter feed' : 'Feed filtered - tap to adjust',
+            backgroundColor: filter.isNeutral
+                ? HyfaeTokens.surfaceHighest
+                : HyfaeTokens.accent,
+            foregroundColor: filter.isNeutral ? HyfaeTokens.accent : HyfaeTokens.bg,
             onPressed: _openFilterSheet,
-            child: const Icon(Icons.tune),
+            child: Icon(filter.isNeutral ? Icons.tune : Icons.filter_alt),
           ),
           const SizedBox(width: HyfaeTokens.space2),
           FloatingActionButton(

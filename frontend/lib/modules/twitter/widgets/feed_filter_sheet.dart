@@ -40,45 +40,46 @@ class _FeedFilterSheetState extends ConsumerState<FeedFilterSheet> {
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.all(HyfaeTokens.space4),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Row(
-              children: <Widget>[
-                Expanded(child: Text('Filter feed', style: HyfaeText.title)),
-                if (!_draft.isNeutral)
-                  TextButton(
-                    onPressed: () =>
-                        setState(() => _draft = FeedFilter.neutral),
-                    child: const Text('Reset'),
-                  ),
-              ],
-            ),
+        // Scrollable: on a small viewport the presets row plus the
+        // save/Done row sat below the fold, and a filter whose only
+        // commit action is unreachable reads as broken.
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  Expanded(child: Text('Filter feed', style: HyfaeText.title)),
+                  if (!_draft.isNeutral)
+                    TextButton(
+                      // Live-apply the reset too: neutral is a real dial
+                      // position, not an unknown state.
+                      onPressed: () => _update(FeedFilter.neutral),
+                      child: const Text('Reset'),
+                    ),
+                ],
+              ),
             const SizedBox(height: HyfaeTokens.space2),
             _Dial(
               label: 'Quality',
               value: _draft.quality,
-              onChanged: (v) =>
-                  setState(() => _draft = _draft.copyWith(quality: v)),
+              onChanged: (v) => _update(_draft.copyWith(quality: v)),
             ),
             _Dial(
               label: 'Agreement',
               value: _draft.agreement,
-              onChanged: (v) =>
-                  setState(() => _draft = _draft.copyWith(agreement: v)),
+              onChanged: (v) => _update(_draft.copyWith(agreement: v)),
             ),
             _Dial(
               label: 'Trust',
               value: _draft.trust,
-              onChanged: (v) =>
-                  setState(() => _draft = _draft.copyWith(trust: v)),
+              onChanged: (v) => _update(_draft.copyWith(trust: v)),
             ),
             _Dial(
               label: 'Recency',
               value: _draft.recency,
-              onChanged: (v) =>
-                  setState(() => _draft = _draft.copyWith(recency: v)),
+              onChanged: (v) => _update(_draft.copyWith(recency: v)),
             ),
             const SizedBox(height: HyfaeTokens.space3),
 
@@ -95,8 +96,7 @@ class _FeedFilterSheetState extends ConsumerState<FeedFilterSheet> {
                     InputChip(
                       label: Text(entry.key),
                       selected: entry.value == _draft,
-                      onSelected: (_) =>
-                          setState(() => _draft = entry.value),
+                      onSelected: (_) => _update(entry.value),
                       onDeleted: () => ref
                           .read(feedFilterProvider.notifier)
                           .deletePreset(entry.key),
@@ -130,21 +130,31 @@ class _FeedFilterSheetState extends ConsumerState<FeedFilterSheet> {
                   child: const Text('save'),
                 ),
                 const SizedBox(width: HyfaeTokens.space2),
+                // The dials already live-apply, so this only closes the
+                // sheet — kept as a button rather than swipe-to-dismiss
+                // because an explicit close reads clearer than a gesture.
                 FilledButton(
-                  onPressed: () {
-                    ref
-                        .read(feedFilterProvider.notifier)
-                        .setFilter(_draft);
-                    Navigator.of(context).pop();
-                  },
-                  child: const Text('Apply'),
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: const Text('Done'),
                 ),
               ],
             ),
-          ],
+            ],
+          ),
         ),
       ),
     );
+  }
+
+  /// Every dial move writes straight through to the provider: the feed
+  /// screen watches feedFilterProvider and re-sorts as it changes, so
+  /// the effect of moving a dial is visible immediately, not only after
+  /// a separate Apply tap (the user's report: "filter window also does
+  /// nothing" — a two-step apply read as inert when the Apply row sat
+  /// below the fold or the sheet was dismissed before tapping it).
+  void _update(FeedFilter next) {
+    setState(() => _draft = next);
+    ref.read(feedFilterProvider.notifier).setFilter(next);
   }
 }
 
