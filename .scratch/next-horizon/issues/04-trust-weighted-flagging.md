@@ -1,7 +1,7 @@
 # 08: Trust-weighted flagging — storage exists; tally, shared label code, and the unused `appreciation` namespace do not
 
 Type: grilling
-Status: claimed
+Status: absorbed
 Blocked by: 02
 
 LVP ticket 14 shipped the storage half: the moderation module persists
@@ -65,3 +65,9 @@ reader, that's evidence of a consumer — restore and name it.
   sequence.
 - Relay-side label filtering (kind:1985 relays already support) vs pure
   client-side application: a network-layer behavior question, parked.
+
+## Answer
+
+**Absorbed by main-functions-readiness** (2026-09-29): re-charted
+(drafted recommendations carried as input, not decisions) as
+`.scratch/main-functions-readiness/issues/02-trust-weighted-flagging-and-vote-tally.md` — the missing vote-tally tier is ship-blocking for test users. Resolve it there.

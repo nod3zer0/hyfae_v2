@@ -1,7 +1,7 @@
 # 02: Refinement tier — the design questions the middle surface must answer
 
 Type: grilling
-Status: claimed
+Status: superseded
 Blocked by: 01
 
 This ticket assumes issue 01's likely answer (refinement as the next track,
@@ -97,3 +97,12 @@ gesture until then either way — collapsing it here is the honest fix.
   your posts score you): no for now — the rating engine's quality-only
   per-tag walk is load-bearing elsewhere; revisiting is an issue-03/Q3
   conversation.
+
+## Answer
+
+**Superseded by main-functions-readiness** (2026-09-29): with the
+next-track question answered by the readiness map, the refinement
+tier is not selected as the next track. Its stance-annotation
+question may return as a ticket under a future effort; nothing here
+was decided. The escalation-tail ticket that blocked on this
+(05) is re-charted unblocked as main-functions-readiness issue 07.

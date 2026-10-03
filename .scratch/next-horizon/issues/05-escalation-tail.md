@@ -1,7 +1,7 @@
 # 05: Escalation tail — the Compass's leftover edges and the write-up-friction question
 
 Type: grilling
-Status: claimed
+Status: absorbed
 Blocked by: 02
 
 The Compass landed with two loose ends the fact review found and one
@@ -72,3 +72,9 @@ machine's.
 - Whether the Improve nudge's quality threshold (0.3) should be user-
   tunable or per-tag calibrated once real rating volume exists; a
   tune-when-there's-data question.
+
+## Answer
+
+**Absorbed by main-functions-readiness** (2026-09-29): its blocker
+(next-horizon 02) closed as superseded, so the ticket is re-charted
+unblocked as `.scratch/main-functions-readiness/issues/07-escalation-tail-leftovers.md`. Resolve it there.

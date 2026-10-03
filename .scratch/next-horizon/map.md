@@ -77,13 +77,24 @@ queue — the same job common-vision did once already.
 
 ## Decisions so far
 
-- (none yet — grilling tickets claim as they resolve)
+- [What is the next track](issues/01-what-is-the-next-track.md): superseded by the main-functions-readiness map (2026-09-29) — "what next" is now answered by "what is ship-blocking for a test user," with a survey-backed severity triage.
+- [Refinement tier design](issues/02-refinement-tier-design.md): superseded — not selected as the next track; the escalation tail that blocked on it is re-charted unblocked as main-functions-readiness issue 07.
+- [Relay robustness track](issues/03-relay-robustness-track.md): absorbed — re-charted as main-functions-readiness issue 06 (relay churn is the standing live-test pain).
+- [Trust-weighted flagging](issues/04-trust-weighted-flagging.md): absorbed — re-charted as main-functions-readiness issue 02 (the vote-tally gap is ship-blocking).
+- [Escalation tail](issues/05-escalation-tail.md): absorbed — re-charted unblocked as main-functions-readiness issue 07.
+- [Media deferral register](issues/06-media-deferral-register.md): absorbed — stays a register; rides as input to the readiness map's media verdict (media ruled ready-by-evidence).
 
 ## Fog
 
-- Which ask is the next track: refinement tier vs the escalation tail vs
-  relay robustness (see issue 01 — the answer re-shapes 02–05's details).
 - Whether the stance structure (ask 1) arrives as comment-schema extension
   or a distinct kind; whether citations are media attachments or inline.
 - Whether the relay-loss trigger is a per-relay canary, a social signal,
-  or deferred entirely (issue 03).
+  or deferred entirely — now main-functions-readiness issue 06's question.
+
+## Status
+
+This effort is dormant (2026-09-29): the planning frame moved to
+`.scratch/main-functions-readiness/`. The one open ticket kept here is
+[key custody UX](issues/07-key-custody-ux.md), untouched and claimable.
+All other tickets are superseded or absorbed; their answers point at
+the readiness map.

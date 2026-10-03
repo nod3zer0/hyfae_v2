@@ -1,7 +1,7 @@
 # 06: Media deferral register — when, if ever, do the ticket-21 deferrals come off the backlog?
 
 Type: grilling
-Status: claimed
+Status: absorbed
 
 Ticket 21 deliberately deferred four items; the fact review added a fifth
 observation (`p2p_ledger` has zero writers — "who am I serving to" stats
@@ -91,3 +91,13 @@ op already knows how to render counters, it just needs real ones.
   lands).
 - Encryption-at-rest stays deferred per ticket 21's recorded boundary;
   re-litigate only if device-loss becomes load-bearing.
+
+## Answer
+
+**Rides as input to main-functions-readiness** (2026-09-29): the
+register itself stays valid as a deferral list; it feeds the media
+verdict on the readiness map (`media` row of the verdict table in
+`.scratch/main-functions-readiness/map.md`). Media was ruled
+ready-by-evidence by the user ("skip this for now, just check it's
+working"); the register's triggers remain trigger-based and off the
+feature critical path.

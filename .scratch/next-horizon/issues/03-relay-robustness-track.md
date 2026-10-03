@@ -1,7 +1,7 @@
 # 04: Relay robustness — self-healing on relay loss and thread-scoped convergence
 
 Type: grilling
-Status: claimed
+Status: absorbed
 
 Independent of the trust/refinement stack (which is why it is not blocked
 on 01): whatever the next feature track is, relay churn is the failure
@@ -70,3 +70,8 @@ than being re-pointed.
   one design sentence in the ticket.
 - Whether reseeding a recovered relay re-announces into topic-relay
   routing (lvp tickets 10/20) or is purely event-push.
+
+## Answer
+
+**Absorbed by main-functions-readiness** (2026-09-29): re-charted
+(near-verbatim, drafts carried as input) as `.scratch/main-functions-readiness/issues/06-relay-robustness.md` — relay churn is the standing pain behind every live-test report, which makes it ship-blocking under the readiness frame. Resolve it there.

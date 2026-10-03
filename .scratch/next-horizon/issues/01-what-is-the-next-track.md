@@ -1,7 +1,7 @@
 # 01: Which ask is the next track, and what shape does it take?
 
 Type: grilling
-Status: claimed
+Status: superseded
 
 The re-ranked candidate list is in the map's Notes; unlike the naive reading
 of product-vision.md, the fact review (2026-09-21) found the Trust Compass
@@ -82,3 +82,13 @@ trigger-based per issue 06.
   stale by design (written before tickets 22–33 landed) and should get a
   stale-marker edit at the end of this effort regardless of what this
   ticket decides.
+
+## Answer
+
+**Superseded by main-functions-readiness** (2026-09-29): the user
+charted a readiness map over the app's core-loop questions
+(`.scratch/main-functions-readiness/map.md`), which is a strictly
+better-organized frame for the same decision — "what is built next"
+is now answered by "what is ship-blocking for a test user," with a
+survey-backed severity triage. This ticket closes unanswered; its
+successor tickets live under main-functions-readiness.
