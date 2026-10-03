@@ -73,7 +73,7 @@ deliverables.
 
 ## Decisions so far
 
-- (none yet — tickets claim and resolve)
+- [User search — finding people without knowing their key](issues/01-user-search.md): a new unified `search` module with a provider registry (profile/wiki/tags register into it; one `search.query` op with scopes), a unified frontend search screen with scope selection replacing the wiki-only search icon, and a `name-search` wantlist variant so peers answer name queries through the existing Have→fetch pipeline.
 
 ## Not yet specified
 
@@ -94,6 +94,10 @@ deliverables.
   dials cover the test-user bar.
 - The p2p served-stats ledger (writing `p2p_ledger`) — deferred as
   degraded; rides with contribution visibility.
+- Posts-by-content search — a fourth scope for the unified search
+  module (local substring over notes is cheap; the wantlist variant
+  would be a second protocol addition); rides with the
+  keyword-filtering degraded verdict.
 
 ## Out of scope
 

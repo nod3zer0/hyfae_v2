@@ -1,7 +1,7 @@
 # 01: User search — finding people without knowing their key
 
 Type: grilling
-Status: open
+Status: resolved
 
 ## Question
 
@@ -33,3 +33,66 @@ Decide the way forward:
 Ship-blocking by the settled triage: this is the core loop's front door.
 
 ## Comments
+
+## Answer
+
+**Resolved 2026-09-29, grilling rounds 1-2 (user answered every question):**
+
+**1. Matching**: name substring (case-insensitive LIKE) + npub/hex-prefix
+matching when the query looks like a key + full-npub decode short-
+circuiting to the existing `profile.fetch` flow. One surface folds in
+what the follow dialog already does.
+
+**2. Where it lives — a new unified `search` module, not
+`profile.search`.** The user's call: "we will need search for almost
+anything not just profiles." Shape: a **provider registry** — other
+modules register searchable surfaces into the search module (profile
+registers people-search, wiki registers article-search, tags via
+tagCounts), and one op `search.query {query, scopes, limit}` returns
+per-scope result sections. In-module searches (feed, profile list)
+call the same op scoped to a single provider. `wiki.search` stays as
+the wiki module's own op; the search module composes over registered
+providers rather than owning their queries.
+
+**3. Cold store — wantlist-backed network search.** The user: "yes +
+support for wantlist (first search relays then request it from other
+people). I think we have this already generalized for other things."
+Verified: the transport IS generalized (`WantList` at
+`network/events.go:134` expresses ids/authors/kinds/tags/ref-events/
+d-tags; broadcast fans out through DeliveryQueue to relays then peers;
+peers answer ids then a capped verbatim fetch). The missing piece is
+one new variant: **`name-search`** on `wantlist.broadcast` — a peer
+receiving it runs its own local nodes-table substring search and
+answers with the **ids of matching authors' kind-0 events** through the
+existing Have→fetch handshake (capped, verbatim bytes; kind-0s ingest
+through the normal path; the originator re-queries locally and finds
+them — the cold-tag backfill pattern with a different matcher).
+Relays themselves cannot search kind-0s by name (no NIP-50 on this
+network), so the relay leg is the normal broadcast fan-out and the
+peer leg is where name matching happens. **Recorded caveat**: name-
+search answers are only as good as each peer's ingested ring — this
+finds *reachable* people, not all people; the honest ceiling of a
+serverless network.
+
+**4. Frontend — one unified search screen with scope selection.**
+The user: "One search, with inclusion of smaller searches in each
+module (profile, feed etc... for searching in these modules). Search
+module should have options to select what and where to search." The
+feed app bar's search icon opens the unified screen (today it opens
+wiki-only); scope chips (or similar selector) pick what to search;
+per-module in-module search surfaces reuse the same op scoped to that
+provider. People rows: avatar + name + npub + the existing
+`_FollowAuthorButton`.
+
+**5. Day-one scopes**: **People + Articles + Tags**. Tags is nearly
+free (tagCounts prefix match) and directly serves the degraded
+discover-tags verdict (finding a tag is how you subscribe to it).
+**Posts-by-content is fog** for the search module's future (its
+wantlist variant would be a second protocol addition; local substring
+over notes is cheap but rides with the keyword-filtering degraded
+verdict).
+
+**Verdict impact**: ship-blocking gap → decided way forward. The
+search module + unified screen is the implementation handoff; sized
+as a normal implementation effort (backend module + registry, one
+wantlist variant, one frontend screen).
