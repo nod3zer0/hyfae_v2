@@ -74,16 +74,17 @@ deliverables.
 ## Decisions so far
 
 - [User search — finding people without knowing their key](issues/01-user-search.md): a new unified `search` module with a provider registry (profile/wiki/tags register into it; one `search.query` op with scopes), a unified frontend search screen with scope selection replacing the wiki-only search icon, and a `name-search` wantlist variant so peers answer name queries through the existing Have→fetch pipeline.
+- [Trust-weighted flagging and the vote tally](issues/02-trust-weighted-flagging-and-vote-tally.md): weighted tally (per-tag flagger trust + flagging-endorsement + graph-distance benefit of the doubt) with an interactive agree/disagree vote that accrues the flagger's trust-for-flagging and trust-in-flagged-tags; value-based effects (nsfw blur, off-topic read-time tag detach, spam hide-behind-reveal, extensible base set, poster self-labels for own-content values, settings kill-switch); pkg/v3/labels extraction across all kind:1985 call sites; appreciation namespace stays for future positive labels.
 
 ## Not yet specified
 
-- Per-namespace moderation effects (hide/blur/demote) beyond what the
-  trust-weighted flagging ticket settles — the boundary between "label
-  applies" and "label acts" may deserve its own surface decisions once
-  the tally rule exists.
 - The moderation-expertise / seed-leech axis's combination rule with
-  per-tag quality trust may reshape the flagging tally itself — expect
-  fog to graduate here when ticket 05 resolves.
+  per-tag quality trust — ticket 02's resolution landed the
+  flagging-trust accrual half (agree/disagree votes adjusting
+  trust-for-flagging and trust-in-flagged-tags) as part of its
+  implementation; ticket 05's remaining question is the general
+  schema around it (seed/leech contribution behavior, combination
+  rules with quality trust, visibility).
 - Bridging stats (FriendBridge is rescoped out; if a future transport
   effort revives it, contribution visibility wants a served/bridged
   ledger — see the dead `p2p_ledger` for the shape).

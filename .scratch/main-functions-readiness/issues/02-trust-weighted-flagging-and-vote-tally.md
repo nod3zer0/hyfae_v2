@@ -1,7 +1,7 @@
 # 02: Trust-weighted flagging and the vote tally — moderation's missing middle tier
 
 Type: grilling
-Status: open
+Status: resolved
 
 ## Question
 
@@ -46,3 +46,56 @@ these walls.
 Ship-blocking by the settled triage.
 
 ## Comments
+
+## Answer
+
+**Resolved 2026-09-29, grilling rounds 1-2 (user answered every question;
+/implement invoked as final confirmation):**
+
+**1. The tally — weighted, not counted.** Replaces the binary
+trusted/untrusted split of handlePostLabels:
+- A flagger at/above flagThreshold still applies a label outright.
+- Below threshold, labels accumulate per (post, value) with weight:
+  the flagger's per-tag trust **in the tag being flagged**, boosted by
+  prior flagging-endorsement (this node or its friends agreed with
+  their flags before), plus **benefit of the doubt**: unscored people
+  inside the follow graph get a small nonzero weight scaled by graph
+  distance (closer = heavier; a direct friend-of-friend's lone flag
+  never applies a label, but three of them reach the middle tier).
+- Low-trust flags surface interactively: "someone flagged this as
+  'spam' — agree / disagree?" Agree casts a signed vote (label applies
+  for the voter, the vote's weight counts), and **raises the flagger's
+  trust-for-flagging and their trust in the tags they flagged**;
+  disagree lowers both. Votes are published events — distributed
+  collaborative scoring.
+- The middle tier IS the agree/disagree prompt with the flag count.
+
+**2. Effects — value-based, extensible base set.** nsfw -> blurred;
+off-topic -> the tag detaches from the post at read time (the post
+leaves that tag's feed — edits what the tag is); spam ->
+hidden-behind-reveal; unknown values -> badge only. Poster self-labels
+allowed for own-content values (nsfw, future spoiler etc.), never
+off-topic. Settings kill-switch for acting effects.
+
+**3. Undo — distributed, not device-local.** The user: "as answered in
+q6, its distributed collaborative system this is needed." Dismissal is
+the disagree vote: a published event that decrements the flagger's
+flagging-trust and the tags-they-flagged trust. (Supersedes the
+absorbed ticket's both-ways draft and my client-local recommendation.)
+
+**4. Shared label code — yes.** Extract pkg/v3/labels (NewLabel/Parse),
+migrate the three hand-rolled kind:1985 call sites (moderation flag,
+wiki endorse/debunk, tag-repair); no table widening (scope stays with
+post/revision targets).
+
+**5. appreciation namespace — stays.** The user wants versatile labels;
+future positive labels possible. Current purpose: moderation, content
+warnings, content improvement.
+
+**Map impact**: ticket 05 (functional-expertise trust axis) unblocks
+with a NARROWED scope — the agree/disagree flagging-trust accrual IS
+moderation-expertise accrual and lands with this ticket's
+implementation (minimal viable schema: per (viewer, flagger) and per
+(viewer, flagger, tag) flagging-trust); ticket 05's remaining question
+is the general schema (seed/leech contribution behavior, combination
+rules, visibility) built around what the flagging accrual establishes.

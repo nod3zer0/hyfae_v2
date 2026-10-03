@@ -2,9 +2,16 @@
 
 Type: grilling
 Status: open
-Blocked by: 02
 
 ## Question
+
+NOTE (ticket 02's resolution, 2026-09-29): the moderation-expertise
+half of this ticket's substance — agree/disagree votes accruing a
+flagger's trust-for-flagging and trust-in-flagged-tags — was resolved
+BY ticket 02 and lands with its implementation. What remains for THIS
+ticket is the general schema around that accrual: seed/leech
+contribution behavior, combination rules with per-tag quality trust,
+anti-gaming, and visibility.
 
 The user's charting-time note, verbatim: "we should add for these
 things separate expertise as moderation is transferable skill. Then when
