@@ -152,3 +152,17 @@ push TwitterFeedScreen with a new optional initialTag that opens
 straight into that tag's slice. The people and article rows' pushes
 were present but untested — navigation tests now pin all three row
 types (profile, tag feed, wiki article).
+
+**Code-review fixes (2026-09-30, /code-review over both overnight
+commits):** three spec-axis findings fixed. (1) The scope chips were
+cosmetic — `_scopes` was chip-local state the query payload never
+read; scopes now ride the payload and toggling a chip re-runs the
+last query (wire-shape test added). (2) SearchNodes lowercased only
+the column, so a capitalized query ("Alice") matched nothing; the
+query is now lowercased in SQL on both sides (CTE form, case
+regression test). (3) The full-npub short-circuit from the ticket's
+decision was missing — pasting an npub searched names; a query that
+IS a key (npub or 64-hex) now resolves to hex, fires profile.fetch,
+and pushes the profile (reference-vector test). Still deferred, as
+recorded above: the provider registry is hardcoded scopes and the
+wiki screen still calls wiki.search directly.

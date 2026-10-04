@@ -79,7 +79,7 @@ func NewStore(dsn string) (*SQLStore, error) {
 		pool.Close()
 		return nil, fmt.Errorf("ensure ratings columns: %w", err)
 	}
-	if err := ensureLabelValueColumn(pool); err != nil {
+	if err := ensureLabelMultiplicityKey(pool); err != nil {
 		return nil, fmt.Errorf("rebuild post_labels for value multiplicity: %w", err)
 	}
 	if err := ensureNodeColumns(pool); err != nil {
@@ -134,7 +134,7 @@ func ensureRatingColumns(pool *sql.DB) error {
 	)
 }
 
-// ensureLabelValueColumn rebuilds post_labels with the (post_id,
+// ensureLabelMultiplicityKey rebuilds post_labels with the (post_id,
 // labeler_pubkey, namespace, value) primary key wayfinder ticket 02's
 // multiplicity fix needs: a labeler can carry several labels on one
 // post (a CW set plus a spam flag) instead of their newest label
@@ -144,7 +144,7 @@ func ensureRatingColumns(pool *sql.DB) error {
 // table's latest-per-(post, labeler) shape means each copied row is
 // already the labeler's current label — no dedup is needed (the copy
 // cannot collide on the new, wider key).
-func ensureLabelValueColumn(pool *sql.DB) error {
+func ensureLabelMultiplicityKey(pool *sql.DB) error {
 	var pkColumns sql.NullString
 	err := pool.QueryRow("SELECT group_concat(name, ',') FROM pragma_table_info('post_labels') WHERE pk > 0").Scan(&pkColumns)
 	switch {
@@ -152,9 +152,6 @@ func ensureLabelValueColumn(pool *sql.DB) error {
 		return nil // table doesn't exist yet: schema below creates it
 	case err != nil:
 		return fmt.Errorf("read post_labels pk: %w", err)
-	}
-	if pkColumns.String == "post_id,labeler_pubkey,namespace,value" {
-		return nil // already the widened key
 	}
 	if pkColumns.String == "post_id,labeler_pubkey,namespace,value" {
 		return nil // already the widened key

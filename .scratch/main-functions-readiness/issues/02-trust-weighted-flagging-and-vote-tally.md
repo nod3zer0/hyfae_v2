@@ -138,3 +138,19 @@ DetachedTags seam, unknown = badge) with the settings kill-switch
 Alongside the ticket-02 work the user's same live test prompted the
 ticket-01 regression fix recorded in ticket 01's file, and charted
 tickets 08 (aliasing) and 09 (load-more wantlist buttons).
+
+**Code-review fixes (2026-09-30, /code-review over both overnight
+commits):** (1) The self-label rule only rejected off-topic — an
+author could self-label their own post `spam` at weight 1; community
+verdict values (spam, illegal) are now rejected for self-labels too,
+with a message explaining self-labels are for own-content warnings.
+(2) A vote row whose labels read raced empty sent an empty labeler to
+the backend (guaranteed rejection); it now stays quiet for a retry.
+(3) The stale "this module never hides anything on its own" comment
+corrected (DetachedTags is the documented exception, behind the
+kill-switch). Interpretation kept, recorded here for review: the
+flagging-trust axes key on the label VALUE (`flag:spam`,
+`flag:off-topic/golang`), reading the ticket's "per-tag trust in the
+tag being flagged" as the label's l-tag (NIP-32 labels are tags; the
+off-topic value already encodes the flagged tag) — per-value
+subsumes per-tag for the one value where the tag matters.

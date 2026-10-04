@@ -29,6 +29,7 @@ import '../../shared/widgets/avatar_widget.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import '../profile/network_provider.dart';
 import '../profile/profile_screen.dart';
+import '../profile/profile_service.dart';
 import '../twitter/twitter_feed_screen.dart';
 import '../wiki/wiki_article_screen.dart';
 import '../wiki/wiki_providers.dart';
@@ -91,6 +92,11 @@ class SearchResults {
     this.people = const <PersonHit>[],
     this.tags = const <TagHit>[],
     this.articles = const <ArticleHit>[],
+    this.scopes = const <SearchScope>{
+      SearchScope.people,
+      SearchScope.tags,
+      SearchScope.articles,
+    },
     this.loading = false,
     this.error,
   });
@@ -98,6 +104,11 @@ class SearchResults {
   final List<PersonHit> people;
   final List<TagHit> tags;
   final List<ArticleHit> articles;
+
+  /// The chip selection the results ran under — mutable state owned
+  /// by the controller (toggling a chip re-runs the query), carried
+  /// on the results so the chips survive result transitions.
+  final Set<SearchScope> scopes;
   final bool loading;
   final String? error;
 
@@ -114,7 +125,16 @@ enum SearchScope { people, tags, articles }
 /// debounced from the text field and the scope set mutates without
 /// losing the current results.
 class SearchController extends Notifier<SearchResults> {
+  SearchController();
+
   Timer? _debounce;
+  String _lastQuery = '';
+
+  /// The full-npub short-circuit's navigation hook: set by the screen
+  /// (a Notifier has no BuildContext), called with the decoded hex
+  /// when a query IS a key — the ticket's decision that a pasted npub
+  /// resolves to the profile.fetch flow instead of a name search.
+  void Function(String hexPubkey)? onKeyResolved;
 
   @override
   SearchResults build() {
@@ -131,22 +151,65 @@ class SearchController extends Notifier<SearchResults> {
     });
   }
 
-  /// Runs the query as-is (the initial submit and the debounce both
-  /// land here). An empty query is the null shape: cleared results,
-  /// no backend round trip.
-  Future<void> run(String query) async {
-    final String trimmed = query.trim();
-    if (trimmed.isEmpty) {
-      state = const SearchResults();
+  /// Cancels a pending debounce (the screen's teardown: a pending
+  /// timer would fire run() into a disposed screen).
+  void cancelDebounce() {
+    _debounce?.cancel();
+  }
+
+  /// Toggles one scope chip and re-runs the last query under the new
+  /// selection — the chips are an active control, not a dead state
+  /// (ui-ux Principle 2): flipping one changes what the next query
+  /// asks for.
+  void toggleScope(SearchScope scope) {
+    // The default scope set is a const (unmodifiable); rebuild it
+    // mutable before the first toggle so remove/add work.
+    final Set<SearchScope> next = <SearchScope>{...state.scopes};
+    next.contains(scope) ? next.remove(scope) : next.add(scope);
+    state = SearchResults(scopes: next);
+    // A search with no scopes at all asks for nothing: treat it as
+    // the null shape rather than an all-empty round trip.
+    if (_lastQuery.trim().isEmpty || next.isEmpty) {
       return;
     }
-    state = const SearchResults(loading: true);
+    run(_lastQuery);
+  }
+
+  /// Runs the query as-is (the initial submit and the debounce both
+  /// land here). An empty query is the null shape: cleared results,
+  /// no backend round trip. A full npub (or 64-char hex) short-circuits
+  /// the search entirely — the ticket's decision: the key IS the
+  /// answer, so the resolved hex goes straight to profile.fetch and
+  /// the screen navigates to that profile, the same flow the follow
+  /// dialog's npub paste already uses.
+  Future<void> run(String query) async {
+    final String trimmed = query.trim();
+    _lastQuery = trimmed;
+    if (trimmed.isEmpty) {
+      state = SearchResults();
+      return;
+    }
+    final String? resolvedKey = npub.normalizePubkey(trimmed);
+    final bool isFullKey = resolvedKey != null &&
+        (trimmed.startsWith('npub1') || trimmed.length == 64);
+    if (isFullKey && onKeyResolved != null) {
+      state = const SearchResults();
+      onKeyResolved!(resolvedKey);
+      return;
+    }
+    state = SearchResults(scopes: state.scopes, loading: true);
     try {
       final Map<String, Object?> payload = await EngineHelper.sendQuery(
         engine: ref.read(engineProvider),
         module: BackendEndpoints.searchModule,
         operation: BackendEndpoints.searchQuery,
-        payload: <String, Object?>{'query': trimmed, 'limit': 40},
+        payload: <String, Object?>{
+          'query': trimmed,
+          'scopes': <String>[
+            for (final SearchScope s in state.scopes) s.name,
+          ],
+          'limit': 40,
+        },
       );
       List<T> section<T>(String key, T Function(Map<String, Object?>) fromWire) {
         final Object? raw = payload[key];
@@ -161,9 +224,10 @@ class SearchController extends Notifier<SearchResults> {
         people: section<PersonHit>('people', PersonHit.fromWire),
         tags: section<TagHit>('tags', TagHit.fromWire),
         articles: section<ArticleHit>('articles', ArticleHit.fromWire),
+        scopes: state.scopes,
       );
     } on Exception catch (e) {
-      state = SearchResults(error: e.toString());
+      state = SearchResults(scopes: state.scopes, error: e.toString());
     }
   }
 
@@ -196,14 +260,39 @@ class SearchScreen extends ConsumerStatefulWidget {
 
 class _SearchScreenState extends ConsumerState<SearchScreen> {
   final TextEditingController _textController = TextEditingController();
-  final Set<SearchScope> _scopes = <SearchScope>{
-    SearchScope.people,
-    SearchScope.tags,
-    SearchScope.articles,
-  };
+
+  /// Saved at initState (ref is unsafe in dispose): the controller whose
+  /// navigation hook we set, so teardown can clear it.
+  late final SearchController _searchController;
+
+  @override
+  void initState() {
+    super.initState();
+    _searchController = ref.read(searchProvider.notifier);
+    // The full-npub short-circuit: a query that IS a key resolves to
+    // its hex and pushes that author's profile (fetching their kind-0
+    // through the same profile.fetch path the follow dialog uses),
+    // never a name search — the key is the answer.
+    _searchController.onKeyResolved = (String hexPubkey) {
+      ProfileService.fetchMissing(
+        engine: ref.read(engineProvider),
+        pubkeys: <String>[hexPubkey],
+      );
+      if (mounted) {
+        Navigator.of(context).push(MaterialPageRoute<void>(
+          builder: (_) => ProfileScreen(authorPubkey: hexPubkey),
+        ));
+      }
+    };
+  }
 
   @override
   void dispose() {
+    _searchController.onKeyResolved = null;
+    // A keystroke's debounce pending at teardown would fire run() into
+    // a disposed screen; the controller's own onDispose only runs when
+    // the provider is dropped, which outlives this screen.
+    _searchController.cancelDebounce();
     _textController.dispose();
     super.dispose();
   }
@@ -264,14 +353,17 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                     padding: const EdgeInsets.only(right: 4),
                     child: FilterChip(
                       label: Text(_scopeLabel(scope)),
-                      selected: _scopes.contains(scope),
-                      onSelected: (bool on) => setState(() {
-                        on ? _scopes.add(scope) : _scopes.remove(scope);
-                      }),
+                      selected: results.scopes.contains(scope),
+                      // The chip is an active control (ui-ux Principle
+                      // 2): toggling re-runs the last query scoped to
+                      // the new selection.
+                      onSelected: (bool on) => ref
+                          .read(searchProvider.notifier)
+                          .toggleScope(scope),
                       selectedColor: HyfaeColors.accent,
                       backgroundColor: HyfaeColors.card,
                       labelStyle: TextStyle(
-                        color: _scopes.contains(scope)
+                        color: results.scopes.contains(scope)
                             ? Colors.white
                             : HyfaeColors.textMuted,
                       ),

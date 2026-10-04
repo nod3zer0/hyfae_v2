@@ -117,9 +117,10 @@ func (u *user) handle(t *testing.T, mod, op string, req, resp any) {
 func TestModeration_FlagPublishesKind1985(t *testing.T) {
 	net := enginetest.NewRecordingNet()
 	alice := newUser(t, net, true, false)
+	bob := newUser(t, net, true, false) // the post's author: alice flags someone else's post
 
 	var created post.CreateResponse
-	alice.handle(t, "post", "create", post.CreateRequest{Content: "a post", Tags: []string{"golang"}}, &created)
+	bob.handle(t, "post", "create", post.CreateRequest{Content: "a post", Tags: []string{"golang"}}, &created)
 
 	var flagged moderation.FlagResponse
 	alice.handle(t, "moderation", "flag", moderation.FlagRequest{
@@ -538,6 +539,15 @@ func TestModeration_SelfLabelRules(t *testing.T) {
 	payload, _ := json.Marshal(moderation.FlagRequest{PostID: created.Note.ID, Namespace: "annotation", Value: "off-topic/golang"})
 	if _, err := alice.engine.Handle(context.Background(), "moderation", "flag", payload); err == nil {
 		t.Fatal("an author's off-topic self-label should be rejected")
+	}
+
+	// The author's spam label: rejected too (the code review's
+	// finding) — spam is a community verdict, not an own-content
+	// warning; an author "self-flagging" spam is gaming the tally's
+	// self-label weight-1 rule, not warning anyone.
+	payload, _ = json.Marshal(moderation.FlagRequest{PostID: created.Note.ID, Namespace: "ugc", Value: "spam"})
+	if _, err := alice.engine.Handle(context.Background(), "moderation", "flag", payload); err == nil {
+		t.Fatal("an author's spam self-label should be rejected")
 	}
 }
 

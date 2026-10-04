@@ -135,6 +135,102 @@ void main() {
     expect(broadcast.payload['query'], 'stranger');
   });
 
+  // The scope chips are an active control, not decoration (the code
+  // review's worst finding: the chips toggled local state the query
+  // never read). Toggling one re-runs the last query with the scopes
+  // in the payload.
+  testWidgets('scope chips re-run the query scoped to the selection',
+      (WidgetTester tester) async {
+    final List<EngineRequest> sent = await pumpSearch(
+      tester,
+      responses: <String, Map<String, Object?>>{
+        'identity.whoami': <String, Object?>{
+          'success': true,
+          'pubkey': 'localkey',
+          'npub': 'npub1localidentity0000000000000000000000',
+        },
+        'follow.list': <String, Object?>{
+          'success': true,
+          'pubkeys': <String>[],
+        },
+        'search.query': <String, Object?>{
+          'success': true,
+          'people': <Object?>[
+            <String, Object?>{
+              'pubkey': alicePubkey,
+              'name': 'Alice',
+              'avatarUrl': '',
+            },
+          ],
+          'tags': <Object?>[],
+          'articles': <Object?>[],
+        },
+      },
+    );
+
+    await tester.enterText(find.byType(TextField), 'alice');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle(const Duration(seconds: 1));
+
+    // The first query carries all three scopes.
+    final EngineRequest first = sent.firstWhere(
+        (EngineRequest r) => r.module == 'search' && r.operation == 'query');
+    expect(first.payload['scopes'], containsAll(<String>['people', 'tags', 'articles']));
+
+    // Deselect People: the re-run carries only the rest.
+    await tester.tap(find.text('People'));
+    await tester.pumpAndSettle(const Duration(seconds: 1));
+    final EngineRequest second = sent.lastWhere(
+        (EngineRequest r) => r.module == 'search' && r.operation == 'query');
+    expect(second.payload['scopes'], isNot(contains('people')));
+    expect(second.payload['scopes'], containsAll(<String>['tags', 'articles']));
+    expect(second.payload['query'], 'alice');
+  });
+
+  // The full-npub short-circuit (the spec review's finding: pasting an
+  // npub searched names instead of resolving the key). A query that IS
+  // a key never runs search.query — it fires profile.fetch for the
+  // decoded hex and pushes the profile screen.
+  testWidgets('a full npub short-circuits to the profile flow',
+      (WidgetTester tester) async {
+    final List<EngineRequest> sent = await pumpSearch(
+      tester,
+      responses: <String, Map<String, Object?>>{
+        'identity.whoami': <String, Object?>{
+          'success': true,
+          'pubkey': 'localkey',
+          'npub': 'npub1localidentity0000000000000000000000',
+        },
+        'follow.list': <String, Object?>{
+          'success': true,
+          'pubkeys': <String>[],
+        },
+        // go-nostr's reference vector (npub_test.dart): decodes to
+        // 3bf0c63fcb93463407af97a5e5ee64fa883d107ef9e558472c4eb9aaaefa459d.
+        'profile.fetch': <String, Object?>{'success': true},
+      },
+    );
+
+    await tester.enterText(find.byType(TextField),
+        'npub180cvv07tjdrrgpa0j7j7tmnyl2yr6yr7l8j4s3evf6u64th6gkwsyjh6w6');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle(const Duration(seconds: 1));
+
+    expect(
+      sent.where(
+          (EngineRequest r) => r.module == 'search'),
+      isEmpty,
+      reason: 'a full npub never runs the name search',
+    );
+    final EngineRequest fetch = sent.firstWhere(
+        (EngineRequest r) => r.module == 'profile' && r.operation == 'fetch');
+    expect(fetch.payload['pubkeys'],
+        contains('3bf0c63fcb93463407af97a5e5ee64fa883d107ef9e558472c4eb9aaaefa459d'));
+
+    expect(find.byType(ProfileScreen), findsOneWidget,
+        reason: 'the npub pushes the decoded key\'s profile');
+  });
+
   // The three row types must navigate, not dead-tap (the user's
   // live-test report: "when I click on something on the search it
   // does nothing"). The tag row was the concrete regression — no

@@ -66,6 +66,24 @@ func TestNodeRepo_SearchEventIDs(t *testing.T) {
 	ids, err = store.Nodes().SearchEventIDs(ctx, alice[:8], 10)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"k0-alice-new"}, ids)
+
+	// Case-insensitive both ways: a capitalized query finds the
+	// lowercase-stored name, a lowercase query finds the capitalized
+	// one (the code review's finding: SearchNodes lowercased only the
+	// column, so 'Alice' never matched a stored 'Alice').
+	assertCase := func(store *sqlstore.SQLStore, query, wantName string) {
+		t.Helper()
+		nodes, err := store.Nodes().Search(ctx, query, 10)
+		require.NoError(t, err)
+		for _, n := range nodes {
+			if n.Name == wantName {
+				return
+			}
+		}
+		t.Fatalf("query %q found no node named %q among %d results", query, wantName, len(nodes))
+	}
+	assertCase(store, "Alice", "Alice")
+	assertCase(store, "ALICE", "Alice")
 }
 
 // TestNodeRepo_SearchEventIDsRespectsLimit pins the soft cap.

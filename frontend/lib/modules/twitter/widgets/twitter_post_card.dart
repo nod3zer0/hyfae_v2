@@ -824,6 +824,13 @@ class _FlagPromptRowState extends ConsumerState<_FlagPromptRow> {
 
   Future<void> _vote(bool agree) async {
     if (_sending) return;
+    final String labeler = _labeler();
+    // No carrier row means the vote has no target: the tally said this
+    // value prompted but no labeler's row backs it (a labels read
+    // racing a re-query). Sending an empty labeler would only draw a
+    // backend validation error; staying quiet keeps the row for a
+    // retry after the read settles.
+    if (labeler.isEmpty) return;
     setState(() => _sending = true);
     try {
       // The agree vote applies the label for this viewer; the
@@ -832,7 +839,7 @@ class _FlagPromptRowState extends ConsumerState<_FlagPromptRow> {
       await castModerationVote(
         ref.read(engineProvider),
         postId: widget.postId,
-        labeler: _labeler(),
+        labeler: labeler,
         namespace: widget.label.namespace,
         value: widget.label.value,
         agree: agree,
@@ -851,7 +858,8 @@ class _FlagPromptRowState extends ConsumerState<_FlagPromptRow> {
   /// trusted/untrusted rows hold. The tally aggregates carriers; the
   /// vote's target is one flagger's current label (the backend's vote
   /// op resolves the labeler's row, and any carrier's row is a valid
-  /// target — the trust adjustment accrues to that flagger).
+  /// target — the trust adjustment accrues to that flagger). Empty
+  /// when no carrier row is visible yet.
   String _labeler() {
     final AsyncValue<PostLabelsView> labels =
         ref.read(postLabelsProvider(widget.postId));

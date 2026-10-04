@@ -299,7 +299,10 @@ type AppliedLabel struct {
 // the weighted tally's tier classification: which (namespace, value)
 // pairs applied, which prompted. Filter-or-collapse decisions consume
 // the applied half; which posts get collapsed is the frontend's call —
-// this module never hides anything on its own.
+// the one backend-side exception is DetachedTags, the applied-tier
+// off-topic effect that removes a post from that tag's feed at read
+// time (and sits behind the effects kill-switch like every acting
+// effect).
 type PostLabelsResponse struct {
 	Trusted   []TrustedLabel `json:"trusted"`
 	Untrusted []TrustedLabel `json:"untrusted"`
@@ -422,8 +425,11 @@ func (m *Moderation) handleFlag(ctx context.Context, req FlagRequest) (FlagRespo
 
 // checkSelfLabel enforces the poster self-label rule: when the flagger
 // is the flagged post's own author, only own-content values (nsfw,
-// spoiler, the cw-* starter set) are valid — never off-topic, which for
-// the author is just an untag they can do directly. A self-label from
+// spoiler, the cw-* starter set) are valid — never off-topic (which for
+// the author is just an untag they can do directly) and never the
+// community-verdict values (spam, illegal): those describe how OTHER
+// people judge the content, so an author asserting them about their
+// own post is not a warning but a claim nobody made. A self-label from
 // anyone else's post is an ordinary flag judged by the tally like any
 // other.
 func (m *Moderation) checkSelfLabel(ctx context.Context, req FlagRequest) error {
@@ -431,10 +437,24 @@ func (m *Moderation) checkSelfLabel(ctx context.Context, req FlagRequest) error 
 	if err != nil {
 		return nil // not held as a note (a wiki revision): no author rule applies
 	}
-	if author != m.self || !isOffTopicValue(req.Value) {
+	if author != m.self {
 		return nil
 	}
-	return fmt.Errorf("moderation: off-topic is not a self-label - untag your own post instead")
+	if isOffTopicValue(req.Value) {
+		return fmt.Errorf("moderation: off-topic is not a self-label - untag your own post instead")
+	}
+	if isCommunityVerdictValue(req.Value) {
+		return fmt.Errorf("moderation: %q is a community verdict, not an own-content warning - self-labels are for nsfw, spoiler, and cw-* values", req.Value)
+	}
+	return nil
+}
+
+// isCommunityVerdictValue reports whether value describes how other
+// people judge content (the report vocabulary) rather than what the
+// content itself is. Self-labels are the author warning about their
+// own content; verdicts are earned from flaggers.
+func isCommunityVerdictValue(value string) bool {
+	return value == "spam" || value == "illegal"
 }
 
 // isOffTopicValue reports whether value is the off-topic/<tag> spelling.

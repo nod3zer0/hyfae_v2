@@ -181,15 +181,22 @@ func (q *Queries) SearchNodeEventIDs(ctx context.Context, arg SearchNodeEventIDs
 }
 
 const searchNodes = `-- name: SearchNodes :many
-SELECT pubkey, description, name, avatar_url FROM nodes
-WHERE (name != '' AND lower(name) LIKE '%' || ?1 || '%')
-   OR (pubkey LIKE ?1 || '%')
-ORDER BY (name != '' AND lower(name) LIKE '%' || ?1 || '%') DESC, name, pubkey
-LIMIT ?2
+WITH matched AS (
+  SELECT pubkey, description, name, avatar_url,
+         (name != '' AND lower(name) LIKE '%' || lower(?) || '%') AS name_match
+  FROM nodes
+  WHERE (name != '' AND lower(name) LIKE '%' || lower(?) || '%')
+     OR (pubkey LIKE ? || '%')
+)
+SELECT pubkey, description, name, avatar_url FROM matched
+ORDER BY name_match DESC, name, pubkey
+LIMIT ?
 `
 
 type SearchNodesParams struct {
-	Column1 sql.NullString
+	LOWER   string
+	LOWER_2 string
+	Column3 sql.NullString
 	Limit   int64
 }
 
@@ -202,13 +209,20 @@ type SearchNodesRow struct {
 
 // Name substring + key prefix search over ingested kind-0 metadata
 // (user-search ticket 01, main-functions-readiness): case-insensitive
-// LIKE on name, or a pubkey prefix match when the query looks like a
-// key. Ordered name-first (a named match beats a raw-key match), then
-// by name for a stable order. The nodes table is bounded by the
-// ingested ring (follows + discovery), so a full scan per keystroke
-// is the design, not a hazard.
+// LIKE on name (the query is lowercased to match lower(name), so a
+// capitalized query still finds a capitalized stored name), or a
+// pubkey prefix match when the query looks like a key. Ordered
+// name-first (a named match beats a raw-key match), then by name
+// for a stable order. The nodes table is bounded by the ingested
+// ring (follows + discovery), so a full scan per keystroke is the
+// design, not a hazard.
 func (q *Queries) SearchNodes(ctx context.Context, arg SearchNodesParams) ([]SearchNodesRow, error) {
-	rows, err := q.db.QueryContext(ctx, searchNodes, arg.Column1, arg.Limit)
+	rows, err := q.db.QueryContext(ctx, searchNodes,
+		arg.LOWER,
+		arg.LOWER_2,
+		arg.Column3,
+		arg.Limit,
+	)
 	if err != nil {
 		return nil, err
 	}

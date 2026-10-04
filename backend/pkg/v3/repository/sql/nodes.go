@@ -74,7 +74,9 @@ func (r *sqlNodeRepo) List(ctx context.Context) ([]social.Node, error) {
 // the caller passes exactly what the user typed.
 func (r *sqlNodeRepo) Search(ctx context.Context, query string, limit int) ([]social.Node, error) {
 	rows, err := r.q.SearchNodes(ctx, db.SearchNodesParams{
-		Column1: sql.NullString{String: query, Valid: true},
+		LOWER:   query,
+		LOWER_2: query,
+		Column3: sql.NullString{String: query, Valid: true},
 		Limit:   int64(limit),
 	})
 	if err != nil {
