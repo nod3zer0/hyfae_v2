@@ -60,7 +60,7 @@ deliverables.
 |---|---|---|
 | Popular/recently-active tags visible+queryable | **degraded** | `post.tagCounts` drives the chip rail (total-hold counts; no recency/activity dimension, no trending-tags surface) |
 | Tag subscribe/unsubscribe | **ready** | pin/unpin via `pinned_tags_provider.dart`, drives feed tabs + retention scope |
-| Tag block/mute | **ship-blocking** | no op in topic/post/relay; `moderation_sheet.dart` self-documents as report-only by decision → ticket 03 |
+| Tag block/mute | **decided, ready to implement** | resolved as ticket 03: `post.blockTag` with storage-level rejection and purge (own content excepted), tag browser as the undo home |
 | Filter by users/tags/keywords/attributes | **degraded** | four live-apply dials (quality/agreement/trust/recency) + tag/author scoping; no keyword, no per-user list |
 | User search | **ship-blocking** | no backend op (profile has get/set/fetch-by-key only), no screen; only path is exact npub/hex paste in the follow dialog → ticket 01 |
 | Images/videos work | **ready** | `media` module multi-source walk (local→Bitswap→HTTP mirror→Blossom), post-card tiles, media_kit video player, cache viewer; reliability on relay-restricted hosts untested but designed-for — verdict stands unless a ticket surfaces contrary evidence |
@@ -77,6 +77,7 @@ deliverables.
 
 - [User search — finding people without knowing their key](issues/01-user-search.md): a new unified `search` module with a provider registry (profile/wiki/tags register into it; one `search.query` op with scopes), a unified frontend search screen with scope selection replacing the wiki-only search icon, and a `name-search` wantlist variant so peers answer name queries through the existing Have→fetch pipeline.
 - [Trust-weighted flagging and the vote tally](issues/02-trust-weighted-flagging-and-vote-tally.md): weighted tally (per-tag flagger trust + flagging-endorsement + graph-distance benefit of the doubt) with an interactive agree/disagree vote that accrues the flagger's trust-for-flagging and trust-in-flagged-tags; value-based effects (nsfw blur, off-topic read-time tag detach, spam hide-behind-reveal, extensible base set, poster self-labels for own-content values, settings kill-switch); pkg/v3/labels extraction across all kind:1985 call sites; appreciation namespace stays for future positive labels.
+- [Tag block-mute — the missing exit](issues/03-tag-block-mute.md): one verb, block, with strong semantics — storage-level (posts carrying a blocked tag are never stored, other tags don't matter), purge on block (user-created content excepted), lossy unblock, mutually exclusive with pinning; post.blockTag ops, blocked list on tagCounts; moderation sheet + long-press to block, tag browser to undo; dead references get a fetch-anyway/unblock-and-fetch dialog.
 
 ## Not yet specified
 

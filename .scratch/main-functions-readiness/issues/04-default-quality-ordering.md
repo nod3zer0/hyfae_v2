@@ -1,7 +1,7 @@
 # 04: Default quality ordering per tag feed — ranked without opening the filter sheet
 
 Type: grilling
-Status: open
+Status: claimed
 
 ## Question
 

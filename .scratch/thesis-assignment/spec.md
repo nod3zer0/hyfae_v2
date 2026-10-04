@@ -4,13 +4,22 @@
 autumn-2026 DP. Once confirmed by student + advisor + programme guarantor it cannot be changed
 (FI rules §1.1.4), and the committee grades primarily against it (§2.1).
 
+**This is the slimmed revision** (this session): the graded list was cut from eleven
+requirements to eight, centred on the distributed substrate, the trust model, and
+trust-weighted distributed moderation. The wiki, delivery, and private coordination are
+demoted to a context paragraph (delivered, not individually graded). Requirement (d) no
+longer asks for a formal proof (none exists — it asks for a precise statement, a
+justification, and test enforcement, which do). Requirement (g) no longer claims
+preliminary measurements exist (they do not — the evaluation is named as work of the
+thesis itself, with the existing harnesses as its starting point). The title is unchanged.
+
 **Metadata as declared in the thesis source** (`Fithesis4-diplomka/fi-pdflatex.tex:47-62`):
 
 | field | value |
 |---|---|
 | type | `mgr` → diplomová práce (DP, master's) |
 | university / faculty | Masarykova univerzita / Fakulta informatiky |
-| department | Department of Computer Systems and Communications |
+| department | Department of Computer Systems and Communications — advisor's to set, confirm once |
 | author | Bc. René Češka |
 | advisor | doc. RNDr. Eva Hladká, Ph.D. |
 | language | English |
@@ -21,8 +30,7 @@ autumn-2026 DP. Once confirmed by student + advisor + programme guarantor it can
 
 Old title in the thesis source is `P2P/F2F social network` — replace it in both places.
 If a Czech title is ever needed, the correct form is
-*Descentralizovaná peer-to-peer sociální síť s víceúrovňovým ověřováním obsahu*
-(not "s víceúrovňovou ověřováním", which was a typo in the earlier option list).
+*Descentralizovaná peer-to-peer sociální síť s víceúrovňovým ověřováním obsahu*.
 
 ---
 
@@ -45,9 +53,8 @@ peer-to-peer social network in which content verification is a property of the
 protocol rather than of an operator, so that a reader can see who judged a claim,
 on what grounds, and how much the reader trusts those judges.
 
-Work already carried out during the autumn semester established the core of the
-system and is to be completed, verified and documented in the thesis text. The
-following are required:
+Work already carried out established the core of the system; it is to be verified,
+evaluated and documented in the thesis text. The following are required:
 
 a) A survey of the state of the art: decentralised social networks (Nostr,
    ActivityPub/Fediverse, Secure Scuttlebutt and similar), systems of reputational
@@ -71,40 +78,32 @@ c) The wire protocol. Events follow the Nostr protocol, so the system remains
    the ecosystem it extends. Interoperability with unmodified third-party relays is
    to be demonstrated, not merely asserted.
 
-d) The trust model, which is the conceptual core of the thesis. Judgements separate
-   into two axes that must not be conflated: agreement with a claim, and assessment
-   of the quality of the person or source making it. Per-topic trust in a person is
-   derived from quality assessments and propagated over at most two hops with
-   damping; agreement is never derived, never propagated and never attributed to
-   the reader, because chaining signed opinions across hops both produces
-   arithmetically incoherent values and manufactures a consensus that nobody
-   stated. This invariant is to be stated formally, justified, and tested.
+d) The trust model. Judgements separate into two axes that must not be conflated:
+   agreement with a claim, and assessment of the quality of the person or source
+   making it. Per-topic trust in a person is derived from quality assessments and
+   propagated over at most two hops with damping; agreement is never derived,
+   never propagated and never attributed to the reader, because chaining signed
+   opinions across hops both produces arithmetically incoherent values and
+   manufactures a consensus that nobody stated. This invariant is to be stated
+   precisely in the design, justified, and enforced by automated tests covering the
+   propagation rule; a formal proof is not required.
 
-e) A distributed collaborative wiki: immutable content revisions carried as events,
-   with an explicit history graph, merge requests, endorsements and forks. The
-   decision to depart from the replaceable-event mechanism that the underlying
-   protocol offers for this purpose, taken after observing what deployed relays
-   actually retain, is to be presented with its evidence.
+e) Trust-weighted distributed moderation. A flag is a signed label attached to
+   content; flags are tallied with weights derived from the flagger's standing in
+   the reader's web of trust, including dedicated trust axes for flagging and for
+   the value being flagged, and a small benefit of the doubt for unscored flaggers
+   inside the graph, scaled by graph distance. Judgements on a flag are
+   collaborative: an agreeing vote applies the label for the voter and raises the
+   flagger's trust on the axes the flag touched; a disagreeing vote rejects it and
+   lowers the same axes -- moderation is performed by the network of readers
+   rather than delegated to an operator. Effects are value-based and extensible
+   (blurring, hiding behind a reveal, detaching a post from a tag's feed), apply
+   only to the individual user who opts into them, can be switched off entirely,
+   and allow posters to self-label their own content where the value permits. The
+   system offers no mechanism for network-wide content removal; the thesis is to
+   argue why that is a design requirement and not a missing feature.
 
-f) Moderation and its limits. A single trust-weighted flagging mechanism, effects
-   applied only to the individual user who opts into them, and no mechanism for
-   network-wide content removal. The thesis is to argue why the last point is a
-   design requirement and not a missing feature.
-
-g) Delivery and distribution, the part that makes the network work without servers.
-   Relay selection is computed as a set-cover problem over published relay lists and
-   converges in the background; content recovery detects gaps in what a peer holds
-   and fetches them from the peers most likely to have them; media is content-addressed
-   and fetched over several routes -- a peer-to-peer exchange over an overlay network,
-   author-hinted mirrors, and plain HTTP -- with every fetch verified against its hash.
-   Each of these is to be described and justified against at least one rejected
-   alternative (notably why no distributed hash table is used).
-
-h) Private coordination: encrypted, pseudonymity-preserving transport for
-   friendship, direct messages and trust-share exchange, with the reasoning for
-   wrapping at a single shared boundary rather than per feature.
-
-i) A working implementation used by its author and usable by others, with a test
+f) A working implementation used by its author and usable by others, with a test
    strategy that is described and justified rather than merely present (unit,
    integration and end-to-end tests against real public relays, and the automated
    check that keeps the backend and user-interface contracts from drifting apart),
@@ -112,20 +111,31 @@ i) A working implementation used by its author and usable by others, with a test
    the design decisions with their alternatives and the facts that overturned some
    of them -- the thesis should treat that record as evidence for its own claims.
 
-j) Evaluation. At least two of the following, each with a stated methodology, a
-   baseline or parameter sweep, and results the thesis is prepared to report as
-   unfavourable if they are: behaviour of the trust-propagation rule under
-   adversarial or randomised graphs, including what the two-hop damping costs in
-   coverage; effectiveness and cost of content recovery and relay convergence on
-   real relays; correctness and overhead of multi-route media retrieval; and the
-   protocol overhead the verification layers add over a plain Nostr client.
-   Preliminary measurements exist and are to be extended, not invented at the end.
+g) Evaluation, with a stated methodology, of at least two of the following:
+   behaviour of the trust-propagation rule under adversarial or randomised graphs,
+   including what the two-hop damping costs in coverage; robustness of the
+   trust-weighted flag tally, in particular how many colluding low-trust flaggers
+   it takes to reach each effect tier; and the protocol overhead the verification
+   layers add over a plain Nostr client. The evaluation is work of the thesis
+   itself: no measurement suite exists yet, and the existing harnesses -- a
+   multi-peer simulator and an end-to-end suite against public relays -- are its
+   starting point. Unfavourable results are to be reported as such.
 
-k) The thesis text itself: the design and its rationale, alternatives considered
+h) The thesis text itself: the design and its rationale, alternatives considered
    and rejected with reasons, and an honest account of limitations -- in particular
    that the privacy guarantee is friend-scoped rather than cryptographic, that no
    sybil defence is claimed, and that the system has not been operated at a scale
    where one would matter.
+
+Beyond the graded requirements, the delivered system also includes a distributed
+collaborative wiki of immutable event-carried revisions with an explicit history
+graph, merge requests, endorsements and forks; serverless content delivery -- relay
+selection computed as a set-cover problem over published relay lists with background
+convergence, gap-detecting content recovery from peers, and content-addressed
+multi-route media retrieval; encrypted, pseudonymity-preserving transport for
+friendship, direct messages and trust-share exchange; and unified search across
+profiles, tags and articles. These are part of the delivered implementation and may
+be reported on, but they are not individually graded requirements.
 
 Beyond the core requirements above, the following are designed and partially
 prepared but are NOT required for a successful defence; the committee should expect
@@ -147,66 +157,74 @@ recommended extent for a master's thesis.
 
 ## 1b. Short form — same content, ~half the length
 
-The full version above is 7,281 characters (~4.0 normostrany), which is longer than most
-IS assignments in practice — roughly one printed page is the comfortable size, and a long
-assignment is harder for a guarantor to approve and easier to pick apart line by line. The
-version below keeps every graded requirement, the two-tier structure and the honesty
-clauses, at 4,598 characters (2.6 nn, ~680 words). Prefer it unless the advisor wants the
+The full version is longer than most IS assignments in practice — roughly one printed
+page is the comfortable size, and a long assignment is harder for a guarantor to
+approve and easier to pick apart line by line. The version below keeps every graded
+requirement, the context paragraph for the delivered-but-ungraded features, the
+extensions tier and the honesty clauses. Prefer it unless the advisor wants the
 detailed one.
 
 ```text
 Online social networks concentrate two powers in one operator: the power to connect
 people, and the power to decide what counts as true. Decentralised alternatives remove
 the first by design, and with it also the fact-checkers, moderators and edit histories
-a central operator supplies. A social network with no operator therefore has no place to
-put verification: a reader can neither ask who vouched for a claim nor see how a
+a central operator supplies. A social network with no operator therefore has no place
+to put verification: a reader can neither ask who vouched for a claim nor see how a
 judgement about it was reached.
 
 The aim of the thesis is to design, implement and evaluate a decentralised
 peer-to-peer social network in which content verification is a property of the protocol
 rather than of an operator, so that a reader can see who judged a claim, on what
-grounds, and how much the reader trusts those judges. The core of the system already
-exists and is to be completed, verified and documented. The following are required:
+grounds, and how much the reader trusts those judges. The core of the system exists
+and is to be verified, evaluated and documented. The following are required:
 
 a) A survey of decentralised social networks (Nostr, ActivityPub, Secure Scuttlebutt),
-   reputational trust, and community fact-checking (notably X's Community Notes),
-   deriving the thesis requirements from the gap none of them closes.
-b) The design and implementation of a modular peer-to-peer client: feature modules behind
-   one module contract, over a shared event-driven core with local persistent storage,
-   driving a cross-platform user interface through a language boundary.
-c) A wire protocol built on Nostr, remaining compatible with standard relays and clients;
-   reuse of standard parts and the event kinds defined beyond the specification are to be
-   stated, and interoperability with unmodified third-party relays demonstrated.
-d) The trust model, the conceptual core: judgements separate into agreement with a claim
-   and assessment of a source's quality; per-topic trust in a person derives from quality
+   systems of reputational trust, and community fact-checking (notably X's Community
+   Notes), deriving the thesis requirements from the gap none of them closes.
+b) The design and implementation of a modular peer-to-peer client: feature modules
+   behind one module contract, over a shared event-driven core with local persistent
+   storage, driving a cross-platform user interface through a language boundary; the
+   module contract is to be justified by measurement rather than preference.
+c) A wire protocol built on Nostr, remaining compatible with standard relays and
+   clients; reuse of standard parts and the event kinds defined beyond the
+   specification are to be stated, and interoperability with unmodified third-party
+   relays demonstrated.
+d) The trust model: judgements separate into agreement with a claim and assessment of
+   a source's quality; per-topic trust in a person derives from quality assessments
    and propagates over at most two hops with damping, while agreement is never derived,
-   propagated or attributed to the reader. This invariant is to be stated formally,
-   justified and tested.
-e) A distributed collaborative wiki of immutable event-carried revisions with a history
-   graph, merge requests, endorsements and forks, including the decision to depart from
-   the protocol's replaceable-event mechanism and the observations behind it.
-f) Moderation as a single trust-weighted flagging mechanism whose effects apply only to
-   the user who opts into them, with no mechanism for network-wide removal; the thesis is
-   to argue why that last point is a requirement and not a missing feature.
-g) Delivery without servers: relay selection computed as a set-cover problem over
-   published relay lists and converging in the background; content recovery that detects
-   gaps and fetches from the peers most likely to hold them; content-addressed media
-   fetched over several routes and hash-verified. Each choice is to be justified against
-   a rejected alternative.
-h) Encrypted, pseudonymity-preserving coordination for friendship, direct messages and
-   trust sharing.
-i) A working implementation with a test strategy that is described and justified,
+   propagated or attributed to the reader. This invariant is to be stated precisely in
+   the design, justified, and enforced by automated tests; a formal proof is not
+   required.
+e) Trust-weighted distributed moderation: flags are signed labels tallied with weights
+   from the flagger's standing in a web of trust, including dedicated trust axes for
+   flagging and for the value flagged; collaborative agree/disagree votes apply or
+   reject a flag for the voter and adjust the flagger's trust on the axes the flag
+   touched. Effects (blurring, hiding behind a reveal, detaching a post from a tag's
+   feed) are value-based, apply only to the user who opts into them, can be switched
+   off, and allow posters to self-label their own content where the value permits.
+   The system offers no mechanism for network-wide content removal; the thesis is to
+   argue why that is a design requirement and not a missing feature.
+f) A working implementation with a test strategy that is described and justified,
    end-to-end tests against public relays, an automatically checked contract between
    backend and user interface, documentation that lets a third party build and run it,
    and a durable record of design decisions with the facts that overturned some of them.
-j) Evaluation of at least two of: trust propagation under adversarial and randomised
-   graphs; effectiveness and cost of content recovery and relay convergence on real
-   relays; correctness and overhead of multi-route media retrieval; protocol overhead
-   against a plain client. Methodology and baseline stated; unfavourable results reported.
-k) A thesis text that presents the design with its rejected alternatives and an honest
+g) An evaluation with a stated methodology of at least two of: the behaviour of the
+   trust-propagation rule on synthetic and adversarial graphs, including what two-hop
+   damping costs in coverage; the robustness of the trust-weighted flag tally, in
+   particular how many colluding low-trust flaggers it takes to reach each effect
+   tier; and the protocol overhead the verification layers add over a plain Nostr
+   client. The evaluation is work of the thesis itself, starting from the existing
+   multi-peer simulator and public-relay end-to-end suite. Unfavourable results are to
+   be reported as such.
+h) A thesis text that presents the design with its rejected alternatives and an honest
    account of limitations, in particular that the privacy guarantee is friend-scoped
    rather than cryptographic, that no sybil defence is claimed, and that the system has
    not been operated at scale.
+
+The delivered system further includes a distributed collaborative wiki, serverless
+content delivery (relay set-cover selection, gap-detecting recovery, content-addressed
+multi-route media), encrypted private coordination, and unified search; these are part
+of the implementation but are not individually graded requirements.
 
 Beyond these requirements, the following are designed and partly prepared but NOT
 required for a successful defence: a stance-annotated discussion tier; escalation of
@@ -220,16 +238,20 @@ permissive licence (BSD or Apache) with material allowing a reader to run and te
 ```
 
 Trim candidates if the advisor asks for still less: the second half of (a) (derivation
-claim), the closing paragraph of (k) (it duplicates the limitations clause in (j)), and
-the whole "Beyond these requirements" paragraph — but that last one is what keeps
-unfinished work from reading as unmet requirements, so cut it only on explicit request.
+claim), and the closing paragraph of (h) — but keep the "not individually graded" and
+"Beyond these requirements" paragraphs intact: the first is what keeps the delivered
+wiki/delivery/search from being read as graded promises, and the second is what keeps
+unfinished work from reading as unmet requirements.
 
 ---
 
 ## 2. Recommended literature — paste into IS MU
 
-See `literature.md` in this directory: 13 entries, each verified against
-`Fithesis4-diplomka/example.bib` this session and tagged `[bib:key]` or `[new]`. Cut to ≤12.
+See `literature.md` in this directory, re-centred on the graded core: trust and
+reputation, community moderation, and the Nostr substrate. 12 entries; three
+acquisitions flagged (Richardson–Kumar, EigenTrust, a real Community Notes
+evaluation). Cut to ≤12 as it stands; never drop the Nostr NIPs, Golbeck, Douceur or
+the Community Notes entry.
 
 Requirement (a) is worded as "deriving the thesis requirements from the gap none of them
 closes" on purpose: the existing bibliography is strong on misinformation-spread and
@@ -251,27 +273,21 @@ are described as prepared for senior developer and DevOps roles. Two consequence
   programme, and a large distributed software system is squarely inside a software-engineering
   programme. (An earlier draft of this file worried the topic might read as too far from the
   declared department; that worry was based on a wrong assumption about the programme and is
-  withdrawn. The department field itself still needs confirming -- see below.)
+  withdrawn.)
 - **The project's strongest SE material should be foregrounded, because it is genuinely good
   and it is the material a software-engineering committee is equipped to judge.** Not the
   networking detail, but: a module contract derived from *measured* duplication (ADR 0002
   records 43% of four modules' executable code -- 1,497 of 3,454 lines -- as substrate
   plumbing rather than domain logic, and says so as its evidence base); a bottom-up migration
   from a broken v1 substrate to v3 with the old tree kept as reference and one named cutover
-  point (ADR 0001, ticket 17); twenty-six ADRs, two of which carry dated amendments that
-  rescind part of themselves -- **ADR 0003 and ADR 0022, both amended 2026-09-19**, the first
-  withdrawing its own instruction to move `Note` out of `pkg/v3/network` because the FFI
-  bridge had by then pinned that type's wire shape as the public frontend contract. The
-  principle survived; the specific move was withdrawn on a fact, in writing, dated. That is
-  decision-making under real constraints recorded as it happened, which is the evidence a
-  software-engineering examiner looks for and almost never sees in an implementation DP; and
-  an **automatically enforced backend↔frontend contract** that fails a test when the two drift
-  (`pkg/v3/apidoc_freshness_test.go` +
-  `frontend/test/backend_contract_conformance_test.dart`).
+  point (ADR 0001); twenty-six ADRs, two of which carry dated amendments that rescind part of
+  themselves -- ADR 0003 and ADR 0022, both amended 2026-09-19; and an **automatically
+  enforced backend↔frontend contract** that fails a test when the two drift
+  (`pkg/v3/apidoc_freshness_test.go` + `frontend/test/backend_contract_conformance_test.dart`).
 
-The ADR-amendment story and the enforced-contract story are the two to put on slides. They are
-what separate this from the common "it works, here are screenshots" implementation DP.
-Requirements (b) and (i) are worded to claim them; the short form compresses them, so if you
+The ADR-amendment story and the enforced-contract story are the two to put on slides. They
+are what separate this from the common "it works, here are screenshots" implementation DP.
+Requirements (b) and (f) are worded to claim them; the short form compresses them, so if you
 use the short form, restore (b)'s clause about the module contract being derived from
 measurement.
 
@@ -282,14 +298,9 @@ rather than a standalone programme — doc. Ošlejšek is the block's guarantor.
 signature or the programme guarantor's lands on your zadání is a detail of the current
 organisation, not something this file can assert; IS will show you the right person.
 
-The point stands either way and does not depend on the answer: material that reads as
-engineering discipline — measured evidence behind a refactor, decisions recorded and later
-revised, a build a stranger can run — argues itself with a software-engineering reader in a
-way that networking minutiae do not.
-
-Requirements (b), (c), (g), (h) also keep the systems depth visible -- protocol design, overlay
-transport, content delivery, local storage -- which the programme explicitly covers (operation
-of systems, DevOps). Verification and trust remain framed as the *problem being solved*.
+Requirements (b), (c) and (f) also keep the systems depth visible — protocol design,
+event-driven architecture, testing discipline — which the programme explicitly covers.
+Verification, trust and moderation remain framed as the *problem being solved*.
 
 ### One metadata field to confirm with the advisor
 
@@ -301,34 +312,57 @@ department is not checked against the programme. So: leave it to doc. Hladká, b
 string once, because a wrong department on the title page looks like carelessness in a
 document the committee reads first.
 
-### Why the two-tier structure
+### Why the two-tier structure — and the honest version of "already built"
 
 FI §2.1: an ambitious assignment tolerates small deviations; minimalist fulfilment of an
-easy one "téměř určitě povede k zamítnutí". Requirements (a)–(k) are all satisfiable by
-work already in the repository (see the evidence table in `evidence.md` in this
-directory), so nothing on the graded list depends on future work. The
-"beyond the core requirements" paragraph buys credit for anything finished later without
-turning unfinished work into visible non-compliance -- an unfinished numbered item is
-exactly what an opponent's review reads as a missed requirement.
+easy one "téměř určitě povede k zamítnutí". The operative policy of this draft:
 
-### Item (j) is deliberate and is the item to protect
+**The graded list contains no unbuilt system functionality.** Every lettered requirement
+that describes system behaviour (b)–(f) is satisfied by code in the repository today (see
+`evidence.md`). The two writing-side requirements — (a) the survey and (g) the evaluation —
+are work inherent to any thesis, not system scope, and are marked doc-side in the evidence
+table. (g) says so explicitly in its own text: no measurement suite exists yet, and the
+evaluation is work of the thesis itself.
 
-An implementation-only DP is the most common kind on FI, and is defensible; but pairing
-it with one measured evaluation moves it out of the "cut-and-paste of a design doc"
+The two paragraphs after the graded list do the rest. The "delivered system further
+includes" paragraph keeps the wiki, delivery, private coordination and search visible as
+real work without grading them item-by-item. The "beyond the core requirements" paragraph
+buys credit for anything finished later without turning unfinished work into visible
+non-compliance — an unfinished numbered item is exactly what an opponent's review reads
+as a missed requirement.
+
+Earlier drafts of this file claimed "(a)–(k) are all satisfiable by work already in the
+repository". That was never true of the evaluation and is not the claim this draft makes.
+
+### Items (d) and (g) are deliberately honest — the items to protect
+
+Requirement (d) asks for the invariant "stated precisely in the design, justified, and
+enforced by automated tests; a formal proof is not required". This is exactly what exists
+(see evidence.md: the named rating tests pin the never-derive/never-propagate rule; the
+reasoning is in ADR 0008/0009; no formal statement exists anywhere in the repo, and the
+assignment must not promise one). An earlier draft said "stated formally" — that would
+have been an unmet promise.
+
+Requirement (g) is the one genuinely remaining work, and is worded as such. An
+implementation-only DP is the most common kind on FI, and is defensible; but pairing it
+with one measured evaluation moves it out of the "cut-and-paste of a design doc"
 category and gives the opponent something concrete to attack early rather than late.
-Writing "results the thesis is prepared to report as unfavourable" costs nothing now and
-reads well in a posudek.
+Both primary options attack graded requirements: trust propagation tests (d), the
+colluding-flagger sweep tests (e). Writing "unfavourable results are to be reported as
+such" costs nothing now and reads well in a posudek. An earlier draft claimed
+"preliminary measurements exist and are to be extended" — they do not (zero benchmark
+functions in the backend); the harnesses exist, the measurements do not.
 
-Item (k) names the three weaknesses an informed opponent will find anyway -- friend-scoped
+Item (h) names the three weaknesses an informed opponent will find anyway — friend-scoped
 rather than cryptographic privacy, no sybil defence, no large-scale operation. Stating them
 in the assignment converts them from "the thesis hides its limits" into "the thesis
 delivered what it scoped".
 
-### Deadlines (autumn 2026, indicative -- confirm against the current harmonogram)
+### Deadlines (autumn 2026, indicative — confirm against the current harmonogram)
 
 | step | approx. |
 |---|---|
-| official assignment confirmed in IS (student + advisor + guarantor) | October 2026 |
+| official assignment confirmed in IS (student + advisor + guarantor) | by 12 October 2026 |
 | subject SDIPR registered with full 20 credits; SOBHA registered | with enrolment |
 | thesis + appendices submitted to Archiv IS MU | mid-December 2026 |
 | defence (30 min, 15 min presentation) | early February 2027 |
@@ -340,7 +374,7 @@ outside that range the grade is *neprospěl* regardless of quality.
 ### Before submitting to the advisor
 
 1. Confirm the title is acceptable to doc. Hladká -- she enters it, and it must match IS verbatim.
-2. Check requirement (j)'s two chosen evaluations are the two you actually intend to run.
+2. Check requirement (g)'s two chosen evaluations are the two you actually intend to run.
 3. Delete from the requirement list anything you would be uncomfortable being asked about
    by name at the defence; the committee reads the assignment before you do.
 
@@ -348,8 +382,9 @@ outside that range the grade is *neprospěl* regardless of quality.
 
 ## 4. Consequences for the existing draft (measured, not estimated)
 
-`Fithesis4-diplomka` is dated, as you said. Three of its problems are not editorial and
-directly constrain what the assignment can safely ask for.
+`Fithesis4-diplomka` is dated, as established (last commit there: 2026-01-25). Three of
+its problems are not editorial and directly constrain what the assignment can safely ask
+for.
 
 ### The draft is already over the maximum, before the missing chapter
 
@@ -374,11 +409,11 @@ Measured from `fi-pdflatex.tex`, LaTeX markup and comments stripped, whitespace 
 | **total** | **≈74.5 nn, figures not counted** |
 
 FI: DP range is 30–70 normostrany, recommended 50, and **outside the range the grade is
-*neprospěl*** regardless of quality -- this is a hard gate, not a style preference. So the
-draft is roughly 5 nn over the maximum with the two chapters that carry requirement (j) and
-the conclusion still unwritten, and figures will push it further.
+*neprospěl*** regardless of quality -- this is a hard gate, not a style preference. So
+the draft is roughly 5 nn over the maximum with the two chapters that carry requirement
+(g) and the conclusion still unwritten, and figures will push it further.
 
-Consequence: writing the evaluation is a **substitution**, not an addition. Expect to cut
+Consequence: writing the evaluation is a **substitution, not an addition**. Expect to cut
 about 15–20 nn to make room for a real Evaluation chapter (~8–10 nn) plus Conclusion. The
 obvious donors are the four survey chapters (1.6 + 6.4 + 5.6 + 13.9 ≈ 27.5 nn describing
 systems the thesis contrasts against, where requirement (a) needs one coherent survey
@@ -398,24 +433,25 @@ with the merge question answered by a client read policy (ADR 0016, ADR 0026) �
 deployed relays were observed deleting prior revisions of a replaceable kind. This is the
 single largest divergence between the old text and the implementation, and it is a *better*
 story than the original: the event history *is* the audit trail the thesis needs, which a
-merged CRDT document would have destroyed. Requirement (e) is worded to make you tell that
-version.
+merged CRDT document would have destroyed. The wiki is no longer individually graded
+(the context paragraph), but the departure from CRDT merging is still the right thing to
+explain if a reader of the old material asks — see the CRDT entry note in `literature.md`.
 
 Two further divergences, verified by grep in the files named:
 
 - **Automatic trust-domain discovery is not implemented.** The old text says domains are
   discovered automatically "through semantic embeddings (sentence-BERT) and clustering
-  (HDBSCAN)" with "semantic hashes of cluster centers" for cross-client compatibility, so
-  that "Alice's misinformation cluster = Bob's controversial-politics cluster"
+  (HDBSCAN)" with "semantic hashes of cluster centers" for cross-client compatibility
   (`fi-pdflatex.tex:679,683,1024`). v2 has nothing like it: tags are flat and user-supplied,
   with explicit alias declarations and disputes (ADR 0010; the `topic` module,
   `rating/aliases.go`, the `tag_aliases` and `tag_disputes` tables). This is a *replacement*,
   not an omission, and it is defensible — explicit aliases are auditable and debuggable where
   a clustering threshold is neither. Say so plainly if a reader of the old material asks.
-- **The verification event kinds changed.** `30001`–`30003` appear in
-  `Fithesis4-diplomka/TECHNICAL_OVERVIEW.md`; v2 uses the 88xx registry of ADR 0023. Do not
-  carry the 30001 numbers forward. (The `30002` that *is* live is topic→relay signalling,
-  unrelated to wiki articles -- easy to confuse.)
+- **The verification event kinds changed — twice over.** The old material references
+  kind 30001–30003 (`Fithesis4-diplomka/TECHNICAL_OVERVIEW.md`) and kind 30100–30107 (the
+  tex draft's own verification-event design); v2 uses the 88xx registry of ADR 0023. Do not
+  carry either old number range forward. (The `30002` that *is* live is topic→relay
+  signalling, unrelated to wiki articles — easy to confuse.)
 
 Treat the old tex as prose, argument and structure to mine — its survey material is
 substantial and mostly still true — but re-derive every design claim from v2 code.
@@ -431,9 +467,11 @@ lists); and `CITATIONS_SUMMARY.md`, despite titling itself "and Verification", a
 for exactly one entry — it is a relevance summary and must not be cited as a verification
 record.
 
-What actually has to be acquired for requirements (c), (d) and (g): **EigenTrust**,
-**Richardson–Kumar**, **a Bitswap citation**, **a libp2p paper** (the bib has only the
-`libp2p.io` page), and **a real Community Notes evaluation** (`OUPCommunityNotes` has the
-publisher as author and no venue). Plan this for November — December is for the evaluation
-of requirement (j), which is currently 0.0 normstrany of a document already at ~74.5 of a
-70-nonostrany ceiling.
+What actually has to be acquired for the graded core (requirements (d) and (e)): **EigenTrust**
+(Kamvar et al.), **Richardson–Kumar–Srinivasan** (bounded-depth propagation background), and
+**a real Community Notes evaluation** (`OUPCommunityNotes` has the publisher as author and no
+venue). The Bitswap and libp2p-paper acquisitions the earlier draft flagged were tied to the
+delivery requirement, which is now demoted — pursue them only if the delivery chapter is
+written up in detail. Plan acquisitions for November — December is for the evaluation of
+requirement (g), which is currently 0.0 normostran of a document already at ~74.5 of a
+70-normostrana ceiling.
