@@ -203,6 +203,18 @@ abstract final class BackendEndpoints {
   static const String moderationPostLabels = 'postLabels';
   static const String moderationFriendFlags = 'friendFlags';
 
+  // ── moderation, wayfinder ticket 02 (the vote tally) ─────────────────────
+  //
+  // vote answers the middle tier's agree/disagree question: a signed
+  // kind:8805 event that applies the label for the voter and moves the
+  // flagger's flagging-trust (disagree is the distributed undo).
+  // getEffects/setEffects are the acting-effects kill-switch (blur,
+  // hide, detach off; badges only).
+
+  static const String moderationVote = 'vote';
+  static const String moderationGetEffects = 'getEffects';
+  static const String moderationSetEffects = 'setEffects';
+
   // ── retention (cache budgets, implicit-endorsement ticket 04) ───────────
 
   static const String retentionGet = 'get';
@@ -316,6 +328,9 @@ abstract final class BackendEndpoints {
       moderationFlag,
       moderationPostLabels,
       moderationFriendFlags,
+      moderationVote,
+      moderationGetEffects,
+      moderationSetEffects,
     ],
     // Retention (implicit-endorsement ticket 04): RetroShare-style cache
     // budgets. get/set power the Storage settings section; run fires on

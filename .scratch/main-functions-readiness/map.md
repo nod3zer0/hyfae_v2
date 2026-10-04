@@ -70,6 +70,8 @@ deliverables.
 | Attach context | **ready** | `post.attachContext` + flag Reason field + `add_context_sheet.dart` |
 | Contribution visibility (cached/used/served) | **degraded** | swarm stats + media cache stats + relay coverage exist; `p2p_ledger` has zero writers (dead without the swarm running); no bridging in scope |
 | Contribution configurable | **degraded** | `retention.set` per-scope budgets + swarm toggle; no byte-level media cache budget in UI |
+| Aliasing and alias sharing | **degraded-design** | ad-hoc per site (name strings, d-tag pairs, tag vocabularies); no shared mechanism → ticket 08 (user's live-test note: used "throughout the whole app on lot of places") |
+| Visible load-more / backfill trigger | **degraded** | backfill is invisible-labor only (scroll, tick, sweep); no profile-posts or comment-thread load-more button → ticket 09 (user's live-test note) |
 
 ## Decisions so far
 

@@ -91,6 +91,22 @@ type Post struct {
 	// module's TrustApplier pattern). Nil in an engine without rating —
 	// related then matches literal tags only, never an error.
 	aliases aliasQuerier
+	// detacher is the moderation seam behind wayfinder ticket 02's
+	// off-topic effect: an applied-tier off-topic/<tag> label detaches
+	// the tag from the labelled post at read time, so the post leaves
+	// that tag's feed. Resolved at Provision like aliases (the same
+	// optional-by-design pattern — post never imports moderation's
+	// package); nil in an engine without moderation, where tag feeds
+	// render exactly as before.
+	detacher labelDetacher
+}
+
+// labelDetacher is the moderation module's read-time detach surface,
+// resolved as a sibling so post never imports the moderation package
+// (the aliasQuerier seam's pattern, itself the wiki module's
+// TrustApplier pattern).
+type labelDetacher interface {
+	DetachedTags(ctx context.Context, postID string) map[string]bool
 }
 
 // followsHost is the optional widening of relay.Host the related rail
@@ -161,6 +177,13 @@ func (p *Post) Provision(ctx module.Context) error {
 	if anyMod, err := ctx.Module("rating"); err == nil {
 		if q, ok := anyMod.(aliasQuerier); ok {
 			p.aliases = q
+		}
+	}
+	// The off-topic detach seam, resolved the same way from moderation.
+	p.detacher = nil
+	if anyMod, err := ctx.Module("moderation"); err == nil {
+		if d, ok := anyMod.(labelDetacher); ok {
+			p.detacher = d
 		}
 	}
 	return nil
@@ -753,6 +776,7 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 			}
 		}
 		sort.Slice(notes, func(i, j int) bool { return notes[i].Timestamp.After(notes[j].Timestamp) })
+		notes = p.detachOffTopic(ctx, notes, tag)
 		notes = capFeed(notes, req.Limit)
 		engaged, err := p.attachEngagement(ctx, notes)
 		if err != nil {
@@ -794,6 +818,12 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 			return FeedResponse{}, err
 		}
 	}
+	// The off-topic detach (wayfinder ticket 02): an applied-tier
+	// off-topic/<tag> label removes the post from this tag's feed at
+	// read time — the post keeps existing, keeps its stored tags, stays
+	// in every other feed; only this tag's assembly skips it. Noop in an
+	// engine without moderation or with the effects kill-switch off.
+	notes = p.detachOffTopic(ctx, notes, tag)
 	notes = capFeed(notes, req.Limit)
 	engaged, err := p.attachEngagement(ctx, notes)
 	if err != nil {
@@ -803,6 +833,25 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 		consulted = []string{} // wire shape: always a JSON array
 	}
 	return FeedResponse{Posts: engaged, ConsultedRelays: consulted}, nil
+}
+
+// detachOffTopic filters notes whose this-tag membership a label has
+// revoked: moderation's DetachedTags reports, per post, the tags read
+// assembly should drop. One call per note (the no-IN-list idiom) — a
+// tag feed is capped small by construction, and the moderation seam is
+// nil in every engine that boots post without moderation.
+func (p *Post) detachOffTopic(ctx context.Context, notes []network.Note, tag string) []network.Note {
+	if p.detacher == nil || tag == "" || len(notes) == 0 {
+		return notes
+	}
+	out := notes[:0]
+	for _, n := range notes {
+		if p.detacher.DetachedTags(ctx, n.ID)[tag] {
+			continue
+		}
+		out = append(out, n)
+	}
+	return out
 }
 
 // DiscoveryFeedRequest asks for the bounded cold-start sample

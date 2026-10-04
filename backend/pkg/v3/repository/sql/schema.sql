@@ -281,7 +281,7 @@ CREATE TABLE IF NOT EXISTS post_labels (
     value        TEXT NOT NULL,
     reason       TEXT NOT NULL DEFAULT '',
     created_at   INTEGER NOT NULL,
-    PRIMARY KEY (post_id, labeler_pubkey)
+    PRIMARY KEY (post_id, labeler_pubkey, namespace, value)
 );
 
 CREATE INDEX IF NOT EXISTS idx_post_labels_labeler ON post_labels(labeler_pubkey);

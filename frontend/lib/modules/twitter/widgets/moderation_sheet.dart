@@ -22,15 +22,21 @@ class ModerationSheet extends ConsumerStatefulWidget {
     super.key,
     required this.postId,
     required this.authorNickname,
+    this.postTags = const <String>[],
   });
 
   final String postId;
   final String authorNickname;
 
+  /// The post's current tags — the off-topic picker's choices (the
+  /// value is sent as `off-topic/<tag>`).
+  final List<String> postTags;
+
   static Future<void> show(
     BuildContext context, {
     required String postId,
     required String authorNickname,
+    List<String> postTags = const <String>[],
   }) {
     return showModalBottomSheet<void>(
       context: context,
@@ -39,6 +45,7 @@ class ModerationSheet extends ConsumerStatefulWidget {
       builder: (_) => ModerationSheet(
         postId: postId,
         authorNickname: authorNickname,
+        postTags: postTags,
       ),
     );
   }
@@ -57,8 +64,12 @@ class _ReasonOption {
 }
 
 /// The starter vocabulary (tracker-reconciliation ticket 14 disposition,
-/// round 3+5): shipped for interoperability, open to extension. Values
-/// are grouped under their namespace severity.
+/// round 3+5; wayfinder ticket 02 added the off-topic and nsfw values):
+/// shipped for interoperability, open to extension. Values are grouped
+/// under their namespace severity. The off-topic value is sent as
+/// `off-topic/<tag>` — the strongest effect, detaching the post from that
+/// tag's feed for readers whose trust applies the label. The sheet
+/// substitutes the `<tag>` placeholder with the picked tag.
 const List<(String, List<_ReasonOption>)> _starterVocabulary =
     <(String, List<_ReasonOption>)>[
   (
@@ -73,6 +84,8 @@ const List<(String, List<_ReasonOption>)> _starterVocabulary =
   (
     'Notes',
     <_ReasonOption>[
+      _ReasonOption('annotation', 'off-topic/<tag>', 'Off-topic (picks a tag)'),
+      _ReasonOption('annotation', 'nsfw', 'NSFW (self-label allowed)'),
       _ReasonOption('annotation', 'missing-source', 'Missing source'),
       _ReasonOption('annotation', 'outdated', 'Outdated'),
       _ReasonOption('annotation', 'cw-violence', 'Content warning: violence'),
@@ -91,6 +104,7 @@ const List<(String, List<_ReasonOption>)> _starterVocabulary =
 
 class _ModerationSheetState extends ConsumerState<ModerationSheet> {
   _ReasonOption? _selected;
+  String? _offTopicTag;
   final TextEditingController _reasonController = TextEditingController();
   final TextEditingController _customValueController = TextEditingController();
   bool _submitting = false;
@@ -102,13 +116,32 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
     super.dispose();
   }
 
+  /// Resolves the value this submission sends: the off-topic option
+  /// with its picked tag substituted (`off-topic/<tag>`), else the
+  /// custom value, else the option's own value.
+  String get _resolvedValue {
+    final _ReasonOption? selected = _selected;
+    if (selected == null) return '';
+    final String custom = _customValueController.text.trim();
+    if (custom.isNotEmpty) return custom;
+    if (selected.value == 'off-topic/<tag>') {
+      return 'off-topic/${_offTopicTag ?? ''}';
+    }
+    return selected.value;
+  }
+
   Future<void> _submit() async {
     final _ReasonOption? selected = _selected;
     if (selected == null || _submitting) return;
-    // Custom value under the selected namespace — open vocabulary, any
-    // string is valid; the picked option's namespace carries over.
-    final String custom = _customValueController.text.trim();
-    final String value = custom.isNotEmpty ? custom : selected.value;
+    // The off-topic option needs a picked tag — a bare off-topic/ with
+    // an empty tag names no feed.
+    if (selected.value == 'off-topic/<tag>' && (_offTopicTag == null || _offTopicTag!.isEmpty)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Pick which tag the post is off-topic for')),
+      );
+      return;
+    }
+    final String value = _resolvedValue;
     setState(() => _submitting = true);
     try {
       await EngineHelper.sendCommand(
@@ -121,6 +154,10 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
           'value': value,
           'reason': _reasonController.text.trim(),
         },
+        // The off-topic self-label rule: the author flagging their own
+        // post off-topic is rejected by the backend (the untag is their
+        // own mechanism), so the sheet never sends it — but the local
+        // copy explains the distinction for the values that do apply.
       );
       // The viewer's own label is trusted outright on the next read.
       ref.invalidate(postLabelsProvider(widget.postId));
@@ -213,6 +250,28 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
               ],
             ),
             const SizedBox(height: HyfaeTokens.space2),
+          ],
+
+          // The off-topic tag picker: which feed the post doesn't belong
+          // in. Rendered only for the off-topic option, seeded with the
+          // post's own tags (an off-topic flag is about one of them).
+          if (_selected?.value == 'off-topic/<tag>') ...<Widget>[
+            const SizedBox(height: HyfaeTokens.space2),
+            Text('Off-topic for which tag?', style: HyfaeText.label),
+            const SizedBox(height: HyfaeTokens.space1),
+            Wrap(
+              spacing: HyfaeTokens.space1,
+              runSpacing: HyfaeTokens.space1,
+              children: <Widget>[
+                for (final String tag in widget.postTags)
+                  ChoiceChip(
+                    label: Text('#$tag'),
+                    selected: _offTopicTag == tag,
+                    onSelected: (_) => setState(
+                        () => _offTopicTag = _offTopicTag == tag ? null : tag),
+                  ),
+              ],
+            ),
           ],
 
           // Custom value: the vocabulary is open, not a closed enum.

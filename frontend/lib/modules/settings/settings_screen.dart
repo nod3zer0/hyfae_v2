@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../shared/engine/engine_helper.dart';
+import '../../shared/engine_provider.dart';
 import '../../shared/theme/app_theme.dart';
+import '../../src/core/contracts/backend_endpoints.dart';
 import '../profile/profile_editor_screen.dart';
 import 'node_status_screen.dart';
 import 'storage_settings_screen.dart';
@@ -15,6 +19,7 @@ class SettingsScreen extends StatelessWidget {
       appBar: AppBar(title: const Text('Settings')),
       body: ListView(
         children: <Widget>[
+          _ModerationEffectsTile(),
           _SettingsSection(
             title: 'Network',
             children: <Widget>[
@@ -197,6 +202,76 @@ class _SettingsSection extends StatelessWidget {
         ...children,
         const Divider(height: 1),
       ],
+    );
+  }
+}
+
+/// The moderation effects kill-switch (wayfinder ticket 02): whether
+/// label effects act (nsfw blur, spam hide, off-topic detach) or render
+/// as badges only. Reads the current state on open, writes through
+/// moderation.setEffects, defaults to on — the honest empty state is
+/// "on", never a silent off.
+class _ModerationEffectsTile extends ConsumerStatefulWidget {
+  @override
+  ConsumerState<_ModerationEffectsTile> createState() =>
+      _ModerationEffectsTileState();
+}
+
+class _ModerationEffectsTileState extends ConsumerState<_ModerationEffectsTile> {
+  bool? _enabled;
+  bool _writing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final Map<String, Object?> payload = await EngineHelper.sendQuery(
+        engine: ref.read(engineProvider),
+        module: BackendEndpoints.moderationModule,
+        operation: BackendEndpoints.moderationGetEffects,
+        payload: const <String, Object?>{},
+      );
+      if (mounted) {
+        setState(() => _enabled = payload['enabled'] as bool? ?? true);
+      }
+    } catch (_) {
+      // Unreadable stays null — the switch renders its loading state
+      // rather than guessing on or off.
+    }
+  }
+
+  Future<void> _write(bool value) async {
+    if (_writing) return;
+    setState(() => _writing = true);
+    try {
+      await EngineHelper.sendCommand(
+        engine: ref.read(engineProvider),
+        module: BackendEndpoints.moderationModule,
+        operation: BackendEndpoints.moderationSetEffects,
+        payload: <String, Object?>{'enabled': value},
+      );
+      if (mounted) setState(() => _enabled = value);
+    } catch (_) {
+      // A failed write leaves the previous state showing.
+    } finally {
+      if (mounted) setState(() => _writing = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SwitchListTile(
+      secondary: const Icon(Icons.visibility_off_outlined,
+          color: HyfaeColors.accent),
+      title: const Text('Label effects'),
+      subtitle: const Text(
+          'Let trusted flags blur, hide, or detach content. Off: badges only'),
+      value: _enabled ?? true,
+      onChanged: _writing ? null : _write,
     );
   }
 }

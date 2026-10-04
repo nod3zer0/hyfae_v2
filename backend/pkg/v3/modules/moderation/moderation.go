@@ -1,7 +1,38 @@
-// Package moderation implements baseline moderation (ticket 14): one
-// flagging mechanism on kind:1985 NIP-32 labels, weighted by whoever's
-// doing the flagging the same way any other trust signal is — flags from
-// people you trust affect what you see, flags from strangers don't.
+// Package moderation implements trust-weighted flagging (ticket 14,
+// then wayfinder ticket 02's vote tally): one flagging mechanism on
+// kind:1985 NIP-32 labels (built and parsed by pkg/v3/labels, the
+// extraction the ticket decided), weighted by whoever's doing the
+// flagging the same way any other trust signal is — flags from people
+// you trust affect what you see, flags from strangers don't.
+//
+// The tally is weighted, not counted. A labeler at or above
+// flagThreshold applies a label outright (the pre-ticket-02 behavior);
+// below it, labels accumulate per (post, value) with weight, and the
+// accumulated tally decides the tier: applied (at/above
+// flagThreshold), prompt (at/above promptThreshold — the middle tier,
+// rendered as the agree/disagree question with the flag count), or
+// invisible. Weight is the flagger's overall WoT trust plus their
+// accrued flagging-trust (this node's own and its trusted friends'
+// agree/disagree votes on their past flags, the distributed
+// collaborative scoring the ticket decided), plus benefit of the doubt:
+// unscored people inside the follow graph get a small nonzero weight
+// scaled by graph distance (closer = heavier — a lone friend-of-friend
+// flag never applies a label, three of them reach the prompt tier).
+//
+// Votes are published kind:8805 events, never device-local: agreeing
+// casts a signed vote that applies the label for the voter AND raises
+// the flagger's flagging-trust; disagreeing lowers both — which is
+// also the undo semantics, distributed rather than client-local (the
+// ticket's explicit decision, overriding the both-ways draft).
+//
+// Effects are value-based (the extensible base set): nsfw blurs,
+// spam hides-behind-reveal, off-topic/<tag> detaches the tag from the
+// post at read time (the post leaves that tag's feed — the strongest
+// effect, it edits what the tag is; the post module consumes this via
+// its labelDetach sibling seam). Unknown values stay badges. Poster
+// self-labels are allowed for own-content values (nsfw, spoiler, ...),
+// never off-topic. A settings kill-switch (moderation.effects) turns
+// the acting effects off, leaving badges only.
 //
 // There is deliberately no separate track for "illegal" content with
 // special handling, and no "report to operator" path: relay operators
@@ -12,24 +43,21 @@
 // decision. The intended real enforcement is a user choosing to reduce
 // their own trust in someone acting badly, which the friend-flags
 // surface exists to prompt.
-//
-// The namespace is the severity (ADR 0022 as amended by the
-// tracker-reconciliation review): "ugc" for warnings, "annotation" for
-// neutral content notes (the cw-* starter set), "appreciation" for
-// positive signals. Consumers subscribe to and render the namespaces
-// they support; the label-value vocabulary under each is a starter set,
-// open to extension — an unknown value under a known namespace is valid
-// and renders generically, per ADR 0010's accept-and-normalise posture.
 package moderation
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
+	"strings"
+	"time"
 
 	"github.com/nbd-wtf/go-nostr"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/labels"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/messaging"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
@@ -44,29 +72,86 @@ func init() {
 // with any other label consumer, disambiguated by the L namespace tag.
 // Deliberately reused rather than a custom kind (ADR 0011's
 // reuse-by-default): a flag is a label, and standard clients can render
-// it as one.
-const KindLabel = 1985
+// it as one. Alias of labels.Kind now that the construction lives there.
+const KindLabel = labels.Kind
+
+// KindVote is the flag-vote kind (wayfinder ticket 02): a published
+// agree/disagree verdict on one flagger's label, the distributed
+// collaborative-scoring half of the vote tally. 8805 continues rating's
+// 8801-8804 local-signal family — a vote is this node's own trust
+// signal, never a network-wide moderation act.
+const KindVote = 8805
 
 // The three namespaces a flag carries (the mechanism-level severity,
 // ADR 0022 as amended): a warning, a neutral note, or a positive
 // signal. Exactly these three — the namespace is a closed set, unlike
-// the values under it.
+// the values under it. Aliases of the labels package's constants, kept
+// so existing call sites and tests read moderation.Namespace*.
 const (
-	NamespaceUGC          = "ugc"
-	NamespaceAnnotation   = "annotation"
-	NamespaceAppreciation = "appreciation"
+	NamespaceUGC          = labels.NamespaceUGC
+	NamespaceAnnotation   = labels.NamespaceAnnotation
+	NamespaceAppreciation = labels.NamespaceAppreciation
 )
 
 func validNamespace(ns string) bool {
-	return ns == NamespaceUGC || ns == NamespaceAnnotation || ns == NamespaceAppreciation
+	return labels.ValidNamespace(ns)
 }
 
 // flagThreshold is the trust score at and above which a labeler's flag
 // counts as trusted for this node's reads: the same 0.1 the WoT engine
 // itself uses to prune negligible edges (wot.DefaultConfig's Threshold),
 // so a flag from someone the engine already considers noise is noise
-// here too.
+// here too. A single flag at or above it applies a label outright — the
+// pre-ticket-02 rule, preserved.
 const flagThreshold = 0.1
+
+// promptThreshold is the weighted-tally floor of the middle tier: a
+// (post, value) tally below flagThreshold but at or above this surfaces
+// as the interactive agree/disagree prompt. Sits between one
+// friend-of-friend flag (graphDistanceWeight/2 = 0.015, invisible) and
+// three of them (0.045, prompted) — the two anchors the ticket's
+// benefit-of-the-doubt decision names.
+const promptThreshold = 0.03
+
+// graphDistanceWeight is the benefit-of-the-doubt weight a wholly
+// unscored flagger inside the follow graph contributes per flag,
+// divided by their graph distance (1 = direct follow, 2 =
+// friend-of-friend). One direct follow's lone flag (0.03) reaches the
+// prompt tier; one friend-of-friend's (0.015) stays invisible; three
+// friend-of-friends (0.045) prompt.
+const graphDistanceWeight = 0.03
+
+// voteTrustStep is how far one agree/disagree vote moves the flagger's
+// accrued flagging-trust, clamped to [0, 1]. A flagger starts unscored
+// (0, pruned by the WoT engine's own threshold rule); two agrees put
+// them at 0.4, past flagThreshold on the accrual axis alone.
+const voteTrustStep = 0.2
+
+// The flagging-trust axes, persisted in the WoT self vector under
+// reserved tags so no schema migration is needed (the ticket's minimal
+// viable schema: per (viewer, flagger) and per (viewer, flagger, value)):
+// trustTag scores a flagger's judgment overall; valueTrustTag scores
+// their judgment on one label value specifically. Both are local —
+// every node accrues its own view from the votes it sees.
+const (
+	trustTag      = "flag"
+	valueTrustFmt = "flag:%s"
+)
+
+// effectsSetting is the settings key holding the kill-switch JSON
+// ({"enabled":true} by default). When disabled, the acting effects
+// (detach) stop applying and the wire reports applied labels with
+// EffectsEnabled=false so the frontend keeps to badges only.
+const effectsSetting = "moderation.effects"
+
+// offTopicPrefix is the value encoding of the strongest effect: an
+// "off-topic/<tag>" label detaches <tag> from the labelled post at read
+// time — the post leaves that tag's feed. The tag rides in the value
+// rather than a new table column because the ticket decided against
+// widening the label table; the value stays open vocabulary and this is
+// one structured spelling under it.
+const offTopicPrefix = "off-topic/"
+
 
 // Moderation is the module. All state is captured once, at Provision,
 // from module.Context — nothing here is constructed or resolved on its
@@ -85,7 +170,14 @@ type Moderation struct {
 	// module; revision-rooted flags then fail the same way they did
 	// before the bridge existed.
 	wiki repository.WikiRepository
-	self string
+	// follows backs the benefit-of-the-doubt term: unscored flaggers
+	// inside the follow graph still carry small weight, and graph
+	// distance needs the edges. Nil in an engine without the follow
+	// module's edges; those flaggers then weight at their WoT score alone.
+	follows repository.FollowRepository
+	// settings backs the effects kill-switch.
+	settings repository.SettingsRepository
+	self    string
 }
 
 func (*Moderation) HyfaeModule() module.ModuleInfo {
@@ -109,12 +201,14 @@ const wikiKindRevision = 8818
 
 func (m *Moderation) Provision(ctx module.Context) error {
 	m.publish = ctx.Publish
-	m.notes, m.friend, m.wotStore, m.wiki = nil, nil, nil, nil
+	m.notes, m.friend, m.wotStore, m.wiki, m.follows, m.settings = nil, nil, nil, nil, nil, nil
 	if ctx.Store != nil {
 		m.notes = ctx.Store.Notes()
 		m.friend = ctx.Store.Friendship()
 		m.wotStore = ctx.Store.WoT()
 		m.wiki = ctx.Store.Wiki()
+		m.follows = ctx.Store.Follows()
+		m.settings = ctx.Store.Settings()
 	}
 	m.identity = ctx.Identity
 	m.self = ""
@@ -161,7 +255,8 @@ type FlagResponse struct {
 }
 
 // PostLabelsRequest asks how this node should see one post's labels:
-// which count for this viewer (trusted) and which don't (untrusted).
+// which count for this viewer (trusted) and which don't (untrusted),
+// plus the weighted tally's tier classification per (namespace, value).
 type PostLabelsRequest struct {
 	PostID string `json:"postId"`
 }
@@ -174,15 +269,45 @@ type TrustedLabel struct {
 	// FlaggerTrust is this node's overall trust in the labeler at read
 	// time, 0 when unrated.
 	FlaggerTrust float64 `json:"flaggerTrust"`
+	// Weight is the flagger's full label weight this read computed: the
+	// overall trust, the accrued flagging-trust axes, and the follow
+	// graph's benefit of the doubt. The raw material behind the tally.
+	Weight float64 `json:"weight"`
+}
+
+// AppliedLabel is one (namespace, value) tally as this viewer sees it:
+// every labeler currently carrying that value on this post, summed by
+// full weight, classified into a tier. The render tiers (wayfinder
+// ticket 02): applied labels act (blur, hide, detach, badge); prompt
+// labels surface the agree/disagree question with the flag count; a
+// tally below promptThreshold is invisible and never appears here.
+type AppliedLabel struct {
+	Namespace string `json:"namespace"`
+	Value     string `json:"value"`
+	// Tally is the sum of every carrier's weight.
+	Tally float64 `json:"tally"`
+	// FlagCount is how many labelers currently carry this value.
+	FlagCount int `json:"flagCount"`
+	// SelfLabel is true when the post's own author is a carrier — their
+	// own-content claim (nsfw, spoiler), weighted at 1 by the
+	// self-label rule, never off-topic.
+	SelfLabel bool `json:"selfLabel"`
 }
 
 // PostLabelsResponse splits one post's labels by whether the viewer
-// trusts the labeler: filter-or-collapse decisions consume Trusted,
-// ignore Untrusted. Which posts get collapsed is the frontend's call —
+// trusts the labeler (the legacy split the badge row reads) and adds
+// the weighted tally's tier classification: which (namespace, value)
+// pairs applied, which prompted. Filter-or-collapse decisions consume
+// the applied half; which posts get collapsed is the frontend's call —
 // this module never hides anything on its own.
 type PostLabelsResponse struct {
 	Trusted   []TrustedLabel `json:"trusted"`
 	Untrusted []TrustedLabel `json:"untrusted"`
+	Applied   []AppliedLabel `json:"applied"`
+	Prompt    []AppliedLabel `json:"prompt"`
+	// EffectsEnabled reports the kill-switch: false means the acting
+	// effects (blur, hide, detach) must not render — badges only.
+	EffectsEnabled bool `json:"effectsEnabled"`
 }
 
 // FriendFlagsRequest asks which direct friends have been flagged by
@@ -205,18 +330,64 @@ type FriendFlagsResponse struct {
 	Flags []FriendFlag `json:"flags"`
 }
 
+// VoteRequest is the middle tier's answer: the viewer's agree or
+// disagree on one flagger's label (wayfinder ticket 02). Agreeing casts
+// a signed vote that applies the label for the voter and raises the
+// flagger's flagging-trust (overall and for this value); disagreeing
+// lowers both — the distributed undo, never a client-local dismissal.
+type VoteRequest struct {
+	PostID  string `json:"postId"`
+	Labeler string `json:"labeler"`
+	// Namespace and Value name the label being voted on: the flagger's
+	// current label this tally classified.
+	Namespace string `json:"namespace"`
+	Value     string `json:"value"`
+	Agree     bool   `json:"agree"`
+}
+
+// VoteResponse echoes the vote's wire fate and the flagger's accrued
+// flagging-trust after the adjustment.
+type VoteResponse struct {
+	Published bool    `json:"published"`
+	FlaggerTrust float64 `json:"flaggerTrust"`
+}
+
+// EffectsRequest reads the kill-switch.
+type EffectsRequest struct{}
+
+// EffectsResponse reports whether the acting effects (blur, hide,
+// detach) apply. Badge rendering is never switched off — a label a
+// viewer trusted always stays visible as a badge.
+type EffectsResponse struct {
+	Enabled bool `json:"enabled"`
+}
+
+// SetEffectsRequest writes the kill-switch.
+type SetEffectsRequest struct {
+	Enabled bool `json:"enabled"`
+}
+
 func (m *Moderation) Operations() []module.Operation {
 	return []module.Operation{
 		module.Op("flag", m.handleFlag),
 		module.Op("postLabels", m.handlePostLabels),
 		module.Op("friendFlags", m.handleFriendFlags),
+		module.Op("vote", m.handleVote),
+		module.Op("getEffects", m.handleGetEffects),
+		module.Op("setEffects", m.handleSetEffects),
 	}
 }
 
 // handleFlag signs and publishes a kind:1985 NIP-32 label — one
 // flagging mechanism, never a local-only action, never a removal. The
-// L tag carries the namespace, the l tag the (value, namespace) pair,
-// the e tag the flagged post, per NIP-32's labelled-event shape.
+// event is built by labels.Build (the extracted shared construction),
+// so the wire shape can never drift from what labels.Parse reads back.
+//
+// Poster self-labels are allowed for own-content values (nsfw, spoiler,
+// the cw-* starter set) and rejected for off-topic — the author
+// untagging their own post is the off-topic mechanism for their own
+// content, so an author's off-topic flag is meaningless, not merely
+// untrusted.
 func (m *Moderation) handleFlag(ctx context.Context, req FlagRequest) (FlagResponse, error) {
 	if req.PostID == "" {
 		return FlagResponse{}, fmt.Errorf("moderation: postId is required")
@@ -230,18 +401,11 @@ func (m *Moderation) handleFlag(ctx context.Context, req FlagRequest) (FlagRespo
 	if err := m.rootExists(ctx, req.PostID); err != nil {
 		return FlagResponse{}, err
 	}
-
-	evt := nostr.Event{
-		PubKey:    m.self,
-		Kind:      KindLabel,
-		Content:   req.Reason,
-		CreatedAt: nostr.Now(),
-		Tags: nostr.Tags{
-			{"e", req.PostID},
-			{"L", req.Namespace},
-			{"l", req.Value, req.Namespace},
-		},
+	if err := m.checkSelfLabel(ctx, req); err != nil {
+		return FlagResponse{}, err
 	}
+
+	evt := labels.Build(m.self, req.PostID, req.Namespace, req.Value, req.Reason, time.Now())
 	if err := m.identity.Sign(&evt); err != nil {
 		return FlagResponse{}, fmt.Errorf("moderation: sign: %w", err)
 	}
@@ -254,6 +418,54 @@ func (m *Moderation) handleFlag(ctx context.Context, req FlagRequest) (FlagRespo
 		return FlagResponse{Label: label, Published: false}, nil
 	}
 	return FlagResponse{Label: label, Published: true}, nil
+}
+
+// checkSelfLabel enforces the poster self-label rule: when the flagger
+// is the flagged post's own author, only own-content values (nsfw,
+// spoiler, the cw-* starter set) are valid — never off-topic, which for
+// the author is just an untag they can do directly. A self-label from
+// anyone else's post is an ordinary flag judged by the tally like any
+// other.
+func (m *Moderation) checkSelfLabel(ctx context.Context, req FlagRequest) error {
+	author, err := m.postAuthor(ctx, req.PostID)
+	if err != nil {
+		return nil // not held as a note (a wiki revision): no author rule applies
+	}
+	if author != m.self || !isOffTopicValue(req.Value) {
+		return nil
+	}
+	return fmt.Errorf("moderation: off-topic is not a self-label - untag your own post instead")
+}
+
+// isOffTopicValue reports whether value is the off-topic/<tag> spelling.
+func isOffTopicValue(value string) bool {
+	return strings.HasPrefix(value, offTopicPrefix)
+}
+
+// OffTopicTag splits an off-topic/<tag> value into its tag; ok is false
+// for any other value (the plain badge case).
+func OffTopicTag(value string) (tag string, ok bool) {
+	if !isOffTopicValue(value) {
+		return "", false
+	}
+	tag = strings.TrimPrefix(value, offTopicPrefix)
+	if tag == "" {
+		return "", false
+	}
+	return tag, true
+}
+
+// postAuthor resolves the author of a note this node holds, empty (with
+// no error) when the id is not a held note.
+func (m *Moderation) postAuthor(ctx context.Context, postID string) (string, error) {
+	n, err := m.notes.Get(ctx, postID)
+	if err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			return "", nil
+		}
+		return "", fmt.Errorf("moderation: look up post %q: %w", postID, err)
+	}
+	return n.Author.Node.Pubkey, nil
 }
 
 // rootExists proves the flagged target is real before anything is
@@ -285,11 +497,18 @@ func (m *Moderation) rootExists(ctx context.Context, postID string) error {
 // has no effect on what this viewer sees. Trust comes from a freshly
 // rehydrated engine (the topic module's per-read rule): a trust change
 // takes effect on the next read, no invalidation plumbing.
+//
+// On top of the legacy split, the weighted tally (wayfinder ticket 02):
+// per (namespace, value), every carrier's full weight — overall WoT
+// trust, accrued flagging-trust, and the follow graph's benefit of the
+// doubt — sums into a tally classified into tiers. Applied-tier labels
+// act (the render side decides how); prompt-tier labels surface the
+// agree/disagree question; below that, invisible.
 func (m *Moderation) handlePostLabels(ctx context.Context, req PostLabelsRequest) (PostLabelsResponse, error) {
 	if req.PostID == "" {
 		return PostLabelsResponse{}, fmt.Errorf("moderation: postId is required")
 	}
-	labels, err := m.notes.ListLabels(ctx, req.PostID)
+	rows, err := m.notes.ListLabels(ctx, req.PostID)
 	if err != nil {
 		return PostLabelsResponse{}, err
 	}
@@ -298,9 +517,29 @@ func (m *Moderation) handlePostLabels(ctx context.Context, req PostLabelsRequest
 	if err != nil {
 		return PostLabelsResponse{}, fmt.Errorf("moderation: rehydrate trust graph: %w", err)
 	}
+	author, err := m.postAuthor(ctx, req.PostID)
+	if err != nil {
+		return PostLabelsResponse{}, err
+	}
+	graph := m.followGraph(ctx)
 
-	out := PostLabelsResponse{Trusted: []TrustedLabel{}, Untrusted: []TrustedLabel{}}
-	for _, l := range labels {
+	out := PostLabelsResponse{
+		Trusted:        []TrustedLabel{},
+		Untrusted:      []TrustedLabel{},
+		Applied:        []AppliedLabel{},
+		Prompt:         []AppliedLabel{},
+		EffectsEnabled: m.effectsEnabled(ctx),
+	}
+	// One tally row per (namespace, value), keyed by the pair the wire
+	// reports. The per-row labelers keep their own TrustedLabel shape so
+	// the legacy split and the tally read from one pass.
+	type tallyRow struct {
+		applied  AppliedLabel
+		anyTrustedCarrier bool
+	}
+	tallies := map[[2]string]*tallyRow{}
+
+	for _, l := range rows {
 		// This node's own labels are trusted outright: the WoT engine
 		// tracks trust in others, never a self-edge, and the viewer's own
 		// flags are by definition inputs to their own filtering.
@@ -310,14 +549,117 @@ func (m *Moderation) handlePostLabels(ctx context.Context, req PostLabelsRequest
 		} else {
 			score = 1
 		}
-		tl := TrustedLabel{PostLabel: l, FlaggerTrust: score}
+		weight := m.labelWeight(engine, graph, l, score, author)
+		tl := TrustedLabel{PostLabel: l, FlaggerTrust: score, Weight: weight}
 		if score >= flagThreshold {
 			out.Trusted = append(out.Trusted, tl)
 		} else {
 			out.Untrusted = append(out.Untrusted, tl)
 		}
+
+		key := [2]string{l.Namespace, l.Value}
+		row := tallies[key]
+		if row == nil {
+			row = &tallyRow{applied: AppliedLabel{Namespace: l.Namespace, Value: l.Value}}
+			tallies[key] = row
+		}
+		row.applied.Tally += weight
+		row.applied.FlagCount++
+		if l.LabelerPubkey == author && author != "" {
+			row.applied.SelfLabel = true
+		}
+		if score >= flagThreshold {
+			row.anyTrustedCarrier = true
+		}
+	}
+	for _, row := range tallies {
+		// The apply rule: a single trusted carrier applies outright (the
+		// pre-ticket-02 rule, preserved), else the accumulated tally
+		// must itself reach flagThreshold. A poster's own-content claim
+		// applies without trust — the content-warning use is the author
+		// marking their own work, not a moderation judgment.
+		applied := row.anyTrustedCarrier || row.applied.Tally >= flagThreshold || row.applied.SelfLabel
+		if applied {
+			out.Applied = append(out.Applied, row.applied)
+		} else if row.applied.Tally >= promptThreshold {
+			out.Prompt = append(out.Prompt, row.applied)
+		}
 	}
 	return out, nil
+}
+
+// labelWeight is one labeler's full weight for one label: the maximum
+// of their overall WoT trust and their accrued flagging-trust (this
+// node's own and its trusted friends' past votes on their flags), plus
+// their value-specific flagging-trust, plus the follow graph's benefit
+// of the doubt for a wholly unscored in-graph flagger — graph distance
+// scaled, closer heavier. The viewer's own labels weight at 1, and the
+// post author's own-content claims weight at 1 (the self-label rule);
+// everything is clamped to [0, 1] so no combination of boosts can
+// manufacture more than one person's full trust.
+func (m *Moderation) labelWeight(engine *wot.WoTEngine, graph map[string]int, l repository.PostLabel, overall float64, author string) float64 {
+	if l.LabelerPubkey == m.self {
+		return 1
+	}
+	// The author self-labeling their own post: weight 1 for the
+	// own-content values, whatever a viewer thinks of them — the
+	// content-warning use. (Off-topic self-labels never reach here;
+	// handleFlag rejects them at write time.)
+	if author != "" && l.LabelerPubkey == author {
+		return 1
+	}
+	w := overall
+	if flagTrust, ok := engine.GetScore(trustTag, l.LabelerPubkey); ok && flagTrust > w {
+		w = flagTrust
+	}
+	if valueTrust, ok := engine.GetScore(fmt.Sprintf(valueTrustFmt, l.Value), l.LabelerPubkey); ok {
+		w += valueTrust
+	}
+	if w == 0 {
+		// Benefit of the doubt: an unscored flagger inside the follow
+		// graph still carries small weight, heavier the closer they are.
+		if dist, in := graph[l.LabelerPubkey]; in && dist > 0 {
+			w = graphDistanceWeight / float64(dist)
+		}
+	}
+	if w < 0 {
+		w = 0
+	}
+	if w > 1 {
+		w = 1
+	}
+	return w
+}
+
+// followGraph computes the viewer's follow graph distances out to two
+// hops: 1 for a direct follow, 2 for a friend-of-friend. The
+// benefit-of-the-doubt term's whole world — beyond two hops the weight
+// (0.03/3) is below anything the prompt tier could ever see from
+// realistic flag counts, so the walk stops there.
+func (m *Moderation) followGraph(ctx context.Context) map[string]int {
+	if m.follows == nil {
+		return nil
+	}
+	graph := map[string]int{}
+	first, err := m.follows.List(ctx, m.self)
+	if err != nil {
+		return nil
+	}
+	for _, f := range first {
+		graph[f] = 1
+	}
+	for _, f := range first {
+		second, err := m.follows.List(ctx, f)
+		if err != nil {
+			continue // one follow list failing must not fail the read
+		}
+		for _, g := range second {
+			if _, seen := graph[g]; !seen {
+				graph[g] = 2
+			}
+		}
+	}
+	return graph
 }
 
 // handleFriendFlags lists flags on direct friends' posts by labelers
@@ -372,10 +714,273 @@ func (m *Moderation) handleFriendFlags(ctx context.Context, req FriendFlagsReque
 	return out, nil
 }
 
+// handleVote answers the middle tier's question (wayfinder ticket 02):
+// a signed, published kind:8805 agree/disagree verdict on one flagger's
+// label. Agreeing also applies the label for this voter — their own
+// label row is written locally, which the tally then counts at weight 1
+// (a self label) — and raises the flagger's flagging-trust on both axes;
+// disagreeing lowers both. This is also the undo semantics: distributed
+// by construction, never a client-local dismissal.
+func (m *Moderation) handleVote(ctx context.Context, req VoteRequest) (VoteResponse, error) {
+	if req.PostID == "" || req.Labeler == "" {
+		return VoteResponse{}, fmt.Errorf("moderation: postId and labeler are required")
+	}
+	if !validNamespace(req.Namespace) {
+		return VoteResponse{}, fmt.Errorf("moderation: namespace must be ugc, annotation, or appreciation, got %q", req.Namespace)
+	}
+	if req.Value == "" {
+		return VoteResponse{}, fmt.Errorf("moderation: value is required")
+	}
+	if req.Labeler == m.self {
+		return VoteResponse{}, fmt.Errorf("moderation: cannot vote on your own flag (re-flag the post instead)")
+	}
+	// The flag being voted on must be the labeler's current label on
+	// this post, or the vote names a label this node cannot see — the
+	// tally would drift from what the prompt actually asked about.
+	current := false
+	rows, err := m.notes.ListLabels(ctx, req.PostID)
+	if err != nil {
+		return VoteResponse{}, err
+	}
+	for _, l := range rows {
+		if l.LabelerPubkey == req.Labeler && l.Namespace == req.Namespace && l.Value == req.Value {
+			current = true
+			break
+		}
+	}
+	if !current {
+		return VoteResponse{}, fmt.Errorf("moderation: no current %q label by that labeler on this post", req.Value)
+	}
+
+	payload, err := json.Marshal(voteVerdict{Agree: req.Agree})
+	if err != nil {
+		return VoteResponse{}, fmt.Errorf("moderation: marshal vote: %w", err)
+	}
+	evt := nostr.Event{
+		PubKey:    m.self,
+		Kind:      KindVote,
+		Content:   string(payload),
+		CreatedAt: nostr.Timestamp(time.Now().Unix()),
+		Tags: nostr.Tags{
+			{"e", req.PostID},
+			{"p", req.Labeler},
+			{"L", req.Namespace},
+			{"l", req.Value, req.Namespace},
+		},
+	}
+	if err := m.identity.Sign(&evt); err != nil {
+		return VoteResponse{}, fmt.Errorf("moderation: sign: %w", err)
+	}
+	if err := m.publish.Publish(ctx, evt); err != nil {
+		// The vote still counts locally — publish failure never discards
+		// the user's decision, the same successful-but-unpublished rule
+		// every write op here carries.
+		if err := m.applyVote(ctx, evt); err != nil {
+			return VoteResponse{}, err
+		}
+		return VoteResponse{Published: false, FlaggerTrust: m.currentFlagTrust(ctx, req.Labeler)}, nil
+	}
+	if err := m.applyVote(ctx, evt); err != nil {
+		return VoteResponse{}, err
+	}
+	return VoteResponse{Published: true, FlaggerTrust: m.currentFlagTrust(ctx, req.Labeler)}, nil
+}
+
+// voteVerdict is the kind:8805 event's content JSON.
+type voteVerdict struct {
+	Agree bool `json:"agree"`
+}
+
+// applyVote applies one vote event's effects locally: on agree, the
+// voter's own label row (the label applies for the voter) and the
+// flagger's flagging-trust up on both axes; on disagree, the flagger's
+// trust down. Shared by handleVote (this node's own vote, applied
+// unconditionally) and the vote subscription (a foreign vote, applied
+// only when this node trusts the voter — the distributed half: every
+// node accrues its own flagging-trust view from the votes it sees,
+// gated by its own trust in the voter, the same gatekeeping philosophy
+// IngestBulk applies to trust gossip).
+func (m *Moderation) applyVote(ctx context.Context, evt nostr.Event) error {
+	var verdict voteVerdict
+	if err := json.Unmarshal([]byte(evt.Content), &verdict); err != nil {
+		return fmt.Errorf("moderation: parse vote: %w", err)
+	}
+	var postID, labeler, namespace, value string
+	for _, tag := range evt.Tags {
+		if len(tag) < 2 {
+			continue
+		}
+		switch tag[0] {
+		case "e":
+			postID = tag[1]
+		case "p":
+			labeler = tag[1]
+		case "l":
+			value = tag[1]
+		case "L":
+			namespace = tag[1]
+		}
+	}
+	if postID == "" || labeler == "" || value == "" {
+		return nil // malformed, nothing usable
+	}
+
+	step := voteTrustStep
+	if !verdict.Agree {
+		step = -step
+	}
+	if err := m.adjustFlagTrust(ctx, labeler, trustTag, step); err != nil {
+		return err
+	}
+	if err := m.adjustFlagTrust(ctx, labeler, fmt.Sprintf(valueTrustFmt, value), step); err != nil {
+		return err
+	}
+
+	if verdict.Agree {
+		// The label applies for the voter: their own current label row.
+		// A disagree never writes a label — the tally already had it
+		// below the apply line, and the trust drop is the undo.
+		label := repository.PostLabel{
+			PostID:        postID,
+			LabelerPubkey: evt.PubKey,
+			Namespace:     namespace,
+			Value:         value,
+			Reason:        "applied by agree vote",
+			CreatedAt:     int64(evt.CreatedAt),
+		}
+		if err := m.notes.SaveLabel(ctx, label); err != nil {
+			return fmt.Errorf("moderation: save agreed label: %w", err)
+		}
+	}
+	return nil
+}
+
+// adjustFlagTrust moves one flagging-trust axis by step, clamped to
+// [0, 1] and persisted in the WoT self vector so it survives restarts
+// and rehydrates into every read. Below the engine's own pruning
+// threshold (0.1) the write prunes to nothing — the same rule the whole
+// self vector follows.
+func (m *Moderation) adjustFlagTrust(ctx context.Context, flagger, tag string, step float64) error {
+	if m.wotStore == nil {
+		return nil
+	}
+	current := 0.0
+	engine, err := wot.Rehydrate(ctx, m.wotStore)
+	if err != nil {
+		return fmt.Errorf("moderation: rehydrate trust graph: %w", err)
+	}
+	if score, ok := engine.GetScore(tag, flagger); ok {
+		current = score
+	}
+	next := math.Max(0, math.Min(1, current+step))
+	return m.wotStore.SaveSelfRating(ctx, tag, flagger, next)
+}
+
+// currentFlagTrust reads the flagger's overall flagging-trust axis.
+func (m *Moderation) currentFlagTrust(ctx context.Context, flagger string) float64 {
+	if m.wotStore == nil {
+		return 0
+	}
+	engine, err := wot.Rehydrate(ctx, m.wotStore)
+	if err != nil {
+		return 0
+	}
+	score, _ := engine.GetScore(trustTag, flagger)
+	return score
+}
+
+// effectsEnabled reads the kill-switch; enabled by default.
+func (m *Moderation) effectsEnabled(ctx context.Context) bool {
+	if m.settings == nil {
+		return true
+	}
+	raw, err := m.settings.Get(ctx, effectsSetting)
+	if err != nil {
+		return true // absent (or unreadable): default on
+	}
+	var cfg struct {
+		Enabled bool `json:"enabled"`
+	}
+	if err := json.Unmarshal([]byte(raw), &cfg); err != nil {
+		return true // malformed: default on, never a silent off
+	}
+	return cfg.Enabled
+}
+
+// handleGetEffects reads the kill-switch.
+func (m *Moderation) handleGetEffects(ctx context.Context, _ EffectsRequest) (EffectsResponse, error) {
+	return EffectsResponse{Enabled: m.effectsEnabled(ctx)}, nil
+}
+
+// handleSetEffects writes the kill-switch.
+func (m *Moderation) handleSetEffects(ctx context.Context, req SetEffectsRequest) (EffectsResponse, error) {
+	if m.settings == nil {
+		return EffectsResponse{}, fmt.Errorf("moderation: no store configured")
+	}
+	raw, err := json.Marshal(struct {
+		Enabled bool `json:"enabled"`
+	}{Enabled: req.Enabled})
+	if err != nil {
+		return EffectsResponse{}, fmt.Errorf("moderation: marshal effects setting: %w", err)
+	}
+	if err := m.settings.Save(ctx, effectsSetting, string(raw)); err != nil {
+		return EffectsResponse{}, fmt.Errorf("moderation: save effects setting: %w", err)
+	}
+	return EffectsResponse{Enabled: req.Enabled}, nil
+}
+
+// DetachedTags reports which tags read-time assembly should detach from
+// one post: every applied-tier off-topic/<tag> label's tag. The post
+// module consumes this through its labelDetach sibling seam (the
+// post-resolves-rating's-TrustApplier pattern — post never imports
+// moderation's package). Empty when the effects kill-switch is off.
+func (m *Moderation) DetachedTags(ctx context.Context, postID string) map[string]bool {
+	out := map[string]bool{}
+	if !m.effectsEnabled(ctx) {
+		return out
+	}
+	rows, err := m.notes.ListLabels(ctx, postID)
+	if err != nil {
+		return out
+	}
+	if len(rows) == 0 {
+		return out
+	}
+	engine, err := wot.Rehydrate(ctx, m.wotStore)
+	if err != nil {
+		return out
+	}
+	author, err := m.postAuthor(ctx, postID)
+	if err != nil {
+		return out
+	}
+	graph := m.followGraph(ctx)
+	for _, l := range rows {
+		tag, ok := OffTopicTag(l.Value)
+		if !ok {
+			continue
+		}
+		if l.LabelerPubkey == m.self || l.LabelerPubkey == author {
+			out[tag] = true // own label or the author's own-content untag: applies outright
+			continue
+		}
+		var overall float64
+		if l.LabelerPubkey != m.self {
+			overall, _ = engine.GetScore("", l.LabelerPubkey)
+		}
+		if m.labelWeight(engine, graph, l, overall, author) >= flagThreshold {
+			out[tag] = true
+		}
+	}
+	return out
+}
+
 // Subscriptions ingests every kind:1985 label this node's engine sees —
 // its own (echoed back, redundantly with handleFlag's own save, which
 // SaveLabel's created_at guard makes harmless) and everyone else's —
-// into local storage, latest-per-(post, labeler).
+// into local storage, latest-per-(post, labeler); and every kind:8805
+// vote, whose trust accrual applies only when this node trusts the
+// voter (see applyVote's doc comment for the gate's reasoning).
 //
 // Known, deliberately deferred limitation, the same one carried by
 // every broad-kind ingestion in this substrate (post's kind:1,
@@ -400,6 +1005,30 @@ func (m *Moderation) Subscriptions() []module.Subscription {
 				return ctx.Store.Notes().SaveLabel(ctx, label)
 			},
 		},
+		{
+			Name: "moderation-votes",
+			Filter: func(module.Context) nostr.Filter {
+				return nostr.Filter{Kinds: []int{KindVote}}
+			},
+			Handle: func(ctx module.Context, evt *nostr.Event) error {
+				// This node's own votes are applied by handleVote itself;
+				// the echo back here would double-count the step.
+				if evt.PubKey == m.self {
+					return nil
+				}
+				// A foreign vote's accrual is gated on this node's trust in
+				// the voter — distributed collaborative scoring with local
+				// trust gating, the IngestBulk philosophy.
+				engine, err := wot.Rehydrate(ctx, m.wotStore)
+				if err != nil {
+					return err
+				}
+				if score, ok := engine.GetScore("", evt.PubKey); !ok || score < flagThreshold {
+					return nil
+				}
+				return m.applyVote(ctx, *evt)
+			},
+		},
 	}
 }
 
@@ -407,36 +1036,17 @@ func (m *Moderation) Subscriptions() []module.Subscription {
 // kind:1985 NIP-32 label — the one place a nostr.Event becomes a
 // repository.PostLabel, shared by handleFlag (this node's own) and
 // Subscriptions' Handle (everyone else's), so the two paths can never
-// drift apart on how a field or tag is derived. Resolved via a full
-// loop rather than nostr.Tags.Find: a third-party client's event could
-// carry more than one occurrence of a tag, and Find would silently take
-// the first rather than the last.
+// drift apart on how a field or tag is derived. The parse itself lives
+// in pkg/v3/labels (the extraction the ticket decided); this is the
+// thin adapter from labels.Label to the repository's storage shape.
 func labelFromEvent(evt nostr.Event) repository.PostLabel {
-	var postID, namespace, value string
-	for _, tag := range evt.Tags {
-		if len(tag) < 2 {
-			continue
-		}
-		switch tag[0] {
-		case "e":
-			postID = tag[1]
-		case "L":
-			namespace = tag[1]
-		case "l":
-			// A bare l value without its namespace annotation still names
-			// a label; the L tag decides which namespace it belongs to.
-			// Unconditional assignment, not a first-write-wins guard, so
-			// a repeated l tag resolves the same last-wins way the e and L
-			// branches above do.
-			value = tag[1]
-		}
-	}
+	l := labels.Parse(evt)
 	return repository.PostLabel{
-		PostID:        postID,
-		LabelerPubkey: evt.PubKey,
-		Namespace:     namespace,
-		Value:         value,
-		Reason:        evt.Content,
-		CreatedAt:     int64(evt.CreatedAt),
+		PostID:        l.TargetID,
+		LabelerPubkey: l.LabelerPubkey,
+		Namespace:     l.Namespace,
+		Value:         l.Value,
+		Reason:        l.Reason,
+		CreatedAt:     l.CreatedAt,
 	}
 }

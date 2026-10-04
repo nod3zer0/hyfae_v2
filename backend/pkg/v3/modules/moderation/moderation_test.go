@@ -284,6 +284,344 @@ func friendshipAccepted(t *testing.T, peer string) repository.Friendship {
 	}
 }
 
+// seedFollow installs follower -> followed at the store level, the
+// benefit-of-the-doubt term's graph edge. Seeded into u's store — the
+// viewer's own view of the graph — because a node only knows another's
+// follow list if it ingested their kind-3 (a one-hop edge; a two-hop
+// path needs one seed on the middle node too).
+func seedFollow(t *testing.T, u *user, follower string, followed ...string) {
+	t.Helper()
+	if err := u.store.Follows().ReplaceAll(context.Background(), follower, followed, time.Now().Unix()); err != nil {
+		t.Fatalf("ReplaceAll: %v", err)
+	}
+}
+
+// findApplied returns the applied-tier row for value, or nil.
+func findApplied(resp moderation.PostLabelsResponse, value string) *moderation.AppliedLabel {
+	for i := range resp.Applied {
+		if resp.Applied[i].Value == value {
+			return &resp.Applied[i]
+		}
+	}
+	return nil
+}
+
+// findPrompted returns the prompt-tier row for value, or nil.
+func findPrompted(resp moderation.PostLabelsResponse, value string) *moderation.AppliedLabel {
+	for i := range resp.Prompt {
+		if resp.Prompt[i].Value == value {
+			return &resp.Prompt[i]
+		}
+	}
+	return nil
+}
+
+// TestModeration_WeightedTallyTiers proves the three-tier tally: a
+// wholly unscored stranger outside the follow graph is invisible; one
+// friend-of-friend flag is still invisible (0.015 < promptThreshold);
+// three friend-of-friend flags reach the prompt tier (the middle tier
+// with the flag count); one flag at/above flagThreshold applies
+// outright; and the viewer's own flag applies at weight 1.
+func TestModeration_WeightedTallyTiers(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net, true, true)
+	bob := newUser(t, net, true, true)    // alice's direct follow
+	carol := newUser(t, net, true, true)   // followed by bob: alice's friend-of-friend
+	dan := newUser(t, net, true, true)    // another friend-of-friend
+	erin := newUser(t, net, true, true)    // a third friend-of-friend
+	hank := newUser(t, net, true, true)    // a fourth friend-of-friend
+	frank := newUser(t, net, true, true)  // a stranger outside the graph
+	gail := newUser(t, net, true, true)   // trusted at 0.8
+
+	var created post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "a post", Tags: []string{"golang"}}, &created)
+
+	// The follow graph as alice's node knows it: alice -> bob ->
+	// {carol, dan, erin}. Nobody has any WoT trust — the
+	// benefit-of-the-doubt term is the only weight. Bob's list is
+	// seeded into alice's store: the walk reads the viewer's own
+	// ingested graph, not bob's local truth.
+	seedFollow(t, alice, alice.pubkey(), bob.pubkey())
+	seedFollow(t, alice, bob.pubkey(), carol.pubkey(), dan.pubkey(), erin.pubkey())
+	// Gail is trusted at 0.8 (overall axis).
+	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: gail.pubkey(), Score: 0.8}, nil)
+
+	// A stranger outside the graph flags: invisible.
+	frank.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: created.Note.ID, Namespace: "ugc", Value: "stranger-value"}, nil)
+
+	var summary moderation.PostLabelsResponse
+	alice.handle(t, "moderation", "postLabels", moderation.PostLabelsRequest{PostID: created.Note.ID}, &summary)
+	if findApplied(summary, "stranger-value") != nil || findPrompted(summary, "stranger-value") != nil {
+		t.Fatalf("a stranger's flag surfaced: %+v", summary)
+	}
+
+	// One friend-of-friend flag: 0.03/2 = 0.015, still invisible.
+	carol.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: created.Note.ID, Namespace: "ugc", Value: "one-fof"}, nil)
+	alice.handle(t, "moderation", "postLabels", moderation.PostLabelsRequest{PostID: created.Note.ID}, &summary)
+	if findPrompted(summary, "one-fof") != nil {
+		t.Fatalf("a lone friend-of-friend flag reached the prompt tier: %+v", summary.Prompt)
+	}
+
+	// Three friend-of-friend flags: 3*0.015 = 0.045 >= 0.03, prompt
+	// tier. Hank is a fourth friend-of-friend so the three carriers
+	// (dan, erin, hank) never need a same-second relabel of carol's
+	// one-fof row.
+	seedFollow(t, alice, bob.pubkey(), carol.pubkey(), dan.pubkey(), erin.pubkey(), hank.pubkey())
+	dan.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: created.Note.ID, Namespace: "ugc", Value: "three-fof"}, nil)
+	erin.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: created.Note.ID, Namespace: "ugc", Value: "three-fof"}, nil)
+	hank.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: created.Note.ID, Namespace: "ugc", Value: "three-fof"}, nil)
+	alice.handle(t, "moderation", "postLabels", moderation.PostLabelsRequest{PostID: created.Note.ID}, &summary)
+	prompted := findPrompted(summary, "three-fof")
+	if prompted == nil {
+		t.Fatalf("three friend-of-friend flags never prompted: %+v", summary)
+	}
+	if prompted.FlagCount != 3 {
+		t.Fatalf("prompt flag count = %d, want 3", prompted.FlagCount)
+	}
+
+	// A trusted flagger applies outright — the pre-ticket-02 rule,
+	// preserved by the any-trusted-carrier disjunction.
+	gail.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: created.Note.ID, Namespace: "ugc", Value: "trusted-value"}, nil)
+	alice.handle(t, "moderation", "postLabels", moderation.PostLabelsRequest{PostID: created.Note.ID}, &summary)
+	if findApplied(summary, "trusted-value") == nil {
+		t.Fatalf("a trusted flagger's flag never applied: %+v", summary)
+	}
+}
+
+// TestModeration_VoteAgreeAppliesAndAccrues proves the agree vote: the
+// label applies for the voter (their own label row, weight 1), the
+// flagger's flagging-trust rises past the apply threshold on its own,
+// and the vote is a published kind:8805 event, not a local-only action.
+func TestModeration_VoteAgreeAppliesAndAccrues(t *testing.T) {
+	net := enginetest.NewRecordingNet()
+	alice := newUser(t, net, true, true)
+	bob := newUser(t, net, true, true)
+
+	var created post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "a post", Tags: []string{"golang"}}, &created)
+
+	// Bob (a stranger to alice) flags: prompt tier via nothing — his
+	// weight is 0, so the tally is invisible entirely until the vote.
+	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: created.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
+
+	var voted moderation.VoteResponse
+	alice.handle(t, "moderation", "vote", moderation.VoteRequest{
+		PostID: created.Note.ID, Labeler: bob.pubkey(), Namespace: "ugc", Value: "spam", Agree: true,
+	}, &voted)
+	if !voted.Published {
+		t.Fatalf("vote = %+v, want published", voted)
+	}
+	events := net.OfKind(moderation.KindVote)
+	if len(events) != 1 {
+		t.Fatalf("kind:8805 events on the wire = %d, want 1", len(events))
+	}
+	evt := events[0]
+	if evt.PubKey != alice.pubkey() {
+		t.Fatalf("vote published by %s, want the voter", evt.PubKey)
+	}
+	if p := evt.Tags.Find("p"); len(p) < 2 || p[1] != bob.pubkey() {
+		t.Fatalf("p tag = %v, want the flagger", evt.Tags.Find("p"))
+	}
+
+	// The label now applies for alice: her own agreed label row counts
+	// at weight 1.
+	var summary moderation.PostLabelsResponse
+	alice.handle(t, "moderation", "postLabels", moderation.PostLabelsRequest{PostID: created.Note.ID}, &summary)
+	if findApplied(summary, "spam") == nil {
+		t.Fatalf("the agreed label never applied for the voter: %+v", summary)
+	}
+
+	// The flagger's flagging-trust accrued on both axes (overall "flag"
+	// 0.2 + value-specific "flag:spam" 0.2 = 0.4 weight): bob's next
+	// flag on another post applies outright, with no WoT trust in him
+	// at all.
+	var second post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "another post", Tags: []string{"golang"}}, &second)
+	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: second.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
+	var secondSummary moderation.PostLabelsResponse
+	alice.handle(t, "moderation", "postLabels", moderation.PostLabelsRequest{PostID: second.Note.ID}, &secondSummary)
+	if findApplied(secondSummary, "spam") == nil {
+		t.Fatalf("an endorsed flagger's flag never applied: %+v", secondSummary)
+	}
+}
+
+// TestModeration_VoteDisagreeLowersTrust proves the disagree vote (the
+// distributed undo): the flagger's accrued flagging-trust falls, and
+// their next flag drops out of the prompt tier.
+func TestModeration_VoteDisagreeLowersTrust(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net, true, true)
+	bob := newUser(t, net, true, true)
+
+	var created post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "a post", Tags: []string{"golang"}}, &created)
+
+	// Alice agrees once (bob accrues 0.2), then disagrees (back to 0,
+	// pruned by the engine's own threshold).
+	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: created.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
+	alice.handle(t, "moderation", "vote", moderation.VoteRequest{PostID: created.Note.ID, Labeler: bob.pubkey(), Namespace: "ugc", Value: "spam", Agree: true}, nil)
+	var afterAgree moderation.VoteResponse
+	alice.handle(t, "moderation", "vote", moderation.VoteRequest{PostID: created.Note.ID, Labeler: bob.pubkey(), Namespace: "ugc", Value: "spam", Agree: false}, &afterAgree)
+	if afterAgree.FlaggerTrust != 0 {
+		t.Fatalf("flagger trust after disagree = %v, want 0 (pruned)", afterAgree.FlaggerTrust)
+	}
+
+	var second post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "another post", Tags: []string{"golang"}}, &second)
+	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: second.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
+	var summary moderation.PostLabelsResponse
+	alice.handle(t, "moderation", "postLabels", moderation.PostLabelsRequest{PostID: second.Note.ID}, &summary)
+	if findPrompted(summary, "spam") != nil || findApplied(summary, "spam") != nil {
+		t.Fatalf("a disagreed-away flagger still surfaced: %+v", summary)
+	}
+}
+
+// TestModeration_ForeignVoteGatedOnVoterTrust proves the distributed
+// half: another node's vote event adjusts this node's flagging-trust
+// for the flagger only when this node trusts the voter.
+func TestModeration_ForeignVoteGatedOnVoterTrust(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net, true, true)
+	bob := newUser(t, net, true, true)    // the flagger
+	carol := newUser(t, net, true, true)  // a voter alice trusts
+	dan := newUser(t, net, true, true)   // a voter alice does not
+
+	var created post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "a post", Tags: []string{"golang"}}, &created)
+
+	// Carol is trusted; dan is not. Both vote agree on bob's flag.
+	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: carol.pubkey(), Score: 0.9}, nil)
+	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: created.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
+	carol.handle(t, "moderation", "vote", moderation.VoteRequest{PostID: created.Note.ID, Labeler: bob.pubkey(), Namespace: "ugc", Value: "spam", Agree: true}, nil)
+	dan.handle(t, "moderation", "vote", moderation.VoteRequest{PostID: created.Note.ID, Labeler: bob.pubkey(), Namespace: "ugc", Value: "spam", Agree: true}, nil)
+
+	// Bob's flagging-trust at alice: both axes from carol's trusted
+	// vote (0.2 + 0.2 = 0.4 weight), nothing from dan's — one vote, not
+	// two (two would make 0.8).
+	var second post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "another post", Tags: []string{"golang"}}, &second)
+	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: second.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
+	var summary moderation.PostLabelsResponse
+	alice.handle(t, "moderation", "postLabels", moderation.PostLabelsRequest{PostID: second.Note.ID}, &summary)
+	applied := findApplied(summary, "spam")
+	if applied == nil {
+		t.Fatalf("the trusted voter's endorsement never accrued: %+v", summary)
+	}
+	if applied.Tally != 0.4 {
+		t.Fatalf("accrued weight = %v, want exactly one trusted vote's two axes (0.4)", applied.Tally)
+	}
+}
+
+// TestModeration_SelfLabelRules proves the poster self-label decision:
+// the author's own nsfw claim applies (weight 1, the content-warning
+// use), while an author's off-topic flag is rejected outright — the
+// untag is their own off-topic mechanism.
+func TestModeration_SelfLabelRules(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net, true, true)
+	bob := newUser(t, net, true, true) // the viewer who has never heard of alice
+
+	var created post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "a post", Tags: []string{"golang"}}, &created)
+
+	// The author's own nsfw label: allowed, applies for a viewer who
+	// has never heard of them.
+	alice.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: created.Note.ID, Namespace: "annotation", Value: "nsfw"}, nil)
+	var summary moderation.PostLabelsResponse
+	bob.handle(t, "moderation", "postLabels", moderation.PostLabelsRequest{PostID: created.Note.ID}, &summary)
+	applied := findApplied(summary, "nsfw")
+	if applied == nil || !applied.SelfLabel {
+		t.Fatalf("the author's own nsfw claim never applied as a self-label: %+v", summary)
+	}
+
+	// The author's off-topic label: rejected.
+	payload, _ := json.Marshal(moderation.FlagRequest{PostID: created.Note.ID, Namespace: "annotation", Value: "off-topic/golang"})
+	if _, err := alice.engine.Handle(context.Background(), "moderation", "flag", payload); err == nil {
+		t.Fatal("an author's off-topic self-label should be rejected")
+	}
+}
+
+// TestModeration_OffTopicDetachesTag proves the strongest effect: an
+// applied-tier off-topic/<tag> label removes the post from that tag's
+// feed at read time — the post keeps existing, keeps its stored tags,
+// and stays in the All feed and its other tag feeds.
+func TestModeration_OffTopicDetachesTag(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUserModules(t, net, newModules(true, true, false))
+	bob := newUserModules(t, net, newModules(true, true, false))
+	carol := newUserModules(t, net, newModules(true, true, false))
+
+	var created post.CreateResponse
+	bob.handle(t, "post", "create", post.CreateRequest{Content: "a post", Tags: []string{"golang", "rust"}}, &created)
+
+	// Carol (trusted by alice) flags the post off-topic for golang.
+	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: carol.pubkey(), Score: 0.9}, nil)
+	carol.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: created.Note.ID, Namespace: "annotation", Value: "off-topic/golang"}, nil)
+
+	// The golang feed drops the post; the rust feed and the All feed
+	// keep it.
+	var golangFeed post.FeedResponse
+	alice.handle(t, "post", "feed", post.FeedRequest{Tag: "golang"}, &golangFeed)
+	if len(golangFeed.Posts) != 0 {
+		t.Fatalf("golang feed after the detach = %d posts, want 0", len(golangFeed.Posts))
+	}
+	var rustFeed post.FeedResponse
+	alice.handle(t, "post", "feed", post.FeedRequest{Tag: "rust"}, &rustFeed)
+	if len(rustFeed.Posts) != 1 {
+		t.Fatalf("rust feed after the detach = %d posts, want 1 (only golang detached)", len(rustFeed.Posts))
+	}
+	var allFeed post.FeedResponse
+	alice.handle(t, "post", "feed", post.FeedRequest{}, &allFeed)
+	if len(allFeed.Posts) != 1 {
+		t.Fatalf("all feed after the detach = %d posts, want 1 (the post still exists)", len(allFeed.Posts))
+	}
+	if _, err := alice.store.Notes().Get(context.Background(), created.Note.ID); err != nil {
+		t.Fatalf("the detached post no longer exists: %v", err)
+	}
+}
+
+// TestModeration_EffectsKillSwitch proves the settings decision: with
+// the acting effects disabled, the off-topic detach stops applying (the
+// label is still there — badges only, never a silent removal of the
+// flag itself).
+func TestModeration_EffectsKillSwitch(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUserModules(t, net, newModules(true, true, false))
+	carol := newUserModules(t, net, newModules(true, true, false))
+
+	var created post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "a post", Tags: []string{"golang"}}, &created)
+	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: carol.pubkey(), Score: 0.9}, nil)
+	carol.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: created.Note.ID, Namespace: "annotation", Value: "off-topic/golang"}, nil)
+
+	// Effects on by default: the post left the golang feed.
+	var feed post.FeedResponse
+	alice.handle(t, "post", "feed", post.FeedRequest{Tag: "golang"}, &feed)
+	if len(feed.Posts) != 0 {
+		t.Fatalf("golang feed before the kill-switch = %d posts, want 0", len(feed.Posts))
+	}
+
+	alice.handle(t, "moderation", "setEffects", moderation.SetEffectsRequest{Enabled: false}, nil)
+	var effects moderation.EffectsResponse
+	alice.handle(t, "moderation", "getEffects", moderation.EffectsRequest{}, &effects)
+	if effects.Enabled {
+		t.Fatal("effects kill-switch did not persist off")
+	}
+
+	alice.handle(t, "post", "feed", post.FeedRequest{Tag: "golang"}, &feed)
+	if len(feed.Posts) != 1 {
+		t.Fatalf("golang feed after the kill-switch = %d posts, want 1 (badges only, no acting effects)", len(feed.Posts))
+	}
+	var summary moderation.PostLabelsResponse
+	alice.handle(t, "moderation", "postLabels", moderation.PostLabelsRequest{PostID: created.Note.ID}, &summary)
+	if summary.EffectsEnabled {
+		t.Fatal("postLabels still reports effects enabled after the kill-switch")
+	}
+	if findApplied(summary, "off-topic/golang") == nil {
+		t.Fatalf("the label itself vanished with the kill-switch: %+v", summary)
+	}
+}
+
 // TestModeration_FlagNeverRemovesContent pins the architectural
 // boundary (ADR 0022): flagging is filter-only. After a trusted user's
 // flag, the post still exists, still feeds, still serves — the flag is

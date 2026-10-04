@@ -29,6 +29,7 @@ import '../../shared/widgets/avatar_widget.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import '../profile/network_provider.dart';
 import '../profile/profile_screen.dart';
+import '../twitter/twitter_feed_screen.dart';
 import '../wiki/wiki_article_screen.dart';
 import '../wiki/wiki_providers.dart';
 
@@ -406,6 +407,12 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       subtitle: Text('${hit.count} held posts',
           style:
               const TextStyle(color: HyfaeColors.textMuted, fontSize: 12)),
+      // A tag feed is a slice of the feed screen, not its own route:
+      // push the feed opened straight into that tag (the same slice
+      // tapping a post's tag chip selects).
+      onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => TwitterFeedScreen(initialTag: hit.tag),
+      )),
     );
   }
 

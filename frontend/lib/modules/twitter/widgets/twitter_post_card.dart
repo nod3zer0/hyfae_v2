@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show SelectedContent;
@@ -9,6 +10,7 @@ import '../../../shared/models/post.dart';
 import '../../../shared/models/profile.dart';
 import '../../../shared/utils/npub.dart' as npub;
 import '../../../shared/providers/media_provider.dart';
+import '../../../shared/engine_provider.dart';
 import '../../../shared/providers/post_labels_provider.dart';
 import '../../../shared/theme/app_theme.dart';
 import '../../../shared/utils/datetime_utils.dart';
@@ -75,6 +77,47 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
   /// selection is active.
   String? _selection;
 
+  /// Set once the viewer tapped through a hide (spam) or blur (nsfw)
+  /// effect (wayfinder ticket 02) — the reveal. The label still shows
+  /// as a badge; only the acting effect is lifted.
+  bool _revealed = false;
+
+  /// Set when the viewer answers or dismisses the middle tier's
+  /// agree/disagree prompt: answering casts the vote (the provider
+  /// invalidation refreshes the tiers), and the row goes away either
+  /// way — the question was asked and answered.
+  bool _dismissedPrompt = false;
+
+  /// The applied label carrying the hide effect, from the labels read.
+  /// Null when no applied spam label exists or the kill-switch is off.
+  AppliedLabelView? _hideLabel(AsyncValue<PostLabelsView> labels) {
+    return labels.maybeWhen(
+      data: (view) => view.effectsEnabled
+          ? view.firstAppliedWithEffect(ModerationEffect.hide)
+          : null,
+      orElse: () => null,
+    );
+  }
+
+  /// Whether an applied blur-effect label (nsfw or any cw-* content
+  /// warning) blurs this post's prose, from the labels read: effects
+  /// enabled, an applied blur-effect label, and the viewer has not
+  /// revealed it.
+  bool _nsfwBlurred(AsyncValue<PostLabelsView> labels) {
+    return labels.maybeWhen(
+      data: (view) =>
+          view.effectsEnabled &&
+          view.firstAppliedWithEffect(ModerationEffect.blur) != null &&
+          !_revealed,
+      orElse: () => false,
+    );
+  }
+
+  /// The applied spam label hiding this post, when its reveal has not
+  /// been tapped.
+  AppliedLabelView? _spamHidden(AsyncValue<PostLabelsView> labels) =>
+      _revealed ? null : _hideLabel(labels);
+
   @override
   Post get ratingSubject => widget.post;
 
@@ -139,6 +182,15 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
         : (widget.post.author.nickname ?? 'AN').toUpperCase();
 
     final AggregatedContext? effectiveContext = widget.post.aggregatedContext ?? widget.aggregatedContext;
+
+    // The labels read (wayfinder ticket 02): one watch for every
+    // acting effect — the spam hide over the prose, the nsfw blur, the
+    // prompt row, the badge row. Watching (not reading) so the async
+    // data arriving re-renders the card into its acted-upon shape.
+    final AsyncValue<PostLabelsView> labels =
+        ref.watch(postLabelsProvider(widget.post.id));
+    final AppliedLabelView? spamHidden = _spamHidden(labels);
+    final bool nsfwBlurred = _nsfwBlurred(labels);
 
     return InkWell(
       onTap: () {
@@ -220,7 +272,14 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
             // Post text — selectable so a span can be anchored a
             // community note to (sketch-gaps ticket 01); the tap-to-
             // open gesture stays on the card's InkWell, the
-            // SelectionArea only owns the selection toolbar.
+            // SelectionArea only owns the selection toolbar. Hidden
+            // behind a reveal when an applied spam label carries the
+            // hide effect (wayfinder ticket 02), never removed — the
+            // reveal is one tap away. Blurred for nsfw until tapped.
+            if (spamHidden != null) _HiddenPostReveal(
+              flagCount: spamHidden.flagCount,
+              onReveal: () => setState(() => _revealed = true),
+            ) else
             SelectionArea(
               onSelectionChanged: (SelectedContent? content) {
                 // plainText is null once the selection collapses; the
@@ -251,7 +310,21 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                   ],
                 );
               },
-              child: Text(widget.post.content, style: HyfaeText.body),
+              child: nsfwBlurred
+                  ? GestureDetector(
+                      onTap: () => setState(() => _revealed = true),
+                      child: ImageFiltered(
+                        imageFilter: ui.ImageFilter.blur(
+                          sigmaX: 12,
+                          sigmaY: 12,
+                        ),
+                        child: Text(
+                          widget.post.content,
+                          style: HyfaeText.body,
+                        ),
+                      ),
+                    )
+                  : Text(widget.post.content, style: HyfaeText.body),
             ),
 
             // Community notes on this post (sketch-gaps ticket 01):
@@ -265,27 +338,46 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                 postAuthorNickname: widget.post.author.nickname ?? 'anon',
               ),
 
-            // Trusted labels on this post (moderation, passive render):
-            // a compact badge row, warnings amber, positives green.
+            // Applied and prompted labels on this post (moderation,
+            // wayfinder ticket 02): the value-based effects — the
+            // agree/disagree prompt row for the middle tier, then a
+            // compact badge row for applied labels (warnings amber,
+            // positives green). Blur and hide act above, in the prose
+            // and media rendering; off-topic detaches backend-side in
+            // feed assembly. All effects respect the kill-switch the
+            // backend applies at read time.
             if (!showCompass)
               Consumer(builder: (context, ref, _) {
-                final AsyncValue<List<PostLabelView>> labels =
+                final AsyncValue<PostLabelsView> labels =
                     ref.watch(postLabelsProvider(widget.post.id));
                 return labels.maybeWhen(
-                  data: (rows) => rows.isEmpty
-                      ? const SizedBox.shrink()
-                      : Padding(
+                  data: (view) => Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      if (view.prompt.isNotEmpty && !_dismissedPrompt)
+                        for (final AppliedLabelView label in view.prompt)
+                          _FlagPromptRow(
+                            label: label,
+                            postId: widget.post.id,
+                            onDismiss: () =>
+                                setState(() => _dismissedPrompt = true),
+                          ),
+                      if (view.applied.isNotEmpty)
+                        Padding(
                           padding:
                               const EdgeInsets.only(top: HyfaeTokens.space2),
                           child: Wrap(
                             spacing: HyfaeTokens.space1,
                             runSpacing: HyfaeTokens.space1,
                             children: <Widget>[
-                              for (final PostLabelView label in rows)
+                              for (final AppliedLabelView label
+                                  in view.applied)
                                 _TrustedLabelBadge(label: label),
                             ],
                           ),
                         ),
+                    ],
+                  ),
                   orElse: () => const SizedBox.shrink(),
                 );
               }),
@@ -580,6 +672,7 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                   context,
                   postId: widget.post.id,
                   authorNickname: widget.post.author.nickname ?? 'anon',
+                  postTags: widget.post.tags,
                 );
               },
             ),
@@ -610,25 +703,26 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
   }
 }
 
-/// One trusted label rendered as a compact badge on a post card: the
+/// One applied label rendered as a compact badge on a post card: the
 /// namespace severity picks the color (warning amber, neutral outline,
 /// positive green), the open-vocabulary value is the text. Passively
-/// informational — the label never hides or collapses the post itself;
-/// what a viewer does with flags is their WoT's business, not this
-/// badge's (ADR 0022: the module never hides anything on its own).
+/// informational — the acting effects (blur, hide, detach) apply where
+/// they act, not here; what a viewer does with flags is their WoT's
+/// business, not this badge's (ADR 0022: the module never hides
+/// anything on its own).
 class _TrustedLabelBadge extends StatelessWidget {
   const _TrustedLabelBadge({required this.label});
 
-  final PostLabelView label;
+  final AppliedLabelView label;
 
   @override
   Widget build(BuildContext context) {
     final Color fg;
     final Color bg;
-    if (label.isWarning) {
+    if (label.namespace == 'ugc') {
       fg = HyfaeTokens.amber;
       bg = HyfaeTokens.amberDim;
-    } else if (label.isPositive) {
+    } else if (label.namespace == 'appreciation') {
       fg = HyfaeTokens.accent;
       bg = HyfaeTokens.accentGlow;
     } else {
@@ -646,8 +740,171 @@ class _TrustedLabelBadge extends StatelessWidget {
         border: Border.all(color: fg.withValues(alpha: 0.3), width: 0.5),
       ),
       child: Text(
-        label.value,
+        label.selfLabel ? '${label.value} (self)' : label.value,
         style: HyfaeText.label.copyWith(color: fg, fontSize: 10),
+      ),
+    );
+  }
+}
+
+/// The spam reveal (wayfinder ticket 02): an applied hide-effect label
+/// collapses the post's prose behind this row — one tap reveals it.
+/// The post is never removed; the label still badges the card, and the
+/// reveal is the reader's own decision, exactly the boundary the
+/// kill-switch draws.
+class _HiddenPostReveal extends StatelessWidget {
+  const _HiddenPostReveal({
+    required this.flagCount,
+    required this.onReveal,
+  });
+
+  final int flagCount;
+  final VoidCallback onReveal;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: HyfaeTokens.space2),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(HyfaeTokens.space3),
+        decoration: BoxDecoration(
+          color: HyfaeTokens.surface,
+          borderRadius: BorderRadius.circular(HyfaeTokens.radiusMd),
+          border: Border.all(color: HyfaeTokens.amberDim, width: 0.5),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(
+              'Hidden — flagged as spam by $flagCount ${flagCount == 1 ? 'person' : 'people'} you see',
+              style: HyfaeText.caption
+                  .copyWith(color: HyfaeTokens.textSecondary),
+            ),
+            const SizedBox(height: HyfaeTokens.space2),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: onReveal,
+                icon: const Icon(Icons.visibility_outlined,
+                    size: 14, color: HyfaeTokens.accent),
+                label: const Text('Show anyway'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The middle tier's question (wayfinder ticket 02): a prompt-tier
+/// (namespace, value) tally renders as the interactive agree/disagree
+/// row with the flag count. Agreeing casts a signed vote that applies
+/// the label for this viewer and raises the flagger's flagging-trust;
+/// disagreeing lowers it — the distributed undo. Either answer (or the
+/// dismiss) removes the row: the question was asked and answered.
+class _FlagPromptRow extends ConsumerStatefulWidget {
+  const _FlagPromptRow({
+    required this.label,
+    required this.postId,
+    required this.onDismiss,
+  });
+
+  final AppliedLabelView label;
+  final String postId;
+  final VoidCallback onDismiss;
+
+  @override
+  ConsumerState<_FlagPromptRow> createState() => _FlagPromptRowState();
+}
+
+class _FlagPromptRowState extends ConsumerState<_FlagPromptRow> {
+  bool _sending = false;
+
+  Future<void> _vote(bool agree) async {
+    if (_sending) return;
+    setState(() => _sending = true);
+    try {
+      // The agree vote applies the label for this viewer; the
+      // provider invalidation refreshes the card's tiers, and the
+      // dismiss clears the row.
+      await castModerationVote(
+        ref.read(engineProvider),
+        postId: widget.postId,
+        labeler: _labeler(),
+        namespace: widget.label.namespace,
+        value: widget.label.value,
+        agree: agree,
+      );
+    } catch (_) {
+      // A failed vote leaves the row in place — the question stays
+      // unanswered, the same honesty the sheet's error snackbar has.
+      if (mounted) setState(() => _sending = false);
+      return;
+    }
+    ref.invalidate(postLabelsProvider(widget.postId));
+    if (mounted) widget.onDismiss();
+  }
+
+  /// The labeler the vote names: the first carrier of this value the
+  /// trusted/untrusted rows hold. The tally aggregates carriers; the
+  /// vote's target is one flagger's current label (the backend's vote
+  /// op resolves the labeler's row, and any carrier's row is a valid
+  /// target — the trust adjustment accrues to that flagger).
+  String _labeler() {
+    final AsyncValue<PostLabelsView> labels =
+        ref.read(postLabelsProvider(widget.postId));
+    return labels.maybeWhen(
+      data: (view) {
+        for (final PostLabelView row in view.trusted) {
+          if (row.value == widget.label.value) return row.labelerPubkey;
+        }
+        for (final PostLabelView row in view.untrusted) {
+          if (row.value == widget.label.value) return row.labelerPubkey;
+        }
+        return '';
+      },
+      orElse: () => '',
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: HyfaeTokens.space2),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(HyfaeTokens.space3),
+        decoration: BoxDecoration(
+          color: HyfaeTokens.surface,
+          borderRadius: BorderRadius.circular(HyfaeTokens.radiusMd),
+          border: Border.all(color: HyfaeTokens.amberDim, width: 0.5),
+        ),
+        child: Row(
+          children: <Widget>[
+            Icon(Icons.help_outline,
+                size: 16, color: HyfaeTokens.amber),
+            const SizedBox(width: HyfaeTokens.space2),
+            Expanded(
+              child: Text(
+                'Someone flagged this as "${widget.label.value}" '
+                '(${widget.label.flagCount} ${widget.label.flagCount == 1 ? 'flag' : 'flags'}). '
+                'Agree?',
+                style: HyfaeText.caption
+                    .copyWith(color: HyfaeTokens.textSecondary),
+              ),
+            ),
+            TextButton(
+              onPressed: _sending ? null : () => _vote(true),
+              child: const Text('Agree'),
+            ),
+            TextButton(
+              onPressed: _sending ? null : () => _vote(false),
+              child: const Text('Disagree'),
+            ),
+          ],
+        ),
       ),
     );
   }

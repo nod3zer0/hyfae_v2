@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../src/core/contracts/backend_endpoints.dart';
+import '../../src/core/ffi/hyfae_engine.dart';
 import '../engine/engine_helper.dart';
 import '../engine_provider.dart';
 
@@ -19,6 +20,7 @@ class PostLabelView {
     required this.reason,
     required this.labelerPubkey,
     required this.flaggerTrust,
+    required this.weight,
   });
 
   factory PostLabelView.fromJson(Map<String, Object?> row) {
@@ -32,6 +34,7 @@ class PostLabelView {
       reason: str('Reason', 'reason'),
       labelerPubkey: str('LabelerPubkey', 'labelerPubkey'),
       flaggerTrust: (row['FlaggerTrust'] as num? ?? 0).toDouble(),
+      weight: (row['Weight'] as num? ?? 0).toDouble(),
     );
   }
 
@@ -50,17 +53,144 @@ class PostLabelView {
   /// meaningful on the trusted side of the split.
   final double flaggerTrust;
 
+  /// The labeler's full tally weight (wayfinder ticket 02): overall
+  /// trust, accrued flagging-trust, and the follow graph's benefit of
+  /// the doubt.
+  final double weight;
+
   bool get isWarning => namespace == 'ugc';
   bool get isPositive => namespace == 'appreciation';
+
+  /// The acting value of this label (wayfinder ticket 02's value-based
+  /// effects): nsfw and every cw-* content warning blur, spam
+  /// hides-behind-reveal, `off-topic/<tag>` detaches (backend-side,
+  /// feed assembly), anything else is a badge.
+  ModerationEffect get effect => moderationEffectFor(value);
 }
 
-/// The trusted labels on one post, read via moderation.postLabels. A
+/// The value-based effect set (wayfinder ticket 02): what one applied
+/// label does to the post's rendering. Unknown values are badge-only —
+/// the extensible base set, open to extension without a wire change.
+enum ModerationEffect { badge, blur, hide }
+
+/// Resolves one label value's acting effect. Content warnings are
+/// value-based, not enumerated: the cw-* family (cw-violence,
+/// cw-food, whatever tomorrow's vocabulary coins) all blur, because
+/// these values evolve quickly and the set must not need a code
+/// change per new warning.
+ModerationEffect moderationEffectFor(String value) {
+  if (value == 'nsfw' || value.startsWith('cw-')) {
+    return ModerationEffect.blur;
+  }
+  if (value == 'spam') return ModerationEffect.hide;
+  return ModerationEffect.badge;
+}
+
+/// One (namespace, value) tally as this viewer sees it
+/// (moderation.postLabels, wayfinder ticket 02): the weighted sum of
+/// every carrier's weight, classified into a render tier.
+class AppliedLabelView {
+  const AppliedLabelView({
+    required this.namespace,
+    required this.value,
+    required this.tally,
+    required this.flagCount,
+    required this.selfLabel,
+  });
+
+  factory AppliedLabelView.fromJson(Map<String, Object?> row) {
+    return AppliedLabelView(
+      namespace: row['namespace'] as String? ?? '',
+      value: row['value'] as String? ?? '',
+      tally: (row['tally'] as num? ?? 0).toDouble(),
+      flagCount: (row['flagCount'] as num? ?? 0).toInt(),
+      selfLabel: row['selfLabel'] as bool? ?? false,
+    );
+  }
+
+  final String namespace;
+  final String value;
+  final double tally;
+  final int flagCount;
+
+  /// True when the post's own author carries this value — their
+  /// own-content claim (nsfw, spoiler), never off-topic.
+  final bool selfLabel;
+
+  ModerationEffect get effect => moderationEffectFor(value);
+}
+
+/// moderation.postLabels' full read: the trusted/untrusted split (the
+/// badge row) plus the weighted tally's tiers — applied labels act
+/// (blur, hide, badge), prompt labels surface the agree/disagree
+/// question with the flag count — and the effects kill-switch.
+class PostLabelsView {
+  const PostLabelsView({
+    required this.trusted,
+    required this.untrusted,
+    required this.applied,
+    required this.prompt,
+    required this.effectsEnabled,
+  });
+
+  factory PostLabelsView.fromJson(Map<String, Object?> payload) {
+    List<PostLabelView> labelRows(String key) {
+      final Object? rows = payload[key];
+      if (rows is! List) return const <PostLabelView>[];
+      return rows
+          .whereType<Map>()
+          .map((row) => PostLabelView.fromJson(row.cast<String, Object?>()))
+          .toList(growable: false);
+    }
+
+    List<AppliedLabelView> appliedRows(String key) {
+      final Object? rows = payload[key];
+      if (rows is! List) return const <AppliedLabelView>[];
+      return rows
+          .whereType<Map>()
+          .map((row) => AppliedLabelView.fromJson(row.cast<String, Object?>()))
+          .toList(growable: false);
+    }
+
+    return PostLabelsView(
+      trusted: labelRows('trusted'),
+      untrusted: labelRows('untrusted'),
+      applied: appliedRows('applied'),
+      prompt: appliedRows('prompt'),
+      effectsEnabled: payload['effectsEnabled'] as bool? ?? true,
+    );
+  }
+
+  static const PostLabelsView empty = PostLabelsView(
+    trusted: <PostLabelView>[],
+    untrusted: <PostLabelView>[],
+    applied: <AppliedLabelView>[],
+    prompt: <AppliedLabelView>[],
+    effectsEnabled: true,
+  );
+
+  final List<PostLabelView> trusted;
+  final List<PostLabelView> untrusted;
+  final List<AppliedLabelView> applied;
+  final List<AppliedLabelView> prompt;
+  final bool effectsEnabled;
+
+  /// The first applied label with the given acting effect, or null —
+  /// the post card's blur/hide checks.
+  AppliedLabelView? firstAppliedWithEffect(ModerationEffect effect) {
+    for (final AppliedLabelView label in applied) {
+      if (label.effect == effect) return label;
+    }
+    return null;
+  }
+}
+
+/// The labels on one post, read via moderation.postLabels. A
 /// FutureProvider (not a Notifier) because there is nothing to write
-/// here: the sheet's flag submission invalidates this provider, and the
-/// next read picks up the viewer's own label — trusted outright, since
-/// handlePostLabels trusts the viewer's own labels at score 1.
+/// here: the sheet's flag submission and the prompt's votes invalidate
+/// this provider, and the next read picks up the change.
 final postLabelsProvider = FutureProvider.autoDispose
-    .family<List<PostLabelView>, String>((ref, postId) async {
+    .family<PostLabelsView, String>((ref, postId) async {
   final engine = ref.watch(engineProvider);
   final payload = await EngineHelper.sendQuery(
     engine: engine,
@@ -68,10 +198,31 @@ final postLabelsProvider = FutureProvider.autoDispose
     operation: BackendEndpoints.moderationPostLabels,
     payload: <String, Object?>{'postId': postId},
   );
-  final Object? trusted = payload['trusted'];
-  if (trusted is! List) return const <PostLabelView>[];
-  return trusted
-      .whereType<Map>()
-      .map((row) => PostLabelView.fromJson(row.cast<String, Object?>()))
-      .toList(growable: false);
+  return PostLabelsView.fromJson(payload);
 });
+
+/// moderation.vote: the middle tier's answer. Agreeing casts a signed
+/// kind:8805 event that applies the label for this viewer and raises
+/// the flagger's flagging-trust; disagreeing lowers it (the distributed
+/// undo). Callers invalidate [postLabelsProvider] on completion.
+Future<void> castModerationVote(
+  HyfaeEngine engine, {
+  required String postId,
+  required String labeler,
+  required String namespace,
+  required String value,
+  required bool agree,
+}) {
+  return EngineHelper.sendCommand(
+    engine: engine,
+    module: BackendEndpoints.moderationModule,
+    operation: BackendEndpoints.moderationVote,
+    payload: <String, Object?>{
+      'postId': postId,
+      'labeler': labeler,
+      'namespace': namespace,
+      'value': value,
+      'agree': agree,
+    },
+  );
+}

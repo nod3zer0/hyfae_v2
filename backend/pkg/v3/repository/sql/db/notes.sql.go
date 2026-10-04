@@ -840,9 +840,7 @@ func (q *Queries) UpsertCommunityNote(ctx context.Context, arg UpsertCommunityNo
 const upsertPostLabel = `-- name: UpsertPostLabel :exec
 INSERT INTO post_labels (post_id, labeler_pubkey, namespace, value, reason, created_at)
 VALUES (?, ?, ?, ?, ?, ?)
-ON CONFLICT(post_id, labeler_pubkey) DO UPDATE SET
-    namespace = excluded.namespace,
-    value = excluded.value,
+ON CONFLICT(post_id, labeler_pubkey, namespace, value) DO UPDATE SET
     reason = excluded.reason,
     created_at = excluded.created_at
 WHERE excluded.created_at > post_labels.created_at
@@ -857,9 +855,11 @@ type UpsertPostLabelParams struct {
 	CreatedAt     int64
 }
 
-// Latest label per (post, labeler): a relabel replaces, a stale replay
-// cannot flip a newer label back (ticket 14, the wiki_endorsements guard
-// shape).
+// Latest label per (post, labeler, namespace, value): a labeler can
+// carry several labels on one post at once (a CW set plus a spam flag,
+// wayfinder ticket 02's multiplicity fix), and each label's row is
+// individually replaceable - a stale replay cannot flip a newer
+// edition of the same label back (the wiki_endorsements guard shape).
 func (q *Queries) UpsertPostLabel(ctx context.Context, arg UpsertPostLabelParams) error {
 	_, err := q.db.ExecContext(ctx, upsertPostLabel,
 		arg.PostID,

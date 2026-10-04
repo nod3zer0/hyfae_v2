@@ -374,6 +374,18 @@ _None._
 |---|---|
 | `flags` | `[]moderation.FriendFlag` |
 
+### moderation.getEffects
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `enabled` | `bool` |
+
 ### moderation.postLabels
 
 **Request**
@@ -388,6 +400,42 @@ _None._
 |---|---|
 | `trusted` | `[]moderation.TrustedLabel` |
 | `untrusted` | `[]moderation.TrustedLabel` |
+| `applied` | `[]moderation.AppliedLabel` |
+| `prompt` | `[]moderation.AppliedLabel` |
+| `effectsEnabled` | `bool` |
+
+### moderation.setEffects
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `enabled` | `bool` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `enabled` | `bool` |
+
+### moderation.vote
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `postId` | `string` |
+| `labeler` | `string` |
+| `namespace` | `string` |
+| `value` | `string` |
+| `agree` | `bool` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `published` | `bool` |
+| `flaggerTrust` | `float64` |
 
 ## notification
 

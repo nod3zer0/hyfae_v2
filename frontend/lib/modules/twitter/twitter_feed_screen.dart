@@ -38,7 +38,13 @@ import 'widgets/wiki_article_teaser_card.dart';
 /// feed itself; pinned tags and Friends are chips in the rail. The
 /// 5-destination shell underneath is unchanged.
 class TwitterFeedScreen extends ConsumerStatefulWidget {
-  const TwitterFeedScreen({super.key});
+  const TwitterFeedScreen({super.key, this.initialTag});
+
+  /// A tag to open directly as the feed's slice — the search screen's
+  /// tag-hit rows push the feed this way instead of going dead on
+  /// tap (a tag feed is a slice of this screen, not its own route).
+  final String? initialTag;
+
   @override
   ConsumerState<TwitterFeedScreen> createState() => _TwitterFeedScreenState();
 }
@@ -79,6 +85,11 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
   void initState() {
     super.initState();
     _scrollController.addListener(_onScroll);
+    // The search screen's tag hits land here: the pushed feed opens
+    // straight into that tag's slice.
+    if (widget.initialTag != null) {
+      _slice = _TagSlice(widget.initialTag!);
+    }
   }
 
   @override

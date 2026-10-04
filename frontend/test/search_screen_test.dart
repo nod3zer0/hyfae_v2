@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:frontend/modules/profile/profile_screen.dart';
 import 'package:frontend/modules/search/search_screen.dart';
+import 'package:frontend/modules/twitter/twitter_feed_screen.dart';
+import 'package:frontend/modules/wiki/wiki_article_screen.dart';
 import 'package:frontend/shared/engine_provider.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
 import 'package:frontend/src/core/ffi/mock_hyfae_engine.dart';
@@ -130,5 +133,71 @@ void main() {
     expect(broadcast.operation, 'wantlist.broadcast');
     expect(broadcast.payload['type'], 'name-search');
     expect(broadcast.payload['query'], 'stranger');
+  });
+
+  // The three row types must navigate, not dead-tap (the user's
+  // live-test report: "when I click on something on the search it
+  // does nothing"). The tag row was the concrete regression — no
+  // onTap at all; the people and article rows push the profile and
+  // article screens, which the navigation assertions pin from the
+  // pushed screen being there after the tap.
+  testWidgets('search result rows navigate on tap', (WidgetTester tester) async {
+    await pumpSearch(
+      tester,
+      responses: <String, Map<String, Object?>>{
+        'identity.whoami': <String, Object?>{
+          'success': true,
+          'pubkey': 'localkey',
+          'npub': 'npub1localidentity0000000000000000000000',
+        },
+        'follow.list': <String, Object?>{
+          'success': true,
+          'pubkeys': <String>[],
+        },
+        'search.query': <String, Object?>{
+          'success': true,
+          'people': <Object?>[
+            <String, Object?>{
+              'pubkey': alicePubkey,
+              'name': 'Alice',
+              'avatarUrl': '',
+            },
+          ],
+          'tags': <Object?>[
+            <String, Object?>{'tag': 'mycology', 'count': 2},
+          ],
+          'articles': <Object?>[
+            <String, Object?>{
+              'authorPubkey': alicePubkey,
+              'dTag': 'my-article',
+              'title': 'Golang Basics',
+            },
+          ],
+        },
+      },
+    );
+
+    await tester.enterText(find.byType(TextField), 'myc');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle(const Duration(seconds: 1));
+
+    // A tag hit pushes the feed screen opened into that tag's slice.
+    await tester.tap(find.text('#mycology'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TwitterFeedScreen), findsOneWidget);
+
+    // Back on the search screen: a person hit pushes the profile.
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Alice'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ProfileScreen), findsOneWidget);
+
+    // Back again: an article hit pushes the wiki article screen.
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Golang Basics'));
+    await tester.pumpAndSettle();
+    expect(find.byType(WikiArticleScreen), findsOneWidget);
   });
 }

@@ -79,6 +79,9 @@ func NewStore(dsn string) (*SQLStore, error) {
 		pool.Close()
 		return nil, fmt.Errorf("ensure ratings columns: %w", err)
 	}
+	if err := ensureLabelValueColumn(pool); err != nil {
+		return nil, fmt.Errorf("rebuild post_labels for value multiplicity: %w", err)
+	}
 	if err := ensureNodeColumns(pool); err != nil {
 		pool.Close()
 		return nil, fmt.Errorf("ensure nodes columns: %w", err)
@@ -129,6 +132,51 @@ func ensureRatingColumns(pool *sql.DB) error {
 		columnDef{"source", "TEXT NOT NULL DEFAULT 'compass'"},
 		columnDef{"source_event_id", "TEXT"},
 	)
+}
+
+// ensureLabelValueColumn rebuilds post_labels with the (post_id,
+// labeler_pubkey, namespace, value) primary key wayfinder ticket 02's
+// multiplicity fix needs: a labeler can carry several labels on one
+// post (a CW set plus a spam flag) instead of their newest label
+// replacing all older ones. The PK change cannot be an ALTER TABLE ADD
+// COLUMN, so the rebuild copies the rows over: SQLite's plain CREATE
+// TABLE AS SELECT is accepted as data-preserving here because the old
+// table's latest-per-(post, labeler) shape means each copied row is
+// already the labeler's current label — no dedup is needed (the copy
+// cannot collide on the new, wider key).
+func ensureLabelValueColumn(pool *sql.DB) error {
+	var pkColumns sql.NullString
+	err := pool.QueryRow("SELECT group_concat(name, ',') FROM pragma_table_info('post_labels') WHERE pk > 0").Scan(&pkColumns)
+	switch {
+	case errors.Is(err, sql.ErrNoRows), err == nil && !pkColumns.Valid:
+		return nil // table doesn't exist yet: schema below creates it
+	case err != nil:
+		return fmt.Errorf("read post_labels pk: %w", err)
+	}
+	if pkColumns.String == "post_id,labeler_pubkey,namespace,value" {
+		return nil // already the widened key
+	}
+	if pkColumns.String == "post_id,labeler_pubkey,namespace,value" {
+		return nil // already the widened key
+	}
+	const rebuild = `CREATE TABLE post_labels_new (
+    post_id      TEXT NOT NULL,
+    labeler_pubkey TEXT NOT NULL,
+    namespace    TEXT NOT NULL CHECK(namespace IN ('ugc', 'annotation', 'appreciation')),
+    value        TEXT NOT NULL,
+    reason       TEXT NOT NULL DEFAULT '',
+    created_at   INTEGER NOT NULL,
+    PRIMARY KEY (post_id, labeler_pubkey, namespace, value)
+);
+INSERT INTO post_labels_new (post_id, labeler_pubkey, namespace, value, reason, created_at)
+    SELECT post_id, labeler_pubkey, namespace, value, reason, created_at FROM post_labels;
+DROP TABLE post_labels;
+ALTER TABLE post_labels_new RENAME TO post_labels;
+CREATE INDEX IF NOT EXISTS idx_post_labels_labeler ON post_labels(labeler_pubkey);`
+	if _, err := pool.Exec(rebuild); err != nil {
+		return fmt.Errorf("rebuild post_labels: %w", err)
+	}
+	return nil
 }
 
 // ensureNodeColumns adds the kind-0 profile columns (kind-0-profiles

@@ -405,15 +405,18 @@ func TestNotes_WithTxRollsBackTagsToo(t *testing.T) {
 
 // ─── moderation labels (ticket 14) ────────────────────────────────────────────
 
-// TestNotes_LabelLatestPerLabelerWins proves the relabel rule: a newer
-// label replaces an older one, and a stale replay of the older one
-// cannot flip it back. One row per (post, labeler), either direction.
-func TestNotes_LabelLatestPerLabelerWins(t *testing.T) {
+// TestNotes_LabelLatestPerLabelValueWins proves the relabel rule under
+// the value-multiplicity key (wayfinder ticket 02's fix): a labeler can
+// carry several labels on one post at once — a CW set plus a spam flag
+// — and each label's row is individually replaceable: a newer edition
+// of the same label replaces the older one, and a stale replay of the
+// older edition cannot flip it back.
+func TestNotes_LabelLatestPerLabelValueWins(t *testing.T) {
 	store := openTestStore(t)
 	ctx := context.Background()
 
-	// Bob flags as ugc/spam at t=1, then relabels annotation/cw-violence
-	// at t=2: the later label wins.
+	// Bob flags as ugc/spam at t=1, then also as annotation/cw-violence
+	// at t=2: both coexist (the multiplicity fix).
 	for _, l := range []repository.PostLabel{
 		{PostID: "p1", LabelerPubkey: "bob", Namespace: "ugc", Value: "spam", CreatedAt: 100},
 		{PostID: "p1", LabelerPubkey: "bob", Namespace: "annotation", Value: "cw-violence", Reason: "author missed it", CreatedAt: 200},
@@ -422,9 +425,16 @@ func TestNotes_LabelLatestPerLabelerWins(t *testing.T) {
 			t.Fatalf("SaveLabel: %v", err)
 		}
 	}
-	// A stale replay of bob's older label must not flip it back.
+
+	// A newer edition of bob's cw label replaces it, reason and all.
 	if err := store.Notes().SaveLabel(ctx, repository.PostLabel{
-		PostID: "p1", LabelerPubkey: "bob", Namespace: "ugc", Value: "spam", CreatedAt: 50,
+		PostID: "p1", LabelerPubkey: "bob", Namespace: "annotation", Value: "cw-violence", Reason: "updated", CreatedAt: 300,
+	}); err != nil {
+		t.Fatalf("SaveLabel (relabel): %v", err)
+	}
+	// A stale replay of bob's older cw edition must not flip it back.
+	if err := store.Notes().SaveLabel(ctx, repository.PostLabel{
+		PostID: "p1", LabelerPubkey: "bob", Namespace: "annotation", Value: "cw-violence", Reason: "stale", CreatedAt: 50,
 	}); err != nil {
 		t.Fatalf("SaveLabel (stale): %v", err)
 	}
@@ -433,12 +443,18 @@ func TestNotes_LabelLatestPerLabelerWins(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListLabels: %v", err)
 	}
-	if len(labels) != 1 {
-		t.Fatalf("labels = %d, want 1 (bob's latest)", len(labels))
+	if len(labels) != 2 {
+		t.Fatalf("labels = %d, want 2 (spam plus cw-violence)", len(labels))
 	}
-	want := repository.PostLabel{PostID: "p1", LabelerPubkey: "bob", Namespace: "annotation", Value: "cw-violence", Reason: "author missed it", CreatedAt: 200}
-	if labels[0] != want {
-		t.Fatalf("label = %+v, want %+v", labels[0], want)
+	byValue := map[string]repository.PostLabel{}
+	for _, l := range labels {
+		byValue[l.Value] = l
+	}
+	if got := byValue["spam"]; got.CreatedAt != 100 {
+		t.Fatalf("spam label = %+v, want its first edition (t=100)", got)
+	}
+	if got := byValue["cw-violence"]; got.Reason != "updated" || got.CreatedAt != 300 {
+		t.Fatalf("cw-violence label = %+v, want the relabel (updated, t=300)", got)
 	}
 }
 

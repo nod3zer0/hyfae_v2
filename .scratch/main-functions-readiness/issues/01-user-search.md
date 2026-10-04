@@ -144,3 +144,11 @@ posts-by-content stays fog as decided. The wiki screen's own
 search field still calls wiki.search directly (the in-module
 reuse-the-same-op scoped-to-one-provider refactor is future
 cleanup, not part of this ticket's surface).
+
+**Post-landing fix (2026-09-30, user's live test):** "when I click on
+something on the search it does nothing." The tag rows had no onTap at
+all (a tag feed is a slice of the feed screen, not a route); they now
+push TwitterFeedScreen with a new optional initialTag that opens
+straight into that tag's slice. The people and article rows' pushes
+were present but untested — navigation tests now pin all three row
+types (profile, tag feed, wiki article).

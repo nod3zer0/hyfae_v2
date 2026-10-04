@@ -4,11 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../shared/providers/post_labels_provider.dart';
 import '../../../shared/theme/app_theme.dart';
 
-/// Trusted labels on one wiki revision (ui-rework ticket 09): the same
-/// moderation.postLabels read the post card badge uses, pointed at the
-/// revision id the reader is viewing. Severity-colored and passive —
-/// ADR 0022's rule that a label never hides content holds here exactly
-/// as it does on the feed.
+/// Applied labels on one wiki revision (ui-rework ticket 09, then
+/// wayfinder ticket 02): the same moderation.postLabels read the post
+/// card badge uses, pointed at the revision id the reader is viewing,
+/// reading the applied tier. Severity-colored and passive — ADR 0022's
+/// rule that a label never hides content holds here exactly as it does
+/// on the feed.
 class WikiLabelBadges extends ConsumerWidget {
   const WikiLabelBadges({super.key, required this.revisionId});
 
@@ -16,16 +17,16 @@ class WikiLabelBadges extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final AsyncValue<List<PostLabelView>> labels =
+    final AsyncValue<PostLabelsView> labels =
         ref.watch(postLabelsProvider(revisionId));
     return labels.maybeWhen(
-      data: (List<PostLabelView> rows) {
-        if (rows.isEmpty) return const SizedBox.shrink();
+      data: (PostLabelsView view) {
+        if (view.applied.isEmpty) return const SizedBox.shrink();
         return Wrap(
           spacing: HyfaeTokens.space2,
           runSpacing: HyfaeTokens.space1,
           children: <Widget>[
-            for (final PostLabelView label in rows)
+            for (final AppliedLabelView label in view.applied)
               _WikiLabelBadge(label: label),
           ],
         );
@@ -38,12 +39,15 @@ class WikiLabelBadges extends ConsumerWidget {
 class _WikiLabelBadge extends StatelessWidget {
   const _WikiLabelBadge({required this.label});
 
-  final PostLabelView label;
+  final AppliedLabelView label;
+
+  bool get _warning => label.namespace == 'ugc';
+  bool get _positive => label.namespace == 'appreciation';
 
   @override
   Widget build(BuildContext context) {
-    final bool warning = label.isWarning;
-    final bool positive = label.isPositive;
+    final bool warning = _warning;
+    final bool positive = _positive;
     return Container(
       padding: const EdgeInsets.symmetric(
           horizontal: HyfaeTokens.space2, vertical: HyfaeTokens.space1),

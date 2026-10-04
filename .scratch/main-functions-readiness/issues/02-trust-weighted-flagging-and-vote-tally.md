@@ -99,3 +99,42 @@ implementation (minimal viable schema: per (viewer, flagger) and per
 (viewer, flagger, tag) flagging-trust); ticket 05's remaining question
 is the general schema (seed/leech contribution behavior, combination
 rules, visibility) built around what the flagging accrual establishes.
+
+## Implementation (2026-09-30)
+
+Landed end to end: `pkg/v3/labels` extracted (Build/Parse over
+kind:1985, namespaces ugc/annotation/appreciation); the weighted
+tally in moderation (labelWeight = max(overall WoT, flagging-trust
+axis) + `flag:<value>` axis, plus graph-distance benefit of the doubt
+at 0.03/distance for unscored in-graph flaggers, clamped [0,1]);
+apply tier = any trusted carrier OR tally >= 0.1 OR self-label,
+prompt tier = tally >= 0.03 with the agree/disagree row; kind:8805
+vote events (tags e/p/L/l, content `{"agree":bool}`) with trust
+accrual ±0.2 on both axes persisted in the WoT self vector
+(SaveSelfRating), foreign votes gatekept on the voter's WoT score >=
+flagThreshold (IngestBulk philosophy); value-based effects (nsfw and
+cw-* blur, spam hide-behind-reveal, `off-topic/<tag>` read-time tag
+detach in the post module's feed assembly via the sibling
+DetachedTags seam, unknown = badge) with the settings kill-switch
+(moderation.effects) and a moderation_sheet tag picker for
+`off-topic/<tag>`; wiki labels migrated onto the shared package.
+
+**Deviations from the resolution, ruled by the user mid-implementation
+(2026-09-30 live test):**
+
+- **Label multiplicity**: answer 4's "no table widening" referred to
+  target kinds (post/revision scope); the user found one label per
+  (post, labeler) actually replaced the previous — "e.g. you can have
+  multiple CWs" — so post_labels' PK was widened to (post_id,
+  labeler_pubkey, namespace, value) with a data-preserving rebuild
+  migration (ensureLabelValueColumn: existing rows keep all their
+  labels). Same-value relabels stay latest-wins with the
+  stale-replay guard.
+- **CW is value-based blur**: the user extended the effect set —
+  every `cw-*` value blurs like nsfw (these values evolve quickly;
+  no code change per new warning). moderationEffectFor on the
+  frontend.
+
+Alongside the ticket-02 work the user's same live test prompted the
+ticket-01 regression fix recorded in ticket 01's file, and charted
+tickets 08 (aliasing) and 09 (load-more wantlist buttons).

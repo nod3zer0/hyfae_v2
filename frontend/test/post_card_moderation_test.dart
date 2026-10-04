@@ -1,0 +1,283 @@
+// Wayfinder ticket 02's frontend half: the value-based label effects
+// on the post card — the spam hide-behind-reveal, the nsfw blur, the
+// middle tier's agree/disagree prompt row and its moderation.vote wire
+// shape — and the settings kill-switch's wire shape. All against the
+// MockHyfaeEngine, the same stand-in every provider test here uses.
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:frontend/modules/settings/settings_screen.dart' as settings;
+import 'package:frontend/modules/twitter/widgets/twitter_post_card.dart';
+import 'package:frontend/shared/engine_provider.dart';
+import 'package:frontend/shared/models/post.dart';
+import 'package:frontend/shared/models/profile.dart';
+import 'package:frontend/src/core/contracts/backend_contracts.dart';
+import 'package:frontend/src/core/ffi/mock_hyfae_engine.dart';
+
+Post _post() {
+  return Post(
+    id: 'post1',
+    author: const Profile(pubkey: 'authorpk', nickname: 'author'),
+    content: 'a flagged post',
+    timestamp: DateTime.now(),
+  );
+}
+
+/// Boots the card over a mock engine answering moderation.postLabels
+/// with the given tiers, and returns the pumped tester.
+Future<MockHyfaeEngine> _pumpCard(
+  WidgetTester tester, {
+  Map<String, Object?> postLabels = const <String, Object?>{},
+}) async {
+  final engine = MockHyfaeEngine(responses: {
+    'moderation.postLabels': postLabels,
+  });
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [engineProvider.overrideWithValue(engine)],
+      child: MaterialApp(
+        home: Scaffold(
+          body: ListView(children: <Widget>[TwitterPostCard(post: _post())]),
+        ),
+      ),
+    ),
+  );
+  // Let the labels provider resolve and the card re-render into its
+  // acted-upon shape.
+  await tester.pumpAndSettle();
+  return engine;
+}
+
+void main() {
+  testWidgets('an applied spam label hides the post behind a reveal',
+      (WidgetTester tester) async {
+    await _pumpCard(
+      tester,
+      postLabels: <String, Object?>{
+        'trusted': <Object>[],
+        'untrusted': <Object>[],
+        'applied': <Object>[
+          <String, Object?>{
+            'namespace': 'ugc',
+            'value': 'spam',
+            'tally': 0.4,
+            'flagCount': 2,
+            'selfLabel': false,
+          },
+        ],
+        'prompt': <Object>[],
+        'effectsEnabled': true,
+      },
+    );
+
+    // The prose is gone; the reveal row is there with the flag count.
+    expect(find.text('a flagged post'), findsNothing);
+    expect(find.textContaining('flagged as spam by 2 people'), findsOneWidget);
+    expect(find.text('Show anyway'), findsOneWidget);
+
+    // The reveal restores the prose — hidden-behind-reveal, never
+    // removed.
+    await tester.tap(find.text('Show anyway'));
+    await tester.pumpAndSettle();
+    expect(find.text('a flagged post'), findsOneWidget);
+  });
+
+  testWidgets('the effects kill-switch keeps the prose visible for spam',
+      (WidgetTester tester) async {
+    await _pumpCard(
+      tester,
+      postLabels: <String, Object?>{
+        'trusted': <Object>[],
+        'untrusted': <Object>[],
+        'applied': <Object>[
+          <String, Object?>{
+            'namespace': 'ugc',
+            'value': 'spam',
+            'tally': 0.4,
+            'flagCount': 2,
+            'selfLabel': false,
+          },
+        ],
+        'prompt': <Object>[],
+        'effectsEnabled': false,
+      },
+    );
+    expect(find.text('a flagged post'), findsOneWidget,
+        reason: 'kill-switch off: badges only, no acting effects');
+  });
+
+  testWidgets('an applied nsfw label blurs the prose until tapped',
+      (WidgetTester tester) async {
+    await _pumpCard(
+      tester,
+      postLabels: <String, Object?>{
+        'trusted': <Object>[],
+        'untrusted': <Object>[],
+        'applied': <Object>[
+          <String, Object?>{
+            'namespace': 'annotation',
+            'value': 'nsfw',
+            'tally': 1,
+            'flagCount': 1,
+            'selfLabel': true,
+          },
+        ],
+        'prompt': <Object>[],
+        'effectsEnabled': true,
+      },
+    );
+
+    // The prose text is blurred (ImageFiltered wraps it) but still
+    // present in the tree.
+    expect(find.byType(ImageFiltered), findsOneWidget);
+    expect(find.text('a flagged post'), findsOneWidget);
+
+    // Tapping reveals: the blur filter goes away.
+    await tester.tap(find.text('a flagged post'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ImageFiltered), findsNothing);
+  });
+
+  testWidgets('an applied cw-* content warning blurs like nsfw does',
+      (WidgetTester tester) async {
+    await _pumpCard(
+      tester,
+      postLabels: <String, Object?>{
+        'trusted': <Object>[],
+        'untrusted': <Object>[],
+        'applied': <Object>[
+          <String, Object?>{
+            'namespace': 'annotation',
+            // A content-warning value not named anywhere in code: the
+            // cw-* family is value-based, so it blurs without a code
+            // change per new warning.
+            'value': 'cw-food',
+            'tally': 1,
+            'flagCount': 1,
+            'selfLabel': true,
+          },
+        ],
+        'prompt': <Object>[],
+        'effectsEnabled': true,
+      },
+    );
+
+    expect(find.byType(ImageFiltered), findsOneWidget,
+        reason: 'cw-* values are blur-effect, like nsfw');
+    expect(find.text('a flagged post'), findsOneWidget);
+  });
+
+  testWidgets('a prompt-tier label renders the agree/disagree row and the vote wire shape',
+      (WidgetTester tester) async {
+    EngineRequest? sent;
+    final engine = MockHyfaeEngine(
+      responses: <String, Map<String, Object?>>{
+        'moderation.postLabels': <String, Object?>{
+          'trusted': <Object>[
+            <String, Object?>{
+              'PostID': 'post1',
+              'LabelerPubkey': 'flaggerpk',
+              'Namespace': 'ugc',
+              'Value': 'spam',
+              'Reason': '',
+              'CreatedAt': 1,
+              'FlaggerTrust': 0.05,
+              'Weight': 0.05,
+            },
+          ],
+          'untrusted': <Object>[],
+          'applied': <Object>[],
+          'prompt': <Object>[
+            <String, Object?>{
+              'namespace': 'ugc',
+              'value': 'spam',
+              'tally': 0.05,
+              'flagCount': 1,
+              'selfLabel': false,
+            },
+          ],
+          'effectsEnabled': true,
+        },
+      },
+      // The card fires several requests per render (community notes,
+      // wiki context, labels); keep only the vote.
+      onSend: (EngineRequest request) {
+        if (request.module == 'moderation' && request.operation == 'vote') {
+          sent = request;
+        }
+      },
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [engineProvider.overrideWithValue(engine)],
+        child: MaterialApp(
+          home: Scaffold(
+            body: ListView(children: <Widget>[TwitterPostCard(post: _post())]),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // The middle tier IS the prompt: the flag count shows, the prose
+    // stays visible (a prompt-tier label never acts).
+    expect(find.textContaining('(1 flag)'), findsOneWidget);
+    expect(find.text('a flagged post'), findsOneWidget);
+
+    await tester.tap(find.text('Agree'));
+    await tester.pumpAndSettle();
+
+    // The vote op's wire shape: moderation.vote with the labeler,
+    // namespace, value, and agree verdict.
+    expect(sent, isNotNull);
+    expect(sent!.module, 'moderation');
+    expect(sent!.operation, 'vote');
+    expect(sent!.payload, <String, Object?>{
+      'postId': 'post1',
+      'labeler': 'flaggerpk',
+      'namespace': 'ugc',
+      'value': 'spam',
+      'agree': true,
+    });
+
+    // The row is gone after answering: the question was asked and
+    // answered.
+    expect(find.text('Agree'), findsNothing);
+  });
+
+  testWidgets('the settings kill-switch writes moderation.setEffects',
+      (WidgetTester tester) async {
+    EngineRequest? sent;
+    final engine = MockHyfaeEngine(
+      responses: <String, Map<String, Object?>>{
+        'moderation.getEffects': <String, Object?>{'enabled': true},
+      },
+      onSend: (EngineRequest request) {
+        if (request.module == 'moderation' && request.operation == 'setEffects') {
+          sent = request;
+        }
+      },
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [engineProvider.overrideWithValue(engine)],
+        child: const MaterialApp(
+          home: settings.SettingsScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // The tile read its state on open.
+    expect(find.text('Label effects'), findsOneWidget);
+
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+
+    expect(sent, isNotNull);
+    expect(sent!.module, 'moderation');
+    expect(sent!.operation, 'setEffects');
+    expect(sent!.payload, <String, Object?>{'enabled': false});
+  });
+}
