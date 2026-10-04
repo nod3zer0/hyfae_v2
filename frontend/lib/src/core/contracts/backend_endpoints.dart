@@ -141,6 +141,15 @@ abstract final class BackendEndpoints {
   static const String rendezvousCoverageGet = 'coverage.get';
   static const String rendezvousWantlistBroadcast = 'wantlist.broadcast';
 
+  // ── search (the unified search surface, user-search ticket 01) ──────────
+
+  // One op over every module's searchable domain: {query, scopes,
+  // limit} -> {people, tags, articles} sections. The name-search
+  // wantlist broadcast rides rendezvous.wantlist.broadcast with
+  // type "name-search" — same wire op as every other variant.
+  static const String searchModule = 'search';
+  static const String searchQuery = 'query';
+
   // ── swarm / P2P ─────────────────────────────────────────────────────────
 
   static const String swarmStatus = 'status';
@@ -298,6 +307,7 @@ abstract final class BackendEndpoints {
     mediaModule: [mediaPut, mediaGet, mediaPin, mediaUnpin, mediaStats],
     identityModule: [identityWhoami],
     profileModule: [profileGet, profileSet, profileFetch],
+    searchModule: [searchQuery],
     bazaarModule: [bazaarItemsList],
     topicModule: [topicSignal, topicCandidates],
     dmModule: [dmSend, dmHistory, dmConversations],

@@ -1,6 +1,7 @@
 package network
 
 import (
+	"sync"
 	"testing"
 	"time"
 
@@ -365,4 +366,51 @@ func TestQuery_HistoricalModeRoutesThroughHints(t *testing.T) {
 	require.Len(t, hist, 1)
 	assert.Equal(t, "P", hist[0].ID)
 	assert.Contains(t, hist[0].SeenOn, "home")
+}
+
+// TestBackfill_RecordHaveKicksAnEarlySweep pins the fast path
+// (user-search ticket 01): a Have that actually contributes unheld
+// ids triggers a fetch without waiting for the 2-minute tick --
+// a name-search's answers are user-visible work. A Have contributing
+// nothing (all ids already held) does not.
+func TestBackfill_RecordHaveKicksAnEarlySweep(t *testing.T) {
+	view := NewNetworkView()
+	view.SetTransportUsable(TransportWSS, true)
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	store := NewNoteStore(8)
+	store.Put(Note{ID: "held"})
+
+	// The early sweep runs on its own goroutine, so the recording
+	// publish path must be mutex-guarded (the synchronous RecordHave
+	// test above could get away without one; this one cannot).
+	var mu sync.Mutex
+	var published []Note
+	q := NewDeliveryQueueFunc(func(n Note) error {
+		mu.Lock()
+		defer mu.Unlock()
+		published = append(published, n)
+		return nil
+	})
+	countPublished := func() int {
+		mu.Lock()
+		defer mu.Unlock()
+		return len(published)
+	}
+	b := NewBackfill(mgr, store, store, contact("self"), q)
+
+	// A Have with only already-held ids: no early sweep fires.
+	b.RecordHave(Have{Request: "disc-none", IDs: []string{"held"}}.ToNote(contact("peer")))
+	assert.Never(t, func() bool { return countPublished() > 0 }, 100*time.Millisecond, 10*time.Millisecond,
+		"a Have adding nothing must not spawn a fetch")
+
+	// A Have with an unheld id: the early sweep fetches it without
+	// any tick.
+	b.RecordHave(Have{Request: "disc-new", IDs: []string{"fresh"}}.ToNote(contact("peer")))
+	assert.Eventually(t, func() bool { return countPublished() > 0 }, 2*time.Second, 10*time.Millisecond,
+		"the unheld id must be fetched by the early sweep")
+	mu.Lock()
+	defer mu.Unlock()
+	fr, ok := ParseFetchRequest(published[0])
+	require.True(t, ok)
+	assert.Equal(t, []string{"fresh"}, fr.IDs)
 }

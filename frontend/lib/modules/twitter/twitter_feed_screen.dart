@@ -15,9 +15,9 @@ import '../../shared/widgets/backfill_status_bar.dart';
 import '../../shared/widgets/empty_state_placeholder.dart';
 import '../../shared/widgets/menu_sheet.dart';
 import '../notifications/notification_bell.dart';
+import '../search/search_screen.dart';
 import '../profile/profile_screen.dart';
 import '../wiki/wiki_article_screen.dart';
-import '../wiki/wiki_home_screen.dart';
 import '../wiki/wiki_providers.dart';
 import 'feed_page_size.dart';
 import 'twitter_compose_screen.dart';
@@ -385,10 +385,11 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
   }
 
   void _openWikiSearch() {
-    // The search row routes into the wiki Discover tab's search surface —
-    // wiki.search is the only content search op the backend exposes.
+    // The unified search screen (user-search ticket 01): people, tags
+    // and articles over the search module's one op — this was the
+    // wiki-only search route before it.
     Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => const WikiHomeScreen()),
+      MaterialPageRoute<void>(builder: (_) => const SearchScreen()),
     );
   }
 

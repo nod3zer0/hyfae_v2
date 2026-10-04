@@ -181,4 +181,22 @@ class WantlistBroadcaster {
     );
     return queryId;
   }
+
+  /// Wants people matching a free-text name query (user-search ticket
+  /// 01): peers run their own local nodes-table substring search and
+  /// answer the ids of matching authors' kind-0 events through the
+  /// same Have->fetch handshake every other variant rides. The
+  /// originator re-queries its own store once the kind-0s ingest —
+  /// this finds reachable people, not all people (no NIP-50 on this
+  /// network; the honest ceiling of a serverless search).
+  Future<String> nameSearch(String query) async {
+    final queryId = 'name-search:$query';
+    await EngineHelper.sendCommand(
+      engine: engine,
+      module: BackendEndpoints.rendezvousModule,
+      operation: BackendEndpoints.rendezvousWantlistBroadcast,
+      payload: {'type': 'name-search', 'query': query},
+    );
+    return queryId;
+  }
 }

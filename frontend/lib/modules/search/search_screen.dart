@@ -1,0 +1,479 @@
+// The unified search screen (user-search ticket 01,
+// main-functions-readiness): one surface over every searchable
+// domain, replacing the feed app bar's wiki-only search route.
+//
+// Scope chips pick what to search (People / Tags / Articles — the
+// day-one scopes the ticket resolved); the query runs the search
+// module's one op against the local store, and a cold-store "ask
+// the network" action broadcasts the name-search wantlist variant
+// so peers answer matching authors' kind-0 ids through the
+// existing Have->fetch handshake. That half is capped by honesty:
+// name-search finds reachable people, not all people — the row
+// under the results says so instead of pretending completeness.
+//
+// People rows reuse the profile screen's follow-button pattern
+// (optimistic follow via followsProvider) so a found stranger is
+// followable right from the results list — finding a user was the
+// core loop's missing front door.
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../shared/engine/engine_helper.dart';
+import '../../shared/engine_provider.dart';
+import '../../shared/providers/backfill_status_provider.dart';
+import '../../shared/theme/app_theme.dart';
+import '../../shared/utils/npub.dart' as npub;
+import '../../shared/widgets/avatar_widget.dart';
+import '../../src/core/contracts/backend_endpoints.dart';
+import '../profile/network_provider.dart';
+import '../profile/profile_screen.dart';
+import '../wiki/wiki_article_screen.dart';
+import '../wiki/wiki_providers.dart';
+
+/// One people-section row: everything needed to render avatar + name
+/// + npub + a follow button.
+@immutable
+class PersonHit {
+  const PersonHit(
+      {required this.pubkey, required this.name, required this.avatarUrl});
+
+  factory PersonHit.fromWire(Map<String, Object?> m) => PersonHit(
+        pubkey: m['pubkey']?.toString() ?? '',
+        name: m['name']?.toString() ?? '',
+        avatarUrl: m['avatarUrl']?.toString() ?? '',
+      );
+
+  final String pubkey;
+  final String name;
+  final String avatarUrl;
+}
+
+/// One tags-section row: the tag and its held-post count.
+@immutable
+class TagHit {
+  const TagHit({required this.tag, required this.count});
+
+  factory TagHit.fromWire(Map<String, Object?> m) => TagHit(
+        tag: m['tag']?.toString() ?? '',
+        count: (m['count'] as num?)?.toInt() ?? 0,
+      );
+
+  final String tag;
+  final int count;
+}
+
+/// One articles-section row: the article identity (author, d-tag)
+/// plus title — navigating needs only the identity pair.
+@immutable
+class ArticleHit {
+  const ArticleHit(
+      {required this.authorPubkey, required this.dTag, required this.title});
+
+  factory ArticleHit.fromWire(Map<String, Object?> m) => ArticleHit(
+        authorPubkey: m['authorPubkey']?.toString() ?? '',
+        dTag: m['dTag']?.toString() ?? '',
+        title: m['title']?.toString() ?? '',
+      );
+
+  final String authorPubkey;
+  final String dTag;
+  final String title;
+}
+
+/// The one query's result state, mirroring the backend's response
+/// sections. Sections not requested come back empty, never missing.
+@immutable
+class SearchResults {
+  const SearchResults({
+    this.people = const <PersonHit>[],
+    this.tags = const <TagHit>[],
+    this.articles = const <ArticleHit>[],
+    this.loading = false,
+    this.error,
+  });
+
+  final List<PersonHit> people;
+  final List<TagHit> tags;
+  final List<ArticleHit> articles;
+  final bool loading;
+  final String? error;
+
+  bool get isEmpty =>
+      people.isEmpty && tags.isEmpty && articles.isEmpty;
+}
+
+/// The scopes the screen offers, in chip order. The strings are the
+/// backend's scope names — the query op passes them through.
+enum SearchScope { people, tags, articles }
+
+/// The search state: the last query's results plus the chip
+/// selection. A Notifier (not a FutureProvider) because the query is
+/// debounced from the text field and the scope set mutates without
+/// losing the current results.
+class SearchController extends Notifier<SearchResults> {
+  Timer? _debounce;
+
+  @override
+  SearchResults build() {
+    ref.onDispose(() => _debounce?.cancel());
+    return const SearchResults();
+  }
+
+  /// Debounced entry point from the text field: each keystroke
+  /// postpones the query; only a pause (300 ms) runs it.
+  void onQueryChanged(String query) {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 300), () {
+      run(query);
+    });
+  }
+
+  /// Runs the query as-is (the initial submit and the debounce both
+  /// land here). An empty query is the null shape: cleared results,
+  /// no backend round trip.
+  Future<void> run(String query) async {
+    final String trimmed = query.trim();
+    if (trimmed.isEmpty) {
+      state = const SearchResults();
+      return;
+    }
+    state = const SearchResults(loading: true);
+    try {
+      final Map<String, Object?> payload = await EngineHelper.sendQuery(
+        engine: ref.read(engineProvider),
+        module: BackendEndpoints.searchModule,
+        operation: BackendEndpoints.searchQuery,
+        payload: <String, Object?>{'query': trimmed, 'limit': 40},
+      );
+      List<T> section<T>(String key, T Function(Map<String, Object?>) fromWire) {
+        final Object? raw = payload[key];
+        if (raw is! List) return <T>[];
+        return raw
+            .whereType<Map>()
+            .map((Map m) => fromWire(m.cast<String, Object?>()))
+            .toList(growable: false);
+      }
+
+      state = SearchResults(
+        people: section<PersonHit>('people', PersonHit.fromWire),
+        tags: section<TagHit>('tags', TagHit.fromWire),
+        articles: section<ArticleHit>('articles', ArticleHit.fromWire),
+      );
+    } on Exception catch (e) {
+      state = SearchResults(error: e.toString());
+    }
+  }
+
+  /// Broadcasts the name-search wantlist (the cold-store half): the
+  /// queryId is registered in the backfill status map so the
+  /// notification center's fetching section shows it, and the caller
+  /// is expected to re-run the local query after a pause — the
+  /// answered kind-0s ingest through the normal path and the next
+  /// run() finds them.
+  Future<void> askNetwork(String query) async {
+    final String trimmed = query.trim();
+    if (trimmed.isEmpty) return;
+    final WantlistBroadcaster broadcaster =
+        WantlistBroadcaster(ref.read(engineProvider));
+    final String queryId = await broadcaster.nameSearch(trimmed);
+    ref.read(backfillStatusProvider.notifier).markStarted(queryId);
+  }
+}
+
+final searchProvider =
+    NotifierProvider<SearchController, SearchResults>(SearchController.new);
+
+/// The screen: a search field, scope chips, and the sectioned results.
+class SearchScreen extends ConsumerStatefulWidget {
+  const SearchScreen({super.key});
+
+  @override
+  ConsumerState<SearchScreen> createState() => _SearchScreenState();
+}
+
+class _SearchScreenState extends ConsumerState<SearchScreen> {
+  final TextEditingController _textController = TextEditingController();
+  final Set<SearchScope> _scopes = <SearchScope>{
+    SearchScope.people,
+    SearchScope.tags,
+    SearchScope.articles,
+  };
+
+  @override
+  void dispose() {
+    _textController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final SearchResults results = ref.watch(searchProvider);
+    final String rawQuery = _textController.text;
+
+    return Scaffold(
+      backgroundColor: HyfaeColors.bg,
+      appBar: AppBar(
+        backgroundColor: HyfaeColors.bg,
+        title: const Text('Search'),
+      ),
+      body: Column(
+        children: <Widget>[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: TextField(
+              controller: _textController,
+              autofocus: true,
+              textInputAction: TextInputAction.search,
+              onSubmitted: (String q) => ref.read(searchProvider.notifier).run(q),
+              onChanged: (String q) =>
+                  ref.read(searchProvider.notifier).onQueryChanged(q),
+              style: const TextStyle(color: HyfaeColors.text),
+              decoration: InputDecoration(
+                hintText: 'People, tags, articles...',
+                hintStyle: const TextStyle(color: HyfaeColors.textMuted),
+                prefixIcon:
+                    const Icon(Icons.search, color: HyfaeColors.textMuted),
+                suffixIcon: rawQuery.isEmpty
+                    ? null
+                    : IconButton(
+                        icon: const Icon(Icons.close,
+                            color: HyfaeColors.textMuted, size: 18),
+                        onPressed: () {
+                          _textController.clear();
+                          ref.read(searchProvider.notifier).run('');
+                        },
+                      ),
+                filled: true,
+                fillColor: HyfaeColors.card,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide.none,
+                ),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            child: Row(
+              children: <Widget>[
+                for (final SearchScope scope in SearchScope.values)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 4),
+                    child: FilterChip(
+                      label: Text(_scopeLabel(scope)),
+                      selected: _scopes.contains(scope),
+                      onSelected: (bool on) => setState(() {
+                        on ? _scopes.add(scope) : _scopes.remove(scope);
+                      }),
+                      selectedColor: HyfaeColors.accent,
+                      backgroundColor: HyfaeColors.card,
+                      labelStyle: TextStyle(
+                        color: _scopes.contains(scope)
+                            ? Colors.white
+                            : HyfaeColors.textMuted,
+                      ),
+                      checkmarkColor: Colors.white,
+                      showCheckmark: false,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          Expanded(child: _buildBody(results, rawQuery)),
+        ],
+      ),
+    );
+  }
+
+  String _scopeLabel(SearchScope scope) => switch (scope) {
+        SearchScope.people => 'People',
+        SearchScope.tags => 'Tags',
+        SearchScope.articles => 'Articles',
+      };
+
+  Widget _buildBody(SearchResults results, String rawQuery) {
+    if (results.loading) {
+      return const Center(
+          child: CircularProgressIndicator(color: HyfaeColors.accent));
+    }
+    if (results.error != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Text('Search failed: ${results.error}',
+              style: const TextStyle(color: HyfaeColors.textMuted),
+              textAlign: TextAlign.center),
+        ),
+      );
+    }
+    if (results.isEmpty) {
+      if (rawQuery.trim().isEmpty) {
+        return const Center(
+          child: Text('Search people, tags and articles you hold.',
+              style: TextStyle(color: HyfaeColors.textMuted)),
+        );
+      }
+      // The cold-store honesty row: nothing local matched, and the
+      // network ask is one tap away — finding reachable people, not
+      // all people.
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            const Text('Nothing found in your held data.',
+                style: TextStyle(color: HyfaeColors.textMuted)),
+            const SizedBox(height: 8),
+            TextButton.icon(
+              icon: const Icon(Icons.public,
+                  size: 16, color: HyfaeColors.accent),
+              label: const Text('Ask the network',
+                  style: TextStyle(color: HyfaeColors.accent)),
+              onPressed: () async {
+                await ref
+                    .read(searchProvider.notifier)
+                    .askNetwork(_textController.text);
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                          'Asking peers — found profiles appear when they answer.',
+                          style: TextStyle(color: HyfaeColors.accent)),
+                    ),
+                  );
+                }
+              },
+            ),
+          ],
+        ),
+      );
+    }
+    return ListView(
+      children: <Widget>[
+        if (results.people.isNotEmpty)
+          _section('People', results.people.map(_personTile).toList()),
+        if (results.tags.isNotEmpty)
+          _section('Tags', results.tags.map(_tagTile).toList()),
+        if (results.articles.isNotEmpty)
+          _section('Articles', results.articles.map(_articleTile).toList()),
+      ],
+    );
+  }
+
+  Widget _section(String title, List<Widget> children) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+          child: Text(title.toUpperCase(),
+              style: const TextStyle(
+                  color: HyfaeColors.textMuted,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 1)),
+        ),
+        ...children,
+      ],
+    );
+  }
+
+  Widget _personTile(PersonHit hit) {
+    return ListTile(
+      leading: hit.avatarUrl.isNotEmpty
+          ? AvatarWidget(url: hit.avatarUrl, radius: 20, initials: 'U')
+          : AvatarWidget(radius: 20, initials: 'U'),
+      title: Text(hit.name.isNotEmpty ? hit.name : npub.shortPubkey(hit.pubkey),
+          style: const TextStyle(
+              color: HyfaeColors.text, fontWeight: FontWeight.w500)),
+      subtitle: Text(npub.shortPubkey(hit.pubkey),
+          style:
+              const TextStyle(color: HyfaeColors.textMuted, fontSize: 12)),
+      trailing: _SearchFollowButton(pubkey: hit.pubkey),
+      onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => ProfileScreen(authorPubkey: hit.pubkey),
+      )),
+    );
+  }
+
+  Widget _tagTile(TagHit hit) {
+    return ListTile(
+      leading: const Icon(Icons.tag, color: HyfaeColors.accent, size: 20),
+      title: Text('#${hit.tag}',
+          style: const TextStyle(
+              color: HyfaeColors.text, fontWeight: FontWeight.w500)),
+      subtitle: Text('${hit.count} held posts',
+          style:
+              const TextStyle(color: HyfaeColors.textMuted, fontSize: 12)),
+    );
+  }
+
+  Widget _articleTile(ArticleHit hit) {
+    return ListTile(
+      leading:
+          const Icon(Icons.article, color: HyfaeColors.accent, size: 20),
+      title: Text(hit.title,
+          style: const TextStyle(
+              color: HyfaeColors.text, fontWeight: FontWeight.w500)),
+      subtitle: Text('by ${npub.shortPubkey(hit.authorPubkey)}',
+          style:
+              const TextStyle(color: HyfaeColors.textMuted, fontSize: 12)),
+      onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => WikiArticleScreen(
+          article: WikiArticleRef(
+              authorPubkey: hit.authorPubkey, dTag: hit.dTag),
+        ),
+      )),
+    );
+  }
+}
+
+/// The people row's follow button — the profile screen's
+/// _FollowAuthorButton pattern (optimistic flip via followsProvider,
+/// rollback + notification on failure) sized for a list tile.
+class _SearchFollowButton extends ConsumerWidget {
+  const _SearchFollowButton({required this.pubkey});
+
+  final String pubkey;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AsyncValue<List<String>> followsAsync = ref.watch(followsProvider);
+    final bool following = followsAsync.maybeWhen(
+        data: (List<String> f) => f.contains(pubkey), orElse: () => false);
+    return TextButton(
+      onPressed: () async {
+        try {
+          final FollowsController controller = ref.read(followsProvider.notifier);
+          if (following) {
+            await controller.unfollow(pubkey);
+          } else {
+            await controller.follow(pubkey);
+          }
+        } catch (e) {
+          // The controller already rolled the optimistic state back
+          // and filed the notification-center row; the snackbar is
+          // the transient half.
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                  content: Text('Failed: $e',
+                      style: const TextStyle(color: Colors.redAccent)),
+                  backgroundColor: HyfaeColors.card),
+            );
+          }
+        }
+      },
+      style: TextButton.styleFrom(
+        backgroundColor: following ? HyfaeColors.card : HyfaeColors.accent,
+        foregroundColor: following ? HyfaeColors.accent : Colors.white,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        minimumSize: const Size(0, 32),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      ),
+      child: Text(following ? 'Following' : 'Follow',
+          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+    );
+  }
+}

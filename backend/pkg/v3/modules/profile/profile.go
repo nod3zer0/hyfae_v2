@@ -47,8 +47,18 @@ const KindMetadata = nostr.KindProfileMetadata
 // from module.Context — nothing here is constructed or resolved on
 // its own.
 type Profile struct {
-	nodes   repository.NodeRepository
-	signer  identity.Signer
+	nodes repository.NodeRepository
+	// notes is where the kind-0 events themselves are persisted (id +
+	// verbatim Raw bytes), so a peer's name-search answer can be
+	// fetched back from this node through the normal Have->fetch
+	// handshake (user-search ticket 01): the nodes row carries the
+	// parsed metadata for local reads, the note row carries the
+	// servable event. A nil notes repo (no store) is tolerated by the
+	// ingest path skipping the event write, never the metadata write
+	// -- the profile this node renders must not depend on the
+	// network-answer half existing.
+	notes  repository.NoteRepository
+	signer identity.Signer
 	publish messaging.Publisher
 	self    string
 	// now is the clock every timestamped write stamps from, the same
@@ -80,8 +90,10 @@ func (*Profile) HyfaeModule() module.ModuleInfo {
 
 func (p *Profile) Provision(ctx module.Context) error {
 	p.nodes = nil
+	p.notes = nil
 	if ctx.Store != nil {
 		p.nodes = ctx.Store.Nodes()
+		p.notes = ctx.Store.Notes()
 	}
 	p.signer = ctx.Identity
 	p.publish = ctx.Publish
@@ -276,7 +288,7 @@ func (p *Profile) handleFetch(ctx context.Context, req FetchRequest) (FetchRespo
 		if n.Kind != KindMetadata {
 			continue
 		}
-		if _, err := p.ingest(ctx, n.Author.Node.Pubkey, n.Content, n.Timestamp.Unix()); err == nil {
+		if err := p.ingestNote(ctx, n); err == nil {
 			fetched++
 		}
 	}
@@ -309,8 +321,43 @@ func (p *Profile) ingestEvent(ctx module.Context, evt *nostr.Event) error {
 	if evt.PubKey == p.self {
 		return nil
 	}
-	_, err := p.ingest(ctx, evt.PubKey, evt.Content, evt.CreatedAt.Time().Unix())
-	return err
+	// A re-marshal, not the exact wire bytes: a nostr event's
+	// signature is over its structured fields, so this is still
+	// verifiable wire bytes for serving the event to a peer later --
+	// the same rule the post module's noteFromEvent applies.
+	raw, _ := json.Marshal(evt)
+	return p.ingestNote(ctx, network.Note{
+		ID:        evt.ID,
+		Content:   evt.Content,
+		Timestamp: evt.CreatedAt.Time(),
+		Author:    social.Contact{Node: social.NewNode(evt.PubKey, "")},
+		Kind:      evt.Kind,
+		Raw:       raw,
+	})
+}
+
+// ingestNote adapts the network note shape (what profile.fetch's relay
+// query and a peer fetch both deliver) onto ingest. The note's
+// timestamp is the event's created_at, the same guard input the
+// subscription path uses.
+func (p *Profile) ingestNote(ctx context.Context, n network.Note) error {
+	_, err := p.ingest(ctx, n.Author.Node.Pubkey, n.Content, n.Timestamp.Unix())
+	if err != nil {
+		return err
+	}
+	// The servable event: persisted only when the metadata row was
+	// actually written (ingest returning true), so a note row never
+	// exists for an author this node renders no metadata for. A nil
+	// notes repo (a store-less test engine) skips the event write --
+	// the metadata half above is the profile surface, the event half
+	// is the network-answer half, and only the former is load-bearing
+	// for this module's own reads.
+	if p.notes != nil && n.ID != "" && len(n.Raw) > 0 {
+		if err := p.notes.Save(ctx, n); err != nil {
+			return fmt.Errorf("profile: persist kind-0 event %s: %w", n.ID, err)
+		}
+	}
+	return nil
 }
 
 // ingest parses one kind-0's content and upserts the row. Malformed

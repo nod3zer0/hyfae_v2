@@ -960,6 +960,7 @@ _None._
 | `eventId` | `string` |
 | `dTag` | `string` |
 | `kind` | `int` |
+| `query` | `string` |
 
 **Response**
 
@@ -1010,6 +1011,26 @@ _None._
 **Response**
 
 _None._
+
+## search
+
+### search.query
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `query` | `string` |
+| `scopes` | `[]string` |
+| `limit` | `int` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `people` | `[]search.PersonHit` |
+| `tags` | `[]search.TagHit` |
+| `articles` | `[]search.ArticleHit` |
 
 ## swarm
 

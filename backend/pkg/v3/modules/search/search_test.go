@@ -1,0 +1,209 @@
+// Package search_test proves the unified search module against a real
+// engine with a real store: the people scope over ingested kind-0
+// metadata, the tags scope over the post census, and the articles
+// scope over wiki revisions -- the three day-one scopes the ticket
+// resolved, plus the scope-filtering and limit contracts.
+package search_test
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"testing"
+	"time"
+
+	"nod3zer0/hyfae-v2/backend/pkg/v3/engine"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/search"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
+	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
+)
+
+func newSetup(t *testing.T) (*engine.Engine, *sqlstore.SQLStore) {
+	t.Helper()
+	id, err := identity.Generate()
+	if err != nil {
+		t.Fatalf("identity.Generate: %v", err)
+	}
+	store, err := sqlstore.NewStore(":memory:")
+	if err != nil {
+		t.Fatalf("sqlstore.NewStore: %v", err)
+	}
+	t.Cleanup(func() { store.Close() })
+	e, err := engine.New(map[string]module.ModuleInfo{
+		"search": (&search.Search{}).HyfaeModule(),
+	},
+		engine.WithSigner(id.Signer),
+		engine.WithStore(store),
+	)
+	if err != nil {
+		t.Fatalf("engine.New: %v", err)
+	}
+	t.Cleanup(func() { e.Shutdown(context.Background()) })
+	return e, store
+}
+
+func query(t *testing.T, e *engine.Engine, req search.QueryRequest) search.QueryResponse {
+	t.Helper()
+	raw, err := json.Marshal(req)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	out, err := e.Handle(context.Background(), "search", "query", raw)
+	if err != nil {
+		t.Fatalf("search.query: %v", err)
+	}
+	var resp search.QueryResponse
+	if err := json.Unmarshal(out, &resp); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	return resp
+}
+
+func seedNode(t *testing.T, store *sqlstore.SQLStore, pubkey, name string) {
+	t.Helper()
+	if err := store.Nodes().Save(context.Background(), social.Node{Pubkey: pubkey, Name: name}); err != nil {
+		t.Fatalf("seed node %s: %v", name, err)
+	}
+}
+
+func seedPost(t *testing.T, store *sqlstore.SQLStore, id, author, content string, tags ...string) {
+	t.Helper()
+	if err := store.Notes().Save(context.Background(), network.Note{
+		ID: id, Kind: 1, Content: content,
+		Author:    social.Contact{Node: social.NewNode(author, "")},
+		Tags:      tags,
+		Timestamp: time.Unix(1000, 0),
+	}); err != nil {
+		t.Fatalf("seed post %s: %v", id, err)
+	}
+}
+
+func seedRevision(t *testing.T, store *sqlstore.SQLStore, id, dTag, title, author string, createdAt int64) {
+	t.Helper()
+	if err := store.Wiki().SaveRevision(context.Background(), repository.WikiRevision{
+		ID: id, DTag: dTag, Title: title, Content: "body",
+		AuthorPubkey: author, CreatedAt: createdAt, RawEvent: []byte(`{}`),
+	}); err != nil {
+		t.Fatalf("seed revision %s: %v", id, err)
+	}
+}
+
+// TestQuery_PeopleScope pins the people half: name substring matching
+// (case-insensitive) over ingested nodes, ranked name-first, and the
+// npub/hex prefix matching the follow dialog's paste path folds into.
+func TestQuery_PeopleScope(t *testing.T) {
+	e, store := newSetup(t)
+
+	alice := strings.Repeat("aa", 32)
+	bob := strings.Repeat("bb", 32)
+	seedNode(t, store, alice, "Alice Arcadia")
+	seedNode(t, store, bob, "Bob")
+
+	resp := query(t, e, search.QueryRequest{Query: "ali"})
+	if len(resp.People) != 1 || resp.People[0].Pubkey != alice || resp.People[0].Name != "Alice Arcadia" {
+		t.Fatalf("people = %+v, want only Alice", resp.People)
+	}
+
+	// Case-insensitive on the query side too.
+	resp = query(t, e, search.QueryRequest{Query: "ALICE"})
+	if len(resp.People) != 1 || resp.People[0].Pubkey != alice {
+		t.Fatalf("people = %+v, want Alice on a case-different query", resp.People)
+	}
+
+	// Key-prefix: a query that looks like a key finds by pubkey prefix.
+	resp = query(t, e, search.QueryRequest{Query: strings.Repeat("aa", 16)})
+	if len(resp.People) != 1 || resp.People[0].Pubkey != alice {
+		t.Fatalf("people = %+v, want Alice on a pubkey-prefix query", resp.People)
+	}
+}
+
+// TestQuery_TagsScope pins the tags half: prefix-matched census rows.
+func TestQuery_TagsScope(t *testing.T) {
+	e, store := newSetup(t)
+
+	author := strings.Repeat("aa", 32)
+	seedPost(t, store, "p1", author, "one", "mycology", "mushrooms")
+	seedPost(t, store, "p2", author, "two", "mycology")
+	seedPost(t, store, "p3", author, "three", "other")
+
+	resp := query(t, e, search.QueryRequest{Query: "my"})
+	if len(resp.Tags) != 1 || resp.Tags[0].Tag != "mycology" || resp.Tags[0].Count != 2 {
+		t.Fatalf("tags = %+v, want mycology with count 2", resp.Tags)
+	}
+}
+
+// TestQuery_ArticlesScope pins the articles half: newest-revision-per-
+// article dedup, the same rule wiki's own search provider applies.
+func TestQuery_ArticlesScope(t *testing.T) {
+	e, store := newSetup(t)
+
+	author := strings.Repeat("aa", 32)
+	other := strings.Repeat("bb", 32)
+	seedRevision(t, store, "r1", "my-article", "Golang Basics", author, 100)
+	seedRevision(t, store, "r2", "my-article", "Golang Basics v2", author, 200) // newer revision, same article
+	seedRevision(t, store, "r3", "their-article", "Golang Forks", other, 300)   // different author's article
+
+	resp := query(t, e, search.QueryRequest{Query: "golang"})
+	if len(resp.Articles) != 2 {
+		t.Fatalf("articles = %+v, want two articles (one per author)", resp.Articles)
+	}
+	// The author's newest revision wins within their article.
+	for _, hit := range resp.Articles {
+		if hit.AuthorPubkey == author && hit.Title != "Golang Basics v2" {
+			t.Fatalf("author's hit = %+v, want the newer revision's title", hit)
+		}
+	}
+}
+
+// TestQuery_ScopeFiltering pins the scopes contract: naming one scope
+// returns only that section; the empty list means all of them.
+func TestQuery_ScopeFiltering(t *testing.T) {
+	e, store := newSetup(t)
+
+	alice := strings.Repeat("aa", 32)
+	seedNode(t, store, alice, "Alice")
+	seedPost(t, store, "p1", alice, "one", "alice-tag")
+	seedRevision(t, store, "r1", "alice-doc", "Alice Writes", alice, 100)
+
+	onlyPeople := query(t, e, search.QueryRequest{Query: "alice", Scopes: []string{"people"}})
+	if len(onlyPeople.People) != 1 {
+		t.Fatalf("people = %+v, want the one hit", onlyPeople.People)
+	}
+	if len(onlyPeople.Tags) != 0 || len(onlyPeople.Articles) != 0 {
+		t.Fatal("a scoped query must not fill the unrequested sections")
+	}
+
+	all := query(t, e, search.QueryRequest{Query: "alice"})
+	if len(all.Tags) == 0 {
+		t.Fatal("an unscoped query fills every section")
+	}
+}
+
+// TestQuery_EmptyQueryIsTheNullShape pins the degenerate input: no
+// query, no rows, no error.
+func TestQuery_EmptyQueryIsTheNullShape(t *testing.T) {
+	e, _ := newSetup(t)
+
+	resp := query(t, e, search.QueryRequest{Query: "   "})
+	if len(resp.People) != 0 || len(resp.Tags) != 0 || len(resp.Articles) != 0 {
+		t.Fatalf("empty query must answer empty sections, got %+v", resp)
+	}
+}
+
+// TestQuery_LimitCapsEachSection pins the limit contract.
+func TestQuery_LimitCapsEachSection(t *testing.T) {
+	e, store := newSetup(t)
+
+	for i := 0; i < 5; i++ {
+		seedNode(t, store, strings.Repeat(string(rune('a'+i)), 64), "Alice "+string(rune('A'+i)))
+	}
+
+	resp := query(t, e, search.QueryRequest{Query: "alice", Scopes: []string{"people"}, Limit: 3})
+	if len(resp.People) != 3 {
+		t.Fatalf("people = %d rows, want the limit of 3", len(resp.People))
+	}
+}

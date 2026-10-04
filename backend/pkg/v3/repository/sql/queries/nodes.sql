@@ -25,3 +25,47 @@ WHERE excluded.updated_at > nodes.updated_at;
 
 -- name: DeleteNode :exec
 DELETE FROM nodes WHERE pubkey = ?;
+
+-- Name substring + key prefix search over ingested kind-0 metadata
+-- (user-search ticket 01, main-functions-readiness): case-insensitive
+-- LIKE on name, or a pubkey prefix match when the query looks like a
+-- key. Ordered name-first (a named match beats a raw-key match), then
+-- by name for a stable order. The nodes table is bounded by the
+-- ingested ring (follows + discovery), so a full scan per keystroke
+-- is the design, not a hazard.
+-- name: SearchNodes :many
+SELECT pubkey, description, name, avatar_url FROM nodes
+WHERE (name != '' AND lower(name) LIKE '%' || ?1 || '%')
+   OR (pubkey LIKE ?1 || '%')
+ORDER BY (name != '' AND lower(name) LIKE '%' || ?1 || '%') DESC, name, pubkey
+LIMIT ?2;
+
+-- The peer-answer half of a name-search want (user-search ticket
+-- 01): the ids of the kind-0 events this node holds for the authors
+-- a local name search matches. The answering peer runs the same
+-- nodes-table matcher as SearchNodes, then resolves each matched
+-- author to the newest kind-0 note row it persisted (the profile
+-- module's ingest writes the event itself alongside the metadata
+-- row), so those ids can ride a Have answer and the originator
+-- fetches the events verbatim through the normal path. Left-joined
+-- on notes: an author whose metadata row predates the event
+-- persistence (a node upgraded mid-life) simply has no servable
+-- event yet and is skipped, not an error. Kind 0 is pinned here
+-- because the wantlist's name-search variant always targets kind-0s
+-- (profile metadata is the only note family the want matches by
+-- author-side data, not note-side fields).
+-- name: SearchNodeEventIDs :many
+SELECT notes.id
+FROM nodes
+JOIN notes ON notes.author_pubkey = nodes.pubkey
+          AND notes.kind = 0
+          AND notes.discovered = 0
+JOIN (
+    SELECT author_pubkey, MAX(timestamp) AS newest
+    FROM notes WHERE kind = 0 AND discovered = 0
+    GROUP BY author_pubkey
+) newest_kind0 ON newest_kind0.author_pubkey = notes.author_pubkey
+              AND newest_kind0.newest = notes.timestamp
+WHERE (nodes.name != '' AND lower(nodes.name) LIKE '%' || lower(?) || '%')
+   OR (nodes.pubkey LIKE lower(?) || '%')
+LIMIT ?;

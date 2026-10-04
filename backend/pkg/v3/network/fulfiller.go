@@ -35,6 +35,15 @@ type Fulfiller struct {
 	trust    TrustOracle
 	minTrust float64
 
+	// searchNames resolves a name-search want's query to event ids
+	// (user-search ticket 01): the ids of the kind-0 events this node
+	// holds for locally-name-matching authors. A host hook, not a
+	// ContentSource method, because the nodes table it reads lives on
+	// the module side of the storage split — the composition root
+	// wires it to the repository's node search. nil (unwired) means
+	// name-search wants are not answered by this peer.
+	searchNames func(query string, limit int) []string
+
 	// JitterMax is the responder decorrelation window; the actual wait is
 	// random(0, JitterMax). MaxFulfillers is the soft cap on peers delivering one
 	// fetch. MaxHandlers bounds concurrently-running request handlers. ServeTTL is
@@ -91,6 +100,14 @@ func NewFulfiller(conn *ConnectionManager, store ContentSource, self social.Cont
 		states:        make(map[string]*handleState),
 		done:          make(chan struct{}),
 	}
+}
+
+// SetNameSearcher wires the name-search hook OnDiscovery resolves a
+// Query-carrying want through. search returns the ids of the kind-0
+// events this node holds for authors the local nodes-table matcher
+// matches; pass nil to stop answering name-searches.
+func (f *Fulfiller) SetNameSearcher(search func(query string, limit int) []string) {
+	f.searchNames = search
 }
 
 // OfferDiscovery hands the Fulfiller a discovery request to consider, answering in
@@ -156,7 +173,28 @@ func (f *Fulfiller) OnDiscovery(request Note) bool {
 		return false
 	}
 
-	ids := f.undiscovered(handle, w.matchingIDs(f.store.Snapshot()))
+	// A name-search want (user-search ticket 01) never touches the
+	// note matcher: the answer set is resolved against the answering
+	// peer's own nodes table (profile metadata), not against note
+	// fields -- a query matching "alice" is answered with the ids of
+	// alice's kind-0 events, not the ids of notes whose text mentions
+	// alice. The searcher is a host hook rather than a ContentSource
+	// method because the nodes table lives on the module side of the
+	// storage split; nil means this peer cannot answer name-searches
+	// (the degrade is an empty answer, never a failed protocol).
+	var ids []string
+	if w.Query != "" {
+		if f.searchNames == nil {
+			return false
+		}
+		limit := w.Limit
+		if limit <= 0 {
+			limit = 20 // the soft cap the discovery answer set's own size discipline uses
+		}
+		ids = f.undiscovered(handle, f.searchNames(w.Query, limit))
+	} else {
+		ids = f.undiscovered(handle, w.matchingIDs(f.store.Snapshot()))
+	}
 	if len(ids) == 0 {
 		return false // nothing to add
 	}

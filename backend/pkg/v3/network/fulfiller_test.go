@@ -285,3 +285,46 @@ func TestFulfiller_ServesViaSubscriberIngest(t *testing.T) {
 	// The fetch request itself is coordination, not content: it never reaches the caller.
 	assert.Empty(t, sub.Drain())
 }
+
+// A name-search want (Query set) is answered through the
+// SetNameSearcher hook, not the note matcher: the ids the hook
+// returns are announced as the Have answer, so the originator can
+// fetch the kind-0 events verbatim through the normal handshake.
+func TestFulfiller_NameSearchAnswersThroughTheHook(t *testing.T) {
+	f, dialer, _ := fulfillerSetup(t, nil, 0)
+
+	// The hook simulates the repository's node search resolving to
+	// two kind-0 event ids.
+	f.SetNameSearcher(func(query string, limit int) []string {
+		if query != "alice" {
+			return nil
+		}
+		return []string{"k0-alice-1", "k0-alice-2"}
+	})
+
+	req := WantList{Query: "alice", Kinds: []int{0}}.ToNote(contact("requester"))
+	req.ID = "R"
+	req.SeenOn = []string{"req-relay"}
+
+	require.True(t, f.OnDiscovery(req))
+
+	announced := dialer.published("req-relay")
+	require.NotEmpty(t, announced, "a Have answer must be published to the request's relay")
+	h, ok := ParseHave(announced[0])
+	require.True(t, ok, "the answer must be a parseable Have")
+	assert.ElementsMatch(t, []string{"k0-alice-1", "k0-alice-2"}, h.IDs)
+}
+
+// An unwired searcher (nil) means this peer does not answer
+// name-searches: the want is ignored, never an error or a fallback
+// to the note matcher (a snapshot match would answer note ids whose
+// content merely contains the query -- wrong answer shape).
+func TestFulfiller_NameSearchUnwiredIsIgnored(t *testing.T) {
+	f, _, _ := fulfillerSetup(t, nil, 0)
+
+	req := WantList{Query: "alice", Kinds: []int{0}}.ToNote(contact("requester"))
+	req.ID = "R"
+	req.SeenOn = []string{"req-relay"}
+
+	assert.False(t, f.OnDiscovery(req))
+}

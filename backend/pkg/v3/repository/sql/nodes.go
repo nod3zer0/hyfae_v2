@@ -66,3 +66,36 @@ func (r *sqlNodeRepo) List(ctx context.Context) ([]social.Node, error) {
 	}
 	return nodes, nil
 }
+
+// Search is the people scope of the unified search (user-search
+// ticket 01): name-substring and pubkey-prefix matching over the
+// ingested kind-0 ring, name matches first. The query is matched
+// verbatim -- lowercasing happens in SQL (lower() on both sides), so
+// the caller passes exactly what the user typed.
+func (r *sqlNodeRepo) Search(ctx context.Context, query string, limit int) ([]social.Node, error) {
+	rows, err := r.q.SearchNodes(ctx, db.SearchNodesParams{
+		Column1: sql.NullString{String: query, Valid: true},
+		Limit:   int64(limit),
+	})
+	if err != nil {
+		return nil, err
+	}
+	nodes := make([]social.Node, len(rows))
+	for i, row := range rows {
+		nodes[i] = social.Node{
+			Pubkey:      row.Pubkey,
+			Description: row.Description,
+			Name:        row.Name,
+			AvatarURL:   row.AvatarUrl,
+		}
+	}
+	return nodes, nil
+}
+
+func (r *sqlNodeRepo) SearchEventIDs(ctx context.Context, query string, limit int) ([]string, error) {
+	return r.q.SearchNodeEventIDs(ctx, db.SearchNodeEventIDsParams{
+		LOWER:   query,
+		LOWER_2: query,
+		Limit:   int64(limit),
+	})
+}

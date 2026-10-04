@@ -87,6 +87,8 @@ var (
 	netNotes    *network.NoteStore
 	netQueue    *network.DeliveryQueue
 	netBackfill *network.Backfill
+	netSub      *network.Subscriber
+	netFul      *network.Fulfiller
 	convergence *network.Convergence
 	reqQueue    chan string
 	done        chan struct{}
@@ -1110,11 +1112,48 @@ func newNetworkPublisher(self string) network.EnginePublisher {
 // the merged view (repository first — its copy is the canonical one), while
 // relay-fetched notes land in the in-memory cache only, keeping a bare
 // Note's write out of the module system's domain storage.
+//
+// User-search ticket 01 also closes the production gap this root never
+// filled on the responder side: the wantlist two-phase protocol's Fulfiller
+// and Subscriber were likewise test-only (newNode in e2e_test.go was the
+// only wiring that ever existed), so no production node answered anyone's
+// want-list — tag-range backfills, cold wiki fetches, and name-searches
+// alike broadcast into a network where every peer ignored them. The
+// coordination leg here is that wiring: a Subscriber standing on the
+// coordination kinds (21000/21001/21003/21004/21005 plus congestion and
+// migration), its Fulfiller answering over the same merged source the
+// backfill reads, its Requester feeding Have answers back to the Backfill
+// so a broadcast's own originator sees the responses. The Fulfiller's
+// name-search hook resolves against the repository's node search — the
+// peers-run-their-own-local-search half of the name-search variant.
 func startBackfill(self social.Contact, store repository.Store) *network.Backfill {
 	source := network.NewMultiSource(repobridge.New(store), netNotes)
 	b := network.NewBackfill(netConn, source, netNotes, self, netQueue)
 	if err := b.Start(); err != nil {
 		log.Printf("Failed to start backfill: %v\n", err)
+	}
+
+	ful := network.NewFulfiller(netConn, source, self, nil, 0)
+	ful.SetNameSearcher(func(query string, limit int) []string {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		ids, err := store.Nodes().SearchEventIDs(ctx, query, limit)
+		if err != nil {
+			log.Printf("Name-search answer: %v\n", err)
+			return nil
+		}
+		return ids
+	})
+
+	sub := network.NewSubscriber(netConn)
+	sub.SetFulfiller(ful)
+	sub.SetRequester(b)
+	if _, err := sub.Subscribe(network.Filter{Kinds: network.CoordinationKinds()}); err != nil {
+		log.Printf("Wantlist responder not started (%v) — this node answers no peer requests this session\n", err)
+	} else if err := sub.Start(); err != nil {
+		log.Printf("Wantlist responder not started: %v\n", err)
+	} else {
+		netSub, netFul = sub, ful
 	}
 	return b
 }
@@ -1177,6 +1216,11 @@ func shutdownLocked() {
 		<-netPumpDone
 		netPumpDone = nil
 	}
+	if netSub != nil {
+		netSub.Stop()
+		netSub = nil
+	}
+	netFul = nil
 	if netBackfill != nil {
 		netBackfill.Stop()
 		netBackfill = nil

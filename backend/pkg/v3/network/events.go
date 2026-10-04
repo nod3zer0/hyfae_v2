@@ -64,6 +64,17 @@ func IsCoordinationKind(kind int) bool {
 	}
 }
 
+// CoordinationKinds lists every coordination kind, for a caller standing a
+// wire subscription that must see them all (the composition root's
+// responder leg: peers' want-lists and the answers to this node's own
+// requests both arrive over it).
+func CoordinationKinds() []int {
+	return []int{
+		KindWantList, KindFulfillmentMarker, KindRelayCongestion, KindHave,
+		KindFetchRequest, KindFetchReject, KindRelayMigration,
+	}
+}
+
 // CongestionNotice says "the relay CrowdedRelay is too busy for Tag; use
 // SuggestedRelay instead". It is advisory and expires — receivers apply a
 // temporary ranking penalty, they do not drop the relay outright.
@@ -141,6 +152,7 @@ type WantList struct {
 	RefEvents  []string  `json:"ref_events,omitempty"`  // notes referencing these ids (replies/reactions)
 	RefPubkeys []string  `json:"ref_pubkeys,omitempty"` // notes referencing these pubkeys
 	DTag       string    `json:"d_tag,omitempty"`       // wanted d-tag: a revision of a parameterized-replaceable event (kind + d-tag, author optional)
+	Query      string    `json:"query,omitempty"`      // name-search: a free-text query answered by peers running their own local kind-0 search (Kinds carries 0)
 	Since      time.Time `json:"since,omitempty"`       // lower time bound
 	Until      time.Time `json:"until,omitempty"`       // upper time bound / pagination cursor
 	Limit      int       `json:"limit,omitempty"`       // soft cap on events to return
@@ -168,7 +180,8 @@ func ParseWantList(note Note) (WantList, bool) {
 // request is rejected rather than served, so it can never fan out the whole store.
 func (w WantList) isEmpty() bool {
 	return len(w.IDs) == 0 && len(w.Authors) == 0 && len(w.Kinds) == 0 &&
-		len(w.Tags) == 0 && len(w.RefEvents) == 0 && len(w.RefPubkeys) == 0 && w.DTag == ""
+		len(w.Tags) == 0 && len(w.RefEvents) == 0 && len(w.RefPubkeys) == 0 &&
+		w.DTag == "" && w.Query == ""
 }
 
 // ToFilter maps the want-list to the relay-expressible subset of a Filter, in
@@ -191,6 +204,16 @@ func (w WantList) ToFilter() Filter {
 // dimension must hold (AND across dimensions), matching any of its values (OR
 // within a dimension), mirroring Nostr REQ filter semantics.
 func (w WantList) Match(n Note) bool {
+	// A name-search want is not matched against note fields at all:
+	// the answering peer resolves it against its own nodes table
+	// (profile metadata), then answers the ids of the matching
+	// authors' kind-0 events -- not the notes whose text happens to
+	// contain the query. A kind-0 event whose author's stored name
+	// matches is the match, so the generic note matcher only gates on
+	// kind here and the Fulfiller's name-search hook does the rest.
+	if w.Query != "" {
+		return len(w.Kinds) == 0 || slices.Contains(w.Kinds, n.Kind)
+	}
 	if len(w.IDs) > 0 && !containsStr(w.IDs, n.ID) {
 		return false
 	}

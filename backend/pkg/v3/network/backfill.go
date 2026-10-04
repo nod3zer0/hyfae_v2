@@ -164,6 +164,10 @@ type Backfill struct {
 
 	tick <-chan time.Time
 	done chan struct{}
+
+	// inFlight marks an early sweep (sweepNow) currently running, so a
+	// burst of Have answers collapses into one fetch round.
+	inFlight bool
 }
 
 // fetchState is one outstanding FetchRequest: the ids it asked for and the
@@ -338,13 +342,52 @@ func (b *Backfill) RecordHave(note Note) {
 	if !ok {
 		return
 	}
+	added := 0
 	b.mu.Lock()
-	defer b.mu.Unlock()
 	for _, id := range h.IDs {
 		if id != "" && !b.store.Has(id) {
 			b.wanted[id] = struct{}{}
+			added++
 		}
 	}
+	// Kick an early sweep when this Have actually contributed ids
+	// (user-search ticket 01): the 2-minute tick exists for gap
+	// detection's own cadence, but a name-search's Have answers are
+	// user-visible work — the originator re-queries its store until
+	// the kind-0s land, and waiting a full tick before even issuing
+	// the fetch would read as "search found nothing" to anyone who
+	// waited less than two minutes. Only one sweep is in flight at a
+	// time (sweepNow's mutex + inFlight flag), so a burst of Haves
+	// collapses into one fetch rather than a goroutine per answer.
+	b.mu.Unlock()
+	if added > 0 {
+		b.sweepNow()
+	}
+}
+
+// sweepNow runs one sweep on a fresh goroutine, skipping when another
+// early sweep is still running. Not the Loop's tick path: Loop owns the
+// periodic cadence, this owns the Have-triggered fast path, and the
+// inFlight flag is what keeps a flood of Have answers from stacking
+// sweeps (each sweep's own fetchWanted drains the wanted set, so a
+// skipped call's ids are picked up by whichever sweep is already
+// running — the next tick reclaims anything raced between them).
+func (b *Backfill) sweepNow() {
+	b.mu.Lock()
+	if b.inFlight {
+		b.mu.Unlock()
+		return
+	}
+	b.inFlight = true
+	b.mu.Unlock()
+	go func() {
+		defer func() {
+			b.mu.Lock()
+			b.inFlight = false
+			b.mu.Unlock()
+		}()
+		b.sweep()
+	}()
 }
 
 // RecordReject re-issues a rejected fetch over the next transport the responder

@@ -43,6 +43,20 @@ type NodeRepository interface {
 	Delete(ctx context.Context, pubkey string) error
 	// List returns all stored nodes.
 	List(ctx context.Context) ([]social.Node, error)
+	// Search returns up to limit nodes whose name matches query as a
+	// case-insensitive substring, or whose pubkey starts with query
+	// (hex-prefix matching -- a full npub's hex form lands here too).
+	// Name matches rank ahead of key matches, then by name for a
+	// stable order. Backs the unified search's people scope.
+	Search(ctx context.Context, query string, limit int) ([]social.Node, error)
+	// SearchEventIDs runs the same name/key matcher as Search but
+	// returns, for each matching author, the id of the newest kind-0
+	// event this node persisted -- the ids a peer answers a
+	// name-search want with, so the originator can fetch the events
+	// verbatim through the normal Have->fetch handshake. Authors whose
+	// metadata predates the event persistence are skipped, not an
+	// error: there is simply no servable event yet.
+	SearchEventIDs(ctx context.Context, query string, limit int) ([]string, error)
 }
 
 // NoteRepository persists network notes (posts/events).

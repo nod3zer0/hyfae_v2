@@ -1,7 +1,7 @@
 # 01: User search — finding people without knowing their key
 
 Type: grilling
-Status: resolved
+Status: implemented
 
 ## Question
 
@@ -96,3 +96,51 @@ verdict).
 search module + unified screen is the implementation handoff; sized
 as a normal implementation effort (backend module + registry, one
 wantlist variant, one frontend screen).
+
+## Implementation notes (overnight, 2026-10-04)
+
+The resolved design landed end to end. Two production gaps the
+map's verification missed surfaced during implementation and were
+closed as part of this ticket (both were load-bearing for
+name-search, and for every other wantlist variant):
+
+1. **The wantlist responder leg was never wired in production.**
+   `NewFulfiller`/`SetFulfiller`/`SetRequester` existed only in
+   tests (e2e_test.go's newNode was the only wiring that ever
+   existed) — no production node answered anyone's want-list, so
+   tag-range backfills, cold wiki fetches, AND name-searches all
+   broadcast into a network where every peer ignored them. The
+   composition root (startBackfill in cmd/hyfae_ffi/engine.go) now
+   stands a Fulfiller over the same MultiSource the backfill
+   reads, plus a Subscriber on the coordination kinds with the
+   Backfill as its Requester — Have answers to our own broadcasts
+   now reach the Backfill's wanted set on any node, not just test
+   nodes.
+
+2. **Kind-0 event ids/bytes were never persisted** — the profile
+   module wrote only the parsed nodes row and discarded the event,
+   so no peer could answer "the ids of matching authors' kind-0s."
+   The profile module's ingest (subscription, fetch, and
+   name-search-delivered paths all route through ingestNote) now
+   persists the kind-0 note itself (id + Raw) alongside the
+   metadata row; a new SearchNodeEventIDs repository query joins
+   nodes x notes to resolve the newest kind-0 event id per
+   name-matched author. Authors whose metadata predates the event
+   persistence are skipped, not an error.
+
+Other pieces: the Fulfiller gained SetNameSearcher (a host hook —
+the nodes table lives on the module side of the storage split);
+Backfill.RecordHave now kicks an early sweep (the 2-minute tick
+would read as "search found nothing") with an inFlight guard so a
+burst of Haves collapses into one fetch; the search module is one
+query op over the three day-one scopes with the empty-scope
+contract (named scopes return only those sections); the frontend
+got the unified screen (scope chips, People rows with follow
+buttons, "Ask the network" cold-store action) replacing the feed
+app bar's wiki-only search route.
+
+Recorded deviations from the ticket text: none of substance —
+posts-by-content stays fog as decided. The wiki screen's own
+search field still calls wiki.search directly (the in-module
+reuse-the-same-op scoped-to-one-provider refactor is future
+cleanup, not part of this ticket's surface).

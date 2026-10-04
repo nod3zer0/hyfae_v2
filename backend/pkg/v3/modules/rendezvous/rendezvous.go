@@ -209,6 +209,7 @@ type BroadcastRequest struct {
 	EventID string `json:"eventId"`
 	DTag    string `json:"dTag"`
 	Kind    int    `json:"kind"`
+	Query   string `json:"query"`
 }
 
 // BroadcastResponse echoes the query id the frontend already predicts
@@ -286,6 +287,19 @@ func (r *Rendezvous) handleBroadcast(ctx context.Context, req BroadcastRequest) 
 			w.Authors = []string{req.Author}
 		}
 		queryID = fmt.Sprintf("d-tag:%d:%s:%s", req.Kind, req.DTag, req.Author)
+	case "name-search":
+		// User-search ticket 01: a free-text people query. Peers run
+		// their own local nodes-table substring search and answer the
+		// ids of matching authors' kind-0 events through the same
+		// Have->fetch handshake every other variant rides; the
+		// originator re-queries its own store once the kind-0s ingest.
+		// Kinds pins 0 (the profile-metadata kind) so the generic
+		// relay leg cannot fan the query into a whole-feed request.
+		if req.Query == "" {
+			return BroadcastResponse{}, fmt.Errorf("rendezvous: name-search requires a query")
+		}
+		w = network.WantList{Query: req.Query, Kinds: []int{0}}
+		queryID = "name-search:" + req.Query
 	default:
 		return BroadcastResponse{}, fmt.Errorf("rendezvous: unknown wantlist type %q", req.Type)
 	}

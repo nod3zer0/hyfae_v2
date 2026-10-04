@@ -306,3 +306,72 @@ func TestProfile_GetMissingIsTheNullShape(t *testing.T) {
 		t.Fatalf("missing author = %+v, want the empty null shape", resp)
 	}
 }
+
+// TestProfile_IngestPersistsTheKind0Event pins the servable-event half
+// (user-search ticket 01): the subscription's ingest writes the kind-0
+// note itself -- id and verbatim Raw -- alongside the metadata row, so
+// this node can serve the event to a name-searching peer through the
+// normal Have->fetch handshake. A raw-less event (a malformed wire
+// copy) must still update the metadata row without failing the
+// subscription.
+func TestProfile_IngestPersistsTheKind0Event(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	u := newTestUser(t, net, nil)
+
+	stranger := strings.Repeat("ab", 32)
+	e := metaEvent(stranger, `{"name":"alice","picture":"https://example.com/a.png"}`, 1000)
+	e.ID = e.GetID()
+	u.engine.DeliverEvent(e)
+
+	note, err := u.store.Notes().Get(context.Background(), e.ID)
+	if err != nil {
+		t.Fatalf("the kind-0 event must be persisted as a note: %v", err)
+	}
+	if note.Kind != profile.KindMetadata || note.Author.Node.Pubkey != stranger {
+		t.Fatalf("persisted note = kind %d author %s, want kind 0 author the stranger", note.Kind, note.Author.Node.Pubkey)
+	}
+	if len(note.Raw) == 0 {
+		t.Fatal("persisted note must carry the event's verifiable bytes (Raw)")
+	}
+}
+
+// TestProfile_FetchPersistsTheKind0Event pins the same half on the
+// fetch path: a kind-0 pulled by profile.fetch must land in the notes
+// store too, not only the nodes table -- that is the path a
+// name-search originator's fetched events take on the answering peer's
+// side.
+func TestProfile_FetchPersistsTheKind0Event(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+
+	stranger := strings.Repeat("12", 32)
+	remote := []network.Note{{
+		ID:        "evt-remote2",
+		Kind:      profile.KindMetadata,
+		Content:   `{"name":"remote-name","picture":"https://example.com/r.png"}`,
+		Timestamp: timeFromUnix(5000),
+		Author:    socialContact(stranger),
+		Raw:       []byte(`{"id":"evt-remote2"}`),
+	}}
+
+	view := network.NewNetworkView()
+	view.SetTransportUsable(network.TransportWSS, true)
+	conn := network.NewConnectionManager(network.NewRendezvous(view, "viewer", nil), view)
+	conn.RegisterDialer(&scriptedDialer{conn: &scriptedConn{queryNotes: remote}})
+
+	u := newTestUser(t, net, map[string]module.ModuleInfo{
+		"relayhost": (&feedHost{view: view, conn: conn}).HyfaeModule(),
+	})
+
+	var resp profile.FetchResponse
+	u.call(t, "fetch", profile.FetchRequest{Pubkeys: []string{stranger}}, &resp)
+	if resp.Fetched != 1 {
+		t.Fatalf("fetched = %d, want 1", resp.Fetched)
+	}
+	note, err := u.store.Notes().Get(context.Background(), "evt-remote2")
+	if err != nil {
+		t.Fatalf("the fetched kind-0 must be persisted as a note: %v", err)
+	}
+	if string(note.Raw) != `{"id":"evt-remote2"}` {
+		t.Fatalf("raw = %s, want the verbatim bytes", note.Raw)
+	}
+}

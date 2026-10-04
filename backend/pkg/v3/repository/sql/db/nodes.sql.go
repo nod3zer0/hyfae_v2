@@ -7,6 +7,7 @@ package db
 
 import (
 	"context"
+	"database/sql"
 )
 
 const deleteNode = `-- name: DeleteNode :exec
@@ -117,4 +118,119 @@ func (q *Queries) SaveNode(ctx context.Context, arg SaveNodeParams) error {
 		arg.UpdatedAt,
 	)
 	return err
+}
+
+const searchNodeEventIDs = `-- name: SearchNodeEventIDs :many
+SELECT notes.id
+FROM nodes
+JOIN notes ON notes.author_pubkey = nodes.pubkey
+          AND notes.kind = 0
+          AND notes.discovered = 0
+JOIN (
+    SELECT author_pubkey, MAX(timestamp) AS newest
+    FROM notes WHERE kind = 0 AND discovered = 0
+    GROUP BY author_pubkey
+) newest_kind0 ON newest_kind0.author_pubkey = notes.author_pubkey
+              AND newest_kind0.newest = notes.timestamp
+WHERE (nodes.name != '' AND lower(nodes.name) LIKE '%' || lower(?) || '%')
+   OR (nodes.pubkey LIKE lower(?) || '%')
+LIMIT ?
+`
+
+type SearchNodeEventIDsParams struct {
+	LOWER   string
+	LOWER_2 string
+	Limit   int64
+}
+
+// The peer-answer half of a name-search want (user-search ticket
+// 01): the ids of the kind-0 events this node holds for the authors
+// a local name search matches. The answering peer runs the same
+// nodes-table matcher as SearchNodes, then resolves each matched
+// author to the newest kind-0 note row it persisted (the profile
+// module's ingest writes the event itself alongside the metadata
+// row), so those ids can ride a Have answer and the originator
+// fetches the events verbatim through the normal path. Left-joined
+// on notes: an author whose metadata row predates the event
+// persistence (a node upgraded mid-life) simply has no servable
+// event yet and is skipped, not an error. Kind 0 is pinned here
+// because the wantlist's name-search variant always targets kind-0s
+// (profile metadata is the only note family the want matches by
+// author-side data, not note-side fields).
+func (q *Queries) SearchNodeEventIDs(ctx context.Context, arg SearchNodeEventIDsParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, searchNodeEventIDs, arg.LOWER, arg.LOWER_2, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const searchNodes = `-- name: SearchNodes :many
+SELECT pubkey, description, name, avatar_url FROM nodes
+WHERE (name != '' AND lower(name) LIKE '%' || ?1 || '%')
+   OR (pubkey LIKE ?1 || '%')
+ORDER BY (name != '' AND lower(name) LIKE '%' || ?1 || '%') DESC, name, pubkey
+LIMIT ?2
+`
+
+type SearchNodesParams struct {
+	Column1 sql.NullString
+	Limit   int64
+}
+
+type SearchNodesRow struct {
+	Pubkey      string
+	Description string
+	Name        string
+	AvatarUrl   string
+}
+
+// Name substring + key prefix search over ingested kind-0 metadata
+// (user-search ticket 01, main-functions-readiness): case-insensitive
+// LIKE on name, or a pubkey prefix match when the query looks like a
+// key. Ordered name-first (a named match beats a raw-key match), then
+// by name for a stable order. The nodes table is bounded by the
+// ingested ring (follows + discovery), so a full scan per keystroke
+// is the design, not a hazard.
+func (q *Queries) SearchNodes(ctx context.Context, arg SearchNodesParams) ([]SearchNodesRow, error) {
+	rows, err := q.db.QueryContext(ctx, searchNodes, arg.Column1, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SearchNodesRow{}
+	for rows.Next() {
+		var i SearchNodesRow
+		if err := rows.Scan(
+			&i.Pubkey,
+			&i.Description,
+			&i.Name,
+			&i.AvatarUrl,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

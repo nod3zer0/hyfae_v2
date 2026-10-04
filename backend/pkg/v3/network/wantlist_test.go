@@ -192,3 +192,39 @@ func TestFulfillmentMarker_RoundTrip(t *testing.T) {
 	_, ok = ParseMarker(FulfillmentMarker{}.ToNote(contact("responder")))
 	assert.False(t, ok)
 }
+
+// A name-search want (Query set) never matches note fields -- the
+// generic matcher only gates on kind; the Fulfiller's name-search
+// hook resolves the query against the nodes table instead.
+func TestWantList_QueryMatchesOnlyKind(t *testing.T) {
+	n1 := Note{ID: "n1", Kind: 0, Author: contact("alice")}
+	n2 := Note{ID: "n2", Kind: 1, Author: contact("bob"), Content: "mentions alice"}
+
+	w := WantList{Query: "alice", Kinds: []int{0}}
+	if !w.Match(n1) {
+		t.Fatal("a kind-0 must match a kind-0-gated name-search want")
+	}
+	if w.Match(n2) {
+		t.Fatal("a kind-1 must not match a kind-0-gated name-search want, whatever its content says")
+	}
+
+	// The empty-query want keeps the ordinary semantics.
+	plain := WantList{Kinds: []int{1}}
+	if plain.Match(n2) != true || plain.Match(n1) != false {
+		t.Fatal("an ordinary want still matches by kind alone when kinds is its only dimension")
+	}
+}
+
+// Parse must reject a Query-only want? No -- Query IS a selective
+// constraint (isEmpty counts it), so a query-carrying want parses.
+func TestWantList_QueryIsAConstraint(t *testing.T) {
+	w := WantList{Query: "alice"}
+	note := w.ToNote(contact("requester"))
+	parsed, ok := ParseWantList(note)
+	if !ok {
+		t.Fatal("a query-only want-list must parse (Query is a selective constraint)")
+	}
+	if parsed.Query != "alice" {
+		t.Fatalf("parsed query = %q, want alice", parsed.Query)
+	}
+}

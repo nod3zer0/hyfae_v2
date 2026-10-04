@@ -339,3 +339,33 @@ func lastPublished(t *testing.T, h *host, baseline int) network.Note {
 	}
 	return note
 }
+
+func TestWantlistBroadcast_NameSearch(t *testing.T) {
+	h, e, _ := newSetup(t)
+
+	var resp struct {
+		QueryID string `json:"queryId"`
+		Handle  string `json:"handle"`
+	}
+	baseline := h.pub.count()
+	require.NoError(t, json.Unmarshal(invoke(t, e, "wantlist.broadcast", map[string]any{
+		"type": "name-search", "query": "alice",
+	}), &resp))
+
+	assert.Equal(t, "name-search:alice", resp.QueryID)
+	assert.NotEmpty(t, resp.Handle)
+
+	w, ok := network.ParseWantList(lastPublished(t, h, baseline))
+	require.True(t, ok, "the broadcast must reach the wire as a parseable kind-21000 want-list")
+	assert.Equal(t, "alice", w.Query)
+	assert.Equal(t, []int{0}, w.Kinds, "a name-search want pins kind 0 so the relay leg cannot fan out a whole-feed request")
+}
+
+func TestWantlistBroadcast_NameSearchRequiresQuery(t *testing.T) {
+	_, e, _ := newSetup(t)
+
+	raw, _ := json.Marshal(map[string]any{"type": "name-search"})
+	_, err := e.Handle(context.Background(), "rendezvous", "wantlist.broadcast", raw)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "requires a query")
+}
