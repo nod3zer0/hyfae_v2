@@ -21,6 +21,19 @@ class TwitterTagFeedController extends Notifier<TwitterFeedState> {
   StreamSubscription<EngineEvent>? _subscription;
   int _requestCounter = 0;
 
+  /// The id of the newest feed request this controller issued. Results
+  /// for older ids are stale — a fresh request superseded them — and
+  /// must not overwrite the state the fresh one is about to fill.
+  int? _latestRequestId;
+
+  /// Debounce for dial-move re-requests: the sliders fire onChanged on
+  /// every drag frame, and each post.feed on a cold tag opens WSS REQs
+  /// to the relays — one gesture used to open dozens of concurrent
+  /// REQs until relays answered 'too many concurrent REQs'. The
+  /// dials' local preview stays live (the sheet renders its own
+  /// draft); only the network ask waits for the gesture to settle.
+  Timer? _filterDebounce;
+
   /// Viewport-computed page size (spec Q13), pushed in by the feed
   /// screen; defaultFeedPageSize until a widget has measured the
   /// viewport (build runs pre-layout).
@@ -29,14 +42,21 @@ class TwitterTagFeedController extends Notifier<TwitterFeedState> {
   @override
   TwitterFeedState build() {
     _subscription = ref.read(engineProvider).events.listen(_onEvent);
-    ref.onDispose(() => _subscription?.cancel());
+    ref.onDispose(() {
+      _subscription?.cancel();
+      _filterDebounce?.cancel();
+    });
     // The feed builder (main-functions ticket 04): the tag feed's
     // default experience is COMPOSED, not recency-stacked — the
     // dials' current positions ride every request as composition
     // params, and a dial move re-requests (live composition cannot
-    // be honored by resorting a fixed batch).
+    // be honored by resorting a fixed batch). Debounced: one ask per
+    // settled gesture, not one per drag frame.
     ref.listen(feedFilterProvider, (FeedFilterState? _, FeedFilterState next) {
-      unawaited(refresh());
+      _filterDebounce?.cancel();
+      _filterDebounce = Timer(const Duration(milliseconds: 300), () {
+        if (ref.mounted) unawaited(refresh());
+      });
     });
     unawaited(_requestTagFeed());
     return const TwitterFeedState(posts: <Post>[], loading: true);
@@ -62,10 +82,12 @@ class TwitterTagFeedController extends Notifier<TwitterFeedState> {
     // BoD 0.3, even split, window 30), not "unranked".
     final Map<String, Object?> rank =
         ref.read(feedFilterProvider).filter.toRankParams();
+    final int requestId = _nextRequestId();
+    _latestRequestId = requestId;
     try {
       await ref.read(engineProvider).send(
             EngineRequest(
-              requestId: _nextRequestId(),
+              requestId: requestId,
               module: BackendEndpoints.postModule,
               operation: BackendEndpoints.twitterFeedGet,
               type: EngineOperationType.query,
@@ -86,6 +108,13 @@ class TwitterTagFeedController extends Notifier<TwitterFeedState> {
     if (event.module != 'post') return;
     if (event.operation == BackendEndpoints.twitterFeedGet &&
         event.type == 'result') {
+      // Stale guard: only the newest request's result lands. The All
+      // feed issues post.feed queries too (same module+operation), so
+      // without matching on our own requestId a tag feed would also
+      // consume the All feed's responses and vice versa.
+      if (event.requestId == null || event.requestId != _latestRequestId) {
+        return;
+      }
       // An in-flight event can be delivered in the same window the
       // autoDispose family disposes this instance (a tag chip un-tap,
       // screen pop) — guard the state write the same way the fetch

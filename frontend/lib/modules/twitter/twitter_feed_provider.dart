@@ -34,6 +34,11 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
   StreamSubscription<EngineEvent>? _subscription;
   int _requestCounter = 0;
 
+  /// The id of the newest feed request this controller issued: results
+  /// for older (or foreign — the tag feeds share module+operation)
+  /// requests must not overwrite this feed's state.
+  int? _latestRequestId;
+
   /// Viewport-computed page size (spec Q13), pushed in by the feed
   /// screen once it can measure the viewport. Falls back to
   /// defaultFeedPageSize until then — build() runs before any widget
@@ -68,12 +73,14 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
   Future<void> refreshFeed() => _requestInitialFeed();
 
   Future<void> _requestInitialFeed() async {
+    final int requestId = _nextRequestId();
+    _latestRequestId = requestId;
     try {
       await ref
           .read(engineProvider)
           .send(
             EngineRequest(
-              requestId: _nextRequestId(),
+              requestId: requestId,
               module: BackendEndpoints.postModule,
               operation: BackendEndpoints.twitterFeedGet,
               type: EngineOperationType.query,
@@ -150,6 +157,14 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
     }
 
     if (event.operation == BackendEndpoints.twitterFeedGet && event.type == 'result') {
+      // Stale guard: the tag feeds issue post.feed queries under the
+      // same module+operation (with a tag payload), and those results
+      // are not this feed's — without matching our own requestId the
+      // All feed would consume tag-feed responses and vice versa, and
+      // a superseded in-flight result could overwrite a fresh one.
+      if (event.requestId == null || event.requestId != _latestRequestId) {
+        return;
+      }
       final Object? posts = event.payload['posts'];
       final List<Post> parsed = (posts as List?)?.whereType<Map>()
               .map((Map item) => PostSerializer.fromJson(item.cast<String, Object?>()))

@@ -91,6 +91,18 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
   /// way — the question was asked and answered.
   bool _dismissedPrompt = false;
 
+  /// Long posts start clamped to a text window with a "show more"
+  /// affordance (the user's report: wall-of-text posts in the feed).
+  /// False until the prose actually overflows the window — a post
+  /// that fits renders with no affordance at all.
+  bool _expanded = false;
+  bool _proseOverflows = false;
+
+  /// The clamp window: lines of prose shown before the fold. Chosen
+  /// so a typical two-screen mobile card stays roughly card-sized
+  /// rather than scrolling the feed past the fold.
+  static const int _proseClampLines = 8;
+
   /// The applied label carrying the hide effect, from the labels read.
   /// Null when no applied spam label exists or the kill-switch is off.
   AppliedLabelView? _hideLabel(AsyncValue<PostLabelsView> labels) {
@@ -126,6 +138,64 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
 
   @override
   VoidCallback? get onRatedSelf => widget.onRated;
+
+  /// The prose, clamped to [_proseClampLines] when it overflows, with a
+  /// "show more"/"show less" affordance. Overflow is measured, not
+  /// guessed from character count: a TextPainter pass at the card's
+  /// real width says whether the fold exists, so a post that fits the
+  /// window renders with no affordance at all and a long one folds.
+  Widget _buildProse() {
+    final Text prose = Text(
+      widget.post.content,
+      style: HyfaeText.body,
+      maxLines: _expanded ? null : _proseClampLines,
+      overflow: _expanded ? TextOverflow.visible : TextOverflow.clip,
+    );
+    if (!_proseOverflows && !_expanded) {
+      // Measure once on first build whether the fold exists; the
+      // result is a layout constant for this post's width, so the
+      // post-build callback only ever fires for a state change.
+      return LayoutBuilder(
+        builder: (BuildContext context, BoxConstraints constraints) {
+          final TextPainter painter = TextPainter(
+            text: TextSpan(text: widget.post.content, style: HyfaeText.body),
+            textDirection: TextDirection.ltr,
+            maxLines: _proseClampLines,
+          )..layout(maxWidth: constraints.maxWidth);
+          final bool overflows = painter.didExceedMaxLines;
+          if (overflows) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) setState(() => _proseOverflows = true);
+            });
+          }
+          return prose;
+        },
+      );
+    }
+    if (!_proseOverflows) return prose;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        prose,
+        GestureDetector(
+          // Tapping the affordance must not fall through to the
+          // card's own open gesture.
+          behavior: HitTestBehavior.opaque,
+          onTap: () => setState(() => _expanded = !_expanded),
+          child: Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              _expanded ? 'show less' : 'show more',
+              style: const TextStyle(
+                color: HyfaeColors.accent,
+                fontSize: 12,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 
   @override
   void navigateToThread() {
@@ -327,7 +397,7 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                         ),
                       ),
                     )
-                  : Text(widget.post.content, style: HyfaeText.body),
+                  : _buildProse(),
             ),
 
             // Community notes on this post (sketch-gaps ticket 01):

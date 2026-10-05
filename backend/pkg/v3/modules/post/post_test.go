@@ -7,6 +7,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/nbd-wtf/go-nostr"
 
@@ -1041,6 +1042,47 @@ func TestPost_EmptyTagSetWidenDeduplicatesSharedRelays(t *testing.T) {
 
 	if len(feed.ConsultedRelays) != 1 || feed.ConsultedRelays[0] != "wss://go.example" {
 		t.Fatalf("consultedRelays = %v, want the shared relay reported once", feed.ConsultedRelays)
+	}
+}
+
+// TestPost_StaleTagFeedWidensAgain pins the feed-freeze fix: a cold
+// tag's first capped fetch used to be its last — the feed was never
+// empty again, the follow-scoped pump delivered no stranger tag
+// posts, and the feed stopped loading new ones forever. The widen gate
+// is staleness: once the newest local note is older than the window,
+// the next read asks the network again and ingests what came since.
+func TestPost_StaleTagFeedWidensAgain(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	remote := network.Note{ID: "remote-fresh", Content: "a new post", Tags: []string{"mycology"}, Kind: post.Kind}
+	alice, dialer := newRoutingUser(t, net, []network.Note{remote})
+
+	// The local tag has content — but all of it older than the
+	// staleness window: exactly the frozen-feed state.
+	createAtTime(t, alice, "an old post", time.Now().Add(-time.Hour).Unix(), "mycology")
+
+	alice.DiscoveredRelaysForTest("mycology", []network.Relay{{
+		ID:        "wss://myco.example",
+		Addresses: []network.Address{{Transport: network.TransportWSS, Addr: "wss://myco.example"}},
+		Type:      network.RelayTemp,
+	}})
+
+	var feed post.FeedResponse
+	alice.handle(t, "feed", post.FeedRequest{Tag: "mycology"}, &feed)
+
+	if !contains(dialer.dialed, "wss://myco.example") {
+		t.Fatalf("dialer was asked to dial %v, want the discovered relay re-consulted on a stale feed", dialer.dialed)
+	}
+	found := false
+	for _, p := range feed.Posts {
+		if p.Note.ID == "remote-fresh" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("feed = %+v, want the fresh remote post merged into the stale local feed", feed.Posts)
+	}
+	if !contains(feed.ConsultedRelays, "wss://myco.example") {
+		t.Fatalf("consultedRelays = %v, want the re-widen reported", feed.ConsultedRelays)
 	}
 }
 

@@ -236,10 +236,15 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
         right: HyfaeTokens.space4,
         bottom: keyboard + HyfaeTokens.space4,
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
+      child: SingleChildScrollView(
+        // Scrollable: the off-topic picker and the block-tag section
+        // both grow with the post's tag count, and a post carrying
+        // many tags pushed the sheet past the screen (the user's
+        // report: overflow on the report sheet).
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
           Row(
             children: <Widget>[
               Expanded(
@@ -380,6 +385,7 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
             ),
           ),
         ],
+      ),
       ),
     );
   }

@@ -129,6 +129,11 @@ void main() {
 
     container.read(feedFilterProvider.notifier).setFilter(
         const FeedFilter(quality: 0.9, agreement: 0.5, trust: 0.5, recency: 0.5));
+    // The re-request is debounced (a slider fires onChanged on every
+    // drag frame; one gesture used to open dozens of concurrent relay
+    // REQs until relays answered 'too many concurrent REQs'): wait
+    // past the 300ms settle window before counting.
+    await Future<void>.delayed(const Duration(milliseconds: 400));
     for (int i = 0; i < 20; i++) {
       await Future<void>.delayed(Duration.zero);
     }
@@ -139,10 +144,67 @@ void main() {
             r.operation == BackendEndpoints.twitterFeedGet)
         .toList();
     expect(feeds.length, 2,
-        reason: 'a dial move must re-request the tag feed');
+        reason: 'a dial move must re-request the tag feed (after the debounce)');
     final dynamic payload = feeds.last.payload is String
         ? jsonDecode(feeds.last.payload as String)
         : feeds.last.payload;
     expect((payload['rank'] as Map<String, dynamic>)['qualityFloor'], 0.9);
+  });
+
+  test('rapid dial moves debounced into one re-request', () async {
+    // The relay-flood regression: sliders fire onChanged on every drag
+    // frame, and each post.feed on a cold tag opens WSS REQs to the
+    // relays — one drag gesture used to open dozens of concurrent
+    // REQs until nos.lol answered 'too many concurrent REQs'. The
+    // re-request must fire once per settled gesture, not per frame.
+    final List<EngineRequest> requests = <EngineRequest>[];
+    final engine = MockHyfaeEngine(
+      responses: const <String, Map<String, Object?>>{
+        'post.feed': <String, Object?>{'posts': <Object?>[]},
+      },
+      onSend: requests.add,
+    );
+    final ProviderContainer container = ProviderContainer(overrides: [
+      engineProvider.overrideWithValue(engine),
+    ]);
+    addTearDown(container.dispose);
+
+    final ProviderSubscription<TwitterFeedState> s =
+        container.listen(twitterTagFeedProvider('golang'), (_, _) {});
+    addTearDown(s.close);
+
+    for (int i = 0; i < 20 && requests.isEmpty; i++) {
+      await Future<void>.delayed(Duration.zero);
+    }
+
+    // A burst of dial moves, one per 'frame' — none of these may hit
+    // the network until the gesture settles.
+    for (final double q in <double>[0.55, 0.6, 0.65, 0.7, 0.75, 0.8]) {
+      container.read(feedFilterProvider.notifier).setFilter(
+          FeedFilter(quality: q, agreement: 0.5, trust: 0.5, recency: 0.5));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+
+    int feedsDuringGesture = requests
+        .where((EngineRequest r) =>
+            r.module == BackendEndpoints.postModule &&
+            r.operation == BackendEndpoints.twitterFeedGet)
+        .length;
+    expect(feedsDuringGesture, 1,
+        reason: 'only the initial request; the drag frames fire nothing');
+
+    // Gesture settled: exactly one re-request, carrying the final
+    // dial position.
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    final List<EngineRequest> feeds = requests
+        .where((EngineRequest r) =>
+            r.module == BackendEndpoints.postModule &&
+            r.operation == BackendEndpoints.twitterFeedGet)
+        .toList();
+    expect(feeds.length, 2, reason: 'one re-request after the settle');
+    final dynamic payload = feeds.last.payload is String
+        ? jsonDecode(feeds.last.payload as String)
+        : feeds.last.payload;
+    expect((payload['rank'] as Map<String, dynamic>)['qualityFloor'], 0.8);
   });
 }

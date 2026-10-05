@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/nbd-wtf/go-nostr"
 
@@ -1091,12 +1092,23 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 	// others have content elsewhere — asking the network for the first
 	// tag only, the same spillover-in-reverse the detach rule guards
 	// against. Consulted relays union across members so the routing
-	// observable stays one report. Non-empty local feeds never widen
-	// (widenThinTagFeed's own first guard), so the else-branch leaves
-	// consulted nil — the single-tag day-one path reaches this exact
-	// state whenever the local tag has content.
+	// observable stays one report.
+	//
+	// The widen gate is STALENESS, not emptiness: a tag whose local
+	// feed holds nothing OR only notes older than the staleness
+	// window widens. The user's report: a cold tag ingests its first
+	// capped fetch (maxFeedLimit = 100) and then freezes — the feed
+	// is never empty again, the event pump's kind:1 sub is
+	// follow-scoped so no stranger's tag posts arrive by
+	// subscription, and the feed stops loading new ones forever.
+	// Widening on staleness keeps the tail moving: the newest local
+	// note is the fetch's freshness high-water mark. A fresh local
+	// feed (a post younger than the window) never widens — the
+	// follow-scoped pump owns fresh posts from followed authors, and
+	// re-asking relays for a tag whose head is fresh would be a
+	// query-per-read flood.
 	var consulted []string
-	if len(notes) == 0 {
+	if len(notes) == 0 || p.tagFeedIsStale(notes) {
 		seen := make(map[string]struct{})
 		for _, tag := range tagSet {
 			memberConsulted, err := p.widenThinTagFeed(ctx, tag, notes)
@@ -1355,8 +1367,24 @@ func (p *Post) handleDiscoveryFeed(ctx context.Context, req DiscoveryFeedRequest
 // users should have benefit of the doubt" — a freshly pinned tag with
 // no peer signals must still ask the network, not stay empty until
 // someone you know posts under it).
+// tagStalenessWiden is how old the newest local note of a tag feed can
+// be before a read widens to the network again: the thin-feed gate is
+// staleness, not emptiness, so a cold tag's feed keeps moving past its
+// first capped fetch instead of freezing at it.
+const tagStalenessWiden = 15 * time.Minute
+
+// tagFeedIsStale reports whether the newest note in the (newest-first)
+// feed is older than the staleness window. An empty feed is stale (the
+// caller's own empty case).
+func (p *Post) tagFeedIsStale(notes []network.Note) bool {
+	if len(notes) == 0 {
+		return true
+	}
+	return time.Since(notes[0].Timestamp) > tagStalenessWiden
+}
+
 func (p *Post) widenThinTagFeed(ctx context.Context, tag string, local []network.Note) ([]string, error) {
-	if len(local) > 0 || p.conn == nil || tag == "" {
+	if !p.tagFeedIsStale(local) || p.conn == nil || tag == "" {
 		return nil, nil
 	}
 	consulted := p.consultedRelayIDs(tag)
