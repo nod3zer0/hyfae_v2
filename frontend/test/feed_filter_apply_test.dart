@@ -49,6 +49,15 @@ void main() {
         reason: 'Reset must also write through, back to neutral');
   });
 
+  test('a neutral filter sends no rank overrides - the backend defaults compose',
+      () {
+    // Ticket 04: neutral is the default composition, not "unranked" —
+    // the provider omits the rank block entirely, so the backend
+    // composes with its own defaults (floor 0.4, BoD 0.3, even
+    // split, window 30).
+    expect(FeedFilter.neutral.toRankParams(), isEmpty);
+  });
+
   test('dial positions map onto the backend rank params (ticket 04 re-meaning)',
       () {
     // quality -> the soft floor on avgQuality; agreement -> the
@@ -67,5 +76,11 @@ void main() {
       'agreeSplit': 0.25,
       'window': 60,
     });
+
+    // The window formula's other end: a quarter-recency dial maps to a
+    // quarter of the widest window (recency 0.5 is the neutral default,
+    // which sends no override at all — pinned above).
+    const FeedFilter tight = FeedFilter(recency: 0.25);
+    expect(tight.toRankParams()['window'], 15);
   });
 }

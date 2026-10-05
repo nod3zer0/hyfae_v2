@@ -200,3 +200,41 @@ func TestPost_TagCountsCarryBlockedFlag(t *testing.T) {
 		t.Fatalf("blocked list = %v, want noise present", counts.Blocked)
 	}
 }
+
+// TestPost_TagCountsOwnContentSurvivesTheBlock pins the census's
+// own-content exception: this user's own posts carrying a blocked tag
+// survive the purge (the block's target is other people's noise), so
+// their census count is nonzero while the row stays flagged —
+// "usually zero", not always. Without the exception pinned, a future
+// purge widening to own content would silently change the census
+// contract.
+func TestPost_TagCountsOwnContentSurvivesTheBlock(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newBlockUser(t, net)
+
+	var created post.CreateResponse
+	alice.handle(t, "create", post.CreateRequest{Content: "my own noise", Tags: []string{"noise"}}, &created)
+
+	purged := alice.blockTag(t, "noise")
+	if purged.Purged != 0 {
+		t.Fatalf("purged = %d, want 0: the purge never touches own content", purged.Purged)
+	}
+
+	var counts post.TagCountsResponse
+	alice.handle(t, "tagCounts", post.TagCountsRequest{}, &counts)
+	found := false
+	for _, c := range counts.Tags {
+		if c.Tag == "noise" {
+			found = true
+			if c.Count != 1 {
+				t.Fatalf("census count for blocked own-content tag = %d, want 1", c.Count)
+			}
+			if !c.Blocked {
+				t.Fatalf("own-content row must still carry the blocked flag: %+v", c)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("census = %+v, want a noise row (own content survives the block)", counts.Tags)
+	}
+}

@@ -458,3 +458,39 @@ func TestBackfill_RecordMarkerAttributesOurFetches(t *testing.T) {
 	b.RecordMarker(FulfillmentMarker{Request: "h1"}.ToNote(contact("peer")))
 	require.Len(t, recorded, 1, "a served handle is not attributed twice")
 }
+
+// TestBackfill_RecordMarkerClipsToUnheldIds (anti-gaming rule a, ticket
+// 05): a marker on one of our fetch handles attributes only the ids we
+// still LACKED when the marker arrived — a peer claiming credit for an
+// id we already held (self-attributed filler, or a claim overlapping
+// another peer's already-delivered volume) scores nothing for it.
+func TestBackfill_RecordMarkerClipsToUnheldIds(t *testing.T) {
+	view := NewNetworkView()
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	store := NewNoteStore(8)
+
+	var published []Note
+	q := NewDeliveryQueueFunc(func(n Note) error { published = append(published, n); return nil })
+	b := NewBackfill(mgr, store, store, contact("self"), q)
+	b.newHandle = func() string { return "h1" }
+
+	type serving struct {
+		peer string
+		ids  []string
+	}
+	var recorded []serving
+	b.SetServedRecorder(func(peer string, ids []string) {
+		recorded = append(recorded, serving{peer, ids})
+	})
+
+	// We hold P already; the fetch asks for P and Q together.
+	store.Put(Note{ID: "P", Kind: 1, Author: contact("author"), Content: "held", Raw: []byte("signed-P")})
+	b.issueFetch([]string{"P", "Q"}, nil, nil)
+
+	// The peer's marker names the whole request, but only Q was
+	// genuinely new to us — the attribution is clipped to Q.
+	b.RecordMarker(FulfillmentMarker{Request: "h1"}.ToNote(contact("peer")))
+	require.Len(t, recorded, 1)
+	assert.Equal(t, []string{"Q"}, recorded[0].ids,
+		"a marker claims only the ids we still lacked")
+}

@@ -64,3 +64,34 @@ func TestContributions_PruneDropsOldRows(t *testing.T) {
 		t.Fatalf("after prune: %+v, want only bob's fresh row", rows)
 	}
 }
+
+// TestContributions_PruneKeepsTheBoundaryRow pins the cutoff's
+// comparison: the prune drops rows strictly OLDER than the horizon
+// (served_at < cutoff), so a row exactly at the cutoff — exactly ten
+// half-lives old, decayed to ~0.1% but not past the bound — survives.
+func TestContributions_PruneKeepsTheBoundaryRow(t *testing.T) {
+	store := openTestStore(t)
+	ctx := context.Background()
+
+	rows := []repository.ContributionEntry{
+		{Peer: "alice", NoteIDs: `["n1"]`, Weight: 1, ServedAt: 499}, // one below the cutoff: gone
+		{Peer: "carol", NoteIDs: `["n2"]`, Weight: 1, ServedAt: 500}, // exactly at: stays
+		{Peer: "bob", NoteIDs: `["n3"]`, Weight: 1, ServedAt: 501}, // fresh: stays
+	}
+	for _, e := range rows {
+		if err := store.Contributions().RecordContribution(ctx, e); err != nil {
+			t.Fatalf("RecordContribution: %v", err)
+		}
+	}
+
+	if err := store.Contributions().PruneContributions(ctx, 500); err != nil {
+		t.Fatalf("PruneContributions: %v", err)
+	}
+	list, err := store.Contributions().ListContributions(ctx)
+	if err != nil {
+		t.Fatalf("ListContributions: %v", err)
+	}
+	if len(list) != 2 || list[0].Peer != "carol" || list[1].Peer != "bob" {
+		t.Fatalf("after prune: %+v, want carol (at the cutoff) and bob", list)
+	}
+}

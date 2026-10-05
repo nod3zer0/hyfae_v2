@@ -6,11 +6,19 @@ import 'package:frontend/src/core/ffi/hyfae_engine.dart';
 class MockHyfaeEngine implements HyfaeEngine {
   MockHyfaeEngine({
     Map<String, Map<String, Object?>>? responses,
+    Map<String, Map<String, Object?>>? failures,
     void Function(EngineRequest request)? onSend,
   })  : _responses = responses ?? const {},
+        _failures = failures ?? const {},
         _onSend = onSend;
 
   final Map<String, Map<String, Object?>> _responses;
+
+  /// Requests to fail: keyed `'module.operation'`, the value is the
+  /// error event's payload. Without this the mock could only ever
+  /// answer success, leaving every failure path in the providers
+  /// (optimistic reverts, load-failure fallbacks) untestable.
+  final Map<String, Map<String, Object?>> _failures;
   final void Function(EngineRequest request)? _onSend;
 
   final StreamController<EngineEvent> _controller =
@@ -40,6 +48,24 @@ class MockHyfaeEngine implements HyfaeEngine {
   Future<int> send(EngineRequest request) async {
     _onSend?.call(request);
     final key = '${request.module}.${request.operation}';
+
+    // Failures take precedence over responses: a request both mapped
+    // would otherwise answer whichever the map lookup found first, and
+    // the failure contract is what the tests keyed on.
+    final Map<String, Object?>? failure = _failures[key];
+    if (failure != null) {
+      _controller.add(
+        EngineEvent(
+          type: 'error',
+          module: request.module,
+          operation: request.operation,
+          requestId: request.requestId,
+          payload: failure,
+        ),
+      );
+      return 0;
+    }
+
     final response = _responses[key];
 
     if (response != null) {

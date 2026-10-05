@@ -263,3 +263,42 @@ Three fixes over round 2:
 Minor cleanup in the same pass: the widen else-branch's guaranteed
 no-op call removed (non-empty local feeds never widen - now stated
 in the comment instead of implied by a dead call).
+
+## Test-suite analysis (post round 3)
+
+The user asked for an adequacy/redundancy pass over the tickets'
+test suites. Findings and outcomes:
+
+- **TestContribution_FullyPrunedPeerLosesItsRating was vacuous**
+  (mutation-verified: it passed against the round-2
+  response-iterating code it claimed to discriminate, because bob
+  appeared in the second read's response below threshold, where
+  the round-2 delete already handled him; the third read then
+  passed trivially). Rewritten: bob's rating is seeded AFTER his
+  ledger row is pruned — the peer is absent from the response
+  entirely, the state the round-3 diff-based sync exists for.
+  Mutation-verified against the round-2 shape: now fails with the
+  right message.
+- **lastAt was never asserted** — a wire contract field the
+  frontend reads. Pinned in TestContribution_ReportsDecayedSummary
+  (both peers).
+- **Zero-top case unpinned** (round 2's "every previous row goes"
+  edge): TestContribution_ZeroTopClearsTheWholeAxis (empty id list
+  -> top 0 -> the axis clears, not freezes).
+- **decay's guards unpinned**: TestContribution_DecayEdges (future
+  row clamps to zero age; non-JSON NoteIDs counts as one id; Weight
+  2 doubles the score — the multiplier was otherwise untested).
+- **Repo prune boundary unpinned**:
+  TestContributions_PruneKeepsTheBoundaryRow (served_at == cutoff
+  survives; the SQL is strict <).
+- **Fulfiller capped path unpinned**:
+  TestFulfiller_ServeRecorderSilentWhenCapped (cap pre-spent with
+  two distinct foreign markers — the count is per-peer).
+- **RecordMarker's unheld clipping unpinned** (anti-gaming rule a):
+  TestBackfill_RecordMarkerClipsToUnheldIds (a marker naming an id
+  we already held attributes only the genuinely-new one).
+- Deferred (recorded, not fixed): handleFetchById's rescue path
+  (SaveIgnoringBlock + ClearTombstone needs a conn in tests), the
+  blockTag/unblockTag/tombstone empty-tag error paths, the FFI
+  wiring of SetServeRecorder/RecordMarker, and weight != 1 in the
+  repo round-trip (now pinned at the op level instead).

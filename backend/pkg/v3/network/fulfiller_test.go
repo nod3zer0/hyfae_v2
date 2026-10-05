@@ -395,3 +395,26 @@ func TestFulfiller_ServeRecorderGatedOnDelivery(t *testing.T) {
 	require.False(t, f.OnFetch(fetchRequest(nil)))
 	assert.False(t, fired, "a fetch whose every dial failed must not record a serving")
 }
+
+// TestFulfiller_ServeRecorderSilentWhenCapped: a fetch whose marker
+// cap is already spent (MaxFulfillers peers already delivering) backs
+// off before delivering — the cap is a load guard, not a contribution
+// source. Fires the same OnFetch code the delivery test exercises,
+// but with markerCount already at the cap.
+func TestFulfiller_ServeRecorderSilentWhenCapped(t *testing.T) {
+	f, _, _ := fulfillerSetup(t, nil, 0)
+
+	fired := false
+	f.SetServeRecorder(func(string, []string) { fired = true })
+
+	// Pre-spend the cap: two DISTINCT foreign markers on this fetch's
+	// handle (MaxFulfillers defaults to 2 in NewFulfiller; the count is
+	// per-peer, so two markers from one peer count once) — OnFetch's
+	// jitter re-check then finds the cap already hit and backs off.
+	for i := 0; i < f.MaxFulfillers; i++ {
+		f.RecordMarker(FulfillmentMarker{Request: handleOf(fetchRequest(nil), "R")}.ToNote(contact(fmt.Sprintf("peer-%d", i))))
+	}
+
+	require.False(t, f.OnFetch(fetchRequest(nil)))
+	assert.False(t, fired, "a capped fetch must not record a serving")
+}

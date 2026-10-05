@@ -439,6 +439,7 @@ func TestContribution_ReportsDecayedSummary(t *testing.T) {
 			Peer   string  `json:"peer"`
 			Served int     `json:"served"`
 			Score  float64 `json:"score"`
+			LastAt int64   `json:"lastAt"`
 		} `json:"peers"`
 	}
 	require.NoError(t, json.Unmarshal(invoke(t, e, "contribution", struct{}{}), &resp))
@@ -448,6 +449,10 @@ func TestContribution_ReportsDecayedSummary(t *testing.T) {
 	require.Len(t, resp.Peers, 2)
 	assert.Equal(t, "alice", resp.Peers[0].Peer, "the fresh server outranks the stale one")
 	assert.Greater(t, resp.Peers[0].Score, resp.Peers[1].Score, "four half-lives old decays below fresh")
+	// The wire contract: lastAt is the peer's most recent serving time
+	// (unix seconds), surfaced so the UI can say "last served 3d ago".
+	assert.Equal(t, fresh, resp.Peers[0].LastAt, "alice's lastAt is her fresh row")
+	assert.Equal(t, stale, resp.Peers[1].LastAt, "bob's lastAt is his stale row")
 
 	// The axis write: alice (top scorer, normalized to 1.0) and bob
 	// (2 ids at 1/16 decay, normalized against alice, below the 0.1
@@ -511,48 +516,113 @@ func TestContribution_DecayPropagatesOffTheAxis(t *testing.T) {
 }
 
 // TestContribution_FullyPrunedPeerLosesItsRating (code-review round
-// 2): a peer whose every ledger row fell past the prune horizon no
-// longer appears in the response, but their previously-written
+// 3): a peer whose every ledger row fell past the prune horizon no
+// longer appears in the response AT ALL, yet their previously-written
 // fn:contribution rating must still go — the axis write is a diff
-// against the axis's current rows, not an upsert over the response.
+// against the axis's current rows, not an upsert over the response. A
+// response-iterating sync never sees such a peer (they are absent
+// from the response), so their stale rating survives it; the
+// diff-based sync removes it.
 func TestContribution_FullyPrunedPeerLosesItsRating(t *testing.T) {
 	e, _, store := contributionSetup(t)
 
-	// Alice serves fresh: she gets her rating.
+	// Alice serves fresh: she holds a rating and stays the top scorer.
 	recordLedger(t, store, "alice", `["n1","n2"]`, time.Now().Add(-time.Hour).Unix())
-	var first rendezvous.ContributionResponse
-	require.NoError(t, json.Unmarshal(invoke(t, e, "contribution", struct{}{}), &first))
-	rows, err := store.WoT().LoadSelfVector(context.Background())
-	require.NoError(t, err)
-	require.Contains(t, rows["fn:contribution"], "alice", "the fresh write landed")
 
-	// Bob served once, long ago — past the ten-half-life prune
-	// horizon — and once held a rating from an earlier epoch. The read
+	// Bob served once, past the ten-half-life prune horizon. The read
 	// lists his row before the prune cuts it (the prune is a size
 	// bound on future reads, not a mid-read mutation), so he still
-	// APPEARS in this response at a ~0.0009 decayed score — but below
-	// the 0.1 threshold, and the diff-based sync must still remove
-	// his axis row with it.
-	require.NoError(t, store.WoT().SaveSelfRating(context.Background(), "fn:contribution", "bob", 0.5))
+	// appears in this response at a ~0.0009 decayed score — and the
+	// prune removes his ledger row for every read after this one.
 	ancient := time.Now().Add(-71 * 24 * time.Hour).Unix() // ten half-lives + a day
 	recordLedger(t, store, "bob", `["n9"]`, ancient)
 
+	var first rendezvous.ContributionResponse
+	require.NoError(t, json.Unmarshal(invoke(t, e, "contribution", struct{}{}), &first))
+	require.Len(t, first.Peers, 2, "bob's row is read before the prune cuts it: both appear")
+
+	// NOW bob's rating appears — an earlier epoch's write landing
+	// after his ledger rows were already pruned. This is the state
+	// the round-3 hole is about: the rating exists on the axis while
+	// the peer is absent from the response entirely. Seeding it
+	// earlier would let the below-threshold delete (a peer visible
+	// in the response under the 0.1 floor) do the work instead, which
+	// is DecayPropagatesOffTheAxis's scenario, not this one.
+	require.NoError(t, store.WoT().SaveSelfRating(context.Background(), "fn:contribution", "bob", 0.5))
+
 	var second rendezvous.ContributionResponse
 	require.NoError(t, json.Unmarshal(invoke(t, e, "contribution", struct{}{}), &second))
-	require.Len(t, second.Peers, 2, "bob's row is read before the prune cuts it: both appear")
-	rows, err = store.WoT().LoadSelfVector(context.Background())
+	require.Len(t, second.Peers, 1, "bob's pruned row no longer lists: only alice appears")
+	rows, err := store.WoT().LoadSelfVector(context.Background())
 	require.NoError(t, err)
-	require.NotContains(t, rows["fn:contribution"], "bob", "a fully decayed peer loses its stale rating")
+	require.NotContains(t, rows["fn:contribution"], "bob",
+		"the vanished peer's rating must be deleted, not left standing on a response-iterating sync")
 	require.Contains(t, rows["fn:contribution"], "alice", "the live rating stays")
+}
 
-	// And the NEXT read: bob's row is now pruned from the ledger
-	// entirely, so he does not even appear — and his (absent) rating
-	// stays gone. The diff-based sync holds when the peer vanishes
-	// from the response altogether.
-	var third rendezvous.ContributionResponse
-	require.NoError(t, json.Unmarshal(invoke(t, e, "contribution", struct{}{}), &third))
-	require.Len(t, third.Peers, 1, "after the prune, bob's ledger row is gone: only alice remains")
-	rows, err = store.WoT().LoadSelfVector(context.Background())
+// TestContribution_ZeroTopClearsTheWholeAxis (code-review round 2's
+// edge case): when the top score itself is zero (every ledger row
+// carrying an empty id list), every listed peer falls below the
+// threshold and every previous rating goes — total decay must reach
+// the axis the same way partial decay does, not leave a frozen axis
+// behind. The clock-skew and hand-seeded edges ride along: a future
+// row counts fully (never negative), and a non-JSON NoteIDs value
+// still counts as one served id.
+func TestContribution_ZeroTopClearsTheWholeAxis(t *testing.T) {
+	e, _, store := contributionSetup(t)
+
+	// A rating from a livelier epoch, for a peer whose ledger row now
+	// carries zero ids (a hand-seeded `[]`).
+	require.NoError(t, store.WoT().SaveSelfRating(context.Background(), "fn:contribution", "bob", 0.5))
+	recordLedger(t, store, "bob", `[]`, time.Now().Add(-time.Hour).Unix())
+
+	var resp rendezvous.ContributionResponse
+	require.NoError(t, json.Unmarshal(invoke(t, e, "contribution", struct{}{}), &resp))
+	require.Len(t, resp.Peers, 1, "bob lists with a zero score")
+	assert.Equal(t, 0.0, resp.Peers[0].Score, "an empty id list scores zero")
+
+	rows, err := store.WoT().LoadSelfVector(context.Background())
 	require.NoError(t, err)
-	require.NotContains(t, rows["fn:contribution"], "bob", "the vanished peer's rating stays gone")
+	require.NotContains(t, rows["fn:contribution"], "bob",
+		"top == 0: every previous row goes, the axis is not left frozen")
+}
+
+// TestContribution_DecayEdges pins decay's guards against hand-seeded
+// rows: a clock-skewed future row counts fully (a negative age clamps
+// to zero, never inflating the score), and a non-JSON NoteIDs value
+// falls back to counting as one served id rather than silently
+// disappearing the row.
+func TestContribution_DecayEdges(t *testing.T) {
+	e, _, store := contributionSetup(t)
+
+	// Future row: no decay, no negative score.
+	recordLedger(t, store, "alice", `["n1"]`, time.Now().Add(time.Hour).Unix())
+	// Hand-seeded non-JSON value: one id, not zero.
+	recordLedger(t, store, "bob", "plain-id", time.Now().Add(-time.Hour).Unix())
+	// Carol: same shape as bob (one id, one hour old) but Weight 2 —
+	// the row's weight scales the score, pinned here because every
+	// other test records Weight 1 and the multiplier is otherwise
+	// untested multiplication.
+	require.NoError(t, store.Contributions().RecordContribution(context.Background(), repository.ContributionEntry{
+		Peer: "carol", NoteIDs: `["n9"]`, Weight: 2, ServedAt: time.Now().Add(-time.Hour).Unix(),
+	}))
+
+	var resp rendezvous.ContributionResponse
+	require.NoError(t, json.Unmarshal(invoke(t, e, "contribution", struct{}{}), &resp))
+	require.Len(t, resp.Peers, 3)
+	var bobScore, carolScore float64
+	for _, p := range resp.Peers {
+		if p.Peer == "alice" {
+			assert.InDelta(t, 1.0, p.Score, 1e-9, "a future row counts fully")
+		}
+		if p.Peer == "bob" {
+			assert.Equal(t, 1, p.Served, "a non-JSON NoteIDs value counts as one id")
+			assert.Greater(t, p.Score, 0.0, "the hand-seeded row still scores")
+			bobScore = p.Score
+		}
+		if p.Peer == "carol" {
+			carolScore = p.Score
+		}
+	}
+	assert.InDelta(t, 2*bobScore, carolScore, 1e-9, "weight 2 doubles the decayed score")
 }

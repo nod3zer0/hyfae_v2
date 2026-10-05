@@ -981,6 +981,69 @@ func TestPost_ThickLocalFeedSkipsTheNetwork(t *testing.T) {
 	}
 }
 
+// TestPost_EmptyTagSetWidensEveryMember (code-review fix, round 1):
+// an empty multitab set consults the network for EVERY member, not
+// just the first — the set's routing decision is the union of its
+// members' consulted relays, so a set whose first member is locally
+// cold but whose others have content elsewhere still reaches it. The
+// pre-fix code consulted tagSet[0] only, the spillover-in-reverse the
+// detach rule guards against.
+func TestPost_EmptyTagSetWidensEveryMember(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	remote := network.Note{ID: "remote-1", Content: "from go relay", Tags: []string{"golang"}, Kind: post.Kind}
+	alice, _ := newRoutingUser(t, net, []network.Note{remote})
+
+	// Two cold members with DIFFERENT discovered relays: mycology
+	// reaches wss://myco.example, golang reaches wss://go.example. The
+	// union must report both — a first-member-only widen consults
+	// wss://myco.example alone and never learns remote-1 exists.
+	alice.DiscoveredRelaysForTest("mycology", []network.Relay{{
+		ID:        "wss://myco.example",
+		Addresses: []network.Address{{Transport: network.TransportWSS, Addr: "wss://myco.example"}},
+		Type:      network.RelayTemp,
+	}})
+	alice.DiscoveredRelaysForTest("golang", []network.Relay{{
+		ID:        "wss://go.example",
+		Addresses: []network.Address{{Transport: network.TransportWSS, Addr: "wss://go.example"}},
+		Type:      network.RelayOutbox,
+	}})
+
+	var feed post.FeedResponse
+	alice.handle(t, "feed", post.FeedRequest{Tags: []string{"mycology", "golang"}}, &feed)
+
+	if len(feed.Posts) != 1 || feed.Posts[0].Note.ID != "remote-1" {
+		t.Fatalf("feed = %+v, want the second member's remote post merged in", feed.Posts)
+	}
+	if !contains(feed.ConsultedRelays, "wss://myco.example") || !contains(feed.ConsultedRelays, "wss://go.example") {
+		t.Fatalf("consultedRelays = %v, want the union of both members' relays", feed.ConsultedRelays)
+	}
+}
+
+// TestPost_EmptyTagSetWidenDeduplicatesSharedRelays: the members' union
+// is a set — two members reaching the same relay report it once, so the
+// routing observable stays a faithful report of what was asked, not a
+// per-member accumulation.
+func TestPost_EmptyTagSetWidenDeduplicatesSharedRelays(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	remote := network.Note{ID: "remote-1", Content: "from go relay", Tags: []string{"golang"}, Kind: post.Kind}
+	alice, _ := newRoutingUser(t, net, []network.Note{remote})
+
+	shared := []network.Relay{{
+		ID:        "wss://go.example",
+		Addresses: []network.Address{{Transport: network.TransportWSS, Addr: "wss://go.example"}},
+		Type:      network.RelayOutbox,
+	}}
+	alice.DiscoveredRelaysForTest("golang", shared)
+	alice.DiscoveredRelaysForTest("rust", shared)
+
+	var feed post.FeedResponse
+	alice.handle(t, "feed", post.FeedRequest{Tags: []string{"golang", "rust"}}, &feed)
+
+	if len(feed.ConsultedRelays) != 1 || feed.ConsultedRelays[0] != "wss://go.example" {
+		t.Fatalf("consultedRelays = %v, want the shared relay reported once", feed.ConsultedRelays)
+	}
+}
+
 func contains(list []string, want string) bool {
 	for _, s := range list {
 		if s == want {

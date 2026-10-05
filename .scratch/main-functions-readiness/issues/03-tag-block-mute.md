@@ -180,3 +180,22 @@ Kept (deliberate, reviewed): the response carrying both the
 per-row `blocked` flag and the separate `Blocked` array — the
 browser needs the full list including zero-count tags, which
 per-row flags cannot express.
+
+## Test-suite analysis (post round 3)
+
+- **Census own-content exception unpinned**:
+  TestPost_TagCountsOwnContentSurvivesTheBlock (this user's own
+  post carrying a blocked tag keeps its nonzero census count and
+  the blocked flag; the purge reports 0 for own content).
+- Frontend: MockHyfaeEngine gained a `failures` map (before this
+  it could only ever answer success, so every provider failure
+  path was structurally untestable). Pinned with it: blockTag and
+  unblockTag revert-on-failure (the provider's main correctness
+  claim) and the entry guards (empty tag, already-blocked
+  short-circuit).
+- Deferred (widget-level work beyond the tickets' wire-shape
+  scope): the UI entry points (post card's long-press dialog,
+  ModerationSheet._blockTag, the tag browser, the post screen's
+  rescue dialog), the blocking-unpins side-effect at the call
+  sites, tag-feed provider loading/stale-result transitions, and
+  filter-preset persistence round-trips.

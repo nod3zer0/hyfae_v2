@@ -229,3 +229,22 @@ rework left behind), and the widen dedup map hoisted out of the
 per-member loop (rebuilt per iteration for no reason). The suggested
 TagSet{Members, MatchAll} type extraction deferred — two call sites
 and settled wire shape; churn without a consumer.
+
+## Test-suite analysis (post round 3)
+
+- **The widen-every-member fix (round 1 bug 2) had NO regression
+  test** — the biggest gap found. Added:
+  TestPost_EmptyTagSetWidensEveryMember (two cold members with
+  different discovered relays -> both consulted; the pre-fix code
+  asked tagSet[0] only) and
+  TestPost_EmptyTagSetWidenDeduplicatesSharedRelays (two members
+  reaching the same relay report it once).
+- Deferred: rank+Tags/Exclude composition (all builder tests use
+  Tag), param normalization edges (BoDShare>=1, AgreeSplit<=0),
+  the all-zero-quota recency fallback, and buildFeed's
+  error-degradation to recency.
+- Frontend: the duplicated toRankParams tests in
+  author_trust_surfacing_test.dart and feed_filter_apply_test.dart
+  consolidated into feed_filter_apply_test.dart (its natural home —
+  the other file is the serializer suite), with the window formula's
+  second point folded in (recency 0.25 -> 15).

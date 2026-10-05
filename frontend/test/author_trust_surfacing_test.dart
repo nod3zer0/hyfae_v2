@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:frontend/modules/twitter/feed_filter_provider.dart';
 import 'package:frontend/shared/models/post.dart';
 import 'package:frontend/shared/models/serializers/post_serializer.dart';
 
@@ -39,31 +38,5 @@ void main() {
   test('an omitted authorTrust reads as an empty map, never fake zeros', () {
     final Post post = postWithEngagement(<String, Object?>{});
     expect(post.authorTrustPerTag, isEmpty);
-  });
-
-  test('a neutral filter sends no rank overrides - the backend defaults compose',
-      () {
-    // Ticket 04: neutral is the default composition, not "unranked" —
-    // the provider omits the rank block entirely, so the backend
-    // composes with its own defaults (floor 0.4, BoD 0.3, even
-    // split, window 30).
-    expect(FeedFilter.neutral.toRankParams(), isEmpty);
-  });
-
-  test('dial positions map onto the backend rank params', () {
-    // Ticket 04's answer 4, the re-meaning: quality -> floor,
-    // agreement -> split, trust -> BoD share, recency -> window.
-    const FeedFilter dials = FeedFilter(
-      quality: 0.7,
-      agreement: 0.8,
-      trust: 0.6,
-      recency: 0.5,
-    );
-    expect(dials.toRankParams(), <String, Object?>{
-      'qualityFloor': 0.7,
-      'bodShare': 0.6,
-      'agreeSplit': 0.8,
-      'window': 30, // recency 0.5 * 60
-    });
   });
 }
