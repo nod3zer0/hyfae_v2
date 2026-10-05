@@ -11,7 +11,10 @@ import '../../../shared/models/profile.dart';
 import '../../../shared/utils/npub.dart' as npub;
 import '../../../shared/providers/media_provider.dart';
 import '../../../shared/engine_provider.dart';
+import '../../../shared/providers/blocked_tags_provider.dart';
+import '../../../shared/providers/pinned_tags_provider.dart';
 import '../../../shared/providers/post_labels_provider.dart';
+import '../../../shared/providers/tag_counts_provider.dart';
 import '../../../shared/theme/app_theme.dart';
 import '../../../shared/utils/datetime_utils.dart';
 import '../../../shared/widgets/action_button.dart';
@@ -456,6 +459,13 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                           onTap: widget.onTapTag != null
                               ? () => widget.onTapTag!(tag)
                               : null,
+                          // The block fast path (wayfinder ticket 03):
+                          // confirm dialog, then the backend purges and
+                          // gates. The card's host screen invalidates
+                          // its feeds; the sheet-shaped confirm keeps
+                          // the destructive action off a single slip of
+                          // the thumb.
+                          onLongPress: () => _confirmBlockTag(tag),
                         ))
                     .toList(),
               ),
@@ -692,6 +702,56 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
         ),
       ),
     );
+  }
+
+  /// The long-press fast path (wayfinder ticket 03): confirm, then the
+  /// backend purges held content carrying the tag (own posts excepted)
+  /// and arms the ingest gate. The destructive action gets a dialog —
+  /// a long-press is one slip of the thumb away.
+  Future<void> _confirmBlockTag(String tag) async {
+    final bool? ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: HyfaeColors.card,
+        title: Text('Block #$tag?', style: const TextStyle(color: HyfaeColors.text, fontSize: 15)),
+        content: const Text(
+          'Nothing carrying a blocked tag is stored on this device. Held '
+          'posts with the tag are deleted (your own survive). Unblock '
+          'anytime from the tag browser - the tag starts empty again.',
+          style: TextStyle(color: HyfaeColors.textMuted, fontSize: 12),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel', style: TextStyle(color: HyfaeColors.textMuted)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Block', style: TextStyle(color: HyfaeColors.red)),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    final bool blocked = await ref
+        .read(blockedTagsProvider.notifier)
+        .blockTag(tag);
+    if (!mounted) return;
+    if (blocked) {
+      // Blocking unpins (mutual exclusion, ticket 03).
+      ref.read(pinnedTagsProvider.notifier).unpinTag(tag);
+      ref.invalidate(tagCountsProvider);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('#$tag blocked')),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not block the tag - try again'),
+          backgroundColor: HyfaeColors.red,
+        ),
+      );
+    }
   }
 
   void _showAuthorTrustSheet() {

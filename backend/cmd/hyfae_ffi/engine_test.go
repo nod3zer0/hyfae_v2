@@ -994,10 +994,12 @@ func TestModerationFlagRoundTrip(t *testing.T) {
 		t.Fatalf("decode post.create payload: %v", err)
 	}
 
-	// Flag it — a ugc/spam label with a reason.
+	// Flag it — an annotation/nsfw self-label (an own-content warning:
+	// the community-verdict values are rejected for self-labels since the
+	// moderation-02 review, and this post is the local user's own).
 	flag := EngineRequest{
 		RequestID: 2, Module: "moderation", Operation: "flag", Type: "command",
-		Payload: json.RawMessage(`{"postId":"` + created.Note.ID + `","namespace":"ugc","value":"spam","reason":"ffi"}`),
+		Payload: json.RawMessage(`{"postId":"` + created.Note.ID + `","namespace":"annotation","value":"nsfw","reason":"ffi"}`),
 	}
 	flagJSON, _ := json.Marshal(flag)
 	EnqueueRequest(string(flagJSON))
@@ -1015,8 +1017,8 @@ func TestModerationFlagRoundTrip(t *testing.T) {
 	if err := json.Unmarshal(evt.Payload, &flagged); err != nil {
 		t.Fatalf("decode moderation.flag payload: %v", err)
 	}
-	if !flagged.Published || flagged.Label.Namespace != "ugc" || flagged.Label.Value != "spam" {
-		t.Fatalf("flag = %+v, want a published ugc/spam label", flagged)
+	if !flagged.Published || flagged.Label.Namespace != "annotation" || flagged.Label.Value != "nsfw" {
+		t.Fatalf("flag = %+v, want a published annotation/nsfw label", flagged)
 	}
 
 	// The post's labels, split by this node's trust: the self-label is

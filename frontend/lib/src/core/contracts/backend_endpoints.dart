@@ -60,6 +60,17 @@ abstract final class BackendEndpoints {
   // its post count — the tag rail's counts and the tag browser's data.
   static const String postTagCounts = 'tagCounts';
 
+  // Tag block (wayfinder ticket 03): the personal, local-only verdict
+  // that never stores content carrying a tag. blockTag purges held
+  // content (own posts excepted) and arms the ingest gate; unblockTag
+  // removes the verdict, lossily. fetchById is the dead-reference
+  // rescue ("fetch it anyway"); tombstone is the read that names the
+  // blocked tag behind a missing post.
+  static const String postBlockTag = 'blockTag';
+  static const String postUnblockTag = 'unblockTag';
+  static const String postFetchById = 'fetchById';
+  static const String postTombstone = 'tombstone';
+
   // kind-0 profile metadata (kind-0-profiles ticket 03): NIP-01 names
   // and avatars, ingested from the standard kind-0 event.
   static const String profileGet = 'get';
@@ -268,6 +279,10 @@ abstract final class BackendEndpoints {
       postRelated,
       postMentions,
       postTagCounts,
+      postBlockTag,
+      postUnblockTag,
+      postFetchById,
+      postTombstone,
     ],
     wikiModule: [
       wikiTrending,

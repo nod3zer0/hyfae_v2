@@ -3,14 +3,20 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../shared/engine/engine_helper.dart';
 import '../../../shared/engine_provider.dart';
+import '../../../shared/providers/blocked_tags_provider.dart';
+import '../../../shared/providers/pinned_tags_provider.dart';
 import '../../../shared/providers/post_labels_provider.dart';
+import '../../../shared/providers/tag_counts_provider.dart';
 import '../../../shared/theme/app_theme.dart';
 import '../../../src/core/contracts/backend_endpoints.dart';
 
 /// The report sheet (ui-rework ticket 06, Penpot's "report -> (ataches
 /// label)" board): report a post as a NIP-32 kind:1985 label via
-/// moderation.flag. Report-only by decision — block/mute has no op
-/// anywhere and is parked in the map for its own future decision.
+/// moderation.flag, plus the tag-block section (wayfinder ticket 03)
+/// — the sheet's documented missing half. A flag is a *social* verdict
+/// (WoT-weighted, others see it); a tag block is a *personal* one
+/// (local-only, nothing carrying the tag is ever stored on this
+/// device). The two are deliberately separate verbs.
 ///
 /// Namespace is the severity (ADR 0022 as amended): ugc = warning,
 /// annotation = neutral note, appreciation = positive signal. Value is
@@ -108,6 +114,38 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
   final TextEditingController _reasonController = TextEditingController();
   final TextEditingController _customValueController = TextEditingController();
   bool _submitting = false;
+  bool _blocking = false;
+
+  /// Blocks one of the post's tags: the backend purges held content
+  /// (own posts excepted) and arms the ingest gate. On success the
+  /// sheet closes — the post the user was looking at is usually one of
+  /// the purged rows (when it is not their own), so staying open would
+  /// render a ghost.
+  Future<void> _blockTag(String tag) async {
+    if (_blocking) return;
+    setState(() => _blocking = true);
+    final bool ok = await ref
+        .read(blockedTagsProvider.notifier)
+        .blockTag(tag);
+    if (!mounted) return;
+    if (ok) {
+      // Blocking unpins (mutual exclusion, ticket 03).
+      ref.read(pinnedTagsProvider.notifier).unpinTag(tag);
+      ref.invalidate(tagCountsProvider);
+      Navigator.of(context).pop();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('#$tag blocked')),
+      );
+    } else {
+      setState(() => _blocking = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not block the tag - try again'),
+          backgroundColor: HyfaeColors.red,
+        ),
+      );
+    }
+  }
 
   @override
   void dispose() {
@@ -295,6 +333,34 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
             ),
           ),
           const SizedBox(height: HyfaeTokens.space4),
+
+          // The block section (wayfinder ticket 03): the sheet's
+          // documented missing half. Blocking a tag purges its held
+          // content (own posts excepted) and gates every future ingest
+          // — the strongest personal action available here, one per
+          // tag, reversible from the tag browser.
+          if (widget.postTags.isNotEmpty) ...<Widget>[
+            Text('Block a tag', style: HyfaeText.label),
+            const SizedBox(height: HyfaeTokens.space1),
+            Text(
+              'Never store anything carrying a blocked tag on this '
+              'device. Your own posts survive it.',
+              style: HyfaeText.caption,
+            ),
+            const SizedBox(height: HyfaeTokens.space2),
+            Wrap(
+              spacing: HyfaeTokens.space2,
+              runSpacing: HyfaeTokens.space1,
+              children: <Widget>[
+                for (final String tag in widget.postTags)
+                  ActionChip(
+                    label: Text('#$tag'),
+                    onPressed: _blocking ? null : () => _blockTag(tag),
+                  ),
+              ],
+            ),
+            const SizedBox(height: HyfaeTokens.space3),
+          ],
 
           SizedBox(
             width: double.infinity,

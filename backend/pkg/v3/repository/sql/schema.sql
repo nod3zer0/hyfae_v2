@@ -452,3 +452,33 @@ CREATE TABLE IF NOT EXISTS settings (
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
+
+-- Blocked tags (wayfinder ticket 03): a personal, local-only verdict --
+-- "never store anything carrying this tag on this device" -- unlike a
+-- moderation flag (social, WoT-weighted). A row here is the standing
+-- ingest gate: sqlNoteRepo.Save/SaveDiscoveryNote reject any note whose
+-- normalized tag set intersects it (one tag is enough, the user's
+-- decision: "if it contains blocked tag its blocked"), except content
+-- authored by this device's own identity. The blockTag op also purges
+-- every non-own held note carrying the tag, so the verdict applies to
+-- what is already stored, not just what arrives later.
+CREATE TABLE IF NOT EXISTS blocked_tags (
+    tag        TEXT PRIMARY KEY,
+    blocked_at INTEGER NOT NULL DEFAULT (unixepoch())
+);
+
+-- Tombstones for notes the gate rejected (wayfinder ticket 03): the
+-- "this post is under the blocked tag #x" fact a dead reference needs.
+-- Without a row here, a referenced-but-rejected post is
+-- indistinguishable from one this node simply never saw, so a
+-- notification or mention tap would show a generic not-found instead
+-- of the rescue dialog (fetch anyway / unblock and fetch). Written by
+-- the gate on every rejection and by the purge on every deleted note;
+-- cleared for a note once a fetch-anyway stores it (its tags carry it
+-- from then on). NOT REFERENCES notes(id): a tombstone exists precisely
+-- because the note is NOT held.
+CREATE TABLE IF NOT EXISTS note_tombstones (
+    note_id     TEXT PRIMARY KEY,
+    blocked_tag TEXT NOT NULL,
+    created_at  INTEGER NOT NULL DEFAULT (unixepoch())
+);

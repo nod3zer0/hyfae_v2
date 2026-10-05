@@ -43,9 +43,11 @@ type SQLStore struct {
 	settings   *sqlSettingsRepo
 }
 
-// NewStore opens (or creates) the SQLite database at dsn and applies the schema.
-// dsn follows go-sqlite3 format, e.g. "file:app.db?_busy_timeout=5000"
-func NewStore(dsn string) (*SQLStore, error) {
+// NewStore opens (or creates) the SQLite database at dsn and applies the
+// schema. dsn follows go-sqlite3 format, e.g. "file:app.db?_busy_timeout=5000".
+// Options: WithLocalPubkey wires the blocked-tag gate's own-content
+// exception (wayfinder ticket 03); without it the gate is inert.
+func NewStore(dsn string, opts ...StoreOption) (*SQLStore, error) {
 	pool, err := sql.Open("sqlite3", withForeignKeysOn(dsn))
 	if err != nil {
 		return nil, fmt.Errorf("sql.Open: %w", err)
@@ -90,7 +92,28 @@ func NewStore(dsn string) (*SQLStore, error) {
 		pool.Close()
 		return nil, fmt.Errorf("apply schema: %w", err)
 	}
-	return newStore(pool, db.New(pool)), nil
+	st := newStore(pool, db.New(pool))
+	for _, opt := range opts {
+		opt(st)
+	}
+	return st, nil
+}
+
+// StoreOption is one NewStore configuration (the functional-options
+// idiom, so each addition stays a one-line call at the composition
+// root instead of a NewStore signature every caller must update).
+type StoreOption func(*SQLStore)
+
+// WithLocalPubkey sets this device's own identity for the blocked-tag
+// gate's own-content exception: notes the local user authored survive
+// their own block verdicts and their purges (wayfinder ticket 03).
+// The composition root calls this with the same signer pubkey the
+// engine gets; module tests keep the zero value, where the gate is
+// inert (nothing is ever blocked, no note is ever excepted).
+func WithLocalPubkey(pubkey string) StoreOption {
+	return func(s *SQLStore) {
+		s.notes.localPubkey = pubkey
+	}
 }
 
 // ensureNoteColumns adds the ticket 11 thread-linkage columns (root_id,

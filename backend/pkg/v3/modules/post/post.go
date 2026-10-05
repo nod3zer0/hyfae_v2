@@ -9,6 +9,7 @@ package post
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -275,9 +276,18 @@ type TagCountsRequest struct {
 // TagCountsResponse carries the census. A count is a count of held
 // notes, never a moderation statement or a popularity ranking the
 // backend enforces — the rail renders it as entry into the idea space
-// (the map's own rule) and nothing more.
+// (the map's own rule) and nothing more. Blocked marks each row the
+// user's own tag-block verdict shadows (wayfinder ticket 03) — the
+// census carries the flag so every consumer (rail, tag browser,
+// search) can exclude or strike the row from one read; the verdict
+// itself is post.blockTag's, stored and enforced at the ingest gate.
 type TagCountsResponse struct {
 	Tags []repository.TagCount `json:"tags"`
+	// Blocked is every currently-blocked tag, most recently blocked
+	// first — including tags with no held posts (blocked content is
+	// never stored, so a blocked tag's census count is always zero;
+	// the browser still needs the row to offer undo).
+	Blocked []string `json:"blocked"`
 }
 
 // FeedResponse carries every post found for the requested tag, most
@@ -405,6 +415,10 @@ func (p *Post) Operations() []module.Operation {
 		module.Op("feed", p.handleFeed),
 		module.Op("discoveryFeed", p.handleDiscoveryFeed),
 		module.Op("tagCounts", p.handleTagCounts),
+		module.Op("blockTag", p.handleBlockTag),
+		module.Op("unblockTag", p.handleUnblockTag),
+		module.Op("fetchById", p.handleFetchById),
+		module.Op("tombstone", p.handleTombstone),
 		module.Op("get", p.handleGet),
 		module.Op("repost", p.handleRepost),
 		module.Op("attachContext", p.handleAttachContext),
@@ -708,7 +722,188 @@ func (p *Post) handleTagCounts(ctx context.Context, req TagCountsRequest) (TagCo
 	if err != nil {
 		return TagCountsResponse{}, fmt.Errorf("post: tag census: %w", err)
 	}
-	return TagCountsResponse{Tags: tags}, nil
+	blocked, err := p.notes.ListBlockedTags(ctx)
+	if err != nil {
+		return TagCountsResponse{}, fmt.Errorf("post: tag census: read blocked tags: %w", err)
+	}
+	// A blocked tag is shadowed on the census row (the frontend
+	// strikes the row); it stays listed even with a zero count so the
+	// browser can offer undo. The map's size is the blocked list's.
+	blockedSet := make(map[string]struct{}, len(blocked))
+	for _, t := range blocked {
+		blockedSet[t] = struct{}{}
+	}
+	for i := range tags {
+		if _, ok := blockedSet[tags[i].Tag]; ok {
+			tags[i].Blocked = true
+		}
+	}
+	return TagCountsResponse{Tags: tags, Blocked: blocked}, nil
+}
+
+// BlockTagRequest is the personal tag-block verdict (wayfinder ticket
+// 03). One verb, strong semantics: blocking removes the tag's content
+// from everywhere (the storage-level gate rejects any note carrying
+// the tag from any ingest path, and the purge deletes what is already
+// held — comment trees included, this user's own content excepted),
+// and unpins the tag on the frontend side (pinning and blocking are
+// mutually exclusive; the pinned-tag list is a frontend-local store,
+// so the frontend's own caller is responsible for that half of the
+// exclusion).
+type BlockTagRequest struct {
+	Tag string `json:"tag"`
+}
+
+// BlockTagResponse reports the purge the verdict triggered: how many
+// notes (posts and comments) the block deleted from this store.
+type BlockTagResponse struct {
+	Purged int `json:"purged"`
+}
+
+// UnblockTagRequest removes the verdict (wayfinder ticket 03). Lossy
+// by decision: nothing carrying the tag was stored during the block,
+// so the tag starts cold and refills through the ordinary
+// wantlist/backfill machinery when visited — no retroactive catch-up.
+type UnblockTagRequest struct {
+	Tag string `json:"tag"`
+}
+
+// FetchByIdRequest is the dead-reference rescue (wayfinder ticket 03):
+// a blocked-tag post can still be referenced (a reply notification, a
+// repost, a pasted id), and this op is the "fetch it anyway" leg of
+// the dialog. Fetches the note over the standing relay connections and
+// stores it — the explicit user request outranks the standing verdict
+// — plus its comment tree, and clears the tombstone the gate wrote.
+// The "unblock and fetch" leg of the dialog is unblockTag followed by
+// this same op.
+type FetchByIdRequest struct {
+	ID string `json:"id"`
+}
+
+// FetchByIdResponse carries the fetched note when the network had it.
+// Found false (id empty, nothing answered, or a transport with no
+// connections) is not an error: the caller renders the honest
+// "nothing came back" state, the same shape a cold wantlist read has.
+type FetchByIdResponse struct {
+	Note network.Note `json:"note"`
+	Found bool        `json:"found"`
+}
+
+func (p *Post) handleBlockTag(ctx context.Context, req BlockTagRequest) (BlockTagResponse, error) {
+	tag := normalizeTag(req.Tag)
+	if tag == "" {
+		return BlockTagResponse{}, fmt.Errorf("post: block tag: tag is required")
+	}
+	purged, err := p.notes.BlockTag(ctx, tag)
+	if err != nil {
+		return BlockTagResponse{}, fmt.Errorf("post: block tag %q: %w", tag, err)
+	}
+	return BlockTagResponse{Purged: purged}, nil
+}
+
+func (p *Post) handleUnblockTag(ctx context.Context, req UnblockTagRequest) (UnblockTagResponse, error) {
+	tag := normalizeTag(req.Tag)
+	if tag == "" {
+		return UnblockTagResponse{}, fmt.Errorf("post: unblock tag: tag is required")
+	}
+	if err := p.notes.UnblockTag(ctx, tag); err != nil {
+		return UnblockTagResponse{}, fmt.Errorf("post: unblock tag %q: %w", tag, err)
+	}
+	return UnblockTagResponse{}, nil
+}
+
+// UnblockTagResponse is empty today — unblocking's visible effect is
+// the tag's absence from the blocked list — but the op keeps a typed
+// response so a future need (e.g. reporting how much the tag refilled)
+// does not change the wire shape.
+type UnblockTagResponse struct{}
+
+// TombstoneRequest asks why a note id is absent from this store
+// (wayfinder ticket 03): the dead-reference read behind the rescue
+// dialog. A tombstone names the blocked tag that kept the note out,
+// which is exactly the fact the dialog renders ("this post is under
+// the blocked tag #x").
+type TombstoneRequest struct {
+	ID string `json:"id"`
+}
+
+// TombstoneResponse carries the verdict's shadow on one note id. Found
+// false means no tombstone — the id was never gated out, so the caller
+// renders its ordinary not-found (or fetch) treatment instead of the
+// blocked-reference dialog.
+type TombstoneResponse struct {
+	Found bool   `json:"found"`
+	Tag   string `json:"tag"`
+	// StillBlocked reports whether the tag is blocked right now: an
+	// unblock clears tombstones wholesale, so a found tombstone whose
+	// tag is no longer blocked is a stale row the caller can treat as
+	// not-found (the fetch-anyway path needs no dialog then).
+	StillBlocked bool `json:"stillBlocked"`
+}
+
+func (p *Post) handleTombstone(ctx context.Context, req TombstoneRequest) (TombstoneResponse, error) {
+	if strings.TrimSpace(req.ID) == "" {
+		return TombstoneResponse{}, fmt.Errorf("post: tombstone: id is required")
+	}
+	tag, still, ok := p.notes.TombstonesFor(ctx, req.ID)
+	if !ok {
+		return TombstoneResponse{Found: false}, nil
+	}
+	return TombstoneResponse{Found: true, Tag: tag, StillBlocked: still}, nil
+}
+
+func (p *Post) handleFetchById(ctx context.Context, req FetchByIdRequest) (FetchByIdResponse, error) {
+	if strings.TrimSpace(req.ID) == "" {
+		return FetchByIdResponse{}, fmt.Errorf("post: fetch by id: id is required")
+	}
+	// No local connection manager (the module-test setups): the honest
+	// not-found, never a failed op.
+	if p.conn == nil {
+		return FetchByIdResponse{Found: false}, nil
+	}
+	notes, err := p.conn.Query(network.Filter{
+		IDs:                []string{req.ID},
+		Mode:               network.QueryHistorical,
+		FallbackToBootstrap: true,
+	})
+	if err != nil || len(notes) == 0 {
+		return FetchByIdResponse{Found: false}, nil
+	}
+	note := notes[0]
+	// Re-parse Raw through the module's own event->note conversion, the
+	// same normalization the subscription path applies, so the stored
+	// note matches a subscribed one bit for bit.
+	if len(note.Raw) > 0 {
+		var evt nostr.Event
+		if err := json.Unmarshal(note.Raw, &evt); err == nil {
+			note = noteFromEvent(evt)
+		}
+	}
+	// The explicit fetch outranks the standing verdict: SaveIgnoringBlock
+	// stores the note past the gate (the user asked for it by name),
+	// and the tombstone the gate wrote for it is dropped — the note IS
+	// held now. A later re-ingest of the same note is gated again
+	// unless it is still held (Save's upsert), and a re-block purges it
+	// like any other non-own content: the fetch exception does not
+	// outlive the stored copy.
+	if err := p.notes.SaveIgnoringBlock(ctx, note); err != nil {
+		return FetchByIdResponse{}, fmt.Errorf("post: fetch by id: store note: %w", err)
+	}
+	if err := p.notes.ClearTombstone(ctx, note.ID); err != nil {
+		// A failed tombstone clear only degrades the next dead-reference
+		// dialog for this id (it would offer a fetch the note already
+		// answered); the fetched note itself stands.
+		_ = err
+	}
+	// The comment tree, fetched the same way: the dialog's promise is
+	// "the post and its comment tree are stored". Replies name their
+	// root, but a one-shot IDs query cannot list what this node does
+	// know to ask for — the ordinary RequestReplies/wantlist machinery
+	// owns that once the root is held (its gap detection now sees the
+	// root's dangling parent references). Deliberately not duplicated
+	// here: a tree walk over the network is a wantlist query, not a
+	// point fetch.
+	return FetchByIdResponse{Note: note, Found: true}, nil
 }
 
 // maxFeedLimit is the hard ceiling on any feed request's limit
@@ -990,11 +1185,17 @@ func (p *Post) widenThinTagFeed(ctx context.Context, tag string, local []network
 				continue // not a wire event we can re-derive; skip
 			}
 			if err := p.notes.Save(ctx, noteFromEvent(evt)); err != nil {
+				if errors.Is(err, repository.ErrBlockedTag) {
+					continue // the user's standing verdict, not a feed failure
+				}
 				return nil, fmt.Errorf("post: ingest fetched tag feed: %w", err)
 			}
 			continue
 		}
 		if err := p.notes.Save(ctx, notes[i]); err != nil {
+			if errors.Is(err, repository.ErrBlockedTag) {
+				continue // the user's standing verdict, not a feed failure
+			}
 			return nil, fmt.Errorf("post: ingest fetched tag feed: %w", err)
 		}
 	}
@@ -1172,6 +1373,14 @@ func (p *Post) Subscriptions() []module.Subscription {
 			Handle: func(ctx module.Context, evt *nostr.Event) error {
 				note := noteFromEvent(*evt)
 				if err := ctx.Store.Notes().Save(ctx, note); err != nil {
+					// A blocked tag is the user's standing verdict, not
+					// an ingest failure (wayfinder ticket 03): the gate
+					// already recorded the tombstone. Returning the
+					// error would log it as a handler error on every
+					// delivery of a gated post.
+					if errors.Is(err, repository.ErrBlockedTag) {
+						return nil
+					}
 					return err
 				}
 				// A ["e", id, "mention"] marker (NIP-10) is the wire shape

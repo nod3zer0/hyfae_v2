@@ -96,3 +96,73 @@ exclusion (3) is a small rider on this ticket's implementation, not
 a new decision. Ticket 08 (aliasing) is unaffected — blocked-tag
 matching is by exact tag string, and vocabulary splits are already
 that ticket's subject.
+
+## Implementation notes
+
+Landed 2026-10-05 (overnight autonomous pass), end to end:
+
+**Backend — the storage-level gate.** Two new tables
+(`blocked_tags`, `note_tombstones`). The gate sits in the single
+repository funnel both ingest paths use — `sqlNoteRepo.Save` and
+`SaveDiscoveryNote` call `blockedTagFor` before anything is written;
+a note carrying a blocked tag is rejected with `repository.ErrBlockedTag`
+and a tombstone row `(note_id, blocked_tag)` records the dead reference.
+The own-content exception is threaded via a new `StoreOption`
+`WithLocalPubkey` (engine wires it with the local identity's signer):
+notes authored by the device's identity pass the gate. Every caller
+that can receive a blocked note suppresses the error — post's
+subscription Handle, `widenThinTagFeed`, comment's `ingestComment`,
+and the FFI discovery sink.
+
+**Purge.** `BlockTag` is transactional: every held note carrying the
+tag plus its recursive comment tree (a `WITH RECURSIVE` walk — comments
+carry the root's tags, but relay ordering can deliver a comment before
+a tagged root, so the tree walk is the safety net) is deleted, each
+deleted id tombstoned, own-authored notes excepted via `GetNoteAuthor`.
+`UnblockTag` deletes the verdict AND the tag's tombstones wholesale
+(lossy unblock — the tag starts cold).
+
+**Rescue.** `post.fetchById` (conn.Query IDs-filter, bootstrap
+fallback) → `SaveIgnoringBlock` (the save body extracted out from
+under the gate) → `ClearTombstone`. Deliberate scope cut recorded
+below: the comment tree is NOT fetched here.
+
+**Ops.** `post.blockTag` (returns purged count), `post.unblockTag`,
+`post.fetchById`, `post.tombstone` (reads `TombstonesFor` — the
+tag and whether it is still blocked, for the rescue dialog's two
+buttons). `post.tagCounts` rows carry `blocked`, and the blocked
+list rides the response too. The search module's tags scope skips
+blocked census rows (answer 3's rider).
+
+**Frontend.** `blockedTagsProvider` (Notifier; loads off
+`post.tagCounts`'s blocked list, optimistic block/unblock with
+revert). Entry points: long-press on tag chips in the post card and
+in the feed's tag rail (confirm dialog), and the moderation sheet's
+"Block a tag" section — the documented missing half. The tag browser
+is the home for the blocked list: a struck-through blocked section
+with unblock, and blocking a pinned tag unpins it (mutual exclusion)
+and resets the slice if it was active. Dead references: the post
+screen routes a fetched-but-rejected note to the blocked state and
+renders the rescue dialog ("Fetch it anyway" / "Unblock #x and fetch").
+
+**Tests.** Backend module suite (`block_tags_test.go`): purge +
+future-ingest gate, own-content survival, dead-reference tombstones,
+census blocked flag. Frontend: provider suite (load, block wire
+shape, unblock wire shape). Full backend suite green, 163 frontend
+tests green, analyze at the 10 pre-existing infos, API docs
+regenerated (both destinations), libhyfae.so rebuilt and synced.
+
+### Deviations / open questions
+
+- **Fetch-anyway does not fetch the comment tree** (a deliberate
+  cut, not a bug): the wantlist/gap machinery owns comment threading
+  and will pull the tree once the root is held; re-implementing a
+  tree fetch in `fetchById` would duplicate it. If live testing
+  shows a stuck bare root, the wantlist gap sweep is the fix-point.
+- **Rescue dialog is wired on the post screen only** — the other
+  dead-reference surfaces (reply notification tap, repost) route
+  through the same post screen, so the one dialog shape covers them;
+  if a surface opens notes without the post screen, it needs the
+  same branch.
+- **Blocked-tag matching is exact string** — already noted in the
+  answer's map impact; aliasing stays ticket 08's subject.

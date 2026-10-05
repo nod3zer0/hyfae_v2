@@ -165,12 +165,27 @@ func (s *Search) handleQuery(ctx context.Context, req QueryRequest) (QueryRespon
 
 	if want("tags") {
 		// Kind 1 = posts (the feed's own census kind); prefix match is
-		// the census's own search shape (ui-rework ticket 10).
+		// the census's own search shape (ui-rework ticket 10). Blocked
+		// tags are excluded (wayfinder ticket 03): search must not
+		// advertise a tag the user has banned — a hit would be a
+		// blocked-tag row the gate would refuse to store content for.
 		counts, err := s.notes.CountPostsPerTag(ctx, 1, q)
 		if err != nil {
 			return QueryResponse{}, err
 		}
+		var blocked map[string]struct{}
+		if blockedList, err := s.notes.ListBlockedTags(ctx); err == nil && len(blockedList) > 0 {
+			blocked = make(map[string]struct{}, len(blockedList))
+			for _, t := range blockedList {
+				blocked[t] = struct{}{}
+			}
+		}
 		for _, c := range counts {
+			if blocked != nil {
+				if _, ok := blocked[c.Tag]; ok {
+					continue
+				}
+			}
 			out.Tags = append(out.Tags, TagHit{Tag: c.Tag, Count: c.Count})
 		}
 	}

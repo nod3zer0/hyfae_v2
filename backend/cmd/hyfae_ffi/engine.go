@@ -197,7 +197,13 @@ func InitEngine(configJSON string) {
 	}
 	selfPubkey = id.Signer.Pubkey()
 
-	s, err := sqlstore.NewStore(filepath.Join(config.DataDir, "hyfae_v3.db"))
+	s, err := sqlstore.NewStore(filepath.Join(config.DataDir, "hyfae_v3.db"),
+		// The blocked-tag gate's own-content exception (wayfinder
+		// ticket 03): the local user's own posts survive their own
+		// tag-block verdicts, keyed on the same identity the engine
+		// signs with.
+		sqlstore.WithLocalPubkey(id.Signer.Pubkey()),
+	)
 	if err != nil {
 		log.Fatalf("Failed to open store: %v\n", err)
 	}
@@ -884,7 +890,13 @@ func (d discoverySink) ingest(n network.Note) {
 		return // the sub is kind:1-only, but the ring enforces it too
 	}
 	if err := d.store.Notes().SaveDiscoveryNote(ctx, network.NoteFromEvent(evt)); err != nil {
-		log.Printf("Discovery ring ingest: %v\n", err)
+		// A blocked tag is a verdict, not a failure (wayfinder ticket
+		// 03): the gate already recorded the tombstone, and the ring
+		// simply never sees the note. Anything else is a real ingest
+		// problem worth the log line.
+		if !errors.Is(err, repository.ErrBlockedTag) {
+			log.Printf("Discovery ring ingest: %v\n", err)
+		}
 		return
 	}
 	// The trim rides every ingest — the ring is bounded by

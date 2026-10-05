@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../shared/engine_provider.dart';
 import '../../shared/models/post.dart';
+import '../../shared/providers/blocked_tags_provider.dart';
 import '../../shared/providers/pinned_tags_provider.dart';
 import '../../shared/providers/tag_counts_provider.dart';
 import '../../shared/providers/topic_candidates_provider.dart';
@@ -271,6 +272,7 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
                 _activeBackfillQueryId = null;
               }),
               onAddTag: _showTagBrowser,
+              onBlockTag: _confirmBlockPinnedTag,
             ),
           ),
           if (_slice is _TagSlice)
@@ -442,6 +444,7 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
       builder: (context) => _TagBrowserSheet(
         recentTags: recent,
         pinned: pinned,
+        blocked: ref.read(blockedTagsProvider),
         onPin: (tag) {
           ref.read(pinnedTagsProvider.notifier).pinTag(tag);
           if (mounted) Navigator.of(context).pop();
@@ -450,8 +453,73 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
           ref.read(pinnedTagsProvider.notifier).unpinTag(tag);
           if (mounted) Navigator.of(context).pop();
         },
+        onBlock: (tag) {
+          // Blocking unpins: the two verdicts are mutually exclusive
+          // (wayfinder ticket 03), and the block is the stronger one.
+          ref.read(pinnedTagsProvider.notifier).unpinTag(tag);
+          ref.read(blockedTagsProvider.notifier).blockTag(tag);
+          ref.invalidate(tagCountsProvider);
+          if (mounted) Navigator.of(context).pop();
+        },
+        onUnblock: (tag) {
+          ref.read(blockedTagsProvider.notifier).unblockTag(tag);
+          ref.invalidate(tagCountsProvider);
+        },
       ),
     );
+  }
+
+  /// The rail's long-press fast path (wayfinder ticket 03): confirm,
+  /// then the backend purges and gates. Blocking unpins (mutual
+  /// exclusion), so the rail this chip lives in stops rendering it.
+  Future<void> _confirmBlockPinnedTag(String tag) async {
+    final bool? ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: HyfaeTokens.surface,
+        title: Text('Block #$tag?', style: HyfaeText.title),
+        content: Text(
+          'Nothing carrying a blocked tag is stored on this device. Held '
+          'posts with the tag are deleted (your own survive). Unblock '
+          'anytime from the tag browser - the tag starts empty again.',
+          style: HyfaeText.caption,
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text('Block',
+                style: TextStyle(color: HyfaeTokens.red)),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    final bool blocked = await ref
+        .read(blockedTagsProvider.notifier)
+        .blockTag(tag);
+    if (!mounted) return;
+    if (blocked) {
+      ref.read(pinnedTagsProvider.notifier).unpinTag(tag);
+      ref.invalidate(tagCountsProvider);
+      // The slice the chip was showing is gone with the pin; land on All.
+      if (_slice is _TagSlice && (_slice as _TagSlice).tag == tag) {
+        setState(() {
+          _slice = const _AllSlice();
+          _activeBackfillQueryId = null;
+        });
+      }
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not block the tag - try again'),
+          backgroundColor: HyfaeColors.red,
+        ),
+      );
+    }
   }
 }
 
@@ -520,6 +588,7 @@ class _TagRail extends StatelessWidget {
     required this.onDiscovery,
     required this.onTag,
     required this.onAddTag,
+    this.onBlockTag,
   });
 
   final List<String> pinnedTags;
@@ -535,6 +604,11 @@ class _TagRail extends StatelessWidget {
   final VoidCallback onDiscovery;
   final ValueChanged<String> onTag;
   final VoidCallback onAddTag;
+
+  /// The block fast path for a pinned chip (wayfinder ticket 03):
+  /// long-press a pinned tag's chip. Null where the host screen did
+  /// not wire it (the widget is also constructed from tests).
+  final ValueChanged<String>? onBlockTag;
 
   @override
   Widget build(BuildContext context) {
@@ -577,6 +651,9 @@ class _TagRail extends StatelessWidget {
                     : '#$tag',
                 active: activeTag == tag,
                 onTap: () => onTag(tag),
+                onLongPress: onBlockTag != null
+                    ? () => onBlockTag!(tag)
+                    : null,
               ),
             ],
             const SizedBox(width: HyfaeTokens.space2),
@@ -593,9 +670,15 @@ class _TagRail extends StatelessWidget {
     );
   }
 
-  Widget _railChip({required String label, required bool active, required VoidCallback onTap}) {
+  Widget _railChip({
+    required String label,
+    required bool active,
+    required VoidCallback onTap,
+    VoidCallback? onLongPress,
+  }) {
     return GestureDetector(
       onTap: onTap,
+      onLongPress: onLongPress,
       child: Container(
         padding: const EdgeInsets.symmetric(
             horizontal: HyfaeTokens.space3, vertical: HyfaeTokens.space1),
@@ -622,14 +705,20 @@ class _TagBrowserSheet extends ConsumerStatefulWidget {
   const _TagBrowserSheet({
     required this.recentTags,
     required this.pinned,
+    required this.blocked,
     required this.onPin,
     required this.onUnpin,
+    required this.onBlock,
+    required this.onUnblock,
   });
 
   final List<String> recentTags;
   final List<String> pinned;
+  final List<String> blocked;
   final void Function(String) onPin;
   final void Function(String) onUnpin;
+  final void Function(String) onBlock;
+  final void Function(String) onUnblock;
 
   @override
   ConsumerState<_TagBrowserSheet> createState() => _TagBrowserSheetState();
@@ -651,7 +740,9 @@ class _TagBrowserSheetState extends ConsumerState<_TagBrowserSheet> {
       for (final TagCountView c in census.value ?? const <TagCountView>[])
         c.tag: c.count,
     };
-    final List<String> discovered = counts.keys.toList(growable: false);
+    final List<String> discovered = counts.keys
+        .where((String t) => !widget.blocked.contains(t))
+        .toList(growable: false);
     final List<String> recents = widget.recentTags
         .where((String t) =>
             normalizedQuery.isEmpty && !counts.containsKey(t))
@@ -715,6 +806,26 @@ class _TagBrowserSheetState extends ConsumerState<_TagBrowserSheet> {
                       ),
                     ...discovered.map((tag) => _tagTile(tag, counts[tag]!)),
                     ...recents.map((tag) => _tagTile(tag, null)),
+                    // The blocked list's home (wayfinder ticket 03):
+                    // struck-through rows with an unblock action, shown
+                    // only when the verdict list is non-empty and the
+                    // search box is not filtering (a blocked tag the user
+                    // types is un-blockable through the same rows).
+                    if (widget.blocked.isNotEmpty &&
+                        (normalizedQuery.isEmpty ||
+                            widget.blocked.any((String b) =>
+                                b.startsWith(normalizedQuery)))) ...<Widget>[
+                      const SizedBox(height: HyfaeTokens.space2),
+                      Padding(
+                        padding:
+                            const EdgeInsets.only(bottom: HyfaeTokens.space1),
+                        child: Text('Blocked', style: HyfaeText.label),
+                      ),
+                      for (final String tag in widget.blocked)
+                        if (normalizedQuery.isEmpty ||
+                            tag.startsWith(normalizedQuery))
+                          _blockedTile(tag),
+                    ],
                     // Relay routing for the exact tag being searched
                     // (ticket 10's topic.candidates read): which relays
                     // trusted peers signalled for this tag, WoT-weighted
@@ -765,6 +876,38 @@ class _TagBrowserSheetState extends ConsumerState<_TagBrowserSheet> {
               onPressed: () => widget.onPin(tag),
               child: const Text('Join'),
             ),
+    );
+  }
+
+  /// One blocked-tag row: struck through, with the unblock action
+  /// beside it (the browser is the single home for undo — wayfinder
+  /// ticket 03's decision). No count is shown: blocked content is never
+  /// stored, so any count would be zero and meaningless.
+  Widget _blockedTile(String tag) {
+    return ListTile(
+      dense: true,
+      visualDensity: VisualDensity.compact,
+      leading: const Icon(
+        Icons.block,
+        size: 16,
+        color: HyfaeTokens.textTertiary,
+      ),
+      title: Text(
+        '#$tag',
+        style: HyfaeText.body.copyWith(
+          color: HyfaeTokens.textTertiary,
+          decoration: TextDecoration.lineThrough,
+          decorationColor: HyfaeTokens.textTertiary,
+        ),
+      ),
+      subtitle: Text(
+        'Blocked - nothing carrying it is stored',
+        style: HyfaeText.caption.copyWith(color: HyfaeTokens.textTertiary),
+      ),
+      trailing: TextButton(
+        onPressed: () => widget.onUnblock(tag),
+        child: const Text('Unblock'),
+      ),
     );
   }
 }

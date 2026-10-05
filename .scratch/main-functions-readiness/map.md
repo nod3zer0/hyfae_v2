@@ -64,11 +64,11 @@ deliverables.
 | Filter by users/tags/keywords/attributes | **degraded** | four live-apply dials (quality/agreement/trust/recency) + tag/author scoping; no keyword, no per-user list |
 | User search | **ship-blocking** | no backend op (profile has get/set/fetch-by-key only), no screen; only path is exact npub/hex paste in the follow dialog → ticket 01 |
 | Images/videos work | **ready** | `media` module multi-source walk (local→Bitswap→HTTP mirror→Blossom), post-card tiles, media_kit video player, cache viewer; reliability on relay-restricted hosts untested but designed-for — verdict stands unless a ticket surfaces contrary evidence |
-| Posts ordered by quality per tag | **ship-blocking** | quality re-rank exists only as an opt-in filter dial; default tag feed is unranked → ticket 04 |
+| Posts ordered by quality per tag | **decided, ready to implement** | resolved as ticket 04: the feed builder (window + quality rank + BoD + quota composition), backend-composed |
 | Report + WoT auto-trust / needs-more-votes | **ship-blocking** | one fixed threshold (trusted flagger trust ≥ 0.1 applies a label, rendered as a badge); no vote accumulation, no middle tier → ticket 02 |
-| Separate moderation expertise | **ship-blocking-design** | nowhere in code or specs; user's new frame: functional-expertise axis → ticket 05 |
+| Separate moderation expertise | **decided, ready to implement** | resolved as ticket 05: `fn:`-prefix axes on the existing WoT engine, grandfathering `flag:`; shrinkage-blended global + per-tag |
 | Attach context | **ready** | `post.attachContext` + flag Reason field + `add_context_sheet.dart` |
-| Contribution visibility (cached/used/served) | **degraded** | swarm stats + media cache stats + relay coverage exist; `p2p_ledger` has zero writers (dead without the swarm running); no bridging in scope |
+| Contribution visibility (cached/used/served) | **degraded** | swarm stats + media cache stats + relay coverage exist; `p2p_ledger` has zero writers (dead without the swarm running); no bridging in scope. Ticket 05 decided the axis it reads (`fn:contribution`, visible) — the ledger writers are its prerequisite |
 | Contribution configurable | **degraded** | `retention.set` per-scope budgets + swarm toggle; no byte-level media cache budget in UI |
 | Aliasing and alias sharing | **degraded-design** | ad-hoc per site (name strings, d-tag pairs, tag vocabularies); no shared mechanism → ticket 08 (user's live-test note: used "throughout the whole app on lot of places") |
 | Visible load-more / backfill trigger | **degraded** | backfill is invisible-labor only (scroll, tick, sweep); no profile-posts or comment-thread load-more button → ticket 09 (user's live-test note) |
@@ -78,6 +78,8 @@ deliverables.
 - [User search — finding people without knowing their key](issues/01-user-search.md): a new unified `search` module with a provider registry (profile/wiki/tags register into it; one `search.query` op with scopes), a unified frontend search screen with scope selection replacing the wiki-only search icon, and a `name-search` wantlist variant so peers answer name queries through the existing Have→fetch pipeline.
 - [Trust-weighted flagging and the vote tally](issues/02-trust-weighted-flagging-and-vote-tally.md): weighted tally (per-tag flagger trust + flagging-endorsement + graph-distance benefit of the doubt) with an interactive agree/disagree vote that accrues the flagger's trust-for-flagging and trust-in-flagged-tags; value-based effects (nsfw blur, off-topic read-time tag detach, spam hide-behind-reveal, extensible base set, poster self-labels for own-content values, settings kill-switch); pkg/v3/labels extraction across all kind:1985 call sites; appreciation namespace stays for future positive labels.
 - [Tag block-mute — the missing exit](issues/03-tag-block-mute.md): one verb, block, with strong semantics — storage-level (posts carrying a blocked tag are never stored, other tags don't matter), purge on block (user-created content excepted), lossy unblock, mutually exclusive with pinning; post.blockTag ops, blocked list on tagCounts; moderation sheet + long-press to block, tag browser to undo; dead references get a fetch-anyway/unblock-and-fetch dialog.
+- [Default quality ordering per tag feed](issues/04-default-quality-ordering.md): resolved as a FEED BUILDER, not a sort — sliding window (last N held posts) ranked by quality inside, benefit-of-the-doubt for in-graph unrated authors (shown so they get rated, decays if still unrated; out-of-graph strangers stay low), then a composition layer interleaving ranked pools by quota (agreement split, BoD share, author-spread) with soft quality floor and graceful starvation backfill; backend composes (post.feed grows composition params), dials re-mean as floor/split/share/window and re-request; tag feed only; extendability as a first-class typed-config requirement; multitag tabs (any-of AND all-of, exclusion list) recorded as fog.
+- [Functional-expertise trust axis](issues/05-functional-expertise-trust-axis.md): functional expertise = reserved-prefix axes on the EXISTING WoT engine (`fn:` prefix; ticket 02's `flag:` axes grandfathered as the first instance); transferable global + per-tag offsets blended Bayesian-shrinkage-style; contribution = own ledger + trust-gated attestations with matched-to-want serving, attester-weighted attestations, and decay as the anti-gaming rules; the contribution score is VISIBLE to users (rides the contribution-visibility area).
 
 ## Not yet specified
 
@@ -88,6 +90,12 @@ deliverables.
   implementation; ticket 05's remaining question is the general
   schema around it (seed/leech contribution behavior, combination
   rules with quality trust, visibility).
+- Multitag pinned tabs (ticket 04's fog): pinned tabs like
+  `#tech #go #programming` minus `#pokemon`, with BOTH any-of and
+  all-of matching; the feed builder's request already takes a tag
+  set + exclusion list shaped for it, but the pin storage, the rail
+  UI, and the mix/share ideas around composed tabs are uncharted.
+  Graduates when sharp.
 - Bridging stats (FriendBridge is rescoped out; if a future transport
   effort revives it, contribution visibility wants a served/bridged
   ledger — see the dead `p2p_ledger` for the shape).

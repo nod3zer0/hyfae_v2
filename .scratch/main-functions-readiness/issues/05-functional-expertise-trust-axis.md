@@ -1,7 +1,7 @@
 # 05: Functional-expertise trust axis — moderation skill and contribution behavior as a third trust direction
 
 Type: grilling
-Status: open
+Status: resolved
 
 ## Question
 
@@ -60,3 +60,63 @@ in the destination by the user's explicit call, because it reshapes
 the trust schema and gets harder to add later.
 
 ## Comments
+
+## Answer
+
+**Resolved 2026-10-04, two grilling rounds (user answered every
+question):**
+
+**1. Schema frame: reserved-prefix axes on the EXISTING WoT engine.**
+Functional expertise = WoT engine tags under a reserved prefix
+(`fn:moderation`, `fn:contribution`), one engine, any number of
+expertise axes as tag names — extension is a new tag, zero schema
+change. The user's charting note "wot can already have easily multiple
+instances" reads exactly as this: the engine is the instance, the tag
+is the axis. Every expertise axis rides the existing 2-hop
+recalculation, IngestBulk gossip snapshots, and gatekeeping for free.
+Ticket 02's `flag`/`flag:<value>` axes are GRANDFATHERED as the first
+instance of the pattern (kept as-is, no rename — implemented, tested,
+persisting; new axes follow the `fn:` naming rule).
+
+**2. Transferability: global + per-tag offsets, Bayesian-shrinkage
+blend.** Each expertise axis holds a global score (`fn:moderation`)
+plus per-tag offsets (`fn:moderation:golang`); combined by weighted
+fallback — specific evidence wins when it exists, the global prior
+carries as per-tag evidence thins (the same shape as 02's
+graph-distance benefit of the doubt). For the moderation axis, the
+landed `flag` + `flag:<value>` already form the two scales; the
+shrinkage blend is the refinement of how labelWeight combines them
+when next touched.
+
+**3. Contribution behavior: own ledger + gated attestations.** The
+own p2p_ledger experience is the anchor (score exists only where this
+node has direct experience); peer attestations (p2p_reputation) widen
+coverage but are gossip, gated on the attester's overall trust >= the
+ingest threshold (0.1, the same rule as every other gossip — the
+user: "same principle as elsewhere, same code transferable").
+Strangers start unscored, not zero (benefit of the doubt).
+
+**4. Anti-gaming: all three cheap rules.** (a) Serving volume counts
+only toward wants this node actually expressed — matched-to-want
+serving is verifiable locally via the fulfilled-wants table's
+`fulfilled_by`; unprompted volume is not evidence of usefulness.
+(b) Attestation weight scales with the attester's own observed
+contribution (flows from the gating). (c) Exponential decay on ledger
+entries: old serving fades if not maintained.
+
+**5. VISIBLE, not hidden (the user's correction — "that must have
+been error on my part, visible seems better").** The contribution
+score is surfaced to users, not just consumed by ranking. The honest
+inputs (you served X this week, top serving peers, a peer's
+seed/leech ratio) are the contribution-visibility surface — the
+degraded contribution-visibility verdict graduates with this axis's
+implementation. Design of the actual screens rides with that effort;
+this ticket records the seam: `fn:contribution` exists to be seen,
+not just to rank.
+
+**Map impact**: the map's contribution-visibility rows keep their
+degraded verdict but note the axis now has a decided source; the
+p2p-ledger writers (recording fulfilled-by) become the axis's
+prerequisite and ride with implementation. No new tickets; no fog
+graduated (the visibility screens stay inside the existing
+contribution-visibility area).

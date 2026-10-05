@@ -17,12 +17,49 @@ import (
 type sqlNoteRepo struct {
 	pool *sql.DB // kept for withTx when called outside WithTx; nil inside one
 	q    *db.Queries
+	// localPubkey is this device's own identity, the blocked-tag gate's
+	// own-content exception (wayfinder ticket 03). Empty in stores built
+	// without one: the gate is then inert (nothing is ever blocked),
+	// which keeps the module-test setups unchanged.
+	localPubkey string
 }
 
 // Save upserts the note and replaces its tag set atomically: the old tags
 // (if any) are cleared and the new ones inserted in the same transaction,
 // so a reader never observes a note with a stale or partial tag set.
+//
+// The blocked-tag gate (wayfinder ticket 03) runs first: a note carrying
+// a tag this device's user has blocked is never stored, on any path —
+// subscription delivery, wantlist answer, relay query. Its id is
+// recorded as a tombstone (naming the tag) and Save returns
+// ErrBlockedTag, so the caller can distinguish "gated out by my own
+// standing verdict" from a real failure. Own content is exempt.
 func (r *sqlNoteRepo) Save(ctx context.Context, note network.Note) error {
+	if tag, err := r.blockedTagFor(ctx, note.Tags, note.Author.Node.Pubkey); err != nil {
+		return fmt.Errorf("blocked-tag gate: %w", err)
+	} else if tag != "" {
+		if err := r.q.SaveTombstone(ctx, db.SaveTombstoneParams{
+			NoteID:     note.ID,
+			BlockedTag: tag,
+		}); err != nil {
+			return fmt.Errorf("record blocked-tag tombstone: %w", err)
+		}
+		return repository.ErrBlockedTag
+	}
+	return r.saveUngated(ctx, note)
+}
+
+// SaveIgnoringBlock is Save past the gate (the fetch-anyway exception,
+// wayfinder ticket 03): an explicit user request for one named note
+// outranks the standing verdict. The tombstone the gate may have
+// written for this id is the caller's to clear (fetchById does).
+func (r *sqlNoteRepo) SaveIgnoringBlock(ctx context.Context, note network.Note) error {
+	return r.saveUngated(ctx, note)
+}
+
+// saveUngated is Save's storage body, shared by both entry points so
+// the gated and ungated paths can never drift on mechanics.
+func (r *sqlNoteRepo) saveUngated(ctx context.Context, note network.Note) error {
 	var rootID, parentID, parentAuthor sql.NullString
 	if note.ReplyTo != nil {
 		rootID = sql.NullString{String: note.ReplyTo.Root, Valid: true}
@@ -247,6 +284,20 @@ func (r *sqlNoteRepo) DeleteByKindOutsideAuthors(ctx context.Context, kind int, 
 // rating/compass read paths evaluate strangers) while feeds and the
 // retention pass exclude them by that flag.
 func (r *sqlNoteRepo) SaveDiscoveryNote(ctx context.Context, note network.Note) error {
+	// The same gate as Save: a blocked tag excludes a stranger's sampled
+	// post exactly as it excludes a followed author's — the verdict is
+	// about the tag, not the arrival path.
+	if tag, err := r.blockedTagFor(ctx, note.Tags, note.Author.Node.Pubkey); err != nil {
+		return fmt.Errorf("blocked-tag gate: %w", err)
+	} else if tag != "" {
+		if err := r.q.SaveTombstone(ctx, db.SaveTombstoneParams{
+			NoteID:     note.ID,
+			BlockedTag: tag,
+		}); err != nil {
+			return fmt.Errorf("record blocked-tag tombstone: %w", err)
+		}
+		return repository.ErrBlockedTag
+	}
 	var rootID, parentID, parentAuthor sql.NullString
 	if note.ReplyTo != nil {
 		rootID = sql.NullString{String: note.ReplyTo.Root, Valid: true}

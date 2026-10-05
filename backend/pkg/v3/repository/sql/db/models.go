@@ -8,6 +8,11 @@ import (
 	"database/sql"
 )
 
+type BlockedTag struct {
+	Tag       string
+	BlockedAt int64
+}
+
 type CommunityNote struct {
 	PostID       string
 	AuthorPubkey string
@@ -75,6 +80,12 @@ type Note struct {
 type NoteTag struct {
 	NoteID string
 	Tag    string
+}
+
+type NoteTombstone struct {
+	NoteID     string
+	BlockedTag string
+	CreatedAt  int64
 }
 
 type Notification struct {

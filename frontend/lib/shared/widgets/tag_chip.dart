@@ -13,6 +13,12 @@ class TagChip extends StatelessWidget {
   final String tag;
   final VoidCallback? onTap;
 
+  /// The fast path to blocking this tag (wayfinder ticket 03): a
+  /// long-press on a tag chip anywhere a post's tags render. Null
+  /// where blocking makes no sense (the tag-repair sheet's preview,
+  /// for instance).
+  final VoidCallback? onLongPress;
+
   /// The viewer's trust in the author under [tag], on the 0..1 wire
   /// scale (0..5 stars when shown). Null when unrated — the chip
   /// then renders exactly as before, with no number attached.
@@ -22,6 +28,7 @@ class TagChip extends StatelessWidget {
     super.key,
     required this.tag,
     this.onTap,
+    this.onLongPress,
     this.trust,
   });
 
@@ -58,8 +65,12 @@ class TagChip extends StatelessWidget {
       ),
     );
 
-    if (onTap != null) {
-      return GestureDetector(onTap: onTap, child: chip);
+    if (onTap != null || onLongPress != null) {
+      return GestureDetector(
+        onTap: onTap,
+        onLongPress: onLongPress,
+        child: chip,
+      );
     }
     return chip;
   }

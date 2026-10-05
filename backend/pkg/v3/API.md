@@ -503,6 +503,20 @@ _None._
 |---|---|
 | `attached` | `bool` |
 
+### post.blockTag
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `tag` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `purged` | `int` |
+
 ### post.create
 
 **Request**
@@ -553,6 +567,21 @@ _None._
 |---|---|
 | `posts` | `[]post.PostWithEngagement` |
 | `consultedRelays` | `[]string` |
+
+### post.fetchById
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `id` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `note` | `network.Note` |
+| `found` | `bool` |
 
 ### post.get
 
@@ -654,6 +683,35 @@ _None._
 | Field | Type |
 |---|---|
 | `tags` | `[]repository.TagCount` |
+| `blocked` | `[]string` |
+
+### post.tombstone
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `id` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `found` | `bool` |
+| `tag` | `string` |
+| `stillBlocked` | `bool` |
+
+### post.unblockTag
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `tag` | `string` |
+
+**Response**
+
+_None._
 
 ## profile
 

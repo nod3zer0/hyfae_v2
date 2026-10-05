@@ -7,9 +7,15 @@ import '../engine_provider.dart';
 /// One row of the tag census (post.tagCounts, ui-rework ticket 10): a
 /// flat tag and how many held posts carry it. A count is entry into
 /// the idea space — the rail and browser render it and nothing more,
-/// never a moderation statement or an endorsement.
+/// never a moderation statement or an endorsement. Blocked marks the
+/// tag-block verdict's shadow on the row (wayfinder ticket 03): the
+/// browser strikes the row and the rail omits it.
 class TagCountView {
-  const TagCountView({required this.tag, required this.count});
+  const TagCountView({
+    required this.tag,
+    required this.count,
+    this.blocked = false,
+  });
 
   factory TagCountView.fromJson(Map<String, Object?> row) {
     String str(Object? key, Object? fallbackKey) =>
@@ -17,11 +23,13 @@ class TagCountView {
     return TagCountView(
       tag: str('tag', 'Tag'),
       count: int.tryParse(str('count', 'Count')) ?? 0,
+      blocked: row['blocked'] == true || row['Blocked'] == true,
     );
   }
 
   final String tag;
   final int count;
+  final bool blocked;
 }
 
 /// The tag census over held posts, most-used first. A FutureProvider:

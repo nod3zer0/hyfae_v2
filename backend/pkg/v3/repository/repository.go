@@ -26,6 +26,14 @@ import (
 // ErrNotFound is returned by Get operations when the entity does not exist.
 var ErrNotFound = errors.New("not found")
 
+// ErrBlockedTag is returned by Notes().Save and Notes().SaveDiscoveryNote
+// when the note carries a tag this device's user has blocked (wayfinder
+// ticket 03): the note is not stored — its id is recorded as a
+// tombstone instead, so a later reference can explain why it is absent.
+// The note's author being the local user is the standing exception (own
+// content survives one's own verdict); those saves never return this.
+var ErrBlockedTag = errors.New("note carries a blocked tag")
+
 // ErrAlreadyResolved is returned by DisputeRepository.Resolve when the
 // dispute is not currently pending — resolution is a one-way, terminal
 // transition, so resolving twice (which would compound a trust penalty)
@@ -62,8 +70,14 @@ type NodeRepository interface {
 // NoteRepository persists network notes (posts/events).
 type NoteRepository interface {
 	// Save inserts or updates a note (upsert by ID), replacing its tag set
-	// atomically with note.Tags.
+	// atomically with note.Tags. Returns ErrBlockedTag when the note
+	// carries a blocked tag (see the error's own doc comment).
 	Save(ctx context.Context, note network.Note) error
+	// SaveIgnoringBlock is Save without the blocked-tag gate: the
+	// fetch-anyway path (wayfinder ticket 03), where an explicit user
+	// request for one named note outranks the standing verdict. Only
+	// post.fetchById calls this; every ingest path keeps Save.
+	SaveIgnoringBlock(ctx context.Context, note network.Note) error
 	// Get returns a note by ID, tags included. Returns ErrNotFound if absent.
 	Get(ctx context.Context, id string) (network.Note, error)
 	// Delete removes a note by ID (and its tags). No-ops if absent.
@@ -86,6 +100,44 @@ type NoteRepository interface {
 	// first (shelf-mentions): the storage behind post.shelf's tagged
 	// path. Alias expansion is deliberately not this layer's job.
 	ListByAuthorAndTag(ctx context.Context, author, tag string, kind int) ([]network.Note, error)
+
+	// --- Blocked tags (wayfinder ticket 03) ---
+
+	// BlockTag records the personal, local-only verdict "never store
+	// anything carrying tag" and purges what it already covers: every
+	// held note carrying tag is deleted (its comment trees included —
+	// comments carry their root's tags, coherent totality), except
+	// content authored by this device's own identity. Each deleted note
+	// leaves a tombstone naming the tag, so a dead reference can offer
+	// the rescue dialog. Returns the number of notes deleted.
+	BlockTag(ctx context.Context, tag string) (int, error)
+	// UnblockTag removes the verdict and every tombstone naming the
+	// tag: the tag starts cold (nothing carrying it was stored during
+	// the block) and past tombstones must not masquerade as blocked
+	// references once the verdict is gone. Lossy by decision — no
+	// retroactive catch-up.
+	UnblockTag(ctx context.Context, tag string) error
+	// ListBlockedTags returns every blocked tag, most recently blocked
+	// first — the tag browser's blocked list.
+	ListBlockedTags(ctx context.Context) ([]string, error)
+	// PurgeBlockedTag re-runs the delete half of BlockTag (purge plus
+	// tombstones, own content excepted) without touching the verdict
+	// rows — the re-block after unblock, and the shared body the block
+	// op itself calls. Returns the number of notes deleted.
+	PurgeBlockedTag(ctx context.Context, tag string) (int, error)
+
+	// TombstonesFor reports the blocked tag that kept noteID out of
+	// this store, and whether it is still blocked (an unblock clears
+	// the rows; the second return is the live verdict, not a cached
+	// one). Ok false means no tombstone — the id was never gated out.
+	TombstonesFor(ctx context.Context, noteID string) (tag string, stillBlocked bool, ok bool)
+	// TombstoneBlockedTag records that noteID was rejected for tag —
+	// the gate's own write, exposed so the fetch-anyway path can clean
+	// up (a stored note's tombstone stops being true).
+	TombstoneBlockedTag(ctx context.Context, noteID, tag string) error
+	// ClearTombstone drops noteID's tombstone — called when a note is
+	// stored under the user's explicit fetch-anyway request.
+	ClearTombstone(ctx context.Context, noteID string) error
 	// CountPostsPerTag is the tag census (ui-rework ticket 10): every
 	// flat tag on notes of the given kind, with how many such notes
 	// carry it, most-used first. Prefix filters the tag (empty = all)
@@ -177,10 +229,15 @@ type NoteRepository interface {
 }
 
 // TagCount is one row of the tag census (ui-rework ticket 10): a flat
-// tag and how many notes of the queried kind carry it.
+// tag and how many notes of the queried kind carry it. Blocked marks
+// the personal tag-block verdict (wayfinder ticket 03) so the census's
+// consumers (the rail, the tag browser, search) can exclude or
+// strike through the row — the verdict itself lives in the blocked
+// list, this is only its read-side shadow.
 type TagCount struct {
-	Tag   string `json:"tag"`
-	Count int    `json:"count"`
+	Tag     string `json:"tag"`
+	Count   int    `json:"count"`
+	Blocked bool   `json:"blocked"`
 }
 
 // CommunityNote is one author's current community note on one post

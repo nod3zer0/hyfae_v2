@@ -14,6 +14,8 @@ import '../../shared/widgets/related_posts_rail.dart';
 import '../../shared/widgets/tag_chip.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import '../../shared/engine/engine_helper.dart';
+import '../../shared/providers/blocked_tags_provider.dart';
+import '../../shared/providers/tag_counts_provider.dart';
 import '../../shared/engine_provider.dart';
 import '../trust/rating_service.dart';
 import '../profile/profile_service.dart';
@@ -49,6 +51,12 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
   double _intentY = 0.0;
 
   Object? _error;
+
+  /// The blocked tag behind this thread's dead reference (wayfinder
+  /// ticket 03): set when post.get failed but the tombstone named a
+  /// still-blocked tag, rendered as the rescue dialog instead of the
+  /// generic error state.
+  String? _blockedTag;
 
   // Which post/reply a send targets — defaults to the thread root, retargeted by
   // tapping "Thread" on any reply's card (see _setReplyTarget).
@@ -124,6 +132,75 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
         [_rootPost, ..._replies].where((p) => p != null).cast<Post>().toList(),
       ));
     } catch (e) {
+      // A dead reference under a blocked tag (wayfinder ticket 03):
+      // post.get fails, but the tombstone read names the tag, and the
+      // rescue dialog offers "fetch it anyway" / "unblock and fetch".
+      // Any other failure keeps the ordinary error state.
+      final String? blockedTag = await _tombstoneTag();
+      if (!mounted) return;
+      if (blockedTag != null) {
+        setState(() {
+          _error = null;
+          _loading = false;
+          _blockedTag = blockedTag;
+        });
+        return;
+      }
+      setState(() {
+        _error = e;
+        _loading = false;
+      });
+    }
+  }
+
+  /// The tombstone read behind the dead-reference dialog: null when the
+  /// id has no blocked-tag tombstone (an ordinary not-found), the tag
+  /// when it does and the verdict still stands. A tombstone whose tag
+  /// was since unblocked reads as null — the rescue dialog has nothing
+  /// to rescue.
+  Future<String?> _tombstoneTag() async {
+    try {
+      final Map<String, dynamic> resp = await EngineHelper.sendQuery(
+        engine: ref.read(engineProvider),
+        module: BackendEndpoints.postModule,
+        operation: BackendEndpoints.postTombstone,
+        payload: <String, Object?>{'id': widget.postId},
+      );
+      if (resp['found'] == true && resp['stillBlocked'] == true) {
+        return resp['tag']?.toString();
+      }
+      return null;
+    } on Exception {
+      return null; // the ordinary error state stands
+    }
+  }
+
+  /// "Fetch it anyway" (wayfinder ticket 03): one explicit user request
+  /// outranks the standing verdict — the note is stored past the gate
+  /// and this screen re-renders the thread. When [unblockTag] is set
+  /// (the "Unblock #x and fetch" leg), the verdict is removed first so
+  /// the tag's future content returns with it.
+  Future<void> _fetchAnyway({String? unblockTag}) async {
+    final String? tag = unblockTag;
+    setState(() {
+      _loading = true;
+      _blockedTag = null;
+    });
+    try {
+      if (tag != null) {
+        await ref
+            .read(blockedTagsProvider.notifier)
+            .unblockTag(tag);
+        ref.invalidate(tagCountsProvider);
+      }
+      await EngineHelper.sendCommand(
+        engine: ref.read(engineProvider),
+        module: BackendEndpoints.postModule,
+        operation: BackendEndpoints.postFetchById,
+        payload: <String, Object?>{'id': widget.postId},
+      );
+      await _fetchPostAndReplies();
+    } on Exception catch (e) {
       if (mounted) {
         setState(() {
           _error = e;
@@ -273,7 +350,56 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
       resizeToAvoidBottomInset: true,
       body: Column(
         children: <Widget>[
-          if (_error != null)
+          if (_blockedTag != null)
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                children: <Widget>[
+                  const Icon(Icons.block, size: 40, color: HyfaeColors.textDim),
+                  const SizedBox(height: 8),
+                  Text(
+                    'This post is under the blocked tag #${_blockedTag!}',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                        color: HyfaeColors.textDim, fontSize: 13),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    'You blocked #${_blockedTag!}. The post was never '
+                    'stored. Fetch it for this one look, or unblock the '
+                    'tag and fetch.',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                        color: HyfaeColors.textDim, fontSize: 11),
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    alignment: WrapAlignment.center,
+                    children: <Widget>[
+                      TextButton.icon(
+                        onPressed: () => _fetchAnyway(),
+                        icon: const Icon(Icons.download,
+                            size: 16, color: HyfaeColors.accent),
+                        label: const Text('Fetch it anyway',
+                            style: TextStyle(color: HyfaeColors.accent)),
+                      ),
+                      TextButton.icon(
+                        onPressed: () =>
+                            _fetchAnyway(unblockTag: _blockedTag),
+                        icon: const Icon(Icons.block_flipped,
+                            size: 16, color: HyfaeColors.accent),
+                        label: Text('Unblock #${_blockedTag!} and fetch',
+                            style:
+                                const TextStyle(color: HyfaeColors.accent)),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            )
+          else if (_error != null)
             Padding(
               padding: const EdgeInsets.all(16),
               child: Column(
