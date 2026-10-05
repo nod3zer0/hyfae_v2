@@ -27,14 +27,18 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
+	"math"
 	"sort"
 	"time"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/relay"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
 )
 
 // Host is what the FFI root (or a test) registers under relay.HostID
@@ -50,10 +54,12 @@ type Host interface {
 
 // Rendezvous is the v3 module.
 type Rendezvous struct {
-	view    *network.NetworkView
-	follows *social.FollowGraph
-	queue   *network.DeliveryQueue
-	self    string
+	view     *network.NetworkView
+	follows  *social.FollowGraph
+	queue    *network.DeliveryQueue
+	wotStore repository.WoTRepository
+	ledger   repository.ContributionRepository
+	self     string
 }
 
 func init() {
@@ -92,6 +98,14 @@ func (r *Rendezvous) Provision(ctx module.Context) error {
 	r.follows = host.Follows()
 	if r.view == nil || r.queue == nil {
 		return fmt.Errorf("rendezvous: host has no NetworkView/DeliveryQueue")
+	}
+	// The contribution ledger's read side (ticket 05): the store-backed
+	// half, optional so a host running rendezvous without the repository
+	// (none today — the FFI root always configures Store) keeps coverage
+	// and broadcast working while contribution reporting honestly errors.
+	if ctx.Store != nil {
+		r.wotStore = ctx.Store.WoT()
+		r.ledger = ctx.Store.Contributions()
 	}
 	if ctx.Identity != nil {
 		r.self = ctx.Identity.Pubkey()
@@ -195,7 +209,138 @@ func (r *Rendezvous) handleCoverage() (CoverageResponse, error) {
 	return resp, nil
 }
 
-// ─── wantlist.broadcast ───────────────────────────────────────────────────────
+// ─── contribution ledger (ticket 05) ──────────────────────────────────────────
+
+// contributionHalfLife is the exponential decay's half-life: one serving
+// counts fully today, half as much a week later, a quarter two weeks out.
+// Seven days is the anti-gaming rule (c)'s teeth — a burst of serving
+// buys a week of credit, not a permanent rank — while being long enough
+// that a peer's normal weekly activity keeps its score alive.
+const contributionHalfLife = 7 * 24 * time.Hour
+
+// ContributionPeer is one peer's decayed contribution summary: how many
+// note ids they have served this node (or, for the own row, how many this
+// node has served others), folded through the exponential decay.
+type ContributionPeer struct {
+	Peer    string  `json:"peer"`
+	Served  int     `json:"served"`
+	Score   float64 `json:"score"`
+	LastAt  int64   `json:"lastAt"`
+}
+
+// ContributionResponse is `rendezvous.contribution`'s payload: the visible
+// contribution summary the ticket's answer 5 decided on — the honest
+// inputs (you served X, top serving peers), not just a rank consumed
+// elsewhere. The own row is the self summary; Peers is sorted by decayed
+// score, best first.
+type ContributionResponse struct {
+	Self   ContributionPeer   `json:"self"`
+	Peers  []ContributionPeer `json:"peers"`
+}
+
+// decay folds one ledger row into a decayed score: count of note ids
+// served, weighted by 2^(-age/halfLife). Counting ids, not bytes, keeps
+// the score meaningful across note sizes (the repository contract's own
+// note).
+func decay(entry repository.ContributionEntry, now time.Time) (ContributionPeer, float64) {
+	var ids []string
+	if err := json.Unmarshal([]byte(entry.NoteIDs), &ids); err != nil {
+		// Not JSON (a hand-seeded row): fall back to treating it as one
+		// served id so the row still counts for something.
+		ids = []string{entry.NoteIDs}
+	}
+	age := now.Sub(time.Unix(entry.ServedAt, 0))
+	if age < 0 {
+		age = 0 // a clock-skewed future row counts fully, never negative
+	}
+	score := float64(len(ids)) * entry.Weight * math.Pow(2, -age.Hours()/contributionHalfLife.Hours())
+	return ContributionPeer{
+		Peer:   entry.Peer,
+		Served: len(ids),
+		LastAt: entry.ServedAt,
+	}, score
+}
+
+// handleContribution reads the ledger into the visible summary, and
+// publishes the result into the WoT self vector under the fn:contribution
+// axis (per-peer, via wot.ExpertiseTags) so the axis rides the existing
+// recalculation and gossip the same way ticket 02's flag axes do. The
+// self row (peer = the local pubkey) never enters the WoT write — a node
+// does not vouch for its own contribution.
+func (r *Rendezvous) handleContribution(ctx context.Context) (ContributionResponse, error) {
+	resp := ContributionResponse{Peers: []ContributionPeer{}}
+	if r.ledger == nil {
+		return resp, fmt.Errorf("rendezvous: no contribution ledger configured")
+	}
+	entries, err := r.ledger.ListContributions(ctx)
+	if err != nil {
+		return ContributionResponse{}, fmt.Errorf("rendezvous: read contribution ledger: %w", err)
+	}
+	now := time.Now()
+
+	scores := make(map[string]float64)
+	served := make(map[string]int)
+	last := make(map[string]int64)
+	for _, e := range entries {
+		peer, score := decay(e, now)
+		scores[peer.Peer] += score
+		served[peer.Peer] += peer.Served
+		if peer.LastAt > last[peer.Peer] {
+			last[peer.Peer] = peer.LastAt
+		}
+	}
+
+	self := ContributionPeer{Peer: r.self}
+	if s, ok := scores[r.self]; ok {
+		self = ContributionPeer{Peer: r.self, Served: served[r.self], Score: s, LastAt: last[r.self]}
+	}
+	resp.Self = self
+
+	for peer, score := range scores {
+		if peer == r.self || peer == "" {
+			continue
+		}
+		resp.Peers = append(resp.Peers, ContributionPeer{
+			Peer:   peer,
+			Served: served[peer],
+			Score:  score,
+			LastAt: last[peer],
+		})
+	}
+	sort.Slice(resp.Peers, func(i, j int) bool {
+		if resp.Peers[i].Score != resp.Peers[j].Score {
+			return resp.Peers[i].Score > resp.Peers[j].Score
+		}
+		return resp.Peers[i].Peer < resp.Peers[j].Peer // stable tie-break
+	})
+
+	// The fn:contribution axis write: one SaveSelfRating per serving peer
+	// under the axis's global tag (contribution is not per-tag — serving
+	// is a node-level behavior), normalized against the top scorer so
+	// the axis lands in [0, 1] the way every other self-vector score
+	// does. Strangers keep whatever the WoT engine's
+	// absent-means-unscored rule gives them — nothing.
+	if r.wotStore != nil && len(resp.Peers) > 0 {
+		top := resp.Peers[0].Score
+		if top > 0 {
+			tag := wot.Expertise + wot.AxisContribution
+			for _, p := range resp.Peers {
+				score := p.Score / top
+				if score < 0.1 {
+					// The engine's own pruning threshold: below it the
+					// write prunes to nothing anyway, so skip the write.
+					continue
+				}
+				if err := r.wotStore.SaveSelfRating(ctx, tag, p.Peer, score); err != nil {
+					return ContributionResponse{}, fmt.Errorf("rendezvous: save contribution rating: %w", err)
+				}
+			}
+		}
+	}
+	return resp, nil
+}
+
+// ─── wantlist.broadcast ─────────────────────────────────────────────────────────
 
 // BroadcastRequest is the union payload the Dart WantlistBroadcaster
 // sends: exactly one of the four type variants' fields is meaningful.
@@ -337,12 +482,15 @@ var newHandle = func() string {
 	return hex.EncodeToString(b)
 }
 
-// Operations exposes the module's two ops through the typed dispatch.
+// Operations exposes the module's ops through the typed dispatch.
 func (r *Rendezvous) Operations() []module.Operation {
 	return []module.Operation{
 		module.Op("coverage.get", func(_ context.Context, _ struct{}) (CoverageResponse, error) {
 			return r.handleCoverage()
 		}),
 		module.Op("wantlist.broadcast", r.handleBroadcast),
+		module.Op("contribution", func(ctx context.Context, _ struct{}) (ContributionResponse, error) {
+			return r.handleContribution(ctx)
+		}),
 	}
 }

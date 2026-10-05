@@ -41,6 +41,7 @@ type SQLStore struct {
 	dms        *sqlDMRepo
 	notifs     *sqlNotificationRepo
 	settings   *sqlSettingsRepo
+	contribs   *sqlContributionRepo
 }
 
 // NewStore opens (or creates) the SQLite database at dsn and applies the
@@ -293,6 +294,7 @@ func newStore(pool *sql.DB, q *db.Queries) *SQLStore {
 	s.dms = &sqlDMRepo{q: q}
 	s.notifs = &sqlNotificationRepo{q: q}
 	s.settings = &sqlSettingsRepo{q: q}
+	s.contribs = &sqlContributionRepo{q: q}
 	return s
 }
 
@@ -316,6 +318,7 @@ func newTxStore(pool *sql.DB, q *db.Queries) *SQLStore {
 	s.dms = &sqlDMRepo{q: q}
 	s.notifs = &sqlNotificationRepo{q: q}
 	s.settings = &sqlSettingsRepo{q: q}
+	s.contribs = &sqlContributionRepo{q: q}
 	return s
 }
 
@@ -333,6 +336,9 @@ func (s *SQLStore) Follows() repository.FollowRepository             { return s.
 func (s *SQLStore) DMs() repository.DMRepository                     { return s.dms }
 func (s *SQLStore) Settings() repository.SettingsRepository          { return s.settings }
 func (s *SQLStore) Notifications() repository.NotificationRepository { return s.notifs }
+
+// Contributions returns the contribution ledger (wayfinder ticket 05).
+func (s *SQLStore) Contributions() repository.ContributionRepository { return s.contribs }
 
 // WithTx runs fn inside a single SQLite transaction.
 // All repository calls inside fn share the same *sql.Tx via a new db.Queries

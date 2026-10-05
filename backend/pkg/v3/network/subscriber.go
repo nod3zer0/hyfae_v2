@@ -86,12 +86,15 @@ func (s *Subscriber) SetFulfiller(f *Fulfiller) {
 
 // Requester is the two-phase requester side that our own outbound requests get
 // their responses routed to: Have answers (kind 21003) accumulate the ids peers
-// hold, FetchReject answers (kind 21005) drive transport re-negotiation. Backfill
-// implements it. Kept as an interface so the Subscriber does not depend on Backfill
-// concretely.
+// hold, FetchReject answers (kind 21005) drive transport re-negotiation, and
+// FulfillmentMarkers (kind 21001) name who is answering our outstanding fetch
+// handles — the contribution ledger's requester-side attribution
+// (main-functions ticket 05). Backfill implements it. Kept as an interface so
+// the Subscriber does not depend on Backfill concretely.
 type Requester interface {
 	RecordHave(Note)
 	RecordReject(Note)
+	RecordMarker(Note)
 }
 
 // SetRequester attaches the requester that observed discovery/negotiation
@@ -215,9 +218,13 @@ func (s *Subscriber) ingest(n Note) {
 		}
 		return
 	case KindFulfillmentMarker:
-		// A peer is (or is about to be) delivering a fetch; count it for the cap.
+		// A peer is (or is about to be) delivering a fetch; count it for the cap,
+		// and let our own requester attribute the serving (ticket 05's ledger).
 		if s.fulfiller != nil {
 			s.fulfiller.RecordMarker(n)
+		}
+		if s.requester != nil {
+			s.requester.RecordMarker(n)
 		}
 		return
 	case KindFetchReject:

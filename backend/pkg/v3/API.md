@@ -1040,6 +1040,19 @@ _None._
 
 ## rendezvous
 
+### rendezvous.contribution
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `self` | `rendezvous.ContributionPeer` |
+| `peers` | `[]rendezvous.ContributionPeer` |
+
 ### rendezvous.coverage.get
 
 **Request**

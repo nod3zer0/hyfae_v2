@@ -418,6 +418,63 @@ func (e *WoTEngine) PeerTagsFor(targetID string) []string {
 
 // ─── Rehydration ───────────────────────────────────────────────────────────────
 
+// Expertise is the functional-expertise axis's reserved tag prefix
+// (main-functions ticket 05): a global axis lives at
+// "fn:<axis>" (e.g. fn:moderation, fn:contribution) and a per-tag
+// offset at "fn:<axis>:<tag>" (e.g. fn:moderation:golang). The WoT
+// engine is the instance, the tag is the axis — any number of
+// expertise axes ride the existing 2-hop recalculation, IngestBulk
+// gossip snapshots, and gatekeeping with zero schema change. Ticket
+// 02's flag / flag:<value> axes are grandfathered as the pattern's
+// first instance (kept as-is, no rename).
+const Expertise = "fn:"
+
+// The named axes this codebase defines so far (ticket 05's schema frame:
+// an axis is a tag under the reserved prefix, and these two are the
+// first two instances beyond ticket 02's grandfathered flag axes).
+const (
+	AxisModeration   = "moderation"
+	AxisContribution = "contribution"
+)
+
+// ExpertiseTags names an expertise axis's global and per-tag
+// position in the engine's tag space.
+func ExpertiseTags(axis, tag string) (global, perTag string) {
+	return Expertise + axis, Expertise + axis + ":" + tag
+}
+
+// Blend is the Bayesian-shrinkage combination of an expertise axis's
+// global score and its per-tag offset (ticket 05's answer 2):
+// specific evidence wins when it exists, the global prior carries as
+// per-tag evidence thins — the same shape as moderation's
+// graph-distance benefit of the doubt. weight ∈ [0,1] is how much
+// the per-tag evidence counts once present; below it the global
+// score carries alone. Absent per-tag evidence returns the global
+// score's presence and value unchanged.
+func Blend(global float64, globalFound bool, perTag float64, perTagFound bool, weight float64) (float64, bool) {
+	if !globalFound && !perTagFound {
+		return 0, false
+	}
+	if !perTagFound {
+		return global, true
+	}
+	if !globalFound {
+		return perTag, true
+	}
+	return weight*perTag + (1-weight)*global, true
+}
+
+// ExpertiseScore reads nodeID's expertise-axis score at the
+// engine's current materialisation, blending the axis's global and
+// per-tag positions per Blend. Absent means absent — neither the
+// global nor the per-tag position holds an opinion.
+func (e *WoTEngine) ExpertiseScore(axis, tag, nodeID string) (float64, bool) {
+	globalTag, perTagTag := ExpertiseTags(axis, tag)
+	global, gOK := e.GetScore(globalTag, nodeID)
+	perTag, pOK := e.GetScore(perTagTag, nodeID)
+	return Blend(global, gOK, perTag, pOK, 0.7)
+}
+
 // Rehydrate rebuilds a fully materialised engine from a persisted trust
 // graph: the self vector and peer matrix are loaded, then scores are
 // recomputed in the same order rating's own Provision established

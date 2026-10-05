@@ -1013,6 +1013,36 @@ type WikiLibraryEntry struct {
 	Revision     *WikiRevision `json:"revision,omitempty"`
 }
 
+// ContributionEntry is one observed serving in the contribution
+// ledger (main-functions ticket 05, the fn:contribution axis's
+// own-experience anchor): a peer (or this node itself) served a
+// fetch, matched to a want this node expressed or answered. NoteIDs
+// carries the served ids as stored (a JSON array in SQL); the
+// module-side read counts ids, not bytes.
+type ContributionEntry struct {
+	Peer     string  `json:"peer"`
+	NoteIDs   string  `json:"noteIds"`
+	Weight    float64 `json:"weight"`
+	ServedAt  int64   `json:"servedAt"`
+}
+
+// ContributionRepository is the contribution ledger (ticket 05):
+// rows are appended per observed serving and read back for the
+// decayed contribution score. The fn:contribution axis's writers.
+type ContributionRepository interface {
+	// RecordContribution appends one observed serving. peer is the
+	// server's pubkey ("self" rows carry the local identity's own
+	// serving, for the visible own-ledger summary).
+	RecordContribution(ctx context.Context, entry ContributionEntry) error
+	// ListContributions returns every entry, oldest first — the
+	// module-side exponential decay folds them into per-peer scores.
+	ListContributions(ctx context.Context) ([]ContributionEntry, error)
+	// PruneContributions drops entries older than the horizon: after
+	// the decay half-life they read as ~0, so dropping is a size
+	// bound, not a scoring change.
+	PruneContributions(ctx context.Context, olderThan int64) error
+}
+
 // Store is the top-level storage abstraction.
 // Obtain one from a concrete constructor (e.g. sql.NewStore).
 type Store interface {
@@ -1034,6 +1064,9 @@ type Store interface {
 	// Notifications returns the stored-notification repository (the
 	// notification center's persistence).
 	Notifications() NotificationRepository
+	// Contributions returns the contribution ledger (the
+	// fn:contribution axis's writers, wayfinder ticket 05).
+	Contributions() ContributionRepository
 
 	// WithTx runs fn inside a single atomic transaction.
 	// The Store passed to fn shares the same transaction scope.

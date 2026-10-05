@@ -21,6 +21,8 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/rendezvous"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
+	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
 )
 
@@ -368,4 +370,109 @@ func TestWantlistBroadcast_NameSearchRequiresQuery(t *testing.T) {
 	_, err := e.Handle(context.Background(), "rendezvous", "wantlist.broadcast", raw)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "requires a query")
+}
+
+// ─── contribution (ticket 05) ─────────────────────────────────────────────────
+
+// contributionSetup is newSetup plus a real in-memory store, so the
+// module's ledger and WoT writes are observable through the same engine
+// wire the production root uses.
+func contributionSetup(t *testing.T) (*engine.Engine, *identity.Identity, repository.Store) {
+	t.Helper()
+	id, err := identity.Generate()
+	require.NoError(t, err)
+	self := id.Signer.Pubkey()
+
+	view := network.NewNetworkView()
+	view.SetTransportUsable(network.TransportWSS, true)
+	conn := network.NewConnectionManager(network.NewRendezvous(view, self, nil), view)
+	conn.RegisterDialer(fakeDialer{})
+	follows := social.NewFollowGraph()
+	pub := &recordingPublisher{}
+	queue := network.NewDeliveryQueueFunc(pub.publish)
+
+	h := &host{view: view, conn: conn, follows: follows, queue: queue, pub: pub}
+	store, err := sqlstore.NewStore(":memory:")
+	require.NoError(t, err)
+	t.Cleanup(func() { store.Close() })
+	e, err := engine.New(map[string]module.ModuleInfo{
+		"relayhost":  h.HyfaeModule(),
+		"rendezvous": (&rendezvous.Rendezvous{}).HyfaeModule(),
+	},
+		engine.WithSigner(id.Signer),
+		engine.WithStore(store),
+	)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = e.Shutdown(context.Background()) })
+	return e, id, store
+}
+
+func recordLedger(t *testing.T, store repository.Store, peer, ids string, servedAt int64) {
+	t.Helper()
+	err := store.Contributions().RecordContribution(context.Background(), repository.ContributionEntry{
+		Peer: peer, NoteIDs: ids, Weight: 1, ServedAt: servedAt,
+	})
+	require.NoError(t, err)
+}
+
+// TestContribution_ReportsDecayedSummary proves the visible op's read:
+// the self row, per-peer decayed scores sorted best-first, and the
+// exponential decay actually decaying (an older equal serving scores
+// less than a fresh one).
+func TestContribution_ReportsDecayedSummary(t *testing.T) {
+	e, id, store := contributionSetup(t)
+	self := id.Signer.Pubkey()
+
+	fresh := time.Now().Add(-time.Hour).Unix()
+	stale := time.Now().Add(-28 * 24 * time.Hour).Unix() // four 7-day half-lives back
+	recordLedger(t, store, self, `["s1","s2"]`, fresh)   // this node served two
+	recordLedger(t, store, "alice", `["n1","n2"]`, fresh) // alice served two, recently
+	recordLedger(t, store, "bob", `["n1","n2"]`, stale)  // bob served two, long ago
+
+	var resp struct {
+		Self struct {
+			Peer   string  `json:"peer"`
+			Served int     `json:"served"`
+			Score  float64 `json:"score"`
+		} `json:"self"`
+		Peers []struct {
+			Peer   string  `json:"peer"`
+			Served int     `json:"served"`
+			Score  float64 `json:"score"`
+		} `json:"peers"`
+	}
+	require.NoError(t, json.Unmarshal(invoke(t, e, "contribution", struct{}{}), &resp))
+
+	assert.Equal(t, self, resp.Self.Peer)
+	assert.Equal(t, 2, resp.Self.Served, "the own row counts this node's serving")
+	require.Len(t, resp.Peers, 2)
+	assert.Equal(t, "alice", resp.Peers[0].Peer, "the fresh server outranks the stale one")
+	assert.Greater(t, resp.Peers[0].Score, resp.Peers[1].Score, "four half-lives old decays below fresh")
+
+	// The axis write: alice (top scorer, normalized to 1.0) and bob
+	// (2 ids at 1/16 decay, normalized against alice, below the 0.1
+	// prune threshold -> skipped) checked via the WoT store.
+	wotRows, err := store.WoT().LoadSelfVector(context.Background())
+	require.NoError(t, err)
+	require.Contains(t, wotRows, "fn:contribution", "the axis write landed under its reserved tag: %v", wotRows)
+	top, ok := wotRows["fn:contribution"]["alice"]
+	require.True(t, ok, "the top serving peer holds the fn:contribution axis")
+	assert.InDelta(t, 1.0, top, 1e-9, "normalization puts the top scorer at 1.0")
+	_, ok = wotRows["fn:contribution"]["bob"]
+	assert.False(t, ok, "a peer below the 0.1 prune threshold holds no axis write")
+	_, ok = wotRows["fn:contribution"][self]
+	assert.False(t, ok, "a node does not vouch for its own contribution")
+}
+
+// TestContribution_EmptyLedgerIsHonestZero: a day-zero node reports an
+// empty self row and no peers, not an error — the honest "you have not
+// served anything" answer.
+func TestContribution_EmptyLedgerIsHonestZero(t *testing.T) {
+	e, id, _ := contributionSetup(t)
+
+	var resp rendezvous.ContributionResponse
+	require.NoError(t, json.Unmarshal(invoke(t, e, "contribution", struct{}{}), &resp))
+	assert.Equal(t, id.Signer.Pubkey(), resp.Self.Peer)
+	assert.Equal(t, 0, resp.Self.Served)
+	assert.Empty(t, resp.Peers)
 }

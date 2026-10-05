@@ -414,3 +414,47 @@ func TestBackfill_RecordHaveKicksAnEarlySweep(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, []string{"fresh"}, fr.IDs)
 }
+
+// TestBackfill_RecordMarkerAttributesOurFetches (ticket 05): a
+// fulfillment marker naming one of our outstanding handles records a
+// ledger row for the serving peer, and the fetch leaves the tracked set
+// (a second marker on the same handle does not double-attribute). A
+// marker for someone else's handle is ignored entirely.
+func TestBackfill_RecordMarkerAttributesOurFetches(t *testing.T) {
+	view := NewNetworkView()
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	store := NewNoteStore(8)
+
+	var published []Note
+	q := NewDeliveryQueueFunc(func(n Note) error { published = append(published, n); return nil })
+	b := NewBackfill(mgr, store, store, contact("self"), q)
+	b.newHandle = func() string { return "h1" }
+
+	type serving struct {
+		peer string
+		ids  []string
+	}
+	var recorded []serving
+	b.SetServedRecorder(func(peer string, ids []string) {
+		recorded = append(recorded, serving{peer, ids})
+	})
+
+	// Our fetch for two unheld ids.
+	b.issueFetch([]string{"P", "Q"}, nil, nil)
+	require.Len(t, published, 1)
+
+	// A marker on someone else's handle: nothing to attribute.
+	b.RecordMarker(FulfillmentMarker{From: "peer", Request: "not-ours"}.ToNote(contact("peer")))
+	require.Empty(t, recorded, "a marker for a foreign handle is not ours to attribute")
+
+	// The peer's marker on our handle: one attribution, both ids.
+	b.RecordMarker(FulfillmentMarker{Request: "h1"}.ToNote(contact("peer")))
+	require.Len(t, recorded, 1)
+	assert.Equal(t, "peer", recorded[0].peer)
+	assert.Equal(t, []string{"P", "Q"}, recorded[0].ids)
+
+	// The fetch is gone from the tracked set: a repeat marker on the
+	// same handle does not attribute again.
+	b.RecordMarker(FulfillmentMarker{Request: "h1"}.ToNote(contact("peer")))
+	require.Len(t, recorded, 1, "a served handle is not attributed twice")
+}

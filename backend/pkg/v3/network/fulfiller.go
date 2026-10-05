@@ -44,6 +44,14 @@ type Fulfiller struct {
 	// name-search wants are not answered by this peer.
 	searchNames func(query string, limit int) []string
 
+	// recordServing is the contribution ledger's responder-side
+	// writer (main-functions ticket 05): fired once per fetch this
+	// node actually delivers, with the requester's pubkey and the
+	// served ids. nil means serving is not recorded — the ledger's
+	// own-experience anchor stays dark without changing the
+	// protocol's behavior.
+	recordServing func(requester string, ids []string)
+
 	// JitterMax is the responder decorrelation window; the actual wait is
 	// random(0, JitterMax). MaxFulfillers is the soft cap on peers delivering one
 	// fetch. MaxHandlers bounds concurrently-running request handlers. ServeTTL is
@@ -108,6 +116,16 @@ func NewFulfiller(conn *ConnectionManager, store ContentSource, self social.Cont
 // matches; pass nil to stop answering name-searches.
 func (f *Fulfiller) SetNameSearcher(search func(query string, limit int) []string) {
 	f.searchNames = search
+}
+
+// SetServeRecorder wires the contribution ledger's responder-side
+// writer (main-functions ticket 05): fired once per fetch this node
+// delivers, with the requester's pubkey and the served ids — the
+// matched-to-want serving the fn:contribution axis counts (anti-gaming
+// rule a: volume serves only wants this node actually saw). Pass nil
+// to stop recording.
+func (f *Fulfiller) SetServeRecorder(record func(requester string, ids []string)) {
+	f.recordServing = record
 }
 
 // OfferDiscovery hands the Fulfiller a discovery request to consider, answering in
@@ -261,6 +279,17 @@ func (f *Fulfiller) OnFetch(request Note) bool {
 	marker := FulfillmentMarker{Request: handle}.ToNote(f.self)
 	_ = f.conn.Fulfill([]Note{marker}, request.SeenOn)
 	_ = f.conn.FulfillOn(held, targets, prefer)
+	// The ledger row (ticket 05): one record per delivered fetch, naming
+	// the served ids. The delivery is matched to a want by construction
+	// — OnFetch only runs on requests peers published — so this is the
+	// verifiable serving the contribution axis counts.
+	if f.recordServing != nil {
+		served := make([]string, len(held))
+		for i, n := range held {
+			served[i] = n.ID
+		}
+		f.recordServing(fr.From, served)
+	}
 	return true
 }
 

@@ -21,6 +21,13 @@ type CommunityNote struct {
 	CreatedAt    int64
 }
 
+type ContributionLedger struct {
+	Peer     string
+	NoteIds  string
+	Weight   float64
+	ServedAt int64
+}
+
 type DmMessage struct {
 	ID        string
 	Author    string

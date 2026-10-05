@@ -328,3 +328,35 @@ func TestFulfiller_NameSearchUnwiredIsIgnored(t *testing.T) {
 
 	assert.False(t, f.OnDiscovery(req))
 }
+
+// TestFulfiller_ServeRecorderFiresOnDelivery (ticket 05): a delivered
+// fetch fires the ledger hook once, naming the requester and exactly the
+// served ids. A rejected or capped fetch must not record — serving that
+// never happened.
+func TestFulfiller_ServeRecorderFiresOnDelivery(t *testing.T) {
+	f, _, _ := fulfillerSetup(t, nil, 0)
+
+	var gotRequester string
+	var gotIDs []string
+	f.SetServeRecorder(func(requester string, ids []string) {
+		gotRequester, gotIDs = requester, ids
+	})
+
+	require.True(t, f.OnFetch(fetchRequest(nil)))
+	assert.Equal(t, "requester", gotRequester)
+	assert.Equal(t, []string{"n1"}, gotIDs)
+}
+
+// TestFulfiller_ServeRecorderSilentOnRejection: a fetch we cannot carry
+// (transport unusable) never reaches the ledger — unprompted or failed
+// volume is not evidence of usefulness.
+func TestFulfiller_ServeRecorderSilentOnRejection(t *testing.T) {
+	f, _, _ := fulfillerSetup(t, nil, 0)
+
+	fired := false
+	f.SetServeRecorder(func(string, []string) { fired = true })
+
+	// Yggdrasil-only request, we are WSS-only: rejected outright.
+	require.False(t, f.OnFetch(fetchRequest([]Transport{TransportYggdrasil})))
+	assert.False(t, fired, "a rejected fetch must not record a serving")
+}

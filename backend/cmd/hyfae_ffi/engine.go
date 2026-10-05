@@ -1138,12 +1138,32 @@ func newNetworkPublisher(self string) network.EnginePublisher {
 // so a broadcast's own originator sees the responses. The Fulfiller's
 // name-search hook resolves against the repository's node search — the
 // peers-run-their-own-local-search half of the name-search variant.
+//
+// Main-functions ticket 05 adds the contribution ledger's writers: the
+// Fulfiller's responder-side hook records this node's own serving (peer =
+// the local pubkey), and the Backfill's requester-side hook attributes
+// markers on our fetch handles to the serving peer. Both append to the
+// store's contribution_ledger, the fn:contribution axis's raw material.
 func startBackfill(self social.Contact, store repository.Store) *network.Backfill {
 	source := network.NewMultiSource(repobridge.New(store), netNotes)
 	b := network.NewBackfill(netConn, source, netNotes, self, netQueue)
 	if err := b.Start(); err != nil {
 		log.Printf("Failed to start backfill: %v\n", err)
 	}
+
+	recordContribution := func(peer string, ids []string) {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		raw, err := json.Marshal(ids)
+		if err != nil {
+			return
+		}
+		entry := repository.ContributionEntry{Peer: peer, NoteIDs: string(raw), Weight: 1}
+		if err := store.Contributions().RecordContribution(ctx, entry); err != nil {
+			log.Printf("Contribution ledger write: %v\n", err)
+		}
+	}
+	b.SetServedRecorder(recordContribution)
 
 	ful := network.NewFulfiller(netConn, source, self, nil, 0)
 	ful.SetNameSearcher(func(query string, limit int) []string {
@@ -1155,6 +1175,12 @@ func startBackfill(self social.Contact, store repository.Store) *network.Backfil
 			return nil
 		}
 		return ids
+	})
+	// The responder-side ledger row: this node served a peer's fetch, so
+	// the row carries the local identity's own pubkey — the "own serving"
+	// the visible contribution summary counts.
+	ful.SetServeRecorder(func(requester string, ids []string) {
+		recordContribution(self.Node.Pubkey, ids)
 	})
 
 	sub := network.NewSubscriber(netConn)

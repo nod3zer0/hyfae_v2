@@ -546,3 +546,62 @@ func TestPeerTagsFor_DerivesAxesFromTheMatrix(t *testing.T) {
 	assert.Equal(t, []string{"go", "rust"}, e.PeerTagsFor("self"))
 	assert.Equal(t, []string{"rust"}, e.PeerTagsFor("dave"))
 }
+
+// ─── Functional-expertise axes (main-functions ticket 05) ─────────────────────
+
+// TestExpertiseTags_NamesGlobalAndPerTag pins the reserved-prefix
+// naming frame: a global axis and its per-tag offset.
+func TestExpertiseTags_NamesGlobalAndPerTag(t *testing.T) {
+	global, perTag := ExpertiseTags("contribution", "")
+	assert.Equal(t, "fn:contribution", global)
+	assert.Equal(t, "fn:contribution:", perTag)
+
+	global, perTag = ExpertiseTags("moderation", "golang")
+	assert.Equal(t, "fn:moderation", global)
+	assert.Equal(t, "fn:moderation:golang", perTag)
+}
+
+// TestBlend_ShrinkageCombinations pins the Bayesian-shrinkage blend's
+// four cases: absent everywhere, global only, per-tag only, and both.
+func TestBlend_ShrinkageCombinations(t *testing.T) {
+	_, found := Blend(0, false, 0, false, 0.7)
+	assert.False(t, found, "absent everywhere must stay absent")
+
+	v, found := Blend(0.5, true, 0, false, 0.7)
+	assert.True(t, found)
+	assert.InDelta(t, 0.5, v, eps, "no per-tag evidence: global carries alone")
+
+	v, found = Blend(0, false, 0.9, true, 0.7)
+	assert.True(t, found)
+	assert.InDelta(t, 0.9, v, eps, "no global evidence: per-tag carries alone")
+
+	v, found = Blend(0.5, true, 0.9, true, 0.7)
+	assert.True(t, found)
+	assert.InDelta(t, 0.7*0.9+0.3*0.5, v, eps, "both: specific wins at weight 0.7")
+}
+
+// TestExpertiseScore_BlendsGlobalAndPerTag proves an axis's read path:
+// the per-tag position dominates when present, the global carries
+// otherwise, and a wholly unscored node stays unscored.
+func TestExpertiseScore_BlendsGlobalAndPerTag(t *testing.T) {
+	e := NewWoTEngine(DefaultConfig())
+	e.SetSelf("fn:moderation", "bob", 0.5)
+	e.SetSelf("fn:moderation:golang", "bob", 0.9)
+	e.SetSelf("fn:moderation", "carol", 0.4)
+	e.RecalculateScores()
+
+	v, found := e.ExpertiseScore("moderation", "golang", "bob")
+	assert.True(t, found)
+	assert.InDelta(t, 0.7*0.9+0.3*0.5, v, eps, "both positions blend at 0.7 on the specific side")
+
+	v, found = e.ExpertiseScore("moderation", "rust", "bob")
+	assert.True(t, found)
+	assert.InDelta(t, 0.5, v, eps, "no per-tag position: the global prior carries")
+
+	v, found = e.ExpertiseScore("moderation", "golang", "carol")
+	assert.True(t, found)
+	assert.InDelta(t, 0.4, v, eps, "a global-only scorer reads the same on every tag")
+
+	_, found = e.ExpertiseScore("moderation", "golang", "nobody")
+	assert.False(t, found, "a stranger on the axis stays unscored, not zero")
+}

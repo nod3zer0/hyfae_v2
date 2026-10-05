@@ -482,3 +482,20 @@ CREATE TABLE IF NOT EXISTS note_tombstones (
     blocked_tag TEXT NOT NULL,
     created_at  INTEGER NOT NULL DEFAULT (unixepoch())
 );
+
+-- Contribution ledger (main-functions ticket 05, the fn:contribution
+-- axis's own-experience anchor): one row per matched-to-want serving
+-- this node OBSERVED -- either this node served a peer's fetch (the
+-- Fulfiller's delivery path records it), or a peer's marker answered
+-- one of this node's outstanding fetch handles (the requester side
+-- attributes the delivery). Serving volume only counts toward wants
+-- that were actually expressed (anti-gaming rule a); old serving
+-- fades exponentially (rule c) -- the read side's decay, not a
+-- deletion job.
+CREATE TABLE IF NOT EXISTS contribution_ledger (
+    peer      TEXT NOT NULL, -- whose serving this row records
+    note_ids  TEXT NOT NULL, -- JSON array of the served ids
+    weight    REAL NOT NULL DEFAULT 1.0, -- attestation weight (1.0 = own observation)
+    served_at INTEGER NOT NULL DEFAULT (unixepoch())
+);
+CREATE INDEX IF NOT EXISTS idx_contribution_peer ON contribution_ledger(peer);

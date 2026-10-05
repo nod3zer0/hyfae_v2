@@ -120,3 +120,75 @@ p2p-ledger writers (recording fulfilled-by) become the axis's
 prerequisite and ride with implementation. No new tickets; no fog
 graduated (the visibility screens stay inside the existing
 contribution-visibility area).
+
+## Implementation notes (2026-10-05, landed)
+
+Backend, end to end:
+
+- **wot frame**: `Expertise` reserved prefix ("fn:"), named axes
+  `AxisModeration`/`AxisContribution`, `ExpertiseTags(axis, tag)`
+  (global at "fn:<axis>", per-tag at "fn:<axis>:<tag>"),
+  `Blend(global, globalFound, perTag, perTagFound, weight)` — the
+  Bayesian-shrinkage combination (specific evidence wins at 0.7, the
+  global prior carries as per-tag evidence thins), and
+  `ExpertiseScore(axis, tag, nodeID)` on the engine reading both
+  positions. Every axis rides the existing recalculation, IngestBulk
+  gossip, and gatekeeping with zero schema change, per answer 1.
+- **Contribution ledger** (the p2p-ledger writers the map named as
+  prerequisite): `contribution_ledger` table + `PruneContributions`,
+  `ContributionRepository` on the Store, wired in both store paths.
+  Writers live in the FFI root's `startBackfill`:
+  - responder side — `Fulfiller.SetServeRecorder` fires after a
+    successful delivery with the requester and served ids, recording
+    a row under the LOCAL identity's pubkey ("own serving");
+  - requester side — `Subscriber` routes kind-21001 markers to the
+    new `Backfill.RecordMarker`, which attributes a marker naming
+    one of OUR outstanding fetch handles to the serving peer
+    (`SetServedRecorder`), clips ids to what we still lacked
+    (anti-gaming rule a: matched-to-want serving only), and removes
+    the handle from the tracked set.
+- **Visible op** `rendezvous.contribution`: reads the ledger whole,
+  folds each row through exponential decay (half-life 7 days, ids
+  counted not bytes, per-answer rule c), reports the own row plus
+  per-peer decayed scores sorted best-first, AND writes the
+  `fn:contribution` global-tag self ratings normalized to the top
+  scorer (skipping sub-0.1 writes — the engine's own prune
+  threshold; a node never rates itself). Empty ledger = honest zero,
+  not an error.
+- **Moderation labelWeight blend** (answer 2's refinement): the flag
+  / flag:<value> pair now combines via `wot.Blend` at 0.7 instead of
+  the raw add ticket 02 landed — the two axes are blended, not
+  stacked, so one trusted vote's tally reads 0.2 (both axes at 0.2),
+  not 0.4. `TestModeration_ForeignVoteGatedOnVoterTrust` updated to
+  the blended semantics with the rationale in place.
+
+Frontend: `rendezvousContribution` endpoint registered in
+backend_endpoints.dart so the op is reachable from Dart — the seam
+answer 5 asked for. The visibility screens' design rides with that
+effort, unchanged from the answer.
+
+Tests: wot expertise suite (naming, Blend's four cases,
+ExpertiseScore's blend/carry/stranger), repository contribution
+round-trip + prune, Fulfiller serve-recorder (fires on delivery,
+silent on rejection), Backfill marker attribution (ours vs foreign
+handle, no double attribution), rendezvous contribution op (decayed
+summary, normalization write, prune-threshold skip, honest zero).
+Full backend suite green, 167 frontend tests green, analyze at the
+10 pre-existing infos, API docs regenerated (both destinations),
+libhyfae.so rebuilt and synced.
+
+Open questions / deliberate scope notes:
+
+- **Attestation gossip (answer 3's peer-attestation half) deferred**:
+  the own-ledger anchor is live (both writers), but
+  p2p_reputation-style peer attestations of a third node's
+  contribution are NOT wired — the ticket's answer gates them on
+  the attester's trust >= 0.1 via IngestBulk's existing mechanism,
+  which needs a producer of contribution-axis gossip snapshots.
+  That producer is the natural follow-on once the visibility
+  screens exist and nodes have a reason to gossip their view.
+- **Attestation weight scaling with the attester's own observed
+  contribution (rule b)** rides with that deferred gossip producer.
+- The rendezvous module holds the contribution read rather than a
+  new module — it is the network self-organisation surface ticket 24
+  built, and the op needed no new host handles beyond ctx.Store.

@@ -152,6 +152,12 @@ abstract final class BackendEndpoints {
   static const String rendezvousCoverageGet = 'coverage.get';
   static const String rendezvousWantlistBroadcast = 'wantlist.broadcast';
 
+  // The visible contribution summary (ticket 05's fn:contribution axis):
+  // this node's own served count plus per-peer decayed serving scores.
+  // The visibility screens' design rides with that effort; this records
+  // the seam so the op is reachable from Dart.
+  static const String rendezvousContribution = 'contribution';
+
   // ── search (the unified search surface, user-search ticket 01) ──────────
 
   // One op over every module's searchable domain: {query, scopes,
@@ -320,7 +326,7 @@ abstract final class BackendEndpoints {
     friendshipModule: [friendshipList, friendshipRequest, friendshipRespond],
     followModule: [followList, followAdd, followRemove],
     relayModule: [relayList, relayAdd, relayRemove, relaySetType, relaySetEnabled],
-    rendezvousModule: [rendezvousCoverageGet, rendezvousWantlistBroadcast],
+    rendezvousModule: [rendezvousCoverageGet, rendezvousWantlistBroadcast, rendezvousContribution],
     swarmModule: [
       swarmStatus,
       swarmStart,

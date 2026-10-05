@@ -610,13 +610,18 @@ func (m *Moderation) handlePostLabels(ctx context.Context, req PostLabelsRequest
 
 // labelWeight is one labeler's full weight for one label: the maximum
 // of their overall WoT trust and their accrued flagging-trust (this
-// node's own and its trusted friends' past votes on their flags), plus
-// their value-specific flagging-trust, plus the follow graph's benefit
-// of the doubt for a wholly unscored in-graph flagger — graph distance
-// scaled, closer heavier. The viewer's own labels weight at 1, and the
-// post author's own-content claims weight at 1 (the self-label rule);
-// everything is clamped to [0, 1] so no combination of boosts can
-// manufacture more than one person's full trust.
+// node's own and its trusted friends' past votes on their flags),
+// blended — not stacked — with their value-specific flagging-trust via
+// the same Bayesian shrinkage wot.Blend gives the fn: expertise axes
+// (ticket 05's answer 2, the refinement ticket 02's raw add was waiting
+// for: specific value evidence pulls the weight toward itself at 0.7,
+// the global flagging-trust prior carries as value evidence thins,
+// and neither can double-count the other), plus the follow graph's
+// benefit of the doubt for a wholly unscored in-graph flagger — graph
+// distance scaled, closer heavier. The viewer's own labels weight at
+// 1, and the post author's own-content claims weight at 1 (the
+// self-label rule); everything is clamped to [0, 1] so no combination
+// of boosts can manufacture more than one person's full trust.
 func (m *Moderation) labelWeight(engine *wot.WoTEngine, graph map[string]int, l repository.PostLabel, overall float64, author string) float64 {
 	if l.LabelerPubkey == m.self {
 		return 1
@@ -628,13 +633,24 @@ func (m *Moderation) labelWeight(engine *wot.WoTEngine, graph map[string]int, l 
 	if author != "" && l.LabelerPubkey == author {
 		return 1
 	}
-	w := overall
-	if flagTrust, ok := engine.GetScore(trustTag, l.LabelerPubkey); ok && flagTrust > w {
-		w = flagTrust
+	// The global position: overall WoT trust, or accrued flagging-trust
+	// when that is higher — the max the tally has always taken. Present
+	// when either scale actually scored this flagger (the flag axis
+	// reports absence for a wholly unscored flagger; overall trust of 0
+	// from a scored vouch is a real opinion of "noise").
+	global, globalFound := overall, overall > 0
+	if flagTrust, ok := engine.GetScore(trustTag, l.LabelerPubkey); ok {
+		globalFound = true
+		if flagTrust > global {
+			global = flagTrust
+		}
 	}
-	if valueTrust, ok := engine.GetScore(fmt.Sprintf(valueTrustFmt, l.Value), l.LabelerPubkey); ok {
-		w += valueTrust
-	}
+	// The shrinkage blend with the value-specific axis: the ticket's
+	// answer 2 names the flag / flag:<value> pair as the two scales the
+	// blend combines (0.7 on the specific side, mirroring
+	// wot.ExpertiseScore's own weight).
+	valueTrust, valueFound := engine.GetScore(fmt.Sprintf(valueTrustFmt, l.Value), l.LabelerPubkey)
+	w, _ := wot.Blend(global, globalFound, valueTrust, valueFound, 0.7)
 	if w == 0 {
 		// Benefit of the doubt: an unscored flagger inside the follow
 		// graph still carries small weight, heavier the closer they are.

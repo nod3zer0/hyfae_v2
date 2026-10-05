@@ -496,9 +496,12 @@ func TestModeration_ForeignVoteGatedOnVoterTrust(t *testing.T) {
 	carol.handle(t, "moderation", "vote", moderation.VoteRequest{PostID: created.Note.ID, Labeler: bob.pubkey(), Namespace: "ugc", Value: "spam", Agree: true}, nil)
 	dan.handle(t, "moderation", "vote", moderation.VoteRequest{PostID: created.Note.ID, Labeler: bob.pubkey(), Namespace: "ugc", Value: "spam", Agree: true}, nil)
 
-	// Bob's flagging-trust at alice: both axes from carol's trusted
-	// vote (0.2 + 0.2 = 0.4 weight), nothing from dan's — one vote, not
-	// two (two would make 0.8).
+	// Bob's flagging-trust at alice: carol's trusted vote moved both
+	// axes (overall "flag" and value-specific "flag:spam") to 0.2, which
+	// the shrinkage blend (ticket 05's answer 2) reads as 0.2 — the two
+	// axes are blended, no longer stacked. Dan's vote contributed
+	// nothing: one trusted vote, not two (two would move both axes to
+	// 0.4, blended 0.4).
 	var second post.CreateResponse
 	alice.handle(t, "post", "create", post.CreateRequest{Content: "another post", Tags: []string{"golang"}}, &second)
 	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: second.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
@@ -508,8 +511,8 @@ func TestModeration_ForeignVoteGatedOnVoterTrust(t *testing.T) {
 	if applied == nil {
 		t.Fatalf("the trusted voter's endorsement never accrued: %+v", summary)
 	}
-	if applied.Tally != 0.4 {
-		t.Fatalf("accrued weight = %v, want exactly one trusted vote's two axes (0.4)", applied.Tally)
+	if applied.Tally != 0.2 {
+		t.Fatalf("accrued weight = %v, want one trusted vote's blended axes (0.2)", applied.Tally)
 	}
 }
 

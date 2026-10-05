@@ -119,6 +119,14 @@ type Backfill struct {
 	queue  *DeliveryQueue // outbound request publish path
 	direct *DirectFetcher // optional; see SetDirectFetcher
 
+	// recordServedBy is the contribution ledger's requester-side
+	// attribution hook: when a fulfillment marker names one of our
+	// outstanding fetch handles, it fires with the serving peer and the
+	// ids that fetch asked for. Wired from the composition root (see
+	// SetServedRecorder); nil in tests that do not care about
+	// attribution, like Fulfiller's own recordServing.
+	recordServedBy func(peer string, ids []string)
+
 	// MaxPages caps how many older pages Layer 1 fetches per author gap.
 	MaxPages int
 	// Transports is our fetch delivery preference, most preferred first. Empty means
@@ -510,6 +518,46 @@ func (b *Backfill) directFetcher() *DirectFetcher {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.direct
+}
+
+// SetServedRecorder wires the contribution ledger's requester-side
+// attribution hook (ticket 05's fn:contribution axis): record fires with
+// the peer that served one of our fetches and the ids that fetch asked
+// for. Mirrors Fulfiller.SetServeRecorder for the other side of the same
+// exchange. Nil (the default) means no attribution, matching every
+// pre-ticket-05 behavior exactly.
+func (b *Backfill) SetServedRecorder(record func(peer string, ids []string)) {
+	b.mu.Lock()
+	b.recordServedBy = record
+	b.mu.Unlock()
+}
+
+// RecordMarker folds a peer's fulfillment marker into requester-side
+// attribution: a marker naming one of our outstanding fetch handles means
+// that peer is delivering what the fetch asked for, so it gets a
+// contribution ledger row for the ids (clipped to what we still lacked —
+// the ticket's anti-gaming rule: only matched-to-want serving accrues).
+// The fetch is removed from the tracked set, since it is now being served.
+// Implements Requester.
+func (b *Backfill) RecordMarker(note Note) {
+	m, ok := ParseMarker(note)
+	if !ok {
+		return
+	}
+	b.mu.Lock()
+	st, tracked := b.fetches[m.Request]
+	if tracked {
+		delete(b.fetches, m.Request)
+	}
+	record := b.recordServedBy
+	b.mu.Unlock()
+	if !tracked || record == nil || m.From == "" {
+		return
+	}
+	ids := b.unheld(st.ids)
+	if len(ids) > 0 {
+		record(m.From, ids)
+	}
 }
 
 // RequestByID immediately fetches a single, specifically-known id — the
