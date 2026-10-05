@@ -195,24 +195,17 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
         (!showingAll || !ref.watch(wikiTeaserProvider).loading) &&
         (!showingAll || ref.watch(wikiTeaserProvider).articles.isEmpty);
 
-    // The feed filter ranks the fetched posts client-side (ticket 05:
-    // post.feed has no sort params; the dials never touch rating state).
-    // NOTE: the sort must happen on a plain if, not a conditional
-    // expression — `cond ? a : b..sort()` parses the cascade onto the
-    // whole ternary result, which at the neutral default IS the
-    // provider's const [] (unmodifiable: the "Cannot modify an
-    // unmodifiable list" crash on every feed rebuild) and otherwise
-    // is the provider's own list being mutated in place as a build
-    // side effect.
-    final FeedFilter filter = ref.watch(feedFilterProvider).filter;
-    final List<Post> rankedPosts;
-    if (filter.isNeutral) {
-      rankedPosts = feedState.posts;
-    } else {
-      rankedPosts = <Post>[...feedState.posts];
-      rankedPosts.sort((Post a, Post b) =>
-          filter.score(b, DateTime.now()).compareTo(filter.score(a, DateTime.now())));
-    }
+    // The tag feed is COMPOSED by the backend now (main-functions
+    // ticket 04): the dials ride post.feed's rank params as
+    // composition config (quality -> soft floor, agreement -> split,
+    // trust -> BoD share, recency -> window) and a dial move
+    // re-requests — the tag feed provider owns that plumbing. The
+    // All/friends/discovery slices keep the provider's order as-is
+    // (recency-first, the ticket's answer 5: friends are curated at
+    // follow time, discovery is a bounded stranger sample). The
+    // client-side re-sort that used to live here is gone: live
+    // composition cannot be honored by resorting a fixed batch.
+    final List<Post> rankedPosts = feedState.posts;
 
     return Scaffold(
       body: CustomScrollView(
@@ -337,19 +330,26 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
       floatingActionButton: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          // Feed filter (ticket 05's dial sheet). The icon visibly
-          // changes while a non-neutral filter ranks the feed, so "is
-          // the filter doing anything" is answerable from the chrome
+          // Feed filter (ticket 05's dial sheet, re-meant by
+          // main-functions ticket 04). The icon visibly changes
+          // while a non-neutral composition is active, so "is the
+          // filter doing anything" is answerable from the chrome
           // without opening the sheet.
-          FloatingActionButton.small(
-            heroTag: 'feed_filter_fab',
-            tooltip: filter.isNeutral ? 'Filter feed' : 'Feed filtered - tap to adjust',
-            backgroundColor: filter.isNeutral
-                ? HyfaeTokens.surfaceHighest
-                : HyfaeTokens.accent,
-            foregroundColor: filter.isNeutral ? HyfaeTokens.accent : HyfaeTokens.bg,
-            onPressed: _openFilterSheet,
-            child: Icon(filter.isNeutral ? Icons.tune : Icons.filter_alt),
+          Builder(
+            builder: (BuildContext context) {
+              final bool neutral =
+                  ref.watch(feedFilterProvider).filter.isNeutral;
+              return FloatingActionButton.small(
+                heroTag: 'feed_filter_fab',
+                tooltip: neutral ? 'Filter feed' : 'Feed filtered - tap to adjust',
+                backgroundColor: neutral
+                    ? HyfaeTokens.surfaceHighest
+                    : HyfaeTokens.accent,
+                foregroundColor: neutral ? HyfaeTokens.accent : HyfaeTokens.bg,
+                onPressed: _openFilterSheet,
+                child: Icon(neutral ? Icons.tune : Icons.filter_alt),
+              );
+            },
           ),
           const SizedBox(width: HyfaeTokens.space2),
           FloatingActionButton(

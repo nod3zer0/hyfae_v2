@@ -5,6 +5,7 @@ import '../../shared/models/post.dart';
 import '../../shared/models/serializers/post_serializer.dart';
 import '../../src/core/contracts/backend_contracts.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
+import 'feed_filter_provider.dart';
 import 'feed_page_size.dart';
 import 'twitter_feed_provider.dart';
 
@@ -29,6 +30,14 @@ class TwitterTagFeedController extends Notifier<TwitterFeedState> {
   TwitterFeedState build() {
     _subscription = ref.read(engineProvider).events.listen(_onEvent);
     ref.onDispose(() => _subscription?.cancel());
+    // The feed builder (main-functions ticket 04): the tag feed's
+    // default experience is COMPOSED, not recency-stacked — the
+    // dials' current positions ride every request as composition
+    // params, and a dial move re-requests (live composition cannot
+    // be honored by resorting a fixed batch).
+    ref.listen(feedFilterProvider, (FeedFilterState? _, FeedFilterState next) {
+      unawaited(refresh());
+    });
     unawaited(_requestTagFeed());
     return const TwitterFeedState(posts: <Post>[], loading: true);
   }
@@ -45,6 +54,14 @@ class TwitterTagFeedController extends Notifier<TwitterFeedState> {
   }
 
   Future<void> _requestTagFeed() async {
+    // The dials re-meant as composition params (ticket 04's answer 4):
+    // quality -> the soft floor, agreement -> the split, trust -> the
+    // BoD share, recency -> the window. Neutral dials send the
+    // backend's defaults by omitting the overrides — the neutral
+    // position is the ticket's default composition (floor 0.4,
+    // BoD 0.3, even split, window 30), not "unranked".
+    final Map<String, Object?> rank =
+        ref.read(feedFilterProvider).filter.toRankParams();
     try {
       await ref.read(engineProvider).send(
             EngineRequest(
@@ -58,6 +75,7 @@ class TwitterTagFeedController extends Notifier<TwitterFeedState> {
                 // feedPageSizeOf(context) in once it can measure; the
                 // backend ceiling clamps the top.
                 'limit': _pageSize,
+                if (rank.isNotEmpty) 'rank': rank,
               },
             ),
           );

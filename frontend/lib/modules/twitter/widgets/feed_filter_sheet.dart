@@ -4,12 +4,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../shared/theme/app_theme.dart';
 import '../feed_filter_provider.dart';
 
-/// The feed-filter dial sheet (ui-rework ticket 05, Penpot "Component 1").
+/// The feed-filter dial sheet (ui-rework ticket 05, Penpot "Component
+/// 1"; re-meant by main-functions ticket 04).
 ///
 /// Four dials — quality, agreement, trust, recency — with a presets row
 /// and a save action. This is a **feed filter**, never a rating (map
-/// decision Q4): dial positions rank the already-fetched feed
-/// client-side; no rating state is read or written.
+/// decision Q4). Since ticket 04 the dials are composition params,
+/// not sort weights: quality is the soft floor on avgQuality,
+/// agreement the split between more-agreeing and more-disagreeing
+/// posts, trust the benefit-of-the-doubt share for unrated in-graph
+/// authors, recency the window size. The tag feed provider sends them
+/// as post.feed's rank params and re-requests on every change — live
+/// composition cannot be honored by resorting a fixed batch. No
+/// rating state is read or written.
 class FeedFilterSheet extends ConsumerStatefulWidget {
   const FeedFilterSheet({super.key});
 

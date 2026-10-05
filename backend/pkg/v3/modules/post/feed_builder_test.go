@@ -1,0 +1,304 @@
+package post_test
+
+import (
+	"context"
+	"fmt"
+	"testing"
+
+	"github.com/nbd-wtf/go-nostr"
+
+	"nod3zer0/hyfae-v2/backend/pkg/v3/engine/enginetest"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/post"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
+)
+
+// mustCreateAt creates one post carrying tags and returns its id.
+// Timestamps come from wall-clock creation order (newer = later
+// request), which the builder's window semantics key on.
+func mustCreateAt(t *testing.T, u *user, content string, tags ...string) string {
+	t.Helper()
+	var created post.CreateResponse
+	u.handle(t, "create", post.CreateRequest{Content: content, Tags: tags}, &created)
+	return created.Note.ID
+}
+
+// createAtTime crafts and delivers a signed kind-1 event with an
+// explicit CreatedAt — the window test needs deterministic
+// timestamps, and nostr.Now()'s second granularity makes same-second
+// creation order undefined under ORDER BY timestamp DESC.
+func createAtTime(t *testing.T, u *user, content string, at int64, tags ...string) string {
+	t.Helper()
+	evt := nostr.Event{
+		PubKey:    u.pubkey(),
+		Kind:      post.Kind,
+		Content:   content,
+		CreatedAt: nostr.Timestamp(at),
+	}
+	for _, tag := range tags {
+		evt.Tags = append(evt.Tags, nostr.Tag{"t", tag})
+	}
+	if err := u.id.Signer.Sign(&evt); err != nil {
+		t.Fatalf("sign: %v", err)
+	}
+	u.engine.DeliverEvent(&evt)
+	return evt.ID
+}
+
+// rateFor saves a rating straight into the store (the feed-builder
+// tests need controlled quality/agreement values, not the rating
+// module's semantic layers).
+func rateFor(t *testing.T, u *user, postID, rater string, quality, agreement float64) {
+	t.Helper()
+	if err := u.store.Ratings().Save(context.Background(), repository.Rating{
+		PostID: postID, RaterPubkey: rater, AuthorPubkey: "anyone",
+		Quality: quality, Agreement: agreement, CreatedAt: 100,
+	}); err != nil {
+		t.Fatalf("save rating: %v", err)
+	}
+}
+
+// TestPost_FeedBuilderBoDPoolsForTheRatingSystem pins the builder's
+// reshaping insight: an unrated post from an in-graph author rides
+// ABOVE a below-floor rated post, while an unrated stranger sits at
+// the bottom — the feed's ranking exists to feed the rating system,
+// and the stranger's path to visibility is the discovery ring.
+func TestPost_FeedBuilderBoDPoolsForTheRatingSystem(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+	carol := newUser(t, net)
+
+	// Alice trusts bob (in-graph author); carol stays a stranger.
+	if err := alice.store.WoT().SaveSelfRating(context.Background(), "golang", bob.pubkey(), 0.8); err != nil {
+		t.Fatalf("save self rating: %v", err)
+	}
+
+	// One rated-below-floor post, one unrated in-graph post, one
+	// unrated stranger post — creation order oldest first so the
+	// recency order would be stranger, bob's, rated.
+	bad := mustCreateAt(t, bob, "rated badly", "golang")
+	rateFor(t, alice, bad, "r1", 0.1, 0.0)
+	fresh := mustCreateAt(t, bob, "unrated from a friend", "golang")
+	_ = mustCreateAt(t, carol, "unrated from a stranger", "golang")
+
+	var feed post.FeedResponse
+	alice.handle(t, "feed", post.FeedRequest{Tag: "golang", Rank: &post.FeedRankParams{}}, &feed)
+
+	if len(feed.Posts) != 3 {
+		t.Fatalf("builder returned %d posts, want 3", len(feed.Posts))
+	}
+	if feed.Posts[0].Note.ID != fresh {
+		t.Errorf("first post = %q, want the in-graph unrated post %q (BoD rides high so it gets rated)",
+			feed.Posts[0].Note.ID, fresh)
+	}
+	// The below-floor post lands last: it enters only through
+	// backfill, after BoD and stranger pools have been served.
+	if feed.Posts[2].Note.ID != bad {
+		t.Errorf("last post = %q, want the below-floor post %q (soft floor: below-floor enters last)",
+			feed.Posts[2].Note.ID, bad)
+	}
+	// The stranger's post is present but not first — its path to
+	// visibility is the discovery ring, not the head of the tag feed.
+	found := false
+	for _, p := range feed.Posts {
+		if p.Note.Author.Node.Pubkey == carol.pubkey() {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("stranger's post missing from the batch: %+v", feed.Posts)
+	}
+}
+
+// TestPost_FeedBuilderQualityRanksWithinTheWindow pins the rank half:
+// among rated-above-floor posts, higher avgQuality comes first,
+// recency aside — the default experience is quality-ordered, not
+// recency-stacked.
+func TestPost_FeedBuilderQualityRanksWithinTheWindow(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+
+	low := mustCreateAt(t, alice, "low quality", "golang")
+	rateFor(t, alice, low, "r1", 0.5, 0.0)
+	high := mustCreateAt(t, alice, "high quality", "golang")
+	rateFor(t, alice, high, "r1", 0.9, 0.0)
+
+	var feed post.FeedResponse
+	alice.handle(t, "feed", post.FeedRequest{Tag: "golang", Rank: &post.FeedRankParams{}}, &feed)
+
+	if len(feed.Posts) != 2 {
+		t.Fatalf("builder returned %d posts, want 2", len(feed.Posts))
+	}
+	if feed.Posts[0].Note.ID != high {
+		t.Errorf("first post = %q, want the higher-quality %q", feed.Posts[0].Note.ID, high)
+	}
+}
+
+// TestPost_FeedBuilderAgreementSplit pins the composition's agreement
+// axis: with an even split, agreeing and disagreeing posts interleave
+// rather than stacking into a consensus wall.
+func TestPost_FeedBuilderAgreementSplit(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+
+	// Three agreeing, three disagreeing, all rated above floor: the
+	// composition must not emit three agreeing in a row (the wall
+	// the ticket's example names).
+	ids := make([]string, 6)
+	for i := 0; i < 3; i++ {
+		ids[i] = mustCreateAt(t, alice, fmt.Sprintf("agree %d", i), "golang")
+		rateFor(t, alice, ids[i], "r1", 0.8, 0.5)
+	}
+	for i := 3; i < 6; i++ {
+		ids[i] = mustCreateAt(t, alice, fmt.Sprintf("disagree %d", i), "golang")
+		rateFor(t, alice, ids[i], "r1", 0.8, -0.5)
+	}
+
+	var feed post.FeedResponse
+	alice.handle(t, "feed", post.FeedRequest{
+		Tag:  "golang",
+		Rank: &post.FeedRankParams{},
+	}, &feed)
+
+	if len(feed.Posts) != 6 {
+		t.Fatalf("builder returned %d posts, want 6", len(feed.Posts))
+	}
+	// The wall test: never more than 2 consecutive posts from the
+	// same agreement side.
+	side := func(p post.PostWithEngagement) string {
+		if p.AvgAgreement >= 0 {
+			return "agree"
+		}
+		return "disagree"
+	}
+	run, maxRun := 1, 1
+	for i := 1; i < len(feed.Posts); i++ {
+		if side(feed.Posts[i]) == side(feed.Posts[i-1]) {
+			run++
+		} else {
+			run = 1
+		}
+		if run > maxRun {
+			maxRun = run
+		}
+	}
+	if maxRun > 2 {
+		t.Errorf("agreement wall: %d consecutive same-side posts, want <= 2", maxRun)
+	}
+}
+
+// TestPost_FeedBuilderWindowDropsOldCandidates pins the window
+// semantics: with window 2, only the two newest posts are candidates
+// — post #3 (the oldest) never appears no matter its rating.
+func TestPost_FeedBuilderWindowDropsOldCandidates(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+
+	old := createAtTime(t, alice, "oldest, rated great", 1000, "golang")
+	rateFor(t, alice, old, "r1", 1.0, 0.0)
+	createAtTime(t, alice, "middle", 2000, "golang")
+	createAtTime(t, alice, "newest", 3000, "golang")
+
+	var feed post.FeedResponse
+	alice.handle(t, "feed", post.FeedRequest{
+		Tag:  "golang",
+		Rank: &post.FeedRankParams{Window: 2},
+	}, &feed)
+
+	if len(feed.Posts) != 2 {
+		t.Fatalf("builder returned %d posts, want 2 (window)", len(feed.Posts))
+	}
+	for _, p := range feed.Posts {
+		if p.Note.ID == old {
+			t.Errorf("the window kept the oldest post %q; recency is candidacy, not display order", old)
+		}
+	}
+}
+
+// TestPost_FeedBuilderSoftFloorBackfills pins answer 3: quotas are
+// targets, not gates. With no BoD share and everything below the
+// floor, the batch still fills — below-floor posts enter when the
+// pools above the floor cannot fill.
+func TestPost_FeedBuilderSoftFloorBackfills(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+
+	for i := 0; i < 3; i++ {
+		id := mustCreateAt(t, alice, fmt.Sprintf("junk %d", i), "golang")
+		rateFor(t, alice, id, "r1", 0.05, 0.0)
+	}
+
+	var feed post.FeedResponse
+	alice.handle(t, "feed", post.FeedRequest{
+		Tag:  "golang",
+		Rank: &post.FeedRankParams{},
+	}, &feed)
+
+	if len(feed.Posts) != 3 {
+		t.Fatalf("builder returned %d posts, want 3 (full feed beats pure composition)", len(feed.Posts))
+	}
+}
+
+// TestPost_FeedBuilderAuthorSpread pins the spread constraint: with
+// one author's wall of rated posts and another author's single post,
+// the wall does not occupy every slot — the single post interleaves.
+func TestPost_FeedBuilderAuthorSpread(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+
+	// Bob's wall (all high quality, agreeing), plus one of alice's
+	// own posts — alice's must not sit at the tail of an all-bob run.
+	for i := 0; i < 4; i++ {
+		id := mustCreateAt(t, bob, fmt.Sprintf("bob %d", i), "golang")
+		rateFor(t, alice, id, "r1", 0.9, 0.0)
+	}
+	mine := mustCreateAt(t, alice, "alice's one post", "golang")
+
+	var feed post.FeedResponse
+	alice.handle(t, "feed", post.FeedRequest{
+		Tag:  "golang",
+		Rank: &post.FeedRankParams{Quotas: map[string]float64{post.PoolRatedGood: 1.0}},
+	}, &feed)
+
+	if len(feed.Posts) != 5 {
+		t.Fatalf("builder returned %d posts, want 5", len(feed.Posts))
+	}
+	// Find alice's post: it must appear before the last two slots —
+	// i.e. some of bob's posts follow it. If alice's is the final
+	// element, the wall occupied all of the head slots.
+	if feed.Posts[len(feed.Posts)-1].Note.ID == mine {
+		t.Errorf("author wall: alice's single post landed last; the spread constraint should interleave it")
+	}
+}
+
+// TestPost_FeedTagSetAnyOfAndAllOf pins the multitab request shape
+// (answer 8): a set of tags matches any-of by default and all-of
+// under MatchAll, and Exclude drops members' notes afterwards.
+func TestPost_FeedTagSetAnyOfAndAllOf(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+
+	both := mustCreateAt(t, alice, "tech and go", "tech", "go")
+	onlyTech := mustCreateAt(t, alice, "only tech", "tech")
+	_ = mustCreateAt(t, alice, "only go", "go")
+
+	// Any-of: all three posts match.
+	var feed post.FeedResponse
+	alice.handle(t, "feed", post.FeedRequest{Tags: []string{"tech", "go"}}, &feed)
+	if len(feed.Posts) != 3 {
+		t.Fatalf("any-of set returned %d posts, want 3", len(feed.Posts))
+	}
+
+	// All-of: only the post carrying both tags matches.
+	alice.handle(t, "feed", post.FeedRequest{Tags: []string{"tech", "go"}, MatchAll: true}, &feed)
+	if len(feed.Posts) != 1 || feed.Posts[0].Note.ID != both {
+		t.Fatalf("all-of set = %+v, want exactly the both-tags post", feed.Posts)
+	}
+
+	// Exclusion: any-of minus go leaves only tech-only.
+	alice.handle(t, "feed", post.FeedRequest{Tags: []string{"tech", "go"}, Exclude: []string{"go"}}, &feed)
+	if len(feed.Posts) != 1 || feed.Posts[0].Note.ID != onlyTech {
+		t.Fatalf("excluded set = %+v, want only the tech-only post", feed.Posts)
+	}
+}

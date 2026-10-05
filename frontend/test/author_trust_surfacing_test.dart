@@ -7,8 +7,10 @@ import 'package:frontend/shared/models/serializers/post_serializer.dart';
 /// trust-surfacing ticket 01, frontend: the wire's per-tag author
 /// trust (PostWithEngagement.AuthorTrust, the viewer's trust in the
 /// post's author per tag) must survive the serializer into
-/// [Post.authorTrustPerTag], drive the feed filter's trust axis, and
-/// be absent — never zero — when the backend omitted it.
+/// [Post.authorTrustPerTag], and be absent — never zero — when the
+/// backend omitted it. (Since main-functions ticket 04 the axis is a
+/// backend composition param — the BoD share — so the frontend-side
+/// ranking assertion moved to the backend's feed-builder suite.)
 void main() {
   Post postWithEngagement(Map<String, Object?> engagement) {
     return PostSerializer.fromEngagement(
@@ -39,21 +41,29 @@ void main() {
     expect(post.authorTrustPerTag, isEmpty);
   });
 
-  test('the trust axis ranks the mean of the post tags the viewer rated',
+  test('a neutral filter sends no rank overrides - the backend defaults compose',
       () {
-    final FeedFilter filter =
-        FeedFilter(trust: 1.0, quality: 0.5, agreement: 0.5, recency: 0.5);
-    final DateTime now = DateTime.utc(2026, 6);
+    // Ticket 04: neutral is the default composition, not "unranked" —
+    // the provider omits the rank block entirely, so the backend
+    // composes with its own defaults (floor 0.4, BoD 0.3, even
+    // split, window 30).
+    expect(FeedFilter.neutral.toRankParams(), isEmpty);
+  });
 
-    // Two posts by the same author: one carries trust under its tags
-    // (golang 0.8, nostr 0.4 -> mean 0.6), the other none.
-    final Post trusted = postWithEngagement(<String, Object?>{
-      'authorTrust': <String, Object?>{'golang': 0.8, 'nostr': 0.4},
+  test('dial positions map onto the backend rank params', () {
+    // Ticket 04's answer 4, the re-meaning: quality -> floor,
+    // agreement -> split, trust -> BoD share, recency -> window.
+    const FeedFilter dials = FeedFilter(
+      quality: 0.7,
+      agreement: 0.8,
+      trust: 0.6,
+      recency: 0.5,
+    );
+    expect(dials.toRankParams(), <String, Object?>{
+      'qualityFloor': 0.7,
+      'bodShare': 0.6,
+      'agreeSplit': 0.8,
+      'window': 30, // recency 0.5 * 60
     });
-    final Post unrated = postWithEngagement(<String, Object?>{});
-
-    expect(filter.score(trusted, now), greaterThan(filter.score(unrated, now)));
-    // And a neutral filter scores both zero — the axis is off.
-    expect(FeedFilter.neutral.score(trusted, now), 0);
   });
 }

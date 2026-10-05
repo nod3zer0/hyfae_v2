@@ -120,3 +120,82 @@ map under pinned-tags; graduates when sharp.
 this ticket's resolution feeds the feed-builder implementation, and
 ticket 05's combination-rules question inherits the same
 "composition is a target" stance if it touches ranking.
+
+## Implementation notes
+
+Landed 2026-10-05 (overnight autonomous pass), end to end:
+
+**Backend — the feed builder.** A new `feed_builder.go` in the post
+module: `buildFeed` composes the tag feed per the answer's window +
+rank + compose shape. Sliding window (default 30) of ListByTag's
+newest-first candidates; pools — ratedGood (at/above floor, agreeing),
+disagreeing (at/above floor, leaning disagreeing), ratedBad (below
+floor), bod (unrated, in-graph), stranger (unrated, out-of-graph);
+quality rank within rated pools; quota-weighted demand-driven
+interleave (highest remaining demand picks next, ties break on a
+fixed pool order so identical requests compose identically);
+author-spread over the last 3 slots as a constraint on the WHOLE
+composition (a spread-eligible pool can take a slot from a wall);
+backfill from the richest pool when quota demand is spent (quotas are
+targets, not gates — the batch stays full).
+
+**Wire shape.** `post.feed` grows a `rank` param block
+(`FeedRankParams`: window, qualityFloor, quotas, bodShare, agreeSplit)
+plus the multitab request shape — `tags` (set; Tag is a one-member
+set), `matchAll` (any-of default / all-of), `exclude`. Absent rank =
+the recency contract untouched (backfill-merge consumers unaffected);
+the author path and the All feed are unchanged. Tag feeds only, per
+the answer. `wot.Known` added (in-graph test: self vector target,
+peer-reported target, or ingested peer themselves); own posts always
+in-graph (you cannot rate yourself, so Known(self) is false, but
+nobody is more inside your graph than you).
+
+**Frontend — the dials re-meant.** `FeedFilter.score()` and its
+client-side sort helpers are DELETED (the composition lives
+backend-side now); the provider gained `toRankParams()`
+(quality→floor, trust→BoD share, agreement→split, recency→window) and
+the tag feed provider rides it on every request — neutral sends no
+rank block (the backend's defaults compose: floor 0.4, BoD 0.3, even
+split, window 30 — neutral is the default composition, not
+"unranked"), and `ref.listen(feedFilterProvider)` re-requests on
+every dial move (live composition cannot be honored by resorting a
+fixed batch). The feed screen's client-side re-sort is removed; the
+All/friends/discovery slices keep provider order (recency-first, the
+answer's placement rule).
+
+**Tests.** Backend builder suite (feed_builder_test.go): BoD pools
+(in-graph unrated above below-floor; below-floor last via backfill;
+stranger present but not first), quality rank within the window,
+agreement split (no more than 2 consecutive same-side posts), window
+drops old candidates (deterministic timestamps via crafted signed
+events — nostr.Now()'s second granularity makes same-second order
+undefined), soft-floor backfill, author spread, and the tag-set
+any-of/all-of/exclude shapes. Frontend: rank wire-shape suite (rank
+block present for non-neutral dials, absent for neutral, dial move
+re-requests), the feed-filter apply test reworked to pin the re-meant
+wire shape, the trust-surfacing test's client-side ranking assertion
+replaced by the rank-params mapping (the ordering claim moved to the
+backend suite). Full backend suite green, 167 frontend tests green,
+analyze at the 10 pre-existing infos, API docs regenerated, libhyfae.so
+rebuilt and synced.
+
+### Deviations / open questions
+
+- **Recency dial → window is a linear map to [0, 60]** (`recency *
+  60`): the dial's mid position (0.5) maps to the default 30. The
+  window's upper bound is arbitrary (60); a later dial range
+  decision belongs to UI tuning, recorded here so it's findable.
+- **BoD decay (grace period then drop to mid-pack) is NOT
+  implemented** — the answer recorded it as "recommended and
+  unobjected, not explicitly confirmed." It needs a per-post
+  first-seen timestamp or refresh counter the wire does not carry
+  yet. Skipped overnight per the skip-what-needs-input rule; the
+  builder's pool structure accepts it as a future pool axis (a
+  `bodStale` pool) without redesign.
+- **The friends feed does not compose** (per the answer); the
+  frontend sends rank only on tag feeds. If the user later wants the
+  All feed composed, the backend path is one branch away.
+- **Neutral ≠ unranked**: the tag feed now composes at EVERY dial
+  position (neutral sends no overrides, the backend applies its
+  defaults). The old "neutral = recency order" behavior exists only
+  for consumers that pass no rank block at all (backfill merges).

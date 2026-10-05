@@ -560,6 +560,10 @@ _None._
 | `tag` | `string` |
 | `authors` | `[]string` |
 | `limit` | `int` |
+| `tags` | `[]string` |
+| `exclude` | `[]string` |
+| `matchAll` | `bool` |
+| `rank` | `post.FeedRankParams` |
 
 **Response**
 

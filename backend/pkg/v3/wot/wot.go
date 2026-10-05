@@ -341,6 +341,36 @@ func (e *WoTEngine) GetRankedFeed(tag string) []ScoredNode {
 	return ranked
 }
 
+// Known reports whether nodeID is anywhere in this node's trust graph:
+// a target of the self vector, a target some ingested peer reported on,
+// or an ingested peer themselves (a sender of a trust share). This is
+// the feed builder's in-graph test (main-functions ticket 04): an
+// unrated post from an in-graph author earns benefit of the doubt —
+// shown so it gets rated — while a stranger's path to visibility is the
+// discovery ring, not the tag feed's composition. Absent means absent,
+// never a lying zero.
+func (e *WoTEngine) Known(nodeID string) bool {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+
+	for _, targets := range e.selfVector {
+		if _, ok := targets[nodeID]; ok {
+			return true
+		}
+	}
+	for _, senders := range e.peerMatrix {
+		if _, ok := senders[nodeID]; ok {
+			return true
+		}
+		for _, targets := range senders {
+			if _, ok := targets[nodeID]; ok {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // PeerTrustIn averages every peer's reported score for targetID under
 // tag, over the peers whose friendship this node has already honored by
 // ingesting their vectors (IngestBulk's gatekeeping wrote only accepted

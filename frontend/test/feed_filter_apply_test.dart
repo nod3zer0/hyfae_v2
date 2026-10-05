@@ -3,14 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/modules/twitter/feed_filter_provider.dart';
 import 'package:frontend/modules/twitter/widgets/feed_filter_sheet.dart';
-import 'package:frontend/shared/models/post.dart';
-import 'package:frontend/shared/models/profile.dart';
 
 /// Regression for the user's live report "filter window also does
-/// nothing": proves the two halves that must hold for the dials to have
-/// a visible effect — Apply pushes the draft into the provider state,
-/// and a non-neutral filter measurably changes the order the feed
-/// screen would render.
+/// nothing": proves the two halves that must hold for the dials to
+/// have a visible effect — a dial move writes straight through to
+/// the provider state, and the state maps onto the rank params the
+/// tag feed provider re-requests with (ticket 04: dials re-meant as
+/// composition params; live composition cannot be honored by
+/// resorting a fixed batch, so the wire shape is what matters).
 void main() {
   testWidgets('dragging a dial live-applies to the provider the screen watches',
       (tester) async {
@@ -38,6 +38,10 @@ void main() {
         reason: 'the dial must write straight through to the provider');
     expect(applied.quality, greaterThan(0.5));
 
+    // The re-meant wire shape: the quality dial rides as the soft
+    // floor on post.feed's rank block.
+    expect(applied.toRankParams()['qualityFloor'], applied.quality);
+
     // Reset live-applies too.
     await tester.tap(find.text('Reset'));
     await tester.pumpAndSettle();
@@ -45,44 +49,23 @@ void main() {
         reason: 'Reset must also write through, back to neutral');
   });
 
-  test('a quality-up filter reorders unrated vs rated posts', () {
-    final Post rated = Post(
-      id: 'rated',
-      author: const Profile(pubkey: 'a'),
-      content: 'rated post',
-      timestamp: DateTime.now(),
-      wotScore: 5,
+  test('dial positions map onto the backend rank params (ticket 04 re-meaning)',
+      () {
+    // quality -> the soft floor on avgQuality; agreement -> the
+    // agree/disagree split; trust -> the BoD share; recency -> the
+    // window size (recency 0 -> a tight window of the freshest
+    // candidates only, recency 1 -> the widest window).
+    const FeedFilter dials = FeedFilter(
+      quality: 0.8,
+      agreement: 0.25,
+      trust: 0.9,
+      recency: 1.0,
     );
-    final Post unrated = Post(
-      id: 'unrated',
-      author: const Profile(pubkey: 'b'),
-      content: 'unrated post',
-      timestamp: DateTime.now(),
-      wotScore: null,
-    );
-
-    // Quality dial all the way up: rated posts float above unrated.
-    const FeedFilter up = FeedFilter(quality: 1.0);
-    expect(up.score(rated, DateTime.now()),
-        greaterThan(up.score(unrated, DateTime.now())));
-
-    // Recency dial all the way down with a week between the posts: the
-    // fresher one sinks below the older one.
-    final Post fresh = Post(
-      id: 'fresh',
-      author: const Profile(pubkey: 'a'),
-      content: 'fresh',
-      timestamp: DateTime.now(),
-    );
-    final Post old = Post(
-      id: 'old',
-      author: const Profile(pubkey: 'b'),
-      content: 'old',
-      timestamp: DateTime.now().subtract(const Duration(days: 6)),
-    );
-    const FeedFilter recencyDown = FeedFilter(recency: 0.0);
-    expect(recencyDown.score(old, DateTime.now()),
-        greaterThan(recencyDown.score(fresh, DateTime.now())),
-        reason: 'recency at 0 demotes fresh posts below stale ones');
+    expect(dials.toRankParams(), <String, Object?>{
+      'qualityFloor': 0.8,
+      'bodShare': 0.9,
+      'agreeSplit': 0.25,
+      'window': 60,
+    });
   });
 }

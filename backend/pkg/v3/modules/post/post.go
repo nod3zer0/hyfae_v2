@@ -262,6 +262,79 @@ type FeedRequest struct {
 	// locking up seconds after start), which is why an omitted limit is
 	// a default page rather than "everything this node holds".
 	Limit int `json:"limit"`
+	// Tags scopes the tag feed to a SET of tags instead of the single
+	// Tag field — day-one the set holds one tag, but the shape is the
+	// multitab request (main-functions ticket 04's answer 8): pinned
+	// tabs like "#tech #go minus #pokemon" are tag sets, so the
+	// request carries the set from the start rather than growing a
+	// list field later. MatchAll selects the matching mode: false
+	// (default) is any-of (a post carrying any set member matches),
+	// true is all-of (a post must carry every member). Both modes are
+	// delivered because people can utilize a tag feed to its fullest
+	// with either — the user's own addition. When both Tag and Tags
+	// are sent, Tag is appended to the set.
+	Tags []string `json:"tags"`
+	// Exclude drops any post carrying one of these tags from the
+	// result, applied after the set matching — the "minus #pokemon"
+	// half of the multitab shape.
+	Exclude []string `json:"exclude"`
+	// MatchAll selects the tag set's matching mode: false (default)
+	// is any-of, true is all-of.
+	MatchAll bool `json:"matchAll"`
+	// Rank turns on the feed builder (main-functions ticket 04):
+	// absent/nil is the recency contract every existing consumer
+	// holds (the backfill-merge path passes no rank params and must
+	// keep receiving newest-first); present, the tag feed is COMPOSED
+	// — window + quality rank + benefit-of-the-doubt pools + quota
+	// interleave — instead of recency-stacked. Tag feeds only: the
+	// friends feed is curated at follow time and the discovery ring
+	// is a bounded stranger sample; neither is the builder's subject
+	// (the ticket's answer 5).
+	Rank *FeedRankParams `json:"rank"`
+}
+
+// FeedRankParams is the feed builder's composition config
+// (main-functions ticket 04, answer 4: the dials re-meant). Every
+// field is a composition parameter, not a sort weight — a pure sort
+// stratifies (ten unknowns in a row, a wall of agreeing posts), and
+// the builder exists to MIX. The struct is deliberately typed and
+// additive: a new pool axis plugs in as a new field plus its quota,
+// never a redesign (the user's extendability requirement, answer 7).
+type FeedRankParams struct {
+	// Window is how many of the tag's newest held posts the builder
+	// draws from (default DefaultRankWindow, 0/negative likewise).
+	// Recency is fetch/window semantics — post #N+1 pushes the oldest
+	// out of candidacy — never the display order.
+	Window int `json:"window"`
+	// QualityFloor is the soft floor on avgQuality (default 0.4, the
+	// ticket's answer 4): a below-floor post enters the batch only
+	// when the pools above the floor cannot fill it. Absolute value
+	// first; a relative/percentile floor mode is a typed extension
+	// point for later (explicitly rejected as the default: "you
+	// don't want 5 0 and 5 100 quality posts").
+	QualityFloor float64 `json:"qualityFloor"`
+	// Quotas are the composition's target shares per pool. Zero
+	// means the default split (below-floor excluded, the rest split
+	// between rated and BoD by BoDShare). Quotas are TARGETS, not
+	// gates: when a pool cannot fill its share the builder
+	// backfills from the richest pool and the batch stays full —
+	// full feed beats pure composition (answer 3).
+	Quotas map[string]float64 `json:"quotas"`
+	// BoDShare is the share of the batch reserved for unrated
+	// in-graph authors' posts (benefit of the doubt, default 0.3):
+	// the tag feed's ranking exists to FEED THE RATING SYSTEM, so an
+	// unrated post from someone inside the trust graph rides high
+	// enough to get rated. A stranger's unrated post sits at the
+	// bottom until rated — BoD is the graph's unknowns, not
+	// everyone's; the stranger's path to visibility is the
+	// discovery ring.
+	BoDShare float64 `json:"bodShare"`
+	// AgreeSplit is the agreement-axis target between more-agreeing
+	// and more-disagreeing rated posts (default 0.5 = balanced): the
+	// user's example — 0.5 means the next batch of ten has ~5
+	// agreeing and ~5 disagreeing, so a pure consensus wall never
+	// forms.
+	AgreeSplit float64 `json:"agreeSplit"`
 }
 
 // TagCountsRequest asks for the tag census (ui-rework ticket 10): every
@@ -980,8 +1053,11 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 		return FeedResponse{Posts: engaged, ConsultedRelays: []string{}}, nil
 	}
 
-	tag := normalizeTag(req.Tag)
-	if tag == "" {
+	// The tag set (main-functions ticket 04's answer 8): Tag alone is
+	// the day-one shape; Tags extends it into the multitab request.
+	// Both fields compose — Tag is just a one-member set.
+	tagSet := normalizeTags(append(req.Tags, req.Tag))
+	if len(tagSet) == 0 {
 		// No authors and no tag — the "All" feed. Falling through to
 		// ListByTag("") would join note_tags on tag = '' and match
 		// nothing (an untagged note has no note_tags rows), so the
@@ -997,11 +1073,17 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 		}
 		return FeedResponse{Posts: engaged, ConsultedRelays: []string{}}, nil
 	}
-	notes, err := p.notes.ListByTag(ctx, tag, Kind)
+	exclude := make(map[string]struct{}, len(req.Exclude))
+	for _, e := range req.Exclude {
+		if e := normalizeTag(e); e != "" {
+			exclude[e] = struct{}{}
+		}
+	}
+	notes, err := p.notesByTagSet(ctx, tagSet, req.MatchAll, exclude)
 	if err != nil {
 		return FeedResponse{}, err
 	}
-	consulted, err := p.widenThinTagFeed(ctx, tag, notes)
+	consulted, err := p.widenThinTagFeed(ctx, tagSet[0], notes)
 	if err != nil {
 		return FeedResponse{}, err
 	}
@@ -1009,7 +1091,7 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 	// feed below is one query over the merged local+ingested set, not a
 	// splice of two result lists assembled by hand.
 	if len(consulted) > 0 {
-		if notes, err = p.notes.ListByTag(ctx, tag, Kind); err != nil {
+		if notes, err = p.notesByTagSet(ctx, tagSet, req.MatchAll, exclude); err != nil {
 			return FeedResponse{}, err
 		}
 	}
@@ -1018,7 +1100,22 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 	// read time — the post keeps existing, keeps its stored tags, stays
 	// in every other feed; only this tag's assembly skips it. Noop in an
 	// engine without moderation or with the effects kill-switch off.
-	notes = p.detachOffTopic(ctx, notes, tag)
+	// A tag set detaches on any member the note carries being revoked.
+	notes = p.detachOffTopicSet(ctx, notes, tagSet)
+	if req.Rank != nil {
+		// The feed builder (main-functions ticket 04): the tag feed's
+		// composed default experience. Window + rank + pools, per the
+		// answer's shape; the builder caps internally.
+		notes = p.buildFeed(ctx, notes, *req.Rank, req.Limit)
+		engaged, err := p.attachEngagement(ctx, notes)
+		if err != nil {
+			return FeedResponse{}, err
+		}
+		if consulted == nil {
+			consulted = []string{} // wire shape: always a JSON array
+		}
+		return FeedResponse{Posts: engaged, ConsultedRelays: consulted}, nil
+	}
 	notes = capFeed(notes, req.Limit)
 	engaged, err := p.attachEngagement(ctx, notes)
 	if err != nil {
@@ -1047,6 +1144,94 @@ func (p *Post) detachOffTopic(ctx context.Context, notes []network.Note, tag str
 		out = append(out, n)
 	}
 	return out
+}
+
+// detachOffTopicSet is detachOffTopic for a tag set: a note leaves the
+// feed when ANY member's membership was revoked (an off-topic/<tag>
+// label removed the note from that tag, and the set's feed includes
+// that tag, so the label applies here too).
+func (p *Post) detachOffTopicSet(ctx context.Context, notes []network.Note, tagSet []string) []network.Note {
+	if p.detacher == nil || len(tagSet) == 0 || len(notes) == 0 {
+		return notes
+	}
+	out := notes[:0]
+	for _, n := range notes {
+		detached := p.detacher.DetachedTags(ctx, n.ID)
+		drop := false
+		for _, tag := range tagSet {
+			if detached[tag] {
+				drop = true
+				break
+			}
+		}
+		if drop {
+			continue
+		}
+		out = append(out, n)
+	}
+	return out
+}
+
+// notesByTagSet assembles the tag-set feed: any-of unions each
+// member's ListByTag result (the day-one one-tag case is exactly the
+// old ListByTag call); all-of keeps only notes matching EVERY
+// member. Exclusions drop any note carrying an excluded tag
+// (normalized comparison, the matcher's own rule), applied after
+// matching. The result is newest-first — every member's list is
+// newest-first and the merged set is re-sorted here, because a union
+// of separately-sorted lists is not sorted.
+func (p *Post) notesByTagSet(ctx context.Context, tagSet []string, matchAll bool, exclude map[string]struct{}) ([]network.Note, error) {
+	var notes []network.Note
+	seen := map[string]struct{}{}
+	counts := map[string]int{}
+	for _, tag := range tagSet {
+		matched, err := p.notes.ListByTag(ctx, tag, Kind)
+		if err != nil {
+			return nil, err
+		}
+		for _, n := range matched {
+			// Count before the dedupe: the all-of filter below needs
+			// one count per member the note matched, and a note
+			// carrying two set members appears in both members'
+			// lists.
+			counts[n.ID]++
+			if _, dup := seen[n.ID]; dup {
+				continue
+			}
+			seen[n.ID] = struct{}{}
+			notes = append(notes, n)
+		}
+	}
+	if matchAll {
+		// All-of: only ids that matched every member survive. The
+		// dedupe pass above already collected each id once per member
+		// into counts, so the filter is a count comparison.
+		out := notes[:0]
+		for _, n := range notes {
+			if counts[n.ID] == len(tagSet) {
+				out = append(out, n)
+			}
+		}
+		notes = out
+	}
+	if len(exclude) > 0 {
+		out := notes[:0]
+		for _, n := range notes {
+			dropped := false
+			for _, t := range n.Tags {
+				if _, bad := exclude[normalizeTag(t)]; bad {
+					dropped = true
+					break
+				}
+			}
+			if !dropped {
+				out = append(out, n)
+			}
+		}
+		notes = out
+	}
+	sort.Slice(notes, func(i, j int) bool { return notes[i].Timestamp.After(notes[j].Timestamp) })
+	return notes, nil
 }
 
 // DiscoveryFeedRequest asks for the bounded cold-start sample
