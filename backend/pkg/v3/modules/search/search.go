@@ -174,7 +174,16 @@ func (s *Search) handleQuery(ctx context.Context, req QueryRequest) (QueryRespon
 			return QueryResponse{}, err
 		}
 		var blocked map[string]struct{}
-		if blockedList, err := s.notes.ListBlockedTags(ctx); err == nil && len(blockedList) > 0 {
+		blockedList, err := s.notes.ListBlockedTags(ctx)
+		if err != nil {
+			// Fail the read rather than silently re-advertise a banned
+			// tag: the same store the census just counted against is
+			// refusing the verdict list, and a hit on a blocked tag
+			// would offer the user a row the ingest gate would refuse
+			// to store content for.
+			return QueryResponse{}, err
+		}
+		if len(blockedList) > 0 {
 			blocked = make(map[string]struct{}, len(blockedList))
 			for _, t := range blockedList {
 				blocked[t] = struct{}{}

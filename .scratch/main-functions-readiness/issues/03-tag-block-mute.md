@@ -166,3 +166,17 @@ regenerated (both destinations), libhyfae.so rebuilt and synced.
   same branch.
 - **Blocked-tag matching is exact string** — already noted in the
   answer's map impact; aliasing stays ticket 08's subject.
+
+## Code-review outcomes (2026-10-05)
+
+One fix over the landed implementation (/code-review pass, spec
+axis): search's blocked-list read swallowed a ListBlockedTags
+error, silently re-advertising banned tags in the tags scope on a
+transient read failure — the read now fails the query instead,
+since a hit would offer the user a row the ingest gate would
+refuse to store content for.
+
+Kept (deliberate, reviewed): the response carrying both the
+per-row `blocked` flag and the separate `Blocked` array — the
+browser needs the full list including zero-count tags, which
+per-row flags cannot express.

@@ -218,6 +218,14 @@ func (r *Rendezvous) handleCoverage() (CoverageResponse, error) {
 // that a peer's normal weekly activity keeps its score alive.
 const contributionHalfLife = 7 * 24 * time.Hour
 
+// contributionHorizon is how old a ledger row can get before the read
+// prunes it: ten half-lives is a ~0.1% decay factor, far below anything
+// the axis could see (the 0.1 normalize-and-prune floor), so dropping
+// rows past it changes no score — it is purely a size bound on a table
+// that only ever grows otherwise. Pruned here rather than by a deletion
+// job so the read that computes decay is also the read that bounds it.
+const contributionHorizon = 10 * contributionHalfLife
+
 // ContributionPeer is one peer's decayed contribution summary: how many
 // note ids they have served this node (or, for the own row, how many this
 // node has served others), folded through the exponential decay.
@@ -276,6 +284,14 @@ func (r *Rendezvous) handleContribution(ctx context.Context) (ContributionRespon
 	if err != nil {
 		return ContributionResponse{}, fmt.Errorf("rendezvous: read contribution ledger: %w", err)
 	}
+	// Bound the table while holding the rows: rows past the horizon
+	// read as ~0 through the decay, so dropping them is a size
+	// cleanup, not a scoring change.
+	if cutoff := time.Now().Add(-contributionHorizon).Unix(); cutoff > 0 && len(entries) > 0 {
+		if err := r.ledger.PruneContributions(ctx, cutoff); err != nil {
+			return ContributionResponse{}, fmt.Errorf("rendezvous: prune contribution ledger: %w", err)
+		}
+	}
 	now := time.Now()
 
 	scores := make(map[string]float64)
@@ -318,22 +334,30 @@ func (r *Rendezvous) handleContribution(ctx context.Context) (ContributionRespon
 	// under the axis's global tag (contribution is not per-tag — serving
 	// is a node-level behavior), normalized against the top scorer so
 	// the axis lands in [0, 1] the way every other self-vector score
-	// does. Strangers keep whatever the WoT engine's
-	// absent-means-unscored rule gives them — nothing.
+	// does. A peer whose decayed score has fallen below the engine's
+	// own pruning threshold gets its previous row DELETED, not
+	// skipped — decay must propagate off the axis, or a burst of
+	// serving buys a permanent trust rating that the ledger itself
+	// no longer supports.
 	if r.wotStore != nil && len(resp.Peers) > 0 {
 		top := resp.Peers[0].Score
-		if top > 0 {
-			tag := wot.Expertise + wot.AxisContribution
-			for _, p := range resp.Peers {
-				score := p.Score / top
-				if score < 0.1 {
-					// The engine's own pruning threshold: below it the
-					// write prunes to nothing anyway, so skip the write.
-					continue
+		tag := wot.Expertise + wot.AxisContribution
+		for _, p := range resp.Peers {
+			if top <= 0 {
+				break // nothing to normalize against; nothing to write
+			}
+			score := p.Score / top
+			if score < 0.1 {
+				// The engine's own pruning threshold: below it the
+				// write prunes to nothing anyway — and a stale previous
+				// write must go with it, or decay never reaches the axis.
+				if err := r.wotStore.DeleteSelfRating(ctx, tag, p.Peer); err != nil {
+					return ContributionResponse{}, fmt.Errorf("rendezvous: delete decayed contribution rating: %w", err)
 				}
-				if err := r.wotStore.SaveSelfRating(ctx, tag, p.Peer, score); err != nil {
-					return ContributionResponse{}, fmt.Errorf("rendezvous: save contribution rating: %w", err)
-				}
+				continue
+			}
+			if err := r.wotStore.SaveSelfRating(ctx, tag, p.Peer, score); err != nil {
+				return ContributionResponse{}, fmt.Errorf("rendezvous: save contribution rating: %w", err)
 			}
 		}
 	}

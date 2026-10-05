@@ -199,3 +199,24 @@ rebuilt and synced.
   position (neutral sends no overrides, the backend applies its
   defaults). The old "neutral = recency order" behavior exists only
   for consumers that pass no rank block at all (backfill merges).
+
+## Code-review outcomes (2026-10-05)
+
+Three fixes over the landed implementation (/code-review pass,
+spec axis):
+
+- **detachOffTopicSet respected only all-of semantics** — a note
+  detached from one set member was evicted from every member's
+  slice (the exact spillover the single-tag rule "only this tag's
+  assembly skips it" exists to prevent). Now any-of keeps a note
+  while one member it carries still stands; all-of drops on any
+  revoked member. Regression test:
+  TestModeration_OffTopicSetDetachRespectsMatchMode.
+- **widenThinTagFeed consulted only the set's first member** — an
+  empty multitab set asked the network for tagSet[0] only. Now
+  every member widens, consulted relays unioned across members.
+- **TagCountsResponse.Blocked's comment** claimed a blocked tag's
+  census count is "always zero" — false under the own-content
+  exception (own posts survive the purge and still count).
+  Comment corrected to "usually zero"; the behavior was already
+  right.

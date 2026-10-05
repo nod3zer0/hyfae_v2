@@ -357,9 +357,11 @@ type TagCountsRequest struct {
 type TagCountsResponse struct {
 	Tags []repository.TagCount `json:"tags"`
 	// Blocked is every currently-blocked tag, most recently blocked
-	// first — including tags with no held posts (blocked content is
-	// never stored, so a blocked tag's census count is always zero;
-	// the browser still needs the row to offer undo).
+	// first — including tags with no held posts. A blocked tag's census
+	// count is USUALLY zero (the gate refuses new blocked content), but
+	// the own-content exception survives the purge, so the user's own
+	// posts carrying the tag can still count. The browser needs the row
+	// either way, to offer undo.
 	Blocked []string `json:"blocked"`
 }
 
@@ -1083,7 +1085,37 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 	if err != nil {
 		return FeedResponse{}, err
 	}
-	consulted, err := p.widenThinTagFeed(ctx, tagSet[0], notes)
+	// A thin set feed widens over EVERY member (the single-tag day-one
+	// case is one member): widening on only the first would leave a
+	// multitab set whose first member is locally empty — but whose
+	// others have content elsewhere — asking the network for the first
+	// tag only, the same spillover-in-reverse the detach rule guards
+	// against. Consulted relays union across members so the routing
+	// observable stays one report.
+	var consulted []string
+	if len(notes) == 0 {
+		for _, tag := range tagSet {
+			memberConsulted, err := p.widenThinTagFeed(ctx, tag, notes)
+			if err != nil {
+				return FeedResponse{}, err
+			}
+			seen := make(map[string]struct{}, len(consulted))
+			for _, id := range consulted {
+				seen[id] = struct{}{}
+			}
+			for _, id := range memberConsulted {
+				if _, dup := seen[id]; !dup {
+					consulted = append(consulted, id)
+					seen[id] = struct{}{}
+				}
+			}
+		}
+	} else {
+		consulted, err = p.widenThinTagFeed(ctx, tagSet[0], notes)
+		if err != nil {
+			return FeedResponse{}, err
+		}
+	}
 	if err != nil {
 		return FeedResponse{}, err
 	}
@@ -1100,8 +1132,11 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 	// read time — the post keeps existing, keeps its stored tags, stays
 	// in every other feed; only this tag's assembly skips it. Noop in an
 	// engine without moderation or with the effects kill-switch off.
-	// A tag set detaches on any member the note carries being revoked.
-	notes = p.detachOffTopicSet(ctx, notes, tagSet)
+	// A tag set respects the set's own matching mode: all-of detaches
+	// on any member revoked (the note's whole membership is the match),
+	// any-of keeps the note as long as one member it matched still
+	// stands (detaching #a must not evict the note from #b's slice too).
+	notes = p.detachOffTopicSet(ctx, notes, tagSet, req.MatchAll)
 	if req.Rank != nil {
 		// The feed builder (main-functions ticket 04): the tag feed's
 		// composed default experience. Window + rank + pools, per the
@@ -1146,26 +1181,51 @@ func (p *Post) detachOffTopic(ctx context.Context, notes []network.Note, tag str
 	return out
 }
 
-// detachOffTopicSet is detachOffTopic for a tag set: a note leaves the
-// feed when ANY member's membership was revoked (an off-topic/<tag>
-// label removed the note from that tag, and the set's feed includes
-// that tag, so the label applies here too).
-func (p *Post) detachOffTopicSet(ctx context.Context, notes []network.Note, tagSet []string) []network.Note {
+// detachOffTopicSet is detachOffTopic for a tag set, respecting the
+// set's matching mode: all-of drops a note when any member's
+// membership was revoked (the whole-membership match is what put it
+// in the feed); any-of keeps the note while at least one member it
+// actually carries still stands — evicting a note from #b's slice
+// because #a was detached would let one off-topic verdict spill into
+// every other member's feed, the exact spillover the single-tag rule
+// ("only this tag's assembly skips it") exists to prevent.
+func (p *Post) detachOffTopicSet(ctx context.Context, notes []network.Note, tagSet []string, matchAll bool) []network.Note {
 	if p.detacher == nil || len(tagSet) == 0 || len(notes) == 0 {
 		return notes
 	}
 	out := notes[:0]
 	for _, n := range notes {
 		detached := p.detacher.DetachedTags(ctx, n.ID)
-		drop := false
-		for _, tag := range tagSet {
-			if detached[tag] {
-				drop = true
-				break
+		// The members this note actually carries (an any-of match may
+		// ride on a subset of the set), compared normalized — the
+		// exclude filter's own rule.
+		carried := make(map[string]struct{})
+		for _, t := range n.Tags {
+			t = normalizeTag(t)
+			for _, tag := range tagSet {
+				if t == tag {
+					carried[tag] = struct{}{}
+				}
 			}
 		}
-		if drop {
+		if len(carried) == 0 {
+			// The note matched through no carried member at all (an
+			// empty tag set never reaches here; defensive): keep it.
+			out = append(out, n)
 			continue
+		}
+		revoked := 0
+		for tag := range carried {
+			if detached[tag] {
+				revoked++
+			}
+		}
+		if matchAll {
+			if revoked > 0 {
+				continue // all-of: one revoked member breaks the match
+			}
+		} else if revoked >= len(carried) {
+			continue // any-of: every carried member revoked, nothing left to match on
 		}
 		out = append(out, n)
 	}

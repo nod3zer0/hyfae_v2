@@ -429,13 +429,11 @@ func (e *WoTEngine) PeerTagsFor(targetID string) []string {
 // first instance (kept as-is, no rename).
 const Expertise = "fn:"
 
-// The named axes this codebase defines so far (ticket 05's schema frame:
-// an axis is a tag under the reserved prefix, and these two are the
-// first two instances beyond ticket 02's grandfathered flag axes).
-const (
-	AxisModeration   = "moderation"
-	AxisContribution = "contribution"
-)
+// AxisContribution names the contribution axis (ticket 05's schema
+// frame: an axis is a tag under the reserved prefix). Moderation
+// expertise has no separate fn: axis — ticket 02's grandfathered
+// flag / flag:<value> axes ARE its instance of the pattern.
+const AxisContribution = "contribution"
 
 // ExpertiseTags names an expertise axis's global and per-tag
 // position in the engine's tag space.

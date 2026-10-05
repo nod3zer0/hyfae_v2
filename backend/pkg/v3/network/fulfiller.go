@@ -278,7 +278,12 @@ func (f *Fulfiller) OnFetch(request Note) bool {
 	// it, then deliver the originals verbatim over the chosen transport.
 	marker := FulfillmentMarker{Request: handle}.ToNote(f.self)
 	_ = f.conn.Fulfill([]Note{marker}, request.SeenOn)
-	_ = f.conn.FulfillOn(held, targets, prefer)
+	if err := f.conn.FulfillOn(held, targets, prefer); err != nil {
+		// Every send failed: nothing was served, so no ledger row —
+		// a failed delivery is not contribution (and OnFetch reports
+		// the non-delivery to its caller, as before).
+		return false
+	}
 	// The ledger row (ticket 05): one record per delivered fetch, naming
 	// the served ids. The delivery is matched to a want by construction
 	// — OnFetch only runs on requests peers published — so this is the

@@ -695,3 +695,38 @@ func TestModeration_FlagAcceptsWikiRevision(t *testing.T) {
 		t.Fatalf("postLabels on the revision = %+v, want the stored flag", labels.Trusted)
 	}
 }
+
+// TestModeration_OffTopicSetDetachRespectsMatchMode (code-review fix
+// over ticket 04): a tag SET detaches per its matching mode — any-of
+// keeps a note while one member it carries still stands (detaching
+// #golang must not evict the note from #rust's slice too), all-of
+// drops on any member revoked (the whole-membership match is what
+// put the note in the feed).
+func TestModeration_OffTopicSetDetachRespectsMatchMode(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUserModules(t, net, newModules(true, true, false))
+	carol := newUserModules(t, net, newModules(true, true, false))
+
+	var created post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "a post", Tags: []string{"golang", "rust"}}, &created)
+
+	// Carol (trusted by alice) flags the post off-topic for golang.
+	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: carol.pubkey(), Score: 0.9}, nil)
+	carol.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: created.Note.ID, Namespace: "annotation", Value: "off-topic/golang"}, nil)
+
+	// Any-of {golang, rust}: the note still matches on rust, so it
+	// stays — the golang detach must not spill into rust's slice.
+	var anyOf post.FeedResponse
+	alice.handle(t, "post", "feed", post.FeedRequest{Tags: []string{"golang", "rust"}}, &anyOf)
+	if len(anyOf.Posts) != 1 {
+		t.Fatalf("any-of set after the golang detach = %d posts, want 1 (rust still carries it)", len(anyOf.Posts))
+	}
+
+	// All-of {golang, rust}: the whole-membership match is broken by
+	// the golang detach, so the set drops the note.
+	var allOf post.FeedResponse
+	alice.handle(t, "post", "feed", post.FeedRequest{Tags: []string{"golang", "rust"}, MatchAll: true}, &allOf)
+	if len(allOf.Posts) != 0 {
+		t.Fatalf("all-of set after the golang detach = %d posts, want 0 (the match itself is broken)", len(allOf.Posts))
+	}
+}

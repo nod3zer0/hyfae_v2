@@ -360,3 +360,21 @@ func TestFulfiller_ServeRecorderSilentOnRejection(t *testing.T) {
 	require.False(t, f.OnFetch(fetchRequest([]Transport{TransportYggdrasil})))
 	assert.False(t, fired, "a rejected fetch must not record a serving")
 }
+
+// TestFulfiller_ServeRecorderGatedOnDelivery (code-review fix): a
+// fetch whose every send fails (all endpoints unreachable) reports
+// non-delivery and writes NO ledger row — a failed delivery is not
+// contribution.
+func TestFulfiller_ServeRecorderGatedOnDelivery(t *testing.T) {
+	f, _, view := fulfillerSetup(t, nil, 0)
+
+	fired := false
+	f.SetServeRecorder(func(string, []string) { fired = true })
+
+	// Kill the only usable transport between setup and the fetch, so
+	// FulfillOn resolves no dialable endpoint and fails every send.
+	view.SetTransportUsable(TransportWSS, false)
+
+	require.False(t, f.OnFetch(fetchRequest(nil)))
+	assert.False(t, fired, "a fetch with no usable transport must not record a serving")
+}

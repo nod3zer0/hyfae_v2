@@ -476,3 +476,38 @@ func TestContribution_EmptyLedgerIsHonestZero(t *testing.T) {
 	assert.Equal(t, 0, resp.Self.Served)
 	assert.Empty(t, resp.Peers)
 }
+
+// TestContribution_DecayPropagatesOffTheAxis (code-review fix): a peer
+// whose decayed score falls below the prune threshold gets its previous
+// fn:contribution rating DELETED, not skipped — otherwise a burst of
+// serving buys a permanent rating the ledger no longer supports.
+func TestContribution_DecayPropagatesOffTheAxis(t *testing.T) {
+	e, id, store := contributionSetup(t)
+	self := id.Signer.Pubkey()
+	_ = self
+
+	// Alice serves two notes fresh (score 2, top, normalized to 1.0).
+	recordLedger(t, store, "alice", `["n1","n2"]`, time.Now().Add(-time.Hour).Unix())
+
+	var first rendezvous.ContributionResponse
+	require.NoError(t, json.Unmarshal(invoke(t, e, "contribution", struct{}{}), &first))
+	require.Len(t, first.Peers, 1)
+	rows, err := store.WoT().LoadSelfVector(context.Background())
+	require.NoError(t, err)
+	require.Contains(t, rows["fn:contribution"], "alice", "the fresh write landed")
+
+	// Bob serves two notes so old they decay below the 0.1 floor
+	// relative to alice: his write is skipped AND his stale previous
+	// row (seeded here as what an earlier epoch would have left) is
+	// deleted by the same read.
+	require.NoError(t, store.WoT().SaveSelfRating(context.Background(), "fn:contribution", "bob", 0.5))
+	stale := time.Now().Add(-28 * 24 * time.Hour).Unix() // four half-lives: ~1/16 of alice
+	recordLedger(t, store, "bob", `["n1"]`, stale)
+
+	var second rendezvous.ContributionResponse
+	require.NoError(t, json.Unmarshal(invoke(t, e, "contribution", struct{}{}), &second))
+	rows, err = store.WoT().LoadSelfVector(context.Background())
+	require.NoError(t, err)
+	require.NotContains(t, rows["fn:contribution"], "bob", "the stale rating decayed off the axis")
+	require.Contains(t, rows["fn:contribution"], "alice", "the live rating stays")
+}

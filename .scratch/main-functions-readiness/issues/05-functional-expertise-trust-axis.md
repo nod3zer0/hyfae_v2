@@ -192,3 +192,29 @@ Open questions / deliberate scope notes:
 - The rendezvous module holds the contribution read rather than a
   new module — it is the network self-organisation surface ticket 24
   built, and the op needed no new host handles beyond ctx.Store.
+
+## Code-review outcomes (2026-10-05)
+
+Three fixes over the landed implementation (/code-review pass,
+spec axis):
+
+- **Stale fn:contribution rows**: a peer whose decayed score fell
+  below the 0.1 prune threshold kept its previously-written rating
+  forever — the skip-the-write logic left SaveSelfRating's old row
+  standing, so decay never propagated past the threshold crossing.
+  Below-threshold peers now get DeleteSelfRating'd by the same read.
+  Regression test: TestContribution_DecayPropagatesOffTheAxis.
+- **Ledger row on failed delivery**: OnFetch fired the recorder
+  after swallowing FulfillOn's error, so a fetch whose every send
+  failed still recorded a serving. FulfillOn's error now gates both
+  the return value and the ledger write. Regression test:
+  TestFulfiller_ServeRecorderGatedOnDelivery.
+- **AxisModeration dead constant removed** — the frame's doc now
+  states the honest position: moderation expertise has no separate
+  fn: axis, ticket 02's grandfathered flag axes ARE its instance
+  of the pattern. Re-add the constant when a writer exists.
+- **Ledger size bound**: PruneContributions had no production
+  caller, so the table only grew. handleContribution now prunes
+  past a ten-half-life horizon (a ~0.1% decay factor, below
+  anything the axis could see — a size cleanup, not a scoring
+  change) on every read.
