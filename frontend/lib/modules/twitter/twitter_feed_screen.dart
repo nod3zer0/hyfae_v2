@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -211,6 +212,33 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
       body: CustomScrollView(
         controller: _scrollController,
         slivers: <Widget>[
+          // Pull-to-refresh (the user's Facebook-refresh gesture): the
+          // tag slice's reopen path forces the backend's network widen
+          // past its staleness gate, so pulling down asks the relays
+          // for whatever is newest. The other slices refresh from
+          // local state as their providers do.
+          CupertinoSliverRefreshControl(
+            onRefresh: () async {
+              switch (_slice) {
+                case _TagSlice(:final tag):
+                  // Rebuild the tag controller: build() re-requests with
+                  // the widen flag (autoDispose family — invalidating is
+                  // the reopen).
+                  ref.invalidate(twitterTagFeedProvider(tag));
+                case _AllSlice():
+                  ref.read(twitterFeedProvider.notifier).refreshFeed();
+                case _FriendsSlice():
+                  // The friends provider has no public refresh: an
+                  // invalidate rebuilds it (build() re-fetches).
+                  ref.invalidate(twitterFriendsFeedProvider);
+                case _DiscoverySlice():
+                  ref.read(twitterDiscoveryFeedProvider.notifier).refresh();
+              }
+              // Hold the spinner until the slice's first result lands,
+              // bounded: a stuck spinner is worse than an early release.
+              await Future<void>.delayed(const Duration(milliseconds: 700));
+            },
+          ),
           // Search row + tag-chip rail (the sketch's top chrome)
           SliverAppBar(
             pinned: true,

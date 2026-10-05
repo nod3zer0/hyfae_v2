@@ -292,6 +292,15 @@ type FeedRequest struct {
 	// is a bounded stranger sample; neither is the builder's subject
 	// (the ticket's answer 5).
 	Rank *FeedRankParams `json:"rank"`
+	// Widen forces the thin-feed network widen past the staleness
+	// gate (the reopen gesture: the user re-entering a tag asks for
+	// whatever the relays hold past the newest local note, exactly
+	// like reloading a feed on a centralized platform — "I lot of
+	// time refresh page to get the newest"). Absent/false, the widen
+	// fires only when the newest local note is older than the
+	// staleness window; the dial-move re-requests never set it, so a
+	// composition change alone cannot reopen the query flood.
+	Widen bool `json:"widen"`
 }
 
 // FeedRankParams is the feed builder's composition config
@@ -1108,7 +1117,7 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 	// re-asking relays for a tag whose head is fresh would be a
 	// query-per-read flood.
 	var consulted []string
-	if len(notes) == 0 || p.tagFeedIsStale(notes) {
+	if len(notes) == 0 || req.Widen || p.tagFeedIsStale(notes) {
 		seen := make(map[string]struct{})
 		for _, tag := range tagSet {
 			memberConsulted, err := p.widenThinTagFeed(ctx, tag, notes)
@@ -1384,7 +1393,10 @@ func (p *Post) tagFeedIsStale(notes []network.Note) bool {
 }
 
 func (p *Post) widenThinTagFeed(ctx context.Context, tag string, local []network.Note) ([]string, error) {
-	if !p.tagFeedIsStale(local) || p.conn == nil || tag == "" {
+	// The gate was checked by the caller (empty, forced, or stale) —
+	// re-deriving it here would drop the forced-reopen path, whose
+	// whole point is widening a feed that is fresh.
+	if p.conn == nil || tag == "" {
 		return nil, nil
 	}
 	consulted := p.consultedRelayIDs(tag)

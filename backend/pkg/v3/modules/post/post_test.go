@@ -1086,6 +1086,53 @@ func TestPost_StaleTagFeedWidensAgain(t *testing.T) {
 	}
 }
 
+// TestPost_ForcedWidenOnReopen pins the reopen gesture: a Widen
+// request re-consults the relays even when the local feed is FRESH —
+// the user re-entering a tag asks for whatever is newest, exactly
+// like reloading a page on a centralized platform. The dial-move
+// re-requests never set the flag (they cannot reopen the flood), so
+// this is the only path past the staleness gate.
+func TestPost_ForcedWidenOnReopen(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	remote := network.Note{ID: "remote-newest", Content: "newest yet", Tags: []string{"mycology"}, Kind: post.Kind}
+	alice, dialer := newRoutingUser(t, net, []network.Note{remote})
+
+	// A FRESH local post: inside the staleness window, so without the
+	// flag this feed would never consult anyone (ThickLocalFeedSkips
+	// pins exactly that).
+	createAtTime(t, alice, "a fresh local post", time.Now().Unix(), "mycology")
+
+	alice.DiscoveredRelaysForTest("mycology", []network.Relay{{
+		ID:        "wss://myco.example",
+		Addresses: []network.Address{{Transport: network.TransportWSS, Addr: "wss://myco.example"}},
+		Type:      network.RelayTemp,
+	}})
+
+	// Without the flag: no dial (the fresh-feed contract).
+	var plain post.FeedResponse
+	alice.handle(t, "feed", post.FeedRequest{Tag: "mycology"}, &plain)
+	if len(dialer.dialed) != 0 {
+		t.Fatalf("dialer was asked to dial %v, want no dials on a fresh feed without the widen flag", dialer.dialed)
+	}
+
+	// With the flag: the relay is re-consulted and the newest remote
+	// post merges in.
+	var reopened post.FeedResponse
+	alice.handle(t, "feed", post.FeedRequest{Tag: "mycology", Widen: true}, &reopened)
+	if !contains(dialer.dialed, "wss://myco.example") {
+		t.Fatalf("dialer was asked to dial %v, want the discovered relay consulted on a forced widen", dialer.dialed)
+	}
+	found := false
+	for _, p := range reopened.Posts {
+		if p.Note.ID == "remote-newest" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("feed = %+v, want the newest remote post merged in on reopen", reopened.Posts)
+	}
+}
+
 func contains(list []string, want string) bool {
 	for _, s := range list {
 		if s == want {

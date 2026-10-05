@@ -58,7 +58,13 @@ class TwitterTagFeedController extends Notifier<TwitterFeedState> {
         if (ref.mounted) unawaited(refresh());
       });
     });
-    unawaited(_requestTagFeed());
+    // The build-time request is a (re)open of the tag: this provider
+    // is autoDispose, so re-entering the slice rebuilds it, and the
+    // request carries the widen flag — the backend re-consults the
+    // relays for whatever is newest even when the local feed is
+    // fresh (the user's Facebook-refresh gesture). The dial-move
+    // re-requests go through refresh(), which never widens.
+    unawaited(_requestTagFeed(widen: true));
     return const TwitterFeedState(posts: <Post>[], loading: true);
   }
 
@@ -73,7 +79,7 @@ class TwitterTagFeedController extends Notifier<TwitterFeedState> {
     unawaited(refresh());
   }
 
-  Future<void> _requestTagFeed() async {
+  Future<void> _requestTagFeed({bool widen = false}) async {
     // The dials re-meant as composition params (ticket 04's answer 4):
     // quality -> the soft floor, agreement -> the split, trust -> the
     // BoD share, recency -> the window. Neutral dials send the
@@ -98,6 +104,9 @@ class TwitterTagFeedController extends Notifier<TwitterFeedState> {
                 // backend ceiling clamps the top.
                 'limit': _pageSize,
                 if (rank.isNotEmpty) 'rank': rank,
+                // The reopen gesture (only on build): forces the
+                // backend's thin-feed widen past its staleness gate.
+                if (widen) 'widen': true,
               },
             ),
           );

@@ -564,6 +564,7 @@ _None._
 | `exclude` | `[]string` |
 | `matchAll` | `bool` |
 | `rank` | `post.FeedRankParams` |
+| `widen` | `bool` |
 
 **Response**
 

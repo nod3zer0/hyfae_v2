@@ -206,5 +206,59 @@ void main() {
         ? jsonDecode(feeds.last.payload as String)
         : feeds.last.payload;
     expect((payload['rank'] as Map<String, dynamic>)['qualityFloor'], 0.8);
+    // The debounced re-request never carries the reopen flag — a
+    // composition change alone must not force the network widen.
+    expect(payload.containsKey('widen'), isFalse);
+  });
+
+  test('reopening a tag (provider rebuild) requests with widen: true',
+      () async {
+    // The user's Facebook-refresh gesture: re-entering a tag slice
+    // rebuilds the autoDispose provider, and that build-time request
+    // carries the widen flag — the backend re-consults the relays for
+    // the newest posts even when the local feed is fresh.
+    final List<EngineRequest> requests = <EngineRequest>[];
+    final engine = MockHyfaeEngine(
+      responses: const <String, Map<String, Object?>>{
+        'post.feed': <String, Object?>{'posts': <Object?>[]},
+      },
+      onSend: requests.add,
+    );
+    final ProviderContainer container = ProviderContainer(overrides: [
+      engineProvider.overrideWithValue(engine),
+    ]);
+    addTearDown(container.dispose);
+
+    final ProviderSubscription<TwitterFeedState> s =
+        container.listen(twitterTagFeedProvider('golang'), (_, _) {});
+    addTearDown(s.close);
+
+    for (int i = 0; i < 20 && requests.isEmpty; i++) {
+      await Future<void>.delayed(Duration.zero);
+    }
+
+    final dynamic payload = requests.first.payload is String
+        ? jsonDecode(requests.first.payload as String)
+        : requests.first.payload;
+    expect(payload['widen'], isTrue,
+        reason: 'the open/reopen request forces the network widen');
+
+    // And the invalidate (pull-to-refresh on the tag slice) rebuilds
+    // the provider — the same widen-carrying open request again.
+    container.invalidate(twitterTagFeedProvider('golang'));
+    for (int i = 0; i < 20; i++) {
+      await Future<void>.delayed(Duration.zero);
+    }
+    final List<EngineRequest> feeds = requests
+        .where((EngineRequest r) =>
+            r.module == BackendEndpoints.postModule &&
+            r.operation == BackendEndpoints.twitterFeedGet)
+        .toList();
+    expect(feeds, hasLength(2));
+    final dynamic again = feeds.last.payload is String
+        ? jsonDecode(feeds.last.payload as String)
+        : feeds.last.payload;
+    expect(again['widen'], isTrue,
+        reason: 'an invalidate is a reopen: the widen flag rides again');
   });
 }
