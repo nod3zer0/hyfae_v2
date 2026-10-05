@@ -482,9 +482,7 @@ func TestContribution_EmptyLedgerIsHonestZero(t *testing.T) {
 // fn:contribution rating DELETED, not skipped — otherwise a burst of
 // serving buys a permanent rating the ledger no longer supports.
 func TestContribution_DecayPropagatesOffTheAxis(t *testing.T) {
-	e, id, store := contributionSetup(t)
-	self := id.Signer.Pubkey()
-	_ = self
+	e, _, store := contributionSetup(t)
 
 	// Alice serves two notes fresh (score 2, top, normalized to 1.0).
 	recordLedger(t, store, "alice", `["n1","n2"]`, time.Now().Add(-time.Hour).Unix())

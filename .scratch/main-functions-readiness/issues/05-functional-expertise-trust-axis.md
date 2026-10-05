@@ -218,3 +218,16 @@ spec axis):
   past a ten-half-life horizon (a ~0.1% decay factor, below
   anything the axis could see — a size cleanup, not a scoring
   change) on every read.
+
+## Code-review round 2 (2026-10-05, standards axis)
+
+Fixes applied to the round-1 fix pass: handleContribution's
+top<=0 break removed — it skipped the delete pass exactly when
+decay was most total (every peer at zero); below-threshold peers
+now always get DeleteSelfRating'd, with the zero-top case handled
+by scoring 0 rather than breaking out. OnFetch's doc contract
+updated with the new false reason (all sends failed), and the
+failure-gate comment now states the partial-failure semantics
+(FulfillOn errors only when sent == 0) and the recovery ownership
+(the requester's cap/timeout machinery, same as a crash
+mid-delivery). Dead test lines removed.

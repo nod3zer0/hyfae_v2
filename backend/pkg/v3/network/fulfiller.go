@@ -238,7 +238,8 @@ func (f *Fulfiller) OnDiscovery(request Note) bool {
 // OnFetch answers a fetch request: it delivers the requested originals verbatim if
 // it holds them and can serve a preferred transport, else it rejects with the
 // transports it can serve. Reports whether it delivered (false = ignored, gated,
-// nothing held, already served, capped, or rejected).
+// nothing held, already served, capped, rejected, or every send attempt failed —
+// the marker may have gone out, but no content did, so no ledger row either).
 func (f *Fulfiller) OnFetch(request Note) bool {
 	fr, ok := ParseFetchRequest(request)
 	if !ok {
@@ -279,9 +280,13 @@ func (f *Fulfiller) OnFetch(request Note) bool {
 	marker := FulfillmentMarker{Request: handle}.ToNote(f.self)
 	_ = f.conn.Fulfill([]Note{marker}, request.SeenOn)
 	if err := f.conn.FulfillOn(held, targets, prefer); err != nil {
-		// Every send failed: nothing was served, so no ledger row —
-		// a failed delivery is not contribution (and OnFetch reports
-		// the non-delivery to its caller, as before).
+		// Every endpoint's send failed (FulfillOn errors only when
+		// sent == 0; a partial success is a delivered fetch): nothing
+		// was served, so no ledger row — a failed delivery is not
+		// contribution. The handle stays claimed and no reject is
+		// sent: this fulfiller tried and failed, and the requester's
+		// own cap/timeout machinery owns the recovery, same as a
+		// crash mid-delivery would.
 		return false
 	}
 	// The ledger row (ticket 05): one record per delivered fetch, naming

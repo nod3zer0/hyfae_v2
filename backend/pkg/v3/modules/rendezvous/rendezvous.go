@@ -338,15 +338,17 @@ func (r *Rendezvous) handleContribution(ctx context.Context) (ContributionRespon
 	// own pruning threshold gets its previous row DELETED, not
 	// skipped — decay must propagate off the axis, or a burst of
 	// serving buys a permanent trust rating that the ledger itself
-	// no longer supports.
+	// no longer supports. That holds even when the top score itself
+	// is zero (every peer fully decayed): then every listed peer
+	// falls below the threshold and every previous row goes.
 	if r.wotStore != nil && len(resp.Peers) > 0 {
-		top := resp.Peers[0].Score
 		tag := wot.Expertise + wot.AxisContribution
+		top := resp.Peers[0].Score
 		for _, p := range resp.Peers {
-			if top <= 0 {
-				break // nothing to normalize against; nothing to write
+			score := 0.0
+			if top > 0 {
+				score = p.Score / top
 			}
-			score := p.Score / top
 			if score < 0.1 {
 				// The engine's own pruning threshold: below it the
 				// write prunes to nothing anyway — and a stale previous

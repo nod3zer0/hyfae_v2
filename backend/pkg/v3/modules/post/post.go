@@ -1093,15 +1093,12 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 	// against. Consulted relays union across members so the routing
 	// observable stays one report.
 	var consulted []string
+	seen := make(map[string]struct{})
 	if len(notes) == 0 {
 		for _, tag := range tagSet {
 			memberConsulted, err := p.widenThinTagFeed(ctx, tag, notes)
 			if err != nil {
 				return FeedResponse{}, err
-			}
-			seen := make(map[string]struct{}, len(consulted))
-			for _, id := range consulted {
-				seen[id] = struct{}{}
 			}
 			for _, id := range memberConsulted {
 				if _, dup := seen[id]; !dup {
@@ -1111,13 +1108,11 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 			}
 		}
 	} else {
-		consulted, err = p.widenThinTagFeed(ctx, tagSet[0], notes)
+		memberConsulted, err := p.widenThinTagFeed(ctx, tagSet[0], notes)
 		if err != nil {
 			return FeedResponse{}, err
 		}
-	}
-	if err != nil {
-		return FeedResponse{}, err
+		consulted = memberConsulted
 	}
 	// Re-read after the fetch: ingested notes land in storage, so the
 	// feed below is one query over the merged local+ingested set, not a

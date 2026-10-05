@@ -220,3 +220,12 @@ spec axis):
   exception (own posts survive the purge and still count).
   Comment corrected to "usually zero"; the behavior was already
   right.
+
+## Code-review round 2 (2026-10-05, standards axis)
+
+Fixes applied to the round-1 fix pass: the dead trailing
+error-check after the widen rework removed (stale scaffolding the
+rework left behind), and the widen dedup map hoisted out of the
+per-member loop (rebuilt per iteration for no reason). The suggested
+TagSet{Members, MatchAll} type extraction deferred — two call sites
+and settled wire shape; churn without a consumer.
