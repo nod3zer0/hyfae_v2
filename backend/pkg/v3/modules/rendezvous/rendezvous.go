@@ -334,32 +334,50 @@ func (r *Rendezvous) handleContribution(ctx context.Context) (ContributionRespon
 	// under the axis's global tag (contribution is not per-tag — serving
 	// is a node-level behavior), normalized against the top scorer so
 	// the axis lands in [0, 1] the way every other self-vector score
-	// does. A peer whose decayed score has fallen below the engine's
-	// own pruning threshold gets its previous row DELETED, not
-	// skipped — decay must propagate off the axis, or a burst of
-	// serving buys a permanent trust rating that the ledger itself
-	// no longer supports. That holds even when the top score itself
-	// is zero (every peer fully decayed): then every listed peer
-	// falls below the threshold and every previous row goes.
-	if r.wotStore != nil && len(resp.Peers) > 0 {
+	// does. The sync is a DIFF against the axis's current rows, not an
+	// upsert over the response: a peer whose score fell below the
+	// engine's own pruning threshold gets its previous row deleted, and
+	// so does a peer whose ledger rows were pruned past the horizon
+	// entirely (they no longer appear in the response, but their old
+	// row would otherwise survive forever) — decay must propagate off
+	// the axis either way, or a burst of serving buys a permanent trust
+	// rating the ledger no longer supports. That holds even when the
+	// top score itself is zero: every listed peer falls below the
+	// threshold and every previous row goes.
+	if r.wotStore != nil {
 		tag := wot.Expertise + wot.AxisContribution
-		top := resp.Peers[0].Score
+		// keep is who the axis must hold when this read is done: every
+		// above-threshold peer. Existing rows not in keep are stale by
+		// construction — the read just recomputed the axis's whole
+		// source of truth.
+		keep := map[string]float64{}
+		top := 0.0
+		if len(resp.Peers) > 0 {
+			top = resp.Peers[0].Score
+		}
 		for _, p := range resp.Peers {
 			score := 0.0
 			if top > 0 {
 				score = p.Score / top
 			}
-			if score < 0.1 {
-				// The engine's own pruning threshold: below it the
-				// write prunes to nothing anyway — and a stale previous
-				// write must go with it, or decay never reaches the axis.
-				if err := r.wotStore.DeleteSelfRating(ctx, tag, p.Peer); err != nil {
+			if score >= 0.1 {
+				keep[p.Peer] = score
+			}
+		}
+		existing, err := r.wotStore.LoadSelfVector(ctx)
+		if err != nil {
+			return ContributionResponse{}, fmt.Errorf("rendezvous: load contribution ratings: %w", err)
+		}
+		for peer, score := range keep {
+			if err := r.wotStore.SaveSelfRating(ctx, tag, peer, score); err != nil {
+				return ContributionResponse{}, fmt.Errorf("rendezvous: save contribution rating: %w", err)
+			}
+		}
+		for peer := range existing[tag] {
+			if _, held := keep[peer]; !held {
+				if err := r.wotStore.DeleteSelfRating(ctx, tag, peer); err != nil {
 					return ContributionResponse{}, fmt.Errorf("rendezvous: delete decayed contribution rating: %w", err)
 				}
-				continue
-			}
-			if err := r.wotStore.SaveSelfRating(ctx, tag, p.Peer, score); err != nil {
-				return ContributionResponse{}, fmt.Errorf("rendezvous: save contribution rating: %w", err)
 			}
 		}
 	}

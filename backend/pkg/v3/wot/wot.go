@@ -420,13 +420,15 @@ func (e *WoTEngine) PeerTagsFor(targetID string) []string {
 
 // Expertise is the functional-expertise axis's reserved tag prefix
 // (main-functions ticket 05): a global axis lives at
-// "fn:<axis>" (e.g. fn:moderation, fn:contribution) and a per-tag
-// offset at "fn:<axis>:<tag>" (e.g. fn:moderation:golang). The WoT
+// "fn:<axis>" (e.g. fn:contribution) and a per-tag offset at
+// "fn:<axis>:<tag>" (e.g. fn:some-axis:golang — contribution itself
+// never has one, serving being a node-level behavior). The WoT
 // engine is the instance, the tag is the axis — any number of
 // expertise axes ride the existing 2-hop recalculation, IngestBulk
 // gossip snapshots, and gatekeeping with zero schema change. Ticket
 // 02's flag / flag:<value> axes are grandfathered as the pattern's
-// first instance (kept as-is, no rename).
+// first instance (kept as-is, no rename) and ARE moderation's
+// instance of the pattern — there is no separate fn:moderation.
 const Expertise = "fn:"
 
 // AxisContribution names the contribution axis (ticket 05's schema

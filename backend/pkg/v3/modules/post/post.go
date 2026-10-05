@@ -1091,10 +1091,13 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 	// others have content elsewhere — asking the network for the first
 	// tag only, the same spillover-in-reverse the detach rule guards
 	// against. Consulted relays union across members so the routing
-	// observable stays one report.
+	// observable stays one report. Non-empty local feeds never widen
+	// (widenThinTagFeed's own first guard), so the else-branch leaves
+	// consulted nil — the single-tag day-one path reaches this exact
+	// state whenever the local tag has content.
 	var consulted []string
-	seen := make(map[string]struct{})
 	if len(notes) == 0 {
+		seen := make(map[string]struct{})
 		for _, tag := range tagSet {
 			memberConsulted, err := p.widenThinTagFeed(ctx, tag, notes)
 			if err != nil {
@@ -1107,12 +1110,6 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 				}
 			}
 		}
-	} else {
-		memberConsulted, err := p.widenThinTagFeed(ctx, tagSet[0], notes)
-		if err != nil {
-			return FeedResponse{}, err
-		}
-		consulted = memberConsulted
 	}
 	// Re-read after the fetch: ingested notes land in storage, so the
 	// feed below is one query over the merged local+ingested set, not a

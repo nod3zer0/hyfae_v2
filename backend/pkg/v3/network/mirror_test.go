@@ -1,6 +1,7 @@
 package network
 
 import (
+	"fmt"
 	"sync"
 	"testing"
 
@@ -14,6 +15,11 @@ import (
 // assert which relays actually received a note.
 type recordingDialer struct {
 	transport Transport
+	// refuse, when true, makes every Dial fail — the "endpoint
+	// resolves but the connection is refused" state (used by the
+	// Fulfiller's failed-delivery test, where transport usability is
+	// fine and the DIAL is what breaks).
+	refuse bool
 	mu        sync.Mutex
 	conns     map[string]*fakeConn
 }
@@ -22,6 +28,9 @@ func (d *recordingDialer) Transport() Transport { return d.transport }
 func (d *recordingDialer) Dial(addr Address) (Conn, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	if d.refuse {
+		return nil, fmt.Errorf("connection refused")
+	}
 	if d.conns == nil {
 		d.conns = make(map[string]*fakeConn)
 	}

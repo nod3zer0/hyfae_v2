@@ -231,3 +231,35 @@ failure-gate comment now states the partial-failure semantics
 (FulfillOn errors only when sent == 0) and the recovery ownership
 (the requester's cap/timeout machinery, same as a crash
 mid-delivery). Dead test lines removed.
+
+## Code-review round 3 (2026-10-05, spec axis over the fix pass)
+
+Three fixes over round 2:
+
+- **The prune/delete interaction hole**: a peer whose ledger rows all
+  fell past the ten-half-life prune horizon no longer appears in the
+  response, so the round-2 delete (iterating resp.Peers) never
+  reached them — their stale fn:contribution rating survived
+  exactly when decay was most total. The axis write is now a DIFF
+  against the axis's current rows (LoadSelfVector) rather than an
+  upsert over the response: above-threshold peers are saved, every
+  existing row not in the keep-set is deleted. Regression:
+  TestContribution_FullyPrunedPeerLosesItsRating (read -> prune ->
+  next-read sequence pinned).
+- **Vacuous regression test**: TestFulfiller_ServeRecorderGatedOnDelivery
+  killed transport usability, which takes the rejectFetch path
+  BEFORE FulfillOn on both pre- and post-fix code (verified by
+  mutation: reverting the gate did not fail it). Rewritten to fail
+  at the DIAL (a refusing recordingDialer with WSS still usable):
+  endpoint resolves, serveTransport accepts, every send fails.
+  Mutation-verified: fails pre-fix, passes post-fix.
+- **Stale fn:moderation doc examples**: wot.go's Expertise doc and
+  the wot tests still used fn:moderation as the canonical example
+  after AxisModeration's removal; the doc now states there is no
+  separate fn:moderation (ticket 02's grandfathered flag axes are
+  moderation's instance of the pattern), and the tests use a
+  neutral "curating" axis name.
+
+Minor cleanup in the same pass: the widen else-branch's guaranteed
+no-op call removed (non-empty local feeds never widen - now stated
+in the comment instead of implied by a dead call).

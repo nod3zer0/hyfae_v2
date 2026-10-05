@@ -362,19 +362,36 @@ func TestFulfiller_ServeRecorderSilentOnRejection(t *testing.T) {
 }
 
 // TestFulfiller_ServeRecorderGatedOnDelivery (code-review fix): a
-// fetch whose every send fails (all endpoints unreachable) reports
-// non-delivery and writes NO ledger row — a failed delivery is not
-// contribution.
+// fetch whose every send fails (endpoints resolve and serveTransport
+// accepts, but every dial fails) reports non-delivery and writes NO
+// ledger row — a failed delivery is not contribution. The failure is
+// at the DIAL, not the transport-usable check: killing the transport
+// would take the rejectFetch path before FulfillOn ever runs, which
+// would make this test vacuous (the recorder is never reached on
+// either side of the fix).
 func TestFulfiller_ServeRecorderGatedOnDelivery(t *testing.T) {
-	f, _, view := fulfillerSetup(t, nil, 0)
+	// Same shape as fulfillerSetup, but over a dialer that resolves
+	// (WSS usable, endpoint known) yet refuses every connection — the
+	// only state where FulfillOn itself reports all-sends-failed.
+	view := NewNetworkView()
+	view.SetTransportUsable(TransportWSS, true)
+	view.SetTransportUsable(TransportYggdrasil, false)
+	view.SetTransportUsable(TransportP2P, false)
+	view.SetTransportUsable(TransportI2P, false)
+	view.SetTransportUsable(TransportTor, false)
+	refusing := &recordingDialer{transport: TransportWSS, refuse: true}
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	mgr.RegisterDialer(refusing)
+
+	store := NewNoteStore(8)
+	store.Put(Note{ID: "n1", Kind: 1, Author: contact("author"), Content: "the reply", Raw: []byte("signed-n1"), ReplyTo: &NoteRef{ID: "E"}})
+
+	f := NewFulfiller(mgr, store, contact("self"), nil, 0)
+	f.JitterMax = 0
 
 	fired := false
 	f.SetServeRecorder(func(string, []string) { fired = true })
 
-	// Kill the only usable transport between setup and the fetch, so
-	// FulfillOn resolves no dialable endpoint and fails every send.
-	view.SetTransportUsable(TransportWSS, false)
-
 	require.False(t, f.OnFetch(fetchRequest(nil)))
-	assert.False(t, fired, "a fetch with no usable transport must not record a serving")
+	assert.False(t, fired, "a fetch whose every dial failed must not record a serving")
 }

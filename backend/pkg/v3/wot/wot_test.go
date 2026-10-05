@@ -556,9 +556,9 @@ func TestExpertiseTags_NamesGlobalAndPerTag(t *testing.T) {
 	assert.Equal(t, "fn:contribution", global)
 	assert.Equal(t, "fn:contribution:", perTag)
 
-	global, perTag = ExpertiseTags("moderation", "golang")
-	assert.Equal(t, "fn:moderation", global)
-	assert.Equal(t, "fn:moderation:golang", perTag)
+	global, perTag = ExpertiseTags("curating", "golang")
+	assert.Equal(t, "fn:curating", global)
+	assert.Equal(t, "fn:curating:golang", perTag)
 }
 
 // TestBlend_ShrinkageCombinations pins the Bayesian-shrinkage blend's
@@ -585,23 +585,23 @@ func TestBlend_ShrinkageCombinations(t *testing.T) {
 // otherwise, and a wholly unscored node stays unscored.
 func TestExpertiseScore_BlendsGlobalAndPerTag(t *testing.T) {
 	e := NewWoTEngine(DefaultConfig())
-	e.SetSelf("fn:moderation", "bob", 0.5)
-	e.SetSelf("fn:moderation:golang", "bob", 0.9)
-	e.SetSelf("fn:moderation", "carol", 0.4)
+	e.SetSelf("fn:curating", "bob", 0.5)
+	e.SetSelf("fn:curating:golang", "bob", 0.9)
+	e.SetSelf("fn:curating", "carol", 0.4)
 	e.RecalculateScores()
 
-	v, found := e.ExpertiseScore("moderation", "golang", "bob")
+	v, found := e.ExpertiseScore("curating", "golang", "bob")
 	assert.True(t, found)
 	assert.InDelta(t, 0.7*0.9+0.3*0.5, v, eps, "both positions blend at 0.7 on the specific side")
 
-	v, found = e.ExpertiseScore("moderation", "rust", "bob")
+	v, found = e.ExpertiseScore("curating", "rust", "bob")
 	assert.True(t, found)
 	assert.InDelta(t, 0.5, v, eps, "no per-tag position: the global prior carries")
 
-	v, found = e.ExpertiseScore("moderation", "golang", "carol")
+	v, found = e.ExpertiseScore("curating", "golang", "carol")
 	assert.True(t, found)
 	assert.InDelta(t, 0.4, v, eps, "a global-only scorer reads the same on every tag")
 
-	_, found = e.ExpertiseScore("moderation", "golang", "nobody")
+	_, found = e.ExpertiseScore("curating", "golang", "nobody")
 	assert.False(t, found, "a stranger on the axis stays unscored, not zero")
 }

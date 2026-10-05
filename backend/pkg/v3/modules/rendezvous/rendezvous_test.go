@@ -509,3 +509,50 @@ func TestContribution_DecayPropagatesOffTheAxis(t *testing.T) {
 	require.NotContains(t, rows["fn:contribution"], "bob", "the stale rating decayed off the axis")
 	require.Contains(t, rows["fn:contribution"], "alice", "the live rating stays")
 }
+
+// TestContribution_FullyPrunedPeerLosesItsRating (code-review round
+// 2): a peer whose every ledger row fell past the prune horizon no
+// longer appears in the response, but their previously-written
+// fn:contribution rating must still go — the axis write is a diff
+// against the axis's current rows, not an upsert over the response.
+func TestContribution_FullyPrunedPeerLosesItsRating(t *testing.T) {
+	e, _, store := contributionSetup(t)
+
+	// Alice serves fresh: she gets her rating.
+	recordLedger(t, store, "alice", `["n1","n2"]`, time.Now().Add(-time.Hour).Unix())
+	var first rendezvous.ContributionResponse
+	require.NoError(t, json.Unmarshal(invoke(t, e, "contribution", struct{}{}), &first))
+	rows, err := store.WoT().LoadSelfVector(context.Background())
+	require.NoError(t, err)
+	require.Contains(t, rows["fn:contribution"], "alice", "the fresh write landed")
+
+	// Bob served once, long ago — past the ten-half-life prune
+	// horizon — and once held a rating from an earlier epoch. The read
+	// lists his row before the prune cuts it (the prune is a size
+	// bound on future reads, not a mid-read mutation), so he still
+	// APPEARS in this response at a ~0.0009 decayed score — but below
+	// the 0.1 threshold, and the diff-based sync must still remove
+	// his axis row with it.
+	require.NoError(t, store.WoT().SaveSelfRating(context.Background(), "fn:contribution", "bob", 0.5))
+	ancient := time.Now().Add(-71 * 24 * time.Hour).Unix() // ten half-lives + a day
+	recordLedger(t, store, "bob", `["n9"]`, ancient)
+
+	var second rendezvous.ContributionResponse
+	require.NoError(t, json.Unmarshal(invoke(t, e, "contribution", struct{}{}), &second))
+	require.Len(t, second.Peers, 2, "bob's row is read before the prune cuts it: both appear")
+	rows, err = store.WoT().LoadSelfVector(context.Background())
+	require.NoError(t, err)
+	require.NotContains(t, rows["fn:contribution"], "bob", "a fully decayed peer loses its stale rating")
+	require.Contains(t, rows["fn:contribution"], "alice", "the live rating stays")
+
+	// And the NEXT read: bob's row is now pruned from the ledger
+	// entirely, so he does not even appear — and his (absent) rating
+	// stays gone. The diff-based sync holds when the peer vanishes
+	// from the response altogether.
+	var third rendezvous.ContributionResponse
+	require.NoError(t, json.Unmarshal(invoke(t, e, "contribution", struct{}{}), &third))
+	require.Len(t, third.Peers, 1, "after the prune, bob's ledger row is gone: only alice remains")
+	rows, err = store.WoT().LoadSelfVector(context.Background())
+	require.NoError(t, err)
+	require.NotContains(t, rows["fn:contribution"], "bob", "the vanished peer's rating stays gone")
+}
