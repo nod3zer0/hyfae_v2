@@ -53,6 +53,64 @@ func (c *ConnectionManager) RegisterDialer(d Dialer) {
 	c.dialers[d.Transport()] = d
 }
 
+// dialConcurrency bounds how many endpoints one fan-out works over at once.
+// High enough for any realistic plan (the bootstrap seeds plus a user's pins
+// fit well under it), low enough that a plan assembled against a wall of
+// stale outbox entries cannot spray unbounded dials across the network.
+const dialConcurrency = 8
+
+// fanOutEndpoints runs fn for every endpoint concurrently, bounded by
+// dialConcurrency, and waits for all of them. fn records its own outcome into
+// caller-owned per-index state: each goroutine owns index i and nothing else
+// touches that slot, so no locking is needed here.
+//
+// Every fan-out in this file used to be a serial `for _, ep := range
+// endpoints` loop, and serial sums the worst case instead of taking it: a
+// relay that is down costs the full dial timeout merely to fail (measured on
+// this tree's own WSSDialer — nos.lol and relay.nostr.band each at exactly the
+// timeout from a network that cannot reach them, relay.damus.io at 0.7s), so
+// one cold Query over the bootstrap set cost ~21s, ~20s of it waiting on
+// relays that were never going to answer. That charge landed inline on the
+// app's first reads. Concurrent, the cost is the slowest single endpoint.
+//
+// What stays serial is everything observable: callers collect per-index
+// results and assemble them in plan order afterwards, so merged note order,
+// SeenOn origins, the subbed list, and the "last:" error keep exactly the
+// values the serial loop produced. Nothing is raced into a shared slice, and
+// no result depends on which relay answered first. Concurrency is also
+// endpoint-keyed — the pool holds one Conn per relay and dial dedups
+// concurrent callers — so two goroutines never drive one connection.
+func fanOutEndpoints(endpoints []Endpoint, fn func(i int, ep Endpoint)) {
+	sem := make(chan struct{}, dialConcurrency)
+	var wg sync.WaitGroup
+	for i, ep := range endpoints {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			fn(i, ep)
+		}()
+	}
+	wg.Wait()
+}
+
+// dialResult is one endpoint's outcome from dialAll.
+type dialResult struct {
+	conn Conn
+	err  error
+}
+
+// dialAll connects every endpoint concurrently. results[i] corresponds to
+// endpoints[i]; a nil conn means that dial failed, with its error preserved.
+func (c *ConnectionManager) dialAll(endpoints []Endpoint) []dialResult {
+	results := make([]dialResult, len(endpoints))
+	fanOutEndpoints(endpoints, func(i int, ep Endpoint) {
+		results[i].conn, results[i].err = c.dial(ep)
+	})
+	return results
+}
+
 // Publish sends a note to every endpoint Rendezvous selects for it: the author's
 // outbox for discovery plus the inbox relays of everyone the note addresses. The
 // post-vs-reply distinction lives entirely in the note's recipient set, so this
@@ -88,12 +146,18 @@ func (c *ConnectionManager) Mirror(note Note) error {
 
 // publishTo sends note to every endpoint, best-effort: a failed relay is skipped
 // and recorded unhealthy. Returns an error only when every endpoint failed.
+//
+// Dials fan out concurrently (dialAll); the publishes themselves stay serial,
+// and in plan order — go-nostr's Publish is not documented safe for concurrent
+// use on one relay, and preserving order keeps the "last:" error the serial
+// loop reported the same error, not one raced into place.
 func (c *ConnectionManager) publishTo(note Note, endpoints []Endpoint, op string) error {
+	dials := c.dialAll(endpoints)
 	var lastErr error
 	sent := 0
 
-	for _, ep := range endpoints {
-		conn, err := c.dial(ep)
+	for i, ep := range endpoints {
+		conn, err := dials[i].conn, dials[i].err
 		if err != nil {
 			lastErr = err
 			continue
@@ -119,6 +183,10 @@ func (c *ConnectionManager) publishTo(note Note, endpoints []Endpoint, op string
 //
 // Fan-in is best-effort: a failed relay is skipped. An error is returned only
 // when every endpoint failed to produce results.
+//
+// The dials fan out concurrently; the queries themselves run serially in plan
+// order and the merge below is unchanged, so a note's position in out and its
+// SeenOn origin list come out identical to the serial implementation's.
 func (c *ConnectionManager) Query(filter Filter) ([]Note, error) {
 	var endpoints []Endpoint
 	if filter.Mode == QueryHistorical {
@@ -134,13 +202,14 @@ func (c *ConnectionManager) Query(filter Filter) ([]Note, error) {
 		// read is never the message.
 		endpoints = c.rendezvous.rankEndpoints(DefaultBootstrapRelays)
 	}
+	dials := c.dialAll(endpoints)
 	var out []Note
 	idx := make(map[string]int) // note ID -> position in out, for merging origins
 	var lastErr error
 	ok := false
 
-	for _, ep := range endpoints {
-		conn, err := c.dial(ep)
+	for di, ep := range endpoints {
+		conn, err := dials[di].conn, dials[di].err
 		if err != nil {
 			lastErr = err
 			continue
@@ -185,6 +254,16 @@ func (c *ConnectionManager) Query(filter Filter) ([]Note, error) {
 // receiving no events at all. The fallback only ever applies to a plan that
 // would be empty, so every already-selectable filter keeps exactly its
 // previous result.
+//
+// Dial-and-subscribe fans out concurrently, which is what this method's share
+// of boot cost consisted of: the ingestion pump stands three subscriptions,
+// each previously paying every endpoint's dial timeout in turn. The bookkeeping
+// that follows — incSub, the cancels list, subbed, one mux goroutine per live
+// sub — is assembled serially in plan order, so the returned Subscription is
+// the same object the serial loop built. An event that arrives on a
+// subscription during the fan-out is not lost: each sub's forwarding goroutine
+// blocks on its unbuffered send until this method's mux goroutine starts
+// reading it.
 func (c *ConnectionManager) Subscribe(filter Filter) (*Subscription, error) {
 	endpoints := c.rendezvous.GetOptimalRelays(filter)
 	if len(endpoints) == 0 {
@@ -201,6 +280,27 @@ func (c *ConnectionManager) Subscribe(filter Filter) (*Subscription, error) {
 		endpoints = c.rendezvous.rankEndpoints(fallback)
 	}
 
+	type subAttempt struct {
+		ch     <-chan Note
+		cancel func()
+		err    error
+	}
+	attempts := make([]subAttempt, len(endpoints))
+	fanOutEndpoints(endpoints, func(i int, ep Endpoint) {
+		conn, err := c.dial(ep)
+		if err != nil {
+			attempts[i].err = err
+			return
+		}
+		ch, cancel, err := conn.Subscribe(filter)
+		if err != nil {
+			c.view.RecordDial(ep, err)
+			attempts[i].err = err
+			return
+		}
+		attempts[i].ch, attempts[i].cancel = ch, cancel
+	})
+
 	out := make(chan Note)
 	done := make(chan struct{})
 	var wg sync.WaitGroup
@@ -208,21 +308,14 @@ func (c *ConnectionManager) Subscribe(filter Filter) (*Subscription, error) {
 	var subbed []string
 	var lastErr error
 
-	for _, ep := range endpoints {
-		conn, err := c.dial(ep)
-		if err != nil {
-			lastErr = err
-			continue
-		}
-		ch, cancel, err := conn.Subscribe(filter)
-		if err != nil {
-			c.view.RecordDial(ep, err)
-			lastErr = err
+	for i, ep := range endpoints {
+		if attempts[i].err != nil {
+			lastErr = attempts[i].err
 			continue
 		}
 		relayID := ep.Relay.ID
 		c.incSub(relayID)
-		cancels = append(cancels, cancel)
+		cancels = append(cancels, attempts[i].cancel)
 		subbed = append(subbed, relayID)
 
 		wg.Add(1)
@@ -244,7 +337,7 @@ func (c *ConnectionManager) Subscribe(filter Filter) (*Subscription, error) {
 					return
 				}
 			}
-		}(ch, relayID)
+		}(attempts[i].ch, relayID)
 	}
 
 	if len(subbed) == 0 {
@@ -295,10 +388,11 @@ func (c *ConnectionManager) FulfillOn(notes []Note, relayIDs []string, prefer []
 	if len(notes) == 0 || len(endpoints) == 0 {
 		return nil
 	}
+	dials := c.dialAll(endpoints)
 	var lastErr error
 	sent := 0
-	for _, ep := range endpoints {
-		conn, err := c.dial(ep)
+	for di, ep := range endpoints {
+		conn, err := dials[di].conn, dials[di].err
 		if err != nil {
 			lastErr = err
 			continue

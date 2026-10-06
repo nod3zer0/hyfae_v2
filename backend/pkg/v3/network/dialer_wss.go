@@ -12,16 +12,25 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
 )
 
-// defaultWSSTimeout bounds a single dial/publish/query round trip when no
-// explicit timeout is configured.
+// defaultWSSTimeout bounds a single publish/query round trip when no explicit
+// timeout is configured.
 const defaultWSSTimeout = 10 * time.Second
+
+// defaultDialTimeout bounds establishing a connection, which is separate
+// because it fails differently: a healthy relay handshakes in well under a
+// second (measured 0.6s to relay.damus.io from a normal network), while an
+// unreachable one blocks for the whole budget. Sharing one 10s budget between
+// the two meant a relay that is simply down held every fan-out open for 10s
+// per attempt; the round trips keep the longer budget because a slow-but-live
+// relay can genuinely need it.
+const defaultDialTimeout = 3 * time.Second
 
 // WSSDialer is the live Dialer for plain websocket Nostr relays — the one
 // transport that has ever actually worked in this codebase, and the
 // minimum needed for the network layer to talk to a real relay at all.
 type WSSDialer struct {
 	// DialTimeout bounds how long a single Dial waits to connect. Zero
-	// uses defaultWSSTimeout.
+	// uses defaultDialTimeout.
 	DialTimeout time.Duration
 }
 
@@ -35,7 +44,7 @@ func (d *WSSDialer) Transport() Transport { return TransportWSS }
 func (d *WSSDialer) Dial(addr Address) (Conn, error) {
 	timeout := d.DialTimeout
 	if timeout == 0 {
-		timeout = defaultWSSTimeout
+		timeout = defaultDialTimeout
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()

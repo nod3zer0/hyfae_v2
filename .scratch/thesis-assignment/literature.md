@@ -4,11 +4,12 @@ The IS field is orientation for the student, not the thesis bibliography (that i
 entries and is judged separately). 8–14 entries is normal; primary sources first; including
 the specifications the system is built on shows the guarantor the topic is grounded.
 
-This list is **re-centred on the slimmed assignment's graded core**: the trust model and
-trust-weighted moderation (requirements d, e), the Nostr substrate (b, c), and the survey
-that anchors them (a). The delivery-layer citations (Bitswap, libp2p paper) the earlier
-list carried were tied to the now-demoted delivery requirement; they moved to the optional
-tail. Entries were verified against `Fithesis4-diplomka/example.bib`; where a paper is
+This list is **re-centred on the assignment's graded core**: the trust model and
+trust-weighted moderation (requirements d, e) over distributed storage and delivery (c),
+the Nostr substrate (b), and the survey that anchors them (a). The delivery-layer citations
+(Bitswap, libp2p paper) had been moved to an optional tail when delivery sat outside the
+graded list; distributed storage is graded item (c) again, so they are back in scope below.
+Entries were verified against `Fithesis4-diplomka/example.bib`; where a paper is
 genuinely absent from that file it is tagged **[new]** and must be acquired before the
 thesis text cites it. Spot-check against the primary source before pasting anyway — the
 IS field cannot be edited after confirmation, and this session found real errors in the
@@ -40,19 +41,32 @@ corpus's own verification notes (see "Bibliography state" below).
    is **absent from `example.bib`** — zero occurrences of "Richardson" anywhere in the bib
    or the three literature notes. **[new]** Add it if requirement (d)'s discussion of
    bounded-depth propagation cites its predecessors, which it should.
-6. **Kamvar, S. D., Schlosser, M. T., Garcia-Molina, H.** *The EigenTrust Algorithm for
+6. **Jøsang, A.** *Subjective Logic: A Formalism for Reasoning Under Uncertainty.*
+   Springer, 2016, doi:10.1007/978-3-319-42337-1. `[bib:Josang2016SubjectiveLogic]` — **the
+   monograph on subjective trust**: belief, disbelief and uncertainty as first-class
+   opinion components, with discounting and consensus operators for propagating them along
+   trust paths. The formal uncertainty-calculus literature that damped multi-hop
+   propagation is positioned against, and the natural companion to Golbeck (empirical
+   subjective trust in social networks) and Massa–Avesani (bounded-depth) for requirement
+   (d). Already cited in the old draft's propagation section. ⚠ Two fixes when reworking
+   the bib: the entry is typed `@article` with an empty `journal` — it is a Springer
+   **monograph**, retype as `@book`; and the old tex cites this key as the source of
+   "Three-Valued Subjective Logic" (`fi-pdflatex.tex:2157`) while 3VSL is **Huang &
+   Nicol's** framework (`[bib:Huang2019ThreeValuedLogic]` — the bib's own annotation says
+   so; Jøsang's SL is what 3VSL extends). Correct the attribution when mining that section.
+7. **Kamvar, S. D., Schlosser, M. T., Garcia-Molina, H.** *The EigenTrust Algorithm for
    Reputation Management in P2P Networks.* WWW 2003. **[new]** — genuinely absent
    (case-insensitively confirmed). The canonical global-reputation baseline; the thesis's
    local, reader-scoped trust is the deliberate contrast, so the survey (a) needs it as
    the position marker.
-7. **Douceur, C.** *The Sybil Attack.* IPTPS 2002. `[bib:Douceur2002SybilAttack]`, plus
+8. **Douceur, C.** *The Sybil Attack.* IPTPS 2002. `[bib:Douceur2002SybilAttack]`, plus
    `[bib:Yu2006SybilGuardDefending, bib:Yu2008SybilLimit, bib:Cao2012SybilDefender]` —
    together these support the assignment's honest claim that no sybil defence is claimed:
    the published defences need graphs far larger than this system's.
 
 ## Moderation and community verification (requirement e — the graded core)
 
-8. **Hormozdiari, F., Chen, W.-M., Cho, Y.** *Crowdsourced Fact-Checking through Community
+9. **Hormozdiari, F., Chen, W.-M., Cho, Y.** *Crowdsourced Fact-Checking through Community
    Notes.* arXiv, 2023. `[bib:arXivCommunityNotes]` — X's Community Notes, the centralised
    counterpart the trust-weighted tally is positioned against; the closest available
    methodology template for requirement (g)'s flag-tally evaluation.
@@ -60,7 +74,7 @@ corpus's own verification notes (see "Bibliography state" below).
    no venue) — do not cite it in the thesis text. A **real Community Notes evaluation
    paper** is still **[new]** — acquire one before (e)'s write-up leans on Community Notes
    comparisons.
-9. **Shapiro, M., Preguiça, N., Baquero, C., Zawirski, M.** *Conflict-Free Replicated Data
+10. **Shapiro, M., Preguiça, N., Baquero, C., Zawirski, M.** *Conflict-Free Replicated Data
    Types.* SSS 2011, Springer, 386–400, doi:10.1007/978-3-642-24550-3_29.
    `[bib:Shapiro2011CRDT]` — kept although the wiki is no longer graded: the old draft
    repeatedly promises a "CRDT-based collaborative wiki (Yjs/Automerge compatible)"
@@ -71,20 +85,24 @@ corpus's own verification notes (see "Bibliography state" below).
    the *same paper* (Conflict-Free Replicated JSON Datatype, TPDS 28(10)) under two keys —
    and `Kleppmann2017Automerge` types it `@inproceedings` with a journal in `booktitle`.
    Merge into one entry.
-10. **Vosoughi, S., Roy, D., Aral, S.** *The Spread of True and False News Online.* Science
+11. **Vosoughi, S., Roy, D., Aral, S.** *The Spread of True and False News Online.* Science
     359(6380), 2018. `[bib:MITMisinformationSpeed]` — the motivation chapter's empirical anchor.
 
-## Optional tail — only if the delivery chapter is written up in detail
+## Storage and delivery (requirement c)
 
-11. **Maymounkov, P., Mazières, D.** *Kademlia: A Peer-to-Peer Information System Based on
+12. **Maymounkov, P., Mazières, D.** *Kademlia: A Peer-to-Peer Information System Based on
     the XOR Metric.* IPTPS 2002. `[bib:Maymounkov2002Kademlia]` — cited as the **rejected**
     alternative: the design deliberately uses no DHT.
-12. **Benet, J.** *IPFS — Content Addressed, Versioned, P2P File System.* arXiv:1407.3561,
+13. **Benet, J.** *IPFS — Content Addressed, Versioned, P2P File System.* arXiv:1407.3561,
     2014. `[bib:Benet2014IPFS]`; **Yggdrasil Network** documentation
     (https://yggdrasil-network.github.io/, `[bib:YggdrasilNetwork]`); and a **libp2p** and a
     **Bitswap** citation (both **[new]** — the bib has only the `libp2p.io` `@online`) —
-    the delivery/media baseline set, needed only if the demoted delivery chapter gets
-    thesis space.
+    the delivery/media baseline set for (c), and the pair the thesis must actually cite:
+    content-addressed retrieval over a wantlist is Bitswap, and it arrives here through a
+    libp2p host. Both are genuinely absent from the bib, so acquire real records (Benet's
+    IPFS paper covers UnixFS/Bitswap informally; for Bitswap cite the spec at
+    specs.filecoin.io/bitswap, for libp2p the paper behind the `libp2p.io` site) before the
+    (c) chapter cites them.
 
 ---
 
@@ -123,7 +141,8 @@ kind with `grep -i`.
    `libp2p.io` `@online`), and **any real Community Notes evaluation** — `OUPCommunityNotes`
    has the publisher as author and no venue, which is a placeholder. The absences matter
    where the graded core leans on them: EigenTrust and Richardson–Kumar for (d), a real
-   Community Notes evaluation for (e); Bitswap/libp2p only for the demoted delivery chapter.
+   Community Notes evaluation for (e), and Bitswap/libp2p for (c) — storage and delivery is
+   a graded requirement again, so those two are no longer optional.
 6. **MoleTrust is fine; only its key is cryptic.** `Massa2007MoleTrust` correctly attributes
    "Trust-aware Recommender Systems" to Massa & Avesani, RecSys 2007, with the right DOI.
    Nothing is misattributed. Richardson–Kumar–Srinivasan (SDM 2003) is simply **absent** —
@@ -143,8 +162,10 @@ kind with `grep -i`.
 
 ## Before pasting into IS
 
-- [ ] paste items 1–10 (drop 11–12 unless the delivery chapter is written up); never
-      drop 1, 4, 5, 7, 8
+- [ ] paste items 1–11 by default (that lands the list at 11, inside the 8–14 norm); add
+      12–13 if there is room — (c) is graded now, so the delivery set is no longer
+      deferrable in the thesis text even if the IS field stays at 11; never drop 1, 4, 5,
+      6, 8, 9
 - [ ] if Richardson–Kumar, EigenTrust or a real Community Notes evaluation is used in the
       thesis text, add the real records to `example.bib` — they are genuinely absent, not
       just uncited

@@ -1378,3 +1378,51 @@ func TestFollowDoesNotFreezeRequestChannel(t *testing.T) {
 	}
 
 }
+
+// TestInitDoesNotBlockOnPumpDials pins the cold-start fix (user report: "it
+// takes really long to start the app ... it should boot right away and load
+// new posts as app is used"). InitEngine used to stand the ingestion pump
+// inline, and standing it means dialing every planned relay: three
+// subscriptions over a bootstrap plan containing unreachable relays held
+// hy_init — which the Dart side awaits before its first frame — for the full
+// dial timeout of every one of them (measured ~21s serial, ~10s parallel).
+// The pump now stands through standPump, the same handoff replanNetPump
+// always used. Here every dial hangs indefinitely: InitEngine must still
+// return, and so must the ShutdownEngine that follows it, because shutdown
+// skips the pump wait while netPumpDone is nil and the hanging start
+// self-cancels once it sees the cycle's done channel closed.
+func TestInitDoesNotBlockOnPumpDials(t *testing.T) {
+	d := &hangingDialer{release: make(chan struct{})}
+	d.arm() // every dial from the very first one hangs
+	peerDialer = func() network.Dialer { return d }
+	t.Cleanup(func() {
+		peerDialer = func() network.Dialer { return noopDialer{} }
+		close(d.release) // let the hanging pump finish its self-cancel
+	})
+
+	dir := t.TempDir()
+	eventSink = func(b []byte) {}
+	config, _ := json.Marshal(map[string]string{"dataDir": dir})
+
+	start := time.Now()
+	InitEngine(string(config))
+	initElapsed := time.Since(start)
+
+	// Generous as a wall-clock bound and hopeless as a dial-marathon bound:
+	// a hung bootstrap fan-out is tens of seconds, local boot is well
+	// under a second.
+	if initElapsed > 5*time.Second {
+		t.Fatalf("InitEngine took %v with every dial hanging — the pump is being stood inline again", initElapsed)
+	}
+
+	shut := make(chan struct{})
+	go func() {
+		ShutdownEngine()
+		close(shut)
+	}()
+	select {
+	case <-shut:
+	case <-time.After(5 * time.Second):
+		t.Fatal("ShutdownEngine blocked behind an in-flight pump start — the mid-dial shutdown handshake broke")
+	}
+}

@@ -381,20 +381,30 @@ func InitEngine(configJSON string) {
 	// module's Provision has already run inside engine.New above, so the
 	// graph it seeded is what scopes the posts sub here.
 	//
-	// The whole setup runs under pumpMu: the previous cycle's async
-	// firePinsChanged (a relay.add acked moments before a restart) may
-	// still be running replanNetPump's teardown, and these assignments
-	// must not interleave with its reads of the same vars. Lock order is
-	// the shutdownLocked order (lifecycleMu already held, pumpMu nested).
+	// The claim on the pump vars is synchronous (pumpMu, in shutdownLocked's
+	// lock order — lifecycleMu already held, pumpMu nested) so a previous
+	// cycle's late replan cannot interleave with it; standing the pump is
+	// not. standPump dials the plan on its own goroutine, exactly as
+	// replanNetPump has always done: inline, this was the app's cold start,
+	// because three subscriptions over a plan containing an unreachable
+	// relay held hy_init — and with it the first frame — for every relay's
+	// full timeout before it returned. Deferring it means the first frame
+	// comes from the local store and posts arrive as the relays answer, the
+	// same tradeoff the profile backfill and retention pass below already
+	// make; the notes missed during the dial window are the same ones a
+	// relay outage already drops.
+	//
+	// netPumpDone stays nil here, unlike the inline version, which built the
+	// channel before starting the pump: shutdownLocked skips its pump wait
+	// when it is nil, and standPump installs the real pair once the dials
+	// land — or self-cancels, without ever installing, if this cycle is gone
+	// by then. Pre-making it here would hand shutdown a channel nothing ever
+	// closes.
 	pumpMu.Lock()
 	pumpGen++
-	netPumpDone = make(chan struct{})
-	if kinds := e.SubscriptionFilters(); len(kinds) > 0 {
-		stopNetPump = startEventPump(netConn, e, kinds, id.Signer.Pubkey(), netFollows, netPumpDone, discoverySink{store: store})
-	} else {
-		close(netPumpDone) // nothing to ingest; the shutdown path stays uniform
-	}
+	pumpGenClaimed := pumpGen
 	pumpMu.Unlock()
+	standPump(pumpGenClaimed, done, e, netConn, e.SubscriptionFilters(), id.Signer.Pubkey(), netFollows, store)
 
 	// Ticket 35's live-replan half: when a user pin lands (relay.add) or
 	// dies (relay.remove), tear this cycle's pump down and stand it up
@@ -982,6 +992,33 @@ func replanNetPump() {
 		return // torn down (or never started); nothing to replan
 	}
 
+	standPump(gen, doneRef, engRef, connRef, kinds, selfRef, followsRef, storeRef)
+}
+
+// standPump starts an ingestion pump for the given plan on its own goroutine
+// and installs it as this cycle's pump, provided the cycle is still the one it
+// was planned for. gen is the pumpGen value the caller claimed when it tore the
+// previous pump down, and doneRef is that cycle's shutdown signal; both are
+// re-checked under pumpMu once the dials are done, so a pump stood into a
+// superseded or shutting-down cycle cancels itself rather than leaking.
+//
+// Both callers need exactly this, for the same reason: standing a pump means
+// dialing every planned relay, which is minutes of blocking work whenever a
+// relay is merely slow and seconds even when one is down. replanNetPump has
+// always done it off the caller's goroutine (a follow's response must not park
+// behind a dial marathon); InitEngine now does the same, because that inline
+// dial fan-out was the app's cold start — hy_init, and with it the first
+// frame, waited for every bootstrap relay to answer or to time out.
+func standPump(
+	gen uint64,
+	doneRef chan struct{},
+	engRef *v3engine.Engine,
+	connRef *network.ConnectionManager,
+	kinds []int,
+	selfRef string,
+	followsRef *social.FollowGraph,
+	storeRef *sqlstore.SQLStore,
+) {
 	go func() {
 		startMu.Lock()
 		defer startMu.Unlock()
@@ -998,9 +1035,9 @@ func replanNetPump() {
 		pumpMu.Unlock()
 
 		// Stand the pump on the snapshot. This is the slow part — the
-		// serial relay dials — and it deliberately holds no lock, so a
-		// hung dial parks only this goroutine (and the next start
-		// behind startMu), never a request or a shutdown.
+		// relay dials — and it deliberately holds no lock, so a hung
+		// dial parks only this goroutine (and the next start behind
+		// startMu), never a request or a shutdown.
 		pumpDone := make(chan struct{})
 		var stop func()
 		if len(kinds) > 0 {
@@ -1186,13 +1223,40 @@ func startBackfill(self social.Contact, store repository.Store) *network.Backfil
 	sub := network.NewSubscriber(netConn)
 	sub.SetFulfiller(ful)
 	sub.SetRequester(b)
-	if _, err := sub.Subscribe(network.Filter{Kinds: network.CoordinationKinds()}); err != nil {
-		log.Printf("Wantlist responder not started (%v) — this node answers no peer requests this session\n", err)
-	} else if err := sub.Start(); err != nil {
-		log.Printf("Wantlist responder not started: %v\n", err)
-	} else {
+	// The coordination subscription rides the same handoff as the ingestion
+	// pump (see InitEngine's pump block): Subscriber.Subscribe dials every
+	// planned relay before it returns, so inline it was a second copy of the
+	// app's cold start behind hy_init. Deferring it only delays the moment
+	// this node starts answering other people's want-lists by the dial window
+	// — the same window in which this node's own pump is not yet standing
+	// either — and a peer whose broadcast lands inside it is served by the
+	// next one or by the requester's own backfill sweep.
+	//
+	// The assignment is the delicate part: netSub/netFul are package state
+	// that shutdownLocked reads and nils, so it happens under lifecycleMu
+	// (which this function's caller holds across InitEngine, hence the
+	// goroutine), and only while connRef is still the live ConnectionManager.
+	// That comparison is the cycle-identity check — shutdown nils netConn and
+	// a later Init replaces it — and standing a responder into a gone cycle
+	// would leak a subscription nobody owns, so it is torn down instead.
+	connRef := netConn
+	go func() {
+		if _, err := sub.Subscribe(network.Filter{Kinds: network.CoordinationKinds()}); err != nil {
+			log.Printf("Wantlist responder not started (%v) — this node answers no peer requests this session\n", err)
+			return
+		}
+		if err := sub.Start(); err != nil {
+			log.Printf("Wantlist responder not started: %v\n", err)
+			return
+		}
+		lifecycleMu.Lock()
+		defer lifecycleMu.Unlock()
+		if netConn != connRef {
+			_ = sub.Stop() // superseded or shut down while we dialed
+			return
+		}
 		netSub, netFul = sub, ful
-	}
+	}()
 	return b
 }
 
