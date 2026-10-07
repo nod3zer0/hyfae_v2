@@ -1,6 +1,69 @@
 # 05 — Makefile targets + Worker + COOP/COEP serving
 
-Status: claimed
+Status: resolved
+
+## Answer
+
+All four pieces landed and are verified by execution in real Chrome
+(headless, CDP):
+
+- `backend/Makefile` `wasm` target: `GOOS=js GOARCH=wasm go build
+  -tags nop2p -trimpath -ldflags "-s -w" -o ../frontend/web/hyfae.wasm
+  ./cmd/hyfae_ffi` + copies the toolchain's matching wasm_exec.js.
+  34.7MB raw trimmed.
+- `frontend/web/hyfae_worker.js`: the engine Worker — OPFS pre-open
+  (bare-name handles at OPFS root for DSN
+  file:hyfae_v3.db?vfs=opfs, + -journal/-wal siblings), wasm_exec +
+  hyfae.wasm bootstrap, `_opfs_init(handles)` after go.run (the VFS
+  blocks on initReady, so the order is safe), then hy_init with the
+  OPFS DSN + persisted mnemonic. A 50ms event pump drains
+  hy_poll_event_json and postMessages each event. Message protocol
+  {t:"init"|"send"|"shutdown"} / {t:"ready"|"event"|"error"|.
+- `frontend/web/hyfae_bridge.js`: main-thread glue installing
+  window.hyfaeWorkerBridge — promise API matching the Dart contract
+  (hyfae_worker_bridge.dart), IndexedDB identity store (mnemonic read
+  at init, new mnemonic persisted after ready; unreadable store is
+  warned loudly, persistence failure warns that a reload generates a
+  NEW identity).
+- `frontend/web/index.html`: bridge script tag before
+  flutter_bootstrap.js.
+- COOP/COEP: measured BOTH WAYS in Chrome. Under the headered server
+  crossOriginIsolated is true and everything works. Under plain HTTP
+  (no headers) the engine ALSO boots and serves requests — this
+  ncruces/wazero build does not actually need SharedArrayBuffer for
+  the single-threaded Worker path, contradicting the danmestas README
+ 's blanket requirement. Consequences: (a) `flutter run -d chrome
+  --wasm` on Flutter's plain dev server should work directly (the
+  web/ dir's hyfae.wasm/worker/bridge are served as assets);
+  (b) COOP/COEP is still recommended for production serving (skwasm
+  renders multithreaded only under crossOriginIsolated) but is not
+  a correctness requirement for the engine; (c) per-origin storage:
+  different ports are different origins — OPFS/IndexedDB do not
+  carry across them (measured: fresh identity on 8901 vs persisted
+  one on 8902).
+
+VERIFIED IN CHROME (headless CDP smoke):
+- Engine boots in the Worker (OPFS VFS registered, hy_init with
+  file:hyfae_v3.db?vfs=opfs).
+- Full request round trip from page JS through the real bridge:
+  identity.whoami -> pubkey.
+- IDENTITY PERSISTENCE: the same restored mnemonic appears in
+  hy_init's config across separate Chrome processes.
+- DB PERSISTENCE (the waived probe, exercised in our own app):
+  profile.set name=persist-probe-marker in phase 1; a fresh Chrome
+  process in phase 2 profile.get returns exactly that name. OPFS
+  SQLite survives reload.
+- Relay dials attempt (wss://relay.damus.io answered 503 from the
+  test network; nos.lol/nostr.band time out in the sandbox — network
+  environment, not code; the WSS path itself is the same dialer the
+  Node probe proved connected).
+
+## Comments
+
+- relay.add CANNOT be used as a persistence marker: it requires the
+  relay to actually connect (module behavior, not an OPFS bug) —
+  discovered while building the probe; profile.set writes locally
+  first and is the right marker.
 
 The user's mid-design request: "when you finish add wasm to makefile and
 set the codebase so I can then run flutter and chrome as target".

@@ -1,4 +1,4 @@
-.PHONY: all build clean copy android android-arm64 android-x86_64 android-copy testbench docs resetdb
+.PHONY: all build clean copy android android-arm64 android-x86_64 android-copy wasm testbench docs resetdb
 
 # Points at the NDK this machine actually has installed (see
 # ~/Android/Sdk/ndk/); override with NDK_ROOT=... if yours differs.
@@ -40,6 +40,18 @@ android-copy:
 	mkdir -p $(JNILIBS)/arm64-v8a $(JNILIBS)/x86_64
 	cp build/android/arm64-v8a/libhyfae.so $(JNILIBS)/arm64-v8a/libhyfae.so
 	cp build/android/x86_64/libhyfae.so $(JNILIBS)/x86_64/libhyfae.so
+
+# === Browser (wasm) ===
+
+# The browser tier's engine binary: the same cmd/hyfae_ffi package,
+# built for GOOS=js with the nop2p tag (the announcing swarm stub) and
+# the ncruces+OPFS SQLite driver (driver_js.go). Delivered next to the
+# Flutter web build's other assets; wasm_exec.js is Go's own JS
+# runtime shim, copied from the toolchain so the versions always match.
+wasm:
+	GOOS=js GOARCH=wasm go build -tags nop2p -trimpath -ldflags "-s -w" \
+		-o ../frontend/web/hyfae.wasm ./cmd/hyfae_ffi
+	cp $$(go env GOROOT)/lib/wasm/wasm_exec.js ../frontend/web/wasm_exec.js
 
 # === Testbench ===
 

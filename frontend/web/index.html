@@ -33,6 +33,11 @@
   <link rel="manifest" href="manifest.json">
 </head>
 <body>
+  <!-- The browser tier's engine glue: installs window.hyfaeWorkerBridge
+       (Worker host + OPFS pre-open + IndexedDB identity store) that
+       WasmHyfaeEngine talks to. Must load before flutter_bootstrap.js
+       so the bridge exists when bootstrapApp() runs. -->
+  <script src="hyfae_bridge.js"></script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>
