@@ -1,10 +1,17 @@
-import 'dart:convert';
-
-import 'package:path_provider/path_provider.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
-import 'package:frontend/src/core/ffi/hyfae_bindings.dart';
-import 'package:frontend/src/core/ffi/hyfae_event_bridge.dart';
 
+/// The transport seam every frontend module talks to. Implementations:
+///
+/// - [FfiHyfaeEngine] (ffi_hyfae_engine.dart, native only): the cgo
+///   .so/.dylib/.dll through dart:ffi.
+/// - [WasmHyfaeEngine] (wasm_hyfae_engine.dart, web only): the Go wasm
+///   module in its Worker through the hyfaeWorkerBridge glue.
+/// - [MockHyfaeEngine] (mock_hyfae_engine.dart, tests only — never a
+///   demo, ticket 35).
+///
+/// Which implementation a build gets is decided once, in
+/// engine_factory_stub.dart's conditional import; nothing else in the
+/// app is platform-aware.
 abstract class HyfaeEngine {
   Stream<EngineEvent> get events;
 
@@ -13,39 +20,4 @@ abstract class HyfaeEngine {
   Future<void> shutdown();
 
   Future<int> send(EngineRequest request);
-}
-
-class FfiHyfaeEngine implements HyfaeEngine {
-  FfiHyfaeEngine({required HyfaeBindings bindings})
-    : _bindings = bindings,
-      _eventBridge = HyfaeEventBridge(bindings);
-
-  final HyfaeBindings _bindings;
-  final HyfaeEventBridge _eventBridge;
-
-  @override
-  Stream<EngineEvent> get events => _eventBridge.stream;
-
-  @override
-  Future<void> initialize() async {
-    final dir = await getApplicationDocumentsDirectory();
-    final config = jsonEncode({'dataDir': dir.path});
-    final int status = _bindings.init(config);
-    if (status != 0) {
-      throw StateError('hy_init failed with status: $status');
-    }
-    _eventBridge.start();
-  }
-
-  @override
-  Future<int> send(EngineRequest request) async {
-    final String payload = jsonEncode(request.toJson());
-    return _bindings.sendJson(payload);
-  }
-
-  @override
-  Future<void> shutdown() async {
-    await _eventBridge.close();
-    _bindings.shutdown();
-  }
 }

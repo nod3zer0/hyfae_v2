@@ -1,6 +1,34 @@
 # 04 — Frontend: WasmHyfaeEngine + conditional imports
 
-Status: claimed
+Status: resolved
+
+## Answer
+
+`flutter build web --wasm` is GREEN (was: dart:ffi compile error —
+the measured 3-file blocker). All 173 frontend tests green; analyze
+at the 10 pre-existing infos, zero errors.
+
+- HyfaeEngine split: the abstract class stays in hyfae_engine.dart
+  (36 importers unchanged); FfiHyfaeEngine moved to
+  ffi_hyfae_engine.dart (it drags dart:ffi + path_provider + the event
+  bridge with it — only engine_factory_io.dart imports it now).
+- WasmHyfaeEngine (wasm_hyfae_engine.dart): third HyfaeEngine
+  implementation, dart:js_interop only. Talks to the
+  window.hyfaeWorkerBridge glue (hyfae_worker_bridge.dart declares the
+  contract: init/send/shutdown/onEvent). Same
+  EngineRequest/EngineEvent envelopes — send() jsonEncodes the
+  request, _deliver decodes each event string. initialize() fails loud
+  when the glue is missing (a wiring bug, not a runtime condition).
+- engine_factory_stub.dart: THE conditional import
+  (dart.library.js_interop -> web factory) — the single place the
+  platform choice is made. bootstrap.dart calls createEngine() and
+  never learns the platform; the MockHyfaeEngine fallback stays the
+  explicit loud flagged path on every platform (honesty rule: on web,
+  a missing glue/wasm logs and flags usingMockEngine, never silently
+  mocks).
+- wasm engine cannot be exercised in the VM test suite (dart:js_interop
+  is web-only); its runtime validation is ticket 06's browser e2e.
+  The bridge glue itself is ticket 05.
 
 Third HyfaeEngine implementation for the web target:
 

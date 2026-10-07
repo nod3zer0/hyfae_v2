@@ -1,0 +1,96 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:js_interop';
+
+import 'package:frontend/src/core/contracts/backend_contracts.dart';
+import 'package:frontend/src/core/ffi/hyfae_engine.dart';
+import 'package:frontend/src/core/ffi/hyfae_worker_bridge.dart';
+
+/// The browser tier's HyfaeEngine implementation: same wire contract as
+/// [FfiHyfaeEngine] (EngineRequest/EngineEvent JSON envelopes, same
+/// module/operation vocabulary), different transport — the Go engine
+/// runs as a wasm module inside a dedicated Worker (OPFS sync access
+/// handles are Worker-only), and this class talks to it through the
+/// hyfaeWorkerBridge JS glue (web/hyfae_bridge.js), which owns the
+/// Worker, the OPFS pre-open, and the wasm bootstrap.
+///
+/// See hyfae_worker_bridge.dart for the glue's method contract.
+class WasmHyfaeEngine implements HyfaeEngine {
+  final StreamController<EngineEvent> _controller =
+      StreamController<EngineEvent>.broadcast();
+
+  bool _initialized = false;
+
+  @override
+  Stream<EngineEvent> get events => _controller.stream;
+
+  @override
+  Future<void> initialize() async {
+    if (_initialized) return;
+
+    // The bridge is installed by web/hyfae_bridge.js (loaded from
+    // index.html before main.dart runs). Its absence is a wiring bug,
+    // not a runtime condition — fail loud.
+    final bridge = hyfaeWorkerBridge;
+    if (bridge == null) {
+      throw StateError(
+        'hyfaeWorkerBridge is not installed — web/hyfae_bridge.js is '
+        'missing from the page or failed to load.',
+      );
+    }
+
+    // Identity restore (ticket 03's seam): the bridge pre-loads the
+    // persisted mnemonic from IndexedDB itself, so init carries no
+    // config here — the OPFS DSN and the mnemonic are the bridge's
+    // business on this tier, the same way DataDir is path_provider's
+    // business on native.
+    final result = await bridge.init().toDart;
+    if (result.status != 0) {
+      throw StateError('hyfae wasm init failed with status: ${result.status}');
+    }
+
+    bridge.onEvent = ((JSString json) {
+      _deliver(json.toDart);
+    }).toJS;
+
+    _initialized = true;
+  }
+
+  @override
+  Future<int> send(EngineRequest request) async {
+    if (!_initialized) {
+      throw StateError('WasmHyfaeEngine.send before initialize()');
+    }
+    final String payload = jsonEncode(request.toJson());
+    return (await hyfaeWorkerBridge!.send(payload.toJS).toDart).toDartInt;
+  }
+
+  @override
+  Future<void> shutdown() async {
+    if (!_initialized) return;
+    await hyfaeWorkerBridge!.shutdown().toDart;
+    _initialized = false;
+  }
+
+  void _deliver(String rawJson) {
+    if (_controller.isClosed) return;
+    try {
+      final Map<String, Object?> decoded =
+          (jsonDecode(rawJson) as Map).cast<String, Object?>();
+      _controller.add(EngineEvent.fromJson(decoded));
+    } on Object catch (error, stackTrace) {
+      _controller.add(
+        EngineEvent(
+          type: 'decode_error',
+          module: 'core',
+          operation: 'event_callback',
+          payload: <String, Object?>{
+            'raw': rawJson,
+            'error': error.toString(),
+            'stack': stackTrace.toString(),
+          },
+        ),
+      );
+    }
+  }
+}
