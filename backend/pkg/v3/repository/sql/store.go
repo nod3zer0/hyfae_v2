@@ -8,9 +8,6 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
-	"strings"
-
-	_ "github.com/mattn/go-sqlite3"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql/db"
@@ -49,7 +46,7 @@ type SQLStore struct {
 // Options: WithLocalPubkey wires the blocked-tag gate's own-content
 // exception (wayfinder ticket 03); without it the gate is inert.
 func NewStore(dsn string, opts ...StoreOption) (*SQLStore, error) {
-	pool, err := sql.Open("sqlite3", withForeignKeysOn(dsn))
+	pool, err := sql.Open("sqlite3", sqliteDSN(dsn))
 	if err != nil {
 		return nil, fmt.Errorf("sql.Open: %w", err)
 	}
@@ -262,21 +259,9 @@ func ensureColumns(pool *sql.DB, table string, columns ...columnDef) error {
 	return nil
 }
 
-// withForeignKeysOn adds go-sqlite3's _foreign_keys DSN parameter, which
-// the driver applies to every connection it opens for this DSN — not just
-// whichever single connection NewStore's own pool.Exec(schema) happens to
-// run PRAGMA foreign_keys=ON on. foreign_keys is a per-connection-session
-// SQLite setting: a manually-executed PRAGMA only affects that one
-// physical connection, so without this, a later statement served by a
-// different pooled connection could see note_tags' ON DELETE CASCADE
-// silently not fire.
-func withForeignKeysOn(dsn string) string {
-	sep := "?"
-	if strings.Contains(dsn, "?") {
-		sep = "&"
-	}
-	return dsn + sep + "_foreign_keys=on"
-}
+// The DSN decoration is driver-specific and lives in the sqlite_dsn_*.go
+// build-tag pair: see foreign_keys' per-connection-session semantics in
+// dsn_other.go and the ncruces _pragma equivalent in dsn_js.go.
 
 func newStore(pool *sql.DB, q *db.Queries) *SQLStore {
 	s := &SQLStore{pool: pool, q: q}

@@ -1,6 +1,41 @@
 # 02 — Storage: ncruces + OPFS VFS seam in the v3 SQL store
 
-Status: claimed
+Status: resolved
+
+## Answer
+
+The v3 SQL store now opens through the right driver per build, with
+the DSN decoration each driver needs:
+
+- `driver_js.go` / `driver_other.go` build-tag pair: js blank-imports
+  ncruces driver + danmestas opfsvfs (both register driver name
+  "sqlite3" — same name mattn uses natively, so `sql.Open` calls stay
+  build-agnostic; two files because importing both in one build panics
+  with duplicate registration). The mattn-on-js trap (static_mock.go
+  registers fine, every Open errors) is documented in driver_js.go.
+- `dsn_js.go` / `dsn_other.go` pair: mattn's `_foreign_keys=on` param
+  natively; ncruces's repeated-key `_pragma=` form under js carrying
+  busy_timeout(10000), locking_mode(EXCLUSIVE) (danmestas's
+  OPFS/no-shared-memory requirement), foreign_keys(1). journal_mode
+  stays in schema.sql (database-level property, set by the schema Exec
+  itself). Non-file DSNs are normalized to `file:` URIs first —
+  ncruces only parses query params on file: URIs, and a bare
+  ":memory:" with ?_pragma appended was a literal filename (disk I/O
+  error; caught by the probe, fixed).
+- go.mod: ncruces v0.18.3→v0.33.0 (was already indirect), danmestas
+  v0.2.0 added; go directive 1.25.7→1.26.0 (danmestas requires 1.26).
+- Verified by probe, not just compile: a js/wasm binary calling
+  NewStore(":memory:") + a repository query ran green under Node
+  (wasm_exec_node.js) — ncruces's wasm SQLite executed the full schema
+  apply (30 tables + every ensure* pass) and a round-trip query.
+- Full linux default + nop2p builds green, full default test suite
+  green. Pre-existing full-tree js failures (bubbletea/clipboard in
+  the legacy testbench TUI) are untouched and off the wasm path —
+  cmd/hyfae_wasm won't import them.
+
+Open for ticket 06: OPFS-path (vfs=opfs) runtime behavior is exercised
+in the browser e2e; Node has no OPFS. The `_opfs_init` handshake is
+ticket 05's worker bootstrap.
 
 `pkg/v3/repository/sql` must open its SQLite through ncruces/go-sqlite3
 on the js/wasm build (driver name "sqlite3" registered by ncruces's
