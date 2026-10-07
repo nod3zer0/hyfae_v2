@@ -6,8 +6,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
-	"io"
 	"log"
 	"os"
 	"path/filepath"
@@ -15,10 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ipfs/go-cid"
 	"github.com/nbd-wtf/go-nostr"
-
-	oldswarm "nod3zer0/hyfae-v2/backend/pkg/swarm"
 
 	v3engine "nod3zer0/hyfae-v2/backend/pkg/v3/engine"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
@@ -27,7 +22,6 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/media"
 	v3profile "nod3zer0/hyfae-v2/backend/pkg/v3/modules/profile"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/relay"
-	v3swarm "nod3zer0/hyfae-v2/backend/pkg/v3/modules/swarm"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network/repobridge"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
@@ -284,74 +278,14 @@ func InitEngine(configJSON string) {
 	mediaInfo.New = func() module.Module { return mediaMod }
 	modules["media"] = mediaInfo
 
-	// The swarm module instance the host hook registers against — same
-	// pre-made-instance pattern the relay module uses above (override the
-	// manifest entry so this exact instance is what the engine runs).
-	swarmMod := &v3swarm.Swarm{}
-	swarmInfo := swarmMod.HyfaeModule()
-	swarmInfo.New = func() module.Module { return swarmMod }
-	modules["swarm"] = swarmInfo
-
-	// The wiring itself: whenever the P2P host comes up, install a fetch
-	// closure over its blockstore+Bitswap into the media source chain;
-	// when it goes away, clear it. The closure reconstructs the whole
-	// file to a temp path and hands that back — media.handleGet then
-	// sha256-verifies the bytes before they enter the v3 store, so a
-	// peer serving wrong blocks can only fail the fetch, never poison
-	// the store.
-	swarmMod.OnHostChanged(func(host *oldswarm.SwarmHost) {
-		if host == nil {
-			bitswapSource.SetFetch(nil)
-			mediaMod.SetOnPut(nil)
-			return
-		}
-		bitswapSource.SetFetch(func(ctx context.Context, rootCID string) (string, error) {
-			root, err := cid.Decode(rootCID)
-			if err != nil {
-				return "", fmt.Errorf("bitswap source: decode cid %q: %w", rootCID, err)
-			}
-			tmp, err := media.NewTempFilePath()
-			if err != nil {
-				return "", err
-			}
-			r, err := host.BS.OpenFile(ctx, root, host.Bitswap)
-			if err != nil {
-				os.Remove(tmp)
-				return "", fmt.Errorf("bitswap source: open %s: %w", rootCID, err)
-			}
-			defer r.Close()
-			f, err := os.Create(tmp)
-			if err != nil {
-				os.Remove(tmp)
-				return "", err
-			}
-			if _, err := io.Copy(f, r); err != nil {
-				f.Close()
-				os.Remove(tmp)
-				return "", fmt.Errorf("bitswap source: copy %s: %w", rootCID, err)
-			}
-			if err := f.Close(); err != nil {
-				os.Remove(tmp)
-				return "", err
-			}
-			return tmp, nil
-		})
-
-		// Put-side fan-out (lvp-impl ticket 21): whenever a user attaches
-		// media, seed the file's blocks into the swarm blockstore so the
-		// node's own Bitswap session answers peer wants for it. Peer fetches
-		// come in CID-addressed, and PutFileChunked roots the dag-pb tree at
-		// the same raw-sha256 CID the module derives on small files, so the
-		// imeta cid on the post resolves against this seeding path. A bind-
-		// error or a duplicate seed is not the media module's problem — the
-		// hook's error degrades availability, never the local put.
-		mediaMod.SetOnPut(func(ctx context.Context, rootCID, _ /* sha256Hex */, dataPath string) error {
-			if _, _, err := host.BS.PutFileChunked(ctx, dataPath); err != nil {
-				return fmt.Errorf("seed %s to swarm blockstore: %w", rootCID, err)
-			}
-			return nil
-		})
-	})
+	// The swarm module instance and its host wiring are platform-shaped:
+	// the real build registers the live P2P module and swaps the Bitswap
+	// fetch/seed closures as the host comes up and down (see wireSwarm);
+	// a nop2p build (js/wasm browser tier) registers the announcing stub
+	// and wires nothing. Same pre-made-instance pattern as the relay and
+	// follow modules above either way — this exact instance is what the
+	// engine runs.
+	wireSwarm(modules, bitswapSource, mediaMod)
 
 	e, err := v3engine.New(modules,
 		v3engine.WithSigner(id.Signer),

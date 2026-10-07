@@ -1,3 +1,5 @@
+//go:build !nop2p
+
 // Package swarm carries the existing P2P layer (pkg/swarm: Yggdrasil
 // transport, libp2p, Bitswap content exchange) into the new module
 // contract (ticket 15). This is integration, not a rewrite: every

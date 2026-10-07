@@ -1,3 +1,12 @@
+//go:build !nop2p
+
+// The freshness contract compares the committed docs against the module
+// registry of the DEFAULT build — the docs ship from that build's
+// `go run ./cmd/apidocgen`. Under nop2p the registry legitimately
+// differs (the announcing swarm stub doesn't carry media.cached), so the
+// comparison is skipped there rather than pinning a second doc set that
+// no build ever publishes.
+
 package v3_test
 
 import (
