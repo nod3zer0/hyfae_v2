@@ -1,0 +1,121 @@
+//go:build js
+
+// This file is the browser tier's transport twin of main.go (the cgo
+// build's C-ABI exports): the same six hy_* operations exposed as JS
+// globals via syscall/js, over the same package's InitEngine/
+// EnqueueRequest/ShutdownEngine composition root. The wire contract is
+// byte-identical — same EngineRequest/EngineEvent JSON envelopes — so
+// the frontend's HyfaeEngine seam (FfiHyfaeEngine native,
+// WasmHyfaeEngine browser) differs only in how a request reaches
+// these functions, never in what crosses them.
+//
+// Event delivery: the cgo build pushes through a NativeCallable
+// callback; the browser has no such bridge from this Worker into the
+// Flutter main thread, so events queue here and the host polls
+// (hy_poll_event_json), which is exactly what that long-deprecated cgo
+// symbol was kept around for. The Dart side's event stream is fed by
+// polling from the worker bootstrap, and the queue is bounded — a
+// stuck or absent consumer must not grow the Worker heap forever.
+package main
+
+import (
+	"log"
+	"sync"
+
+	"syscall/js"
+)
+
+// eventQueue is the poll-side event buffer. Bounded: the frontend
+// polls at a steady cadence, but a crashed consumer must not turn an
+// unbounded queue into a leak; dropping with a loud log matches
+// EnqueueRequest's own queue-full behavior.
+var (
+	eventQueueMu sync.Mutex
+	eventQueue   []string
+)
+
+const eventQueueMax = 1024
+
+func enqueueEventJSON(jsonStr string) {
+	eventQueueMu.Lock()
+	defer eventQueueMu.Unlock()
+	if len(eventQueue) >= eventQueueMax {
+		log.Println("Event queue full, dropping event")
+		return
+	}
+	eventQueue = append(eventQueue, jsonStr)
+}
+
+// drainEvents returns every queued event and empties the queue, as a
+// single JSON array of strings — one poll returns everything that
+// accumulated since the last one, instead of one event per poll.
+func drainEvents() []string {
+	eventQueueMu.Lock()
+	defer eventQueueMu.Unlock()
+	events := eventQueue
+	eventQueue = nil
+	return events
+}
+
+func init() {
+	// The eventSink assignment main.go's cgo export does on callback
+	// registration: on js, the sink is wired at startup because there
+	// is no callback to wait for — polling IS the delivery mechanism.
+	eventSink = func(jsonBytes []byte) {
+		enqueueEventJSON(string(jsonBytes))
+	}
+
+	global := js.Global()
+	global.Set("hy_init", js.FuncOf(func(_ js.Value, args []js.Value) any {
+		configStr := ""
+		if len(args) > 0 {
+			configStr = args[0].String()
+		}
+		log.Printf("Hyfae engine initializing with config: %s", configStr)
+		InitEngine(configStr)
+		return 0
+	}))
+	global.Set("hy_send_json", js.FuncOf(func(_ js.Value, args []js.Value) any {
+		if len(args) == 0 {
+			return 1
+		}
+		EnqueueRequest(args[0].String())
+		return 0
+	}))
+	global.Set("hy_set_event_callback", js.FuncOf(func(_ js.Value, _ []js.Value) any {
+		// Kept for ABI symmetry with the cgo build. The browser tier
+		// delivers events by polling hy_poll_event_json; a callback set
+		// from the main thread cannot run in this Worker anyway
+		// (postMessage is the only channel across realms).
+		return 0
+	}))
+	global.Set("hy_poll_event_json", js.FuncOf(func(_ js.Value, _ []js.Value) any {
+		events := drainEvents()
+		if len(events) == 0 {
+			return js.Null()
+		}
+		arr := js.Global().Get("Array").New(len(events))
+		for i, e := range events {
+			arr.SetIndex(i, js.ValueOf(e))
+		}
+		return arr
+	}))
+	global.Set("hy_free_string", js.FuncOf(func(_ js.Value, _ []js.Value) any {
+		// GC owns strings on this build; kept for ABI symmetry.
+		return nil
+	}))
+	global.Set("hy_shutdown", js.FuncOf(func(_ js.Value, _ []js.Value) any {
+		log.Println("Hyfae engine shutting down")
+		ShutdownEngine()
+		return 0
+	}))
+}
+
+func main() {
+	// Keep the Go runtime alive: wasm_exec.js returns from run() as
+	// soon as main returns, after which the exported functions' shared
+	// runtime state is gone. The exports are installed in init()
+	// above; main blocks forever and the Worker's lifetime is the
+	// process lifetime.
+	select {}
+}

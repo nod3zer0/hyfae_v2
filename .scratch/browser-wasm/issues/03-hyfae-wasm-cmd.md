@@ -1,6 +1,48 @@
 # 03 — cmd/hyfae_wasm: the syscall/js export layer
 
-Status: claimed
+Status: resolved
+
+## Answer
+
+Implemented as a build tag, not a new cmd: `cmd/hyfae_ffi/main.go`
+(cgo exports) got `//go:build !js`, and a new `main_js.go` in the SAME
+package exposes the same six hy_* operations as JS globals via
+syscall/js. One package, one engine.go composition root, two transports
+— no package-main duplication, engine.go untouched except the two
+seams below. (The ticket file originally proposed a separate
+cmd/hyfae_wasm; the one-package shape is strictly less code and keeps
+the js/native transports provably in lockstep.)
+
+- Event delivery on js: hy_set_event_callback is ABI-symmetric but
+  inert (postMessage is the only cross-realm channel); events queue in
+  a bounded (1024) Go-side ring and hy_poll_event_json drains them as
+  a JSON string array — one poll returns everything since the last.
+  eventSink is wired at startup (no callback to wait for).
+- Identity seam: engineConfigSpec gained mnemonic + dbDsn fields.
+  identity_other.go (!js) is the moved loadOrGenerateIdentity (file
+  persistence, mnemonic arg ignored); identity_js.go restores the
+  worker-passed mnemonic or generates fresh, publishing it through the
+  hyfaeNewIdentityMnemonic global for the worker to persist
+  (IndexedDB). Verified: two separate wasm instantiations, phase 1
+  generates + publishes, phase 2 restores — identical pubkey.
+- dbDsn: when set, replaces DataDir/hyfae_v3.db — the worker passes
+  "file:hyfae_v3.db?vfs=opfs", Node tests pass ":memory:".
+- main() on js blocks on select{} — wasm_exec returns from run() once
+  main returns, which would strand the exports' runtime.
+
+VERIFIED BY EXECUTION under Node (wasm_exec.js + WebAssembly.instantiate):
+hy_init(0) + identity.whoami full round trip (result event polled),
+profile.get domain error round trip, relay ops, hy_shutdown clean.
+Binary: 35MB raw (nop2p, no trim flags yet — Makefile target will add
+-s -w -trimpath). File-backed SQLite under Node is impossible (Go's
+os bridge lacks lstat on js — the very reason the OPFS VFS exists), so
+DB persistence lands in ticket 06's browser e2e.
+
+## Comments
+
+- engine_test.go call sites updated for loadOrGenerateIdentity's new
+  (_, mnemonic) signature — mechanical ("", the file owns identity on
+  native).
 
 A sibling of cmd/hyfae_ffi that exports the same six-symbol ABI
 (hy_init, hy_send_json, hy_set_event_callback, hy_poll_event_json,

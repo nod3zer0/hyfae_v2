@@ -7,9 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log"
-	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"time"
 
@@ -173,25 +171,20 @@ func InitEngine(configJSON string) {
 		shutdownLocked()
 	}
 
-	var config struct {
-		DataDir string `json:"dataDir"`
-		// DisableBootstrapRelays pre-seeds an off-verdict for every
-		// DefaultBootstrapRelays seed before the engine starts (test
-		// isolation, lvp-finishing ticket 02): the relay module's
-		// Provision restores the verdicts into the view before the
-		// standing pump stands, so a hermetic test engine dials nothing.
-		// Production never sets it.
-		DisableBootstrapRelays bool `json:"disableBootstrapRelays"`
-	}
+	var config engineConfigSpec
 	_ = json.Unmarshal([]byte(configJSON), &config)
 
-	id, err := loadOrGenerateIdentity(config.DataDir)
+	id, err := identityFor(config)
 	if err != nil {
 		log.Fatalf("Failed to load or generate identity: %v\n", err)
 	}
 	selfPubkey = id.Signer.Pubkey()
 
-	s, err := sqlstore.NewStore(filepath.Join(config.DataDir, "hyfae_v3.db"),
+	dbDsn := config.DbDsn
+	if dbDsn == "" {
+		dbDsn = filepath.Join(config.DataDir, "hyfae_v3.db")
+	}
+	s, err := sqlstore.NewStore(dbDsn,
 		// The blocked-tag gate's own-content exception (wayfinder
 		// ticket 03): the local user's own posts survive their own
 		// tag-block verdicts, keyed on the same identity the engine
@@ -1011,32 +1004,43 @@ func standPump(
 	}()
 }
 
-// loadOrGenerateIdentity loads a persisted identity's mnemonic from
-// <dataDir>/identity.mnemonic, generating and saving a fresh one on
-// first run. pkg/v3/identity deliberately carries no storage of its own
-// ("persisting it is a caller's concern, not this package's" — its own
-// doc comment) — this composition root is that caller. The mnemonic is,
-// in effect, this identity's master secret: the file is written 0600 and
-// its parent directory 0700, and neither is ever widened afterward.
-func loadOrGenerateIdentity(dataDir string) (*identity.Identity, error) {
-	path := filepath.Join(dataDir, "identity.mnemonic")
-	if raw, err := os.ReadFile(path); err == nil {
-		return identity.RestoreMnemonic(strings.TrimSpace(string(raw)))
-	} else if !os.IsNotExist(err) {
-		return nil, err
-	}
+// engineConfigSpec is InitEngine's configuration wire shape. Mnemonic
+// and DbDsn exist for hosts with no writable filesystem — see
+// identityFor and NewStore below.
+type engineConfigSpec struct {
+	DataDir string `json:"dataDir"`
+	// DbDsn, when set, replaces the default DataDir/hyfae_v3.db store
+	// path. The browser tier's worker passes the OPFS DSN
+	// ("file:hyfae_v3.db?vfs=opfs" — the VFS the js build's driver
+	// registers); test harnesses pass ":memory:". Native builds leave
+	// it unset and keep the file path.
+	DbDsn string `json:"dbDsn"`
+	// DisableBootstrapRelays pre-seeds an off-verdict for every
+	// DefaultBootstrapRelays seed before the engine starts (test
+	// isolation, lvp-finishing ticket 02): the relay module's
+	// Provision restores the verdicts into the view before the
+	// standing pump stands, so a hermetic test engine dials nothing.
+	// Production never sets it.
+	DisableBootstrapRelays bool `json:"disableBootstrapRelays"`
+	// Mnemonic carries a persisted identity into the engine from
+	// hosts with no writable filesystem — the browser tier's worker
+	// pre-loads it from IndexedDB and passes it here, because
+	// InitEngine is synchronous and cannot await a storage read
+	// itself. A fresh identity generated on the js build is handed
+	// back the same way (see identity_js.go); native builds ignore
+	// this field entirely — their identities live in
+	// DataDir/identity.mnemonic.
+	Mnemonic string `json:"mnemonic"`
+}
 
-	id, err := identity.Generate()
-	if err != nil {
-		return nil, err
-	}
-	if err := os.MkdirAll(dataDir, 0o700); err != nil {
-		return nil, err
-	}
-	if err := os.WriteFile(path, []byte(id.Mnemonic), 0o600); err != nil {
-		return nil, err
-	}
-	return id, nil
+// identityFor is the build-tagged identity seam: the native twin
+// (identity_other.go) loads or generates DataDir/identity.mnemonic; the
+// js twin (identity_js.go) restores the worker-passed mnemonic or
+// generates a fresh one and hands it back through a JS global. Both
+// keep pkg/v3/identity storage-free — this composition root is its
+// caller-side persistence, per that package's own contract.
+func identityFor(config engineConfigSpec) (*identity.Identity, error) {
+	return loadOrGenerateIdentity(config.DataDir, config.Mnemonic)
 }
 
 // newNetworkPublisher builds the real relay-connected messaging.Publisher
