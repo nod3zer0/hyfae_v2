@@ -43,3 +43,7 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Wasm engine build artifacts (produced by backend `make wasm`)
+/web/hyfae.wasm
+/web/wasm_exec.js

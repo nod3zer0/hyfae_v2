@@ -1,11 +1,12 @@
 # Browser (wasm) tier — finalized design
 
-**Status:** implementing
+**Status:** implemented — all six tickets resolved (2026-10-08); see `issues/`
 
 The /grilling design tree concluded (all questions answered; the OPFS
 reload-persistence probe was waived by the user — "we can skip that test I
-trust the authors"). This spec is the record of the settled decisions plus
-the implementation plan; implementation issues follow under `issues/`.
+trust the authors" — and was exercised anyway in our own app during ticket
+05). This spec is the record of the settled decisions plus the
+implementation plan; implementation issues follow under `issues/`.
 
 ## Claim shape (Q9)
 

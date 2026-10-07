@@ -1,18 +1,72 @@
 # 06 — E2E validation + honesty audit
 
-Status: open
+Status: resolved
 
-- `flutter build web --wasm` green (this was the measured blocker — the
-  3 dart:ffi files; ticket 04 removes them from the web path).
-- Headless Chrome smoke test against the built site (COOP/COEP server):
-  engine init completes, a request round-trips (e.g. profile.get or
-  settings read), SQLite persists across a reload (write a settings key,
-  reload, read it back — the waived probe, exercised in our own app
-  instead of the author's harness), relay connect visible in logs.
-- Honesty audit: MockHyfaeEngine absent from the web build's runtime
-  path; swarm operations announce unavailability rather than 404ing the
-  frontend; the tier claim in the thesis evidence updated
-  (.scratch/thesis-assignment/evidence.md) with measured sizes and
-  costs.
-- Frontend test suite still green on VM; backend suite green on linux
-  (both default and nop2p tags).
+Everything below verified against the REAL built site (`flutter build web --wasm`
+output, served over plain HTTP, headless Chrome via CDP), not just compilation.
+
+## Build + smoke
+
+- `flutter build web --wasm` green (ticket 04 removed the dart:ffi blocker; re-run
+  green here after the ticket-06 changes below).
+- Headless Chrome smoke (CDP, page-target evaluate through the real
+  `window.hyfaeWorkerBridge`):
+  - engine init completes (worker console shows the full init log);
+  - request round trips: `profile.set` -> result `{"published":true}` (phase 1),
+    `identity.whoami` + `profile.get` -> the persisted profile back (phase 2);
+  - SQLite persists across a cold restart: `profile.set` name=
+    `persist-probe-marker` in a fresh Chrome process's phase 1, a different
+    process's phase 2 reads it back exactly — OPFS SQLite, exercised in our
+    own app (the waived author-harness probe);
+  - identity persists across processes (same IndexedDB-restored mnemonic,
+    same pubkey from whoami);
+  - relay connect visible in worker logs (`wss://relay.damus.io` handshake
+    attempt; the 503 was the relay's answer, not a client failure).
+
+## Honesty audit
+
+- **MockHyfaeEngine absent from the web runtime path, proven behaviorally**:
+  the mock cannot write OPFS SQLite or restore an IndexedDB mnemonic across
+  separate Chrome processes — both persistence probes returning real data is
+  the proof. (Statically: `engine_factory_web.dart` never mentions it; the
+  fallback only exists in bootstrap.dart behind a loud log + usingMockEngine
+  flag.)
+- **Swarm announces unavailability in-band** (probed against the real build):
+  `status` -> `{"message":"P2P not available on this platform","p2p":false,
+  "running":false}`; `peers.list` -> `[]` (not an unknown-module error);
+  unknown ops -> explicit engine error. No 404-shaped frontend failure.
+- **Mnemonic redaction fix** (found by this audit): `hy_init`'s log used to
+  print the raw config JSON — including the worker-passed mnemonic — breaking
+  identity_js.go's "never logged" contract. `main_js.go` now logs through
+  `redactedConfigJSON` (parses via `engineConfigSpec`, blanks Mnemonic,
+  re-marshals — structure-aware, so a future config field cannot slip through
+  unredacted; unparseable configs log `<unparseable>`). Verified in Chrome:
+  the phase-2 log shows `"mnemonic":""` while the real (non-empty) mnemonic
+  still restores the same identity. The JS side (worker/bridge) was audited
+  too: clean — the mnemonic travels only postMessage/IndexedDB, never a
+  console.
+- **Tier claim + measured costs recorded** in
+  `.scratch/thesis-assignment/evidence.md` ("Browser (wasm) tier" section,
+  under beyond-graded-scope): 34.7 MB trimmed binary, P2P absent with the
+  honesty-rule announcement, polling event delivery, OPFS seam, and the
+  measured COOP/COEP correction (engine works without crossOriginIsolated;
+  only skwasm multithreaded rendering wants the headers).
+
+## Final sweep
+
+- Backend: default build + full `./...` suite green; `nop2p` green over the
+  wasm tier's actual scope (`./pkg/v3/...` + `./cmd/hyfae_ffi/...` build and
+  test). NOTE: full-tree `nop2p ./...` fails in the LEGACY pre-v3 tree
+  (`pkg/media`'s `swarm.NewSQLiteBlockstore`, testbench e2e swarm test) —
+  pre-existing (that tree never compiled under nop2p; `pkg/media` has never
+  had a nop2p variant) and off the wasm path. Scoped claims only.
+- `GOOS=js GOARCH=wasm -tags nop2p` build of pkg/v3 + hyfae_ffi green.
+- Frontend: 173 tests green, analyze at the 10 pre-existing infos.
+- Fresh `flutter build web --wasm` + rebuilt wasm artifact boot-checked in
+  Chrome one last time (swarm honesty probe doubles as the boot check).
+
+## Housekeeping
+
+- `frontend/web/hyfae.wasm` + `wasm_exec.js` are build artifacts — now in
+  `frontend/.gitignore` (jj was refusing to snapshot the 34.7 MB binary).
+  `make wasm` regenerates both; a fresh checkout must run it before serving.

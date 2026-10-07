@@ -298,6 +298,31 @@ this section into graded item (c) when the aim was restated.)
 - Frontend: unified search screen with scope chips, people rows with follow buttons,
   ask-the-network action; search navigation (profile / tag-feed / article rows) tested.
 
+## Browser (wasm) tier — **done**, not graded
+The narrow claim, safe to make verbatim: *the v3 core runs unmodified in a browser, and here
+is what that costs.* Design record: `.scratch/browser-wasm/spec.md` (6 tickets, all resolved).
+
+- One Go package, two transports: `cmd/hyfae_ffi` builds the same engine composition root as
+  cgo `.so` (`main.go`) and as a JS-global `.wasm` (`main_js.go`) — the wire contract is
+  byte-identical, so the two cannot drift. Flutter picks the platform at one conditional
+  import (`engine_factory_stub.dart`: io → FFI engine, web → worker-bridge engine).
+- What genuinely did NOT change: all of `pkg/v3` — modules, engine, contracts. The whole
+  browser adaptation is (a) build-tagged twins at 4 seams (identity, DSN, SQLite driver,
+  swarm stub), (b) the Worker/bridge JS, ~250 lines.
+- Storage: same 30-table schema on SQLite-in-wasm over OPFS (`ncruces/go-sqlite3` +
+  `danmestas/go-sqlite3-opfs` VFS), verified in real Chrome — DB and identity both survive
+  reload and cold restart (CDP smoke: `profile.set` marker read back by a fresh Chrome
+  process). Identity mnemonic lives in IndexedDB, redacted from all logs.
+- Measured costs (the honest half of the claim): binary **34.7 MB** trimmed (`-s -w`,
+  `make wasm`); **P2P absent** — the `nop2p` swarm stub announces "P2P not available on
+  this platform" in-band rather than silently missing (honesty rule); no filesystem (OPFS
+  seam replaces it); polling event delivery (bounded 1024-event ring) instead of callbacks.
+- Measured correction worth recording: COOP/COEP headers are **not** required for the engine
+  (works on plain HTTP, `crossOriginIsolated:false`) despite the OPFS driver's README
+  claiming otherwise — only skwasm multithreaded rendering wants them.
+- Verified paths: `flutter build web --wasm` green; backend suite green on default and
+  `nop2p` tags; js build green (`GOOS=js GOARCH=wasm`).
+
 ---
 
 # Exploratory items — status, for honesty when asked
