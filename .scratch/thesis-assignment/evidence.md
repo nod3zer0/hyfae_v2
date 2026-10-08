@@ -317,9 +317,12 @@ is what that costs.* Design record: `.scratch/browser-wasm/spec.md` (6 tickets, 
   `make wasm`); **P2P absent** — the `nop2p` swarm stub announces "P2P not available on
   this platform" in-band rather than silently missing (honesty rule); no filesystem (OPFS
   seam replaces it); polling event delivery (bounded 1024-event ring) instead of callbacks.
-- Measured correction worth recording: COOP/COEP headers are **not** required for the engine
-  (works on plain HTTP, `crossOriginIsolated:false`) despite the OPFS driver's README
-  claiming otherwise — only skwasm multithreaded rendering wants them.
+- Measured correction worth recording: the ENGINE needs no COOP/COEP (boots and serves on
+  plain HTTP, `crossOriginIsolated:false`), but Flutter's `--wasm` dev server DOES send
+  the headers (it loads skwasm), and under cross-origin isolation Chrome blocks Worker
+  scripts served without their own COEP header — so the worker must load from a blob URL
+  (as Flutter's own skwasm worker does). That blob-worker fix is what makes
+  `flutter run -d chrome --wasm` work out of the box.
 - Verified paths: `flutter build web --wasm` green; backend suite green on default and
   `nop2p` tags; js build green (`GOOS=js GOARCH=wasm`).
 

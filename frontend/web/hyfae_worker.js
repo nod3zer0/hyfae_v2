@@ -23,6 +23,22 @@
 
 const DB_NAME = "hyfae_v3.db";
 
+// This Worker is created from a blob URL wrapping this same file: under
+// cross-origin isolation (Flutter's --wasm dev server sends COOP/COEP
+// for skwasm), Chrome refuses to load a Worker script whose response
+// lacks its own COEP header (net::ERR_BLOCKED_BY_RESPONSE
+// coep-frame-resource-needs-coep-header) — a server we don't control
+// (flutter run) can't add one. A blob: URL sidesteps the check entirely,
+// which is exactly how Flutter's own skwasm worker loads. But the blob
+// URL is opaque, so relative URLs inside the worker cannot resolve
+// against location.href — the host sends the document's base with the
+// init message (msg.base), and resolveUrl() builds absolute URLs from
+// it. When served as a plain file the base is location.href itself and
+// everything works either way.
+function resolveUrl(name, base) {
+  return new URL(name, base || location.href).href;
+}
+
 async function openOpfsHandles() {
   const root = await navigator.storage.getDirectory();
   const handles = {};
@@ -37,13 +53,13 @@ async function openOpfsHandles() {
   return handles;
 }
 
-async function boot() {
+async function boot(base) {
   const handles = await openOpfsHandles();
 
-  importScripts("wasm_exec.js");
+  importScripts(resolveUrl("wasm_exec.js", base));
   const go = new Go();
   const result = await WebAssembly.instantiateStreaming(
-    fetch("hyfae.wasm"),
+    fetch(resolveUrl("hyfae.wasm", base)),
     go.importObject,
   );
   // go.run returns as soon as main() blocks (the wasm build's main is
@@ -79,7 +95,9 @@ self.onmessage = async (e) => {
       case "init": {
         // First message: boot the engine and hy_init it with the
         // OPFS DSN and the persisted mnemonic (empty = generate).
-        await boot();
+        // msg.base is the document's URL, for resolving wasm_exec.js
+        // and hyfae.wasm when this worker runs from a blob URL.
+        await boot(msg.base);
         const config = {
           dataDir: "/opfs",
           dbDsn: "file:" + DB_NAME + "?vfs=opfs",

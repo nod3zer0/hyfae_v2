@@ -70,3 +70,35 @@ output, served over plain HTTP, headless Chrome via CDP), not just compilation.
 - `frontend/web/hyfae.wasm` + `wasm_exec.js` are build artifacts — now in
   `frontend/.gitignore` (jj was refusing to snapshot the 34.7 MB binary).
   `make wasm` regenerates both; a fresh checkout must run it before serving.
+
+## Post-resolution fix: `flutter run -d chrome --wasm` showed an empty page
+
+The user hit this on first run; reproduced under headless Chrome against the
+real dev server. Root cause is a CORRECTION to ticket 05's both-ways COOP/COEP
+measurement: plain header-less HTTP works, but **Flutter's --wasm dev server
+DOES send COOP/COEP** (it loads skwasm), putting the page in cross-origin
+isolation — and under isolation Chrome refuses to load a Worker script whose
+response lacks its own COEP header
+(`net::ERR_BLOCKED_BY_RESPONSE coep-frame-resource-needs-coep-header`). Our
+`new Worker("hyfae_worker.js")` was blocked, the bridge init hung, the app
+stayed empty. The engine-only claim from ticket 05 still holds (no
+SharedArrayBuffer needed by our worker) — what broke was worker *script
+loading*, not the engine.
+
+Fix: the bridge now fetches the worker source and constructs the Worker from
+a **blob URL** (exactly how Flutter loads its own skwasm worker) — blob
+workers are exempt from the COEP check. Because a blob URL is opaque, the
+worker's relative URLs can't resolve against `location.href`; the bridge
+sends the document's URL (`base`) with the init message and the worker
+resolves `wasm_exec.js` / `hyfae.wasm` against it (`resolveUrl`). Served as a
+plain file, the base falls back to `location.href` — both modes work.
+
+Verified by execution against the real dev server: worker loads from blob,
+engine boots (`status:0`, redacted config log, relay dial in worker console),
+Flutter renders the actual feed UI (screenshot captured), and the built-site
+smoke path (plain HTTP server, `build/web`) is unaffected. Frontend suite
+still 173 green, analyze unchanged.
+
+- `frontend/web/hyfae.wasm` + `wasm_exec.js` are build artifacts — now in
+  `frontend/.gitignore` (jj was refusing to snapshot the 34.7 MB binary).
+  `make wasm` regenerates both; a fresh checkout must run it before serving.

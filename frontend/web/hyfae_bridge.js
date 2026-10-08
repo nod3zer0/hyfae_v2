@@ -54,21 +54,38 @@ function idbSet(key, value) {
 
   function ensureWorker() {
     if (worker === null) {
-      worker = new Worker("hyfae_worker.js");
-      worker.onmessage = (e) => {
-        const msg = e.data;
-        switch (msg.t) {
-          case "event":
-            if (eventSink) eventSink(msg.json);
-            break;
-          case "error":
-            console.error("[hyfae worker]", msg.message);
-            break;
-        }
-      };
-      worker.onerror = (e) => {
-        console.error("[hyfae worker] uncaught:", e.message || e);
-      };
+      // Blob-wrapped worker URL: under cross-origin isolation (Flutter's
+      // --wasm dev server sends COOP/COEP) Chrome blocks Worker scripts
+      // served without their own COEP header, which we can't add to a
+      // server we don't control. Blob URLs are exempt — same technique
+      // Flutter's skwasm worker uses. The worker keeps working from
+      // real file URLs regardless (its internal fetches are absolute
+      // against the document base, not the blob).
+      worker = fetch("hyfae_worker.js")
+        .then((r) => r.text())
+        .then(
+          (src) =>
+            new Worker(
+              URL.createObjectURL(new Blob([src], { type: "text/javascript" })),
+            ),
+        )
+        .then((w) => {
+          w.onmessage = (e) => {
+            const msg = e.data;
+            switch (msg.t) {
+              case "event":
+                if (eventSink) eventSink(msg.json);
+                break;
+              case "error":
+                console.error("[hyfae worker]", msg.message);
+                break;
+            }
+          };
+          w.onerror = (e) => {
+            console.error("[hyfae worker] uncaught:", e.message || e);
+          };
+          return w;
+        });
     }
     return worker;
   }
@@ -80,7 +97,7 @@ function idbSet(key, value) {
     init() {
       if (initPromise !== null) return initPromise;
       initPromise = (async () => {
-        const w = ensureWorker();
+        const w = await ensureWorker();
         let mnemonic = "";
         try {
           mnemonic = (await idbGet(MNEMONIC_KEY)) || "";
@@ -95,7 +112,14 @@ function idbSet(key, value) {
             }
           };
           w.addEventListener("message", onReady);
-          w.postMessage({ t: "init", mnemonic: mnemonic });
+          // base: the document's URL, so the blob-hosted worker can
+          // resolve wasm_exec.js / hyfae.wasm (its own location is the
+          // opaque blob: URL).
+          w.postMessage({
+            t: "init",
+            mnemonic: mnemonic,
+            base: location.href,
+          });
         });
         const ready = await reply;
         if (ready.newMnemonic) {
@@ -115,9 +139,10 @@ function idbSet(key, value) {
     },
 
     send(json) {
-      const w = ensureWorker();
-      w.postMessage({ t: "send", json: json });
-      return Promise.resolve(0);
+      return ensureWorker().then((w) => {
+        w.postMessage({ t: "send", json: json });
+        return 0;
+      });
     },
 
     shutdown() {
