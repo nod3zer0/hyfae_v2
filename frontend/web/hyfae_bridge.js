@@ -49,8 +49,45 @@ function idbSet(key, value) {
 (function installBridge() {
   let worker = null;
   let initPromise = null;
-  const waitingSend = new Map(); // not needed (fire and forget), kept minimal
   let eventSink = null;
+
+  // Storage durability: request persistent storage for this origin
+  // (navigator.storage.persist). Without it the browser treats OPFS and
+  // IndexedDB as best-effort and may evict them all under disk pressure —
+  // including the identity mnemonic, which is not re-derivable. Chrome
+  // grants the request unless the origin exceeds quota. The unit of
+  // persistence is the whole origin: post cache and identity cannot be
+  // marked separately, but the split is survivable by design — the cache
+  // re-fetches from relays, and the identity's real backup is the
+  // exportable mnemonic (the tier design keeps that seam open).
+  // Loud either way (honesty rule): the mode is logged, never silent.
+  async function requestPersistence() {
+    try {
+      if (navigator.storage && navigator.storage.persist) {
+        const already = await navigator.storage.persisted();
+        if (already) {
+          console.info("[hyfae] storage is persistent");
+          return;
+        }
+        const granted = await navigator.storage.persist();
+        if (granted) {
+          console.info("[hyfae] persistent storage granted by the browser");
+        } else {
+          console.warn(
+            "[hyfae] persistent storage DENIED — the browser may evict " +
+              "local data (posts, settings, identity) under disk pressure",
+          );
+        }
+      } else {
+        console.warn(
+          "[hyfae] navigator.storage.persist unavailable — local data " +
+            "is best-effort and may be evicted under disk pressure",
+        );
+      }
+    } catch (err) {
+      console.warn("[hyfae] persistence check failed:", err);
+    }
+  }
 
   function ensureWorker() {
     if (worker === null) {
@@ -97,6 +134,10 @@ function idbSet(key, value) {
     init() {
       if (initPromise !== null) return initPromise;
       initPromise = (async () => {
+        // Before the first read/write: ask the browser to stop treating
+        // our storage as evictable, so an identity generated this
+        // session survives browser storage pressure.
+        requestPersistence();
         const w = await ensureWorker();
         let mnemonic = "";
         try {
