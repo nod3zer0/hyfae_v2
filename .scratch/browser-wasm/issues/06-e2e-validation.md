@@ -99,6 +99,29 @@ Flutter renders the actual feed UI (screenshot captured), and the built-site
 smoke path (plain HTTP server, `build/web`) is unaffected. Frontend suite
 still 173 green, analyze unchanged.
 
+## Post-resolution follow-ups (code review + hardening)
+
+- **Persistent storage requested** at bridge init: `navigator.storage.persist()`
+  before the first storage read/write, so a session-generated identity is
+  covered. Loud either way (granted logs info; denied/unavailable logs a
+  warning naming the risk — never silent). Note the persistence unit is the
+  whole origin: post cache and identity cannot be marked separately in
+  Chrome, but the loss split is survivable by design (cache re-fetches from
+  relays; the identity's real backup is the exportable mnemonic seam).
+  Headless Chrome denies the grant (no site-engagement heuristic) — verified
+  in three flag configs; a real browsing profile normally gets it.
+- **send() parity fixed** (code-review finding): the bridge's `send()` used
+  to always resolve 0 even when `hy_send_json` failed. Now each send
+  carries an id the worker echoes in a `{t:"sent", id, status}` reply, so
+  `WasmHyfaeEngine.send` resolves the real status — parity with
+  `FfiHyfaeEngine.send`. Verified in Chrome: three concurrent sends each
+  resolve their own status.
+- **Junk file removed**: the empty `:memory:?_pragma=...` at repo root
+  (debris from the ticket-02 DSN probe) is deleted.
+- **`wasm_exec.js` untracked**: it was both tracked and in
+  `frontend/.gitignore`; now purely a build artifact (`make wasm`
+  regenerates it), consistent with `hyfae.wasm`.
+
 - `frontend/web/hyfae.wasm` + `wasm_exec.js` are build artifacts — now in
   `frontend/.gitignore` (jj was refusing to snapshot the 34.7 MB binary).
   `make wasm` regenerates both; a fresh checkout must run it before serving.

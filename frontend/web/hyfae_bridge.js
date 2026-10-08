@@ -50,6 +50,7 @@ function idbSet(key, value) {
   let worker = null;
   let initPromise = null;
   let eventSink = null;
+  let sendSeq = 0;
 
   // Storage durability: request persistent storage for this origin
   // (navigator.storage.persist). Without it the browser treats OPFS and
@@ -179,10 +180,23 @@ function idbSet(key, value) {
       return initPromise;
     },
 
+    // Resolves hy_send_json's real status (parity with FfiHyfaeEngine.send):
+    // each call carries an id the worker echoes in its {t:"sent"} reply, so
+    // concurrent sends resolve to their own statuses, never each other's.
     send(json) {
       return ensureWorker().then((w) => {
-        w.postMessage({ t: "send", json: json });
-        return 0;
+        const id = ++sendSeq;
+        const reply = new Promise((resolve) => {
+          const onSent = (e) => {
+            if (e.data && e.data.t === "sent" && e.data.id === id) {
+              w.removeEventListener("message", onSent);
+              resolve(e.data.status);
+            }
+          };
+          w.addEventListener("message", onSent);
+          w.postMessage({ t: "send", json: json, id: id });
+        });
+        return reply;
       });
     },
 

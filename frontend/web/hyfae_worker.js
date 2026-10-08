@@ -16,9 +16,9 @@
 //
 // Message protocol (JSON with a `t` type tag), mirrored by
 // web/hyfae_bridge.js on the main thread:
-//   main -> worker: {t:"init", mnemonic} | {t:"send", json} | {t:"shutdown"}
-//   worker -> main: {t:"ready", status, newMnemonic} |
-//                 {t:"event", json} | {t:"error", message}
+//   main -> worker: {t:"init", mnemonic, base} | {t:"send", json} | {t:"shutdown"}
+//   worker -> main: {t:"ready", status, newMnemonic} | {t:"sent", status} |
+//                 {t:"event", json} | {t:"error", message} | {t:"shutdownDone"}
 "use strict";
 
 const DB_NAME = "hyfae_v3.db";
@@ -111,6 +111,11 @@ self.onmessage = async (e) => {
       }
       case "send": {
         const status = self.hy_send_json(msg.json);
+        // Reply with the real status so the bridge's send() promise can
+        // resolve it — parity with FfiHyfaeEngine.send, whose Dart side
+        // gets hy_send_json's actual return. The {t:"error"} console
+        // path stays for loudness; the caller-facing value travels here.
+        postMessage({ t: "sent", id: msg.id, status: status });
         if (status !== 0) {
           postMessage({ t: "error", message: "hy_send_json failed: " + status });
         }
