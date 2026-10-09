@@ -279,3 +279,41 @@ func TestConvergence_DiscoveredRelaysUnionWithCoverage(t *testing.T) {
 	}
 	assert.Contains(t, after, "wss://discovered.example")
 }
+
+// TestConvergence_KickRunsAnOutOfBandPass proves the wiped-verdict hook
+// (relay-robustness ticket 06) gets its convergence inside the kick's
+// own moment, not the next 5-minute tick: a Loop-running Convergence
+// with a freshly-discovered coverage relay connects it after Kick
+// without any tick firing, and a second Kick while one is already
+// pending coalesces rather than blocks.
+func TestConvergence_KickRunsAnOutOfBandPass(t *testing.T) {
+	conv, mgr, view := newConvergenceSetup(t, social.NewFollowGraph(), "self")
+	require.NoError(t, conv.Start())
+	defer func() { require.NoError(t, conv.Stop()) }()
+
+	// Bootstrap state: the loop's own initial pass (which runs on its
+	// own goroutine) has landed.
+	assert.Eventually(t, func() bool { return len(mgr.ConnectedRelayIDs()) > 0 },
+		2*time.Second, 10*time.Millisecond, "loop's initial pass must connect the bootstrap set")
+
+	// A user pin lands after Start — the loop's next tick is minutes
+	// away, so only a kick can pick it up now. (A pin, not a discovered
+	// coverage relay: every pass includes the pinned set, while coverage
+	// selection has its own discovery cadence.)
+	newRelay := Relay{ID: "wss://coverage.example", Addresses: []Address{{Addr: "wss://coverage.example", Transport: TransportWSS}}}
+	view.PinRelay(newRelay)
+
+	conv.Kick()
+	assert.Eventually(t, func() bool {
+		for _, id := range mgr.ConnectedRelayIDs() {
+			if id == newRelay.ID {
+				return true
+			}
+		}
+		return false
+	}, 2*time.Second, 10*time.Millisecond, "kick must converge onto the new coverage relay without a tick")
+
+	// A second kick while the pass runs coalesces instead of blocking.
+	conv.Kick()
+	conv.Kick()
+}

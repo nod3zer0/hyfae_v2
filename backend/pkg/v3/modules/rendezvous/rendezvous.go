@@ -31,7 +31,10 @@ import (
 	"fmt"
 	"math"
 	"sort"
+	"strconv"
 	"time"
+
+	"github.com/nbd-wtf/go-nostr"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/relay"
@@ -60,6 +63,13 @@ type Rendezvous struct {
 	wotStore repository.WoTRepository
 	ledger   repository.ContributionRepository
 	self     string
+	// notes is the note repository the watermark's author-side count
+	// and follower-side seen-count read. Nil in a store-less host —
+	// the watermark ops then honestly error rather than count zero.
+	notes repository.NoteRepository
+	// signer signs the author-side watermark event; nil disables
+	// publication (the op errors).
+	signer network.SignerOfEvents
 }
 
 func init() {
@@ -78,6 +88,8 @@ var (
 	_ module.Provisioner = (*Rendezvous)(nil)
 	_ module.Validator   = (*Rendezvous)(nil)
 	_ module.Handler     = (*Rendezvous)(nil)
+	_ module.Subscriber  = (*Rendezvous)(nil)
+	_ module.Worker      = (*Rendezvous)(nil)
 )
 
 // Provision pulls the composition-root handles from the sibling host
@@ -106,6 +118,10 @@ func (r *Rendezvous) Provision(ctx module.Context) error {
 	if ctx.Store != nil {
 		r.wotStore = ctx.Store.WoT()
 		r.ledger = ctx.Store.Contributions()
+		r.notes = ctx.Store.Notes()
+	}
+	if ctx.Identity != nil {
+		r.signer = ctx.Identity
 	}
 	if ctx.Identity != nil {
 		r.self = ctx.Identity.Pubkey()
@@ -536,5 +552,259 @@ func (r *Rendezvous) Operations() []module.Operation {
 		module.Op("contribution", func(ctx context.Context, _ struct{}) (ContributionResponse, error) {
 			return r.handleContribution(ctx)
 		}),
+		module.Op("watermark.publish", r.handleWatermarkPublish),
+		module.Op("watermark.check", r.handleWatermarkCheck),
 	}
+}
+
+// Subscriptions ingests every kind-30006 watermark the pump delivers
+// (main-functions ticket 06): the follower side's wire leg. Any
+// author's watermark is checked — the check itself decides relevance
+// (only the current week is a detection window), and an author we do
+// not follow costs one count over an already-held list.
+func (r *Rendezvous) Subscriptions() []module.Subscription {
+	return []module.Subscription{
+		{
+			Name: "watermarks",
+			Filter: func(module.Context) nostr.Filter {
+				return nostr.Filter{Kinds: []int{network.KindWatermark}}
+			},
+			Handle: r.ingestWatermark,
+		},
+	}
+}
+
+// ingestWatermark adapts one wire watermark into the check: parse,
+// verify the signer is the author the counts belong to (From is
+// stamped from the signer, never the payload), and compare. A gap
+// broadcasts the gap-fill wantlist; a match is quiet. Errors are
+// returned so the engine logs malformed watermarks rather than
+// dropping them silently.
+func (r *Rendezvous) ingestWatermark(ctx module.Context, evt *nostr.Event) error {
+	note := network.NoteFromEvent(*evt)
+	wm, ok := network.ParseWatermark(note)
+	if !ok {
+		return nil // a malformed watermark is not this node's error to log
+	}
+	if wm.From == r.self {
+		return nil // our own watermark echoing back — the local publish already counted
+	}
+	_, err := r.handleWatermarkCheck(ctx, WatermarkCheckRequest{
+		Author: wm.From,
+		Week:   wm.Week,
+		Counts: wm.Counts,
+	})
+	return err
+}
+
+// WatermarkPublishResponse reports what the author-side op published.
+type WatermarkPublishResponse struct {
+	// Week is the ISO-week tag the event's d-tag carries.
+	Week string `json:"week"`
+	// Counts is the per-kind count of notes published since Monday
+	// UTC — the payload followers compare against.
+	Counts map[string]int `json:"counts"`
+}
+
+// countKindsSince counts author's stored notes per kind since the
+// given instant — the one shared body of the author-side recount
+// (buildCurrentWatermark) and the follower-side seen-count
+// (handleWatermarkCheck), both of which compare the same per-kind
+// shape over the same Monday-UTC window.
+func (r *Rendezvous) countKindsSince(ctx context.Context, author string, since time.Time) (map[string]int, error) {
+	notes, err := r.notes.ListByAuthor(ctx, author)
+	if err != nil {
+		return nil, fmt.Errorf("rendezvous: read notes of %s: %w", author, err)
+	}
+	counts := map[string]int{}
+	for _, n := range notes {
+		if n.Timestamp.Before(since) {
+			continue
+		}
+		counts[strconv.Itoa(n.Kind)]++
+	}
+	return counts, nil
+}
+
+// handleWatermarkPublish counts this node's own notes per kind since
+// Monday UTC and publishes a signed kind-30006 watermark event (the
+// ISO-week d-tag makes it parameterized-replaceable per week) through
+// the delivery queue, to the outbox relays every note this node
+// publishes goes to. The event says "I published N notes of kind K
+// this week"; followers run watermark.check against it.
+func (r *Rendezvous) handleWatermarkPublish(ctx context.Context, _ struct{}) (WatermarkPublishResponse, error) {
+	week, counts, note, err := r.buildCurrentWatermark(ctx)
+	if err != nil {
+		return WatermarkPublishResponse{}, err
+	}
+	// Off the request path, the enqueue-not-send rule every publishing
+	// module here uses: the queue's immediate attempt runs on the
+	// caller's goroutine and a relay-restricted host would blow the
+	// request timeout while the local decision is already made.
+	go r.queue.Enqueue(note)
+	return WatermarkPublishResponse{Week: week, Counts: counts}, nil
+}
+
+// buildCurrentWatermark recounts this week's own output and signs the
+// watermark event, without touching the queue — the shared body of the
+// watermark.publish op, the Run cadence worker, and the redelivery
+// state hook (which re-pushes the watermark alongside the profile and
+// follow list). A zero-count week errors, not publishes: a zero-count
+// watermark would mask no gaps and mislead followers.
+func (r *Rendezvous) buildCurrentWatermark(ctx context.Context) (string, map[string]int, network.Note, error) {
+	if r.self == "" {
+		return "", nil, network.Note{}, fmt.Errorf("rendezvous: no identity configured")
+	}
+	if r.notes == nil {
+		return "", nil, network.Note{}, fmt.Errorf("rendezvous: no note store configured")
+	}
+	if r.signer == nil {
+		return "", nil, network.Note{}, fmt.Errorf("rendezvous: no signer configured")
+	}
+
+	now := time.Now()
+	week := network.ISOWeekTag(now)
+	monday := network.WeekStart(now)
+
+	counts, err := r.countKindsSince(ctx, r.self, monday)
+	if err != nil {
+		return "", nil, network.Note{}, err
+	}
+	if len(counts) == 0 {
+		return "", nil, network.Note{}, fmt.Errorf("rendezvous: nothing published this week - a zero-count watermark would mask no gaps and mislead followers")
+	}
+
+	w := network.Watermark{Week: week, Counts: counts}
+	author := social.Contact{Node: social.NewNode(r.self, "")}
+	note, err := w.SignedNote(r.signer, author, now)
+	if err != nil {
+		return "", nil, network.Note{}, fmt.Errorf("rendezvous: sign watermark: %w", err)
+	}
+	return week, counts, note, nil
+}
+
+// CurrentWatermark builds this week's signed watermark note without
+// enqueueing it — the redelivery path's state-revision hook (the
+// re-push of a wiped relay includes the watermark alongside the
+// profile and follow list, because the watermark itself is
+// parameterized-replaceable and always "current"). Errors on the same
+// conditions the op does (no identity, a quiet week's zero counts).
+func (r *Rendezvous) CurrentWatermark(ctx context.Context) (network.Note, error) {
+	_, _, note, err := r.buildCurrentWatermark(ctx)
+	return note, err
+}
+
+// WatermarkCadence is how often the Run worker refreshes this week's
+// watermark: daily, so the replaceable event's counts stay within a day
+// of the truth while the per-kind map keeps one week's shape. A
+// package-level var, not a const, so tests can shrink it before the
+// engine is constructed (the same rule Rating's TrustShareDebounce
+// follows).
+var WatermarkCadence = 24 * time.Hour
+
+// Run keeps this week's watermark current (relay-robustness ticket
+// 06's cadence half): once at boot, then once per WatermarkCadence.
+// Followers compare on seeing the event, so a stale counter means a
+// follower's gap-detection window is stale too — but the publish is
+// best-effort throughout: a failure (an offline week, a store error)
+// logs through the return value the engine reports and retries the
+// next cadence, never blocks anything.
+func (r *Rendezvous) Run(ctx context.Context) error {
+	cadence := WatermarkCadence
+	t := time.NewTimer(0) // fire once at boot
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-t.C:
+			// A failure (a quiet week's zero counts, a store error)
+			// skips this round and retries next cadence — the same
+			// best-effort rule the module's own fetch paths follow.
+			if _, _, note, err := r.buildCurrentWatermark(ctx); err == nil && r.queue != nil {
+				r.queue.Enqueue(note)
+			}
+			t.Reset(cadence)
+		}
+	}
+}
+
+// WatermarkCheckRequest is the follower-side op's input: one author's
+// watermark for one week. The engine's subscription path feeds the
+// wire event here; a caller may also pass one directly.
+type WatermarkCheckRequest struct {
+	Author string         `json:"author"`
+	Week   string         `json:"week"`
+	Counts map[string]int `json:"counts"`
+}
+
+// WatermarkCheckResponse reports the follower-side comparison.
+type WatermarkCheckResponse struct {
+	// Gap is true when the author published more of some kind this
+	// week than this node has seen.
+	Gap bool `json:"gap"`
+	// Kind is the kind with the shortfall (empty when no gap).
+	Kind string `json:"kind,omitempty"`
+	// Miss is how many notes of Kind are missing (0 when no gap).
+	Miss int `json:"miss"`
+	// Since is the Monday UTC the gap-fill wantlist's Since carries.
+	Since int64 `json:"since"`
+}
+
+// handleWatermarkCheck compares one author's watermark against what
+// this node's store actually holds from that author since the week's
+// Monday UTC. A shortfall broadcasts an author-range wantlist with
+// Since = Monday (the existing two-phase protocol gap-fills it); a
+// match — or a watermark for a week already past, whose older events
+// may be pruned and whose history the existing historical ask owns —
+// reports no gap quietly. Only the current week is checked: the
+// watermark covers the detection window, history is history's
+// mechanism.
+func (r *Rendezvous) handleWatermarkCheck(ctx context.Context, req WatermarkCheckRequest) (WatermarkCheckResponse, error) {
+	if req.Author == "" || req.Week == "" || len(req.Counts) == 0 {
+		return WatermarkCheckResponse{}, fmt.Errorf("rendezvous: watermark.check needs author, week, and counts")
+	}
+	if r.self == "" {
+		return WatermarkCheckResponse{}, fmt.Errorf("rendezvous: no identity configured")
+	}
+	if r.notes == nil {
+		return WatermarkCheckResponse{}, fmt.Errorf("rendezvous: no note store configured")
+	}
+
+	// Only the current week is a detection window. A watermark naming a
+	// past week is stale or pruned history: the existing historical ask
+	// (author posts from now back to time T) covers it.
+	if req.Week != network.ISOWeekTag(time.Now()) {
+		return WatermarkCheckResponse{Gap: false}, nil
+	}
+
+	monday := network.WeekStart(time.Now())
+	seen, err := r.countKindsSince(ctx, req.Author, monday)
+	if err != nil {
+		return WatermarkCheckResponse{}, err
+	}
+
+	resp := WatermarkCheckResponse{Since: monday.Unix()}
+	for kind, published := range req.Counts {
+		if miss := published - seen[kind]; miss > 0 {
+			resp.Gap = true
+			resp.Kind = kind
+			resp.Miss = miss
+			break // one gap-fill want covers the author's whole week
+		}
+	}
+	if !resp.Gap {
+		return resp, nil
+	}
+
+	// The gap-fill: an author-range wantlist since Monday, through the
+	// same two-phase protocol every historical search rides.
+	w := network.WantList{
+		Authors: []string{req.Author},
+		Since:   monday,
+	}
+	w.Handle = newHandle()
+	note := w.ToNote(social.Contact{Node: social.NewNode(r.self, "")})
+	go r.queue.Enqueue(note)
+	return resp, nil
 }

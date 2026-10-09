@@ -71,6 +71,21 @@ type NetworkView struct {
 	// (a bootstrap fallback, a discovered adoptee, a pin) that the user
 	// explicitly turned off. Excluded from every plan, both directions.
 	userDisabled map[string]bool
+
+	// publishTargets maps a relay ID to the newest note this node
+	// published there and when (main-functions ticket 06): the canary's
+	// probe input. Written by the ConnectionManager's publish path as
+	// each relay accepts a note, so the set is exactly "where our own
+	// content actually is", not where a plan meant to put it.
+	publishTargets map[string]publishTarget
+}
+
+// publishTarget is one relay's newest own-note record: the note id the
+// canary re-requests and the publish time that decides which of two
+// racing records wins.
+type publishTarget struct {
+	noteID string
+	at     time.Time
 }
 
 // congestionEntry is one trusted peer's congestion report about a relay.
@@ -98,6 +113,14 @@ type RelayHealth struct {
 	// Congested is set when the relay is locally observed to be overloaded or a
 	// trusted peer reported it crowded. It feeds the ranking penalty.
 	Congested bool
+	// WipedForMe is the canary's wiped verdict (main-functions ticket
+	// 06): this node's recently-published content has vanished from the
+	// relay (N consecutive canary misses). The relay may be perfectly
+	// healthy for everyone else — the verdict is scoped to *our*
+	// content's presence on it.
+	WipedForMe bool
+	// WipedAt is when the wiped verdict was set; zero when not wiped.
+	WipedAt time.Time
 }
 
 // NewNetworkView creates an empty view.
@@ -112,6 +135,7 @@ func NewNetworkView() *NetworkView {
 		peerCongestion: make(map[string][]congestionEntry),
 		pinned:         make(map[string]Relay),
 		userDisabled:   make(map[string]bool),
+		publishTargets: make(map[string]publishTarget),
 	}
 }
 
@@ -130,6 +154,45 @@ func (v *NetworkView) SetUserDisabled(id string, disabled bool) {
 	} else {
 		delete(v.userDisabled, id)
 	}
+}
+
+// RecordPublishTarget remembers that relayID now carries noteID of ours,
+// published at at (main-functions ticket 06). The newest note wins, so
+// racing fan-out records cannot regress the probe target.
+func (v *NetworkView) RecordPublishTarget(relayID, noteID string, at time.Time) {
+	if relayID == "" || noteID == "" {
+		return
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if cur, ok := v.publishTargets[relayID]; ok && !at.After(cur.at) {
+		return
+	}
+	v.publishTargets[relayID] = publishTarget{noteID: noteID, at: at}
+}
+
+// PublishTarget returns the newest own-note this node published to
+// relayID, and when. ok is false when nothing of ours ever landed
+// there — a relay with no target is not canary-checked (there is
+// nothing to re-request).
+func (v *NetworkView) PublishTarget(relayID string) (noteID string, at time.Time, ok bool) {
+	v.mu.RLock()
+	defer v.mu.RUnlock()
+	t, ok := v.publishTargets[relayID]
+	return t.noteID, t.at, ok
+}
+
+// PublishTargetRelays returns every relay this node has published to,
+// ID-ordered for determinism — the canary's enumeration.
+func (v *NetworkView) PublishTargetRelays() []string {
+	v.mu.RLock()
+	defer v.mu.RUnlock()
+	out := make([]string, 0, len(v.publishTargets))
+	for id := range v.publishTargets {
+		out = append(out, id)
+	}
+	sort.Strings(out)
+	return out
 }
 
 // IsUserDisabled reports whether the user turned this relay off.
@@ -294,6 +357,42 @@ func (v *NetworkView) SetCongested(relayID string, congested bool) {
 	h := v.liveness[relayID]
 	h.Congested = congested
 	v.liveness[relayID] = h
+}
+
+// MarkWiped records a wiped verdict on relayID (main-functions ticket
+// 06): the canary has missed this relay N consecutive times, so the
+// relay is treated as having lost this node's content. The verdict is a
+// liveness-adjacent observation written by the Healer's canary — it
+// coexists with, and never overwrites, the relay's other health
+// fields.
+func (v *NetworkView) MarkWiped(relayID string) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	h := v.liveness[relayID]
+	h.WipedForMe = true
+	h.WipedAt = time.Now()
+	v.liveness[relayID] = h
+}
+
+// ClearWiped removes a wiped verdict (a canary hit resets the miss
+// counter and its consequence). A no-op when the relay was never
+// marked.
+func (v *NetworkView) ClearWiped(relayID string) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	h := v.liveness[relayID]
+	h.WipedForMe = false
+	h.WipedAt = time.Time{}
+	v.liveness[relayID] = h
+}
+
+// WipedAt reports the relay's wiped-verdict state: when wiped, the time
+// the verdict was set and true; otherwise a zero time and false.
+func (v *NetworkView) WipedAt(relayID string) (time.Time, bool) {
+	v.mu.RLock()
+	defer v.mu.RUnlock()
+	h := v.liveness[relayID]
+	return h.WipedAt, h.WipedForMe
 }
 
 // ─── Tag activity ─────────────────────────────────────────────────────────────

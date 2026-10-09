@@ -3,6 +3,7 @@ package network
 import (
 	"fmt"
 	"sync"
+	"time"
 )
 
 // ConnectionManager is the single stateful I/O chokepoint of the network layer.
@@ -168,6 +169,14 @@ func (c *ConnectionManager) publishTo(note Note, endpoints []Endpoint, op string
 			continue
 		}
 		sent++
+		// The canary's probe input (main-functions ticket 06): this
+		// relay now carries this note of ours. Recorded for every
+		// publish, not just the author's own content — coordination
+		// events and fulfilled content alike give the canary something
+		// to re-request on the relay.
+		if note.ID != "" {
+			c.view.RecordPublishTarget(ep.Relay.ID, note.ID, time.Now())
+		}
 	}
 
 	if sent == 0 && lastErr != nil {
@@ -404,6 +413,14 @@ func (c *ConnectionManager) FulfillOn(notes []Note, relayIDs []string, prefer []
 				continue
 			}
 			sent++
+			// Deliberately NO canary bookkeeping here, unlike
+			// publishTo: FulfillOn carries whatever a caller hands
+			// it — the Fulfiller's strangers' notes as often as the
+			// redeliverer's own — and a probe target must be this
+			// node's own published content (the canary's contract:
+			// "re-request one of my own recently-published events").
+			// A relay legitimately pruning a stranger's event we
+			// once served would otherwise be convicted of wiping us.
 		}
 	}
 	if sent == 0 && lastErr != nil {
@@ -569,6 +586,23 @@ func (c *ConnectionManager) pooledConns() []Conn {
 	out := make([]Conn, 0, len(c.conns))
 	for _, conn := range c.conns {
 		out = append(out, conn)
+	}
+	return out
+}
+
+// pooledByRelay pairs every pooled connection with the relay ID the
+// pool keys it under. The conn's own Endpoint is NOT authoritative
+// here: wssConn's Endpoint carries no Relay.ID (it is built from the
+// dialed Address alone), so the Healer's per-relay bookkeeping —
+// latency records, congestion marks, canary miss counts — must use the
+// pool's key, which is where Subscribe and Query already read identity
+// from.
+func (c *ConnectionManager) pooledByRelay() map[string]Conn {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := make(map[string]Conn, len(c.conns))
+	for id, conn := range c.conns {
+		out[id] = conn
 	}
 	return out
 }

@@ -105,6 +105,9 @@ func NoteFromEvent(evt nostr.Event) Note {
 		Raw:       raw,
 		Media:     MediaFromEvent(&evt),
 	}
+	if d := evt.Tags.GetD(); d != "" {
+		n.DTag = d // the parameterized-replaceable address (watermark's ISO week, wiki articles)
+	}
 	return n
 }
 

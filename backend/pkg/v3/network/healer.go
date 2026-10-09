@@ -1,6 +1,7 @@
 package network
 
 import (
+	"sync"
 	"time"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
@@ -17,6 +18,8 @@ import (
 //     our own relay list to the alternative.
 //
 // It holds no user subscriptions — its only job is connection health and load.
+// The per-relay canary (main-functions ticket 06) rides the same tick: see
+// canary.go.
 type Healer struct {
 	conn  *ConnectionManager
 	view  *NetworkView
@@ -30,6 +33,12 @@ type Healer struct {
 	SubCountThreshold  int
 	// NoticeTTL is how long an emitted CongestionNotice stays valid.
 	NoticeTTL time.Duration
+
+	// canaryMu guards the canary's own counters (misses, verdict
+	// memory, the verdict hook) — separate from the view's lock so a
+	// canary pass never holds one while taking the other.
+	canaryMu sync.Mutex
+	canary   canary
 
 	tick <-chan time.Time
 	done chan struct{}
@@ -47,6 +56,7 @@ func NewHealer(conn *ConnectionManager, self social.Contact, queue *DeliveryQueu
 		LatencyThresholdMS: 2000,
 		SubCountThreshold:  50,
 		NoticeTTL:          30 * time.Minute,
+		canary:             canary{misses: map[string]int{}},
 		done:               make(chan struct{}),
 	}
 }
@@ -73,14 +83,17 @@ func (h *Healer) Loop() {
 }
 
 // heal probes each pooled relay, records its latency, and reacts to overload.
+// The probe now keys off pooledByRelay (the pool's relay-ID key) rather than
+// the conn's own Endpoint: a wssConn's Endpoint carries no Relay.ID, so the
+// old ep.Relay.ID was empty in production and every per-relay observation
+// below landed under the "" key (a latent bug the canary's per-relay verdicts
+// would have inherited — fixed here because ticket 06's detection is the
+// first per-relay consumer of these writes).
 func (h *Healer) heal() {
-	for _, conn := range h.conn.pooledConns() {
-		ep := conn.Endpoint()
-		relayID := ep.Relay.ID
-
+	for relayID, conn := range h.conn.pooledByRelay() {
 		start := time.Now()
 		if _, err := conn.Query(Filter{Limit: 1}); err != nil {
-			h.view.RecordDial(ep, err)
+			h.view.RecordDial(Endpoint{Relay: Relay{ID: relayID}}, err)
 			continue
 		}
 		latencyMS := int(time.Since(start).Milliseconds())
@@ -90,9 +103,13 @@ func (h *Healer) heal() {
 			h.view.Health(relayID).SubCount > h.SubCountThreshold
 		h.view.SetCongested(relayID, congested)
 		if congested {
-			h.reroute(ep.Relay)
+			h.reroute(Relay{ID: relayID})
 		}
 	}
+	// The canary rides the same tick (main-functions ticket 06): loss
+	// detection after the liveness probe, so a wiped relay is probed
+	// for latency first and content presence second.
+	h.TickCanary()
 }
 
 // reroute publishes a coordin-

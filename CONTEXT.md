@@ -160,6 +160,18 @@ A TTL'd, ephemeral rendezvous relay for an active session; an optimization layer
 **Gateway**:
 A native node that proxies mesh access for a browser peer that can't dial in directly.
 
+**Publication watermark**:
+An author's signed, per-week replaceable event (kind 30006, d-tag = ISO week) carrying per-kind counters of everything the author published since Monday UTC. Followers compare the counters against what they've actually seen and gap-fill via wantlist on a shortfall. The detection half of relay-robustness; history beyond the current week stays the historical-ask mechanism's business.
+_Avoid_: sync marker (implies state reconciliation, not gap detection); heartbeat (that's the canary's business — liveness of the relay, not completeness of content)
+
+**Relay canary**:
+The per-relay loss detector riding the Healer's 1-minute tick: re-request one of the node's own recently-published events from each relay it published to, where 3 consecutive misses mark the relay as wiped in the NetworkView (a single hit clears it). A wiped verdict kicks one convergence pass and triggers self-redelivery.
+_Avoid_: health check (latency probing is the Healer's other half; the canary detects content loss, not slowness)
+
+**Self-redelivery**:
+Re-seeding a relay the canary convicted of wiping content: the last ~month of the node's own posts plus the current state events (profile, follow list, watermark), verdict-triggered with a per-relay daily cooldown — eventually-consistent healing, never periodic re-push.
+_Avoid_: re-publish (the events already existed; this re-pushes held content to a relay that lost it)
+
 **FriendBridge** *(future, unbuilt)*:
 A courier that rebroadcasts a signed event between two friends isolated on different transports (e.g. Tor-only and clearnet), who cannot otherwise share a relay. Not a fix for relay-convergence lag — ties to transports not yet built.
 

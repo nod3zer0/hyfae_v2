@@ -253,7 +253,10 @@ func (r *Rendezvous) rankEndpoints(relays []Relay) []Endpoint {
 
 // score rates a relay for ranking: higher is better. Liveness dominates (a known
 // dead relay sinks below an unprobed one), then latency and congestion shave the
-// score down. Units are arbitrary and shared with the congestion penalties.
+// score down, and a canary wiped verdict sinks the relay outright (relay-
+// robustness ticket 06: it lost our content — republishing to it or routing
+// through it just risks losing more). Units are arbitrary and shared with the
+// congestion penalties.
 func (r *Rendezvous) score(relayID string) float64 {
 	h := r.view.Health(relayID)
 	s := 0.0
@@ -266,8 +269,17 @@ func (r *Rendezvous) score(relayID string) float64 {
 	}
 	s -= float64(h.LatencyMS) / 100 // ~1 point per 100ms
 	s -= r.view.CongestionPenalty(relayID)
+	if h.WipedForMe {
+		s -= wipedPenalty
+	}
 	return s
 }
+
+// wipedPenalty is what a canary wiped verdict subtracts from a relay's
+// publish score — larger than the alive bonus (10) plus any congestion
+// penalty, so a wiped relay ranks below even a never-probed one until
+// the canary's next hit clears the verdict.
+const wipedPenalty = 50.0
 
 // bestEndpoint picks the preferred usable transport address for a relay. Address
 // order encodes preference; the first currently-usable transport wins.

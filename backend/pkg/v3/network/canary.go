@@ -1,0 +1,121 @@
+package network
+
+// Canary is the loss-detection half of relay robustness (main-functions
+// ticket 06), riding the Healer's existing 1-minute tick: for every
+// relay this node has published to, it re-requests the newest own note
+// known to be there (the view's publish-target record). Three
+// consecutive misses — a relay that answers but no longer carries the
+// note — is a wiped verdict: the mark lands in NetworkView
+// (detection), and one verdict hook fires (the composition root's
+// healing: a convergence kick plus a self-redelivery). A single hit
+// resets the counter and clears the mark.
+//
+// The canary deliberately probes by note id, not by "anything from
+// me": a relay that prunes old events but retains new ones keeps its
+// newest-target record fresh by construction (the target moves with
+// each publish), so pruning is not falsely convicted as wiping.
+type canary struct {
+	healer *Healer
+	// misses counts consecutive probe failures per relay.
+	misses map[string]int
+	// onWiped, when set, receives the relay ID once per verdict.
+	onWiped func(relayID string)
+}
+
+// CanaryMisses reports the current consecutive-miss count for a relay
+// (0 for relays the canary does not track). Test-facing read.
+func (h *Healer) CanaryMisses(relayID string) int {
+	h.canaryMu.Lock()
+	defer h.canaryMu.Unlock()
+	return h.canary.misses[relayID]
+}
+
+// SetWipedCallback installs the verdict hook the composition root uses
+// to heal: it fires once per wiped verdict, on the canary's goroutine
+// (the Healer's tick), with the relay that was lost. Safe to set before
+// Start.
+func (h *Healer) SetWipedCallback(fn func(relayID string)) {
+	h.canaryMu.Lock()
+	defer h.canaryMu.Unlock()
+	h.canary.onWiped = fn
+}
+
+// TickCanary runs one canary pass synchronously — the test hook that
+// mirrors Convergence.Tick. heal() calls it after its latency probes,
+// so production rides the Healer's 1-minute ticker.
+func (h *Healer) TickCanary() {
+	for _, relayID := range h.view.PublishTargetRelays() {
+		noteID, _, ok := h.view.PublishTarget(relayID)
+		if !ok {
+			continue
+		}
+		conn, pooled := h.conn.pooledByRelay()[relayID]
+		if !pooled {
+			// Not pooled: no live connection to probe over. The
+			// miss counter does not move — an unpooled relay is
+			// convergence's business, not the canary's.
+			continue
+		}
+		if hit, absent := hits(conn, noteID); hit {
+			h.canaryMu.Lock()
+			delete(h.canary.misses, relayID)
+			h.canaryMu.Unlock()
+			h.view.ClearWiped(relayID)
+			continue
+		} else if !absent {
+			// Indeterminate (a query error): the miss counter does
+			// not move in either direction — the Healer's latency
+			// probe already records the reachability problem.
+			continue
+		}
+		h.canaryMu.Lock()
+		h.canary.misses[relayID]++
+		misses := h.canary.misses[relayID]
+		// The view's own verdict is the edge-trigger: a relay already
+		// marked wiped fires no second callback even if a later miss
+		// run re-crosses the threshold (see the cooldown comment on
+		// Redeliverer). Read under the canary lock so the view's
+		// lock nests inside it, never the other way — the same order
+		// MarkWiped below establishes.
+		_, alreadyWiped := h.view.WipedAt(relayID)
+		h.canaryMu.Unlock()
+		if misses < CanaryMissThreshold {
+			continue
+		}
+		h.view.MarkWiped(relayID)
+		h.canaryMu.Lock()
+		h.canary.misses[relayID] = 0 // the verdict consumes the counter
+		onWiped := h.canary.onWiped
+		h.canaryMu.Unlock()
+		if alreadyWiped || onWiped == nil {
+			continue
+		}
+		onWiped(relayID)
+	}
+}
+
+// CanaryMissThreshold is how many consecutive canary misses make a
+// wiped verdict. Three, per the ticket's draft: at the Healer's
+// 1-minute cadence, that is ~3 minutes of a relay not carrying our
+// newest content — long enough to not flap on a slow query, short
+// enough to heal within the watermark's weekly window.
+const CanaryMissThreshold = 3
+
+// hits reports whether the relay currently returns the note. The
+// three-way result is the point: a query *error* is not an absence —
+// an unreachable-but-pooled relay is the Healer's latency probe's
+// business, and conflating it with content loss would let a flaky
+// connection accumulate wiped verdicts. Only a successful answer
+// without the note is a miss.
+func hits(conn Conn, noteID string) (hit bool, absent bool) {
+	notes, err := conn.Query(Filter{IDs: []string{noteID}, Limit: 1})
+	if err != nil {
+		return false, false // indeterminate: neither hit nor miss
+	}
+	for _, n := range notes {
+		if n.ID == noteID {
+			return true, false
+		}
+	}
+	return false, true
+}

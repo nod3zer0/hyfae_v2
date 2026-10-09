@@ -43,6 +43,12 @@ type Convergence struct {
 	// on top of the pinned set.
 	MaxRelays int
 
+	// kick carries out-of-band convergence requests: events that should
+	// not wait for the next 5-minute tick (a canary wiped-verdict, the
+	// ticket-06 case) push one signal here and Loop runs an extra pass.
+	// Buffered to one so a kicker never blocks on a busy Loop.
+	kick chan struct{}
+
 	tick <-chan time.Time
 	done chan struct{}
 }
@@ -57,6 +63,7 @@ func NewConvergence(conn *ConnectionManager, view *NetworkView, self string, fol
 		follows:   follows,
 		self:      self,
 		MaxRelays: maxCoverageRelays,
+		kick:      make(chan struct{}, 1),
 		done:      make(chan struct{}),
 	}
 }
@@ -68,6 +75,19 @@ func NewConvergence(conn *ConnectionManager, view *NetworkView, self string, fol
 // signature symmetry even though it does not observe it today.
 func (c *Convergence) Tick(_ context.Context) {
 	c.converge()
+}
+
+// Kick requests one out-of-band convergence pass, coalescing with any
+// kick already pending: the canary's wiped verdict (relay-robustness
+// ticket 06) fires this instead of waiting for the next 5-minute tick,
+// so a relay convicted of wiping content is routed around within the
+// verdict's own minute rather than up to five later. Safe to call
+// before Start or after Stop — the signal is simply never consumed.
+func (c *Convergence) Kick() {
+	select {
+	case c.kick <- struct{}{}:
+	default: // a kick is already pending; one pass covers both
+	}
 }
 
 // SetCoverageWeight installs an optional per-followed-author weight so
@@ -104,6 +124,8 @@ func (c *Convergence) Loop() {
 		case <-c.done:
 			return
 		case <-c.tick:
+			c.converge()
+		case <-c.kick:
 			c.converge()
 		}
 	}

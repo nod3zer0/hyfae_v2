@@ -238,15 +238,44 @@ func (p *Profile) publishMetadata(content []byte, createdAt time.Time) bool {
 			Content:   string(content),
 			CreatedAt: nostr.Timestamp(createdAt.Unix()),
 		}
-		if p.signer == nil {
-			return
-		}
 		if err := p.signer.Sign(&evt); err != nil {
 			return
 		}
 		_ = p.publish.Publish(context.Background(), evt)
 	}()
 	return true
+}
+
+// CurrentMetadata builds the signed kind-0 event for self's stored
+// profile, the redelivery state hook's input (relay-robustness ticket
+// 06: re-seeding a wiped relay includes the profile, which is
+// replaceable and always "current"). The created_at is the stored
+// row's own UpdatedAt, so a re-push can never outrank a newer set.
+// False when no signer or no stored profile.
+func (p *Profile) CurrentMetadata() (nostr.Event, bool) {
+	if p.signer == nil || p.nodes == nil {
+		return nostr.Event{}, false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	node, err := p.nodes.Get(ctx, p.self)
+	if err != nil {
+		return nostr.Event{}, false
+	}
+	evt := nostr.Event{
+		PubKey:    p.self,
+		Kind:      KindMetadata,
+		CreatedAt: nostr.Timestamp(node.UpdatedAt),
+	}
+	content, err := json.Marshal(Metadata{Name: node.Name, DisplayName: "", Picture: node.AvatarURL})
+	if err != nil {
+		return nostr.Event{}, false
+	}
+	evt.Content = string(content)
+	if err := p.signer.Sign(&evt); err != nil {
+		return nostr.Event{}, false
+	}
+	return evt, true
 }
 
 // handleFetch asks the relays for kind-0s this node lacks. The query

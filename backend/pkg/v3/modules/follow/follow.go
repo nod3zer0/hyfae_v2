@@ -428,7 +428,45 @@ func (f *Follow) commit(ctx context.Context, followed []string) (int64, error) {
 // edition newer than a later remove's — re-opening, via ingest's
 // timestamp guard, exactly the resurrection the guard exists to stop.
 func (f *Follow) publishEdition(ctx context.Context, followed []string, createdAt int64) bool {
-	evt := nostr.Event{
+	evt, ok := f.buildEdition(followed, createdAt)
+	if !ok {
+		return false
+	}
+	return f.publish.Publish(ctx, *evt) == nil
+}
+
+// CurrentEdition builds the signed kind-3 event for self's current
+// follow list, the redelivery state hook's input (relay-robustness
+// ticket 06: re-seeding a wiped relay includes the follow list, which
+// is replaceable and always "current"). The created_at is the stored
+// edition's version, not a fresh clock read, so the re-push cannot
+// outrank a newer commit. False when no signer or no stored list.
+func (f *Follow) CurrentEdition() (nostr.Event, bool) {
+	followed := f.graph.Following(f.self)
+	if f.follow == nil {
+		return nostr.Event{}, false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	version, err := f.follow.Version(ctx, f.self)
+	if err != nil || version == 0 {
+		return nostr.Event{}, false
+	}
+	evt, ok := f.buildEdition(followed, version)
+	if !ok {
+		return nostr.Event{}, false
+	}
+	return *evt, true
+}
+
+// buildEdition signs the wire form of one follow-list edition: the
+// complete followed set as p-tags, created_at = the commit's own
+// stamp. False when no signer is configured.
+func (f *Follow) buildEdition(followed []string, createdAt int64) (*nostr.Event, bool) {
+	if f.signer == nil {
+		return nil, false
+	}
+	evt := &nostr.Event{
 		PubKey: f.self,
 		Kind:   KindFollow,
 		CreatedAt: nostr.Timestamp(createdAt),
@@ -436,13 +474,10 @@ func (f *Follow) publishEdition(ctx context.Context, followed []string, createdA
 	for _, pk := range followed {
 		evt.Tags = append(evt.Tags, nostr.Tag{"p", pk})
 	}
-	if f.signer == nil || f.publish == nil {
-		return false
+	if err := f.signer.Sign(evt); err != nil {
+		return nil, false
 	}
-	if err := f.signer.Sign(&evt); err != nil {
-		return false
-	}
-	return f.publish.Publish(ctx, evt) == nil
+	return evt, true
 }
 
 // Subscriptions ingests everyone else's kind-3 editions into the graph

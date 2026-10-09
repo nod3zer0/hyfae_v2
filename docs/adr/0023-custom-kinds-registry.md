@@ -35,5 +35,6 @@ Reused-but-loaded kinds that belong on the same map even though a NIP owns them:
 | Kind  | Module      | Constant           | What one event is                                          |
 | ----- | ----------- | ------------------ | ---------------------------------------------------------- |
 | 30005 | `community` | `KindCommunityNote` | One user's current community note on one post (sketch-gaps 01). |
+| 30006 | `pkg/v3/network` | `KindWatermark` | One author's per-kind publication counters for one ISO week (relay-robustness 06); the d-tag is the ISO week (`2026-W41`). |
 
 Future custom kinds: add a row here, don't write a new ADR per module. A kind graduates off this table only if a NIP absorbs it, at which point the module's constant points at the NIP and the row moves to the reused-but-loaded list.

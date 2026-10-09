@@ -1093,6 +1093,38 @@ _None._
 | `queryId` | `string` |
 | `handle` | `string` |
 
+### rendezvous.watermark.check
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `author` | `string` |
+| `week` | `string` |
+| `counts` | `map[string]int` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `gap` | `bool` |
+| `kind` | `string` |
+| `miss` | `int` |
+| `since` | `int64` |
+
+### rendezvous.watermark.publish
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `week` | `string` |
+| `counts` | `map[string]int` |
+
 ## retention
 
 ### retention.get

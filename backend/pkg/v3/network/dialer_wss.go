@@ -9,7 +9,6 @@ import (
 
 	"github.com/nbd-wtf/go-nostr"
 
-	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
 )
 
 // defaultWSSTimeout bounds a single publish/query round trip when no explicit
@@ -95,7 +94,7 @@ func (c *wssConn) Query(filter Filter) ([]Note, error) {
 	}
 	notes := make([]Note, len(events))
 	for i, evt := range events {
-		notes[i] = noteFromEvent(evt)
+		notes[i] = NoteFromEvent(*evt)
 	}
 	return notes, nil
 }
@@ -129,7 +128,7 @@ func (c *wssConn) Subscribe(filter Filter) (<-chan Note, func(), error) {
 					return
 				}
 				select {
-				case out <- noteFromEvent(evt):
+				case out <- NoteFromEvent(*evt):
 				case <-done:
 					return
 				}
@@ -171,32 +170,3 @@ func toNostrFilter(f Filter) nostr.Filter {
 	return nf
 }
 
-// noteFromEvent builds a Note from a received wire event, preserving the
-// verbatim signed bytes in Raw. Only "t" (topic) and "p" (mention) tags
-// are parsed here — NIP-10 reply-marker parsing is a higher layer's
-// concern (note ingestion), not this transport adapter's.
-func noteFromEvent(evt *nostr.Event) Note {
-	raw, _ := json.Marshal(evt)
-	n := Note{
-		ID:        evt.ID,
-		Content:   evt.Content,
-		Timestamp: time.Unix(int64(evt.CreatedAt), 0),
-		Author:    social.Contact{Node: social.Node{Pubkey: evt.PubKey}},
-		Kind:      evt.Kind,
-		Raw:       raw,
-	}
-	for _, tag := range evt.Tags {
-		if len(tag) < 2 {
-			continue
-		}
-		switch tag[0] {
-		case "t":
-			n.Tags = append(n.Tags, tag[1])
-		case "p":
-			n.Mentions = append(n.Mentions, tag[1])
-		case "d":
-			n.DTag = tag[1]
-		}
-	}
-	return n
-}

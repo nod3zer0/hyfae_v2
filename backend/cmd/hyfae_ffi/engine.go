@@ -19,6 +19,7 @@ import (
 	v3follow "nod3zer0/hyfae-v2/backend/pkg/v3/modules/follow"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/media"
 	v3profile "nod3zer0/hyfae-v2/backend/pkg/v3/modules/profile"
+	v3rendezvous "nod3zer0/hyfae-v2/backend/pkg/v3/modules/rendezvous"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/relay"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network/repobridge"
@@ -81,6 +82,7 @@ var (
 	netBackfill *network.Backfill
 	netSub      *network.Subscriber
 	netFul      *network.Fulfiller
+	netHealer   *network.Healer
 	convergence *network.Convergence
 	reqQueue    chan string
 	done        chan struct{}
@@ -249,6 +251,23 @@ func InitEngine(configJSON string) {
 	followInfo.New = func() module.Module { return followMod }
 	modules["follow"] = followInfo
 
+	// Profile and rendezvous get the same pre-made-instance treatment as
+	// relay/follow above, for the relay-robustness state hook: re-seeding
+	// a wiped relay re-pushes the current state events (profile kind-0,
+	// follow list kind-3, watermark kind-30006), and those builders live
+	// on the module instances this cycle runs — the redelivery hook below
+	// closes over these exact instances, so it always reads the cycle's
+	// live modules, never a manifest-fresh copy.
+	profileMod := &v3profile.Profile{}
+	profileInfo := profileMod.HyfaeModule()
+	profileInfo.New = func() module.Module { return profileMod }
+	modules["profile"] = profileInfo
+
+	rendezvousMod := &v3rendezvous.Rendezvous{}
+	rendezvousInfo := rendezvousMod.HyfaeModule()
+	rendezvousInfo.New = func() module.Module { return rendezvousMod }
+	modules["rendezvous"] = rendezvousInfo
+
 	// The media module's source chain is a composition decision, not a
 	// module-internal default: replacing the standard manifest's entry
 	// with one whose New() pre-adds the real strategies is how the fixed
@@ -295,6 +314,17 @@ func InitEngine(configJSON string) {
 		log.Fatalf("Failed to initialize engine: %v\n", err)
 	}
 	eng = e
+
+	// Relay robustness (main-functions ticket 06), standing after the
+	// engine because the redeliverer's state hook reads the live module
+	// instances registered above: the Healer's canary watches every
+	// relay this node published to, and a wiped verdict (3 consecutive
+	// content misses) kicks convergence — routing around the relay
+	// within the verdict's own minute, not the next 5-minute tick —
+	// and re-seeds the relay with this node's own recent content plus
+	// the current state events. Best-effort and logged, never
+	// boot-fatal.
+	startRelayRobustness(id.Signer.Pubkey(), store, followMod, profileMod, rendezvousMod)
 
 	purgeFirehose(id.Signer.Pubkey())
 
@@ -1198,6 +1228,63 @@ func startBackfill(self social.Contact, store repository.Store) *network.Backfil
 	return b
 }
 
+// startRelayRobustness stands the relay-robustness machinery
+// (main-functions ticket 06): the Healer — whose 1-minute tick now
+// carries the per-relay canary — and the Redeliverer its wiped
+// verdict triggers. The verdict hook fires both halves: one
+// Convergence.Kick (route around the relay now, not on the next
+// 5-minute tick) and one Redeliver (re-seed the relay with the last
+// month of own posts plus the current state events).
+//
+// The Healer existed (tested in pkg/v3/network since the connection
+// health work) but nothing in this composition root ever started it —
+// wiring it here is this ticket's own production gap closed, exactly
+// the way ticket 24's startBackfill once was.
+//
+// The Redeliverer's source is the same merged repo+cache view the
+// backfill reads, and its state hook rebuilds the current state
+// events from the live module instances (follow list, profile,
+// watermark) rather than any stored raw: those kinds are
+// replaceable, and the builder path signs the *current* edition, so a
+// re-push always carries freshest-or-equal content to whatever the
+// wiped relay lost. Best-effort and logged throughout, per the
+// module layer's own degradation rule.
+func startRelayRobustness(self string, store repository.Store,
+	followMod *v3follow.Follow, profileMod *v3profile.Profile, rendezvousMod *v3rendezvous.Rendezvous) {
+
+	source := network.NewMultiSource(repobridge.New(store), netNotes)
+	redeliverer := network.NewRedeliverer(netConn, source, self, func() []network.Note {
+		var revisions []network.Note
+		// The state events, newest-replaceable all: each builder signs
+		// the current edition fresh, and a missing one (no profile set,
+		// no follows, a quiet watermark week) is skipped, not an error —
+		// there is nothing to re-push for that kind.
+		if evt, ok := profileMod.CurrentMetadata(); ok {
+			revisions = append(revisions, network.NoteFromEvent(evt))
+		}
+		if evt, ok := followMod.CurrentEdition(); ok {
+			revisions = append(revisions, network.NoteFromEvent(evt))
+		}
+		if note, err := rendezvousMod.CurrentWatermark(context.Background()); err == nil {
+			revisions = append(revisions, note)
+		}
+		return revisions
+	})
+
+	healer := network.NewHealer(netConn, social.Contact{Node: social.NewNode(self, "")}, netQueue)
+	healer.SetWipedCallback(func(relayID string) {
+		convergence.Kick()
+		if err := redeliverer.Redeliver(relayID); err != nil {
+			log.Printf("Relay robustness: re-seed of wiped relay %s failed: %v\n", relayID, err)
+		}
+	})
+	if err := healer.Start(); err != nil {
+		log.Printf("Relay robustness not started: %v\n", err)
+		return
+	}
+	netHealer = healer
+}
+
 func EnqueueRequest(reqJSON string) {
 	// Snapshot reqQueue under lifecycleMu rather than reading the
 	// package-level var directly: shutdownLocked can reassign it to nil
@@ -1264,6 +1351,10 @@ func shutdownLocked() {
 	if netBackfill != nil {
 		netBackfill.Stop()
 		netBackfill = nil
+	}
+	if netHealer != nil {
+		_ = netHealer.Stop()
+		netHealer = nil
 	}
 	if netQueue != nil {
 		netQueue.Stop()

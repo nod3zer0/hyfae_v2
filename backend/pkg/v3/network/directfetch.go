@@ -118,7 +118,7 @@ func tryPeer(conn PeerConn, id string) (note Note, suggested PeerID, ok bool) {
 	if !verified {
 		return Note{}, "", false
 	}
-	return noteFromEvent(&evt), "", true
+	return NoteFromEvent(evt), "", true
 }
 
 // parseAndVerifyEvent parses data as a nostr event and checks three

@@ -124,11 +124,22 @@ func (h *memNet) dialer() *memDialer { return &memDialer{net: h} }
 type memConn struct {
 	relay *memRelay
 	ep    Endpoint
+	// queryErr, when set, makes Query fail — the canary's
+	// "indeterminate, not a miss" path's test seam.
+	queryErr error
 }
 
-func (c *memConn) Endpoint() Endpoint             { return c.ep }
-func (c *memConn) Publish(n Note) error           { c.relay.publish(n); return nil }
-func (c *memConn) Query(f Filter) ([]Note, error) { return c.relay.query(f), nil }
+func (c *memConn) Endpoint() Endpoint { return c.ep }
+func (c *memConn) Publish(n Note) error {
+	c.relay.publish(n)
+	return nil
+}
+func (c *memConn) Query(f Filter) ([]Note, error) {
+	if c.queryErr != nil {
+		return nil, c.queryErr
+	}
+	return c.relay.query(f), nil
+}
 func (c *memConn) Close() error                   { return nil }
 func (c *memConn) Subscribe(_ Filter) (<-chan Note, func(), error) {
 	s, cancel := c.relay.subscribe()
