@@ -84,6 +84,11 @@ type Note struct {
 	Discovered   int64
 }
 
+type NoteEmbedding struct {
+	NoteID string
+	Vector string
+}
+
 type NoteTag struct {
 	NoteID string
 	Tag    string

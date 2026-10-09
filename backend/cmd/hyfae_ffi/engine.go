@@ -225,6 +225,15 @@ func InitEngine(configJSON string) {
 	// below is what holds the live pointers for this Init cycle.
 	modules := module.Registered()
 	modules["relayhost"] = relayHost{}.HyfaeModule()
+	// Tag-suggestion host (tag-suggestion ticket 01): registered when
+	// the model artifact sits in DataDir (nil host = feature off, the
+	// op answers empty). The browser tier's nominal "/opfs" DataDir
+	// never stats, so the same check turns the feature off there
+	// until ticket 02's delivery path hands the bytes over. The ID
+	// literal is the post module's suggestHostID — documented there.
+	if host := newSuggestHost(config.DataDir); host != nil {
+		modules["suggesthost"] = host.HyfaeModule()
+	}
 
 	// The pump replan hook (ticket 35): a pre-made relay module instance
 	// so this composition root can register an OnPinsChanged listener

@@ -675,6 +675,22 @@ _None._
 |---|---|
 | `posts` | `[]post.PostWithEngagement` |
 
+### post.suggestTags
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `content` | `string` |
+| `tags` | `[]string` |
+| `limit` | `int` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `suggestions` | `[]post.TagSuggestion` |
+
 ### post.tagCounts
 
 **Request**

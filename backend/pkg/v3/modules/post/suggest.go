@@ -1,0 +1,309 @@
+package post
+
+import (
+	"context"
+	"fmt"
+	"sort"
+	"time"
+
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
+)
+
+// Tag suggestion (tag-suggestion ticket 01): local static embeddings
+// rank a draft's likely tags from the notes this node already holds.
+// The model is optional-by-design — resolved from a "suggesthost"
+// sibling (the relayhost pattern), so an engine without one (every
+// module-test setup, the browser tier before its download) runs the
+// op as a permanent empty answer rather than a provisioning failure.
+
+// suggestHostID is the sibling-module ID the post module resolves at
+// Provision to find its embedding model — documented for the
+// composition root (cmd/hyfae_ffi), which registers a host under this
+// literal when the model artifact is present. Nothing is registered
+// under it in module-test setups: the feature is simply off.
+const suggestHostID = "suggesthost"
+
+// suggestModel is the embedding surface the suggest feature needs,
+// declared here rather than imported (the labelDetacher/aliasQuerier
+// pattern): post never imports the embedding package, and the
+// concrete *embedding.Model satisfies it structurally.
+type suggestModel interface {
+	// Embed turns text into a vector. ok is false when no known
+	// piece matched (empty or entirely out-of-vocabulary text): the
+	// caller treats that as "no suggestion", never as a zero vector
+	// that would cosine-match everything.
+	Embed(text string) (v []float32, ok bool)
+}
+
+// suggestK is how many nearest notes vote (the K of KNN). Small on
+// purpose: the corpus is one node's held posts, thousands of rows at
+// most, and the vote is similarity-weighted so a far neighbor barely
+// counts anyway.
+const suggestK = 8
+
+// suggestCorpusLimit caps how many stored embeddings the op reads
+// per call — the KNN candidate pool. It is a scan bound over the
+// newest embedded notes (the repository read's own newest-first
+// order), deliberately K-independent: with a small K the answer must
+// come from the K nearest of the whole read, never from "whatever
+// rows the read happened to return", so the pool must comfortably
+// exceed K.
+const suggestCorpusLimit = 200
+
+// suggestSimilarityFloor is the cosine below which a neighbor does
+// not vote at all: the corpus is small and local, and a barely-
+// similar note's tags are noise the weighting cannot fully discount.
+// NOT yet a measured value — the spec calls this constant "tuned by
+// measuring", and the measurement needs the real checkpoint's score
+// distribution (what fraction of held corpus pairs lands where),
+// which arrives with ticket 02's artifact. 0.1 is the conventional
+// conservative starting point for cosine over normalized sentence-
+// embedding tables: for normalized e5-family vectors the same-topic
+// mass sits well above it and the unrelated mass below it. Revisit
+// against the golden artifact (recorded as an open question on the
+// ticket).
+const suggestSimilarityFloor = 0.1
+
+// defaultSuggestLimit is the op's response size when the request
+// does not name one: enough to fill a suggestion chip row, few
+// enough that every chip carries real signal.
+const defaultSuggestLimit = 5
+
+// maxSuggestLimit caps a hostile or careless request: everything
+// above it is clipped, the same discipline feed limits carry.
+const maxSuggestLimit = 20
+
+// SuggestTagsRequest asks for tag suggestions for a draft.
+type SuggestTagsRequest struct {
+	Content string `json:"content"`
+	// Tags the draft already carries: they are excluded from the
+	// suggestions (the user picked them already) and normalize like
+	// create's.
+	Tags []string `json:"tags"`
+	// Limit caps the response; 0 or negative means the default (5),
+	// above 20 clipped. Suggestions are scored, highest first.
+	Limit int `json:"limit"`
+}
+
+// SuggestTagsResponse is the ranked suggestion list. Scores are the
+// summed cosine similarity of the K nearest above-floor notes that
+// carry each tag — a raw evidence total, not a probability: it grows
+// with how many neighbors carry the tag, sits in [0, K] by
+// construction (each neighbor contributes at most 1.0), and is
+// meaningful only as an ordering within one response, never across
+// drafts or corpora.
+type SuggestTagsResponse struct {
+	Suggestions []TagSuggestion `json:"suggestions"`
+}
+
+// TagSuggestion is one suggested tag with its score.
+type TagSuggestion struct {
+	Tag   string  `json:"tag"`
+	Score float64 `json:"score"`
+}
+
+// handleSuggestTags embeds the draft, finds the nearest K notes by
+// cosine, and ranks their tags by similarity-weighted frequency.
+// Every failure mode of the pipeline is "no suggestions", not an
+// error: no model (feature off), unembeddable draft (OOV), empty
+// corpus (nothing held yet) — all legitimate empty answers the UI
+// renders as nothing, never as a broken suggestion box.
+func (p *Post) handleSuggestTags(ctx context.Context, req SuggestTagsRequest) (SuggestTagsResponse, error) {
+	resp := SuggestTagsResponse{Suggestions: []TagSuggestion{}}
+	if p.suggester == nil {
+		return resp, nil
+	}
+	vec, ok := p.suggester.Embed(req.Content)
+	if !ok || len(vec) == 0 {
+		return resp, nil
+	}
+
+	pool, err := p.notes.EmbeddingsForSuggest(ctx, Kind, suggestCorpusLimit)
+	if err != nil {
+		return resp, fmt.Errorf("post: suggest: corpus read: %w", err)
+	}
+	own := normalizeTags(req.Tags)
+	excluded := make(map[string]bool, len(own))
+	for _, t := range own {
+		excluded[t] = true
+	}
+
+	// KNN: score every candidate in the pool against the draft and
+	// keep the K nearest above the floor. Only those vote — the pool
+	// exists precisely so "nearest" means nearest of everything read,
+	// not "whatever rows came back first".
+	type scoredNote struct {
+		sim  float64
+		tags []string
+	}
+	var top []scoredNote
+	for _, n := range pool {
+		sim := cosineSimilarity(vec, n.Vector)
+		if sim <= suggestSimilarityFloor {
+			continue
+		}
+		top = append(top, scoredNote{sim: sim, tags: n.Tags})
+	}
+	sort.Slice(top, func(i, j int) bool { return top[i].sim > top[j].sim })
+	if len(top) > suggestK {
+		top = top[:suggestK]
+	}
+
+	// Similarity-weighted frequency: each neighbor votes for its own
+	// tags with its cosine to the draft. Weighted by cosine rather
+	// than counting, so the K nearest do not drown the nearest-of-all
+	// — a note 0.9-close carrying "go" says more about "go" than four
+	// notes at 0.2 combined.
+	weighted := make(map[string]float64)
+	for _, n := range top {
+		for _, tag := range n.tags {
+			if excluded[tag] {
+				continue
+			}
+			weighted[tag] += n.sim
+		}
+	}
+
+	limit := req.Limit
+	if limit <= 0 {
+		limit = defaultSuggestLimit
+	}
+	if limit > maxSuggestLimit {
+		limit = maxSuggestLimit
+	}
+	out := make([]TagSuggestion, 0, len(weighted))
+	for tag, score := range weighted {
+		out = append(out, TagSuggestion{Tag: tag, Score: score})
+	}
+	// Highest score first; ties break alphabetically so the response
+	// is deterministic (a map iteration order must never reach a
+	// caller that renders it).
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Score != out[j].Score {
+			return out[i].Score > out[j].Score
+		}
+		return out[i].Tag < out[j].Tag
+	})
+	if len(out) > limit {
+		out = out[:limit]
+	}
+	resp.Suggestions = out
+	return resp, nil
+}
+
+// embedNote writes note's embedding into the KNN corpus — the
+// on-ingest half of persistence (create and the subscription handler
+// both land here). Best-effort by design: an embed or store failure
+// costs one note's vote in future suggestions, never the note itself,
+// so it is logged-and-dropped rather than propagated (the honesty
+// rule's silent-degradation exception: the loss is bounded, local,
+// and self-healing through the upsert on the next embed).
+func (p *Post) embedNote(ctx context.Context, note network.Note) {
+	if p.suggester == nil {
+		return
+	}
+	vec, ok := p.suggester.Embed(note.Content)
+	if !ok {
+		return
+	}
+	if err := p.notes.SaveEmbedding(ctx, note.ID, vec); err != nil {
+		if p.log != nil {
+			p.log.Error("post: suggest: save embedding", "noteID", note.ID, "err", err)
+		}
+	}
+}
+
+// EmbedBackfillCadence is how often the post module's worker walks a
+// batch of held posts that have no embedding yet and computes one —
+// the on-demand half of ticket 01 §3: a corpus stored before the
+// model artifact arrived joins the KNN corpus incrementally instead
+// of never. Exported and var-typed (the RedeliveryCooldown
+// convention) so tests can shrink it; production defaults to a slow
+// trickle — backfilling the whole backlog fast would burn the device
+// for a feature whose suggestions are already good on the newest
+// embedded notes.
+var EmbedBackfillCadence = 5 * time.Minute
+
+// embedBackfillBatch bounds one worker pass. Bounded so a first run
+// against a large backlog interleaves with the pass's own embed cost
+// (real model inference per row) rather than blocking shutdown on an
+// unbounded sweep.
+const embedBackfillBatch = 32
+
+// Run is the backfill worker: on each tick, compute and store
+// embeddings for up to embedBackfillBatch held posts that lack one.
+// Every absence is a quiet no-op — no suggester means nothing can be
+// embedded, and Run simply idles on the tick (the engine supervises
+// Workers for every module, and post is always in the standard
+// manifest, feature present or not; only the cheap tick and the
+// batch query are paid, and only when a suggester exists).
+func (p *Post) Run(ctx context.Context) error {
+	t := time.NewTicker(EmbedBackfillCadence)
+	defer t.Stop()
+	// One catch-up pass at boot: the artifact usually landed on a
+	// previous run, and the first suggestions a user asks for should
+	// already see the corpus.
+	p.backfillEmbeddings(ctx)
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-t.C:
+			p.backfillEmbeddings(ctx)
+		}
+	}
+}
+
+// backfillEmbeddings embeds one batch of embedding-less posts.
+// Best-effort like embedNote: an embed failure (OOV content) leaves
+// the note unembedded and it surfaces on the next pass; a store
+// failure logs and moves on (the row will re-surface, no state lost).
+func (p *Post) backfillEmbeddings(ctx context.Context) {
+	if p.suggester == nil || p.notes == nil {
+		return
+	}
+	// A pass racing shutdown is shutdown, not a failure: the boot
+	// pass runs while engine.Shutdown may already be canceling its
+	// context (the module tests tear down in t.Cleanup). Bail quietly
+	// rather than logging "context canceled" as an error.
+	if ctx.Err() != nil {
+		return
+	}
+	rows, err := p.notes.NotesNeedingEmbedding(ctx, Kind, embedBackfillBatch)
+	if err != nil {
+		// Same rule for the race window (cancel lands between the
+		// guard above and the query): shutdown is not a failure.
+		if p.log != nil && ctx.Err() == nil {
+			p.log.Error("post: suggest: backfill read", "err", err)
+		}
+		return
+	}
+	for _, row := range rows {
+		vec, ok := p.suggester.Embed(row.Content)
+		if !ok {
+			continue // nothing known in the text; not an error
+		}
+		if err := p.notes.SaveEmbedding(ctx, row.NoteID, vec); err != nil {
+			if p.log != nil {
+				p.log.Error("post: suggest: backfill save", "noteID", row.NoteID, "err", err)
+			}
+		}
+	}
+}
+
+// cosineSimilarity is the suggest path's own dot product: vectors
+// from the corpus and the draft are both unit-length (Embed L2-
+// normalizes, and the stored vectors were Embed's output), so
+// cosine is the plain dot. Defined locally rather than importing the
+// embedding package for one function — the suggest host seam keeps
+// that whole package out of post's graph.
+func cosineSimilarity(a, b []float32) float64 {
+	if len(a) != len(b) {
+		return 0
+	}
+	var s float64
+	for i := range a {
+		s += float64(a[i]) * float64(b[i])
+	}
+	return s
+}

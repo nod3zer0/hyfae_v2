@@ -53,6 +53,19 @@ CREATE TABLE IF NOT EXISTS note_tags (
 
 CREATE INDEX IF NOT EXISTS idx_note_tags_tag ON note_tags(tag);
 
+-- Per-note static embeddings (tag-suggestion ticket 01): one vector
+-- per note, the KNN corpus behind tag suggestions. Derived data —
+-- written by the embedder (ingest path or on demand), never by the
+-- network — and it dies with the note, same FK cascade as note_tags.
+-- The vector is JSON ([f32]) rather than a packed blob: corpus sizes
+-- are thousands of rows and the reader scans the whole table anyway,
+-- so encode-time cost is not worth a bespoke binary format here.
+CREATE TABLE IF NOT EXISTS note_embeddings (
+    note_id TEXT NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+    vector  TEXT NOT NULL,
+    PRIMARY KEY (note_id)
+);
+
 CREATE TABLE IF NOT EXISTS wot_self (
     tag       TEXT NOT NULL,
     target_id TEXT NOT NULL,

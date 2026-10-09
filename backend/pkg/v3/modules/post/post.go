@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sort"
 	"strings"
 	"time"
@@ -101,6 +102,18 @@ type Post struct {
 	// package); nil in an engine without moderation, where tag feeds
 	// render exactly as before.
 	detacher labelDetacher
+	// suggester is the tag-suggestion embedding seam (tag-suggestion
+	// ticket 01): resolved from the suggesthost sibling (the
+	// relayhost pattern), nil in an engine without one — suggestTags
+	// then answers empty and create skips embedding, never a
+	// provisioning failure. The composition root decides per tier
+	// how the model loads (native: DataDir file; browser: bytes via
+	// an op, ticket 02).
+	suggester suggestModel
+	// log is the module-tagged logger from Provision, for the
+	// best-effort paths whose failures must be loud without
+	// aborting the operation they ride on.
+	log *slog.Logger
 }
 
 // labelDetacher is the moderation module's read-time detach surface,
@@ -133,6 +146,7 @@ var (
 	_ module.Validator   = (*Post)(nil)
 	_ module.Handler     = (*Post)(nil)
 	_ module.Subscriber  = (*Post)(nil)
+	_ module.Worker      = (*Post)(nil)
 )
 
 func (p *Post) Provision(ctx module.Context) error {
@@ -188,6 +202,17 @@ func (p *Post) Provision(ctx module.Context) error {
 			p.detacher = d
 		}
 	}
+	// The tag-suggestion embedding seam (tag-suggestion ticket 01),
+	// resolved the same way from the suggesthost sibling: the model
+	// when the host carries one, nil (feature off, empty answers)
+	// otherwise.
+	p.suggester = nil
+	if anyMod, err := ctx.Module(suggestHostID); err == nil {
+		if m, ok := anyMod.(suggestModel); ok {
+			p.suggester = m
+		}
+	}
+	p.log = ctx.Log
 	return nil
 }
 
@@ -511,6 +536,7 @@ func (p *Post) Operations() []module.Operation {
 		module.Op("shelf", p.handleShelf),
 		module.Op("related", p.handleRelated),
 		module.Op("mentions", p.handleMentions),
+		module.Op("suggestTags", p.handleSuggestTags),
 	}
 }
 
@@ -567,6 +593,12 @@ func (p *Post) handleCreate(ctx context.Context, req CreateRequest) (CreateRespo
 	if err := p.notes.Save(ctx, note); err != nil {
 		return CreateResponse{}, fmt.Errorf("post: save: %w", err)
 	}
+	// Tag-suggestion ticket 01: embed the new note into the KNN
+	// corpus on create. Best-effort by design — the post stands on
+	// its own, and a failed embed only means this one note never
+	// votes in a suggestion (the on-demand path or a re-create
+	// backfills it; SaveEmbedding upserts).
+	p.embedNote(ctx, note)
 	if hasMention {
 		// Persist the mention edge before anything else consumes the post,
 		// then notify the mentioned author locally. A notification failure
@@ -1660,6 +1692,9 @@ func (p *Post) Subscriptions() []module.Subscription {
 					}
 					return err
 				}
+				// Grow the suggestion corpus with every ingested post,
+				// same best-effort shape as create's own embed.
+				p.embedNote(ctx, note)
 				// A ["e", id, "mention"] marker (NIP-10) is the wire shape
 				// of a shelf-mention: persist the edge when this node also
 				// holds the mentioned post (backfill ordering means it may

@@ -226,6 +226,45 @@ type NoteRepository interface {
 	// never surface (the list joins notes, the same discipline
 	// ListMentionsOf applies to orphaned references).
 	ListCommunityNotes(ctx context.Context, postID string) ([]CommunityNote, error)
+
+	// --- Static embeddings (tag-suggestion ticket 01) ---
+
+	// SaveEmbedding records noteID's embedding vector, replacing any
+	// earlier one (a re-embedded note must not accumulate rows).
+	// Derived data, local-only: written by the embedder, never by the
+	// network, and dead with the note. Fails when the note is absent
+	// (the FK): an embedding for a ghost is a corrupt corpus.
+	SaveEmbedding(ctx context.Context, noteID string, vector []float32) error
+	// EmbeddingsForSuggest returns the KNN corpus: every held note of
+	// the corpus kind with an embedding, newest first, tags included —
+	// the raw material the suggest op similarity-weights. Same scope
+	// as every other corpus read: kind-filtered, discovery excluded.
+	// Limit bounds the scan; the ranker's K is the caller's business.
+	EmbeddingsForSuggest(ctx context.Context, kind int, limit int) ([]NoteEmbedding, error)
+	// NotesNeedingEmbedding returns held notes of the corpus kind with
+	// no embedding row yet, newest first, content included so the
+	// backfiller computes without a second read per row — the on-
+	// demand half of ticket 01 §3: a corpus stored before the model
+	// artifact arrived joins incrementally rather than never.
+	NotesNeedingEmbedding(ctx context.Context, kind int, limit int) ([]NoteToEmbed, error)
+}
+
+// NoteToEmbed is one row of the backfill read (tag-suggestion ticket
+// 01): a held note with no embedding yet and its content — enough to
+// compute and store the vector without another read.
+type NoteToEmbed struct {
+	NoteID  string
+	Content string
+}
+
+// NoteEmbedding is one row of the KNN corpus (tag-suggestion ticket
+// 01): a note, its embedding vector, and its tags — enough for the
+// suggest op to similarity-rank and frequency-count without another
+// read.
+type NoteEmbedding struct {
+	NoteID string
+	Vector []float32
+	Tags   []string
 }
 
 // TagCount is one row of the tag census (ui-rework ticket 10): a flat
