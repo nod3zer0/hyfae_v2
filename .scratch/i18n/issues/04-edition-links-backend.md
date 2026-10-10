@@ -1,7 +1,7 @@
 # 04: Language editions — the link, on the wire and in storage
 
 Type: task
-Status: open
+Status: done
 Blocked by: 03
 
 ## Question
@@ -145,3 +145,87 @@ here so that ticket is additive, not a rewrite.
 - An edition by a *different* author than the original is a translation
   by someone else, which is legitimate and should round-trip; do not
   encode "same author" as an invariant.
+
+## Completion record
+
+Landed as its own jj change. Every scope item and acceptance clause,
+mapped to where it lives:
+
+- **Authoring (scope 1).** `CreateRequest.TranslateOf` on post.go;
+  `handleCreate` emits `nostr.Tag{"e", translated.ID, "", "i18n"}`
+  alongside the t-tags, and `resolveEdition` applies the
+  mention-analogous rule: the referenced note must be held locally, or
+  the create is a request error (same wording as `resolveMention`).
+  No same-author invariant — an edition by a different author is a
+  translation by someone else and round-trips fine (per the note
+  below, pinned by the ingested-different-author case in seam 2).
+- **Shelf-mention precedent (scope 2), followed exactly.** Ingest
+  recognizes the marker at index 2 and index 3 (relay hint between
+  id and marker, NIP-01 form) in the subscription Handle loop; the
+  edge is persisted only when the target is held (via Get, the
+  not-held-yet case is silence, not an error); no notification is
+  emitted — translating someone is not an inbox event. The
+  `post_editions` table (schema.sql, after the post_mentions index)
+  is modeled on `post_mentions`: composite PK, `original_id` cascades
+  (target row gone = edge meaningless), `edition_id` has no FK
+  (relay backfill pruning must not erase outbound edges), index on
+  `original_id`. Queries in `queries/editions.sql`: SavePostEdition
+  (INSERT ... ON CONFLICT DO NOTHING — idempotent), ListEditionsOf
+  (INNER JOIN notes, oldest first), EditionPointsAt,
+  DeletePostEditionsFor.
+- **Reply non-reaction (scope 3).** Safe by construction —
+  `NoteFromEvent` never reads `e` tags; `ReplyTo` is only set by
+  `NewReply`. Pinned by TestPost_IngestEditionIsNotAReply (ReplyTo
+  nil, no phantom notification to the original's author) with the
+  reasoning stated in a comment at the ingest loop.
+- **Group read (scope 4).** `Notes().EditionGroup` — BFS
+  connected-component walk inside withTx: downward ListEditionsOf per
+  node, upward EditionPointsAt + GetNote per edge, missing parent
+  hops continue (the withTx variant of the not-held rule), members
+  sorted oldest-first. Repository-level tests in notes_test.go
+  (chain, unrelated post excluded, unknown id empty, from-middle
+  both directions, idempotent save, edge survives source deletion).
+- **Ops + docs (scope 5).** `post.editions {id}` →
+  EditionsResponse (id, lang, author, content, timestamp per member)
+  through `module.Op("editions", p.handleEditions)` in editions.go;
+  unknown id and no-editions answer empty cleanly. Feed payloads
+  (`PostWithEngagement`) gained `editionRoot` — attachEngagement
+  computes it with a per-group memo so a feed page costs one walk per
+  distinct group, not per row. Lang on feed rows came in with ticket
+  03. Docs regenerated (API.md post.editions section; BACKEND_API
+  .md/.json; frontend `postEditions` in BackendEndpoints.moduleOps,
+  conformance gate green).
+- **Watermark parity (scope 6), verified not assumed.** By inspection
+  of countKindsSince: it counts all of an author's notes per kind, an
+  edition is an ordinary kind:1 note (that is the wire shape's point),
+  so it counts. No code change needed; recorded here as the
+  verification.
+
+**Deviation from seam 3's literal clause.** The ticket says
+"deleting the middle note leaves the surviving pair in one
+component." Under the prescribed post_mentions-modeled schema that
+literal clause cannot hold: the middle note's *outbound* edge (its
+own edition_id row) survives — edition_id deliberately has no FK —
+but the tail→middle edge is cascade-deleted with the middle's note
+row (original_id FK), splitting the pair. The cascade direction is
+mandated by the precedent the same ticket designates load-bearing,
+so the schema is right and the clause is wrong.
+TestPost_EditionGroupDeletingTheOriginal pins the actual behavior
+(no crash, survivors stay reachable from each other, the deleted
+note's group answers empty) with this reasoning in a comment.
+
+**Acceptance:** full backend suite green (`go test ./pkg/v3/... ./cmd/hyfae_ffi/`),
+wasm cross-compile green, API freshness tests green, 236 frontend
+tests green (the moduleOps addition passing the manifest conformance
+gate), analyze at the 10-info baseline. Seams 1–4 all land as tests:
+editions_test.go (authoring, ingest both slots via signed events
+through FakeNetwork, op group answers, non-reply, deletion,
+feed-payload lang+root) and notes_test.go (repository-level group
+walk).
+
+**Incidental fix:** the scriptedDialer in post_test.go had a
+pre-existing data race — fanOutEndpoints dials concurrently and the
+bare `d.dialed = append(...)` raced, intermittently dropping dial
+records and making TestPost_ColdTagFallsBackToBootstrapRelays flaky
+(2-of-3 seeds). Now mutex-guarded; verified over 25 consecutive
+runs plus `-race`.

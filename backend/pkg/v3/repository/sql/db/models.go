@@ -110,6 +110,11 @@ type Notification struct {
 	ReadAt    sql.NullInt64
 }
 
+type PostEdition struct {
+	EditionID  string
+	OriginalID string
+}
+
 type PostLabel struct {
 	PostID        string
 	LabelerPubkey string

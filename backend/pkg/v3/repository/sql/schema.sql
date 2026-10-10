@@ -130,6 +130,22 @@ CREATE TABLE IF NOT EXISTS post_mentions (
 
 CREATE INDEX IF NOT EXISTS idx_post_mentions_mentioned ON post_mentions(mentioned_id);
 
+-- A language-edition edge (i18n ticket 04): the edition note names the
+-- note it translates via an ["e", id, ..., "i18n"] tag. Modeled on
+-- post_mentions above, including its reasoning: edition_id must NOT FK
+-- to notes with cascade delete — an edge whose source note this node
+-- no longer holds (relay backfill pruning) must survive rather than
+-- vanish, because the group read re-derives over held notes either way.
+-- original_id cascades, mirroring mentioned_id: an edition of a post
+-- that is gone is noise regardless.
+CREATE TABLE IF NOT EXISTS post_editions (
+    edition_id  TEXT NOT NULL,
+    original_id TEXT NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+    PRIMARY KEY (edition_id, original_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_post_editions_original ON post_editions(original_id);
+
 -- Tag-repair: a claim that tag is irrelevant to post_id (ADR 0008).
 CREATE TABLE IF NOT EXISTS tag_disputes (
     post_id         TEXT    NOT NULL REFERENCES notes(id) ON DELETE CASCADE,

@@ -528,6 +528,7 @@ _None._
 | `media` | `[]network.MediaAttachment` |
 | `mentionsPostId` | `string` |
 | `lang` | `string` |
+| `translateOf` | `string` |
 
 **Response**
 
@@ -551,6 +552,20 @@ _None._
 |---|---|
 | `posts` | `[]post.PostWithEngagement` |
 | `consultedRelays` | `[]string` |
+
+### post.editions
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `id` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `editions` | `[]post.EditionSummary` |
 
 ### post.feed
 

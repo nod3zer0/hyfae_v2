@@ -2,9 +2,12 @@ package sql_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
 	"time"
+
+	"github.com/nbd-wtf/go-nostr"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
@@ -708,5 +711,125 @@ func TestNotes_DeleteOfMentionedNoteCascadesItsMentions(t *testing.T) {
 	// note are gone.
 	if _, err := store.Notes().Get(ctx, "mentioning"); err != nil {
 		t.Fatalf("mentioning note should survive, Get: %v", err)
+	}
+}
+
+func TestNotes_EditionGroupWalksTheTransitiveComponent(t *testing.T) {
+	store := openTestStore(t)
+	ctx := context.Background()
+
+	// A small graph with distinct timestamps (no ties): original <-
+	// cs <- sk, plus an unrelated post. Lang is re-derived from Raw on
+	// repository reads (Anchor's rule), so the fixture carries the
+	// l tags the way a real ingested note would.
+	save := func(id string, ts int64, lang string) {
+		n := testNoteBy(id, "alice", 1, ts)
+		evt := nostr.Event{
+			ID:        id,
+			PubKey:    "alice",
+			Kind:      1,
+			Content:   n.Content,
+			CreatedAt: nostr.Timestamp(ts),
+		}
+		if lang != "" {
+			evt.Tags = append(evt.Tags, nostr.Tag{"L", "lang"}, nostr.Tag{"l", lang, "lang"})
+		}
+		raw, err := json.Marshal(evt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		n.Raw = raw
+		if err := store.Notes().Save(ctx, n); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save("original", 100, "en")
+	save("cs", 200, "cs")
+	save("sk", 300, "sk")
+	save("unrelated", 250, "de")
+
+	for _, e := range [][2]string{{"cs", "original"}, {"sk", "cs"}} {
+		if err := store.Notes().SaveEdition(ctx, e[0], e[1]); err != nil {
+			t.Fatalf("SaveEdition(%v): %v", e, err)
+		}
+	}
+
+	got, err := store.Notes().EditionGroup(ctx, "original")
+	if err != nil {
+		t.Fatalf("EditionGroup: %v", err)
+	}
+	wantIDs := []string{"original", "cs", "sk"}
+	if len(got) != len(wantIDs) {
+		t.Fatalf("EditionGroup = %d members, want %d: %+v", len(got), len(wantIDs), got)
+	}
+	wantLangs := map[string]string{"original": "en", "cs": "cs", "sk": "sk"}
+	for i, id := range wantIDs {
+		if got[i].ID != id {
+			t.Fatalf("member %d = %s, want %s (oldest first)", i, got[i].ID, id)
+		}
+		if got[i].Lang != wantLangs[id] {
+			t.Fatalf("member %s lang = %q, want %q", id, got[i].Lang, wantLangs[id])
+		}
+	}
+
+	// From the middle, both directions resolve.
+	fromMiddle, err := store.Notes().EditionGroup(ctx, "cs")
+	if err != nil {
+		t.Fatalf("EditionGroup(cs): %v", err)
+	}
+	if len(fromMiddle) != 3 {
+		t.Fatalf("EditionGroup(cs) = %d members, want 3", len(fromMiddle))
+	}
+
+	// An unknown id is empty, not an error.
+	empty, err := store.Notes().EditionGroup(ctx, "never")
+	if err != nil || len(empty) != 0 {
+		t.Fatalf("EditionGroup(unknown) = %v, %v; want empty, nil", empty, err)
+	}
+
+	// The unrelated post's group is itself alone.
+	alone, err := store.Notes().EditionGroup(ctx, "unrelated")
+	if err != nil || len(alone) != 1 || alone[0].ID != "unrelated" {
+		t.Fatalf("EditionGroup(unrelated) = %v, %v", alone, err)
+	}
+}
+
+func TestNotes_SaveEditionIsIdempotentAndSurvivesSourceDeletion(t *testing.T) {
+	store := openTestStore(t)
+	ctx := context.Background()
+
+	if err := store.Notes().Save(ctx, testNoteBy("edition", "alice", 1, 100)); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Notes().Save(ctx, testNoteBy("original", "bob", 1, 50)); err != nil {
+		t.Fatal(err)
+	}
+
+	for i := 0; i < 3; i++ {
+		if err := store.Notes().SaveEdition(ctx, "edition", "original"); err != nil {
+			t.Fatalf("SaveEdition attempt %d: %v", i, err)
+		}
+	}
+
+	got, err := store.Notes().EditionGroup(ctx, "original")
+	if err != nil {
+		t.Fatalf("EditionGroup: %v", err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("EditionGroup = %d members, want 2 (re-saves collapse)", len(got))
+	}
+
+	// Deleting the ORIGINAL cascades its inbound edges (the schema
+	// mirrors post_mentions); the group read must not crash on what
+	// remains.
+	if err := store.Notes().Delete(ctx, "original"); err != nil {
+		t.Fatal(err)
+	}
+	after, err := store.Notes().EditionGroup(ctx, "edition")
+	if err != nil {
+		t.Fatalf("EditionGroup after delete: %v", err)
+	}
+	if len(after) != 1 || after[0].ID != "edition" {
+		t.Fatalf("EditionGroup(edition) after delete = %+v, want the lone edition", after)
 	}
 }

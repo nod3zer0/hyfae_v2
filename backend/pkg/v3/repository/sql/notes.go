@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
 	"time"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
@@ -501,6 +502,120 @@ func (r *sqlNoteRepo) ListMentionsOf(ctx context.Context, postID string) ([]netw
 		return nil
 	})
 	return notes, err
+}
+
+// ─── language editions (i18n ticket 04) ────────────────────────────────────────
+
+func (r *sqlNoteRepo) SaveEdition(ctx context.Context, editionID, originalID string) error {
+	return r.q.SavePostEdition(ctx, db.SavePostEditionParams{
+		EditionID:  editionID,
+		OriginalID: originalID,
+	})
+}
+
+// EditionGroup walks the connected component of edition edges around
+// id: BFS over both directions of every edge (an edition points at its
+// original; the group read must also walk originals' other editions,
+// and an edition-of-an-edition is reached from either side). Over
+// held notes only — the edge query INNER JOINs notes, so a row whose
+// edition this node never ingested is invisible here, and the start
+// note itself is loaded once at the top (an unknown id answers empty,
+// never an error: the module op's every-absence-is-empty contract).
+// Oldest first, so the caller does not have to sort.
+func (r *sqlNoteRepo) EditionGroup(ctx context.Context, id string) ([]network.Note, error) {
+	var out []network.Note
+	err := withTx(ctx, r.pool, r.q, func(q *db.Queries) error {
+		// The start note; absent means an empty group, not an error.
+		start, err := q.GetNote(ctx, id)
+		if err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return nil
+			}
+			return err
+		}
+		seen := map[string]bool{id: true}
+		queue := []string{id}
+		var members []editionMember
+		members = append(members, editionMember{note: noteFromRow(start), ts: start.Timestamp})
+
+		for len(queue) > 0 {
+			current := queue[0]
+			queue = queue[1:]
+
+			// Downward: every held edition of the current note.
+			editions, err := q.ListEditionsOf(ctx, current)
+			if err != nil {
+				return err
+			}
+			for _, row := range editions {
+				if seen[row.EditionID] {
+					continue
+				}
+				seen[row.EditionID] = true
+				queue = append(queue, row.EditionID)
+				n := noteFromRow(db.Note{
+					ID:           row.EditionID,
+					Content:      row.Content,
+					Timestamp:    row.Timestamp,
+					AuthorPubkey: row.AuthorPubkey,
+					Kind:         row.Kind,
+					RootID:       row.RootID,
+					ParentID:     row.ParentID,
+					ParentAuthor: row.ParentAuthor,
+					RawEvent:     row.RawEvent,
+				})
+				if n, err = attachTags(ctx, q, n); err != nil {
+					return err
+				}
+				members = append(members, editionMember{note: n, ts: row.Timestamp})
+			}
+
+			// Upward: the original this note translates, when we hold
+			// it. An edition row whose original is gone was cascade-
+			// deleted, so a missing row here is simply "no parent hop".
+			original, err := q.EditionPointsAt(ctx, current)
+			if err == nil && !seen[original] {
+				seen[original] = true
+				queue = append(queue, original)
+				parent, err := q.GetNote(ctx, original)
+				if err != nil {
+					if errors.Is(err, sql.ErrNoRows) {
+						// The upward hop named an original we do not
+						// hold (the edge row survived its note's
+						// deletion by design): not a group member.
+						continue
+					}
+					return err
+				}
+				n := noteFromRow(parent)
+				if n, err = attachTags(ctx, q, n); err != nil {
+					return err
+				}
+				members = append(members, editionMember{note: n, ts: parent.Timestamp})
+			} else if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return err
+			}
+		}
+
+		// Oldest first, the order the ticket names.
+		sort.Slice(members, func(i, j int) bool { return members[i].ts < members[j].ts })
+		for _, m := range members {
+			out = append(out, m.note)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// editionMember is one group member plus its raw unix timestamp for
+// ordering (Timestamp on the note is a time.Time; comparing int64s is
+// the cheap, obviously-correct form here).
+type editionMember struct {
+	note network.Note
+	ts   int64
 }
 
 // ─── mapping helpers ──────────────────────────────────────────────────────────

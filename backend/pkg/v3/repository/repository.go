@@ -215,6 +215,24 @@ type NoteRepository interface {
 	// backlinks panel renders held notes, never bare references.
 	ListMentionsOf(ctx context.Context, postID string) ([]network.Note, error)
 
+	// --- Language editions (i18n ticket 04) ---
+
+	// SaveEdition records that the note editionID translates the note
+	// originalID. Idempotent: a re-ingested edge collapses to one row,
+	// matching Save's discipline. The edge is only meaningful when this
+	// node holds both ends; callers gate on that (the same rule
+	// SaveMention's callers apply), so a note whose target we never
+	// ingest simply never grows an edge.
+	SaveEdition(ctx context.Context, editionID, originalID string) error
+	// EditionGroup returns the connected component of edition edges
+	// containing id, over held notes only: the original plus every
+	// edition of it, and editions-of-editions reached transitively (an
+	// author who translates a translation is normal, not an edge case).
+	// Ordered oldest first, so the caller does not have to sort. An
+	// unknown id yields an empty slice, not an error — every absence is
+	// empty, the module op contract.
+	EditionGroup(ctx context.Context, id string) ([]network.Note, error)
+
 	// --- Community notes (sketch-gaps ticket 01) ---
 
 	// SaveCommunityNote upserts author's current community note on one

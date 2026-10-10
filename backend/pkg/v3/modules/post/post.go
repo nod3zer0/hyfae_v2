@@ -261,6 +261,16 @@ type CreateRequest struct {
 	// dropped as unspecified rather than failing the create (a label
 	// is metadata, not a gate).
 	Lang string `json:"lang"`
+	// TranslateOf optionally names the post this one translates (i18n
+	// ticket 04): carried as an ["e", id, "", "i18n"] tag, so an
+	// edition remains an ordinary kind:1 post a stock client renders
+	// as one. The referenced post must be held locally — the same rule
+	// MentionsPostID follows — because an edition pointing at bytes
+	// this node has never seen is an edge no reader can follow. An
+	// edition by a different author than the original is a translation
+	// by someone else, which is legitimate; "same author" is not an
+	// invariant.
+	TranslateOf string `json:"translateOf"`
 }
 
 // CreateResponse echoes the persisted, tag-normalized post.
@@ -448,6 +458,12 @@ type PostWithEngagement struct {
 	// absent, never a lying zero. Nil only when no trust graph is
 	// configured (the storeless test shape).
 	AuthorTrust map[string]float64 `json:"authorTrust,omitempty"`
+	// EditionRoot is the id of the group's oldest member when this post
+	// belongs to a language-edition group (i18n ticket 04), empty when
+	// it does not — the grouping key ticket 06's reducer needs on every
+	// feed row without an editions op call per card. Computed by the
+	// same connected-component walk the editions op answers with.
+	EditionRoot string `json:"editionRoot,omitempty"`
 }
 
 // GetRequest asks for one post by event id — the single-post read behind
@@ -544,6 +560,7 @@ func (p *Post) Operations() []module.Operation {
 		module.Op("shelf", p.handleShelf),
 		module.Op("related", p.handleRelated),
 		module.Op("mentions", p.handleMentions),
+		module.Op("editions", p.handleEditions),
 		module.Op("suggestTags", p.handleSuggestTags),
 	}
 }
@@ -601,6 +618,22 @@ func (p *Post) handleCreate(ctx context.Context, req CreateRequest) (CreateRespo
 		)
 	}
 
+	// The edition link (i18n ticket 04): the e tag with marker i18n,
+	// the one thing in this design that is ours. Same existence rule
+	// as the mention — the reference is only meaningful when this
+	// node holds the target — but deliberately no "p" tag and no
+	// self-mention check: an edition of your own post is the normal
+	// case (the author translating their own words), and the original's
+	// author must NOT be inbox-notified (that would make every
+	// translation a phantom notification).
+	translated, hasEdition, err := p.resolveEdition(ctx, req.TranslateOf)
+	if err != nil {
+		return CreateResponse{}, err
+	}
+	if hasEdition {
+		evt.Tags = append(evt.Tags, nostr.Tag{"e", translated.ID, "", "i18n"})
+	}
+
 	if err := p.identity.Sign(&evt); err != nil {
 		return CreateResponse{}, fmt.Errorf("post: sign: %w", err)
 	}
@@ -636,6 +669,14 @@ func (p *Post) handleCreate(ctx context.Context, req CreateRequest) (CreateRespo
 			})
 		}
 	}
+	if hasEdition {
+		// The edition edge persists like the mention edge, but no
+		// notification fires: the group read is pull-based, and
+		// translating someone is not an event their inbox cares about.
+		if err := p.notes.SaveEdition(ctx, note.ID, translated.ID); err != nil {
+			return CreateResponse{}, fmt.Errorf("post: save edition edge: %w", err)
+		}
+	}
 	if err := p.publish.Publish(ctx, evt); err != nil {
 		return CreateResponse{Note: note, Published: false}, nil
 	}
@@ -657,6 +698,23 @@ func (p *Post) resolveMention(ctx context.Context, mentionsPostID string) (netwo
 		return network.Note{}, false, fmt.Errorf("post: cannot mention your own post %q", mentionsPostID)
 	}
 	return mentioned, true, nil
+}
+
+// resolveEdition loads the post a create-req translates, if any. Same
+// existence rule as resolveMention — an edge pointing at bytes this
+// node has never seen is an edge no reader can follow — minus the
+// self-check, because translating your own post is the normal case,
+// and anyone may translate anyone (the group is a component, not a
+// tree the author owns).
+func (p *Post) resolveEdition(ctx context.Context, translateOf string) (network.Note, bool, error) {
+	if translateOf == "" {
+		return network.Note{}, false, nil
+	}
+	original, err := p.notes.Get(ctx, translateOf)
+	if err != nil {
+		return network.Note{}, false, fmt.Errorf("post: look up translated post %q: %w", translateOf, err)
+	}
+	return original, true, nil
 }
 
 // excerptOf truncates a post's content to the first 140 characters (the
@@ -1590,6 +1648,11 @@ func (p *Post) attachEngagement(ctx context.Context, notes []network.Note) ([]Po
 	}
 	authorMemo := map[string]map[string]float64{}
 
+	// The edition-group memo: a group's members share one root, and a
+	// feed page rarely carries more than one member of any group, so
+	// one walk per distinct group serves the whole page.
+	rootMemo := map[string]string{}
+
 	// The author-profile walk (kind-0-profiles ticket 03): one
 	// nodes.Get per distinct author — the per-author memo the trust
 	// walk above uses, applied to a point lookup — filling Name and
@@ -1665,6 +1728,24 @@ func (p *Post) attachEngagement(ctx context.Context, notes []network.Note) ([]Po
 				}
 			}
 		}
+		// The edition-root stamp (i18n ticket 04): the grouping key
+		// ticket 06's reducer needs on every feed row, computed with
+		// one group walk per distinct edition-carrying post. Memoized
+		// because a feed page rarely carries more than one member of
+		// any group, and the walk is otherwise per-note.
+		if _, memoed := rootMemo[n.ID]; !memoed {
+			group, err := p.notes.EditionGroup(ctx, n.ID)
+			if err == nil && len(group) > 1 {
+				// Oldest first is the walk's own order; the root is
+				// the first member.
+				for _, member := range group {
+					rootMemo[member.ID] = group[0].ID
+				}
+			} else {
+				rootMemo[n.ID] = ""
+			}
+		}
+		eng.EditionRoot = rootMemo[n.ID]
 		out[i] = eng
 	}
 	return out, nil
@@ -1743,6 +1824,30 @@ func (p *Post) Subscriptions() []module.Subscription {
 						// v1 honors at most one mention per post (spec); a
 						// second marker on the same event is ignored, not
 						// half-recorded.
+						break
+					}
+				}
+				// The i18n edition marker (i18n ticket 04): the same
+				// e-tag shape, a different marker, a different edge
+				// table. Persisted when we hold the target (the same
+				// backfill-ordering rule as mentions: "target not held
+				// yet" is not an error, the edge simply stays out and
+				// the group is over held notes), and deliberately NO
+				// notification — translating someone is not an inbox
+				// event. This must not read an edition as a reply:
+				// NoteFromEvent never reads e tags (ReplyTo is only set
+				// by NewReply for locally-authored replies), and any
+				// future change that populates ReplyTo from e tags would
+				// silently turn every edition into a reply — the
+				// editions_test pins the invariant.
+				for _, tag := range evt.Tags {
+					if len(tag) >= 3 && tag[0] == "e" && (tag[2] == "i18n" || (len(tag) >= 4 && tag[3] == "i18n")) {
+						target := tag[1]
+						if _, err := ctx.Store.Notes().Get(ctx, target); err == nil {
+							if err := ctx.Store.Notes().SaveEdition(ctx, evt.ID, target); err != nil {
+								return fmt.Errorf("post: persist incoming edition edge: %w", err)
+							}
+						}
 						break
 					}
 				}

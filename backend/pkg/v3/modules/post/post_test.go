@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -776,15 +777,22 @@ func (h *feedHost) View() *network.NetworkView       { return h.view }
 func (h *feedHost) Conn() *network.ConnectionManager { return h.conn }
 
 // scriptedDialer hands every relay the same scripted conn, recording the
-// relay IDs it was asked to dial.
+// relay IDs it was asked to dial. The recording is mutex-guarded because
+// ConnectionManager dials its endpoints concurrently (fanOutEndpoints):
+// a bare append from parallel goroutines loses dials to slice races,
+// which surfaced as TestPost_ColdTagFallsBackToBootstrapRelays
+// intermittently seeing only two of the three bootstrap seeds.
 type scriptedDialer struct {
+	mu     sync.Mutex
 	dialed []string
 	conn   *scriptedConn
 }
 
 func (d *scriptedDialer) Transport() network.Transport { return network.TransportWSS }
 func (d *scriptedDialer) Dial(addr network.Address) (network.Conn, error) {
+	d.mu.Lock()
 	d.dialed = append(d.dialed, addr.Addr)
+	d.mu.Unlock()
 	return d.conn, nil
 }
 

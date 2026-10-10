@@ -79,6 +79,7 @@ abstract final class BackendEndpoints {
   static const String postUnblockTag = 'unblockTag';
   static const String postFetchById = 'fetchById';
   static const String postTombstone = 'tombstone';
+  static const String postEditions = 'editions';
 
   // kind-0 profile metadata (kind-0-profiles ticket 03): NIP-01 names
   // and avatars, ingested from the standard kind-0 event.
@@ -299,6 +300,7 @@ abstract final class BackendEndpoints {
       postUnblockTag,
       postFetchById,
       postTombstone,
+      postEditions,
     ],
     wikiModule: [
       wikiTrending,
