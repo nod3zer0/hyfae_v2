@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../l10n/generated/app_localizations.dart';
 import '../providers/comment_thread_provider.dart';
 import '../theme/app_theme.dart';
 import 'relative_timestamp.dart';
@@ -48,6 +49,7 @@ class _CommentThreadWidgetState extends ConsumerState<CommentThreadWidget> {
 
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final List<ThreadComment> comments = ref.watch(commentThreadProvider(widget.root));
 
     // Top-level comments are ones whose parent is the root itself; anything else is a
@@ -66,16 +68,16 @@ class _CommentThreadWidgetState extends ConsumerState<CommentThreadWidget> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         Text(
-          'Discussion (${comments.length})',
+          l10n.discussionCount(comments.length),
           style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 10),
         ),
         const SizedBox(height: 8),
         if (topLevel.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 8),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
             child: Text(
-              'No comments yet - start the discussion.',
-              style: TextStyle(color: HyfaeColors.textMuted, fontSize: 12),
+              l10n.discussionEmpty,
+              style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 12),
             ),
           )
         else
@@ -92,7 +94,7 @@ class _CommentThreadWidgetState extends ConsumerState<CommentThreadWidget> {
             padding: const EdgeInsets.only(bottom: 6),
             child: Row(
               children: <Widget>[
-                const Text('Replying to comment', style: TextStyle(color: HyfaeColors.textMuted, fontSize: 10)),
+                Text(l10n.replyingToComment, style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 10)),
                 const SizedBox(width: 6),
                 GestureDetector(
                   onTap: () => setState(() => _replyingToEventId = null),
@@ -110,10 +112,10 @@ class _CommentThreadWidgetState extends ConsumerState<CommentThreadWidget> {
                 minLines: 1,
                 maxLines: 4,
                 style: const TextStyle(color: HyfaeColors.text, fontSize: 13),
-                decoration: const InputDecoration(
-                  hintText: 'Add a comment…',
+                decoration: InputDecoration(
+                  hintText: l10n.commentComposerHint,
                   isDense: true,
-                  border: OutlineInputBorder(),
+                  border: const OutlineInputBorder(),
                 ),
               ),
             ),
@@ -215,7 +217,10 @@ class _CommentHeader extends StatelessWidget {
         if (onReply != null)
           GestureDetector(
             onTap: onReply,
-            child: const Text('Reply', style: TextStyle(color: HyfaeColors.accent, fontSize: 10)),
+            child: Text(
+              AppLocalizations.of(context).commentReplyAction,
+              style: const TextStyle(color: HyfaeColors.accent, fontSize: 10),
+            ),
           ),
       ],
     );

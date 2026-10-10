@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show SelectedContent;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../l10n/generated/app_localizations.dart';
 import '../../../shared/models/context_note.dart';
 import '../../../shared/models/post.dart';
 import '../../../shared/models/profile.dart';
@@ -54,6 +55,7 @@ class TwitterPostCard extends ConsumerStatefulWidget {
 
   final Post post;
   final VoidCallback? onOpen;
+
   /// Overrides where "Thread" navigates to — defaults to pushing a full-screen
   /// thread view (see [ContentRatingMixin.navigateToThread]). Used when this card
   /// renders as a reply inside an already-open thread, so tapping "Thread" retargets
@@ -61,6 +63,7 @@ class TwitterPostCard extends ConsumerStatefulWidget {
   final VoidCallback? onStartThread;
   final void Function(Profile author)? onTapAuthor;
   final void Function(String tag)? onTapTag;
+
   /// Fired after the compass's own rating on this card succeeded (the
   /// card's copy of the post is final — the host owns refreshing whatever
   /// feed/provider the card came from, so the badge re-renders from the
@@ -145,6 +148,7 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
   /// real width says whether the fold exists, so a post that fits the
   /// window renders with no affordance at all and a long one folds.
   Widget _buildProse() {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final Text prose = Text(
       widget.post.content,
       style: HyfaeText.body,
@@ -185,11 +189,8 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
           child: Padding(
             padding: const EdgeInsets.only(top: 4),
             child: Text(
-              _expanded ? 'show less' : 'show more',
-              style: const TextStyle(
-                color: HyfaeColors.accent,
-                fontSize: 12,
-              ),
+              _expanded ? l10n.postShowLess : l10n.postShowMore,
+              style: const TextStyle(color: HyfaeColors.accent, fontSize: 12),
             ),
           ),
         ),
@@ -222,23 +223,26 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
       final int start = widget.post.content.indexOf(selection);
       if (start >= 0) {
         anchor = buildAnchor(
-            widget.post.content, start, start + selection.length);
+          widget.post.content,
+          start,
+          start + selection.length,
+        );
       }
     }
     // Seed the composer with the viewer's own existing note when the
     // loaded list already has one — one note per person, so an update
     // is an edit of their own text, not a rewrite from scratch.
-    final AsyncValue<Map<String, dynamic>?> identity =
-        ref.read(identityProvider);
+    final AsyncValue<Map<String, dynamic>?> identity = ref.read(
+      identityProvider,
+    );
     final String? selfPubkey = identity.value?['pubkey'] as String?;
     final CommunityNoteView? existing = selfPubkey == null
         ? null
         : ref
-                .read(communityNotesProvider(widget.post.id))
-                .notes
-                .where(
-                    (CommunityNoteView n) => n.authorPubkey == selfPubkey)
-                .firstOrNull;
+              .read(communityNotesProvider(widget.post.id))
+              .notes
+              .where((CommunityNoteView n) => n.authorPubkey == selfPubkey)
+              .firstOrNull;
     CommunityNoteComposer.show(
       context,
       postId: widget.post.id,
@@ -250,18 +254,21 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
 
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final String initials = (widget.post.author.nickname ?? 'AN').length >= 2
         ? (widget.post.author.nickname ?? 'AN').substring(0, 2).toUpperCase()
         : (widget.post.author.nickname ?? 'AN').toUpperCase();
 
-    final AggregatedContext? effectiveContext = widget.post.aggregatedContext ?? widget.aggregatedContext;
+    final AggregatedContext? effectiveContext =
+        widget.post.aggregatedContext ?? widget.aggregatedContext;
 
     // The labels read (wayfinder ticket 02): one watch for every
     // acting effect — the spam hide over the prose, the nsfw blur, the
     // prompt row, the badge row. Watching (not reading) so the async
     // data arriving re-renders the card into its acted-upon shape.
-    final AsyncValue<PostLabelsView> labels =
-        ref.watch(postLabelsProvider(widget.post.id));
+    final AsyncValue<PostLabelsView> labels = ref.watch(
+      postLabelsProvider(widget.post.id),
+    );
     final AppliedLabelView? spamHidden = _spamHidden(labels);
     final bool nsfwBlurred = _nsfwBlurred(labels);
 
@@ -275,7 +282,9 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
       },
       child: Container(
         margin: const EdgeInsets.symmetric(
-            horizontal: HyfaeTokens.space2, vertical: HyfaeTokens.space1),
+          horizontal: HyfaeTokens.space2,
+          vertical: HyfaeTokens.space1,
+        ),
         padding: const EdgeInsets.all(HyfaeTokens.space3),
         decoration: BoxDecoration(
           color: HyfaeTokens.surfaceHigh,
@@ -349,56 +358,60 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
             // behind a reveal when an applied spam label carries the
             // hide effect (wayfinder ticket 02), never removed — the
             // reveal is one tap away. Blurred for nsfw until tapped.
-            if (spamHidden != null) _HiddenPostReveal(
-              flagCount: spamHidden.flagCount,
-              onReveal: () => setState(() => _revealed = true),
-            ) else
-            SelectionArea(
-              onSelectionChanged: (SelectedContent? content) {
-                // plainText is null once the selection collapses; the
-                // toolbar's own copy action fires this too.
-                final String? text = content?.plainText;
-                _selection =
-                    (text == null || text.isEmpty) ? null : text;
-              },
-              contextMenuBuilder: (
-                BuildContext context,
-                SelectableRegionState selectableRegionState,
-              ) {
-                final bool canNote =
-                    _selection != null && _selection!.trim().isNotEmpty;
-                return AdaptiveTextSelectionToolbar.buttonItems(
-                  anchors: selectableRegionState.contextMenuAnchors,
-                  buttonItems: <ContextMenuButtonItem>[
-                    ...selectableRegionState.contextMenuButtonItems,
-                    ContextMenuButtonItem(
-                      label: 'add context',
-                      onPressed: canNote
-                          ? () {
-                              ContextMenuController.removeAny();
-                              _handleAddCommunityNote(selectableRegionState);
-                            }
-                          : null,
-                    ),
-                  ],
-                );
-              },
-              child: nsfwBlurred
-                  ? GestureDetector(
-                      onTap: () => setState(() => _revealed = true),
-                      child: ImageFiltered(
-                        imageFilter: ui.ImageFilter.blur(
-                          sigmaX: 12,
-                          sigmaY: 12,
+            if (spamHidden != null)
+              _HiddenPostReveal(
+                flagCount: spamHidden.flagCount,
+                onReveal: () => setState(() => _revealed = true),
+              )
+            else
+              SelectionArea(
+                onSelectionChanged: (SelectedContent? content) {
+                  // plainText is null once the selection collapses; the
+                  // toolbar's own copy action fires this too.
+                  final String? text = content?.plainText;
+                  _selection = (text == null || text.isEmpty) ? null : text;
+                },
+                contextMenuBuilder:
+                    (
+                      BuildContext context,
+                      SelectableRegionState selectableRegionState,
+                    ) {
+                      final bool canNote =
+                          _selection != null && _selection!.trim().isNotEmpty;
+                      return AdaptiveTextSelectionToolbar.buttonItems(
+                        anchors: selectableRegionState.contextMenuAnchors,
+                        buttonItems: <ContextMenuButtonItem>[
+                          ...selectableRegionState.contextMenuButtonItems,
+                          ContextMenuButtonItem(
+                            label: l10n.postAddContextMenuItem,
+                            onPressed: canNote
+                                ? () {
+                                    ContextMenuController.removeAny();
+                                    _handleAddCommunityNote(
+                                      selectableRegionState,
+                                    );
+                                  }
+                                : null,
+                          ),
+                        ],
+                      );
+                    },
+                child: nsfwBlurred
+                    ? GestureDetector(
+                        onTap: () => setState(() => _revealed = true),
+                        child: ImageFiltered(
+                          imageFilter: ui.ImageFilter.blur(
+                            sigmaX: 12,
+                            sigmaY: 12,
+                          ),
+                          child: Text(
+                            widget.post.content,
+                            style: HyfaeText.body,
+                          ),
                         ),
-                        child: Text(
-                          widget.post.content,
-                          style: HyfaeText.body,
-                        ),
-                      ),
-                    )
-                  : _buildProse(),
-            ),
+                      )
+                    : _buildProse(),
+              ),
 
             // Community notes on this post (sketch-gaps ticket 01):
             // the inline note rows, rendered under the prose. Never
@@ -420,40 +433,44 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
             // feed assembly. All effects respect the kill-switch the
             // backend applies at read time.
             if (!showCompass)
-              Consumer(builder: (context, ref, _) {
-                final AsyncValue<PostLabelsView> labels =
-                    ref.watch(postLabelsProvider(widget.post.id));
-                return labels.maybeWhen(
-                  data: (view) => Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      if (view.prompt.isNotEmpty && !_dismissedPrompt)
-                        for (final AppliedLabelView label in view.prompt)
-                          _FlagPromptRow(
-                            label: label,
-                            postId: widget.post.id,
-                            onDismiss: () =>
-                                setState(() => _dismissedPrompt = true),
+              Consumer(
+                builder: (context, ref, _) {
+                  final AsyncValue<PostLabelsView> labels = ref.watch(
+                    postLabelsProvider(widget.post.id),
+                  );
+                  return labels.maybeWhen(
+                    data: (view) => Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        if (view.prompt.isNotEmpty && !_dismissedPrompt)
+                          for (final AppliedLabelView label in view.prompt)
+                            _FlagPromptRow(
+                              label: label,
+                              postId: widget.post.id,
+                              onDismiss: () =>
+                                  setState(() => _dismissedPrompt = true),
+                            ),
+                        if (view.applied.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(
+                              top: HyfaeTokens.space2,
+                            ),
+                            child: Wrap(
+                              spacing: HyfaeTokens.space1,
+                              runSpacing: HyfaeTokens.space1,
+                              children: <Widget>[
+                                for (final AppliedLabelView label
+                                    in view.applied)
+                                  _TrustedLabelBadge(label: label),
+                              ],
+                            ),
                           ),
-                      if (view.applied.isNotEmpty)
-                        Padding(
-                          padding:
-                              const EdgeInsets.only(top: HyfaeTokens.space2),
-                          child: Wrap(
-                            spacing: HyfaeTokens.space1,
-                            runSpacing: HyfaeTokens.space1,
-                            children: <Widget>[
-                              for (final AppliedLabelView label
-                                  in view.applied)
-                                _TrustedLabelBadge(label: label),
-                            ],
-                          ),
-                        ),
-                    ],
-                  ),
-                  orElse: () => const SizedBox.shrink(),
-                );
-              }),
+                      ],
+                    ),
+                    orElse: () => const SizedBox.shrink(),
+                  );
+                },
+              ),
 
             if (widget.post.media.isNotEmpty) ...<Widget>[
               const SizedBox(height: 8),
@@ -474,8 +491,7 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                     separatorBuilder: (_, __) =>
                         const SizedBox(width: HyfaeTokens.space2),
                     itemBuilder: (_, i) => ClipRRect(
-                      borderRadius:
-                          BorderRadius.circular(HyfaeTokens.radiusSm),
+                      borderRadius: BorderRadius.circular(HyfaeTokens.radiusSm),
                       child: _buildMediaTile(
                         widget.post.media[i],
                         i,
@@ -485,17 +501,23 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                     ),
                   ),
                 ),
-              if (widget.post.media.any((m) => m.sha256 != null && m.sha256!.isNotEmpty))
-                const Padding(
-                  padding: EdgeInsets.only(top: 4),
+              if (widget.post.media.any(
+                (m) => m.sha256 != null && m.sha256!.isNotEmpty,
+              ))
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.hub, size: 10, color: HyfaeColors.textMuted),
-                      SizedBox(width: 3),
+                      const Icon(
+                        Icons.hub,
+                        size: 10,
+                        color: HyfaeColors.textMuted,
+                      ),
+                      const SizedBox(width: 3),
                       Text(
-                        'P2P addressable',
-                        style: TextStyle(
+                        l10n.postMediaP2pAddressable,
+                        style: const TextStyle(
                           color: HyfaeColors.textMuted,
                           fontSize: 9,
                         ),
@@ -507,9 +529,9 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
 
             if (widget.post.isBoostedByNetwork) ...<Widget>[
               const SizedBox(height: 6),
-              const Text(
-                '↑ ranked by your network',
-                style: TextStyle(color: HyfaeColors.accent, fontSize: 10),
+              Text(
+                l10n.postRankedByNetwork,
+                style: const TextStyle(color: HyfaeColors.accent, fontSize: 10),
               ),
             ],
 
@@ -519,24 +541,26 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                 spacing: 4,
                 runSpacing: 4,
                 children: widget.post.tags
-                    .map((tag) => TagChip(
-                          tag: tag,
-                          // Author expertise next to the tag
-                          // (trust-surfacing ticket 01): the viewer's
-                          // trust in this post's author under this tag.
-                          // Absent when unrated — never zero.
-                          trust: widget.post.authorTrustPerTag[tag],
-                          onTap: widget.onTapTag != null
-                              ? () => widget.onTapTag!(tag)
-                              : null,
-                          // The block fast path (wayfinder ticket 03):
-                          // confirm dialog, then the backend purges and
-                          // gates. The card's host screen invalidates
-                          // its feeds; the sheet-shaped confirm keeps
-                          // the destructive action off a single slip of
-                          // the thumb.
-                          onLongPress: () => _confirmBlockTag(tag),
-                        ))
+                    .map(
+                      (tag) => TagChip(
+                        tag: tag,
+                        // Author expertise next to the tag
+                        // (trust-surfacing ticket 01): the viewer's
+                        // trust in this post's author under this tag.
+                        // Absent when unrated — never zero.
+                        trust: widget.post.authorTrustPerTag[tag],
+                        onTap: widget.onTapTag != null
+                            ? () => widget.onTapTag!(tag)
+                            : null,
+                        // The block fast path (wayfinder ticket 03):
+                        // confirm dialog, then the backend purges and
+                        // gates. The card's host screen invalidates
+                        // its feeds; the sheet-shaped confirm keeps
+                        // the destructive action off a single slip of
+                        // the thumb.
+                        onLongPress: () => _confirmBlockTag(tag),
+                      ),
+                    )
                     .toList(),
               ),
             ],
@@ -569,14 +593,17 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
 
             // Attached wiki article(s), if this post has been escalated to wiki
             if (!showCompass)
-              Consumer(builder: (context, ref, _) {
-                final AsyncValue<List<WikiBlock>> ctx =
-                    ref.watch(postWikiContextProvider(widget.post.id));
-                return ctx.maybeWhen(
-                  data: (blocks) => ContextListWidget(blocks: blocks),
-                  orElse: () => const SizedBox.shrink(),
-                );
-              }),
+              Consumer(
+                builder: (context, ref, _) {
+                  final AsyncValue<List<WikiBlock>> ctx = ref.watch(
+                    postWikiContextProvider(widget.post.id),
+                  );
+                  return ctx.maybeWhen(
+                    data: (blocks) => ContextListWidget(blocks: blocks),
+                    orElse: () => const SizedBox.shrink(),
+                  );
+                },
+              ),
 
             // Actions row
             const SizedBox(height: 4),
@@ -594,21 +621,21 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                     // Rate button (opens the compass)
                     ActionButton(
                       icon: Icons.tune,
-                      label: 'Rate',
+                      label: l10n.postActionRate,
                       onPressed: toggleRatingPanel,
                     ),
                     const SizedBox(width: 12),
                     // Thread (was "Reply") — always visible, opens/retargets the thread
                     ActionButton(
                       icon: Icons.chat_bubble_outline,
-                      label: 'Thread (${widget.post.replyCount})',
+                      label: l10n.postActionThread(widget.post.replyCount),
                       onPressed: navigateToThread,
                     ),
                     const SizedBox(width: 12),
                     // Improve — always visible, jumps straight into the wiki editor
                     ActionButton(
                       icon: Icons.auto_fix_high_outlined,
-                      label: 'Improve',
+                      label: l10n.postActionImprove,
                       onPressed: openWikiEscalation,
                     ),
                     const SizedBox(width: 12),
@@ -622,7 +649,7 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                     // Add Context
                     ActionButton(
                       icon: Icons.add_comment_outlined,
-                      label: 'Context',
+                      label: l10n.postActionContext,
                       onPressed: () => AddContextSheet.show(
                         context,
                         postId: widget.post.id,
@@ -634,7 +661,7 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                     // Tag Repair
                     ActionButton(
                       icon: Icons.label_outline,
-                      label: 'Tags',
+                      label: l10n.postActionTags,
                       onPressed: () => TagRepairSheet.show(
                         context,
                         postId: widget.post.id,
@@ -654,7 +681,8 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
   void _openMediaViewer(int index) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => MediaViewerScreen(media: widget.post.media, initialIndex: index),
+        builder: (_) =>
+            MediaViewerScreen(media: widget.post.media, initialIndex: index),
       ),
     );
   }
@@ -665,7 +693,12 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
   // so an explicit corner icon opens the viewer instead of overloading that
   // gesture. Applies equally to url-served and plane-resolved (cid-only)
   // attachments — the viewer resolves those itself.
-  Widget _buildMediaTile(MediaAttachment media, int index, {double? width, double? height}) {
+  Widget _buildMediaTile(
+    MediaAttachment media,
+    int index, {
+    double? width,
+    double? height,
+  }) {
     final content = _buildMediaImage(media, width: width, height: height);
 
     if (media.isVideo) {
@@ -683,7 +716,11 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                   color: Colors.black.withValues(alpha: 0.45),
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(Icons.fullscreen, color: Colors.white, size: 16),
+                child: const Icon(
+                  Icons.fullscreen,
+                  color: Colors.white,
+                  size: 16,
+                ),
               ),
             ),
           ),
@@ -697,7 +734,11 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
     );
   }
 
-  Widget _buildMediaImage(MediaAttachment media, {double? width, double? height}) {
+  Widget _buildMediaImage(
+    MediaAttachment media, {
+    double? width,
+    double? height,
+  }) {
     // An attachment can have neither a usable url nor a fallbackUrl —
     // still valid (see MediaAttachment.cid), and the media plane may be
     // able to resolve it (local store, P2P, then HTTP, all
@@ -736,6 +777,7 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
   }
 
   void _showPostOptionsSheet() {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: HyfaeColors.card,
@@ -744,8 +786,14 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
             ListTile(
-              leading: const Icon(Icons.flag_outlined, color: HyfaeColors.textMuted),
-              title: const Text('Report', style: TextStyle(color: HyfaeColors.text, fontSize: 13)),
+              leading: const Icon(
+                Icons.flag_outlined,
+                color: HyfaeColors.textMuted,
+              ),
+              title: Text(
+                l10n.postOptionsReport,
+                style: const TextStyle(color: HyfaeColors.text, fontSize: 13),
+              ),
               onTap: () {
                 Navigator.of(sheetContext).pop();
                 ModerationSheet.show(
@@ -757,8 +805,14 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
               },
             ),
             ListTile(
-              leading: const Icon(Icons.data_object, color: HyfaeColors.textMuted),
-              title: const Text('View raw event', style: TextStyle(color: HyfaeColors.text, fontSize: 13)),
+              leading: const Icon(
+                Icons.data_object,
+                color: HyfaeColors.textMuted,
+              ),
+              title: Text(
+                l10n.postOptionsViewRawEvent,
+                style: const TextStyle(color: HyfaeColors.text, fontSize: 13),
+              ),
               onTap: () {
                 Navigator.of(sheetContext).pop();
                 Navigator.of(context).push(
@@ -779,25 +833,33 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
   /// and arms the ingest gate. The destructive action gets a dialog —
   /// a long-press is one slip of the thumb away.
   Future<void> _confirmBlockTag(String tag) async {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final bool? ok = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         backgroundColor: HyfaeColors.card,
-        title: Text('Block #$tag?', style: const TextStyle(color: HyfaeColors.text, fontSize: 15)),
-        content: const Text(
-          'Nothing carrying a blocked tag is stored on this device. Held '
-          'posts with the tag are deleted (your own survive). Unblock '
-          'anytime from the tag browser - the tag starts empty again.',
-          style: TextStyle(color: HyfaeColors.textMuted, fontSize: 12),
+        title: Text(
+          l10n.blockTagConfirmTitle(tag),
+          style: const TextStyle(color: HyfaeColors.text, fontSize: 15),
+        ),
+        content: Text(
+          l10n.blockTagConfirmBody,
+          style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 12),
         ),
         actions: <Widget>[
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Cancel', style: TextStyle(color: HyfaeColors.textMuted)),
+            child: Text(
+              l10n.commonCancel,
+              style: const TextStyle(color: HyfaeColors.textMuted),
+            ),
           ),
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Block', style: TextStyle(color: HyfaeColors.red)),
+            child: Text(
+              l10n.blockTagConfirmAction,
+              style: const TextStyle(color: HyfaeColors.red),
+            ),
           ),
         ],
       ),
@@ -811,13 +873,13 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
       // Blocking unpins (mutual exclusion, ticket 03).
       ref.read(pinnedTagsProvider.notifier).unpinTag(tag);
       ref.invalidate(tagCountsProvider);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('#$tag blocked')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(l10n.blockTagBlocked(tag))));
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Could not block the tag - try again'),
+        SnackBar(
+          content: Text(l10n.blockTagFailed),
           backgroundColor: HyfaeColors.red,
         ),
       );
@@ -883,16 +945,14 @@ class _TrustedLabelBadge extends StatelessWidget {
 /// reveal is the reader's own decision, exactly the boundary the
 /// kill-switch draws.
 class _HiddenPostReveal extends StatelessWidget {
-  const _HiddenPostReveal({
-    required this.flagCount,
-    required this.onReveal,
-  });
+  const _HiddenPostReveal({required this.flagCount, required this.onReveal});
 
   final int flagCount;
   final VoidCallback onReveal;
 
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: HyfaeTokens.space2),
       child: Container(
@@ -907,18 +967,22 @@ class _HiddenPostReveal extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             Text(
-              'Hidden — flagged as spam by $flagCount ${flagCount == 1 ? 'person' : 'people'} you see',
-              style: HyfaeText.caption
-                  .copyWith(color: HyfaeTokens.textSecondary),
+              l10n.postHiddenFlaggedAsSpam(flagCount),
+              style: HyfaeText.caption.copyWith(
+                color: HyfaeTokens.textSecondary,
+              ),
             ),
             const SizedBox(height: HyfaeTokens.space2),
             Align(
               alignment: Alignment.centerLeft,
               child: TextButton.icon(
                 onPressed: onReveal,
-                icon: const Icon(Icons.visibility_outlined,
-                    size: 14, color: HyfaeTokens.accent),
-                label: const Text('Show anyway'),
+                icon: const Icon(
+                  Icons.visibility_outlined,
+                  size: 14,
+                  color: HyfaeTokens.accent,
+                ),
+                label: Text(l10n.postHiddenShowAnyway),
               ),
             ),
           ],
@@ -991,8 +1055,9 @@ class _FlagPromptRowState extends ConsumerState<_FlagPromptRow> {
   /// target — the trust adjustment accrues to that flagger). Empty
   /// when no carrier row is visible yet.
   String _labeler() {
-    final AsyncValue<PostLabelsView> labels =
-        ref.read(postLabelsProvider(widget.postId));
+    final AsyncValue<PostLabelsView> labels = ref.read(
+      postLabelsProvider(widget.postId),
+    );
     return labels.maybeWhen(
       data: (view) {
         for (final PostLabelView row in view.trusted) {
@@ -1009,6 +1074,7 @@ class _FlagPromptRowState extends ConsumerState<_FlagPromptRow> {
 
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     return Padding(
       padding: const EdgeInsets.only(top: HyfaeTokens.space2),
       child: Container(
@@ -1021,25 +1087,23 @@ class _FlagPromptRowState extends ConsumerState<_FlagPromptRow> {
         ),
         child: Row(
           children: <Widget>[
-            Icon(Icons.help_outline,
-                size: 16, color: HyfaeTokens.amber),
+            Icon(Icons.help_outline, size: 16, color: HyfaeTokens.amber),
             const SizedBox(width: HyfaeTokens.space2),
             Expanded(
               child: Text(
-                'Someone flagged this as "${widget.label.value}" '
-                '(${widget.label.flagCount} ${widget.label.flagCount == 1 ? 'flag' : 'flags'}). '
-                'Agree?',
-                style: HyfaeText.caption
-                    .copyWith(color: HyfaeTokens.textSecondary),
+                l10n.postFlagPrompt(widget.label.value, widget.label.flagCount),
+                style: HyfaeText.caption.copyWith(
+                  color: HyfaeTokens.textSecondary,
+                ),
               ),
             ),
             TextButton(
               onPressed: _sending ? null : () => _vote(true),
-              child: const Text('Agree'),
+              child: Text(l10n.postFlagAgree),
             ),
             TextButton(
               onPressed: _sending ? null : () => _vote(false),
-              child: const Text('Disagree'),
+              child: Text(l10n.postFlagDisagree),
             ),
           ],
         ),
@@ -1054,18 +1118,15 @@ class _FlagPromptRowState extends ConsumerState<_FlagPromptRow> {
 /// unresolved it shows an honest placeholder, not a spinner pretending the
 /// bytes are on their way.
 class _PlaneResolvedMedia extends ConsumerStatefulWidget {
-  const _PlaneResolvedMedia({
-    required this.media,
-    this.width,
-    this.height,
-  });
+  const _PlaneResolvedMedia({required this.media, this.width, this.height});
 
   final MediaAttachment media;
   final double? width;
   final double? height;
 
   @override
-  ConsumerState<_PlaneResolvedMedia> createState() => _PlaneResolvedMediaState();
+  ConsumerState<_PlaneResolvedMedia> createState() =>
+      _PlaneResolvedMediaState();
 }
 
 class _PlaneResolvedMediaState extends ConsumerState<_PlaneResolvedMedia> {
@@ -1084,10 +1145,8 @@ class _PlaneResolvedMediaState extends ConsumerState<_PlaneResolvedMedia> {
     // The feed's list builds without keys, so a recycled State can be
     // handed a different post's attachment — re-resolve rather than
     // showing the previous image.
-    final String oldKey =
-        oldWidget.media.cid ?? oldWidget.media.sha256 ?? '';
-    final String newKey =
-        widget.media.cid ?? widget.media.sha256 ?? '';
+    final String oldKey = oldWidget.media.cid ?? oldWidget.media.sha256 ?? '';
+    final String newKey = widget.media.cid ?? widget.media.sha256 ?? '';
     if (oldKey != newKey) {
       _resolve();
     }
@@ -1098,8 +1157,9 @@ class _PlaneResolvedMediaState extends ConsumerState<_PlaneResolvedMedia> {
       _resolved = false;
       _resolvedPath = null;
     });
-    final String? path =
-        await ref.read(mediaPlaneProvider).resolve(widget.media);
+    final String? path = await ref
+        .read(mediaPlaneProvider)
+        .resolve(widget.media);
     if (mounted) {
       setState(() {
         _resolvedPath = path;
@@ -1132,6 +1192,7 @@ class _PlaneResolvedMediaState extends ConsumerState<_PlaneResolvedMedia> {
   }
 
   Widget _placeholder({bool resolving = false}) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     return Container(
       width: widget.width ?? double.infinity,
       height: widget.height ?? 160,
@@ -1146,11 +1207,8 @@ class _PlaneResolvedMediaState extends ConsumerState<_PlaneResolvedMedia> {
           ),
           const SizedBox(height: 4),
           Text(
-            resolving ? 'resolving…' : 'unavailable',
-            style: const TextStyle(
-              color: HyfaeColors.textMuted,
-              fontSize: 9,
-            ),
+            resolving ? l10n.postMediaResolving : l10n.postMediaUnavailable,
+            style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 9),
           ),
         ],
       ),
@@ -1165,6 +1223,7 @@ class _AuthorTrustSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -1186,7 +1245,9 @@ class _AuthorTrustSheet extends StatelessWidget {
                   child: author.avatarUrl != null
                       ? null
                       : Text(
-                          (author.nickname ?? 'A').substring(0, 1).toUpperCase(),
+                          (author.nickname ?? 'A')
+                              .substring(0, 1)
+                              .toUpperCase(),
                           style: const TextStyle(color: HyfaeColors.accent),
                         ),
                 ),
@@ -1217,9 +1278,9 @@ class _AuthorTrustSheet extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 16),
-            const Text(
-              'Overall Trust Score',
-              style: TextStyle(
+            Text(
+              l10n.authorTrustOverallScore,
+              style: const TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
                 color: HyfaeColors.textDim,
@@ -1240,7 +1301,7 @@ class _AuthorTrustSheet extends StatelessWidget {
                   Text(
                     author.wotScore != null
                         ? '${author.wotScore!.toStringAsFixed(1)} / 5.0'
-                        : 'No trust data yet',
+                        : l10n.authorTrustNoData,
                     style: const TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.bold,
@@ -1261,7 +1322,7 @@ class _AuthorTrustSheet extends StatelessWidget {
                 );
               },
               icon: const Icon(Icons.person_outline, size: 18),
-              label: const Text('View Profile'),
+              label: Text(l10n.authorTrustViewProfile),
             ),
           ],
         ),

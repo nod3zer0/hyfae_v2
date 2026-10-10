@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../l10n/generated/app_localizations.dart';
 import '../../shared/providers/comment_thread_provider.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/comment_thread_widget.dart';
@@ -21,15 +22,16 @@ class WikiMergeRequestsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     return DefaultTabController(
       length: 2,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('Merge requests'),
-          bottom: const TabBar(
+          title: Text(l10n.wikiMergeRequestsTitle),
+          bottom: TabBar(
             tabs: <Widget>[
-              Tab(text: 'Incoming'),
-              Tab(text: 'Outgoing'),
+              Tab(text: l10n.wikiMergeTabIncoming),
+              Tab(text: l10n.wikiMergeTabOutgoing),
             ],
           ),
         ),
@@ -52,6 +54,7 @@ class _MergeRequestList extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final List<WikiMergeRequest> all = ref.watch(wikiMergeRequestsProvider(direction));
     final List<WikiMergeRequest> items = article == null
         ? all
@@ -65,8 +68,8 @@ class _MergeRequestList extends ConsumerWidget {
       return Center(
         child: Text(
           direction == WikiMergeDirection.incoming
-              ? 'No one has proposed an update to this article yet.'
-              : 'You haven\'t proposed any updates to this article.',
+              ? l10n.wikiMergeEmptyIncoming
+              : l10n.wikiMergeEmptyOutgoing,
           style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 12),
           textAlign: TextAlign.center,
         ),
@@ -101,6 +104,7 @@ class _MergeRequestCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final String counterparty =
         direction == WikiMergeDirection.incoming ? mr.proposerPub : mr.targetAuthorPub;
 
@@ -122,8 +126,8 @@ class _MergeRequestCard extends StatelessWidget {
                 Expanded(
                   child: Text(
                     direction == WikiMergeDirection.incoming
-                        ? 'Proposed by ${_shorten(counterparty)}'
-                        : 'Proposed to ${_shorten(counterparty)}',
+                        ? l10n.wikiProposedBy(_shorten(counterparty))
+                        : l10n.wikiProposedTo(_shorten(counterparty)),
                     style: const TextStyle(color: HyfaeColors.text, fontSize: 13, fontWeight: FontWeight.w500),
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -189,6 +193,7 @@ class _MergeRequestDetailScreen extends ConsumerWidget {
     required bool accept,
     bool adopt = false,
   }) async {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     try {
       await ref
           .read(wikiMergeRequestsProvider(WikiMergeDirection.incoming).notifier)
@@ -197,7 +202,7 @@ class _MergeRequestDetailScreen extends ConsumerWidget {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Failed to respond: $e'),
+            content: Text(l10n.wikiRespondFailed('$e')),
             backgroundColor: HyfaeColors.red,
           ),
         );
@@ -207,11 +212,12 @@ class _MergeRequestDetailScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final bool canRespond = direction == WikiMergeDirection.incoming && mr.verdict == 'pending';
     final bool canApply = direction == WikiMergeDirection.incoming && mr.verdict == 'accept';
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Proposed update')),
+      appBar: AppBar(title: Text(l10n.wikiProposedUpdateTitle)),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -226,9 +232,9 @@ class _MergeRequestDetailScreen extends ConsumerWidget {
                 final String? resolved = await Navigator.of(context).push<String>(
                   MaterialPageRoute<String>(
                     builder: (_) => WikiDiffScreen(
-                      primaryLabel: 'original',
+                      primaryLabel: l10n.wikiMergeDiffOriginal,
                       primaryContent: mr.baseContent ?? '',
-                      alternateLabel: 'proposed',
+                      alternateLabel: l10n.wikiMergeDiffProposed,
                       alternateContent: mr.proposedContent ?? '',
                     ),
                   ),
@@ -250,7 +256,7 @@ class _MergeRequestDetailScreen extends ConsumerWidget {
                 );
               },
               icon: const Icon(Icons.compare_arrows),
-              label: const Text('View diff (base vs. proposed)'),
+              label: Text(l10n.wikiMergeViewDiff),
             ),
             const SizedBox(height: 24),
             if (canRespond)
@@ -264,7 +270,7 @@ class _MergeRequestDetailScreen extends ConsumerWidget {
                         mr.eventId,
                         accept: false,
                       ),
-                      child: const Text('Reject'),
+                      child: Text(l10n.wikiMergeReject),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -280,7 +286,7 @@ class _MergeRequestDetailScreen extends ConsumerWidget {
                         accept: true,
                         adopt: true,
                       ),
-                      child: const Text('Accept & adopt'),
+                      child: Text(l10n.wikiMergeAcceptAndAdopt),
                     ),
                   ),
                 ],

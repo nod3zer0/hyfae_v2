@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:markdown/markdown.dart' as md;
 
+import '../../../l10n/generated/app_localizations.dart';
 import '../../../shared/theme/hyfae_tokens.dart';
 import '../../../shared/utils/wikilink_parser.dart';
 import '../wiki_anchors.dart';
@@ -179,6 +180,7 @@ class StaleNotesCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(HyfaeTokens.space4),
@@ -195,7 +197,7 @@ class StaleNotesCard extends StatelessWidget {
               const Icon(Icons.link_off, size: 14, color: HyfaeTokens.textTertiary),
               SizedBox(width: HyfaeTokens.space2),
               Text(
-                'unanchored notes (${notes.length})',
+                l10n.wikiUnanchoredNotes(notes.length),
                 style: HyfaeText.caption.copyWith(color: HyfaeTokens.textTertiary),
               ),
             ],

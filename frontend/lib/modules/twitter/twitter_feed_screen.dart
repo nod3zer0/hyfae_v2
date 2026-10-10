@@ -4,6 +4,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../l10n/generated/app_localizations.dart';
 import '../../shared/engine_provider.dart';
 import '../../shared/models/post.dart';
 import '../../shared/providers/blocked_tags_provider.dart';
@@ -170,6 +171,7 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final pinnedTags = ref.watch(pinnedTagsProvider);
     // The census behind the rail's counts (ticket 10): a count is entry
     // into the idea space, never a moderation statement.
@@ -246,7 +248,7 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
             title: Text('hyfae', style: HyfaeText.title),
             actions: <Widget>[
               IconButton(
-                tooltip: 'Search articles',
+                tooltip: l10n.feedSearchArticlesTooltip,
                 icon: const Icon(Icons.search, size: 20),
                 color: HyfaeTokens.textSecondary,
                 onPressed: _openWikiSearch,
@@ -261,7 +263,7 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
               // The hamburger (ui-rework ticket 11): destinations and
               // settings in one sheet, next to search in the top chrome.
               IconButton(
-                tooltip: 'Menu',
+                tooltip: l10n.feedMenuTooltip,
                 icon: const Icon(Icons.menu, size: 20),
                 color: HyfaeTokens.textSecondary,
                 onPressed: () => MenuSheet.show(context),
@@ -305,7 +307,7 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
               hasScrollBody: false,
               child: Column(
                 children: <Widget>[
-                  Expanded(child: EmptyStatePlaceholder(message: _emptyMessage())),
+                  Expanded(child: EmptyStatePlaceholder(message: _emptyMessage(l10n))),
                   // Spec Q21's pointer: an empty All feed is a cold-start
                   // state with a way out, never dead silence. The card is
                   // All-slice-only — the Friends and tag slices already
@@ -369,7 +371,9 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
                   ref.watch(feedFilterProvider).filter.isNeutral;
               return FloatingActionButton.small(
                 heroTag: 'feed_filter_fab',
-                tooltip: neutral ? 'Filter feed' : 'Feed filtered - tap to adjust',
+                tooltip: neutral
+                    ? l10n.feedFilterTooltip
+                    : l10n.feedFilteredTooltip,
                 backgroundColor: neutral
                     ? HyfaeTokens.surfaceHighest
                     : HyfaeTokens.accent,
@@ -382,7 +386,7 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
           const SizedBox(width: HyfaeTokens.space2),
           FloatingActionButton(
             heroTag: 'feed_fab',
-            tooltip: 'Compose',
+            tooltip: l10n.feedComposeTooltip,
             backgroundColor: HyfaeTokens.accent,
             foregroundColor: HyfaeTokens.bg,
             onPressed: () => Navigator.of(context).push(
@@ -444,16 +448,16 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
     );
   }
 
-  String _emptyMessage() {
+  String _emptyMessage(AppLocalizations l10n) {
     switch (_slice) {
       case _AllSlice():
-        return 'No posts yet. Tap + to post.';
+        return l10n.feedEmptyAll;
       case _FriendsSlice():
-        return 'No posts from follows yet.\nFollow people to see their posts.';
+        return l10n.feedEmptyFriends;
       case _DiscoverySlice():
-        return 'Nothing sampled yet.\nThe discovery ring fills as relays stream.';
+        return l10n.feedEmptyDiscovery;
       case _TagSlice(:final tag):
-        return 'No posts in #$tag yet.\nBe the first to post here.';
+        return l10n.feedEmptyTag(tag);
     }
   }
 
@@ -501,25 +505,26 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
   /// then the backend purges and gates. Blocking unpins (mutual
   /// exclusion), so the rail this chip lives in stops rendering it.
   Future<void> _confirmBlockPinnedTag(String tag) async {
+    // Captured before the await: the snack-bars below run after it, and a
+    // context lookup there would use a possibly-stale context (lint).
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final bool? ok = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         backgroundColor: HyfaeTokens.surface,
-        title: Text('Block #$tag?', style: HyfaeText.title),
+        title: Text(l10n.feedBlockTagTitle(tag), style: HyfaeText.title),
         content: Text(
-          'Nothing carrying a blocked tag is stored on this device. Held '
-          'posts with the tag are deleted (your own survive). Unblock '
-          'anytime from the tag browser - the tag starts empty again.',
+          l10n.feedBlockTagBody,
           style: HyfaeText.caption,
         ),
         actions: <Widget>[
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Cancel'),
+            child: Text(l10n.commonCancel),
           ),
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text('Block',
+            child: Text(l10n.feedBlockTagConfirm,
                 style: TextStyle(color: HyfaeTokens.red)),
           ),
         ],
@@ -542,8 +547,8 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
       }
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Could not block the tag - try again'),
+        SnackBar(
+          content: Text(l10n.feedBlockTagFailed),
           backgroundColor: HyfaeColors.red,
         ),
       );
@@ -561,6 +566,7 @@ class _DiscoverPeopleCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     return GestureDetector(
       onTap: onTap,
       child: Container(
@@ -579,12 +585,12 @@ class _DiscoverPeopleCard extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  Text('Discover people',
+                  Text(l10n.feedDiscoverPeopleTitle,
                       style: HyfaeText.label
                           .copyWith(color: HyfaeTokens.textPrimary)),
                   const SizedBox(height: 2),
                   Text(
-                    'Browse posts from the wider network to find people worth following.',
+                    l10n.feedDiscoverPeopleBody,
                     style: HyfaeText.caption
                         .copyWith(color: HyfaeTokens.textSecondary),
                   ),
@@ -640,6 +646,7 @@ class _TagRail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final bool allActive = !friendsActive && !discoveryActive && activeTag == null;
 
     return Container(
@@ -650,13 +657,13 @@ class _TagRail extends StatelessWidget {
         child: Row(
           children: <Widget>[
             _railChip(
-              label: 'All',
+              label: l10n.feedRailAll,
               active: allActive,
               onTap: onAll,
             ),
             const SizedBox(width: HyfaeTokens.space2),
             _railChip(
-              label: 'Friends',
+              label: l10n.feedRailFriends,
               active: friendsActive,
               onTap: onFriends,
             ),
@@ -667,7 +674,7 @@ class _TagRail extends StatelessWidget {
             // available (spec Q21: an empty follow graph shows this
             // pointer, never silence).
             _railChip(
-              label: 'Discover',
+              label: l10n.feedRailDiscover,
               active: discoveryActive,
               onTap: onDiscovery,
             ),
@@ -690,7 +697,7 @@ class _TagRail extends StatelessWidget {
               icon: const Icon(Icons.add_circle_outline),
               color: HyfaeTokens.textSecondary,
               iconSize: 20,
-              tooltip: 'Join universe',
+              tooltip: l10n.feedJoinUniverseTooltip,
             ),
           ],
         ),
@@ -757,6 +764,7 @@ class _TagBrowserSheetState extends ConsumerState<_TagBrowserSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final String normalizedQuery = _query.trim().toLowerCase();
     // Discovery is the census now (ticket 10): every tag on held posts,
     // most-used first, prefix-filtered by the search box server-side.
@@ -788,13 +796,13 @@ class _TagBrowserSheetState extends ConsumerState<_TagBrowserSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Discover Universes', style: HyfaeText.title),
+          Text(l10n.tagBrowserTitle, style: HyfaeText.title),
           const SizedBox(height: HyfaeTokens.space3),
           TextField(
             onChanged: (v) => setState(() => _query = v),
             style: HyfaeText.body,
             decoration: InputDecoration(
-              hintText: 'Search tags...',
+              hintText: l10n.tagBrowserSearchHint,
               isDense: true,
             ),
           ),
@@ -813,7 +821,7 @@ class _TagBrowserSheetState extends ConsumerState<_TagBrowserSheet> {
                 ),
               ),
               error: (Object e, StackTrace _) => Text(
-                'Tag discovery failed: $e',
+                l10n.tagBrowserDiscoveryFailed('$e'),
                 style: HyfaeText.caption
                     .copyWith(color: HyfaeTokens.textTertiary),
               ),
@@ -828,12 +836,13 @@ class _TagBrowserSheetState extends ConsumerState<_TagBrowserSheet> {
                         visualDensity: VisualDensity.compact,
                         leading: const Icon(Icons.add,
                             size: 16, color: HyfaeTokens.accent),
-                        title: Text('Pin #$normalizedQuery',
+                        title: Text(l10n.tagBrowserPinTag(normalizedQuery),
                             style: HyfaeText.label),
                         onTap: () => widget.onPin(normalizedQuery),
                       ),
-                    ...discovered.map((tag) => _tagTile(tag, counts[tag]!)),
-                    ...recents.map((tag) => _tagTile(tag, null)),
+                    ...discovered.map(
+                        (tag) => _tagTile(l10n, tag, counts[tag]!)),
+                    ...recents.map((tag) => _tagTile(l10n, tag, null)),
                     // The blocked list's home (wayfinder ticket 03):
                     // struck-through rows with an unblock action, shown
                     // only when the verdict list is non-empty and the
@@ -847,12 +856,13 @@ class _TagBrowserSheetState extends ConsumerState<_TagBrowserSheet> {
                       Padding(
                         padding:
                             const EdgeInsets.only(bottom: HyfaeTokens.space1),
-                        child: Text('Blocked', style: HyfaeText.label),
+                        child: Text(l10n.tagBrowserBlockedHeader,
+                            style: HyfaeText.label),
                       ),
                       for (final String tag in widget.blocked)
                         if (normalizedQuery.isEmpty ||
                             tag.startsWith(normalizedQuery))
-                          _blockedTile(tag),
+                          _blockedTile(l10n, tag),
                     ],
                     // Relay routing for the exact tag being searched
                     // (ticket 10's topic.candidates read): which relays
@@ -870,7 +880,7 @@ class _TagBrowserSheetState extends ConsumerState<_TagBrowserSheet> {
     );
   }
 
-  Widget _tagTile(String tag, int? count) {
+  Widget _tagTile(AppLocalizations l10n, String tag, int? count) {
     final bool isPinned = widget.pinned.contains(tag);
     return ListTile(
       dense: true,
@@ -891,18 +901,18 @@ class _TagBrowserSheetState extends ConsumerState<_TagBrowserSheet> {
       subtitle: count == null
           ? null
           : Text(
-              '$count post${count == 1 ? '' : 's'}',
+              l10n.tagBrowserPostCount(count),
               style: HyfaeText.caption
                   .copyWith(color: HyfaeTokens.textTertiary),
             ),
       trailing: isPinned
           ? TextButton(
               onPressed: () => widget.onUnpin(tag),
-              child: const Text('Leave'),
+              child: Text(l10n.tagBrowserLeave),
             )
           : TextButton(
               onPressed: () => widget.onPin(tag),
-              child: const Text('Join'),
+              child: Text(l10n.tagBrowserJoin),
             ),
     );
   }
@@ -911,7 +921,7 @@ class _TagBrowserSheetState extends ConsumerState<_TagBrowserSheet> {
   /// beside it (the browser is the single home for undo — wayfinder
   /// ticket 03's decision). No count is shown: blocked content is never
   /// stored, so any count would be zero and meaningless.
-  Widget _blockedTile(String tag) {
+  Widget _blockedTile(AppLocalizations l10n, String tag) {
     return ListTile(
       dense: true,
       visualDensity: VisualDensity.compact,
@@ -929,12 +939,12 @@ class _TagBrowserSheetState extends ConsumerState<_TagBrowserSheet> {
         ),
       ),
       subtitle: Text(
-        'Blocked - nothing carrying it is stored',
+        l10n.tagBrowserBlockedSubtitle,
         style: HyfaeText.caption.copyWith(color: HyfaeTokens.textTertiary),
       ),
       trailing: TextButton(
         onPressed: () => widget.onUnblock(tag),
-        child: const Text('Unblock'),
+        child: Text(l10n.tagBrowserUnblock),
       ),
     );
   }
@@ -952,6 +962,7 @@ class _CandidatesLine extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final AsyncValue<List<TopicCandidateView>> candidates =
         ref.watch(topicCandidatesProvider(tag));
     return candidates.maybeWhen(
@@ -969,8 +980,7 @@ class _CandidatesLine extends ConsumerWidget {
                       size: 12, color: HyfaeTokens.textTertiary),
                   SizedBox(width: HyfaeTokens.space1),
                   Text(
-                    'routed via ${rows.length} trusted '
-                    '${rows.length == 1 ? 'signal' : 'signals'}',
+                    l10n.tagBrowserRoutedViaTrustedSignals(rows.length),
                     style: HyfaeText.caption
                         .copyWith(color: HyfaeTokens.textTertiary),
                   ),
@@ -981,8 +991,8 @@ class _CandidatesLine extends ConsumerWidget {
                   padding: const EdgeInsets.only(
                       left: HyfaeTokens.space4, top: HyfaeTokens.space1),
                   child: Text(
-                    '${c.relay} · ${c.signalerCount} '
-                    '${c.signalerCount == 1 ? 'signaler' : 'signalers'}',
+                    '${c.relay} · '
+                    '${l10n.tagBrowserSignalers(c.signalerCount)}',
                     style: HyfaeText.caption.copyWith(
                         color: HyfaeTokens.textTertiary,
                         fontSize: 10),

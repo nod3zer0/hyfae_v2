@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:graphview/GraphView.dart';
 
+import '../../l10n/generated/app_localizations.dart';
 import '../../shared/engine_provider.dart';
 import '../../shared/providers/backfill_status_provider.dart';
 import '../../shared/theme/app_theme.dart';
@@ -32,6 +33,7 @@ class WikiRevisionScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final WikiDagState dag = ref.watch(wikiDagProvider(article));
     final WikiArticleState articleState = ref.watch(wikiArticleProvider(article));
 
@@ -61,22 +63,21 @@ class WikiRevisionScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(
-            '${dag.nodes.length} revision${dag.nodes.length == 1 ? '' : 's'} for ${article.dTag}'),
+        title: Text(l10n.wikiRevisionsFor(dag.nodes.length, article.dTag)),
       ),
       body: dag.loading && dag.nodes.isEmpty
           ? const Center(child: CircularProgressIndicator(color: HyfaeColors.accent))
           : dag.error != null
               ? Center(
                   child: Text(
-                    'Failed to load the revision graph: ${dag.error}',
+                    l10n.wikiDagLoadFailed('${dag.error}'),
                     style: const TextStyle(color: HyfaeColors.textMuted),
                     textAlign: TextAlign.center,
                   ),
                 )
               : dag.nodes.isEmpty
-              ? const Center(
-                  child: Text('No revisions yet.', style: TextStyle(color: HyfaeColors.textMuted)),
+              ? Center(
+                  child: Text(l10n.wikiNoRevisionsYetShort, style: const TextStyle(color: HyfaeColors.textMuted)),
                 )
               : InteractiveViewer(
                   constrained: false,
@@ -111,12 +112,12 @@ class WikiRevisionScreen extends ConsumerWidget {
       // The visibility legend (ADR 0026): what the color-coding means,
       // visible on the screen that uses it.
       persistentFooterButtons: <Widget>[
-        const Text('● trust (green/amber/red)',
-            style: TextStyle(color: HyfaeColors.textMuted, fontSize: 10)),
-        const Text('⬤ size = net endorsements',
-            style: TextStyle(color: HyfaeColors.textMuted, fontSize: 10)),
-        const Text('◯ red ring = debunked',
-            style: TextStyle(color: HyfaeColors.textMuted, fontSize: 10)),
+        Text(l10n.wikiDagLegendTrust,
+            style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 10)),
+        Text(l10n.wikiDagLegendSize,
+            style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 10)),
+        Text(l10n.wikiDagLegendDebunked,
+            style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 10)),
       ],
     );
   }
@@ -136,6 +137,9 @@ Future<void> _showNodeActions(
   WikiRevision? selected,
   List<WikiDagNode> allNodes,
 ) async {
+  // Captured before the awaits: the sheet rows and every post-await
+  // snackbar below read the same frame's strings.
+  final AppLocalizations l10n = AppLocalizations.of(context);
   final action = await showModalBottomSheet<WikiVersionAction>(
     context: context,
     isScrollControlled: true,
@@ -149,24 +153,24 @@ Future<void> _showNodeActions(
             child: Align(
               alignment: Alignment.centerLeft,
               child: Text(
-                '${data.authorNickname} · ${_agreementText(data)}',
+                '${data.authorNickname} · ${_agreementText(l10n, data)}',
                 style: const TextStyle(color: HyfaeColors.text, fontSize: 13),
               ),
             ),
           ),
           ListTile(
             leading: const Icon(Icons.compare_arrows, color: HyfaeColors.textDim),
-            title: const Text('Compare with any revision', style: TextStyle(color: HyfaeColors.text)),
+            title: Text(l10n.wikiCompareWithAnyRevision, style: const TextStyle(color: HyfaeColors.text)),
             onTap: () => Navigator.of(sheetContext).pop(WikiVersionAction.compare),
           ),
           ListTile(
             leading: const Icon(Icons.check_circle_outline, color: HyfaeColors.textDim),
-            title: const Text('Use this version', style: TextStyle(color: HyfaeColors.text)),
+            title: Text(l10n.wikiUseThisVersion, style: const TextStyle(color: HyfaeColors.text)),
             onTap: () => Navigator.of(sheetContext).pop(WikiVersionAction.use),
           ),
           ListTile(
             leading: const Icon(Icons.call_split, color: HyfaeColors.textDim),
-            title: const Text('Fork from here', style: TextStyle(color: HyfaeColors.text)),
+            title: Text(l10n.wikiForkFromHere, style: const TextStyle(color: HyfaeColors.text)),
             onTap: () => Navigator.of(sheetContext).pop(WikiVersionAction.fork),
           ),
         ],
@@ -187,7 +191,7 @@ Future<void> _showNodeActions(
         MaterialPageRoute<String>(
           builder: (_) => WikiDiffScreen(
             primaryLabel: toCompare.id == selected?.id
-                ? '${toCompare.authorNickname} (current)'
+                ? l10n.wikiCurrentLabel(toCompare.authorNickname)
                 : toCompare.authorNickname,
             primaryContent: toCompare.content,
             alternateLabel: data.authorNickname,
@@ -218,7 +222,7 @@ Future<void> _showNodeActions(
       } on Exception catch (e) {
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Failed to switch version: $e'), backgroundColor: HyfaeColors.red),
+            SnackBar(content: Text(l10n.wikiSwitchVersionFailed('$e')), backgroundColor: HyfaeColors.red),
           );
         }
         return;
@@ -235,7 +239,7 @@ Future<void> _showNodeActions(
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Now showing ${data.authorNickname}\'s version'),
+            content: Text(l10n.wikiNowShowingVersion(data.authorNickname)),
             duration: const Duration(seconds: 2),
           ),
         );
@@ -259,11 +263,11 @@ Future<void> _showNodeActions(
 /// The sheet-header agreement line (map decision Q5): the share of
 /// current endorse/debunk verdicts that are endorsements, with n —
 /// "unrated" when nobody has verdicted, never a fabricated 0%.
-String _agreementText(WikiDagNode node) {
+String _agreementText(AppLocalizations l10n, WikiDagNode node) {
   final (double, int)? share =
       agreementShare(node.endorseCount, node.debunkCount);
-  if (share == null) return 'unrated';
-  return 'agreement ${(share.$1 * 100).round()}% (n ${share.$2})';
+  if (share == null) return l10n.wikiUnrated;
+  return l10n.wikiAgreement((share.$1 * 100).round(), share.$2);
 }
 
 /// A one-screen revision picker for the diff-against-any-revision flow:
@@ -274,6 +278,7 @@ Future<WikiRevision?> _pickRevision(
   WikiRevision? selected, {
   WikiRevision? exclude,
 }) {
+  final AppLocalizations l10n = AppLocalizations.of(context);
   final List<WikiDagNode> ordered = <WikiDagNode>[...allNodes]
     ..sort((WikiDagNode a, WikiDagNode b) =>
         b.revision.createdAt.compareTo(a.revision.createdAt));
@@ -301,12 +306,12 @@ Future<WikiRevision?> _pickRevision(
                 style: const TextStyle(color: HyfaeColors.text, fontSize: 13),
               ),
               subtitle: Text(
-                _agreementText(n),
+                _agreementText(l10n, n),
                 style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 10),
               ),
               trailing: n.eventId == selected?.id
-                  ? const Text('current',
-                      style: TextStyle(color: HyfaeColors.accent, fontSize: 10))
+                  ? Text(l10n.wikiCurrentTrailing,
+                      style: const TextStyle(color: HyfaeColors.accent, fontSize: 10))
                   : null,
               onTap: () => Navigator.of(sheetContext).pop(n.revision),
             ),
@@ -405,12 +410,12 @@ class _GhostNodeWidget extends ConsumerWidget {
             child: const Icon(Icons.download_outlined, size: 14, color: HyfaeColors.textMuted),
           ),
           const SizedBox(height: 4),
-          const SizedBox(
+          SizedBox(
             width: 56,
             child: Text(
-              'Fetch',
+              AppLocalizations.of(context).wikiFetchGhostNode,
               textAlign: TextAlign.center,
-              style: TextStyle(color: HyfaeColors.textMuted, fontSize: 9),
+              style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 9),
             ),
           ),
         ],

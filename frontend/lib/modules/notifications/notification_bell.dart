@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../l10n/generated/app_localizations.dart';
 import '../../shared/providers/notification_provider.dart';
 import '../../shared/theme/app_theme.dart';
 import 'notification_center_screen.dart';
@@ -20,7 +21,7 @@ class NotificationBell extends ConsumerWidget {
         IconButton(
           icon: const Icon(Icons.notifications_none, size: 22),
           color: HyfaeColors.textDim,
-          tooltip: 'notifications',
+          tooltip: AppLocalizations.of(context).notificationsBellTooltip,
           onPressed: () {
             Navigator.of(context).push(
               MaterialPageRoute<void>(

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../l10n/generated/app_localizations.dart';
 import '../../../shared/theme/app_theme.dart';
 import '../models/wiki_block.dart';
 import 'wot_badge.dart';
@@ -24,6 +25,7 @@ class _WikiParagraphBlockState extends State<WikiParagraphBlock> {
 
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     return GestureDetector(
       onTap: () {
         if (_isRating) {
@@ -85,9 +87,9 @@ class _WikiParagraphBlockState extends State<WikiParagraphBlock> {
                   children: <Widget>[
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: const <Widget>[
-                        Text('1 - Harmful', style: TextStyle(color: HyfaeColors.red, fontSize: 10)),
-                        Text('5 - Excellent', style: TextStyle(color: HyfaeColors.accent, fontSize: 10)),
+                      children: <Widget>[
+                        Text(l10n.wikiRatingScaleHarmful, style: const TextStyle(color: HyfaeColors.red, fontSize: 10)),
+                        Text(l10n.wikiRatingScaleExcellent, style: const TextStyle(color: HyfaeColors.accent, fontSize: 10)),
                       ],
                     ),
                     SliderTheme(
@@ -114,7 +116,9 @@ class _WikiParagraphBlockState extends State<WikiParagraphBlock> {
                             _isRating = false;
                           });
                           ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text('Rated block ${value.round()} stars.')),
+                            SnackBar(
+                                content: Text(
+                                    l10n.wikiRatedBlockStars(value.round()))),
                           );
                         },
                       ),

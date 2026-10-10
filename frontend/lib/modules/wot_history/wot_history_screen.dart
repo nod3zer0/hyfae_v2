@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../l10n/generated/app_localizations.dart';
 import '../../modules/trust/rating_source.dart';
 import '../../modules/trust/rating_service.dart';
 import '../../shared/engine_provider.dart';
@@ -56,17 +57,20 @@ class _WoTHistoryScreenState extends ConsumerState<WoTHistoryScreen> {
     final date = DateTime.fromMillisecondsSinceEpoch(timestamp * 1000);
     final now = DateTime.now();
     final diff = now.difference(date);
+    // These are sentences ('5d ago'), not compact glyphs: the localized
+    // full relative-time messages, per the i18n sweep spec.
+    final AppLocalizations l10n = AppLocalizations.of(context);
 
     if (diff.inDays > 0) {
-      return '${diff.inDays}d ago';
+      return l10n.wotHistoryDaysAgo(diff.inDays);
     }
     if (diff.inHours > 0) {
-      return '${diff.inHours}h ago';
+      return l10n.wotHistoryHoursAgo(diff.inHours);
     }
     if (diff.inMinutes > 0) {
-      return '${diff.inMinutes}m ago';
+      return l10n.wotHistoryMinutesAgo(diff.inMinutes);
     }
-    return 'just now';
+    return l10n.wotHistoryJustNow;
   }
 
   Color _getScoreColor(double score) {
@@ -77,9 +81,10 @@ class _WoTHistoryScreenState extends ConsumerState<WoTHistoryScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('My Evaluations'),
+        title: Text(l10n.wotHistoryTitle),
       ),
       body: _loading
           ? const Center(
@@ -97,8 +102,8 @@ class _WoTHistoryScreenState extends ConsumerState<WoTHistoryScreen> {
                       ),
                       const SizedBox(height: 16),
                       Text(
-                        'Could not load evaluations',
-                        style: TextStyle(color: HyfaeColors.textDim, fontSize: 16),
+                        l10n.wotHistoryLoadFailed,
+                        style: const TextStyle(color: HyfaeColors.textDim, fontSize: 16),
                       ),
                       const SizedBox(height: 8),
                       Padding(
@@ -112,7 +117,7 @@ class _WoTHistoryScreenState extends ConsumerState<WoTHistoryScreen> {
                       const SizedBox(height: 16),
                       TextButton(
                         onPressed: _fetchEvaluations,
-                        child: const Text('Retry'),
+                        child: Text(l10n.commonRetry),
                       ),
                     ],
                   ),
@@ -129,17 +134,17 @@ class _WoTHistoryScreenState extends ConsumerState<WoTHistoryScreen> {
                           ),
                           const SizedBox(height: 16),
                           Text(
-                            'No evaluations yet',
-                            style: TextStyle(
+                            l10n.profileNoEvaluations,
+                            style: const TextStyle(
                               color: HyfaeColors.textDim,
                               fontSize: 16,
                             ),
                           ),
                           const SizedBox(height: 8),
                           Text(
-                            'Rate posts using the Trust Compass\nto see your evaluation history here.',
+                            l10n.wotHistoryEmptyHint,
                             textAlign: TextAlign.center,
-                            style: TextStyle(
+                            style: const TextStyle(
                               color: HyfaeColors.textMuted,
                               fontSize: 12,
                             ),
@@ -215,8 +220,8 @@ class _WoTHistoryScreenState extends ConsumerState<WoTHistoryScreen> {
                                               const SizedBox(width: 2),
                                               Text(
                                                 eval.agreement > 0
-                                                    ? 'agree'
-                                                    : 'disagree',
+                                                    ? l10n.wotHistoryAgree
+                                                    : l10n.wotHistoryDisagree,
                                                 style: TextStyle(
                                                   color: eval.agreement > 0
                                                       ? HyfaeColors.accent
@@ -225,9 +230,9 @@ class _WoTHistoryScreenState extends ConsumerState<WoTHistoryScreen> {
                                                 ),
                                               ),
                                             ] else
-                                              const Text(
-                                                'neutral',
-                                                style: TextStyle(
+                                              Text(
+                                                l10n.wotHistoryNeutral,
+                                                style: const TextStyle(
                                                   color: HyfaeColors.textMuted,
                                                   fontSize: 10,
                                                 ),

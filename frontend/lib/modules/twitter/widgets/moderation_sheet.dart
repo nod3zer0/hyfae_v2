@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../l10n/generated/app_localizations.dart';
 import '../../../shared/engine/engine_helper.dart';
 import '../../../shared/engine_provider.dart';
 import '../../../shared/providers/blocked_tags_provider.dart';
@@ -76,37 +77,66 @@ class _ReasonOption {
 /// `off-topic/<tag>` — the strongest effect, detaching the post from that
 /// tag's feed for readers whose trust applies the label. The sheet
 /// substitutes the `<tag>` placeholder with the picked tag.
-const List<(String, List<_ReasonOption>)> _starterVocabulary =
-    <(String, List<_ReasonOption>)>[
-  (
-    'Warnings',
-    <_ReasonOption>[
-      _ReasonOption('ugc', 'spam', 'Spam'),
-      _ReasonOption('ugc', 'harassment', 'Harassment'),
-      _ReasonOption('ugc', 'misinformation', 'Misinformation'),
-      _ReasonOption('ugc', 'illegal', 'Illegal content'),
-    ],
-  ),
-  (
-    'Notes',
-    <_ReasonOption>[
-      _ReasonOption('annotation', 'off-topic/<tag>', 'Off-topic (picks a tag)'),
-      _ReasonOption('annotation', 'nsfw', 'NSFW (self-label allowed)'),
-      _ReasonOption('annotation', 'missing-source', 'Missing source'),
-      _ReasonOption('annotation', 'outdated', 'Outdated'),
-      _ReasonOption('annotation', 'cw-violence', 'Content warning: violence'),
-      _ReasonOption('annotation', 'cw-gore', 'Content warning: gore'),
-      _ReasonOption('annotation', 'cw-sexual', 'Content warning: sexual'),
-    ],
-  ),
-  (
-    'Positive',
-    <_ReasonOption>[
-      _ReasonOption('appreciation', 'well-sourced', 'Well sourced'),
-      _ReasonOption('appreciation', 'good-faith', 'Good faith'),
-    ],
-  ),
-];
+///
+/// The human labels are localized, so the vocabulary is built per-build
+/// from [AppLocalizations] rather than living in a const list. The
+/// (namespace, value) pairs are protocol identifiers and stay fixed.
+List<(String, List<_ReasonOption>)> _starterVocabulary(AppLocalizations l10n) {
+  return <(String, List<_ReasonOption>)>[
+    (
+      l10n.moderationGroupWarnings,
+      <_ReasonOption>[
+        _ReasonOption('ugc', 'spam', l10n.moderationReasonSpam),
+        _ReasonOption('ugc', 'harassment', l10n.moderationReasonHarassment),
+        _ReasonOption(
+          'ugc',
+          'misinformation',
+          l10n.moderationReasonMisinformation,
+        ),
+        _ReasonOption('ugc', 'illegal', l10n.moderationReasonIllegal),
+      ],
+    ),
+    (
+      l10n.moderationGroupNotes,
+      <_ReasonOption>[
+        _ReasonOption(
+          'annotation',
+          'off-topic/<tag>',
+          l10n.moderationReasonOffTopic,
+        ),
+        _ReasonOption('annotation', 'nsfw', l10n.moderationReasonNsfw),
+        _ReasonOption(
+          'annotation',
+          'missing-source',
+          l10n.moderationReasonMissingSource,
+        ),
+        _ReasonOption('annotation', 'outdated', l10n.moderationReasonOutdated),
+        _ReasonOption(
+          'annotation',
+          'cw-violence',
+          l10n.moderationReasonCwViolence,
+        ),
+        _ReasonOption('annotation', 'cw-gore', l10n.moderationReasonCwGore),
+        _ReasonOption('annotation', 'cw-sexual', l10n.moderationReasonCwSexual),
+      ],
+    ),
+    (
+      l10n.moderationGroupPositive,
+      <_ReasonOption>[
+        _ReasonOption(
+          'appreciation',
+          'well-sourced',
+          l10n.moderationReasonWellSourced,
+        ),
+        _ReasonOption(
+          'appreciation',
+          'good-faith',
+          l10n.moderationReasonGoodFaith,
+        ),
+      ],
+    ),
+  ];
+}
 
 class _ModerationSheetState extends ConsumerState<ModerationSheet> {
   _ReasonOption? _selected;
@@ -123,24 +153,23 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
   /// render a ghost.
   Future<void> _blockTag(String tag) async {
     if (_blocking) return;
+    final AppLocalizations l10n = AppLocalizations.of(context);
     setState(() => _blocking = true);
-    final bool ok = await ref
-        .read(blockedTagsProvider.notifier)
-        .blockTag(tag);
+    final bool ok = await ref.read(blockedTagsProvider.notifier).blockTag(tag);
     if (!mounted) return;
     if (ok) {
       // Blocking unpins (mutual exclusion, ticket 03).
       ref.read(pinnedTagsProvider.notifier).unpinTag(tag);
       ref.invalidate(tagCountsProvider);
       Navigator.of(context).pop();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('#$tag blocked')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(l10n.blockTagBlocked(tag))));
     } else {
       setState(() => _blocking = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Could not block the tag - try again'),
+        SnackBar(
+          content: Text(l10n.blockTagFailed),
           backgroundColor: HyfaeColors.red,
         ),
       );
@@ -171,12 +200,14 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
   Future<void> _submit() async {
     final _ReasonOption? selected = _selected;
     if (selected == null || _submitting) return;
+    final AppLocalizations l10n = AppLocalizations.of(context);
     // The off-topic option needs a picked tag — a bare off-topic/ with
     // an empty tag names no feed.
-    if (selected.value == 'off-topic/<tag>' && (_offTopicTag == null || _offTopicTag!.isEmpty)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Pick which tag the post is off-topic for')),
-      );
+    if (selected.value == 'off-topic/<tag>' &&
+        (_offTopicTag == null || _offTopicTag!.isEmpty)) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(l10n.moderationPickOffTopicTag)));
       return;
     }
     final String value = _resolvedValue;
@@ -201,15 +232,15 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
       ref.invalidate(postLabelsProvider(widget.postId));
       if (mounted) {
         Navigator.of(context).pop();
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Report submitted')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(l10n.moderationReportSubmitted)));
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Report not submitted: $e'),
+            content: Text(l10n.moderationReportFailed(e.toString())),
             backgroundColor: HyfaeColors.red,
           ),
         );
@@ -221,6 +252,10 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final List<(String, List<_ReasonOption>)> vocabulary = _starterVocabulary(
+      l10n,
+    );
     final double keyboard = MediaQuery.of(context).viewInsets.bottom;
 
     return Container(
@@ -245,147 +280,145 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: Text(
-                  'Report post',
-                  style: HyfaeText.title,
-                ),
-              ),
-              IconButton(
-                onPressed: () => Navigator.of(context).pop(),
-                icon: const Icon(
-                  Icons.close,
-                  size: 18,
-                  color: HyfaeTokens.textSecondary,
-                ),
-              ),
-            ],
-          ),
-          Text(
-            'Flag ${widget.authorNickname}\'s post. Flags are WoT-weighted: '
-            'they filter or collapse content in your own feed only — '
-            'nothing is removed for anyone else.',
-            style: HyfaeText.caption,
-          ),
-          const SizedBox(height: HyfaeTokens.space3),
-
-          for (final (String group, List<_ReasonOption> options)
-              in _starterVocabulary) ...<Widget>[
-            Padding(
-              padding: const EdgeInsets.only(bottom: HyfaeTokens.space1),
-              child: Text(group, style: HyfaeText.label),
-            ),
-            Wrap(
-              spacing: HyfaeTokens.space2,
-              runSpacing: HyfaeTokens.space1,
+            Row(
               children: <Widget>[
-                for (final _ReasonOption option in options)
-                  ChoiceChip(
-                    label: Text(option.label),
-                    selected: _selected == option,
-                    onSelected: (_) => setState(() {
-                      _selected = option;
-                      _customValueController.clear();
-                    }),
+                Expanded(
+                  child: Text(
+                    l10n.moderationReportPost,
+                    style: HyfaeText.title,
                   ),
+                ),
+                IconButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(
+                    Icons.close,
+                    size: 18,
+                    color: HyfaeTokens.textSecondary,
+                  ),
+                ),
               ],
             ),
-            const SizedBox(height: HyfaeTokens.space2),
-          ],
-
-          // The off-topic tag picker: which feed the post doesn't belong
-          // in. Rendered only for the off-topic option, seeded with the
-          // post's own tags (an off-topic flag is about one of them).
-          if (_selected?.value == 'off-topic/<tag>') ...<Widget>[
-            const SizedBox(height: HyfaeTokens.space2),
-            Text('Off-topic for which tag?', style: HyfaeText.label),
-            const SizedBox(height: HyfaeTokens.space1),
-            Wrap(
-              spacing: HyfaeTokens.space1,
-              runSpacing: HyfaeTokens.space1,
-              children: <Widget>[
-                for (final String tag in widget.postTags)
-                  ChoiceChip(
-                    label: Text('#$tag'),
-                    selected: _offTopicTag == tag,
-                    onSelected: (_) => setState(
-                        () => _offTopicTag = _offTopicTag == tag ? null : tag),
-                  ),
-              ],
-            ),
-          ],
-
-          // Custom value: the vocabulary is open, not a closed enum.
-          TextField(
-            controller: _customValueController,
-            style: HyfaeText.body,
-            decoration: const InputDecoration(
-              hintText: 'Custom value (optional, open vocabulary)',
-              isDense: true,
-            ),
-          ),
-          const SizedBox(height: HyfaeTokens.space3),
-
-          TextField(
-            controller: _reasonController,
-            style: HyfaeText.body,
-            maxLines: 2,
-            decoration: const InputDecoration(
-              hintText: 'Reason (optional)',
-              isDense: true,
-            ),
-          ),
-          const SizedBox(height: HyfaeTokens.space4),
-
-          // The block section (wayfinder ticket 03): the sheet's
-          // documented missing half. Blocking a tag purges its held
-          // content (own posts excepted) and gates every future ingest
-          // — the strongest personal action available here, one per
-          // tag, reversible from the tag browser.
-          if (widget.postTags.isNotEmpty) ...<Widget>[
-            Text('Block a tag', style: HyfaeText.label),
-            const SizedBox(height: HyfaeTokens.space1),
             Text(
-              'Never store anything carrying a blocked tag on this '
-              'device. Your own posts survive it.',
+              l10n.moderationFlagIntro(widget.authorNickname),
               style: HyfaeText.caption,
             ),
-            const SizedBox(height: HyfaeTokens.space2),
-            Wrap(
-              spacing: HyfaeTokens.space2,
-              runSpacing: HyfaeTokens.space1,
-              children: <Widget>[
-                for (final String tag in widget.postTags)
-                  ActionChip(
-                    label: Text('#$tag'),
-                    onPressed: _blocking ? null : () => _blockTag(tag),
-                  ),
-              ],
+            const SizedBox(height: HyfaeTokens.space3),
+
+            for (final (String group, List<_ReasonOption> options)
+                in vocabulary) ...<Widget>[
+              Padding(
+                padding: const EdgeInsets.only(bottom: HyfaeTokens.space1),
+                child: Text(group, style: HyfaeText.label),
+              ),
+              Wrap(
+                spacing: HyfaeTokens.space2,
+                runSpacing: HyfaeTokens.space1,
+                children: <Widget>[
+                  for (final _ReasonOption option in options)
+                    ChoiceChip(
+                      label: Text(option.label),
+                      selected: _selected == option,
+                      onSelected: (_) => setState(() {
+                        _selected = option;
+                        _customValueController.clear();
+                      }),
+                    ),
+                ],
+              ),
+              const SizedBox(height: HyfaeTokens.space2),
+            ],
+
+            // The off-topic tag picker: which feed the post doesn't belong
+            // in. Rendered only for the off-topic option, seeded with the
+            // post's own tags (an off-topic flag is about one of them).
+            if (_selected?.value == 'off-topic/<tag>') ...<Widget>[
+              const SizedBox(height: HyfaeTokens.space2),
+              Text(l10n.moderationOffTopicForWhichTag, style: HyfaeText.label),
+              const SizedBox(height: HyfaeTokens.space1),
+              Wrap(
+                spacing: HyfaeTokens.space1,
+                runSpacing: HyfaeTokens.space1,
+                children: <Widget>[
+                  for (final String tag in widget.postTags)
+                    ChoiceChip(
+                      label: Text('#$tag'),
+                      selected: _offTopicTag == tag,
+                      onSelected: (_) => setState(
+                        () => _offTopicTag = _offTopicTag == tag ? null : tag,
+                      ),
+                    ),
+                ],
+              ),
+            ],
+
+            // Custom value: the vocabulary is open, not a closed enum.
+            TextField(
+              controller: _customValueController,
+              style: HyfaeText.body,
+              decoration: InputDecoration(
+                hintText: l10n.moderationCustomValueHint,
+                isDense: true,
+              ),
             ),
             const SizedBox(height: HyfaeTokens.space3),
-          ],
 
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              onPressed: _selected == null || _submitting ? null : _submit,
-              icon: _submitting
-                  ? const SizedBox(
-                      width: 14,
-                      height: 14,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: HyfaeTokens.accent,
-                      ),
-                    )
-                  : const Icon(Icons.flag_outlined, size: 16),
-              label: const Text('Submit report'),
+            TextField(
+              controller: _reasonController,
+              style: HyfaeText.body,
+              maxLines: 2,
+              decoration: InputDecoration(
+                hintText: l10n.moderationReasonHint,
+                isDense: true,
+              ),
             ),
-          ),
-        ],
-      ),
+            const SizedBox(height: HyfaeTokens.space4),
+
+            // The block section (wayfinder ticket 03): the sheet's
+            // documented missing half. Blocking a tag purges its held
+            // content (own posts excepted) and gates every future ingest
+            // — the strongest personal action available here, one per
+            // tag, reversible from the tag browser.
+            if (widget.postTags.isNotEmpty) ...<Widget>[
+              Text(l10n.moderationBlockTagSection, style: HyfaeText.label),
+              const SizedBox(height: HyfaeTokens.space1),
+              Text(
+                l10n.moderationBlockTagExplanation,
+                style: HyfaeText.caption,
+              ),
+              const SizedBox(height: HyfaeTokens.space2),
+              Wrap(
+                spacing: HyfaeTokens.space2,
+                runSpacing: HyfaeTokens.space1,
+                children: <Widget>[
+                  for (final String tag in widget.postTags)
+                    ActionChip(
+                      label: Text('#$tag'),
+                      onPressed: _blocking ? null : () => _blockTag(tag),
+                    ),
+                ],
+              ),
+              const SizedBox(height: HyfaeTokens.space3),
+            ],
+
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: _selected == null || _submitting ? null : _submit,
+                icon: _submitting
+                    ? const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: HyfaeTokens.accent,
+                        ),
+                      )
+                    : const Icon(Icons.flag_outlined, size: 16),
+                label: Text(l10n.moderationSubmitReport),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

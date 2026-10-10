@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../l10n/generated/app_localizations.dart';
 import '../models/post.dart';
 import '../providers/post_mentions_provider.dart';
 
@@ -25,7 +26,7 @@ class MentionBacklinksPanel extends ConsumerWidget {
           tilePadding: EdgeInsets.zero,
           childrenPadding: const EdgeInsets.only(bottom: 8),
           title: Text(
-            'mentioned by ${posts.length} ${posts.length == 1 ? 'post' : 'posts'}',
+            AppLocalizations.of(context).mentionedByCount(posts.length),
             style: TextStyle(
               fontSize: 11,
               color: Theme.of(context).colorScheme.primary,

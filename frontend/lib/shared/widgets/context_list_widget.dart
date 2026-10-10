@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../l10n/generated/app_localizations.dart';
 import '../../modules/wiki/models/wiki_block.dart';
 import '../../modules/wiki/widgets/wiki_paragraph_block.dart';
 import 'compass_rating_sheet.dart';
@@ -29,11 +30,11 @@ class ContextListWidget extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          const Padding(
-            padding: EdgeInsets.only(left: 4, bottom: 6),
+          Padding(
+            padding: const EdgeInsets.only(left: 4, bottom: 6),
             child: Text(
-              'Attached Context:',
-              style: TextStyle(
+              AppLocalizations.of(context).attachedContextTitle,
+              style: const TextStyle(
                 color: HyfaeColors.textDim,
                 fontSize: 10,
                 fontWeight: FontWeight.bold,

@@ -24,11 +24,10 @@ class SettingsScreen extends StatelessWidget {
       body: ListView(
         children: <Widget>[
           _ModerationEffectsTile(),
-          // The only localized section in this ticket: ticket 01's job is to
-          // prove the machinery end to end (ARB → delegate → widget → rebuild
-          // on change), and one section does that. The remaining hardcoded
-          // titles below are ticket 02's sweep, and the leftover-literal guard
-          // test added there is what stops them from being forgotten.
+          // Ticket 01 localized only this section, to prove the machinery
+          // end to end (ARB → delegate → widget → rebuild on change); ticket
+          // 02's sweep converted the rest. The leftover-literal guard test
+          // is what stops new hardcoded titles from creeping back in.
           _SettingsSection(
             title: l10n.settingsSectionAppearance,
             children: const <Widget>[
@@ -36,12 +35,12 @@ class SettingsScreen extends StatelessWidget {
             ],
           ),
           _SettingsSection(
-            title: 'Network',
+            title: l10n.settingsSectionNetwork,
             children: <Widget>[
               ListTile(
                 leading: const Icon(Icons.hub_outlined, color: HyfaeColors.accent),
-                title: const Text('Relays & Peers'),
-                subtitle: const Text('Manage connected Yggdrasil nodes'),
+                title: Text(l10n.settingsRelaysPeersTitle),
+                subtitle: Text(l10n.settingsRelaysPeersSubtitle),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () {
                   Navigator.of(context).push(
@@ -53,19 +52,19 @@ class SettingsScreen extends StatelessWidget {
               ),
               ListTile(
                 leading: const Icon(Icons.sync, color: HyfaeColors.accent),
-                title: const Text('Data Sync'),
-                subtitle: const Text('Configure background sync intervals'),
+                title: Text(l10n.settingsDataSyncTitle),
+                subtitle: Text(l10n.settingsDataSyncSubtitle),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Data Sync settings coming soon')),
+                    SnackBar(content: Text(l10n.settingsDataSyncComingSoon)),
                   );
                 },
               ),
               ListTile(
                 leading: const Icon(Icons.hub, color: HyfaeColors.accent),
-                title: const Text('P2P Swarm'),
-                subtitle: const Text('Bitswap media sharing & community stats'),
+                title: Text(l10n.p2pSwarmTitle),
+                subtitle: Text(l10n.settingsP2pSwarmSubtitle),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () {
                   Navigator.of(context).push(
@@ -78,7 +77,7 @@ class SettingsScreen extends StatelessWidget {
             ],
           ),
           _SettingsSection(
-            title: 'Media',
+            title: l10n.settingsSectionMedia,
             children: <Widget>[
               // (The old "Disable Blossom Fallback" toggle is gone: the v3
               // media plane's source walk — local store, P2P, HTTP
@@ -88,9 +87,8 @@ class SettingsScreen extends StatelessWidget {
               ListTile(
                 leading: const Icon(Icons.perm_media_outlined,
                     color: HyfaeColors.accent),
-                title: const Text('Cached Media'),
-                subtitle: const Text(
-                    'What this node stores and serves to peers'),
+                title: Text(l10n.cachedMediaTitle),
+                subtitle: Text(l10n.settingsCachedMediaSubtitle),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () {
                   Navigator.of(context).push(
@@ -105,9 +103,8 @@ class SettingsScreen extends StatelessWidget {
               ListTile(
                 leading: const Icon(Icons.storage_outlined,
                     color: HyfaeColors.accent),
-                title: const Text('Storage'),
-                subtitle: const Text(
-                    'Cache budgets for notes from followed authors and tags'),
+                title: Text(l10n.storageTitle),
+                subtitle: Text(l10n.settingsStorageSubtitle),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () {
                   Navigator.of(context).push(
@@ -120,23 +117,23 @@ class SettingsScreen extends StatelessWidget {
             ],
           ),
           _SettingsSection(
-            title: 'Identity',
+            title: l10n.settingsSectionIdentity,
             children: <Widget>[
               ListTile(
                 leading: const Icon(Icons.vpn_key_outlined, color: HyfaeColors.accent),
-                title: const Text('Keys & Security'),
-                subtitle: const Text('Manage your cryptographic identity'),
+                title: Text(l10n.settingsKeysSecurityTitle),
+                subtitle: Text(l10n.settingsKeysSecuritySubtitle),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Key management coming soon')),
+                    SnackBar(content: Text(l10n.settingsKeysComingSoon)),
                   );
                 },
               ),
               ListTile(
                 leading: const Icon(Icons.account_circle_outlined, color: HyfaeColors.accent),
-                title: const Text('Profile Details'),
-                subtitle: const Text('Update nickname and avatar'),
+                title: Text(l10n.settingsProfileDetailsTitle),
+                subtitle: Text(l10n.settingsProfileDetailsSubtitle),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () {
                   Navigator.of(context).push(
@@ -149,38 +146,41 @@ class SettingsScreen extends StatelessWidget {
             ],
           ),
           _SettingsSection(
-            title: 'Web of Trust (WoT)',
+            title: l10n.settingsSectionWot,
             children: <Widget>[
               ListTile(
                 leading: const Icon(Icons.balance, color: HyfaeColors.accent),
-                title: const Text('Trust Thresholds'),
-                subtitle: const Text('Filter content by minimum network accuracy'),
+                title: Text(l10n.settingsTrustThresholdsTitle),
+                subtitle: Text(l10n.settingsTrustThresholdsSubtitle),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Trust threshold settings coming soon')),
+                    SnackBar(content: Text(l10n.settingsTrustThresholdsComingSoon)),
                   );
                 },
               ),
               ListTile(
                 leading: const Icon(Icons.people_outline, color: HyfaeColors.accent),
-                title: const Text('Trusted Contacts'),
-                subtitle: const Text('Manage your direct trust graph'),
+                title: Text(l10n.settingsTrustedContactsTitle),
+                subtitle: Text(l10n.settingsTrustedContactsSubtitle),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Trusted contacts management coming soon')),
+                    SnackBar(content: Text(l10n.settingsTrustedContactsComingSoon)),
                   );
                 },
               ),
             ],
           ),
           _SettingsSection(
-            title: 'About',
+            title: l10n.settingsSectionAbout,
             children: <Widget>[
               ListTile(
                 leading: const Icon(Icons.info_outline, color: HyfaeColors.textDim),
-                title: const Text('Hyfae version'),
+                title: Text(l10n.settingsVersionTitle),
+                // The version string itself is data, not copy: it must
+                // render byte-identically in every locale (release notes,
+                // bug reports and the store listing all quote it verbatim).
                 subtitle: const Text('v0.2.0-alpha'),
               ),
             ],
@@ -355,12 +355,12 @@ class _ModerationEffectsTileState extends ConsumerState<_ModerationEffectsTile> 
 
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     return SwitchListTile(
       secondary: const Icon(Icons.visibility_off_outlined,
           color: HyfaeColors.accent),
-      title: const Text('Label effects'),
-      subtitle: const Text(
-          'Let trusted flags blur, hide, or detach content. Off: badges only'),
+      title: Text(l10n.settingsLabelEffectsTitle),
+      subtitle: Text(l10n.settingsLabelEffectsSubtitle),
       value: _enabled ?? true,
       onChanged: _writing ? null : _write,
     );

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../l10n/generated/app_localizations.dart';
 import '../theme/app_theme.dart';
 
 /// Consistent async state handling widget
@@ -35,7 +36,7 @@ class AsyncStateBuilder<T> extends StatelessWidget {
       return errorBuilder?.call(error!) ??
           Center(
             child: Text(
-              'Error: $error',
+              AppLocalizations.of(context).genericError(error!),
               style: const TextStyle(color: HyfaeColors.red),
             ),
           );

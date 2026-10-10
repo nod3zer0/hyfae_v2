@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../l10n/generated/app_localizations.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/providers/swarm_provider.dart';
 
@@ -20,10 +21,11 @@ class SwarmStatsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final localAsync = ref.watch(swarmLocalStatsProvider);
     final communityAsync = ref.watch(swarmCommunityProvider);
+    final AppLocalizations l10n = AppLocalizations.of(context);
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('P2P Stats'),
+        title: Text(l10n.swarmStatsTitle),
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh, size: 20),
@@ -38,9 +40,9 @@ class SwarmStatsScreen extends ConsumerWidget {
         padding: const EdgeInsets.all(16),
         children: [
           // Local stats
-          const Text(
-            'Your Node',
-            style: TextStyle(
+          Text(
+            l10n.swarmStatsYourNode,
+            style: const TextStyle(
               color: HyfaeColors.textDim,
               fontSize: 12,
               fontWeight: FontWeight.bold,
@@ -63,17 +65,17 @@ class SwarmStatsScreen extends ConsumerWidget {
                       Expanded(
                         child: _StatTile(
                           icon: Icons.upload,
-                          label: 'Sent',
+                          label: l10n.swarmStatsSent,
                           value: _formatBytes(stats.bytesSent),
-                          sub: '${stats.blocksSent} blocks',
+                          sub: l10n.swarmStatsBlocks(stats.blocksSent),
                         ),
                       ),
                       Expanded(
                         child: _StatTile(
                           icon: Icons.download,
-                          label: 'Received',
+                          label: l10n.swarmStatsReceived,
                           value: _formatBytes(stats.bytesReceived),
-                          sub: '${stats.blocksReceived} blocks',
+                          sub: l10n.swarmStatsBlocks(stats.blocksReceived),
                         ),
                       ),
                     ],
@@ -84,17 +86,17 @@ class SwarmStatsScreen extends ConsumerWidget {
                       Expanded(
                         child: _StatTile(
                           icon: Icons.storage,
-                          label: 'Local Blocks',
+                          label: l10n.swarmStatsLocalBlocks,
                           value: '${stats.localBlocks}',
-                          sub: 'seeding',
+                          sub: l10n.swarmStatsSeeding,
                         ),
                       ),
                       Expanded(
                         child: _StatTile(
                           icon: Icons.people,
-                          label: 'Peers',
+                          label: l10n.swarmStatsPeersLabel,
                           value: '${stats.peerCount}',
-                          sub: 'exchanged with',
+                          sub: l10n.swarmStatsExchangedWith,
                         ),
                       ),
                     ],
@@ -118,9 +120,9 @@ class SwarmStatsScreen extends ConsumerWidget {
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(color: HyfaeColors.border, width: 0.5),
               ),
-              child: const Text(
-                'Stats not available (swarm may not be running)',
-                style: TextStyle(color: HyfaeColors.textMuted, fontSize: 12),
+              child: Text(
+                l10n.swarmStatsUnavailable,
+                style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 12),
               ),
             ),
           ),
@@ -128,9 +130,9 @@ class SwarmStatsScreen extends ConsumerWidget {
           const SizedBox(height: 24),
 
           // Community leaderboard
-          const Text(
-            'Community Leaderboard',
-            style: TextStyle(
+          Text(
+            l10n.swarmStatsCommunityLeaderboard,
+            style: const TextStyle(
               color: HyfaeColors.textDim,
               fontSize: 12,
               fontWeight: FontWeight.bold,
@@ -149,10 +151,10 @@ class SwarmStatsScreen extends ConsumerWidget {
                     border:
                         Border.all(color: HyfaeColors.border, width: 0.5),
                   ),
-                  child: const Text(
-                    'No peer attestations received yet. As nodes exchange data and attest for each other, contributors will appear here.',
-                    style:
-                        TextStyle(color: HyfaeColors.textMuted, fontSize: 12),
+                  child: Text(
+                    l10n.swarmStatsEmptyLeaderboard,
+                    style: const TextStyle(
+                        color: HyfaeColors.textMuted, fontSize: 12),
                   ),
                 );
               }
@@ -187,7 +189,7 @@ class SwarmStatsScreen extends ConsumerWidget {
               ),
             ),
             error: (err, _) => Text(
-              'Error: $err',
+              l10n.swarmLoadError('$err'),
               style: const TextStyle(color: Colors.redAccent, fontSize: 12),
             ),
           ),
@@ -250,6 +252,7 @@ class _LeaderboardRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final pubShort = member.nostrPub.length > 16
         ? '${member.nostrPub.substring(0, 8)}...${member.nostrPub.substring(member.nostrPub.length - 6)}'
         : member.nostrPub;
@@ -283,7 +286,16 @@ class _LeaderboardRow extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  '${formatBytes(member.bytesServed)} served  |  ${member.blocksServed} blocks  |  ${member.attesters} attesters',
+                  // One message with three plural clauses, not three
+                  // concatenated fragments: Czech inflects each noun off its
+                  // own number (one/few/many/other), and the "served"
+                  // adjective has to agree with a byte-amount noun phrase
+                  // the translator sees whole.
+                  l10n.swarmStatsMemberRow(
+                    formatBytes(member.bytesServed),
+                    member.blocksServed,
+                    member.attesters,
+                  ),
                   style: const TextStyle(
                     color: HyfaeColors.textMuted,
                     fontSize: 10,

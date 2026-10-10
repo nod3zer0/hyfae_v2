@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../l10n/generated/app_localizations.dart';
 import '../../shared/models/wiki_version.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/utils/wikilink_parser.dart';
@@ -84,6 +85,9 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
   }
 
   Future<void> _submit(BuildContext context, WikiEditController controller) async {
+    // Captured before the awaits: snackbars after a failure read the
+    // strings from the same frame either way.
+    final AppLocalizations l10n = AppLocalizations.of(context);
     // Publishing always happens under the caller's own pubkey: a fresh
     // d-tag (or the same one for the caller's own article) via publish, a
     // lineage-marked copy of another author's revision via fork.
@@ -144,7 +148,7 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
                     content: Text(
-                        'Published, but the merge proposal failed: $e'),
+                        l10n.wikiProposalFailed('$e')),
                     backgroundColor: HyfaeColors.red),
                 );
               }
@@ -156,7 +160,7 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-            content: Text('Failed to publish: $e'),
+            content: Text(l10n.wikiPublishFailed('$e')),
             backgroundColor: HyfaeColors.red),
       );
       return;
@@ -202,10 +206,11 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
         ref.read(wikiEditProvider.notifier);
 
     final List<WikiVersion> pendingVersions = ref.watch(wikiVersionsProvider);
+    final AppLocalizations l10n = AppLocalizations.of(context);
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Edit article'),
+        title: Text(l10n.wikiEditArticleTitle),
         actions: <Widget>[
           if (pendingVersions.isNotEmpty)
             Padding(
@@ -216,8 +221,8 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
                       content: Text(
-                        '${pendingVersions.length} pending version'
-                        '${pendingVersions.length > 1 ? 's' : ''} from your network',
+                        l10n.wikiPendingVersionsFromNetwork(
+                            pendingVersions.length),
                       ),
                     ),
                   );
@@ -236,7 +241,7 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
                           size: 14, color: HyfaeColors.amber),
                       const SizedBox(width: 4),
                       Text(
-                        '${pendingVersions.length} pending',
+                        l10n.wikiPendingCount(pendingVersions.length),
                         style: const TextStyle(
                             color: HyfaeColors.amber, fontSize: 11),
                       ),
@@ -271,7 +276,7 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
                       fontWeight: FontWeight.w600,
                     ),
                     decoration: InputDecoration(
-                      hintText: 'Article title',
+                      hintText: l10n.wikiArticleTitleHint,
                       hintStyle: const TextStyle(color: HyfaeColors.textMuted),
                       border: InputBorder.none,
                       isDense: true,
@@ -283,7 +288,7 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
                               size: 14, color: HyfaeColors.textDim),
                           const SizedBox(width: 4),
                           Text(
-                            '${pendingVersions.length} contributors',
+                            l10n.wikiContributorsCount(pendingVersions.length),
                             style: const TextStyle(
                                 color: HyfaeColors.textDim, fontSize: 10),
                           ),
@@ -310,7 +315,7 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
                               size: 12, color: HyfaeColors.accent),
                           const SizedBox(width: 4),
                           Text(
-                            'Bound to post: ${widget.boundPostId}',
+                            l10n.wikiBoundToPost(widget.boundPostId!),
                             style: const TextStyle(
                               color: HyfaeColors.accent,
                               fontSize: 10,
@@ -322,7 +327,7 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
                     if (widget.boundPostSnippet != null) ...<Widget>[
                       const SizedBox(height: 6),
                       PostPreviewWidget(
-                        nickname: 'Source post',
+                        nickname: l10n.wikiSourcePost,
                         contentSnippet: widget.boundPostSnippet!,
                       ),
                     ],
@@ -339,9 +344,9 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
                 contentPadding: EdgeInsets.zero,
                 dense: true,
                 controlAffinity: ListTileControlAffinity.leading,
-                title: const Text(
-                  'Also propose this as an update to the original author',
-                  style: TextStyle(color: HyfaeColors.textDim, fontSize: 12),
+                title: Text(
+                  l10n.wikiAlsoProposeToAuthor,
+                  style: const TextStyle(color: HyfaeColors.textDim, fontSize: 12),
                 ),
               ),
             ],
@@ -353,13 +358,13 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
               children: <Widget>[
                 FilterChip(
                   selected: !_preview,
-                  label: const Text('Edit'),
+                  label: Text(l10n.wikiEditMode),
                   onSelected: (_) => setState(() => _preview = false),
                 ),
                 const SizedBox(width: 8),
                 FilterChip(
                   selected: _preview,
-                  label: const Text('Preview'),
+                  label: Text(l10n.wikiPreviewMode),
                   onSelected: (_) => setState(() => _preview = true),
                 ),
               ],
@@ -380,47 +385,47 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
                     children: <Widget>[
                       _ToolbarButton(
                         label: 'H1',
-                        tooltip: 'Heading 1',
+                        tooltip: l10n.wikiToolbarHeading(1),
                         onTap: () => _insertMarkdown('# '),
                       ),
                       _ToolbarButton(
                         label: 'H2',
-                        tooltip: 'Heading 2',
+                        tooltip: l10n.wikiToolbarHeading(2),
                         onTap: () => _insertMarkdown('## '),
                       ),
                       _ToolbarButton(
                         label: 'H3',
-                        tooltip: 'Heading 3',
+                        tooltip: l10n.wikiToolbarHeading(3),
                         onTap: () => _insertMarkdown('### '),
                       ),
                       _ToolbarIconButton(
                         icon: Icons.format_bold,
-                        tooltip: 'Bold',
+                        tooltip: l10n.wikiToolbarBold,
                         onTap: () => _insertMarkdown('**', '**'),
                       ),
                       _ToolbarIconButton(
                         icon: Icons.format_italic,
-                        tooltip: 'Italic',
+                        tooltip: l10n.wikiToolbarItalic,
                         onTap: () => _insertMarkdown('_', '_'),
                       ),
                       _ToolbarIconButton(
                         icon: Icons.link,
-                        tooltip: 'Link',
+                        tooltip: l10n.wikiToolbarLink,
                         onTap: () => _insertMarkdown('[', '](url)'),
                       ),
                       _ToolbarIconButton(
                         icon: Icons.format_list_bulleted,
-                        tooltip: 'Bullet list',
+                        tooltip: l10n.wikiToolbarBulletList,
                         onTap: () => _insertMarkdown('- '),
                       ),
                       _ToolbarIconButton(
                         icon: Icons.format_quote,
-                        tooltip: 'Blockquote',
+                        tooltip: l10n.wikiToolbarBlockquote,
                         onTap: () => _insertMarkdown('> '),
                       ),
                       _ToolbarIconButton(
                         icon: Icons.code,
-                        tooltip: 'Code',
+                        tooltip: l10n.wikiToolbarCode,
                         onTap: () => _insertMarkdown('`', '`'),
                       ),
                     ],
@@ -449,9 +454,9 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
                             ),
                           const SizedBox(height: 12),
                           _markdownController.text.isEmpty
-                              ? const Text(
-                                  '(no content yet)',
-                                  style: TextStyle(
+                              ? Text(
+                                  l10n.wikiPreviewEmpty,
+                                  style: const TextStyle(
                                     color: HyfaeColors.textDim,
                                     fontSize: 13,
                                     height: 1.6,
@@ -474,9 +479,9 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
                       controller: _markdownController,
                       maxLines: null,
                       expands: true,
-                      decoration: const InputDecoration(
-                        hintText: 'Markdown content…\n\nTip: use # for sections',
-                        border: OutlineInputBorder(),
+                      decoration: InputDecoration(
+                        hintText: l10n.wikiMarkdownHint,
+                        border: const OutlineInputBorder(),
                       ),
                     ),
             ),
@@ -500,10 +505,12 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
                     : const Icon(Icons.save_outlined),
                 label: Text(
                   widget.forkOfRevision != null
-                      ? (_alsoPropose ? 'Publish & propose to author' : 'Publish fork')
+                      ? (_alsoPropose
+                          ? l10n.wikiPublishAndPropose
+                          : l10n.wikiPublishFork)
                       : widget.isNewArticle
-                          ? 'Publish article'
-                          : 'Save edit',
+                          ? l10n.wikiPublishArticle
+                          : l10n.wikiSaveEdit,
                 ),
               ),
             ),

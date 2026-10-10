@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../l10n/generated/app_localizations.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/providers/relay_list_provider.dart';
 import '../../shared/providers/coverage_provider.dart';
@@ -9,15 +10,15 @@ class NodeStatusScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    
+    final AppLocalizations l10n = AppLocalizations.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Node Status')),
+      appBar: AppBar(title: Text(l10n.nodeStatusTitle)),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          const Text(
-            'Connected Relays',
-            style: TextStyle(
+          Text(
+            l10n.nodeStatusConnectedRelays,
+            style: const TextStyle(
               color: HyfaeColors.textDim,
               fontSize: 12,
               fontWeight: FontWeight.bold,
@@ -27,9 +28,9 @@ class NodeStatusScreen extends ConsumerWidget {
           const SizedBox(height: 12),
           _ActiveRelayList(),
           const SizedBox(height: 24),
-          const Text(
-            'Relay Intelligence',
-            style: TextStyle(
+          Text(
+            l10n.nodeStatusRelayIntelligence,
+            style: const TextStyle(
               color: HyfaeColors.textDim,
               fontSize: 12,
               fontWeight: FontWeight.bold,
@@ -66,16 +67,24 @@ class _ActiveRelayListState extends ConsumerState<_ActiveRelayList> {
   /// exception. Previously they never failed at all — the request was fired
   /// unawaited, so a backend that rejected it produced no error, no log and no
   /// visible change.
+  ///
+  /// The action word is a translation key, not a literal: Czech inflects the
+  /// verb ("přidat relé") differently than the English gerund slot allows, so
+  /// the failing action is looked up as a whole phrase (settingsRelayActionAdd
+  /// etc.) and interpolated as the completed action noun phrase.
   Future<void> _mutate(
-    String action,
+    String Function(AppLocalizations l10n) actionLabel,
     Future<void> Function(RelayListNotifier notifier) op,
   ) async {
+    // Captured before the await: the error snack-bar needs both a live
+    // context and the strings of the frame the action started in.
+    final AppLocalizations l10n = AppLocalizations.of(context);
     try {
       await op(ref.read(relayListProvider.notifier));
     } on Object catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not $action: $e')),
+        SnackBar(content: Text(l10n.nodeStatusMutateFailed(actionLabel(l10n), '$e'))),
       );
     }
   }
@@ -85,7 +94,7 @@ class _ActiveRelayListState extends ConsumerState<_ActiveRelayList> {
     if (url.isEmpty) return;
 
     // Cleared only on success, so a typo can be corrected in place.
-    await _mutate('add relay', (n) async {
+    await _mutate((l10n) => l10n.nodeStatusActionAddRelay, (n) async {
       await n.addRelay(url);
       if (mounted) _controller.clear();
     });
@@ -94,7 +103,8 @@ class _ActiveRelayListState extends ConsumerState<_ActiveRelayList> {
   @override
   Widget build(BuildContext context) {
     final relaysAsync = ref.watch(relayListProvider);
-    
+    final AppLocalizations l10n = AppLocalizations.of(context);
+
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -107,9 +117,9 @@ class _ActiveRelayListState extends ConsumerState<_ActiveRelayList> {
           relaysAsync.when(
             data: (relays) {
               if (relays.isEmpty) {
-                return const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 8),
-                  child: Text("No connected relays found natively.", style: TextStyle(color: HyfaeColors.textMuted, fontSize: 12)),
+                return Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Text(l10n.nodeStatusNoRelays, style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 12)),
                 );
               }
               return Column(
@@ -137,10 +147,10 @@ class _ActiveRelayListState extends ConsumerState<_ActiveRelayList> {
                   ),
                   subtitle: Text(
                     r.source == 'pinned'
-                        ? (r.disabled ? 'Pinned - disabled' : 'Pinned relay')
+                        ? (r.disabled ? l10n.nodeStatusPinnedDisabled : l10n.nodeStatusPinnedRelay)
                         : r.source == 'fallback'
-                            ? (r.disabled ? 'Bootstrap fallback - disabled' : 'Bootstrap fallback relay')
-                            : (r.disabled ? 'Discovered - disabled' : 'Discovered relay'),
+                            ? (r.disabled ? l10n.nodeStatusFallbackDisabled : l10n.nodeStatusFallbackRelay)
+                            : (r.disabled ? l10n.nodeStatusDiscoveredDisabled : l10n.nodeStatusDiscoveredRelay),
                     style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 11),
                   ),
                   trailing: PopupMenuButton<String>(
@@ -149,36 +159,36 @@ class _ActiveRelayListState extends ConsumerState<_ActiveRelayList> {
                     onSelected: (value) {
                       switch (value) {
                         case 'delete':
-                          _mutate('remove relay', (n) => n.removeRelay(r.url));
+                          _mutate((l10n) => l10n.nodeStatusActionRemoveRelay, (n) => n.removeRelay(r.url));
                         case 'toggle':
                           _mutate(
-                            r.disabled ? 'enable relay' : 'disable relay',
+                            r.disabled ? (l10n) => l10n.nodeStatusActionEnableRelay : (l10n) => l10n.nodeStatusActionDisableRelay,
                             (n) => n.setRelayEnabled(r.url, !r.disabled),
                           );
                         default:
-                          _mutate('set relay type', (n) => n.setRelayType(r.url, value));
+                          _mutate((l10n) => l10n.nodeStatusActionSetRelayType, (n) => n.setRelayType(r.url, value));
                       }
                     },
                     itemBuilder: (context) => [
                       PopupMenuItem(
                         value: 'toggle',
                         child: Text(
-                          r.disabled ? 'Enable' : 'Disable',
+                          r.disabled ? l10n.nodeStatusEnable : l10n.nodeStatusDisable,
                           style: const TextStyle(color: HyfaeColors.text, fontSize: 13),
                         ),
                       ),
-                      const PopupMenuItem(value: 'general', child: Text('General', style: TextStyle(color: HyfaeColors.text, fontSize: 13))),
-                      const PopupMenuItem(value: 'inbox', child: Text('Inbox (read)', style: TextStyle(color: HyfaeColors.text, fontSize: 13))),
-                      const PopupMenuItem(value: 'outbox', child: Text('Outbox (write)', style: TextStyle(color: HyfaeColors.text, fontSize: 13))),
+                      PopupMenuItem(value: 'general', child: Text(l10n.nodeStatusTypeGeneral, style: const TextStyle(color: HyfaeColors.text, fontSize: 13))),
+                      PopupMenuItem(value: 'inbox', child: Text(l10n.nodeStatusTypeInbox, style: const TextStyle(color: HyfaeColors.text, fontSize: 13))),
+                      PopupMenuItem(value: 'outbox', child: Text(l10n.nodeStatusTypeOutbox, style: const TextStyle(color: HyfaeColors.text, fontSize: 13))),
                       const PopupMenuDivider(),
-                      const PopupMenuItem(value: 'delete', child: Text('Remove', style: TextStyle(color: Colors.redAccent, fontSize: 13))),
+                      PopupMenuItem(value: 'delete', child: Text(l10n.nodeStatusRemove, style: const TextStyle(color: Colors.redAccent, fontSize: 13))),
                     ],
                   ),
                 );}).toList(),
               );
             },
             loading: () => const Center(child: CircularProgressIndicator(color: HyfaeColors.accent)),
-            error: (err, st) => Text('Error: $err', style: const TextStyle(color: Colors.redAccent)),
+            error: (err, st) => Text(l10n.nodeStatusLoadError('$err'), style: const TextStyle(color: Colors.redAccent)),
           ),
           const Divider(color: HyfaeColors.border),
           Row(
@@ -212,6 +222,7 @@ class _CoverageSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final coverageAsync = ref.watch(coverageProvider);
+    final AppLocalizations l10n = AppLocalizations.of(context);
 
     return Container(
       padding: const EdgeInsets.all(12),
@@ -223,9 +234,9 @@ class _CoverageSection extends ConsumerWidget {
       child: coverageAsync.when(
         data: (coverage) {
           if (coverage.totalFollows == 0) {
-            return const Text(
-              'Follow people to see relay coverage.',
-              style: TextStyle(color: HyfaeColors.textMuted, fontSize: 12),
+            return Text(
+              l10n.nodeStatusCoverageEmpty,
+              style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 12),
             );
           }
           final pct = (coverage.coverageRatio * 100).toStringAsFixed(0);
@@ -236,13 +247,18 @@ class _CoverageSection extends ConsumerWidget {
                 children: [
                   Expanded(
                     child: Text(
-                      'Reachable: ${coverage.reachableFollows}/${coverage.totalFollows} follows ($pct%)',
+                      // One plural message on the total, not "x/y follows":
+                      // Czech inflects the noun off the total (one/few/many/
+                      // other), and the reachable/total pair reads as a
+                      // fraction either way.
+                      l10n.nodeStatusReachableFollows(
+                          coverage.reachableFollows, coverage.totalFollows, pct),
                       style: const TextStyle(color: HyfaeColors.text, fontSize: 14),
                     ),
                   ),
                   TextButton(
                     onPressed: () => ref.invalidate(coverageProvider),
-                    child: const Text('Refresh', style: TextStyle(fontSize: 12)),
+                    child: Text(l10n.nodeStatusRefresh, style: const TextStyle(fontSize: 12)),
                   ),
                 ],
               ),
@@ -272,7 +288,7 @@ class _CoverageSection extends ConsumerWidget {
                         ),
                       ),
                       Text(
-                        '${r.coveredCount} covers (${r.uniqueCount} unique)',
+                        l10n.nodeStatusRelayCovers(r.coveredCount, r.uniqueCount),
                         style: const TextStyle(color: HyfaeColors.textDim, fontSize: 11),
                       ),
                     ],
@@ -287,13 +303,13 @@ class _CoverageSection extends ConsumerWidget {
           children: [
             Expanded(
               child: Text(
-                'Coverage unavailable: $err',
+                l10n.nodeStatusCoverageUnavailable('$err'),
                 style: const TextStyle(color: Colors.redAccent, fontSize: 12),
               ),
             ),
             TextButton(
               onPressed: () => ref.invalidate(coverageProvider),
-              child: const Text('Retry', style: TextStyle(fontSize: 12)),
+              child: Text(l10n.nodeStatusRetry, style: const TextStyle(fontSize: 12)),
             ),
           ],
         ),

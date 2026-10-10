@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../l10n/generated/app_localizations.dart';
 import '../theme/app_theme.dart';
 import '../widgets/post_preview_widget.dart';
 import '../widgets/wot_score_badge.dart';
@@ -119,6 +120,9 @@ class _AddContextSheetState extends ConsumerState<AddContextSheet>
 
   Future<void> _attachArticle() async {
     if (_selected == null) return;
+    // Captured before the awaits below; the snackbars after them need the
+    // strings even though the context is stale by then.
+    final AppLocalizations l10n = AppLocalizations.of(context);
 
     // Already attached — attaching again would just create a duplicate row.
     // Open the existing attachment instead of re-attaching it.
@@ -155,7 +159,7 @@ class _AddContextSheetState extends ConsumerState<AddContextSheet>
         Navigator.of(context).pop();
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Linked "${_selected!.revision.title}" as context'),
+            content: Text(l10n.contextLinkedAs(_selected!.revision.title)),
             duration: const Duration(seconds: 2),
           ),
         );
@@ -166,7 +170,7 @@ class _AddContextSheetState extends ConsumerState<AddContextSheet>
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Context not linked: $e'),
+            content: Text(l10n.contextNotLinked('$e')),
             backgroundColor: HyfaeColors.red,
           ),
         );
@@ -196,6 +200,7 @@ class _AddContextSheetState extends ConsumerState<AddContextSheet>
   Future<void> _submitNote() async {
     final String note = _noteController.text.trim();
     if (note.isEmpty) return;
+    final AppLocalizations l10n = AppLocalizations.of(context);
     setState(() => _submitting = true);
     try {
       // A context note is a comment on the post (comment.create's
@@ -212,7 +217,7 @@ class _AddContextSheetState extends ConsumerState<AddContextSheet>
       if (mounted) {
         Navigator.of(context).pop();
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Context note added')),
+          SnackBar(content: Text(l10n.contextNoteAdded)),
         );
       }
     } finally {
@@ -222,6 +227,7 @@ class _AddContextSheetState extends ConsumerState<AddContextSheet>
 
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final double keyboardHeight = MediaQuery.of(context).viewInsets.bottom;
     final Set<String> attachedRevisionIds =
         (ref.watch(postWikiContextProvider(widget.postId)).value ?? const <WikiBlock>[])
@@ -246,9 +252,9 @@ class _AddContextSheetState extends ConsumerState<AddContextSheet>
           // Header
           Row(
             children: <Widget>[
-              const Text(
-                'Add Context',
-                style: TextStyle(
+              Text(
+                l10n.addContextTitle,
+                style: const TextStyle(
                   color: HyfaeColors.text,
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
@@ -284,10 +290,10 @@ class _AddContextSheetState extends ConsumerState<AddContextSheet>
             labelColor: HyfaeColors.accent,
             unselectedLabelColor: HyfaeColors.textDim,
             indicatorColor: HyfaeColors.accent,
-            tabs: const <Tab>[
-              Tab(text: 'Link Article'),
-              Tab(text: 'New Article'),
-              Tab(text: 'Write Note'),
+            tabs: <Tab>[
+              Tab(text: l10n.addContextTabLink),
+              Tab(text: l10n.addContextTabNew),
+              Tab(text: l10n.addContextTabNote),
             ],
           ),
 
@@ -304,9 +310,9 @@ class _AddContextSheetState extends ConsumerState<AddContextSheet>
                   children: <Widget>[
                     TextField(
                       controller: _searchController,
-                      decoration: const InputDecoration(
-                        hintText: 'Search wiki articles…',
-                        prefixIcon: Icon(Icons.search, size: 18),
+                      decoration: InputDecoration(
+                        hintText: l10n.addContextSearchHint,
+                        prefixIcon: const Icon(Icons.search, size: 18),
                         isDense: true,
                       ),
                       onSubmitted: _runSearch,
@@ -318,10 +324,10 @@ class _AddContextSheetState extends ConsumerState<AddContextSheet>
                               child: CircularProgressIndicator(),
                             )
                           : _searchResults.isEmpty
-                              ? const Center(
+                              ? Center(
                                   child: Text(
-                                    'No articles found',
-                                    style: TextStyle(color: HyfaeColors.textDim),
+                                    l10n.addContextNoArticles,
+                                    style: const TextStyle(color: HyfaeColors.textDim),
                                   ),
                                 )
                               : ListView.builder(
@@ -400,10 +406,10 @@ class _AddContextSheetState extends ConsumerState<AddContextSheet>
                               ? Icons.open_in_new
                               : Icons.link),
                       label: Text(_selected == null
-                          ? 'Select an article'
+                          ? l10n.addContextSelectArticle
                           : attachedRevisionIds.contains(_selected!.revision.id)
-                              ? 'Open "${_selected!.revision.title}"'
-                              : 'Attach "${_selected!.revision.title}"'),
+                              ? l10n.addContextOpenArticle(_selected!.revision.title)
+                              : l10n.addContextAttachArticle(_selected!.revision.title)),
                     ),
                   ],
                 ),
@@ -413,16 +419,15 @@ class _AddContextSheetState extends ConsumerState<AddContextSheet>
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: <Widget>[
-                      const Text(
-                        'Draft a new wiki article seeded from this post — '
-                        'you\'ll write the full article next.',
-                        style: TextStyle(color: HyfaeColors.textDim, fontSize: 11),
+                      Text(
+                        l10n.addContextNewArticleIntro,
+                        style: const TextStyle(color: HyfaeColors.textDim, fontSize: 11),
                       ),
                       const SizedBox(height: 12),
                       TextField(
                         controller: _titleController,
-                        decoration: const InputDecoration(
-                          hintText: 'Article title',
+                        decoration: InputDecoration(
+                          hintText: l10n.addContextArticleTitleHint,
                           isDense: true,
                         ),
                       ),
@@ -430,7 +435,7 @@ class _AddContextSheetState extends ConsumerState<AddContextSheet>
                       FilledButton.icon(
                         onPressed: _openArticleEditor,
                         icon: const Icon(Icons.arrow_forward),
-                        label: const Text('Continue to editor'),
+                        label: Text(l10n.addContextContinueToEditor),
                       ),
                     ],
                   ),
@@ -439,9 +444,9 @@ class _AddContextSheetState extends ConsumerState<AddContextSheet>
                 // ─── Tab 2: Write Note ─────────────────────────────────
                 Column(
                   children: <Widget>[
-                    const Text(
-                      'Add a short context note directly to this post.',
-                      style: TextStyle(color: HyfaeColors.textDim, fontSize: 11),
+                    Text(
+                      l10n.addContextNoteIntro,
+                      style: const TextStyle(color: HyfaeColors.textDim, fontSize: 11),
                     ),
                     const SizedBox(height: 12),
                     Expanded(
@@ -450,10 +455,9 @@ class _AddContextSheetState extends ConsumerState<AddContextSheet>
                         maxLines: null,
                         expands: true,
                         autofocus: false,
-                        decoration: const InputDecoration(
-                          hintText:
-                              'Provide missing context, citations, or clarification…',
-                          border: OutlineInputBorder(),
+                        decoration: InputDecoration(
+                          hintText: l10n.addContextNoteHint,
+                          border: const OutlineInputBorder(),
                         ),
                       ),
                     ),
@@ -467,7 +471,7 @@ class _AddContextSheetState extends ConsumerState<AddContextSheet>
                                   strokeWidth: 2, color: HyfaeColors.accent),
                             )
                           : const Icon(Icons.notes_outlined),
-                      label: const Text('Submit Note'),
+                      label: Text(l10n.addContextSubmitNote),
                     ),
                   ],
                 ),

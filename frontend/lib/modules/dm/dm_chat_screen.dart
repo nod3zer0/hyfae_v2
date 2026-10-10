@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../l10n/generated/app_localizations.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../src/core/identity/identity_provider.dart';
 import 'dm_provider.dart';
@@ -31,6 +32,9 @@ class _DmChatScreenState extends ConsumerState<DmChatScreen> {
   }
 
   Future<void> _send() async {
+    // Captured before the awaits below (context use after an un-awaited
+    // failure is a lint).
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final text = _controller.text.trim();
     if (text.isEmpty || _sending) {
       return;
@@ -43,7 +47,7 @@ class _DmChatScreenState extends ConsumerState<DmChatScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Message not sent: $e')),
+          SnackBar(content: Text(l10n.dmSendFailed(e.toString()))),
         );
       }
     } finally {
@@ -67,6 +71,7 @@ class _DmChatScreenState extends ConsumerState<DmChatScreen> {
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(dmThreadProvider(widget.peerPubkey));
+    final AppLocalizations l10n = AppLocalizations.of(context);
     // identity.whoami always resolves (the engine provisions an identity
     // at init); the AsyncValue wrapper is just the provider's shape.
     final identity = ref.watch(identityProvider).value;
@@ -85,9 +90,9 @@ class _DmChatScreenState extends ConsumerState<DmChatScreen> {
             child: state.loading && state.messages.isEmpty
                 ? const Center(child: CircularProgressIndicator(color: HyfaeColors.accent))
                 : state.messages.isEmpty
-                    ? const Center(
-                        child: Text('No messages yet — say hi.',
-                            style: TextStyle(color: HyfaeColors.textDim)),
+                    ? Center(
+                        child: Text(l10n.dmNoMessages,
+                            style: const TextStyle(color: HyfaeColors.textDim)),
                       )
                     : ListView.builder(
                         controller: _scrollController,
@@ -113,7 +118,7 @@ class _DmChatScreenState extends ConsumerState<DmChatScreen> {
                       textInputAction: TextInputAction.send,
                       onSubmitted: (_) => _send(),
                       decoration: InputDecoration(
-                        hintText: 'Message...',
+                        hintText: l10n.dmMessageHint,
                         isDense: true,
                         filled: true,
                         fillColor: HyfaeColors.spore,

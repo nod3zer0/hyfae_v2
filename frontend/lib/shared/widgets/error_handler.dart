@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../l10n/generated/app_localizations.dart';
 import '../theme/app_theme.dart';
 
 /// Standardized error display utilities
@@ -17,11 +18,12 @@ class ErrorHandler {
     StackTrace? stackTrace,
     bool allowCopy = false,
   }) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     if (!allowCopy) {
       // Simple error toast
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('$message: $error'),
+          content: Text(l10n.errorMessageWithCause(message, '$error')),
           backgroundColor: HyfaeColors.red,
         ),
       );
@@ -29,7 +31,7 @@ class ErrorHandler {
     }
 
     // Complex error with copy button
-    final errorMsg = 'Error: $error\nStack: $stackTrace';
+    final errorMsg = l10n.errorClipboardPayload('$error', '$stackTrace');
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         duration: const Duration(seconds: 10),
@@ -38,21 +40,21 @@ class ErrorHandler {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('$message: $error'),
+            Text(l10n.errorMessageWithCause(message, '$error')),
             const SizedBox(height: 4),
             TextButton.icon(
               onPressed: () {
                 Clipboard.setData(ClipboardData(text: errorMsg));
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Error copied to clipboard'),
+                  SnackBar(
+                    content: Text(l10n.errorCopiedToClipboard),
                   ),
                 );
               },
               icon: const Icon(Icons.copy, size: 16, color: Colors.white),
-              label: const Text(
-                'Copy error',
-                style: TextStyle(color: Colors.white),
+              label: Text(
+                l10n.errorCopyButton,
+                style: const TextStyle(color: Colors.white),
               ),
             ),
           ],

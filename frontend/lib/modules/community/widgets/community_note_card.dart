@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../l10n/generated/app_localizations.dart';
 import '../../../shared/theme/app_theme.dart';
 import '../community_note_provider.dart';
 import '../../wiki/wiki_anchors.dart';
@@ -38,6 +39,7 @@ class CommunityNoteCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final CommunityNotesState state = ref.watch(communityNotesProvider(postId));
+    final AppLocalizations l10n = AppLocalizations.of(context);
     if (state.loading || state.notes.isEmpty) return const SizedBox.shrink();
 
     // Re-anchor every note's anchor against the post text (the wiki
@@ -64,7 +66,7 @@ class CommunityNoteCard extends ConsumerWidget {
                   size: 12, color: HyfaeTokens.accent),
               SizedBox(width: HyfaeTokens.space2),
               Text(
-                'community note${state.notes.length == 1 ? '' : 's'}',
+                l10n.communityNoteCount(state.notes.length),
                 style: HyfaeText.label,
               ),
             ],
@@ -193,7 +195,7 @@ class _NoteRow extends StatelessWidget {
                   ),
                   if (stale)
                     Text(
-                      'anchored text no longer in this post',
+                      AppLocalizations.of(context).communityStaleAnchor,
                       style: HyfaeText.caption
                           .copyWith(color: HyfaeTokens.red),
                     ),

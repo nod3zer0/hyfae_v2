@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../l10n/generated/app_localizations.dart';
 import '../../../shared/providers/aliases_provider.dart';
 import '../../../shared/engine_provider.dart';
 import '../../../shared/theme/app_theme.dart';
@@ -43,13 +44,12 @@ class _TagAliasSheetState extends ConsumerState<TagAliasSheet> {
   }
 
   Future<void> _declare() async {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final String other = _otherController.text.trim().toLowerCase();
     if (other.isEmpty || other == widget.seedTag.toLowerCase()) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('name the OTHER spelling of the same tag'),
-        ),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(l10n.tagAliasNameOtherSpelling)));
       return;
     }
     setState(() => _submitting = true);
@@ -62,8 +62,8 @@ class _TagAliasSheetState extends ConsumerState<TagAliasSheet> {
       if (mounted) {
         Navigator.of(context).pop();
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('alias declared'),
+          SnackBar(
+            content: Text(l10n.tagAliasDeclared),
             backgroundColor: HyfaeColors.accent,
           ),
         );
@@ -73,7 +73,7 @@ class _TagAliasSheetState extends ConsumerState<TagAliasSheet> {
         setState(() => _submitting = false);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('declare failed: $e'),
+            content: Text(l10n.tagAliasDeclareFailed(e.toString())),
             backgroundColor: HyfaeColors.red,
           ),
         );
@@ -83,6 +83,7 @@ class _TagAliasSheetState extends ConsumerState<TagAliasSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final aliases = ref.watch(aliasesForProvider(widget.seedTag));
     return Padding(
       // keyboard clearance
@@ -103,7 +104,7 @@ class _TagAliasSheetState extends ConsumerState<TagAliasSheet> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             Text(
-              'other spellings of #${widget.seedTag}',
+              l10n.tagAliasOtherSpellingsOf(widget.seedTag),
               style: const TextStyle(
                 color: HyfaeColors.text,
                 fontSize: 13,
@@ -112,8 +113,7 @@ class _TagAliasSheetState extends ConsumerState<TagAliasSheet> {
             ),
             const SizedBox(height: 8),
             Text(
-              'the related-posts rail folds the two spellings together '
-              'for discovery ranking',
+              l10n.tagAliasRailExplanation,
               style: TextStyle(
                 color: HyfaeColors.textMuted,
                 fontSize: 11,
@@ -131,7 +131,7 @@ class _TagAliasSheetState extends ConsumerState<TagAliasSheet> {
               data: (rows) {
                 if (rows.isEmpty) {
                   return Text(
-                    'no declared aliases yet — be the first to pin one',
+                    l10n.tagAliasNoneYet,
                     style: TextStyle(
                       color: HyfaeColors.textMuted,
                       fontSize: 11,
@@ -145,7 +145,8 @@ class _TagAliasSheetState extends ConsumerState<TagAliasSheet> {
                   children: rows.map((row) {
                     return Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 8, vertical: 4,
+                        horizontal: 8,
+                        vertical: 4,
                       ),
                       decoration: BoxDecoration(
                         color: HyfaeColors.accentDim,
@@ -176,13 +177,14 @@ class _TagAliasSheetState extends ConsumerState<TagAliasSheet> {
               onSubmitted: (_) => _declare(),
               style: const TextStyle(color: HyfaeColors.text, fontSize: 12),
               decoration: InputDecoration(
-                hintText: 'another spelling, e.g. dune-herbert',
+                hintText: l10n.tagAliasOtherSpellingHint,
                 hintStyle: const TextStyle(color: HyfaeColors.textMuted),
                 prefixText: '#',
                 prefixStyle: const TextStyle(color: HyfaeColors.textMuted),
                 isDense: true,
                 contentPadding: const EdgeInsets.symmetric(
-                  vertical: 12, horizontal: 12,
+                  vertical: 12,
+                  horizontal: 12,
                 ),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(8),
@@ -206,7 +208,8 @@ class _TagAliasSheetState extends ConsumerState<TagAliasSheet> {
                 onTap: _submitting ? null : _declare,
                 child: Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 14, vertical: 8,
+                    horizontal: 14,
+                    vertical: 8,
                   ),
                   decoration: BoxDecoration(
                     color: HyfaeColors.accentDim,
@@ -215,15 +218,16 @@ class _TagAliasSheetState extends ConsumerState<TagAliasSheet> {
                   ),
                   child: _submitting
                       ? const SizedBox(
-                          height: 14, width: 14,
+                          height: 14,
+                          width: 14,
                           child: CircularProgressIndicator(
                             strokeWidth: 1.5,
                             color: HyfaeColors.accent,
                           ),
                         )
-                      : const Text(
-                          'declare',
-                          style: TextStyle(
+                      : Text(
+                          l10n.tagAliasDeclareButton,
+                          style: const TextStyle(
                             color: HyfaeColors.accent,
                             fontSize: 12,
                             fontWeight: FontWeight.w500,

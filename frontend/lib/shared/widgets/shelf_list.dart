@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../l10n/generated/app_localizations.dart';
 import '../../shared/models/post.dart';
 import '../../shared/theme/app_theme.dart';
 import '../providers/shelf_provider.dart';
@@ -24,6 +25,7 @@ class ShelfList extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final shelf = ref.watch(shelfProvider(ShelfKey(author: author, tag: tag)));
     return shelf.when(
       loading: () => const Padding(
@@ -35,7 +37,7 @@ class ShelfList extends ConsumerWidget {
       error: (err, st) => Padding(
         padding: const EdgeInsets.all(24),
         child: Text(
-          'shelf failed: $err',
+          l10n.shelfLoadFailed('$err'),
           style: const TextStyle(color: HyfaeColors.red, fontSize: 12),
         ),
       ),
@@ -45,9 +47,7 @@ class ShelfList extends ConsumerWidget {
             padding: const EdgeInsets.all(24),
             child: Center(
               child: Text(
-                tag == null
-                    ? '— nothing on this shelf yet —'
-                    : '— nothing tagged #$tag yet —',
+                tag == null ? l10n.shelfEmpty : l10n.shelfEmptyTagged(tag!),
                 style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 12),
               ),
             ),

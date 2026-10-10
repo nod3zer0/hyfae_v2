@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../l10n/generated/app_localizations.dart';
 import '../../../shared/theme/app_theme.dart';
 import '../../../shared/providers/topic_provider.dart';
 import '../../../shared/widgets/tag_chip.dart';
@@ -27,10 +28,7 @@ class TagRepairSheet extends ConsumerStatefulWidget {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => TagRepairSheet(
-        postId: postId,
-        currentTags: currentTags,
-      ),
+      builder: (_) => TagRepairSheet(postId: postId, currentTags: currentTags),
     );
   }
 
@@ -69,6 +67,7 @@ class _TagRepairSheetState extends ConsumerState<TagRepairSheet> {
 
   Future<void> _submit() async {
     if (_suggestedTags.isEmpty) return;
+    final AppLocalizations l10n = AppLocalizations.of(context);
     setState(() => _submitting = true);
     try {
       // Tag-repair is dispute-shaped in v3 (ticket 08's design): each
@@ -80,10 +79,7 @@ class _TagRepairSheetState extends ConsumerState<TagRepairSheet> {
           engine: ref.read(engineProvider),
           module: BackendEndpoints.ratingModule,
           operation: BackendEndpoints.ratingDispute,
-          payload: <String, Object?>{
-            'postId': widget.postId,
-            'tag': tag,
-          },
+          payload: <String, Object?>{'postId': widget.postId, 'tag': tag},
         );
       }
       // Repaired tags also feed the local suggestion list.
@@ -92,15 +88,15 @@ class _TagRepairSheetState extends ConsumerState<TagRepairSheet> {
       }
       if (mounted) {
         Navigator.of(context).pop();
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Tag repair submitted')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(l10n.tagRepairSubmitted)));
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Tag repair not submitted: $e'),
+            content: Text(l10n.tagRepairFailed(e.toString())),
             backgroundColor: HyfaeColors.red,
           ),
         );
@@ -112,6 +108,7 @@ class _TagRepairSheetState extends ConsumerState<TagRepairSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     // Local suggestions from recently used tags — tags are flat and global
     // with no registry to consult (ticket 29).
     final recentTags = ref.watch(tagSuggestionsProvider);
@@ -138,9 +135,9 @@ class _TagRepairSheetState extends ConsumerState<TagRepairSheet> {
         children: [
           Row(
             children: [
-              const Text(
-                'Suggest Tag Repair',
-                style: TextStyle(
+              Text(
+                l10n.tagRepairTitle,
+                style: const TextStyle(
                   color: HyfaeColors.text,
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
@@ -157,9 +154,12 @@ class _TagRepairSheetState extends ConsumerState<TagRepairSheet> {
 
           // Current tags
           if (widget.currentTags.isNotEmpty) ...[
-            const Text(
-              'Current tags:',
-              style: TextStyle(color: HyfaeColors.textMuted, fontSize: 11),
+            Text(
+              l10n.tagRepairCurrentTags,
+              style: const TextStyle(
+                color: HyfaeColors.textMuted,
+                fontSize: 11,
+              ),
             ),
             const SizedBox(height: 4),
             Wrap(
@@ -173,9 +173,9 @@ class _TagRepairSheetState extends ConsumerState<TagRepairSheet> {
           ],
 
           // Suggested tags
-          const Text(
-            'Suggested tags:',
-            style: TextStyle(color: HyfaeColors.text, fontSize: 12),
+          Text(
+            l10n.tagRepairSuggestedTags,
+            style: const TextStyle(color: HyfaeColors.text, fontSize: 12),
           ),
           const SizedBox(height: 4),
           if (_suggestedTags.isNotEmpty)
@@ -186,7 +186,10 @@ class _TagRepairSheetState extends ConsumerState<TagRepairSheet> {
                 return Chip(
                   label: Text(
                     '#$tag',
-                    style: const TextStyle(color: HyfaeColors.accent, fontSize: 11),
+                    style: const TextStyle(
+                      color: HyfaeColors.accent,
+                      fontSize: 11,
+                    ),
                   ),
                   deleteIcon: const Icon(Icons.close, size: 14),
                   deleteIconColor: HyfaeColors.textMuted,
@@ -214,12 +217,24 @@ class _TagRepairSheetState extends ConsumerState<TagRepairSheet> {
               },
               style: const TextStyle(color: HyfaeColors.text, fontSize: 12),
               decoration: InputDecoration(
-                hintText: 'Search tags...',
-                hintStyle: TextStyle(color: HyfaeColors.textMuted, fontSize: 12),
-                prefixIcon: const Icon(Icons.tag, size: 16, color: HyfaeColors.textMuted),
+                hintText: l10n.tagRepairSearchHint,
+                hintStyle: TextStyle(
+                  color: HyfaeColors.textMuted,
+                  fontSize: 12,
+                ),
+                prefixIcon: const Icon(
+                  Icons.tag,
+                  size: 16,
+                  color: HyfaeColors.textMuted,
+                ),
                 isDense: true,
-                contentPadding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                contentPadding: const EdgeInsets.symmetric(
+                  vertical: 8,
+                  horizontal: 12,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
               ),
             ),
             if (filtered.isNotEmpty)
@@ -233,14 +248,20 @@ class _TagRepairSheetState extends ConsumerState<TagRepairSheet> {
                     children: filtered
                         .where((t) => !_suggestedTags.contains(t))
                         .take(6)
-                        .map((tag) => ListTile(
-                              dense: true,
-                              visualDensity: VisualDensity.compact,
-                              title: Text('#$tag',
-                                  style: const TextStyle(
-                                      color: HyfaeColors.text, fontSize: 12)),
-                              onTap: () => _addTag(tag),
-                            ))
+                        .map(
+                          (tag) => ListTile(
+                            dense: true,
+                            visualDensity: VisualDensity.compact,
+                            title: Text(
+                              '#$tag',
+                              style: const TextStyle(
+                                color: HyfaeColors.text,
+                                fontSize: 12,
+                              ),
+                            ),
+                            onTap: () => _addTag(tag),
+                          ),
+                        )
                         .toList(),
                   ),
                 ),
@@ -249,7 +270,10 @@ class _TagRepairSheetState extends ConsumerState<TagRepairSheet> {
             TextButton.icon(
               onPressed: () => setState(() => _showSearch = true),
               icon: const Icon(Icons.add, size: 14),
-              label: const Text('Add tag', style: TextStyle(fontSize: 11)),
+              label: Text(
+                l10n.tagRepairAddTag,
+                style: const TextStyle(fontSize: 11),
+              ),
             ),
 
           const SizedBox(height: 12),
@@ -260,10 +284,12 @@ class _TagRepairSheetState extends ConsumerState<TagRepairSheet> {
             maxLines: 2,
             style: const TextStyle(color: HyfaeColors.text, fontSize: 12),
             decoration: InputDecoration(
-              hintText: 'Why should the tags be different? (optional)',
+              hintText: l10n.tagRepairReasonHint,
               hintStyle: TextStyle(color: HyfaeColors.textMuted, fontSize: 12),
               isDense: true,
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
             ),
           ),
           const SizedBox(height: 16),
@@ -278,10 +304,12 @@ class _TagRepairSheetState extends ConsumerState<TagRepairSheet> {
                       width: 14,
                       height: 14,
                       child: CircularProgressIndicator(
-                          strokeWidth: 2, color: HyfaeColors.accent),
+                        strokeWidth: 2,
+                        color: HyfaeColors.accent,
+                      ),
                     )
                   : const Icon(Icons.send, size: 16),
-              label: const Text('Submit Repair'),
+              label: Text(l10n.tagRepairSubmit),
             ),
           ),
         ],

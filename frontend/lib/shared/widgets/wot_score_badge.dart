@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../l10n/generated/app_localizations.dart';
 import '../theme/app_theme.dart';
 
 /// A WoT accuracy chip. A null score is honestly "unrated" — 0 would read as
@@ -20,7 +21,7 @@ class WotScoreBadge extends StatelessWidget {
           border: Border.all(color: HyfaeColors.border, width: 0.5),
         ),
         child: Text(
-          'unrated',
+          AppLocalizations.of(context).wotScoreUnrated,
           style: TextStyle(color: HyfaeColors.textMuted, fontSize: 10),
         ),
       );

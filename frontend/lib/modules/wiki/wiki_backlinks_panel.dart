@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../l10n/generated/app_localizations.dart';
 import '../../shared/theme/app_theme.dart';
 import 'wiki_article_screen.dart';
 import 'wiki_providers.dart';
@@ -17,6 +18,7 @@ class WikiBacklinksPanel extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final List<WikiBacklink> backlinks = ref.watch(wikiBacklinksProvider(article));
     if (backlinks.isEmpty) return const SizedBox.shrink();
 
@@ -31,7 +33,7 @@ class WikiBacklinksPanel extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Text(
-            'Linked from (${backlinks.length})',
+            l10n.wikiLinkedFrom(backlinks.length),
             style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 10),
           ),
           const SizedBox(height: 8),

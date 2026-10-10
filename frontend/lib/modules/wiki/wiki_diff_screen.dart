@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../l10n/generated/app_localizations.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/utils/wiki_diff.dart';
 
@@ -68,8 +69,9 @@ class _WikiDiffScreenState extends State<WikiDiffScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Compare revisions')),
+      appBar: AppBar(title: Text(l10n.wikiCompareRevisionsTitle)),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -82,7 +84,7 @@ class _WikiDiffScreenState extends State<WikiDiffScreen> {
                 _Legend(color: HyfaeColors.accent, label: widget.alternateLabel),
                 const Spacer(),
                 Text(
-                  '$_divergentCount diff${_divergentCount == 1 ? '' : 's'}',
+                  l10n.wikiDiffCount(_divergentCount),
                   style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 10),
                 ),
               ],
@@ -115,7 +117,7 @@ class _WikiDiffScreenState extends State<WikiDiffScreen> {
                 child: FilledButton.icon(
                   onPressed: () => Navigator.of(context).pop(_resolvedText()),
                   icon: const Icon(Icons.check),
-                  label: const Text('Use this resolution'),
+                  label: Text(AppLocalizations.of(context).wikiUseThisResolution),
                 ),
               ),
             ),
@@ -161,6 +163,7 @@ class _DivergentHunk extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 4),
       padding: const EdgeInsets.all(10),
@@ -204,19 +207,19 @@ class _DivergentHunk extends StatelessWidget {
             children: <Widget>[
               if (hunk.mineLines.isNotEmpty)
                 _ChoiceChip(
-                  label: 'Keep $primaryLabel',
+                  label: l10n.wikiDiffKeepLabel(primaryLabel),
                   selected: choice == _HunkChoice.mine,
                   onTap: () => onChoice(_HunkChoice.mine),
                 ),
               if (hunk.theirsLines.isNotEmpty)
                 _ChoiceChip(
-                  label: 'Take $alternateLabel',
+                  label: l10n.wikiDiffTakeLabel(alternateLabel),
                   selected: choice == _HunkChoice.theirs,
                   onTap: () => onChoice(_HunkChoice.theirs),
                 ),
               if (hunk.mineLines.isNotEmpty && hunk.theirsLines.isNotEmpty)
                 _ChoiceChip(
-                  label: 'Keep both',
+                  label: l10n.wikiDiffKeepBoth,
                   selected: choice == _HunkChoice.both,
                   onTap: () => onChoice(_HunkChoice.both),
                 ),

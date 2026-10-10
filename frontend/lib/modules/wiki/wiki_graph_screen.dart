@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:graphview/GraphView.dart';
 
+import '../../l10n/generated/app_localizations.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/utils/wikilink_parser.dart';
 import 'wiki_article_screen.dart';
@@ -22,6 +23,7 @@ class WikiGraphScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final WikiArticleState articleState = ref.watch(wikiArticleProvider(article));
     final List<WikiBacklink> backlinks = ref.watch(wikiBacklinksProvider(article));
     final String selectedTitle = articleState.selected?.title ?? '';
@@ -68,12 +70,12 @@ class WikiGraphScreen extends ConsumerWidget {
     }
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Local graph')),
+      appBar: AppBar(title: Text(l10n.wikiLocalGraphTitle)),
       body: labelsById.length <= 1
-          ? const Center(
+          ? Center(
               child: Text(
-                'No links yet - use [[Article Title]] in the body to connect articles.',
-                style: TextStyle(color: HyfaeColors.textMuted),
+                l10n.wikiGraphNoLinksYet,
+                style: const TextStyle(color: HyfaeColors.textMuted),
                 textAlign: TextAlign.center,
               ),
             )

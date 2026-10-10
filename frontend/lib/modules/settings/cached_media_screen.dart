@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../l10n/generated/app_localizations.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/providers/swarm_provider.dart';
 
@@ -41,10 +42,11 @@ class CachedMediaScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final mediaAsync = ref.watch(swarmCachedMediaProvider);
+    final AppLocalizations l10n = AppLocalizations.of(context);
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Cached Media'),
+        title: Text(l10n.cachedMediaTitle),
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh, size: 20),
@@ -55,14 +57,14 @@ class CachedMediaScreen extends ConsumerWidget {
       body: mediaAsync.when(
         data: (items) {
           if (items.isEmpty) {
-            return const Center(
+            return Center(
               child: Padding(
-                padding: EdgeInsets.all(24),
+                padding: const EdgeInsets.all(24),
                 child: Text(
-                  'Nothing cached yet. Content you upload or fetch from '
-                  'peers over Bitswap will show up here.',
+                  l10n.cachedMediaEmpty,
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: HyfaeColors.textMuted, fontSize: 12),
+                  style: const TextStyle(
+                      color: HyfaeColors.textMuted, fontSize: 12),
                 ),
               ),
             );
@@ -84,13 +86,13 @@ class CachedMediaScreen extends ConsumerWidget {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceAround,
                   children: [
-                    _SummaryStat(label: 'Items', value: '${items.length}'),
-                    _SummaryStat(label: 'Own uploads', value: '$pinnedCount'),
+                    _SummaryStat(label: l10n.cachedMediaItems, value: '${items.length}'),
+                    _SummaryStat(label: l10n.cachedMediaOwnUploads, value: '$pinnedCount'),
                     _SummaryStat(
-                      label: 'From peers',
+                      label: l10n.cachedMediaFromPeers,
                       value: '${items.length - pinnedCount}',
                     ),
-                    _SummaryStat(label: 'Total', value: _formatBytes(totalBytes)),
+                    _SummaryStat(label: l10n.cachedMediaTotal, value: _formatBytes(totalBytes)),
                   ],
                 ),
               ),
@@ -123,7 +125,7 @@ class CachedMediaScreen extends ConsumerWidget {
         ),
         error: (err, _) => Center(
           child: Text(
-            'Error: $err',
+            l10n.swarmLoadError('$err'),
             style: const TextStyle(color: Colors.redAccent, fontSize: 12),
           ),
         ),
@@ -174,6 +176,7 @@ class _MediaRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final shaShort = item.sha256.length > 8 ? item.sha256.substring(0, 8) : item.sha256;
     final authorShort = item.authorPub.length > 8
         ? item.authorPub.substring(0, 8)
@@ -198,8 +201,8 @@ class _MediaRow extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  '${item.mimeType.isEmpty ? 'unknown' : item.mimeType}  |  '
-                  '${formatBytes(item.sizeBytes)}  |  from $authorShort'
+                  '${item.mimeType.isEmpty ? l10n.cachedMediaUnknownType : item.mimeType}  |  '
+                  '${formatBytes(item.sizeBytes)}  |  ${l10n.cachedMediaFromAuthor(authorShort)}'
                   '${item.createdAt > 0 ? '  |  ${formatAge(item.createdAt)}' : ''}',
                   style: const TextStyle(
                     color: HyfaeColors.textMuted,
@@ -223,6 +226,7 @@ class _PinBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final color = pinned ? HyfaeColors.accent : HyfaeColors.amber;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -232,7 +236,7 @@ class _PinBadge extends StatelessWidget {
         border: Border.all(color: color.withValues(alpha: 0.4), width: 0.5),
       ),
       child: Text(
-        pinned ? 'MINE' : 'CACHED',
+        pinned ? l10n.cachedMediaMineBadge : l10n.cachedMediaBadge,
         style: TextStyle(color: color, fontSize: 9, fontWeight: FontWeight.bold),
       ),
     );

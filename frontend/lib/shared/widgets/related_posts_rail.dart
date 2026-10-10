@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../l10n/generated/app_localizations.dart';
 import '../models/post.dart';
 import '../providers/related_posts_provider.dart';
 
@@ -46,7 +47,7 @@ class RelatedPostsRail extends ConsumerWidget {
       error: (err, st) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 4),
         child: Text(
-          'related lookup failed: $err',
+          AppLocalizations.of(context).relatedLookupFailed('$err'),
           style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.error),
         ),
       ),
@@ -57,9 +58,9 @@ class RelatedPostsRail extends ConsumerWidget {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            const Text(
-              'people you follow already posted about this:',
-              style: TextStyle(fontSize: 11, color: Color(0xFF888888)),
+            Text(
+              AppLocalizations.of(context).relatedRailHeader,
+              style: const TextStyle(fontSize: 11, color: Color(0xFF888888)),
             ),
             const SizedBox(height: 6),
             SizedBox(

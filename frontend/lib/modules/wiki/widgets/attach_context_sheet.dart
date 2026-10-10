@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../l10n/generated/app_localizations.dart';
 import '../../../shared/engine/engine_helper.dart';
 import '../../../shared/engine_provider.dart';
 import '../../../shared/providers/post_labels_provider.dart';
@@ -88,6 +89,9 @@ class _AttachContextSheetState extends ConsumerState<AttachContextSheet> {
   }
 
   Future<void> _submitNote() async {
+    // Captured before the await: the post-failure snackbar reads the
+    // same frame's strings.
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final String content = _noteController.text.trim();
     if (content.isEmpty || _submitting) return;
     setState(() => _submitting = true);
@@ -113,16 +117,16 @@ class _AttachContextSheetState extends ConsumerState<AttachContextSheet> {
       if (mounted) {
         Navigator.of(context).pop();
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-              content: Text('Context note attached'),
-              duration: Duration(seconds: 2)),
+          SnackBar(
+              content: Text(l10n.wikiContextNoteAttached),
+              duration: const Duration(seconds: 2)),
         );
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Note not attached: $e'),
+            content: Text(l10n.wikiNoteNotAttached('$e')),
             backgroundColor: HyfaeColors.red,
           ),
         );
@@ -133,6 +137,7 @@ class _AttachContextSheetState extends ConsumerState<AttachContextSheet> {
   }
 
   Future<void> _submitLabel() async {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final _ReasonOption? selected = _selectedLabel;
     if (selected == null || _submitting) return;
     final String custom = _customValueController.text.trim();
@@ -154,16 +159,16 @@ class _AttachContextSheetState extends ConsumerState<AttachContextSheet> {
       if (mounted) {
         Navigator.of(context).pop();
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-              content: Text('Label attached'),
-              duration: Duration(seconds: 2)),
+          SnackBar(
+              content: Text(l10n.wikiLabelAttached),
+              duration: const Duration(seconds: 2)),
         );
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Label not attached: $e'),
+            content: Text(l10n.wikiLabelNotAttached('$e')),
             backgroundColor: HyfaeColors.red,
           ),
         );
@@ -175,6 +180,7 @@ class _AttachContextSheetState extends ConsumerState<AttachContextSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final double keyboard = MediaQuery.of(context).viewInsets.bottom;
 
     return Container(
@@ -198,7 +204,7 @@ class _AttachContextSheetState extends ConsumerState<AttachContextSheet> {
           Row(
             children: <Widget>[
               Expanded(
-                child: Text('Attach to ${widget.authorNickname}\'s revision',
+                child: Text(l10n.wikiAttachToRevision(widget.authorNickname),
                     style: HyfaeText.title),
               ),
               IconButton(
@@ -228,7 +234,7 @@ class _AttachContextSheetState extends ConsumerState<AttachContextSheet> {
                       const Icon(Icons.format_quote,
                           size: 12, color: HyfaeTokens.amber),
                       SizedBox(width: HyfaeTokens.space1),
-                      Text('anchored to span',
+                      Text(l10n.wikiAnchoredToSpan,
                           style: HyfaeText.label
                               .copyWith(color: HyfaeTokens.amber)),
                     ],
@@ -245,14 +251,14 @@ class _AttachContextSheetState extends ConsumerState<AttachContextSheet> {
             ),
             SizedBox(height: HyfaeTokens.space3),
           ],
-          Text('Context note', style: HyfaeText.label),
+          Text(l10n.wikiContextNoteLabel, style: HyfaeText.label),
           SizedBox(height: HyfaeTokens.space2),
           TextField(
             controller: _noteController,
             style: HyfaeText.body,
             maxLines: 3,
-            decoration: const InputDecoration(
-              hintText: 'What context does this text need?',
+            decoration: InputDecoration(
+              hintText: l10n.wikiContextNoteHint,
               isDense: true,
             ),
           ),
@@ -271,18 +277,18 @@ class _AttachContextSheetState extends ConsumerState<AttachContextSheet> {
                       ),
                     )
                   : const Icon(Icons.comment_outlined, size: 16),
-              label: const Text('Attach context note'),
+              label: Text(l10n.wikiAttachContextNote),
             ),
           ),
           SizedBox(height: HyfaeTokens.space4),
           Row(
             children: <Widget>[
-              Expanded(child: Text('Label this revision', style: HyfaeText.label)),
+              Expanded(child: Text(l10n.wikiLabelThisRevision, style: HyfaeText.label)),
             ],
           ),
           SizedBox(height: HyfaeTokens.space2),
           for (final (String group, List<_ReasonOption> options)
-              in _labelVocabulary) ...<Widget>[
+              in _labelVocabulary(l10n)) ...<Widget>[
             Padding(
               padding: const EdgeInsets.only(bottom: HyfaeTokens.space1),
               child: Text(group, style: HyfaeText.caption),
@@ -307,8 +313,8 @@ class _AttachContextSheetState extends ConsumerState<AttachContextSheet> {
           TextField(
             controller: _customValueController,
             style: HyfaeText.body,
-            decoration: const InputDecoration(
-              hintText: 'Custom value (optional, open vocabulary)',
+            decoration: InputDecoration(
+              hintText: l10n.wikiCustomValueHint,
               isDense: true,
             ),
           ),
@@ -320,7 +326,7 @@ class _AttachContextSheetState extends ConsumerState<AttachContextSheet> {
                   ? null
                   : _submitLabel,
               icon: const Icon(Icons.label_outline, size: 16),
-              label: const Text('Attach label'),
+              label: Text(l10n.wikiAttachLabel),
             ),
           ),
           ],
@@ -343,27 +349,34 @@ class _ReasonOption {
   final String label;
 }
 
-const List<(String, List<_ReasonOption>)> _labelVocabulary =
+/// The pickable label vocabulary, built at call time so the group headers
+/// and option labels come from the active locale. The (namespace, value)
+/// pairs are protocol data and stay fixed across locales.
+List<(String, List<_ReasonOption>)> _labelVocabulary(AppLocalizations l10n) =>
     <(String, List<_ReasonOption>)>[
-  (
-    'Notes',
-    <_ReasonOption>[
-      _ReasonOption('annotation', 'missing-source', 'Missing source'),
-      _ReasonOption('annotation', 'outdated', 'Outdated'),
-      _ReasonOption('annotation', 'needs-citation', 'Needs citation'),
-    ],
-  ),
-  (
-    'Warnings',
-    <_ReasonOption>[
-      _ReasonOption('ugc', 'misinformation', 'Misinformation'),
-    ],
-  ),
-  (
-    'Positive',
-    <_ReasonOption>[
-      _ReasonOption('appreciation', 'well-sourced', 'Well sourced'),
-      _ReasonOption('appreciation', 'good-faith', 'Good faith'),
-    ],
-  ),
-];
+      (
+        l10n.wikiLabelGroupNotes,
+        <_ReasonOption>[
+          _ReasonOption(
+              'annotation', 'missing-source', l10n.wikiLabelMissingSource),
+          _ReasonOption('annotation', 'outdated', l10n.wikiLabelOutdated),
+          _ReasonOption(
+              'annotation', 'needs-citation', l10n.wikiLabelNeedsCitation),
+        ],
+      ),
+      (
+        l10n.wikiLabelGroupWarnings,
+        <_ReasonOption>[
+          _ReasonOption(
+              'ugc', 'misinformation', l10n.wikiLabelMisinformation),
+        ],
+      ),
+      (
+        l10n.wikiLabelGroupPositive,
+        <_ReasonOption>[
+          _ReasonOption(
+              'appreciation', 'well-sourced', l10n.wikiLabelWellSourced),
+          _ReasonOption('appreciation', 'good-faith', l10n.wikiLabelGoodFaith),
+        ],
+      ),
+    ];

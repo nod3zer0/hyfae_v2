@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../l10n/generated/app_localizations.dart';
 import '../../shared/utils/npub.dart' as npub;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -18,6 +19,7 @@ class DmHomeScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(dmConversationsProvider);
+    final AppLocalizations l10n = AppLocalizations.of(context);
 
     Widget body;
     if (state.loading && state.conversations.isEmpty) {
@@ -27,20 +29,19 @@ class DmHomeScreen extends ConsumerWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text('Error: ${state.error}',
+            Text(l10n.dmListLoadFailed(state.error.toString()),
                 style: const TextStyle(color: HyfaeColors.red)),
             const SizedBox(height: 8),
             TextButton(
               onPressed: () => ref.invalidate(dmConversationsProvider),
-              child: const Text('Retry'),
+              child: Text(l10n.commonRetry),
             ),
           ],
         ),
       );
     } else if (state.conversations.isEmpty) {
-      body = const EmptyStatePlaceholder(
-        message: 'No conversations yet.\n'
-            'Start one from a profile or a friend request.',
+      body = EmptyStatePlaceholder(
+        message: l10n.dmNoConversations,
         icon: Icons.chat_bubble_outline,
       );
     } else {
@@ -72,7 +73,7 @@ class DmHomeScreen extends ConsumerWidget {
     }
 
     return Scaffold(
-      appBar: AppBar(title: const Text('chat')),
+      appBar: AppBar(title: Text(l10n.dmHomeTitle)),
       body: body,
     );
   }

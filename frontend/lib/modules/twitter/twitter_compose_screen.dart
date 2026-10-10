@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../l10n/generated/app_localizations.dart';
 import '../../shared/models/post.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/compass_grid.dart';
@@ -124,10 +125,13 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
   }
 
   Future<void> _submitPost() async {
+    // Captured before the awaits below: the snack-bars show after them,
+    // and the context would be stale by then (lint).
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final String text = _contentController.text.trim();
     if (text.isEmpty && _selectedMedia.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Write something or attach media')),
+        SnackBar(content: Text(l10n.composeEmptyWarning)),
       );
       return;
     }
@@ -159,7 +163,7 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
       if (mounted) {
         setState(() => _posting = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed: $e'), backgroundColor: HyfaeColors.red),
+          SnackBar(content: Text(l10n.composeFailed('$e')), backgroundColor: HyfaeColors.red),
         );
       }
     }
@@ -167,6 +171,7 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     // Local suggestions from recently used tags — flat tags need no
     // gatekeeper (ticket 29); any free-text tag is legitimate.
     final recentTags = ref.watch(tagSuggestionsProvider);
@@ -176,7 +181,7 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
         : recentTags.where((t) => t.contains(query)).toList();
 
     return Scaffold(
-      appBar: AppBar(title: const Text('compose')),
+      appBar: AppBar(title: Text(l10n.composeTitle)),
       body: Padding(
         padding: const EdgeInsets.all(16.0),
         child: SingleChildScrollView(
@@ -201,8 +206,8 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
                     fontSize: 12,
                     height: 1.5,
                   ),
-                  decoration: const InputDecoration(
-                    hintText: "What's growing?",
+                  decoration: InputDecoration(
+                    hintText: l10n.composeContentHint,
                     border: InputBorder.none,
                     enabledBorder: InputBorder.none,
                     focusedBorder: InputBorder.none,
@@ -278,12 +283,12 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(color: HyfaeColors.border, width: 0.5),
                       ),
-                      child: const Row(
+                      child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.image_outlined, size: 14, color: HyfaeColors.textMuted),
-                          SizedBox(width: 4),
-                          Text('Gallery', style: TextStyle(fontSize: 11, color: HyfaeColors.textMuted)),
+                          const Icon(Icons.image_outlined, size: 14, color: HyfaeColors.textMuted),
+                          const SizedBox(width: 4),
+                          Text(l10n.composeGalleryButton, style: const TextStyle(fontSize: 11, color: HyfaeColors.textMuted)),
                         ],
                       ),
                     ),
@@ -299,12 +304,12 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(color: HyfaeColors.border, width: 0.5),
                       ),
-                      child: const Row(
+                      child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.camera_alt_outlined, size: 14, color: HyfaeColors.textMuted),
-                          SizedBox(width: 4),
-                          Text('Camera', style: TextStyle(fontSize: 11, color: HyfaeColors.textMuted)),
+                          const Icon(Icons.camera_alt_outlined, size: 14, color: HyfaeColors.textMuted),
+                          const SizedBox(width: 4),
+                          Text(l10n.composeCameraButton, style: const TextStyle(fontSize: 11, color: HyfaeColors.textMuted)),
                         ],
                       ),
                     ),
@@ -320,12 +325,12 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(color: HyfaeColors.border, width: 0.5),
                       ),
-                      child: const Row(
+                      child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.videocam_outlined, size: 14, color: HyfaeColors.textMuted),
-                          SizedBox(width: 4),
-                          Text('Video', style: TextStyle(fontSize: 11, color: HyfaeColors.textMuted)),
+                          const Icon(Icons.videocam_outlined, size: 14, color: HyfaeColors.textMuted),
+                          const SizedBox(width: 4),
+                          Text(l10n.composeVideoButton, style: const TextStyle(fontSize: 11, color: HyfaeColors.textMuted)),
                         ],
                       ),
                     ),
@@ -333,7 +338,7 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
                   if (_selectedMedia.isNotEmpty) ...[
                     const SizedBox(width: 8),
                     Text(
-                      '${_selectedMedia.length} attached',
+                      l10n.composeAttachedCount(_selectedMedia.length),
                       style: const TextStyle(fontSize: 11, color: HyfaeColors.accent),
                     ),
                   ],
@@ -396,7 +401,7 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
                     fontSize: 12,
                   ),
                   decoration: InputDecoration(
-                    hintText: 'Search or create tag...',
+                    hintText: l10n.composeTagSearchHint,
                     hintStyle: TextStyle(
                       color: HyfaeColors.textMuted,
                       fontSize: 12,
@@ -465,7 +470,7 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
                               visualDensity: VisualDensity.compact,
                               leading: const Icon(Icons.add, size: 14, color: HyfaeColors.accent),
                               title: Text(
-                                'Add #$query',
+                                l10n.composeAddTag(query),
                                 style: const TextStyle(
                                   color: HyfaeColors.accent,
                                   fontSize: 12,
@@ -492,12 +497,12 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
-                      children: const [
-                        Icon(Icons.tag, size: 14, color: HyfaeColors.textMuted),
-                        SizedBox(width: 6),
+                      children: [
+                        const Icon(Icons.tag, size: 14, color: HyfaeColors.textMuted),
+                        const SizedBox(width: 6),
                         Text(
-                          'Add tags',
-                          style: TextStyle(
+                          l10n.composeAddTagsButton,
+                          style: const TextStyle(
                             fontSize: 11,
                             color: HyfaeColors.textMuted,
                           ),
@@ -546,7 +551,9 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
                       ),
                       const SizedBox(width: 6),
                       Text(
-                        _showMention ? 'Mention set' : 'Mention a post',
+                        _showMention
+                            ? l10n.composeMentionSet
+                            : l10n.composeMentionAPost,
                         style: TextStyle(
                           fontSize: 11,
                           color: _showMention
@@ -568,7 +575,7 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
                       fontSize: 12,
                     ),
                     decoration: InputDecoration(
-                      hintText: 'paste the post ID to mention…',
+                      hintText: l10n.composeMentionIdHint,
                       hintStyle: TextStyle(
                         color: HyfaeColors.textMuted,
                         fontSize: 12,
@@ -619,7 +626,9 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
                       ),
                       const SizedBox(width: 6),
                       Text(
-                        _showIntent ? 'Intent set' : 'Add intent',
+                        _showIntent
+                            ? l10n.composeIntentSet
+                            : l10n.composeAddIntent,
                         style: TextStyle(
                           fontSize: 11,
                           color: _showIntent ? HyfaeColors.accent : HyfaeColors.textMuted,
@@ -644,7 +653,7 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Signal your intent: playful/serious, constructive/destructive',
+                  l10n.composeIntentCaption,
                   style: TextStyle(
                     fontSize: 9,
                     color: HyfaeColors.textMuted,
@@ -685,7 +694,7 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
                               if (_selectedMedia.isNotEmpty) ...[
                                 const SizedBox(width: 6),
                                 Text(
-                                  'Uploading...',
+                                  l10n.composeUploading,
                                   style: TextStyle(
                                     color: HyfaeColors.accent,
                                     fontSize: 11,
@@ -694,9 +703,9 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
                               ],
                             ],
                           )
-                        : const Text(
-                            'Sprout',
-                            style: TextStyle(
+                        : Text(
+                            l10n.composeSprout,
+                            style: const TextStyle(
                               color: HyfaeColors.accent,
                               fontSize: 11,
                               fontWeight: FontWeight.w500,

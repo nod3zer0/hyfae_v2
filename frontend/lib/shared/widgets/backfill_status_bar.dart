@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../l10n/generated/app_localizations.dart';
 import '../theme/app_theme.dart';
 import '../providers/backfill_status_provider.dart';
 
@@ -60,7 +61,9 @@ class _QueryingBar extends StatelessWidget {
           ),
           const SizedBox(width: 8),
           Text(
-            newItemsCount > 0 ? 'Querying network... ($newItemsCount found)' : 'Querying network...',
+            newItemsCount > 0
+                ? AppLocalizations.of(context).backfillQueryingFound(newItemsCount)
+                : AppLocalizations.of(context).backfillQuerying,
             style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 11),
           ),
         ],
@@ -96,7 +99,9 @@ class _HistoryFoundPill extends StatelessWidget {
                 const Icon(Icons.history, size: 12, color: HyfaeColors.accent),
                 const SizedBox(width: 6),
                 Text(
-                  hasMore ? 'History found ($count+)' : 'History found ($count)',
+                  hasMore
+                      ? AppLocalizations.of(context).backfillHistoryFoundMore(count)
+                      : AppLocalizations.of(context).backfillHistoryFound(count),
                   style: const TextStyle(color: HyfaeColors.accent, fontSize: 11, fontWeight: FontWeight.w500),
                 ),
               ],
@@ -120,10 +125,10 @@ class _TimeoutBar extends StatelessWidget {
         width: double.infinity,
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         color: HyfaeColors.card,
-        child: const Text(
-          'End of available network history',
+        child: Text(
+          AppLocalizations.of(context).backfillEndOfHistory,
           textAlign: TextAlign.center,
-          style: TextStyle(color: HyfaeColors.textMuted, fontSize: 11),
+          style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 11),
         ),
       ),
     );

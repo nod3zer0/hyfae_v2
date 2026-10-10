@@ -2,64 +2,91 @@
   "@@locale": "en",
 
   "settingsTitle": "Settings",
+
   "@settingsTitle": {
     "description": "Title of the app-wide settings screen, shown in its app bar."
   },
+
   "settingsSectionAppearance": "Appearance",
+
   "@settingsSectionAppearance": {
     "description": "Header of the settings section that holds display preferences (currently the app language)."
   },
+
   "settingsLanguageTitle": "App language",
+
   "@settingsLanguageTitle": {
     "description": "Title of the language-picker row in the Appearance section of Settings."
   },
+
   "settingsLanguageSubtitle": "Choose which language this app shows its own labels in. Post content is never translated.",
+
   "@settingsLanguageSubtitle": {
     "description": "Subtitle of the language-picker row. Says what the setting does and, deliberately, what it does not do: users otherwise expect their feed to be translated too. No apostrophes in the source text, because ICU lexing under use-escaping treats a single quote as an escape character and a stray one is a build error."
   },
+
   "settingsLanguageSystem": "Follow system",
+
   "@settingsLanguageSystem": {
     "description": "Language option: use the language the device/OS is configured for, falling back to English when that language has no translations here."
   },
+
   "settingsLanguageEnglish": "English",
+
   "@settingsLanguageEnglish": {
     "description": "Language option: always show the app in English. Written in the language it names, so a user who cannot read the current UI language can still find their own."
   },
+
   "settingsLanguageCzech": "Čeština",
+
   "@settingsLanguageCzech": {
     "description": "Language option: always show the app in Czech. Written in Czech on purpose, for the same reason as the English option."
   },
 
   "commonSave": "Save",
+
   "@commonSave": {
     "description": "Generic confirm button label, used on settings forms."
   },
 
   "storageTitle": "Storage",
+
   "@storageTitle": {
     "description": "Title of the storage-settings sub-screen (cache budgets for cached posts)."
   },
+
   "storageIntro": "How many posts this node keeps cached. Older posts beyond the budget are removed; your own posts and posts you have rated or commented on are always kept.",
+
   "@storageIntro": {
     "description": "Explains the storage screen: what the budgets apply to and what eviction never touches."
   },
+
   "storagePerFriendLabel": "Notes per followed author",
+
   "@storagePerFriendLabel": {
     "description": "Label of the numeric field setting the per-followed-author cache budget."
   },
+
   "storagePerFriendHint": "Newest posts and comments kept per follow",
+
   "@storagePerFriendHint": {
     "description": "Input hint under the per-followed-author budget field."
   },
+
   "storagePerTagLabel": "Posts per subscribed tag",
+
   "@storagePerTagLabel": {
     "description": "Label of the numeric field setting the per-subscribed-tag cache budget."
   },
+
   "storagePerTagHint": "Newest posts kept per tag you follow",
+
   "@storagePerTagHint": {
     "description": "Input hint under the per-tag budget field."
   },
-  "storageCachedPosts": "Currently cached: {count, plural, =1{1 post} other{# posts}}",
+
+  "storageCachedPosts": "Currently cached: {count, plural, =1{1 post} other{{count} posts}}",
+
   "@storageCachedPosts": {
     "description": "Readout of how many posts are cached right now. The bare English form looks like it needs only one/other, but this is the key that pins the CLDR plural machinery: Czech needs one/few/many/other, so the count must be a typed int placeholder and the phrase must stay a single plural rather than being assembled from a string + a number.",
     "placeholders": {
@@ -68,11 +95,15 @@
       }
     }
   },
+
   "storageBudgetsSaved": "Storage budgets saved",
+
   "@storageBudgetsSaved": {
     "description": "Snack-bar confirmation after writing new cache budgets."
   },
+
   "storageSaveFailed": "Failed to save budgets: {error}",
+
   "@storageSaveFailed": {
     "description": "Snack-bar shown when writing new cache budgets failed.",
     "placeholders": {
@@ -81,7 +112,9 @@
       }
     }
   },
+
   "storageLoadFailed": "Could not load storage settings: {error}",
+
   "@storageLoadFailed": {
     "description": "Error state of the storage screen when the backend refused or failed to answer the config read.",
     "placeholders": {
@@ -89,5 +122,4319 @@
         "type": "String"
       }
     }
+  },
+
+  "mockEngineBanner": "MOCK ENGINE: native library failed to load — nothing works in this build",
+
+  "@mockEngineBanner": {
+    "description": "Warning banner shown at the top of the app shell when the native engine library failed to load and a mock is running instead; the whole build is degraded."
+  },
+
+  "identityLoadError": "Error loading identity:\n{error}",
+
+  "@identityLoadError": {
+    "description": "Fatal startup error screen when the engine cannot load this node's identity. {error} is the raw engine error text.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+
+  "commonRetry": "Retry",
+
+  "@commonRetry": {
+    "description": "Generic retry button label."
+  },
+
+  "navTabFeed": "feed",
+
+  "@navTabFeed": {
+    "description": "Bottom navigation bar / rail label for the feed destination. Lowercase by design."
+  },
+
+  "navTabWiki": "wiki",
+
+  "@navTabWiki": {
+    "description": "Bottom navigation bar / rail label for the wiki destination. Lowercase by design."
+  },
+
+  "navTabBazaar": "bazaar",
+
+  "@navTabBazaar": {
+    "description": "Bottom navigation bar / rail label for the bazaar destination. Lowercase by design."
+  },
+
+  "navTabChat": "chat",
+
+  "@navTabChat": {
+    "description": "Bottom navigation bar / rail label for the direct-messages destination. Lowercase by design."
+  },
+
+  "navTabProfile": "profile",
+
+  "@navTabProfile": {
+    "description": "Bottom navigation bar / rail label for the profile destination. Lowercase by design."
+  },
+
+  "menuSectionDestinations": "destinations",
+
+  "@menuSectionDestinations": {
+    "description": "Section header in the hamburger menu sheet above the navigation destinations."
+  },
+
+  "menuFeedSubtitle": "posts and wiki teasers",
+
+  "@menuFeedSubtitle": {
+    "description": "Subtitle of the feed entry in the menu sheet."
+  },
+
+  "menuWikiSubtitle": "articles, revisions, merge requests",
+
+  "@menuWikiSubtitle": {
+    "description": "Subtitle of the wiki entry in the menu sheet."
+  },
+
+  "menuBazaarSubtitle": "the marketplace",
+
+  "@menuBazaarSubtitle": {
+    "description": "Subtitle of the bazaar entry in the menu sheet."
+  },
+
+  "menuChatSubtitle": "direct messages",
+
+  "@menuChatSubtitle": {
+    "description": "Subtitle of the chat entry in the menu sheet."
+  },
+
+  "menuNotifications": "notifications",
+
+  "@menuNotifications": {
+    "description": "Label of the notification-center entry in the menu sheet."
+  },
+
+  "menuNotificationsSubtitle": "the notification center",
+
+  "@menuNotificationsSubtitle": {
+    "description": "Subtitle of the notification-center entry in the menu sheet."
+  },
+
+  "menuProfileSubtitle": "your node and ratings",
+
+  "@menuProfileSubtitle": {
+    "description": "Subtitle of the profile entry in the menu sheet."
+  },
+
+  "menuTrustHistory": "trust history",
+
+  "@menuTrustHistory": {
+    "description": "Label of the trust-history entry in the menu sheet."
+  },
+
+  "menuTrustHistorySubtitle": "your own evaluations, newest first",
+
+  "@menuTrustHistorySubtitle": {
+    "description": "Subtitle of the trust-history entry in the menu sheet."
+  },
+
+  "menuSectionSettings": "settings",
+
+  "@menuSectionSettings": {
+    "description": "Section header in the hamburger menu sheet above the settings entries."
+  },
+
+  "menuSettings": "settings",
+
+  "@menuSettings": {
+    "description": "Label of the settings entry in the menu sheet. Lowercase, unlike the settings screen title."
+  },
+
+  "menuSettingsSubtitle": "node and swarm configuration",
+
+  "@menuSettingsSubtitle": {
+    "description": "Subtitle of the settings entry in the menu sheet."
+  },
+
+  "menuNodeStatus": "node status",
+
+  "@menuNodeStatus": {
+    "description": "Label of the node-status entry in the menu sheet."
+  },
+
+  "menuNodeStatusSubtitle": "engine, relays, storage",
+
+  "@menuNodeStatusSubtitle": {
+    "description": "Subtitle of the node-status entry in the menu sheet."
+  },
+
+  "menuSwarm": "swarm",
+
+  "@menuSwarm": {
+    "description": "Label of the swarm entry in the menu sheet."
+  },
+
+  "menuSwarmSubtitle": "p2p storage settings",
+
+  "@menuSwarmSubtitle": {
+    "description": "Subtitle of the swarm entry in the menu sheet."
+  },
+
+  "addContextTitle": "Add Context",
+
+  "@addContextTitle": {
+    "description": "Title of the Add Context sheet (attach wiki context or a note to a post)."
+  },
+
+  "addContextTabLink": "Link Article",
+
+  "@addContextTabLink": {
+    "description": "Tab label in the Add Context sheet: link an existing wiki article."
+  },
+
+  "addContextTabNew": "New Article",
+
+  "@addContextTabNew": {
+    "description": "Tab label in the Add Context sheet: create a new wiki article seeded from the post."
+  },
+
+  "addContextTabNote": "Write Note",
+
+  "@addContextTabNote": {
+    "description": "Tab label in the Add Context sheet: write a plain-text context note."
+  },
+
+  "addContextSearchHint": "Search wiki articles…",
+
+  "@addContextSearchHint": {
+    "description": "Input hint of the article search field in the Add Context sheet."
+  },
+
+  "addContextNoArticles": "No articles found",
+
+  "@addContextNoArticles": {
+    "description": "Empty state of the article search results in the Add Context sheet."
+  },
+
+  "addContextSelectArticle": "Select an article",
+
+  "@addContextSelectArticle": {
+    "description": "Disabled-state label of the attach button in the Add Context sheet when no article is selected."
+  },
+
+  "addContextOpenArticle": "Open \"{title}\"",
+
+  "@addContextOpenArticle": {
+    "description": "Label of the attach button when the selected article is already attached to this post; it opens the existing attachment instead. {title} is the wiki article title.",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+
+  "addContextAttachArticle": "Attach \"{title}\"",
+
+  "@addContextAttachArticle": {
+    "description": "Label of the attach button in the Add Context sheet once an article is selected. {title} is the wiki article title.",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+
+  "addContextNewArticleIntro": "Draft a new wiki article seeded from this post — you''ll write the full article next.",
+
+  "@addContextNewArticleIntro": {
+    "description": "Intro text of the New Article tab in the Add Context sheet. Note the ICU-escaped apostrophe ('' renders as one quote)."
+  },
+
+  "addContextArticleTitleHint": "Article title",
+
+  "@addContextArticleTitleHint": {
+    "description": "Input hint of the new article's title field in the Add Context sheet."
+  },
+
+  "addContextContinueToEditor": "Continue to editor",
+
+  "@addContextContinueToEditor": {
+    "description": "Button opening the wiki editor with the seeded article in the Add Context sheet."
+  },
+
+  "addContextNoteIntro": "Add a short context note directly to this post.",
+
+  "@addContextNoteIntro": {
+    "description": "Intro text of the Write Note tab in the Add Context sheet."
+  },
+
+  "addContextNoteHint": "Provide missing context, citations, or clarification…",
+
+  "@addContextNoteHint": {
+    "description": "Input hint of the context-note field in the Add Context sheet."
+  },
+
+  "addContextSubmitNote": "Submit Note",
+
+  "@addContextSubmitNote": {
+    "description": "Button submitting the context note in the Add Context sheet."
+  },
+
+  "contextLinkedAs": "Linked \"{title}\" as context",
+
+  "@contextLinkedAs": {
+    "description": "Snack-bar confirmation after an article was linked as context. {title} is the wiki article title.",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+
+  "contextNotLinked": "Context not linked: {error}",
+
+  "@contextNotLinked": {
+    "description": "Snack-bar error when attaching an article as context failed.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+
+  "contextNoteAdded": "Context note added",
+
+  "@contextNoteAdded": {
+    "description": "Snack-bar confirmation after a context note was added to a post."
+  },
+
+  "rateThisContent": "Rate this content",
+
+  "@rateThisContent": {
+    "description": "Header of the two-axis compass rating sheet."
+  },
+
+  "attachWikiContext": "Attach Federated Wiki Context",
+
+  "@attachWikiContext": {
+    "description": "Button in the compass rating sheet that opens the Add Context sheet."
+  },
+
+  "submitRating": "Submit Rating",
+
+  "@submitRating": {
+    "description": "Submit button of the compass rating sheet."
+  },
+
+  "ratingConfirmed": "Rated",
+
+  "@ratingConfirmed": {
+    "description": "One-second snack-bar confirmation after a compass rating was stored, when no nudge applies."
+  },
+
+  "ratingNudgeLowQualityDisagree": "Low quality & disagree",
+
+  "@ratingNudgeLowQualityDisagree": {
+    "description": "Nudge snackbar text when the rating was both low quality and disagreeing."
+  },
+
+  "ratingNudgeLowQuality": "Rated low quality",
+
+  "@ratingNudgeLowQuality": {
+    "description": "Nudge snackbar text when the rating was low quality."
+  },
+
+  "ratingNudgeDisagree": "Rated disagree",
+
+  "@ratingNudgeDisagree": {
+    "description": "Nudge snackbar text when the rating was disagreeing."
+  },
+
+  "ratingNudgeImprove": "Improve",
+
+  "@ratingNudgeImprove": {
+    "description": "Button on the low-quality rating nudge; opens wiki escalation."
+  },
+
+  "ratingNudgeReply": "Reply",
+
+  "@ratingNudgeReply": {
+    "description": "Button on the disagree rating nudge; opens the post thread."
+  },
+
+  "ratingSubmitFailed": "Failed: {error}",
+
+  "@ratingSubmitFailed": {
+    "description": "Snack-bar error when submitting a compass rating failed.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+
+  "quoteDialogTitle": "Quote Post",
+
+  "@quoteDialogTitle": {
+    "description": "Title of the quote/repost bottom sheet."
+  },
+
+  "quoteCommentaryHint": "Add your commentary (optional)",
+
+  "@quoteCommentaryHint": {
+    "description": "Input hint of the quote commentary field."
+  },
+
+  "quoteBoost": "Boost",
+
+  "@quoteBoost": {
+    "description": "Button in the quote sheet that reposts without commentary."
+  },
+
+  "quoteSubmit": "Quote",
+
+  "@quoteSubmit": {
+    "description": "Button in the quote sheet that posts the quote with commentary."
+  },
+
+  "repostFailed": "Failed to repost: {error}",
+
+  "@repostFailed": {
+    "description": "Snack-bar error when a repost or quote failed.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+
+  "discussionCount": "Discussion ({count})",
+
+  "@discussionCount": {
+    "description": "Header of a comment thread with its comment count in parentheses. The word does not inflect with the count, so this is a plain placeholder, not a plural.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+
+  "discussionEmpty": "No comments yet - start the discussion.",
+
+  "@discussionEmpty": {
+    "description": "Empty state of a comment thread."
+  },
+
+  "replyingToComment": "Replying to comment",
+
+  "@replyingToComment": {
+    "description": "Caption above the composer while a reply target is selected."
+  },
+
+  "commentComposerHint": "Add a comment…",
+
+  "@commentComposerHint": {
+    "description": "Input hint of the comment composer."
+  },
+
+  "commentReplyAction": "Reply",
+
+  "@commentReplyAction": {
+    "description": "Per-comment action that targets the composer at that comment."
+  },
+
+  "errorMessageWithCause": "{message}: {error}",
+
+  "@errorMessageWithCause": {
+    "description": "Standard error snack-bar line: the caller's message, then the raw error. {message} is already-translated copy from the caller; {error} is a raw error string.",
+    "placeholders": {
+      "message": {
+        "type": "String"
+      },
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+
+  "errorClipboardPayload": "Error: {error}\nStack: {stackTrace}",
+
+  "@errorClipboardPayload": {
+    "description": "Text placed on the clipboard by the copy-error button: raw error and stack trace, both machine-formatted.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      },
+      "stackTrace": {
+        "type": "String"
+      }
+    }
+  },
+
+  "errorCopiedToClipboard": "Error copied to clipboard",
+
+  "@errorCopiedToClipboard": {
+    "description": "Snack-bar confirmation after the error was copied to the clipboard."
+  },
+
+  "errorCopyButton": "Copy error",
+
+  "@errorCopyButton": {
+    "description": "Button on the error snack-bar that copies the full error to the clipboard."
+  },
+
+  "relatedLookupFailed": "related lookup failed: {error}",
+
+  "@relatedLookupFailed": {
+    "description": "Inline error of the related-posts rail when the lookup failed.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+
+  "relatedRailHeader": "people you follow already posted about this:",
+
+  "@relatedRailHeader": {
+    "description": "Header above the related-posts rail of posts by followed authors sharing the tags."
+  },
+
+  "wotScoreUnrated": "unrated",
+
+  "@wotScoreUnrated": {
+    "description": "WoT accuracy badge label when no rating exists yet; a null score is honestly unrated rather than zero."
+  },
+
+  "shelfLoadFailed": "shelf failed: {error}",
+
+  "@shelfLoadFailed": {
+    "description": "Inline error of an author's shelf list when loading failed.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+
+  "shelfEmpty": "— nothing on this shelf yet —",
+
+  "@shelfEmpty": {
+    "description": "Empty state of an author's shelf with no tag filter."
+  },
+
+  "shelfEmptyTagged": "— nothing tagged #{tag} yet —",
+
+  "@shelfEmptyTagged": {
+    "description": "Empty state of an author's shelf scoped to a tag. {tag} is the raw tag name.",
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
+
+  "mentionedByCount": "mentioned by {count, plural, =1{1 post} other{{count} posts}}",
+
+  "@mentionedByCount": {
+    "description": "Title of the mention-backlinks panel under a post. The count agrees with the noun, so it is a CLDR plural.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+
+  "attachedContextTitle": "Attached Context:",
+
+  "@attachedContextTitle": {
+    "description": "Header above the wiki context blocks attached under a post."
+  },
+
+  "backfillQuerying": "Querying network...",
+
+  "@backfillQuerying": {
+    "description": "Archive-mode status bar while a history backfill query is in flight and nothing has arrived yet."
+  },
+
+  "backfillQueryingFound": "Querying network... ({count} found)",
+
+  "@backfillQueryingFound": {
+    "description": "Archive-mode status bar while a backfill query is in flight and items have already arrived. The word does not inflect with the count.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+
+  "backfillHistoryFound": "History found ({count})",
+
+  "@backfillHistoryFound": {
+    "description": "Archive-mode pill after a backfill query completed with new items. The word does not inflect with the count.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+
+  "backfillHistoryFoundMore": "History found ({count}+)",
+
+  "@backfillHistoryFoundMore": {
+    "description": "Archive-mode pill after a backfill query completed with new items and more are known to exist. The trailing + means at least this many.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+
+  "backfillEndOfHistory": "End of available network history",
+
+  "@backfillEndOfHistory": {
+    "description": "Archive-mode status bar when the backfill query timed out with nothing more available."
+  },
+
+  "genericError": "Error: {error}",
+
+  "@genericError": {
+    "description": "Fallback error body of AsyncStateBuilder when a screen passes no custom error builder.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+
+  "welcomeTitle": "Welcome to Hyfae",
+
+  "@welcomeTitle": {
+    "description": "Branded greeting on the startup gate shown while the engine resolves this node's identity. Hyfae is the product name and stays untranslated."
+  },
+
+  "commonCancel": "Cancel",
+
+  "@commonCancel": {
+    "description": "Generic cancel button label, used on destructive-action confirmation dialogs."
+  },
+
+  "postShowMore": "show more",
+
+  "@postShowMore": {
+    "description": "Affordance under a long post clamped to its text window: expands the clamped prose to full length."
+  },
+
+  "postShowLess": "show less",
+
+  "@postShowLess": {
+    "description": "Affordance under an expanded long post: re-clamps the prose to its text window."
+  },
+
+  "postAddContextMenuItem": "add context",
+
+  "@postAddContextMenuItem": {
+    "description": "Label of the text-selection context-menu button that opens the community-note composer anchored to the selected span."
+  },
+
+  "postMediaP2pAddressable": "P2P addressable",
+
+  "@postMediaP2pAddressable": {
+    "description": "Tiny caption on a post whose attachment carries a content hash, meaning it can be fetched peer-to-peer."
+  },
+
+  "postRankedByNetwork": "↑ ranked by your network",
+
+  "@postRankedByNetwork": {
+    "description": "Caption on a post boosted by the viewer's own network's ratings."
+  },
+
+  "postActionRate": "Rate",
+
+  "@postActionRate": {
+    "description": "Post-card action button that opens the inline rating compass."
+  },
+
+  "postActionThread": "Thread ({count})",
+
+  "@postActionThread": {
+    "description": "Post-card action button that opens the post's thread, with its reply count.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+
+  "postActionImprove": "Improve",
+
+  "@postActionImprove": {
+    "description": "Post-card action button that escalates the post into the wiki editor."
+  },
+
+  "postActionContext": "Context",
+
+  "@postActionContext": {
+    "description": "Post-card action button that opens the add-context sheet (community notes)."
+  },
+
+  "postActionTags": "Tags",
+
+  "@postActionTags": {
+    "description": "Post-card action button that opens the tag-repair sheet."
+  },
+
+  "postOptionsReport": "Report",
+
+  "@postOptionsReport": {
+    "description": "Row in the post's overflow menu that opens the moderation (flag) sheet."
+  },
+
+  "postOptionsViewRawEvent": "View raw event",
+
+  "@postOptionsViewRawEvent": {
+    "description": "Row in the post's overflow menu that opens the raw event debug screen."
+  },
+
+  "blockTagConfirmTitle": "Block #{tag}?",
+
+  "@blockTagConfirmTitle": {
+    "description": "Title of the confirmation dialog for blocking a tag (long-press fast path on a post's tag chip).",
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
+
+  "blockTagConfirmBody": "Nothing carrying a blocked tag is stored on this device. Held posts with the tag are deleted (your own survive). Unblock anytime from the tag browser - the tag starts empty again.",
+
+  "@blockTagConfirmBody": {
+    "description": "Body of the block-tag confirmation dialog: what blocking stores, what it deletes, and how to undo."
+  },
+
+  "blockTagConfirmAction": "Block",
+
+  "@blockTagConfirmAction": {
+    "description": "The confirming (destructive) button of the block-tag confirmation dialog."
+  },
+
+  "blockTagBlocked": "#{tag} blocked",
+
+  "@blockTagBlocked": {
+    "description": "Snack-bar confirmation after a tag was blocked.",
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
+
+  "blockTagFailed": "Could not block the tag - try again",
+
+  "@blockTagFailed": {
+    "description": "Snack-bar error shown when blocking a tag failed."
+  },
+
+  "postHiddenFlaggedAsSpam": "Hidden — flagged as spam by {count, plural, =1{1 person} other{{count} people}} you see",
+
+  "@postHiddenFlaggedAsSpam": {
+    "description": "The reveal row shown where a post's prose is hidden behind an applied spam label: who flagged it. The flagger count is a plural (person/people) and must be a typed int placeholder so Czech one/few/many work.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+
+  "postHiddenShowAnyway": "Show anyway",
+
+  "@postHiddenShowAnyway": {
+    "description": "Button on the hidden-post reveal row that lifts the hide effect for this viewer."
+  },
+
+  "postFlagPrompt": "Someone flagged this as \"{value}\" ({count, plural, =1{1 flag} other{{count} flags}}). Agree?",
+
+  "@postFlagPrompt": {
+    "description": "The middle-tier moderation prompt on a post card: the label value someone applied, its flag count, and the question. The flag count is a plural (flag/flags) and must be a typed int placeholder so Czech one/few/many work.",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+
+  "postFlagAgree": "Agree",
+
+  "@postFlagAgree": {
+    "description": "Button on the moderation prompt row that casts an agreeing vote (applies the label for this viewer)."
+  },
+
+  "postFlagDisagree": "Disagree",
+
+  "@postFlagDisagree": {
+    "description": "Button on the moderation prompt row that casts a disagreeing vote (lowers the flagger's flagging-trust)."
+  },
+
+  "postMediaResolving": "resolving…",
+
+  "@postMediaResolving": {
+    "description": "Placeholder caption while the media plane resolves an attachment by its content hash."
+  },
+
+  "postMediaUnavailable": "unavailable",
+
+  "@postMediaUnavailable": {
+    "description": "Placeholder caption for an attachment the media plane could not resolve."
+  },
+
+  "authorTrustOverallScore": "Overall Trust Score",
+
+  "@authorTrustOverallScore": {
+    "description": "Label above the author's overall WoT trust score in the author trust sheet."
+  },
+
+  "authorTrustNoData": "No trust data yet",
+
+  "@authorTrustNoData": {
+    "description": "Stand-in shown in place of a trust score when the author has none yet."
+  },
+
+  "authorTrustViewProfile": "View Profile",
+
+  "@authorTrustViewProfile": {
+    "description": "Button in the author trust sheet that opens the author's profile screen."
+  },
+
+  "moderationReportPost": "Report post",
+
+  "@moderationReportPost": {
+    "description": "Title of the report (flag) sheet."
+  },
+
+  "moderationFlagIntro": "Flag {nickname}''s post. Flags are WoT-weighted: they filter or collapse content in your own feed only — nothing is removed for anyone else.",
+
+  "@moderationFlagIntro": {
+    "description": "Intro of the report sheet, addressed to the post author's nickname: what a flag is and what it does and does not do. The double single-quote is the ICU escape for a literal apostrophe.",
+    "placeholders": {
+      "nickname": {
+        "type": "String"
+      }
+    }
+  },
+
+  "moderationGroupWarnings": "Warnings",
+
+  "@moderationGroupWarnings": {
+    "description": "Group heading over the warning-severity reasons in the report sheet."
+  },
+
+  "moderationGroupNotes": "Notes",
+
+  "@moderationGroupNotes": {
+    "description": "Group heading over the neutral-note reasons in the report sheet."
+  },
+
+  "moderationGroupPositive": "Positive",
+
+  "@moderationGroupPositive": {
+    "description": "Group heading over the positive-signal reasons in the report sheet."
+  },
+
+  "moderationReasonSpam": "Spam",
+
+  "@moderationReasonSpam": {
+    "description": "Report reason chip: the post is spam."
+  },
+
+  "moderationReasonHarassment": "Harassment",
+
+  "@moderationReasonHarassment": {
+    "description": "Report reason chip: the post is harassment."
+  },
+
+  "moderationReasonMisinformation": "Misinformation",
+
+  "@moderationReasonMisinformation": {
+    "description": "Report reason chip: the post is misinformation."
+  },
+
+  "moderationReasonIllegal": "Illegal content",
+
+  "@moderationReasonIllegal": {
+    "description": "Report reason chip: the post is illegal content."
+  },
+
+  "moderationReasonOffTopic": "Off-topic (picks a tag)",
+
+  "@moderationReasonOffTopic": {
+    "description": "Report reason chip: the post does not belong on one of its tags; picking it opens the tag picker."
+  },
+
+  "moderationReasonNsfw": "NSFW (self-label allowed)",
+
+  "@moderationReasonNsfw": {
+    "description": "Report reason chip: the post is not safe for work; authors may apply this to their own posts."
+  },
+
+  "moderationReasonMissingSource": "Missing source",
+
+  "@moderationReasonMissingSource": {
+    "description": "Report reason chip: the post lacks a source for its claims."
+  },
+
+  "moderationReasonOutdated": "Outdated",
+
+  "@moderationReasonOutdated": {
+    "description": "Report reason chip: the post's content is outdated."
+  },
+
+  "moderationReasonCwViolence": "Content warning: violence",
+
+  "@moderationReasonCwViolence": {
+    "description": "Report reason chip: the post needs a violence content warning."
+  },
+
+  "moderationReasonCwGore": "Content warning: gore",
+
+  "@moderationReasonCwGore": {
+    "description": "Report reason chip: the post needs a gore content warning."
+  },
+
+  "moderationReasonCwSexual": "Content warning: sexual",
+
+  "@moderationReasonCwSexual": {
+    "description": "Report reason chip: the post needs a sexual-content warning."
+  },
+
+  "moderationReasonWellSourced": "Well sourced",
+
+  "@moderationReasonWellSourced": {
+    "description": "Positive report reason chip: the post is well sourced."
+  },
+
+  "moderationReasonGoodFaith": "Good faith",
+
+  "@moderationReasonGoodFaith": {
+    "description": "Positive report reason chip: the post is written in good faith."
+  },
+
+  "moderationOffTopicForWhichTag": "Off-topic for which tag?",
+
+  "@moderationOffTopicForWhichTag": {
+    "description": "Label above the tag picker shown when the off-topic reason is selected."
+  },
+
+  "moderationCustomValueHint": "Custom value (optional, open vocabulary)",
+
+  "@moderationCustomValueHint": {
+    "description": "Hint of the custom label-value field in the report sheet."
+  },
+
+  "moderationReasonHint": "Reason (optional)",
+
+  "@moderationReasonHint": {
+    "description": "Hint of the free-text reason field in the report sheet."
+  },
+
+  "moderationBlockTagSection": "Block a tag",
+
+  "@moderationBlockTagSection": {
+    "description": "Heading of the tag-block section at the bottom of the report sheet."
+  },
+
+  "moderationBlockTagExplanation": "Never store anything carrying a blocked tag on this device. Your own posts survive it.",
+
+  "@moderationBlockTagExplanation": {
+    "description": "Explains what blocking a tag does, under the tag-block section heading."
+  },
+
+  "moderationSubmitReport": "Submit report",
+
+  "@moderationSubmitReport": {
+    "description": "Submit button of the report sheet."
+  },
+
+  "moderationPickOffTopicTag": "Pick which tag the post is off-topic for",
+
+  "@moderationPickOffTopicTag": {
+    "description": "Snack-bar validation error when submitting the off-topic reason without picking a tag."
+  },
+
+  "moderationReportSubmitted": "Report submitted",
+
+  "@moderationReportSubmitted": {
+    "description": "Snack-bar confirmation after a report (flag) was submitted."
+  },
+
+  "moderationReportFailed": "Report not submitted: {error}",
+
+  "@moderationReportFailed": {
+    "description": "Snack-bar error shown when submitting a report failed.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+
+  "tagAliasNameOtherSpelling": "name the OTHER spelling of the same tag",
+
+  "@tagAliasNameOtherSpelling": {
+    "description": "Snack-bar validation error when the alias sheet's other-spelling field is empty or equals the seed tag."
+  },
+
+  "tagAliasDeclared": "alias declared",
+
+  "@tagAliasDeclared": {
+    "description": "Snack-bar confirmation after an alias declaration was signed and sent."
+  },
+
+  "tagAliasDeclareFailed": "declare failed: {error}",
+
+  "@tagAliasDeclareFailed": {
+    "description": "Snack-bar error shown when an alias declaration failed.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+
+  "tagAliasOtherSpellingsOf": "other spellings of #{tag}",
+
+  "@tagAliasOtherSpellingsOf": {
+    "description": "Title of the alias sheet: the tag whose spelling group the user is extending.",
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
+
+  "tagAliasRailExplanation": "the related-posts rail folds the two spellings together for discovery ranking",
+
+  "@tagAliasRailExplanation": {
+    "description": "Subtitle of the alias sheet: what the declaration does downstream."
+  },
+
+  "tagAliasNoneYet": "no declared aliases yet — be the first to pin one",
+
+  "@tagAliasNoneYet": {
+    "description": "Empty state of the alias sheet's list of already-declared aliases."
+  },
+
+  "tagAliasOtherSpellingHint": "another spelling, e.g. dune-herbert",
+
+  "@tagAliasOtherSpellingHint": {
+    "description": "Hint of the alias sheet's other-spelling input field."
+  },
+
+  "tagAliasDeclareButton": "declare",
+
+  "@tagAliasDeclareButton": {
+    "description": "The alias sheet's submit button."
+  },
+
+  "tagRepairTitle": "Suggest Tag Repair",
+
+  "@tagRepairTitle": {
+    "description": "Title of the tag-repair sheet."
+  },
+
+  "tagRepairCurrentTags": "Current tags:",
+
+  "@tagRepairCurrentTags": {
+    "description": "Label above the post's current tag chips in the tag-repair sheet."
+  },
+
+  "tagRepairSuggestedTags": "Suggested tags:",
+
+  "@tagRepairSuggestedTags": {
+    "description": "Label above the wrongly-attached tags picked for dispute in the tag-repair sheet."
+  },
+
+  "tagRepairSearchHint": "Search tags...",
+
+  "@tagRepairSearchHint": {
+    "description": "Hint of the tag search field in the tag-repair sheet."
+  },
+
+  "tagRepairAddTag": "Add tag",
+
+  "@tagRepairAddTag": {
+    "description": "Button that reveals the tag search field in the tag-repair sheet."
+  },
+
+  "tagRepairReasonHint": "Why should the tags be different? (optional)",
+
+  "@tagRepairReasonHint": {
+    "description": "Hint of the free-text reason field in the tag-repair sheet."
+  },
+
+  "tagRepairSubmit": "Submit Repair",
+
+  "@tagRepairSubmit": {
+    "description": "Submit button of the tag-repair sheet."
+  },
+
+  "tagRepairSubmitted": "Tag repair submitted",
+
+  "@tagRepairSubmitted": {
+    "description": "Snack-bar confirmation after a tag repair was submitted."
+  },
+
+  "tagRepairFailed": "Tag repair not submitted: {error}",
+
+  "@tagRepairFailed": {
+    "description": "Snack-bar error shown when submitting a tag repair failed.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+
+  "settingsSectionNetwork": "Network",
+
+  "@settingsSectionNetwork": {
+    "description": "Header of the Settings section for connectivity-related sub-screens (relays, sync, P2P swarm)."
+  },
+
+  "settingsRelaysPeersTitle": "Relays & Peers",
+
+  "@settingsRelaysPeersTitle": {
+    "description": "Title of the Settings row that opens the node/relay status screen."
+  },
+
+  "settingsRelaysPeersSubtitle": "Manage connected Yggdrasil nodes",
+
+  "@settingsRelaysPeersSubtitle": {
+    "description": "Subtitle of the Relays & Peers row in Settings. Yggdrasil is a proper noun (the overlay network), not translated."
+  },
+
+  "settingsDataSyncTitle": "Data Sync",
+
+  "@settingsDataSyncTitle": {
+    "description": "Title of the (placeholder) Settings row for background sync configuration."
+  },
+
+  "settingsDataSyncSubtitle": "Configure background sync intervals",
+
+  "@settingsDataSyncSubtitle": {
+    "description": "Subtitle of the Data Sync row in Settings."
+  },
+
+  "settingsDataSyncComingSoon": "Data Sync settings coming soon",
+
+  "@settingsDataSyncComingSoon": {
+    "description": "Snack-bar shown when the Data Sync row is tapped: the sub-screen does not exist yet."
+  },
+
+  "settingsP2pSwarmSubtitle": "Bitswap media sharing & community stats",
+
+  "@settingsP2pSwarmSubtitle": {
+    "description": "Subtitle of the P2P Swarm row in Settings. Bitswap is a protocol proper noun, not translated."
+  },
+
+  "settingsSectionMedia": "Media",
+
+  "@settingsSectionMedia": {
+    "description": "Header of the Settings section for media and storage sub-screens."
+  },
+
+  "settingsCachedMediaSubtitle": "What this node stores and serves to peers",
+
+  "@settingsCachedMediaSubtitle": {
+    "description": "Subtitle of the Cached Media row in Settings."
+  },
+
+  "settingsStorageSubtitle": "Cache budgets for notes from followed authors and tags",
+
+  "@settingsStorageSubtitle": {
+    "description": "Subtitle of the Storage row in Settings (cache budget configuration)."
+  },
+
+  "settingsSectionIdentity": "Identity",
+
+  "@settingsSectionIdentity": {
+    "description": "Header of the Settings section for keys and profile."
+  },
+
+  "settingsKeysSecurityTitle": "Keys & Security",
+
+  "@settingsKeysSecurityTitle": {
+    "description": "Title of the (placeholder) Settings row for cryptographic key management."
+  },
+
+  "settingsKeysSecuritySubtitle": "Manage your cryptographic identity",
+
+  "@settingsKeysSecuritySubtitle": {
+    "description": "Subtitle of the Keys & Security row in Settings."
+  },
+
+  "settingsKeysComingSoon": "Key management coming soon",
+
+  "@settingsKeysComingSoon": {
+    "description": "Snack-bar shown when the Keys & Security row is tapped: the sub-screen does not exist yet."
+  },
+
+  "settingsProfileDetailsTitle": "Profile Details",
+
+  "@settingsProfileDetailsTitle": {
+    "description": "Title of the Settings row that opens the profile editor."
+  },
+
+  "settingsProfileDetailsSubtitle": "Update nickname and avatar",
+
+  "@settingsProfileDetailsSubtitle": {
+    "description": "Subtitle of the Profile Details row in Settings."
+  },
+
+  "settingsSectionWot": "Web of Trust (WoT)",
+
+  "@settingsSectionWot": {
+    "description": "Header of the Settings section for web-of-trust configuration. WoT is the established abbreviation of Web of Trust; keep it or expand per target-language convention."
+  },
+
+  "settingsTrustThresholdsTitle": "Trust Thresholds",
+
+  "@settingsTrustThresholdsTitle": {
+    "description": "Title of the (placeholder) Settings row for web-of-trust thresholds."
+  },
+
+  "settingsTrustThresholdsSubtitle": "Filter content by minimum network accuracy",
+
+  "@settingsTrustThresholdsSubtitle": {
+    "description": "Subtitle of the Trust Thresholds row in Settings."
+  },
+
+  "settingsTrustThresholdsComingSoon": "Trust threshold settings coming soon",
+
+  "@settingsTrustThresholdsComingSoon": {
+    "description": "Snack-bar shown when the Trust Thresholds row is tapped: the sub-screen does not exist yet."
+  },
+
+  "settingsTrustedContactsTitle": "Trusted Contacts",
+
+  "@settingsTrustedContactsTitle": {
+    "description": "Title of the (placeholder) Settings row for managing the direct trust graph."
+  },
+
+  "settingsTrustedContactsSubtitle": "Manage your direct trust graph",
+
+  "@settingsTrustedContactsSubtitle": {
+    "description": "Subtitle of the Trusted Contacts row in Settings."
+  },
+
+  "settingsTrustedContactsComingSoon": "Trusted contacts management coming soon",
+
+  "@settingsTrustedContactsComingSoon": {
+    "description": "Snack-bar shown when the Trusted Contacts row is tapped: the sub-screen does not exist yet."
+  },
+
+  "settingsSectionAbout": "About",
+
+  "@settingsSectionAbout": {
+    "description": "Header of the Settings section showing app metadata."
+  },
+
+  "settingsVersionTitle": "Hyfae version",
+
+  "@settingsVersionTitle": {
+    "description": "Title of the row showing the app version. Hyfae is the app's proper name, not translated."
+  },
+
+  "settingsLabelEffectsTitle": "Label effects",
+
+  "@settingsLabelEffectsTitle": {
+    "description": "Title of the moderation kill-switch toggle on the Settings screen."
+  },
+
+  "settingsLabelEffectsSubtitle": "Let trusted flags blur, hide, or detach content. Off: badges only",
+
+  "@settingsLabelEffectsSubtitle": {
+    "description": "Subtitle of the moderation kill-switch toggle: what acting on labels does, and what turning it off leaves."
+  },
+
+  "p2pSwarmTitle": "P2P Swarm",
+
+  "@p2pSwarmTitle": {
+    "description": "Title of the P2P swarm screen (also used as the Settings row title for it). P2P is a universal abbreviation."
+  },
+
+  "cachedMediaTitle": "Cached Media",
+
+  "@cachedMediaTitle": {
+    "description": "Title of the cached-media screen (also used as the Settings row title for it)."
+  },
+
+  "nodeStatusTitle": "Node Status",
+
+  "@nodeStatusTitle": {
+    "description": "Title of the node/relay status screen."
+  },
+
+  "nodeStatusConnectedRelays": "Connected Relays",
+
+  "@nodeStatusConnectedRelays": {
+    "description": "Section header over the list of relays this node is connected to."
+  },
+
+  "nodeStatusRelayIntelligence": "Relay Intelligence",
+
+  "@nodeStatusRelayIntelligence": {
+    "description": "Section header over the follow-coverage summary (which relays cover which followed authors)."
+  },
+
+  "nodeStatusNoRelays": "No connected relays found natively.",
+
+  "@nodeStatusNoRelays": {
+    "description": "Empty state of the connected-relay list."
+  },
+
+  "nodeStatusPinnedRelay": "Pinned relay",
+
+  "@nodeStatusPinnedRelay": {
+    "description": "Relay list subtitle for a relay the user explicitly pinned."
+  },
+
+  "nodeStatusPinnedDisabled": "Pinned - disabled",
+
+  "@nodeStatusPinnedDisabled": {
+    "description": "Relay list subtitle for a pinned relay that is currently disabled."
+  },
+
+  "nodeStatusFallbackRelay": "Bootstrap fallback relay",
+
+  "@nodeStatusFallbackRelay": {
+    "description": "Relay list subtitle for a relay that came from the built-in bootstrap list."
+  },
+
+  "nodeStatusFallbackDisabled": "Bootstrap fallback - disabled",
+
+  "@nodeStatusFallbackDisabled": {
+    "description": "Relay list subtitle for a bootstrap fallback relay that is currently disabled."
+  },
+
+  "nodeStatusDiscoveredRelay": "Discovered relay",
+
+  "@nodeStatusDiscoveredRelay": {
+    "description": "Relay list subtitle for a relay discovered via the network."
+  },
+
+  "nodeStatusDiscoveredDisabled": "Discovered - disabled",
+
+  "@nodeStatusDiscoveredDisabled": {
+    "description": "Relay list subtitle for a discovered relay that is currently disabled."
+  },
+
+  "nodeStatusEnable": "Enable",
+
+  "@nodeStatusEnable": {
+    "description": "Relay row menu item: turn the disabled relay back on."
+  },
+
+  "nodeStatusDisable": "Disable",
+
+  "@nodeStatusDisable": {
+    "description": "Relay row menu item: turn the relay off."
+  },
+
+  "nodeStatusTypeGeneral": "General",
+
+  "@nodeStatusTypeGeneral": {
+    "description": "Relay row menu item: set the relay to general purpose (read and write)."
+  },
+
+  "nodeStatusTypeInbox": "Inbox (read)",
+
+  "@nodeStatusTypeInbox": {
+    "description": "Relay row menu item: set the relay to a read-only inbox relay. The parenthetical says which direction it carries."
+  },
+
+  "nodeStatusTypeOutbox": "Outbox (write)",
+
+  "@nodeStatusTypeOutbox": {
+    "description": "Relay row menu item: set the relay to a write-only outbox relay. The parenthetical says which direction it carries."
+  },
+
+  "nodeStatusRemove": "Remove",
+
+  "@nodeStatusRemove": {
+    "description": "Relay row menu item: forget the relay entirely."
+  },
+
+  "nodeStatusActionAddRelay": "add relay",
+
+  "@nodeStatusActionAddRelay": {
+    "description": "Action phrase interpolated into nodeStatusMutateFailed when adding a relay failed. Lowercase in English because it sits mid-sentence; Czech uses the infinitive clause the sentence needs."
+  },
+
+  "nodeStatusActionRemoveRelay": "remove relay",
+
+  "@nodeStatusActionRemoveRelay": {
+    "description": "Action phrase interpolated into nodeStatusMutateFailed when removing a relay failed."
+  },
+
+  "nodeStatusActionEnableRelay": "enable relay",
+
+  "@nodeStatusActionEnableRelay": {
+    "description": "Action phrase interpolated into nodeStatusMutateFailed when enabling a relay failed."
+  },
+
+  "nodeStatusActionDisableRelay": "disable relay",
+
+  "@nodeStatusActionDisableRelay": {
+    "description": "Action phrase interpolated into nodeStatusMutateFailed when disabling a relay failed."
+  },
+
+  "nodeStatusActionSetRelayType": "set relay type",
+
+  "@nodeStatusActionSetRelayType": {
+    "description": "Action phrase interpolated into nodeStatusMutateFailed when changing a relay's type failed."
+  },
+
+  "nodeStatusMutateFailed": "Could not {action}: {error}",
+
+  "@nodeStatusMutateFailed": {
+    "description": "Snack-bar shown when a relay-list mutation (add/remove/enable/disable/set type) was rejected by the backend.",
+    "placeholders": {
+      "action": {
+        "type": "String"
+      },
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+
+  "nodeStatusCoverageEmpty": "Follow people to see relay coverage.",
+
+  "@nodeStatusCoverageEmpty": {
+    "description": "Empty state of the relay-coverage section: nothing is followed yet."
+  },
+
+  "nodeStatusReachableFollows": "Reachable: {reachable}/{total, plural, =1{1 follow} other{{total} follows}} ({percent}%)",
+
+  "@nodeStatusReachableFollows": {
+    "description": "Readout of how many followed authors are reachable through the connected relays. The plural hangs off the total count of follows; Czech needs one/few/many/other there, so the noun must stay inside this one ICU message rather than being concatenated outside it.",
+    "placeholders": {
+      "reachable": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "percent": {
+        "type": "String"
+      }
+    }
+  },
+
+  "nodeStatusRefresh": "Refresh",
+
+  "@nodeStatusRefresh": {
+    "description": "Button that re-fetches the relay coverage data."
+  },
+
+  "nodeStatusRelayCovers": "{covered, plural, =1{1 cover} other{{covered} covers}} ({unique} unique)",
+
+  "@nodeStatusRelayCovers": {
+    "description": "Per-relay line in the coverage list: how many followed authors this relay covers, and how many of those only this relay covers. The plural hangs off the covered count.",
+    "placeholders": {
+      "covered": {
+        "type": "int"
+      },
+      "unique": {
+        "type": "int"
+      }
+    }
+  },
+
+  "nodeStatusCoverageUnavailable": "Coverage unavailable: {error}",
+
+  "@nodeStatusCoverageUnavailable": {
+    "description": "Error state of the relay-coverage section.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+
+  "nodeStatusRetry": "Retry",
+
+  "@nodeStatusRetry": {
+    "description": "Button that retries loading the relay coverage data."
+  },
+
+  "nodeStatusLoadError": "Error: {error}",
+
+  "@nodeStatusLoadError": {
+    "description": "Error state of the connected-relay list when the backend query failed.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+
+  "swarmToggleFailed": "Failed: {error}",
+
+  "@swarmToggleFailed": {
+    "description": "Snack-bar shown when starting or stopping the P2P swarm failed.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+
+  "swarmActive": "Swarm Active",
+
+  "@swarmActive": {
+    "description": "Status line on the swarm screen while the swarm is running."
+  },
+
+  "swarmInactive": "Swarm Inactive",
+
+  "@swarmInactive": {
+    "description": "Status line on the swarm screen while the swarm is stopped."
+  },
+
+  "swarmP2pUnavailable": "P2P is not available on this platform. Seeder discovery and community stats still work via Nostr.",
+
+  "@swarmP2pUnavailable": {
+    "description": "Note on the swarm screen for platforms (e.g. the web tier) without libp2p. Nostr is a proper noun, not translated."
+  },
+
+  "swarmPeerIdLabel": "Peer ID",
+
+  "@swarmPeerIdLabel": {
+    "description": "Row label for this node's P2P peer identifier."
+  },
+
+  "swarmConnectedPeers": "{count, plural, =1{Connected Peer} other{Connected Peers}}",
+
+  "@swarmConnectedPeers": {
+    "description": "Row label for how many peers the swarm is connected to. A count with a noun: one ICU plural, Czech needs one/few/many/other.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+
+  "swarmListenAddressLabel": "Listen Address",
+
+  "@swarmListenAddressLabel": {
+    "description": "Row label for the address the swarm listens on."
+  },
+
+  "swarmConfigurationTitle": "Configuration",
+
+  "@swarmConfigurationTitle": {
+    "description": "Section header over the swarm's configurable knobs (listen port, node role)."
+  },
+
+  "swarmListenPortLabel": "Listen Port",
+
+  "@swarmListenPortLabel": {
+    "description": "Label of the numeric field for the swarm's listen port."
+  },
+
+  "swarmNodeRoleLabel": "Node Role",
+
+  "@swarmNodeRoleLabel": {
+    "description": "Label of the row showing this node's role in the swarm (server/desktop/mobile)."
+  },
+
+  "swarmStatsLeaderboardTitle": "P2P Stats & Leaderboard",
+
+  "@swarmStatsLeaderboardTitle": {
+    "description": "Title of the Settings row that opens the swarm stats screen."
+  },
+
+  "swarmStatsLeaderboardSubtitle": "View contribution metrics",
+
+  "@swarmStatsLeaderboardSubtitle": {
+    "description": "Subtitle of the P2P Stats & Leaderboard row in the swarm settings screen."
+  },
+
+  "swarmCachedMediaSubtitle": "See what''s being cached & provided",
+
+  "@swarmCachedMediaSubtitle": {
+    "description": "Subtitle of the Cached Media row in the swarm settings screen. The apostrophe must be doubled ('') in the ARB value because ICU treats a single quote as an escape character under use-escaping."
+  },
+
+  "swarmLoadError": "Error: {error}",
+
+  "@swarmLoadError": {
+    "description": "Generic error state for the swarm screens when the backend query failed.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+
+  "swarmStatsTitle": "P2P Stats",
+
+  "@swarmStatsTitle": {
+    "description": "Title of the P2P stats and leaderboard screen."
+  },
+
+  "swarmStatsYourNode": "Your Node",
+
+  "@swarmStatsYourNode": {
+    "description": "Section header over this node's own swarm counters."
+  },
+
+  "swarmStatsSent": "Sent",
+
+  "@swarmStatsSent": {
+    "description": "Stat tile label for bytes sent to peers."
+  },
+
+  "swarmStatsReceived": "Received",
+
+  "@swarmStatsReceived": {
+    "description": "Stat tile label for bytes received from peers."
+  },
+
+  "swarmStatsBlocks": "{count, plural, =1{1 block} other{{count} blocks}}",
+
+  "@swarmStatsBlocks": {
+    "description": "Sub-label under the byte counters: how many blocks that was. A count with a noun: one ICU plural, Czech needs one/few/many/other.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+
+  "swarmStatsLocalBlocks": "Local Blocks",
+
+  "@swarmStatsLocalBlocks": {
+    "description": "Stat tile label for how many blocks this node stores."
+  },
+
+  "swarmStatsSeeding": "seeding",
+
+  "@swarmStatsSeeding": {
+    "description": "Sub-label under the local-blocks counter: they are being served to peers."
+  },
+
+  "swarmStatsPeersLabel": "Peers",
+
+  "@swarmStatsPeersLabel": {
+    "description": "Stat tile label for the connected-peer count (the count itself is the value above the label, so no plural here)."
+  },
+
+  "swarmStatsExchangedWith": "exchanged with",
+
+  "@swarmStatsExchangedWith": {
+    "description": "Sub-label under the peer counter: data has been exchanged with them."
+  },
+
+  "swarmStatsUnavailable": "Stats not available (swarm may not be running)",
+
+  "@swarmStatsUnavailable": {
+    "description": "Error state of the local swarm stats card."
+  },
+
+  "swarmStatsCommunityLeaderboard": "Community Leaderboard",
+
+  "@swarmStatsCommunityLeaderboard": {
+    "description": "Section header over the peer-attested contribution ranking."
+  },
+
+  "swarmStatsEmptyLeaderboard": "No peer attestations received yet. As nodes exchange data and attest for each other, contributors will appear here.",
+
+  "@swarmStatsEmptyLeaderboard": {
+    "description": "Empty state of the community leaderboard."
+  },
+
+  "swarmStatsMemberRow": "{served} served  |  {blocks, plural, =1{1 block} other{{blocks} blocks}}  |  {attesters, plural, =1{1 attester} other{{attesters} attesters}}",
+
+  "@swarmStatsMemberRow": {
+    "description": "Contribution summary line under a leaderboard entry: byte amount served, blocks served, attesting peers. Three plural-capable counts in one message; the byte amount is a pre-formatted string (unit glyph), while blocks and attesters are int plurals. Czech needs one/few/many/other for each plural.",
+    "placeholders": {
+      "served": {
+        "type": "String"
+      },
+      "blocks": {
+        "type": "int"
+      },
+      "attesters": {
+        "type": "int"
+      }
+    }
+  },
+
+  "cachedMediaEmpty": "Nothing cached yet. Content you upload or fetch from peers over Bitswap will show up here.",
+
+  "@cachedMediaEmpty": {
+    "description": "Empty state of the cached-media screen. Bitswap is a protocol proper noun, not translated."
+  },
+
+  "cachedMediaItems": "Items",
+
+  "@cachedMediaItems": {
+    "description": "Summary stat label for the total number of cached items (the count itself is the value above the label)."
+  },
+
+  "cachedMediaOwnUploads": "Own uploads",
+
+  "@cachedMediaOwnUploads": {
+    "description": "Summary stat label for how many of the cached items this node itself uploaded."
+  },
+
+  "cachedMediaFromPeers": "From peers",
+
+  "@cachedMediaFromPeers": {
+    "description": "Summary stat label for how many of the cached items came from other peers."
+  },
+
+  "cachedMediaTotal": "Total",
+
+  "@cachedMediaTotal": {
+    "description": "Summary stat label for the total cached size (a pre-formatted byte string is the value above the label)."
+  },
+
+  "cachedMediaUnknownType": "unknown",
+
+  "@cachedMediaUnknownType": {
+    "description": "Stand-in MIME type shown in a media row when the type is not known. Lowercase in English because it sits in a MIME-type slot."
+  },
+
+  "cachedMediaFromAuthor": "from {author}",
+
+  "@cachedMediaFromAuthor": {
+    "description": "Tail of a media row's metadata line: which peer the content came from. The author is a truncated pubkey, data, not translated.",
+    "placeholders": {
+      "author": {
+        "type": "String"
+      }
+    }
+  },
+
+  "cachedMediaMineBadge": "MINE",
+
+  "@cachedMediaMineBadge": {
+    "description": "Badge on a cached-media row for content this node itself uploaded. All caps in English; keep it visually compact, it is a badge."
+  },
+
+  "cachedMediaBadge": "CACHED",
+
+  "@cachedMediaBadge": {
+    "description": "Badge on a cached-media row for content fetched from another peer. All caps in English; keep it visually compact, it is a badge."
+  },
+
+  "commonFollow": "Follow",
+
+  "@commonFollow": {
+    "description": "Generic Follow action button (profile FAB, author follow toggle, search result row, bazaar item row)."
+  },
+
+  "commonUnfollow": "Unfollow",
+
+  "@commonUnfollow": {
+    "description": "Generic Unfollow action button and tooltip on the profile's follows list."
+  },
+
+  "commonFollowFailed": "Follow failed: {error}",
+
+  "@commonFollowFailed": {
+    "description": "Snack-bar shown when a follow action failed. Collapses the former follow/unfollow ternary into one message per verb.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+
+  "commonUnfollowFailed": "Unfollow failed: {error}",
+
+  "@commonUnfollowFailed": {
+    "description": "Snack-bar shown when an unfollow action failed.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+
+  "profileTitle": "profile",
+
+  "@profileTitle": {
+    "description": "App-bar title of the profile screen. Lowercase in English on purpose; keep the casing style of the original."
+  },
+
+  "profileTabPosts": "Posts",
+
+  "@profileTabPosts": {
+    "description": "Profile tab: the author's posts."
+  },
+
+  "profileTabCorrections": "Corrections",
+
+  "@profileTabCorrections": {
+    "description": "Profile tab: corrections shared on the author's posts."
+  },
+
+  "profileTabReputation": "Reputation",
+
+  "@profileTabReputation": {
+    "description": "Profile tab: trust reputation."
+  },
+
+  "profileFollowsLoadFailed": "Failed to load follows: {error}",
+
+  "@profileFollowsLoadFailed": {
+    "description": "Error state of the profile screen when the follows list could not be loaded.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+
+  "profileExtendNetworkTitle": "Extend the Network",
+
+  "@profileExtendNetworkTitle": {
+    "description": "Title of the follow-by-npub bottom sheet."
+  },
+
+  "profileExtendNetworkBody": "Connect with another node to grow your local Web of Trust. You need their public identifier (npub).",
+
+  "@profileExtendNetworkBody": {
+    "description": "Explanatory body of the follow-by-npub bottom sheet."
+  },
+
+  "profileTargetNodeIdentifier": "Target Node Identifier (npub)",
+
+  "@profileTargetNodeIdentifier": {
+    "description": "Label of the npub input field in the follow-by-npub sheet."
+  },
+
+  "profileNoLocalIdentity": "No Local Identity found",
+
+  "@profileNoLocalIdentity": {
+    "description": "Snack-bar when the follow-by-npub sheet runs without a local identity."
+  },
+
+  "profileInvalidPubkey": "Not a valid pubkey or npub",
+
+  "@profileInvalidPubkey": {
+    "description": "Snack-bar when the pasted identifier is neither a hex pubkey nor an npub."
+  },
+
+  "profileOwnKeyNotAFollow": "That is your own key — following yourself is not a follow",
+
+  "@profileOwnKeyNotAFollow": {
+    "description": "Snack-bar when the user pastes their own key into the follow sheet."
+  },
+
+  "profileFollowedQueued": "Followed. Contact list broadcast queued.",
+
+  "@profileFollowedQueued": {
+    "description": "Success snack-bar after a follow was applied and the contact-list publish queued."
+  },
+
+  "profileUnfollowed": "Unfollowed",
+
+  "@profileUnfollowed": {
+    "description": "Success snack-bar after an unfollow."
+  },
+
+  "profileKeyCopied": "Public key copied to clipboard",
+
+  "@profileKeyCopied": {
+    "description": "Snack-bar after copying the profile's public key."
+  },
+
+  "profileFollowsSection": "Follows",
+
+  "@profileFollowsSection": {
+    "description": "Section header above the local user's follows list on their own profile."
+  },
+
+  "profileNoConnections": "No direct connections yet.",
+
+  "@profileNoConnections": {
+    "description": "Empty state when the local user follows no one."
+  },
+
+  "profileYou": "you",
+
+  "@profileYou": {
+    "description": "Fallback display name on the own profile header when no kind-0 name is stored."
+  },
+
+  "profileExternalNode": "external node",
+
+  "@profileExternalNode": {
+    "description": "Subtitle under another user's profile header."
+  },
+
+  "profileLocalNode": "local node",
+
+  "@profileLocalNode": {
+    "description": "Subtitle under the own profile header."
+  },
+
+  "profileNoCorrections": "No corrections shared yet.",
+
+  "@profileNoCorrections": {
+    "description": "Empty state of the Corrections tab."
+  },
+
+  "profileTrustReputation": "Trust Reputation",
+
+  "@profileTrustReputation": {
+    "description": "Section header of the Reputation tab."
+  },
+
+  "profileViewMyEvaluations": "View My Evaluations",
+
+  "@profileViewMyEvaluations": {
+    "description": "Button opening the full rating-history screen from the own profile."
+  },
+
+  "profileReputationIntroOther": "Your own view: how you have rated this author''s posts, per tag. Never an objective reputation.",
+
+  "@profileReputationIntroOther": {
+    "description": "Intro line of the Reputation tab when viewing another user: stresses the viewer-relative frame."
+  },
+
+  "profileReputationIntroSelf": "Your trust evaluations across different topics.",
+
+  "@profileReputationIntroSelf": {
+    "description": "Intro line of the Reputation tab on the own profile."
+  },
+
+  "profileTrustInAuthorTitle": "Your trust in this author",
+
+  "@profileTrustInAuthorTitle": {
+    "description": "Title of the trust-radar card on another user's profile."
+  },
+
+  "profileTrustInAuthorSubtitle": "How much you trust them per tag, from your own ratings and your friends'' shared trust. No objective reputation is shown.",
+
+  "@profileTrustInAuthorSubtitle": {
+    "description": "Subtitle of the trust-radar card on another user's profile."
+  },
+
+  "profileFriendsTrustTitle": "How your friends trust you",
+
+  "@profileFriendsTrustTitle": {
+    "description": "Title of the trust-radar card on the own profile."
+  },
+
+  "profileFriendsTrustSubtitle": "Averaged from the trust your friends shared with this node, per tag.",
+
+  "@profileFriendsTrustSubtitle": {
+    "description": "Subtitle of the trust-radar card on the own profile."
+  },
+
+  "profileEvaluationsLoadFailed": "Could not load evaluations",
+
+  "@profileEvaluationsLoadFailed": {
+    "description": "Error title on the Reputation tab when rating history failed to load."
+  },
+
+  "profileNoEvaluations": "No evaluations yet",
+
+  "@profileNoEvaluations": {
+    "description": "Empty-state title on both the profile Reputation tab and the rating-history screen."
+  },
+
+  "profileNoEvaluationsHint": "Rate posts using the Trust Compass and your history shows up here.",
+
+  "@profileNoEvaluationsHint": {
+    "description": "Empty-state body on the profile Reputation tab."
+  },
+
+  "profileNoContent": "(no content)",
+
+  "@profileNoContent": {
+    "description": "Fallback when a rating-history row has no excerpt."
+  },
+
+  "profilePostsInTag": "posts in #{tag}",
+
+  "@profilePostsInTag": {
+    "description": "Readout of the active tag filter above the author's posts.",
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
+
+  "profileClearFilter": "clear",
+
+  "@profileClearFilter": {
+    "description": "Tap target that clears the profile's tag filter."
+  },
+
+  "profileNoPostsInTag": "— no posts in #{tag} yet —",
+
+  "@profileNoPostsInTag": {
+    "description": "Empty state of the author's posts under the active tag filter.",
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
+
+  "profileNoPostsYet": "— no posts yet —",
+
+  "@profileNoPostsYet": {
+    "description": "Empty state of the own profile's posts."
+  },
+
+  "profileNoPostsFromNode": "— no posts from this node yet —",
+
+  "@profileNoPostsFromNode": {
+    "description": "Empty state of another author's posts on their profile."
+  },
+
+  "profileFriendRequests": "Friend Requests",
+
+  "@profileFriendRequests": {
+    "description": "Section header above pending incoming friend requests."
+  },
+
+  "profileWantsToBeFriends": "wants to be friends",
+
+  "@profileWantsToBeFriends": {
+    "description": "Subtitle of a pending friend-request row."
+  },
+
+  "profileFriendRequestAccepted": "Friend request accepted!",
+
+  "@profileFriendRequestAccepted": {
+    "description": "Snack-bar after accepting a friend request."
+  },
+
+  "profileFriends": "Friends",
+
+  "@profileFriends": {
+    "description": "Chip shown for an already-friended user instead of the request button."
+  },
+
+  "profileRequestPending": "Request Pending",
+
+  "@profileRequestPending": {
+    "description": "Chip shown while a friend request is pending."
+  },
+
+  "profileSendFriendRequest": "Send Friend Request",
+
+  "@profileSendFriendRequest": {
+    "description": "Button sending a friend request to the viewed author."
+  },
+
+  "profileFriendRequestSent": "Friend request sent!",
+
+  "@profileFriendRequestSent": {
+    "description": "Snack-bar after a friend request was sent."
+  },
+
+  "profileFriendRequestFailed": "Failed: {error}",
+
+  "@profileFriendRequestFailed": {
+    "description": "Snack-bar when sending a friend request failed.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+
+  "profileRatingsLoadFailed": "Could not load your ratings for this author: {error}",
+
+  "@profileRatingsLoadFailed": {
+    "description": "Error state of the viewer-relative expertise section.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+
+  "profileNotRatedYet": "You have not rated this author yet",
+
+  "@profileNotRatedYet": {
+    "description": "Empty-state title of the expertise section."
+  },
+
+  "profileNotRatedYetHint": "Expertise here is your own view: rate this author''s posts with the Trust Compass and your per-tag evaluations appear here.",
+
+  "@profileNotRatedYetHint": {
+    "description": "Empty-state body of the expertise section."
+  },
+
+  "profileTagChipSemantics": "#{tag}: {score} out of 5, {count} rated by you",
+
+  "@profileTagChipSemantics": {
+    "description": "Accessibility label of an expertise-cloud tag chip: the tag, the viewer's mean quality, and how many posts the viewer rated.",
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      },
+      "score": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+
+  "profileRestOfTags": "rest of tags",
+
+  "@profileRestOfTags": {
+    "description": "Header above the smaller pile of lower-ranked expertise tags."
+  },
+
+  "profileEditorTitle": "Edit Profile",
+
+  "@profileEditorTitle": {
+    "description": "App-bar title of the profile editor."
+  },
+
+  "profileEditorNicknameLabel": "Nickname",
+
+  "@profileEditorNicknameLabel": {
+    "description": "Label of the nickname field in the profile editor."
+  },
+
+  "profileEditorNicknameHint": "The name other users see",
+
+  "@profileEditorNicknameHint": {
+    "description": "Input hint under the nickname field."
+  },
+
+  "profileEditorAvatarLabel": "Avatar URL",
+
+  "@profileEditorAvatarLabel": {
+    "description": "Label of the avatar-URL field in the profile editor."
+  },
+
+  "profileEditorAvatarUrlHint": "https://example.com/me.png",
+
+  "@profileEditorAvatarUrlHint": {
+    "description": "Input hint under the avatar-URL field: a literal example URL, part of the copy because the guard pattern would otherwise flag the raw literal. Not user data; safe to translate if a locale ever needs it."
+  },
+
+  "profileEditorKind0Note": "Your profile is published as a standard Nostr kind-0 event — any Nostr client will show it.",
+
+  "@profileEditorKind0Note": {
+    "description": "Note under the editor explaining the kind-0 publish."
+  },
+
+  "profileEditorSaved": "Profile saved and published",
+
+  "@profileEditorSaved": {
+    "description": "Snack-bar after the profile was written and its kind-0 publish queued."
+  },
+
+  "profileEditorLoadFailed": "Could not load current profile: {error}",
+
+  "@profileEditorLoadFailed": {
+    "description": "Error state when reading the current profile into the editor failed.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+
+  "profileEditorSaveFailed": "Save failed: {error}",
+
+  "@profileEditorSaveFailed": {
+    "description": "Error state when writing the profile failed.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+
+  "dmHomeTitle": "chat",
+
+  "@dmHomeTitle": {
+    "description": "App-bar title of the DM conversation list. Lowercase in English on purpose."
+  },
+
+  "dmListLoadFailed": "Error: {error}",
+
+  "@dmListLoadFailed": {
+    "description": "Error state of the DM conversation list.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+
+  "dmNoConversations": "No conversations yet.\nStart one from a profile or a friend request.",
+
+  "@dmNoConversations": {
+    "description": "Empty state of the DM conversation list. Line 1 is the state, line 2 the way out."
+  },
+
+  "dmNoMessages": "No messages yet — say hi.",
+
+  "@dmNoMessages": {
+    "description": "Empty state of a DM thread with no history yet."
+  },
+
+  "dmMessageHint": "Message...",
+
+  "@dmMessageHint": {
+    "description": "Hint text of the DM composer input."
+  },
+
+  "dmSendFailed": "Message not sent: {error}",
+
+  "@dmSendFailed": {
+    "description": "Snack-bar when sending a DM failed (no local echo, so nothing looked delivered).",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+
+  "searchTitle": "Search",
+
+  "@searchTitle": {
+    "description": "App-bar title of the unified search screen."
+  },
+
+  "searchFieldHint": "People, tags, articles...",
+
+  "@searchFieldHint": {
+    "description": "Hint text of the search field."
+  },
+
+  "searchScopePeople": "People",
+
+  "@searchScopePeople": {
+    "description": "Search scope chip and results-section heading for people."
+  },
+
+  "searchScopeTags": "Tags",
+
+  "@searchScopeTags": {
+    "description": "Search scope chip and results-section heading for tags."
+  },
+
+  "searchScopeArticles": "Articles",
+
+  "@searchScopeArticles": {
+    "description": "Search scope chip and results-section heading for wiki articles."
+  },
+
+  "searchFailed": "Search failed: {error}",
+
+  "@searchFailed": {
+    "description": "Error state of the search screen.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+
+  "searchEmptyHint": "Search people, tags and articles you hold.",
+
+  "@searchEmptyHint": {
+    "description": "Idle-state hint shown before any query is typed."
+  },
+
+  "searchNothingFound": "Nothing found in your held data.",
+
+  "@searchNothingFound": {
+    "description": "Cold-store honesty line when the local query matched nothing."
+  },
+
+  "searchAskNetwork": "Ask the network",
+
+  "@searchAskNetwork": {
+    "description": "Button broadcasting the name-search wantlist to peers."
+  },
+
+  "searchAskingPeers": "Asking peers — found profiles appear when they answer.",
+
+  "@searchAskingPeers": {
+    "description": "Snack-bar after the network ask was broadcast."
+  },
+
+  "searchHeldPosts": "{count, plural, =1{1 held post} other{{count} held posts}}",
+
+  "@searchHeldPosts": {
+    "description": "Tag-result row subtitle: how many held posts carry the tag. Czech needs one/few/many/other, so this must stay one plural message with a typed int count.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+
+  "searchArticleBy": "by {author}",
+
+  "@searchArticleBy": {
+    "description": "Article-result row subtitle naming the author (a short key spelling).",
+    "placeholders": {
+      "author": {
+        "type": "String"
+      }
+    }
+  },
+
+  "searchFollowing": "Following",
+
+  "@searchFollowing": {
+    "description": "The people-row follow button's state when the found person is already followed."
+  },
+
+  "searchFollowFailed": "Failed: {error}",
+
+  "@searchFollowFailed": {
+    "description": "Snack-bar when following someone from the search results failed.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+
+  "bazaarTitle": "Mycelial Bazaar",
+
+  "@bazaarTitle": {
+    "description": "App-bar title of the bazaar screen."
+  },
+
+  "bazaarTabAvailable": "Available",
+
+  "@bazaarTabAvailable": {
+    "description": "Bazaar tab: offers of skills and resources."
+  },
+
+  "bazaarTabNeeded": "Needed",
+
+  "@bazaarTabNeeded": {
+    "description": "Bazaar tab: requests for skills and resources."
+  },
+
+  "bazaarLoadFailed": "Failed to load mycelial network: \n{error}",
+
+  "@bazaarLoadFailed": {
+    "description": "Error state of the bazaar screen; a newline separates label from detail.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+
+  "bazaarListingToolUnavailable": "Listing tool FFI skeleton not attached yet.",
+
+  "@bazaarListingToolUnavailable": {
+    "description": "Snack-bar from the add-resource FAB while the listing tool is not wired."
+  },
+
+  "bazaarAddResource": "Add Resource",
+
+  "@bazaarAddResource": {
+    "description": "Label of the bazaar screen's add-resource FAB."
+  },
+
+  "bazaarQuietHere": "The mycelial network is quiet here.",
+
+  "@bazaarQuietHere": {
+    "description": "Empty state of a bazaar list tab."
+  },
+
+  "bazaarTrustBadge": "{percent}% trust",
+
+  "@bazaarTrustBadge": {
+    "description": "Trust readout badge on a bazaar item card. Percent is an integer; the % sign is part of the message so locales can move it.",
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+
+  "bazaarOwner": "Owner: {owner}",
+
+  "@bazaarOwner": {
+    "description": "Bazaar item's owner line; the shortened key spelling is passed in, the substring stays in code.",
+    "placeholders": {
+      "owner": {
+        "type": "String"
+      }
+    }
+  },
+
+  "notificationsTitle": "notifications",
+
+  "@notificationsTitle": {
+    "description": "App-bar title of the notification center. Lowercase in English on purpose."
+  },
+
+  "notificationsBellTooltip": "notifications",
+
+  "@notificationsBellTooltip": {
+    "description": "Tooltip of the app-bar notification bell."
+  },
+
+  "notificationsMarkAllRead": "mark all read",
+
+  "@notificationsMarkAllRead": {
+    "description": "Action marking every notification read. Lowercase in English on purpose."
+  },
+
+  "notificationsEmpty": "nothing yet — notifications for what your node ingests appear here",
+
+  "@notificationsEmpty": {
+    "description": "Empty state of the notification history."
+  },
+
+  "notificationsHistorySection": "history",
+
+  "@notificationsHistorySection": {
+    "description": "Section header above the notification history list."
+  },
+
+  "notificationsFetchingSection": "fetching",
+
+  "@notificationsFetchingSection": {
+    "description": "Section header above in-flight wantlist queries."
+  },
+
+  "notificationsFetchingTagRange": "fetching posts tagged #{tag} from the network",
+
+  "@notificationsFetchingTagRange": {
+    "description": "Fetching-section row for a tag-range wantlist query.",
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
+
+  "notificationsFetchingAuthorRange": "fetching an author''s history from the network",
+
+  "@notificationsFetchingAuthorRange": {
+    "description": "Fetching-section row for an author-range wantlist query."
+  },
+
+  "notificationsFetchingArticleRevision": "fetching a wiki article revision from the network",
+
+  "@notificationsFetchingArticleRevision": {
+    "description": "Fetching-section row for a d-tag wantlist query."
+  },
+
+  "notificationsFetchingEvent": "fetching a missing event from the network",
+
+  "@notificationsFetchingEvent": {
+    "description": "Fetching-section row for a single-event wantlist query."
+  },
+
+  "notificationsQueryingNetwork": "querying the network ({queryId})",
+
+  "@notificationsQueryingNetwork": {
+    "description": "Fetching-section row for an unrecognized wantlist key.",
+    "placeholders": {
+      "queryId": {
+        "type": "String"
+      }
+    }
+  },
+
+  "notificationsNetworkSection": "network ({connected}/{total} connected)",
+
+  "@notificationsNetworkSection": {
+    "description": "Section header of the relay-connection section, with the connected/total counts.",
+    "placeholders": {
+      "connected": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+
+  "notificationsRelayOff": "off",
+
+  "@notificationsRelayOff": {
+    "description": "Marker for a disabled relay in the network section."
+  },
+
+  "notificationsDmTitle": "direct message",
+
+  "@notificationsDmTitle": {
+    "description": "Notification row title for a received direct message."
+  },
+
+  "notificationsFriendRequest": "friend request",
+
+  "@notificationsFriendRequest": {
+    "description": "Notification row title for a received friend request."
+  },
+
+  "notificationsFriendRequestAccepted": "friend request accepted",
+
+  "@notificationsFriendRequestAccepted": {
+    "description": "Notification row title for an accepted friend request."
+  },
+
+  "notificationsFriendRequestRejected": "friend request rejected",
+
+  "@notificationsFriendRequestRejected": {
+    "description": "Notification row title for a rejected friend request."
+  },
+
+  "notificationsCommentOnYourPost": "comment on your post",
+
+  "@notificationsCommentOnYourPost": {
+    "description": "Notification row title for a comment on one of your posts."
+  },
+
+  "notificationsRatingOnYourPost": "rating on your post",
+
+  "@notificationsRatingOnYourPost": {
+    "description": "Notification row title for a rating on one of your posts."
+  },
+
+  "notificationsQuality": "quality {quality}",
+
+  "@notificationsQuality": {
+    "description": "Preview line of a rating notification carrying the stored quality value (0-1, fractional).",
+    "placeholders": {
+      "quality": {
+        "type": "num"
+      }
+    }
+  },
+
+  "notificationsPostMentionsYours": "post mentions yours",
+
+  "@notificationsPostMentionsYours": {
+    "description": "Notification row title for a mention of one of your posts."
+  },
+
+  "notificationsWikiMergeHandled": "wiki merge handled",
+
+  "@notificationsWikiMergeHandled": {
+    "description": "Notification row title for a handled wiki merge request."
+  },
+
+  "notificationsActionFailed": "{action} failed",
+
+  "@notificationsActionFailed": {
+    "description": "Notification row title filed by the optimistic rollback path when an engine command failed and carried no target.",
+    "placeholders": {
+      "action": {
+        "type": "String"
+      }
+    }
+  },
+
+  "notificationsActionFailedTarget": "{action} failed — {target}",
+
+  "@notificationsActionFailedTarget": {
+    "description": "Notification row title filed by the optimistic rollback path when an engine command failed; names the action's target. Two keys instead of one fragmenting ternary so each sentence stays whole.",
+    "placeholders": {
+      "action": {
+        "type": "String"
+      },
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+
+  "wotHistoryTitle": "My Evaluations",
+
+  "@wotHistoryTitle": {
+    "description": "App-bar title of the rating-history screen."
+  },
+
+  "wotHistoryLoadFailed": "Could not load evaluations",
+
+  "@wotHistoryLoadFailed": {
+    "description": "Error title on the rating-history screen."
+  },
+
+  "wotHistoryEmptyHint": "Rate posts using the Trust Compass\nto see your evaluation history here.",
+
+  "@wotHistoryEmptyHint": {
+    "description": "Empty-state body of the rating-history screen."
+  },
+
+  "wotHistoryAgree": "agree",
+
+  "@wotHistoryAgree": {
+    "description": "Agreement-direction label on a positive rating-history row."
+  },
+
+  "wotHistoryDisagree": "disagree",
+
+  "@wotHistoryDisagree": {
+    "description": "Agreement-direction label on a negative rating-history row."
+  },
+
+  "wotHistoryNeutral": "neutral",
+
+  "@wotHistoryNeutral": {
+    "description": "Agreement-direction label on a near-zero rating-history row."
+  },
+
+  "wotHistoryDaysAgo": "{days, plural, =1{1 day ago} other{{days} days ago}}",
+
+  "@wotHistoryDaysAgo": {
+    "description": "Relative timestamp on a rating-history row, day granularity. These are sentences, not compact glyphs, so the full unit word is part of the message; Czech needs one/few/many/other.",
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+
+  "wotHistoryHoursAgo": "{hours, plural, =1{1 hour ago} other{{hours} hours ago}}",
+
+  "@wotHistoryHoursAgo": {
+    "description": "Relative timestamp on a rating-history row, hour granularity.",
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+
+  "wotHistoryMinutesAgo": "{minutes, plural, =1{1 minute ago} other{{minutes} minutes ago}}",
+
+  "@wotHistoryMinutesAgo": {
+    "description": "Relative timestamp on a rating-history row, minute granularity.",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+
+  "wotHistoryJustNow": "just now",
+
+  "@wotHistoryJustNow": {
+    "description": "Relative timestamp on a rating-history row younger than a minute."
+  },
+
+  "communityAddNoteTitle": "Add a community note",
+
+  "@communityAddNoteTitle": {
+    "description": "Title of the community-note composer when no note exists yet."
+  },
+
+  "communityUpdateNoteTitle": "Update your community note",
+
+  "@communityUpdateNoteTitle": {
+    "description": "Title of the community-note composer when replacing an existing note."
+  },
+
+  "communityOneNotePerPerson": "One note per person: this replaces your current note on {author}''s post.",
+
+  "@communityOneNotePerPerson": {
+    "description": "Composer's framing line: the one-note-per-person-per-post replaceable semantics, naming the post's author.",
+    "placeholders": {
+      "author": {
+        "type": "String"
+      }
+    }
+  },
+
+  "communityAnchoredToSpan": "anchored to span",
+
+  "@communityAnchoredToSpan": {
+    "description": "Label above the quoted span a note is anchored to."
+  },
+
+  "communityNoteHint": "What context does this post need?",
+
+  "@communityNoteHint": {
+    "description": "Hint text of the community-note composer input."
+  },
+
+  "communityAddNoteButton": "Add note",
+
+  "@communityAddNoteButton": {
+    "description": "Submit button of the composer when adding a new note."
+  },
+
+  "communityUpdateNoteButton": "Update note",
+
+  "@communityUpdateNoteButton": {
+    "description": "Submit button of the composer when replacing an existing note."
+  },
+
+  "communityNoteAdded": "Community note added",
+
+  "@communityNoteAdded": {
+    "description": "Snack-bar after a community note was created."
+  },
+
+  "communityNoteUpdated": "Community note updated",
+
+  "@communityNoteUpdated": {
+    "description": "Snack-bar after a community note was replaced."
+  },
+
+  "communityNoteSaveFailed": "Note not saved: {error}",
+
+  "@communityNoteSaveFailed": {
+    "description": "Snack-bar when saving a community note failed.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+
+  "communityNoteCount": "{count, plural, =1{community note} other{community notes}}",
+
+  "@communityNoteCount": {
+    "description": "Header of the community-notes card on a post. The count is not printed (it was not before either); it exists only to drive the plural category.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+
+  "communityStaleAnchor": "anchored text no longer in this post",
+
+  "@communityStaleAnchor": {
+    "description": "Marker on a note whose anchored quote no longer exists in the edited post."
+  },
+
+  "debugLoadError": "Error: {error}",
+
+  "@debugLoadError": {
+    "description": "Error state of the raw-event debug screen when the backend read failed.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+
+  "feedSearchArticlesTooltip": "Search articles",
+
+  "@feedSearchArticlesTooltip": {
+    "description": "Tooltip of the search icon in the feed screen's top chrome; opens the unified search screen."
+  },
+
+  "feedMenuTooltip": "Menu",
+
+  "@feedMenuTooltip": {
+    "description": "Tooltip of the hamburger icon in the feed screen's top chrome; opens the destinations menu sheet."
+  },
+
+  "feedFilterTooltip": "Filter feed",
+
+  "@feedFilterTooltip": {
+    "description": "Tooltip of the feed-filter floating button while no composition filter is active."
+  },
+
+  "feedFilteredTooltip": "Feed filtered - tap to adjust",
+
+  "@feedFilteredTooltip": {
+    "description": "Tooltip of the feed-filter floating button while a non-neutral composition is active."
+  },
+
+  "feedComposeTooltip": "Compose",
+
+  "@feedComposeTooltip": {
+    "description": "Tooltip of the compose floating button on the feed screen."
+  },
+
+  "feedEmptyAll": "No posts yet. Tap + to post.",
+
+  "@feedEmptyAll": {
+    "description": "Empty-state message of the All feed slice."
+  },
+
+  "feedEmptyFriends": "No posts from follows yet.\nFollow people to see their posts.",
+
+  "@feedEmptyFriends": {
+    "description": "Empty-state message of the Friends feed slice. Two lines; the second tells the user what to do next."
+  },
+
+  "feedEmptyDiscovery": "Nothing sampled yet.\nThe discovery ring fills as relays stream.",
+
+  "@feedEmptyDiscovery": {
+    "description": "Empty-state message of the Discovery feed slice. Two lines; the second explains the backend sample is still filling."
+  },
+
+  "feedEmptyTag": "No posts in #{tag} yet.\nBe the first to post here.",
+
+  "@feedEmptyTag": {
+    "description": "Empty-state message of a tag feed slice. The placeholder is the tag name without its leading hash; keep the # inside the message.",
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
+
+  "feedBlockTagTitle": "Block #{tag}?",
+
+  "@feedBlockTagTitle": {
+    "description": "Title of the confirmation dialog for blocking a pinned tag from the feed rail's long-press. The placeholder is the tag name without its leading hash; keep the # inside the message.",
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
+
+  "feedBlockTagBody": "Nothing carrying a blocked tag is stored on this device. Held posts with the tag are deleted (your own survive). Unblock anytime from the tag browser - the tag starts empty again.",
+
+  "@feedBlockTagBody": {
+    "description": "Body of the block-tag confirmation dialog: what blocking stores, what it deletes, and how to undo."
+  },
+
+  "feedBlockTagConfirm": "Block",
+
+  "@feedBlockTagConfirm": {
+    "description": "Confirm button of the block-tag dialog (styled destructive red)."
+  },
+
+  "feedBlockTagFailed": "Could not block the tag - try again",
+
+  "@feedBlockTagFailed": {
+    "description": "Snack-bar shown when blocking a tag failed on the backend."
+  },
+
+  "feedDiscoverPeopleTitle": "Discover people",
+
+  "@feedDiscoverPeopleTitle": {
+    "description": "Title of the pointer card shown under an empty All feed, linking into the Discovery slice."
+  },
+
+  "feedDiscoverPeopleBody": "Browse posts from the wider network to find people worth following.",
+
+  "@feedDiscoverPeopleBody": {
+    "description": "Body of the discover-people pointer card."
+  },
+
+  "feedRailAll": "All",
+
+  "@feedRailAll": {
+    "description": "Label of the All chip in the feed's tag rail."
+  },
+
+  "feedRailFriends": "Friends",
+
+  "@feedRailFriends": {
+    "description": "Label of the Friends chip in the feed's tag rail."
+  },
+
+  "feedRailDiscover": "Discover",
+
+  "@feedRailDiscover": {
+    "description": "Label of the Discover chip in the feed's tag rail."
+  },
+
+  "feedJoinUniverseTooltip": "Join universe",
+
+  "@feedJoinUniverseTooltip": {
+    "description": "Tooltip of the add-tag button at the end of the feed's tag rail; opens the tag browser."
+  },
+
+  "tagBrowserTitle": "Discover Universes",
+
+  "@tagBrowserTitle": {
+    "description": "Title of the tag browser bottom sheet opened from the feed rail."
+  },
+
+  "tagBrowserSearchHint": "Search tags...",
+
+  "@tagBrowserSearchHint": {
+    "description": "Hint text of the tag browser's search field."
+  },
+
+  "tagBrowserDiscoveryFailed": "Tag discovery failed: {error}",
+
+  "@tagBrowserDiscoveryFailed": {
+    "description": "Error text shown in the tag browser when the tag-census query failed.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+
+  "tagBrowserPinTag": "Pin #{tag}",
+
+  "@tagBrowserPinTag": {
+    "description": "Title of the row that pins the exact free-text query as a new tag. The placeholder is the tag name without its leading hash; keep the # inside the message.",
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
+
+  "tagBrowserPostCount": "{count, plural, =1{1 post} other{{count} posts}}",
+
+  "@tagBrowserPostCount": {
+    "description": "Subtitle of a tag row in the tag browser: how many held posts carry the tag. One ICU plural, never assembled from a string plus a number, because Czech needs one/few/many/other.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+
+  "tagBrowserJoin": "Join",
+
+  "@tagBrowserJoin": {
+    "description": "Action on an unpinned tag row in the tag browser: pin/follow the tag."
+  },
+
+  "tagBrowserLeave": "Leave",
+
+  "@tagBrowserLeave": {
+    "description": "Action on a pinned tag row in the tag browser: unpin the tag."
+  },
+
+  "tagBrowserBlockedHeader": "Blocked",
+
+  "@tagBrowserBlockedHeader": {
+    "description": "Section header above the blocked-tag rows in the tag browser."
+  },
+
+  "tagBrowserBlockedSubtitle": "Blocked - nothing carrying it is stored",
+
+  "@tagBrowserBlockedSubtitle": {
+    "description": "Subtitle of a blocked-tag row in the tag browser."
+  },
+
+  "tagBrowserUnblock": "Unblock",
+
+  "@tagBrowserUnblock": {
+    "description": "Action on a blocked-tag row in the tag browser: remove the block verdict."
+  },
+
+  "tagBrowserRoutedViaTrustedSignals": "{count, plural, =1{routed via 1 trusted signal} other{routed via {count} trusted signals}}",
+
+  "@tagBrowserRoutedViaTrustedSignals": {
+    "description": "Caption under a tag in the tag browser: how many WoT-weighted relay candidates trusted peers signalled for it. One ICU plural.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+
+  "tagBrowserSignalers": "{count, plural, =1{1 signaler} other{{count} signalers}}",
+
+  "@tagBrowserSignalers": {
+    "description": "Per-relay line in the tag browser's candidates list: how many trusted peers signalled that relay for the tag. Rendered after the relay address and a separator, so the message carries only the count and noun. One ICU plural.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+
+  "threadTitle": "Thread",
+
+  "@threadTitle": {
+    "description": "App bar title of the post detail (thread) screen."
+  },
+
+  "threadReplySent": "Reply sent",
+
+  "@threadReplySent": {
+    "description": "Snack-bar confirmation after a reply was published."
+  },
+
+  "threadReplyFailed": "Failed: {error}",
+
+  "@threadReplyFailed": {
+    "description": "Snack-bar shown when publishing a reply failed.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+
+  "threadBlockedTagTitle": "This post is under the blocked tag #{tag}",
+
+  "@threadBlockedTagTitle": {
+    "description": "Heading of the rescue dialog shown when a thread's post is a dead reference under a still-blocked tag. The placeholder is the tag name without its leading hash; keep the # inside the message.",
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
+
+  "threadBlockedTagBody": "You blocked #{tag}. The post was never stored. Fetch it for this one look, or unblock the tag and fetch.",
+
+  "@threadBlockedTagBody": {
+    "description": "Body of the blocked-tag rescue dialog: why the post is missing and the two ways out.",
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
+
+  "threadFetchAnyway": "Fetch it anyway",
+
+  "@threadFetchAnyway": {
+    "description": "Button in the blocked-tag rescue dialog: fetch this one post past the standing block verdict."
+  },
+
+  "threadUnblockTagAndFetch": "Unblock #{tag} and fetch",
+
+  "@threadUnblockTagAndFetch": {
+    "description": "Button in the blocked-tag rescue dialog: remove the block verdict first, then fetch. The placeholder is the tag name without its leading hash; keep the # inside the message.",
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
+
+  "threadTagRepairTitle": "Tag Repair Suggestions",
+
+  "@threadTagRepairTitle": {
+    "description": "Header above the list of tag-dispute suggestions under a post."
+  },
+
+  "threadDisputesWord": " disputes ",
+
+  "@threadDisputesWord": {
+    "description": "Verb fragment rendered between the disputer's shortened pubkey and the disputed tag chip in a repair row. The leading and trailing spaces are load-bearing (the fragment sits between two widgets); keep them in every translation."
+  },
+
+  "threadSuggestTagRepair": "Suggest tag repair",
+
+  "@threadSuggestTagRepair": {
+    "description": "Tappable action under a post that opens the tag-repair suggestion sheet."
+  },
+
+  "threadNoReplies": "No replies yet. Be the first!",
+
+  "@threadNoReplies": {
+    "description": "Empty-state message of a thread with no replies yet."
+  },
+
+  "threadRateThisPost": "Rate this post",
+
+  "@threadRateThisPost": {
+    "description": "Label above the intent compass in the thread screen's reply bar."
+  },
+
+  "threadReplyingTo": "Replying to @{name}",
+
+  "@threadReplyingTo": {
+    "description": "Indicator shown when the reply is targeted at a nested reply instead of the thread root. The placeholder is the author's nickname.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+
+  "threadReplyHint": "Post your reply",
+
+  "@threadReplyHint": {
+    "description": "Hint text of the thread screen's reply input field."
+  },
+
+  "threadReplyButton": "Reply",
+
+  "@threadReplyButton": {
+    "description": "Send button of the thread screen's reply bar."
+  },
+
+  "composeTitle": "compose",
+
+  "@composeTitle": {
+    "description": "App bar title of the compose screen. Deliberately lowercase in the current design; keep the casing the source uses."
+  },
+
+  "composeEmptyWarning": "Write something or attach media",
+
+  "@composeEmptyWarning": {
+    "description": "Snack-bar shown when submitting a post with neither text nor media."
+  },
+
+  "composeFailed": "Failed: {error}",
+
+  "@composeFailed": {
+    "description": "Snack-bar shown when publishing a post failed.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+
+  "composeContentHint": "What''s growing?",
+
+  "@composeContentHint": {
+    "description": "Hint text of the compose screen's main content field. The doubled apostrophe is ICU escaping under use-escaping; it renders as a single quote."
+  },
+
+  "composeGalleryButton": "Gallery",
+
+  "@composeGalleryButton": {
+    "description": "Attach-media button on the compose screen: pick images from the gallery."
+  },
+
+  "composeCameraButton": "Camera",
+
+  "@composeCameraButton": {
+    "description": "Attach-media button on the compose screen: take a photo."
+  },
+
+  "composeVideoButton": "Video",
+
+  "@composeVideoButton": {
+    "description": "Attach-media button on the compose screen: pick a video."
+  },
+
+  "composeAttachedCount": "{count, plural, =1{1 attached} other{{count} attached}}",
+
+  "@composeAttachedCount": {
+    "description": "Count of media files attached to the draft, shown beside the attach buttons. One ICU plural.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+
+  "composeTagSearchHint": "Search or create tag...",
+
+  "@composeTagSearchHint": {
+    "description": "Hint text of the compose screen's tag search field."
+  },
+
+  "composeAddTag": "Add #{tag}",
+
+  "@composeAddTag": {
+    "description": "Row that adds the typed free-text query as a tag on the draft. The placeholder is the tag name without its leading hash; keep the # inside the message.",
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
+
+  "composeAddTagsButton": "Add tags",
+
+  "@composeAddTagsButton": {
+    "description": "Collapsed button that opens the compose screen's tag search field."
+  },
+
+  "composeMentionSet": "Mention set",
+
+  "@composeMentionSet": {
+    "description": "Label of the mention toggle while a post-id mention is active on the draft."
+  },
+
+  "composeMentionAPost": "Mention a post",
+
+  "@composeMentionAPost": {
+    "description": "Label of the mention toggle while no mention is set; tapping opens the post-id input."
+  },
+
+  "composeMentionIdHint": "paste the post ID to mention…",
+
+  "@composeMentionIdHint": {
+    "description": "Hint text of the compose screen's mention post-id field. Deliberately lowercase in the current design; keep the casing the source uses."
+  },
+
+  "composeIntentSet": "Intent set",
+
+  "@composeIntentSet": {
+    "description": "Label of the intent toggle while an intent compass reading is active on the draft."
+  },
+
+  "composeAddIntent": "Add intent",
+
+  "@composeAddIntent": {
+    "description": "Label of the intent toggle while no intent is set; tapping opens the compass."
+  },
+
+  "composeIntentCaption": "Signal your intent: playful/serious, constructive/destructive",
+
+  "@composeIntentCaption": {
+    "description": "Caption under the intent compass explaining its two axes."
+  },
+
+  "composeUploading": "Uploading...",
+
+  "@composeUploading": {
+    "description": "Progress label shown on the submit button while attached media uploads."
+  },
+
+  "composeSprout": "Sprout",
+
+  "@composeSprout": {
+    "description": "Submit button of the compose screen (the app's publish metaphor)."
+  },
+
+  "debugCopiedToClipboard": "Copied to clipboard",
+
+  "@debugCopiedToClipboard": {
+    "description": "Snack-bar confirmation after copying the raw event JSON to the clipboard."
+  },
+
+  "debugRawEventTitle": "Raw Event",
+
+  "@debugRawEventTitle": {
+    "description": "App bar title of the post debug screen."
+  },
+
+  "debugNoRawEventStored": "(no raw event stored for this note)",
+
+  "@debugNoRawEventStored": {
+    "description": "Placeholder rendered in the raw-event code block when the note carries no raw wire form."
+  },
+
+  "debugNostrEventSection": "Nostr Event",
+
+  "@debugNostrEventSection": {
+    "description": "Section header above the raw event JSON on the debug screen. Nostr is a proper noun; keep it."
+  },
+
+  "debugInfoSection": "Debug Info",
+
+  "@debugInfoSection": {
+    "description": "Section header above the debug field rows."
+  },
+
+  "debugKindLabel": "Kind",
+
+  "@debugKindLabel": {
+    "description": "Label of the debug row showing the note's Nostr kind number."
+  },
+
+  "debugAuthorLabel": "Author",
+
+  "@debugAuthorLabel": {
+    "description": "Label of the debug row showing the author's pubkey."
+  },
+
+  "debugTagsLabel": "Tags",
+
+  "@debugTagsLabel": {
+    "description": "Label of the debug row listing the note's tags."
+  },
+
+  "debugMediaSection": "Media",
+
+  "@debugMediaSection": {
+    "description": "Section header above the per-attachment media debug cards."
+  },
+
+  "debugDimensionsLabel": "dimensions",
+
+  "@debugDimensionsLabel": {
+    "description": "Label of the media debug row showing width x height. Deliberately lowercase in the current design; keep the casing the source uses."
+  },
+
+  "debugFallbackLabel": "fallback",
+
+  "@debugFallbackLabel": {
+    "description": "Label of the media debug row showing the fallback URL. Deliberately lowercase in the current design; keep the casing the source uses."
+  },
+
+  "mediaSavedTo": "Saved to {path}",
+
+  "@mediaSavedTo": {
+    "description": "Snack-bar confirmation after a media download, naming the saved file path.",
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+
+  "mediaDownloadFailed": "Download failed",
+
+  "@mediaDownloadFailed": {
+    "description": "Snack-bar shown when a media download finished without producing a file."
+  },
+
+  "mediaDownloadFailedWithReason": "Download failed: {error}",
+
+  "@mediaDownloadFailedWithReason": {
+    "description": "Snack-bar shown when a media download threw.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+
+  "filterFeedTitle": "Filter feed",
+
+  "@filterFeedTitle": {
+    "description": "Title of the feed-filter dial sheet."
+  },
+
+  "filterReset": "Reset",
+
+  "@filterReset": {
+    "description": "Button in the feed-filter sheet resetting all dials to neutral."
+  },
+
+  "filterDialQuality": "Quality",
+
+  "@filterDialQuality": {
+    "description": "Label of the quality dial in the feed-filter sheet (soft floor on average quality)."
+  },
+
+  "filterDialAgreement": "Agreement",
+
+  "@filterDialAgreement": {
+    "description": "Label of the agreement dial in the feed-filter sheet (split between more-agreeing and more-disagreeing posts)."
+  },
+
+  "filterDialTrust": "Trust",
+
+  "@filterDialTrust": {
+    "description": "Label of the trust dial in the feed-filter sheet (benefit-of-the-doubt share for unrated in-graph authors)."
+  },
+
+  "filterDialRecency": "Recency",
+
+  "@filterDialRecency": {
+    "description": "Label of the recency dial in the feed-filter sheet (window size)."
+  },
+
+  "filterPresetsHeader": "presets",
+
+  "@filterPresetsHeader": {
+    "description": "Header above the saved filter presets. Deliberately lowercase in the current design; keep the casing the source uses."
+  },
+
+  "filterPresetNameHint": "Preset name…",
+
+  "@filterPresetNameHint": {
+    "description": "Hint text of the field naming a new filter preset."
+  },
+
+  "filterSavePreset": "save",
+
+  "@filterSavePreset": {
+    "description": "Button saving the current dial positions as a named preset. Deliberately lowercase in the current design; keep the casing the source uses."
+  },
+
+  "filterDone": "Done",
+
+  "@filterDone": {
+    "description": "Close button of the feed-filter sheet (the dials live-apply, so this only closes it)."
+  },
+
+  "wikiAttachContextOrLabelTooltip": "Attach context or label",
+
+  "@wikiAttachContextOrLabelTooltip": {
+    "description": "Tooltip of the article-screen app-bar button that opens the attach-context/label sheet."
+  },
+
+  "wikiRevisionHistoryTooltip": "Revision history",
+
+  "@wikiRevisionHistoryTooltip": {
+    "description": "Tooltip of the article-screen app-bar button that opens the revision DAG inspector."
+  },
+
+  "wikiLocalGraphTooltip": "Local graph",
+
+  "@wikiLocalGraphTooltip": {
+    "description": "Tooltip of the article-screen app-bar button that opens the article's local link graph."
+  },
+
+  "wikiSaveToLibraryTooltip": "Save to library",
+
+  "@wikiSaveToLibraryTooltip": {
+    "description": "Tooltip of the article-screen app-bar button that saves the article to the reader's library."
+  },
+
+  "wikiSavedToLibrary": "Saved to your library",
+
+  "@wikiSavedToLibrary": {
+    "description": "Snack-bar confirmation after saving an article to the library."
+  },
+
+  "wikiSaveFailed": "Failed to save: {error}",
+
+  "@wikiSaveFailed": {
+    "description": "Snack-bar shown when saving an article to the library failed.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+
+  "wikiMergeRequestsTooltip": "Merge requests",
+
+  "@wikiMergeRequestsTooltip": {
+    "description": "Tooltip of the article-screen app-bar button that opens the merge-request inbox for the article."
+  },
+
+  "wikiEditArticleTooltip": "Edit article",
+
+  "@wikiEditArticleTooltip": {
+    "description": "Tooltip of the article-screen app-bar button that opens the editor (a fork when the article is someone else's)."
+  },
+
+  "wikiLoadFailed": "Failed to load: {error}",
+
+  "@wikiLoadFailed": {
+    "description": "Error state shown when the wiki article, discover list, or library list could not be loaded from the node.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+
+  "wikiAuthorCount": "{count, plural, =1{1 author} other{{count} authors}}",
+
+  "@wikiAuthorCount": {
+    "description": "Author count in the article header's byline metadata line.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+
+  "wikiRevisionCount": "{count, plural, =1{1 revision} other{{count} revisions}}",
+
+  "@wikiRevisionCount": {
+    "description": "Revision count in the article header's byline metadata line.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+
+  "wikiNoRevisionsYet": "No revisions yet. Be the first to write this article.",
+
+  "@wikiNoRevisionsYet": {
+    "description": "Empty state of the article reader when no revision exists and no load error occurred."
+  },
+
+  "wikiTryAgainReachable": "Try again once the node is reachable.",
+
+  "@wikiTryAgainReachable": {
+    "description": "Empty state of the article reader shown instead when the node was unreachable."
+  },
+
+  "wikiSubjectiveView": "subjective view",
+
+  "@wikiSubjectiveView": {
+    "description": "Label of the chip on the article stats row that opens the alternate-versions sheet (the reader's own current-view choice)."
+  },
+
+  "wikiNoRevisionSelected": "no revision selected",
+
+  "@wikiNoRevisionSelected": {
+    "description": "Caption under the article stats row when no revision is being rendered."
+  },
+
+  "wikiEndorsedBy": "endorsed by {endorseCount} · debunked by {debunkCount} · viewing revision {revisionId}",
+
+  "@wikiEndorsedBy": {
+    "description": "Caption under the article stats row: current endorse/debunk counts for the rendered revision plus its short id.",
+    "placeholders": {
+      "endorseCount": {
+        "type": "int"
+      },
+      "debunkCount": {
+        "type": "int"
+      },
+      "revisionId": {
+        "type": "String"
+      }
+    }
+  },
+
+  "wikiSwitchVersionFailed": "Failed to switch version: {error}",
+
+  "@wikiSwitchVersionFailed": {
+    "description": "Snack-bar shown when adopting another author's version as the reader's current view failed.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+
+  "wikiNowShowingVersion": "Now showing {author}''s version",
+
+  "@wikiNowShowingVersion": {
+    "description": "Snack-bar confirmation after adopting a version: names whose version is now rendered. The doubled apostrophe is ICU escaping for a literal single quote.",
+    "placeholders": {
+      "author": {
+        "type": "String"
+      }
+    }
+  },
+
+  "wikiYourCurrentVersion": "your current version",
+
+  "@wikiYourCurrentVersion": {
+    "description": "Label of the primary side in the diff opened by the alternate-versions sheet's Compare action."
+  },
+
+  "wikiSelectionMenuAttachContext": "attach context",
+
+  "@wikiSelectionMenuAttachContext": {
+    "description": "Label of the text-selection context-menu button that opens the attach-context sheet for the selected span."
+  },
+
+  "wikiVerdictEndorse": "endorse",
+
+  "@wikiVerdictEndorse": {
+    "description": "Label of the endorse verdict button on the article stats row."
+  },
+
+  "wikiVerdictDebunk": "debunk",
+
+  "@wikiVerdictDebunk": {
+    "description": "Label of the debunk verdict button on the article stats row."
+  },
+
+  "wikiRevisionEndorsed": "revision endorse",
+
+  "@wikiRevisionEndorsed": {
+    "description": "Snack-bar confirmation after submitting an endorse verdict on a revision."
+  },
+
+  "wikiRevisionDebunked": "revision debunk",
+
+  "@wikiRevisionDebunked": {
+    "description": "Snack-bar confirmation after submitting a debunk verdict on a revision."
+  },
+
+  "wikiVerdictFailed": "Failed: {error}",
+
+  "@wikiVerdictFailed": {
+    "description": "Snack-bar shown when submitting an endorse/debunk verdict on a revision failed.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+
+  "wikiTagSearchFailed": "Search failed: {error}",
+
+  "@wikiTagSearchFailed": {
+    "description": "Error state of the d-tag search screen reached from a wikilink.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+
+  "wikiNoLocalArticleForTag": "No local article for \"{dTag}\" yet.",
+
+  "@wikiNoLocalArticleForTag": {
+    "description": "Empty state of the d-tag search screen: nothing cached locally for the wikilink's d-tag.",
+    "placeholders": {
+      "dTag": {
+        "type": "String"
+      }
+    }
+  },
+
+  "wikiByAuthor": "by {name}",
+
+  "@wikiByAuthor": {
+    "description": "Byline prefix (with the possibly shortened pubkey) on a d-tag search result row.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+
+  "wikiEditArticleTitle": "Edit article",
+
+  "@wikiEditArticleTitle": {
+    "description": "Title of the wiki article editor screen."
+  },
+
+  "wikiProposalFailed": "Published, but the merge proposal failed: {error}",
+
+  "@wikiProposalFailed": {
+    "description": "Snack-bar shown when a fork published fine but proposing it back to the original author failed (best-effort step).",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+
+  "wikiPublishFailed": "Failed to publish: {error}",
+
+  "@wikiPublishFailed": {
+    "description": "Snack-bar shown when publishing an article edit or fork failed.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+
+  "wikiPendingVersionsFromNetwork": "{count, plural, =1{1 pending version from your network} other{{count} pending versions from your network}}",
+
+  "@wikiPendingVersionsFromNetwork": {
+    "description": "Snack-bar opened by tapping the pending-versions chip in the editor: how many alternate versions the network holds for this article.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+
+  "wikiPendingCount": "{count, plural, =1{1 pending} other{{count} pending}}",
+
+  "@wikiPendingCount": {
+    "description": "Short count label inside the pending-versions chip in the editor's app bar.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+
+  "wikiArticleTitleHint": "Article title",
+
+  "@wikiArticleTitleHint": {
+    "description": "Hint of the title input in the editor and of the new-article dialog's title field."
+  },
+
+  "wikiContributorsCount": "{count, plural, =1{1 contributor} other{{count} contributors}}",
+
+  "@wikiContributorsCount": {
+    "description": "Contributor count shown next to the title input in the editor (the pending alternate versions' authors).",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+
+  "wikiBoundToPost": "Bound to post: {postId}",
+
+  "@wikiBoundToPost": {
+    "description": "Badge in the editor marking that the article was created from a specific post.",
+    "placeholders": {
+      "postId": {
+        "type": "String"
+      }
+    }
+  },
+
+  "wikiSourcePost": "Source post",
+
+  "@wikiSourcePost": {
+    "description": "Nickname shown on the preview of the post a new article was created from."
+  },
+
+  "wikiAlsoProposeToAuthor": "Also propose this as an update to the original author",
+
+  "@wikiAlsoProposeToAuthor": {
+    "description": "Checkbox in the fork editor: also send a merge request asking the original author to adopt the fork."
+  },
+
+  "wikiEditMode": "Edit",
+
+  "@wikiEditMode": {
+    "description": "Label of the editor's Edit toggle chip."
+  },
+
+  "wikiPreviewMode": "Preview",
+
+  "@wikiPreviewMode": {
+    "description": "Label of the editor's Preview toggle chip."
+  },
+
+  "wikiToolbarHeading": "Heading {level}",
+
+  "@wikiToolbarHeading": {
+    "description": "Tooltip of the editor toolbar's heading-level buttons (H1/H2/H3).",
+    "placeholders": {
+      "level": {
+        "type": "int"
+      }
+    }
+  },
+
+  "wikiToolbarBold": "Bold",
+
+  "@wikiToolbarBold": {
+    "description": "Tooltip of the editor toolbar's bold button."
+  },
+
+  "wikiToolbarItalic": "Italic",
+
+  "@wikiToolbarItalic": {
+    "description": "Tooltip of the editor toolbar's italic button."
+  },
+
+  "wikiToolbarLink": "Link",
+
+  "@wikiToolbarLink": {
+    "description": "Tooltip of the editor toolbar's link button."
+  },
+
+  "wikiToolbarBulletList": "Bullet list",
+
+  "@wikiToolbarBulletList": {
+    "description": "Tooltip of the editor toolbar's bullet-list button."
+  },
+
+  "wikiToolbarBlockquote": "Blockquote",
+
+  "@wikiToolbarBlockquote": {
+    "description": "Tooltip of the editor toolbar's blockquote button."
+  },
+
+  "wikiToolbarCode": "Code",
+
+  "@wikiToolbarCode": {
+    "description": "Tooltip of the editor toolbar's inline-code button."
+  },
+
+  "wikiPreviewEmpty": "(no content yet)",
+
+  "@wikiPreviewEmpty": {
+    "description": "Placeholder in the editor's preview pane when the markdown body is empty."
+  },
+
+  "wikiMarkdownHint": "Markdown content…\n\nTip: use # for sections",
+
+  "@wikiMarkdownHint": {
+    "description": "Hint of the editor's markdown body input; the # refers to markdown heading syntax, which is locale-independent."
+  },
+
+  "wikiPublishAndPropose": "Publish & propose to author",
+
+  "@wikiPublishAndPropose": {
+    "description": "Submit-button label in the fork editor when the also-propose checkbox is on."
+  },
+
+  "wikiPublishFork": "Publish fork",
+
+  "@wikiPublishFork": {
+    "description": "Submit-button label in the fork editor when the also-propose checkbox is off."
+  },
+
+  "wikiPublishArticle": "Publish article",
+
+  "@wikiPublishArticle": {
+    "description": "Submit-button label in the editor for a brand-new article."
+  },
+
+  "wikiSaveEdit": "Save edit",
+
+  "@wikiSaveEdit": {
+    "description": "Submit-button label in the editor for a plain edit of an existing article."
+  },
+
+  "wikiNewArticle": "New article",
+
+  "@wikiNewArticle": {
+    "description": "Title of the new-article dialog opened from the wiki home screen's + button."
+  },
+
+  "wikiCreate": "Create",
+
+  "@wikiCreate": {
+    "description": "Confirm-button label of the new-article dialog."
+  },
+
+  "wikiHomeTitle": "wiki",
+
+  "@wikiHomeTitle": {
+    "description": "Title of the wiki home screen's app bar."
+  },
+
+  "wikiTabDiscover": "Discover",
+
+  "@wikiTabDiscover": {
+    "description": "Tab label on the wiki home screen for network-wide article discovery."
+  },
+
+  "wikiTabMyArticles": "My Articles",
+
+  "@wikiTabMyArticles": {
+    "description": "Tab label on the wiki home screen for the reader's own articles."
+  },
+
+  "wikiTabSaved": "Saved",
+
+  "@wikiTabSaved": {
+    "description": "Tab label on the wiki home screen for articles explicitly saved to the library."
+  },
+
+  "wikiSearchArticlesHint": "Search articles",
+
+  "@wikiSearchArticlesHint": {
+    "description": "Hint of the discover tab's search bar."
+  },
+
+  "wikiDiscoverEmpty": "No articles yet.\nPublish one with the + button.",
+
+  "@wikiDiscoverEmpty": {
+    "description": "Empty state of the discover tab when trending returns nothing. The + button glyph is locale-independent."
+  },
+
+  "wikiLibraryEmptyAuthored": "You haven''t written any articles yet.",
+
+  "@wikiLibraryEmptyAuthored": {
+    "description": "Empty state of the My Articles library tab. The doubled apostrophe is ICU escaping for a literal single quote."
+  },
+
+  "wikiLibraryEmptySaved": "Save an article to build your reading library.",
+
+  "@wikiLibraryEmptySaved": {
+    "description": "Empty state of the Saved library tab."
+  },
+
+  "wikiRemoveFromLibrary": "Remove from library",
+
+  "@wikiRemoveFromLibrary": {
+    "description": "Tooltip of the unsave button on a saved-library row."
+  },
+
+  "wikiNetworkAccuracy": "network accuracy",
+
+  "@wikiNetworkAccuracy": {
+    "description": "Label of the WoT accuracy readout on a discover-tab article card."
+  },
+
+  "wikiUnrated": "unrated",
+
+  "@wikiUnrated": {
+    "description": "Shown for a score or agreement share that does not exist yet (never a fabricated 0). Used on article cards and in the revision DAG agreement line."
+  },
+
+  "wikiRevisionsFor": "{count, plural, =1{1 revision for {dTag}} other{{count} revisions for {dTag}}}",
+
+  "@wikiRevisionsFor": {
+    "description": "Title of the revision DAG inspector: how many revisions exist for the article.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "dTag": {
+        "type": "String"
+      }
+    }
+  },
+
+  "wikiDagLoadFailed": "Failed to load the revision graph: {error}",
+
+  "@wikiDagLoadFailed": {
+    "description": "Error state of the revision DAG inspector.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+
+  "wikiNoRevisionsYetShort": "No revisions yet.",
+
+  "@wikiNoRevisionsYetShort": {
+    "description": "Empty state of the revision DAG inspector."
+  },
+
+  "wikiDagLegendTrust": "● trust (green/amber/red)",
+
+  "@wikiDagLegendTrust": {
+    "description": "Legend line on the revision DAG inspector explaining node coloring by WoT trust score."
+  },
+
+  "wikiDagLegendSize": "⬤ size = net endorsements",
+
+  "@wikiDagLegendSize": {
+    "description": "Legend line on the revision DAG inspector explaining node sizing by net endorsements."
+  },
+
+  "wikiDagLegendDebunked": "◯ red ring = debunked",
+
+  "@wikiDagLegendDebunked": {
+    "description": "Legend line on the revision DAG inspector explaining the red ring around high-disagreement revisions."
+  },
+
+  "wikiCompareWithAnyRevision": "Compare with any revision",
+
+  "@wikiCompareWithAnyRevision": {
+    "description": "Action in the revision DAG node sheet: open a diff against a picked revision."
+  },
+
+  "wikiUseThisVersion": "Use this version",
+
+  "@wikiUseThisVersion": {
+    "description": "Action in the revision DAG node sheet and the alternate-versions menu: adopt this version as the reader's current view."
+  },
+
+  "wikiForkFromHere": "Fork from here",
+
+  "@wikiForkFromHere": {
+    "description": "Action in the revision DAG node sheet and the alternate-versions menu: open the editor seeded with this revision."
+  },
+
+  "wikiCurrentLabel": "{author} (current)",
+
+  "@wikiCurrentLabel": {
+    "description": "Diff-side label for the revision that is the reader's current selection, with its author's nickname.",
+    "placeholders": {
+      "author": {
+        "type": "String"
+      }
+    }
+  },
+
+  "wikiAgreement": "agreement {percent}% (n {n})",
+
+  "@wikiAgreement": {
+    "description": "Agreement line in the revision picker: percent of verdicts that are endorsements, with the verdict count n.",
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      },
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+
+  "wikiCurrentTrailing": "current",
+
+  "@wikiCurrentTrailing": {
+    "description": "Trailing chip on the revision-picker row marking the reader's current selection."
+  },
+
+  "wikiFetchGhostNode": "Fetch",
+
+  "@wikiFetchGhostNode": {
+    "description": "Label under a ghost node in the revision DAG: fetch the not-yet-known revision via the wantlist."
+  },
+
+  "wikiCompareRevisionsTitle": "Compare revisions",
+
+  "@wikiCompareRevisionsTitle": {
+    "description": "Title of the diff/cherry-pick screen."
+  },
+
+  "wikiDiffCount": "{count, plural, =1{1 diff} other{{count} diffs}}",
+
+  "@wikiDiffCount": {
+    "description": "Count of divergent hunks shown in the diff screen's header.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+
+  "wikiUseThisResolution": "Use this resolution",
+
+  "@wikiUseThisResolution": {
+    "description": "Submit-button label of the diff screen: return the assembled cherry-picked text to the caller."
+  },
+
+  "wikiDiffKeepLabel": "Keep {label}",
+
+  "@wikiDiffKeepLabel": {
+    "description": "Choice chip on a diff hunk: keep the primary side's lines. The label names that side.",
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+
+  "wikiDiffTakeLabel": "Take {label}",
+
+  "@wikiDiffTakeLabel": {
+    "description": "Choice chip on a diff hunk: take the alternate side's lines. The label names that side.",
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+
+  "wikiDiffKeepBoth": "Keep both",
+
+  "@wikiDiffKeepBoth": {
+    "description": "Choice chip on a diff hunk: keep both sides' lines in order."
+  },
+
+  "wikiLocalGraphTitle": "Local graph",
+
+  "@wikiLocalGraphTitle": {
+    "description": "Title of the per-article local link-graph screen."
+  },
+
+  "wikiGraphNoLinksYet": "No links yet - use [[Article Title]] in the body to connect articles.",
+
+  "@wikiGraphNoLinksYet": {
+    "description": "Empty state of the local link graph. The [[...]] is wikilink syntax, locale-independent."
+  },
+
+  "wikiMergeRequestsTitle": "Merge requests",
+
+  "@wikiMergeRequestsTitle": {
+    "description": "Title of the merge-requests screen."
+  },
+
+  "wikiMergeTabIncoming": "Incoming",
+
+  "@wikiMergeTabIncoming": {
+    "description": "Tab label for merge requests other authors sent to this reader."
+  },
+
+  "wikiMergeTabOutgoing": "Outgoing",
+
+  "@wikiMergeTabOutgoing": {
+    "description": "Tab label for merge requests this reader sent to other authors."
+  },
+
+  "wikiMergeEmptyIncoming": "No one has proposed an update to this article yet.",
+
+  "@wikiMergeEmptyIncoming": {
+    "description": "Empty state of the incoming merge-request list."
+  },
+
+  "wikiMergeEmptyOutgoing": "You haven''t proposed any updates to this article.",
+
+  "@wikiMergeEmptyOutgoing": {
+    "description": "Empty state of the outgoing merge-request list. The doubled apostrophe is ICU escaping for a literal single quote."
+  },
+
+  "wikiProposedBy": "Proposed by {name}",
+
+  "@wikiProposedBy": {
+    "description": "Card title of an incoming merge request, naming the proposer.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+
+  "wikiProposedTo": "Proposed to {name}",
+
+  "@wikiProposedTo": {
+    "description": "Card title of an outgoing merge request, naming the target author.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+
+  "wikiRespondFailed": "Failed to respond: {error}",
+
+  "@wikiRespondFailed": {
+    "description": "Snack-bar shown when accepting/rejecting a merge request failed.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+
+  "wikiProposedUpdateTitle": "Proposed update",
+
+  "@wikiProposedUpdateTitle": {
+    "description": "Title of the merge-request detail screen."
+  },
+
+  "wikiMergeDiffOriginal": "original",
+
+  "@wikiMergeDiffOriginal": {
+    "description": "Label of the base side in the diff opened from a merge request."
+  },
+
+  "wikiMergeDiffProposed": "proposed",
+
+  "@wikiMergeDiffProposed": {
+    "description": "Label of the proposed side in the diff opened from a merge request."
+  },
+
+  "wikiMergeViewDiff": "View diff (base vs. proposed)",
+
+  "@wikiMergeViewDiff": {
+    "description": "Button on the merge-request detail screen opening the base-vs-proposed diff."
+  },
+
+  "wikiMergeReject": "Reject",
+
+  "@wikiMergeReject": {
+    "description": "Reject-button label on the merge-request detail screen."
+  },
+
+  "wikiMergeAcceptAndAdopt": "Accept & adopt",
+
+  "@wikiMergeAcceptAndAdopt": {
+    "description": "Accept-button label on the merge-request detail screen: record the verdict and publish the proposed content as the target author's own next revision."
+  },
+
+  "wikiLinkedFrom": "Linked from ({count})",
+
+  "@wikiLinkedFrom": {
+    "description": "Header of the backlinks panel on the article screen: how many other articles link here.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+
+  "wikiAlternateVersionsTitle": "Alternate Versions",
+
+  "@wikiAlternateVersionsTitle": {
+    "description": "Title of the alternate-versions sheet (the subjective-view picker)."
+  },
+
+  "wikiAlternateVersionsIntro": "The network contains multiple subjective views of this article. Use a version to make it your primary, or fork it to write your own take.",
+
+  "@wikiAlternateVersionsIntro": {
+    "description": "Intro paragraph of the alternate-versions sheet explaining the multiverse model."
+  },
+
+  "wikiNoAlternateVersions": "No alternate versions found",
+
+  "@wikiNoAlternateVersions": {
+    "description": "Empty state of the alternate-versions sheet."
+  },
+
+  "wikiLastUpdated": "Last updated: {date}",
+
+  "@wikiLastUpdated": {
+    "description": "Timestamp caption on an alternate-version tile. The date is a pre-formatted d/m/y string.",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+
+  "wikiCompareWithCurrent": "Compare with current",
+
+  "@wikiCompareWithCurrent": {
+    "description": "Menu item on an alternate-version tile: open a diff against the reader's current version."
+  },
+
+  "wikiRatingScaleHarmful": "1 - Harmful",
+
+  "@wikiRatingScaleHarmful": {
+    "description": "Left anchor label of the wiki block's 1-5 rating slider."
+  },
+
+  "wikiRatingScaleExcellent": "5 - Excellent",
+
+  "@wikiRatingScaleExcellent": {
+    "description": "Right anchor label of the wiki block's 1-5 rating slider."
+  },
+
+  "wikiRatedBlockStars": "{stars, plural, =1{Rated block 1 star.} other{Rated block {stars} stars.}}",
+
+  "@wikiRatedBlockStars": {
+    "description": "Snack-bar after rating a wiki block. The placeholder is num, not int, so the Czech many category (5+ hvezd) is reachable through a rounded fractional slider value.",
+    "placeholders": {
+      "stars": {
+        "type": "num"
+      }
+    }
+  },
+
+  "wikiUnanchoredNotes": "{count, plural, =1{unanchored note (1)} other{unanchored notes ({count})}}",
+
+  "@wikiUnanchoredNotes": {
+    "description": "Header of the stale-notes card under the article prose: notes whose anchor quote no longer appears in the rendered revision.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+
+  "wikiContextNoteAttached": "Context note attached",
+
+  "@wikiContextNoteAttached": {
+    "description": "Snack-bar confirmation after posting a context note anchored to a revision."
+  },
+
+  "wikiNoteNotAttached": "Note not attached: {error}",
+
+  "@wikiNoteNotAttached": {
+    "description": "Snack-bar shown when posting a context note failed.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+
+  "wikiLabelAttached": "Label attached",
+
+  "@wikiLabelAttached": {
+    "description": "Snack-bar confirmation after attaching a label to a revision."
+  },
+
+  "wikiLabelNotAttached": "Label not attached: {error}",
+
+  "@wikiLabelNotAttached": {
+    "description": "Snack-bar shown when attaching a label failed.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+
+  "wikiAttachToRevision": "Attach to {author}''s revision",
+
+  "@wikiAttachToRevision": {
+    "description": "Title of the attach-context sheet, naming the revision's author. The doubled apostrophe is ICU escaping for a literal single quote.",
+    "placeholders": {
+      "author": {
+        "type": "String"
+      }
+    }
+  },
+
+  "wikiAnchoredToSpan": "anchored to span",
+
+  "@wikiAnchoredToSpan": {
+    "description": "Caption above the quoted span the context note will anchor to."
+  },
+
+  "wikiContextNoteLabel": "Context note",
+
+  "@wikiContextNoteLabel": {
+    "description": "Section label of the context-note half of the attach sheet."
+  },
+
+  "wikiContextNoteHint": "What context does this text need?",
+
+  "@wikiContextNoteHint": {
+    "description": "Hint of the context-note input in the attach sheet."
+  },
+
+  "wikiAttachContextNote": "Attach context note",
+
+  "@wikiAttachContextNote": {
+    "description": "Submit-button label of the context-note half of the attach sheet."
+  },
+
+  "wikiLabelThisRevision": "Label this revision",
+
+  "@wikiLabelThisRevision": {
+    "description": "Section label of the label half of the attach sheet."
+  },
+
+  "wikiCustomValueHint": "Custom value (optional, open vocabulary)",
+
+  "@wikiCustomValueHint": {
+    "description": "Hint of the optional custom label-value input in the attach sheet."
+  },
+
+  "wikiAttachLabel": "Attach label",
+
+  "@wikiAttachLabel": {
+    "description": "Submit-button label of the label half of the attach sheet."
+  },
+
+  "wikiLabelGroupNotes": "Notes",
+
+  "@wikiLabelGroupNotes": {
+    "description": "Group header of the annotation label options in the attach sheet."
+  },
+
+  "wikiLabelGroupWarnings": "Warnings",
+
+  "@wikiLabelGroupWarnings": {
+    "description": "Group header of the warning label options in the attach sheet."
+  },
+
+  "wikiLabelGroupPositive": "Positive",
+
+  "@wikiLabelGroupPositive": {
+    "description": "Group header of the positive label options in the attach sheet."
+  },
+
+  "wikiLabelMissingSource": "Missing source",
+
+  "@wikiLabelMissingSource": {
+    "description": "Annotation label option: the claim lacks a source."
+  },
+
+  "wikiLabelOutdated": "Outdated",
+
+  "@wikiLabelOutdated": {
+    "description": "Annotation label option: the content is outdated."
+  },
+
+  "wikiLabelNeedsCitation": "Needs citation",
+
+  "@wikiLabelNeedsCitation": {
+    "description": "Annotation label option: a citation is needed."
+  },
+
+  "wikiLabelMisinformation": "Misinformation",
+
+  "@wikiLabelMisinformation": {
+    "description": "Warning label option: the content is misinformation."
+  },
+
+  "wikiLabelWellSourced": "Well sourced",
+
+  "@wikiLabelWellSourced": {
+    "description": "Positive label option: the content is well sourced."
+  },
+
+  "wikiLabelGoodFaith": "Good faith",
+
+  "@wikiLabelGoodFaith": {
+    "description": "Positive label option: the author argues in good faith."
   }
 }

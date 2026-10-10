@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../l10n/generated/app_localizations.dart';
 import '../../shared/engine/engine_helper.dart';
 import '../../shared/engine_provider.dart';
 import '../../shared/theme/app_theme.dart';
@@ -48,14 +49,15 @@ class _PostDebugScreenState extends ConsumerState<PostDebugScreen> {
   void _copyToClipboard(String text) {
     Clipboard.setData(ClipboardData(text: text));
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Copied to clipboard')),
+      SnackBar(content: Text(AppLocalizations.of(context).debugCopiedToClipboard)),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Raw Event')),
+      appBar: AppBar(title: Text(l10n.debugRawEventTitle)),
       body: FutureBuilder<Map<String, Object?>>(
         future: _future,
         builder: (context, snapshot) {
@@ -67,7 +69,7 @@ class _PostDebugScreenState extends ConsumerState<PostDebugScreen> {
           if (snapshot.hasError) {
             return Center(
               child: Text(
-                'Error: ${snapshot.error}',
+                l10n.debugLoadError(snapshot.error.toString()),
                 style: const TextStyle(color: Colors.redAccent),
               ),
             );
@@ -97,7 +99,7 @@ class _PostDebugScreenState extends ConsumerState<PostDebugScreen> {
             }
           }
           final eventJson = rawEvent == null
-              ? '(no raw event stored for this note)'
+              ? l10n.debugNoRawEventStored
               : const JsonEncoder.withIndent('  ').convert(rawEvent);
           final media = (note['Media'] as List?)?.whereType<Map>().toList() ?? const [];
 
@@ -105,7 +107,7 @@ class _PostDebugScreenState extends ConsumerState<PostDebugScreen> {
             padding: const EdgeInsets.all(16),
             children: [
               _SectionHeader(
-                title: 'Nostr Event',
+                title: l10n.debugNostrEventSection,
                 trailing: IconButton(
                   icon: const Icon(Icons.copy, size: 16, color: HyfaeColors.textMuted),
                   onPressed: () => _copyToClipboard(eventJson),
@@ -113,18 +115,18 @@ class _PostDebugScreenState extends ConsumerState<PostDebugScreen> {
               ),
               _CodeBlock(text: eventJson),
               const SizedBox(height: 16),
-              const _SectionHeader(title: 'Debug Info'),
-              _DebugRow(label: 'Kind', value: note['Kind']?.toString() ?? ''),
+              _SectionHeader(title: l10n.debugInfoSection),
+              _DebugRow(label: l10n.debugKindLabel, value: note['Kind']?.toString() ?? ''),
               _DebugRow(
-                label: 'Author',
+                label: l10n.debugAuthorLabel,
                 value: ((note['Author'] as Map?)?['Node'] as Map?)?['Pubkey']?.toString() ?? '',
               ),
-              _DebugRow(label: 'Tags', value: (note['Tags'] as List?)?.join(', ') ?? ''),
+              _DebugRow(label: l10n.debugTagsLabel, value: (note['Tags'] as List?)?.join(', ') ?? ''),
               if (media.isNotEmpty) ...[
                 const SizedBox(height: 12),
-                const Text(
-                  'Media',
-                  style: TextStyle(color: HyfaeColors.textDim, fontSize: 11, fontWeight: FontWeight.w600),
+                Text(
+                  l10n.debugMediaSection,
+                  style: const TextStyle(color: HyfaeColors.textDim, fontSize: 11, fontWeight: FontWeight.w600),
                 ),
                 const SizedBox(height: 6),
                 for (final m in media) _MediaDebugCard(media: m.cast<String, Object?>()),
@@ -226,6 +228,7 @@ class _MediaDebugCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(10),
@@ -237,12 +240,15 @@ class _MediaDebugCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // sha256/cid/mime/url deliberately stay hardcoded: they mirror
+          // the media record's own JSON field names, so a translated
+          // label would no longer match the data beside it.
           _DebugRow(label: 'sha256', value: media['sha256']?.toString() ?? ''),
           _DebugRow(label: 'cid', value: media['cid']?.toString() ?? ''),
           _DebugRow(label: 'mime', value: media['mimeType']?.toString() ?? ''),
-          _DebugRow(label: 'dimensions', value: '${media['width'] ?? '?'}x${media['height'] ?? '?'}'),
+          _DebugRow(label: l10n.debugDimensionsLabel, value: '${media['width'] ?? '?'}x${media['height'] ?? '?'}'),
           _DebugRow(label: 'url', value: media['url']?.toString() ?? '(none)'),
-          _DebugRow(label: 'fallback', value: media['fallbackUrl']?.toString() ?? '(none)'),
+          _DebugRow(label: l10n.debugFallbackLabel, value: media['fallbackUrl']?.toString() ?? '(none)'),
         ],
       ),
     );

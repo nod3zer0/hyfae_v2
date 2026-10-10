@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../l10n/generated/app_localizations.dart';
 import '../../../shared/theme/app_theme.dart';
 import '../community_note_provider.dart';
 import '../../wiki/wiki_anchors.dart';
@@ -71,6 +72,9 @@ class _CommunityNoteComposerState extends ConsumerState<CommunityNoteComposer> {
   }
 
   Future<void> _submit() async {
+    // Captured before the awaits below (context use after an un-awaited
+    // failure is a lint).
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final String content = _controller.text.trim();
     if (content.isEmpty || _submitting) return;
     setState(() => _submitting = true);
@@ -83,8 +87,8 @@ class _CommunityNoteComposerState extends ConsumerState<CommunityNoteComposer> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(widget.existingNote == null
-                ? 'Community note added'
-                : 'Community note updated'),
+                ? l10n.communityNoteAdded
+                : l10n.communityNoteUpdated),
             duration: const Duration(seconds: 2),
           ),
         );
@@ -93,7 +97,7 @@ class _CommunityNoteComposerState extends ConsumerState<CommunityNoteComposer> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Note not saved: $e'),
+            content: Text(l10n.communityNoteSaveFailed(e.toString())),
             backgroundColor: HyfaeColors.red,
           ),
         );
@@ -106,6 +110,7 @@ class _CommunityNoteComposerState extends ConsumerState<CommunityNoteComposer> {
   @override
   Widget build(BuildContext context) {
     final double keyboard = MediaQuery.of(context).viewInsets.bottom;
+    final AppLocalizations l10n = AppLocalizations.of(context);
 
     return Container(
       decoration: const BoxDecoration(
@@ -133,8 +138,8 @@ class _CommunityNoteComposerState extends ConsumerState<CommunityNoteComposer> {
                 Expanded(
                   child: Text(
                     widget.existingNote == null
-                        ? 'Add a community note'
-                        : 'Update your community note',
+                        ? l10n.communityAddNoteTitle
+                        : l10n.communityUpdateNoteTitle,
                     style: HyfaeText.title,
                   ),
                 ),
@@ -150,8 +155,7 @@ class _CommunityNoteComposerState extends ConsumerState<CommunityNoteComposer> {
             ),
             SizedBox(height: HyfaeTokens.space1),
             Text(
-              'One note per person: this replaces your current note on '
-              '${widget.postAuthorNickname}\'s post.',
+              l10n.communityOneNotePerPerson(widget.postAuthorNickname),
               style: HyfaeText.caption,
             ),
             if (widget.preAnchor != null) ...<Widget>[
@@ -172,7 +176,7 @@ class _CommunityNoteComposerState extends ConsumerState<CommunityNoteComposer> {
                         const Icon(Icons.format_quote,
                             size: 12, color: HyfaeTokens.amber),
                         SizedBox(width: HyfaeTokens.space1),
-                        Text('anchored to span',
+                        Text(l10n.communityAnchoredToSpan,
                             style: HyfaeText.label
                                 .copyWith(color: HyfaeTokens.amber)),
                       ],
@@ -195,8 +199,8 @@ class _CommunityNoteComposerState extends ConsumerState<CommunityNoteComposer> {
               style: HyfaeText.body,
               maxLines: 4,
               autofocus: true,
-              decoration: const InputDecoration(
-                hintText: 'What context does this post need?',
+              decoration: InputDecoration(
+                hintText: l10n.communityNoteHint,
                 isDense: true,
               ),
             ),
@@ -215,8 +219,9 @@ class _CommunityNoteComposerState extends ConsumerState<CommunityNoteComposer> {
                         ),
                       )
                     : const Icon(Icons.rate_review_outlined, size: 16),
-                label: Text(
-                    widget.existingNote == null ? 'Add note' : 'Update note'),
+                label: Text(widget.existingNote == null
+                    ? l10n.communityAddNoteButton
+                    : l10n.communityUpdateNoteButton),
               ),
             ),
           ],

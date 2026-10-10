@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show SelectedContent;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../l10n/generated/app_localizations.dart';
 import '../../shared/engine/engine_helper.dart';
 import '../../shared/engine_provider.dart';
 import '../../shared/models/wiki_version.dart';
@@ -41,6 +42,7 @@ class WikiArticleScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final WikiArticleState articleState = ref.watch(wikiArticleProvider(article));
     final WikiRevision? selected = articleState.selected;
 
@@ -54,7 +56,7 @@ class WikiArticleScreen extends ConsumerWidget {
         title: Text(article.dTag, style: HyfaeText.title),
         actions: <Widget>[
           IconButton(
-            tooltip: 'Attach context or label',
+            tooltip: l10n.wikiAttachContextOrLabelTooltip,
             onPressed: selected == null
                 ? null
                 : () {
@@ -68,7 +70,7 @@ class WikiArticleScreen extends ConsumerWidget {
             icon: const Icon(Icons.add_comment_outlined),
           ),
           IconButton(
-            tooltip: 'Revision history',
+            tooltip: l10n.wikiRevisionHistoryTooltip,
             onPressed: () {
               Navigator.of(context).push(
                 MaterialPageRoute<void>(
@@ -79,7 +81,7 @@ class WikiArticleScreen extends ConsumerWidget {
             icon: const Icon(Icons.history_outlined),
           ),
           IconButton(
-            tooltip: 'Local graph',
+            tooltip: l10n.wikiLocalGraphTooltip,
             onPressed: () {
               Navigator.of(context).push(
                 MaterialPageRoute<void>(
@@ -90,23 +92,24 @@ class WikiArticleScreen extends ConsumerWidget {
             icon: const Icon(Icons.hub_outlined),
           ),
           IconButton(
-            tooltip: 'Save to library',
+            tooltip: l10n.wikiSaveToLibraryTooltip,
             onPressed: () async {
+              final AppLocalizations l10n = AppLocalizations.of(context);
               try {
                 await ref
                     .read(wikiLibraryProvider.notifier)
                     .save(article.authorPubkey, article.dTag);
                 if (!context.mounted) return;
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                      content: Text('Saved to your library'),
-                      duration: Duration(seconds: 2)),
+                  SnackBar(
+                      content: Text(l10n.wikiSavedToLibrary),
+                      duration: const Duration(seconds: 2)),
                 );
               } on Exception catch (e) {
                 if (!context.mounted) return;
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
-                    content: Text('Failed to save: $e'),
+                    content: Text(l10n.wikiSaveFailed('$e')),
                     backgroundColor: HyfaeColors.red),
                 );
               }
@@ -114,7 +117,7 @@ class WikiArticleScreen extends ConsumerWidget {
             icon: const Icon(Icons.bookmark_add_outlined),
           ),
           IconButton(
-            tooltip: 'Merge requests',
+            tooltip: l10n.wikiMergeRequestsTooltip,
             onPressed: () {
               Navigator.of(context).push(
                 MaterialPageRoute<void>(
@@ -125,7 +128,7 @@ class WikiArticleScreen extends ConsumerWidget {
             icon: const Icon(Icons.call_merge),
           ),
           IconButton(
-            tooltip: 'Edit article',
+            tooltip: l10n.wikiEditArticleTooltip,
             onPressed: selected == null
                 ? null
                 : () {
@@ -152,7 +155,7 @@ class WikiArticleScreen extends ConsumerWidget {
           : articleState.error != null && selected == null
               ? Center(
                   child: Text(
-                    'Failed to load: ${articleState.error}',
+                    l10n.wikiLoadFailed('${articleState.error}'),
                     style: const TextStyle(color: HyfaeColors.textMuted),
                     textAlign: TextAlign.center,
                   ),
@@ -178,10 +181,8 @@ class WikiArticleScreen extends ConsumerWidget {
                             Expanded(
                               child: Text(
                                 '${selected.authorPubkey} · '
-                                '${articleState.authorCount} author'
-                                '${articleState.authorCount == 1 ? '' : 's'} · '
-                                '${articleState.revisions.length} revision'
-                                '${articleState.revisions.length == 1 ? '' : 's'}',
+                                '${l10n.wikiAuthorCount(articleState.authorCount)} · '
+                                '${l10n.wikiRevisionCount(articleState.revisions.length)}',
                                 style: HyfaeText.caption,
                                 overflow: TextOverflow.ellipsis,
                               ),
@@ -200,8 +201,8 @@ class WikiArticleScreen extends ConsumerWidget {
                           child: Center(
                             child: Text(
                               articleState.error == null
-                                  ? 'No revisions yet. Be the first to write this article.'
-                                  : 'Try again once the node is reachable.',
+                                  ? l10n.wikiNoRevisionsYet
+                                  : l10n.wikiTryAgainReachable,
                               style: const TextStyle(color: HyfaeColors.textMuted),
                             ),
                           ),
@@ -247,6 +248,7 @@ class _ArticleStatsRow extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     // Live endorse/debunk counts for the rendered revision come from the
     // DAG provider (wiki.dag already carries EndorsementCounts per node)
     // — the gap ticket 04 recorded when it hardcoded these to 0. Falls
@@ -303,7 +305,7 @@ class _ArticleStatsRow extends ConsumerWidget {
                       const Icon(Icons.visibility_outlined,
                           size: 12, color: HyfaeTokens.accent),
                       SizedBox(width: HyfaeTokens.space1),
-                      Text('subjective view', style: HyfaeText.label),
+                      Text(l10n.wikiSubjectiveView, style: HyfaeText.label),
                     ],
                   ),
                 ),
@@ -315,9 +317,9 @@ class _ArticleStatsRow extends ConsumerWidget {
           SizedBox(height: HyfaeTokens.space2),
           Text(
             selected == null
-                ? 'no revision selected'
-                : 'endorsed by $endorseCount · debunked by $debunkCount · '
-                  'viewing revision ${_shortId(selected!.id)}',
+                ? l10n.wikiNoRevisionSelected
+                : l10n.wikiEndorsedBy(
+                    endorseCount, debunkCount, _shortId(selected!.id)),
             style: HyfaeText.caption,
           ),
         ],
@@ -333,6 +335,7 @@ class _ArticleStatsRow extends ConsumerWidget {
     WikiVersionSelection selection,
     WikiRevision? selected,
   ) async {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final WikiVersion version = selection.version;
     switch (selection.action) {
       case WikiVersionAction.use:
@@ -344,7 +347,7 @@ class _ArticleStatsRow extends ConsumerWidget {
           if (context.mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
-                  content: Text('Failed to switch version: $e'),
+                  content: Text(l10n.wikiSwitchVersionFailed('$e')),
                   backgroundColor: HyfaeColors.red),
             );
           }
@@ -361,7 +364,8 @@ class _ArticleStatsRow extends ConsumerWidget {
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('Now showing ${version.authorNickname}\'s version'),
+              content:
+                  Text(l10n.wikiNowShowingVersion(version.authorNickname)),
               duration: const Duration(seconds: 2),
             ),
           );
@@ -390,7 +394,7 @@ class _ArticleStatsRow extends ConsumerWidget {
         final String? resolved = await Navigator.of(context).push<String>(
           MaterialPageRoute<String>(
             builder: (_) => WikiDiffScreen(
-              primaryLabel: 'your current version',
+              primaryLabel: l10n.wikiYourCurrentVersion,
               primaryContent: selected?.content ?? '',
               alternateLabel: version.authorNickname,
               alternateContent: version.content,
@@ -516,7 +520,8 @@ class _SelectableProseState extends ConsumerState<_SelectableProse> {
           buttonItems: <ContextMenuButtonItem>[
             ...selectableRegionState.contextMenuButtonItems,
             ContextMenuButtonItem(
-              label: 'attach context',
+              label: AppLocalizations.of(context)
+                  .wikiSelectionMenuAttachContext,
               onPressed: canAttach
                   ? () {
                       ContextMenuController.removeAny();
@@ -560,11 +565,12 @@ class _VerdictButtons extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (revisionId == null) return const SizedBox.shrink();
+    final AppLocalizations l10n = AppLocalizations.of(context);
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
         _VerdictButton(
-          label: 'endorse',
+          label: l10n.wikiVerdictEndorse,
           color: HyfaeTokens.accent,
           dim: HyfaeTokens.accentGlow,
           icon: Icons.thumb_up_outlined,
@@ -572,7 +578,7 @@ class _VerdictButtons extends ConsumerWidget {
         ),
         SizedBox(width: HyfaeTokens.space2),
         _VerdictButton(
-          label: 'debunk',
+          label: l10n.wikiVerdictDebunk,
           color: HyfaeTokens.red,
           dim: HyfaeTokens.redDim,
           icon: Icons.thumb_down_outlined,
@@ -583,6 +589,7 @@ class _VerdictButtons extends ConsumerWidget {
   }
 
   Future<void> _submit(BuildContext context, WidgetRef ref, String verdict) async {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     try {
       await EngineHelper.sendCommand(
         engine: ref.read(engineProvider),
@@ -597,7 +604,9 @@ class _VerdictButtons extends ConsumerWidget {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-              content: Text('revision $verdict'),
+              content: Text(verdict == 'endorse'
+                  ? l10n.wikiRevisionEndorsed
+                  : l10n.wikiRevisionDebunked),
               duration: const Duration(seconds: 2)),
         );
       }
@@ -605,7 +614,7 @@ class _VerdictButtons extends ConsumerWidget {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-              content: Text('Failed: $e'),
+              content: Text(l10n.wikiVerdictFailed('$e')),
               backgroundColor: HyfaeColors.red),
         );
       }
@@ -663,6 +672,7 @@ class WikiDTagSearchScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final AsyncValue<List<WikiArticleSummary>> results =
         ref.watch(wikiDTagSearchProvider(dTag));
     return Scaffold(
@@ -673,7 +683,7 @@ class WikiDTagSearchScreen extends ConsumerWidget {
         ),
         error: (Object e, StackTrace _) => Center(
           child: Text(
-            'Search failed: $e',
+            l10n.wikiTagSearchFailed('$e'),
             style: const TextStyle(color: HyfaeColors.textMuted),
             textAlign: TextAlign.center,
           ),
@@ -681,7 +691,7 @@ class WikiDTagSearchScreen extends ConsumerWidget {
         data: (List<WikiArticleSummary> articles) => articles.isEmpty
             ? Center(
                 child: Text(
-                  'No local article for "$dTag" yet.',
+                  l10n.wikiNoLocalArticleForTag(dTag),
                   style: const TextStyle(color: HyfaeColors.textMuted),
                   textAlign: TextAlign.center,
                 ),
@@ -694,7 +704,9 @@ class WikiDTagSearchScreen extends ConsumerWidget {
                   return ListTile(
                     title: Text(a.revision.title.isEmpty ? a.dTag : a.revision.title),
                     subtitle: Text(
-                      'by ${a.authorPubkey.length > 12 ? '${a.authorPubkey.substring(0, 12)}…' : a.authorPubkey}',
+                      l10n.wikiByAuthor(a.authorPubkey.length > 12
+                          ? '${a.authorPubkey.substring(0, 12)}…'
+                          : a.authorPubkey),
                       style: const TextStyle(fontSize: 11),
                     ),
                     onTap: () => Navigator.of(context).pushReplacement(

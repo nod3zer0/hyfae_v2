@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../l10n/generated/app_localizations.dart';
+
 /// Shown while the engine's own identity.whoami resolves at startup. The
 /// new engine provisions its identity automatically (no user action
 /// required), so this is a branded loading gate, not an identity-creation
@@ -19,9 +21,9 @@ class OnboardingScreen extends StatelessWidget {
             children: [
               const Icon(Icons.hub_outlined, size: 80, color: Colors.greenAccent),
               const SizedBox(height: 24),
-              const Text(
-                'Welcome to Hyfae',
-                style: TextStyle(
+              Text(
+                AppLocalizations.of(context).welcomeTitle,
+                style: const TextStyle(
                   fontSize: 32,
                   fontWeight: FontWeight.bold,
                   letterSpacing: 1.2,

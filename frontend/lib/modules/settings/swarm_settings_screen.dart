@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../l10n/generated/app_localizations.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/providers/swarm_provider.dart';
 import 'cached_media_screen.dart';
@@ -26,6 +27,10 @@ class _SwarmSettingsScreenState extends ConsumerState<SwarmSettingsScreen> {
 
   Future<void> _toggleSwarm(SwarmState state) async {
     setState(() => _toggling = true);
+    // Captured before the awaits: the error snack-bar needs the strings of
+    // the frame the tap started in, and a context use after an un-awaited
+    // failure is a lint.
+    final AppLocalizations l10n = AppLocalizations.of(context);
     try {
       if (state.running) {
         await ref.read(swarmProvider.notifier).stop();
@@ -41,7 +46,7 @@ class _SwarmSettingsScreenState extends ConsumerState<SwarmSettingsScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Failed: $e'),
+            content: Text(l10n.swarmToggleFailed('$e')),
             backgroundColor: HyfaeColors.red,
           ),
         );
@@ -54,9 +59,10 @@ class _SwarmSettingsScreenState extends ConsumerState<SwarmSettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final swarmAsync = ref.watch(swarmProvider);
+    final AppLocalizations l10n = AppLocalizations.of(context);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('P2P Swarm')),
+      appBar: AppBar(title: Text(l10n.p2pSwarmTitle)),
       body: swarmAsync.when(
         data: (state) {
           if (_portController.text.isEmpty) {
@@ -96,7 +102,7 @@ class _SwarmSettingsScreenState extends ConsumerState<SwarmSettingsScreen> {
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            state.running ? 'Swarm Active' : 'Swarm Inactive',
+                            state.running ? l10n.swarmActive : l10n.swarmInactive,
                             style: TextStyle(
                               color: state.running
                                   ? HyfaeColors.accent
@@ -130,9 +136,9 @@ class _SwarmSettingsScreenState extends ConsumerState<SwarmSettingsScreen> {
                     ),
                     if (!state.p2pAvailable) ...[
                       const SizedBox(height: 8),
-                      const Text(
-                        'P2P is not available on this platform. Seeder discovery and community stats still work via Nostr.',
-                        style: TextStyle(
+                      Text(
+                        l10n.swarmP2pUnavailable,
+                        style: const TextStyle(
                           color: HyfaeColors.textMuted,
                           fontSize: 11,
                         ),
@@ -141,18 +147,20 @@ class _SwarmSettingsScreenState extends ConsumerState<SwarmSettingsScreen> {
                     if (state.running && state.peerId != null) ...[
                       const SizedBox(height: 10),
                       _InfoRow(
-                        label: 'Peer ID',
+                        label: l10n.swarmPeerIdLabel,
                         value: state.peerId!.length > 20
                             ? '${state.peerId!.substring(0, 10)}...${state.peerId!.substring(state.peerId!.length - 8)}'
                             : state.peerId!,
                       ),
                       _InfoRow(
-                        label: 'Connected Peers',
+                        // A count with a noun: one ICU plural, so Czech can
+                        // pick one/few/many/other off the number itself.
+                        label: l10n.swarmConnectedPeers(state.connectedPeers),
                         value: '${state.connectedPeers}',
                       ),
                       if (state.listenAddrs.isNotEmpty)
                         _InfoRow(
-                          label: 'Listen Address',
+                          label: l10n.swarmListenAddressLabel,
                           value: state.listenAddrs.first,
                         ),
                     ],
@@ -163,7 +171,7 @@ class _SwarmSettingsScreenState extends ConsumerState<SwarmSettingsScreen> {
               const SizedBox(height: 16),
 
               // Configuration
-              const _SectionHeader(title: 'Configuration'),
+              _SectionHeader(title: l10n.swarmConfigurationTitle),
               const SizedBox(height: 8),
               Container(
                 padding: const EdgeInsets.all(12),
@@ -176,9 +184,9 @@ class _SwarmSettingsScreenState extends ConsumerState<SwarmSettingsScreen> {
                   children: [
                     Row(
                       children: [
-                        const Expanded(
+                        Expanded(
                           child: Text(
-                            'Listen Port',
+                            l10n.swarmListenPortLabel,
                             style: TextStyle(
                               color: HyfaeColors.text,
                               fontSize: 13,
@@ -210,9 +218,9 @@ class _SwarmSettingsScreenState extends ConsumerState<SwarmSettingsScreen> {
                     const SizedBox(height: 8),
                     Row(
                       children: [
-                        const Expanded(
+                        Expanded(
                           child: Text(
-                            'Node Role',
+                            l10n.swarmNodeRoleLabel,
                             style: TextStyle(
                               color: HyfaeColors.text,
                               fontSize: 13,
@@ -238,8 +246,8 @@ class _SwarmSettingsScreenState extends ConsumerState<SwarmSettingsScreen> {
                   Icons.leaderboard_outlined,
                   color: HyfaeColors.accent,
                 ),
-                title: const Text('P2P Stats & Leaderboard'),
-                subtitle: const Text('View contribution metrics'),
+                title: Text(l10n.swarmStatsLeaderboardTitle),
+                subtitle: Text(l10n.swarmStatsLeaderboardSubtitle),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () {
                   Navigator.of(context).push(
@@ -254,8 +262,8 @@ class _SwarmSettingsScreenState extends ConsumerState<SwarmSettingsScreen> {
                   Icons.folder_special_outlined,
                   color: HyfaeColors.accent,
                 ),
-                title: const Text('Cached Media'),
-                subtitle: const Text('See what\'s being cached & provided'),
+                title: Text(l10n.cachedMediaTitle),
+                subtitle: Text(l10n.swarmCachedMediaSubtitle),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () {
                   Navigator.of(context).push(
@@ -273,7 +281,7 @@ class _SwarmSettingsScreenState extends ConsumerState<SwarmSettingsScreen> {
         ),
         error: (err, st) => Center(
           child: Text(
-            'Error: $err',
+            l10n.swarmLoadError('$err'),
             style: const TextStyle(color: Colors.redAccent),
           ),
         ),

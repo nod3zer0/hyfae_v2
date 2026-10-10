@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../l10n/generated/app_localizations.dart';
 import '../../shared/theme/app_theme.dart';
 import 'wiki_article_screen.dart';
 import 'wiki_edit_screen.dart';
@@ -28,27 +29,28 @@ class _WikiHomeScreenState extends ConsumerState<WikiHomeScreen> {
   }
 
   Future<void> _createNewArticle(BuildContext context) async {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final TextEditingController titleController = TextEditingController();
     final String? title = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         backgroundColor: HyfaeColors.card,
-        title: const Text('New article', style: TextStyle(color: HyfaeColors.text)),
+        title: Text(l10n.wikiNewArticle, style: const TextStyle(color: HyfaeColors.text)),
         content: TextField(
           controller: titleController,
           autofocus: true,
           style: const TextStyle(color: HyfaeColors.text),
-          decoration: const InputDecoration(hintText: 'Article title'),
+          decoration: InputDecoration(hintText: l10n.wikiArticleTitleHint),
           onSubmitted: (value) => Navigator.of(dialogContext).pop(value),
         ),
         actions: <Widget>[
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Cancel'),
+            child: Text(l10n.commonCancel),
           ),
           FilledButton(
             onPressed: () => Navigator.of(dialogContext).pop(titleController.text),
-            child: const Text('Create'),
+            child: Text(l10n.wikiCreate),
           ),
         ],
       ),
@@ -69,16 +71,17 @@ class _WikiHomeScreenState extends ConsumerState<WikiHomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     return DefaultTabController(
       length: 3,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('wiki'),
-          bottom: const TabBar(
+          title: Text(l10n.wikiHomeTitle),
+          bottom: TabBar(
             tabs: <Widget>[
-              Tab(text: 'Discover'),
-              Tab(text: 'My Articles'),
-              Tab(text: 'Saved'),
+              Tab(text: l10n.wikiTabDiscover),
+              Tab(text: l10n.wikiTabMyArticles),
+              Tab(text: l10n.wikiTabSaved),
             ],
           ),
         ),
@@ -107,6 +110,7 @@ class _DiscoverTab extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final WikiDiscoverState discover = ref.watch(wikiTrendingProvider);
 
     return Column(
@@ -115,7 +119,7 @@ class _DiscoverTab extends ConsumerWidget {
           padding: const EdgeInsets.fromLTRB(10, 8, 10, 6),
           child: SearchBar(
             controller: searchController,
-            hintText: 'Search articles',
+            hintText: l10n.wikiSearchArticlesHint,
             leading: const Icon(Icons.search, size: 18),
             onSubmitted: ref.read(wikiTrendingProvider.notifier).search,
           ),
@@ -129,17 +133,17 @@ class _DiscoverTab extends ConsumerWidget {
               : discover.error != null && discover.articles.isEmpty
                   ? Center(
                       child: Text(
-                        'Failed to load: ${discover.error}',
+                        l10n.wikiLoadFailed('${discover.error}'),
                         style: const TextStyle(
                             color: HyfaeColors.textMuted, fontSize: 12),
                         textAlign: TextAlign.center,
                       ),
                     )
                   : discover.articles.isEmpty
-                      ? const Center(
+                      ? Center(
                           child: Text(
-                            discoverEmptyText,
-                            style: TextStyle(
+                            l10n.wikiDiscoverEmpty,
+                            style: const TextStyle(
                                 color: HyfaeColors.textMuted),
                             textAlign: TextAlign.center,
                           ),
@@ -179,9 +183,6 @@ class _DiscoverTab extends ConsumerWidget {
   }
 }
 
-const String discoverEmptyText =
-    'No articles yet.\nPublish one with the + button.';
-
 enum _LibrarySection { authored, saved }
 
 class _LibraryTab extends ConsumerWidget {
@@ -191,6 +192,7 @@ class _LibraryTab extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final WikiLibraryState library = ref.watch(wikiLibraryProvider);
     final List<WikiLibraryEntry> entries =
         section == _LibrarySection.authored ? library.authored : library.saved;
@@ -201,7 +203,7 @@ class _LibraryTab extends ConsumerWidget {
     if (library.error != null && entries.isEmpty) {
       return Center(
         child: Text(
-          'Failed to load: ${library.error}',
+          l10n.wikiLoadFailed('${library.error}'),
           style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 12),
           textAlign: TextAlign.center,
         ),
@@ -211,8 +213,8 @@ class _LibraryTab extends ConsumerWidget {
       return Center(
         child: Text(
           section == _LibrarySection.authored
-              ? 'You haven\'t written any articles yet.'
-              : 'Save an article to build your reading library.',
+              ? l10n.wikiLibraryEmptyAuthored
+              : l10n.wikiLibraryEmptySaved,
           style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 12),
           textAlign: TextAlign.center,
         ),
@@ -240,7 +242,7 @@ class _LibraryTab extends ConsumerWidget {
           ),
           trailing: section == _LibrarySection.saved
               ? IconButton(
-                  tooltip: 'Remove from library',
+                  tooltip: l10n.wikiRemoveFromLibrary,
                   icon: const Icon(Icons.bookmark_remove_outlined,
                       color: HyfaeColors.textMuted, size: 18),
                   onPressed: () => ref
@@ -279,6 +281,7 @@ class _WikiCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     return GestureDetector(
       onTap: onTap,
       child: Container(
@@ -311,16 +314,16 @@ class _WikiCard extends StatelessWidget {
               const SizedBox(height: 6),
               Row(
                 children: <Widget>[
-                  const Text(
-                    'network accuracy',
-                    style: TextStyle(color: HyfaeColors.textMuted, fontSize: 10),
+                  Text(
+                    l10n.wikiNetworkAccuracy,
+                    style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 10),
                   ),
                   const Spacer(),
                   if (wotScore == null)
-                    const Text(
-                      'unrated',
-                      style:
-                          TextStyle(color: HyfaeColors.textMuted, fontSize: 10),
+                    Text(
+                      l10n.wikiUnrated,
+                      style: const TextStyle(
+                          color: HyfaeColors.textMuted, fontSize: 10),
                     )
                   else
                     Text(

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../l10n/generated/app_localizations.dart';
 import '../../modules/profile/expertise_provider.dart';
 import '../../modules/trust/rating_service.dart';
 import '../../modules/twitter/twitter_post_screen.dart';
@@ -74,6 +75,8 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
 
   Future<void> submitCompassRating(double x, double y) async {
     final double weight = TrustCompassResult.weightFromY(y);
+    // Captured before the await; the catch-side snackbar runs afterwards.
+    final AppLocalizations l10n = AppLocalizations.of(context);
 
     try {
       await RatingService.rate(
@@ -101,7 +104,7 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed: $e'), backgroundColor: HyfaeColors.red),
+          SnackBar(content: Text(l10n.ratingSubmitFailed('$e')), backgroundColor: HyfaeColors.red),
         );
       }
     }
@@ -111,12 +114,13 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   // rating maps onto — never a forced action, matching the rest of the app's
   // "manual, social escalation" stance.
   void showRatingNudges({required double weight, required double agreement}) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final bool lowQuality = weight < lowQualityThreshold;
     final bool disagree = agreement < 0;
 
     if (!lowQuality && !disagree) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Rated'), duration: Duration(seconds: 1)),
+        SnackBar(content: Text(l10n.ratingConfirmed), duration: const Duration(seconds: 1)),
       );
       return;
     }
@@ -129,16 +133,16 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
             Expanded(
               child: Text(
                 lowQuality && disagree
-                    ? 'Low quality & disagree'
+                    ? l10n.ratingNudgeLowQualityDisagree
                     : lowQuality
-                        ? 'Rated low quality'
-                        : 'Rated disagree',
+                        ? l10n.ratingNudgeLowQuality
+                        : l10n.ratingNudgeDisagree,
               ),
             ),
             if (lowQuality)
-              TextButton(onPressed: openWikiEscalation, child: const Text('Improve')),
+              TextButton(onPressed: openWikiEscalation, child: Text(l10n.ratingNudgeImprove)),
             if (disagree)
-              TextButton(onPressed: navigateToThread, child: const Text('Reply')),
+              TextButton(onPressed: navigateToThread, child: Text(l10n.ratingNudgeReply)),
           ],
         ),
       ),
@@ -175,6 +179,8 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   }
 
   Future<void> submitRepost(String? content, {double? intentX, double? intentY}) async {
+    // Captured before the awaits; the catch-side snackbar runs afterwards.
+    final AppLocalizations l10n = AppLocalizations.of(context);
     try {
       if (content != null && content.isNotEmpty) {
         // v3 post.repost carries no commentary, so quote text goes out as a
@@ -213,7 +219,7 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to repost: $e'), backgroundColor: HyfaeColors.red),
+          SnackBar(content: Text(l10n.repostFailed('$e')), backgroundColor: HyfaeColors.red),
         );
       }
     }
@@ -238,9 +244,9 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
-                'Quote Post',
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: HyfaeColors.text),
+              Text(
+                AppLocalizations.of(ctx).quoteDialogTitle,
+                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: HyfaeColors.text),
               ),
               const SizedBox(height: 8),
               Container(
@@ -263,10 +269,10 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
                 maxLines: 3,
                 autofocus: true,
                 style: const TextStyle(color: HyfaeColors.text, fontSize: 13),
-                decoration: const InputDecoration(
-                  hintText: 'Add your commentary (optional)',
-                  hintStyle: TextStyle(color: HyfaeColors.textMuted),
-                  border: OutlineInputBorder(),
+                decoration: InputDecoration(
+                  hintText: AppLocalizations.of(ctx).quoteCommentaryHint,
+                  hintStyle: const TextStyle(color: HyfaeColors.textMuted),
+                  border: const OutlineInputBorder(),
                 ),
               ),
               const SizedBox(height: 8),
@@ -287,33 +293,35 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
                 ),
               ],
               const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () {
-                        Navigator.pop(ctx);
-                        submitRepost(null);
-                      },
-                      child: const Text('Boost'),
+              Builder(
+                builder: (BuildContext ctx) => Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () {
+                          Navigator.pop(ctx);
+                          submitRepost(null);
+                        },
+                        child: Text(AppLocalizations.of(ctx).quoteBoost),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: FilledButton(
-                      onPressed: () {
-                        Navigator.pop(ctx);
-                        final text = textController.text.trim();
-                        submitRepost(
-                          text.isEmpty ? null : text,
-                          intentX: showIntent ? intentX : null,
-                          intentY: showIntent ? intentY : null,
-                        );
-                      },
-                      child: const Text('Quote'),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: () {
+                          Navigator.pop(ctx);
+                          final text = textController.text.trim();
+                          submitRepost(
+                            text.isEmpty ? null : text,
+                            intentX: showIntent ? intentX : null,
+                            intentY: showIntent ? intentY : null,
+                          );
+                        },
+                        child: Text(AppLocalizations.of(ctx).quoteSubmit),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ],
           ),

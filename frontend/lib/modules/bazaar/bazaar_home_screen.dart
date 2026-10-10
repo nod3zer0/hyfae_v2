@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../l10n/generated/app_localizations.dart';
 import 'bazaar_module.dart';
 
 class BazaarHomeScreen extends ConsumerStatefulWidget {
@@ -28,20 +29,22 @@ class _BazaarHomeScreenState extends ConsumerState<BazaarHomeScreen> with Single
   @override
   Widget build(BuildContext context) {
     final bazaarState = ref.watch(bazaarItemsProvider);
+    final AppLocalizations l10n = AppLocalizations.of(context);
 
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
-        title: const Text('Mycelial Bazaar', style: TextStyle(fontWeight: FontWeight.w600, color: Colors.greenAccent)),
+        title: Text(l10n.bazaarTitle,
+            style: const TextStyle(fontWeight: FontWeight.w600, color: Colors.greenAccent)),
         backgroundColor: Colors.black,
         bottom: TabBar(
           controller: _tabController,
           indicatorColor: Colors.greenAccent,
           labelColor: Colors.white,
           unselectedLabelColor: Colors.white54,
-          tabs: const [
-            Tab(icon: Icon(Icons.handshake), text: 'Available'),
-            Tab(icon: Icon(Icons.record_voice_over), text: 'Needed'),
+          tabs: [
+            Tab(icon: const Icon(Icons.handshake), text: l10n.bazaarTabAvailable),
+            Tab(icon: const Icon(Icons.record_voice_over), text: l10n.bazaarTabNeeded),
           ],
         ),
       ),
@@ -59,30 +62,31 @@ class _BazaarHomeScreenState extends ConsumerState<BazaarHomeScreen> with Single
           );
         },
         loading: () => const Center(child: CircularProgressIndicator(color: Colors.greenAccent)),
-        error: (err, st) => Center(child: Text('Failed to load mycelial network: \n$err', style: const TextStyle(color: Colors.redAccent))),
+        error: (err, st) => Center(child: Text(l10n.bazaarLoadFailed(err.toString()), style: const TextStyle(color: Colors.redAccent))),
       ),
       floatingActionButton: FloatingActionButton.extended(
         heroTag: 'bazaar_fab',
         onPressed: () {
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Listing tool FFI skeleton not attached yet.')));
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.bazaarListingToolUnavailable)));
         },
         backgroundColor: Colors.green.shade800,
         foregroundColor: Colors.white,
         icon: const Icon(Icons.add_link),
-        label: const Text('Add Resource'),
+        label: Text(l10n.bazaarAddResource),
       ),
     );
   }
 
   Widget _buildList(List<BazaarItem> items, IconData icon, Color primaryColor) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     if (items.isEmpty) {
       return Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.nature, size: 64, color: Colors.white24),
+            const Icon(Icons.nature, size: 64, color: Colors.white24),
             const SizedBox(height: 16),
-            const Text('The mycelial network is quiet here.', style: TextStyle(color: Colors.white54)),
+            Text(l10n.bazaarQuietHere, style: const TextStyle(color: Colors.white54)),
           ],
         ),
       );
@@ -126,7 +130,7 @@ class _BazaarHomeScreenState extends ConsumerState<BazaarHomeScreen> with Single
                           Icon(Icons.shield, size: 14, color: trustColor),
                           const SizedBox(width: 4),
                           Text(
-                            '\${(item.trust * 100).toInt()}% trust',
+                            l10n.bazaarTrustBadge((item.trust * 100).toInt()),
                             style: TextStyle(color: trustColor, fontSize: 12, fontWeight: FontWeight.w600),
                           ),
                         ],
@@ -143,11 +147,11 @@ class _BazaarHomeScreenState extends ConsumerState<BazaarHomeScreen> with Single
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text('Owner: \${item.owner.substring(0, 12)}...', style: const TextStyle(color: Colors.white38, fontSize: 12)),
+                    Text(l10n.bazaarOwner('${item.owner.substring(0, 12)}...'), style: const TextStyle(color: Colors.white38, fontSize: 12)),
                     TextButton(
                       onPressed: () {},
                       style: TextButton.styleFrom(foregroundColor: primaryColor),
-                      child: const Text('Follow'),
+                      child: Text(l10n.commonFollow),
                     ),
                   ],
                 ),

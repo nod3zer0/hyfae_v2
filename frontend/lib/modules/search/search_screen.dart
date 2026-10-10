@@ -20,6 +20,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../l10n/generated/app_localizations.dart';
 import '../../shared/engine/engine_helper.dart';
 import '../../shared/engine_provider.dart';
 import '../../shared/providers/backfill_status_provider.dart';
@@ -301,12 +302,13 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   Widget build(BuildContext context) {
     final SearchResults results = ref.watch(searchProvider);
     final String rawQuery = _textController.text;
+    final AppLocalizations l10n = AppLocalizations.of(context);
 
     return Scaffold(
       backgroundColor: HyfaeColors.bg,
       appBar: AppBar(
         backgroundColor: HyfaeColors.bg,
-        title: const Text('Search'),
+        title: Text(l10n.searchTitle),
       ),
       body: Column(
         children: <Widget>[
@@ -321,7 +323,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   ref.read(searchProvider.notifier).onQueryChanged(q),
               style: const TextStyle(color: HyfaeColors.text),
               decoration: InputDecoration(
-                hintText: 'People, tags, articles...',
+                hintText: l10n.searchFieldHint,
                 hintStyle: const TextStyle(color: HyfaeColors.textMuted),
                 prefixIcon:
                     const Icon(Icons.search, color: HyfaeColors.textMuted),
@@ -352,7 +354,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   Padding(
                     padding: const EdgeInsets.only(right: 4),
                     child: FilterChip(
-                      label: Text(_scopeLabel(scope)),
+                      label: Text(_scopeLabel(scope, l10n)),
                       selected: results.scopes.contains(scope),
                       // The chip is an active control (ui-ux Principle
                       // 2): toggling re-runs the last query scoped to
@@ -380,13 +382,15 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     );
   }
 
-  String _scopeLabel(SearchScope scope) => switch (scope) {
-        SearchScope.people => 'People',
-        SearchScope.tags => 'Tags',
-        SearchScope.articles => 'Articles',
+  String _scopeLabel(SearchScope scope, AppLocalizations l10n) =>
+      switch (scope) {
+        SearchScope.people => l10n.searchScopePeople,
+        SearchScope.tags => l10n.searchScopeTags,
+        SearchScope.articles => l10n.searchScopeArticles,
       };
 
   Widget _buildBody(SearchResults results, String rawQuery) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     if (results.loading) {
       return const Center(
           child: CircularProgressIndicator(color: HyfaeColors.accent));
@@ -395,7 +399,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
-          child: Text('Search failed: ${results.error}',
+          child: Text(l10n.searchFailed(results.error!),
               style: const TextStyle(color: HyfaeColors.textMuted),
               textAlign: TextAlign.center),
         ),
@@ -403,9 +407,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     }
     if (results.isEmpty) {
       if (rawQuery.trim().isEmpty) {
-        return const Center(
-          child: Text('Search people, tags and articles you hold.',
-              style: TextStyle(color: HyfaeColors.textMuted)),
+        return Center(
+          child: Text(l10n.searchEmptyHint,
+              style: const TextStyle(color: HyfaeColors.textMuted)),
         );
       }
       // The cold-store honesty row: nothing local matched, and the
@@ -415,24 +419,24 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            const Text('Nothing found in your held data.',
-                style: TextStyle(color: HyfaeColors.textMuted)),
+            Text(l10n.searchNothingFound,
+                style: const TextStyle(color: HyfaeColors.textMuted)),
             const SizedBox(height: 8),
             TextButton.icon(
               icon: const Icon(Icons.public,
                   size: 16, color: HyfaeColors.accent),
-              label: const Text('Ask the network',
-                  style: TextStyle(color: HyfaeColors.accent)),
+              label: Text(l10n.searchAskNetwork,
+                  style: const TextStyle(color: HyfaeColors.accent)),
               onPressed: () async {
                 await ref
                     .read(searchProvider.notifier)
                     .askNetwork(_textController.text);
                 if (mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
+                    SnackBar(
                       content: Text(
-                          'Asking peers — found profiles appear when they answer.',
-                          style: TextStyle(color: HyfaeColors.accent)),
+                          l10n.searchAskingPeers,
+                          style: const TextStyle(color: HyfaeColors.accent)),
                     ),
                   );
                 }
@@ -445,11 +449,12 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     return ListView(
       children: <Widget>[
         if (results.people.isNotEmpty)
-          _section('People', results.people.map(_personTile).toList()),
+          _section(l10n.searchScopePeople, results.people.map(_personTile).toList()),
         if (results.tags.isNotEmpty)
-          _section('Tags', results.tags.map(_tagTile).toList()),
+          _section(l10n.searchScopeTags, results.tags.map(_tagTile).toList()),
         if (results.articles.isNotEmpty)
-          _section('Articles', results.articles.map(_articleTile).toList()),
+          _section(l10n.searchScopeArticles,
+              results.articles.map(_articleTile).toList()),
       ],
     );
   }
@@ -491,12 +496,13 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   }
 
   Widget _tagTile(TagHit hit) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     return ListTile(
       leading: const Icon(Icons.tag, color: HyfaeColors.accent, size: 20),
       title: Text('#${hit.tag}',
           style: const TextStyle(
               color: HyfaeColors.text, fontWeight: FontWeight.w500)),
-      subtitle: Text('${hit.count} held posts',
+      subtitle: Text(l10n.searchHeldPosts(hit.count),
           style:
               const TextStyle(color: HyfaeColors.textMuted, fontSize: 12)),
       // A tag feed is a slice of the feed screen, not its own route:
@@ -509,13 +515,15 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   }
 
   Widget _articleTile(ArticleHit hit) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     return ListTile(
       leading:
           const Icon(Icons.article, color: HyfaeColors.accent, size: 20),
       title: Text(hit.title,
           style: const TextStyle(
               color: HyfaeColors.text, fontWeight: FontWeight.w500)),
-      subtitle: Text('by ${npub.shortPubkey(hit.authorPubkey)}',
+      subtitle: Text(
+          l10n.searchArticleBy(npub.shortPubkey(hit.authorPubkey)),
           style:
               const TextStyle(color: HyfaeColors.textMuted, fontSize: 12)),
       onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
@@ -541,6 +549,7 @@ class _SearchFollowButton extends ConsumerWidget {
     final AsyncValue<List<String>> followsAsync = ref.watch(followsProvider);
     final bool following = followsAsync.maybeWhen(
         data: (List<String> f) => f.contains(pubkey), orElse: () => false);
+    final AppLocalizations l10n = AppLocalizations.of(context);
     return TextButton(
       onPressed: () async {
         try {
@@ -557,7 +566,7 @@ class _SearchFollowButton extends ConsumerWidget {
           if (context.mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
-                  content: Text('Failed: $e',
+                  content: Text(l10n.searchFollowFailed(e.toString()),
                       style: const TextStyle(color: Colors.redAccent)),
                   backgroundColor: HyfaeColors.card),
             );
@@ -571,7 +580,7 @@ class _SearchFollowButton extends ConsumerWidget {
         minimumSize: const Size(0, 32),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       ),
-      child: Text(following ? 'Following' : 'Follow',
+      child: Text(following ? l10n.searchFollowing : l10n.commonFollow,
           style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
     );
   }

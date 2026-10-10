@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../l10n/generated/app_localizations.dart';
 import '../../../shared/theme/app_theme.dart';
 import '../../../shared/widgets/avatar_widget.dart';
 import '../../../shared/widgets/wot_score_badge.dart';
@@ -30,6 +31,7 @@ class WikiAlternateVersionsSheet extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final versions = ref.watch(wikiVersionsProvider);
 
     return Container(
@@ -44,9 +46,9 @@ class WikiAlternateVersionsSheet extends ConsumerWidget {
         children: [
           Row(
             children: [
-              const Text(
-                'Alternate Versions',
-                style: TextStyle(
+              Text(
+                l10n.wikiAlternateVersionsTitle,
+                style: const TextStyle(
                   color: HyfaeColors.text,
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
@@ -60,17 +62,16 @@ class WikiAlternateVersionsSheet extends ConsumerWidget {
             ],
           ),
           const SizedBox(height: 8),
-          const Text(
-            'The network contains multiple subjective views of this article. '
-            'Use a version to make it your primary, or fork it to write your own take.',
-            style: TextStyle(color: HyfaeColors.textDim, fontSize: 12),
+          Text(
+            l10n.wikiAlternateVersionsIntro,
+            style: const TextStyle(color: HyfaeColors.textDim, fontSize: 12),
           ),
           const SizedBox(height: 16),
           if (versions.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 20),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 20),
               child: Center(
-                child: Text('No alternate versions found', style: TextStyle(color: HyfaeColors.textMuted)),
+                child: Text(l10n.wikiNoAlternateVersions, style: const TextStyle(color: HyfaeColors.textMuted)),
               ),
             )
           else
@@ -104,6 +105,7 @@ class _VersionTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -128,7 +130,7 @@ class _VersionTile extends StatelessWidget {
                   style: const TextStyle(color: HyfaeColors.text, fontSize: 14, fontWeight: FontWeight.bold),
                 ),
                 Text(
-                  'Last updated: ${_formatDate(version.createdAt)}',
+                  l10n.wikiLastUpdated(_formatDate(version.createdAt)),
                   style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 10),
                 ),
               ],
@@ -139,18 +141,18 @@ class _VersionTile extends StatelessWidget {
           PopupMenuButton<WikiVersionAction>(
             icon: const Icon(Icons.more_vert, color: HyfaeColors.textMuted, size: 20),
             onSelected: onAction,
-            itemBuilder: (context) => const [
+            itemBuilder: (context) => [
               PopupMenuItem(
                 value: WikiVersionAction.use,
-                child: Text('Use this version'),
+                child: Text(l10n.wikiUseThisVersion),
               ),
               PopupMenuItem(
                 value: WikiVersionAction.fork,
-                child: Text('Fork from here'),
+                child: Text(l10n.wikiForkFromHere),
               ),
               PopupMenuItem(
                 value: WikiVersionAction.compare,
-                child: Text('Compare with current'),
+                child: Text(l10n.wikiCompareWithCurrent),
               ),
             ],
           ),

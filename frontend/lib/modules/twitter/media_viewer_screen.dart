@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../l10n/generated/app_localizations.dart';
 import '../../shared/models/post.dart';
 import '../../shared/providers/media_provider.dart';
 import '../../shared/theme/app_theme.dart';
@@ -44,6 +45,9 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> {
   }
 
   Future<void> _download(MediaAttachment media) async {
+    // Captured before the awaits below: the snack-bars show after them,
+    // and the context would be stale by then (lint).
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final url = media.url ?? media.fallbackUrl;
     if (url == null || _downloading) return;
 
@@ -56,14 +60,16 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(path != null ? 'Saved to $path' : 'Download failed'),
+          content: Text(path != null
+              ? l10n.mediaSavedTo(path)
+              : l10n.mediaDownloadFailed),
           backgroundColor: path != null ? HyfaeColors.accentDim : HyfaeColors.red,
         ),
       );
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Download failed: $e'), backgroundColor: HyfaeColors.red),
+        SnackBar(content: Text(l10n.mediaDownloadFailedWithReason('$e')), backgroundColor: HyfaeColors.red),
       );
     } finally {
       if (mounted) setState(() => _downloading = false);

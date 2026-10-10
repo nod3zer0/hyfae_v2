@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../l10n/generated/app_localizations.dart';
 import '../models/trust_compass_result.dart';
 import '../theme/app_theme.dart';
 import 'add_context_sheet.dart';
@@ -55,15 +56,16 @@ class _CompassRatingSheetState extends State<CompassRatingSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.only(left: 16, right: 16, top: 8, bottom: 16),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            const Text(
-              'Rate this content',
-              style: TextStyle(color: HyfaeColors.textDim, fontSize: 12),
+            Text(
+              l10n.rateThisContent,
+              style: const TextStyle(color: HyfaeColors.textDim, fontSize: 12),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 10),
@@ -111,9 +113,9 @@ class _CompassRatingSheetState extends State<CompassRatingSheet> {
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                 ),
                 icon: const Icon(Icons.note_add_outlined, size: 20),
-                label: const Text(
-                  'Attach Federated Wiki Context',
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                label: Text(
+                  l10n.attachWikiContext,
+                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
                 ),
               ),
             ),
@@ -129,8 +131,8 @@ class _CompassRatingSheetState extends State<CompassRatingSheet> {
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(color: HyfaeColors.border, width: 0.5),
                     ),
-                    child: const Text('Cancel',
-                        style: TextStyle(color: HyfaeColors.textDim, fontSize: 12)),
+                    child: Text(l10n.commonCancel,
+                        style: const TextStyle(color: HyfaeColors.textDim, fontSize: 12)),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -143,9 +145,9 @@ class _CompassRatingSheetState extends State<CompassRatingSheet> {
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(color: HyfaeColors.accent, width: 0.5),
                     ),
-                    child: const Text(
-                      'Submit Rating',
-                      style: TextStyle(
+                    child: Text(
+                      l10n.submitRating,
+                      style: const TextStyle(
                           color: HyfaeColors.accent, fontSize: 12, fontWeight: FontWeight.w500),
                     ),
                   ),

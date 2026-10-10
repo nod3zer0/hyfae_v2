@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../l10n/generated/app_localizations.dart';
 import '../../shared/engine_provider.dart';
 import '../../shared/models/profile.dart';
 import '../../shared/widgets/avatar_widget.dart';
@@ -42,6 +43,9 @@ class _ProfileEditorScreenState extends ConsumerState<ProfileEditorScreen> {
   }
 
   Future<void> _loadCurrent() async {
+    // Captured before the awaits below (context use after an un-awaited
+    // failure is a lint).
+    final AppLocalizations l10n = AppLocalizations.of(context);
     try {
       final identity = await ref.read(identityProvider.future);
       final profile = await ProfileService.get(
@@ -55,7 +59,8 @@ class _ProfileEditorScreenState extends ConsumerState<ProfileEditorScreen> {
       _avatarController.text = profile.avatarUrl;
     } catch (e) {
       if (mounted) {
-        setState(() => _error = 'Could not load current profile: $e');
+        setState(
+            () => _error = l10n.profileEditorLoadFailed(e.toString()));
       }
     } finally {
       if (mounted) {
@@ -65,6 +70,9 @@ class _ProfileEditorScreenState extends ConsumerState<ProfileEditorScreen> {
   }
 
   Future<void> _save() async {
+    // Captured before the awaits below (context use after an un-awaited
+    // failure is a lint).
+    final AppLocalizations l10n = AppLocalizations.of(context);
     setState(() {
       _saving = true;
       _error = null;
@@ -79,12 +87,12 @@ class _ProfileEditorScreenState extends ConsumerState<ProfileEditorScreen> {
         return;
       }
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Profile saved and published')),
+        SnackBar(content: Text(l10n.profileEditorSaved)),
       );
       Navigator.of(context).pop();
     } catch (e) {
       if (mounted) {
-        setState(() => _error = 'Save failed: $e');
+        setState(() => _error = l10n.profileEditorSaveFailed(e.toString()));
       }
     } finally {
       if (mounted) {
@@ -95,8 +103,9 @@ class _ProfileEditorScreenState extends ConsumerState<ProfileEditorScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Edit Profile')),
+      appBar: AppBar(title: Text(l10n.profileEditorTitle)),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : ListView(
@@ -118,27 +127,26 @@ class _ProfileEditorScreenState extends ConsumerState<ProfileEditorScreen> {
                 const SizedBox(height: 24),
                 TextField(
                   controller: _nameController,
-                  decoration: const InputDecoration(
-                    labelText: 'Nickname',
-                    hintText: 'The name other users see',
-                    border: OutlineInputBorder(),
+                  decoration: InputDecoration(
+                    labelText: l10n.profileEditorNicknameLabel,
+                    hintText: l10n.profileEditorNicknameHint,
+                    border: const OutlineInputBorder(),
                   ),
                   onChanged: (_) => setState(() {}),
                 ),
                 const SizedBox(height: 16),
                 TextField(
                   controller: _avatarController,
-                  decoration: const InputDecoration(
-                    labelText: 'Avatar URL',
-                    hintText: 'https://example.com/me.png',
-                    border: OutlineInputBorder(),
+                  decoration: InputDecoration(
+                    labelText: l10n.profileEditorAvatarLabel,
+                    hintText: l10n.profileEditorAvatarUrlHint,
+                    border: const OutlineInputBorder(),
                   ),
                   onChanged: (_) => setState(() {}),
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'Your profile is published as a standard Nostr kind-0 '
-                  'event — any Nostr client will show it.',
+                  l10n.profileEditorKind0Note,
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
                 if (_error != null) ...<Widget>[
@@ -157,7 +165,7 @@ class _ProfileEditorScreenState extends ConsumerState<ProfileEditorScreen> {
                           width: 20,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : const Text('Save'),
+                      : Text(l10n.commonSave),
                 ),
               ],
             ),

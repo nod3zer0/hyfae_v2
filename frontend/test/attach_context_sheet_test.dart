@@ -1,17 +1,19 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:frontend/modules/wiki/widgets/attach_context_sheet.dart';
 import 'package:frontend/modules/wiki/wiki_anchors.dart';
 import 'package:frontend/modules/wiki/wiki_providers.dart';
-import 'package:frontend/shared/engine_provider.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
-import 'package:frontend/src/core/ffi/mock_hyfae_engine.dart';
 
-const String _author = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
-final WikiArticleRef _article =
-    WikiArticleRef(authorPubkey: _author, dTag: 'mycology-101');
+import 'localized_app_harness.dart';
+
+const String _author =
+    'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+final WikiArticleRef _article = WikiArticleRef(
+  authorPubkey: _author,
+  dTag: 'mycology-101',
+);
 
 const WikiAnchor _anchor = WikiAnchor(
   quote: 'mycorrhizal networks',
@@ -22,31 +24,28 @@ const WikiAnchor _anchor = WikiAnchor(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('context note submits comment.create with the anchor triple',
-      (WidgetTester tester) async {
+  testWidgets('context note submits comment.create with the anchor triple', (
+    WidgetTester tester,
+  ) async {
     final requests = <EngineRequest>[];
-    await tester.pumpWidget(ProviderScope(
-      overrides: [
-        engineProvider.overrideWithValue(MockHyfaeEngine(
-          responses: const <String, Map<String, Object?>>{},
-          onSend: requests.add,
-        )),
-      ],
-      child: MaterialApp(
-        home: Scaffold(
-          body: AttachContextSheet(
-            article: _article,
-            revisionId: 'rev-1',
-            authorNickname: 'alice',
-            preAnchor: _anchor,
-          ),
+    await pumpLocalizedApp(
+      tester,
+      Scaffold(
+        body: AttachContextSheet(
+          article: _article,
+          revisionId: 'rev-1',
+          authorNickname: 'alice',
+          preAnchor: _anchor,
         ),
       ),
-    ));
+      onSend: requests.add,
+    );
     await tester.pumpAndSettle();
 
     await tester.enterText(
-        find.byType(TextField).first, 'this claim needs a citation');
+      find.byType(TextField).first,
+      'this claim needs a citation',
+    );
     await tester.tap(find.text('Attach context note'));
     await tester.pumpAndSettle();
 
@@ -62,26 +61,21 @@ void main() {
     expect(payload['suffix'], _anchor.suffix);
   });
 
-  testWidgets('label half submits moderation.flag against the revision',
-      (WidgetTester tester) async {
+  testWidgets('label half submits moderation.flag against the revision', (
+    WidgetTester tester,
+  ) async {
     final requests = <EngineRequest>[];
-    await tester.pumpWidget(ProviderScope(
-      overrides: [
-        engineProvider.overrideWithValue(MockHyfaeEngine(
-          responses: const <String, Map<String, Object?>>{},
-          onSend: requests.add,
-        )),
-      ],
-      child: MaterialApp(
-        home: Scaffold(
-          body: AttachContextSheet(
-            article: _article,
-            revisionId: 'rev-1',
-            authorNickname: 'alice',
-          ),
+    await pumpLocalizedApp(
+      tester,
+      Scaffold(
+        body: AttachContextSheet(
+          article: _article,
+          revisionId: 'rev-1',
+          authorNickname: 'alice',
         ),
       ),
-    ));
+      onSend: requests.add,
+    );
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Missing source').last);
@@ -90,8 +84,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final flagReqs = requests.where(
-      (EngineRequest r) =>
-          r.module == 'moderation' && r.operation == 'flag',
+      (EngineRequest r) => r.module == 'moderation' && r.operation == 'flag',
     );
     expect(flagReqs, hasLength(1));
     final Map<String, Object?> payload = flagReqs.single.payload;

@@ -103,6 +103,29 @@ tag name breaks the tag.
   key present in one file and missing from the other.
 - Full frontend suite green; `flutter analyze` clean.
 
+## Measured at implementation start (2026-10-10)
+
+Re-count per the ticket's own instruction, with the guard test
+(`test/l10n_leftover_literal_guard_test.dart`, seam 1, written first
+and watched fail) as the counting instrument:
+
+- **461 guard violations across 53 files** — the superset the sweep
+  must drive to zero (allowlisted data sites aside). This includes
+  multi-line `Text(` spans, double-quoted literals, and the
+  named-argument sites (`label:`, `hintText:`, `title:`, ...) that a
+  bare `Text('` grep undercounts.
+- 224 single-line `Text('...')` literals across 42 files.
+- The plural-site census (hand-checked): `searchHeldPosts`
+  ('{n} held posts'), `wikiContributorsPending` ('{n} contributors'),
+  `wikiDiffsCount` ('{n} diff(s)'), `feedNewPostsPill` ('{n} post(s)'),
+  `swarmStatsServedRow` (bytes/blocks/attesters triple),
+  `nodeStatusReachableFollows` ('Reachable: x/y follows (pct%)'),
+  `wikiRatedStars` ('Rated block {n} stars', num placeholder so cs
+  `many` is reachable). The `5m`/`3h`/`now` compact duration glyphs in
+  notification_center and wot_history stay hardcoded by design
+  (unit glyphs; the localized long form is RelativeTimestamp's job).
+  wot_history's `{n}d ago` family converts to full messages.
+
 ## Notes
 
 - **Land this as its own jj change and do not interleave it.** It
@@ -116,3 +139,32 @@ tag name breaks the tag.
   " of " + m`), collapse it into one message. Fragment-level keys are
   untranslatable into Czech, where case and word order change with the
   numbers involved.
+
+## Czech wording flagged for native-speaker review (drafted, not decided)
+
+All 266 keys have cs values; these were drafted by the sweep and are the
+ones a native speaker should eyeball first (from the cs draft agent's
+notes):
+
+- menuSectionDestinations "cíle" (EN "destinations" — nav header;
+  "sekce" also plausible)
+- nodeStatusRelayCovers — "unikátních" assumes unique = follows only
+  this relay covers
+- postHiddenFlaggedAsSpam — "lidí z tvé sítě" for "people you see"
+- swarmStatsSeeding "seedováno" (vs "poskytováno")
+- swarmStatsMemberRow "atestující/atestujících" (atestace loanword)
+- postRankedByNetwork "↑ ohodnoceno tvou sítí"
+- cachedMediaMineBadge/cachedMediaBadge "MOJE"/"ULOŽENO" (badge-compact)
+- nodeStatusAction* infinitive verbs slotting into
+  "Nepodařilo se {action}: {error}"
+
+Second cs draft batch (profile/dm/search/bazaar/notifications/wot/community),
+flagged for review:
+- bazaarTitle "Myceliové tržiště" (proper-noun handling of "Mycelial
+  Bazaar"); "myceliová síť" elsewhere
+- communityNoteCount prints no count in cs either (the placeholder only
+  drives the plural category, by design)
+- wotHistoryDaysAgo/HoursAgo/MinutesAgo: cs surface forms legitimately
+  collapse across few/many/other for days and few/many for hours —
+  identical branches are grammatically correct, not an oversight
+- "Trust Compass" kept as a proper-noun label

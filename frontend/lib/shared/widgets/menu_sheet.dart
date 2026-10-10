@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../l10n/generated/app_localizations.dart';
 import '../../modules/bazaar/bazaar_home_screen.dart';
 import '../../modules/dm/dm_home_screen.dart';
 import '../../modules/notifications/notification_center_screen.dart';
@@ -39,6 +40,7 @@ class MenuSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     return Container(
       decoration: const BoxDecoration(
         color: HyfaeTokens.surface,
@@ -65,72 +67,72 @@ class MenuSheet extends StatelessWidget {
             ],
           ),
           SizedBox(height: HyfaeTokens.space2),
-          Text('destinations', style: HyfaeText.label.copyWith(
+          Text(l10n.menuSectionDestinations, style: HyfaeText.label.copyWith(
               color: HyfaeTokens.textTertiary)),
           SizedBox(height: HyfaeTokens.space2),
           _MenuTile(
             icon: Icons.dynamic_feed_outlined,
-            label: 'feed',
-            subtitle: 'posts and wiki teasers',
+            label: l10n.navTabFeed,
+            subtitle: l10n.menuFeedSubtitle,
             onTap: () => Navigator.of(context).pop(),
           ),
           _MenuTile(
             icon: Icons.menu_book_outlined,
-            label: 'wiki',
-            subtitle: 'articles, revisions, merge requests',
+            label: l10n.navTabWiki,
+            subtitle: l10n.menuWikiSubtitle,
             onTap: () => _push(context, const WikiHomeScreen()),
           ),
           _MenuTile(
             icon: Icons.handshake_outlined,
-            label: 'bazaar',
-            subtitle: 'the marketplace',
+            label: l10n.navTabBazaar,
+            subtitle: l10n.menuBazaarSubtitle,
             onTap: () => _push(context, const BazaarHomeScreen()),
           ),
           _MenuTile(
             icon: Icons.chat_bubble_outline,
-            label: 'chat',
-            subtitle: 'direct messages',
+            label: l10n.navTabChat,
+            subtitle: l10n.menuChatSubtitle,
             onTap: () => _push(context, const DmHomeScreen()),
           ),
           _MenuTile(
             icon: Icons.notifications_none,
-            label: 'notifications',
-            subtitle: 'the notification center',
+            label: l10n.menuNotifications,
+            subtitle: l10n.menuNotificationsSubtitle,
             onTap: () => _push(context, const NotificationCenterScreen()),
           ),
           _MenuTile(
             icon: Icons.person_outline,
-            label: 'profile',
-            subtitle: 'your node and ratings',
+            label: l10n.navTabProfile,
+            subtitle: l10n.menuProfileSubtitle,
             onTap: () => _push(context, const ProfileScreen()),
           ),
           _MenuTile(
             icon: Icons.timeline_outlined,
-            label: 'trust history',
-            subtitle: 'your own evaluations, newest first',
+            label: l10n.menuTrustHistory,
+            subtitle: l10n.menuTrustHistorySubtitle,
             onTap: () => _push(context, const WoTHistoryScreen()),
           ),
           SizedBox(height: HyfaeTokens.space3),
-          Text('settings',
+          Text(l10n.menuSectionSettings,
               style:
                   HyfaeText.label.copyWith(color: HyfaeTokens.textTertiary)),
           SizedBox(height: HyfaeTokens.space2),
           _MenuTile(
             icon: Icons.settings_outlined,
-            label: 'settings',
-            subtitle: 'node and swarm configuration',
+            label: l10n.menuSettings,
+            subtitle: l10n.menuSettingsSubtitle,
             onTap: () => _push(context, const SettingsScreen()),
           ),
           _MenuTile(
             icon: Icons.monitor_heart_outlined,
-            label: 'node status',
-            subtitle: 'engine, relays, storage',
+            label: l10n.menuNodeStatus,
+            subtitle: l10n.menuNodeStatusSubtitle,
             onTap: () => _push(context, const NodeStatusScreen()),
           ),
           _MenuTile(
             icon: Icons.hub_outlined,
-            label: 'swarm',
-            subtitle: 'p2p storage settings',
+            label: l10n.menuSwarm,
+            subtitle: l10n.menuSwarmSubtitle,
             onTap: () => _push(context, const SwarmSettingsScreen()),
           ),
         ],

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../l10n/generated/app_localizations.dart';
 import '../../../shared/theme/app_theme.dart';
 import '../feed_filter_provider.dart';
 
@@ -42,6 +43,7 @@ class _FeedFilterSheetState extends ConsumerState<FeedFilterSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final FeedFilterState filterState = ref.watch(feedFilterProvider);
 
     return SafeArea(
@@ -57,34 +59,34 @@ class _FeedFilterSheetState extends ConsumerState<FeedFilterSheet> {
             children: <Widget>[
               Row(
                 children: <Widget>[
-                  Expanded(child: Text('Filter feed', style: HyfaeText.title)),
+                  Expanded(child: Text(l10n.filterFeedTitle, style: HyfaeText.title)),
                   if (!_draft.isNeutral)
                     TextButton(
                       // Live-apply the reset too: neutral is a real dial
                       // position, not an unknown state.
                       onPressed: () => _update(FeedFilter.neutral),
-                      child: const Text('Reset'),
+                      child: Text(l10n.filterReset),
                     ),
                 ],
               ),
             const SizedBox(height: HyfaeTokens.space2),
             _Dial(
-              label: 'Quality',
+              label: l10n.filterDialQuality,
               value: _draft.quality,
               onChanged: (v) => _update(_draft.copyWith(quality: v)),
             ),
             _Dial(
-              label: 'Agreement',
+              label: l10n.filterDialAgreement,
               value: _draft.agreement,
               onChanged: (v) => _update(_draft.copyWith(agreement: v)),
             ),
             _Dial(
-              label: 'Trust',
+              label: l10n.filterDialTrust,
               value: _draft.trust,
               onChanged: (v) => _update(_draft.copyWith(trust: v)),
             ),
             _Dial(
-              label: 'Recency',
+              label: l10n.filterDialRecency,
               value: _draft.recency,
               onChanged: (v) => _update(_draft.copyWith(recency: v)),
             ),
@@ -92,7 +94,7 @@ class _FeedFilterSheetState extends ConsumerState<FeedFilterSheet> {
 
             // Presets row
             if (filterState.presets.isNotEmpty) ...<Widget>[
-              Text('presets', style: HyfaeText.label),
+              Text(l10n.filterPresetsHeader, style: HyfaeText.label),
               const SizedBox(height: HyfaeTokens.space1),
               Wrap(
                 spacing: HyfaeTokens.space2,
@@ -120,8 +122,8 @@ class _FeedFilterSheetState extends ConsumerState<FeedFilterSheet> {
                   child: TextField(
                     controller: _saveNameController,
                     style: HyfaeText.body,
-                    decoration: const InputDecoration(
-                      hintText: 'Preset name…',
+                    decoration: InputDecoration(
+                      hintText: l10n.filterPresetNameHint,
                       isDense: true,
                     ),
                   ),
@@ -134,7 +136,7 @@ class _FeedFilterSheetState extends ConsumerState<FeedFilterSheet> {
                         .savePreset(_saveNameController.text);
                     if (mounted) _saveNameController.clear();
                   },
-                  child: const Text('save'),
+                  child: Text(l10n.filterSavePreset),
                 ),
                 const SizedBox(width: HyfaeTokens.space2),
                 // The dials already live-apply, so this only closes the
@@ -142,7 +144,7 @@ class _FeedFilterSheetState extends ConsumerState<FeedFilterSheet> {
                 // because an explicit close reads clearer than a gesture.
                 FilledButton(
                   onPressed: () => Navigator.of(context).pop(),
-                  child: const Text('Done'),
+                  child: Text(l10n.filterDone),
                 ),
               ],
             ),

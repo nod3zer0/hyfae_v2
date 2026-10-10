@@ -4,12 +4,10 @@
 // shape — and the settings kill-switch's wire shape. All against the
 // MockHyfaeEngine, the same stand-in every provider test here uses.
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:frontend/modules/settings/settings_screen.dart' as settings;
 import 'package:frontend/modules/twitter/widgets/twitter_post_card.dart';
-import 'package:frontend/shared/engine_provider.dart';
 import 'package:frontend/shared/models/post.dart';
 import 'package:frontend/shared/models/profile.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
@@ -32,18 +30,12 @@ Future<MockHyfaeEngine> _pumpCard(
   WidgetTester tester, {
   Map<String, Object?> postLabels = const <String, Object?>{},
 }) async {
-  final engine = MockHyfaeEngine(responses: {
-    'moderation.postLabels': postLabels,
-  });
-  await tester.pumpWidget(
-    ProviderScope(
-      overrides: [engineProvider.overrideWithValue(engine)],
-      child: MaterialApp(
-        home: Scaffold(
-          body: ListView(children: <Widget>[TwitterPostCard(post: _post())]),
-        ),
-      ),
+  final MockHyfaeEngine engine = await pumpLocalizedApp(
+    tester,
+    Scaffold(
+      body: ListView(children: <Widget>[TwitterPostCard(post: _post())]),
     ),
+    responses: {'moderation.postLabels': postLabels},
   );
   // Let the labels provider resolve and the card re-render into its
   // acted-upon shape.
@@ -52,8 +44,9 @@ Future<MockHyfaeEngine> _pumpCard(
 }
 
 void main() {
-  testWidgets('an applied spam label hides the post behind a reveal',
-      (WidgetTester tester) async {
+  testWidgets('an applied spam label hides the post behind a reveal', (
+    WidgetTester tester,
+  ) async {
     await _pumpCard(
       tester,
       postLabels: <String, Object?>{
@@ -85,8 +78,9 @@ void main() {
     expect(find.text('a flagged post'), findsOneWidget);
   });
 
-  testWidgets('the effects kill-switch keeps the prose visible for spam',
-      (WidgetTester tester) async {
+  testWidgets('the effects kill-switch keeps the prose visible for spam', (
+    WidgetTester tester,
+  ) async {
     await _pumpCard(
       tester,
       postLabels: <String, Object?>{
@@ -105,12 +99,16 @@ void main() {
         'effectsEnabled': false,
       },
     );
-    expect(find.text('a flagged post'), findsOneWidget,
-        reason: 'kill-switch off: badges only, no acting effects');
+    expect(
+      find.text('a flagged post'),
+      findsOneWidget,
+      reason: 'kill-switch off: badges only, no acting effects',
+    );
   });
 
-  testWidgets('an applied nsfw label blurs the prose until tapped',
-      (WidgetTester tester) async {
+  testWidgets('an applied nsfw label blurs the prose until tapped', (
+    WidgetTester tester,
+  ) async {
     await _pumpCard(
       tester,
       postLabels: <String, Object?>{
@@ -141,8 +139,9 @@ void main() {
     expect(find.byType(ImageFiltered), findsNothing);
   });
 
-  testWidgets('an applied cw-* content warning blurs like nsfw does',
-      (WidgetTester tester) async {
+  testWidgets('an applied cw-* content warning blurs like nsfw does', (
+    WidgetTester tester,
+  ) async {
     await _pumpCard(
       tester,
       postLabels: <String, Object?>{
@@ -165,91 +164,91 @@ void main() {
       },
     );
 
-    expect(find.byType(ImageFiltered), findsOneWidget,
-        reason: 'cw-* values are blur-effect, like nsfw');
+    expect(
+      find.byType(ImageFiltered),
+      findsOneWidget,
+      reason: 'cw-* values are blur-effect, like nsfw',
+    );
     expect(find.text('a flagged post'), findsOneWidget);
   });
 
-  testWidgets('a prompt-tier label renders the agree/disagree row and the vote wire shape',
-      (WidgetTester tester) async {
-    EngineRequest? sent;
-    final engine = MockHyfaeEngine(
-      responses: <String, Map<String, Object?>>{
-        'moderation.postLabels': <String, Object?>{
-          'trusted': <Object>[
-            <String, Object?>{
-              'PostID': 'post1',
-              'LabelerPubkey': 'flaggerpk',
-              'Namespace': 'ugc',
-              'Value': 'spam',
-              'Reason': '',
-              'CreatedAt': 1,
-              'FlaggerTrust': 0.05,
-              'Weight': 0.05,
-            },
-          ],
-          'untrusted': <Object>[],
-          'applied': <Object>[],
-          'prompt': <Object>[
-            <String, Object?>{
-              'namespace': 'ugc',
-              'value': 'spam',
-              'tally': 0.05,
-              'flagCount': 1,
-              'selfLabel': false,
-            },
-          ],
-          'effectsEnabled': true,
-        },
-      },
-      // The card fires several requests per render (community notes,
-      // wiki context, labels); keep only the vote.
-      onSend: (EngineRequest request) {
-        if (request.module == 'moderation' && request.operation == 'vote') {
-          sent = request;
-        }
-      },
-    );
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [engineProvider.overrideWithValue(engine)],
-        child: MaterialApp(
-          home: Scaffold(
-            body: ListView(children: <Widget>[TwitterPostCard(post: _post())]),
-          ),
+  testWidgets(
+    'a prompt-tier label renders the agree/disagree row and the vote wire shape',
+    (WidgetTester tester) async {
+      EngineRequest? sent;
+      await pumpLocalizedApp(
+        tester,
+        Scaffold(
+          body: ListView(children: <Widget>[TwitterPostCard(post: _post())]),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+        responses: <String, Map<String, Object?>>{
+          'moderation.postLabels': <String, Object?>{
+            'trusted': <Object>[
+              <String, Object?>{
+                'PostID': 'post1',
+                'LabelerPubkey': 'flaggerpk',
+                'Namespace': 'ugc',
+                'Value': 'spam',
+                'Reason': '',
+                'CreatedAt': 1,
+                'FlaggerTrust': 0.05,
+                'Weight': 0.05,
+              },
+            ],
+            'untrusted': <Object>[],
+            'applied': <Object>[],
+            'prompt': <Object>[
+              <String, Object?>{
+                'namespace': 'ugc',
+                'value': 'spam',
+                'tally': 0.05,
+                'flagCount': 1,
+                'selfLabel': false,
+              },
+            ],
+            'effectsEnabled': true,
+          },
+        },
+        // The card fires several requests per render (community notes,
+        // wiki context, labels); keep only the vote.
+        onSend: (EngineRequest request) {
+          if (request.module == 'moderation' && request.operation == 'vote') {
+            sent = request;
+          }
+        },
+      );
+      await tester.pumpAndSettle();
 
-    // The middle tier IS the prompt: the flag count shows, the prose
-    // stays visible (a prompt-tier label never acts).
-    expect(find.textContaining('(1 flag)'), findsOneWidget);
-    expect(find.text('a flagged post'), findsOneWidget);
+      // The middle tier IS the prompt: the flag count shows, the prose
+      // stays visible (a prompt-tier label never acts).
+      expect(find.textContaining('(1 flag)'), findsOneWidget);
+      expect(find.text('a flagged post'), findsOneWidget);
 
-    await tester.tap(find.text('Agree'));
-    await tester.pumpAndSettle();
+      await tester.tap(find.text('Agree'));
+      await tester.pumpAndSettle();
 
-    // The vote op's wire shape: moderation.vote with the labeler,
-    // namespace, value, and agree verdict.
-    expect(sent, isNotNull);
-    expect(sent!.module, 'moderation');
-    expect(sent!.operation, 'vote');
-    expect(sent!.payload, <String, Object?>{
-      'postId': 'post1',
-      'labeler': 'flaggerpk',
-      'namespace': 'ugc',
-      'value': 'spam',
-      'agree': true,
-    });
+      // The vote op's wire shape: moderation.vote with the labeler,
+      // namespace, value, and agree verdict.
+      expect(sent, isNotNull);
+      expect(sent!.module, 'moderation');
+      expect(sent!.operation, 'vote');
+      expect(sent!.payload, <String, Object?>{
+        'postId': 'post1',
+        'labeler': 'flaggerpk',
+        'namespace': 'ugc',
+        'value': 'spam',
+        'agree': true,
+      });
 
-    // The row is gone after answering: the question was asked and
-    // answered.
-    expect(find.text('Agree'), findsNothing);
-  });
+      // The row is gone after answering: the question was asked and
+      // answered.
+      expect(find.text('Agree'), findsNothing);
+    },
+  );
 
-  testWidgets('the settings kill-switch writes moderation.setEffects',
-      (WidgetTester tester) async {
+  testWidgets('the settings kill-switch writes moderation.setEffects', (
+    WidgetTester tester,
+  ) async {
     EngineRequest? sent;
     // SettingsScreen now reads AppLocalizations (i18n ticket 01), so it needs
     // the delegate in its tree — hence the shared harness rather than a bare
@@ -262,7 +261,8 @@ void main() {
         'moderation.getEffects': <String, Object?>{'enabled': true},
       },
       onSend: (EngineRequest request) {
-        if (request.module == 'moderation' && request.operation == 'setEffects') {
+        if (request.module == 'moderation' &&
+            request.operation == 'setEffects') {
           sent = request;
         }
       },

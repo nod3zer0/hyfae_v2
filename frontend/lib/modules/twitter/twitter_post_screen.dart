@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../l10n/generated/app_localizations.dart';
 import '../../shared/utils/npub.dart' as npub;
 import '../../shared/models/post.dart';
 import '../../shared/models/serializers/post_serializer.dart';
@@ -278,6 +279,9 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
 
   Future<void> _sendReply() async {
     if (_replyController.text.trim().isEmpty) return;
+    // Captured before the awaits below: the snack-bars show after them,
+    // and the context would be stale by then (lint).
+    final AppLocalizations l10n = AppLocalizations.of(context);
 
     setState(() => _submitting = true);
     try {
@@ -317,14 +321,14 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
         await _fetchPostAndReplies();
         if (mounted) {
           messenger.showSnackBar(
-            const SnackBar(content: Text('Reply sent')),
+            SnackBar(content: Text(l10n.threadReplySent)),
           );
         }
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed: $e')),
+          SnackBar(content: Text(l10n.threadReplyFailed('$e'))),
         );
       }
     } finally {
@@ -343,10 +347,11 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final Map<String, List<Post>> childrenOf = _childrenOf(_replies);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Thread')),
+      appBar: AppBar(title: Text(l10n.threadTitle)),
       resizeToAvoidBottomInset: true,
       body: Column(
         children: <Widget>[
@@ -358,16 +363,14 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
                   const Icon(Icons.block, size: 40, color: HyfaeColors.textDim),
                   const SizedBox(height: 8),
                   Text(
-                    'This post is under the blocked tag #${_blockedTag!}',
+                    l10n.threadBlockedTagTitle(_blockedTag!),
                     textAlign: TextAlign.center,
                     style: const TextStyle(
                         color: HyfaeColors.textDim, fontSize: 13),
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    'You blocked #${_blockedTag!}. The post was never '
-                    'stored. Fetch it for this one look, or unblock the '
-                    'tag and fetch.',
+                    l10n.threadBlockedTagBody(_blockedTag!),
                     textAlign: TextAlign.center,
                     style: const TextStyle(
                         color: HyfaeColors.textDim, fontSize: 11),
@@ -382,15 +385,16 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
                         onPressed: () => _fetchAnyway(),
                         icon: const Icon(Icons.download,
                             size: 16, color: HyfaeColors.accent),
-                        label: const Text('Fetch it anyway',
-                            style: TextStyle(color: HyfaeColors.accent)),
+                        label: Text(l10n.threadFetchAnyway,
+                            style: const TextStyle(color: HyfaeColors.accent)),
                       ),
                       TextButton.icon(
                         onPressed: () =>
                             _fetchAnyway(unblockTag: _blockedTag),
                         icon: const Icon(Icons.block_flipped,
                             size: 16, color: HyfaeColors.accent),
-                        label: Text('Unblock #${_blockedTag!} and fetch',
+                        label: Text(
+                            l10n.threadUnblockTagAndFetch(_blockedTag!),
                             style:
                                 const TextStyle(color: HyfaeColors.accent)),
                       ),
@@ -416,8 +420,8 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
                     onPressed: _fetchPostAndReplies,
                     icon: const Icon(Icons.refresh,
                         size: 18, color: HyfaeColors.accent),
-                    label: const Text('Retry',
-                        style: TextStyle(color: HyfaeColors.accent)),
+                    label: Text(l10n.commonRetry,
+                        style: const TextStyle(color: HyfaeColors.accent)),
                   ),
                 ],
               ),
@@ -444,9 +448,9 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
                 children: <Widget>[
                   if (_tagRepairs.isNotEmpty) ...[
                     const SizedBox(height: 4),
-                    const Text(
-                      'Tag Repair Suggestions',
-                      style: TextStyle(
+                    Text(
+                      l10n.threadTagRepairTitle,
+                      style: const TextStyle(
                         color: HyfaeColors.textMuted,
                         fontSize: 11,
                         fontWeight: FontWeight.w500,
@@ -475,7 +479,7 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
                                 const Icon(Icons.label_outline, size: 12, color: HyfaeColors.accent),
                                 const SizedBox(width: 4),
                                 Text(disputerShort, style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 10)),
-                                const Text(' disputes ', style: TextStyle(color: HyfaeColors.textMuted, fontSize: 10)),
+                                Text(l10n.threadDisputesWord, style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 10)),
                                 TagChip(tag: tag),
                               ],
                             ),
@@ -495,9 +499,9 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
                       postId: widget.postId,
                       currentTags: _rootPost!.tags,
                     ),
-                    child: const Text(
-                      'Suggest tag repair',
-                      style: TextStyle(color: HyfaeColors.accent, fontSize: 11),
+                    child: Text(
+                      l10n.threadSuggestTagRepair,
+                      style: const TextStyle(color: HyfaeColors.accent, fontSize: 11),
                     ),
                   ),
                   const SizedBox(height: 4),
@@ -542,10 +546,10 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
             child: _loading
                 ? const Center(child: CircularProgressIndicator(color: HyfaeColors.accent))
                 : _replies.isEmpty
-                    ? const Center(
+                    ? Center(
                         child: Text(
-                          'No replies yet. Be the first!',
-                          style: TextStyle(color: HyfaeColors.textDim),
+                          l10n.threadNoReplies,
+                          style: const TextStyle(color: HyfaeColors.textDim),
                         ),
                       )
                     : ListView(
@@ -568,9 +572,9 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text(
-                        'Rate this post',
-                        style: TextStyle(fontSize: 10, color: HyfaeColors.textMuted),
+                      Text(
+                        l10n.threadRateThisPost,
+                        style: const TextStyle(fontSize: 10, color: HyfaeColors.textMuted),
                       ),
                       GestureDetector(
                         onTap: () => setState(() => _showIntent = false),
@@ -601,7 +605,7 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
                 children: <Widget>[
                   Expanded(
                     child: Text(
-                      'Replying to @$_replyTargetLabel',
+                      l10n.threadReplyingTo(_replyTargetLabel!),
                       style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 11),
                     ),
                   ),
@@ -629,8 +633,8 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
                   child: TextField(
                     controller: _replyController,
                     focusNode: _replyFocusNode,
-                    decoration: const InputDecoration(
-                      hintText: 'Post your reply',
+                    decoration: InputDecoration(
+                      hintText: l10n.threadReplyHint,
                     ),
                   ),
                 ),
@@ -639,7 +643,7 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
                   onPressed: _submitting ? null : _sendReply,
                   child: _submitting
                       ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: HyfaeColors.accent))
-                      : const Text('Reply'),
+                      : Text(l10n.threadReplyButton),
                 ),
               ],
             ),

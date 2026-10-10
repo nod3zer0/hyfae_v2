@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../l10n/generated/app_localizations.dart';
 import '../../shared/providers/backfill_status_provider.dart';
 import '../../shared/providers/notification_provider.dart';
 import '../../shared/providers/relay_list_provider.dart';
@@ -24,20 +25,21 @@ class NotificationCenterScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(notificationCenterProvider);
+    final AppLocalizations l10n = AppLocalizations.of(context);
 
     return Scaffold(
       backgroundColor: HyfaeColors.surface,
       appBar: AppBar(
         backgroundColor: HyfaeColors.surface,
-        title: const Text('notifications'),
+        title: Text(l10n.notificationsTitle),
         actions: <Widget>[
           if (state.unreadCount > 0)
             TextButton(
               onPressed: () =>
                   ref.read(notificationCenterProvider.notifier).markRead(),
-              child: const Text(
-                'mark all read',
-                style: TextStyle(color: HyfaeColors.accent),
+              child: Text(
+                l10n.notificationsMarkAllRead,
+                style: const TextStyle(color: HyfaeColors.accent),
               ),
             ),
         ],
@@ -63,13 +65,12 @@ class NotificationCenterScreen extends ConsumerWidget {
                       const _FetchingSection(),
                       const _NetworkSection(),
                       if (state.items.isEmpty)
-                        const _Message(
+                        _Message(
                           icon: Icons.notifications_none,
-                          text: 'nothing yet — notifications for what your '
-                              'node ingests appear here',
+                          text: l10n.notificationsEmpty,
                         )
                       else ...<Widget>[
-                        const _SectionHeader('history'),
+                        _SectionHeader(l10n.notificationsHistorySection),
                         for (final n in state.items)
                           InkWell(
                             // Tapping a mention / comment / rating / etc
@@ -140,11 +141,12 @@ class _FetchingSection extends ConsumerWidget {
             q.state == BackfillState.receiving)
         .toList();
     if (inFlight.isEmpty) return const SizedBox.shrink();
+    final AppLocalizations l10n = AppLocalizations.of(context);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        const _SectionHeader('fetching'),
+        _SectionHeader(l10n.notificationsFetchingSection),
         for (final q in inFlight)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
@@ -159,7 +161,7 @@ class _FetchingSection extends ConsumerWidget {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    _describeQuery(q.queryId),
+                    _describeQuery(q.queryId, l10n),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
@@ -175,19 +177,19 @@ class _FetchingSection extends ConsumerWidget {
 }
 
 /// Turns a WantQuery key ("tag-range:mytag:0:1234") into a human line.
-String _describeQuery(String queryId) {
+String _describeQuery(String queryId, AppLocalizations l10n) {
   final parts = queryId.split(':');
   switch (parts) {
     case ['tag-range', ...]:
-      return 'fetching posts tagged #${parts[1]} from the network';
+      return l10n.notificationsFetchingTagRange(parts[1]);
     case ['author-range', ...]:
-      return 'fetching an author\'s history from the network';
+      return l10n.notificationsFetchingAuthorRange;
     case ['d-tag', ...]:
-      return 'fetching a wiki article revision from the network';
+      return l10n.notificationsFetchingArticleRevision;
     case ['event', ...]:
-      return 'fetching a missing event from the network';
+      return l10n.notificationsFetchingEvent;
     default:
-      return 'querying the network ($queryId)';
+      return l10n.notificationsQueryingNetwork(queryId);
   }
 }
 
@@ -204,12 +206,14 @@ class _NetworkSection extends ConsumerWidget {
     final relays = ref.watch(relayListProvider).value ?? const <RelayModel>[];
     if (relays.isEmpty) return const SizedBox.shrink();
 
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final connected = relays.where((r) => r.connected).length;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        _SectionHeader('network ($connected/${relays.length} connected)'),
+        _SectionHeader(
+            l10n.notificationsNetworkSection(connected, relays.length)),
         for (final r in relays)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
@@ -233,10 +237,10 @@ class _NetworkSection extends ConsumerWidget {
                   ),
                 ),
                 if (r.disabled)
-                  const Text(
-                    'off',
-                    style:
-                        TextStyle(color: HyfaeColors.red, fontSize: 11),
+                  Text(
+                    l10n.notificationsRelayOff,
+                    style: const TextStyle(
+                        color: HyfaeColors.red, fontSize: 11),
                   ),
                 if (!r.disabled)
                   Text(
@@ -259,7 +263,7 @@ class _NotificationTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final spec = _specFor(notification);
+    final spec = _specFor(notification, AppLocalizations.of(context));
     return Container(
       color: notification.read ? null : HyfaeColors.accentGlow,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -338,33 +342,36 @@ String? _targetPostId(AppNotification n) {
   }
 }
 
-_NotificationSpec _specFor(AppNotification n) {
+_NotificationSpec _specFor(AppNotification n, AppLocalizations l10n) {
   final p = n.payload;
   switch (n.type) {
     case 'dm.message.received':
       return _NotificationSpec(
         Icons.chat_bubble_outline,
-        'direct message',
+        l10n.notificationsDmTitle,
         p['content'] as String?,
       );
     case 'friendship.request.received':
-      return _NotificationSpec(Icons.person_add_alt, 'friend request', null);
+      return _NotificationSpec(
+          Icons.person_add_alt, l10n.notificationsFriendRequest, null);
     case 'friendship.request.accepted':
-      return _NotificationSpec(Icons.person_add_alt, 'friend request accepted', null);
+      return _NotificationSpec(
+          Icons.person_add_alt, l10n.notificationsFriendRequestAccepted, null);
     case 'friendship.request.rejected':
-      return _NotificationSpec(Icons.person_remove_alt_1, 'friend request rejected', null);
+      return _NotificationSpec(Icons.person_remove_alt_1,
+          l10n.notificationsFriendRequestRejected, null);
     case 'post.commented':
       return _NotificationSpec(
         Icons.comment_outlined,
-        'comment on your post',
+        l10n.notificationsCommentOnYourPost,
         p['excerpt'] as String?,
       );
     case 'post.rated':
       final q = (p['quality'] as num?)?.toDouble();
       return _NotificationSpec(
         Icons.star_outline,
-        'rating on your post',
-        q == null ? null : 'quality $q',
+        l10n.notificationsRatingOnYourPost,
+        q == null ? null : l10n.notificationsQuality(q),
       );
     case 'post.mentioned':
       // The payload keys live on the backend's shelf-mentions ticket 04
@@ -374,12 +381,13 @@ _NotificationSpec _specFor(AppNotification n) {
       final byShort = by.length > 8 ? by.substring(0, 8) : by;
       return _NotificationSpec(
         Icons.link_outlined,
-        'post mentions yours',
+        l10n.notificationsPostMentionsYours,
         '$byShort: ${p['excerpt'] ?? ''}',
       );
     case 'merge.request.received':
     case 'merge.handled':
-      return _NotificationSpec(Icons.call_merge, 'wiki merge handled', null);
+      return _NotificationSpec(
+          Icons.call_merge, l10n.notificationsWikiMergeHandled, null);
     case 'action.failed':
       // Filed by the optimistic follow/unfollow rollback path
       // (ActionFailureNotifier): an engine command failed, the UI state
@@ -389,7 +397,9 @@ _NotificationSpec _specFor(AppNotification n) {
       final reason = (p['reason'] as String?) ?? '';
       return _NotificationSpec(
         Icons.error_outline,
-        '$action failed${target.isEmpty ? '' : ' — $target'}',
+        target.isEmpty
+            ? l10n.notificationsActionFailed(action)
+            : l10n.notificationsActionFailedTarget(action, target),
         reason.isEmpty ? null : reason,
       );
     default:

@@ -1,12 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:frontend/modules/twitter/widgets/twitter_post_card.dart';
-import 'package:frontend/shared/engine_provider.dart';
 import 'package:frontend/shared/models/post.dart';
 import 'package:frontend/shared/models/profile.dart';
-import 'package:frontend/src/core/ffi/mock_hyfae_engine.dart';
+
+import 'localized_app_harness.dart';
 
 /// Long posts fold behind a "show more" affordance (the user's
 /// report: walls of text in the feed). A post that fits the clamp
@@ -22,27 +21,20 @@ void main() {
     );
   }
 
-  Widget host(Post post) => ProviderScope(
-        overrides: [
-          engineProvider.overrideWithValue(MockHyfaeEngine()),
-        ],
-        child: MaterialApp(
-          // Scrollable: the real feed scrolls, so an expanded card
-          // grows past the viewport without erroring — the test host
-          // must allow the same or every expansion overflows the
-          // fixed test surface.
-          home: Scaffold(
-            body: SingleChildScrollView(
-              child: TwitterPostCard(post: post),
-            ),
-          ),
+  Widget host(Post post) => Scaffold(
+        // Scrollable: the real feed scrolls, so an expanded card
+        // grows past the viewport without erroring — the test host
+        // must allow the same or every expansion overflows the
+        // fixed test surface.
+        body: SingleChildScrollView(
+          child: TwitterPostCard(post: post),
         ),
       );
 
   testWidgets('a long post folds behind show more and expands on tap',
       (tester) async {
     final String wall = List<String>.filled(60, 'paragraph of text').join('\n');
-    await tester.pumpWidget(host(postWithContent(wall)));
+    await pumpLocalizedApp(tester, host(postWithContent(wall)));
     // The overflow measurement lands via a post-frame callback: one
     // extra pump lets the fold state settle before asserting.
     await tester.pump();
@@ -73,7 +65,7 @@ void main() {
   });
 
   testWidgets('a short post renders no affordance', (tester) async {
-    await tester.pumpWidget(host(postWithContent('fits the window')));
+    await pumpLocalizedApp(tester, host(postWithContent('fits the window')));
     await tester.pumpAndSettle();
     expect(find.text('show more'), findsNothing);
   });
