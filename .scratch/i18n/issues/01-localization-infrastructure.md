@@ -1,7 +1,7 @@
 # 01: Localization infrastructure (EN+CS)
 
 Type: task
-Status: open
+Status: done
 
 ## Question
 
@@ -97,3 +97,85 @@ first-time experience.
   deliberately, so the System case stays readable.
 - ARB keys are behaviour-bearing names (`settingsLanguageTitle`), never
   `text1`. Ticket 02 has to name ~230 of them and will be tempted.
+
+## Comments
+
+### Implemented
+
+Machinery + the Settings surface converted, nothing else. 201 frontend tests
+green, `flutter analyze` back to its 10 pre-existing infos.
+
+What landed:
+
+- `pubspec.yaml`: `flutter_localizations` (SDK) + `intl 0.20.2` promoted to a
+  direct dep (it was transitive; `flutter_localizations` pins the exact
+  version, so the constraint is pinned too, not caret-ranged), `generate: true`.
+- `frontend/l10n.yaml` → `lib/l10n/`, template `app_en.arb`, class
+  `AppLocalizations`, output `lib/l10n/generated/`. Also
+  `untranslated-messages-file` (the missing-translation inventory as a real
+  artifact for ticket 02), `use-escaping`, `required-resource-attributes` (every
+  template key needs a `@key` description — enforced, since ticket 02 must name
+  ~230), `nullable-getter: false`.
+  Flutter 3.35 *removed* `synthetic-package` rather than deprecating it, and
+  `format` is a bool, not `arb`; the file only lists keys that exist.
+- Generated sources are **gitignored** and regenerate from `flutter pub get` /
+  `flutter test` / `gen-l10n` — verified by deleting them and re-running
+  `pub get`. Same treatment as the embedding artifact: derived, reproducible.
+- `shared/l10n/locale_resolver.dart` — the pure half
+  (`AppLocalePreference`, `resolveAppLanguageCode`, `normalizeLanguageCode`,
+  `supportedAppLanguageCodes`).
+- `shared/l10n/locale_provider.dart` — the persisted preference +
+  `effectiveLocaleProvider`, SharedPreferences following the
+  `topic_provider.dart` pattern. `platformLanguageCode` is a swappable function
+  so the "device is Czech" and "device is a language we don't ship" cases are
+  testable; under `flutter test` the real dispatcher says `en_US` and can't be
+  changed.
+- `app.dart` — `locale`/`supportedLocales`/`localizationsDelegates`, no
+  `localeResolutionCallback` (one mechanism, per the Notes).
+- Settings: an Appearance section with the three-state picker. Option names are
+  the language names *in their own language*; only "Follow system" is
+  translated. `storage_settings_screen.dart` converted as the plural-bearing
+  screen.
+- `shared/l10n/relative_time.dart` + `shared/widgets/relative_timestamp.dart`.
+
+### Deviations worth knowing
+
+1. **The timeago fix is a widget, not a call-site edit.** The ticket asked for
+   the locale to be registered and passed. A widget (`RelativeTimestamp`) makes
+   "the locale reached the formatter" the only available construction, so seam 3
+   is a render test instead of a source grep. Registration is lazy inside
+   `formatRelative` rather than in `main()`: the registry is global, so one call
+   covers every caller and a test that never runs `main()` can't observe the
+   unregistered state.
+2. **A real race, found by trying to write the persistence test**: `_load()`
+   landing after the user has already tapped fixes the language back to whatever
+   the previous launch stored. Observable as "I picked Czech and it stayed
+   English". `select()` now bumps a counter the pending read checks before it
+   assigns. The test that pins it deliberately does *not* await the load first.
+3. **The delegate list is `...GlobalMaterialLocalizations.delegates`**, not a
+   hand-written trio — a hand-copied list in a test harness omitted Cupertino and
+   Flutter raises that under test as an error. One shared const list means it
+   cannot go missing again.
+4. **`test/localized_app_harness.dart`** exists because `nullable-getter: false`
+   makes a delegate-less tree throw at the lookup (right in production, noise
+   elsewhere): `post_card_moderation_test.dart` pumps `SettingsScreen` and had to
+   move onto the harness. Ticket 02 will convert ~43 files and every widget test
+   that touches one needs this — use it rather than hand-rolling per file.
+
+### Needs a native speaker
+
+The ticket said the cs pass stops at "every key has a cs value" and leaves the
+wording to you. These 18 keys **do** have cs values, written by me, so treat the
+wording as a draft to correct rather than as settled — in particular
+`storagePerFriendLabel` ("Poznámky na sledovaný profil") invents a term for
+"followed author", and the four-form plural in `storageCachedPosts`
+(one/few/many/other) is the piece most worth eyeballing.
+
+### For ticket 02
+
+`lib/l10n/untranslated.json` is the key inventory with a machine-readable
+missing-value list; every key already carries a `@key` description, so the table
+translation needs is done. The leftover-literal guard can now be written against
+`AppLocalizations.of(context)` usage. Note the nav labels in `app.dart`
+('feed'/'wiki'/'bazaar'/'chat'/'profile') and `_ModerationEffectsTile` are still
+hardcoded and are deliberately untouched here.

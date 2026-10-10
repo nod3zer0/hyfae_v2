@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../l10n/generated/app_localizations.dart';
 import '../../shared/providers/retention_provider.dart';
 import '../../shared/theme/app_theme.dart';
 
@@ -39,6 +40,10 @@ class _StorageSettingsScreenState
   Future<void> _save() async {
     final int perFriend = int.tryParse(_perFriend.text.trim()) ?? 0;
     final int perTag = int.tryParse(_perTag.text.trim()) ?? 0;
+    // Captured before the await: ScaffoldMessenger.of(context) after an
+    // un-awaited-failure would be reading a possibly-unmounted context, and
+    // the strings have to come from the same frame either way.
+    final AppLocalizations l10n = AppLocalizations.of(context);
     // Zero or negative values fall back to the backend's defaults
     // (100/200) — withDefaults() treats them as unset.
     try {
@@ -48,13 +53,13 @@ class _StorageSettingsScreenState
           );
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Storage budgets saved')),
+          SnackBar(content: Text(l10n.storageBudgetsSaved)),
         );
       }
     } on Exception catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to save budgets: $e')),
+          SnackBar(content: Text(l10n.storageSaveFailed('$e'))),
         );
       }
     }
@@ -63,13 +68,14 @@ class _StorageSettingsScreenState
   @override
   Widget build(BuildContext context) {
     final AsyncValue<RetentionConfig> config = ref.watch(retentionProvider);
+    final AppLocalizations l10n = AppLocalizations.of(context);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Storage')),
+      appBar: AppBar(title: Text(l10n.storageTitle)),
       body: config.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (Object e, StackTrace _) => Center(
-          child: Text('Could not load storage settings: $e'),
+          child: Text(l10n.storageLoadFailed('$e')),
         ),
         data: (RetentionConfig cfg) {
           if (_perFriend.text.isEmpty) {
@@ -83,26 +89,27 @@ class _StorageSettingsScreenState
               Padding(
                 padding: const EdgeInsets.all(16),
                 child: Text(
-                  'How many posts this node keeps cached. Older posts beyond '
-                  'the budget are removed; your own posts and posts you have '
-                  'rated or commented on are always kept.',
+                  l10n.storageIntro,
                   style: const TextStyle(color: HyfaeColors.textDim),
                 ),
               ),
               _BudgetField(
                 controller: _perFriend,
-                label: 'Notes per followed author',
-                hint: 'Newest posts and comments kept per follow',
+                label: l10n.storagePerFriendLabel,
+                hint: l10n.storagePerFriendHint,
               ),
               _BudgetField(
                 controller: _perTag,
-                label: 'Posts per subscribed tag',
-                hint: 'Newest posts kept per tag you follow',
+                label: l10n.storagePerTagLabel,
+                hint: l10n.storagePerTagHint,
               ),
               Padding(
                 padding: const EdgeInsets.all(16),
                 child: Text(
-                  'Currently cached: ${cfg.storedPosts} posts',
+                  // One plural phrase, not "prefix + number + noun": Czech
+                  // picks one/few/many/other off the number itself, so the
+                  // noun has to live inside the same ICU message.
+                  l10n.storageCachedPosts(cfg.storedPosts),
                   style: const TextStyle(color: HyfaeColors.textDim),
                 ),
               ),
@@ -110,7 +117,7 @@ class _StorageSettingsScreenState
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: FilledButton(
                   onPressed: _save,
-                  child: const Text('Save'),
+                  child: Text(l10n.commonSave),
                 ),
               ),
               const SizedBox(height: 32),

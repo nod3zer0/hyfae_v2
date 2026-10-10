@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:timeago/timeago.dart' as timeago;
 
 import '../providers/comment_thread_provider.dart';
 import '../theme/app_theme.dart';
+import 'relative_timestamp.dart';
 
 /// A reusable "discuss this" thread: flat list of top-level comments (each optionally
 /// showing a one-level-deep list of replies) plus a composer. Built once as a shared
@@ -200,8 +200,15 @@ class _CommentHeader extends StatelessWidget {
           style: const TextStyle(color: HyfaeColors.text, fontSize: 11, fontWeight: FontWeight.w600),
         ),
         const SizedBox(width: 6),
-        Text(
-          timeago.format(comment.createdAt),
+        // The timestamp is the one string on this row that no ARB key can
+        // cover: `timeago` owns its phrase tables and defaults to English, so
+        // it has to be handed the active language explicitly or a Czech UI
+        // shows "5 minutes ago" (ticket 01, item 7 — the class of bug the ARB
+        // pass cannot see). RelativeTimestamp reads the locale itself, so a
+        // call site cannot forget it; the labels around it are still
+        // hardcoded, and ticket 02 sweeps those.
+        RelativeTimestamp(
+          when: comment.createdAt,
           style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 10),
         ),
         const Spacer(),

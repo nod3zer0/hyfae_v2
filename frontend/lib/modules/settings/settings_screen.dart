@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../l10n/generated/app_localizations.dart';
 import '../../shared/engine/engine_helper.dart';
 import '../../shared/engine_provider.dart';
+import '../../shared/l10n/locale_provider.dart';
+import '../../shared/l10n/locale_resolver.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import '../profile/profile_editor_screen.dart';
@@ -15,11 +18,23 @@ class SettingsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Settings')),
+      appBar: AppBar(title: Text(l10n.settingsTitle)),
       body: ListView(
         children: <Widget>[
           _ModerationEffectsTile(),
+          // The only localized section in this ticket: ticket 01's job is to
+          // prove the machinery end to end (ARB → delegate → widget → rebuild
+          // on change), and one section does that. The remaining hardcoded
+          // titles below are ticket 02's sweep, and the leftover-literal guard
+          // test added there is what stops them from being forgotten.
+          _SettingsSection(
+            title: l10n.settingsSectionAppearance,
+            children: const <Widget>[
+              _LanguagePickerTile(),
+            ],
+          ),
           _SettingsSection(
             title: 'Network',
             children: <Widget>[
@@ -170,6 +185,82 @@ class SettingsScreen extends StatelessWidget {
               ),
             ],
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The language picker (i18n ticket 01, spec decision 8): three states —
+/// follow the system, or force one of the shipped languages — written through
+/// [localePreferenceProvider], which persists the choice itself.
+///
+/// The section titles are the option *names in their own language* ("English",
+/// "Čeština") rather than translated labels: a user who cannot read the current
+/// UI language still has to be able to find their own. "Follow system" is the
+/// one label that must be translated, because it names no language.
+///
+/// Switching takes effect on the next frame — [AppLocalizations] is looked up
+/// per build from the widget's [Locale], so no restart and no live preview is
+/// needed. That also means the row itself re-renders in the new language, which
+/// is the visible proof the switch worked.
+class _LanguagePickerTile extends ConsumerWidget {
+  const _LanguagePickerTile();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final AppLocalePreference selected = ref.watch(localePreferenceProvider);
+
+    final Map<AppLocalePreference, String> labels =
+        <AppLocalePreference, String>{
+      AppLocalePreference.system: l10n.settingsLanguageSystem,
+      AppLocalePreference.en: l10n.settingsLanguageEnglish,
+      AppLocalePreference.cs: l10n.settingsLanguageCzech,
+    };
+
+    return RadioGroup<AppLocalePreference>(
+      groupValue: selected,
+      // null would mean "nothing selected", which this picker has no way to
+      // reach — every tile carries a value and selecting one is the only
+      // interaction.
+      onChanged: (AppLocalePreference? preference) {
+        if (preference == null) return;
+        ref.read(localePreferenceProvider.notifier).select(preference);
+      },
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: Text(
+              l10n.settingsLanguageTitle,
+              style: const TextStyle(
+                color: HyfaeColors.text,
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 2, 16, 4),
+            child: Text(
+              l10n.settingsLanguageSubtitle,
+              style: const TextStyle(color: HyfaeColors.textDim, fontSize: 12),
+            ),
+          ),
+          for (final MapEntry<AppLocalePreference, String> entry
+              in labels.entries)
+            RadioListTile<AppLocalePreference>(
+              value: entry.key,
+              // Dense + small text: this is a settings row, and three
+              // full-height radio tiles would otherwise dominate the screen.
+              dense: true,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+              title: Text(entry.value,
+                  style: const TextStyle(
+                      color: HyfaeColors.text, fontSize: 14)),
+            ),
         ],
       ),
     );

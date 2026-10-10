@@ -1,0 +1,24 @@
+{
+  "@@locale": "cs",
+
+  "settingsTitle": "Nastavení",
+  "settingsSectionAppearance": "Vzhled",
+  "settingsLanguageTitle": "Jazyk aplikace",
+  "settingsLanguageSubtitle": "Zvolte jazyk, ve kterém se zobrazují popisky této aplikace. Obsah příspěvků se nikdy nepřekládá.",
+  "settingsLanguageSystem": "Podle systému",
+  "settingsLanguageEnglish": "English",
+  "settingsLanguageCzech": "Čeština",
+
+  "commonSave": "Uložit",
+
+  "storageTitle": "Úložiště",
+  "storageIntro": "Kolik příspěvků tento uzel uchovává v mezipaměti. Starší příspěvky nad stanovený limit se odstraní; vaše vlastní příspěvky a příspěvky s vaším hodnocením nebo komentářem se mažou vždy.",
+  "storagePerFriendLabel": "Poznámky na sledovaný profil",
+  "storagePerFriendHint": "Nejnovější poznámky a komentáře uchovávané pro každý profil",
+  "storagePerTagLabel": "Příspěvky na odebíraný štítek",
+  "storagePerTagHint": "Nejnovější příspěvky uchovávané pro každý sledovaný štítek",
+  "storageCachedPosts": "Právě uloženo: {count, plural, one{# příspěvek} few{# příspěvky} many{# příspěvku} other{# příspěvků}}",
+  "storageBudgetsSaved": "Limity úložiště uloženy",
+  "storageSaveFailed": "Nepodařilo se uložit limity: {error}",
+  "storageLoadFailed": "Nastavení úložiště se nepodařilo načíst: {error}"
+}

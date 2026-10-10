@@ -15,6 +15,8 @@ import 'package:frontend/shared/models/profile.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
 import 'package:frontend/src/core/ffi/mock_hyfae_engine.dart';
 
+import 'localized_app_harness.dart';
+
 Post _post() {
   return Post(
     id: 'post1',
@@ -249,7 +251,13 @@ void main() {
   testWidgets('the settings kill-switch writes moderation.setEffects',
       (WidgetTester tester) async {
     EngineRequest? sent;
-    final engine = MockHyfaeEngine(
+    // SettingsScreen now reads AppLocalizations (i18n ticket 01), so it needs
+    // the delegate in its tree — hence the shared harness rather than a bare
+    // MaterialApp. The canned reply and the request capture are the harness's
+    // own parameters, so nothing about the wire assertion below changed.
+    await pumpLocalizedApp(
+      tester,
+      const settings.SettingsScreen(),
       responses: <String, Map<String, Object?>>{
         'moderation.getEffects': <String, Object?>{'enabled': true},
       },
@@ -258,14 +266,6 @@ void main() {
           sent = request;
         }
       },
-    );
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [engineProvider.overrideWithValue(engine)],
-        child: const MaterialApp(
-          home: settings.SettingsScreen(),
-        ),
-      ),
     );
     await tester.pumpAndSettle();
 

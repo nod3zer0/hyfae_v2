@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'l10n/generated/app_localizations.dart';
 import 'modules/bazaar/bazaar_home_screen.dart';
 import 'modules/dm/dm_home_screen.dart';
 import 'modules/profile/profile_screen.dart';
 import 'modules/twitter/twitter_feed_screen.dart';
 import 'modules/wiki/wiki_home_screen.dart';
 import 'shared/engine_provider.dart';
+import 'shared/l10n/locale_provider.dart';
 import 'shared/theme/app_theme.dart';
 import 'src/app/onboarding_screen.dart';
 import 'src/core/ffi/hyfae_engine.dart';
@@ -39,9 +42,29 @@ class _HyfaeMaterialApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final identityState = ref.watch(identityProvider);
+    // One locale mechanism, deliberately: `locale:` is driven by the provider
+    // (System → platform language when we ship strings for it, else English)
+    // and there is NO `localeResolutionCallback`. Setting both would make the
+    // System case readable in only one of the two places a reader would look.
+    final Locale locale = ref.watch(effectiveLocaleProvider);
 
     return MaterialApp(
       title: 'hyfae',
+      locale: locale,
+      supportedLocales: AppLocalizations.supportedLocales,
+      localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+        AppLocalizations.delegate,
+        // Material/Cupertino/Widgets own the strings inside framework widgets
+        // (date pickers, "Select all", semantic labels). Without these the app
+        // strings translate while the chrome around them stays English.
+        //
+        // `delegates` (plural) rather than listing the three by hand: it is the
+        // framework's own const list, so Cupertino cannot be forgotten — a
+        // missing Cupertino delegate under `cs` is a runtime warning Flutter
+        // raises as an error under test, which is how a hand-written copy of
+        // this list failed the locale probe test on its first run.
+        ...GlobalMaterialLocalizations.delegates,
+      ],
       theme: AppTheme.darkTheme,
       darkTheme: AppTheme.darkTheme,
       themeMode: ThemeMode.dark,

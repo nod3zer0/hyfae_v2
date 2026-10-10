@@ -1,0 +1,35 @@
+# Localization codegen, read by `flutter gen-l10n` (run automatically by
+# `flutter pub get` / `flutter test` because pubspec sets `generate: true`).
+#
+# The non-defaults below are all deliberate:
+#
+# * `arb-dir` under `lib/` rather than the default top-level `l10n/`, so the
+#   ARB files sit inside the source tree the analyzer and the IDE already walk.
+# * `output-dir` writes real files under `lib/l10n/generated/`, so the
+#   generated class is a normal relative import that every tool sees. Flutter
+#   3.35 removed the old synthetic-package mode outright (its
+#   `package:flutter_gen/...` import resolved through a pubspec rewrite
+#   invisible to `flutter analyze`). The generated files are gitignored and
+#   regenerated on `pub get`, consistent with how this repo already treats the
+#   API doc contracts and the embedding artifact.
+# * `untranslated-messages-file` makes the missing-translation inventory a
+#   real, machine-readable artifact rather than an error message, so the
+#   ticket-02 sweep has a table to iterate against.
+# * `use-escaping: true` opts into ICU quoting (`'{'`), which a UI string that
+#   legitimately contains braces needs.
+# * `required-resource-attributes: true` fails the build when a template key
+#   has no `@key` entry. Ticket 02 names ~230 keys and the description is the
+#   only thing that makes a bare key name translatable by someone who has not
+#   read the widget, so this is enforced rather than asked for.
+# * `nullable-getter: false` makes `AppLocalizations.of(context)` non-nullable,
+#   so a screen that forgot a delegate throws at the call site instead of
+#   shipping a `??` chain that renders nothing.
+arb-dir: lib/l10n
+template-arb-file: app_en.arb
+output-localization-file: app_localizations.dart
+output-class: AppLocalizations
+output-dir: lib/l10n/generated
+untranslated-messages-file: lib/l10n/untranslated.json
+use-escaping: true
+required-resource-attributes: true
+nullable-getter: false

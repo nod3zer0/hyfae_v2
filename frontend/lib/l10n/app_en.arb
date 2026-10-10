@@ -1,0 +1,93 @@
+{
+  "@@locale": "en",
+
+  "settingsTitle": "Settings",
+  "@settingsTitle": {
+    "description": "Title of the app-wide settings screen, shown in its app bar."
+  },
+  "settingsSectionAppearance": "Appearance",
+  "@settingsSectionAppearance": {
+    "description": "Header of the settings section that holds display preferences (currently the app language)."
+  },
+  "settingsLanguageTitle": "App language",
+  "@settingsLanguageTitle": {
+    "description": "Title of the language-picker row in the Appearance section of Settings."
+  },
+  "settingsLanguageSubtitle": "Choose which language this app shows its own labels in. Post content is never translated.",
+  "@settingsLanguageSubtitle": {
+    "description": "Subtitle of the language-picker row. Says what the setting does and, deliberately, what it does not do: users otherwise expect their feed to be translated too. No apostrophes in the source text, because ICU lexing under use-escaping treats a single quote as an escape character and a stray one is a build error."
+  },
+  "settingsLanguageSystem": "Follow system",
+  "@settingsLanguageSystem": {
+    "description": "Language option: use the language the device/OS is configured for, falling back to English when that language has no translations here."
+  },
+  "settingsLanguageEnglish": "English",
+  "@settingsLanguageEnglish": {
+    "description": "Language option: always show the app in English. Written in the language it names, so a user who cannot read the current UI language can still find their own."
+  },
+  "settingsLanguageCzech": "Čeština",
+  "@settingsLanguageCzech": {
+    "description": "Language option: always show the app in Czech. Written in Czech on purpose, for the same reason as the English option."
+  },
+
+  "commonSave": "Save",
+  "@commonSave": {
+    "description": "Generic confirm button label, used on settings forms."
+  },
+
+  "storageTitle": "Storage",
+  "@storageTitle": {
+    "description": "Title of the storage-settings sub-screen (cache budgets for cached posts)."
+  },
+  "storageIntro": "How many posts this node keeps cached. Older posts beyond the budget are removed; your own posts and posts you have rated or commented on are always kept.",
+  "@storageIntro": {
+    "description": "Explains the storage screen: what the budgets apply to and what eviction never touches."
+  },
+  "storagePerFriendLabel": "Notes per followed author",
+  "@storagePerFriendLabel": {
+    "description": "Label of the numeric field setting the per-followed-author cache budget."
+  },
+  "storagePerFriendHint": "Newest posts and comments kept per follow",
+  "@storagePerFriendHint": {
+    "description": "Input hint under the per-followed-author budget field."
+  },
+  "storagePerTagLabel": "Posts per subscribed tag",
+  "@storagePerTagLabel": {
+    "description": "Label of the numeric field setting the per-subscribed-tag cache budget."
+  },
+  "storagePerTagHint": "Newest posts kept per tag you follow",
+  "@storagePerTagHint": {
+    "description": "Input hint under the per-tag budget field."
+  },
+  "storageCachedPosts": "Currently cached: {count, plural, =1{1 post} other{# posts}}",
+  "@storageCachedPosts": {
+    "description": "Readout of how many posts are cached right now. The bare English form looks like it needs only one/other, but this is the key that pins the CLDR plural machinery: Czech needs one/few/many/other, so the count must be a typed int placeholder and the phrase must stay a single plural rather than being assembled from a string + a number.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "storageBudgetsSaved": "Storage budgets saved",
+  "@storageBudgetsSaved": {
+    "description": "Snack-bar confirmation after writing new cache budgets."
+  },
+  "storageSaveFailed": "Failed to save budgets: {error}",
+  "@storageSaveFailed": {
+    "description": "Snack-bar shown when writing new cache budgets failed.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "storageLoadFailed": "Could not load storage settings: {error}",
+  "@storageLoadFailed": {
+    "description": "Error state of the storage screen when the backend refused or failed to answer the config read.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  }
+}
