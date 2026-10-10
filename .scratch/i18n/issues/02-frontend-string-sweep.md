@@ -1,7 +1,7 @@
 # 02: Full frontend string sweep (EN+CS)
 
 Type: task
-Status: open
+Status: done
 Blocked by: 01
 
 ## Question
@@ -168,3 +168,22 @@ flagged for review:
   collapse across few/many/other for days and few/many for hours —
   identical branches are grammatically correct, not an oversight
 - "Trust Compass" kept as a proper-noun label
+
+
+## Completion record (2026-10-10)
+
+Final guard count: **0** (from the measured 461 start above), via
+test/l10n_leftover_literal_guard_test.dart, which stays as the
+rot-guard the ticket demanded. Plural seam:
+test/l10n_plural_categories_test.dart — and it caught a real bug on
+its first run (the ICU `#` shorthand is never substituted by intl at
+runtime, so every plural rendered a literal '#'; all 18 affected
+values in both ARBs rewritten to explicit {count} placeholders).
+Every ARB key has both en and cs (627/627, zero untranslated);
+gen-l10n clean; 208 frontend tests green; analyze at the 10
+pre-existing infos baseline. Landed as its own single jj change
+(9c422133), nothing interleaved.
+
+Outstanding for the native speaker (this ticket's deliberate
+boundary): the cs wording review lists above — ~a dozen flagged
+choices, everything else drafted to match the existing register.
