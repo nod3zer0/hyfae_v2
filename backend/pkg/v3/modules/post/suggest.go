@@ -227,69 +227,93 @@ func (p *Post) embedNote(ctx context.Context, note network.Note) {
 // embedded notes.
 var EmbedBackfillCadence = 5 * time.Minute
 
-// embedBackfillBatch bounds one worker pass. Bounded so a first run
-// against a large backlog interleaves with the pass's own embed cost
-// (real model inference per row) rather than blocking shutdown on an
-// unbounded sweep.
+// embedBackfillBatch bounds one worker pass. Bounded so a pass
+// interleaves with the pass's own embed cost (real model inference
+// per row) rather than blocking shutdown on an unbounded sweep.
 const embedBackfillBatch = 32
 
-// Run is the backfill worker: on each tick, compute and store
-// embeddings for up to embedBackfillBatch held posts that lack one.
-// Every absence is a quiet no-op — no suggester means nothing can be
-// embedded, and Run simply idles on the tick (the engine supervises
-// Workers for every module, and post is always in the standard
-// manifest, feature present or not; only the cheap tick and the
-// batch query are paid, and only when a suggester exists).
+// embedBootBackfillBatch bounds the boot pass only. The model
+// artifact usually arrives long after the corpus it should serve
+// (the measured case: 5661 held notes, 65 embeddings, and a boot
+// pass of 32 draining the backlog at ~400 notes an hour) — so the
+// catch-up at boot drains the whole backlog in one pass. Embedding
+// is a table lookup + weighted mean (milliseconds for thousands of
+// notes), and the loop still yields to ctx between batches, so
+// shutdown latency stays bounded.
+const embedBootBackfillBatch = 4096
+
+// Run is the backfill worker: at boot, compute and store embeddings
+// for every held post that lacks one (in embedBootBackfillBatch
+// batches); after that, keep up with new arrivals in bounded
+// embedBackfillBatch passes per tick. Every absence is a quiet
+// no-op — no suggester means nothing can be embedded, and Run
+// simply idles on the tick (the engine supervises Workers for every
+// module, and post is always in the standard manifest, feature
+// present or not; only the cheap tick and the batch query are paid,
+// and only when a suggester exists).
 func (p *Post) Run(ctx context.Context) error {
 	t := time.NewTicker(EmbedBackfillCadence)
 	defer t.Stop()
-	// One catch-up pass at boot: the artifact usually landed on a
-	// previous run, and the first suggestions a user asks for should
-	// already see the corpus.
-	p.backfillEmbeddings(ctx)
+	// The boot drain: the artifact usually landed on a previous run,
+	// and the first suggestions a user asks for should already see
+	// the corpus — all of it, not the first 32 notes.
+	p.backfillEmbeddings(ctx, embedBootBackfillBatch)
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
 		case <-t.C:
-			p.backfillEmbeddings(ctx)
+			p.backfillEmbeddings(ctx, embedBackfillBatch)
 		}
 	}
 }
 
-// backfillEmbeddings embeds one batch of embedding-less posts.
-// Best-effort like embedNote: an embed failure (OOV content) leaves
-// the note unembedded and it surfaces on the next pass; a store
-// failure logs and moves on (the row will re-surface, no state lost).
-func (p *Post) backfillEmbeddings(ctx context.Context) {
+// backfillEmbeddings embeds up to [batch] notes per pass, looping
+// while a full batch comes back (the boot drain calls it with
+// embedBootBackfillBatch; the ticker with embedBackfillBatch — a
+// full 32 keeps that pass looping too, which is the keep-up shape:
+// arrivals faster than one batch per tick drain over consecutive
+// ticks). Best-effort like embedNote: an embed failure (OOV
+// content) leaves the note unembedded and it surfaces on the next
+// pass; a store failure logs and moves on (the row will re-surface,
+// no state lost).
+func (p *Post) backfillEmbeddings(ctx context.Context, batch int) {
 	if p.suggester == nil || p.notes == nil {
 		return
 	}
-	// A pass racing shutdown is shutdown, not a failure: the boot
-	// pass runs while engine.Shutdown may already be canceling its
-	// context (the module tests tear down in t.Cleanup). Bail quietly
-	// rather than logging "context canceled" as an error.
-	if ctx.Err() != nil {
-		return
-	}
-	rows, err := p.notes.NotesNeedingEmbedding(ctx, Kind, embedBackfillBatch)
-	if err != nil {
-		// Same rule for the race window (cancel lands between the
-		// guard above and the query): shutdown is not a failure.
-		if p.log != nil && ctx.Err() == nil {
-			p.log.Error("post: suggest: backfill read", "err", err)
+	for {
+		// A pass racing shutdown is shutdown, not a failure: the boot
+		// pass runs while engine.Shutdown may already be canceling
+		// its context (the module tests tear down in t.Cleanup). Bail
+		// quietly rather than logging "context canceled" as an error.
+		if ctx.Err() != nil {
+			return
 		}
-		return
-	}
-	for _, row := range rows {
-		vec, ok := p.suggester.Embed(row.Content)
-		if !ok {
-			continue // nothing known in the text; not an error
-		}
-		if err := p.notes.SaveEmbedding(ctx, row.NoteID, vec); err != nil {
-			if p.log != nil {
-				p.log.Error("post: suggest: backfill save", "noteID", row.NoteID, "err", err)
+		rows, err := p.notes.NotesNeedingEmbedding(ctx, Kind, batch)
+		if err != nil {
+			// Same rule for the race window (cancel lands between the
+			// guard above and the query): shutdown is not a failure.
+			if p.log != nil && ctx.Err() == nil {
+				p.log.Error("post: suggest: backfill read", "err", err)
 			}
+			return
+		}
+		for _, row := range rows {
+			vec, ok := p.suggester.Embed(row.Content)
+			if !ok {
+				continue // nothing known in the text; not an error
+			}
+			if err := p.notes.SaveEmbedding(ctx, row.NoteID, vec); err != nil {
+				if p.log != nil {
+					p.log.Error("post: suggest: backfill save", "noteID", row.NoteID, "err", err)
+				}
+			}
+		}
+		// A short batch is the queue draining: the pass is done. A
+		// full one may mean more behind it, so loop rather than wait
+		// for the next tick.
+		if len(rows) < batch {
+			return
 		}
 	}
 }
