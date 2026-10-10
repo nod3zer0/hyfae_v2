@@ -83,6 +83,15 @@ flutter:
   # build (and on `flutter gen-l10n` / `flutter pub get`).
   generate: true
 
+  assets:
+    # The tag-suggestion model artifact (tag-suggestion ticket 02's
+    # desktop delivery): derived data, gitignored — built by
+    # `make model-frontend` in backend/, which copies the converter's
+    # output here (and to web/ for the browser tier's download). Its
+    # absence is a supported state: the Go side turns a missing
+    # artifact into empty suggestions, never an error.
+    - assets/models/
+
   fonts:
     - family: Inter
       fonts:

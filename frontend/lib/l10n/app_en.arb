@@ -3240,6 +3240,54 @@
     "description": "Hint text of the compose screen's tag search field."
   },
 
+  "suggestedTagsLabel": "Suggested tags",
+
+  "@suggestedTagsLabel": {
+    "description": "Semantics label of the compose screen's suggested-tags chip row, shown under the post input while typing."
+  },
+
+  "modelDownloadTitle": "Tag suggestions",
+
+  "@modelDownloadTitle": {
+    "description": "Title of the browser tier's one-time prompt offering the tag-suggestion model download."
+  },
+
+  "modelDownloadBody": "Download a small (~9 MB) language model once to get tag suggestions while writing posts. It stays on this device.",
+
+  "@modelDownloadBody": {
+    "description": "Body of the one-time model download prompt: what is downloaded, how big, and that it is local-only."
+  },
+
+  "modelDownloadNow": "Download now",
+
+  "@modelDownloadNow": {
+    "description": "Button: start the model download immediately."
+  },
+
+  "modelDownloadSkip": "Not now",
+
+  "@modelDownloadSkip": {
+    "description": "Button: decline the model download (the prompt returns on a later visit)."
+  },
+
+  "modelDownloadFailed": "Download failed. Try again?",
+
+  "@modelDownloadFailed": {
+    "description": "Shown when the model download or ingest failed, with a retry affordance."
+  },
+
+
+  "suggestedTagAddSemantics": "Add suggested tag {tag}",
+
+  "@suggestedTagAddSemantics": {
+    "description": "Semantics label of one suggested-tag chip; tapping it adds the tag to the draft. The placeholder is the tag name without its leading hash; keep the # out of the message (the chip renders it).",
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
+
   "composeAddTag": "Add #{tag}",
 
   "@composeAddTag": {

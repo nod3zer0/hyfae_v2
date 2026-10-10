@@ -16,12 +16,22 @@
 //
 // Message protocol (JSON with a `t` type tag), mirrored by
 // web/hyfae_bridge.js on the main thread:
-//   main -> worker: {t:"init", mnemonic, base} | {t:"send", json} | {t:"shutdown"}
+//   main -> worker: {t:"init", mnemonic, base} | {t:"send", json} |
+//                   {t:"writeModel", bytes} | {t:"modelStatus"} |
+//                   {t:"shutdown"}
 //   worker -> main: {t:"ready", status, newMnemonic} | {t:"sent", status} |
-//                 {t:"event", json} | {t:"error", message} | {t:"shutdownDone"}
+//                 {t:"event", json} | {t:"error", message} | {t:"shutdownDone"} |
+//                 {t:"modelWritten"} | {t:"modelStatus", present}
 "use strict";
 
 const DB_NAME = "hyfae_v3.db";
+
+// The tag-suggestion model artifact's OPFS filename — mirrors the Go
+// side's artifactName (backend/cmd/hyfae_ffi/suggesthost.go). The
+// engine cannot read OPFS itself, so the worker persists the bytes
+// here and replays them through suggesthost.storeModel at boot: the
+// download is genuinely one-time across reloads.
+const MODEL_NAME = "static-embedding.hyfm";
 
 // This Worker is created from a blob URL wrapping this same file: under
 // cross-origin isolation (Flutter's --wasm dev server sends COOP/COEP
@@ -51,6 +61,59 @@ async function openOpfsHandles() {
     handles[name] = await fh.createSyncAccessHandle();
   }
   return handles;
+}
+
+// The model artifact's OPFS persistence (tag-suggestion ticket 02).
+// Plain async file handles (not sync access handles): only SQLite's
+// VFS needs FileSystemSyncAccessHandle, and those are exclusive-lock
+// objects we would have to juggle — a plain writable handle is the
+// right tool for a write-once-read-at-boot file.
+async function writeModelFile(bytes) {
+  const root = await navigator.storage.getDirectory();
+  const fh = await root.getFileHandle(MODEL_NAME, { create: true });
+  const writable = await fh.createWritable();
+  await writable.write(bytes);
+  await writable.close();
+}
+
+async function modelFileExists() {
+  const root = await navigator.storage.getDirectory();
+  try {
+    await root.getFileHandle(MODEL_NAME);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+// Re-ingest the persisted model through the engine's op — the Go side
+// cannot read OPFS, so the bytes cross the wire contract on every
+// boot. The op answers empty on absence, so a missing file is a no-op.
+async function replayModelIntoEngine() {
+  if (!(await modelFileExists())) return;
+  const root = await navigator.storage.getDirectory();
+  const fh = await root.getFileHandle(MODEL_NAME);
+  const file = await fh.getFile();
+  const buf = await file.arrayBuffer();
+  const bytes = new Uint8Array(buf);
+  // base64: the op's payload shape (see suggesthost.go).
+  let binary = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode.apply(
+      null,
+      bytes.subarray(i, i + chunk),
+    );
+  }
+  const b64 = btoa(binary);
+  const req = {
+    requestId: Date.now(),
+    module: "suggesthost",
+    operation: "storeModel",
+    type: "command",
+    payload: { dataBase64: b64 },
+  };
+  self.hy_send_json(JSON.stringify(req));
 }
 
 async function boot(base) {
@@ -106,7 +169,26 @@ self.onmessage = async (e) => {
         const status = self.hy_init(JSON.stringify(config));
         const newMnemonic = self.hyfaeNewIdentityMnemonic || null;
         postMessage({ t: "ready", status: status, newMnemonic: newMnemonic });
-        if (status === 0) startEventPump();
+        if (status === 0) {
+          startEventPump();
+          // The model artifact, when the user downloaded it once, is
+          // re-ingested every boot (the Go side cannot read OPFS).
+          await replayModelIntoEngine();
+        }
+        break;
+      }
+      case "writeModel": {
+        // Persist the downloaded artifact, then hand the bytes to
+        // the engine through the storeModel op — the download UI's
+        // two-step (file for restarts, op for this session).
+        await writeModelFile(msg.bytes);
+        await replayModelIntoEngine();
+        postMessage({ t: "modelWritten" });
+        break;
+      }
+      case "modelStatus": {
+        const present = await modelFileExists();
+        postMessage({ t: "modelStatus", present: present });
         break;
       }
       case "send": {

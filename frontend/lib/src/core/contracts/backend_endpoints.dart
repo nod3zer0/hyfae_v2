@@ -60,6 +60,15 @@ abstract final class BackendEndpoints {
   // its post count — the tag rail's counts and the tag browser's data.
   static const String postTagCounts = 'tagCounts';
 
+  // Tag suggestion (tag-suggestion ticket 02): the KNN ranker over the
+  // device's own ingested corpus. Answers empty on every model-side
+  // absence (no model, OOV draft, empty corpus) — never an error the
+  // composer must handle. The suggesthost sibling's storeModel op is
+  // deliberately NOT a constant here: the manifest only covers the
+  // standard manifest's modules, so the conformance gate cannot see
+  // composition-root siblings (the relayhost pattern).
+  static const String postSuggestTags = 'suggestTags';
+
   // Tag block (wayfinder ticket 03): the personal, local-only verdict
   // that never stores content carrying a tag. blockTag purges held
   // content (own posts excepted) and arms the ingest gate; unblockTag
@@ -285,6 +294,7 @@ abstract final class BackendEndpoints {
       postRelated,
       postMentions,
       postTagCounts,
+      postSuggestTags,
       postBlockTag,
       postUnblockTag,
       postFetchById,

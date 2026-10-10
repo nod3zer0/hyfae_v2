@@ -1,4 +1,4 @@
-.PHONY: all build clean copy android android-arm64 android-x86_64 android-copy wasm testbench docs resetdb model
+.PHONY: all build clean copy android android-arm64 android-x86_64 android-copy wasm testbench docs resetdb model model-frontend
 
 # Points at the NDK this machine actually has installed (see
 # ~/Android/Sdk/ndk/); override with NDK_ROOT=... if yours differs.
@@ -87,3 +87,15 @@ model:
 		-safetensors $(M2V_DIR)/model.safetensors \
 		-tokenizer $(M2V_DIR)/tokenizer.json \
 		-out pkg/v3/embedding/testdata/static-embedding.hyfm
+
+# model-frontend copies the built artifact into the Flutter app's two
+# consumption points (tag-suggestion ticket 02's delivery): the app
+# bundle asset (desktop tier — FfiHyfaeEngine's initialize copies it
+# into DataDir before hy_init) and web/ (the browser tier's download
+# source for the one-time storeModel delivery). Requires `make model`
+# to have run first (or the testdata copy to exist some other way).
+model-frontend:
+	cp pkg/v3/embedding/testdata/static-embedding.hyfm \
+		../frontend/assets/models/static-embedding.hyfm
+	cp pkg/v3/embedding/testdata/static-embedding.hyfm \
+		../frontend/web/static-embedding.hyfm

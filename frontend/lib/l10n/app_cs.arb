@@ -923,6 +923,20 @@
 
   "composeTagSearchHint": "Hledat nebo vytvořit štítek...",
 
+  "suggestedTagsLabel": "Navrhované štítky",
+
+  "suggestedTagAddSemantics": "Přidat navrhovaný štítek {tag}",
+
+  "modelDownloadTitle": "Navrhování štítků",
+
+  "modelDownloadBody": "Stáhni si jednou malý jazykový model (~9 MB) a při psaní příspěvků dostávej návrhy štítků. Zůstane na tomto zařízení.",
+
+  "modelDownloadNow": "Stáhnout teď",
+
+  "modelDownloadSkip": "Teď ne",
+
+  "modelDownloadFailed": "Stažení se nezdařilo. Zkusit znovu?",
+
   "composeAddTag": "Přidat #{tag}",
 
   "composeAddTagsButton": "Přidat štítky",

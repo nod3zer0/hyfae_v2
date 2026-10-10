@@ -22,6 +22,16 @@ extension type HyfaeWorkerBridge._(JSObject _) implements JSObject {
   /// hy_shutdown inside the worker.
   external JSPromise<JSAny?> shutdown();
 
+  /// Persists the tag-suggestion model artifact (OPFS write) and
+  /// hands the bytes to the engine through suggesthost.storeModel.
+  /// Resolves once the worker confirms both landed. The payload is a
+  /// JS Uint8Array.
+  external JSPromise<JSAny?> writeModel(JSAny bytes);
+
+  /// Whether the model artifact already sits in OPFS — the download
+  /// prompt's decision input.
+  external JSPromise<JSBoolean> modelStatus();
+
   /// The event sink: called with one JSON string per event. Assignable
   /// from Dart (WasmHyfaeEngine assigns it in initialize()).
   external set onEvent(JSFunction fn);

@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:path_provider/path_provider.dart';
+import 'package:frontend/shared/utils/model_artifact.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
 import 'package:frontend/src/core/ffi/hyfae_bindings.dart';
 import 'package:frontend/src/core/ffi/hyfae_engine.dart';
@@ -25,6 +26,10 @@ class FfiHyfaeEngine implements HyfaeEngine {
   @override
   Future<void> initialize() async {
     final dir = await getApplicationDocumentsDirectory();
+    // The tag-suggestion model artifact rides the app bundle and lands
+    // in DataDir before hy_init, so the engine's suggestHost finds it
+    // at registration (tag-suggestion ticket 02's desktop delivery).
+    await ensureModelArtifact(dir.path);
     final config = jsonEncode({'dataDir': dir.path});
     final int status = _bindings.init(config);
     if (status != 0) {

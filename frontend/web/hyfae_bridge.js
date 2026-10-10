@@ -215,6 +215,45 @@ function idbSet(key, value) {
       });
     },
 
+    // The model artifact delivery (tag-suggestion ticket 02): the
+    // downloaded bytes land in OPFS (persistence) and in the engine
+    // (suggesthost.storeModel, this session's suggestions). Resolves
+    // once the worker confirms the write.
+    writeModel(bytes) {
+      return ensureWorker().then((w) => {
+        const reply = new Promise((resolve) => {
+          const onWritten = (e) => {
+            if (e.data && e.data.t === "modelWritten") {
+              w.removeEventListener("message", onWritten);
+              resolve();
+            }
+          };
+          w.addEventListener("message", onWritten);
+          w.postMessage({ t: "writeModel", bytes: bytes });
+        });
+        return reply;
+      });
+    },
+
+    // Whether the model artifact is already in OPFS — the download
+    // prompt's decision input (one-time offer, never re-shown once
+    // the bytes are there).
+    modelStatus() {
+      return ensureWorker().then((w) => {
+        const reply = new Promise((resolve) => {
+          const onStatus = (e) => {
+            if (e.data && e.data.t === "modelStatus") {
+              w.removeEventListener("message", onStatus);
+              resolve(e.data.present);
+            }
+          };
+          w.addEventListener("message", onStatus);
+          w.postMessage({ t: "modelStatus" });
+        });
+        return reply;
+      });
+    },
+
     set onEvent(fn) {
       eventSink = fn;
     },

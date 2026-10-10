@@ -12,6 +12,8 @@ import '../../shared/widgets/compass_grid.dart';
 import '../../shared/widgets/related_posts_rail.dart';
 import '../../shared/providers/media_provider.dart';
 import '../../shared/providers/topic_provider.dart';
+import 'model_download_provider.dart';
+import 'suggest_tags_provider.dart';
 import 'twitter_feed_provider.dart';
 import 'widgets/tag_alias_sheet.dart';
 
@@ -46,6 +48,19 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
     super.dispose();
   }
 
+  @override
+  void initState() {
+    super.initState();
+    // The browser tier's one-time prompt check rides the first compose
+    // open (native stays idle — delivery is the app bundle there).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        unawaited(
+            ref.read(modelDownloadProvider.notifier).checkOffer());
+      }
+    });
+  }
+
   void _addTag(String tag) {
     final normalized = tag.trim().toLowerCase();
     if (normalized.isNotEmpty && !_selectedTags.contains(normalized)) {
@@ -59,6 +74,93 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
 
   void _removeTag(String tag) {
     setState(() => _selectedTags.remove(tag));
+  }
+
+  /// The draft changed: re-ask for suggestions against the newest
+  /// content. Debounced inside the provider (one ask per settled
+  /// draft), so every keystroke can call this freely.
+  void _onDraftChanged() {
+    unawaited(
+      ref.read(tagSuggestProvider.notifier).suggest(
+            _contentController.text,
+            List<String>.of(_selectedTags),
+          ),
+    );
+  }
+
+  /// A suggested tag was tapped: add it to the draft and tell the
+  /// provider, so it vanishes from the row now and from any answer
+  /// still in flight (the op's exclusion rode the older tag list).
+  void _acceptSuggestion(String tag) {
+    _addTag(tag);
+    ref.read(tagSuggestProvider.notifier).accepted(tag);
+    _onDraftChanged();
+  }
+
+  /// The one-time model download prompt (spec decision 4's honesty
+  /// rule): what is being downloaded, how big, that it stays local —
+  /// then download / not-now. The failed state offers a retry.
+  Widget _buildModelPrompt(
+      AppLocalizations l10n, ModelDownloadPhase phase) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: HyfaeColors.card,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: phase == ModelDownloadPhase.failed
+              ? HyfaeColors.red
+              : HyfaeColors.borderActive,
+          width: 0.5,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            l10n.modelDownloadTitle,
+            style: const TextStyle(
+              color: HyfaeColors.text,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            phase == ModelDownloadPhase.failed
+                ? l10n.modelDownloadFailed
+                : l10n.modelDownloadBody,
+            style: const TextStyle(
+              color: HyfaeColors.textMuted,
+              fontSize: 11,
+              height: 1.4,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              if (phase == ModelDownloadPhase.downloading)
+                const SizedBox(
+                  width: 14,
+                  height: 14,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              else ...[
+                TextButton(
+                  onPressed: () =>
+                      ref.read(modelDownloadProvider.notifier).download(),
+                  child: Text(l10n.modelDownloadNow),
+                ),
+                TextButton(
+                  onPressed: () => ref.read(modelDownloadProvider.notifier).skip(),
+                  child: Text(l10n.modelDownloadSkip),
+                ),
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _pickImages() async {
@@ -175,6 +277,11 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
     // Local suggestions from recently used tags — flat tags need no
     // gatekeeper (ticket 29); any free-text tag is legitimate.
     final recentTags = ref.watch(tagSuggestionsProvider);
+    // KNN suggestions for the current draft (tag-suggestion ticket 02):
+    // corpus-similarity-ranked, unlike recentTags' recency ranking.
+    final suggestions = ref.watch(tagSuggestProvider);
+    // The browser tier's model-download phase (idle on native).
+    final downloadPhase = ref.watch(modelDownloadProvider);
     final query = _tagSearchController.text.toLowerCase();
     final filtered = query.isEmpty
         ? recentTags
@@ -188,6 +295,16 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
+              // The browser tier's one-time model prompt (tag-suggestion
+              // ticket 02, spec decision 4): offered when the artifact
+              // is absent and not skipped. Native tiers stay idle and
+              // never see this.
+              if (downloadPhase == ModelDownloadPhase.offering ||
+                  downloadPhase == ModelDownloadPhase.downloading ||
+                  downloadPhase == ModelDownloadPhase.failed) ...[
+                _buildModelPrompt(l10n, downloadPhase),
+                const SizedBox(height: 10),
+              ],
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
@@ -200,6 +317,7 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
                 ),
                 child: TextField(
                   controller: _contentController,
+                  onChanged: (_) => _onDraftChanged(),
                   maxLines: 6,
                   style: const TextStyle(
                     color: HyfaeColors.text,
@@ -216,6 +334,61 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
                   ),
                 ),
               ),
+
+              // Suggested tags (tag-suggestion ticket 02): the KNN
+              // ranker's answer to the current draft, tappable to
+              // add. Empty renders as nothing at all — the op's
+              // every-absence-is-empty contract, not a broken box.
+              if (suggestions.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Semantics(
+                  label: l10n.suggestedTagsLabel,
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: suggestions.map((tag) {
+                      return Semantics(
+                        label: l10n.suggestedTagAddSemantics(tag),
+                        button: true,
+                        child: GestureDetector(
+                          onTap: () => _acceptSuggestion(tag),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: HyfaeColors.card,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: HyfaeColors.accent.withValues(alpha: 0.4),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.add,
+                                  size: 12,
+                                  color: HyfaeColors.accent,
+                                ),
+                                const SizedBox(width: 2),
+                                Text(
+                                  '#$tag',
+                                  style: const TextStyle(
+                                    color: HyfaeColors.accent,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ),
+              ],
 
               // Media preview strip
               if (_selectedMedia.isNotEmpty) ...[
