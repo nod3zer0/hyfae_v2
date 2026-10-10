@@ -56,6 +56,7 @@ class Post {
     this.tags = const [],
     this.aggregatedContext,
     this.parentId,
+    this.lang,
   });
 
   final String id;
@@ -85,6 +86,12 @@ class Post {
   /// direct child of. Lets a reply tree be represented and rendered (recursively, via
   /// TwitterPostCard) as ordinary Posts instead of a separate model.
   final String? parentId;
+  /// The post's self-declared language (i18n ticket 03): a NIP-32 label
+  /// the author asserted, already normalized to lowercase by the
+  /// backend. Null means unspecified — never "English": an absent label
+  /// is an honest "the author didn't say", not a claim. Shown as the
+  /// language chip on the post card.
+  final String? lang;
 
   String? get imageUrl => media.isNotEmpty ? media.first.url : null;
 
@@ -104,6 +111,7 @@ class Post {
     List<String>? tags,
     AggregatedContext? aggregatedContext,
     String? parentId,
+    String? lang,
   }) {
     return Post(
       id: id ?? this.id,
@@ -121,6 +129,7 @@ class Post {
       tags: tags ?? this.tags,
       aggregatedContext: aggregatedContext ?? this.aggregatedContext,
       parentId: parentId ?? this.parentId,
+      lang: lang ?? this.lang,
     );
   }
 }

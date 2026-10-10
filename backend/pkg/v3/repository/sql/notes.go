@@ -544,6 +544,11 @@ func noteFromRow(row db.Note) network.Note {
 		// have no columns, so the repository re-derives them from Raw. A
 		// note saved before anchors existed simply returns none.
 		Anchor: network.AnchorFromNoteRaw(row.RawEvent),
+		// And so does the declared language (i18n ticket 03): the NIP-32
+		// l tags have no column, so a note fetched from a peer and read
+		// back through the repository re-derives Lang from Raw, or the
+		// label would be lost on every round-trip.
+		Lang: network.LangFromNoteRaw(row.RawEvent),
 	}
 	if row.RootID.Valid {
 		n.ReplyTo = &network.NoteRef{

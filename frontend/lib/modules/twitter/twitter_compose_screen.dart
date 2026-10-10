@@ -13,6 +13,7 @@ import '../../shared/widgets/related_posts_rail.dart';
 import '../../shared/providers/media_provider.dart';
 import '../../shared/providers/topic_provider.dart';
 import 'model_download_provider.dart';
+import 'post_language_provider.dart';
 import 'suggest_tags_provider.dart';
 import 'twitter_feed_provider.dart';
 import 'widgets/tag_alias_sheet.dart';
@@ -163,6 +164,65 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
     );
   }
 
+  /// The composer's language chip (i18n ticket 03): tap cycles
+  /// cs -> en -> unspecified -> cs. The set is what we ship strings
+  /// for (plus the honest unspecified), so the chip never asserts a
+  /// language the app cannot itself render — a wider palette comes
+  /// with a picker when a real need names one.
+  Widget _buildLanguageChip(AppLocalizations l10n) {
+    // The choice is provider state, not local: it persists across
+    // posts, so the last choice is the next default.
+    final String? lang = ref.watch(postLanguageProvider);
+    final String label = switch (lang) {
+      'cs' => 'CS',
+      'en' => 'EN',
+      _ => l10n.composerLanguageUnspecified,
+    };
+    return Tooltip(
+      message: l10n.composerLanguageLabel,
+      child: InkWell(
+        onTap: () {
+          final String? next = switch (lang) {
+            'cs' => 'en',
+            'en' => null,
+            _ => 'cs',
+          };
+          ref.read(postLanguageProvider.notifier).select(next);
+        },
+        borderRadius: BorderRadius.circular(8),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(
+            color: lang == null ? HyfaeColors.card : HyfaeColors.accentDim,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: lang == null ? HyfaeColors.border : HyfaeColors.accent,
+              width: 0.5,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.translate,
+                size: 14,
+                color: lang == null ? HyfaeColors.textMuted : HyfaeColors.accent,
+              ),
+              const SizedBox(width: 4),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 11,
+                  color: lang == null ? HyfaeColors.textMuted : HyfaeColors.accent,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _pickImages() async {
     final images = await _picker.pickMultiImage(
       maxWidth: 2048,
@@ -251,6 +311,9 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
         tags: _selectedTags.isNotEmpty ? _selectedTags : null,
         media: media.isNotEmpty ? media : null,
         mentionsPostId: mentionsPostId.isEmpty ? null : mentionsPostId,
+        // The declared language (i18n ticket 03): the chip's state,
+        // null emitting no NIP-32 tag at all — the honest unspecified.
+        lang: ref.read(postLanguageProvider),
       );
 
       // Tags used in a real post feed the local suggestion list.
@@ -515,6 +578,15 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
                       style: const TextStyle(fontSize: 11, color: HyfaeColors.accent),
                     ),
                   ],
+                  // The language chip (i18n ticket 03, spec decision
+                  // 3): manual, defaulted to the UI language,
+                  // overridable, remembered per author. Tapping
+                  // cycles through the languages we ship plus the
+                  // explicit unspecified state — a small enough set
+                  // that a picker dialog is ceremony, and the chip
+                  // label always names the state it will emit.
+                  const SizedBox(width: 6),
+                  _buildLanguageChip(l10n),
                 ],
               ),
 

@@ -116,6 +116,12 @@ class PostSerializer {
           engagement['repostedBySelf'] as bool? ?? false,
       tags: tags,
       parentId: ((note['ReplyTo'] as Map?)?['ID'])?.toString(),
+      // The self-declared language (i18n ticket 03): network.Note
+      // marshals Go-cased with omitempty, so absent means
+      // unspecified — never "English".
+      lang: (note['Lang']?.toString().isEmpty ?? true)
+          ? null
+          : note['Lang']?.toString(),
       // Real kind-0 metadata when the backend ingested it
       // (kind-0-profiles ticket 03); the npub spelling of the pubkey
       // otherwise — never the old fabricated 8-hex stub, which made

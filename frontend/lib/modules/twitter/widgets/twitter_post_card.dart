@@ -333,6 +333,42 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                           DateTimeUtils.timeAgo(widget.post.timestamp),
                           style: HyfaeText.caption,
                         ),
+                        // The declared-language chip (i18n ticket 03):
+                        // an author-asserted NIP-32 label, uppercase
+                        // two-letter form. Absent when unspecified —
+                        // never shown as a silent default, because an
+                        // absent label means "the author didn't say",
+                        // not English.
+                        if (widget.post.lang != null &&
+                            widget.post.lang!.isNotEmpty) ...<Widget>[
+                          const SizedBox(width: 6),
+                          Tooltip(
+                            message:
+                                l10n.postLanguageSemantics(widget.post.lang!),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                                vertical: 1,
+                              ),
+                              decoration: BoxDecoration(
+                                color: HyfaeColors.spore,
+                                borderRadius: BorderRadius.circular(3),
+                                border: Border.all(
+                                  color: HyfaeColors.border,
+                                  width: 0.5,
+                                ),
+                              ),
+                              child: Text(
+                                widget.post.lang!.toUpperCase(),
+                                style: HyfaeText.caption.copyWith(
+                                  fontSize: 8,
+                                  color: HyfaeColors.textMuted,
+                                  letterSpacing: 0.5,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),

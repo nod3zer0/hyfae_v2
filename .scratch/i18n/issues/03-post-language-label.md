@@ -1,7 +1,7 @@
 # 03: Declare a post's language (NIP-32 `lang` label)
 
 Type: task
-Status: open
+Status: done
 Blocked by: 01
 
 ## Question
@@ -112,3 +112,55 @@ because *"Only the first value in any given tag is indexed."*
 - This ticket must not read or write `e` tags. Editions are ticket 04.
   Bundling them tempts a single test that conflates "declares a
   language" with "is a translation of".
+
+## Completion record
+
+Landed with every acceptance clause pinned by a test:
+
+- **Wire pair** (`lang_test.go`, post module): create with `Lang:
+  "cs"` emits both `["L","lang"]` and `["l","cs","lang"]` on the
+  signed event (asserted by unmarshalling `Raw`, per the
+  event-level clause); create without a language emits neither;
+  `CS` normalizes to `cs`; junk ("not a language!") is dropped as
+  unspecified and the create still succeeds — the label is
+  metadata, not a gate.
+- **Ingest** (`network/lang_test.go` + module seam): both
+  namespaces read (`lang` and legacy `ISO-639-1`) with one
+  normalized representation out; `["l","xx","nonsense"]` leaves
+  `Lang` empty with the note otherwise intact (no rejection); `und`
+  maps to empty; unknown values carry verbatim.
+- **Round-trip from raw_event**: `LangFromNoteRaw` re-derivation at
+  the same two repository sites that re-derive `Anchor`
+  (`noteFromRow` + community notes), and the relay-path test proves
+  the exact serialized tag set survives Alice → Bob through the
+  fake network byte-for-byte (carry-don't-transcode guard).
+- **Composer chip**: `post_language_provider.dart` (UI-language
+  default via the locale resolver, override persisted per author in
+  SharedPreferences with the locale preference's own race guard, junk
+  rejected by the same regex as the Go `NormalizeLang`); the chip in
+  the composer footer cycles cs → en → unspecified → cs; null emits
+  no tag. 6 provider tests + 3 widget tests.
+- **Reader display**: uppercase chip next to the timestamp on the
+  post card when declared (2 widget tests), and the muted
+  "no language specified" line on the thread view for the
+  unspecified reading.
+- **Docs**: `post.create` regenerated in API.md/BACKEND_API.md/json
+  (freshness tests green); wasm cross-compile clean (no new deps).
+- Suites: backend `./pkg/v3/... ./cmd/hyfae_ffi/...` green; 236
+  frontend tests green (225 + 11); analyze at the 10-info baseline.
+
+One incidental fix outside the ticket's scope, recorded here:
+`model_artifact_test`'s fresh-clone case started failing once the
+derived `static-embedding.hyfm` actually landed in `assets/models/`
+(the real asset served where the test assumed absence); it now
+serves an explicit null reply to simulate the fresh-clone state
+instead of relying on the file being absent.
+
+Deviation from the ticket's scope sketch: the chip cycles the two
+shipped languages rather than offering a free-text BCP-47 picker —
+the set the app can itself render is the honest set to offer
+one-tap, and the provider accepts any valid tag when a wider palette
+becomes wanted. ARB keys: composerLanguageLabel,
+composerLanguageUnspecified, postLanguageSemantics,
+postLanguageNotSpecified (EN+CS; cs flagged for the native-speaker
+pass like the ticket-02 list).

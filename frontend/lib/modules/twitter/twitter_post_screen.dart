@@ -441,6 +441,22 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
               // the new one instead of the stale copy.
               onRated: _fetchPostAndReplies,
             ),
+            // The "not specified" reading (i18n ticket 03): the card's
+            // language chip shows only a declared language, so the
+            // thread view carries the unobtrusive counterpart — a
+            // muted line naming what an absent label means, rather
+            // than the card rendering a silent default.
+            if (_rootPost!.lang == null || _rootPost!.lang!.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Text(
+                  l10n.postLanguageNotSpecified,
+                  style: const TextStyle(
+                    color: HyfaeColors.textDim,
+                    fontSize: 10,
+                  ),
+                ),
+              ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Column(

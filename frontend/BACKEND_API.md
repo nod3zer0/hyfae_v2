@@ -527,6 +527,7 @@ _None._
 | `tags` | `[]string` |
 | `media` | `[]network.MediaAttachment` |
 | `mentionsPostId` | `string` |
+| `lang` | `string` |
 
 **Response**
 

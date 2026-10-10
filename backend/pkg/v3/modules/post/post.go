@@ -253,6 +253,14 @@ type CreateRequest struct {
 	// no new kind). v1 is exactly one mention per post; the author of the
 	// mentioned post must be resolvable locally (we must hold the post).
 	MentionsPostID string `json:"mentionsPostId"`
+	// Lang optionally declares the post's language (i18n ticket 03), a
+	// BCP-47 tag carried as the NIP-32 pair ["L","lang"] ["l",code,"lang"].
+	// Empty — the default — means unspecified, deliberately never
+	// "English": an absent label is an honest "the author didn't say",
+	// not a claim. NormalizeLang lowercases and validates; junk is
+	// dropped as unspecified rather than failing the create (a label
+	// is metadata, not a gate).
+	Lang string `json:"lang"`
 }
 
 // CreateResponse echoes the persisted, tag-normalized post.
@@ -572,6 +580,14 @@ func (p *Post) handleCreate(ctx context.Context, req CreateRequest) (CreateRespo
 	}
 	for _, m := range req.Media {
 		evt.Tags = append(evt.Tags, network.MediaToImetaTag(m))
+	}
+	// The declared language rides the same wire: NIP-32 labels, single-
+	// letter l because NIP-01 relay-indexes single-letter tags (so
+	// {"#l": ["cs"]} works on an unmodified relay). NormalizeLang
+	// rejects junk as the empty string, so the pair is emitted only
+	// for a real declaration — LangTagsFor returns nil otherwise.
+	if lang := network.NormalizeLang(req.Lang); lang != "" {
+		evt.Tags = append(evt.Tags, network.LangTagsFor(lang)...)
 	}
 
 	mentioned, hasMention, err := p.resolveMention(ctx, req.MentionsPostID)
@@ -1791,6 +1807,7 @@ func noteFromEvent(evt nostr.Event) network.Note {
 		Tags:      normalizeTags(tags),
 		Raw:       raw,
 		Media:     network.MediaFromEvent(&evt),
+		Lang:      network.LangFromEvent(&evt),
 	}
 }
 

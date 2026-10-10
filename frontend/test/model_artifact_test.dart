@@ -58,7 +58,19 @@ void main() {
   });
 
   test('a missing asset is silence, not an error', () async {
-    // No asset served, nothing on disk: the fresh-clone state.
+    // The fresh-clone state: no asset in the bundle. Served explicitly
+    // as an empty reply, because once the derived artifact has been
+    // copied into assets/ (make model-frontend), rootBundle finds the
+    // REAL file on disk and this test would silently stop testing
+    // absence. A null reply here is what rootBundle.load surfaces as
+    // a missing-asset Error, the case the bare catch exists for.
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMessageHandler('flutter/assets', (message) async => null);
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMessageHandler('flutter/assets', null);
+    });
+
     await ensureModelArtifact(tmp.path);
     final File landed =
         File('${tmp.path}${Platform.pathSeparator}$kModelArtifactName');

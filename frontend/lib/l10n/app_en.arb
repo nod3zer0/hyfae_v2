@@ -4484,5 +4484,34 @@
 
   "@wikiLabelGoodFaith": {
     "description": "Positive label option: the author argues in good faith."
+  },
+
+  "composerLanguageLabel": "Language",
+
+  "@composerLanguageLabel": {
+    "description": "Label for the composer's language chip, followed by the current language name."
+  },
+
+  "composerLanguageUnspecified": "Not specified",
+
+  "@composerLanguageUnspecified": {
+    "description": "The composer language chip's explicit 'no language declared' state — emits no language tag on the post."
+  },
+
+  "postLanguageSemantics": "Written in {language}",
+
+  "@postLanguageSemantics": {
+    "description": "Screen-reader label for the language chip on a post card.",
+    "placeholders": {
+      "language": {
+        "type": "String"
+      }
+    }
+  },
+
+  "postLanguageNotSpecified": "No language specified",
+
+  "@postLanguageNotSpecified": {
+    "description": "Tooltip on the post card's language affordance when a post declares none. An absent label is unspecified, never 'English'."
   }
 }

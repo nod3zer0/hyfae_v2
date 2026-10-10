@@ -63,6 +63,13 @@ type Note struct {
 	// that isn't a comment at all.
 	Anchor *Anchor `json:"anchor,omitempty"`
 
+	// Lang is the note's self-reported language (NIP-32 label, the
+	// i18n spec's ticket 03): empty means unspecified — never
+	// "English". Populated from the event's l tags at ingest and
+	// re-derived from Raw on repository reads, Anchor's own rule.
+	// Normalized to lowercase on both paths, so exactly one spelling
+	// of a language ever reaches a caller.
+	Lang string `json:"lang,omitempty"`
 }
 
 // MediaAttachment is one attachment on a note. NIP-92 imeta tags give the
@@ -108,6 +115,7 @@ func NoteFromEvent(evt nostr.Event) Note {
 	if d := evt.Tags.GetD(); d != "" {
 		n.DTag = d // the parameterized-replaceable address (watermark's ISO week, wiki articles)
 	}
+	n.Lang = LangFromEvent(&evt)
 	return n
 }
 
