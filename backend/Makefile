@@ -1,4 +1,4 @@
-.PHONY: all build clean copy android android-arm64 android-x86_64 android-copy wasm testbench docs resetdb
+.PHONY: all build clean copy android android-arm64 android-x86_64 android-copy wasm testbench docs resetdb model
 
 # Points at the NDK this machine actually has installed (see
 # ~/Android/Sdk/ndk/); override with NDK_ROOT=... if yours differs.
@@ -74,3 +74,16 @@ resetdb:
 clean:
 	rm -f libhyfae.so libhyfae.h testbench-cli
 	rm -rf build/android
+
+# model converts the Model2Vec checkpoint into the .hyfm artifact the
+# embedding golden test loads and the native tier ships in a DataDir.
+# The artifact is ~9MB of derived data: gitignored, regenerated, and
+# the test skips cleanly when it is absent. Checkpoint inputs come
+# from HuggingFace (cnmoro/multilingual-e5-small-distilled-16m); set
+# M2V_DIR to where model.safetensors + tokenizer.json live.
+M2V_DIR ?= /tmp/m2v
+model:
+	go run ./cmd/hyfmx \
+		-safetensors $(M2V_DIR)/model.safetensors \
+		-tokenizer $(M2V_DIR)/tokenizer.json \
+		-out pkg/v3/embedding/testdata/static-embedding.hyfm

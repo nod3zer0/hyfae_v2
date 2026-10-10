@@ -4,3 +4,6 @@
 *.so
 *.dll
 *.dylib
+
+# Generated build artifacts (regenerate: make -C backend model)
+backend/pkg/v3/embedding/testdata/static-embedding.hyfm

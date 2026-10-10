@@ -125,24 +125,34 @@ suite green; `make wasm` cross-compiles the FFI package unchanged.
 
 **Open questions / ticket 02 hand-off**
 
-- The format caps are sanity bounds, not format limits — it carries
-  either a subset or the full 250k-piece table. Spec decision 4
-  *settles* on the vocab subset (int8 table + EN+CZ subset, ~18MB
-  budget); the converter builds the subset artifact. Noted for the
-  converter: at 64-dim the numbers work out smaller than the spec's
-  estimate (full int8 table alone is 250k×64B = 16MB; subsetted, well
-  under), so if the subset's quality measures poorly against the
-  golden test there is headroom to ship fuller — a measurement to
-  revisit in ticket 02, not a v1 code constraint.
-- `suggestSimilarityFloor = 0.1` is NOT yet "tuned by measuring" (the
-  spec's phrase): the measurement needs the real checkpoint's score
-  distribution, which needs ticket 02's artifact. Marked as such on
-  the constant. Re-measure when the golden artifact exists.
-- Converter tool (model.safetensors + tokenizer.json → .hyfm
-  artifact, incl. the precompiled charsmap blob extraction and the
-  vocab subset): ticket 02.
+- ~~Converter tool~~ **DONE (2026-10-10, follow-up change):**
+  `cmd/hyfmx` converts model.safetensors + tokenizer.json → .hyfm
+  (charsmap blob carried verbatim from the HF base64 field — the
+  loader reads the exact blob shape; Unigram scores; model2vec
+  quantization.py int8 scale; `-full` flag for the whole table).
+  Golden artifact produced from the real checkpoint:
+  `pkg/v3/embedding/testdata/static-embedding.hyfm`, **9.12 MB**,
+  113,320/250,002 pieces kept by a script-based Latin subset
+  (keep a piece iff every char is ASCII/▁/Latin-letter/Latin
+  punctuation; specials dropped). The golden test now runs instead
+  of skipping. Subset sanity measured on the real artifact:
+  cross-lingual EN~CS pairs score 0.86-0.93 while cross-topic pairs
+  score 0.72-0.80, so the translation-signal ordering survives the
+  subset — the "quality disappoints → ship fuller" fallback (the
+  `-full` path, 16 MB) exists but was not needed.
+- ~~`suggestSimilarityFloor = 0.1` not yet measured~~ **MEASURED
+  (2026-10-10):** pairwise cosine over 190 EN+CS sentence pairs on
+  the golden artifact spans **0.722..0.939 (p10 0.784)** — e5-family
+  mean-pooled vectors never land near zero, so a low floor is inert
+  by construction and discrimination rests on K + weighting. The
+  constant stays at 0.1 (raising it into the living band would be an
+  arbitrary cut without real-corpus evidence); the doc comment and
+  the ticket now say this rather than promising a future
+  re-measurement.
 - Browser download prompt + bytes-through-an-op delivery of the
-  artifact: ticket 02.
+  artifact: still ticket 02. The artifact's real size is 9.12 MB
+  (better than the spec's ~18 MB budget; the spec's decision-4
+  numbers can be corrected when that ticket ships).
 
 **Pre-existing flakes seen during the final full-suite runs** (same
 kind ticket 06 documents; neither reproduces in isolation — the

@@ -51,17 +51,20 @@ const suggestK = 8
 const suggestCorpusLimit = 200
 
 // suggestSimilarityFloor is the cosine below which a neighbor does
-// not vote at all: the corpus is small and local, and a barely-
-// similar note's tags are noise the weighting cannot fully discount.
-// NOT yet a measured value — the spec calls this constant "tuned by
-// measuring", and the measurement needs the real checkpoint's score
-// distribution (what fraction of held corpus pairs lands where),
-// which arrives with ticket 02's artifact. 0.1 is the conventional
-// conservative starting point for cosine over normalized sentence-
-// embedding tables: for normalized e5-family vectors the same-topic
-// mass sits well above it and the unrelated mass below it. Revisit
-// against the golden artifact (recorded as an open question on the
-// ticket).
+// not vote at all. It is now measured, and the measurement says the
+// floor is effectively inert for this model family: on the golden
+// artifact (the real checkpoint through hyfmx), pairwise cosine over
+// 190 EN+CS sentence pairs — deliberately including unrelated ones —
+// spans 0.722..0.939 (p10 0.784). e5-family mean-pooled vectors
+// simply never land near 0; there is no "unrelated mass below the
+// floor" for a low floor to hold back. Discrimination therefore
+// comes from K (nearest-8) plus the similarity weighting, and the
+// floor's remaining job is to exclude degenerate cases (near-zero
+// drafts) rather than to shape quality. Raising it toward the
+// measured band (say 0.75) would be an arbitrary cut inside the
+// living part of the distribution and needs real-corpus evidence to
+// justify — recorded on the ticket as a follow-up if suggestion
+// quality disappoints.
 const suggestSimilarityFloor = 0.1
 
 // defaultSuggestLimit is the op's response size when the request
