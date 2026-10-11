@@ -11,7 +11,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:frontend/modules/twitter/twitter_compose_screen.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
-import 'package:frontend/src/core/ffi/mock_hyfae_engine.dart';
 
 import 'localized_app_harness.dart';
 
@@ -74,11 +73,18 @@ void main() {
     await tester.tap(find.text('add translation'));
     await tester.pumpAndSettle();
 
-    // Two version chips now; the new tab became active (its text field
-    // is empty — the translation starts from a blank slate, not the
+    // Two version chips now, each labeled by its language (the
+    // original included — its chip says the language, never
+    // "original"); the new tab became active (its text field is
+    // empty — the translation starts from a blank slate, not the
     // original's text: the author is translating, not echoing).
+    // Two chips + the language chip below the row name languages:
+    // the original tab's chip says EN once; CS appears twice (the
+    // new tab's chip and the language chip, which follows the
+    // active - newly added, CS-defaulted - tab).
     expect(find.byType(InputChip), findsNWidgets(2));
-    expect(find.text('original'), findsOneWidget);
+    expect(find.text('EN'), findsOneWidget);
+    expect(find.text('CS'), findsNWidgets(2));
     expect(find.byType(TextField).first, findsNWidgets(1));
     expect(find.widgetWithText(TextField, 'hello world'), findsNothing);
   });
@@ -100,15 +106,18 @@ void main() {
     await tester.enterText(find.byType(TextField).first, 'ahoj svete');
     await tester.pumpAndSettle();
 
-    // Switch back to the original: its draft survived.
-    await tester.tap(find.text('original'));
+    // Switch back to the original (its chip is the EN one — the tab
+    // chips sit in the version row above the language chip): its
+    // draft survived.
+    await tester.tap(find.widgetWithText(InputChip, 'EN'));
     await tester.pumpAndSettle();
     expect(find.widgetWithText(TextField, 'hello world'), findsOneWidget);
 
     // The language chip now names the ORIGINAL tab's language (en
     // from the UI default). Tap it: the chip cycles, and the original
-    // tab's language changed with it.
-    await tester.tap(find.text('EN'));
+    // tab's language changed with it. The language chip is the
+    // non-chip EN text (the tab chips are InputChips).
+    await tester.tap(find.text('EN').first);
     await tester.pumpAndSettle();
     // cycled: cs
     expect(find.text('CS'), findsWidgets);

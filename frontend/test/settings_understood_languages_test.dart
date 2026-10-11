@@ -9,7 +9,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/l10n/generated/app_localizations.dart';
 import 'package:frontend/modules/settings/settings_screen.dart';
-import 'package:frontend/modules/twitter/understood_languages_provider.dart';
 import 'package:frontend/modules/twitter/widgets/language_picker_section.dart';
 import 'package:frontend/shared/engine_provider.dart';
 import 'package:frontend/shared/l10n/locale_provider.dart';

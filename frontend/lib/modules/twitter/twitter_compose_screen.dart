@@ -563,10 +563,13 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
                     // row already names).
                     for (int i = 0; i < _tabs.length && _tabs.length > 1; i++)
                       InputChip(
+                        // Every chip names its version's language —
+                        // the original included: it has a language
+                        // too, and "original" is a role, not a name
+                        // (the user's own report: a version list
+                        // reads better as a list of languages).
                         label: Text(
-                          i == 0 && widget.translateOf == null
-                              ? l10n.composeVersionOriginal
-                              : _langChipLabel(_tabs[i].lang, l10n),
+                          _langChipLabel(_tabs[i].lang, l10n),
                           style: const TextStyle(
                             color: HyfaeColors.accent,
                             fontSize: 11,
