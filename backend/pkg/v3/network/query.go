@@ -28,6 +28,25 @@ type Filter struct {
 	Until   time.Time // notes at or before this time
 	Limit   int       // max notes to return (0 = no limit)
 
+	// TagValues matches notes carrying a single-letter tag with any of
+	// the mapped values: TagValues{"e": {"abc"}} is the wire REQ filter
+	// {"#e": ["abc"]}, TagValues{"l": {"cs"}} is {"#l": ["cs"]}. NIP-01
+	// expects relays to index single-letter tags, so these queries are
+	// servable by an unmodified relay. Deliberately NOT the Tags field:
+	// Tags is the TOPIC path - it lands on the note_tags SQL join and
+	// feeds tag-activity relay planning - and a caller passing "e"
+	// through it would silently match nothing (i18n ticket 05, spec
+	// decision 5). Two separate fields, two separate meanings.
+	//
+	// Which letters the LOCAL store can answer (Query parity) is
+	// per-letter: "l" matches the note's declared Lang (the NIP-32
+	// label has no note_tags row); "e" matches post_editions and
+	// post_mentions edge membership; "d" matches the parameterized-
+	// replaceable DTag. A letter this store genuinely cannot evaluate
+	// answers empty rather than being ignored - see QueryByTagValues'
+	// own doc comment for which is which.
+	TagValues map[string][]string
+
 	// Mode selects the read intent (recent vs historical). Query dispatches to the
 	// matching Rendezvous planner on it.
 	Mode QueryMode

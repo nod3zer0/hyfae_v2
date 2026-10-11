@@ -646,7 +646,66 @@ func (w *Wiki) handleListRevisions(ctx context.Context, req ListRevisionsRequest
 	if err != nil {
 		return ListRevisionsResponse{}, err
 	}
+	// The thin-article widen (i18n ticket 05's second consumer of the
+	// tag-value filter): an article this node has HEARD of - a merge
+	// request's target, a post's wiki-context reference - but holds no
+	// revisions of answers from the network, one #d + author query,
+	// the wire shape the repo's QueryByTagValues mirrors locally. The
+	// wiki's own widen-thin conventions hold: best-effort (a failed
+	// fan-in degrades to the local answer), ingest through
+	// revisionFromEvent so a fetched revision is bit-identical to a
+	// subscribed one, re-read after the fetch.
+	if len(revs) == 0 && w.conn != nil && req.AuthorPubkey != "" && req.DTag != "" {
+		if w.widenThinArticle(ctx, req.AuthorPubkey, req.DTag) {
+			if revs, err = w.wiki.ListRevisions(ctx, req.AuthorPubkey, req.DTag); err != nil {
+				return ListRevisionsResponse{}, err
+			}
+		}
+	}
 	return ListRevisionsResponse{Revisions: revs}, nil
+}
+
+// widenThinArticle asks the network for one article's revisions by
+// #d tag value + author, ingesting whatever comes back. Returns
+// whether anything was stored. Every failure is false - the local
+// (empty) answer stands, exactly like widenFromDiscovered's own
+// best-effort shape - because an unreachable relay and an article
+// nobody published are both, to the caller, an empty revision list.
+func (w *Wiki) widenThinArticle(ctx context.Context, authorPubkey, dTag string) bool {
+	notes, err := w.conn.Query(network.Filter{
+		Kinds:     []int{KindRevision},
+		Authors:   []string{authorPubkey},
+		TagValues: map[string][]string{"d": {dTag}},
+		Mode:      network.QueryRecent,
+		// The thin-article article is by definition one whose author
+		// this node has no relay list for (a merge target heard about
+		// third-hand), so the outbox-shaped plan is empty - the same
+		// day-zero treatment profile.fetch and the cold-tag feed
+		// already give empty plans.
+		FallbackToBootstrap: true,
+	})
+	if err != nil {
+		return false
+	}
+	stored := false
+	for i := range notes {
+		if notes[i].Kind != KindRevision || len(notes[i].Raw) == 0 {
+			continue
+		}
+		var evt nostr.Event
+		if err := json.Unmarshal(notes[i].Raw, &evt); err != nil {
+			continue // not a wire event we can re-derive; skip
+		}
+		rev := revisionFromEvent(evt)
+		if rev.DTag != dTag {
+			continue // a relay answering outside the filter's contract
+		}
+		if err := w.wiki.SaveRevision(ctx, rev); err != nil {
+			return stored // surface nothing; what landed stands
+		}
+		stored = true
+	}
+	return stored
 }
 
 func (w *Wiki) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, error) {

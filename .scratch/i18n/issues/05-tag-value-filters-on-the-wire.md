@@ -1,7 +1,7 @@
 # 05: `#e` / `#l` filters — making editions findable over the network
 
 Type: task
-Status: open
+Status: done
 Blocked by: 04
 
 ## Question
@@ -129,3 +129,110 @@ because it is the one piece that touches the network layer's contract.
 - If the P2P transport cannot express this query, the honest behaviour
   is a loud "not supported on this transport", not an empty list — the
   two look identical to the caller and one of them is a bug farm.
+
+## Completion record
+
+- **The field (scope 1).** `network.Filter.TagValues
+  map[string][]string`, with a doc comment stating the
+  topic-tags-vs-tag-values distinction and the per-letter local
+  parity contract. `toNostrFilter` merges each letter into
+  `nostr.TagMap` under its own key (go-nostr marshals TagMap keys
+  as `#<letter>` natively — verified against its easyjson encoder,
+  filter_easyjson.go:268); the topic path (`Tags` → `"t"`) and the
+  value path share the map without collision. One field, one
+  mapping block, and both Query and Subscribe inherit it
+  (`toNostrFilter` remains the single conversion point).
+- **Local parity (scope 2).**
+  `NoteRepository.QueryByTagValues(ctx, tagValues, filter)`:
+  "l" matches the declared Lang (re-derived from Raw, so the
+  match runs post-read in Go); "e" walks post_editions OR
+  post_mentions single-hop (the literal value match a relay's #e
+  index performs, NOT EditionGroup's transitive walk — pinned by
+  test); "d" matches DTagFromNoteRaw (new helper in network/lang.go
+  pattern, because noteFromRow deliberately does not populate DTag
+  and no derivation helper existed). Every other constraint of the
+  accompanying filter (Kinds, Authors, Since/Until) and the
+  discovery-row exclusion apply. An unknown letter is an explicit
+  error (`notes: tag letter %q is not locally queryable`), never a
+  silent empty list — the ticket's own bug-farm warning. The #e
+  query runs raw SQL with json_each (sqlc's analyzer cannot
+  resolve bind params inside json_each — the documented
+  DeleteByKindOutsideAuthors precedent; query text lives in
+  queries/editions.sql for documentation).
+- **Relay planning (scope 3), with a recorded deviation.** The
+  ticket's "prefer where the original was seen (Note.SeenOn)" cannot
+  be implemented at the module layer: relay provenance does not
+  survive the event pump. The pump (startEventPump in
+  cmd/hyfae_ffi) unmarshals Raw and calls DeliverEvent with the bare
+  event — SeenOn is dropped before any module sees the note. The
+  network layer's own NoteStore (netNotes) does retain provenance
+  (Subscriber.store.Put merges it), but it lives behind the FFI
+  composition root, unreachable from a module. THE PLAN:
+  QueryHistorical mode (thread-home hints when a caller has them)
+  + FallbackToBootstrap, with the cost-of-a-miss reasoning the
+  ticket asks recorded in the code comment: a bootstrap query for
+  a miss is one bounded REQ; never finding a stranger's translation
+  is the failure the ticket exists to fix. Seeding RelayHints from
+  SeenOn is the refinement once the pump carries provenance —
+  deliberately not built here (threading provenance through
+  DeliverEvent changes the engine's delivery contract for one
+  consumer).
+- **On-demand edition fetch (scope 4).** post.editions now runs a
+  bounded network pass after the held-group read: one #e query per
+  held member (historical mode, bootstrap fallback, cap
+  maxEditionFetch=50), ingesting through the module's own
+  noteFromEvent so a fetched sibling is bit-identical to a
+  subscribed one, edges persisted under the same held-target rule
+  as the subscription path, then one re-read of the group. THE
+  BUDGET: ConnectionManager.Query takes no context, so a
+  never-answering relay cannot be cancelled mid-flight — only
+  outrun. The pass runs in a goroutine and the op answers on
+  whichever finishes first: the fetch (answers the merged group)
+  or EditionFetchTimeout (exported var, the
+  RedeliveryCooldown/EmbedBackfillCadence convention; 5s default,
+  shrunk to 50ms in the test). The orphaned goroutine's stores are
+  idempotent upserts, so a late-landing sibling shows up on the
+  next read — the honest degrade, never a hang, and never a
+  promised button the group cannot render.
+- **Watermark/wantlist (scope 5), verified not assumed.** The
+  count side was ticket 04's verification (countKindsSince counts
+  all author notes per kind; an edition is an ordinary kind:1).
+  The follower side: gap detection is count-based per author
+  (DetectGaps), so an edition ingested through any path counts
+  like any post; an edition NEVER received is invisible to gap
+  detection by construction (gaps are about counts, not kinds).
+  No phantom-gap shape exists for editions specifically. The
+  wantlist's RefEvents field remains peer-served only — extending
+  it to relays via #e is possible now but changes the two-phase
+  fetch negotiation's shape; deliberately not done (recorded
+  here rather than half-wired).
+- **Second consumer (scope 6).** wiki.listRevisions on a thin
+  article (an article this node has heard of — a merge target, a
+  post's wiki-context — but holds no revisions of) now asks the
+  network by #d + author and ingests through revisionFromEvent —
+  genuinely different query shape (d-letter, author conjunct,
+  revision normalization), proving the abstraction is not
+  edition-shaped. Wiki's own widen-thin conventions hold:
+  best-effort, re-read after fetch.
+- **Tests, by seam.** (1) tagfilter_test.go: pure mapping for e/l/d
+  incl. the wire JSON form; topic+value composition; golden over
+  every pre-existing call shape (the only #-key a legacy shape may
+  emit is #t, and only when it carries topic tags). (2)
+  notes_test.go: #l matches declared lang (with kind conjunct),
+  #e walks edges single-hop (sk-edition pointing at cs-edition
+  must NOT match #e=original), unknown letter errors explicitly.
+  (3) tagfilter_dialer_test.go: real localrelay round trips — #e
+  with the marker at index 3 finds the never-held sibling with its
+  L/l pair intact; #l matches exactly the cs note.
+  editions_network_test.go: module-level round trip — the recorded
+  REQ carries #e=[original-id] and the fetched sibling (by a
+  different author) lands in the store and answers in
+  post.editions. (4) the silent-relay test: every relay Query
+  hangs 10s, the op answers the held pair in <5s (timeout shrunk
+  to 50ms). Second consumer: TestWiki_ListRevisionsWidensThinByDTag.
+- **Acceptance.** Full backend suite green; wasm cross-compile
+  (GOOS=js GOARCH=wasm -tags nop2p) green. The P2P-transport
+  clause: the P2P tier has no Dialer registered anywhere (the
+  engine registers exactly one WSS dialer, peerDialer), so
+  TagValues cannot be silently dropped by a transport that cannot
+  carry it — no unsupported-shape hole exists to close.

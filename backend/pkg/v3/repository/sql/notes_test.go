@@ -11,6 +11,7 @@ import (
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
+	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
 )
 
@@ -831,5 +832,153 @@ func TestNotes_SaveEditionIsIdempotentAndSurvivesSourceDeletion(t *testing.T) {
 	}
 	if len(after) != 1 || after[0].ID != "edition" {
 		t.Fatalf("EditionGroup(edition) after delete = %+v, want the lone edition", after)
+	}
+}
+
+// ─── tag-value query parity (i18n ticket 05) ────────────────────────────
+
+// langNote saves a kind-1 note whose Raw carries the NIP-32 lang pair,
+// the way a real ingested note would - Lang is re-derived from Raw on
+// repository reads, so a column-only fixture would silently test
+// nothing.
+func langNote(t *testing.T, store *sqlstore.SQLStore, ctx context.Context, id string, ts int64, lang string) {
+	t.Helper()
+	n := testNoteBy(id, "alice", 1, ts)
+	evt := nostr.Event{
+		ID:        id,
+		PubKey:    "alice",
+		Kind:      1,
+		Content:   n.Content,
+		CreatedAt: nostr.Timestamp(ts),
+	}
+	if lang != "" {
+		evt.Tags = append(evt.Tags, nostr.Tag{"L", "lang"}, nostr.Tag{"l", lang, "lang"})
+	}
+	raw, err := json.Marshal(evt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n.Raw = raw
+	if err := store.Notes().Save(ctx, n); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestNotes_QueryByTagValuesLMatchesDeclaredLang (seam 2): the local
+// store answers #l the way the wire does - notes whose declared
+// language matches, and it composes with the other constraints and the
+// discovery-row exclusion every other read applies.
+func TestNotes_QueryByTagValuesLMatchesDeclaredLang(t *testing.T) {
+	store := openTestStore(t)
+	ctx := context.Background()
+
+	langNote(t, store, ctx, "cs1", 100, "cs")
+	langNote(t, store, ctx, "cs2", 200, "cs")
+	langNote(t, store, ctx, "en1", 300, "en")
+	langNote(t, store, ctx, "nolang", 400, "")
+
+	got, err := store.Notes().QueryByTagValues(ctx, map[string][]string{"l": {"cs"}}, network.Filter{})
+	if err != nil {
+		t.Fatalf("QueryByTagValues: %v", err)
+	}
+	if len(got) != 2 || got[0].ID != "cs2" || got[1].ID != "cs1" {
+		t.Fatalf("QueryByTagValues(l=cs) = %v, want [cs2 cs1] newest first", noteIDs(got))
+	}
+
+	// Composes with Kinds: a kind-1111 comment carrying cs does not
+	// surface in a kind-1 scoped query.
+	comment := testNoteBy("cscomment", "alice", 1111, 150)
+	evt := nostr.Event{ID: "cscomment", PubKey: "alice", Kind: 1111,
+		Content: "komentar", CreatedAt: 150,
+		Tags: nostr.Tags{{"L", "lang"}, {"l", "cs", "lang"}}}
+	raw, _ := json.Marshal(evt)
+	comment.Raw = raw
+	if err := store.Notes().Save(ctx, comment); err != nil {
+		t.Fatal(err)
+	}
+	scoped, err := store.Notes().QueryByTagValues(ctx, map[string][]string{"l": {"cs"}}, network.Filter{Kinds: []int{1}})
+	if err != nil {
+		t.Fatalf("QueryByTagValues(kind-scoped): %v", err)
+	}
+	if len(scoped) != 2 {
+		t.Fatalf("kind-scoped query = %v, want the two posts only", noteIDs(scoped))
+	}
+
+	// An empty tag-values map answers empty (a caller asking nothing
+	// gets nothing, never the whole store).
+	none, err := store.Notes().QueryByTagValues(ctx, map[string][]string{}, network.Filter{})
+	if err != nil || len(none) != 0 {
+		t.Fatalf("empty tag values = %v, %v; want empty, nil", none, err)
+	}
+}
+
+func noteIDs(notes []network.Note) []string {
+	ids := make([]string, len(notes))
+	for i, n := range notes {
+		ids[i] = n.ID
+	}
+	return ids
+}
+
+// TestNotes_QueryByTagValuesEWalksEditionAndMentionEdges (seam 2): the
+// local store answers #e through the edge tables the way the wire
+// would answer it on a relay that indexes e tags - every held note
+// whose edition or mention edge points at the id, both directions of
+// the e relationship the marker distinguishes on the wire.
+func TestNotes_QueryByTagValuesEWalksEditionAndMentionEdges(t *testing.T) {
+	store := openTestStore(t)
+	ctx := context.Background()
+
+	langNote(t, store, ctx, "original", 100, "en")
+	langNote(t, store, ctx, "cs-edition", 200, "cs")
+	langNote(t, store, ctx, "sk-edition", 300, "sk")
+	langNote(t, store, ctx, "mentioner", 250, "")
+	langNote(t, store, ctx, "unrelated", 400, "de")
+
+	for _, e := range [][2]string{{"cs-edition", "original"}, {"sk-edition", "cs-edition"}} {
+		if err := store.Notes().SaveEdition(ctx, e[0], e[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := store.Notes().SaveMention(ctx, "mentioner", "original"); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := store.Notes().QueryByTagValues(ctx, map[string][]string{"e": {"original"}}, network.Filter{})
+	if err != nil {
+		t.Fatalf("QueryByTagValues: %v", err)
+	}
+	ids := map[string]bool{}
+	for _, n := range got {
+		ids[n.ID] = true
+	}
+	// cs-edition translates original (edition edge); mentioner mentions
+	// it (mention edge). sk-edition points at cs-edition, not original,
+	// so it must NOT match a single-hop #e query - the wire filter is
+	// literal tag value matching, not a transitive walk.
+	for _, want := range []string{"cs-edition", "mentioner"} {
+		if !ids[want] {
+			t.Fatalf("#e query missed %s: got %v", want, noteIDs(got))
+		}
+	}
+	if ids["sk-edition"] {
+		t.Fatalf("#e query matched sk-edition, which points at cs-edition - literal values only, not a walk: %v", noteIDs(got))
+	}
+	if ids["unrelated"] || ids["original"] {
+		t.Fatalf("#e query returned notes without an edge to original: %v", noteIDs(got))
+	}
+}
+
+// TestNotes_QueryByTagValuesUnknownLetterIsExplicit (seam 2): a letter
+// the local store cannot evaluate is a loud error, never a silent
+// empty list - the two look identical to a caller and one of them is
+// a bug farm (the ticket's own note).
+func TestNotes_QueryByTagValuesUnknownLetterIsExplicit(t *testing.T) {
+	store := openTestStore(t)
+	ctx := context.Background()
+
+	_, err := store.Notes().QueryByTagValues(ctx, map[string][]string{"x": {"whatever"}}, network.Filter{})
+	if err == nil {
+		t.Fatal("an unknown tag letter must be an explicit error, not an empty result")
 	}
 }

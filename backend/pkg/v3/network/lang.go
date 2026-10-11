@@ -104,3 +104,20 @@ func NormalizeLang(in string) string {
 	}
 	return t
 }
+
+// DTagFromNoteRaw re-derives the parameterized-replaceable d tag from
+// the stored raw event - the same no-column rule LangFromNoteRaw
+// applies to the language label (i18n ticket 05's local #d parity
+// reads it; NoteFromEvent has always derived DTag, but repository
+// reads re-derive from Raw, and DTag had no such helper). A note
+// saved without Raw, or whose raw form is unparseable, reports empty.
+func DTagFromNoteRaw(raw []byte) string {
+	if len(raw) == 0 {
+		return ""
+	}
+	var evt nostr.Event
+	if err := json.Unmarshal(raw, &evt); err != nil {
+		return ""
+	}
+	return evt.Tags.GetD()
+}

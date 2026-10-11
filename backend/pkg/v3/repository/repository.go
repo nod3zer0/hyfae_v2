@@ -232,6 +232,29 @@ type NoteRepository interface {
 	// unknown id yields an empty slice, not an error — every absence is
 	// empty, the module op contract.
 	EditionGroup(ctx context.Context, id string) ([]network.Note, error)
+	// QueryByTagValues is the LOCAL half of network.Filter's TagValues
+	// (i18n ticket 05): the tag-value queries a relay answers by index,
+	// answered from what this node holds, so a caller can write one
+	// code path for "what I hold" and "what the network has". The
+	// letters, and what each one means here:
+	//
+	//   - "l": notes whose declared language (ticket 03's NIP-32 label)
+	//     is one of the values, lowercased - Lang is derived from Raw,
+	//     never stored as a column, so the match runs after the read.
+	//   - "e": notes with an edge (post_editions OR post_mentions) to
+	//     any of the value ids, single hop - the literal value match a
+	//     relay's #e index performs, NOT EditionGroup's transitive
+	//     walk.
+	//   - "d": notes whose parameterized-replaceable DTag matches.
+	//
+	// Any other letter is an explicit error, never a silent empty list:
+	// "unsupported locally" and "nothing matched" look identical to
+	// the caller and only one of them is an honest answer. The
+	// network.Filter's other fields (Kinds, Authors, Since, Until,
+	// Limit, and the discovery-row exclusion every other corpus read
+	// applies) constrain the result the same way they constrain the
+	// wire query; an empty tag-values map answers empty.
+	QueryByTagValues(ctx context.Context, tagValues map[string][]string, filter network.Filter) ([]network.Note, error)
 
 	// --- Community notes (sketch-gaps ticket 01) ---
 

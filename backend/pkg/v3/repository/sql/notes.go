@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strings"
 	"time"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
@@ -616,6 +617,246 @@ func (r *sqlNoteRepo) EditionGroup(ctx context.Context, id string) ([]network.No
 type editionMember struct {
 	note network.Note
 	ts   int64
+}
+
+// ─── tag-value queries (i18n ticket 05) ────────────────────────────────────────
+
+// notesReferencingSQL is the #e local match, run raw rather than through
+// sqlc: the analyzer does not resolve a bind parameter inside json_each()
+// (the same shape DeleteByKindOutsideAuthors works around; the query text
+// lives in queries/editions.sql for documentation). Every held note with
+// an edge - edition OR mention - pointing at any of the ids. The json
+// list never contains the empty string (QueryByTagValues drops those),
+// so json_each is never handed the empty-array edge case.
+const notesReferencingSQL = `SELECT n.id, n.content, n.timestamp, n.author_pubkey, n.kind, n.root_id, n.parent_id, n.parent_author, n.raw_event, n.discovered
+FROM (
+    SELECT edition_id AS src FROM post_editions WHERE original_id IN (SELECT value FROM json_each(?))
+    UNION
+    SELECT mentioning_id AS src FROM post_mentions WHERE mentioned_id IN (SELECT value FROM json_each(?))
+) edges
+JOIN notes n ON n.id = edges.src
+ORDER BY n.timestamp DESC`
+
+// QueryByTagValues is the local half of network.Filter.TagValues: the
+// tag-value queries a relay answers by index, answered from what this
+// node holds. See the repository interface's own doc comment for the
+// letter-by-letter contract - the load-bearing rule is that an
+// unsupported letter is an explicit error, never a silent empty list.
+//
+// The per-letter reads are deliberately shaped by what is cheap and
+// indexed: "l" and "d" have no column (the label and the d-tag live in
+// the note's wire form only, re-derived on read - Lang's own rule), so
+// those letters read the corpus (kind/author/time-scoped by the
+// accompanying filter, discovery rows excluded, newest first) and
+// match in Go; "e" walks the edge tables, which ARE the index. The
+// corpus read for l/d is the sqlc-analyzer workaround's cousin: no
+// json_each arity problem exists here, but a scalar LIKE over a JSON
+// blob would be, so the match stays in Go where LangFromNoteRaw
+// already parses.
+func (r *sqlNoteRepo) QueryByTagValues(ctx context.Context, tagValues map[string][]string, filter network.Filter) ([]network.Note, error) {
+	if len(tagValues) == 0 {
+		return []network.Note{}, nil
+	}
+
+	switch letter, values := pickTagLetter(tagValues); letter {
+	case "l":
+		return r.queryByLang(ctx, values, filter)
+	case "e":
+		return r.queryByReferences(ctx, values, filter)
+	case "d":
+		return r.queryByDTag(ctx, values, filter)
+	default:
+		return nil, fmt.Errorf("notes: tag letter %q is not locally queryable (supported: e, l, d)", letter)
+	}
+}
+
+// pickTagLetter normalizes the map to one letter: SQL-style multi-key
+// filters would AND their keys, but every caller of this seam asks one
+// question at a time (the wire's own dominant shape), and a map with
+// several letters whose AND semantics were silently dropped would be a
+// bug farm. One letter (deterministic order for the error message) or
+// an explicit error naming the offending combination.
+func pickTagLetter(tagValues map[string][]string) (string, []string) {
+	letters := make([]string, 0, len(tagValues))
+	for l := range tagValues {
+		letters = append(letters, l)
+	}
+	sort.Strings(letters)
+	if len(letters) == 0 {
+		return "", nil
+	}
+	letter := letters[0]
+	values := make([]string, 0, len(tagValues[letter]))
+	for _, v := range tagValues[letter] {
+		if v != "" {
+			values = append(values, v)
+		}
+	}
+	if len(values) == 0 {
+		return "", nil
+	}
+	return letter, values
+}
+
+// corpusNotes reads the held-notes corpus under the accompanying
+// filter's constraints (kinds, authors, since/until, the discovery-row
+// exclusion), newest first - the read shape the l and d letters match
+// against in Go.
+func (r *sqlNoteRepo) corpusNotes(ctx context.Context, filter network.Filter) ([]network.Note, error) {
+	var notes []network.Note
+	err := withTx(ctx, r.pool, r.q, func(q *db.Queries) error {
+		rows, err := q.ListNotes(ctx)
+		if err != nil {
+			return err
+		}
+		for _, row := range rows {
+			if row.Discovered != 0 {
+				continue
+			}
+			if len(filter.Kinds) > 0 && !containsInt(filter.Kinds, int(row.Kind)) {
+				continue
+			}
+			if len(filter.Authors) > 0 && !containsString(filter.Authors, row.AuthorPubkey) {
+				continue
+			}
+			if !filter.Since.IsZero() && row.Timestamp < filter.Since.Unix() {
+				continue
+			}
+			if !filter.Until.IsZero() && row.Timestamp > filter.Until.Unix() {
+				continue
+			}
+			n, err := attachTags(ctx, q, noteFromRow(row))
+			if err != nil {
+				return err
+			}
+			notes = append(notes, n)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return notes, nil
+}
+
+func containsInt(xs []int, x int) bool {
+	for _, v := range xs {
+		if v == x {
+			return true
+		}
+	}
+	return false
+}
+
+func containsString(xs []string, x string) bool {
+	for _, v := range xs {
+		if v == x {
+			return true
+		}
+	}
+	return false
+}
+
+// queryByLang answers the "l" letter: notes whose declared language is
+// one of the values, lowercased on both sides (Lang is normalized at
+// derivation, the values here follow the wire's own case-insensitivity
+// by the same lowercase).
+func (r *sqlNoteRepo) queryByLang(ctx context.Context, langs []string, filter network.Filter) ([]network.Note, error) {
+	want := make(map[string]struct{}, len(langs))
+	for _, l := range langs {
+		want[strings.ToLower(l)] = struct{}{}
+	}
+	notes, err := r.corpusNotes(ctx, filter)
+	if err != nil {
+		return nil, err
+	}
+	var out []network.Note
+	for _, n := range notes {
+		if _, ok := want[n.Lang]; ok {
+			out = append(out, n)
+		}
+	}
+	return out, nil
+}
+
+// queryByDTag answers the "d" letter: notes whose parameterized-
+// replaceable d-tag is one of the values, matched against the DTag
+// re-derived from Raw (the label's own no-column rule).
+func (r *sqlNoteRepo) queryByDTag(ctx context.Context, dTags []string, filter network.Filter) ([]network.Note, error) {
+	want := make(map[string]struct{}, len(dTags))
+	for _, d := range dTags {
+		want[d] = struct{}{}
+	}
+	notes, err := r.corpusNotes(ctx, filter)
+	if err != nil {
+		return nil, err
+	}
+	var out []network.Note
+	for _, n := range notes {
+		// DTag is re-derived from Raw here rather than trusted from the
+		// Note struct: corpusNotes builds notes through noteFromRow,
+		// which (correctly) does not populate DTag - the d tag lives in
+		// the wire form only. LangFromNoteRaw's own rule.
+		d := network.DTagFromNoteRaw(n.Raw)
+		if _, ok := want[d]; ok {
+			out = append(out, n)
+		}
+	}
+	return out, nil
+}
+
+// queryByReferences answers the "e" letter: held notes with an edition
+// or mention edge to any of the value ids, single hop (the literal
+// value match a relay's #e index performs, NOT EditionGroup's
+// transitive walk). The remaining filter constraints (kinds, authors,
+// since/until) apply on top of the edge-matched rows; the discovery
+// exclusion is the corpus read's own rule.
+func (r *sqlNoteRepo) queryByReferences(ctx context.Context, ids []string, filter network.Filter) ([]network.Note, error) {
+	idsJSON, err := json.Marshal(ids)
+	if err != nil {
+		return nil, fmt.Errorf("marshal reference ids: %w", err)
+	}
+	rows, err := r.pool.QueryContext(ctx, notesReferencingSQL, string(idsJSON), string(idsJSON))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var matched []db.Note
+	for rows.Next() {
+		var row db.Note
+		if err := rows.Scan(
+			&row.ID, &row.Content, &row.Timestamp, &row.AuthorPubkey, &row.Kind,
+			&row.RootID, &row.ParentID, &row.ParentAuthor, &row.RawEvent, &row.Discovered,
+		); err != nil {
+			return nil, err
+		}
+		matched = append(matched, row)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	var out []network.Note
+	for _, row := range matched {
+		if row.Discovered != 0 {
+			continue
+		}
+		if len(filter.Kinds) > 0 && !containsInt(filter.Kinds, int(row.Kind)) {
+			continue
+		}
+		if len(filter.Authors) > 0 && !containsString(filter.Authors, row.AuthorPubkey) {
+			continue
+		}
+		if !filter.Since.IsZero() && row.Timestamp < filter.Since.Unix() {
+			continue
+		}
+		if !filter.Until.IsZero() && row.Timestamp > filter.Until.Unix() {
+			continue
+		}
+		out = append(out, noteFromRow(row))
+	}
+	return out, nil
 }
 
 // ─── mapping helpers ──────────────────────────────────────────────────────────

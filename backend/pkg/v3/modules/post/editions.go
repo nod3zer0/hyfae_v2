@@ -2,7 +2,26 @@ package post
 
 import (
 	"context"
+	"time"
+
+	"encoding/json"
+
+	"github.com/nbd-wtf/go-nostr"
+
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 )
+
+// EditionFetchTimeout bounds the on-demand network pass behind
+// post.editions (i18n ticket 05): a slow relay must not hold the
+// switcher hostage. Exported and var-typed so the bounded-failure test
+// shrinks it rather than sleeping real seconds (the
+// RedeliveryCooldown/EmbedBackfillCadence convention).
+var EditionFetchTimeout = 5 * time.Second
+
+// maxEditionFetch bounds the per-member network query's result cap:
+// one group's sibling editions, not a relay's whole #e history for a
+// popular original.
+const maxEditionFetch = 50
 
 // EditionsRequest asks for the language-edition group of one post
 // (i18n ticket 04): the original plus every edition of it, and
@@ -32,14 +51,59 @@ type EditionsResponse struct {
 }
 
 // handleEditions is the group read over the repository's
-// connected-component walk. Cross-node discovery (finding an edition
-// this node never received) is ticket 05's; this op answers what is
-// held.
+// connected-component walk, plus ticket 05's on-demand network pass:
+// one #e query per held member (bounded by the timeout, the result
+// cap, and the group's own size) asks the relays for siblings this
+// node never received, ingests what comes back, and re-reads the
+// group so the answer is one query over the merged set. On any
+// failure — no network host, unreachable relays, a timeout — the
+// held-only answer stands: a slow relay must not make the switcher
+// show nothing, and an incomplete group shows the languages it
+// actually has, never a promised third button.
 func (p *Post) handleEditions(ctx context.Context, req EditionsRequest) (EditionsResponse, error) {
 	notes, err := p.notes.EditionGroup(ctx, req.ID)
 	if err != nil {
 		return EditionsResponse{}, err
 	}
+
+	// The network pass (ticket 05 scope 4): only when there is a group
+	// to widen and a network host to ask. Historical mode + bootstrap
+	// fallback is the relay plan: the sibling edition is most likely on
+	// a relay that carried the original, and RelayHints would be the
+	// precise expression of that — but relay provenance (SeenOn) does
+	// not survive the event pump into module storage (the pump
+	// unmarshals Raw and delivers the bare event), so the plan cannot
+	// be seeded from it at this layer. The recorded deviation in the
+	// ticket file: bootstrap + historical is the plan, seen-on hints
+	// would be the refinement once the pump carries provenance.
+	if len(notes) > 0 && p.conn != nil {
+		// The pass runs under its own budget and the op answers the
+		// moment either side wins: ConnectionManager.Query takes no
+		// context, so a relay that never answers cannot be cancelled
+		// mid-flight - it can only be outrun. The orphaned goroutine
+		// finishes its (bounded, per-query defaultWSSTimeout) round
+		// trip and its stores are idempotent upserts, so a sibling
+		// landing after the answer shows up on the next editions
+		// read - the honest degrade, never a hang.
+		type fetchResult struct {
+			fetched int
+		}
+		done := make(chan fetchResult, 1)
+		go func() {
+			done <- fetchResult{fetched: p.fetchEditionSiblings(ctx, notes)}
+		}()
+		select {
+		case r := <-done:
+			if r.fetched > 0 {
+				if reread, err := p.notes.EditionGroup(ctx, req.ID); err == nil {
+					notes = reread
+				}
+			}
+		case <-time.After(EditionFetchTimeout):
+			// The budget is spent; the held-only answer stands.
+		}
+	}
+
 	out := make([]EditionSummary, 0, len(notes))
 	for _, n := range notes {
 		out = append(out, EditionSummary{
@@ -51,4 +115,68 @@ func (p *Post) handleEditions(ctx context.Context, req EditionsRequest) (Edition
 		})
 	}
 	return EditionsResponse{Editions: out}, nil
+}
+
+// fetchEditionSiblings runs the bounded network pass: one #e query
+// per held group member, under one shared timeout, results ingested
+// through the module's own event→note conversion (the subscription
+// path's normalization, so a fetched sibling is bit-identical to a
+// subscribed one). Returns how many notes were stored. Every failure
+// is silence — the caller's held-only answer stands — per the op
+// contract: a network miss is an absence, not an error the UI must
+// handle.
+func (p *Post) fetchEditionSiblings(ctx context.Context, group []network.Note) int {
+	fetchCtx, cancel := context.WithTimeout(ctx, EditionFetchTimeout)
+	defer cancel()
+
+	stored := 0
+	for _, member := range group {
+		notes, err := p.conn.Query(network.Filter{
+			Kinds:     []int{Kind},
+			TagValues: map[string][]string{"e": {member.ID}},
+			Mode:      network.QueryHistorical,
+			// The cost-of-a-miss reasoning (ticket scope 3): a
+			// bootstrap query for a miss is one bounded REQ; the cost
+			// of never asking is never finding a stranger's
+			// translation, which is the entire point of the ticket.
+			FallbackToBootstrap: true,
+			Limit:               maxEditionFetch,
+		})
+		if err != nil {
+			continue // one member's failed fan-in never fails the op
+		}
+		if fetchCtx.Err() != nil {
+			break // the shared budget is spent; what landed stands
+		}
+		for _, n := range notes {
+			if n.Kind != Kind || len(n.Raw) == 0 {
+				continue
+			}
+			var evt nostr.Event
+			if err := json.Unmarshal(n.Raw, &evt); err != nil {
+				continue // not a wire event we can re-derive; skip
+			}
+			note := noteFromEvent(evt)
+			if note.ID == member.ID {
+				continue // the relay echoing the member itself
+			}
+			if err := p.notes.Save(fetchCtx, note); err != nil {
+				continue // a blocked tag is the standing verdict; anything else degrades to held-only
+			}
+			stored++
+			// The edge, when the fetched sibling points at a member
+			// we hold: the same rule the subscription path applies —
+			// persist only when the target is held, "not held yet" is
+			// not an error.
+			for _, tag := range evt.Tags {
+				if len(tag) >= 3 && tag[0] == "e" && (tag[2] == "i18n" || (len(tag) >= 4 && tag[3] == "i18n")) {
+					if _, err := p.notes.Get(fetchCtx, tag[1]); err == nil {
+						_ = p.notes.SaveEdition(fetchCtx, evt.ID, tag[1])
+					}
+					break
+				}
+			}
+		}
+	}
+	return stored
 }

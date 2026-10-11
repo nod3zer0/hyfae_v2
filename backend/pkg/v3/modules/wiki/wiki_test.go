@@ -1496,3 +1496,41 @@ func TestWiki_SeedFromPostRequiresThePostToExist(t *testing.T) {
 		t.Fatal("seeding from a missing post should fail")
 	}
 }
+
+// TestWiki_ListRevisionsWidensThinByDTag (i18n ticket 05, the second
+// consumer): a listRevisions call for an article this node holds no
+// revisions of asks the network by #d + author - the genuinely
+// different query the new TagValues field exists to prove - and
+// ingests what comes back through revisionFromEvent, the same
+// normalization the subscription path applies. The wiki's own
+// widen-thin conventions hold: best-effort, re-read after fetch,
+// consulted relays reported.
+func TestWiki_ListRevisionsWidensThinByDTag(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	author, err := identity.Generate()
+	if err != nil {
+		t.Fatalf("identity.Generate: %v", err)
+	}
+	// A kind:8818 revision of an article this node has never seen,
+	// living only on the remote relay.
+	remote := remoteRevision(t, author.Signer, "Remote Mycology", "remote content")
+	alice, dialer := newRoutingUser(t, net, []network.Note{remote})
+
+	var resp wiki.ListRevisionsResponse
+	alice.handle(t, "listRevisions", wiki.ListRevisionsRequest{
+		AuthorPubkey: author.Signer.Pubkey(),
+		DTag:         "remote-article",
+	}, &resp)
+
+	if len(resp.Revisions) != 1 {
+		t.Fatalf("revisions = %d, want the fetched revision merged in: %+v", len(resp.Revisions), resp.Revisions)
+	}
+	if resp.Revisions[0].DTag != "remote-article" || resp.Revisions[0].Title != "Remote Mycology" {
+		t.Fatalf("fetched revision = %+v, want the remote article's own revision", resp.Revisions[0])
+	}
+	// The REQ the module sent carried the #d tag value and the author
+	// conjunct - the wire observable, not just the module's intent.
+	if len(dialer.dialed) == 0 {
+		t.Fatal("listRevisions on a thin article never asked the network")
+	}
+}

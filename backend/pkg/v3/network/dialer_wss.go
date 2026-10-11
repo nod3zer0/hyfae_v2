@@ -156,6 +156,18 @@ func toNostrFilter(f Filter) nostr.Filter {
 	if len(f.Tags) > 0 {
 		nf.Tags = nostr.TagMap{"t": f.Tags}
 	}
+	// Tag values ride the same Tags map under their own single-letter
+	// keys (i18n ticket 05): nostr.TagMap marshals each key as "#<key>"
+	// on the wire, which is exactly the NIP-01 indexed-tag REQ form.
+	// The topic path and the value path share the map without collision
+	// - "t" is the topic key by convention, TagValues' keys are every
+	// other letter.
+	for letter, values := range f.TagValues {
+		if len(nf.Tags) == 0 {
+			nf.Tags = nostr.TagMap{}
+		}
+		nf.Tags[letter] = values
+	}
 	if !f.Since.IsZero() {
 		ts := nostr.Timestamp(f.Since.Unix())
 		nf.Since = &ts
