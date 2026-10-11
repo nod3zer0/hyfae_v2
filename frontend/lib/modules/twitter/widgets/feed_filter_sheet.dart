@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../l10n/generated/app_localizations.dart';
 import '../../../shared/theme/app_theme.dart';
 import '../feed_filter_provider.dart';
-import '../understood_languages_provider.dart';
+import 'language_picker_section.dart';
 
 /// The feed-filter dial sheet (ui-rework ticket 05, Penpot "Component
 /// 1"; re-meant by main-functions ticket 04).
@@ -29,7 +29,6 @@ class FeedFilterSheet extends ConsumerStatefulWidget {
 class _FeedFilterSheetState extends ConsumerState<FeedFilterSheet> {
   late FeedFilter _draft;
   final TextEditingController _saveNameController = TextEditingController();
-  final TextEditingController _langController = TextEditingController();
 
   @override
   void initState() {
@@ -40,7 +39,6 @@ class _FeedFilterSheetState extends ConsumerState<FeedFilterSheet> {
   @override
   void dispose() {
     _saveNameController.dispose();
-    _langController.dispose();
     super.dispose();
   }
 
@@ -96,12 +94,13 @@ class _FeedFilterSheetState extends ConsumerState<FeedFilterSheet> {
             const SizedBox(height: HyfaeTokens.space3),
 
             // Languages you understand (i18n ticket 07): the feed-side
-            // language filter. Selected languages as removable chips
-            // plus a validated add field. Deliberately NOT part of
-            // FeedFilter: the dials are composition params for the tag
-            // feed's ranking, this is an orthogonal every-slice filter
-            // — a preset must not be able to capture half a filter.
-            _LanguagesSection(controller: _langController),
+            // language filter. Deliberately NOT part of FeedFilter: the
+            // dials are composition params for the tag feed's ranking,
+            // this is an orthogonal every-slice filter — a preset must
+            // not be able to capture half a filter. The editor itself is
+            // the shared LanguagePickerSection (ticket 09): the settings
+            // screen hosts the same widget, one source of truth.
+            const LanguagePickerSection(),
             const SizedBox(height: HyfaeTokens.space3),
 
             // Presets row
@@ -227,92 +226,6 @@ class _Dial extends StatelessWidget {
             style: HyfaeText.caption,
             textAlign: TextAlign.end,
           ),
-        ),
-      ],
-    );
-  }
-}
-
-/// The understood-languages section of the filter sheet (i18n ticket
-/// 07, seam 4): the list as removable chips, an add field validated
-/// by the same BCP-47 shape the composer chip uses, and an inline
-/// invalid-code message. Every change writes straight through to the
-/// provider — the same live-apply contract the dials follow, so the
-/// feed re-filters as the reader edits, not after a separate Apply.
-class _LanguagesSection extends ConsumerStatefulWidget {
-  const _LanguagesSection({required this.controller});
-
-  final TextEditingController controller;
-
-  @override
-  ConsumerState<_LanguagesSection> createState() =>
-      _LanguagesSectionState();
-}
-
-class _LanguagesSectionState extends ConsumerState<_LanguagesSection> {
-  bool _invalidCode = false;
-
-  Future<void> _add(String raw) async {
-    final bool accepted = await ref
-        .read(understoodLanguagesProvider.notifier)
-        .add(raw);
-    if (!mounted) return;
-    if (accepted) {
-      widget.controller.clear();
-      if (_invalidCode) setState(() => _invalidCode = false);
-    } else {
-      setState(() => _invalidCode = true);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final AppLocalizations l10n = AppLocalizations.of(context);
-    final List<String> understood =
-        ref.watch(understoodLanguagesProvider);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        Text(l10n.filterLanguagesTitle, style: HyfaeText.label),
-        const SizedBox(height: HyfaeTokens.space1),
-        if (understood.isNotEmpty) ...<Widget>[
-          Wrap(
-            spacing: HyfaeTokens.space2,
-            runSpacing: HyfaeTokens.space1,
-            children: <Widget>[
-              for (final String lang in understood)
-                InputChip(
-                  label: Text(lang),
-                  onDeleted: () => ref
-                      .read(understoodLanguagesProvider.notifier)
-                      .remove(lang),
-                ),
-            ],
-          ),
-          const SizedBox(height: HyfaeTokens.space2),
-        ],
-        Row(
-          children: <Widget>[
-            Expanded(
-              child: TextField(
-                controller: widget.controller,
-                style: HyfaeText.body,
-                decoration: InputDecoration(
-                  hintText: l10n.filterLanguagesAddHint,
-                  errorText:
-                      _invalidCode ? l10n.filterLanguagesInvalidCode : null,
-                  isDense: true,
-                ),
-                onSubmitted: _add,
-              ),
-            ),
-            const SizedBox(width: HyfaeTokens.space2),
-            OutlinedButton(
-              onPressed: () => _add(widget.controller.text),
-              child: Text(l10n.filterLanguagesAdd),
-            ),
-          ],
         ),
       ],
     );

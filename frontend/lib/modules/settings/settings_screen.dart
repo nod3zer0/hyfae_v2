@@ -9,6 +9,8 @@ import '../../shared/l10n/locale_resolver.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import '../profile/profile_editor_screen.dart';
+import '../twitter/understood_languages_provider.dart';
+import '../twitter/widgets/language_picker_section.dart';
 import 'node_status_screen.dart';
 import 'storage_settings_screen.dart';
 import 'swarm_settings_screen.dart';
@@ -32,6 +34,7 @@ class SettingsScreen extends StatelessWidget {
             title: l10n.settingsSectionAppearance,
             children: const <Widget>[
               _LanguagePickerTile(),
+              _UnderstoodLanguagesTile(),
             ],
           ),
           _SettingsSection(
@@ -262,6 +265,52 @@ class _LanguagePickerTile extends ConsumerWidget {
                       color: HyfaeColors.text, fontSize: 14)),
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// The understood-languages entry point (i18n ticket 09): ticket 07
+/// shipped the feed's language filter with its only editor buried in
+/// the feed filter sheet, and the user reported they couldn't find it
+/// ("I don't see preferred languages anywhere"). This tile is the
+/// discoverable home — same provider, same editor widget
+/// ([LanguagePickerSection]), different door. The subtitle states the
+/// filter's semantics, including the empty-means-all rule, because a
+/// hard filter that silently hides content must say what it does.
+class _UnderstoodLanguagesTile extends ConsumerWidget {
+  const _UnderstoodLanguagesTile();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final List<String> understood = ref.watch(understoodLanguagesProvider);
+
+    return ListTile(
+      leading: const Icon(Icons.translate, color: HyfaeColors.accent),
+      title: Text(l10n.settingsUnderstoodLanguagesTitle),
+      subtitle: Text(understood.isEmpty
+          ? l10n.settingsUnderstoodLanguagesSubtitle
+          : understood.join(', ')),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () => showModalBottomSheet<void>(
+        context: context,
+        builder: (BuildContext sheetContext) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(l10n.settingsUnderstoodLanguagesTitle,
+                      style: HyfaeText.title),
+                  const SizedBox(height: 16),
+                  const LanguagePickerSection(),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

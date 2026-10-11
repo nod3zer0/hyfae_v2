@@ -1,1296 +1,659 @@
 {
   "@@locale": "cs",
-
-  "@@locale": "cs",
-
   "settingsTitle": "Nastavení",
-
   "settingsSectionAppearance": "Vzhled",
-
   "settingsLanguageTitle": "Jazyk aplikace",
-
   "settingsLanguageSubtitle": "Zvolte jazyk, ve kterém se zobrazují popisky této aplikace. Obsah příspěvků se nikdy nepřekládá.",
-
   "settingsLanguageSystem": "Podle systému",
-
   "settingsLanguageEnglish": "English",
-
   "settingsLanguageCzech": "Čeština",
-
+  "settingsUnderstoodLanguagesTitle": "Jazyky, kterým rozumíte",
+  "settingsUnderstoodLanguagesSubtitle": "Feed skryje příspěvky v jazycích, kterým nerozumíte. Prázdné znamená zobrazit vše.",
+  "@settingsUnderstoodLanguagesTitle": {
+    "description": "Dlaždice nastavení: vstup do editoru jazyků, kterým uživatel rozumí (i18n ticket 09)."
+  },
+  "@settingsUnderstoodLanguagesSubtitle": {
+    "description": "Podtitul dlaždice vysvětlující sémantiku filtru a pravidlo prázdné = vše."
+  },
   "commonSave": "Uložit",
-
   "storageTitle": "Úložiště",
-
   "storageIntro": "Kolik příspěvků tento uzel uchovává v mezipaměti. Starší příspěvky nad stanovený limit se odstraní; vaše vlastní příspěvky a příspěvky s vaším hodnocením nebo komentářem se mažou vždy.",
-
   "storagePerFriendLabel": "Poznámky na sledovaný profil",
-
   "storagePerFriendHint": "Nejnovější poznámky a komentáře uchovávané pro každý profil",
-
   "storagePerTagLabel": "Příspěvky na odebíraný štítek",
-
   "storagePerTagHint": "Nejnovější příspěvky uchovávané pro každý sledovaný štítek",
-
   "storageCachedPosts": "Právě uloženo: {count, plural, one{{count} příspěvek} few{{count} příspěvky} many{{count} příspěvku} other{{count} příspěvků}}",
-
   "storageBudgetsSaved": "Limity úložiště uloženy",
-
   "storageSaveFailed": "Nepodařilo se uložit limity: {error}",
-
   "storageLoadFailed": "Nastavení úložiště se nepodařilo načíst: {error}",
-
   "mockEngineBanner": "MOCK ENGINE: nativní knihovna se nepodařila načíst — v tomto buildu nic nefunguje",
-
   "identityLoadError": "Chyba při načítání identity:\n{error}",
-
   "commonRetry": "Zkusit znovu",
-
   "navTabFeed": "příspěvky",
-
   "navTabWiki": "wiki",
-
   "navTabBazaar": "tržiště",
-
   "navTabChat": "chat",
-
   "navTabProfile": "profil",
-
   "menuSectionDestinations": "cíle",
-
   "menuFeedSubtitle": "příspěvky a ukázky z wiki",
-
   "menuWikiSubtitle": "články, revize, žádosti o sloučení",
-
   "menuBazaarSubtitle": "tržiště",
-
   "menuChatSubtitle": "přímé zprávy",
-
   "menuNotifications": "oznámení",
-
   "menuNotificationsSubtitle": "centrum oznámení",
-
   "menuProfileSubtitle": "tvůj uzel a hodnocení",
-
   "menuTrustHistory": "historie důvěry",
-
   "menuTrustHistorySubtitle": "tvoje vlastní hodnocení, od nejnovějších",
-
   "menuSectionSettings": "nastavení",
-
   "menuSettings": "nastavení",
-
   "menuSettingsSubtitle": "konfigurace uzlu a swarmu",
-
   "menuNodeStatus": "stav uzlu",
-
   "menuNodeStatusSubtitle": "engine, relaye, úložiště",
-
   "menuSwarm": "swarm",
-
   "menuSwarmSubtitle": "nastavení P2P úložiště",
-
   "addContextTitle": "Přidat kontext",
-
   "addContextTabLink": "Připojit článek",
-
   "addContextTabNew": "Nový článek",
-
   "addContextTabNote": "Napsat poznámku",
-
   "addContextSearchHint": "Hledat články wiki…",
-
   "addContextNoArticles": "Žádné články nenalezeny",
-
   "addContextSelectArticle": "Vybrat článek",
-
   "addContextOpenArticle": "Otevřít „{title}“",
-
   "addContextAttachArticle": "Připojit „{title}“",
-
   "addContextNewArticleIntro": "Načrtni nový článek wiki vycházející z tohoto příspěvku — celý článek pak napíšeš v editoru.",
-
   "addContextArticleTitleHint": "Název článku",
-
   "addContextContinueToEditor": "Pokračovat do editoru",
-
   "addContextNoteIntro": "Přidej k tomuto příspěvku krátkou kontextovou poznámku.",
-
   "addContextNoteHint": "Doplň chybějící kontext, odkazy či upřesnění…",
-
   "addContextSubmitNote": "Odeslat poznámku",
-
   "contextLinkedAs": "Článek „{title}“ byl připojen jako kontext",
-
   "contextNotLinked": "Kontext se nepodařilo připojit: {error}",
-
   "contextNoteAdded": "Kontextová poznámka přidána",
-
   "rateThisContent": "Ohodnotit tento obsah",
-
   "attachWikiContext": "Připojit kontext federované wiki",
-
   "submitRating": "Odeslat hodnocení",
-
   "ratingConfirmed": "Ohodnoceno",
-
   "ratingNudgeLowQualityDisagree": "Nízká kvalita a nesouhlas",
-
   "ratingNudgeLowQuality": "Ohodnoceno jako nízká kvalita",
-
   "ratingNudgeDisagree": "Ohodnoceno nesouhlasem",
-
   "ratingNudgeImprove": "Vylepšit",
-
   "ratingNudgeReply": "Odpovědět",
-
   "ratingSubmitFailed": "Selhalo: {error}",
-
   "quoteDialogTitle": "Citovat příspěvek",
-
   "quoteCommentaryHint": "Přidej vlastní komentář (volitelné)",
-
   "quoteBoost": "Přeposlat",
-
   "quoteSubmit": "Citovat",
-
   "repostFailed": "Přeposlání se nezdařilo: {error}",
-
   "discussionCount": "Diskuse ({count})",
-
   "discussionEmpty": "Zatím žádné komentáře — začni diskusi.",
-
   "replyingToComment": "Odpověď na komentář",
-
   "commentComposerHint": "Přidat komentář…",
-
   "commentReplyAction": "Odpovědět",
-
   "errorMessageWithCause": "{message}: {error}",
-
   "errorClipboardPayload": "Chyba: {error}\nStack: {stackTrace}",
-
   "errorCopiedToClipboard": "Chyba zkopírována do schránky",
-
   "errorCopyButton": "Zkopírovat chybu",
-
   "relatedLookupFailed": "vyhledání souvisejících se nezdařilo: {error}",
-
   "relatedRailHeader": "lidé, které sleduješ, o tom už psali:",
-
   "wotScoreUnrated": "neohodnoceno",
-
   "shelfLoadFailed": "police se nepodařila načíst: {error}",
-
   "shelfEmpty": "— na této polici zatím nic není —",
-
   "shelfEmptyTagged": "— zatím nic se štítkem #{tag} —",
-
   "mentionedByCount": "zmíněno v {count, plural, one{{count} příspěvku} few{{count} příspěvcích} many{{count} příspěvku} other{{count} příspěvcích}}",
-
   "attachedContextTitle": "Připojený kontext:",
-
   "backfillQuerying": "Dotazuji síť...",
-
   "backfillQueryingFound": "Dotazuji síť... (nalezeno: {count})",
-
   "backfillHistoryFound": "Nalezena historie ({count})",
-
   "backfillHistoryFoundMore": "Nalezena historie ({count}+)",
-
   "backfillEndOfHistory": "Konec dostupné historie sítě",
-
   "genericError": "Chyba: {error}",
-
   "welcomeTitle": "Vítej v Hyfae",
-
   "commonCancel": "Zrušit",
-
   "postShowMore": "zobrazit více",
-
   "postShowLess": "zobrazit méně",
-
   "postAddContextMenuItem": "přidat kontext",
-
   "postMediaP2pAddressable": "adresovatelné přes P2P",
-
   "postRankedByNetwork": "↑ ohodnoceno tvou sítí",
-
   "postActionRate": "Ohodnotit",
-
   "postActionThread": "Vlákno ({count})",
-
   "postActionImprove": "Vylepšit",
-
   "postActionContext": "Kontext",
-
   "postActionTags": "Štítky",
-
   "postOptionsReport": "Nahlásit",
-
   "postOptionsViewRawEvent": "Zobrazit surovou událost",
-
   "blockTagConfirmTitle": "Zablokovat #{tag}?",
-
   "blockTagConfirmBody": "Nic se zablokovaným štítkem se na tomto zařízení neukládá. Zadržené příspěvky s tímto štítkem se smažou (tvoje vlastní zůstanou). Štítek můžeš kdykoli odblokovat v prohlížeči štítků — začne zase prázdný.",
-
   "blockTagConfirmAction": "Zablokovat",
-
   "blockTagBlocked": "#{tag} zablokován",
-
   "blockTagFailed": "Štítek se nepodařilo zablokovat — zkus to znovu",
-
   "postHiddenFlaggedAsSpam": "Skryto — jako spam označeno {count, plural, one{{count} člověkem z tvé sítě} few{{count} lidmi z tvé sítě} many{{count} člověkem z tvé sítě} other{{count} lidmi z tvé sítě}}",
-
   "postHiddenShowAnyway": "Přesto zobrazit",
-
   "postFlagPrompt": "Někdo toto označil jako „{value}“ ({count, plural, one{{count} označení} few{{count} označení} many{{count} označení} other{{count} označení}}). Souhlasíš?",
-
   "postFlagAgree": "Souhlasím",
-
   "postFlagDisagree": "Nesouhlasím",
-
   "postMediaResolving": "načítám…",
-
   "postMediaUnavailable": "nedostupné",
-
   "authorTrustOverallScore": "Celkové skóre důvěry",
-
   "authorTrustNoData": "Zatím žádná data o důvěře",
-
   "authorTrustViewProfile": "Zobrazit profil",
-
   "moderationReportPost": "Nahlásit příspěvek",
-
   "moderationFlagIntro": "Označ příspěvek od {nickname}. Označení se váží na WoT: obsah filtrují nebo sbalují jen v tvém zobrazení — nikomu jinému se nic nemaže.",
-
   "moderationGroupWarnings": "Varování",
-
   "moderationGroupNotes": "Poznámky",
-
   "moderationGroupPositive": "Pozitivní",
-
   "moderationReasonSpam": "Spam",
-
   "moderationReasonHarassment": "Obtěžování",
-
   "moderationReasonMisinformation": "Dezinformace",
-
   "moderationReasonIllegal": "Nezákonný obsah",
-
   "moderationReasonOffTopic": "Mimo téma (vybere štítek)",
-
   "moderationReasonNsfw": "NSFW (lze i vlastní označení)",
-
   "moderationReasonMissingSource": "Chybí zdroj",
-
   "moderationReasonOutdated": "Zastaralé",
-
   "moderationReasonCwViolence": "Varování o obsahu: násilí",
-
   "moderationReasonCwGore": "Varování o obsahu: krvavé scény",
-
   "moderationReasonCwSexual": "Varování o obsahu: sexuální obsah",
-
   "moderationReasonWellSourced": "Dobře podložené",
-
   "moderationReasonGoodFaith": "Dobrá víra",
-
   "moderationOffTopicForWhichTag": "Pro který štítek je to mimo téma?",
-
   "moderationCustomValueHint": "Vlastní hodnota (volitelné, otevřený slovník)",
-
   "moderationReasonHint": "Důvod (volitelné)",
-
   "moderationBlockTagSection": "Zablokovat štítek",
-
   "moderationBlockTagExplanation": "Nic se zablokovaným štítkem se na tomto zařízení nikdy neuloží. Tvoje vlastní příspěvky zůstanou.",
-
   "moderationSubmitReport": "Odeslat hlášení",
-
   "moderationPickOffTopicTag": "Vyber, ke kterému štítku je příspěvek mimo téma",
-
   "moderationReportSubmitted": "Hlášení odesláno",
-
   "moderationReportFailed": "Hlášení nebylo odesláno: {error}",
-
   "tagAliasNameOtherSpelling": "zadej JINOU pravopisnou podobu téhož štítku",
-
   "tagAliasDeclared": "alias deklarován",
-
   "tagAliasDeclareFailed": "deklarace selhala: {error}",
-
   "tagAliasOtherSpellingsOf": "jiné pravopisy #{tag}",
-
   "tagAliasRailExplanation": "panel souvisejících příspěvků spojuje obě pravopisné podoby dohromady pro lepší objevitelnost",
-
   "tagAliasNoneYet": "zatím žádné deklarované aliasy — buď první, kdo nějaký připne",
-
   "tagAliasOtherSpellingHint": "jiná pravopisná podoba, např. dune-herbert",
-
   "tagAliasDeclareButton": "deklarovat",
-
   "tagRepairTitle": "Navrhnout opravu štítků",
-
   "tagRepairCurrentTags": "Současné štítky:",
-
   "tagRepairSuggestedTags": "Navržené štítky:",
-
   "tagRepairSearchHint": "Hledat štítky...",
-
   "tagRepairAddTag": "Přidat štítek",
-
   "tagRepairReasonHint": "Proč by měly být štítky jiné? (volitelné)",
-
   "tagRepairSubmit": "Odeslat opravu",
-
   "tagRepairSubmitted": "Oprava štítků odeslána",
-
   "tagRepairFailed": "Oprava štítků nebyla odeslána: {error}",
-
   "settingsSectionNetwork": "Síť",
-
   "settingsRelaysPeersTitle": "Relaye a peery",
-
   "settingsRelaysPeersSubtitle": "Správa připojených uzlů Yggdrasil",
-
   "settingsDataSyncTitle": "Synchronizace dat",
-
   "settingsDataSyncSubtitle": "Nastavení intervalů synchronizace na pozadí",
-
   "settingsDataSyncComingSoon": "Nastavení synchronizace dat bude brzy",
-
   "settingsP2pSwarmSubtitle": "Sdílení médií přes Bitswap a komunitní statistiky",
-
   "settingsSectionMedia": "Média",
-
   "settingsCachedMediaSubtitle": "Co tento uzel ukládá a poskytuje peerům",
-
   "settingsStorageSubtitle": "Limity mezipaměti pro poznámky sledovaných autorů a štítků",
-
   "settingsSectionIdentity": "Identita",
-
   "settingsKeysSecurityTitle": "Klíče a zabezpečení",
-
   "settingsKeysSecuritySubtitle": "Správa kryptografické identity",
-
   "settingsKeysComingSoon": "Správa klíčů bude brzy",
-
   "settingsProfileDetailsTitle": "Detaily profilu",
-
   "settingsProfileDetailsSubtitle": "Změna přezdívky a avatara",
-
   "settingsSectionWot": "Web of Trust (WoT)",
-
   "settingsTrustThresholdsTitle": "Prahové hodnoty důvěry",
-
   "settingsTrustThresholdsSubtitle": "Filtrování obsahu podle minimální přesnosti sítě",
-
   "settingsTrustThresholdsComingSoon": "Nastavení prahových hodnot důvěry bude brzy",
-
   "settingsTrustedContactsTitle": "Důvěryhodné kontakty",
-
   "settingsTrustedContactsSubtitle": "Správa grafu přímé důvěry",
-
   "settingsTrustedContactsComingSoon": "Správa důvěryhodných kontaktů bude brzy",
-
   "settingsSectionAbout": "O aplikaci",
-
   "settingsVersionTitle": "Verze aplikace Hyfae",
-
   "settingsLabelEffectsTitle": "Vliv označení",
-
   "settingsLabelEffectsSubtitle": "Důvěryhodná označení mohou obsah rozmazat, skrýt nebo odpojit. Vypnuto: jen odznaky",
-
   "p2pSwarmTitle": "P2P Swarm",
-
   "cachedMediaTitle": "Média v mezipaměti",
-
   "nodeStatusTitle": "Stav uzlu",
-
   "nodeStatusConnectedRelays": "Připojené relaye",
-
   "nodeStatusRelayIntelligence": "Přehled o relayích",
-
   "nodeStatusNoRelays": "Nativně nebyly nalezeny žádné připojené relaye.",
-
   "nodeStatusPinnedRelay": "Připnutý relay",
-
   "nodeStatusPinnedDisabled": "Připnutý - vypnuto",
-
   "nodeStatusFallbackRelay": "Záložní bootstrap relay",
-
   "nodeStatusFallbackDisabled": "Záložní bootstrap - vypnuto",
-
   "nodeStatusDiscoveredRelay": "Objevený relay",
-
   "nodeStatusDiscoveredDisabled": "Objevený - vypnuto",
-
   "nodeStatusEnable": "Zapnout",
-
   "nodeStatusDisable": "Vypnout",
-
   "nodeStatusTypeGeneral": "Obecný",
-
   "nodeStatusTypeInbox": "Příchozí (čtení)",
-
   "nodeStatusTypeOutbox": "Odchozí (zápis)",
-
   "nodeStatusRemove": "Odebrat",
-
   "nodeStatusActionAddRelay": "přidat relay",
-
   "nodeStatusActionRemoveRelay": "odebrat relay",
-
   "nodeStatusActionEnableRelay": "zapnout relay",
-
   "nodeStatusActionDisableRelay": "vypnout relay",
-
   "nodeStatusActionSetRelayType": "nastavit typ relaye",
-
   "nodeStatusMutateFailed": "Nepodařilo se {action}: {error}",
-
   "nodeStatusCoverageEmpty": "Pokrytí relayí uvidíš, až budeš někoho sledovat.",
-
   "nodeStatusReachableFollows": "Dosažitelné: {reachable}/{total, plural, one{{total} sledovaný} few{{total} sledovaní} many{{total} sledovaného} other{{total} sledovaných}} ({percent}%)",
-
   "nodeStatusRefresh": "Obnovit",
-
   "nodeStatusRelayCovers": "{covered, plural, one{{covered} sledovaný} few{{covered} sledovaní} many{{covered} sledovaného} other{{covered} sledovaných}} ({unique} unikátních)",
-
   "nodeStatusCoverageUnavailable": "Pokrytí není dostupné: {error}",
-
   "nodeStatusRetry": "Zkusit znovu",
-
   "nodeStatusLoadError": "Chyba: {error}",
-
   "swarmToggleFailed": "Selhalo: {error}",
-
   "swarmActive": "Swarm běží",
-
   "swarmInactive": "Swarm neběží",
-
   "swarmP2pUnavailable": "P2P není na této platformě dostupné. Objevování seederů a komunitní statistiky dál fungují přes Nostr.",
-
   "swarmPeerIdLabel": "Peer ID",
-
   "swarmConnectedPeers": "{count, plural, one{Připojený peer} few{Připojené peery} many{Připojeného peeru} other{Připojených peerů}}",
-
   "swarmListenAddressLabel": "Naslouchací adresa",
-
   "swarmConfigurationTitle": "Konfigurace",
-
   "swarmListenPortLabel": "Naslouchací port",
-
   "swarmNodeRoleLabel": "Role uzlu",
-
   "swarmStatsLeaderboardTitle": "P2P statistiky a žebříček",
-
   "swarmStatsLeaderboardSubtitle": "Zobrazit metriky přispívání",
-
   "swarmCachedMediaSubtitle": "Zobrazit, co je ukládáno a poskytováno",
-
   "swarmLoadError": "Chyba: {error}",
-
   "swarmStatsTitle": "P2P statistiky",
-
   "swarmStatsYourNode": "Tvůj uzel",
-
   "swarmStatsSent": "Odesláno",
-
   "swarmStatsReceived": "Přijato",
-
   "swarmStatsBlocks": "{count, plural, one{{count} blok} few{{count} bloky} many{{count} bloku} other{{count} bloků}}",
-
   "swarmStatsLocalBlocks": "Lokální bloky",
-
   "swarmStatsSeeding": "seedováno",
-
   "swarmStatsPeersLabel": "Peery",
-
   "swarmStatsExchangedWith": "vyměněno s",
-
   "swarmStatsUnavailable": "Statistiky nejsou dostupné (swarm možná neběží)",
-
   "swarmStatsCommunityLeaderboard": "Komunitní žebříček",
-
   "swarmStatsEmptyLeaderboard": "Zatím nebyly přijaty žádné atestace od peerů. Jak budou uzly vyměňovat data a vzájemně se atestovat, přispěvatelé se tady objeví.",
-
   "swarmStatsMemberRow": "{served} obslouženo  |  {blocks, plural, one{{blocks} blok} few{{blocks} bloky} many{{blocks} bloku} other{{blocks} bloků}}  |  {attesters, plural, one{{attesters} atestující} few{{attesters} atestující} many{{attesters} atestujícího} other{{attesters} atestujících}}",
-
   "cachedMediaEmpty": "Zatím nic v mezipaměti. Obsah, který nahraješ nebo stáhneš od peerů přes Bitswap, se objeví tady.",
-
   "cachedMediaItems": "Položky",
-
   "cachedMediaOwnUploads": "Vlastní nahrávky",
-
   "cachedMediaFromPeers": "Od peerů",
-
   "cachedMediaTotal": "Celkem",
-
   "cachedMediaUnknownType": "neznámý",
-
   "cachedMediaFromAuthor": "od {author}",
-
   "cachedMediaMineBadge": "MOJE",
-
   "cachedMediaBadge": "ULOŽENO",
-
   "commonFollow": "Sledovat",
-
   "commonUnfollow": "Přestat sledovat",
-
   "commonFollowFailed": "Sledování se nezdařilo: {error}",
-
   "commonUnfollowFailed": "Nepodařilo se přestat sledovat: {error}",
-
   "profileTitle": "profil",
-
   "profileTabPosts": "Příspěvky",
-
   "profileTabCorrections": "Opravy",
-
   "profileTabReputation": "Reputace",
-
   "profileFollowsLoadFailed": "Nepodařilo se načíst sledované: {error}",
-
   "profileExtendNetworkTitle": "Rozšířit síť",
-
   "profileExtendNetworkBody": "Spoj se s jiným uzlem a rozšiř svůj lokální Web of Trust. Potřebuješ jeho veřejný identifikátor (npub).",
-
   "profileTargetNodeIdentifier": "Identifikátor cílového uzlu (npub)",
-
   "profileNoLocalIdentity": "Nenalezena žádná lokální identita",
-
   "profileInvalidPubkey": "Není to platný pubkey ani npub",
-
   "profileOwnKeyNotAFollow": "Tohle je tvůj vlastní klíč — sledovat sebe samého není sledování",
-
   "profileFollowedQueued": "Sledováno. Publikování kontaktního seznamu je zařazeno do fronty.",
-
   "profileUnfollowed": "Sledování zrušeno",
-
   "profileKeyCopied": "Veřejný klíč zkopírován do schránky",
-
   "profileFollowsSection": "Sledovaní",
-
   "profileNoConnections": "Zatím žádná přímá spojení.",
-
   "profileYou": "ty",
-
   "profileExternalNode": "externí uzel",
-
   "profileLocalNode": "lokální uzel",
-
   "profileNoCorrections": "Zatím žádné sdílené opravy.",
-
   "profileTrustReputation": "Reputace důvěry",
-
   "profileViewMyEvaluations": "Zobrazit moje ohodnocení",
-
   "profileReputationIntroOther": "Tvůj vlastní pohled: jak jsi ohodnotil příspěvky tohoto autora, podle štítků. Není to žádná objektivní reputace.",
-
   "profileReputationIntroSelf": "Tvoje ohodnocení důvěry napříč různými tématy.",
-
   "profileTrustInAuthorTitle": "Tvoje důvěra v tohoto autora",
-
   "profileTrustInAuthorSubtitle": "Jak moc jim důvěřuješ v jednotlivých štítcích, podle tvých vlastních hodnocení a sdílené důvěry tvých přátel. Žádná objektivní reputace se nezobrazuje.",
-
   "profileFriendsTrustTitle": "Jak ti věří tví přátelé",
-
   "profileFriendsTrustSubtitle": "Průměr z důvěry, kterou s tímto uzlem sdíleli tví přátelé, podle štítků.",
-
   "profileEvaluationsLoadFailed": "Ohodnocení se nepodařilo načíst",
-
   "profileNoEvaluations": "Zatím žádná ohodnocení",
-
   "profileNoEvaluationsHint": "Ohodnoť příspěvky pomocí Trust Compass a tvoje historie ohodnocení se tady objeví.",
-
   "profileNoContent": "(bez obsahu)",
-
   "profilePostsInTag": "příspěvky se štítkem #{tag}",
-
   "profileClearFilter": "zrušit",
-
   "profileNoPostsInTag": "— zatím žádné příspěvky se štítkem #{tag} —",
-
   "profileNoPostsYet": "— zatím žádné příspěvky —",
-
   "profileNoPostsFromNode": "— od tohoto uzlu zatím žádné příspěvky —",
-
   "profileFriendRequests": "Žádosti o přátelství",
-
   "profileWantsToBeFriends": "chce se spřátelit",
-
   "profileFriendRequestAccepted": "Žádost o přátelství přijata!",
-
   "profileFriends": "Přátelé",
-
   "profileRequestPending": "Žádost čeká",
-
   "profileSendFriendRequest": "Poslat žádost o přátelství",
-
   "profileFriendRequestSent": "Žádost o přátelství odeslána!",
-
   "profileFriendRequestFailed": "Selhalo: {error}",
-
   "profileRatingsLoadFailed": "Tvoje hodnocení tohoto autora se nepodařilo načíst: {error}",
-
   "profileNotRatedYet": "Tohoto autora jsi zatím neohodnotil",
-
   "profileNotRatedYetHint": "Tady jde o tvůj vlastní pohled: ohodnoť příspěvky autora pomocí Trust Compass a tvoje ohodnocení podle štítků se tady objeví.",
-
   "profileTagChipSemantics": "#{tag}: {score} z 5, ohodnotil jsi {count, plural, one{{count} příspěvek} few{{count} příspěvky} many{{count} příspěvku} other{{count} příspěvků}}",
-
   "profileRestOfTags": "ostatní štítky",
-
   "profileEditorTitle": "Upravit profil",
-
   "profileEditorNicknameLabel": "Přezdívka",
-
   "profileEditorNicknameHint": "Jméno, které uvidí ostatní uživatelé",
-
   "profileEditorAvatarLabel": "URL avatara",
-
   "profileEditorAvatarUrlHint": "https://example.com/me.png",
-
   "profileEditorKind0Note": "Tvůj profil se publikuje jako standardní Nostr událost kind-0 — zobrazí ho jakýkoli Nostr klient.",
-
   "profileEditorSaved": "Profil uložen a publikován",
-
   "profileEditorLoadFailed": "Současný profil se nepodařilo načíst: {error}",
-
   "profileEditorSaveFailed": "Uložení se nezdařilo: {error}",
-
   "dmHomeTitle": "chat",
-
   "dmListLoadFailed": "Chyba: {error}",
-
   "dmNoConversations": "Zatím žádné konverzace.\nZačni ji z profilu nebo u žádosti o přátelství.",
-
   "dmNoMessages": "Zatím žádné zprávy — řekni ahoj.",
-
   "dmMessageHint": "Zpráva...",
-
   "dmSendFailed": "Zpráva nebyla odeslána: {error}",
-
   "searchTitle": "Hledání",
-
   "searchFieldHint": "Lidé, štítky, články...",
-
   "searchScopePeople": "Lidé",
-
   "searchScopeTags": "Štítky",
-
   "searchScopeArticles": "Články",
-
   "searchFailed": "Hledání selhalo: {error}",
-
   "searchEmptyHint": "Hledej lidi, štítky a články, které máš uložené.",
-
   "searchNothingFound": "Ve tvých uložených datech nic nenalezeno.",
-
   "searchAskNetwork": "Zeptat se sítě",
-
   "searchAskingPeers": "Ptám se peerů — nalezené profily se objeví, až odpoví.",
-
   "searchHeldPosts": "{count, plural, one{{count} zadržený příspěvek} few{{count} zadržené příspěvky} many{{count} zadrženého příspěvku} other{{count} zadržených příspěvků}}",
-
   "searchArticleBy": "od {author}",
-
   "searchFollowing": "Sleduješ",
-
   "searchFollowFailed": "Selhalo: {error}",
-
   "bazaarTitle": "Myceliové tržiště",
-
   "bazaarTabAvailable": "Nabízí se",
-
   "bazaarTabNeeded": "Hledá se",
-
   "bazaarLoadFailed": "Myceliová síť se nepodařila načíst: \n{error}",
-
   "bazaarListingToolUnavailable": "Nástroj nabídek (FFI skeleton) zatím není připojen.",
-
   "bazaarAddResource": "Přidat zdroj",
-
   "bazaarQuietHere": "Myceliová síť je tu tichá.",
-
   "bazaarTrustBadge": "{percent}% důvěry",
-
   "bazaarOwner": "Vlastník: {owner}",
-
   "notificationsTitle": "oznámení",
-
   "notificationsBellTooltip": "oznámení",
-
   "notificationsMarkAllRead": "označit vše jako přečtené",
-
   "notificationsEmpty": "zatím nic — oznámení o tom, co tvůj uzel přijímá, se objeví tady",
-
   "notificationsHistorySection": "historie",
-
   "notificationsFetchingSection": "načítání",
-
   "notificationsFetchingTagRange": "načítám příspěvky se štítkem #{tag} ze sítě",
-
   "notificationsFetchingAuthorRange": "načítám historii autora ze sítě",
-
   "notificationsFetchingArticleRevision": "načítám revizi článku wiki ze sítě",
-
   "notificationsFetchingEvent": "načítám chybějící událost ze sítě",
-
   "notificationsQueryingNetwork": "dotazuji síť ({queryId})",
-
   "notificationsNetworkSection": "síť ({connected}/{total} připojeno)",
-
   "notificationsRelayOff": "vypnuto",
-
   "notificationsDmTitle": "přímá zpráva",
-
   "notificationsFriendRequest": "žádost o přátelství",
-
   "notificationsFriendRequestAccepted": "žádost o přátelství přijata",
-
   "notificationsFriendRequestRejected": "žádost o přátelství zamítnuta",
-
   "notificationsCommentOnYourPost": "komentář k tvému příspěvku",
-
   "notificationsRatingOnYourPost": "ohodnocení tvého příspěvku",
-
   "notificationsQuality": "kvalita {quality}",
-
   "notificationsPostMentionsYours": "příspěvek zmiňuje tvůj",
-
   "notificationsWikiMergeHandled": "wiki sloučení vyřízeno",
-
   "notificationsActionFailed": "{action} selhalo",
-
   "notificationsActionFailedTarget": "{action} selhalo — {target}",
-
   "wotHistoryTitle": "Moje ohodnocení",
-
   "wotHistoryLoadFailed": "Ohodnocení se nepodařilo načíst",
-
   "wotHistoryEmptyHint": "Ohodnoť příspěvky pomocí Trust Compass\na tvoji historii ohodnocení uvidíš tady.",
-
   "wotHistoryAgree": "souhlas",
-
   "wotHistoryDisagree": "nesouhlas",
-
   "wotHistoryNeutral": "neutrální",
-
   "wotHistoryDaysAgo": "{days, plural, one{před {days} dnem} few{před {days} dny} many{před {days} dny} other{před {days} dny}}",
-
   "wotHistoryHoursAgo": "{hours, plural, one{před {hours} hodinou} few{před {hours} hodinami} many{před {hours} hodinami} other{před {hours} hodinami}}",
-
   "wotHistoryMinutesAgo": "{minutes, plural, one{před {minutes} minutou} few{před {minutes} minutami} many{před {minutes} minutami} other{před {minutes} minutami}}",
-
   "wotHistoryJustNow": "právě teď",
-
   "communityAddNoteTitle": "Přidat poznámku komunity",
-
   "communityUpdateNoteTitle": "Aktualizovat svou poznámku komunity",
-
   "communityOneNotePerPerson": "Jedna poznámka na osobu: tohle nahradí tvou současnou poznámku u příspěvku od {author}.",
-
   "communityAnchoredToSpan": "ukotveno k úryvku",
-
   "communityNoteHint": "Jaký kontext tento příspěvek potřebuje?",
-
   "communityAddNoteButton": "Přidat poznámku",
-
   "communityUpdateNoteButton": "Aktualizovat poznámku",
-
   "communityNoteAdded": "Poznámka komunity přidána",
-
   "communityNoteUpdated": "Poznámka komunity aktualizována",
-
   "communityNoteSaveFailed": "Poznámka nebyla uložena: {error}",
-
   "communityNoteCount": "{count, plural, one{poznámka komunity} few{poznámky komunity} many{poznámky komunity} other{poznámek komunity}}",
-
   "communityStaleAnchor": "ukotvený text už v příspěvku není",
-
   "debugLoadError": "Chyba: {error}",
-
   "feedSearchArticlesTooltip": "Hledat články",
-
   "feedMenuTooltip": "Menu",
-
   "feedFilterTooltip": "Filtrovat příspěvky",
-
   "feedFilteredTooltip": "Příspěvky filtrovány — klepni pro úpravu",
-
   "feedComposeTooltip": "Napsat",
-
   "feedEmptyAll": "Zatím žádné příspěvky. Klepni na + a napiš něco.",
-
   "feedEmptyFriends": "Zatím žádné příspěvky od sledovaných.\nZačni někoho sledovat a uvidíš jeho příspěvky.",
-
   "feedEmptyDiscovery": "Zatím nic nenačteno.\nObjevovací kruh se plní, jak budou relaye streamovat.",
-
   "feedEmptyTag": "Zatím žádné příspěvky s #{tag}.\nBuď první, kdo tady napíše.",
-
   "feedBlockTagTitle": "Zablokovat #{tag}?",
-
   "feedBlockTagBody": "Nic se zablokovaným štítkem se na tomto zařízení neukládá. Zadržené příspěvky s tímto štítkem se smažou (tvoje vlastní zůstanou). Štítek můžeš kdykoli odblokovat v prohlížeči štítků — začne zase prázdný.",
-
   "feedBlockTagConfirm": "Zablokovat",
-
   "feedBlockTagFailed": "Štítek se nepodařilo zablokovat — zkus to znovu",
-
   "feedDiscoverPeopleTitle": "Objevuj lidi",
-
   "feedDiscoverPeopleBody": "Procházej příspěvky ze širší sítě a najdi lidi, které stojí za to sledovat.",
-
   "feedRailAll": "Vše",
-
   "feedRailFriends": "Přátelé",
-
   "feedRailDiscover": "Objevovat",
-
   "feedJoinUniverseTooltip": "Připojit vesmír",
-
   "tagBrowserTitle": "Objevuj vesmíry",
-
   "tagBrowserSearchHint": "Hledat štítky...",
-
   "tagBrowserDiscoveryFailed": "Objevování štítků selhalo: {error}",
-
   "tagBrowserPinTag": "Připnout #{tag}",
-
   "tagBrowserPostCount": "{count, plural, one{{count} příspěvek} few{{count} příspěvky} many{{count} příspěvku} other{{count} příspěvků}}",
-
   "tagBrowserJoin": "Připojit se",
-
   "tagBrowserLeave": "Opustit",
-
   "tagBrowserBlockedHeader": "Zablokované",
-
   "tagBrowserBlockedSubtitle": "Zablokováno — nic s tímto štítkem se neukládá",
-
   "tagBrowserUnblock": "Odblokovat",
-
   "tagBrowserRoutedViaTrustedSignals": "{count, plural, one{směrováno přes {count} důvěryhodný signál} few{směrováno přes {count} důvěryhodné signály} many{směrováno přes {count} důvěryhodného signálu} other{směrováno přes {count} důvěryhodných signálů}}",
-
   "tagBrowserSignalers": "{count, plural, one{{count} signalizující} few{{count} signalizující} many{{count} signalizujícího} other{{count} signalizujících}}",
-
   "threadTitle": "Vlákno",
-
   "threadReplySent": "Odpověď odeslána",
-
   "threadReplyFailed": "Selhalo: {error}",
-
   "threadBlockedTagTitle": "Tento příspěvek je pod zablokovaným štítkem #{tag}",
-
   "threadBlockedTagBody": "Zablokoval jsi #{tag}. Příspěvek se nikdy neuložil. Stáhni ho jen pro toto zobrazení, nebo štítek odblokuj a stáhni.",
-
   "threadFetchAnyway": "Přesto stáhnout",
-
   "threadUnblockTagAndFetch": "Odblokovat #{tag} a stáhnout",
-
   "threadTagRepairTitle": "Návrhy oprav štítků",
-
   "threadDisputesWord": " zpochybňuje ",
-
   "threadSuggestTagRepair": "Navrhnout opravu štítků",
-
   "threadNoReplies": "Zatím žádné odpovědi. Buď první!",
-
   "threadRateThisPost": "Ohodnotit tento příspěvek",
-
   "threadReplyingTo": "Odpovídáš @{name}",
-
   "threadReplyHint": "Napiš svou odpověď",
-
   "threadReplyButton": "Odpovědět",
-
   "composeTitle": "napsat",
-
   "composeEmptyWarning": "Napiš něco nebo přilož médium",
-
   "composeFailed": "Selhalo: {error}",
-
   "composeContentHint": "Co ti roste?",
-
   "composeGalleryButton": "Galerie",
-
   "composeCameraButton": "Fotoaparát",
-
   "composeVideoButton": "Video",
-
   "composeAttachedCount": "{count, plural, one{{count} připojený soubor} few{{count} připojené soubory} many{{count} připojeného souboru} other{{count} připojených souborů}}",
-
   "composeTagSearchHint": "Hledat nebo vytvořit štítek...",
-
   "suggestedTagsLabel": "Navrhované štítky",
-
   "suggestedTagAddSemantics": "Přidat navrhovaný štítek {tag}",
-
   "modelDownloadTitle": "Navrhování štítků",
-
   "modelDownloadBody": "Stáhni si jednou malý jazykový model (~9 MB) a při psaní příspěvků dostávej návrhy štítků. Zůstane na tomto zařízení.",
-
   "modelDownloadNow": "Stáhnout teď",
-
   "modelDownloadSkip": "Teď ne",
-
   "modelDownloadFailed": "Stažení se nezdařilo. Zkusit znovu?",
-
   "composeAddTag": "Přidat #{tag}",
-
   "composeAddTagsButton": "Přidat štítky",
-
   "composeMentionSet": "Zmínka nastavena",
-
   "composeMentionAPost": "Zmínit příspěvek",
-
   "composeMentionIdHint": "vlož ID příspěvku pro zmínku…",
-
   "composeIntentSet": "Záměr nastaven",
-
   "composeAddIntent": "Přidat záměr",
-
   "composeIntentCaption": "Ukaž svůj záměr: hravé/vážné, konstruktivní/destruktivní",
-
   "composeUploading": "Nahrávám...",
-
   "composeSprout": "Vyklíčit",
-
   "debugCopiedToClipboard": "Zkopírováno do schránky",
-
   "debugRawEventTitle": "Surová událost",
-
   "debugNoRawEventStored": "(pro tuto poznámku není uložena žádná surová událost)",
-
   "debugNostrEventSection": "Událost Nostr",
-
   "debugInfoSection": "Ladící údaje",
-
   "debugKindLabel": "Kind",
-
   "debugAuthorLabel": "Autor",
-
   "debugTagsLabel": "Štítky",
-
   "debugMediaSection": "Média",
-
   "debugDimensionsLabel": "rozměry",
-
   "debugFallbackLabel": "záložní",
-
   "mediaSavedTo": "Uloženo do {path}",
-
   "mediaDownloadFailed": "Stažení selhalo",
-
   "mediaDownloadFailedWithReason": "Stažení selhalo: {error}",
-
   "filterFeedTitle": "Filtrovat příspěvky",
-
   "filterReset": "Resetovat",
-
   "filterDialQuality": "Kvalita",
-
   "filterDialAgreement": "Souhlas",
-
   "filterDialTrust": "Důvěra",
-
   "filterDialRecency": "Aktuálnost",
-
   "filterPresetsHeader": "presety",
-
   "filterPresetNameHint": "Název presetu…",
-
   "filterSavePreset": "uložit",
-
   "filterDone": "Hotovo",
-
   "filterLanguagesTitle": "Jazyky, kterým rozumíte",
-
   "filterLanguagesAddHint": "Přidat kód jazyka…",
-
   "filterLanguagesInvalidCode": "Neplatný kód jazyka",
-
   "filterLanguagesAdd": "přidat",
-
   "wikiAttachContextOrLabelTooltip": "Připojit kontext nebo označení",
-
   "wikiRevisionHistoryTooltip": "Historie revizí",
-
   "wikiLocalGraphTooltip": "Lokální graf",
-
   "wikiSaveToLibraryTooltip": "Uložit do knihovny",
-
   "wikiSavedToLibrary": "Uloženo do tvé knihovny",
-
   "wikiSaveFailed": "Uložení selhalo: {error}",
-
   "wikiMergeRequestsTooltip": "Požadavky na sloučení",
-
   "wikiEditArticleTooltip": "Upravit článek",
-
   "wikiLoadFailed": "Načtení selhalo: {error}",
-
   "wikiAuthorCount": "{count, plural, one{{count} autor} few{{count} autoři} many{{count} autora} other{{count} autorů}}",
-
   "wikiRevisionCount": "{count, plural, one{{count} revize} few{{count} revize} many{{count} revize} other{{count} revizí}}",
-
   "wikiNoRevisionsYet": "Zatím žádné revize. Buď první, kdo tento článek napíše.",
-
   "wikiTryAgainReachable": "Zkus to znovu, až bude uzel dostupný.",
-
   "wikiSubjectiveView": "subjektivní pohled",
-
   "wikiNoRevisionSelected": "není vybrána revize",
-
   "wikiEndorsedBy": "podpořeno {endorseCount} · vyvráceno {debunkCount} · zobrazuje se revize {revisionId}",
-
   "wikiSwitchVersionFailed": "Přepnutí verze selhalo: {error}",
-
   "wikiNowShowingVersion": "Nyní se zobrazuje verze od {author}",
-
   "wikiYourCurrentVersion": "tvoje aktuální verze",
-
   "wikiSelectionMenuAttachContext": "připojit kontext",
-
   "wikiVerdictEndorse": "podpořit",
-
   "wikiVerdictDebunk": "vyvrátit",
-
   "wikiRevisionEndorsed": "revize podpořena",
-
   "wikiRevisionDebunked": "revize vyvrácena",
-
   "wikiVerdictFailed": "Selhalo: {error}",
-
   "wikiTagSearchFailed": "Hledání selhalo: {error}",
-
   "wikiNoLocalArticleForTag": "Pro „{dTag}“ zatím nemáš žádný lokální článek.",
-
   "wikiByAuthor": "od {name}",
-
   "wikiEditArticleTitle": "Upravit článek",
-
   "wikiProposalFailed": "Publikováno, ale návrh na sloučení selhal: {error}",
-
   "wikiPublishFailed": "Publikování selhalo: {error}",
-
   "wikiPendingVersionsFromNetwork": "{count, plural, one{{count} čekající verze z tvé sítě} few{{count} čekající verze z tvé sítě} many{{count} čekajících verzí z tvé sítě} other{{count} čekajících verzí z tvé sítě}}",
-
   "wikiPendingCount": "{count, plural, one{{count} čekající} few{{count} čekající} many{{count} čekajících} other{{count} čekajících}}",
-
   "wikiArticleTitleHint": "Název článku",
-
   "wikiContributorsCount": "{count, plural, one{{count} přispěvatel} few{{count} přispěvatelé} many{{count} přispěvatele} other{{count} přispěvatelů}}",
-
   "wikiBoundToPost": "Vázáno na příspěvek: {postId}",
-
   "wikiSourcePost": "Zdrojový příspěvek",
-
   "wikiAlsoProposeToAuthor": "Zároveň navrhnout jako aktualizaci původnímu autorovi",
-
   "wikiEditMode": "Úpravy",
-
   "wikiPreviewMode": "Náhled",
-
   "wikiToolbarHeading": "Nadpis {level}",
-
   "wikiToolbarBold": "Tučně",
-
   "wikiToolbarItalic": "Kurzíva",
-
   "wikiToolbarLink": "Odkaz",
-
   "wikiToolbarBulletList": "Odrážky",
-
   "wikiToolbarBlockquote": "Citace",
-
   "wikiToolbarCode": "Kód",
-
   "wikiPreviewEmpty": "(zatím žádný obsah)",
-
   "wikiMarkdownHint": "Obsah v Markdownu…\n\nTip: použij # pro sekce",
-
   "wikiPublishAndPropose": "Publikovat a navrhnout autorovi",
-
   "wikiPublishFork": "Publikovat fork",
-
   "wikiPublishArticle": "Publikovat článek",
-
   "wikiSaveEdit": "Uložit úpravu",
-
   "wikiNewArticle": "Nový článek",
-
   "wikiCreate": "Vytvořit",
-
   "wikiHomeTitle": "wiki",
-
   "wikiTabDiscover": "Objevovat",
-
   "wikiTabMyArticles": "Moje články",
-
   "wikiTabSaved": "Uložené",
-
   "wikiSearchArticlesHint": "Hledat články",
-
   "wikiDiscoverEmpty": "Zatím žádné články.\nPublikuj nějaký tlačítkem +.",
-
   "wikiLibraryEmptyAuthored": "Zatím jsi nenapsal žádné články.",
-
   "wikiLibraryEmptySaved": "Ulož si článek a vybuduj si čtenářskou knihovnu.",
-
   "wikiRemoveFromLibrary": "Odebrat z knihovny",
-
   "wikiNetworkAccuracy": "přesnost sítě",
-
   "wikiUnrated": "neohodnoceno",
-
   "wikiRevisionsFor": "{count, plural, one{{count} revize pro {dTag}} few{{count} revize pro {dTag}} many{{count} revizí pro {dTag}} other{{count} revizí pro {dTag}}}",
-
   "wikiDagLoadFailed": "Graf revizí se nepodařilo načíst: {error}",
-
   "wikiNoRevisionsYetShort": "Zatím žádné revize.",
-
   "wikiDagLegendTrust": "● důvěra (zelená/jantarová/červená)",
-
   "wikiDagLegendSize": "⬤ velikost = čistý počet podpor",
-
   "wikiDagLegendDebunked": "◯ červený kruh = vyvráceno",
-
   "wikiCompareWithAnyRevision": "Porovnat s libovolnou revizí",
-
   "wikiUseThisVersion": "Použít tuto verzi",
-
   "wikiForkFromHere": "Forkovat odsud",
-
   "wikiCurrentLabel": "{author} (aktuální)",
-
   "wikiAgreement": "souhlas {percent}% (n {n})",
-
   "wikiCurrentTrailing": "aktuální",
-
   "wikiFetchGhostNode": "Stáhnout",
-
   "wikiCompareRevisionsTitle": "Porovnat revize",
-
   "wikiDiffCount": "{count, plural, one{{count} rozdíl} few{{count} rozdíly} many{{count} rozdílů} other{{count} rozdílů}}",
-
   "wikiUseThisResolution": "Použít toto řešení",
-
   "wikiDiffKeepLabel": "Ponechat {label}",
-
   "wikiDiffTakeLabel": "Přijmout {label}",
-
   "wikiDiffKeepBoth": "Ponechat obojí",
-
   "wikiLocalGraphTitle": "Lokální graf",
-
   "wikiGraphNoLinksYet": "Zatím žádné odkazy — použij v textu [[Název článku]], aby se články propojily.",
-
   "wikiMergeRequestsTitle": "Požadavky na sloučení",
-
   "wikiMergeTabIncoming": "Příchozí",
-
   "wikiMergeTabOutgoing": "Odchozí",
-
   "wikiMergeEmptyIncoming": "Nikdo zatím tomuto článku nenavrhl aktualizaci.",
-
   "wikiMergeEmptyOutgoing": "Tomuto článku jsi zatím žádnou aktualizaci nenavrhl.",
-
   "wikiProposedBy": "Navrhl {name}",
-
   "wikiProposedTo": "Navrženo pro {name}",
-
   "wikiRespondFailed": "Odpověď selhala: {error}",
-
   "wikiProposedUpdateTitle": "Navržená aktualizace",
-
   "wikiMergeDiffOriginal": "původní",
-
   "wikiMergeDiffProposed": "navržené",
-
   "wikiMergeViewDiff": "Zobrazit rozdíly (původní vs. navržené)",
-
   "wikiMergeReject": "Zamítnout",
-
   "wikiMergeAcceptAndAdopt": "Přijmout a převzít",
-
   "wikiLinkedFrom": "Odkazuje sem ({count})",
-
   "wikiAlternateVersionsTitle": "Alternativní verze",
-
   "wikiAlternateVersionsIntro": "Síť obsahuje více subjektivních pohledů na tento článek. Použij verzi jako svou hlavní, nebo z ní forkni a napiš vlastní.",
-
   "wikiNoAlternateVersions": "Nenalezeny žádné alternativní verze",
-
   "wikiLastUpdated": "Naposledy aktualizováno: {date}",
-
   "wikiCompareWithCurrent": "Porovnat s aktuální",
-
   "wikiRatingScaleHarmful": "1 — škodlivé",
-
   "wikiRatingScaleExcellent": "5 — vynikající",
-
   "wikiRatedBlockStars": "{stars, plural, one{Blok ohodnocen {stars} hvězdou.} few{Blok ohodnocen {stars} hvězdami.} many{Blok ohodnocen {stars} hvězdy.} other{Blok ohodnocen {stars} hvězdami.}}",
-
   "wikiUnanchoredNotes": "{count, plural, one{neukotvená poznámka ({count})} few{neukotvené poznámky ({count})} many{neukotvených poznámek ({count})} other{neukotvených poznámek ({count})}}",
-
   "wikiContextNoteAttached": "Kontextová poznámka připojena",
-
   "wikiNoteNotAttached": "Poznámka nebyla připojena: {error}",
-
   "wikiLabelAttached": "Označení připojeno",
-
   "wikiLabelNotAttached": "Označení nebylo připojeno: {error}",
-
   "wikiAttachToRevision": "Připojit k revizi od {author}",
-
   "wikiAnchoredToSpan": "ukotveno k úryvku",
-
   "wikiContextNoteLabel": "Kontextová poznámka",
-
   "wikiContextNoteHint": "Jaký kontext tento text potřebuje?",
-
   "wikiAttachContextNote": "Připojit kontextovou poznámku",
-
   "wikiLabelThisRevision": "Označit tuto revizi",
-
   "wikiCustomValueHint": "Vlastní hodnota (volitelné, otevřený slovník)",
-
   "wikiAttachLabel": "Připojit označení",
-
   "wikiLabelGroupNotes": "Poznámky",
-
   "wikiLabelGroupWarnings": "Varování",
-
   "wikiLabelGroupPositive": "Pozitivní",
-
   "wikiLabelMissingSource": "Chybí zdroj",
-
   "wikiLabelOutdated": "Zastaralé",
-
   "wikiLabelNeedsCitation": "Potřebuje citaci",
-
   "wikiLabelMisinformation": "Dezinformace",
-
   "wikiLabelWellSourced": "Dobře podložené",
-
   "wikiLabelGoodFaith": "Dobrá víra",
-
   "composerLanguageLabel": "Jazyk",
-
   "@composerLanguageLabel": {
     "description": "Label for the composer's language chip, followed by the current language name."
   },
-
   "composerLanguageUnspecified": "Neurčeno",
-
   "@composerLanguageUnspecified": {
     "description": "The composer language chip's explicit 'no language declared' state — emits no language tag on the post."
   },
-
   "postLanguageSemantics": "Napsáno v jazyce {language}",
-
   "@postLanguageSemantics": {
     "description": "Screen-reader label for the language chip on a post card.",
     "placeholders": {
@@ -1299,21 +662,15 @@
       }
     }
   },
-
   "postLanguageNotSpecified": "Jazyk není určen",
-
   "@postLanguageNotSpecified": {
     "description": "Tooltip on the post card's language affordance when a post declares none. An absent label is unspecified, never 'English'."
   },
-
   "postSwitchLanguage": "Dostupné jazyky",
-
   "@postSwitchLanguage": {
     "description": "Přístupový štítek řádku přepínače jazykových verzí na kartě příspěvku, který vypisuje jazyky, v nichž je vícejazyčný příspěvek zadržován."
   },
-
   "postEditionsCount": "{count, plural, =1{1 verze} few{{count} verze} other{{count} verzí}}",
-
   "@postEditionsCount": {
     "description": "Popisek na kartě příspěvku uvádějící, kolik jazykových verzí má vícejazyčný příspěvek.",
     "placeholders": {
@@ -1322,9 +679,7 @@
       }
     }
   },
-
   "postOptionsTranslate": "Přeložit tento příspěvek",
-
   "@postOptionsTranslate": {
     "description": "Řádek v rozbalovací nabídce příspěvku (pouze u vlastních): otevře editor předvyplněný textem příspěvku jako výchozí bod pro sepsání jeho jazykové verze."
   }
