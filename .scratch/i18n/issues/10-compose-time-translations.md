@@ -1,6 +1,6 @@
 # 10: Compose-time translations
 
-Status: in progress
+Status: done
 
 ## Problem
 

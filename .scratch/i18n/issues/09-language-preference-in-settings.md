@@ -1,6 +1,6 @@
 # 09: Language preferences in settings
 
-Status: in progress
+Status: done
 
 ## Problem
 

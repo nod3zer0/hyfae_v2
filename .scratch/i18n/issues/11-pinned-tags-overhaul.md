@@ -1,6 +1,6 @@
 # 11: Pinned-tags overhaul — declutter, new-content signals, per-tag settings, aggregates, Home
 
-Status: in progress
+Status: done
 
 ## Problem
 
