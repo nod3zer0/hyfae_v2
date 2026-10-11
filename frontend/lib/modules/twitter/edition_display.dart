@@ -1,0 +1,85 @@
+import '../../shared/models/post.dart';
+
+/// Picks the edition a card should render out of a language-edition
+/// group (i18n ticket 06, spec decision 9 — the grouping layer's one
+/// piece of real logic, kept a pure function so everything else is
+/// plumbing).
+///
+/// Precedence ladder:
+/// 1. the edition matching the viewer's resolved UI locale — exact tag
+///    first, then primary-subtag (a reader in `cs-CZ` reads `cs`);
+/// 2. else the group's earliest member (the original — editions of
+///    editions resolve to one group, and the oldest timestamp is the
+///    thought's first publication).
+///
+/// There is deliberately no "author's declared default language" rung:
+/// the wire carries no such marker on any note, so inventing a client
+/// guess would violate the honesty rule (a chip claiming a language
+/// the author never marked). Recorded as a deviation in the ticket
+/// file. A member with no declared lang never satisfies the locale
+/// rungs — an unspecified label is "the author didn't say", not a
+/// wildcard match.
+Post pickDisplayEdition(
+  List<Post> group, {
+  required String viewerLocaleTag,
+}) {
+  assert(group.isNotEmpty, 'pickDisplayEdition: empty group');
+  // Exact hit first, so 'cs' vs 'cs-CZ' both work but a full match wins
+  // over a subtag match when both exist.
+  final String viewerTag = viewerLocaleTag.toLowerCase();
+  for (final Post member in group) {
+    final String? lang = member.lang;
+    if (lang == null || lang.isEmpty) continue;
+    if (lang.toLowerCase() == viewerTag) return member;
+  }
+  final String viewerPrimary = viewerTag.split('-').first;
+  for (final Post member in group) {
+    final String? lang = member.lang;
+    if (lang == null || lang.isEmpty) continue;
+    if (lang.toLowerCase().split('-').first == viewerPrimary) {
+      return member;
+    }
+  }
+  // The original: earliest timestamp. The group arrives oldest-first
+  // from the backend's EditionGroup walk, but this function does not
+  // depend on that — ingestion order is not guaranteed anywhere else
+  // in the pipeline, so the sort is local.
+  Post earliest = group.first;
+  for (final Post member in group.skip(1)) {
+    if (member.timestamp.isBefore(earliest.timestamp)) {
+      earliest = member;
+    }
+  }
+  return earliest;
+}
+
+/// Collapses a feed page's posts into one entry per edition group
+/// (i18n ticket 06, seam 2): posts sharing an editionRoot (the feed's
+/// grouping key, ticket 04) keep exactly one card — the first-seen
+/// member, in the feed's own order — and every other member is
+/// dropped from the rendered list. The kept card's lazy post.editions
+/// side-load re-fetches the whole group, so no edition is lost to the
+/// collapse: the switcher lists them all and the precedence pick
+/// (not arrival order) decides which one renders.
+///
+/// Pure and order-independent by construction: the second edition of
+/// a post arriving later (backfill order) collapses exactly like one
+/// that arrived first, because the pass runs over whatever the feed
+/// currently holds — the test that proves ingestion order does not
+/// matter. Posts without an editionRoot (the monolingual majority)
+/// pass through untouched.
+List<Post> groupEditions(List<Post> posts) {
+  final Set<String> seenRoots = <String>{};
+  final List<Post> grouped = <Post>[];
+  for (final Post post in posts) {
+    final String? root = post.editionRoot;
+    if (root == null || root.isEmpty) {
+      grouped.add(post);
+      continue;
+    }
+    if (seenRoots.contains(root)) continue;
+    seenRoots.add(root);
+    grouped.add(post);
+  }
+  return grouped;
+}

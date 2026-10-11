@@ -57,6 +57,7 @@ class Post {
     this.aggregatedContext,
     this.parentId,
     this.lang,
+    this.editionRoot,
   });
 
   final String id;
@@ -93,6 +94,15 @@ class Post {
   /// language chip on the post card.
   final String? lang;
 
+  /// The id of the post's language-edition group's oldest member
+  /// (i18n tickets 04/06): present on every feed row whose post has
+  /// editions, the grouping key that lets a card know it belongs to a
+  /// group without an op call. Null when the post is monolingual (or
+  /// the payload is from a path that does not carry engagement rows —
+  /// post.get and comment.list rows included, where the feed's
+  /// editionRoot is absent; the card's lazy side-load covers those).
+  final String? editionRoot;
+
   String? get imageUrl => media.isNotEmpty ? media.first.url : null;
 
   Post copyWith({
@@ -112,6 +122,7 @@ class Post {
     AggregatedContext? aggregatedContext,
     String? parentId,
     String? lang,
+    String? editionRoot,
   }) {
     return Post(
       id: id ?? this.id,
@@ -130,6 +141,7 @@ class Post {
       aggregatedContext: aggregatedContext ?? this.aggregatedContext,
       parentId: parentId ?? this.parentId,
       lang: lang ?? this.lang,
+      editionRoot: editionRoot ?? this.editionRoot,
     );
   }
 }

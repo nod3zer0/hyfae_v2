@@ -1296,5 +1296,28 @@
 
   "@postLanguageNotSpecified": {
     "description": "Tooltip on the post card's language affordance when a post declares none. An absent label is unspecified, never 'English'."
+  },
+
+  "postSwitchLanguage": "Dostupné jazyky",
+
+  "@postSwitchLanguage": {
+    "description": "Přístupový štítek řádku přepínače jazykových verzí na kartě příspěvku, který vypisuje jazyky, v nichž je vícejazyčný příspěvek zadržován."
+  },
+
+  "postEditionsCount": "{count, plural, =1{1 verze} few{{count} verze} other{{count} verzí}}",
+
+  "@postEditionsCount": {
+    "description": "Popisek na kartě příspěvku uvádějící, kolik jazykových verzí má vícejazyčný příspěvek.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+
+  "postOptionsTranslate": "Přeložit tento příspěvek",
+
+  "@postOptionsTranslate": {
+    "description": "Řádek v rozbalovací nabídce příspěvku (pouze u vlastních): otevře editor předvyplněný textem příspěvku jako výchozí bod pro sepsání jeho jazykové verze."
   }
 }

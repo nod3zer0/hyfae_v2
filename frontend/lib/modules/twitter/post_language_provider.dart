@@ -93,6 +93,15 @@ class PostLanguageController extends Notifier<String?> {
     }
   }
 
+  /// Applies a choice for this session only, without persisting it —
+  /// the "translate this" prefill uses this to default the chip to the
+  /// source's other language: a translation session must not silently
+  /// change the author's stored default for every later post.
+  void selectForSession(String? lang) {
+    _selections++;
+    state = normalizeLangOverride(lang);
+  }
+
   /// Applies and remembers a choice. Junk normalizes to null — the
   /// same rejection the backend applies, so the chip can never assert
   /// a tag the wire would silently drop.

@@ -22,6 +22,7 @@ import '../search/search_screen.dart';
 import '../profile/profile_screen.dart';
 import '../wiki/wiki_article_screen.dart';
 import '../wiki/wiki_providers.dart';
+import 'edition_display.dart';
 import 'feed_page_size.dart';
 import 'twitter_compose_screen.dart';
 import 'twitter_discovery_feed_provider.dart';
@@ -208,7 +209,15 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
     // follow time, discovery is a bounded stranger sample). The
     // client-side re-sort that used to live here is gone: live
     // composition cannot be honored by resorting a fixed batch.
-    final List<Post> rankedPosts = feedState.posts;
+    // Edition grouping (i18n ticket 06): a page holding two editions of
+    // one post renders ONE card — the group's members share the feed's
+    // editionRoot key, and the kept card's lazy side-load re-lists the
+    // whole group for the switcher. Done here in the screen, once per
+    // build over the already-fetched page, not in the card builder (an
+    // O(n^2) sibling scan) and not in each feed provider (the same
+    // pass would be copy-pasted four times; this is the single place
+    // every slice's posts already flow through).
+    final List<Post> rankedPosts = groupEditions(feedState.posts);
 
     return Scaffold(
       body: CustomScrollView(

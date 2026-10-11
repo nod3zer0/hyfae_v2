@@ -6,9 +6,11 @@ import 'package:flutter/rendering.dart' show SelectedContent;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
+import '../../../shared/l10n/locale_provider.dart';
 import '../../../shared/models/context_note.dart';
 import '../../../shared/models/post.dart';
 import '../../../shared/models/profile.dart';
+import '../../../shared/providers/post_editions_provider.dart';
 import '../../../shared/utils/npub.dart' as npub;
 import '../../../shared/providers/media_provider.dart';
 import '../../../shared/engine_provider.dart';
@@ -37,8 +39,11 @@ import '../../profile/profile_screen.dart';
 import '../../../src/core/identity/identity_provider.dart';
 import '../../wiki/models/wiki_block.dart';
 import '../../wiki/wiki_anchors.dart';
+import '../edition_display.dart';
 import '../media_viewer_screen.dart';
 import '../post_debug_screen.dart';
+import '../twitter_compose_screen.dart';
+import '../twitter_post_screen.dart';
 import '../post_wiki_context_provider.dart';
 
 class TwitterPostCard extends ConsumerStatefulWidget {
@@ -47,10 +52,12 @@ class TwitterPostCard extends ConsumerStatefulWidget {
     required this.post,
     this.onOpen,
     this.onStartThread,
+    this.onReplyTo,
     this.aggregatedContext,
     this.onTapAuthor,
     this.onTapTag,
     this.onRated,
+    this.initialEdition,
   });
 
   final Post post;
@@ -59,8 +66,22 @@ class TwitterPostCard extends ConsumerStatefulWidget {
   /// Overrides where "Thread" navigates to — defaults to pushing a full-screen
   /// thread view (see [ContentRatingMixin.navigateToThread]). Used when this card
   /// renders as a reply inside an already-open thread, so tapping "Thread" retargets
-  /// the existing compose bar instead of pushing another screen.
-  final VoidCallback? onStartThread;
+  /// the existing compose bar instead of pushing another screen. The argument is
+  /// the edition being displayed when the tap landed (i18n ticket 06): a reply is
+  /// addressed to the edition being read, not the group root.
+  final void Function(Post displayed)? onStartThread;
+
+  /// The reply-target callback for hosts that retarget an existing
+  /// compose bar in place (the thread screen's reply bar). Receives
+  /// the displayed edition for the same reason as [onStartThread];
+  /// when both are set, [onStartThread] wins (it owns navigation).
+  final void Function(Post displayed)? onReplyTo;
+
+  /// An edition to display from the first build (i18n ticket 06):
+  /// when a feed card that navigated here was displaying a non-default
+  /// language edition, this seeds the card's initial display so the
+  /// reading continues. The switcher still works normally on top.
+  final Post? initialEdition;
   final void Function(Profile author)? onTapAuthor;
   final void Function(String tag)? onTapTag;
 
@@ -136,11 +157,106 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
   AppliedLabelView? _spamHidden(AsyncValue<PostLabelsView> labels) =>
       _revealed ? null : _hideLabel(labels);
 
+  /// The card's edition group (i18n ticket 06): members as they arrive
+  /// from the lazy [postEditionsProvider] side-load, null while loading
+  /// or for a post with no editions at all (which render unchanged —
+  /// one member, the post itself, no switcher). Watching means a late
+  /// fetch answer re-renders this card into its grouped shape in
+  /// place; the per-card switch state is below.
+  List<Post>? _editions;
+
+  /// The edition this card currently shows: null means the precedence
+  /// pick (locale hit -> earliest member), which is where every card
+  /// starts and where it returns if the member list changes under it.
+  /// A non-null value is the viewer's per-card switch, and deliberately
+  /// not a global preference — switching one card must not re-language
+  /// the whole feed.
+  Post? _selectedEdition;
+
   @override
-  Post get ratingSubject => widget.post;
+  Post get ratingSubject => _displayPost;
 
   @override
   VoidCallback? get onRatedSelf => widget.onRated;
+
+  @override
+  void initState() {
+    super.initState();
+    // Reading continues across navigation (scope 7): a thread pushed
+    // from a card displaying a non-default edition opens displaying
+    // that edition.
+    _selectedEdition = widget.initialEdition;
+  }
+
+  @override
+  void didUpdateWidget(covariant TwitterPostCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // The feed's list builds without keys, so a recycled State can be
+    // handed a different post — drop the per-card switch rather than
+    // re-languaging the next post's card (the _PlaneResolvedMedia
+    // re-resolve precedent).
+    if (oldWidget.post.id != widget.post.id) {
+      _selectedEdition = widget.initialEdition;
+    } else if (widget.initialEdition != null &&
+        oldWidget.initialEdition?.id != widget.initialEdition!.id) {
+      _selectedEdition = widget.initialEdition;
+    }
+  }
+
+  /// The edition actually rendered: the switched-to member when the
+  /// viewer picked one, else the precedence pick over the group. The
+  /// single source for content, chip, and every action below — the
+  /// mismatch bug (chip says CS while English text renders) is
+  /// unwritable when there is one field and everything reads it.
+  Post get _displayPost => _selectedEdition ?? _autoEdition ?? widget.post;
+
+  /// The precedence pick over the loaded group (scope 3's ladder):
+  /// the edition matching the viewer's resolved locale (exact, then
+  /// primary-subtag — a reader in cs-CZ reads cs), else the earliest
+  /// member. There is no "author default" rung on the wire: an author's
+  /// default language for a group would be a marker no note carries,
+  /// so the ladder bottoms out at the original — recorded in the
+  /// ticket file as a deviation from the scope's middle rung, not
+  /// silently dropped.
+  Post? get _autoEdition {
+    final List<Post>? members = _editions;
+    if (members == null || members.length < 2) return null;
+    final String locale = ref.read(effectiveLocaleProvider).toLanguageTag();
+    return pickDisplayEdition(members, viewerLocaleTag: locale);
+  }
+
+  /// The interaction counts shown on a grouped card, summed over the
+  /// whole edition group (scope 5): ratings, replies and reposts
+  /// belong to the thought, not the translation — a reader must not see
+  /// "3 likes" on the English card and "1 like" on the Czech card of
+  /// one post. This is also why editions being ordinary kind:1 notes
+  /// (spec decision 1) is compatible with the existing rating and
+  /// comment machinery: each edition carries its own counters, and the
+  /// sum is what a group is worth. DEVIATION, recorded in the ticket
+  /// file: post.editions answers EditionSummary rows with no
+  /// engagement, so a side-loaded sibling contributes 0 — the merge is
+  /// wired (any future engagement-carrying row sums in), but today the
+  /// card's own member is the only one with real counters, read from
+  /// the card's own post (fresher than the side-load's copy), so the
+  /// merged count never falls below what the feed row itself showed.
+  int get _groupReplyCount =>
+      _countOverGroup((Post m) => m.replyCount);
+
+  int get _groupRepostCount =>
+      _countOverGroup((Post m) => m.repostCount);
+
+  /// Sums a counter over the held group: the card's own post
+  /// substitutes for its member row (the side-load carries no
+  /// engagement, the feed row does). Ungrouped cards read their own
+  /// post's count.
+  int _countOverGroup(int Function(Post member) read) {
+    final List<Post>? members = _editions;
+    if (members == null || members.length < 2) return read(widget.post);
+    return members.fold<int>(
+      0,
+      (int sum, Post m) => sum + (m.id == widget.post.id ? read(widget.post) : read(m)),
+    );
+  }
 
   /// The prose, clamped to [_proseClampLines] when it overflows, with a
   /// "show more"/"show less" affordance. Overflow is measured, not
@@ -150,7 +266,7 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
   Widget _buildProse() {
     final AppLocalizations l10n = AppLocalizations.of(context);
     final Text prose = Text(
-      widget.post.content,
+      _displayPost.content,
       style: HyfaeText.body,
       maxLines: _expanded ? null : _proseClampLines,
       overflow: _expanded ? TextOverflow.visible : TextOverflow.clip,
@@ -162,7 +278,7 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
       return LayoutBuilder(
         builder: (BuildContext context, BoxConstraints constraints) {
           final TextPainter painter = TextPainter(
-            text: TextSpan(text: widget.post.content, style: HyfaeText.body),
+            text: TextSpan(text: _displayPost.content, style: HyfaeText.body),
             textDirection: TextDirection.ltr,
             maxLines: _proseClampLines,
           )..layout(maxWidth: constraints.maxWidth);
@@ -201,10 +317,28 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
   @override
   void navigateToThread() {
     if (widget.onStartThread != null) {
-      widget.onStartThread!();
-    } else {
-      super.navigateToThread();
+      // The host owns the retarget (thread screens keep one compose
+      // bar); hand it the edition being read so the reply threads
+      // under that edition (scope 7).
+      widget.onStartThread!(_displayPost);
+      return;
     }
+    if (widget.onReplyTo != null) {
+      widget.onReplyTo!(_displayPost);
+      return;
+    }
+    // The default push opens the thread displaying the same edition
+    // the card was showing — reading continues, it does not restart in
+    // another language.
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => TwitterPostScreen(
+          postId: _displayPost.id,
+          autoFocusReply: true,
+          initialEdition: _displayPost,
+        ),
+      ),
+    );
   }
 
   /// The "add context" toolbar button (sketch-gaps ticket 01): resolve
@@ -255,6 +389,30 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
   @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
+    // The edition group side-load (scope 4's lazy ask): one post.editions
+    // request per card, family-cached, so a re-render does not re-ask and
+    // two cards for the same root share one fetch. While loading or absent
+    // the card stands exactly as it did before this ticket — the honest
+    // "show only what is held" rule.
+    List<Post>? editions = ref.watch(postEditionsProvider(widget.post.id)).value;
+    // Membership clamp: the group answer is only THIS card's group when
+    // it contains the card's own post (post.editions of a monolingual
+    // post answers just that post, so a real backend always includes
+    // it — the clamp guards against a foreign or drifted payload
+    // re-languaging a card it does not describe).
+    if (editions != null && !editions.any((Post m) => m.id == widget.post.id)) {
+      editions = null;
+    }
+    _editions = editions;
+    // A switch can outlive its member (a re-fetch answered a smaller
+    // group): fall back to the precedence pick rather than rendering a
+    // post the group no longer holds.
+    if (_selectedEdition != null &&
+        (_editions == null ||
+            !_editions!.any((Post m) => m.id == _selectedEdition!.id))) {
+      _selectedEdition = null;
+    }
+    final Post display = _displayPost;
     final String initials = (widget.post.author.nickname ?? 'AN').length >= 2
         ? (widget.post.author.nickname ?? 'AN').substring(0, 2).toUpperCase()
         : (widget.post.author.nickname ?? 'AN').toUpperCase();
@@ -330,7 +488,7 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                           style: HyfaeText.heading.copyWith(height: 1.2),
                         ),
                         Text(
-                          DateTimeUtils.timeAgo(widget.post.timestamp),
+                          DateTimeUtils.timeAgo(display.timestamp),
                           style: HyfaeText.caption,
                         ),
                         // The declared-language chip (i18n ticket 03):
@@ -339,12 +497,12 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                         // never shown as a silent default, because an
                         // absent label means "the author didn't say",
                         // not English.
-                        if (widget.post.lang != null &&
-                            widget.post.lang!.isNotEmpty) ...<Widget>[
+                        if (display.lang != null &&
+                            display.lang!.isNotEmpty) ...<Widget>[
                           const SizedBox(width: 6),
                           Tooltip(
                             message:
-                                l10n.postLanguageSemantics(widget.post.lang!),
+                                l10n.postLanguageSemantics(display.lang!),
                             child: Container(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 4,
@@ -359,7 +517,7 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                                 ),
                               ),
                               child: Text(
-                                widget.post.lang!.toUpperCase(),
+                                display.lang!.toUpperCase(),
                                 style: HyfaeText.caption.copyWith(
                                   fontSize: 8,
                                   color: HyfaeColors.textMuted,
@@ -386,6 +544,40 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
               ],
             ),
             const SizedBox(height: 7),
+
+            // The edition switcher (scope 4): a compact row of language
+            // chips, one per held member, rendered ONLY on a card whose
+            // group holds more than one edition — a single-language post
+            // shows no switcher at all (absent, not disabled and grey;
+            // that distinction is "this post is monolingual" vs "this
+            // app is broken"). The affordance never promises more than
+            // the node holds: ticket 05's bounded fetch may still be
+            // widening the group, and what is not held is not listed.
+            // Selecting switches THIS card in place (per-card state),
+            // never a global language preference.
+            if (_editions != null && _editions!.length > 1) ...<Widget>[
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Semantics(
+                  label: l10n.postSwitchLanguage,
+                  child: Wrap(
+                    spacing: 4,
+                    runSpacing: 2,
+                    children: <Widget>[
+                      for (final Post member in _editions!)
+                        _EditionChip(
+                          label: (member.lang ?? '?').toUpperCase(),
+                          active: member.id == display.id,
+                          semanticsLabel:
+                              l10n.postLanguageSemantics(member.lang ?? ''),
+                          onTap: () =>
+                              setState(() => _selectedEdition = member),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
 
             // Post text — selectable so a span can be anchored a
             // community note to (sketch-gaps ticket 01); the tap-to-
@@ -441,7 +633,7 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                             sigmaY: 12,
                           ),
                           child: Text(
-                            widget.post.content,
+                            display.content,
                             style: HyfaeText.body,
                           ),
                         ),
@@ -508,14 +700,14 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                 },
               ),
 
-            if (widget.post.media.isNotEmpty) ...<Widget>[
+            if (display.media.isNotEmpty) ...<Widget>[
               const SizedBox(height: 8),
-              if (widget.post.media.length == 1)
+              if (display.media.length == 1)
                 ClipRRect(
                   borderRadius: BorderRadius.circular(8),
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxHeight: 300),
-                    child: _buildMediaTile(widget.post.media.first, 0),
+                    child: _buildMediaTile(display.media.first, 0),
                   ),
                 )
               else
@@ -523,13 +715,13 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                   height: 160,
                   child: ListView.separated(
                     scrollDirection: Axis.horizontal,
-                    itemCount: widget.post.media.length,
+                    itemCount: display.media.length,
                     separatorBuilder: (_, __) =>
                         const SizedBox(width: HyfaeTokens.space2),
                     itemBuilder: (_, i) => ClipRRect(
                       borderRadius: BorderRadius.circular(HyfaeTokens.radiusSm),
                       child: _buildMediaTile(
-                        widget.post.media[i],
+                        display.media[i],
                         i,
                         width: 160,
                         height: 160,
@@ -537,7 +729,7 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                     ),
                   ),
                 ),
-              if (widget.post.media.any(
+              if (display.media.any(
                 (m) => m.sha256 != null && m.sha256!.isNotEmpty,
               ))
                 Padding(
@@ -563,7 +755,7 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                 ),
             ],
 
-            if (widget.post.isBoostedByNetwork) ...<Widget>[
+            if (display.isBoostedByNetwork) ...<Widget>[
               const SizedBox(height: 6),
               Text(
                 l10n.postRankedByNetwork,
@@ -571,12 +763,12 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
               ),
             ],
 
-            if (widget.post.tags.isNotEmpty) ...<Widget>[
+            if (display.tags.isNotEmpty) ...<Widget>[
               const SizedBox(height: 6),
               Wrap(
                 spacing: 4,
                 runSpacing: 4,
-                children: widget.post.tags
+                children: display.tags
                     .map(
                       (tag) => TagChip(
                         tag: tag,
@@ -584,7 +776,7 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                         // (trust-surfacing ticket 01): the viewer's
                         // trust in this post's author under this tag.
                         // Absent when unrated — never zero.
-                        trust: widget.post.authorTrustPerTag[tag],
+                        trust: display.authorTrustPerTag[tag],
                         onTap: widget.onTapTag != null
                             ? () => widget.onTapTag!(tag)
                             : null,
@@ -664,7 +856,7 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                     // Thread (was "Reply") — always visible, opens/retargets the thread
                     ActionButton(
                       icon: Icons.chat_bubble_outline,
-                      label: l10n.postActionThread(widget.post.replyCount),
+                      label: l10n.postActionThread(_groupReplyCount),
                       onPressed: navigateToThread,
                     ),
                     const SizedBox(width: 12),
@@ -678,7 +870,7 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                     // Quote/Repost
                     ActionButton(
                       icon: Icons.repeat,
-                      label: '${widget.post.repostCount}',
+                      label: '$_groupRepostCount',
                       onPressed: showQuoteDialog,
                     ),
                     const SizedBox(width: 12),
@@ -814,6 +1006,14 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
 
   void _showPostOptionsSheet() {
     final AppLocalizations l10n = AppLocalizations.of(context);
+    // "Translate this" is offered on own posts only (scope 6): the
+    // author is translating their own words. On a stranger's post the
+    // affordance would invite a machine-translation flow this spec
+    // explicitly excludes, so the row is absent, not disabled.
+    final String? selfPubkey =
+        (ref.read(identityProvider).value?['pubkey']) as String?;
+    final bool isOwn = selfPubkey != null &&
+        selfPubkey == _displayPost.author.pubkey;
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: HyfaeColors.card,
@@ -821,6 +1021,33 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
+            if (isOwn)
+              ListTile(
+                leading: const Icon(
+                  Icons.translate,
+                  color: HyfaeColors.textMuted,
+                ),
+                title: Text(
+                  l10n.postOptionsTranslate,
+                  style: const TextStyle(color: HyfaeColors.text, fontSize: 13),
+                ),
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  // Prefill, not blank-on-reference: the author is
+                  // translating, not starting over. The composer gets
+                  // the displayed edition's text, translateOf pinned to
+                  // it, and the language chip defaulted to a DIFFERENT
+                  // language than the source (an edition in the same
+                  // language as its original is noise on the wire).
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => TwitterComposeScreen(
+                        translateOf: _displayPost,
+                      ),
+                    ),
+                  );
+                },
+              ),
             ListTile(
               leading: const Icon(
                 Icons.flag_outlined,
@@ -1361,6 +1588,51 @@ class _AuthorTrustSheet extends StatelessWidget {
               label: Text(l10n.authorTrustViewProfile),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// One language chip in a grouped card's edition switcher (i18n ticket
+/// 06): the member's declared language, uppercase, visually distinct
+/// when it is the edition being rendered. Tapping it switches that one
+/// card's content in place.
+class _EditionChip extends StatelessWidget {
+  const _EditionChip({
+    required this.label,
+    required this.active,
+    required this.semanticsLabel,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool active;
+  final String semanticsLabel;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        decoration: BoxDecoration(
+          color: active ? HyfaeColors.accentDim : HyfaeColors.spore,
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(
+            color: active ? HyfaeColors.accent : HyfaeColors.border,
+            width: 0.5,
+          ),
+        ),
+        child: Text(
+          label,
+          style: HyfaeText.caption.copyWith(
+            fontSize: 9,
+            letterSpacing: 0.5,
+            color: active ? HyfaeColors.accent : HyfaeColors.textMuted,
+            fontWeight: active ? FontWeight.w600 : FontWeight.w400,
+          ),
         ),
       ),
     );

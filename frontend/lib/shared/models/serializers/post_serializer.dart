@@ -122,6 +122,15 @@ class PostSerializer {
       lang: (note['Lang']?.toString().isEmpty ?? true)
           ? null
           : note['Lang']?.toString(),
+      // The edition-group key (i18n tickets 04/06): a flat engagement
+      // sibling of the note, present only on feed rows whose post has
+      // editions. Absent means monolingual — or a payload from a path
+      // that carries no engagement rows (post.get nests them under
+      // "post", which fromEngagement receives as the engagement map,
+      // so post.get rows resolve here too).
+      editionRoot: (engagement['editionRoot']?.toString().isEmpty ?? true)
+          ? null
+          : engagement['editionRoot']?.toString(),
       // Real kind-0 metadata when the backend ingested it
       // (kind-0-profiles ticket 03); the npub spelling of the pubkey
       // otherwise — never the old fabricated 8-hex stub, which made

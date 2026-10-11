@@ -19,7 +19,16 @@ import 'twitter_feed_provider.dart';
 import 'widgets/tag_alias_sheet.dart';
 
 class TwitterComposeScreen extends ConsumerStatefulWidget {
-  const TwitterComposeScreen({super.key});
+  const TwitterComposeScreen({super.key, this.translateOf});
+
+  /// The post being translated (i18n ticket 06, scope 6): set when the
+  /// composer was opened through "Translate this post" on one of the
+  /// viewer's own posts. Prefills the content with the source text
+  /// (the author is translating, not starting over), pins the new
+  /// post's translateOf to the source's id, and defaults the language
+  /// chip to a DIFFERENT language than the source's — an edition in
+  /// the same language as its original is noise on the wire.
+  final Post? translateOf;
 
   @override
   ConsumerState<TwitterComposeScreen> createState() =>
@@ -52,6 +61,29 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
   @override
   void initState() {
     super.initState();
+    // "Translate this" prefill (scope 6): the source text as the
+    // starting draft, and the language chip defaulted to the other
+    // language we ship — the source's own language would create an
+    // edition that says nothing new.
+    final Post? source = widget.translateOf;
+    if (source != null) {
+      _contentController.text = source.content;
+      _selectedTags.addAll(source.tags);
+      final String? sourceLang =
+          (source.lang == null || source.lang!.isEmpty) ? null : source.lang;
+      final String next = switch (sourceLang) {
+        'cs' => 'en',
+        _ => 'cs',
+      };
+      // Session-only, not select(): select persists the choice as the
+      // author's new default, and a translation session must not
+      // silently change the default for every later post.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          ref.read(postLanguageProvider.notifier).selectForSession(next);
+        }
+      });
+    }
     // The browser tier's one-time prompt check rides the first compose
     // open (native stays idle — delivery is the app bundle there).
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -311,6 +343,12 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
         tags: _selectedTags.isNotEmpty ? _selectedTags : null,
         media: media.isNotEmpty ? media : null,
         mentionsPostId: mentionsPostId.isEmpty ? null : mentionsPostId,
+        // The translated post (i18n ticket 04): the e-tag link that
+        // makes this an edition rather than an ordinary post. The
+        // backend's resolveEdition rejects a target this node does not
+        // hold — and the source is one of the viewer's own posts, so
+        // it is held by construction.
+        translateOf: widget.translateOf?.id,
         // The declared language (i18n ticket 03): the chip's state,
         // null emitting no NIP-32 tag at all — the honest unspecified.
         lang: ref.read(postLanguageProvider),

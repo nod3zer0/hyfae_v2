@@ -30,11 +30,22 @@ const int _maxVisualIndentLevels = 6;
 const double _indentPerLevel = 14.0;
 
 class TwitterPostScreen extends ConsumerStatefulWidget {
-  const TwitterPostScreen({super.key, required this.postId, this.autoFocusReply = false});
+  const TwitterPostScreen({
+    super.key,
+    required this.postId,
+    this.autoFocusReply = false,
+    this.initialEdition,
+  });
 
   final String postId;
   final bool autoFocusReply;
 
+  /// A root edition to open the thread on (i18n ticket 06, scope 7):
+  /// when the feed card that pushed this screen was displaying a
+  /// non-default language edition, the thread opens displaying that
+  /// same edition — the reading continues where the card left off.
+  /// Null opens the precedence pick (viewer locale, else original).
+  final Post? initialEdition;
   @override
   ConsumerState<TwitterPostScreen> createState() => _TwitterPostScreenState();
 }
@@ -268,7 +279,7 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
           child: TwitterPostCard(
             post: reply.copyWith(replyCount: childrenOf[reply.id]?.length ?? 0),
             onOpen: () {},
-            onStartThread: () => _setReplyTarget(reply),
+            onStartThread: (Post displayed) => _setReplyTarget(displayed),
             onRated: _fetchPostAndReplies,
           ),
         ),
@@ -432,14 +443,27 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
               child: Center(child: CircularProgressIndicator(color: HyfaeColors.accent)),
             )
           else if (_rootPost != null) ...[
-            TwitterPostCard(
-              post: _rootPost!.copyWith(replyCount: childrenOf[widget.postId]?.length ?? 0),
-              onOpen: () {},
-              onStartThread: () => _setReplyTarget(_rootPost!),
-              // Rating the root changes its aggregate (and the author's
-              // trust); re-fetch the thread so the compass badge shows
-              // the new one instead of the stale copy.
-              onRated: _fetchPostAndReplies,
+            Builder(
+              builder: (BuildContext context) {
+                final Post root = _rootPost!;
+                return TwitterPostCard(
+                  post: root.copyWith(
+                    replyCount: childrenOf[widget.postId]?.length ?? 0,
+                  ),
+                  // The thread opens displaying the edition the feed
+                  // card was showing (initialEdition, scope 7) — reading
+                  // continues across the navigation.
+                  initialEdition: widget.initialEdition,
+                  onOpen: () {},
+                  // Replying targets the edition being read (scope 7):
+                  // a Czech reader replying to the Czech edition threads
+                  // under that edition, not silently under the English
+                  // original. The card tells this screen which edition
+                  // is displayed at the moment "Thread" was tapped.
+                  onStartThread: (Post displayed) => _setReplyTarget(displayed),
+                  onRated: _fetchPostAndReplies,
+                );
+              },
             ),
             // The "not specified" reading (i18n ticket 03): the card's
             // language chip shows only a declared language, so the

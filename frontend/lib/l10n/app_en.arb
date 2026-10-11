@@ -4513,5 +4513,28 @@
 
   "@postLanguageNotSpecified": {
     "description": "Tooltip on the post card's language affordance when a post declares none. An absent label is unspecified, never 'English'."
+  },
+
+  "postSwitchLanguage": "Available languages",
+
+  "@postSwitchLanguage": {
+    "description": "Semantic label on a post card's edition-switcher row, which lists the languages a multilingual post is held in."
+  },
+
+  "postEditionsCount": "{count, plural, =1{1 edition} other{{count} editions}}",
+
+  "@postEditionsCount": {
+    "description": "Caption on a post card stating how many language editions a multilingual post has.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+
+  "postOptionsTranslate": "Translate this post",
+
+  "@postOptionsTranslate": {
+    "description": "Row in the post's overflow menu (own posts only): opens the composer prefilled with the post's text as a starting point for writing another language edition of it."
   }
 }

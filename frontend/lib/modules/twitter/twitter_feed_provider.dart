@@ -104,6 +104,7 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
     List<MediaAttachment>? media,
     String? mentionsPostId,
     String? lang,
+    String? translateOf,
   }) async {
     final Post localPost = Post(
       id: 'local-${DateTime.now().microsecondsSinceEpoch}',
@@ -133,6 +134,8 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
                   'media': media.map((m) => m.toJson()).toList(),
                 if (mentionsPostId != null && mentionsPostId.isNotEmpty)
                   'mentionsPostId': mentionsPostId,
+                if (translateOf != null && translateOf.isNotEmpty)
+                  'translateOf': translateOf,
                 if (lang != null && lang.isNotEmpty) 'lang': lang,
               },
             ),
