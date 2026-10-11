@@ -680,3 +680,63 @@ func TestStartEventPump_DiscoverySubDropsFollowedAuthorCopy(t *testing.T) {
 		}
 	}
 }
+
+// TestStartEventPump_RecordsNoteOrigins (i18n ticket 08, seam 3): a
+// note that reaches DeliverEvent lands its serving relay in
+// note_origins — relay provenance survives the pump, the refinement
+// ticket 05 recorded. The empty rendezvous plan falls back to the
+// bootstrap seeds and the fake dialer answers every address with the
+// same conn, so the note is stamped by whichever endpoint's reader
+// wins the shared feed channel — the assertion is exactly one
+// origin row (seen is seen, whoever served it), not a specific ID.
+func TestStartEventPump_RecordsNoteOrigins(t *testing.T) {
+	id, err := identity.Generate()
+	if err != nil {
+		t.Fatalf("identity.Generate: %v", err)
+	}
+	view := network.NewNetworkView()
+	view.SetTransportUsable(network.TransportWSS, true)
+	conn := &fakeFeedConn{feed: make(chan network.Note, 16)}
+	mgr := network.NewConnectionManager(network.NewRendezvous(view, id.Signer.Pubkey(), nil), view)
+	mgr.RegisterDialer(feedDialer{conn: conn})
+
+	store, err := sqlstore.NewStore(":memory:")
+	if err != nil {
+		t.Fatalf("sqlstore.NewStore: %v", err)
+	}
+	t.Cleanup(func() { store.Close() })
+
+	// An engine with the post module installed so a delivered kind:1
+	// is an ordinary ingest (the discovery-ring path is NOT under test
+	// here; origins belong to notes that reach DeliverEvent).
+	e, err := engine.New(map[string]module.ModuleInfo{
+		"post": (&post.Post{}).HyfaeModule(),
+	},
+		engine.WithSigner(id.Signer),
+		engine.WithPublisher(&enginetest.FakeNetwork{}),
+		engine.WithStore(store),
+	)
+	if err != nil {
+		t.Fatalf("engine.New: %v", err)
+	}
+	t.Cleanup(func() { e.Shutdown(context.Background()) })
+
+	pumpDone := make(chan struct{})
+	// No follows: the posts sub's authors set is self alone, so the
+	// simplest observable path is a note authored by this identity —
+	// it reaches DeliverEvent (not the discovery ring) and the pump
+	// records its origins on the way in.
+	stop := startEventPump(mgr, e, []int{1}, id.Signer.Pubkey(), nil, pumpDone, discoverySink{store: store})
+	t.Cleanup(func() {
+		stop()
+		<-pumpDone
+	})
+
+	own := signedNote(t, 1)
+	own.Author = social.Contact{Node: social.NewNode(id.Signer.Pubkey(), "")}
+	conn.feed <- own
+	pollFor(t, func() bool {
+		origins, err := store.Notes().OriginsFor(context.Background(), own.ID)
+		return err == nil && len(origins) == 1 && origins[0] != ""
+	}, "the note's origin row naming the serving relay")
+}

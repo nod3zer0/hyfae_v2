@@ -528,3 +528,26 @@ CREATE TABLE IF NOT EXISTS contribution_ledger (
     served_at INTEGER NOT NULL DEFAULT (unixepoch())
 );
 CREATE INDEX IF NOT EXISTS idx_contribution_peer ON contribution_ledger(peer);
+
+-- Relay provenance for notes (i18n ticket 08): one row per (note,
+-- relay) this node observed serving that note. The note's content is
+-- stored whole in notes.raw_event, but WHICH relay served it is local
+-- observation metadata that previously died at the event pump - this
+-- table is what survives it, so post.editions' sibling fetch can
+-- prefer the relays where the original was actually seen (ticket 05
+-- scope 3's recorded refinement). Both FK directions are deliberate
+-- no-FKs, mirroring post_editions' own reasoning: relay_id carries no
+-- cascade because a relay row leaving must not erase the observation
+-- (GetHistoricalRelays reconstructs unknown-hint relays from the bare
+-- ID), and note_id carries no FK at all because relay backfill
+-- pruning must not erase the record of where a pruned note was seen -
+-- a later re-fetch can still ask there. Rows are append-only and
+-- idempotent: seen is seen.
+CREATE TABLE IF NOT EXISTS note_origins (
+    note_id  TEXT NOT NULL,
+    relay_id TEXT NOT NULL,
+    seen_at  INTEGER NOT NULL DEFAULT (unixepoch()),
+    PRIMARY KEY (note_id, relay_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_note_origins_note ON note_origins(note_id);

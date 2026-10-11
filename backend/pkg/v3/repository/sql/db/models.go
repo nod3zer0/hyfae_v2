@@ -89,6 +89,12 @@ type NoteEmbedding struct {
 	Vector string
 }
 
+type NoteOrigin struct {
+	NoteID  string
+	RelayID string
+	SeenAt  int64
+}
+
 type NoteTag struct {
 	NoteID string
 	Tag    string

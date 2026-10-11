@@ -1,7 +1,7 @@
 # 08: Note origins — persisting relay provenance for the edition fetch
 
 Type: task
-Status: in progress
+Status: done
 Blocked by: 05
 
 ## Question

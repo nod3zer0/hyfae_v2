@@ -159,24 +159,24 @@ because it is the one piece that touches the network layer's contract.
   resolve bind params inside json_each — the documented
   DeleteByKindOutsideAuthors precedent; query text lives in
   queries/editions.sql for documentation).
-- **Relay planning (scope 3), with a recorded deviation.** The
-  ticket's "prefer where the original was seen (Note.SeenOn)" cannot
-  be implemented at the module layer: relay provenance does not
-  survive the event pump. The pump (startEventPump in
-  cmd/hyfae_ffi) unmarshals Raw and calls DeliverEvent with the bare
-  event — SeenOn is dropped before any module sees the note. The
-  network layer's own NoteStore (netNotes) does retain provenance
-  (Subscriber.store.Put merges it), but it lives behind the FFI
-  composition root, unreachable from a module. THE PLAN:
+- **Relay planning (scope 3), with a recorded deviation — SUPERSEDED
+  by ticket 08.** The ticket's "prefer where the original was seen
+  (Note.SeenOn)" could not be implemented at the module layer at the
+  time: relay provenance did not survive the event pump. The pump
+  (startEventPump in cmd/hyfae_ffi) unmarshals Raw and calls
+  DeliverEvent with the bare event — SeenOn was dropped before any
+  module saw the note. The plan shipped then:
   QueryHistorical mode (thread-home hints when a caller has them)
   + FallbackToBootstrap, with the cost-of-a-miss reasoning the
   ticket asks recorded in the code comment: a bootstrap query for
   a miss is one bounded REQ; never finding a stranger's translation
-  is the failure the ticket exists to fix. Seeding RelayHints from
-  SeenOn is the refinement once the pump carries provenance —
-  deliberately not built here (threading provenance through
-  DeliverEvent changes the engine's delivery contract for one
-  consumer).
+  is the failure the ticket exists to fix. Ticket 08 (the product
+  owner's follow-up) made the refinement real WITHOUT changing
+  DeliverEvent's contract: the pump writes n.SeenOn into a
+  note_origins table through the store (a second sink role beside
+  the discovery ring), and fetchEditionSiblings seeds its
+  RelayHints from OriginsFor — hints-first planning, the
+  bootstrap fallback still standing behind it.
 - **On-demand edition fetch (scope 4).** post.editions now runs a
   bounded network pass after the held-group read: one #e query per
   held member (historical mode, bootstrap fallback, cap

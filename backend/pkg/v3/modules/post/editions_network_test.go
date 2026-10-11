@@ -249,3 +249,72 @@ func TestPost_EditionsFetchSurvivesASilentRelay(t *testing.T) {
 		t.Fatalf("editions = %d members, want the held pair (held-only stands on failure): %+v", len(resp.Editions), resp.Editions)
 	}
 }
+
+// TestPost_EditionsFetchSeedsRelayHintsFromOrigins (i18n ticket 08,
+// seam 4): a held original whose note_origins name a relay seeds the
+// fetch's RelayHints with exactly those ids - the refinement ticket
+// 05 recorded, now real. The scripted relay's view is empty, so the
+// ONLY way the query's plan contains a relay is the hint rung
+// (GetHistoricalRelays consults hints first, reconstructing unknown
+// ids from the bare value).
+func TestPost_EditionsFetchSeedsRelayHintsFromOrigins(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice, rconn := newEditionFetchUser(t, net, nil)
+
+	var created post.CreateResponse
+	alice.handle(t, "create", post.CreateRequest{Content: "original", Lang: "en"}, &created)
+
+	// The original was observed on this relay - the row the pump
+	// writes from Note.SeenOn.
+	if err := alice.store.Notes().SaveOrigins(context.Background(), created.Note.ID, []string{"wss://seen-here.example"}); err != nil {
+		t.Fatalf("SaveOrigins: %v", err)
+	}
+
+	var resp post.EditionsResponse
+	alice.handle(t, "editions", post.EditionsRequest{ID: created.Note.ID}, &resp)
+	if len(resp.Editions) != 1 {
+		t.Fatalf("editions = %d members, want the held original alone: %+v", len(resp.Editions), resp.Editions)
+	}
+
+	// The REQ the module actually sent: its RelayHints carry the
+	// observed origin. The recording conn is what every dialed relay
+	// answers with, so the recorded filter IS the filter the plan's
+	// first relay was handed.
+	filters := rconn.recorded()
+	if len(filters) == 0 {
+		t.Fatal("post.editions never asked the network for siblings")
+	}
+	found := false
+	for _, f := range filters {
+		for _, hint := range f.RelayHints {
+			if hint == "wss://seen-here.example" {
+				found = true
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("no recorded REQ carried the origin relay hint %q (filters: %+v)", "wss://seen-here.example", filters)
+	}
+}
+
+// TestPost_EditionsFetchWithoutOriginsKeepsTheFallbackPlan (the
+// negative half of ticket 08 seam 4): an original with NO recorded
+// origins - a locally-created one, exactly what the sibling test
+// above starts with - asks with no RelayHints at all, the pre-ticket
+// bootstrap-fallback plan unchanged.
+func TestPost_EditionsFetchWithoutOriginsKeepsTheFallbackPlan(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice, rconn := newEditionFetchUser(t, net, nil)
+
+	var created post.CreateResponse
+	alice.handle(t, "create", post.CreateRequest{Content: "original", Lang: "en"}, &created)
+
+	var resp post.EditionsResponse
+	alice.handle(t, "editions", post.EditionsRequest{ID: created.Note.ID}, &resp)
+
+	for _, f := range rconn.recorded() {
+		if len(f.RelayHints) > 0 {
+			t.Fatalf("REQ carried RelayHints %v for an original with no recorded origins - the fallback plan must be unchanged", f.RelayHints)
+		}
+	}
+}

@@ -515,6 +515,39 @@ func (r *sqlNoteRepo) SaveEdition(ctx context.Context, editionID, originalID str
 	})
 }
 
+// ─── note origins (i18n ticket 08) ─────────────────────────────────────────────
+
+// SaveOrigins records the relays a note was observed on, one idempotent
+// row per (note, relay): the pump's delivery loop calls it with n.SeenOn
+// before the note's event reaches the engine, so relay provenance —
+// local observation metadata the note's own storage never carried —
+// survives into a table the edition fetch can seed its RelayHints from
+// (ticket 05 scope 3's recorded refinement). No gate, no delete: seen
+// is seen, and both sides of the row outlive their referents by design
+// (see note_origins in schema.sql).
+func (r *sqlNoteRepo) SaveOrigins(ctx context.Context, noteID string, relayIDs []string) error {
+	for _, relayID := range relayIDs {
+		if relayID == "" {
+			continue
+		}
+		if err := r.q.SaveNoteOrigins(ctx, db.SaveNoteOriginsParams{
+			NoteID:  noteID,
+			RelayID: relayID,
+		}); err != nil {
+			return fmt.Errorf("save note origin: %w", err)
+		}
+	}
+	return nil
+}
+
+// OriginsFor answers the relays a note was observed on, most recent
+// first — the RelayHints seed for the edition sibling fetch. An
+// unknown note answers empty, never an error: no origins is the
+// pre-ticket state and every caller degrades to its existing plan.
+func (r *sqlNoteRepo) OriginsFor(ctx context.Context, noteID string) ([]string, error) {
+	return r.q.ListNoteOrigins(ctx, noteID)
+}
+
 // EditionGroup walks the connected component of edition edges around
 // id: BFS over both directions of every edge (an edition points at its
 // original; the group read must also walk originals' other editions,

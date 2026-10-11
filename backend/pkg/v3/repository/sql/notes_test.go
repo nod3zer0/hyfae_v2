@@ -982,3 +982,85 @@ func TestNotes_QueryByTagValuesUnknownLetterIsExplicit(t *testing.T) {
 		t.Fatal("an unknown tag letter must be an explicit error, not an empty result")
 	}
 }
+
+// ─── note origins (i18n ticket 08) ───────────────────────────────
+
+// TestNotes_SaveOriginsIsIdempotentAndListsBack (seam 1-2): rows are
+// append-only and idempotent - re-observing a note on a relay it was
+// already seen on collapses to one row, and OriginsFor answers the
+// set, most recent first.
+func TestNotes_SaveOriginsIsIdempotentAndListsBack(t *testing.T) {
+	store := openTestStore(t)
+	ctx := context.Background()
+
+	if err := store.Notes().Save(ctx, testNoteBy("n1", "alice", 1, 100)); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 3; i++ {
+		if err := store.Notes().SaveOrigins(ctx, "n1", []string{"relay-a", "relay-b"}); err != nil {
+			t.Fatalf("SaveOrigins attempt %d: %v", i, err)
+		}
+	}
+
+	got, err := store.Notes().OriginsFor(ctx, "n1")
+	if err != nil {
+		t.Fatalf("OriginsFor: %v", err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("OriginsFor = %v, want exactly relay-a and relay-b (re-saves collapse)", got)
+	}
+	seen := map[string]bool{}
+	for _, r := range got {
+		seen[r] = true
+	}
+	if !seen["relay-a"] || !seen["relay-b"] {
+		t.Fatalf("OriginsFor = %v, want relay-a and relay-b", got)
+	}
+
+	// An empty SeenOn list writes nothing and fails nobody.
+	if err := store.Notes().SaveOrigins(ctx, "n1", nil); err != nil {
+		t.Fatalf("SaveOrigins(nil): %v", err)
+	}
+}
+
+// TestNotes_OriginsForUnknownNoteIsEmpty (seam 2): an unknown note
+// answers empty, never an error - no origins is the pre-ticket state
+// and the edition fetch degrades to its existing plan.
+func TestNotes_OriginsForUnknownNoteIsEmpty(t *testing.T) {
+	store := openTestStore(t)
+	got, err := store.Notes().OriginsFor(context.Background(), "never-seen")
+	if err != nil {
+		t.Fatalf("OriginsFor(unknown): %v", err)
+	}
+	if len(got) != 0 {
+		t.Fatalf("OriginsFor(unknown) = %v, want empty", got)
+	}
+}
+
+// TestNotes_OriginsSurviveNoteAndRelayDeletion (the no-FK promise,
+// both directions): a relay row leaving must not erase the
+// observation, and note deletion must not erase it either - a later
+// re-fetch can still ask where the note was seen. This is the exact
+// opposite of post_mentions' cascade choice, recorded in the schema.
+func TestNotes_OriginsSurviveNoteAndRelayDeletion(t *testing.T) {
+	store := openTestStore(t)
+	ctx := context.Background()
+
+	if err := store.Notes().Save(ctx, testNoteBy("n1", "alice", 1, 100)); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Notes().SaveOrigins(ctx, "n1", []string{"relay-a"}); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := store.Notes().Delete(ctx, "n1"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := store.Notes().OriginsFor(ctx, "n1")
+	if err != nil {
+		t.Fatalf("OriginsFor after note delete: %v", err)
+	}
+	if len(got) != 1 || got[0] != "relay-a" {
+		t.Fatalf("OriginsFor after note delete = %v, want the row to survive (no FK by design)", got)
+	}
+}

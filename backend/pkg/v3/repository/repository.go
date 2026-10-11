@@ -256,6 +256,23 @@ type NoteRepository interface {
 	// wire query; an empty tag-values map answers empty.
 	QueryByTagValues(ctx context.Context, tagValues map[string][]string, filter network.Filter) ([]network.Note, error)
 
+	// --- Note origins (i18n ticket 08) ---
+
+	// SaveOrigins records the relays a note was observed on, one
+	// idempotent row per (note, relay): the event pump's delivery loop
+	// calls it with Note.SeenOn, so relay provenance survives into
+	// storage — the refinement ticket 05 recorded ("prefer where the
+	// original was seen"), which needed exactly this to exist. No gate,
+	// no delete: seen is seen, and both sides of a row outlive their
+	// referents by design (relay backfill pruning must not erase the
+	// record of where a pruned note was seen).
+	SaveOrigins(ctx context.Context, noteID string, relayIDs []string) error
+	// OriginsFor answers the relays a note was observed on, most
+	// recent first — the RelayHints seed for the edition sibling fetch.
+	// An unknown note answers empty, never an error: no origins is the
+	// pre-ticket state and every caller degrades to its existing plan.
+	OriginsFor(ctx context.Context, noteID string) ([]string, error)
+
 	// --- Community notes (sketch-gaps ticket 01) ---
 
 	// SaveCommunityNote upserts author's current community note on one

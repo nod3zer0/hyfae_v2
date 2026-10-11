@@ -673,7 +673,7 @@ func runRetentionPass(e *v3engine.Engine, tags []string) {
 // — a follow.add/remove fires OnFollowsChanged, which replans the
 // pump, so it stays current within a session, but a follow acquired by
 // another client between replans is invisible until the next replan.
-func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds []int, self string, follows *social.FollowGraph, pumpDone chan struct{}, discovery discoverySink) (stop func()) {
+func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds []int, self string, follows *social.FollowGraph, pumpDone chan struct{}, sink discoverySink) (stop func()) {
 	// The startup cutoff: everything older than this is history the
 	// backfill owns, not the live tail.
 	since := time.Now().Add(-time.Minute)
@@ -694,7 +694,7 @@ func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds [
 	// discovery sink (the pump harness tests that assert wire shape
 	// only) still stands the sub so the wire split stays observable,
 	// but drops the events.
-	if discovery.enabled() {
+	if sink.enabled() {
 		if sub, err := conn.Subscribe(network.Filter{Kinds: []int{postKind}, Since: since}); err != nil {
 			log.Printf("Discovery sampling not started (relay subscription failed: %v) — the discovery tab stays empty this session\n", err)
 		} else {
@@ -750,7 +750,7 @@ func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds [
 				// non-nil Authors even at day zero). A note the module
 				// subs also saw is deduped above before this branch,
 				// so the ring only ever receives the strangers' copy.
-				isDiscoverySub := discovery.enabled() && sub.Filter.Authors == nil &&
+				isDiscoverySub := sink.enabled() && sub.Filter.Authors == nil &&
 					len(sub.Filter.Kinds) == 1 && sub.Filter.Kinds[0] == postKind
 				for n := range sub.Notes {
 					if n.ID != "" {
@@ -783,9 +783,18 @@ func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds [
 					// harmless no-op.
 					followed := follows != nil && follows.IsFollowing(self, n.Author.Node.Pubkey)
 					if isDiscoverySub && n.Author.Node.Pubkey != self && !followed {
-						discovery.ingest(n)
+						sink.ingest(n)
 						continue
 					}
+					// Relay provenance (i18n ticket 08): record which
+					// relays served this note before the bare event
+					// goes into the engine — the note's own storage
+					// carries no SeenOn, so this write is the only
+					// survival path. Every note that reaches
+					// DeliverEvent gets it; discovery-ring notes
+					// (routed above) never do, and their origins are
+					// never asked for.
+					sink.recordOrigins(n)
 					var evt nostr.Event
 					if err := json.Unmarshal(n.Raw, &evt); err != nil {
 						continue // not a signed event this engine could ever dispatch
@@ -833,6 +842,10 @@ func clearDiscoveryFor(store *sqlstore.SQLStore, follows *social.FollowGraph, se
 // same store; ingest is synchronous and best-effort: a Save failure
 // is logged and the note is dropped, never propagated — the sample is
 // lossy by design and a failed write is one stranger's post not shown.
+// discoverySink is the pump's store-backed observation writer, with
+// two roles: discovery routing (ingest) and relay provenance
+// (recordOrigins). Both are pump observations about a note this
+// process saw on the wire, written through the same store handle.
 type discoverySink struct {
 	store *sqlstore.SQLStore
 }
@@ -840,6 +853,24 @@ type discoverySink struct {
 // nil for the pump harness's wire-shape assertions: the caller passes
 // discoverySink{} (a nil store) to stand the sub without a ring.
 func (d discoverySink) enabled() bool { return d.store != nil }
+
+// recordOrigins persists which relays a note was observed on (i18n
+// ticket 08): the refinement ticket 05 recorded — "prefer where the
+// original was seen" needs Note.SeenOn to survive the pump, because
+// the engine's DeliverEvent carries the bare event and provenance
+// dies there. Best-effort and logged, never a failed delivery: a
+// hint that failed to record degrades to the edition fetch's
+// bootstrap fallback, which still stands behind it.
+func (d discoverySink) recordOrigins(n network.Note) {
+	if d.store == nil || len(n.SeenOn) == 0 {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := d.store.Notes().SaveOrigins(ctx, n.ID, n.SeenOn); err != nil {
+		log.Printf("Note origin recording: %v\n", err)
+	}
+}
 
 func (d discoverySink) ingest(n network.Note) {
 	if d.store == nil {

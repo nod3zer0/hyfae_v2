@@ -85,14 +85,11 @@ func (p *Post) handleEditions(ctx context.Context, req EditionsRequest) (Edition
 
 	// The network pass (ticket 05 scope 4): only when there is a group
 	// to widen and a network host to ask. Historical mode + bootstrap
-	// fallback is the relay plan: the sibling edition is most likely on
-	// a relay that carried the original, and RelayHints would be the
-	// precise expression of that — but relay provenance (SeenOn) does
-	// not survive the event pump into module storage (the pump
-	// unmarshals Raw and delivers the bare event), so the plan cannot
-	// be seeded from it at this layer. The recorded deviation in the
-	// ticket file: bootstrap + historical is the plan, seen-on hints
-	// would be the refinement once the pump carries provenance.
+	// fallback is the relay plan, now seeded with relay hints from
+	// note_origins (ticket 08 made the pump's SeenOn observation
+	// survive into storage — the refinement ticket 05 recorded as a
+	// deviation is the plan's own hint rung, live): the sibling
+	// edition is most likely on a relay that carried the original.
 	if len(notes) > 0 && p.conn != nil {
 		// The pass runs under its own budget and the op answers the
 		// moment either side wins: ConnectionManager.Query takes no
@@ -180,6 +177,17 @@ func (p *Post) fetchEditionSiblings(ctx context.Context, group []network.Note) i
 
 	stored := 0
 	for _, member := range group {
+		// The relay plan's own hint rung (ticket 05 scope 3, made real
+		// by ticket 08): the sibling edition is most likely on a relay
+		// that carried the original, and note_origins holds exactly
+		// that observation (the pump records it from Note.SeenOn).
+		// GetHistoricalRelays consults hints first; empty origins — a
+		// locally-created original, or storage from before the table
+		// existed — degrade to the fallback plan below, unchanged.
+		hints, err := p.notes.OriginsFor(ctx, member.ID)
+		if err != nil {
+			hints = nil // a failed read is the pre-ticket plan, not a failed op
+		}
 		notes, err := p.conn.Query(network.Filter{
 			Kinds:     []int{Kind},
 			TagValues: map[string][]string{"e": {member.ID}},
@@ -189,7 +197,8 @@ func (p *Post) fetchEditionSiblings(ctx context.Context, group []network.Note) i
 			// of never asking is never finding a stranger's
 			// translation, which is the entire point of the ticket.
 			FallbackToBootstrap: true,
-			Limit:               maxEditionFetch,
+			RelayHints:           hints,
+			Limit:                maxEditionFetch,
 		})
 		if err != nil {
 			continue // one member's failed fan-in never fails the op
