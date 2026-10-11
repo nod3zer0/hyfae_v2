@@ -1,0 +1,123 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../shared/engine_provider.dart';
+import '../../shared/models/post.dart';
+import '../../shared/models/serializers/post_serializer.dart';
+import '../../src/core/contracts/backend_contracts.dart';
+import '../../src/core/contracts/backend_endpoints.dart';
+import 'feed_filter_provider.dart';
+import 'feed_page_size.dart';
+import 'twitter_feed_provider.dart';
+
+/// The multi-tag feed (pinned-tags overhaul ticket 11, changes B and
+/// C): the aggregate tabs and the Home slice — both are a post.feed
+/// over a SET of tags (any-of), the backend's day-one Tags/MatchAll
+/// shape. Kept beside the tag feed provider, its family sibling: the
+/// single-tag controller is keyed by the tag string, this one is
+/// keyed by the tag set itself (aggregates by their member list, so
+/// editing members changes the family key and the feed rebuilds
+/// fresh — and Home by its singleton below).
+final twitterMultiTagFeedProvider = NotifierProvider.autoDispose
+    .family<TwitterMultiTagFeedController, TwitterFeedState, List<String>>(
+  (List<String> tags) => TwitterMultiTagFeedController(tags),
+);
+
+class TwitterMultiTagFeedController extends Notifier<TwitterFeedState> {
+  TwitterMultiTagFeedController(this.tags);
+
+  final List<String> tags;
+  StreamSubscription<EngineEvent>? _subscription;
+  int _requestCounter = 0;
+
+  /// The id of the newest feed request this controller issued — the
+  /// same stale guard every feed provider here carries.
+  int? _latestRequestId;
+
+  /// Debounce for dial-move re-requests (the tag feed's own rule: one
+  /// ask per settled gesture, not one per drag frame).
+  Timer? _filterDebounce;
+
+  /// Viewport-computed page size (spec Q13), pushed in by the feed
+  /// screen; defaultFeedPageSize until a widget has measured.
+  int _pageSize = defaultFeedPageSize;
+
+  @override
+  TwitterFeedState build() {
+    _subscription = ref.read(engineProvider).events.listen(_onEvent);
+    ref.onDispose(() {
+      _subscription?.cancel();
+      _filterDebounce?.cancel();
+    });
+    ref.listen(feedFilterProvider, (FeedFilterState? _, FeedFilterState next) {
+      _filterDebounce?.cancel();
+      _filterDebounce = Timer(const Duration(milliseconds: 300), () {
+        if (ref.mounted) unawaited(refresh());
+      });
+    });
+    unawaited(_requestFeed());
+    return const TwitterFeedState(posts: <Post>[], loading: true);
+  }
+
+  void setPageSize(int size) {
+    if (size <= _pageSize) {
+      _pageSize = size;
+      return;
+    }
+    _pageSize = size;
+    unawaited(refresh());
+  }
+
+  Future<void> _requestFeed() async {
+    // The dials ride as composition params exactly as the tag feed's
+    // do — an aggregate is composed by the same builder.
+    final Map<String, Object?> rank =
+        ref.read(feedFilterProvider).filter.toRankParams();
+    final int requestId = _nextRequestId();
+    _latestRequestId = requestId;
+    try {
+      await ref.read(engineProvider).send(
+            EngineRequest(
+              requestId: requestId,
+              module: BackendEndpoints.postModule,
+              operation: BackendEndpoints.twitterFeedGet,
+              type: EngineOperationType.query,
+              payload: <String, Object?>{
+                'tags': tags,
+                // Any-of (a post carrying any member matches) — the
+                // union semantic both aggregates and Home want; the
+                // all-of mode exists on the wire but no surface here
+                // asks for it yet.
+                'matchAll': false,
+                'limit': _pageSize,
+                if (rank.isNotEmpty) 'rank': rank,
+              },
+            ),
+          );
+    } catch (_) {}
+  }
+
+  void _onEvent(EngineEvent event) {
+    if (event.module != 'post') return;
+    if (event.operation == BackendEndpoints.twitterFeedGet &&
+        event.type == 'result') {
+      if (event.requestId == null || event.requestId != _latestRequestId) {
+        return;
+      }
+      if (!ref.mounted) return;
+      final List<dynamic> rawPosts = event.payload['posts'] as List? ?? [];
+      final List<Post> posts = rawPosts
+          .map((raw) => PostSerializer.fromJson(raw as Map<String, Object?>))
+          .toList();
+      state = state.copyWith(posts: posts, loading: false);
+    }
+  }
+
+  Future<void> refresh() async {
+    state = state.copyWith(loading: true);
+    await _requestFeed();
+  }
+
+  int _nextRequestId() => ++_requestCounter;
+}

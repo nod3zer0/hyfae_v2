@@ -2119,6 +2119,22 @@
   "@feedRailDiscover": {
     "description": "Label of the Discover chip in the feed's tag rail."
   },
+  "feedRailHome": "Home",
+  "@feedRailHome": {
+    "placeholders": null
+  },
+  "feedRailSubscriptions": "Subscriptions",
+  "@feedRailSubscriptions": {
+    "placeholders": null
+  },
+  "feedEmptyAggregate": "Nothing here yet - posts carrying any of the {name} tags will gather here.",
+  "@feedEmptyAggregate": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "feedJoinUniverseTooltip": "Join universe",
   "@feedJoinUniverseTooltip": {
     "description": "Tooltip of the add-tag button at the end of the feed's tag rail; opens the tag browser."
@@ -2157,6 +2173,87 @@
         "type": "int"
       }
     }
+  },
+  "subscriptionsTitle": "Subscriptions",
+  "@subscriptionsTitle": {
+    "description": "Subscriptions sheet (pinned-tags overhaul ticket 11)."
+  },
+  "subscriptionsTagsHeader": "Tags you follow",
+  "@subscriptionsTagsHeader": {
+    "description": "Subscriptions sheet (pinned-tags overhaul ticket 11)."
+  },
+  "subscriptionsAggregatesHeader": "Aggregates",
+  "@subscriptionsAggregatesHeader": {
+    "description": "Subscriptions sheet (pinned-tags overhaul ticket 11)."
+  },
+  "subscriptionsEmptyHint": "Nothing pinned yet. Use the + next to the feed to find and pin tags.",
+  "@subscriptionsEmptyHint": {
+    "description": "Subscriptions sheet (pinned-tags overhaul ticket 11)."
+  },
+  "subscriptionsPostCount": "{count, plural, =1{{count} post} other{{count} posts}}",
+  "@subscriptionsPostCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    },
+    "description": "Subscriptions sheet (pinned-tags overhaul ticket 11)."
+  },
+  "subscriptionsOpenTag": "Open",
+  "@subscriptionsOpenTag": {
+    "description": "Subscriptions sheet (pinned-tags overhaul ticket 11)."
+  },
+  "subscriptionsUnpin": "Unpin",
+  "@subscriptionsUnpin": {
+    "description": "Subscriptions sheet (pinned-tags overhaul ticket 11)."
+  },
+  "subscriptionsBlock": "Block",
+  "@subscriptionsBlock": {
+    "description": "Subscriptions sheet (pinned-tags overhaul ticket 11)."
+  },
+  "subscriptionsTagSettingsTooltip": "Tag settings",
+  "@subscriptionsTagSettingsTooltip": {
+    "description": "Subscriptions sheet (pinned-tags overhaul ticket 11)."
+  },
+  "subscriptionsNewAggregate": "New aggregate",
+  "@subscriptionsNewAggregate": {
+    "description": "Subscriptions sheet (pinned-tags overhaul ticket 11)."
+  },
+  "subscriptionsEditAggregate": "Edit aggregate",
+  "@subscriptionsEditAggregate": {
+    "description": "Subscriptions sheet (pinned-tags overhaul ticket 11)."
+  },
+  "subscriptionsDeleteAggregate": "Delete aggregate",
+  "@subscriptionsDeleteAggregate": {
+    "description": "Subscriptions sheet (pinned-tags overhaul ticket 11)."
+  },
+  "subscriptionsAggregateNameHint": "Name (e.g. tech)",
+  "@subscriptionsAggregateNameHint": {
+    "description": "Subscriptions sheet (pinned-tags overhaul ticket 11)."
+  },
+  "subscriptionsAddTagHint": "Add tag…",
+  "@subscriptionsAddTagHint": {
+    "description": "Subscriptions sheet (pinned-tags overhaul ticket 11)."
+  },
+  "subscriptionsInvalidTag": "Not a valid tag",
+  "@subscriptionsInvalidTag": {
+    "description": "Subscriptions sheet (pinned-tags overhaul ticket 11)."
+  },
+  "subscriptionsSave": "Save",
+  "@subscriptionsSave": {
+    "description": "Subscriptions sheet (pinned-tags overhaul ticket 11)."
+  },
+  "subscriptionsCancel": "Cancel",
+  "@subscriptionsCancel": {
+    "description": "Subscriptions sheet (pinned-tags overhaul ticket 11)."
+  },
+  "subscriptionsBlockConfirmTitle": "Block #{tag}?",
+  "@subscriptionsBlockConfirmTitle": {
+    "description": "Subscriptions sheet (pinned-tags overhaul ticket 11)."
+  },
+  "subscriptionsBlockConfirmBody": "Blocking a tag removes its content from this device and stops it from being stored. This cannot be undone from the feed — only from the tag browser.",
+  "@subscriptionsBlockConfirmBody": {
+    "description": "Subscriptions sheet (pinned-tags overhaul ticket 11)."
   },
   "tagBrowserJoin": "Join",
   "@tagBrowserJoin": {

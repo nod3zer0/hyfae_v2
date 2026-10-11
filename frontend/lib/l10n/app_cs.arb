@@ -690,5 +690,35 @@
   "postOptionsTranslate": "Přeložit tento příspěvek",
   "@postOptionsTranslate": {
     "description": "Řádek v rozbalovací nabídce příspěvku (pouze u vlastních): otevře editor předvyplněný textem příspěvku jako výchozí bod pro sepsání jeho jazykové verze."
-  }
+  },
+  "subscriptionsTitle": "Odběry",
+  "subscriptionsTagsHeader": "Sledované štítky",
+  "subscriptionsAggregatesHeader": "Agregace",
+  "subscriptionsEmptyHint": "Není nic připnuto. Použijte + u feedu k nalezení a připnutí štítků.",
+  "subscriptionsPostCount": "{count, plural, =1{{count} příspěvek} few{{count} příspěvky} other{{count} příspěvků}}",
+  "subscriptionsOpenTag": "Otevřít",
+  "subscriptionsUnpin": "Odepnout",
+  "subscriptionsBlock": "Blokovat",
+  "subscriptionsTagSettingsTooltip": "Nastavení štítku",
+  "subscriptionsNewAggregate": "Nová agregace",
+  "subscriptionsEditAggregate": "Upravit agregaci",
+  "subscriptionsDeleteAggregate": "Smazat agregaci",
+  "subscriptionsAggregateNameHint": "Název (např. tech)",
+  "subscriptionsAddTagHint": "Přidat štítek…",
+  "subscriptionsInvalidTag": "Neplatný štítek",
+  "subscriptionsSave": "Uložit",
+  "subscriptionsCancel": "Zrušit",
+  "subscriptionsBlockConfirmTitle": "Blokovat #{tag}?",
+  "subscriptionsBlockConfirmBody": "Blokování štítku odstraní jeho obsah z tohoto zařízení a zastaví jeho ukládání.",
+  "@subscriptionsPostCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    },
+    "description": "Subscriptions sheet (pinned-tags overhaul ticket 11)."
+  },
+  "feedRailHome": "Domů",
+  "feedRailSubscriptions": "Odběry",
+  "feedEmptyAggregate": "Zatím nic - příspěvky se štítky agregace {name} se tu shromáždí."
 }

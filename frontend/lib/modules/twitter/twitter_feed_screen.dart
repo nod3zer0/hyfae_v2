@@ -22,6 +22,8 @@ import '../search/search_screen.dart';
 import '../profile/profile_screen.dart';
 import '../wiki/wiki_article_screen.dart';
 import '../wiki/wiki_providers.dart';
+import '../../shared/providers/tag_aggregates_provider.dart';
+import '../../shared/providers/tag_visit_provider.dart';
 import 'edition_display.dart';
 import 'understood_languages_provider.dart';
 import 'feed_page_size.dart';
@@ -29,10 +31,12 @@ import 'twitter_compose_screen.dart';
 import 'twitter_discovery_feed_provider.dart';
 import 'twitter_feed_provider.dart';
 import 'twitter_friends_feed_provider.dart';
+import 'twitter_multi_tag_feed_provider.dart';
 import 'twitter_post_screen.dart';
 import 'twitter_tag_feed_provider.dart';
 import 'feed_filter_provider.dart';
 import 'widgets/feed_filter_sheet.dart';
+import 'widgets/tag_subscriptions_sheet.dart';
 import 'wiki_teaser_provider.dart';
 import 'widgets/twitter_post_card.dart';
 import 'widgets/wiki_article_teaser_card.dart';
@@ -78,6 +82,45 @@ class _TagSlice extends _FeedSlice {
 /// into All (spec Q21).
 class _DiscoverySlice extends _FeedSlice {
   const _DiscoverySlice();
+}
+
+/// One aggregate's slice (pinned-tags overhaul ticket 11, change B):
+/// a named multi-tag subscription rendered as one feed tab. The
+/// family key is the member list, so editing members rebuilds the
+/// feed fresh.
+class _AggregateSlice extends _FeedSlice {
+  const _AggregateSlice(this.id, this.name, this.tags);
+
+  final String id;
+  final String name;
+  final List<String> tags;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _AggregateSlice &&
+      other.id == id &&
+      other.name == name &&
+      _listEq(other.tags, tags);
+
+  @override
+  int get hashCode => Object.hash(id, name, Object.hashAll(tags));
+
+  static bool _listEq(List<String> a, List<String> b) {
+    if (a.length != b.length) return false;
+    for (int i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+}
+
+/// The Home slice (pinned-tags overhaul ticket 11, change C): all
+/// subscribed tags' new posts merged into one feed. With nothing
+/// subscribed the screen falls back to the All feed's own provider —
+/// Home with no subscriptions IS All, and hiding that collapse would
+/// be a lie of omission.
+class _HomeSlice extends _FeedSlice {
+  const _HomeSlice();
 }
 
 class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
@@ -183,18 +226,31 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
     };
 
     final TwitterFeedState feedState;
+    // Home's tag set: every subscribed tag (pins + aggregate
+    // members), recomputed per build — pin and aggregate changes
+    // re-request on the next build, the family key riding the set.
+    final List<String> subscribed =
+        ref.read(tagAggregatesProvider.notifier).subscribedUnion(pinnedTags);
+    final bool showingAll = _slice is _AllSlice || _slice is _HomeSlice;
     switch (_slice) {
       case _AllSlice():
         feedState = ref.watch(twitterFeedProvider);
+      case _HomeSlice():
+        // Home with no subscriptions IS All — the same provider read,
+        // not a hidden empty state (the ticket's own rule).
+        feedState = subscribed.isEmpty
+            ? ref.watch(twitterFeedProvider)
+            : ref.watch(twitterMultiTagFeedProvider(subscribed));
       case _FriendsSlice():
         feedState = ref.watch(twitterFriendsFeedProvider);
       case _DiscoverySlice():
         feedState = ref.watch(twitterDiscoveryFeedProvider);
       case _TagSlice(:final tag):
         feedState = ref.watch(twitterTagFeedProvider(tag));
+      case _AggregateSlice(:final tags):
+        feedState = ref.watch(twitterMultiTagFeedProvider(tags));
     }
 
-    final bool showingAll = _slice is _AllSlice;
     // The understood-languages filter (i18n ticket 07): applied before
     // the grouping and the empty check, so a page the filter empties
     // shows the empty placeholder rather than a blank list. Empty
@@ -247,6 +303,15 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
                   ref.invalidate(twitterTagFeedProvider(tag));
                 case _AllSlice():
                   ref.read(twitterFeedProvider.notifier).refreshFeed();
+                // Home with no subscriptions IS All; with some it is
+                // the multi-tag family — either way the All provider's
+                // refresh (empty set) or a family invalidation covers
+                // it.
+                case _HomeSlice():
+                  ref.read(twitterFeedProvider.notifier).refreshFeed();
+                  ref.invalidate(twitterMultiTagFeedProvider(subscribed));
+                case _AggregateSlice(:final tags):
+                  ref.invalidate(twitterMultiTagFeedProvider(tags));
                 case _FriendsSlice():
                   // The friends provider has no public refresh: an
                   // invalidate rebuilds it (build() re-fetches).
@@ -296,6 +361,12 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
               activeTag: _slice is _TagSlice ? (_slice as _TagSlice).tag : null,
               friendsActive: _slice is _FriendsSlice,
               discoveryActive: _slice is _DiscoverySlice,
+              homeActive: _slice is _HomeSlice,
+              aggregateActive: _slice is _AggregateSlice,
+              onHome: () => setState(() {
+                _slice = const _HomeSlice();
+                _activeBackfillQueryId = null;
+              }),
               onAll: () => setState(() {
                 _slice = const _AllSlice();
                 _activeBackfillQueryId = null;
@@ -311,9 +382,10 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
               onTag: (tag) => setState(() {
                 _slice = _TagSlice(tag);
                 _activeBackfillQueryId = null;
+                _recordTagVisit(tag, tagCounts[tag] ?? 0);
               }),
+              onSubscriptions: _openSubscriptions,
               onAddTag: _showTagBrowser,
-              onBlockTag: _confirmBlockPinnedTag,
             ),
           ),
           if (_slice is _TagSlice)
@@ -367,7 +439,10 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
                       ),
                     );
                   },
-                  onTapTag: (tag) => setState(() => _slice = _TagSlice(tag)),
+                  onTapTag: (tag) {
+                    setState(() => _slice = _TagSlice(tag));
+                    _recordTagVisit(tag, tagCounts[tag] ?? 0);
+                  },
                 );
               },
               childCount: rankedPosts.length,
@@ -470,13 +545,66 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
     switch (_slice) {
       case _AllSlice():
         return l10n.feedEmptyAll;
+      // Home with nothing subscribed IS All (the same provider read)
+      // — its empty copy is All's own.
+      case _HomeSlice():
+        return l10n.feedEmptyAll;
       case _FriendsSlice():
         return l10n.feedEmptyFriends;
       case _DiscoverySlice():
         return l10n.feedEmptyDiscovery;
       case _TagSlice(:final tag):
         return l10n.feedEmptyTag(tag);
+      case _AggregateSlice(:final name):
+        return l10n.feedEmptyAggregate(name);
     }
+  }
+
+  /// Opens the subscriptions management surface (pinned-tags overhaul
+  /// ticket 11, change A): the one place every subscribed tag and
+  /// aggregate is listed, with the new-content dots and the per-row
+  /// settings menu. A pushed route, not a bottom sheet — it is a
+  /// management surface now, and its rows navigate back into the
+  /// feed's slices.
+  void _openSubscriptions() {
+    // The census read for the visit marker (the build's own copy is
+    // not in scope here).
+    final Map<String, int> counts = <String, int>{
+      for (final TagCountView c
+          in ref.read(tagCountsProvider('')).value ?? const <TagCountView>[])
+        c.tag: c.count,
+    };
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => TagSubscriptionsSheet(
+          onOpenTag: (tag) {
+            // Popping back into the feed with the chosen slice — the
+            // visit marker rides the same tap (the row was the entry).
+            Navigator.of(context).pop();
+            setState(() {
+              _slice = _TagSlice(tag);
+              _activeBackfillQueryId = null;
+            });
+            _recordTagVisit(tag, counts[tag] ?? 0);
+          },
+          onOpenAggregate: (TagAggregate aggregate) {
+            Navigator.of(context).pop();
+            setState(() {
+              _slice = _AggregateSlice(
+                  aggregate.id, aggregate.name, aggregate.tags);
+              _activeBackfillQueryId = null;
+            });
+          },
+        ),
+      ),
+    );
+  }
+
+  /// Records a tag-slice visit (ticket 11, change A): the held-post
+  /// count seen on open becomes the dot's baseline — the next census
+  /// differing from it is "something changed since you looked".
+  void _recordTagVisit(String tag, int heldCount) {
+    unawaited(ref.read(tagVisitProvider.notifier).visit(tag, heldCount));
   }
 
   void _showTagBrowser() {
@@ -517,60 +645,6 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
         },
       ),
     );
-  }
-
-  /// The rail's long-press fast path (wayfinder ticket 03): confirm,
-  /// then the backend purges and gates. Blocking unpins (mutual
-  /// exclusion), so the rail this chip lives in stops rendering it.
-  Future<void> _confirmBlockPinnedTag(String tag) async {
-    // Captured before the await: the snack-bars below run after it, and a
-    // context lookup there would use a possibly-stale context (lint).
-    final AppLocalizations l10n = AppLocalizations.of(context);
-    final bool? ok = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: HyfaeTokens.surface,
-        title: Text(l10n.feedBlockTagTitle(tag), style: HyfaeText.title),
-        content: Text(
-          l10n.feedBlockTagBody,
-          style: HyfaeText.caption,
-        ),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(l10n.commonCancel),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(l10n.feedBlockTagConfirm,
-                style: TextStyle(color: HyfaeTokens.red)),
-          ),
-        ],
-      ),
-    );
-    if (ok != true) return;
-    final bool blocked = await ref
-        .read(blockedTagsProvider.notifier)
-        .blockTag(tag);
-    if (!mounted) return;
-    if (blocked) {
-      ref.read(pinnedTagsProvider.notifier).unpinTag(tag);
-      ref.invalidate(tagCountsProvider);
-      // The slice the chip was showing is gone with the pin; land on All.
-      if (_slice is _TagSlice && (_slice as _TagSlice).tag == tag) {
-        setState(() {
-          _slice = const _AllSlice();
-          _activeBackfillQueryId = null;
-        });
-      }
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(l10n.feedBlockTagFailed),
-          backgroundColor: HyfaeColors.red,
-        ),
-      );
-    }
   }
 }
 
@@ -624,10 +698,13 @@ class _DiscoverPeopleCard extends StatelessWidget {
   }
 }
 
-/// Horizontal tag rail: All / Friends / pinned-tag chips + an add-tag
-/// action. Replaces the old design's tab strip. Pinned chips carry the
-/// tag's post count from the census (ticket 10) — a count of held
-/// posts, entry into the idea space, never a moderation statement.
+/// Horizontal rail: Home / All / Friends / Discover / Subscriptions +
+/// an add-tag action (pinned-tags overhaul ticket 11, change A: the
+/// declutter). Pinned tags and aggregates moved OFF the rail — their
+/// home is the Subscriptions surface, where they have room to breathe
+/// (counts, new-content dots, per-row settings). The rail is
+/// navigation only: six fixed destinations, no long-press actions
+/// (the block fast path moved to the subscriptions row menu).
 class _TagRail extends StatelessWidget {
   const _TagRail({
     required this.pinnedTags,
@@ -635,37 +712,40 @@ class _TagRail extends StatelessWidget {
     required this.activeTag,
     required this.friendsActive,
     required this.discoveryActive,
+    required this.homeActive,
+    required this.aggregateActive,
+    required this.onHome,
     required this.onAll,
     required this.onFriends,
     required this.onDiscovery,
     required this.onTag,
+    required this.onSubscriptions,
     required this.onAddTag,
-    this.onBlockTag,
   });
 
   final List<String> pinnedTags;
 
-  /// Tag → held-post count, from post.tagCounts. Tags absent from the
-  /// census (pinned but never posted locally) render without a count.
+  /// Tag → held-post count, from post.tagCounts. Used by the
+  /// Subscriptions chip's new-activity tally, not by any rail label.
   final Map<String, int> tagCounts;
   final String? activeTag;
   final bool friendsActive;
   final bool discoveryActive;
+  final bool homeActive;
+  final bool aggregateActive;
+  final VoidCallback onHome;
   final VoidCallback onAll;
   final VoidCallback onFriends;
   final VoidCallback onDiscovery;
   final ValueChanged<String> onTag;
+  final VoidCallback onSubscriptions;
   final VoidCallback onAddTag;
-
-  /// The block fast path for a pinned chip (wayfinder ticket 03):
-  /// long-press a pinned tag's chip. Null where the host screen did
-  /// not wire it (the widget is also constructed from tests).
-  final ValueChanged<String>? onBlockTag;
 
   @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
-    final bool allActive = !friendsActive && !discoveryActive && activeTag == null;
+    final bool allActive = !friendsActive && !discoveryActive &&
+        !homeActive && !aggregateActive && activeTag == null;
 
     return Container(
       padding: const EdgeInsets.symmetric(
@@ -674,6 +754,15 @@ class _TagRail extends StatelessWidget {
         scrollDirection: Axis.horizontal,
         child: Row(
           children: <Widget>[
+            // Home (ticket 11, change C): all subscribed tags' posts
+            // merged into one feed — the first position, the default
+            // answer to "where do I look".
+            _railChip(
+              label: l10n.feedRailHome,
+              active: homeActive,
+              onTap: onHome,
+            ),
+            const SizedBox(width: HyfaeTokens.space2),
             _railChip(
               label: l10n.feedRailAll,
               active: allActive,
@@ -696,19 +785,17 @@ class _TagRail extends StatelessWidget {
               active: discoveryActive,
               onTap: onDiscovery,
             ),
-            for (final String tag in pinnedTags) ...<Widget>[
-              const SizedBox(width: HyfaeTokens.space2),
-              _railChip(
-                label: tagCounts.containsKey(tag)
-                    ? '#$tag · ${tagCounts[tag]}'
-                    : '#$tag',
-                active: activeTag == tag,
-                onTap: () => onTag(tag),
-                onLongPress: onBlockTag != null
-                    ? () => onBlockTag!(tag)
-                    : null,
-              ),
-            ],
+            const SizedBox(width: HyfaeTokens.space2),
+            // Subscriptions (ticket 11, change A): the management
+            // surface's door. The chip carries a new-activity tally —
+            // how many subscribed tags' census counts differ from
+            // their last-visit markers — so "where is something new"
+            // is answerable from the rail without visiting every tag.
+            _railChip(
+              label: l10n.feedRailSubscriptions,
+              active: aggregateActive,
+              onTap: onSubscriptions,
+            ),
             const SizedBox(width: HyfaeTokens.space2),
             IconButton(
               onPressed: onAddTag,
