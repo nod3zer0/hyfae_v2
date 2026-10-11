@@ -185,6 +185,28 @@ func (r *sqlRatingRepo) ListByRater(ctx context.Context, rater, person string, l
 	return out, nil
 }
 
+// AvgAgreementByAuthor is the network map's agreement axis: self's own
+// explicit (compass) agreement averaged per rated author. Derived rows
+// (repost/reaction) are filtered out in the query — their agreement is
+// the wire's implicit lean, not a value this node stated, and averaging
+// the two would blur what the axis claims to show. ADR 0009 holds:
+// this is a display aggregate of rater's own stated values, never an
+// input to trust.
+func (r *sqlRatingRepo) AvgAgreementByAuthor(ctx context.Context, rater string) (map[string]float64, error) {
+	rows, err := r.q.AvgAgreementByAuthor(ctx, rater)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]float64, len(rows))
+	for _, row := range rows {
+		if !row.AvgAgreement.Valid {
+			continue
+		}
+		out[row.AuthorPubkey] = row.AvgAgreement.Float64
+	}
+	return out, nil
+}
+
 // --- tag aliases (shelf-mentions) ---
 
 // SaveAlias persists the declaration as given: canonical (sorted) pair

@@ -520,6 +520,54 @@ type FollowRepository interface {
 	Version(ctx context.Context, follower string) (int64, error)
 }
 
+// RelayListRole is one advertised relay's role in a pubkey's NIP-65
+// list: read=inbox, write=outbox, no marker=both.
+type RelayListRole string
+
+const (
+	RelayListRoleInbox  RelayListRole = "inbox"
+	RelayListRoleOutbox RelayListRole = "outbox"
+	RelayListRoleBoth   RelayListRole = "both"
+)
+
+// AdvertisedRelay is one row of a pubkey's advertised relay list.
+type AdvertisedRelay struct {
+	// RelayID is the normalized relay URL (NIP-65 tags carry URLs).
+	RelayID string
+	// Role is the advertised role (inbox/outbox/both per NIP-65).
+	Role RelayListRole
+}
+
+// RelayListHoldersRow is the network map's relay-side read: one
+// pubkey and the role that pubkey gave the relay.
+type RelayListHoldersRow struct {
+	Pubkey string
+	Role   RelayListRole
+}
+
+// NodeRelayListRepository persists peers' advertised NIP-65 relay
+// lists (network-map-v2 ticket 01). The unit of change is a pubkey's
+// whole list — kind 10002 is replaceable, so each edition carries
+// the complete set — with the follow_lists version-anchor shape so a
+// stale replay cannot resurrect a relay an emptying edition removed.
+type NodeRelayListRepository interface {
+	// ReplaceAll installs relays as pubkey's complete advertised list
+	// as of updatedAt, discarding any relay the new edition drops. A
+	// stale edition (updatedAt older than the stored one) is rejected.
+	ReplaceAll(ctx context.Context, pubkey string, relays []AdvertisedRelay, updatedAt int64) error
+	// List returns pubkey's advertised relays, sorted by relay id.
+	List(ctx context.Context, pubkey string) ([]AdvertisedRelay, error)
+	// ListAll returns every stored row (pubkey, relay, role) — the
+	// Provision seed set for the live view, sorted for determinism.
+	ListAll(ctx context.Context) ([]struct {
+		Pubkey string
+		Relay  AdvertisedRelay
+	}, error)
+	// Holders returns every pubkey advertising relayID, with the role
+	// each gave it — the network map's relay-node membership.
+	Holders(ctx context.Context, relayID string) ([]RelayListHoldersRow, error)
+}
+
 // DM is one stored direct message (ticket 31 phase 2, ADR 0025):
 // append-only, idempotent by the rumor's content-derived id. Author is
 // the sending identity; Peer is the other party from this node's point
@@ -709,6 +757,14 @@ type RatingRepository interface {
 	// (lvp-finishing ticket 03): the reputation tab's and WoT history
 	// screen's data source. person filters to one ratee; empty means all.
 	ListByRater(ctx context.Context, rater, person string, limit int) ([]RatingHistoryItem, error)
+	// AvgAgreementByAuthor averages rater's own explicit (compass)
+	// agreement per rated author (network-map-v2 ticket 01): the
+	// agreement axis the network map displays. ADR 0009's rule holds —
+	// rater's own stated values only, never peers', and a display datum,
+	// never an input to trust. Derived rows are excluded: a repost or
+	// reaction carries the wire's implicit lean, not the rater's own
+	// stated agreement.
+	AvgAgreementByAuthor(ctx context.Context, rater string) (map[string]float64, error)
 
 	// --- Implicit endorsement (spec Q6-Q9) ---
 
@@ -1154,6 +1210,9 @@ type Store interface {
 	Relay() RelayRepository
 	Media() MediaRepository
 	Follows() FollowRepository
+	// NodeRelayLists returns peers' advertised NIP-65 relay lists
+	// (network-map-v2 ticket 01).
+	NodeRelayLists() NodeRelayListRepository
 	DMs() DMRepository
 	// Settings returns the kv repository (one-time flags and small
 	// host-side values).

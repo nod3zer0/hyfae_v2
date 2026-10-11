@@ -168,6 +168,12 @@ abstract final class BackendEndpoints {
   // the seam so the op is reachable from Dart.
   static const String rendezvousContribution = 'contribution';
 
+  // The network map's one read (network-map-v2 ticket 01): the people
+  // this node knows (follows union trust targets) with names, trust
+  // axes, self's own agreement averages, their advertised NIP-65
+  // relay edges, and self's own relays.
+  static const String rendezvousGraph = 'graph';
+
   // ── search (the unified search surface, user-search ticket 01) ──────────
 
   // One op over every module's searchable domain: {query, scopes,
@@ -338,7 +344,7 @@ abstract final class BackendEndpoints {
     friendshipModule: [friendshipList, friendshipRequest, friendshipRespond],
     followModule: [followList, followAdd, followRemove],
     relayModule: [relayList, relayAdd, relayRemove, relaySetType, relaySetEnabled],
-    rendezvousModule: [rendezvousCoverageGet, rendezvousWantlistBroadcast, rendezvousContribution],
+    rendezvousModule: [rendezvousCoverageGet, rendezvousWantlistBroadcast, rendezvousContribution, rendezvousGraph],
     swarmModule: [
       swarmStatus,
       swarmStart,

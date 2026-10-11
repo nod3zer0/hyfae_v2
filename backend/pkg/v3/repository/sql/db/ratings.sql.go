@@ -38,6 +38,50 @@ func (q *Queries) AverageQualityForAuthorTag(ctx context.Context, arg AverageQua
 	return i, err
 }
 
+const avgAgreementByAuthor = `-- name: AvgAgreementByAuthor :many
+SELECT author_pubkey, AVG(agreement) AS avg_agreement
+FROM ratings
+WHERE rater_pubkey = ? AND source = 'compass'
+GROUP BY author_pubkey
+ORDER BY author_pubkey ASC
+`
+
+type AvgAgreementByAuthorRow struct {
+	AuthorPubkey string
+	AvgAgreement sql.NullFloat64
+}
+
+// Self's own average agreement per rated author (network-map-v2
+// ticket 01): the person's agreement axis on the network map. ADR
+// 0009's rule holds -- this is a display aggregate of ratings this
+// node itself stated, never peers' values, never an input to trust.
+// Explicit ratings only ('compass' source): a derived repost/
+// reaction row carries the wire's implicit agreement, not self's
+// own stated one, and averaging the two would blur what the axis
+// claims to show.
+func (q *Queries) AvgAgreementByAuthor(ctx context.Context, raterPubkey string) ([]AvgAgreementByAuthorRow, error) {
+	rows, err := q.db.QueryContext(ctx, avgAgreementByAuthor, raterPubkey)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AvgAgreementByAuthorRow{}
+	for rows.Next() {
+		var i AvgAgreementByAuthorRow
+		if err := rows.Scan(&i.AuthorPubkey, &i.AvgAgreement); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getRating = `-- name: GetRating :one
 SELECT post_id, rater_pubkey, author_pubkey, agreement, quality, created_at, source, source_event_id
 FROM ratings WHERE post_id = ? AND rater_pubkey = ?

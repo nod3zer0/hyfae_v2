@@ -1,0 +1,239 @@
+// network-map-v2 ticket 01: the rendezvous.graph read and the NIP-65
+// relay-list ingestion that feeds its relay edges (and, as a side
+// effect, coverage.get's reachable-follows count — nothing else in v3
+// ever populated the view's relay lists).
+package rendezvous_test
+
+import (
+	"context"
+	"encoding/json"
+	"testing"
+	"time"
+
+	"github.com/nbd-wtf/go-nostr"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
+)
+
+// relayListEvent builds and signs a kind-10002 event for author with
+// the given (url, marker) pairs — read=inbox, write=outbox, empty
+// marker=both.
+func relayListEvent(t *testing.T, author string, relays [][2]string, createdAt int64) *nostr.Event {
+	t.Helper()
+	evt := &nostr.Event{Kind: 10002, PubKey: author, CreatedAt: nostr.Timestamp(createdAt)}
+	for _, r := range relays {
+		evt.Tags = append(evt.Tags, nostr.Tag{"r", r[0], r[1]})
+	}
+	return evt
+}
+
+// TestGraph_IngestsRelayLists pins the wire leg: a kind-10002 event
+// delivered through the engine lands in the persisted table (guarded
+// replacement), the live view (write-through), and the next graph
+// read's relay edges.
+func TestGraph_IngestsRelayLists(t *testing.T) {
+	we, _, store := watermarkSetup(t)
+	ctx := context.Background()
+
+	// alice advertises an outbox and an inbox relay; bob shares
+	// alice's outbox.
+	we.e.DeliverEvent(relayListEvent(t, "alice", [][2]string{
+		{"wss://a.example", "write"},
+		{"wss://b.example", "read"},
+	}, 100))
+	we.e.DeliverEvent(relayListEvent(t, "bob", [][2]string{
+		{"wss://a.example", "write"},
+	}, 100))
+
+	// Persisted: the guarded replacement landed.
+	aliceRelays, err := store.NodeRelayLists().List(ctx, "alice")
+	require.NoError(t, err)
+	assert.Len(t, aliceRelays, 2)
+
+	// View: the write-through is visible to coverage.get's reads.
+	assert.NotEmpty(t, we.h.view.OutboxRelays("alice"))
+
+	// Graph read: relay edges grouped per relay, kind resolved from
+	// the union of advertised roles, users sorted.
+	var resp struct {
+		Relays []struct {
+			URL   string   `json:"url"`
+			Kind  string   `json:"kind"`
+			Users []string `json:"users"`
+		} `json:"relays"`
+	}
+	require.NoError(t, json.Unmarshal(invoke(t, we.e, "graph", struct{}{}), &resp))
+	byURL := map[string]struct {
+		Kind  string
+		Users []string
+	}{}
+	for _, r := range resp.Relays {
+		byURL[r.URL] = struct {
+			Kind  string
+			Users []string
+		}{r.Kind, r.Users}
+	}
+	assert.Equal(t, "outbox", byURL["wss://a.example"].Kind)
+	assert.Equal(t, []string{"alice", "bob"}, byURL["wss://a.example"].Users)
+	assert.Equal(t, "inbox", byURL["wss://b.example"].Kind)
+	assert.Equal(t, []string{"alice"}, byURL["wss://b.example"].Users)
+}
+
+// TestGraph_StaleRelayListCannotResurrect proves the replaceable-list
+// guard end-to-end: a late replay of an older kind-10002 edition
+// cannot resurrect a relay the newer edition removed.
+func TestGraph_StaleRelayListCannotResurrect(t *testing.T) {
+	we, _, store := watermarkSetup(t)
+	ctx := context.Background()
+
+	we.e.DeliverEvent(relayListEvent(t, "alice", [][2]string{
+		{"wss://old.example", "write"},
+	}, 200))
+	we.e.DeliverEvent(relayListEvent(t, "alice", [][2]string{
+		{"wss://new.example", "write"},
+	}, 100)) // backdated replay
+
+	relays, err := store.NodeRelayLists().List(ctx, "alice")
+	require.NoError(t, err)
+	require.Len(t, relays, 1)
+	assert.Equal(t, "wss://old.example", relays[0].RelayID)
+}
+
+// TestGraph_PeopleUnionAndAxes pins the read's people half: follows
+// UNION trust targets, with follower/friend flags, per-tag and overall
+// trust from the self vector, self's own compass agreement, and names
+// joined from the nodes table.
+func TestGraph_PeopleUnionAndAxes(t *testing.T) {
+	we, id, store := watermarkSetup(t)
+	self := id.Signer.Pubkey()
+	ctx := context.Background()
+
+	// alice: followed, trusted under "" and "rust", rated +0.5, named.
+	store.Follows().ReplaceAll(ctx, self, []string{"alice"}, 100)
+	require.NoError(t, store.WoT().SaveSelfRating(ctx, "", "alice", 0.7))
+	require.NoError(t, store.WoT().SaveSelfRating(ctx, "rust", "alice", 0.9))
+	require.NoError(t, store.Nodes().Save(ctx, social.Node{Pubkey: "alice", Name: "Alice", UpdatedAt: 1}))
+	require.NoError(t, store.Notes().Save(ctx, network.Note{
+		ID: "p1", Content: "rated", Timestamp: time.Unix(1, 0).UTC(),
+		Author: social.Contact{Node: social.NewNode("alice", "")}, Kind: 1,
+	}))
+	require.NoError(t, store.Ratings().Save(ctx, repository.Rating{
+		PostID: "p1", RaterPubkey: self, AuthorPubkey: "alice",
+		Agreement: 0.5, Quality: 0.8, CreatedAt: 1, Source: "compass",
+	}))
+	// bob: NOT followed, only a trust target — still a person ("some
+	// trust value about" them), with no agreement and no name. bob also
+	// follows self, so the Follower flag is observable inside the set.
+	require.NoError(t, store.WoT().SaveSelfRating(ctx, "", "bob", 0.3))
+	store.Follows().ReplaceAll(ctx, "bob", []string{self}, 100)
+	// carol: follows self but is neither followed nor trusted — NOT one
+	// of "the people we know" (the user's union), so she must not
+	// appear as a person row at all.
+	store.Follows().ReplaceAll(ctx, "carol", []string{self}, 100)
+
+	var resp struct {
+		Self   string `json:"self"`
+		People []struct {
+			Pubkey         string             `json:"pubkey"`
+			Name           string             `json:"name"`
+			Followed       bool               `json:"followed"`
+			Follower       bool               `json:"follower"`
+			Friend         string             `json:"friend"`
+			Trust          float64            `json:"trust"`
+			TrustFound     bool               `json:"trustFound"`
+			TrustTags      map[string]float64 `json:"trustTags"`
+			Agreement      float64            `json:"agreement"`
+			AgreementFound bool               `json:"agreementFound"`
+		} `json:"people"`
+	}
+	require.NoError(t, json.Unmarshal(invoke(t, we.e, "graph", struct{}{}), &resp))
+	assert.Equal(t, self, resp.Self)
+
+	byPK := map[string]struct {
+		Name           string
+		Followed       bool
+		Follower       bool
+		Trust          float64
+		TrustFound     bool
+		TrustTags      map[string]float64
+		Agreement      float64
+		AgreementFound bool
+	}{}
+	for _, p := range resp.People {
+		byPK[p.Pubkey] = struct {
+			Name           string
+			Followed       bool
+			Follower       bool
+			Trust          float64
+			TrustFound     bool
+			TrustTags      map[string]float64
+			Agreement      float64
+			AgreementFound bool
+		}{p.Name, p.Followed, p.Follower, p.Trust, p.TrustFound, p.TrustTags, p.Agreement, p.AgreementFound}
+	}
+
+	alice := byPK["alice"]
+	assert.Equal(t, "Alice", alice.Name)
+	assert.True(t, alice.Followed)
+	assert.False(t, alice.Follower)
+	assert.True(t, alice.TrustFound)
+	assert.InDelta(t, 0.7, alice.Trust, 1e-9)
+	assert.InDelta(t, 0.9, alice.TrustTags["rust"], 1e-9)
+	assert.True(t, alice.AgreementFound)
+	assert.InDelta(t, 0.5, alice.Agreement, 1e-9)
+
+	bob := byPK["bob"]
+	assert.False(t, bob.Followed)
+	assert.True(t, bob.Follower, "bob follows self — the flag reads KnownFollowers")
+	assert.True(t, bob.TrustFound)
+	assert.InDelta(t, 0.3, bob.Trust, 1e-9)
+	assert.False(t, bob.AgreementFound)
+
+	_, carolPresent := byPK["carol"]
+	assert.False(t, carolPresent,
+		"a follower who is neither followed nor trusted is not one of the people we know")
+}
+
+// TestGraph_SelfNeverARow pins the self-exclusion rule: self renders
+// as its own node, never a person row.
+func TestGraph_SelfNeverARow(t *testing.T) {
+	we, id, store := watermarkSetup(t)
+	self := id.Signer.Pubkey()
+	ctx := context.Background()
+
+	// Self trusts itself (the ApplyLocalTrust convention can produce
+	// self rows); self follows itself is rejected by follow.add, so
+	// seed the trust directly.
+	require.NoError(t, store.WoT().SaveSelfRating(ctx, "", self, 1))
+
+	var resp struct {
+		People []struct {
+			Pubkey string `json:"pubkey"`
+		} `json:"people"`
+	}
+	require.NoError(t, json.Unmarshal(invoke(t, we.e, "graph", struct{}{}), &resp))
+	for _, p := range resp.People {
+		assert.NotEqual(t, self, p.Pubkey, "self must never be a person row")
+	}
+}
+
+// TestGraph_EmptyIsHonestZero pins the day-zero shape: no follows, no
+// trust, no relay lists — an empty graph, not an error and not a
+// fabricated one.
+func TestGraph_EmptyIsHonestZero(t *testing.T) {
+	we, _, _ := watermarkSetup(t)
+
+	out := invoke(t, we.e, "graph", struct{}{})
+	var resp struct {
+		People     []json.RawMessage `json:"people"`
+		Relays     []json.RawMessage `json:"relays"`
+		SelfRelays []json.RawMessage `json:"selfRelays"`
+	}
+	require.NoError(t, json.Unmarshal(out, &resp))
+	assert.Empty(t, resp.People)
+	assert.Empty(t, resp.Relays)
+}

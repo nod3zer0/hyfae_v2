@@ -427,6 +427,33 @@ CREATE TABLE IF NOT EXISTS follow_lists (
     updated_at INTEGER NOT NULL
 );
 
+-- Advertised relay lists (network-map-v2 ticket 01): a peer's NIP-65
+-- kind:10002 relay list, one row per advertised relay. Kind 10002 is
+-- replaceable, so each edition carries the author's complete list and
+-- lands as a wholesale replacement guarded by updated_at -- the exact
+-- follow_lists shape. relay_id is the URL (normalized on ingest,
+-- NIP-65 tags carry URLs, not the network layer's composition-root
+-- relay identities). The version row anchor lives in
+-- node_relay_list_versions, the follow_lists reasoning verbatim:
+-- MAX over the rows would fall back to 0 the moment an edition
+-- empties a list, and a stale replay could then resurrect what the
+-- emptying edition removed.
+CREATE TABLE IF NOT EXISTS node_relay_lists (
+    pubkey     TEXT    NOT NULL,
+    relay_id   TEXT    NOT NULL,
+    role       TEXT    NOT NULL CHECK (role IN ('inbox', 'outbox', 'both')),
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (pubkey, relay_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_node_relay_lists_relay ON node_relay_lists(relay_id);
+
+-- The version anchor for a pubkey's advertised list (see above).
+CREATE TABLE IF NOT EXISTS node_relay_list_versions (
+    pubkey     TEXT    NOT NULL PRIMARY KEY,
+    updated_at INTEGER NOT NULL
+);
+
 -- Direct messages (ticket 31 phase 2, ADR 0025): every decrypted DM
 -- rumor this node has seen -- its own sends and ingested gift wraps
 -- alike -- one row per message, append-only. The rumor id is the

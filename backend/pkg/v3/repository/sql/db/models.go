@@ -71,6 +71,18 @@ type Node struct {
 	UpdatedAt   int64
 }
 
+type NodeRelayList struct {
+	Pubkey    string
+	RelayID   string
+	Role      string
+	UpdatedAt int64
+}
+
+type NodeRelayListVersion struct {
+	Pubkey    string
+	UpdatedAt int64
+}
+
 type Note struct {
 	ID           string
 	Content      string

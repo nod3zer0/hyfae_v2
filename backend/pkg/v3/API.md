@@ -1101,6 +1101,21 @@ _None._
 | `coverageRatio` | `float64` |
 | `perRelay` | `[]rendezvous.RelayCoverageItem` |
 
+### rendezvous.graph
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `self` | `string` |
+| `people` | `[]rendezvous.GraphPerson` |
+| `relays` | `[]rendezvous.GraphRelay` |
+| `selfRelays` | `[]rendezvous.GraphSelfRelay` |
+
 ### rendezvous.wantlist.broadcast
 
 **Request**

@@ -1,6 +1,6 @@
 # 01: Trust-graph read API (network.graph) + NIP-65 relay-list ingestion
 
-Status: open
+Status: done
 
 ## Problem
 
@@ -192,20 +192,29 @@ json tags, the module convention):
   aggregate, names join, relay edges, empty-state honesty — zero
   people is a valid answer, not an error).
 
-## Acceptance
-
-- `rendezvous.graph` returns the union of follows + trust targets
-  with names, per-tag + overall trust, self's own avg agreement,
-  and relay edges from really-ingested NIP-65 data.
-- A seeded store + a delivered kind 10002 event updates the
-  persisted list, the live view, and the next graph read.
-- coverage.get's reachableFollows becomes non-zero on a host whose
-  followed peers advertise outboxes (the ingestion fixes the
-  pre-existing zero-coverage gap).
-- apidoc + frontend contracts regenerated; both freshness tests
-  pass.
-- Full Go suite green.
-
 ## Comments
 
-(none yet)
+Implemented 2026-10-11, one deviation and one scope call recorded:
+
+- The op landed as `rendezvous.graph` on the rendezvous module (as
+  planned), but the trust half reads the RAW self vector
+  (LoadSelfVector), not the materialized engine scores via
+  Rehydrate: the map shows what THIS node itself stated about each
+  person — the user's "some trust value [we] have about" — rather
+  than the peers' propagated blend. The ticket text had left this
+  open ("prefer Rehydrate for consistency"); the raw vector is the
+  honest floor and avoids a cold-path engine rebuild per read.
+- People-set scope call: someone who follows self but is neither
+  followed nor trusted (KnownFollowers minus the union) is NOT a
+  person row — "the people we know" is follows ∪ trust targets,
+  exactly the user's phrase. The Follower flag still renders for
+  people inside the union (pinned by test: bob).
+- The self-vector people half includes every self-vector target,
+  including post/tag-shaped targets (the empty tag is person trust
+  by convention; nonempty tags carry mixed targets). The nodes-table
+  name join means only targets with a stored node row render a name;
+  the rest render the pubkey fallback. A stricter person-only
+  classification is follow-up material if the map shows noise.
+- Publishing self's own kind 10002 from the local relay config
+  (the pre-v3 PublishRelayList role) stays follow-up material, as
+  planned.

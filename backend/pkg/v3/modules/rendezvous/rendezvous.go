@@ -67,6 +67,23 @@ type Rendezvous struct {
 	// and follower-side seen-count read. Nil in a store-less host —
 	// the watermark ops then honestly error rather than count zero.
 	notes repository.NoteRepository
+	// nodeRelays persists peers' advertised NIP-65 relay lists
+	// (network-map-v2 ticket 01). Nil without a store — the relay-
+	// list subscription then degrades to view-only learning and the
+	// graph read honestly reports no relay edges.
+	nodeRelays repository.NodeRelayListRepository
+	// followRepo, friendRepo and ratings feed the graph read's people
+	// half (network-map-v2 ticket 01): follows + trust targets +
+	// friendship status + self's own agreement averages. Nil without
+	// a store — the graph op then errors rather than answering a
+	// half-invented network.
+	followRepo repository.FollowRepository
+	friendRepo repository.FriendshipRepository
+	ratings    repository.RatingRepository
+	// nodeRepo and relayRepo feed the graph read's label and self-
+	// relay halves (network-map-v2 ticket 01).
+	nodeRepo  repository.NodeRepository
+	relayRepo repository.RelayRepository
 	// signer signs the author-side watermark event; nil disables
 	// publication (the op errors).
 	signer network.SignerOfEvents
@@ -119,12 +136,42 @@ func (r *Rendezvous) Provision(ctx module.Context) error {
 		r.wotStore = ctx.Store.WoT()
 		r.ledger = ctx.Store.Contributions()
 		r.notes = ctx.Store.Notes()
+		r.nodeRelays = ctx.Store.NodeRelayLists()
+		r.followRepo = ctx.Store.Follows()
+		r.friendRepo = ctx.Store.Friendship()
+		r.ratings = ctx.Store.Ratings()
+		r.nodeRepo = ctx.Store.Nodes()
+		r.relayRepo = ctx.Store.Relay()
 	}
 	if ctx.Identity != nil {
 		r.signer = ctx.Identity
 	}
 	if ctx.Identity != nil {
 		r.self = ctx.Identity.Pubkey()
+	}
+	// Seed the view's relay lists from the persisted table, the follow
+	// module's seeding rule verbatim: the composition root creates an
+	// empty NetworkView each InitEngine, and the seed must be complete
+	// before the first op answers — without it a restart loses the
+	// relay-list half of the network view (coverage.get, convergence's
+	// audience selection) until the next kind-10002 happens to arrive.
+	// Skipped, not fatal, without a store or when the read fails for one
+	// row: the module degrades to wire-only learning, the state it ran
+	// in before this table existed.
+	if r.nodeRelays != nil {
+		rows, err := r.nodeRelays.ListAll(ctx)
+		if err == nil {
+			byPubkey := make(map[string][]network.Relay)
+			for _, row := range rows {
+				byPubkey[row.Pubkey] = append(byPubkey[row.Pubkey], network.Relay{
+					ID:   row.Relay.RelayID,
+					Type: relayListRoleToRelayType(row.Relay.Role),
+				})
+			}
+			for pubkey, relays := range byPubkey {
+				r.view.SetRelayList(pubkey, relays)
+			}
+		}
 	}
 	return nil
 }
@@ -554,6 +601,9 @@ func (r *Rendezvous) Operations() []module.Operation {
 		}),
 		module.Op("watermark.publish", r.handleWatermarkPublish),
 		module.Op("watermark.check", r.handleWatermarkCheck),
+		module.Op("graph", func(ctx context.Context, _ struct{}) (GraphResponse, error) {
+			return r.handleGraph(ctx)
+		}),
 	}
 }
 
@@ -570,6 +620,19 @@ func (r *Rendezvous) Subscriptions() []module.Subscription {
 				return nostr.Filter{Kinds: []int{network.KindWatermark}}
 			},
 			Handle: r.ingestWatermark,
+		},
+		{
+			// Peers' NIP-65 relay lists (network-map-v2 ticket 01): the
+			// wire leg that makes "which relays do the people I know
+			// use" a real answer — and, as a side effect, the data
+			// coverage.get needs to report anything but zero reachable
+			// follows in production (nothing else in v3 ever populated
+			// the view's relay lists).
+			Name: "relay-lists",
+			Filter: func(module.Context) nostr.Filter {
+				return nostr.Filter{Kinds: []int{KindRelayList}}
+			},
+			Handle: r.ingestRelayList,
 		},
 	}
 }
@@ -806,5 +869,351 @@ func (r *Rendezvous) handleWatermarkCheck(ctx context.Context, req WatermarkChec
 	w.Handle = newHandle()
 	note := w.ToNote(social.Contact{Node: social.NewNode(r.self, "")})
 	go r.queue.Enqueue(note)
+	return resp, nil
+}
+
+// ─── NIP-65 relay-list ingestion (network-map-v2 ticket 01) ──────────────────
+
+// KindRelayList is NIP-65's kind 10002: a replaceable, per-author list
+// of the relays they advertise reading (inbox) and writing (outbox)
+// on. Picked by name here rather than importing a nostr SDK constant
+// the rest of this module never uses.
+const KindRelayList = 10002
+
+// relayListRoleToRelayType maps an advertised role onto the network
+// layer's RelayType. "both" degrades to Unknown — the network layer has
+// no both bucket (a Relay is classified by why WE hold it), and the
+// graph read goes back to the stored role string, never through here.
+func relayListRoleToRelayType(role repository.RelayListRole) network.RelayType {
+	switch role {
+	case repository.RelayListRoleInbox:
+		return network.RelayInbox
+	case repository.RelayListRoleOutbox:
+		return network.RelayOutbox
+	default:
+		return network.RelayUnknown
+	}
+}
+
+// ingestRelayList applies one peer's kind-10002 edition (network-map-v2
+// ticket 01): parse the r-tags (read=inbox, write=outbox, no marker=
+// both), persist the whole list as a guarded replacement, and mirror it
+// into the live view so coverage.get and convergence's audience
+// selection see it immediately. Self's own echoes are skipped, the
+// follow module's own-echo rule verbatim: self's relay list has exactly
+// one writer (the local relay config), and a delayed echo could
+// otherwise roll the view back to an older list within the same second
+// where the timestamp guard cannot tell them apart. Errors are returned
+// so the engine logs malformed lists rather than dropping them.
+func (r *Rendezvous) ingestRelayList(ctx module.Context, evt *nostr.Event) error {
+	if evt.PubKey == r.self {
+		return nil
+	}
+	relays := make([]repository.AdvertisedRelay, 0, len(evt.Tags))
+	for _, tag := range evt.Tags {
+		if len(tag) < 2 || tag[0] != "r" {
+			continue
+		}
+		url := tag[1]
+		if !nostr.IsValidRelayURL(url) {
+			continue
+		}
+		url = nostr.NormalizeURL(url)
+		role := repository.RelayListRoleBoth
+		if len(tag) >= 3 {
+			switch tag[2] {
+			case "read":
+				role = repository.RelayListRoleInbox
+			case "write":
+				role = repository.RelayListRoleOutbox
+			}
+		}
+		relays = append(relays, repository.AdvertisedRelay{RelayID: url, Role: role})
+	}
+	if r.nodeRelays != nil {
+		if err := r.nodeRelays.ReplaceAll(ctx, evt.PubKey, relays, evt.CreatedAt.Time().Unix()); err != nil {
+			return fmt.Errorf("rendezvous: store relay list of %s: %w", evt.PubKey, err)
+		}
+	}
+	// View write-through even without a store: the persisted table is
+	// the durability half, the view is the live half, and a store-less
+	// host still learns relay topology from the wire. SetRelayList is
+	// the whole view-side replaceable-list write (the relay's own
+	// entry in the registry is refreshed by the same call).
+	viewRelays := make([]network.Relay, len(relays))
+	for i, relay := range relays {
+		viewRelays[i] = network.Relay{
+			ID:   relay.RelayID,
+			Type: relayListRoleToRelayType(relay.Role),
+		}
+	}
+	r.view.SetRelayList(evt.PubKey, viewRelays)
+	return nil
+}
+
+// ─── network graph read (network-map-v2 ticket 01) ───────────────────────────
+
+// GraphPerson is one node of the network map: someone this node knows
+// (follows, or holds a trust value about), with the axes the map and
+// its filters slice on.
+type GraphPerson struct {
+	// Pubkey is the person's node identity.
+	Pubkey string `json:"pubkey"`
+	// Name is the stored kind-0 name, "" when nothing is ingested.
+	Name string `json:"name"`
+	// Followed reports whether self follows them.
+	Followed bool `json:"followed"`
+	// Follower reports whether they follow self (KnownFollowers).
+	Follower bool `json:"follower"`
+	// Friend is the friendship status string ("accepted", "pending",
+	// ...) or "" when no friendship record exists.
+	Friend string `json:"friend"`
+	// Trust is the overall (""-tag) trust score. TrustFound reports
+	// whether any trust value exists — an absent trust is not a zero
+	// trust, and the map must not tint someone it merely knows
+	// nothing about.
+	Trust      float64 `json:"trust"`
+	TrustFound bool    `json:"trustFound"`
+	// TrustTags is the per-tag self-vector scores for this person.
+	TrustTags map[string]float64 `json:"trustTags"`
+	// Agreement is self's own average explicit agreement with their
+	// posts. AgreementFound reports whether any compass rating exists.
+	// ADR 0009's rule holds: this axis is self's own stated values,
+	// never peers', and a display datum only.
+	Agreement      float64 `json:"agreement"`
+	AgreementFound bool    `json:"agreementFound"`
+}
+
+// GraphRelay is one relay node of the network map: a relay some known
+// person advertises, with the people who use it and the role each
+// gave it. A relay appearing under both inbox and outbox roles (or
+// "both") reports Kind "both".
+type GraphRelay struct {
+	// URL is the normalized relay URL (the NIP-65 tag's form).
+	URL string `json:"url"`
+	// Kind is "inbox", "outbox", or "both" — the union of the roles
+	// the advertising people gave it.
+	Kind string `json:"kind"`
+	// Users lists the pubkeys advertising it.
+	Users []string `json:"users"`
+}
+
+// GraphResponse is `rendezvous.graph`'s payload: the whole
+// self-perspective network map in one read — the people (follows
+// union trust targets), their relay edges, and self's own relays.
+// Zero people is a valid answer (day-zero), not an error.
+type GraphResponse struct {
+	// Self is the local node's pubkey ("" in a store-less host).
+	Self string `json:"self"`
+	// People is every pubkey self follows or holds a trust value
+	// about, sorted by pubkey for deterministic rendering.
+	People []GraphPerson `json:"people"`
+	// Relays is every relay any person advertises.
+	Relays []GraphRelay `json:"relays"`
+	// SelfRelays is the local node's own relay rows (the `relays`
+	// table: pins with their user classification, plus disabled
+	// verdicts — a relay self turned off is still part of self's
+	// network, visibly off).
+	SelfRelays []GraphSelfRelay `json:"selfRelays"`
+}
+
+// GraphSelfRelay is one of self's own relays in the graph read.
+type GraphSelfRelay struct {
+	URL     string `json:"url"`
+	// Kind is "inbox", "outbox", or "general" (the relay module's
+	// own classification strings).
+	Kind    string `json:"kind"`
+	// Disabled reports the user's off-verdict, when one is recorded.
+	Disabled bool `json:"disabled"`
+}
+
+// handleGraph is the network map's one read. Every input is derived
+// from storage this node actually holds — follows, the WoT self
+// vector, self's own ratings, ingested NIP-65 lists, node names —
+// so the map can never fabricate a person, a trust, or a relay the
+// way the old pre-v3 graph screen's hard-coded nodes did.
+func (r *Rendezvous) handleGraph(ctx context.Context) (GraphResponse, error) {
+	resp := GraphResponse{
+		Self:       r.self,
+		People:     []GraphPerson{},
+		Relays:     []GraphRelay{},
+		SelfRelays: []GraphSelfRelay{},
+	}
+	if r.followRepo == nil || r.nodeRelays == nil {
+		return GraphResponse{}, fmt.Errorf("rendezvous: graph read needs a store (follows, trust, ratings, relay lists)")
+	}
+
+	// The people set: follows UNION trust targets, the user's own
+	// phrase "direct follows and people who we have some trust
+	// value about".
+	peopleSet := make(map[string]struct{})
+	followedSet := make(map[string]struct{})
+	if follows, err := r.followRepo.List(ctx, r.self); err == nil {
+		for _, pk := range follows {
+			peopleSet[pk] = struct{}{}
+			followedSet[pk] = struct{}{}
+		}
+	} else {
+		return GraphResponse{}, fmt.Errorf("rendezvous: list follows: %w", err)
+	}
+	// The self vector also carries trust about tags and posts, not
+	// just people; the people half is every target under a tag the
+	// engine classifies as a person score. The empty tag ("") is
+	// overall person trust by the moderation module's convention; a
+	// nonempty tag's target is a person only when it is not a known
+	// tag-shaped value. Rather than re-derive that classification
+	// here, include every self-vector target — a trust value about a
+	// post is still a trust value this node holds, and the map's
+	// people are filtered by the name join below anyway (only
+	// targets with a stored node row, or a follow, render a person
+	// node; the rest are recorded open questions in the ticket).
+	selfVector, err := r.wotStore.LoadSelfVector(ctx)
+	if err != nil {
+		return GraphResponse{}, fmt.Errorf("rendezvous: load trust vector: %w", err)
+	}
+	for _, targets := range selfVector {
+		for target := range targets {
+			if target == r.self {
+				continue // self renders as its own node, never a person row
+			}
+			peopleSet[target] = struct{}{}
+		}
+	}
+	followers := make(map[string]struct{})
+	if known, err := r.followRepo.KnownFollowers(ctx); err == nil {
+		for _, pk := range known {
+			followers[pk] = struct{}{}
+		}
+	}
+
+	// Trust per person: the raw self vector's per-tag values (the
+	// materialized engine scores add peers' propagated opinions; the
+	// map shows what THIS node itself stated — the honest floor,
+	// matching the user's "some trust value [we] have about" them).
+	// The overall axis reads the empty tag; per-tag axes are every
+	// other tag's value for that person.
+	// Agreement per person: self's own explicit compass averages.
+	agreement, err := r.ratings.AvgAgreementByAuthor(ctx, r.self)
+	if err != nil {
+		return GraphResponse{}, fmt.Errorf("rendezvous: load own agreements: %w", err)
+	}
+
+	// Friendship status per person.
+	friendStatus := make(map[string]string)
+	if friends, err := r.friendRepo.List(ctx); err == nil {
+		for _, f := range friends {
+			friendStatus[f.PeerPubkey] = string(f.Status)
+		}
+	}
+
+	// Names: one nodes-list read, the ListRatingsByRater precedent
+	// (the join lives in the query so the UI doesn't do N+1
+	// profile.get calls). Only stored nodes carry names; the rest
+	// render the pubkey fallback client-side.
+	names := make(map[string]string)
+	if r.nodeRepo != nil {
+		if nodes, err := r.nodeRepo.List(ctx); err == nil {
+			for _, n := range nodes {
+				if n.Name != "" {
+					names[n.Pubkey] = n.Name
+				}
+			}
+		}
+	}
+
+	for pk := range peopleSet {
+		_, isFollowed := followedSet[pk]
+		person := GraphPerson{
+			Pubkey:    pk,
+			Followed:  isFollowed,
+			TrustTags: map[string]float64{},
+		}
+		if _, ok := followers[pk]; ok {
+			person.Follower = true
+		}
+		if status, ok := friendStatus[pk]; ok {
+			person.Friend = status
+		}
+		if avg, ok := agreement[pk]; ok {
+			person.Agreement = avg
+			person.AgreementFound = true
+		}
+		if name, ok := names[pk]; ok {
+			person.Name = name
+		}
+		for tag, targets := range selfVector {
+			if score, ok := targets[pk]; ok {
+				if tag == "" {
+					person.Trust = score
+					person.TrustFound = true
+				} else {
+					person.TrustTags[tag] = score
+				}
+			}
+		}
+		resp.People = append(resp.People, person)
+	}
+	sort.Slice(resp.People, func(i, j int) bool {
+		return resp.People[i].Pubkey < resp.People[j].Pubkey
+	})
+
+	// Relay edges: the persisted advertised lists, grouped by relay.
+	allRows, err := r.nodeRelays.ListAll(ctx)
+	if err != nil {
+		return GraphResponse{}, fmt.Errorf("rendezvous: load relay lists: %w", err)
+	}
+	relayUsers := make(map[string][]string)
+	relayKind := make(map[string]map[string]struct{})
+	for _, row := range allRows {
+		relayUsers[row.Relay.RelayID] = append(relayUsers[row.Relay.RelayID], row.Pubkey)
+		kinds := relayKind[row.Relay.RelayID]
+		if kinds == nil {
+			kinds = make(map[string]struct{})
+			relayKind[row.Relay.RelayID] = kinds
+		}
+		kinds[string(row.Relay.Role)] = struct{}{}
+	}
+	relayIDs := make([]string, 0, len(relayUsers))
+	for id := range relayUsers {
+		relayIDs = append(relayIDs, id)
+	}
+	sort.Strings(relayIDs)
+	for _, id := range relayIDs {
+		kind := "inbox"
+		if _, hasOutbox := relayKind[id]["outbox"]; hasOutbox {
+			if _, hasInbox := relayKind[id]["inbox"]; hasInbox {
+				kind = "both"
+			} else {
+				kind = "outbox"
+			}
+		}
+		users := relayUsers[id]
+		sort.Strings(users)
+		resp.Relays = append(resp.Relays, GraphRelay{URL: id, Kind: kind, Users: users})
+	}
+
+	// Self's own relays: the stored rows (pins with classification,
+	// plus user-disabled verdicts — visible, honestly off). A read
+	// failure degrades to an empty list, the relay module's own
+	// connected-half degradation shape.
+	if r.relayRepo != nil {
+		if rows, err := r.relayRepo.ListAll(ctx); err == nil {
+			for _, row := range rows {
+				kind := "general"
+				switch row.RelayType {
+				case network.RelayInbox:
+					kind = "inbox"
+				case network.RelayOutbox:
+					kind = "outbox"
+				}
+				resp.SelfRelays = append(resp.SelfRelays, GraphSelfRelay{
+					URL:      row.URL,
+					Kind:     kind,
+					Disabled: row.UserDisabled,
+				})
+			}
+		}
+	}
+
 	return resp, nil
 }

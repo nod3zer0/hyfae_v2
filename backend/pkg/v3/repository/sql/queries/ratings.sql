@@ -65,3 +65,18 @@ JOIN notes n ON n.id = r.post_id
 WHERE r.rater_pubkey = ? AND (? = '' OR r.author_pubkey = ?)
 ORDER BY r.created_at DESC, r.post_id DESC
 LIMIT ?;
+
+-- name: AvgAgreementByAuthor :many
+-- Self's own average agreement per rated author (network-map-v2
+-- ticket 01): the person's agreement axis on the network map. ADR
+-- 0009's rule holds -- this is a display aggregate of ratings this
+-- node itself stated, never peers' values, never an input to trust.
+-- Explicit ratings only ('compass' source): a derived repost/
+-- reaction row carries the wire's implicit agreement, not self's
+-- own stated one, and averaging the two would blur what the axis
+-- claims to show.
+SELECT author_pubkey, AVG(agreement) AS avg_agreement
+FROM ratings
+WHERE rater_pubkey = ? AND source = 'compass'
+GROUP BY author_pubkey
+ORDER BY author_pubkey ASC;

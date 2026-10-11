@@ -35,6 +35,10 @@ type SQLStore struct {
 	relay      *sqlRelayRepo
 	media      *sqlMediaRepo
 	follows    *sqlFollowRepo
+	// nodeRelays persists peers' advertised NIP-65 relay lists
+	// (network-map-v2 ticket 01); pool is nil in the tx store, same
+	// as follows, so ReplaceAll reuses the tx's Queries.
+	nodeRelays *sqlNodeRelayListRepo
 	dms        *sqlDMRepo
 	notifs     *sqlNotificationRepo
 	settings   *sqlSettingsRepo
@@ -276,6 +280,7 @@ func newStore(pool *sql.DB, q *db.Queries) *SQLStore {
 	s.relay = &sqlRelayRepo{q: q}
 	s.media = &sqlMediaRepo{q: q}
 	s.follows = &sqlFollowRepo{pool: pool, q: q}
+	s.nodeRelays = &sqlNodeRelayListRepo{pool: pool, q: q}
 	s.dms = &sqlDMRepo{q: q}
 	s.notifs = &sqlNotificationRepo{q: q}
 	s.settings = &sqlSettingsRepo{q: q}
@@ -300,6 +305,7 @@ func newTxStore(pool *sql.DB, q *db.Queries) *SQLStore {
 	s.relay = &sqlRelayRepo{q: q}
 	s.media = &sqlMediaRepo{q: q}
 	s.follows = &sqlFollowRepo{pool: nil, q: q}
+	s.nodeRelays = &sqlNodeRelayListRepo{pool: nil, q: q}
 	s.dms = &sqlDMRepo{q: q}
 	s.notifs = &sqlNotificationRepo{q: q}
 	s.settings = &sqlSettingsRepo{q: q}
@@ -318,6 +324,7 @@ func (s *SQLStore) Wiki() repository.WikiRepository                  { return s.
 func (s *SQLStore) Relay() repository.RelayRepository                { return s.relay }
 func (s *SQLStore) Media() repository.MediaRepository                { return s.media }
 func (s *SQLStore) Follows() repository.FollowRepository             { return s.follows }
+func (s *SQLStore) NodeRelayLists() repository.NodeRelayListRepository { return s.nodeRelays }
 func (s *SQLStore) DMs() repository.DMRepository                     { return s.dms }
 func (s *SQLStore) Settings() repository.SettingsRepository          { return s.settings }
 func (s *SQLStore) Notifications() repository.NotificationRepository { return s.notifs }
