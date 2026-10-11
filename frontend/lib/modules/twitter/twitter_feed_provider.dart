@@ -98,7 +98,13 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
   }
 
 
-  Future<void> createPost({
+  /// Creates a post and returns its created id — the id the composer
+  /// needs to chain compose-time translations (i18n ticket 10): each
+  /// subsequent version's translateOf points at the previous one's
+  /// id. Null when the create result did not carry a note (the
+  /// local-first path answers a local placeholder id, so callers
+  /// without a wire answer can still chain locally).
+  Future<String?> createPost({
     required String content,
     List<String>? tags,
     List<MediaAttachment>? media,
@@ -106,8 +112,9 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
     String? lang,
     String? translateOf,
   }) async {
+    final String localId = 'local-${DateTime.now().microsecondsSinceEpoch}';
     final Post localPost = Post(
-      id: 'local-${DateTime.now().microsecondsSinceEpoch}',
+      id: localId,
       author: const Profile(pubkey: 'hyfae:me', nickname: 'you', wotScore: 4.0),
       content: content,
       timestamp: DateTime.now(),
@@ -119,11 +126,24 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
     state = state.copyWith(posts: <Post>[localPost, ...state.posts]);
 
     try {
+      final int requestId = _nextRequestId();
+      // Subscribed before send: a same-call engine (a test double, or
+      // a fast FFI callback) would otherwise emit the result with
+      // nobody listening — EngineHelper.sendRequest's own rule.
+      final Future<EngineEvent> result = ref
+          .read(engineProvider)
+          .events
+          .firstWhere((EngineEvent e) =>
+              e.module == BackendEndpoints.postModule &&
+              e.operation == BackendEndpoints.twitterPostCreate &&
+              e.requestId == requestId &&
+              (e.type == 'result' || e.type == 'error' || e.type == 'ack'))
+          .timeout(const Duration(seconds: 10));
       await ref
           .read(engineProvider)
           .send(
             EngineRequest(
-              requestId: _nextRequestId(),
+              requestId: requestId,
               module: BackendEndpoints.postModule,
               operation: BackendEndpoints.twitterPostCreate,
               type: EngineOperationType.command,
@@ -140,8 +160,22 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
               },
             ),
           );
+      final EngineEvent event = await result;
+      if (event.type == 'error') {
+        // The local-first flow keeps the optimistic post; the caller
+        // learns the create failed to reach the engine.
+        return localId;
+      }
+      // CreateResponse on the wire: {"note": {"ID": ...}, ...}. The
+      // note's id chains the next translation.
+      final Object? note = event.payload['note'];
+      if (note is Map && note['ID'] is String) {
+        return note['ID'] as String;
+      }
+      return localId;
     } catch (_) {
       // local-first create flow
+      return localId;
     }
   }
 

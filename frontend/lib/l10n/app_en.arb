@@ -3246,6 +3246,14 @@
   "@composerLanguageLabel": {
     "description": "Label for the composer's language chip, followed by the current language name."
   },
+  "composeAddTranslation": "add translation",
+  "composeVersionOriginal": "original",
+  "@composeAddTranslation": {
+    "description": "Composer chip (i18n ticket 10): adds a translation tab to the post being composed."
+  },
+  "@composeVersionOriginal": {
+    "description": "Composer tab chip (i18n ticket 10): labels the original language version, before any language is chosen."
+  },
   "composerLanguageUnspecified": "Not specified",
   "@composerLanguageUnspecified": {
     "description": "The composer language chip's explicit 'no language declared' state — emits no language tag on the post."

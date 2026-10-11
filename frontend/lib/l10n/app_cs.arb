@@ -649,6 +649,14 @@
   "@composerLanguageLabel": {
     "description": "Label for the composer's language chip, followed by the current language name."
   },
+  "composeAddTranslation": "přidat překlad",
+  "composeVersionOriginal": "originál",
+  "@composeAddTranslation": {
+    "description": "Dlaždice skladatele (i18n ticket 10): přidá záložku překladu k právě psanému příspěvku."
+  },
+  "@composeVersionOriginal": {
+    "description": "Záložka skladatele (i18n ticket 10): označuje původní jazykovou verzi, než je zvolen jazyk."
+  },
   "composerLanguageUnspecified": "Neurčeno",
   "@composerLanguageUnspecified": {
     "description": "The composer language chip's explicit 'no language declared' state — emits no language tag on the post."

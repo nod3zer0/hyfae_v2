@@ -36,8 +36,27 @@ class TwitterComposeScreen extends ConsumerStatefulWidget {
       _TwitterComposeScreenState();
 }
 
+/// One language version of a multi-language post (i18n ticket 10):
+/// its own text controller and its own declared language. The first
+/// tab is the original; every added tab is a translation published
+/// with translateOf pointing at the previous tab's published note, so
+/// the backend's resolveEdition links them into one group on ingest.
+class _ComposeTab {
+  _ComposeTab(this.controller, this.lang);
+
+  final TextEditingController controller;
+  String? lang;
+}
+
 class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
-  final TextEditingController _contentController = TextEditingController();
+  /// The language versions of this post (i18n ticket 10): index 0 is
+  /// the original, every later tab a translation. The single-tab
+  /// composer is the one-element list — the original shape, untouched:
+  /// tags, media, mentions and the intent compass stay shared across
+  /// tabs (tags are language-neutral metadata, media belongs to the
+  /// thought, not the spelling).
+  final List<_ComposeTab> _tabs = <_ComposeTab>[];
+  int _activeTab = 0;
   final TextEditingController _tagSearchController = TextEditingController();
   final TextEditingController _mentionController = TextEditingController();
   bool _posting = false;
@@ -51,9 +70,16 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
   final List<XFile> _selectedMedia = [];
   final ImagePicker _picker = ImagePicker();
 
+  /// The shared text field for the original tab — the composer's
+  /// original single controller, kept as an alias so the prefill in
+  /// initState keeps working unchanged.
+  TextEditingController get _contentController => _tabs.first.controller;
+
   @override
   void dispose() {
-    _contentController.dispose();
+    for (final _ComposeTab tab in _tabs) {
+      tab.controller.dispose();
+    }
     _tagSearchController.dispose();
     _mentionController.dispose();
     super.dispose();
@@ -62,16 +88,27 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
   @override
   void initState() {
     super.initState();
-    // "Translate this" prefill (scope 6): the source text as the
-    // starting draft, and the language chip defaulted to the other
-    // language we ship — the source's own language would create an
-    // edition that says nothing new.
+    // The first tab always exists: it is the original. Its language is
+    // the provider's current choice (the chip's remembered default),
+    // except in the "translate this" prefill where the whole composer
+    // IS a translation tab of the source post.
     final Post? source = widget.translateOf;
     if (source != null) {
-      _contentController.text = source.content;
+      // "Translate this" prefill (scope 6): the source text as the
+      // starting draft, and the language chip defaulted to the other
+      // language we ship — the source's own language would create an
+      // edition that says nothing new.
+      _tabs.add(_ComposeTab(
+        TextEditingController(text: source.content),
+        null,
+      ));
       _selectedTags.addAll(source.tags);
       final String? sourceLang = isLangUnspecified(source) ? null : source.lang;
       final String? next = translatePrefillLanguage(sourceLang);
+      // The tab's language is set synchronously here (build has not
+      // run yet, so no rebuild is needed): the tab records what THIS
+      // post will declare.
+      _tabs.first.lang = next;
       // Session-only, not select(): select persists the choice as the
       // author's new default, and a translation session must not
       // silently change the default for every later post.
@@ -82,6 +119,10 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
           }
         });
       }
+    } else {
+      _tabs.add(_ComposeTab(TextEditingController(), null));
+      // The chip's persisted default names the original's language.
+      _tabs.first.lang = ref.read(postLanguageProvider);
     }
     // The browser tier's one-time prompt check rides the first compose
     // open (native stays idle — delivery is the app bundle there).
@@ -108,10 +149,56 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
     setState(() => _selectedTags.remove(tag));
   }
 
+  /// Adds a translation tab (i18n ticket 10), defaulted to the OTHER
+  /// shipped language than the active tab's: the same rule the
+  /// translate-prefill follows — an edition in the same language as
+  /// its original says nothing new. Switches to the new tab: the
+  /// author just asked to write it.
+  void _addTranslationTab() {
+    setState(() {
+      _tabs.add(_ComposeTab(
+        TextEditingController(),
+        translatePrefillLanguage(_tabs[_activeTab].lang),
+      ));
+      _activeTab = _tabs.length - 1;
+    });
+  }
+
+  /// Removes an abandoned translation tab. The original (index 0) and
+  /// the last remaining tab cannot be removed — a composer with no
+  /// text field is not a composer; the active tab must be switched
+  /// away first (its own x is null while selected), so the author
+  /// never deletes the draft they are looking at.
+  void _removeTab(int index) {
+    if (index == 0 || _tabs.length <= 1 || index == _activeTab) return;
+    setState(() {
+      _tabs.removeAt(index);
+      if (_activeTab >= _tabs.length) {
+        _activeTab = _tabs.length - 1;
+      } else if (_activeTab > index) {
+        _activeTab--;
+      }
+    });
+  }
+
+  /// A tab chip's language label: the same shorthand the language
+  /// chip itself uses.
+  String _langChipLabel(String? lang, AppLocalizations l10n) {
+    return switch (lang) {
+      'cs' => 'CS',
+      'en' => 'EN',
+      _ => l10n.composerLanguageUnspecified,
+    };
+  }
+
   /// The draft changed: re-ask for suggestions against the newest
   /// content. Debounced inside the provider (one ask per settled
   /// draft), so every keystroke can call this freely.
   void _onDraftChanged() {
+    // The version row's visibility rides the first character of the
+    // original (an empty original has nothing to translate), so the
+    // draft change is also a layout change for the row.
+    setState(() {});
     unawaited(
       ref.read(tagSuggestProvider.notifier).suggest(
             _contentController.text,
@@ -202,8 +289,10 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
   /// with a picker when a real need names one.
   Widget _buildLanguageChip(AppLocalizations l10n) {
     // The choice is provider state, not local: it persists across
-    // posts, so the last choice is the next default.
-    final String? lang = ref.watch(postLanguageProvider);
+    // posts, so the last choice is the next default. The active tab's
+    // language follows the chip (i18n ticket 10): the chip names what
+    // the version being edited will declare.
+    final String? lang = _tabs.isEmpty ? ref.watch(postLanguageProvider) : _tabs[_activeTab].lang;
     final String label = switch (lang) {
       'cs' => 'CS',
       'en' => 'EN',
@@ -213,9 +302,11 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
       message: l10n.composerLanguageLabel,
       child: InkWell(
         onTap: () {
-          ref
-              .read(postLanguageProvider.notifier)
-              .select(nextComposerLanguage(lang));
+          // The provider keeps the persisted default AND the chip
+          // label; the tab records the declaration for this version.
+          final String? next = nextComposerLanguage(lang);
+          ref.read(postLanguageProvider.notifier).select(next);
+          setState(() => _tabs[_activeTab].lang = next);
         },
         borderRadius: BorderRadius.circular(8),
         child: Container(
@@ -318,8 +409,14 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
     // Captured before the awaits below: the snack-bars show after them,
     // and the context would be stale by then (lint).
     final AppLocalizations l10n = AppLocalizations.of(context);
-    final String text = _contentController.text.trim();
-    if (text.isEmpty && _selectedMedia.isEmpty) {
+    // A tab with neither text nor media contributes nothing: tabs are
+    // skipped, not fatal — an author who added a translation tab and
+    // left it empty meant "no translation after all".
+    final List<_ComposeTab> posting = _tabs
+        .where((_ComposeTab tab) =>
+            tab.controller.text.trim().isNotEmpty || _selectedMedia.isNotEmpty)
+        .toList();
+    if (posting.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(l10n.composeEmptyWarning)),
       );
@@ -334,21 +431,34 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
       final String mentionsPostId =
           _showMention ? _mentionController.text.trim() : '';
 
-      await ref.read(twitterFeedProvider.notifier).createPost(
-        content: text,
-        tags: _selectedTags.isNotEmpty ? _selectedTags : null,
-        media: media.isNotEmpty ? media : null,
-        mentionsPostId: mentionsPostId.isEmpty ? null : mentionsPostId,
-        // The translated post (i18n ticket 04): the e-tag link that
-        // makes this an edition rather than an ordinary post. The
-        // backend's resolveEdition rejects a target this node does not
-        // hold — and the source is one of the viewer's own posts, so
-        // it is held by construction.
-        translateOf: widget.translateOf?.id,
-        // The declared language (i18n ticket 03): the chip's state,
-        // null emitting no NIP-32 tag at all — the honest unspecified.
-        lang: ref.read(postLanguageProvider),
-      );
+      // Publish in tab order (i18n ticket 10): the first version is an
+      // ordinary post; every subsequent one is an edition of the
+      // previous — translateOf chains the group, the backend's
+      // resolveEdition links each e-tag on ingest. A failure mid-chain
+      // keeps the already-published versions (they are real posts);
+      // the catch reports where it stopped.
+      String? previousId = widget.translateOf?.id;
+      for (final _ComposeTab tab in posting) {
+        final String text = tab.controller.text.trim();
+        if (text.isEmpty && media.isEmpty) continue;
+        previousId = await ref.read(twitterFeedProvider.notifier).createPost(
+          content: text,
+          tags: _selectedTags.isNotEmpty ? _selectedTags : null,
+          media: media.isNotEmpty ? media : null,
+          mentionsPostId: mentionsPostId.isEmpty ? null : mentionsPostId,
+          // The translated post (i18n ticket 04): the e-tag link that
+          // makes this an edition rather than an ordinary post. The
+          // backend's resolveEdition rejects a target this node does not
+          // hold — and the target is either the viewer's own source
+          // post (held by construction) or the previous tab's note,
+          // just saved by this very loop.
+          translateOf: previousId,
+          // The declared language (i18n ticket 03): the tab's state,
+          // null emitting no NIP-32 tag at all — the honest
+          // unspecified.
+          lang: tab.lang,
+        );
+      }
 
       // Tags used in a real post feed the local suggestion list.
       for (final tag in _selectedTags) {
@@ -413,7 +523,7 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
                   ),
                 ),
                 child: TextField(
-                  controller: _contentController,
+                  controller: _tabs[_activeTab].controller,
                   onChanged: (_) => _onDraftChanged(),
                   maxLines: 6,
                   style: const TextStyle(
@@ -431,6 +541,75 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
                   ),
                 ),
               ),
+
+              // The language-version row (i18n ticket 10): once the
+              // original has text (an empty original has nothing to
+              // translate), the "add translation" chip appears; once
+              // there is more than one version, one chip per version
+              // joins it — the original first, each translation after
+              // it. Selecting a chip switches the text field above to
+              // that version's draft; a non-active chip's x removes a
+              // version the author abandoned (never the one being
+              // edited, never the original).
+              if (_contentController.text.trim().isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: <Widget>[
+                    // Per-version chips only exist to switch between
+                    // versions; with one version there is nothing to
+                    // switch (and its language is the chip below the
+                    // row already names).
+                    for (int i = 0; i < _tabs.length && _tabs.length > 1; i++)
+                      InputChip(
+                        label: Text(
+                          i == 0 && widget.translateOf == null
+                              ? l10n.composeVersionOriginal
+                              : _langChipLabel(_tabs[i].lang, l10n),
+                          style: const TextStyle(
+                            color: HyfaeColors.accent,
+                            fontSize: 11,
+                          ),
+                        ),
+                        selected: i == _activeTab,
+                        onSelected: (_) => setState(() => _activeTab = i),
+                        onDeleted: _tabs.length > 1 && i != _activeTab
+                            ? () => _removeTab(i)
+                            : null,
+                        backgroundColor: HyfaeColors.card,
+                        side: BorderSide(
+                          color: i == _activeTab
+                              ? HyfaeColors.accent
+                              : HyfaeColors.border,
+                          width: 0.5,
+                        ),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                    // The add-translation chip: creates a new tab
+                    // defaulted to the OTHER shipped language than
+                    // the active tab's — the same rule the
+                    // translate-prefill follows, an edition in the
+                    // same language as its original is noise.
+                    ActionChip(
+                      label: Text(
+                        l10n.composeAddTranslation,
+                        style: const TextStyle(
+                          color: HyfaeColors.accent,
+                          fontSize: 11,
+                        ),
+                      ),
+                      onPressed: _addTranslationTab,
+                      backgroundColor: HyfaeColors.card,
+                      side: const BorderSide(
+                        color: HyfaeColors.border,
+                        width: 0.5,
+                      ),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ],
+                ),
+              ],
 
               // Suggested tags (tag-suggestion ticket 02): the KNN
               // ranker's answer to the current draft, tappable to
