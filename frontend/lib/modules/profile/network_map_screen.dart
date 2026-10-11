@@ -7,6 +7,8 @@ import 'package:graphview/GraphView.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../shared/theme/app_theme.dart';
 import 'network_graph_provider.dart';
+import 'network_map_filter.dart';
+import 'network_map_filter_sheet.dart';
 import 'profile_screen.dart';
 
 /// The network map (network-map-v2 ticket 02): everyone this node knows
@@ -29,10 +31,31 @@ class NetworkMapScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final AppLocalizations l10n = AppLocalizations.of(context);
-    final AsyncValue<NetworkGraph> graphAsync = ref.watch(networkGraphProvider);
+    // The filtered view, not the raw read: the sheet's axes slice the
+    // loaded graph without a refetch (network-map-v2 ticket 03).
+    final AsyncValue<NetworkGraph> graphAsync =
+        ref.watch(filteredGraphProvider);
 
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.networkMapTitle)),
+      appBar: AppBar(
+        title: Text(l10n.networkMapTitle),
+        actions: <Widget>[
+          IconButton(
+            tooltip: l10n.networkMapFilterTooltip,
+            icon: Icon(
+              Icons.tune,
+              color: ref.watch(networkMapFilterProvider).isActive
+                  ? HyfaeColors.accent
+                  : HyfaeColors.textDim,
+            ),
+            onPressed: () => showModalBottomSheet<void>(
+              context: context,
+              builder: (BuildContext sheetContext) =>
+                  const NetworkMapFilterSheet(),
+            ),
+          ),
+        ],
+      ),
       body: RefreshIndicator(
         color: HyfaeColors.accent,
         onRefresh: () => ref.read(networkGraphProvider.notifier).refresh(),
@@ -58,6 +81,27 @@ class NetworkMapScreen extends ConsumerWidget {
           ),
           data: (NetworkGraph graph) {
             if (graph.isEmpty) {
+              // Which empty this is: no people known at all, or the
+              // filter hiding everyone. The raw read distinguishes
+              // them; a blank canvas would not.
+              final NetworkGraph? raw = ref.read(networkGraphProvider).value;
+              if (raw != null && raw.people.isNotEmpty) {
+                return ListView(
+                  children: <Widget>[
+                    const SizedBox(height: 120),
+                    Icon(Icons.filter_alt_off,
+                        color: HyfaeColors.textMuted, size: 36),
+                    const SizedBox(height: 12),
+                    Center(
+                      child: Text(
+                        l10n.networkMapFilteredEmpty,
+                        style: const TextStyle(color: HyfaeColors.textMuted),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  ],
+                );
+              }
               return ListView(
                 // Same scrollable rule as the error branch.
                 children: <Widget>[

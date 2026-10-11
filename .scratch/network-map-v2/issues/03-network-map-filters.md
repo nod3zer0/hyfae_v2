@@ -1,6 +1,6 @@
 # 03: Network map filters — agreement, trust, tags
 
-Status: open
+Status: done
 
 Blocked by: 02
 
@@ -84,4 +84,23 @@ the reference.
 
 ## Comments
 
-(none yet)
+- Implementation notes, all deviations recorded where they landed:
+  - **Agreement is a single min-slider, not a range slider.** The
+    ticket sketched min/max; in the sheet a floor-only slider reads
+    clearer (the max side of agreement is "who do I disagree with",
+    not a map-slicing question), and the floor maps to the axis-off
+    state — dragging back to -1 turns the axis off, the same
+    floor-is-off rule as trust's.
+  - **Tag semantics: any-of only**, no any/all toggle — recorded in
+    the ticket file as the scope line; any-of is the Obsidian default
+    and the friendlier mental model.
+  - **"both" relays pass if either kind switch is on; "general"
+    self relays ignore both switches** — a general relay is neither
+    inbox nor outbox, so hiding it would answer a question the
+    switches do not ask.
+  - The sheet watches the RAW graph for the tag union (a tag
+    deselected by the current filter must stay selectable), while
+    the screen watches the FILTERED graph.
+  - The map's empty branch distinguishes no-people-known from
+    filters-hide-everyone (raw read consulted; a blank canvas would
+    not say which empty it is).

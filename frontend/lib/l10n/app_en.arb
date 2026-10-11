@@ -1434,6 +1434,74 @@
     },
     "description": "Subtitle of the own-profile network-map tile: how many people this node knows (follows plus trust targets)."
   },
+  "networkMapFilterTooltip": "Filter the map",
+  "@networkMapFilterTooltip": {
+    "description": "Tooltip of the filter icon button in the network map's app bar."
+  },
+  "networkMapFilterTitle": "Filter map",
+  "@networkMapFilterTitle": {
+    "description": "Title of the network map's filter sheet."
+  },
+  "networkMapFilterTrust": "Minimum trust",
+  "@networkMapFilterTrust": {
+    "description": "Section label of the trust slider in the map filter sheet."
+  },
+  "networkMapFilterUntrusted": "Show people with no trust set",
+  "@networkMapFilterUntrusted": {
+    "description": "Toggle for whether people without a stated trust pass the trust filter; an absent trust is not a zero trust."
+  },
+  "networkMapFilterAgreement": "Minimum agreement",
+  "@networkMapFilterAgreement": {
+    "description": "Section label of the agreement slider in the map filter sheet."
+  },
+  "networkMapFilterUnrated": "Show people never rated",
+  "@networkMapFilterUnrated": {
+    "description": "Toggle for whether people with no agreement rating pass the agreement filter; an absent agreement is not a zero agreement."
+  },
+  "networkMapFilterTags": "Tags",
+  "@networkMapFilterTags": {
+    "description": "Section label of the tag chips in the map filter sheet."
+  },
+  "networkMapFilterRelationship": "Relationship",
+  "@networkMapFilterRelationship": {
+    "description": "Section label of the relationship switches in the map filter sheet."
+  },
+  "networkMapFilterFollowed": "Only people I follow",
+  "@networkMapFilterFollowed": {
+    "description": "Switch restricting the map to followed people."
+  },
+  "networkMapFilterFollower": "Only people following me",
+  "@networkMapFilterFollower": {
+    "description": "Switch restricting the map to followers."
+  },
+  "networkMapFilterFriends": "Only accepted friends",
+  "@networkMapFilterFriends": {
+    "description": "Switch restricting the map to accepted friendships (a pending request is not a friend yet)."
+  },
+  "networkMapFilterRelayKinds": "Relay kinds",
+  "@networkMapFilterRelayKinds": {
+    "description": "Section label of the inbox/outbox switches in the map filter sheet."
+  },
+  "networkMapFilterInbox": "Show inbox relays",
+  "@networkMapFilterInbox": {
+    "description": "Switch toggling relays advertised as inbox (NIP-65 read)."
+  },
+  "networkMapFilterOutbox": "Show outbox relays",
+  "@networkMapFilterOutbox": {
+    "description": "Switch toggling relays advertised as outbox (NIP-65 write)."
+  },
+  "networkMapShowingCount": "Showing {shown, plural, =0{no people} =1{one person} other{{shown} people}} of {total, plural, =1{1 person} other{{total} people}}",
+  "@networkMapShowingCount": {
+    "placeholders": {
+      "shown": {},
+      "total": {}
+    },
+    "description": "Live count under the map filter dials: how many people pass the current filter out of all known."
+  },
+  "networkMapFilteredEmpty": "The filters hide everyone.\nLoosen them and the map comes back.",
+  "@networkMapFilteredEmpty": {
+    "description": "Empty state when people exist but the active filters exclude them all."
+  },
   "profileYou": "you",
   "@profileYou": {
     "description": "Fallback display name on the own profile header when no kind-0 name is stored."
