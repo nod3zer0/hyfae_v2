@@ -1116,6 +1116,20 @@ _None._
 | `relays` | `[]rendezvous.GraphRelay` |
 | `selfRelays` | `[]rendezvous.GraphSelfRelay` |
 
+### rendezvous.relayList.fetch
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `pubkeys` | `[]string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `fetched` | `int` |
+
 ### rendezvous.wantlist.broadcast
 
 **Request**

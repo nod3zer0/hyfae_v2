@@ -432,6 +432,48 @@ func InitEngine(configJSON string) {
 		}
 	}()
 
+	// Relay-list backfill (network-map-v2 ticket 04): the same history
+	// gap as the profile backfill above, for NIP-65 kind-10002 lists —
+	// a replaceable event published rarely, so the pump's since-cutoff
+	// live tail almost never carries one. One rendezvous
+	// relayList.fetch per boot over the map's own people set (the op
+	// derives it itself when handed an empty request — no author list
+	// to drift out of sync here). Off the request path and
+	// best-effort for the same reasons as every other boot leg: a
+	// failed fetch degrades to "no relay edges on the map", never a
+	// failed boot. The engine handle is captured as a local for the
+	// same shutdown race every other goroutine here guards against.
+	engRef := e
+	go func() {
+		payload, err := json.Marshal(v3rendezvous.RelayListFetchRequest{})
+		if err != nil {
+			return
+		}
+		if _, err := engRef.Handle(context.Background(), "rendezvous", "relayList.fetch", payload); err != nil {
+			log.Printf("Relay-list backfill not started (%v) — relay edges stay as last ingested\n", err)
+		}
+	}()
+
+	// Follow-change relay-list fetch: a newly followed person's relay
+	// list is history the live tail cannot see (the pump's cutoff
+	// again), so the follow flip itself triggers the fetch — the new
+	// person's relays land without waiting for the next boot's
+	// backfill. The boot leg above handles the initial sweep; this one
+	// keeps the map current as the follow set grows. Same capture rule
+	// as clearDiscoveryFor's listener above.
+	followMod.OnFollowsChanged(func() {
+		engFollowRef := e
+		go func() {
+			payload, err := json.Marshal(v3rendezvous.RelayListFetchRequest{})
+			if err != nil {
+				return
+			}
+			if _, err := engFollowRef.Handle(context.Background(), "rendezvous", "relayList.fetch", payload); err != nil {
+				log.Printf("Relay-list fetch after follow change failed: %v\n", err)
+			}
+		}()
+	})
+
 	// Retention (implicit-endorsement ticket 04): one opportunistic
 	// eviction pass once the pump is standing — the per-friend budgets
 	// trim the cache left by the previous session. Runs on its own

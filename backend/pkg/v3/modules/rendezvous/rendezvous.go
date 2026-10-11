@@ -84,6 +84,12 @@ type Rendezvous struct {
 	// relay halves (network-map-v2 ticket 01).
 	nodeRepo  repository.NodeRepository
 	relayRepo repository.RelayRepository
+	// conn queries relays for history the live pump cannot see. The
+	// pump's since-cutoff discipline means a kind-10002 published
+	// before this session started never arrives on the wire leg —
+	// relayList.fetch owns that history, the profile module's fetch
+	// shape (network-map-v2 ticket 04).
+	conn *network.ConnectionManager
 	// signer signs the author-side watermark event; nil disables
 	// publication (the op errors).
 	signer network.SignerOfEvents
@@ -125,6 +131,7 @@ func (r *Rendezvous) Provision(ctx module.Context) error {
 	r.view = host.View()
 	r.queue = host.Queue()
 	r.follows = host.Follows()
+	r.conn = host.Conn()
 	if r.view == nil || r.queue == nil {
 		return fmt.Errorf("rendezvous: host has no NetworkView/DeliveryQueue")
 	}
@@ -604,6 +611,7 @@ func (r *Rendezvous) Operations() []module.Operation {
 		module.Op("graph", func(ctx context.Context, _ struct{}) (GraphResponse, error) {
 			return r.handleGraph(ctx)
 		}),
+		module.Op("relayList.fetch", r.handleRelayListFetch),
 	}
 }
 
@@ -632,7 +640,9 @@ func (r *Rendezvous) Subscriptions() []module.Subscription {
 			Filter: func(module.Context) nostr.Filter {
 				return nostr.Filter{Kinds: []int{KindRelayList}}
 			},
-			Handle: r.ingestRelayList,
+			Handle: func(mctx module.Context, evt *nostr.Event) error {
+				return r.ingestRelayList(mctx, evt)
+			},
 		},
 	}
 }
@@ -905,7 +915,7 @@ func relayListRoleToRelayType(role repository.RelayListRole) network.RelayType {
 // otherwise roll the view back to an older list within the same second
 // where the timestamp guard cannot tell them apart. Errors are returned
 // so the engine logs malformed lists rather than dropping them.
-func (r *Rendezvous) ingestRelayList(ctx module.Context, evt *nostr.Event) error {
+func (r *Rendezvous) ingestRelayList(ctx context.Context, evt *nostr.Event) error {
 	if evt.PubKey == r.self {
 		return nil
 	}
@@ -949,6 +959,91 @@ func (r *Rendezvous) ingestRelayList(ctx module.Context, evt *nostr.Event) error
 	}
 	r.view.SetRelayList(evt.PubKey, viewRelays)
 	return nil
+}
+
+// RelayListFetchRequest names whose kind-10002 lists to fetch from
+// the network. An empty list means "the people the map shows" — self
+// plus follows plus trust targets — so the boot-time backfill and the
+// follow-change hook need no caller-side bookkeeping.
+type RelayListFetchRequest struct {
+	Pubkeys []string `json:"pubkeys"`
+}
+
+// RelayListFetchResponse reports how many distinct authors' lists
+// came back with a parseable kind-10002.
+type RelayListFetchResponse struct {
+	Fetched int `json:"fetched"`
+}
+
+// handleRelayListFetch asks the network for the relay lists the live
+// pump can never see: the pump's subscriptions carry a since-cutoff
+// (everything older is history), and a kind-10002 is a replaceable
+// event published rarely — a follow's relay list is almost always
+// older than this session. The profile module's fetch shape verbatim
+// (network-map-v2 ticket 04): recent-mode query with the bootstrap
+// fallback, results fed through the same ingest the subscription
+// uses (so a stale edition loses the updated_at guard and a re-fetch
+// is always safe), best-effort errors.
+func (r *Rendezvous) handleRelayListFetch(ctx context.Context, req RelayListFetchRequest) (RelayListFetchResponse, error) {
+	if r.conn == nil {
+		return RelayListFetchResponse{}, nil
+	}
+	authors := req.Pubkeys
+	if len(authors) == 0 {
+		// The map's own people set: self's follows plus the self
+		// vector's targets, handleGraph's definition verbatim (self
+		// excluded — its list is the local relay config, and its echo
+		// is what ingestRelayList skips anyway).
+		people := make(map[string]struct{})
+		if r.follows != nil {
+			for _, pk := range r.follows.Following(r.self) {
+				people[pk] = struct{}{}
+			}
+		}
+		if r.wotStore != nil {
+			if vec, err := r.wotStore.LoadSelfVector(ctx); err == nil {
+				for _, targets := range vec {
+					for target := range targets {
+						if target != r.self {
+							people[target] = struct{}{}
+						}
+					}
+				}
+			}
+		}
+		authors = make([]string, 0, len(people))
+		for pk := range people {
+			authors = append(authors, pk)
+		}
+	}
+	if len(authors) == 0 {
+		return RelayListFetchResponse{}, nil
+	}
+	notes, err := r.conn.Query(network.Filter{
+		Authors:             authors,
+		Kinds:               []int{KindRelayList},
+		Mode:                network.QueryRecent,
+		FallbackToBootstrap: true,
+	})
+	if err != nil {
+		// Best-effort by design: an unreachable network degrades to
+		// "nothing fetched", never a failed op the UI must handle.
+		return RelayListFetchResponse{}, nil
+	}
+	fetched := 0
+	for _, n := range notes {
+		if n.Kind != KindRelayList {
+			continue
+		}
+		var evt nostr.Event
+		if err := json.Unmarshal(n.Raw, &evt); err != nil {
+			continue
+		}
+		if err := r.ingestRelayList(ctx, &evt); err == nil {
+			fetched++
+		}
+	}
+	return RelayListFetchResponse{Fetched: fetched}, nil
 }
 
 // ─── network graph read (network-map-v2 ticket 01) ───────────────────────────

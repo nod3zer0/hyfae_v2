@@ -36,6 +36,86 @@ class NetworkMapScreen extends ConsumerWidget {
     final AsyncValue<NetworkGraph> graphAsync =
         ref.watch(filteredGraphProvider);
 
+    Widget body = graphAsync.when(
+      loading: () => const Center(
+        child: CircularProgressIndicator(color: HyfaeColors.accent),
+      ),
+      error: (Object error, StackTrace stackTrace) => ListView(
+        // RefreshIndicator needs a scrollable even on the error
+        // branch — pull-to-retry is the recovery path.
+        children: <Widget>[
+          const SizedBox(height: 120),
+          Icon(Icons.cloud_off, color: HyfaeColors.red, size: 36),
+          const SizedBox(height: 12),
+          Center(
+            child: Text(
+              l10n.networkMapLoadFailed(error.toString()),
+              style: const TextStyle(color: HyfaeColors.red, fontSize: 13),
+              textAlign: TextAlign.center,
+            ),
+          ),
+        ],
+      ),
+      data: (NetworkGraph graph) {
+        if (graph.isEmpty) {
+          // Which empty this is: no people known at all, or the
+          // filter hiding everyone. The raw read distinguishes
+          // them; a blank canvas would not.
+          final NetworkGraph? raw = ref.read(networkGraphProvider).value;
+          if (raw != null && raw.people.isNotEmpty) {
+            return ListView(
+              children: <Widget>[
+                const SizedBox(height: 120),
+                Icon(Icons.filter_alt_off,
+                    color: HyfaeColors.textMuted, size: 36),
+                const SizedBox(height: 12),
+                Center(
+                  child: Text(
+                    l10n.networkMapFilteredEmpty,
+                    style: const TextStyle(color: HyfaeColors.textMuted),
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              ],
+            );
+          }
+          return ListView(
+            // Same scrollable rule as the error branch.
+            children: <Widget>[
+              const SizedBox(height: 120),
+              Icon(Icons.hub_outlined, color: HyfaeColors.textMuted, size: 36),
+              const SizedBox(height: 12),
+              Center(
+                child: Text(
+                  l10n.networkMapEmpty,
+                  style: const TextStyle(color: HyfaeColors.textMuted),
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ],
+          );
+        }
+        return _NetworkGraphView(graph: graph);
+      },
+    );
+
+    // Pull-to-refresh only on the scrollable branches. Wrapping the
+    // graph itself would pit the RefreshIndicator's vertical drag
+    // against the InteractiveViewer's pan — and the pan must win on
+    // a canvas whose whole point is moving around. The graph branch
+    // refreshes through the AppBar-less routes anyway (reopen, or a
+    // filter change repopulating the view).
+    final bool graphVisible = graphAsync.hasValue &&
+        !(graphAsync.value?.isEmpty ?? true) &&
+        !graphAsync.isRefreshing;
+    if (!graphVisible) {
+      body = RefreshIndicator(
+        color: HyfaeColors.accent,
+        onRefresh: () => ref.read(networkGraphProvider.notifier).refresh(),
+        child: body,
+      );
+    }
+
     return Scaffold(
       appBar: AppBar(
         title: Text(l10n.networkMapTitle),
@@ -56,72 +136,7 @@ class NetworkMapScreen extends ConsumerWidget {
           ),
         ],
       ),
-      body: RefreshIndicator(
-        color: HyfaeColors.accent,
-        onRefresh: () => ref.read(networkGraphProvider.notifier).refresh(),
-        child: graphAsync.when(
-          loading: () => const Center(
-            child: CircularProgressIndicator(color: HyfaeColors.accent),
-          ),
-          error: (Object error, StackTrace stackTrace) => ListView(
-            // RefreshIndicator needs a scrollable even on the error
-            // branch — pull-to-retry is the recovery path.
-            children: <Widget>[
-              const SizedBox(height: 120),
-              Icon(Icons.cloud_off, color: HyfaeColors.red, size: 36),
-              const SizedBox(height: 12),
-              Center(
-                child: Text(
-                  l10n.networkMapLoadFailed(error.toString()),
-                  style: const TextStyle(color: HyfaeColors.red, fontSize: 13),
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            ],
-          ),
-          data: (NetworkGraph graph) {
-            if (graph.isEmpty) {
-              // Which empty this is: no people known at all, or the
-              // filter hiding everyone. The raw read distinguishes
-              // them; a blank canvas would not.
-              final NetworkGraph? raw = ref.read(networkGraphProvider).value;
-              if (raw != null && raw.people.isNotEmpty) {
-                return ListView(
-                  children: <Widget>[
-                    const SizedBox(height: 120),
-                    Icon(Icons.filter_alt_off,
-                        color: HyfaeColors.textMuted, size: 36),
-                    const SizedBox(height: 12),
-                    Center(
-                      child: Text(
-                        l10n.networkMapFilteredEmpty,
-                        style: const TextStyle(color: HyfaeColors.textMuted),
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
-                  ],
-                );
-              }
-              return ListView(
-                // Same scrollable rule as the error branch.
-                children: <Widget>[
-                  const SizedBox(height: 120),
-                  Icon(Icons.hub_outlined, color: HyfaeColors.textMuted, size: 36),
-                  const SizedBox(height: 12),
-                  Center(
-                    child: Text(
-                      l10n.networkMapEmpty,
-                      style: const TextStyle(color: HyfaeColors.textMuted),
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
-                ],
-              );
-            }
-            return _NetworkGraphView(graph: graph);
-          },
-        ),
-      ),
+      body: body,
     );
   }
 }
@@ -387,7 +402,24 @@ class _RadialLayoutAlgorithm extends Algorithm {
       );
     }
 
-    return graph.calculateGraphSize();
+    // Normalize into positive space (the FruchtermanReingold run I
+    // replaced also shifted coordinates; the layout above produces
+    // negative coordinates around the self center — nodes the
+    // RenderBox would paint outside its bounds, unreachable by pan).
+    final Rect bounds = graph.calculateGraphBounds();
+    final double pad = 40;
+    final Offset shift = Offset(
+      pad - bounds.left,
+      pad - bounds.top,
+    );
+    for (final Node node in graph.nodes) {
+      node.position = node.position + shift;
+    }
+
+    return Size(
+      bounds.width + pad * 2,
+      bounds.height + pad * 2,
+    );
   }
 
   @override

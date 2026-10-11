@@ -154,6 +154,62 @@ void main() {
   );
 
   testWidgets(
+    'dragging the canvas pans the map',
+    (WidgetTester tester) async {
+      await tester.binding.setSurfaceSize(const Size(400, 600));
+
+      await pumpLocalizedApp(
+        tester,
+        const NetworkMapScreen(),
+        responses: <String, Map<String, Object?>>{
+          ..._baseResponses,
+          'rendezvous.graph': _graphResponse(
+            people: <Map<String, Object?>>[
+              <String, Object?>{
+                'pubkey': 'person-alice-pubkey-0000000000000000000000000',
+                'name': 'Alice',
+                'followed': true,
+                'follower': false,
+                'friend': '',
+                'trust': 0.7,
+                'trustFound': true,
+                'trustTags': <String, double>{},
+                'agreement': 0,
+                'agreementFound': false,
+              },
+            ],
+            relays: <Map<String, Object?>>[
+              <String, Object?>{
+                'url': 'wss://relay.example',
+                'kind': 'outbox',
+                'users': <String>['person-alice-pubkey-0000000000000000000000000'],
+              },
+            ],
+          ),
+        },
+      );
+      await tester.pumpAndSettle(const Duration(seconds: 1));
+
+      final Rect before = tester.getRect(find.text('You'));
+
+      // A drag on the canvas must pan the map: the self node's screen
+      // position moves with the drag, not stuck at the origin.
+      await tester.drag(
+        find.byType(InteractiveViewer),
+        const Offset(-120, -80),
+      );
+      await tester.pumpAndSettle(const Duration(seconds: 1));
+
+      final Rect after = tester.getRect(find.text('You'));
+      expect(after.center, isNot(before.center));
+      // The drag direction: dragging left moves the node left. The
+      // vertical axis can clamp (a wide, short graph already fits the
+      // viewport height), so only the x axis is asserted.
+      expect(after.center.dx, lessThan(before.center.dx));
+    },
+  );
+
+  testWidgets(
     'the empty state renders honest copy, no fabricated nodes',
     (WidgetTester tester) async {
       await pumpLocalizedApp(

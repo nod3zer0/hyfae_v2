@@ -81,3 +81,12 @@ Decomposed against what actually exists (verified 2026-10-11):
 - [03-network-map-filters](issues/03-network-map-filters.md) — the
   filter sheet: agreement / trust / tag filters over the loaded
   graph.
+- [04-relay-list-fetch](issues/04-relay-list-fetch.md) — the history
+  leg: relayList.fetch op + boot backfill + follow-change hook (the
+  live pump's since-cutoff never sees a kind-10002 published before
+  the session started; the map shipped with relay edges that could
+  never arrive).
+- [05-map-names-backfill](issues/05-map-names-backfill.md) — the
+  nameless-people fix: the profile backfill only covers follows, but
+  the map's people set is follows ∪ trust targets — fetch kind-0s
+  for the whole set (user report: "too much users without name").

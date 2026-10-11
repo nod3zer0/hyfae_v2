@@ -237,3 +237,101 @@ func TestGraph_EmptyIsHonestZero(t *testing.T) {
 	assert.Empty(t, resp.People)
 	assert.Empty(t, resp.Relays)
 }
+
+// servingDialer answers queries with canned notes — the fake network
+// shape a fetch op needs (fakeDialer's connections return nothing).
+type servingDialer struct{ notes []network.Note }
+
+func (servingDialer) Transport() network.Transport { return network.TransportWSS }
+
+type servingConn struct {
+	ep    network.Endpoint
+	notes []network.Note
+}
+
+func (c *servingConn) Endpoint() network.Endpoint                    { return c.ep }
+func (c *servingConn) Publish(network.Note) error                    { return nil }
+func (c *servingConn) Query(network.Filter) ([]network.Note, error)  { return c.notes, nil }
+func (c *servingConn) Subscribe(network.Filter) (<-chan network.Note, func(), error) {
+	ch := make(chan network.Note)
+	return ch, func() { close(ch) }, nil
+}
+func (c *servingConn) Close() error { return nil }
+
+func (d servingDialer) Dial(addr network.Address) (network.Conn, error) {
+	return &servingConn{ep: network.Endpoint{Relay: network.Relay{ID: addr.Addr, Addresses: []network.Address{addr}}, Address: addr}, notes: d.notes}, nil
+}
+
+// TestGraph_RelayListFetch pins the history leg (network-map-v2 ticket
+// 04): a kind-10002 published before this session never arrives on
+// the pump's since-cutoff live tail, so relayList.fetch owns it — an
+// empty request derives the people set itself (follows + trust
+// targets), queries the network, and feeds results through the same
+// ingest the subscription uses.
+func TestGraph_RelayListFetch(t *testing.T) {
+	we, id, store := watermarkSetup(t)
+	self := id.Signer.Pubkey()
+	ctx := context.Background()
+
+	// Self follows alice, whose advertised outbox relay is the one
+	// endpoint the query plan will dial (GetOptimalRelays reads the
+	// view's outbox entries for the named authors).
+	follow(t, we.h, self, "alice", "wss://serving.example")
+
+	// The history only the fetch can see: alice's relay list, sitting
+	// on her outbox relay, never delivered on the wire leg.
+	evt := relayListEvent(t, "alice", [][2]string{
+		{"wss://a.example", "write"},
+	}, 100)
+	raw, err := json.Marshal(evt)
+	require.NoError(t, err)
+	we.h.conn.RegisterDialer(servingDialer{notes: []network.Note{{
+		ID:     "list-alice",
+		Kind:   10002,
+		Author: social.Contact{Node: social.NewNode("alice", "")},
+		Raw:    raw,
+	}}})
+
+	var fetchResp struct {
+		Fetched int `json:"fetched"`
+	}
+	require.NoError(t, json.Unmarshal(
+		invoke(t, we.e, "relayList.fetch", struct{}{}), &fetchResp))
+	assert.Equal(t, 1, fetchResp.Fetched)
+
+	// The fetched list landed in the store and the view — the same
+	// guards and write-through the subscription path applies.
+	relays, err := store.NodeRelayLists().List(ctx, "alice")
+	require.NoError(t, err)
+	require.Len(t, relays, 1)
+	assert.Equal(t, "wss://a.example", relays[0].RelayID)
+	assert.NotEmpty(t, we.h.view.OutboxRelays("alice"))
+
+	// And the graph read now carries the relay edge: the map answers
+	// "which relays does alice use" without waiting for her to
+	// republish.
+	var graphResp struct {
+		Relays []struct {
+			URL   string   `json:"url"`
+			Users []string `json:"users"`
+		} `json:"relays"`
+	}
+	require.NoError(t, json.Unmarshal(invoke(t, we.e, "graph", struct{}{}), &graphResp))
+	require.Len(t, graphResp.Relays, 1)
+	assert.Equal(t, "wss://a.example", graphResp.Relays[0].URL)
+	assert.Contains(t, graphResp.Relays[0].Users, "alice")
+}
+
+// TestGraph_RelayListFetch_EmptyIsNoop pins the day-zero shape: no
+// follows and no trust targets means nothing to fetch, an empty
+// response, never an error or a network round trip.
+func TestGraph_RelayListFetch_EmptyIsNoop(t *testing.T) {
+	we, _, _ := watermarkSetup(t)
+
+	var fetchResp struct {
+		Fetched int `json:"fetched"`
+	}
+	require.NoError(t, json.Unmarshal(
+		invoke(t, we.e, "relayList.fetch", struct{}{}), &fetchResp))
+	assert.Equal(t, 0, fetchResp.Fetched)
+}
