@@ -1,0 +1,281 @@
+// network-map-v2 ticket 02: the network map screen — the restore of
+// the profile-screen graph over the real rendezvous.graph read. The
+// provider parses the op's payload into the model, the screen renders
+// self + people + relay nodes from it, tap-through opens the profile,
+// and the own-profile tile opens the map (absent on other profiles).
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:frontend/modules/profile/network_graph_provider.dart';
+import 'package:frontend/modules/profile/network_map_screen.dart';
+import 'package:frontend/modules/profile/profile_screen.dart';
+import 'package:graphview/GraphView.dart';
+
+import 'localized_app_harness.dart';
+
+const String _selfPubkey = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+
+Map<String, Object?> _graphResponse({
+  List<Map<String, Object?>> people = const <Map<String, Object?>>[],
+  List<Map<String, Object?>> relays = const <Map<String, Object?>>[],
+  List<Map<String, Object?>> selfRelays = const <Map<String, Object?>>[],
+}) {
+  return <String, Object?>{
+    'self': _selfPubkey,
+    'people': people,
+    'relays': relays,
+    'selfRelays': selfRelays,
+  };
+}
+
+const Map<String, Map<String, Object?>> _baseResponses =
+    <String, Map<String, Object?>>{
+  'identity.whoami': <String, Object?>{
+    'success': true,
+    'pubkey': _selfPubkey,
+    'npub': 'npub1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+  },
+  'follow.list': <String, Object?>{
+    'success': true,
+    'pubkeys': <String>['person-alice-pubkey-0000000000000000000000000'],
+  },
+  'profile.get': <String, Object?>{
+    'success': true,
+    'name': '',
+    'avatarUrl': '',
+  },
+};
+
+void main() {
+  testWidgets(
+    'the map renders self, people, and relay nodes from the graph read',
+    (WidgetTester tester) async {
+      await tester.binding.setSurfaceSize(const Size(400, 2000));
+
+
+      await pumpLocalizedApp(
+        tester,
+        const NetworkMapScreen(),
+        responses: <String, Map<String, Object?>>{
+          ..._baseResponses,
+          'rendezvous.graph': _graphResponse(
+            people: <Map<String, Object?>>[
+              <String, Object?>{
+                'pubkey': 'person-alice-pubkey-0000000000000000000000000',
+                'name': 'Alice',
+                'followed': true,
+                'follower': false,
+                'friend': '',
+                'trust': 0.7,
+                'trustFound': true,
+                'trustTags': <String, double>{'rust': 0.9},
+                'agreement': 0.5,
+                'agreementFound': true,
+              },
+              <String, Object?>{
+                'pubkey': 'person-bob-pubkey-00000000000000000000000000',
+                'name': '',
+                'followed': false,
+                'follower': true,
+                'friend': 'accepted',
+                'trust': 0,
+                'trustFound': false,
+                'trustTags': <String, double>{},
+                'agreement': 0,
+                'agreementFound': false,
+              },
+            ],
+            relays: <Map<String, Object?>>[
+              <String, Object?>{
+                'url': 'wss://relay.example',
+                'kind': 'outbox',
+                'users': <String>['person-alice-pubkey-0000000000000000000000000'],
+              },
+            ],
+            selfRelays: <Map<String, Object?>>[
+              <String, Object?>{
+                'url': 'wss://own.relay.example',
+                'kind': 'inbox',
+                'disabled': false,
+              },
+            ],
+          ),
+        },
+      );
+      await tester.pumpAndSettle(const Duration(seconds: 1));
+
+      // Self node with the localized label, the person nodes (named
+      // and short-key fallback), the peer relay, and our own relay.
+      expect(find.text('You'), findsOneWidget);
+      expect(find.text('Alice'), findsOneWidget);
+      // Bob has no stored name: the short-key fallback, 8 hex chars of
+      // his pubkey.
+      expect(find.text('person-b'), findsOneWidget);
+      expect(find.text('relay.example'), findsOneWidget);
+      expect(find.text('own.relay.example'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'tapping a person node opens their profile',
+    (WidgetTester tester) async {
+      await tester.binding.setSurfaceSize(const Size(400, 2000));
+
+
+      await pumpLocalizedApp(
+        tester,
+        const NetworkMapScreen(),
+        responses: <String, Map<String, Object?>>{
+          ..._baseResponses,
+          'rendezvous.graph': _graphResponse(
+            people: <Map<String, Object?>>[
+              <String, Object?>{
+                'pubkey': 'person-alice-pubkey-0000000000000000000000000',
+                'name': 'Alice',
+                'followed': true,
+                'follower': false,
+                'friend': '',
+                'trust': 0.7,
+                'trustFound': true,
+                'trustTags': <String, double>{},
+                'agreement': 0,
+                'agreementFound': false,
+              },
+            ],
+          ),
+        },
+      );
+      await tester.pumpAndSettle(const Duration(seconds: 1));
+
+      await tester.tap(find.text('Alice'));
+      await tester.pumpAndSettle(const Duration(seconds: 1));
+
+      expect(find.byType(ProfileScreen), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'the empty state renders honest copy, no fabricated nodes',
+    (WidgetTester tester) async {
+      await pumpLocalizedApp(
+        tester,
+        const NetworkMapScreen(),
+        responses: <String, Map<String, Object?>>{
+          ..._baseResponses,
+          'rendezvous.graph': _graphResponse(),
+        },
+      );
+      await tester.pumpAndSettle(const Duration(seconds: 1));
+
+      expect(find.byType(GraphView), findsNothing);
+      expect(find.byKey(const ValueKey<String>('networkMapEmpty')), findsNothing);
+      // The honest empty copy's first line.
+      expect(
+        find.textContaining('Nobody you know yet'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'the own-profile tile opens the map; other profiles have no tile',
+    (WidgetTester tester) async {
+      await tester.binding.setSurfaceSize(const Size(400, 2000));
+
+
+      // Own profile: the tile is present and opens the map.
+      await pumpLocalizedApp(
+        tester,
+        const ProfileScreen(),
+        responses: <String, Map<String, Object?>>{
+          ..._baseResponses,
+        },
+      );
+      await tester.pumpAndSettle(const Duration(seconds: 1));
+      expect(find.text('Network map'), findsOneWidget);
+      await tester.tap(find.text('Network map'));
+      await tester.pumpAndSettle(const Duration(seconds: 1));
+      expect(find.byType(NetworkMapScreen), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'another user profile shows no network-map tile',
+    (WidgetTester tester) async {
+      await tester.binding.setSurfaceSize(const Size(400, 2000));
+
+
+      await pumpLocalizedApp(
+        tester,
+        const ProfileScreen(
+          authorPubkey: 'person-alice-pubkey-0000000000000000000000000',
+        ),
+        responses: <String, Map<String, Object?>>{
+          ..._baseResponses,
+        },
+      );
+      await tester.pumpAndSettle(const Duration(seconds: 1));
+
+      // The graph read is self-perspective only — no entry on someone
+      // else's profile (and no rendezvous.graph call either).
+      expect(find.text('Network map'), findsNothing);
+    },
+  );
+
+  test('the provider parses the op payload into the model', () {
+    final Map<String, dynamic> payload = <String, dynamic>{
+      'self': _selfPubkey,
+      'people': <dynamic>[
+        <String, dynamic>{
+          'pubkey': 'person-alice-pubkey-0000000000000000000000000',
+          'name': 'Alice',
+          'followed': true,
+          'follower': false,
+          'friend': 'accepted',
+          'trust': 0.7,
+          'trustFound': true,
+          'trustTags': <String, dynamic>{'rust': 0.9},
+          'agreement': -0.25,
+          'agreementFound': true,
+        },
+      ],
+      'relays': <dynamic>[
+        <String, dynamic>{
+          'url': 'wss://relay.example',
+          'kind': 'both',
+          'users': <dynamic>['person-alice-pubkey-0000000000000000000000000'],
+        },
+      ],
+      'selfRelays': <dynamic>[
+        <String, dynamic>{
+          'url': 'wss://own.relay.example',
+          'kind': 'inbox',
+          'disabled': true,
+        },
+      ],
+    };
+
+    // _parse is static; exercise it through the controller's contract
+    // by building the model through the provider's parse path.
+    final NetworkGraph graph = NetworkGraphController.parseForTest(payload);
+
+    expect(graph.self, _selfPubkey);
+    expect(graph.people, hasLength(1));
+    final NetworkGraphPerson alice = graph.people.single;
+    expect(alice.name, 'Alice');
+    expect(alice.followed, isTrue);
+    expect(alice.trustFound, isTrue);
+    expect(alice.trust, 0.7);
+    expect(alice.trustTags['rust'], 0.9);
+    expect(alice.agreement, -0.25);
+    expect(alice.agreementFound, isTrue);
+    expect(alice.label, 'Alice');
+
+    expect(graph.relays, hasLength(1));
+    expect(graph.relays.single.host, 'relay.example');
+    expect(graph.relays.single.kind, 'both');
+
+    expect(graph.selfRelays, hasLength(1));
+    expect(graph.selfRelays.single.disabled, isTrue);
+    expect(graph.selfRelays.single.host, 'own.relay.example');
+  });
+}

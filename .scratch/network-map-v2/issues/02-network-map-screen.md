@@ -1,6 +1,6 @@
 # 02: Network map screen — the profile-screen graph, real data
 
-Status: open
+Status: done
 
 Blocked by: 01
 
@@ -118,4 +118,31 @@ the restore is real data over ticket 01's `rendezvous.graph` op.
 
 ## Comments
 
-(none yet)
+- Implementation deviations from the approach, all discovered while
+  testing:
+  - **Radial layout, not Fruchterman-Reingold.** Two deal-breakers
+    with graphview 1.5.1's force-directed algorithm: (a) it seeds
+    node positions from an unseeded `Random`, so the same graph
+    jumbled differently on every open; (b) with the default force
+    constants, its equilibrium distance is smaller than the node
+    chips — connected nodes collapse onto each other and steal each
+    other's taps (hit the tap-through test as an overlap between
+    self and a person). Seeding `rand` fixed (a) but not (b), and
+    retuning the constants is fighting the library. The map now
+    uses a custom `_RadialLayoutAlgorithm` (implements graphview's
+    `Algorithm`): self at center, people evenly on a ring, each
+    relay on an outer ring at the angular mid-point of its users —
+    a person sits visually next to their relays, a shared relay
+    between its users, the same graph always renders the same
+    picture. Deterministic, no overlap, no tuning.
+  - **Self-to-person edges.** Every person in the people set gets a
+    self edge (the set's definition is "known by follow or trust").
+    Also required for correctness: graphview's
+    `getVisibleGraphOnly()` builds the layout graph from edges
+    only — an edge-less node is never positioned, and an
+    all-isolated graph crashes `positionCluster` on an empty
+    cluster list. A relay-less person stays on the map through
+    their self edge.
+  - Person label fallback is the pubkey's first 8 hex chars, not
+    `npub`-shortened (the op returns hex pubkeys; the parse keeps
+    what the op gives).

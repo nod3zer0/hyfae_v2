@@ -1404,6 +1404,36 @@
   "@profileNoConnections": {
     "description": "Empty state when the local user follows no one."
   },
+  "profileNetworkMapEntry": "Network map",
+  "@profileNetworkMapEntry": {
+    "description": "Title of the own-profile tile that opens the network map screen (network-map-v2): the graph of everyone the node knows and their relays."
+  },
+  "networkMapTitle": "Network map",
+  "@networkMapTitle": {
+    "description": "AppBar title of the network map screen."
+  },
+  "networkMapYou": "You",
+  "@networkMapYou": {
+    "description": "Label of the self node in the network map."
+  },
+  "networkMapEmpty": "Nobody you know yet.\nFollow people or rate their posts and the map grows from what this node actually holds.",
+  "@networkMapEmpty": {
+    "description": "Honest empty state of the network map: no follows, no trust values, no relay lists. Says what makes the map grow."
+  },
+  "networkMapLoadFailed": "Could not load the network map: {error}",
+  "@networkMapLoadFailed": {
+    "placeholders": {
+      "error": {}
+    },
+    "description": "Error state of the network map screen."
+  },
+  "networkMapPeopleCount": "{count, plural, =1{1 person} other{{count} people}}",
+  "@networkMapPeopleCount": {
+    "placeholders": {
+      "count": {}
+    },
+    "description": "Subtitle of the own-profile network-map tile: how many people this node knows (follows plus trust targets)."
+  },
   "profileYou": "you",
   "@profileYou": {
     "description": "Fallback display name on the own profile header when no kind-0 name is stored."

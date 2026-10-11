@@ -16,6 +16,7 @@ import '../wot_history/wot_history_screen.dart';
 import '../../src/core/identity/identity_provider.dart';
 import '../../shared/engine_provider.dart';
 import '../friendship/friendship_provider.dart';
+import 'network_map_screen.dart';
 import 'network_provider.dart';
 import '../twitter/twitter_feed_provider.dart';
 import '../twitter/twitter_friends_feed_provider.dart';
@@ -381,6 +382,26 @@ class _PostsTab extends ConsumerWidget {
           // someone by pasted key, this covers the tapped-in case.
           if (viewingOther) _FollowAuthorButton(authorPubkey: authorPubkey!),
 
+
+          // The network map (only for local user): the restore of the
+          // graph that used to sit here, removed in ui-rework ticket 25
+          // because it rendered hard-coded fake nodes against a
+          // never-real API. network-map-v2 puts it back over the real
+          // rendezvous.graph read: everyone this node knows, their
+          // advertised relays, ours.
+          if (!viewingOther)
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                  horizontal: 16.0, vertical: 8.0),
+              child: _NetworkMapTile(
+                peopleCount: follows.length,
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const NetworkMapScreen(),
+                  ),
+                ),
+              ),
+            ),
 
           // Follows section (only for local user) — the network-map
           // visualization that used to sit above it is removed, not
@@ -1635,6 +1656,63 @@ class _ExpertiseSection extends ConsumerWidget {
           ],
         );
       },
+    );
+  }
+}
+
+/// The own-profile entry to the network map (network-map-v2 ticket
+/// 02): where the old graph used to live, a compact tile that names
+/// the surface and counts the known people. Only on the own profile —
+/// the graph read is self-perspective only.
+class _NetworkMapTile extends StatelessWidget {
+  const _NetworkMapTile({required this.peopleCount, required this.onTap});
+
+  final int peopleCount;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: HyfaeColors.card,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: HyfaeColors.border, width: 0.5),
+        ),
+        child: Row(
+          children: <Widget>[
+            const Icon(Icons.hub_outlined, color: HyfaeColors.accent, size: 22),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    l10n.profileNetworkMapEntry,
+                    style: const TextStyle(
+                      color: HyfaeColors.text,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    l10n.networkMapPeopleCount(peopleCount),
+                    style:
+                        const TextStyle(color: HyfaeColors.textMuted, fontSize: 11),
+                  ),
+                ],
+              ),
+            ),
+            const Icon(Icons.chevron_right,
+                color: HyfaeColors.textMuted, size: 20),
+          ],
+        ),
+      ),
     );
   }
 }
