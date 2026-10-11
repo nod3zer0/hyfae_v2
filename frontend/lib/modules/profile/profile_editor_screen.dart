@@ -43,9 +43,6 @@ class _ProfileEditorScreenState extends ConsumerState<ProfileEditorScreen> {
   }
 
   Future<void> _loadCurrent() async {
-    // Captured before the awaits below (context use after an un-awaited
-    // failure is a lint).
-    final AppLocalizations l10n = AppLocalizations.of(context);
     try {
       final identity = await ref.read(identityProvider.future);
       final profile = await ProfileService.get(
@@ -59,6 +56,12 @@ class _ProfileEditorScreenState extends ConsumerState<ProfileEditorScreen> {
       _avatarController.text = profile.avatarUrl;
     } catch (e) {
       if (mounted) {
+        // l10n is read here, NOT before the awaits: this method runs
+        // from initState, and an inherited lookup (AppLocalizations.of)
+        // before initState completes throws the
+        // dependOnInheritedWidget assertion — the editor crashed on
+        // open until this moved behind the mounted guard.
+        final AppLocalizations l10n = AppLocalizations.of(context);
         setState(
             () => _error = l10n.profileEditorLoadFailed(e.toString()));
       }
@@ -70,9 +73,6 @@ class _ProfileEditorScreenState extends ConsumerState<ProfileEditorScreen> {
   }
 
   Future<void> _save() async {
-    // Captured before the awaits below (context use after an un-awaited
-    // failure is a lint).
-    final AppLocalizations l10n = AppLocalizations.of(context);
     setState(() {
       _saving = true;
       _error = null;
@@ -86,12 +86,16 @@ class _ProfileEditorScreenState extends ConsumerState<ProfileEditorScreen> {
       if (!mounted) {
         return;
       }
+      // Same rule as _loadCurrent: the l10n read sits behind the
+      // mounted guard, never before the awaits.
+      final AppLocalizations l10n = AppLocalizations.of(context);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(l10n.profileEditorSaved)),
       );
       Navigator.of(context).pop();
     } catch (e) {
       if (mounted) {
+        final AppLocalizations l10n = AppLocalizations.of(context);
         setState(() => _error = l10n.profileEditorSaveFailed(e.toString()));
       }
     } finally {

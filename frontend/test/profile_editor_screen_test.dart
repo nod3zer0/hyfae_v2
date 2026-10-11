@@ -1,0 +1,37 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:frontend/modules/profile/profile_editor_screen.dart';
+
+import 'localized_app_harness.dart';
+
+// The profile editor's regression test: opening it must not throw.
+// The original bug (found live by the user): _loadCurrent ran from
+// initState and read AppLocalizations.of(context) BEFORE the awaits,
+// which throws the dependOnInheritedWidget assertion before initState
+// completes - the editor crashed on every open.
+void main() {
+  testWidgets('opening the editor loads the stored profile without '
+      'an inherited-lookup assertion', (tester) async {
+    await pumpLocalizedApp(
+      tester,
+      const ProfileEditorScreen(),
+      responses: <String, Map<String, Object?>>{
+        'identity.whoami': <String, Object?>{
+          'success': true,
+          'pubkey': 'localkey',
+          'npub': 'npub1localidentity0000000000000000000000',
+        },
+        'profile.get': <String, Object?>{
+          'success': true,
+          'name': 'nick',
+          'avatarUrl': '',
+        },
+      },
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsNWidgets(2));
+    // The loaded values landed in the fields.
+    expect(find.widgetWithText(TextField, 'nick'), findsOneWidget);
+  });
+}
