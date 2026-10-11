@@ -239,11 +239,20 @@ with no declared language carries neither, and per PR#2451 that means
 
 ## Open questions
 
-- **Should the feed be filterable by post language?** The label makes it
-  possible cheaply once Decision 5 lands (`{"#l": ["cs"]}` is one relay
-  query), but it competes with the existing feed-filter axes for UI
-  space, and a hard filter hides content the user might want. Wants a
-  product decision after grouping exists.
+- **Should the feed be filterable by post language?** DECIDED (product
+  owner, post ticket 06): yes — as a reader-side understood-languages
+  preference (ticket 07), not a follow-time or backend axis. A group
+  with no edition in an understood language shows no card; multiple
+  understood languages still collapse to the one card with the
+  switcher. Server-side `{"#l": ["cs"]}` fan-out recorded in ticket 07
+  as a deliberate non-goal.
+- **One code path for Query.** `ConnectionManager.Query` and
+  `Subscriber.Subscribe` share `toNostrFilter` but are otherwise two
+  code paths (dial handling, result merging); a tag-value filter added
+  to one and not the other would silently diverge. Deliberately
+  deferred (product owner: "leave it for now"), recorded here for
+  future reference — the fix belongs in the network layer, not the
+  i18n feature.
 - **What does the switcher do when an edition exists but this node has
   never seen it?** On-demand fetch over `#e` (needs Decision 5 and a
   relay plan) versus showing only the editions already held. Ticket 06

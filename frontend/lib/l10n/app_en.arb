@@ -3507,6 +3507,30 @@
     "description": "Close button of the feed-filter sheet (the dials live-apply, so this only closes it)."
   },
 
+  "filterLanguagesTitle": "Languages you understand",
+
+  "@filterLanguagesTitle": {
+    "description": "Header of the understood-languages section in the feed-filter sheet: posts in languages not in this list are hidden from the feed."
+  },
+
+  "filterLanguagesAddHint": "Add language code…",
+
+  "@filterLanguagesAddHint": {
+    "description": "Hint text of the field adding a language to the understood list (BCP-47 code, e.g. cs or en)."
+  },
+
+  "filterLanguagesInvalidCode": "Not a valid language code",
+
+  "@filterLanguagesInvalidCode": {
+    "description": "Message shown when the language-code field rejects input (junk that matches no BCP-47 shape)."
+  },
+
+  "filterLanguagesAdd": "add",
+
+  "@filterLanguagesAdd": {
+    "description": "Button adding the typed language code to the understood list. Deliberately lowercase in the current design; keep the casing the source uses."
+  },
+
   "wikiAttachContextOrLabelTooltip": "Attach context or label",
 
   "@wikiAttachContextOrLabelTooltip": {

@@ -70,6 +70,37 @@ Post pickDisplayEdition(
   return earliest;
 }
 
+/// Filters a feed page down to posts the reader can read (i18n
+/// ticket 07, seam 3): a post passes when its declared language's
+/// primary subtag is one of [understood] (case-insensitive), or when
+/// it declares no language at all. An empty [understood] passes
+/// everything — the filter only engages when the reader opted in,
+/// because a hard filter hides content the user might want (the
+/// spec's own warning against the feature, honoured by making it
+/// consent-shaped).
+///
+/// The judgement is deliberately per-post over the flat page, run
+/// BEFORE groupEditions: a group the reader understands no member of
+/// loses every member (no card), and a mixed group keeps its
+/// understood members, which the collapse then folds into the one
+/// card whose display edition picks the understood language. Per-post
+/// keeps the filter group-unaware — no side-load, no O(n²) sibling
+/// scan, and a member that arrives alone (the group not yet held)
+/// judges exactly as it will once its siblings land.
+List<Post> filterByUnderstoodLanguages(
+    List<Post> posts, List<String> understood) {
+  if (understood.isEmpty) return posts;
+  final Set<String> wanted = <String>{
+    for (final String l in understood) l.toLowerCase().split('-').first,
+  };
+  return posts.where((Post post) {
+    if (isLangUnspecified(post)) return true;
+    final String primary =
+        post.lang!.toLowerCase().split('-').first;
+    return wanted.contains(primary);
+  }).toList();
+}
+
 /// Collapses a feed page's posts into one entry per edition group
 /// (i18n ticket 06, seam 2): posts sharing an editionRoot (the feed's
 /// grouping key, ticket 04) keep exactly one card — the first-seen

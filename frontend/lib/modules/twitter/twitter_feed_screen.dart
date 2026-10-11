@@ -23,6 +23,7 @@ import '../profile/profile_screen.dart';
 import '../wiki/wiki_article_screen.dart';
 import '../wiki/wiki_providers.dart';
 import 'edition_display.dart';
+import 'understood_languages_provider.dart';
 import 'feed_page_size.dart';
 import 'twitter_compose_screen.dart';
 import 'twitter_discovery_feed_provider.dart';
@@ -194,8 +195,16 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
     }
 
     final bool showingAll = _slice is _AllSlice;
+    // The understood-languages filter (i18n ticket 07): applied before
+    // the grouping and the empty check, so a page the filter empties
+    // shows the empty placeholder rather than a blank list. Empty
+    // preference passes everything (the filter never engages
+    // unbidden); an unspecified lang passes (no language is claimed).
+    final List<String> understood = ref.watch(understoodLanguagesProvider);
+    final List<Post> readablePosts =
+        filterByUnderstoodLanguages(feedState.posts, understood);
     final bool loading = feedState.loading && feedState.posts.isEmpty;
-    final bool empty = !loading && feedState.posts.isEmpty &&
+    final bool empty = !loading && readablePosts.isEmpty &&
         (!showingAll || !ref.watch(wikiTeaserProvider).loading) &&
         (!showingAll || ref.watch(wikiTeaserProvider).articles.isEmpty);
 
@@ -217,7 +226,7 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
     // O(n^2) sibling scan) and not in each feed provider (the same
     // pass would be copy-pasted four times; this is the single place
     // every slice's posts already flow through).
-    final List<Post> rankedPosts = groupEditions(feedState.posts);
+    final List<Post> rankedPosts = groupEditions(readablePosts);
 
     return Scaffold(
       body: CustomScrollView(

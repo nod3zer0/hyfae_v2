@@ -1005,6 +1005,14 @@
 
   "filterDone": "Hotovo",
 
+  "filterLanguagesTitle": "Jazyky, kterým rozumíte",
+
+  "filterLanguagesAddHint": "Přidat kód jazyka…",
+
+  "filterLanguagesInvalidCode": "Neplatný kód jazyka",
+
+  "filterLanguagesAdd": "přidat",
+
   "wikiAttachContextOrLabelTooltip": "Připojit kontext nebo označení",
 
   "wikiRevisionHistoryTooltip": "Historie revizí",
