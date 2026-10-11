@@ -121,3 +121,30 @@ class PostLanguageController extends Notifier<String?> {
     }
   }
 }
+
+/// The languages the language chip cycles through (ticket 03's
+/// shipped set, plus the honest unspecified): the single source both
+/// the chip cycle and the "translate this" prefill read, so the two
+/// can never disagree about what we ship. A wider palette comes with
+/// a picker when a real need names one.
+const List<String?> kComposerLanguages = <String?>['cs', 'en', null];
+
+/// The next language in the composer chip's cycle.
+String? nextComposerLanguage(String? current) {
+  final int index = kComposerLanguages.indexOf(current);
+  // An unknown current (never possible from the chip itself) restarts
+  // the cycle at the beginning rather than guessing.
+  if (index < 0) return kComposerLanguages.first;
+  return kComposerLanguages[(index + 1) % kComposerLanguages.length];
+}
+
+/// The "translate this" prefill's default (scope 6): the OTHER
+/// language we ship — the source's own language would create an
+/// edition that says nothing new. A source language outside the
+/// shipped set picks the first shipped language that differs from it.
+String? translatePrefillLanguage(String? sourceLang) {
+  for (final String? lang in kComposerLanguages) {
+    if (lang != null && lang != sourceLang) return lang;
+  }
+  return null;
+}

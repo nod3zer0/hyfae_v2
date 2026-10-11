@@ -13,6 +13,7 @@ import '../../shared/widgets/related_posts_rail.dart';
 import '../../shared/providers/media_provider.dart';
 import '../../shared/providers/topic_provider.dart';
 import 'model_download_provider.dart';
+import 'edition_display.dart';
 import 'post_language_provider.dart';
 import 'suggest_tags_provider.dart';
 import 'twitter_feed_provider.dart';
@@ -69,20 +70,18 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
     if (source != null) {
       _contentController.text = source.content;
       _selectedTags.addAll(source.tags);
-      final String? sourceLang =
-          (source.lang == null || source.lang!.isEmpty) ? null : source.lang;
-      final String next = switch (sourceLang) {
-        'cs' => 'en',
-        _ => 'cs',
-      };
+      final String? sourceLang = isLangUnspecified(source) ? null : source.lang;
+      final String? next = translatePrefillLanguage(sourceLang);
       // Session-only, not select(): select persists the choice as the
       // author's new default, and a translation session must not
       // silently change the default for every later post.
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
-          ref.read(postLanguageProvider.notifier).selectForSession(next);
-        }
-      });
+      if (next != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            ref.read(postLanguageProvider.notifier).selectForSession(next);
+          }
+        });
+      }
     }
     // The browser tier's one-time prompt check rides the first compose
     // open (native stays idle — delivery is the app bundle there).
@@ -214,12 +213,9 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
       message: l10n.composerLanguageLabel,
       child: InkWell(
         onTap: () {
-          final String? next = switch (lang) {
-            'cs' => 'en',
-            'en' => null,
-            _ => 'cs',
-          };
-          ref.read(postLanguageProvider.notifier).select(next);
+          ref
+              .read(postLanguageProvider.notifier)
+              .select(nextComposerLanguage(lang));
         },
         borderRadius: BorderRadius.circular(8),
         child: Container(

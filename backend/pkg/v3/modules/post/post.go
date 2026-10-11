@@ -1840,15 +1840,23 @@ func (p *Post) Subscriptions() []module.Subscription {
 				// future change that populates ReplyTo from e tags would
 				// silently turn every edition into a reply — the
 				// editions_test pins the invariant.
+				//
+				// Every i18n e tag is walked, not just the first: the
+				// schema's own comment on EditionPointsAt promises an
+				// edition naming two originals is two rows and the
+				// group read follows both — stopping at the first
+				// marker would make that promise unreachable, and a
+				// re-published edition under a second original would
+				// silently strand its members apart.
 				for _, tag := range evt.Tags {
-					if len(tag) >= 3 && tag[0] == "e" && (tag[2] == "i18n" || (len(tag) >= 4 && tag[3] == "i18n")) {
-						target := tag[1]
-						if _, err := ctx.Store.Notes().Get(ctx, target); err == nil {
-							if err := ctx.Store.Notes().SaveEdition(ctx, evt.ID, target); err != nil {
-								return fmt.Errorf("post: persist incoming edition edge: %w", err)
-							}
+					if !network.IsEditionTag(tag) {
+						continue
+					}
+					target := tag[1]
+					if _, err := ctx.Store.Notes().Get(ctx, target); err == nil {
+						if err := ctx.Store.Notes().SaveEdition(ctx, evt.ID, target); err != nil {
+							return fmt.Errorf("post: persist incoming edition edge: %w", err)
 						}
-						break
 					}
 				}
 				return nil

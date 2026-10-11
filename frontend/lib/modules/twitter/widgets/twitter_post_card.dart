@@ -232,23 +232,41 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
   /// one post. This is also why editions being ordinary kind:1 notes
   /// (spec decision 1) is compatible with the existing rating and
   /// comment machinery: each edition carries its own counters, and the
-  /// sum is what a group is worth. DEVIATION, recorded in the ticket
-  /// file: post.editions answers EditionSummary rows with no
-  /// engagement, so a side-loaded sibling contributes 0 — the merge is
-  /// wired (any future engagement-carrying row sums in), but today the
-  /// card's own member is the only one with real counters, read from
-  /// the card's own post (fresher than the side-load's copy), so the
-  /// merged count never falls below what the feed row itself showed.
+  /// sum is what a group is worth. Each member's own counters come
+  /// from the post.editions side-load (its EditionSummary rows carry
+  /// repost count and rating summary); the card's own member still
+  /// reads the feed row's live counters — fresher than the
+  /// side-load's copy — so the merged count never falls below what
+  /// the feed row itself showed.
   int get _groupReplyCount =>
       _countOverGroup((Post m) => m.replyCount);
 
   int get _groupRepostCount =>
       _countOverGroup((Post m) => m.repostCount);
 
+  /// The trust badge a grouped card renders: the rater-weighted mean
+  /// of the members' quality means (the same 0-5 scale the feed row's
+  /// wotScore uses), null when NO member has any rating — unrated is
+  /// the honest absence, not a lying zero-star badge.
+  double? get _groupWotScore {
+    final List<Post>? members = _editions;
+    if (members == null || members.length < 2) return widget.post.wotScore;
+    double weighted = 0;
+    int raters = 0;
+    for (final Post m in members) {
+      final double? score = m.id == widget.post.id ? widget.post.wotScore : m.wotScore;
+      final int count = m.id == widget.post.id ? widget.post.likeCount : m.likeCount;
+      if (score == null || count <= 0) continue;
+      weighted += score * count;
+      raters += count;
+    }
+    return raters == 0 ? null : weighted / raters;
+  }
+
   /// Sums a counter over the held group: the card's own post
-  /// substitutes for its member row (the side-load carries no
-  /// engagement, the feed row does). Ungrouped cards read their own
-  /// post's count.
+  /// substitutes for its member row (the feed row's counters are
+  /// fresher than the side-load's copy). Ungrouped cards read their
+  /// own post's count.
   int _countOverGroup(int Function(Post member) read) {
     final List<Post>? members = _editions;
     if (members == null || members.length < 2) return read(widget.post);
@@ -389,12 +407,20 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
   @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
-    // The edition group side-load (scope 4's lazy ask): one post.editions
-    // request per card, family-cached, so a re-render does not re-ask and
-    // two cards for the same root share one fetch. While loading or absent
-    // the card stands exactly as it did before this ticket — the honest
+    // The edition group side-load (scope 4's lazy ask), asked ONLY
+    // when the feed row itself says the post is multilingual
+    // (editionRoot): a monolingual card never issues the op — the
+    // feed's own payload is the whole group it has, and one op per
+    // card in every feed is a network cost the ticket never asked
+    // for (ticket 04 added editionRoot to feed rows precisely so
+    // grouping needs no per-card ask). A grouped card asks once,
+    // family-cached, so a re-render does not re-ask and two cards
+    // for the same root share one fetch. While loading or absent the
+    // card stands exactly as it did before this ticket — the honest
     // "show only what is held" rule.
-    List<Post>? editions = ref.watch(postEditionsProvider(widget.post.id)).value;
+    List<Post>? editions = hasEditionRoot(widget.post)
+        ? ref.watch(postEditionsProvider(widget.post.id)).value
+        : null;
     // Membership clamp: the group answer is only THIS card's group when
     // it contains the card's own post (post.editions of a monolingual
     // post answers just that post, so a real backend always includes
@@ -531,8 +557,10 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                     ),
                   ),
                 ),
-                if (widget.post.wotScore != null && !showCompass)
-                  WotScoreBadge(score: widget.post.wotScore!),
+                // The badge is group-merged (scope 5): ratings belong
+                // to the thought, not the translation.
+                if (_groupWotScore != null && !showCompass)
+                  WotScoreBadge(score: _groupWotScore!),
                 IconButton(
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints(),
@@ -563,6 +591,7 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                   child: Wrap(
                     spacing: 4,
                     runSpacing: 2,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: <Widget>[
                       for (final Post member in _editions!)
                         _EditionChip(
@@ -573,6 +602,22 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                           onTap: () =>
                               setState(() => _selectedEdition = member),
                         ),
+                      // The group's size in the viewer's language
+                      // (scope 8): one muted count after the chips,
+                      // the plural the ARB shapes per locale (cs
+                      // =1/few/other). The chips already show WHICH
+                      // languages; this says how many exist without
+                      // counting chips by eye.
+                      Padding(
+                        padding: const EdgeInsets.only(left: 2),
+                        child: Text(
+                          l10n.postEditionsCount(_editions!.length),
+                          style: const TextStyle(
+                            color: HyfaeColors.textMuted,
+                            fontSize: 10,
+                          ),
+                        ),
+                      ),
                     ],
                   ),
                 ),

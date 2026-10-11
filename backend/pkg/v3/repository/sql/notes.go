@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -571,11 +572,21 @@ func (r *sqlNoteRepo) EditionGroup(ctx context.Context, id string) ([]network.No
 				members = append(members, editionMember{note: n, ts: row.Timestamp})
 			}
 
-			// Upward: the original this note translates, when we hold
-			// it. An edition row whose original is gone was cascade-
-			// deleted, so a missing row here is simply "no parent hop".
-			original, err := q.EditionPointsAt(ctx, current)
-			if err == nil && !seen[original] {
+			// Upward: every original this note translates, when we
+			// hold it. An edition naming two originals is two rows
+			// (the PK is per-pair), so the hop is a list, not a
+			// single id — the walk stays a connected-component
+			// traversal. An edition row whose original is gone was
+			// cascade-deleted, so a missing row here is simply "no
+			// parent hop".
+			originals, err := q.EditionPointsAt(ctx, current)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return err
+			}
+			for _, original := range originals {
+				if seen[original] {
+					continue
+				}
 				seen[original] = true
 				queue = append(queue, original)
 				parent, err := q.GetNote(ctx, original)
@@ -593,8 +604,6 @@ func (r *sqlNoteRepo) EditionGroup(ctx context.Context, id string) ([]network.No
 					return err
 				}
 				members = append(members, editionMember{note: n, ts: parent.Timestamp})
-			} else if err != nil && !errors.Is(err, sql.ErrNoRows) {
-				return err
 			}
 		}
 
@@ -713,10 +722,10 @@ func (r *sqlNoteRepo) corpusNotes(ctx context.Context, filter network.Filter) ([
 			if row.Discovered != 0 {
 				continue
 			}
-			if len(filter.Kinds) > 0 && !containsInt(filter.Kinds, int(row.Kind)) {
+			if len(filter.Kinds) > 0 && !slices.Contains(filter.Kinds, int(row.Kind)) {
 				continue
 			}
-			if len(filter.Authors) > 0 && !containsString(filter.Authors, row.AuthorPubkey) {
+			if len(filter.Authors) > 0 && !slices.Contains(filter.Authors, row.AuthorPubkey) {
 				continue
 			}
 			if !filter.Since.IsZero() && row.Timestamp < filter.Since.Unix() {
@@ -737,24 +746,6 @@ func (r *sqlNoteRepo) corpusNotes(ctx context.Context, filter network.Filter) ([
 		return nil, err
 	}
 	return notes, nil
-}
-
-func containsInt(xs []int, x int) bool {
-	for _, v := range xs {
-		if v == x {
-			return true
-		}
-	}
-	return false
-}
-
-func containsString(xs []string, x string) bool {
-	for _, v := range xs {
-		if v == x {
-			return true
-		}
-	}
-	return false
 }
 
 // queryByLang answers the "l" letter: notes whose declared language is
@@ -842,10 +833,10 @@ func (r *sqlNoteRepo) queryByReferences(ctx context.Context, ids []string, filte
 		if row.Discovered != 0 {
 			continue
 		}
-		if len(filter.Kinds) > 0 && !containsInt(filter.Kinds, int(row.Kind)) {
+		if len(filter.Kinds) > 0 && !slices.Contains(filter.Kinds, int(row.Kind)) {
 			continue
 		}
-		if len(filter.Authors) > 0 && !containsString(filter.Authors, row.AuthorPubkey) {
+		if len(filter.Authors) > 0 && !slices.Contains(filter.Authors, row.AuthorPubkey) {
 			continue
 		}
 		if !filter.Since.IsZero() && row.Timestamp < filter.Since.Unix() {

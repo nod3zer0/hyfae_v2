@@ -1,5 +1,24 @@
 import '../../shared/models/post.dart';
 
+/// Whether the post's feed row itself says it belongs to a
+/// language-edition group (a non-empty editionRoot) — the wire fact
+/// that gates the card's lazy post.editions side-load. A monolingual
+/// post never asks: the feed's payload is the whole group it has.
+/// Null and empty both mean monolingual (the serializer decodes
+/// absent/empty as null, never a claim).
+bool hasEditionRoot(Post post) {
+  final String? root = post.editionRoot;
+  return root != null && root.isNotEmpty;
+}
+
+/// Whether a post's declared language is unspecified — both the
+/// absent and the empty spellings. Every consumer that branches on
+/// "did the author say" goes through this one helper rather than
+/// re-paying the null-or-empty dance at each call site.
+bool isLangUnspecified(Post post) =>
+    post.lang == null || post.lang!.isEmpty;
+
+
 /// Picks the edition a card should render out of a language-edition
 /// group (i18n ticket 06, spec decision 9 — the grouping layer's one
 /// piece of real logic, kept a pure function so everything else is
@@ -28,15 +47,13 @@ Post pickDisplayEdition(
   // over a subtag match when both exist.
   final String viewerTag = viewerLocaleTag.toLowerCase();
   for (final Post member in group) {
-    final String? lang = member.lang;
-    if (lang == null || lang.isEmpty) continue;
-    if (lang.toLowerCase() == viewerTag) return member;
+    if (isLangUnspecified(member)) continue;
+    if (member.lang!.toLowerCase() == viewerTag) return member;
   }
   final String viewerPrimary = viewerTag.split('-').first;
   for (final Post member in group) {
-    final String? lang = member.lang;
-    if (lang == null || lang.isEmpty) continue;
-    if (lang.toLowerCase().split('-').first == viewerPrimary) {
+    if (isLangUnspecified(member)) continue;
+    if (member.lang!.toLowerCase().split('-').first == viewerPrimary) {
       return member;
     }
   }

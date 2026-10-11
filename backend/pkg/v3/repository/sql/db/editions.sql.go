@@ -22,19 +22,35 @@ func (q *Queries) DeletePostEditionsFor(ctx context.Context, editionID string) e
 	return err
 }
 
-const editionPointsAt = `-- name: EditionPointsAt :one
-SELECT original_id FROM post_editions WHERE edition_id = ? LIMIT 1
+const editionPointsAt = `-- name: EditionPointsAt :many
+SELECT original_id FROM post_editions WHERE edition_id = ?
 `
 
-// The reverse hop: which original (if any) does edition_id translate.
-// One row per pair is enforced by the PK; an edition naming two
-// originals would be two rows, but the group read follows both, so
-// the shape stays a connected-component walk rather than a tree.
-func (q *Queries) EditionPointsAt(ctx context.Context, editionID string) (string, error) {
-	row := q.db.QueryRowContext(ctx, editionPointsAt, editionID)
-	var original_id string
-	err := row.Scan(&original_id)
-	return original_id, err
+// The reverse hop: which original(s), if any, does edition_id
+// translate. One row per pair is enforced by the PK; an edition
+// naming two originals is two rows, and the group read follows both,
+// so the shape stays a connected-component walk rather than a tree.
+func (q *Queries) EditionPointsAt(ctx context.Context, editionID string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, editionPointsAt, editionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var original_id string
+		if err := rows.Scan(&original_id); err != nil {
+			return nil, err
+		}
+		items = append(items, original_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listEditionsOf = `-- name: ListEditionsOf :many

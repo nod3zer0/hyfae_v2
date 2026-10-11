@@ -8,6 +8,8 @@ import (
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/engine/enginetest"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/post"
+	rating "nod3zer0/hyfae-v2/backend/pkg/v3/modules/rating"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 )
 
 // handleErr is handle but returns the op error instead of failing on
@@ -38,11 +40,12 @@ func (u *user) handleErr(t *testing.T, op string, req, resp any) error {
 
 // editionTag returns the e tag carrying the i18n marker, whichever
 // slot it sits in (index 2 bare, or 3 once a relay hint lands between
-// id and marker — NIP-10's optional form).
+// id and marker — NIP-10's optional form). The predicate itself is
+// network.IsEditionTag — one definition, this wrapper only walks for
+// the first hit.
 func editionTag(evt nostr.Event) (nostr.Tag, bool) {
 	for _, tag := range evt.Tags {
-		if len(tag) >= 3 && tag[0] == "e" &&
-			(tag[2] == "i18n" || (len(tag) >= 4 && tag[3] == "i18n")) {
+		if network.IsEditionTag(tag) {
 			return tag, true
 		}
 	}
@@ -383,5 +386,103 @@ func TestPost_EditionsFeedPayloadCarriesLangAndRoot(t *testing.T) {
 		if id != original.Note.ID && id != cs.Note.ID && root != "" {
 			t.Fatalf("unrelated post %s carries edition root %q", id, root)
 		}
+	}
+}
+
+// TestPost_IngestEditionWithTwoOriginals (the code-review fix for the
+// multi-original promise): EditionPointsAt's schema comment says an
+// edition naming two originals is two rows and the group read follows
+// both — the ingest loop must walk every i18n e tag, not stop at the
+// first, or a re-published edition would strand its groups apart.
+func TestPost_IngestEditionWithTwoOriginals(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+
+	// Two originals by alice; the edition names both.
+	var first post.CreateResponse
+	alice.handle(t, "create", post.CreateRequest{Content: "first original", Lang: "en", Tags: []string{"dualguard"}}, &first)
+	var second post.CreateResponse
+	alice.handle(t, "create", post.CreateRequest{Content: "second original", Lang: "en", Tags: []string{"dualguard"}}, &second)
+
+	evt := nostr.Event{
+		PubKey:    bob.pubkey(),
+		Kind:      1,
+		Content:   "the translation of both",
+		CreatedAt: nostr.Now(),
+		Tags: nostr.Tags{
+			nostr.Tag{"t", "dualguard"},
+			nostr.Tag{"L", "lang"},
+			nostr.Tag{"l", "cs", "lang"},
+			nostr.Tag{"e", first.Note.ID, "", "i18n"},
+			nostr.Tag{"e", second.Note.ID, "", "i18n"},
+		},
+	}
+	signAs(t, bob, &evt)
+	if err := net.Publish(t.Context(), evt); err != nil {
+		t.Fatalf("publish: %v", err)
+	}
+
+	// The edition belongs to BOTH groups — one connected component of
+	// three notes, reachable from either original.
+	for _, root := range []string{first.Note.ID, second.Note.ID} {
+		var group post.EditionsResponse
+		bob.handle(t, "editions", post.EditionsRequest{ID: root}, &group)
+		if len(group.Editions) != 3 {
+			t.Fatalf("group of %s has %d members, want 3 (two originals + the shared edition): %+v",
+				root, len(group.Editions), group.Editions)
+		}
+	}
+}
+
+// TestPost_EditionsCarryEngagement (ticket 06 scope 5's missing half):
+// the op's answer carries each member's own repost count and rating
+// summary, so the card's merged counts are the real sum over the group
+// — ratings and reposts belong to the post, not the translation.
+func TestPost_EditionsCarryEngagement(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+
+	var original post.CreateResponse
+	alice.handle(t, "create", post.CreateRequest{Content: "original", Lang: "en", Tags: []string{"engageguard"}}, &original)
+	var cs post.CreateResponse
+	alice.handle(t, "create", post.CreateRequest{Content: "ceska", Lang: "cs", TranslateOf: original.Note.ID, Tags: []string{"engageguard"}}, &cs)
+
+	// Bob reposts the Czech edition and rates both members; the fake
+	// net delivers each engine's publish to the other, so alice's own
+	// store sees the same rows the sums run over.
+	var reposted post.RepostResponse
+	bob.handle(t, "repost", post.RepostRequest{PostID: cs.Note.ID}, &reposted)
+	bob.handleModule(t, "rating", "rate", rating.RateRequest{
+		PostID: original.Note.ID, Quality: 0.8, Agreement: 0.5,
+	}, nil)
+	bob.handleModule(t, "rating", "rate", rating.RateRequest{
+		PostID: cs.Note.ID, Quality: 0.6, Agreement: 0.4,
+	}, nil)
+
+	var group post.EditionsResponse
+	alice.handle(t, "editions", post.EditionsRequest{ID: original.Note.ID}, &group)
+	if len(group.Editions) != 2 {
+		t.Fatalf("group has %d members, want 2: %+v", len(group.Editions), group.Editions)
+	}
+	byID := map[string]post.EditionSummary{}
+	for _, ed := range group.Editions {
+		byID[ed.ID] = ed
+	}
+	if got := byID[cs.Note.ID].RepostCount; got != 1 {
+		t.Fatalf("cs edition repostCount = %d, want 1 (bob's repost)", got)
+	}
+	if got := byID[original.Note.ID].RepostCount; got != 0 {
+		t.Fatalf("original repostCount = %d, want 0", got)
+	}
+	if got := byID[original.Note.ID].NumRaters; got != 1 {
+		t.Fatalf("original numRaters = %d, want 1 (bob's rating)", got)
+	}
+	if got := byID[cs.Note.ID].NumRaters; got != 1 {
+		t.Fatalf("cs numRaters = %d, want 1", got)
+	}
+	if got := byID[original.Note.ID].AvgQuality; got < 0.79 || got > 0.81 {
+		t.Fatalf("original avgQuality = %f, want ~0.8", got)
 	}
 }

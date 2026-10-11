@@ -2,6 +2,7 @@ package post
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"encoding/json"
@@ -9,6 +10,7 @@ import (
 	"github.com/nbd-wtf/go-nostr"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 )
 
 // EditionFetchTimeout bounds the on-demand network pass behind
@@ -32,14 +34,29 @@ type EditionsRequest struct {
 
 // EditionSummary is one group member in EditionsResponse: the note's
 // id, its declared language, its author, and when it was published —
-// the minimum ticket 06's switcher needs to render a language row
-// without a feed's full engagement payload.
+// plus the engagement the group's merged counts (ticket 06 scope 5)
+// sum over: each member's own repost count and rating summary.
+// Ratings, replies and reposts belong to the post, not the
+// translation, so the card sums these across the group rather than
+// showing whichever edition the viewer happens to read.
 type EditionSummary struct {
 	ID        string `json:"id"`
 	Lang      string `json:"lang"`
 	Author    string `json:"author"`
 	Content   string `json:"content"`
 	Timestamp int64  `json:"timestamp"`
+	// RepostCount is the number of distinct reposters this node has
+	// seen repost THIS member (the per-edition count the sum runs
+	// over; a member nobody reposted is 0, not absent).
+	RepostCount int `json:"repostCount"`
+	// NumRaters/AvgQuality/AvgAgreement are this member's own rating
+	// summary, same shape and same zero-means-unrated rule as
+	// PostWithEngagement. The merged card sums NumRaters and
+	// averages the quality means weighted by raters; zero raters
+	// across the whole group renders no badge, not a lying zero.
+	NumRaters    int     `json:"numRaters"`
+	AvgQuality   float64 `json:"avgQuality"`
+	AvgAgreement float64 `json:"avgAgreement"`
 }
 
 // EditionsResponse lists the group, oldest first, so the caller does
@@ -85,16 +102,13 @@ func (p *Post) handleEditions(ctx context.Context, req EditionsRequest) (Edition
 		// trip and its stores are idempotent upserts, so a sibling
 		// landing after the answer shows up on the next editions
 		// read - the honest degrade, never a hang.
-		type fetchResult struct {
-			fetched int
-		}
-		done := make(chan fetchResult, 1)
+		done := make(chan int, 1)
 		go func() {
-			done <- fetchResult{fetched: p.fetchEditionSiblings(ctx, notes)}
+			done <- p.fetchEditionSiblings(ctx, notes)
 		}()
 		select {
-		case r := <-done:
-			if r.fetched > 0 {
+		case fetched := <-done:
+			if fetched > 0 {
 				if reread, err := p.notes.EditionGroup(ctx, req.ID); err == nil {
 					notes = reread
 				}
@@ -104,15 +118,50 @@ func (p *Post) handleEditions(ctx context.Context, req EditionsRequest) (Edition
 		}
 	}
 
+	// The engagement batch (ticket 06 scope 5): one repost-count and
+	// one rating-summary lookup for the whole group, so the merged
+	// counts a grouped card renders are the real sum over members,
+	// not the card's own feed row alone. The module's own repos are
+	// the single computation of these numbers — attachEngagement's
+	// lookups, without the feed's PostWithEngagement wrapper.
+	ids := make([]string, len(notes))
+	for i, n := range notes {
+		ids[i] = n.ID
+	}
+	repostCounts := map[string]int{}
+	if p.reposts != nil {
+		repostCounts, err = p.reposts.CountForPosts(ctx, ids)
+		if err != nil {
+			return EditionsResponse{}, fmt.Errorf("post: count group reposts: %w", err)
+		}
+	}
+	ratingSummaries := map[string]repository.RatingSummary{}
+	if p.ratings != nil {
+		ratingSummaries, err = p.ratings.SummaryForPosts(ctx, ids)
+		if err != nil {
+			return EditionsResponse{}, fmt.Errorf("post: load group rating summaries: %w", err)
+		}
+	}
+
 	out := make([]EditionSummary, 0, len(notes))
 	for _, n := range notes {
-		out = append(out, EditionSummary{
-			ID:        n.ID,
-			Lang:      n.Lang,
-			Author:    n.Author.Node.Pubkey,
-			Content:   n.Content,
-			Timestamp: n.Timestamp.Unix(),
-		})
+		summary := EditionSummary{
+			ID:           n.ID,
+			Lang:         n.Lang,
+			Author:       n.Author.Node.Pubkey,
+			Content:      n.Content,
+			Timestamp:    n.Timestamp.Unix(),
+			RepostCount:  repostCounts[n.ID], // missing key reads as 0
+			NumRaters:    0,
+			AvgQuality:   0,
+			AvgAgreement: 0,
+		}
+		if s, ok := ratingSummaries[n.ID]; ok {
+			summary.NumRaters = s.NumRaters
+			summary.AvgQuality = s.AvgQuality
+			summary.AvgAgreement = s.AvgAgreement
+		}
+		out = append(out, summary)
 	}
 	return EditionsResponse{Editions: out}, nil
 }
@@ -167,13 +216,14 @@ func (p *Post) fetchEditionSiblings(ctx context.Context, group []network.Note) i
 			// The edge, when the fetched sibling points at a member
 			// we hold: the same rule the subscription path applies —
 			// persist only when the target is held, "not held yet" is
-			// not an error.
+			// not an error. Every i18n e tag walks, not just the
+			// first (the EditionPointsAt multi-original promise).
 			for _, tag := range evt.Tags {
-				if len(tag) >= 3 && tag[0] == "e" && (tag[2] == "i18n" || (len(tag) >= 4 && tag[3] == "i18n")) {
-					if _, err := p.notes.Get(fetchCtx, tag[1]); err == nil {
-						_ = p.notes.SaveEdition(fetchCtx, evt.ID, tag[1])
-					}
-					break
+				if !network.IsEditionTag(tag) {
+					continue
+				}
+				if _, err := p.notes.Get(fetchCtx, tag[1]); err == nil {
+					_ = p.notes.SaveEdition(fetchCtx, evt.ID, tag[1])
 				}
 			}
 		}

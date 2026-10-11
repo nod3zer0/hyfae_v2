@@ -114,8 +114,6 @@ func TestToNostrFilter_ExistingShapesAreUnchanged(t *testing.T) {
 		// form decodes back to the same kinds/authors the caller set
 		// (map iteration order makes byte-goldens meaningless, so the
 		// golden is the decoded value).
-		var roundTripped map[string]json.RawMessage
-		_ = roundTripped
 		var decoded struct {
 			Kinds   []int    `json:"kinds,omitempty"`
 			Authors []string `json:"authors,omitempty"`

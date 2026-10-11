@@ -245,3 +245,45 @@ it in the reducer.
 - **Not done, on purpose.** No feed language filtering (the ticket's
   own note: grouping is display policy, filtering is an open product
   decision). No auto-translate affordance, not even a stub.
+
+## Post-review fixes (the /code-review pass over tickets 03-06)
+
+A two-axis review (standards + spec) landed four findings against this
+ticket's own text. All four are fixed; the shape of each:
+
+- **Merged counts are now real (scope 5).** post.editions answers
+  each member's own repost count and rating summary (EditionSummary
+  grew repostCount/numRaters/avgQuality/avgAgreement), and the card
+  sums them across the group: the wotScore badge renders the
+  rater-weighted mean of the members' quality means (null when no
+  member has any rating), the repost row sums, the thread count keeps
+  the feed row's live reply count (the op still carries no per-member
+  reply counts — replies are addressed per-edition, and comment.list
+  already threads per displayed edition). The card's own member
+  reads the feed row's counters where both exist, so the merged count
+  never falls below what the feed row itself showed. The earlier
+  "EditionSummary has no engagement" deviation is superseded by this.
+- **Grouping now covers the author profile too.** groupEditions is
+  applied in the profile screen's posts list (the same collapse the
+  feed applies — the feed's editionRoot key rides every row), so an
+  author's own profile no longer shows two cards for one thought.
+- **The side-load is gated on editionRoot.** A card whose feed row
+  says monolingual never issues the post.editions op at all — the
+  feed's payload is the whole group it has. The unconditional watch
+  was a per-card network cost the ticket never asked for; ticket 04
+  added editionRoot to feed rows precisely so grouping needs no
+  per-card ask.
+- **postEditionsCount renders.** The group's size now shows as one
+  muted count after the switcher chips (cs ICU plural, =1/few/other)
+  — the ARB key existed but was never referenced.
+
+Also fixed in the same pass (backend, ticket 04's seams): the
+i18n-marker predicate is one named function (network.IsEditionTag)
+instead of three hand-copied comparisons; the ingest loop and the
+on-demand fetch walk EVERY i18n e tag instead of stopping at the
+first, so an edition naming two originals persists both edges —
+matching the schema's own multi-original promise, which
+EditionPointsAt (:many now, was :one with LIMIT 1) and the BFS walk
+also honor (TestPost_IngestEditionWithTwoOriginals pins it end to
+end). post.editions' engagement is pinned by
+TestPost_EditionsCarryEngagement.

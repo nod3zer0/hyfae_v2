@@ -24,12 +24,12 @@ JOIN notes n ON n.id = e.edition_id
 WHERE e.original_id = ?
 ORDER BY n.timestamp ASC;
 
--- name: EditionPointsAt :one
--- The reverse hop: which original (if any) does edition_id translate.
--- One row per pair is enforced by the PK; an edition naming two
--- originals would be two rows, but the group read follows both, so
--- the shape stays a connected-component walk rather than a tree.
-SELECT original_id FROM post_editions WHERE edition_id = ? LIMIT 1;
+-- name: EditionPointsAt :many
+-- The reverse hop: which original(s), if any, does edition_id
+-- translate. One row per pair is enforced by the PK; an edition
+-- naming two originals is two rows, and the group read follows both,
+-- so the shape stays a connected-component walk rather than a tree.
+SELECT original_id FROM post_editions WHERE edition_id = ?;
 
 -- name: DeletePostEditionsFor :exec
 -- Edges whose original is being deleted are cleared by the cascade;

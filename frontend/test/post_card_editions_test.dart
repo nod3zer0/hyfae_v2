@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/modules/twitter/widgets/twitter_post_card.dart';
 import 'package:frontend/shared/models/post.dart';
 import 'package:frontend/shared/models/profile.dart';
+import 'package:frontend/src/core/contracts/backend_contracts.dart';
 
 import 'localized_app_harness.dart';
 
@@ -20,17 +21,23 @@ Map<String, Object?> _editionRow(
   String lang,
   String content,
   int seconds, {
-  int replyCount = 0,
   int repostCount = 0,
+  int numRaters = 0,
+  double avgQuality = 0,
 }) {
   // post.editions answers flat EditionSummary rows: id, lang, author
-  // pubkey, content, unix timestamp — no note wrapper, no engagement.
+  // pubkey, content, unix timestamp, plus each member's own engagement
+  // (repost count and rating summary) for the merged counts.
   return <String, Object?>{
     'id': id,
     'lang': lang,
     'author': 'authorpk',
     'content': content,
     'timestamp': seconds,
+    'repostCount': repostCount,
+    'numRaters': numRaters,
+    'avgQuality': avgQuality,
+    'avgAgreement': 0,
   };
 }
 
@@ -39,6 +46,7 @@ Post _post({
   String? lang,
   int replyCount = 0,
   int repostCount = 0,
+  String? editionRoot,
 }) {
   return Post(
     id: id,
@@ -48,6 +56,7 @@ Post _post({
     replyCount: replyCount,
     repostCount: repostCount,
     lang: lang,
+    editionRoot: editionRoot,
   );
 }
 
@@ -76,7 +85,7 @@ void main() {
 
     await _pumpCards(
       tester,
-      <Post>[_post(lang: 'cs')],
+      <Post>[_post(lang: 'cs', editionRoot: 'orig')],
       responses: <String, Map<String, Object?>>{
         'post.editions': <String, Object?>{
           'editions': <Object>[
@@ -147,51 +156,81 @@ void main() {
 
     await _pumpCards(
       tester,
-      <Post>[_post(lang: 'cs', replyCount: 1, repostCount: 1)],
+      <Post>[_post(lang: 'cs', replyCount: 1, repostCount: 1, editionRoot: 'orig')],
       responses: <String, Map<String, Object?>>{
         'post.editions': <String, Object?>{
           'editions': <Object>[
             _editionRow('orig', 'cs', 'obsah v cestine', 100,
-                replyCount: 1, repostCount: 1),
+                repostCount: 1),
             _editionRow('en-ed', 'en', 'content in english', 200,
-                replyCount: 2, repostCount: 3),
+                repostCount: 3),
           ],
         },
       },
     );
 
-    // EditionSummary rows carry no engagement, so the card's own
-    // counters stand (the feed row's counts are what every consumer of
-    // the feed shows); the switcher and the prose still come from the
-    // group. The thread button reads "Thread (1)" and the repost row
-    // shows 1 — the post's own counts, never zeroed by the side-load.
+    // Each member's own counters ride the EditionSummary rows, so the
+    // merged counts are the real sum over the group (scope 5): the
+    // thread button keeps the card's own reply count (1, the feed
+    // row's live counter), and the repost row shows 4 (1 + 3) — the
+    // sum, never zeroed by the side-load and never below what the
+    // feed row itself showed.
     expect(find.textContaining('Vlákno (1)'), findsOneWidget);
-    expect(find.textContaining('1'), findsWidgets);
+    expect(find.text('4'), findsOneWidget);
   });
 
-  testWidgets('a single-language post shows no switcher at all',
+  testWidgets('a single-language post shows no switcher at all, and never '
+      'asks for its group (the side-load is gated on editionRoot)',
       (WidgetTester tester) async {
     tester.platformDispatcher.localeTestValue = const Locale('cs');
     addTearDown(tester.platformDispatcher.clearLocaleTestValue);
 
-    await _pumpCards(
+    // onSend records every request the tree issues: a monolingual
+    // card (no editionRoot on the feed row) must never issue the
+    // post.editions op — the feed's own payload is the whole group it
+    // has, and one op per card in every feed is a network cost the
+    // ticket never asked for.
+    final List<String> asked = <String>[];
+    await pumpLocalizedApp(
       tester,
-      <Post>[_post(lang: 'cs')],
-      responses: <String, Map<String, Object?>>{
-        'post.editions': <String, Object?>{
-          // The group is just the post itself.
-          'editions': <Object>[
-            _editionRow('orig', 'cs', 'content of orig', 100),
-          ],
-        },
-      },
+      Scaffold(
+        body: ListView(
+          children: <Widget>[for (final Post p in <Post>[_post(lang: 'cs')]) TwitterPostCard(post: p)],
+        ),
+      ),
+      onSend: (EngineRequest request) => asked.add('${request.module}.${request.operation}'),
     );
+    await tester.pumpAndSettle();
 
+    expect(asked, isNot(contains('post.editions')));
     // No switcher row: the card's own CS language chip renders once
     // (as it did before this ticket), but no second chip and no EN —
     // the affordance is absent, not disabled and grey.
     expect(find.text('CS'), findsOneWidget);
     expect(find.text('EN'), findsNothing);
+  });
+
+  testWidgets('the switcher shows the group size through the ICU plural '
+      '(postEditionsCount)', (WidgetTester tester) async {
+    tester.platformDispatcher.localeTestValue = const Locale('cs');
+    addTearDown(tester.platformDispatcher.clearLocaleTestValue);
+
+    await _pumpCards(
+      tester,
+      <Post>[_post(lang: 'cs', editionRoot: 'orig')],
+      responses: <String, Map<String, Object?>>{
+        'post.editions': <String, Object?>{
+          'editions': <Object>[
+            _editionRow('orig', 'cs', 'obsah v cestine', 100),
+            _editionRow('en-ed', 'en', 'content in english', 200),
+          ],
+        },
+      },
+    );
+
+    // cs plural: 2 falls in the few category ("2 verze"). The chips
+    // say WHICH languages; the count says how many exist.
+    expect(find.text('2 verze'), findsOneWidget);
   });
 
   testWidgets('a late-arriving edition answer still collapses the card into '

@@ -229,3 +229,16 @@ bare `d.dialed = append(...)` raced, intermittently dropping dial
 records and making TestPost_ColdTagFallsBackToBootstrapRelays flaky
 (2-of-3 seeds). Now mutex-guarded; verified over 25 consecutive
 runs plus `-race`.
+
+## Post-review fix (the /code-review pass over tickets 03-06)
+
+The multi-original promise the schema's own EditionPointsAt comment
+makes ("an edition naming two originals would be two rows, but the
+group read follows both") was unreachable: the ingest loop and the
+fetch loop broke after the first i18n e tag, and EditionPointsAt was
+:one with LIMIT 1. All three fixed — every i18n e tag walks, the
+query is :many, the BFS follows every parent hop — and
+TestPost_IngestEditionWithTwoOriginals pins the end-to-end shape (a
+shared edition belongs to both originals' groups). The i18n-marker
+predicate itself is now one named function, network.IsEditionTag,
+instead of three hand-copied comparisons.

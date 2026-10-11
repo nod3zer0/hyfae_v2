@@ -236,3 +236,16 @@ because it is the one piece that touches the network layer's contract.
   engine registers exactly one WSS dialer, peerDialer), so
   TagValues cannot be silently dropped by a transport that cannot
   carry it — no unsupported-shape hole exists to close.
+
+## Post-review note (the /code-review pass over tickets 03-06)
+
+The review confirmed the recorded relay-plan deviation holds (the
+pump's Raw unmarshal really does strip relay provenance), and flagged
+that ticket scope 2's "one code path" goal is not fully met: local
+parity lives in QueryByTagValues as a separate method, so callers
+branch between conn.Query and the repo call. Recorded here, not
+half-wired: unifying them means either growing a local Query onto
+NoteRepository or folding the repo into the network layer's
+ConnectionManager — both architecture changes beyond this ticket's
+boundary. Also cleaned in the same pass: the filter cascade in
+notes.go now uses slices.Contains, and two dead test vars are gone.

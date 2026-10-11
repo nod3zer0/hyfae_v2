@@ -105,6 +105,26 @@ func NormalizeLang(in string) string {
 	return t
 }
 
+// I18nMarker is the e-tag marker value that distinguishes a language
+// edition link from every other e tag a kind:1 note may carry (the
+// reply and mention shapes). An edition is an ordinary note whose
+// e tag reads ["e", original-id, "", marker] — the marker sits at
+// index 2 bare, or index 3 once a relay hint (NIP-10's optional
+// form) lands between the id and the marker.
+const I18nMarker = "i18n"
+
+// IsEditionTag reports whether tag is an edition link: the e-tag
+// shape carrying the i18n marker in either slot. Every reader of the
+// marker (ingest, the on-demand fetch, tests) goes through this one
+// predicate — a hand-copied comparison drifting in one of them would
+// silently drop edition links on exactly that path.
+func IsEditionTag(tag nostr.Tag) bool {
+	if len(tag) < 3 || tag[0] != "e" {
+		return false
+	}
+	return tag[2] == I18nMarker || (len(tag) >= 4 && tag[3] == I18nMarker)
+}
+
 // DTagFromNoteRaw re-derives the parameterized-replaceable d tag from
 // the stored raw event - the same no-column rule LangFromNoteRaw
 // applies to the language label (i18n ticket 05's local #d parity

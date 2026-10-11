@@ -19,6 +19,7 @@ import '../friendship/friendship_provider.dart';
 import 'network_provider.dart';
 import '../twitter/twitter_feed_provider.dart';
 import '../twitter/twitter_friends_feed_provider.dart';
+import '../twitter/edition_display.dart';
 import '../twitter/widgets/twitter_post_card.dart';
 import '../twitter/twitter_post_screen.dart';
 import '../../shared/widgets/shelf_list.dart';
@@ -1216,7 +1217,12 @@ class _AuthorPostsSection extends ConsumerWidget {
             ),
           )
         else
-          for (final post in posts.posts)
+          // groupEditions (i18n ticket 06, seam 2's "every consumer"
+          // clause): an author's profile shows one card per thought,
+          // not one card per language — the same collapse the feed
+          // applies, because the feed's editionRoot grouping key rides
+          // every row regardless of which list rendered it.
+          for (final post in groupEditions(posts.posts))
             TwitterPostCard(
               post: post,
               onOpen: () => Navigator.of(context).push(

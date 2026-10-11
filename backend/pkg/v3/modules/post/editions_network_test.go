@@ -173,11 +173,9 @@ func TestPost_EditionsFetchFindsANeverHeldSibling(t *testing.T) {
 	if err := origEvt.Sign(origPriv); err != nil {
 		t.Fatalf("Sign: %v", err)
 	}
-	origRaw, _ := json.Marshal(origEvt)
 	var created post.CreateResponse
 	// Save the original through the module so its ID is the real
 	// event id the sibling's e tag must name.
-	_ = origRaw
 	alice.handle(t, "create", post.CreateRequest{Content: "let's go for a beer", Lang: "en"}, &created)
 	// Rebuild the sibling against the REAL original id (the created
 	// note's id is the wire id; the pre-built one used a placeholder).

@@ -8,11 +8,12 @@ import '../../src/core/contracts/backend_endpoints.dart';
 
 /// The edition group of one post (i18n tickets 04-06): the lazy
 /// post.editions side-load a card issues to learn its group. The op
-/// answers EditionSummary rows (id/lang/author/content/timestamp) —
-/// enough for the switcher and the displayed edition's prose, NOT
-/// engagement rows: merged counts (scope 5) therefore sum what the
-/// feed rows themselves carried, and side-loaded members contribute
-/// content and language, not their (absent) counters.
+/// answers EditionSummary rows (id/lang/author/content/timestamp plus
+/// each member's own repost count and rating summary) — enough for
+/// the switcher, the displayed edition's prose, and the merged
+/// interaction counts (scope 5): ratings, replies and reposts belong
+/// to the post, not the translation, so the card sums these across
+/// the group.
 ///
 /// post.editions also runs ticket 05's bounded cross-node fetch on
 /// the backend before answering, so a group this node only partially
@@ -45,6 +46,7 @@ final postEditionsProvider = FutureProvider.autoDispose
     // else about.
     final String lang = row['lang']?.toString() ?? '';
     final int ts = (row['timestamp'] as num?)?.toInt() ?? 0;
+    final int numRaters = (row['numRaters'] as num?)?.toInt() ?? 0;
     members.add(
       Post(
         id: id,
@@ -52,6 +54,19 @@ final postEditionsProvider = FutureProvider.autoDispose
         content: row['content']?.toString() ?? '',
         timestamp: DateTime.fromMillisecondsSinceEpoch(ts * 1000),
         lang: lang.isEmpty ? null : lang,
+        // Each member's own engagement (ticket 06 scope 5): the
+        // repost count is its own number; the like count is the
+        // rating summary's rater count, and the quality mean maps
+        // onto the same 0-5 badge scale the feed row's wotScore
+        // uses — the same derivations PostSerializer applies to
+        // PostWithEngagement, so a summed group and a feed row
+        // speak one scale. Zero raters means unrated, not a lying
+        // zero-star badge.
+        repostCount: (row['repostCount'] as num?)?.toInt() ?? 0,
+        likeCount: numRaters,
+        wotScore: numRaters == 0
+            ? null
+            : ((row['avgQuality'] as num?)?.toDouble() ?? 0) * 5.0,
       ),
     );
   }
