@@ -152,6 +152,11 @@ class WantlistBroadcaster {
 
   /// Wants a revision of a parameterized-replaceable event addressed by (kind, d-tag) —
   /// e.g. a NIP-54 wiki article a reader/DAG inspector doesn't have locally yet.
+  /// The kind must be the event's real wire kind — a wiki revision is 8818
+  /// (ADR 0016's NIP-54-compliant choice; 30818 was the pre-standard
+  /// proposal it rejects), so a want for one passes it explicitly. The
+  /// default stays the base article kind for callers that want any
+  /// article under a d-tag.
   /// [author] scopes the request to one specific author's revision (used for "fetch
   /// this ghost node" in the multiverse inspector); omitted, it broadcasts to any
   /// author who has published under [dTag].

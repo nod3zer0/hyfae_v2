@@ -1486,6 +1486,20 @@ _Unknown — this operation was not built via module.Op, so no request/response 
 |---|---|
 | `backlinks` | `[]repository.WikiBacklink` |
 
+### wiki.byDTag
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `dTag` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `revisions` | `[]repository.WikiRevision` |
+
 ### wiki.dag
 
 **Request**

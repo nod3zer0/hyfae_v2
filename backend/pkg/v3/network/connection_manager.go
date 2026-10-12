@@ -196,6 +196,25 @@ func (c *ConnectionManager) publishTo(note Note, endpoints []Endpoint, op string
 // The dials fan out concurrently; the queries themselves run serially in plan
 // order and the merge below is unchanged, so a note's position in out and its
 // SeenOn origin list come out identical to the serial implementation's.
+// Plan returns the endpoints a Query with this filter would dial — the
+// same planner and the same bootstrap fallback Query itself applies,
+// without issuing the query. The routing observability half of a
+// best-effort read: a caller whose query failed (or never ran) can
+// still report which relays were asked, which is different from never
+// having been asked at all.
+func (c *ConnectionManager) Plan(filter Filter) []Endpoint {
+	var endpoints []Endpoint
+	if filter.Mode == QueryHistorical {
+		endpoints = c.rendezvous.GetHistoricalRelays(filter)
+	} else {
+		endpoints = c.rendezvous.GetOptimalRelays(filter)
+	}
+	if len(endpoints) == 0 && filter.FallbackToBootstrap {
+		endpoints = c.rendezvous.rankEndpoints(DefaultBootstrapRelays)
+	}
+	return endpoints
+}
+
 func (c *ConnectionManager) Query(filter Filter) ([]Note, error) {
 	var endpoints []Endpoint
 	if filter.Mode == QueryHistorical {

@@ -94,6 +94,19 @@ func (r *sqlWikiRepo) ListRevisions(ctx context.Context, authorPubkey, dTag stri
 	return out, err
 }
 
+func (r *sqlWikiRepo) ListByDTag(ctx context.Context, dTag string) ([]repository.WikiRevision, error) {
+	var out []repository.WikiRevision
+	err := withTx(ctx, r.pool, r.q, func(q *db.Queries) error {
+		rows, err := q.ListWikiRevisionsByDTag(ctx, dTag)
+		if err != nil {
+			return err
+		}
+		out, err = attachTagsToAllRevisions(ctx, q, rows)
+		return err
+	})
+	return out, err
+}
+
 func (r *sqlWikiRepo) ListByTag(ctx context.Context, tag string) ([]repository.WikiRevision, error) {
 	var out []repository.WikiRevision
 	err := withTx(ctx, r.pool, r.q, func(q *db.Queries) error {

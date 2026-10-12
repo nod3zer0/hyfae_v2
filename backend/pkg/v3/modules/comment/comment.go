@@ -54,6 +54,11 @@ const Kind = 1111
 // visible in one diff rather than hidden behind an import.
 const wikiKindRevision = 8818
 
+// wikiKindMergeRequest mirrors wiki.KindMergeRequest (8819), the same
+// rule as wikiKindRevision: a merge request is discussable like any
+// other event, so it too can be a comment root.
+const wikiKindMergeRequest = 8819
+
 // Comment is the module. All state is captured once, at Provision, from
 // module.Context — nothing here is constructed or resolved on its own.
 type Comment struct {
@@ -197,15 +202,33 @@ func (c *Comment) resolveRoot(ctx context.Context, rootID string) (network.Note,
 		return network.Note{}, fmt.Errorf("comment: look up root %q: %w", rootID, err)
 	}
 	rev, err := c.wiki.GetRevision(ctx, rootID)
+	if err == nil {
+		return network.Note{
+			ID:        rev.ID,
+			Kind:      wikiKindRevision,
+			Timestamp: time.Unix(rev.CreatedAt, 0).UTC(),
+			Author:    social.Contact{Node: social.NewNode(rev.AuthorPubkey, "")},
+			Tags:      rev.Tags,
+		}, nil
+	}
+	if !errors.Is(err, repository.ErrNotFound) {
+		return network.Note{}, fmt.Errorf("comment: look up root %q: %w", rootID, err)
+	}
+	// Merge requests (8819) are discussable events too — the merge
+	// request's own message thread roots at the kind:8819 event. Same
+	// store, same bridge: the wiki repo holds merge requests alongside
+	// revisions. A merge request has no tags of its own, so the note
+	// carries none (the "a comment inherits its root's tags" rule then
+	// yields an empty inheritance, the same as an untagged post root).
+	mr, err := c.wiki.GetMergeRequest(ctx, rootID)
 	if err != nil {
 		return network.Note{}, fmt.Errorf("comment: look up root %q: %w", rootID, err)
 	}
 	return network.Note{
-		ID:        rev.ID,
-		Kind:      wikiKindRevision,
-		Timestamp: time.Unix(rev.CreatedAt, 0).UTC(),
-		Author:    social.Contact{Node: social.NewNode(rev.AuthorPubkey, "")},
-		Tags:      rev.Tags,
+		ID:        mr.ID,
+		Kind:      wikiKindMergeRequest,
+		Timestamp: time.Unix(mr.CreatedAt, 0).UTC(),
+		Author:    social.Contact{Node: social.NewNode(mr.ProposerPubkey, "")},
 	}, nil
 }
 

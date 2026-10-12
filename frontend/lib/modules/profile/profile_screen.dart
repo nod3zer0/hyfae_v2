@@ -16,6 +16,7 @@ import '../wot_history/wot_history_screen.dart';
 import '../../src/core/identity/identity_provider.dart';
 import '../../shared/engine_provider.dart';
 import '../friendship/friendship_provider.dart';
+import '../dm/dm_chat_screen.dart';
 import 'network_map_screen.dart';
 import 'network_provider.dart';
 import '../twitter/twitter_feed_provider.dart';
@@ -25,25 +26,67 @@ import '../twitter/widgets/twitter_post_card.dart';
 import '../twitter/twitter_post_screen.dart';
 import '../../shared/widgets/shelf_list.dart';
 
-class ProfileScreen extends ConsumerWidget {
+/// The profile screen owns its [TabController] (not a
+/// [DefaultTabController]) for one reason: the expertise cloud's chip
+/// tap on the Reputation tab must JUMP to the Posts tab whose list it
+/// narrows — the user's report was "clicking on tags in the expertise
+/// tab does nothing", and the nothing was the tap writing a filter the
+/// Posts tab (off-screen, disposed) never re-queried and the user
+/// never navigated to see. A widget-level controller hands the chip
+/// that jump (select the tag, then animateTo the Posts tab).
+class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key, this.authorPubkey});
 
   /// If set, show this author's profile instead of the local user's.
   final String? authorPubkey;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends ConsumerState<ProfileScreen>
+    with SingleTickerProviderStateMixin {
+  late final TabController _tabController = TabController(
+    length: 3,
+    vsync: this,
+  );
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final String? authorPubkey = widget.authorPubkey;
     final AsyncValue<List<String>> followsAsync = ref.watch(followsProvider);
     final identityState = ref.watch(identityProvider);
     final bool viewingOther = authorPubkey != null;
     final AppLocalizations l10n = AppLocalizations.of(context);
 
-    return DefaultTabController(
-      length: 3,
-      child: Scaffold(
+    return Scaffold(
         appBar: AppBar(
           title: Text(l10n.profileTitle),
           actions: <Widget>[
+            // Day-zero DM entry (live-testing audit): the conversation
+            // list only ever shows threads that already exist, so
+            // without a profile entry a user with no conversations can
+            // never start one — the empty state's own copy says "start
+            // one from a profile", which was a promise nothing kept.
+            if (viewingOther)
+              IconButton(
+                icon: const Icon(Icons.chat_bubble_outline),
+                tooltip: l10n.profileMessageTooltip,
+                onPressed: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) =>
+                          DmChatScreen(peerPubkey: authorPubkey),
+                    ),
+                  );
+                },
+              ),
             IconButton(
               icon: const Icon(Icons.settings_outlined),
               onPressed: () {
@@ -57,6 +100,7 @@ class ProfileScreen extends ConsumerWidget {
           ],
           // Tab bar pinned to the AppBar bottom.
           bottom: TabBar(
+            controller: _tabController,
             tabs: <Tab>[
               Tab(text: l10n.profileTabPosts),
               Tab(text: l10n.profileTabCorrections),
@@ -72,7 +116,7 @@ class ProfileScreen extends ConsumerWidget {
         ),
         // The old network-graph visualization is gone (ticket 25): it
         // rendered hard-coded fake nodes, and a real graph-read API
-        // stays on the map's fog list. The follow list below is the
+        // stays on map's fog list. The follow list below is the
         // real data that survives.
         body: followsAsync.when(
           loading: () => const Center(
@@ -86,6 +130,7 @@ class ProfileScreen extends ConsumerWidget {
           ),
           data: (List<String> follows) {
             return TabBarView(
+              controller: _tabController,
               children: <Widget>[
                 // ── Tab 1: Posts ───────────────────────────────────────
                 _PostsTab(
@@ -97,13 +142,16 @@ class ProfileScreen extends ConsumerWidget {
                 ),
 
                 // ── Tab 2: Corrections ────────────────────────────────
-                const _CorrectionsTab(),
+                _CorrectionsTab(
+                  viewingOther: viewingOther,
+                ),
 
                 // ── Tab 3: Reputation ─────────────────────────────────
                 _ReputationTab(
                   authorPubkey: authorPubkey,
                   viewingOther: viewingOther,
                   ref: ref,
+                  onTagSelected: () => _tabController.animateTo(0),
                 ),
               ],
             );
@@ -120,8 +168,7 @@ class ProfileScreen extends ConsumerWidget {
                 label: Text(l10n.commonFollow,
                     style: const TextStyle(fontWeight: FontWeight.bold)),
               ),
-      ),
-    );
+      );
   }
 
   void _showFollowModal(
@@ -739,110 +786,182 @@ class _ProfileIdentityHeader extends ConsumerWidget {
   }
 }
 
-class _CorrectionsTab extends StatelessWidget {
-  const _CorrectionsTab();
+/// Tab 2 – Corrections. For the OWN profile this is the user's own
+/// corrections: this node's rating history filtered to disagreement
+/// (agreement < 0), each row the rated post's excerpt with the verdict.
+/// rating.history is first-person only — for another author's profile
+/// there is no per-author disagreement read, so that side shows the
+/// honest empty state rather than invented sample rows (the fake-data
+/// shape the live-testing audit removed).
+class _CorrectionsTab extends ConsumerStatefulWidget {
+  const _CorrectionsTab({this.viewingOther = false});
+
+  final bool viewingOther;
+
+  @override
+  ConsumerState<_CorrectionsTab> createState() => _CorrectionsTabState();
+}
+
+class _CorrectionsTabState extends ConsumerState<_CorrectionsTab> {
+  List<RatingHistoryItem> _corrections = const <RatingHistoryItem>[];
+  bool _loading = true;
+  Object? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!widget.viewingOther) _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final items = await RatingService.history(
+        engine: ref.read(engineProvider),
+      );
+      if (!mounted) return;
+      setState(() {
+        // A correction is a stated disagreement — agreement below
+        // zero on the compass's x axis.
+        _corrections =
+            items.where((i) => i.agreement < 0).toList(growable: false);
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e;
+        _loading = false;
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    // TODO: fetch posts the user has shared with y < 0 from your backend.
-    // Backend hook: GET /wot/evaluations?userId=<localNpub>&maxY=0
-    //   → render each post with its TrustCompassResult.contextNote shown
-    //     prominently in an amber border box.
+    final AppLocalizations l10n = AppLocalizations.of(context);
 
-    // Sample correction items for UI demonstration.
-    final List<Map<String, String>> samples = [
-      {
-        'post': 'Breaking: Scientists confirm that chocolate cures all diseases.',
-        'correction': 'This study was retracted. The sample size was 3 people.',
-        'author': 'fact_checker',
-      },
-      {
-        'post': 'Government announces unlimited free energy by 2025.',
-        'correction': 'No such announcement was made. Source is satirical.',
-        'author': 'network_auditor',
-      },
-    ];
+    if (widget.viewingOther || _error != null) {
+      // Another author's disagreements are not readable (rating
+      // history is first-person only) — the honest empty state; a
+      // load failure is retried, not disguised as empty.
+      return _error != null
+          ? Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: <Widget>[
+                  Text(l10n.wotHistoryLoadFailed,
+                      style: const TextStyle(
+                          color: HyfaeColors.textDim, fontSize: 16)),
+                  TextButton(
+                    onPressed: _load,
+                    child: Text(l10n.commonRetry),
+                  ),
+                ],
+              ),
+            )
+          : Center(
+              child: Text(
+                l10n.profileNoCorrections,
+                style: const TextStyle(color: HyfaeColors.textMuted),
+              ),
+            );
+    }
 
-    if (samples.isEmpty) {
+    if (_loading) {
+      return const Center(
+          child: CircularProgressIndicator(color: HyfaeColors.accent));
+    }
+
+    if (_corrections.isEmpty) {
       return Center(
         child: Text(
-          AppLocalizations.of(context).profileNoCorrections,
+          l10n.profileNoCorrections,
           style: const TextStyle(color: HyfaeColors.textMuted),
         ),
       );
     }
 
-    return ListView.separated(
-      padding: const EdgeInsets.all(12),
-      itemCount: samples.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 8),
-      itemBuilder: (context, index) {
-        final item = samples[index];
-        return Container(
-          decoration: BoxDecoration(
-            color: HyfaeColors.card,
-            // Cannot use borderRadius with non-uniform border colors
-            border: Border(
-              left: const BorderSide(color: HyfaeColors.amber, width: 3),
-              top: const BorderSide(color: HyfaeColors.border, width: 0.5),
-              right: const BorderSide(color: HyfaeColors.border, width: 0.5),
-              bottom: const BorderSide(color: HyfaeColors.border, width: 0.5),
+    return RefreshIndicator(
+      onRefresh: _load,
+      child: ListView.separated(
+        padding: const EdgeInsets.all(12),
+        itemCount: _corrections.length,
+        separatorBuilder: (_, __) => const SizedBox(height: 8),
+        itemBuilder: (context, index) {
+          final item = _corrections[index];
+          return Container(
+            decoration: BoxDecoration(
+              color: HyfaeColors.card,
+              // Cannot use borderRadius with non-uniform border colors
+              border: Border(
+                left: const BorderSide(color: HyfaeColors.amber, width: 3),
+                top: const BorderSide(color: HyfaeColors.border, width: 0.5),
+                right: const BorderSide(color: HyfaeColors.border, width: 0.5),
+                bottom: const BorderSide(color: HyfaeColors.border, width: 0.5),
+              ),
             ),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                // Original post snippet
-                Text(
-                  item['post'] ?? '',
-                  style: const TextStyle(
-                    color: HyfaeColors.textDim,
-                    fontSize: 12,
-                    fontStyle: FontStyle.italic,
-                    height: 1.4,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                const Divider(height: 1, color: HyfaeColors.border),
-                const SizedBox(height: 8),
-                // Debunking note
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    const Icon(Icons.edit_note,
-                        size: 14, color: HyfaeColors.amber),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Text(
-                            item['author'] ?? '',
-                            style: const TextStyle(
-                                color: HyfaeColors.amber,
-                                fontSize: 10,
-                                fontWeight: FontWeight.w600),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            item['correction'] ?? '',
-                            style: const TextStyle(
-                                color: HyfaeColors.text,
-                                fontSize: 12,
-                                height: 1.4),
-                          ),
-                        ],
-                      ),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  // Original post snippet (the rated post's excerpt,
+                  // joined server-side by rating.history).
+                  Text(
+                    item.excerpt,
+                    style: const TextStyle(
+                      color: HyfaeColors.textDim,
+                      fontSize: 12,
+                      fontStyle: FontStyle.italic,
+                      height: 1.4,
                     ),
-                  ],
-                ),
-              ],
+                  ),
+                  const SizedBox(height: 8),
+                  const Divider(height: 1, color: HyfaeColors.border),
+                  const SizedBox(height: 8),
+                  // The verdict: this node's disagreement, the tags it
+                  // was stated under, and when.
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      const Icon(Icons.edit_note,
+                          size: 14, color: HyfaeColors.amber),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
+                              l10n.wotHistoryDisagree,
+                              style: const TextStyle(
+                                  color: HyfaeColors.amber,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w600),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              item.tags.isEmpty
+                                  ? l10n.wotHistoryDisagree
+                                  : item.tags.join(', '),
+                              style: const TextStyle(
+                                  color: HyfaeColors.text,
+                                  fontSize: 12,
+                                  height: 1.4),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 }
@@ -856,11 +975,17 @@ class _ReputationTab extends ConsumerStatefulWidget {
     this.authorPubkey,
     this.viewingOther = false,
     required this.ref,
+    this.onTagSelected,
   });
 
   final String? authorPubkey;
   final bool viewingOther;
   final WidgetRef ref;
+
+  /// Jump to the Posts tab (the expertise chip's tap target): the
+  /// selection narrows a list that lives on another tab, so the tap
+  /// must navigate the user there or it reads as doing nothing.
+  final VoidCallback? onTagSelected;
 
   @override
   ConsumerState<_ReputationTab> createState() => _ReputationTabState();
@@ -970,7 +1095,10 @@ class _ReputationTabState extends ConsumerState<_ReputationTab> {
             // header states the frame — never presented as objective
             // reputation, and a stranger the viewer never rated reads as
             // unrated, not zero.
-            _ExpertiseSection(authorPubkey: widget.authorPubkey!),
+            _ExpertiseSection(
+              authorPubkey: widget.authorPubkey!,
+              onTagSelected: widget.onTagSelected,
+            ),
           ]
           else ...<Widget>[
             // Own profile (trust-surfacing ticket 01): how the accepted
@@ -1500,9 +1628,14 @@ class _TrustRadarCard<T> extends ConsumerWidget {
 /// construction — the header says so in plain words, and no global
 /// reputation score is rendered anywhere (the ui-ux principle).
 class _ExpertiseSection extends ConsumerWidget {
-  const _ExpertiseSection({required this.authorPubkey});
+  const _ExpertiseSection({required this.authorPubkey, this.onTagSelected});
 
   final String authorPubkey;
+
+  /// Jump to the Posts tab after a chip selects a tag: the narrowed
+  /// list lives there, and a filter written from another tab reads as
+  /// a dead tap if the user is left staring at the cloud.
+  final VoidCallback? onTagSelected;
 
   /// How many tags render in the large top row before the rest fall
   /// into the "rest of tags" pile. The cloud is a ranking of the
@@ -1583,6 +1716,13 @@ class _ExpertiseSection extends ConsumerWidget {
               ref
                   .read(selectedProfileTagProvider(authorPubkey).notifier)
                   .select(selected ? null : row.tag);
+              // The narrowed list lives on the Posts tab — take the
+              // user there (the clear path stays put: the banner on the
+              // Posts tab owns that gesture, and tapping the active
+              // chip to clear from here is fine to leave on this tab).
+              if (!selected && onTagSelected != null) {
+                onTagSelected!();
+              }
             },
             borderRadius: BorderRadius.circular(large ? 14 : 10),
             child: Container(

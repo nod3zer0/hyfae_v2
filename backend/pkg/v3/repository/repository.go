@@ -987,6 +987,12 @@ type WikiRepository interface {
 	// by CreatedAt, or by whatever other rule a client chooses — is
 	// deliberately the caller's job, not this method's (ADR 0016).
 	ListRevisions(ctx context.Context, authorPubkey, dTag string) ([]WikiRevision, error)
+	// ListByDTag returns one row per article published under dTag, any
+	// author — each article's newest revision, newest article first. The
+	// wikilink resolution read: a wikilink names only the target's d-tag
+	// (no author), so the reader needs every locally-held article under
+	// the tag, and a title LIKE cannot answer a link slug.
+	ListByDTag(ctx context.Context, dTag string) ([]WikiRevision, error)
 	// ListByTag returns every revision (of any article, any author)
 	// carrying tag, most recently published first — the tag feed. Like
 	// ListRevisions, this can return more than one revision of the same

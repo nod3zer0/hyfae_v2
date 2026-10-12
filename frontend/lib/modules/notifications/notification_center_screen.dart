@@ -330,11 +330,14 @@ class _NotificationSpec {
 }
 
 /// The post id one notification row targets, or null when the row carries
-/// no navigable post.
+/// no navigable post. The payload keys are each emitter's own: comments
+/// name the commented-on post via `rootId` (the comment itself is
+/// `commentId`), while mentions and ratings use `postId`.
 String? _targetPostId(AppNotification n) {
   switch (n.type) {
-    case 'post.mentioned':
     case 'post.commented':
+      return n.payload['rootId'] as String?;
+    case 'post.mentioned':
     case 'post.rated':
       return n.payload['postId'] as String?;
     default:
@@ -385,9 +388,8 @@ _NotificationSpec _specFor(AppNotification n, AppLocalizations l10n) {
         '$byShort: ${p['excerpt'] ?? ''}',
       );
     case 'merge.request.received':
-    case 'merge.handled':
       return _NotificationSpec(
-          Icons.call_merge, l10n.notificationsWikiMergeHandled, null);
+          Icons.call_merge, l10n.notificationsWikiMergeRequest, null);
     case 'action.failed':
       // Filed by the optimistic follow/unfollow rollback path
       // (ActionFailureNotifier): an engine command failed, the UI state

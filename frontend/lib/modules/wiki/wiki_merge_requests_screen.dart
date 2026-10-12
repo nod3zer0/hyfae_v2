@@ -65,18 +65,37 @@ class _MergeRequestList extends ConsumerWidget {
             .toList(growable: false);
 
     if (items.isEmpty) {
-      return Center(
-        child: Text(
-          direction == WikiMergeDirection.incoming
-              ? l10n.wikiMergeEmptyIncoming
-              : l10n.wikiMergeEmptyOutgoing,
-          style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 12),
-          textAlign: TextAlign.center,
+      // Pull-to-refresh even on empty: a failed mergeInbox query reads
+      // as empty (the provider's documented degrade), and this list is
+      // the only retry control the screen has.
+      return RefreshIndicator(
+        onRefresh: () => ref
+            .read(wikiMergeRequestsProvider(direction).notifier)
+            .refresh(),
+        child: ListView(
+          children: <Widget>[
+            SizedBox(
+              height: MediaQuery.of(context).size.height * 0.6,
+              child: Center(
+                child: Text(
+                  direction == WikiMergeDirection.incoming
+                      ? l10n.wikiMergeEmptyIncoming
+                      : l10n.wikiMergeEmptyOutgoing,
+                  style: const TextStyle(
+                      color: HyfaeColors.textMuted, fontSize: 12),
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ),
+          ],
         ),
       );
     }
 
-    return ListView.builder(
+    return RefreshIndicator(
+      onRefresh: () =>
+          ref.read(wikiMergeRequestsProvider(direction).notifier).refresh(),
+      child: ListView.builder(
       padding: const EdgeInsets.all(10),
       itemCount: items.length,
       itemBuilder: (BuildContext context, int index) {
@@ -91,6 +110,7 @@ class _MergeRequestList extends ConsumerWidget {
           ),
         );
       },
+      ),
     );
   }
 }

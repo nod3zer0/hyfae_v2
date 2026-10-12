@@ -42,6 +42,22 @@ class _CommentThreadWidgetState extends ConsumerState<CommentThreadWidget> {
           .post(text, parentEventId: _replyingToEventId);
       _controller.clear();
       setState(() => _replyingToEventId = null);
+    } catch (e) {
+      // A failed post must not look delivered: the composer keeps the
+      // text (not cleared) and the error surfaces in a snackbar — the
+      // no-silent-failure rule the DM composer already follows. Without
+      // this, a thread whose root the backend cannot resolve (e.g. a
+      // root type the comment bridge does not know) did nothing at all.
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              AppLocalizations.of(context).commentPostFailed(e.toString()),
+              style: const TextStyle(color: HyfaeColors.red),
+            ),
+          ),
+        );
+      }
     } finally {
       if (mounted) setState(() => _posting = false);
     }

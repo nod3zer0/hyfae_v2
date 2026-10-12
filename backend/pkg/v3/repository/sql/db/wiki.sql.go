@@ -620,6 +620,54 @@ func (q *Queries) ListWikiRevisionsByArticle(ctx context.Context, arg ListWikiRe
 	return items, nil
 }
 
+const listWikiRevisionsByDTag = `-- name: ListWikiRevisionsByDTag :many
+SELECT r.id, r.d_tag, r.title, r.content, r.author_pubkey, r.created_at, r.fork_of, r.raw_event
+FROM wiki_revisions r
+WHERE r.d_tag = ?
+GROUP BY r.author_pubkey, r.d_tag
+ORDER BY MAX(r.created_at) DESC
+`
+
+// One row per article published under this d-tag, any author - the
+// wikilink resolution read. A wikilink names only the target's d-tag
+// (no author), so the reader needs every locally-held article under
+// the tag to pick from. Newest revision per article, newest article
+// first - the same dedup rule SearchWikiRevisions uses, without its
+// LIKE over title/content: a link slug ("mycology-101") almost never
+// appears verbatim in the target's title or body, so the text search
+// cannot answer a link tap.
+func (q *Queries) ListWikiRevisionsByDTag(ctx context.Context, dTag string) ([]WikiRevision, error) {
+	rows, err := q.db.QueryContext(ctx, listWikiRevisionsByDTag, dTag)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []WikiRevision{}
+	for rows.Next() {
+		var i WikiRevision
+		if err := rows.Scan(
+			&i.ID,
+			&i.DTag,
+			&i.Title,
+			&i.Content,
+			&i.AuthorPubkey,
+			&i.CreatedAt,
+			&i.ForkOf,
+			&i.RawEvent,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listWikiRevisionsByTag = `-- name: ListWikiRevisionsByTag :many
 SELECT r.id, r.d_tag, r.title, r.content, r.author_pubkey, r.created_at, r.fork_of, r.raw_event
 FROM wiki_revisions r

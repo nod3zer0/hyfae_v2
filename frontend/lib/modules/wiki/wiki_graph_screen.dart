@@ -30,12 +30,22 @@ class WikiGraphScreen extends ConsumerWidget {
     final List<WikilinkTarget> outbound = articleState.selected != null
         ? extractWikilinks(articleState.selected!.content)
         : const <WikilinkTarget>[];
+    // The backlinks by their node key, for the node builder's tap: a
+    // backlink knows its author, so it opens the article itself.
+    final Map<String, WikiBacklink> backlinkById = <String, WikiBacklink>{
+      for (final WikiBacklink b in backlinks)
+        '${b.authorPubkey}/${b.dTag}': b,
+    };
 
-    // Node keys: the center article, every backlink (an article identity
-    // pair), and every outbound wikilink (a d-tag only — see below).
+    // Node keys: the center article, every backlink (an article
+    // identity pair — "author/dTag", because a fork KEEPS the target's
+    // d-tag, so keying by d-tag alone would merge the fork into the
+    // center node and turn its backlink into a self-loop), and every
+    // outbound wikilink (a d-tag only — see below).
     final Map<String, String> labelsById = <String, String>{
       article.dTag: selectedTitle.isNotEmpty ? selectedTitle : article.dTag,
-      for (final WikiBacklink b in backlinks) b.dTag: b.title,
+      for (final WikiBacklink b in backlinks)
+        '${b.authorPubkey}/${b.dTag}': b.title,
       for (final WikilinkTarget o in outbound) o.dTag: o.label,
     };
 
@@ -50,7 +60,7 @@ class WikiGraphScreen extends ConsumerWidget {
     }
     for (final WikiBacklink b in backlinks) {
       graph.addEdge(
-        Node.Id(b.dTag),
+        Node.Id('${b.authorPubkey}/${b.dTag}'),
         Node.Id(article.dTag),
         paint: Paint()
           ..color = HyfaeColors.border
@@ -94,17 +104,26 @@ class WikiGraphScreen extends ConsumerWidget {
                 builder: (Node node) {
                   final String id = node.key!.value as String;
                   final bool isCenter = id == article.dTag;
+                  // Backlink nodes carry their author ("author/dTag" key),
+                  // so they open the article directly; outbound wikilinks
+                  // name only a d-tag, so they open the d-tag search screen
+                  // rather than guessing whose article the link meant.
+                  final WikiBacklink? backlink = backlinkById[id];
                   return _GraphNode(
                     label: labelsById[id] ?? id,
                     isCenter: isCenter,
                     onTap: isCenter
                         ? null
-                        // A wikilink names only a d-tag (no author), so
-                        // open the d-tag search screen rather than guessing
-                        // whose article the link meant.
                         : () => Navigator.of(context).push(
                               MaterialPageRoute<void>(
-                                builder: (_) => WikiDTagSearchScreen(dTag: id),
+                                builder: (_) => backlink != null
+                                    ? WikiArticleScreen(
+                                        article: WikiArticleRef(
+                                          authorPubkey: backlink.authorPubkey,
+                                          dTag: backlink.dTag,
+                                        ),
+                                      )
+                                    : WikiDTagSearchScreen(dTag: id),
                               ),
                             ),
                   );

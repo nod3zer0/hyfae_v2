@@ -93,6 +93,7 @@ abstract final class BackendEndpoints {
 
   static const String wikiTrending = 'trending';
   static const String wikiSearch = 'search';
+  static const String wikiByDTag = 'byDTag';
   static const String wikiFeed = 'feed';
   static const String wikiPublish = 'publish';
   static const String wikiGet = 'get';
@@ -311,6 +312,7 @@ abstract final class BackendEndpoints {
     wikiModule: [
       wikiTrending,
       wikiSearch,
+      wikiByDTag,
       wikiFeed,
       wikiPublish,
       wikiGet,

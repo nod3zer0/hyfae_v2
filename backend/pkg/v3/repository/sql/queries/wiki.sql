@@ -12,6 +12,21 @@ SELECT id, d_tag, title, content, author_pubkey, created_at, fork_of, raw_event
 FROM wiki_revisions WHERE author_pubkey = ? AND d_tag = ?
 ORDER BY created_at ASC;
 
+-- One row per article published under this d-tag, any author - the
+-- wikilink resolution read. A wikilink names only the target's d-tag
+-- (no author), so the reader needs every locally-held article under
+-- the tag to pick from. Newest revision per article, newest article
+-- first - the same dedup rule SearchWikiRevisions uses, without its
+-- LIKE over title/content: a link slug ("mycology-101") almost never
+-- appears verbatim in the target's title or body, so the text search
+-- cannot answer a link tap.
+-- name: ListWikiRevisionsByDTag :many
+SELECT r.id, r.d_tag, r.title, r.content, r.author_pubkey, r.created_at, r.fork_of, r.raw_event
+FROM wiki_revisions r
+WHERE r.d_tag = ?
+GROUP BY r.author_pubkey, r.d_tag
+ORDER BY MAX(r.created_at) DESC;
+
 -- name: ListWikiRevisionsByTag :many
 SELECT r.id, r.d_tag, r.title, r.content, r.author_pubkey, r.created_at, r.fork_of, r.raw_event
 FROM wiki_revisions r

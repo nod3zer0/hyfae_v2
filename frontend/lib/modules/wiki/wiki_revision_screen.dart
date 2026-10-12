@@ -388,8 +388,11 @@ class _GhostNodeWidget extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return GestureDetector(
       onTap: () async {
-        final queryId =
-            await WantlistBroadcaster(engine).dTag(article.dTag);
+        // Kind 8818: a wiki revision is a custom non-replaceable kind
+        // (ADR 0016), not the broadcaster's default 30818 — a want
+        // for the base-article kind never matches a revision.
+        final queryId = await WantlistBroadcaster(engine)
+            .dTag(article.dTag, kind: 8818);
         // Locally-launched: register it so the notification center's
         // "fetching" section sees it (see markStarted's doc for why).
         ref

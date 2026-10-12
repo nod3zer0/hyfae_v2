@@ -18,6 +18,7 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 	v3follow "nod3zer0/hyfae-v2/backend/pkg/v3/modules/follow"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/media"
+	v3post "nod3zer0/hyfae-v2/backend/pkg/v3/modules/post"
 	v3profile "nod3zer0/hyfae-v2/backend/pkg/v3/modules/profile"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/relay"
 	v3rendezvous "nod3zer0/hyfae-v2/backend/pkg/v3/modules/rendezvous"
@@ -445,6 +446,29 @@ func InitEngine(configJSON string) {
 	// same shutdown race every other goroutine here guards against.
 	engRef := e
 	go fireRelayListFetch(engRef, "Relay-list backfill not started (%v) — relay edges stay as last ingested\n")
+
+	// Friends-feed warm-up (user report: "the home feed is empty
+	// although I have some friends in follows"): the feed op's authors
+	// widen (post.feed's staleness gate) covers the read, but the
+	// FIRST read after boot is also the read the UI shows as the
+	// empty home screen — warming the store once per boot over the
+	// followed set means the feed's first answer already carries the
+	// follows' recent posts instead of an empty list with a spinner's
+	// worth of latency. Best-effort, own goroutine, the same rules as
+	// the profile backfill above.
+	go func() {
+		authors := graphRef.Following(ownerRef)
+		if len(authors) == 0 {
+			return
+		}
+		payload, err := json.Marshal(v3post.FeedRequest{Authors: authors, Limit: 1})
+		if err != nil {
+			return
+		}
+		if _, err := engRef.Handle(context.Background(), "post", "feed", payload); err != nil {
+			log.Printf("Friends-feed warm-up failed: %v\n", err)
+		}
+	}()
 
 	// Follow-change relay-list fetch: a newly followed person's relay
 	// list is history the live tail cannot see (the pump's cutoff
@@ -1241,6 +1265,30 @@ func startBackfill(self social.Contact, store repository.Store) *network.Backfil
 		if err != nil {
 			log.Printf("Name-search answer: %v\n", err)
 			return nil
+		}
+		return ids
+	})
+	// The d-tag twin (the wiki ghost-node fetch): a DTag-carrying want is
+	// resolved against the wiki store, not Snapshot — revisions are
+	// excluded from the snapshot by design, so without this hook a d-tag
+	// want could never be answered even by a peer holding the revision.
+	// kind filters the domain (a wiki revision is 8818); rows here are
+	// wiki revisions only, so a want for any other kind under the same
+	// d-tag is not this hook's to answer.
+	ful.SetDTagSearcher(func(dTag string, kind int) []string {
+		if kind != 0 && kind != 8818 {
+			return nil
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		revs, err := store.Wiki().ListByDTag(ctx, dTag)
+		if err != nil {
+			log.Printf("D-tag answer: %v\n", err)
+			return nil
+		}
+		var ids []string
+		for _, rev := range revs {
+			ids = append(ids, rev.ID)
 		}
 		return ids
 	})

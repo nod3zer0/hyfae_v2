@@ -1620,6 +1620,10 @@
   "@profileSendFriendRequest": {
     "description": "Button sending a friend request to the viewed author."
   },
+  "profileMessageTooltip": "Message",
+  "@profileMessageTooltip": {
+    "description": "Tooltip of the chat icon on another user's profile, opening (or starting) a DM thread with them."
+  },
   "profileFriendRequestSent": "Friend request sent!",
   "@profileFriendRequestSent": {
     "description": "Snack-bar after a friend request was sent."
@@ -1743,6 +1747,15 @@
   "dmSendFailed": "Message not sent: {error}",
   "@dmSendFailed": {
     "description": "Snack-bar when sending a DM failed (no local echo, so nothing looked delivered).",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "commentPostFailed": "Comment not posted: {error}",
+  "@commentPostFailed": {
+    "description": "Snack-bar when posting a comment failed (the composer keeps the text, so nothing looked delivered).",
     "placeholders": {
       "error": {
         "type": "String"
@@ -1983,9 +1996,9 @@
   "@notificationsPostMentionsYours": {
     "description": "Notification row title for a mention of one of your posts."
   },
-  "notificationsWikiMergeHandled": "wiki merge handled",
-  "@notificationsWikiMergeHandled": {
-    "description": "Notification row title for a handled wiki merge request."
+  "notificationsWikiMergeRequest": "wiki merge request",
+  "@notificationsWikiMergeRequest": {
+    "description": "Notification row title for a received wiki merge request (someone proposes merging their fork into your article)."
   },
   "notificationsActionFailed": "{action} failed",
   "@notificationsActionFailed": {

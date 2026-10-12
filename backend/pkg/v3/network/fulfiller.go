@@ -44,6 +44,16 @@ type Fulfiller struct {
 	// name-search wants are not answered by this peer.
 	searchNames func(query string, limit int) []string
 
+	// searchDTag resolves a d-tag want's (d-tag, kind) to event ids
+	// (the wiki ghost-node fetch): the ids of the revisions this node
+	// holds under the wanted d-tag. A host hook for the same reason as
+	// searchNames — wiki revisions live on the module side of the
+	// storage split, and Snapshot deliberately excludes them (ADR 0016
+	// has no enumerable "list everything" query for revisions), so the
+	// note matcher cannot answer a d-tag want on its own. nil (unwired)
+	// means d-tag wants are not answered by this peer.
+	searchDTag func(dTag string, kind int) []string
+
 	// recordServing is the contribution ledger's responder-side
 	// writer (main-functions ticket 05): fired once per fetch this
 	// node actually delivers, with the requester's pubkey and the
@@ -116,6 +126,14 @@ func NewFulfiller(conn *ConnectionManager, store ContentSource, self social.Cont
 // matches; pass nil to stop answering name-searches.
 func (f *Fulfiller) SetNameSearcher(search func(query string, limit int) []string) {
 	f.searchNames = search
+}
+
+// SetDTagSearcher wires the d-tag hook OnDiscovery resolves a DTag-carrying
+// want through. search returns the ids of the wiki-revision events this node
+// holds under the wanted d-tag (kind-filtered by the caller); pass nil to
+// stop answering d-tag wants.
+func (f *Fulfiller) SetDTagSearcher(search func(dTag string, kind int) []string) {
+	f.searchDTag = search
 }
 
 // SetServeRecorder wires the contribution ledger's responder-side
@@ -200,8 +218,16 @@ func (f *Fulfiller) OnDiscovery(request Note) bool {
 	// method because the nodes table lives on the module side of the
 	// storage split; nil means this peer cannot answer name-searches
 	// (the degrade is an empty answer, never a failed protocol).
+	//
+	// A d-tag want is the same shape (user-search's wiki sibling, the
+	// ghost-node fetch): wiki revisions are excluded from Snapshot by
+	// design, so the note matcher cannot answer it either; the host
+	// hook resolves the wanted d-tag against the wiki store instead.
+	// The fetch path itself needs no hook — heldNotes goes through
+	// ContentSource.Get, which already bridges wiki revisions.
 	var ids []string
-	if w.Query != "" {
+	switch {
+	case w.Query != "":
 		if f.searchNames == nil {
 			return false
 		}
@@ -210,7 +236,16 @@ func (f *Fulfiller) OnDiscovery(request Note) bool {
 			limit = 20 // the soft cap the discovery answer set's own size discipline uses
 		}
 		ids = f.undiscovered(handle, f.searchNames(w.Query, limit))
-	} else {
+	case w.DTag != "":
+		if f.searchDTag == nil {
+			return false
+		}
+		kind := 0
+		if len(w.Kinds) == 1 {
+			kind = w.Kinds[0]
+		}
+		ids = f.undiscovered(handle, f.searchDTag(w.DTag, kind))
+	default:
 		ids = f.undiscovered(handle, w.matchingIDs(f.store.Snapshot()))
 	}
 	if len(ids) == 0 {

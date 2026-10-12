@@ -557,6 +557,56 @@ func TestWiki_SearchOnAnEmptyQueryReturnsEmpty(t *testing.T) {
 	}
 }
 
+// byDTag is the wikilink resolution read: a [[wikilink]] names only the
+// target's d-tag, and a link slug almost never appears verbatim in the
+// target's title or body — the LIKE behind search cannot answer a link
+// tap. byDTag returns one row per article under the tag, any author,
+// each its newest revision.
+func TestWiki_ByDTagResolvesEveryArticleUnderTheTag(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+
+	// Alice publishes two revisions of one article plus a differently
+	// tagged one; bob forks alice's article under the SAME d-tag (the
+	// fork rule) — three articles exist, two under "mycology-101".
+	var first wiki.PublishResponse
+	alice.handle(t, "publish", wiki.PublishRequest{DTag: "mycology-101", Title: "Mycology 101", Content: "spores everywhere"}, &first)
+	alice.handle(t, "publish", wiki.PublishRequest{DTag: "mycology-101", Title: "Mycology 101", Content: "spores everywhere, revised"}, nil)
+	alice.handle(t, "publish", wiki.PublishRequest{DTag: "other-topic", Title: "Other", Content: "not a match"}, nil)
+
+	var forked wiki.ForkResponse
+	bob.handle(t, "fork", wiki.ForkRequest{
+		SourceRevisionID: first.Revision.ID, DTag: "mycology-101", Title: "Mycology 101", Content: "bob's fork",
+	}, &forked)
+
+	var resolved wiki.ByDTagResponse
+	alice.handle(t, "byDTag", wiki.ByDTagRequest{DTag: "mycology-101"}, &resolved)
+
+	// Two rows: alice's and bob's article — one row per article even
+	// though alice published two revisions (and "other-topic" is
+	// absent). Both of alice's revisions were published within the same
+	// second, so the GROUP BY's newest-pick is a tie this test does not
+	// break; the pinned property is the per-article dedup itself.
+	if len(resolved.Revisions) != 2 {
+		t.Fatalf("byDTag = %+v, want alice's and bob's articles (one row per article)", resolved.Revisions)
+	}
+	byAuthor := map[string]repository.WikiRevision{}
+	for _, rev := range resolved.Revisions {
+		if rev.DTag != "mycology-101" {
+			t.Fatalf("byDTag returned %q under a mycology-101 request", rev.DTag)
+		}
+		byAuthor[rev.AuthorPubkey] = rev
+	}
+	aliceRev, ok := byAuthor[alice.pubkey()]
+	if !ok || (aliceRev.ID != first.Revision.ID && aliceRev.Content != "spores everywhere, revised") {
+		t.Fatalf("byDTag = %+v, want one of alice's revisions of the article", resolved.Revisions)
+	}
+	if bobRev, ok := byAuthor[bob.pubkey()]; !ok || bobRev.ID != forked.Revision.ID {
+		t.Fatalf("byDTag = %+v, want bob's fork as its own article row", resolved.Revisions)
+	}
+}
+
 func TestWiki_TrendingRanksRatedArticlesFirst(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
 	alice := newUser(t, net)

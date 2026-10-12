@@ -1162,13 +1162,58 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 			}
 		}
 		sort.Slice(notes, func(i, j int) bool { return notes[i].Timestamp.After(notes[j].Timestamp) })
+
+		// The authors feed's own widen gate (user report: "the home
+		// feed is empty although I have some friends in follows"):
+		// the pump's live tail only ever sees posts published after
+		// startup, and the Backfill only pages OLDER history from
+		// notes already held — day zero holds nothing by a followed
+		// author, so the friends feed stayed empty forever and the
+		// empty copy ("follow people to see their posts") was a lie
+		// about a user who had. The tag feed's own staleness
+		// discipline (tagStalenessWiden), applied to authors: a feed
+		// empty or stale for the set asks the network — the planner
+		// reads the authors' outbox relays, the bootstrap fallback
+		// covers day zero — and ingests what comes back through the
+		// same noteFromEvent the subscription path uses, so a fetched
+		// post lands exactly where a pumped one would. Best-effort:
+		// a failed query leaves the local feed as-is, never an error
+		// the UI must handle for a read that was always
+		// local-first.
+		var consulted []string
+		if p.tagFeedIsStale(notes) || req.Widen {
+			consulted = p.widenAuthorFeed(ctx, authors, tag)
+		}
+
+		// Re-read after the fetch, exactly like the tag path: ingested
+		// notes land in storage, so the feed below is one query over
+		// the merged local+ingested set, not a splice of two lists.
+		if len(consulted) > 0 || req.Widen {
+			notes = nil
+			for author := range authors {
+				written, err := p.notes.ListByAuthor(ctx, author)
+				if err != nil {
+					return FeedResponse{}, err
+				}
+				for _, note := range written {
+					if note.Kind != Kind {
+						continue
+					}
+					if tag != "" && !containsTag(note.Tags, tag) {
+						continue
+					}
+					notes = append(notes, note)
+				}
+			}
+			sort.Slice(notes, func(i, j int) bool { return notes[i].Timestamp.After(notes[j].Timestamp) })
+		}
 		notes = p.detachOffTopic(ctx, notes, tag)
 		notes = capFeed(notes, req.Limit)
 		engaged, err := p.attachEngagement(ctx, notes)
 		if err != nil {
 			return FeedResponse{}, err
 		}
-		return FeedResponse{Posts: engaged, ConsultedRelays: []string{}}, nil
+		return FeedResponse{Posts: engaged, ConsultedRelays: consulted}, nil
 	}
 
 	// The tag set (main-functions ticket 04's answer 8): Tag alone is
@@ -1586,6 +1631,94 @@ func (p *Post) widenThinTagFeed(ctx context.Context, tag string, local []network
 	// relays were asked and simply held nothing, which is different from
 	// never having been asked at all.
 	return consulted, nil
+}
+
+// widenAuthorFeed is the authors feed's widen, widenThinTagFeed's own
+// discipline applied to the follow feed (user report: "the home feed
+// is empty although I have some friends in follows"). The pump's live
+// tail only sees posts published after startup, and the Backfill only
+// pages older from what is held — day zero holds nothing by a followed
+// author, so without this the friends feed is empty until someone
+// happens to publish mid-session. One recent-mode query over the
+// author set (the planner reads their outbox relays; the bootstrap
+// fallback carries day zero), ingested through the same Raw
+// re-parse the tag widen uses so a fetched post lands exactly where a
+// pumped one would. Best-effort: a failed query returns the attempted
+// relays (the routing decision is the observable) and leaves the
+// local feed standing.
+func (p *Post) widenAuthorFeed(ctx context.Context, authors map[string]struct{}, tag string) []string {
+	if p.conn == nil || len(authors) == 0 {
+		return nil
+	}
+	authorList := make([]string, 0, len(authors))
+	for a := range authors {
+		authorList = append(authorList, a)
+	}
+	filter := network.Filter{
+		Authors:             authorList,
+		Kinds:               []int{Kind},
+		Mode:                network.QueryRecent,
+		FallbackToBootstrap: true,
+		// A bounded chunk, the tag widen's own rule: one page now, the
+		// scroll's wantlist backfill asks for older ranges on demand.
+		Limit: maxFeedLimit,
+	}
+	if tag != "" {
+		filter.Tags = []string{tag}
+	}
+	notes, err := p.conn.Query(filter)
+	if err != nil {
+		// A failed fan-in still dialed: report the attempted relays so
+		// the routing decision stays observable, and let the local
+		// feed stand.
+		return p.plannedRelayIDs(filter)
+	}
+	for i := range notes {
+		if notes[i].Kind != Kind {
+			continue
+		}
+		// The same Raw re-parse discipline as widenThinTagFeed: a
+		// fetched post is ingested through the module's own
+		// event->note conversion so it lands bit-identical to a
+		// subscribed one, and a blocked tag is the user's standing
+		// verdict, not a feed failure.
+		if len(notes[i].Raw) > 0 {
+			var evt nostr.Event
+			if err := json.Unmarshal(notes[i].Raw, &evt); err != nil {
+				continue // not a wire event we can re-derive; skip
+			}
+			if err := p.notes.Save(ctx, noteFromEvent(evt)); err != nil {
+				if errors.Is(err, repository.ErrBlockedTag) {
+					continue
+				}
+				return nil
+			}
+			continue
+		}
+		if err := p.notes.Save(ctx, notes[i]); err != nil {
+			if errors.Is(err, repository.ErrBlockedTag) {
+				continue
+			}
+			return nil
+		}
+	}
+	return p.plannedRelayIDs(filter)
+}
+
+// plannedRelayIDs reports what the ConnectionManager's planner would
+// (or did) dial for filter — the authors feed's routing observable,
+// consultedRelayIDs' role for the author path. The view-less module
+// (no relayhost) returns an empty list, never nil: the wire shape is
+// always a JSON array.
+func (p *Post) plannedRelayIDs(filter network.Filter) []string {
+	out := []string{}
+	if p.view == nil || p.conn == nil {
+		return out
+	}
+	for _, ep := range p.conn.Plan(filter) {
+		out = append(out, ep.Relay.ID)
+	}
+	return out
 }
 
 // consultedRelayIDs lists the discovered relays adopted for tag — what

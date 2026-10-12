@@ -145,14 +145,8 @@ class _BazaarHomeScreenState extends ConsumerState<BazaarHomeScreen> with Single
                 ),
                 const SizedBox(height: 16),
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(l10n.bazaarOwner('${item.owner.substring(0, 12)}...'), style: const TextStyle(color: Colors.white38, fontSize: 12)),
-                    TextButton(
-                      onPressed: () {},
-                      style: TextButton.styleFrom(foregroundColor: primaryColor),
-                      child: Text(l10n.commonFollow),
-                    ),
                   ],
                 ),
               ],

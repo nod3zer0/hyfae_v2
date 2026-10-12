@@ -630,3 +630,47 @@ func TestComment_ListCarriesAuthorNameAndAvatar(t *testing.T) {
 		}
 	}
 }
+
+// A merge request (kind 8819) is a discussable event like any other:
+// the merge-request screen's thread roots at the event itself, and the
+// comment bridge has to reach it in the wiki store's merge-request
+// half — the same bridge revisions get. Before the bridge covered it,
+// every reply on the merge-request screen errored ("root not found").
+func TestComment_CanCommentOnAMergeRequest(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+
+	var source wiki.PublishResponse
+	alice.handle(t, "wiki", "publish", wiki.PublishRequest{DTag: "merged", Title: "Merged", Content: "alice's version"}, &source)
+
+	var forked wiki.ForkResponse
+	bob.handle(t, "wiki", "fork", wiki.ForkRequest{
+		SourceRevisionID: source.Revision.ID, DTag: "merged", Title: "Merged", Content: "bob's improvement",
+	}, &forked)
+
+	var proposed wiki.ProposeMergeResponse
+	bob.handle(t, "wiki", "proposeMerge", wiki.ProposeMergeRequest{
+		TargetAuthorPubkey: alice.pubkey(), TargetDTag: source.Revision.DTag,
+		BaseRevisionID: source.Revision.ID, ProposedRevisionID: forked.Revision.ID, Message: "please merge",
+	}, &proposed)
+
+	// The target author discusses the merge request on its own event.
+	var commented comment.CreateResponse
+	alice.handle(t, "comment", "create", comment.CreateRequest{
+		RootID:  proposed.MergeRequest.ID,
+		Content: "proposed revision looks good, merging next week",
+	}, &commented)
+
+	if commented.Comment.ReplyTo == nil || commented.Comment.ReplyTo.Root != proposed.MergeRequest.ID {
+		t.Fatalf("ReplyTo = %+v, want the merge request as root", commented.Comment.ReplyTo)
+	}
+
+	// The thread lists like any root's: one comment on the merge
+	// request itself.
+	var list comment.ListResponse
+	alice.handle(t, "comment", "list", comment.ListRequest{RootID: proposed.MergeRequest.ID}, &list)
+	if len(list.Comments) != 1 {
+		t.Fatalf("list = %+v, want the one merge-request-rooted comment", list.Comments)
+	}
+}

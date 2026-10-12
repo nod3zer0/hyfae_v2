@@ -1687,3 +1687,85 @@ func TestPost_FeedCarriesAuthorNameAndAvatar(t *testing.T) {
 		}
 	}
 }
+
+// TestPost_AuthorsFeedEmptyWidensToNetwork pins the friends-feed
+// history fix (user report: "the home feed is empty although I have
+// some friends in follows"): the pump's live tail only sees posts
+// published after startup and the Backfill only pages older from what
+// is held — day zero holds nothing by a followed author, so the
+// authors feed used to answer empty forever. An empty (or stale)
+// author feed now asks the network: the planner reads the followed
+// authors' outbox relays (the bootstrap fallback carries day zero),
+// and what comes back is ingested and served.
+func TestPost_AuthorsFeedEmptyWidensToNetwork(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	remote := network.Note{
+		ID:      "remote-friend-post",
+		Content: "a followed friend's post",
+		Kind:    post.Kind,
+		Author:  social.Contact{Node: social.NewNode("bob", "")},
+	}
+	alice, dialer := newRoutingUser(t, net, []network.Note{remote})
+
+	// Day zero: nothing local by the followed author, but their outbox
+	// relay is known — exactly the state after a fresh follow.
+	alice.view.SetRelayList("bob", []network.Relay{{
+		ID:        "wss://bob-outbox.example",
+		Addresses: []network.Address{{Transport: network.TransportWSS, Addr: "wss://bob-outbox.example"}},
+		Type:      network.RelayOutbox,
+	}})
+
+	var feed post.FeedResponse
+	alice.handle(t, "feed", post.FeedRequest{Authors: []string{"bob"}}, &feed)
+
+	if !contains(dialer.dialed, "wss://bob-outbox.example") {
+		t.Fatalf("dialer was asked to dial %v, want the followed author's outbox relay consulted", dialer.dialed)
+	}
+	found := false
+	for _, p := range feed.Posts {
+		if p.Note.ID == "remote-friend-post" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("feed = %+v, want the fetched friend post merged in", feed.Posts)
+	}
+	if !contains(feed.ConsultedRelays, "wss://bob-outbox.example") {
+		t.Fatalf("consultedRelays = %v, want the outbox relay reported", feed.ConsultedRelays)
+	}
+}
+
+// TestPost_AuthorsFeedFreshStaysLocal pins the other side of the widen
+// gate: a follow feed whose newest post is inside the staleness
+// window never consults the network — the follow-scoped pump owns
+// fresh posts from followed authors, and re-asking would be a
+// query-per-read flood (the tag feed's own rule, applied to authors).
+func TestPost_AuthorsFeedFreshStaysLocal(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	remote := network.Note{ID: "remote-should-not-appear", Content: "noise", Kind: post.Kind}
+	alice, dialer := newRoutingUser(t, net, []network.Note{remote})
+
+	// A fresh local post by the followed author, saved directly: a
+	// signed event authored by bob cannot come from alice's signer, so
+	// the store write is the honest way to hold one.
+	fresh := network.Note{
+		ID:        "fresh-local",
+		Content:   "a fresh local post",
+		Kind:      post.Kind,
+		Author:    social.Contact{Node: social.NewNode("bob", "")},
+		Timestamp: time.Now(),
+	}
+	if err := alice.store.Notes().Save(context.Background(), fresh); err != nil {
+		t.Fatalf("save fresh post: %v", err)
+	}
+
+	var feed post.FeedResponse
+	alice.handle(t, "feed", post.FeedRequest{Authors: []string{"bob"}}, &feed)
+
+	if len(dialer.dialed) != 0 {
+		t.Fatalf("dialer was asked to dial %v, want no dials on a fresh author feed", dialer.dialed)
+	}
+	if len(feed.Posts) != 1 || feed.Posts[0].Note.ID != "fresh-local" {
+		t.Fatalf("feed = %+v, want exactly the fresh local post", feed.Posts)
+	}
+}

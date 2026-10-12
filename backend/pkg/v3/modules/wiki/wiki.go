@@ -408,6 +408,22 @@ type SearchResponse struct {
 	ConsultedRelays []string `json:"consultedRelays"`
 }
 
+// ByDTagRequest asks for every locally-held article published under
+// DTag, any author — one row per article, each its newest revision,
+// newest article first. This is the wikilink resolution read: a
+// [[wikilink]] names only the target's d-tag (no author), so the reader
+// needs all articles under the tag to pick from, and a title/content
+// substring search cannot answer a link slug ("mycology-101" almost
+// never appears verbatim in the target's text). An empty DTag returns
+// nothing, never a scan.
+type ByDTagRequest struct {
+	DTag string `json:"dTag"`
+}
+
+type ByDTagResponse struct {
+	Revisions []repository.WikiRevision `json:"revisions"`
+}
+
 // TrendingRequest asks for articles ranked by the WoT-aware activity
 // signal ticket 19 group A calls for: not by tag or author alone, but by
 // the summed quality every rating this node has seen on any note by the
@@ -548,6 +564,7 @@ func (w *Wiki) Operations() []module.Operation {
 		module.Op("proposeMerge", w.handleProposeMerge),
 		module.Op("listMergeRequests", w.handleListMergeRequests),
 		module.Op("search", w.handleSearch),
+		module.Op("byDTag", w.handleByDTag),
 		module.Op("trending", w.handleTrending),
 		module.Op("save", w.handleSave),
 		module.Op("unsave", w.handleUnsave),
@@ -789,6 +806,26 @@ func (w *Wiki) handleSearch(ctx context.Context, req SearchRequest) (SearchRespo
 		consulted = []string{} // wire shape: always a JSON array
 	}
 	return SearchResponse{Revisions: revs, ConsultedRelays: consulted}, nil
+}
+
+// handleByDTag answers a wikilink tap: every locally-held article under
+// the d-tag, one row per article. Deliberately local-only — no widen —
+// because the link's target is expected already-known (the article that
+// linked to it held both), and a network miss on an unknown link is the
+// d-tag search screen's own honest empty, not a fetch the reader never
+// asked for.
+func (w *Wiki) handleByDTag(ctx context.Context, req ByDTagRequest) (ByDTagResponse, error) {
+	if req.DTag == "" {
+		return ByDTagResponse{}, fmt.Errorf("wiki: dTag is required")
+	}
+	revs, err := w.wiki.ListByDTag(ctx, req.DTag)
+	if err != nil {
+		return ByDTagResponse{}, err
+	}
+	if revs == nil {
+		revs = []repository.WikiRevision{} // wire shape: always a JSON array
+	}
+	return ByDTagResponse{Revisions: revs}, nil
 }
 
 // widenThinSearch is ticket 20's routing half for search: a keyword

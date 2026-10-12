@@ -111,8 +111,11 @@ class RevisionContextController extends Notifier<RevisionContextState> {
   }
 
   /// Maps one v3 network.Note row (comment.list's payload) to an
-  /// AnchoredNote. network.Note serializes with Go's default field names;
-  /// the anchor lives under "Anchor" (pointer) with quote/prefix/suffix.
+  /// AnchoredNote. Note's Go field names serialize as-is (Author, Node,
+  /// Content, Timestamp) except its two tagged fields: the anchor lives
+  /// under "anchor" (json tag, pointer with quote/prefix/suffix) and the
+  /// language under "lang" — the lowercase keys the struct's own tags
+  /// pin, unlike the rest.
   static AnchoredNote _noteToAnchored(Map item) {
     final Map<String, Object?> m = item.cast<String, Object?>();
     final Object? author = m['Author'];
@@ -121,7 +124,7 @@ class RevisionContextController extends Notifier<RevisionContextState> {
     final Object? node = authorMap['Node'];
     final Map<String, Object?> nodeMap =
         node is Map ? node.cast<String, Object?>() : const <String, Object?>{};
-    final Object? anchor = m['Anchor'];
+    final Object? anchor = m['anchor'];
     final Map<String, Object?> anchorMap = anchor is Map
         ? anchor.cast<String, Object?>()
         : const <String, Object?>{};

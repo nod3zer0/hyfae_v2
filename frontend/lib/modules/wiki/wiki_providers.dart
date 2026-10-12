@@ -263,30 +263,24 @@ final wikiDTagSearchProvider = FutureProvider.autoDispose
   final Map<String, Object?> payload = await EngineHelper.sendQuery(
     engine: ref.watch(engineProvider),
     module: BackendEndpoints.wikiModule,
-    operation: BackendEndpoints.wikiSearch,
-    payload: <String, Object?>{'query': dTag, 'limit': 40},
+    operation: BackendEndpoints.wikiByDTag,
+    payload: <String, Object?>{'dTag': dTag},
   );
-  // wiki.search returns whole revisions, newest first — several revisions of
-  // the same article can match, so keep only each article's newest (the
-  // response is already ordered, so first-seen wins per article).
+  // wiki.byDTag returns one row per article (its newest revision),
+  // newest article first — the dedup is the backend's GROUP BY, not a
+  // title LIKE that a link slug ("mycology-101") would almost never
+  // match in the target's title or body.
   final Object? raw = payload['revisions'];
   if (raw is! List) return const <WikiArticleSummary>[];
-  final Map<String, WikiArticleSummary> newestPerArticle =
-      <String, WikiArticleSummary>{};
-  for (final Object? item in raw) {
-    if (item is! Map) continue;
+  return raw.whereType<Map>().map((item) {
     final WikiRevision rev =
         WikiRevision.fromWire(item.cast<String, Object?>());
-    if (newestPerArticle.containsKey('${rev.authorPubkey}/${rev.dTag}')) {
-      continue; // response is newest-first; later hits are older
-    }
-    newestPerArticle['${rev.authorPubkey}/${rev.dTag}'] = WikiArticleSummary(
+    return WikiArticleSummary(
       authorPubkey: rev.authorPubkey,
       dTag: rev.dTag,
       revision: rev,
     );
-  }
-  return newestPerArticle.values.toList(growable: false);
+  }).toList(growable: false);
 });
 
 /// Editing state: true while any wiki write (publish/fork/propose) is in

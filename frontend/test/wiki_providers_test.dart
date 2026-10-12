@@ -123,17 +123,17 @@ void main() {
   });
 
   group('wikiDTagSearchProvider', () {
-    test('a tapped wikilink searches the d-tag and dedupes per article', () async {
-      // Wikilinks carry no author — the d-tag search lists every author's
-      // matching article, one row per article.
+    test('a tapped wikilink resolves by d-tag, one row per article', () async {
+      // Wikilinks carry no author — wiki.byDTag lists every author's
+      // article under the d-tag, one row per article (the dedup is the
+      // backend's GROUP BY; the old path was a title LIKE that a link
+      // slug like "mycology-101" would almost never match).
       final engine = MockHyfaeEngine(responses: {
-        'wiki.search': {
+        'wiki.byDTag': {
           'revisions': <Object?>[
-            _revisionJson('rev-a', createdAt: 1770000100),
-            _revisionJson('rev-a-old', createdAt: 1770000000),
+            _revisionJson('rev-a'),
             _revisionJson('rev-b', author: _otherAuthor),
           ],
-          'consultedRelays': const <String>[],
         },
       });
       final container =
@@ -143,8 +143,7 @@ void main() {
       final List<WikiArticleSummary> result =
           await container.read(wikiDTagSearchProvider('mycology-101').future);
       expect(result, hasLength(2));
-      expect(result.first.revision.id, 'rev-a',
-          reason: 'first-seen wins per article (newest-first wire order)');
+      expect(result.first.revision.id, 'rev-a');
       expect(result.any((a) => a.authorPubkey == _otherAuthor), isTrue);
     });
   });
