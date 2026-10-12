@@ -19,8 +19,8 @@ import (
 	v3follow "nod3zer0/hyfae-v2/backend/pkg/v3/modules/follow"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/media"
 	v3profile "nod3zer0/hyfae-v2/backend/pkg/v3/modules/profile"
-	v3rendezvous "nod3zer0/hyfae-v2/backend/pkg/v3/modules/rendezvous"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/relay"
+	v3rendezvous "nod3zer0/hyfae-v2/backend/pkg/v3/modules/rendezvous"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network/repobridge"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
@@ -444,15 +444,7 @@ func InitEngine(configJSON string) {
 	// failed boot. The engine handle is captured as a local for the
 	// same shutdown race every other goroutine here guards against.
 	engRef := e
-	go func() {
-		payload, err := json.Marshal(v3rendezvous.RelayListFetchRequest{})
-		if err != nil {
-			return
-		}
-		if _, err := engRef.Handle(context.Background(), "rendezvous", "relayList.fetch", payload); err != nil {
-			log.Printf("Relay-list backfill not started (%v) — relay edges stay as last ingested\n", err)
-		}
-	}()
+	go fireRelayListFetch(engRef, "Relay-list backfill not started (%v) — relay edges stay as last ingested\n")
 
 	// Follow-change relay-list fetch: a newly followed person's relay
 	// list is history the live tail cannot see (the pump's cutoff
@@ -462,16 +454,7 @@ func InitEngine(configJSON string) {
 	// keeps the map current as the follow set grows. Same capture rule
 	// as clearDiscoveryFor's listener above.
 	followMod.OnFollowsChanged(func() {
-		engFollowRef := e
-		go func() {
-			payload, err := json.Marshal(v3rendezvous.RelayListFetchRequest{})
-			if err != nil {
-				return
-			}
-			if _, err := engFollowRef.Handle(context.Background(), "rendezvous", "relayList.fetch", payload); err != nil {
-				log.Printf("Relay-list fetch after follow change failed: %v\n", err)
-			}
-		}()
+		go fireRelayListFetch(e, "Relay-list fetch after follow change failed: %v\n")
 	})
 
 	// Retention (implicit-endorsement ticket 04): one opportunistic
@@ -1322,6 +1305,23 @@ func startBackfill(self social.Contact, store repository.Store) *network.Backfil
 // the way ticket 24's startBackfill once was.
 //
 // The Redeliverer's source is the same merged repo+cache view the
+// fireRelayListFetch runs one best-effort rendezvous relayList.fetch
+// over the map's people set (the empty request's convention). Both
+// FFI-root call sites — the boot-time backfill and the follow-change
+// hook — are the same leg, one shared shape instead of two copies.
+// errFormat carries the site's log line ("... (%v)" for the boot leg,
+// a bare "%v" for the hook), so the two keep their distinct messages
+// without distinct bodies.
+func fireRelayListFetch(e *v3engine.Engine, errFormat string) {
+	payload, err := json.Marshal(v3rendezvous.RelayListFetchRequest{})
+	if err != nil {
+		return
+	}
+	if _, err := e.Handle(context.Background(), "rendezvous", "relayList.fetch", payload); err != nil {
+		log.Printf(errFormat, err)
+	}
+}
+
 // backfill reads, and its state hook rebuilds the current state
 // events from the live module instances (follow list, profile,
 // watermark) rather than any stored raw: those kinds are
@@ -1331,7 +1331,6 @@ func startBackfill(self social.Contact, store repository.Store) *network.Backfil
 // module layer's own degradation rule.
 func startRelayRobustness(self string, store repository.Store,
 	followMod *v3follow.Follow, profileMod *v3profile.Profile, rendezvousMod *v3rendezvous.Rendezvous) {
-
 	source := network.NewMultiSource(repobridge.New(store), netNotes)
 	redeliverer := network.NewRedeliverer(netConn, source, self, func() []network.Note {
 		var revisions []network.Note

@@ -300,10 +300,10 @@ const contributionHorizon = 10 * contributionHalfLife
 // note ids they have served this node (or, for the own row, how many this
 // node has served others), folded through the exponential decay.
 type ContributionPeer struct {
-	Peer    string  `json:"peer"`
-	Served  int     `json:"served"`
-	Score   float64 `json:"score"`
-	LastAt  int64   `json:"lastAt"`
+	Peer   string  `json:"peer"`
+	Served int     `json:"served"`
+	Score  float64 `json:"score"`
+	LastAt int64   `json:"lastAt"`
 }
 
 // ContributionResponse is `rendezvous.contribution`'s payload: the visible
@@ -312,8 +312,8 @@ type ContributionPeer struct {
 // elsewhere. The own row is the self summary; Peers is sorted by decayed
 // score, best first.
 type ContributionResponse struct {
-	Self   ContributionPeer   `json:"self"`
-	Peers  []ContributionPeer `json:"peers"`
+	Self  ContributionPeer   `json:"self"`
+	Peers []ContributionPeer `json:"peers"`
 }
 
 // decay folds one ledger row into a decayed score: count of note ids
@@ -990,27 +990,11 @@ func (r *Rendezvous) handleRelayListFetch(ctx context.Context, req RelayListFetc
 	}
 	authors := req.Pubkeys
 	if len(authors) == 0 {
-		// The map's own people set: self's follows plus the self
-		// vector's targets, handleGraph's definition verbatim (self
-		// excluded — its list is the local relay config, and its echo
-		// is what ingestRelayList skips anyway).
-		people := make(map[string]struct{})
-		if r.follows != nil {
-			for _, pk := range r.follows.Following(r.self) {
-				people[pk] = struct{}{}
-			}
-		}
-		if r.wotStore != nil {
-			if vec, err := r.wotStore.LoadSelfVector(ctx); err == nil {
-				for _, targets := range vec {
-					for target := range targets {
-						if target != r.self {
-							people[target] = struct{}{}
-						}
-					}
-				}
-			}
-		}
+		// The map's own people set — the graph read's derivation, shared
+		// through peopleSet so the two can never drift apart (self
+		// excluded: its list is the local relay config, and its echo is
+		// what ingestRelayList skips anyway).
+		people, _ := r.peopleSet(ctx)
 		authors = make([]string, 0, len(people))
 		for pk := range people {
 			authors = append(authors, pk)
@@ -1114,12 +1098,58 @@ type GraphResponse struct {
 
 // GraphSelfRelay is one of self's own relays in the graph read.
 type GraphSelfRelay struct {
-	URL     string `json:"url"`
+	URL string `json:"url"`
 	// Kind is "inbox", "outbox", or "general" (the relay module's
 	// own classification strings).
-	Kind    string `json:"kind"`
+	Kind string `json:"kind"`
 	// Disabled reports the user's off-verdict, when one is recorded.
 	Disabled bool `json:"disabled"`
+}
+
+// peopleSet derives the map's people set: self's follows plus the
+// self trust vector's targets, self excluded ("direct follows and
+// people who we have some trust value about", the user's own phrase).
+// One derivation shared by the graph read and relayList.fetch's empty
+// request — two copies of this rule would drift apart the first time
+// one of them learns a new source. Callers with no store get a
+// best-effort subset (follows from the live view); the error is
+// non-nil only when both store-backed legs fail to read.
+func (r *Rendezvous) peopleSet(ctx context.Context) (map[string]struct{}, error) {
+	people := make(map[string]struct{})
+	if r.followRepo != nil {
+		if follows, err := r.followRepo.List(ctx, r.self); err == nil {
+			for _, pk := range follows {
+				people[pk] = struct{}{}
+			}
+		} else if r.follows != nil {
+			// Best-effort fallback (the fetch path's tolerance): the
+			// store read failed, the live view still knows the follows.
+			for _, pk := range r.follows.Following(r.self) {
+				people[pk] = struct{}{}
+			}
+		} else {
+			return nil, fmt.Errorf("rendezvous: list follows: %w", err)
+		}
+	} else if r.follows != nil {
+		for _, pk := range r.follows.Following(r.self) {
+			people[pk] = struct{}{}
+		}
+	}
+	if r.wotStore != nil {
+		vec, err := r.wotStore.LoadSelfVector(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("rendezvous: load trust vector: %w", err)
+		}
+		for _, targets := range vec {
+			for target := range targets {
+				if target == r.self {
+					continue // self renders as its own node, never a person row
+				}
+				people[target] = struct{}{}
+			}
+		}
+	}
+	return people, nil
 }
 
 // handleGraph is the network map's one read. Every input is derived
@@ -1140,17 +1170,8 @@ func (r *Rendezvous) handleGraph(ctx context.Context) (GraphResponse, error) {
 
 	// The people set: follows UNION trust targets, the user's own
 	// phrase "direct follows and people who we have some trust
-	// value about".
-	peopleSet := make(map[string]struct{})
-	followedSet := make(map[string]struct{})
-	if follows, err := r.followRepo.List(ctx, r.self); err == nil {
-		for _, pk := range follows {
-			peopleSet[pk] = struct{}{}
-			followedSet[pk] = struct{}{}
-		}
-	} else {
-		return GraphResponse{}, fmt.Errorf("rendezvous: list follows: %w", err)
-	}
+	// value about" — the shared derivation (the fetch op's empty
+	// request holds the same set, so the two can never drift).
 	// The self vector also carries trust about tags and posts, not
 	// just people; the people half is every target under a tag the
 	// engine classifies as a person score. The empty tag ("") is
@@ -1162,17 +1183,23 @@ func (r *Rendezvous) handleGraph(ctx context.Context) (GraphResponse, error) {
 	// people are filtered by the name join below anyway (only
 	// targets with a stored node row, or a follow, render a person
 	// node; the rest are recorded open questions in the ticket).
+	peopleSet, err := r.peopleSet(ctx)
+	if err != nil {
+		return GraphResponse{}, err
+	}
+	followedSet := make(map[string]struct{})
+	if follows, err := r.followRepo.List(ctx, r.self); err == nil {
+		for _, pk := range follows {
+			followedSet[pk] = struct{}{}
+		}
+	}
+	// The raw self vector for the per-person trust axes (peopleSet
+	// above consumed its targets; the values themselves are read
+	// here — the map shows what THIS node stated, not the blended
+	// engine scores).
 	selfVector, err := r.wotStore.LoadSelfVector(ctx)
 	if err != nil {
 		return GraphResponse{}, fmt.Errorf("rendezvous: load trust vector: %w", err)
-	}
-	for _, targets := range selfVector {
-		for target := range targets {
-			if target == r.self {
-				continue // self renders as its own node, never a person row
-			}
-			peopleSet[target] = struct{}{}
-		}
 	}
 	followers := make(map[string]struct{})
 	if known, err := r.followRepo.KnownFollowers(ctx); err == nil {

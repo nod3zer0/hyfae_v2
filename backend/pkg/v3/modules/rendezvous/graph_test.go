@@ -240,26 +240,43 @@ func TestGraph_EmptyIsHonestZero(t *testing.T) {
 
 // servingDialer answers queries with canned notes — the fake network
 // shape a fetch op needs (fakeDialer's connections return nothing).
-type servingDialer struct{ notes []network.Note }
+// Every dial and every query is recorded so tests can pin the query
+// plan's target choice, not just that some dial succeeded.
+type servingDialer struct {
+	notes   []network.Note
+	dials   []string
+	queryFn func(network.Filter) ([]network.Note, error)
+}
 
 func (servingDialer) Transport() network.Transport { return network.TransportWSS }
 
 type servingConn struct {
-	ep    network.Endpoint
-	notes []network.Note
+	ep      network.Endpoint
+	notes   []network.Note
+	queryFn func(network.Filter) ([]network.Note, error)
 }
 
-func (c *servingConn) Endpoint() network.Endpoint                    { return c.ep }
-func (c *servingConn) Publish(network.Note) error                    { return nil }
-func (c *servingConn) Query(network.Filter) ([]network.Note, error)  { return c.notes, nil }
+func (c *servingConn) Endpoint() network.Endpoint { return c.ep }
+func (c *servingConn) Publish(network.Note) error { return nil }
+func (c *servingConn) Query(f network.Filter) ([]network.Note, error) {
+	if c.queryFn != nil {
+		return c.queryFn(f)
+	}
+	return c.notes, nil
+}
 func (c *servingConn) Subscribe(network.Filter) (<-chan network.Note, func(), error) {
 	ch := make(chan network.Note)
 	return ch, func() { close(ch) }, nil
 }
 func (c *servingConn) Close() error { return nil }
 
-func (d servingDialer) Dial(addr network.Address) (network.Conn, error) {
-	return &servingConn{ep: network.Endpoint{Relay: network.Relay{ID: addr.Addr, Addresses: []network.Address{addr}}, Address: addr}, notes: d.notes}, nil
+func (d *servingDialer) Dial(addr network.Address) (network.Conn, error) {
+	d.dials = append(d.dials, addr.Addr)
+	return &servingConn{
+		ep:      network.Endpoint{Relay: network.Relay{ID: addr.Addr, Addresses: []network.Address{addr}}, Address: addr},
+		notes:   d.notes,
+		queryFn: d.queryFn,
+	}, nil
 }
 
 // TestGraph_RelayListFetch pins the history leg (network-map-v2 ticket
@@ -275,22 +292,42 @@ func TestGraph_RelayListFetch(t *testing.T) {
 
 	// Self follows alice, whose advertised outbox relay is the one
 	// endpoint the query plan will dial (GetOptimalRelays reads the
-	// view's outbox entries for the named authors).
-	follow(t, we.h, self, "alice", "wss://serving.example")
+	// view's outbox entries for the named authors). bob is a trust
+	// target nobody follows — the union's other half, whose list must
+	// be fetched just the same. The follow is written to the STORE
+	// (production's source of truth — the people set reads it) plus
+	// the view's relay list (what the query planner reads), the two
+	// halves the follow module keeps in sync.
+	store.Follows().ReplaceAll(ctx, self, []string{"alice"}, 100)
+	we.h.view.SetRelayList("alice", []network.Relay{{
+		ID:        "wss://serving.example",
+		Addresses: []network.Address{{Transport: network.TransportWSS, Addr: "wss://serving.example"}},
+		Type:      network.RelayOutbox,
+	}})
+	require.NoError(t, store.WoT().SaveSelfRating(ctx, "", "bob", 0.3))
 
-	// The history only the fetch can see: alice's relay list, sitting
-	// on her outbox relay, never delivered on the wire leg.
+	// The history only the fetch can see: relay lists sitting on the
+	// outbox relay, never delivered on the wire leg. The dialer
+	// records its dials and the requested authors so the test can pin
+	// the query plan's target choice (review fix: answering any
+	// address proved only that some dial succeeded).
 	evt := relayListEvent(t, "alice", [][2]string{
 		{"wss://a.example", "write"},
 	}, 100)
 	raw, err := json.Marshal(evt)
 	require.NoError(t, err)
-	we.h.conn.RegisterDialer(servingDialer{notes: []network.Note{{
+	var queried *network.Filter
+	dialer := &servingDialer{notes: []network.Note{{
 		ID:     "list-alice",
 		Kind:   10002,
 		Author: social.Contact{Node: social.NewNode("alice", "")},
 		Raw:    raw,
-	}}})
+	}}}
+	dialer.queryFn = func(f network.Filter) ([]network.Note, error) {
+		queried = &f
+		return dialer.notes, nil
+	}
+	we.h.conn.RegisterDialer(dialer)
 
 	var fetchResp struct {
 		Fetched int `json:"fetched"`
@@ -298,6 +335,11 @@ func TestGraph_RelayListFetch(t *testing.T) {
 	require.NoError(t, json.Unmarshal(
 		invoke(t, we.e, "relayList.fetch", struct{}{}), &fetchResp))
 	assert.Equal(t, 1, fetchResp.Fetched)
+	// The query plan chose alice's outbox relay (GetOptimalRelays'
+	// author-based planning), and the canned note's author is one of
+	// the requested people — the plan, not luck, delivered the list.
+	assert.Equal(t, []string{"wss://serving.example"}, dialer.dials)
+	assert.Contains(t, queried.Authors, "alice")
 
 	// The fetched list landed in the store and the view — the same
 	// guards and write-through the subscription path applies.
@@ -324,9 +366,15 @@ func TestGraph_RelayListFetch(t *testing.T) {
 
 // TestGraph_RelayListFetch_EmptyIsNoop pins the day-zero shape: no
 // follows and no trust targets means nothing to fetch, an empty
-// response, never an error or a network round trip.
+// response, never an error or a network round trip — a dialer that
+// would answer if dialed proves the op never even planned one.
 func TestGraph_RelayListFetch_EmptyIsNoop(t *testing.T) {
 	we, _, _ := watermarkSetup(t)
+	dialer := &servingDialer{notes: []network.Note{{
+		ID: "would-be-fetched", Kind: 10002,
+		Author: social.Contact{Node: social.NewNode("alice", "")},
+	}}}
+	we.h.conn.RegisterDialer(dialer)
 
 	var fetchResp struct {
 		Fetched int `json:"fetched"`
@@ -334,4 +382,5 @@ func TestGraph_RelayListFetch_EmptyIsNoop(t *testing.T) {
 	require.NoError(t, json.Unmarshal(
 		invoke(t, we.e, "relayList.fetch", struct{}{}), &fetchResp))
 	assert.Equal(t, 0, fetchResp.Fetched)
+	assert.Empty(t, dialer.dials, "no people means no dial, not a query that finds nothing")
 }

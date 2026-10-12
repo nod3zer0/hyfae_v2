@@ -1,4 +1,4 @@
-# 04: Network map — people without names (profile backfill for the graph's people set)
+# 05: Network map — people without names (profile backfill for the graph's people set)
 
 Status: open
 
