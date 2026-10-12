@@ -835,6 +835,12 @@ func (r *sqlNoteRepo) queryByDTag(ctx context.Context, dTags []string, filter ne
 // transitive walk). The remaining filter constraints (kinds, authors,
 // since/until) apply on top of the edge-matched rows; the discovery
 // exclusion is the corpus read's own rule.
+//
+// Top-level repo only (pool non-nil), the DeleteByKindOutsideAuthors
+// convention: the raw json_each SQL runs on the pool directly, so a
+// call from inside a WithTx scope (where newTxStore sets pool nil)
+// would nil-deref. No production caller enters that scope today; this
+// comment is the guard-rail that keeps the next one honest.
 func (r *sqlNoteRepo) queryByReferences(ctx context.Context, ids []string, filter network.Filter) ([]network.Note, error) {
 	idsJSON, err := json.Marshal(ids)
 	if err != nil {

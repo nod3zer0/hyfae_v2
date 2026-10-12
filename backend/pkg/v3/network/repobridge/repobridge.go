@@ -30,6 +30,12 @@ import (
 // Source — see Snapshot's own doc comment.
 const snapshotCacheTTL = 5 * time.Second
 
+// storeOpTimeout bounds one repository read on the peer-fetch serving
+// path: Get/Snapshot run on a Fulfiller's request goroutine, and a
+// slow or lock-blocked SQLite op would otherwise hold that goroutine
+// (and the fetch answer it owes) indefinitely.
+const storeOpTimeout = 5 * time.Second
+
 // Source adapts a repository.Store to network.ContentSource.
 type Source struct {
 	store repository.Store
@@ -73,7 +79,8 @@ func (s *Source) Has(id string) bool {
 // would either mask which table actually failed or spuriously "succeed"
 // against an unrelated id), only a genuine repository.ErrNotFound does.
 func (s *Source) Get(id string) (network.Note, bool) {
-	ctx := context.Background()
+	ctx, cancel := context.WithTimeout(context.Background(), storeOpTimeout)
+	defer cancel()
 	switch note, err := s.store.Notes().Get(ctx, id); {
 	case err == nil:
 		return note, true
@@ -112,7 +119,9 @@ func (s *Source) Snapshot() []network.Note {
 	}
 	s.mu.Unlock()
 
-	notes, err := s.store.Notes().List(context.Background())
+	ctx, cancel := context.WithTimeout(context.Background(), storeOpTimeout)
+	defer cancel()
+	notes, err := s.store.Notes().List(ctx)
 	if err != nil {
 		return nil
 	}

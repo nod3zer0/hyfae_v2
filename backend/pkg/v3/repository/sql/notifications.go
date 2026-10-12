@@ -18,8 +18,13 @@ type sqlNotificationRepo struct {
 	q *db.Queries
 }
 
-func (r *sqlNotificationRepo) Save(ctx context.Context, n repository.StoredNotification) error {
-	return r.q.SaveNotification(ctx, db.SaveNotificationParams{
+// Save stores one notification, reporting whether the row is fresh:
+// the content-derived id plus INSERT OR IGNORE makes a repeat Save a
+// no-op, and the caller (the FFI root's sinkNotifier) forwards onto the
+// live push stream only a fresh row — a note re-ingested over a second
+// relay must not re-alert.
+func (r *sqlNotificationRepo) Save(ctx context.Context, n repository.StoredNotification) (bool, error) {
+	res, err := r.q.SaveNotification(ctx, db.SaveNotificationParams{
 		ID:        n.ID,
 		Module:    n.Module,
 		Type:      n.Type,
@@ -27,6 +32,14 @@ func (r *sqlNotificationRepo) Save(ctx context.Context, n repository.StoredNotif
 		Payload:   n.Payload,
 		CreatedAt: n.CreatedAt,
 	})
+	if err != nil {
+		return false, err
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	return affected > 0, nil
 }
 
 func (r *sqlNotificationRepo) List(ctx context.Context, forPubkey string, unreadOnly bool, limit int) ([]repository.StoredNotification, error) {

@@ -429,7 +429,10 @@ func (c *ConnectionManager) FulfillOn(notes []Note, relayIDs []string, prefer []
 			if err := conn.Publish(n); err != nil {
 				c.view.RecordDial(ep, err)
 				lastErr = err
-				continue
+				// One relay failure is one root cause — stop publishing
+				// the rest of the batch to a connection that already
+				// failed, and let the next relay take it whole.
+				break
 			}
 			sent++
 			// Deliberately NO canary bookkeeping here, unlike

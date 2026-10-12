@@ -630,8 +630,10 @@ type StoredNotification struct {
 // and the badge count sit on.
 type NotificationRepository interface {
 	// Save appends one notification. Idempotent by content-derived id —
-	// the same notification computed twice stores one row.
-	Save(ctx context.Context, n StoredNotification) error
+	// the same notification computed twice stores one row — and reports
+	// whether THIS call stored it fresh, so a storing-notifier wrapper
+	// can forward only first sightings onto a live push stream.
+	Save(ctx context.Context, n StoredNotification) (bool, error)
 	// List returns notifications for one recipient, newest first.
 	// UnreadOnly narrows to the badge's denominator source.
 	List(ctx context.Context, forPubkey string, unreadOnly bool, limit int) ([]StoredNotification, error)

@@ -42,8 +42,10 @@ type DeliveryQueue struct {
 
 	// tick drives the retry loop. Defaults to time.NewTicker(5m); injectable for
 	// testing by setting it before calling Start.
-	tick <-chan time.Time
-	done chan struct{}
+	tick     <-chan time.Time
+	ticker   *time.Ticker // the handle behind tick, so Stop can release it
+	done     chan struct{}
+	loopDone chan struct{} // closed by Loop on exit; Stop waits on it
 }
 
 // NewDeliveryQueue creates a queue that publishes through conn.
@@ -59,6 +61,7 @@ func NewDeliveryQueueFunc(publish func(Note) error) *DeliveryQueue {
 		MaxRetries: 10,
 		MaxAge:     24 * time.Hour,
 		done:       make(chan struct{}),
+		loopDone:   make(chan struct{}),
 	}
 }
 
@@ -100,7 +103,8 @@ func (q *DeliveryQueue) Pending() int {
 // Start launches Loop in the background. Non-blocking.
 func (q *DeliveryQueue) Start() error {
 	if q.tick == nil {
-		q.tick = time.NewTicker(5 * time.Minute).C
+		q.ticker = time.NewTicker(5 * time.Minute)
+		q.tick = q.ticker.C
 	}
 	go q.Loop()
 	return nil
@@ -109,6 +113,7 @@ func (q *DeliveryQueue) Start() error {
 // Loop drains the retry queue on every tick, attempting delivery for notes that
 // are due. Runs until Stop is called.
 func (q *DeliveryQueue) Loop() {
+	defer close(q.loopDone)
 	for {
 		select {
 		case <-q.done:
@@ -119,9 +124,15 @@ func (q *DeliveryQueue) Loop() {
 	}
 }
 
-// Stop signals Loop to exit.
+// Stop signals Loop to exit and waits for it to actually return: a drainDue
+// already in flight when close(done) lands would otherwise keep publishing
+// onto a connection pool the caller is concurrently tearing down.
 func (q *DeliveryQueue) Stop() error {
 	close(q.done)
+	<-q.loopDone
+	if q.ticker != nil {
+		q.ticker.Stop()
+	}
 	return nil
 }
 

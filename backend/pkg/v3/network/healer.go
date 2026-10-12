@@ -40,8 +40,10 @@ type Healer struct {
 	canaryMu sync.Mutex
 	canary   canary
 
-	tick <-chan time.Time
-	done chan struct{}
+	tick     <-chan time.Time
+	ticker   *time.Ticker // the handle behind tick, so Stop can release it
+	done     chan struct{}
+	loopDone chan struct{} // closed by Loop on exit; Stop waits on it
 }
 
 // NewHealer creates a Healer that tends conn's connection pool. self is the local
@@ -58,13 +60,15 @@ func NewHealer(conn *ConnectionManager, self social.Contact, queue *DeliveryQueu
 		NoticeTTL:          30 * time.Minute,
 		canary:             canary{misses: map[string]int{}},
 		done:               make(chan struct{}),
+		loopDone:           make(chan struct{}),
 	}
 }
 
 // Start launches Loop in the background.
 func (h *Healer) Start() error {
 	if h.tick == nil {
-		h.tick = time.NewTicker(time.Minute).C
+		h.ticker = time.NewTicker(time.Minute)
+		h.tick = h.ticker.C
 	}
 	go h.Loop()
 	return nil
@@ -72,6 +76,7 @@ func (h *Healer) Start() error {
 
 // Loop probes relay health on every tick until Stop.
 func (h *Healer) Loop() {
+	defer close(h.loopDone)
 	for {
 		select {
 		case <-h.done:
@@ -103,7 +108,18 @@ func (h *Healer) heal() {
 			h.view.Health(relayID).SubCount > h.SubCountThreshold
 		h.view.SetCongested(relayID, congested)
 		if congested {
-			h.reroute(Relay{ID: relayID})
+			// Resolve the full Relay (its Type) before rerouting: the
+			// migration branch below switches on it, and a bare
+			// Relay{ID: relayID} literal has zero Type — the outbox/
+			// inbox migration was unreachable dead code, a congested own
+			// relay only ever producing a transient notice. An id the
+			// view no longer knows (concurrently dropped) keeps the
+			// zero-Type fallback: a transient hint is the honest degrade.
+			relay := Relay{ID: relayID}
+			if r, ok := h.view.RelayByID(relayID); ok {
+				relay = r
+			}
+			h.reroute(relay)
 		}
 	}
 	// The canary rides the same tick (main-functions ticket 06): loss
@@ -152,8 +168,15 @@ func (h *Healer) reroute(relay Relay) {
 	}
 }
 
-// Stop signals Loop to exit.
+// Stop signals Loop to exit and waits for it to actually return: a heal
+// already in flight when close(done) lands would otherwise keep running
+// past this Stop — probing and enqueueing onto a pool the caller is
+// tearing down (the FFI root tears connections down right after).
 func (h *Healer) Stop() error {
 	close(h.done)
+	<-h.loopDone
+	if h.ticker != nil {
+		h.ticker.Stop()
+	}
 	return nil
 }

@@ -15,13 +15,19 @@ func TestNotifications_SaveIsIdempotentByID(t *testing.T) {
 		ID: "n1", Module: "comment", Type: "post.commented",
 		ForPubkey: "alice", Payload: `{"a":1}`, CreatedAt: 100,
 	}
-	if err := store.Notifications().Save(ctx, n); err != nil {
+	fresh, err := store.Notifications().Save(ctx, n)
+	if err != nil {
 		t.Fatalf("Save: %v", err)
 	}
+	if !fresh {
+		t.Fatalf("first Save of a new id must report fresh")
+	}
 	// The same content-derived id again — the wire echo — must neither
-	// error nor duplicate.
-	if err := store.Notifications().Save(ctx, n); err != nil {
+	// error nor duplicate, and must NOT report fresh (the push gate).
+	if fresh, err := store.Notifications().Save(ctx, n); err != nil {
 		t.Fatalf("Save again: %v", err)
+	} else if fresh {
+		t.Fatalf("duplicate Save must report not-fresh")
 	}
 
 	got, err := store.Notifications().List(ctx, "alice", false, 100)
@@ -44,7 +50,7 @@ func TestNotifications_ListNewestFirstAndScopedToRecipient(t *testing.T) {
 		{ID: "bob-1", Module: "dm", Type: "dm.message.received", ForPubkey: "bob", Payload: `{}`, CreatedAt: 400},
 	}
 	for _, n := range seed {
-		if err := store.Notifications().Save(ctx, n); err != nil {
+		if _, err := store.Notifications().Save(ctx, n); err != nil {
 			t.Fatalf("Save %s: %v", n.ID, err)
 		}
 	}
@@ -70,7 +76,7 @@ func TestNotifications_UnreadOnlyFilterAndCount(t *testing.T) {
 		{ID: "unread", Module: "rating", Type: "post.rated", ForPubkey: "alice", Payload: `{}`, CreatedAt: 200},
 	}
 	for _, n := range seed {
-		if err := store.Notifications().Save(ctx, n); err != nil {
+		if _, err := store.Notifications().Save(ctx, n); err != nil {
 			t.Fatalf("Save %s: %v", n.ID, err)
 		}
 	}
@@ -108,7 +114,7 @@ func TestNotifications_MarkRead(t *testing.T) {
 		{ID: "bob-1", Module: "dm", Type: "dm.message.received", ForPubkey: "bob", Payload: `{}`, CreatedAt: 300},
 	}
 	for _, n := range seed {
-		if err := store.Notifications().Save(ctx, n); err != nil {
+		if _, err := store.Notifications().Save(ctx, n); err != nil {
 			t.Fatalf("Save %s: %v", n.ID, err)
 		}
 	}

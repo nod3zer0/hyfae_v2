@@ -42,7 +42,8 @@ func (r *sqlNodeRepo) Get(ctx context.Context, pubkey string) (social.Node, erro
 		Pubkey:      row.Pubkey,
 		Description: row.Description,
 		Name:        row.Name,
-		AvatarURL:    row.AvatarUrl,
+		AvatarURL:   row.AvatarUrl,
+		UpdatedAt:   row.UpdatedAt,
 	}, nil
 }
 
@@ -62,6 +63,7 @@ func (r *sqlNodeRepo) List(ctx context.Context) ([]social.Node, error) {
 			Description: row.Description,
 			Name:        row.Name,
 			AvatarURL:   row.AvatarUrl,
+			UpdatedAt:   row.UpdatedAt,
 		}
 	}
 	return nodes, nil
@@ -89,6 +91,7 @@ func (r *sqlNodeRepo) Search(ctx context.Context, query string, limit int) ([]so
 			Description: row.Description,
 			Name:        row.Name,
 			AvatarURL:   row.AvatarUrl,
+			UpdatedAt:   row.UpdatedAt,
 		}
 	}
 	return nodes, nil

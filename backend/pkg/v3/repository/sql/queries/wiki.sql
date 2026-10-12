@@ -20,12 +20,26 @@ ORDER BY created_at ASC;
 -- LIKE over title/content: a link slug ("mycology-101") almost never
 -- appears verbatim in the target's title or body, so the text search
 -- cannot answer a link tap.
+-- The newest-revision pick is BY CONSTRUCTION, not SQLite's bare-column
+-- MAX() quirk: the correlated subquery names the winning row's id
+-- outright, so the row's other columns can never come from an
+-- arbitrary member of the group (the old GROUP BY form was correct on
+-- SQLite only through its documented min/max special case, and would
+-- hard-error on any engine that enforces full GROUP BY). A created_at
+-- tie (two revisions in the same second) breaks on id DESC - one
+-- deterministic row per article, which the old form only achieved by
+-- accident of the quirk.
 -- name: ListWikiRevisionsByDTag :many
 SELECT r.id, r.d_tag, r.title, r.content, r.author_pubkey, r.created_at, r.fork_of, r.raw_event
 FROM wiki_revisions r
 WHERE r.d_tag = ?
-GROUP BY r.author_pubkey, r.d_tag
-ORDER BY MAX(r.created_at) DESC;
+  AND r.id = (
+      SELECT r2.id FROM wiki_revisions r2
+      WHERE r2.author_pubkey = r.author_pubkey AND r2.d_tag = r.d_tag
+      ORDER BY r2.created_at DESC, r2.id DESC
+      LIMIT 1
+  )
+ORDER BY r.created_at DESC;
 
 -- name: ListWikiRevisionsByTag :many
 SELECT r.id, r.d_tag, r.title, r.content, r.author_pubkey, r.created_at, r.fork_of, r.raw_event

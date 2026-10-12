@@ -421,12 +421,26 @@ func TestFollow_AddReturnsBeforeSlowListener(t *testing.T) {
 		close(done)
 	}()
 
+	// The listener runs on its own goroutine, so its close(started) can
+	// land before this goroutine observes done — select on the two
+	// channels cannot tell "ran on the request goroutine" from "got
+	// scheduled first". What IS pinned is the contract that matters:
+	// the add returns while the listener is still blocked on release
+	// (it cannot finish — release is only closed at the end of this
+	// test), so a request-path listener would hang done forever.
+	select {
+	case <-done:
+		// The add returned with the listener still blocked — the
+		// request path is clean of the listener's cost.
+	case <-time.After(2 * time.Second):
+		t.Fatal("the add did not return while the listener was blocked (the listener fan-out must not run on the request goroutine)")
+	}
+	// The async half still happened: the listener got its turn (it is
+	// parked on <-release right now, started closed just before).
 	select {
 	case <-started:
-		t.Fatal("listener ran on the request goroutine (the add must return before the listeners run)")
-	case <-done:
-		// The add returned while the listener had not even started —
-		// the request path is clean of the listener's cost.
+	case <-time.After(2 * time.Second):
+		t.Fatal("the listener never ran after the add returned (the fan-out must still fire, asynchronously)")
 	}
 	// The commit is already visible: the authoritative half of the
 	// follow does not wait for any listener.

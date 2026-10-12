@@ -198,7 +198,11 @@ func (n *Notification) handleRaise(ctx context.Context, req RaiseRequest) (Raise
 	// failure is filed.
 	digest := sha256.Sum256([]byte("notification" + "\x00" + req.Type + "\x00" + payload))
 	id := hex.EncodeToString(digest[:])
-	if err := n.nots.Save(ctx, repository.StoredNotification{
+	// The freshness half of Save's verdict is deliberately unread here:
+	// handleRaise is the user's own retry-shaped op (the same failure
+	// re-raised must not file a second row, but the raise's response is
+	// the row id either way) — there is no push stream to gate.
+	if _, err := n.nots.Save(ctx, repository.StoredNotification{
 		ID:        id,
 		Module:    "notification",
 		Type:      req.Type,

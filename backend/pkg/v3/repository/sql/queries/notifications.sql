@@ -1,4 +1,8 @@
--- name: SaveNotification :exec
+-- name: SaveNotification :execresult
+-- INSERT OR IGNORE reports rows-affected 0 when the id already exists,
+-- which the caller reads as "already filed": the content-derived id makes
+-- the second insert a duplicate, and only a fresh row should be
+-- re-forwarded to the live app.
 INSERT OR IGNORE INTO notifications (id, module, type, for_pubkey, payload, created_at, read_at)
 VALUES (?, ?, ?, ?, ?, ?, NULL);
 

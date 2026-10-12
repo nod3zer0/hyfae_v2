@@ -381,8 +381,14 @@ func TestSinkNotifier_PersistsOwnNotificationsForTheCenter(t *testing.T) {
 	if err := s2.Notify(context.Background(), ours); err != nil {
 		t.Fatalf("Notify with a failing store: %v", err)
 	}
-	if len(captured) != 1+1+1 {
-		t.Fatalf("sink captured %d events, want 3 (foreign suppressed, ours twice, ours once more despite the failing store)", len(captured))
+	// The forward gate: the two Notifications above with the failing
+	// store's real-repo twin (fresh=true on a persistence error keeps the
+	// live event flowing) and this third one with the failing store
+	// forward; the ECHO with the real store does not — the push stream
+	// re-alerts for nothing. 1 (ours) + 0 (echo suppressed) + 1 (failing
+	// store still forwards) = 2.
+	if len(captured) != 2 {
+		t.Fatalf("sink captured %d events, want 2 (ours, echo suppressed as duplicate, failing store still forwards)", len(captured))
 	}
 }
 
@@ -393,7 +399,9 @@ type failingNotifRepo struct {
 	err error
 }
 
-func (f failingNotifRepo) Save(context.Context, repository.StoredNotification) error { return f.err }
+func (f failingNotifRepo) Save(context.Context, repository.StoredNotification) (bool, error) {
+	return false, f.err
+}
 
 // TestStartEventPump_FollowScopesPostKinds proves the pump's wire split
 // (error-triage ticket 01, extended by implicit-endorsement ticket 03):

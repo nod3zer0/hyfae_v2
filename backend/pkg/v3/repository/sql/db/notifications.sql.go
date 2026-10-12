@@ -143,7 +143,7 @@ func (q *Queries) MarkNotificationRead(ctx context.Context, arg MarkNotification
 	return q.db.ExecContext(ctx, markNotificationRead, arg.ReadAt, arg.ID, arg.ForPubkey)
 }
 
-const saveNotification = `-- name: SaveNotification :exec
+const saveNotification = `-- name: SaveNotification :execresult
 INSERT OR IGNORE INTO notifications (id, module, type, for_pubkey, payload, created_at, read_at)
 VALUES (?, ?, ?, ?, ?, ?, NULL)
 `
@@ -157,8 +157,12 @@ type SaveNotificationParams struct {
 	CreatedAt int64
 }
 
-func (q *Queries) SaveNotification(ctx context.Context, arg SaveNotificationParams) error {
-	_, err := q.db.ExecContext(ctx, saveNotification,
+// INSERT OR IGNORE reports rows-affected 0 when the id already exists,
+// which the caller reads as "already filed": the content-derived id makes
+// the second insert a duplicate, and only a fresh row should be
+// re-forwarded to the live app.
+func (q *Queries) SaveNotification(ctx context.Context, arg SaveNotificationParams) (sql.Result, error) {
+	return q.db.ExecContext(ctx, saveNotification,
 		arg.ID,
 		arg.Module,
 		arg.Type,
@@ -166,5 +170,4 @@ func (q *Queries) SaveNotification(ctx context.Context, arg SaveNotificationPara
 		arg.Payload,
 		arg.CreatedAt,
 	)
-	return err
 }

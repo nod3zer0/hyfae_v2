@@ -1691,7 +1691,13 @@ func (p *Post) widenAuthorFeed(ctx context.Context, authors map[string]struct{},
 				if errors.Is(err, repository.ErrBlockedTag) {
 					continue
 				}
-				return nil
+				// The tag widen's own discipline: a storage failure is
+				// logged, not swallowed and not returned — the re-read
+				// gate below keys off a non-empty return, and a bare
+				// nil here would skip the re-read over what DID land,
+				// handing the user a stale feed with no trace of why.
+				slog.Error("post: ingest fetched author feed", "error", err)
+				continue
 			}
 			continue
 		}
@@ -1699,7 +1705,8 @@ func (p *Post) widenAuthorFeed(ctx context.Context, authors map[string]struct{},
 			if errors.Is(err, repository.ErrBlockedTag) {
 				continue
 			}
-			return nil
+			slog.Error("post: ingest fetched author feed", "error", err)
+			continue
 		}
 	}
 	return p.plannedRelayIDs(filter)

@@ -49,8 +49,10 @@ type Convergence struct {
 	// Buffered to one so a kicker never blocks on a busy Loop.
 	kick chan struct{}
 
-	tick <-chan time.Time
-	done chan struct{}
+	tick     <-chan time.Time
+	ticker   *time.Ticker // the handle behind tick, so Stop can release it
+	done     chan struct{}
+	loopDone chan struct{} // closed by Loop on exit; Stop waits on it
 }
 
 // NewConvergence creates a Convergence that reconciles conn's connection pool
@@ -65,6 +67,7 @@ func NewConvergence(conn *ConnectionManager, view *NetworkView, self string, fol
 		MaxRelays: maxCoverageRelays,
 		kick:      make(chan struct{}, 1),
 		done:      make(chan struct{}),
+		loopDone:  make(chan struct{}),
 	}
 }
 
@@ -108,7 +111,8 @@ func (c *Convergence) coverageWeight() func(pubkey string) float64 {
 // Start launches Loop in the background.
 func (c *Convergence) Start() error {
 	if c.tick == nil {
-		c.tick = time.NewTicker(5 * time.Minute).C
+		c.ticker = time.NewTicker(5 * time.Minute)
+		c.tick = c.ticker.C
 	}
 	go c.Loop()
 	return nil
@@ -118,6 +122,7 @@ func (c *Convergence) Start() error {
 // immediately on launch so a fresh process reaches the bootstrap set without
 // waiting a full tick.
 func (c *Convergence) Loop() {
+	defer close(c.loopDone)
 	c.converge()
 	for {
 		select {
@@ -131,9 +136,20 @@ func (c *Convergence) Loop() {
 	}
 }
 
-// Stop signals Loop to exit.
+// Stop signals Loop to exit. Deliberately NOT waiting for the loop
+// goroutine (unlike Healer's and DeliveryQueue's Stops): the first
+// converge can block on pathological dials — the exact hazard the FFI
+// root's TestInitDoesNotBlockOnPumpDials pins — and a Stop that waited
+// would hang shutdown behind them, the same reason the pump's own
+// hanging start self-cancels instead of being waited on. The
+// done-awareness inside converge is the other half: a pass that was
+// mid-run when Stop landed stops dialing at its next boundary rather
+// than re-dialing relays the caller is tearing down.
 func (c *Convergence) Stop() error {
 	close(c.done)
+	if c.ticker != nil {
+		c.ticker.Stop()
+	}
 	return nil
 }
 
@@ -156,6 +172,18 @@ func (c *Convergence) converge() {
 
 	allConnected := true
 	for _, r := range target {
+		// Shutdown-awareness: Stop can land mid-pass (it does not wait,
+		// by design — see its own doc), and dialing the rest of the
+		// target set after done is closed would re-establish relays the
+		// caller is concurrently tearing down (the FFI root's
+		// DisconnectAll). The in-flight dial itself still completes —
+		// a mid-dial shutdown is the pump's own documented window — but
+		// no NEW dial starts once the cycle is over.
+		select {
+		case <-c.done:
+			return
+		default:
+		}
 		if err := c.conn.Connect(r); err != nil {
 			allConnected = false
 		}

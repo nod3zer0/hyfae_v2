@@ -534,6 +534,7 @@ func (s sinkNotifier) Notify(ctx context.Context, n module.Notification) error {
 	if err != nil {
 		return err
 	}
+	fresh := true
 	if s.store != nil {
 		// Content-derived id: module + type + the payload bytes mean the
 		// same notification computed twice (a note re-ingested over a
@@ -545,16 +546,28 @@ func (s sinkNotifier) Notify(ctx context.Context, n module.Notification) error {
 		// directly), while the forwarded event carries the {for,
 		// payload} wrapper the Dart parser needs.
 		digest := sha256.Sum256([]byte(n.Module + "\x00" + n.Type + "\x00" + string(inner)))
-		if err := s.store.Save(ctx, repository.StoredNotification{
+		stored, err := s.store.Save(ctx, repository.StoredNotification{
 			ID:        hex.EncodeToString(digest[:]),
 			Module:    n.Module,
 			Type:      n.Type,
 			ForPubkey: n.For,
 			Payload:   string(inner),
 			CreatedAt: time.Now().Unix(),
-		}); err != nil {
+		})
+		if err != nil {
 			log.Printf("Failed to persist notification %s.%s: %v\n", n.Module, n.Type, err)
 		}
+		// The forward below is gated on the store's freshness verdict:
+		// the pump's dedup map is wiped wholesale at 4096, and a note
+		// re-observed after the wipe re-runs this whole ingest path —
+		// the store correctly holds one row, but an unconditional
+		// forward would re-alert the app for something the user already
+		// saw. A persistence error keeps fresh=true: the live event is
+		// the one thing a failed store must not also lose.
+		fresh = stored || err != nil
+	}
+	if !fresh {
+		return nil
 	}
 	wrapped, err := json.Marshal(struct {
 		For     any `json:"for"`
@@ -1491,6 +1504,16 @@ func shutdownLocked() {
 		convergence.Stop()
 		convergence = nil
 	}
+	// The engine goes down BEFORE the connections: an in-flight module
+	// handler that publishes through the network (the fulfiller answering
+	// a peer fetch, a delivery queue flush) silently loses its send path
+	// the moment DisconnectAll runs, and Shutdown is the drain that
+	// waits for exactly those handlers to finish. Order swapped from the
+	// historical DisconnectAll-first.
+	if eng != nil {
+		eng.Shutdown(context.Background())
+		eng = nil
+	}
 	if netConn != nil {
 		netConn.DisconnectAll()
 		netConn = nil
@@ -1499,10 +1522,6 @@ func shutdownLocked() {
 	netFollows = nil
 	netNotes = nil
 	selfPubkey = ""
-	if eng != nil {
-		eng.Shutdown(context.Background())
-		eng = nil
-	}
 	if store != nil {
 		store.Close()
 		store = nil
@@ -1530,7 +1549,21 @@ func eventLoop(reqQueue chan string, done chan struct{}) {
 // handleRequest dispatches one request and emits the FFI-specific
 // result/ack/error correlation event keyed by RequestID.
 func handleRequest(req EngineRequest) {
-	respPayload, err := eng.Handle(context.Background(), req.Module, req.Operation, req.Payload)
+	// Snapshot eng under lifecycleMu, the EnqueueRequest pattern: this
+	// goroutine's lifetime is not bounded by the engine's — shutdownLocked
+	// nils eng (and a later InitEngine replaces it) while requests
+	// dispatched moments before still run, and a bare package-var read
+	// would race that reassignment into a nil-pointer panic on a raw
+	// goroutine, killing the cgo process. A request that loses the race
+	// answers with an error event rather than crashing.
+	lifecycleMu.Lock()
+	e := eng
+	lifecycleMu.Unlock()
+	if e == nil {
+		emitError(req, "engine is shut down")
+		return
+	}
+	respPayload, err := e.Handle(context.Background(), req.Module, req.Operation, req.Payload)
 
 	if err != nil {
 		emitError(req, err.Error())

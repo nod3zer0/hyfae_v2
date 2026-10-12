@@ -400,15 +400,33 @@ func ingestComment(ctx module.Context, evt *nostr.Event) error {
 			// revision, tags can't be resolved — the same drop rule as an
 			// unknown note root.
 			rev, revErr := ctx.Store.Wiki().GetRevision(ctx, rootID)
-			if revErr != nil {
-				return nil // root not known locally; can't resolve tags for credit
-			}
-			root = network.Note{
-				ID:        rev.ID,
-				Kind:      wikiKindRevision,
-				Timestamp: time.Unix(rev.CreatedAt, 0).UTC(),
-				Author:    social.Contact{Node: social.NewNode(rev.AuthorPubkey, "")},
-				Tags:      rev.Tags,
+			if revErr == nil {
+				root = network.Note{
+					ID:        rev.ID,
+					Kind:      wikiKindRevision,
+					Timestamp: time.Unix(rev.CreatedAt, 0).UTC(),
+					Author:    social.Contact{Node: social.NewNode(rev.AuthorPubkey, "")},
+					Tags:      rev.Tags,
+				}
+			} else {
+				// ...and the merge-request bridge, resolveRoot's own third
+				// leg: a kind-8819 root lives only in wiki_merge_requests,
+				// never in notes. Without this leg a peer's comment on a
+				// merge request was silently dropped — the OTHER
+				// participant of the discussion never saw it, and no
+				// post.commented fired (a merge request has no tags of its
+				// own, so the comment inherits none, the same as an
+				// untagged post root).
+				mr, mrErr := ctx.Store.Wiki().GetMergeRequest(ctx, rootID)
+				if mrErr != nil {
+					return nil // root not known locally; can't resolve tags for credit
+				}
+				root = network.Note{
+					ID:        mr.ID,
+					Kind:      wikiKindMergeRequest,
+					Timestamp: time.Unix(mr.CreatedAt, 0).UTC(),
+					Author:    social.Contact{Node: social.NewNode(mr.ProposerPubkey, "")},
+				}
 			}
 		} else {
 			return err
@@ -438,7 +456,7 @@ func ingestComment(ctx module.Context, evt *nostr.Event) error {
 			For:  root.Author.Node.Pubkey,
 			Payload: struct {
 				CommentID string `json:"commentId"`
-				RootID     string `json:"rootId"`
+				RootID    string `json:"rootId"`
 				Author    string `json:"author"`
 				Excerpt   string `json:"excerpt"`
 			}{

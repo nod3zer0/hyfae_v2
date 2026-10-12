@@ -65,7 +65,7 @@ func (u *user) handle(t *testing.T, op string, req, resp any) {
 func (u *user) seed(t *testing.T, rows ...repository.StoredNotification) {
 	t.Helper()
 	for _, n := range rows {
-		if err := u.store.Notifications().Save(context.Background(), n); err != nil {
+		if _, err := u.store.Notifications().Save(context.Background(), n); err != nil {
 			t.Fatalf("Save %s: %v", n.ID, err)
 		}
 	}

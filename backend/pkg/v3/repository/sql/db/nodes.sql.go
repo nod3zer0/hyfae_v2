@@ -20,57 +20,45 @@ func (q *Queries) DeleteNode(ctx context.Context, pubkey string) error {
 }
 
 const getNode = `-- name: GetNode :one
-SELECT pubkey, description, name, avatar_url FROM nodes WHERE pubkey = ?
+SELECT pubkey, description, name, avatar_url, updated_at FROM nodes WHERE pubkey = ?
 `
-
-type GetNodeRow struct {
-	Pubkey      string
-	Description string
-	Name        string
-	AvatarUrl   string
-}
 
 // One author's profile row. name/avatar_url are the NIP-01 kind-0
 // metadata this node has seen for them (kind-0-profiles ticket 03);
 // updated_at is the winning event's created_at, the guard a stale
 // replayed edition cannot roll back.
-func (q *Queries) GetNode(ctx context.Context, pubkey string) (GetNodeRow, error) {
+func (q *Queries) GetNode(ctx context.Context, pubkey string) (Node, error) {
 	row := q.db.QueryRowContext(ctx, getNode, pubkey)
-	var i GetNodeRow
+	var i Node
 	err := row.Scan(
 		&i.Pubkey,
 		&i.Description,
 		&i.Name,
 		&i.AvatarUrl,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
 
 const listNodes = `-- name: ListNodes :many
-SELECT pubkey, description, name, avatar_url FROM nodes ORDER BY pubkey
+SELECT pubkey, description, name, avatar_url, updated_at FROM nodes ORDER BY pubkey
 `
 
-type ListNodesRow struct {
-	Pubkey      string
-	Description string
-	Name        string
-	AvatarUrl   string
-}
-
-func (q *Queries) ListNodes(ctx context.Context) ([]ListNodesRow, error) {
+func (q *Queries) ListNodes(ctx context.Context) ([]Node, error) {
 	rows, err := q.db.QueryContext(ctx, listNodes)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ListNodesRow{}
+	items := []Node{}
 	for rows.Next() {
-		var i ListNodesRow
+		var i Node
 		if err := rows.Scan(
 			&i.Pubkey,
 			&i.Description,
 			&i.Name,
 			&i.AvatarUrl,
+			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -182,13 +170,13 @@ func (q *Queries) SearchNodeEventIDs(ctx context.Context, arg SearchNodeEventIDs
 
 const searchNodes = `-- name: SearchNodes :many
 WITH matched AS (
-  SELECT pubkey, description, name, avatar_url,
+  SELECT pubkey, description, name, avatar_url, updated_at,
          (name != '' AND lower(name) LIKE '%' || lower(?) || '%') AS name_match
   FROM nodes
   WHERE (name != '' AND lower(name) LIKE '%' || lower(?) || '%')
      OR (pubkey LIKE ? || '%')
 )
-SELECT pubkey, description, name, avatar_url FROM matched
+SELECT pubkey, description, name, avatar_url, updated_at FROM matched
 ORDER BY name_match DESC, name, pubkey
 LIMIT ?
 `
@@ -205,6 +193,7 @@ type SearchNodesRow struct {
 	Description string
 	Name        string
 	AvatarUrl   string
+	UpdatedAt   int64
 }
 
 // Name substring + key prefix search over ingested kind-0 metadata
@@ -235,6 +224,7 @@ func (q *Queries) SearchNodes(ctx context.Context, arg SearchNodesParams) ([]Sea
 			&i.Description,
 			&i.Name,
 			&i.AvatarUrl,
+			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}
