@@ -20,7 +20,8 @@ Map<String, Object?> _postRow(String id, String content, String lang,
     'note': <String, Object?>{
       'ID': id,
       'Content': content,
-      'Lang': lang,
+      // network.Note's one lowercase wire key (json:"lang").
+      'lang': lang,
       'Author': <String, Object?>{
         'Node': <String, Object?>{'Pubkey': _authorPubkey},
       },

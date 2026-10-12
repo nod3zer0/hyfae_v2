@@ -37,6 +37,13 @@ class BackfillStatusBar extends ConsumerWidget {
         return _TimeoutBar(
           onDismiss: () => ref.read(backfillStatusProvider.notifier).clear(id),
         );
+      case BackfillState.settled:
+        // No v3 push will resolve this row (the provider's header gap):
+        // the fetch itself keeps running backend-side, but the bar says
+        // so honestly instead of spinning forever.
+        return _SettledBar(
+          onDismiss: () => ref.read(backfillStatusProvider.notifier).clear(id),
+        );
     }
   }
 }
@@ -127,6 +134,31 @@ class _TimeoutBar extends StatelessWidget {
         color: HyfaeColors.card,
         child: Text(
           AppLocalizations.of(context).backfillEndOfHistory,
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 11),
+        ),
+      ),
+    );
+  }
+}
+
+/// The no-push degrade (see BackfillState.settled): the query is still
+/// running backend-side, but no event will ever move this row, so the
+/// bar says what is actually true instead of a spinner forever.
+class _SettledBar extends StatelessWidget {
+  const _SettledBar({required this.onDismiss});
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onDismiss,
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        color: HyfaeColors.card,
+        child: Text(
+          AppLocalizations.of(context).backfillStillFetching,
           textAlign: TextAlign.center,
           style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 11),
         ),

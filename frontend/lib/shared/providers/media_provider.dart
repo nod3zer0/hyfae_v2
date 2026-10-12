@@ -73,40 +73,4 @@ class MediaPlane {
       return null;
     }
   }
-
-  /// Storage counters for the media plane (pinned own uploads vs cache).
-  Future<MediaStats> stats() async {
-    final Map<String, Object?> payload = await EngineHelper.sendQuery(
-      engine: _engine,
-      module: BackendEndpoints.mediaModule,
-      operation: BackendEndpoints.mediaStats,
-      payload: const <String, Object?>{},
-    );
-    return MediaStats(
-      totalBytes: _asInt(payload['totalBytes']),
-      pinnedBytes: _asInt(payload['pinnedBytes']),
-      pinnedCount: _asInt(payload['pinnedCount']),
-      cacheCount: _asInt(payload['cacheCount']),
-    );
-  }
-
-  static int _asInt(Object? v) {
-    if (v is int) return v;
-    if (v is num) return v.toInt();
-    return int.tryParse(v?.toString() ?? '') ?? 0;
-  }
-}
-
-class MediaStats {
-  const MediaStats({
-    this.totalBytes = 0,
-    this.pinnedBytes = 0,
-    this.pinnedCount = 0,
-    this.cacheCount = 0,
-  });
-
-  final int totalBytes;
-  final int pinnedBytes;
-  final int pinnedCount;
-  final int cacheCount;
 }

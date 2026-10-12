@@ -15,9 +15,12 @@ import '../../src/core/ffi/hyfae_engine.dart';
 /// Gap (ticket 24): no v3 code emits a `rendezvous`/`backfill_status` push yet —
 /// `wantlist.broadcast` publishes the want-list and returns a queryId/handle,
 /// but the receiving/completed/timeout transitions need the engine's push
-/// delivery (ticket 32). Until then this map stays empty and BackfillStatusBar
-/// renders nothing; the queryId is still the right key to watch once pushes land.
-enum BackfillState { started, receiving, completed, timeout }
+/// delivery (ticket 32). Until then, markStarted rows age into [BackfillState.settled]
+/// after [BackfillStatusNotifier.markStarted]'s window: the fetch continues in
+/// the background (the want-list is on the wire), but the bar stops promising
+/// a visible transition that no push will ever deliver. A future push emitter
+/// overwrites the row unchanged — the same key, the same states.
+enum BackfillState { started, receiving, completed, timeout, settled }
 
 class BackfillQueryStatus {
   const BackfillQueryStatus({
@@ -45,10 +48,29 @@ final backfillStatusProvider =
 class BackfillStatusNotifier extends Notifier<Map<String, BackfillQueryStatus>> {
   StreamSubscription<EngineEvent>? _subscription;
 
+  /// The settle timers markStarted schedules, by query id — cancelled
+  /// on dispose so a widget-test teardown (or provider invalidation)
+  /// never leaks a pending timer past the tree it belonged to.
+  final Map<String, Timer> _settleTimers = <String, Timer>{};
+
+  /// How long a markStarted row stays in the querying state before it
+  /// degrades to settled. The v2 backend's own deterministic window was
+  /// shorter than this; v3 has no push at all yet, so the exact number
+  /// only needs to outlast a healthy fetch (peers answering within
+  /// seconds) while not leaving the user staring at a spinner that no
+  /// event will ever resolve.
+  static const Duration _settleWindow = Duration(seconds: 30);
+
   @override
   Map<String, BackfillQueryStatus> build() {
     _subscription = ref.read(engineProvider).events.listen(_onEvent);
-    ref.onDispose(() => _subscription?.cancel());
+    ref.onDispose(() {
+      _subscription?.cancel();
+      for (final Timer t in _settleTimers.values) {
+        t.cancel();
+      }
+      _settleTimers.clear();
+    });
     return const {};
   }
 
@@ -98,6 +120,11 @@ class BackfillStatusNotifier extends Notifier<Map<String, BackfillQueryStatus>> 
   /// would report nothing even while a want-list is on the wire. The
   /// queryId is the same key the backend's transitions would use, so
   /// a future push emitter simply overwrites the row.
+  ///
+  /// Because no push will actually come, the row also schedules its own
+  /// degrade to [BackfillState.settled] after [_settleWindow] — the
+  /// fetch keeps running backend-side, but the bar stops promising a
+  /// transition that will never arrive.
   void markStarted(String queryId) {
     final updated = Map<String, BackfillQueryStatus>.from(state);
     updated[queryId] = BackfillQueryStatus(
@@ -105,6 +132,24 @@ class BackfillStatusNotifier extends Notifier<Map<String, BackfillQueryStatus>> 
       state: BackfillState.started,
     );
     state = updated;
+    _settleTimers.remove(queryId)?.cancel();
+    _settleTimers[queryId] = Timer(_settleWindow, () {
+      _settleTimers.remove(queryId);
+      // Only this row's still-started state degrades: a push (or a
+      // clear) landing in the window wins, and a settled row never
+      // resets to settled.
+      if (!ref.mounted) return;
+      final current = state[queryId];
+      if (current == null || current.state != BackfillState.started) return;
+      final next = Map<String, BackfillQueryStatus>.from(state);
+      next[queryId] = BackfillQueryStatus(
+        queryId: queryId,
+        state: BackfillState.settled,
+        newItemsCount: current.newItemsCount,
+        hasMore: current.hasMore,
+      );
+      state = next;
+    });
   }
 }
 

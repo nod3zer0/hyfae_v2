@@ -106,6 +106,7 @@
   "backfillHistoryFound": "Nalezena historie ({count})",
   "backfillHistoryFoundMore": "Nalezena historie ({count}+)",
   "backfillEndOfHistory": "Konec dostupné historie sítě",
+  "backfillStillFetching": "Načítání stále běží na pozadí — nové položky se objeví, jakmile dorazí",
   "genericError": "Chyba: {error}",
   "welcomeTitle": "Vítej v Hyfae",
   "commonCancel": "Zrušit",

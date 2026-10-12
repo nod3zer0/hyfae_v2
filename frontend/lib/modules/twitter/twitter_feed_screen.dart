@@ -454,29 +454,37 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           // Feed filter (ticket 05's dial sheet, re-meant by
-          // main-functions ticket 04). The icon visibly changes
-          // while a non-neutral composition is active, so "is the
-          // filter doing anything" is answerable from the chrome
-          // without opening the sheet.
-          Builder(
-            builder: (BuildContext context) {
-              final bool neutral =
-                  ref.watch(feedFilterProvider).filter.isNeutral;
-              return FloatingActionButton.small(
-                heroTag: 'feed_filter_fab',
-                tooltip: neutral
-                    ? l10n.feedFilterTooltip
-                    : l10n.feedFilteredTooltip,
-                backgroundColor: neutral
-                    ? HyfaeTokens.surfaceHighest
-                    : HyfaeTokens.accent,
-                foregroundColor: neutral ? HyfaeTokens.accent : HyfaeTokens.bg,
-                onPressed: _openFilterSheet,
-                child: Icon(neutral ? Icons.tune : Icons.filter_alt),
-              );
-            },
-          ),
-          const SizedBox(width: HyfaeTokens.space2),
+          // main-functions ticket 04). Composing slices only — the
+          // dials ride the tag-shaped feed requests' rank params, and
+          // All/Friends/Discovery are deliberately recency-first
+          // (ticket 04 answer 5: friends curated at follow time,
+          // discovery a bounded sample). Rendering the FAB there too
+          // would promise a recomposition those slices never do.
+          // Home with subscriptions composes via the multi-tag
+          // provider; Home with none IS All (the slice's own rule).
+          if (_slice is _TagSlice ||
+              _slice is _AggregateSlice ||
+              (_slice is _HomeSlice && subscribed.isNotEmpty)) ...<Widget>[
+            Builder(
+              builder: (BuildContext context) {
+                final bool neutral =
+                    ref.watch(feedFilterProvider).filter.isNeutral;
+                return FloatingActionButton.small(
+                  heroTag: 'feed_filter_fab',
+                  tooltip: neutral
+                      ? l10n.feedFilterTooltip
+                      : l10n.feedFilteredTooltip,
+                  backgroundColor: neutral
+                      ? HyfaeTokens.surfaceHighest
+                      : HyfaeTokens.accent,
+                  foregroundColor: neutral ? HyfaeTokens.accent : HyfaeTokens.bg,
+                  onPressed: _openFilterSheet,
+                  child: Icon(neutral ? Icons.tune : Icons.filter_alt),
+                );
+              },
+            ),
+            const SizedBox(width: HyfaeTokens.space2),
+          ],
           FloatingActionButton(
             heroTag: 'feed_fab',
             tooltip: l10n.feedComposeTooltip,

@@ -1,0 +1,102 @@
+// The composer's intent compass: with a mention set, the compass is an
+// evaluation of the mentioned post (the thread screen's reply rule,
+// applied to the composer's own target) — the submit must send
+// rating.rate for the mentioned id. Without a mention, the compass
+// control is absent entirely (there is nothing for it to rate; the old
+// shape rendered a control whose state the submit discarded).
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:frontend/src/core/contracts/backend_contracts.dart';
+import 'package:frontend/modules/twitter/twitter_compose_screen.dart';
+import 'package:frontend/shared/widgets/compass_grid.dart';
+
+import 'localized_app_harness.dart';
+
+void main() {
+  testWidgets('a mention with the compass set rates the mentioned post '
+      'on submit', (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final List<EngineRequest> sent = <EngineRequest>[];
+
+    await pumpLocalizedApp(
+      tester,
+      const TwitterComposeScreen(),
+      responses: const <String, Map<String, Object?>>{
+        'post.suggestTags': <String, Object?>{
+          'suggestions': <Object>[],
+        },
+      },
+      onSend: (EngineRequest request) => sent.add(request),
+    );
+    await tester.pumpAndSettle();
+
+    // Without a mention the compass toggle is absent — the control only
+    // exists when there is a mention for it to rate.
+    expect(find.text('Add intent'), findsNothing);
+
+    // Open the mention row, enter a post id.
+    await tester.tap(find.text('Mention a post'));
+    await tester.pumpAndSettle();
+    final Finder mentionField =
+        find.byType(TextField).at(1); // 0 is the content field
+    await tester.enterText(mentionField, 'mentioned-post-id');
+    await tester.pumpAndSettle();
+
+    // Now the compass toggle exists; open it.
+    expect(find.text('Add intent'), findsOneWidget);
+    await tester.tap(find.text('Add intent'));
+    await tester.pumpAndSettle();
+
+    // Set the compass off-center so the rating is non-neutral. A tap,
+    // not a drag: the composer is a vertical scrollable and a drag
+    // gesture gets claimed by the scroll — the compass's own onTapDown
+    // handler takes the position and moves the marker just the same.
+    await tester.ensureVisible(find.byType(CompassGrid));
+    await tester.pumpAndSettle();
+    final Offset center = tester.getCenter(find.byType(CompassGrid));
+    await tester.tapAt(center + const Offset(50, -50));
+    await tester.pumpAndSettle();
+
+    // Submit (scrolled into view first: the compass opened above
+    // pushed the submit row below the fold).
+    await tester.enterText(
+        find.byType(TextField).first, 'a post with intent');
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Sprout'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sprout'));
+    await tester.pumpAndSettle(const Duration(seconds: 1));
+
+    // The rating rode the submit: rating.rate for the mentioned id,
+    // with the compass's (x, y) mapped onto agreement/quality.
+    final EngineRequest rate = sent.firstWhere(
+      (EngineRequest r) =>
+          r.module == 'rating' && r.operation == 'rate',
+      orElse: () => fail('no rating.rate was sent on submit'),
+    );
+    expect(rate.payload['postId'], 'mentioned-post-id');
+    expect(rate.payload['agreement'], greaterThan(0));
+    expect(rate.payload['quality'], greaterThan(0.5));
+  });
+
+  testWidgets('without a mention there is no compass to set',
+      (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    await pumpLocalizedApp(
+      tester,
+      const TwitterComposeScreen(),
+      responses: const <String, Map<String, Object?>>{
+        'post.suggestTags': <String, Object?>{
+          'suggestions': <Object>[],
+        },
+      },
+    );
+    await tester.pumpAndSettle();
+
+    // The mention row is closed; the compass toggle must not render.
+    expect(find.text('Add intent'), findsNothing);
+    expect(find.byType(CompassGrid), findsNothing);
+  });
+}

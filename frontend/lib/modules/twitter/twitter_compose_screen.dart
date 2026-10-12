@@ -10,8 +10,10 @@ import '../../shared/models/post.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/compass_grid.dart';
 import '../../shared/widgets/related_posts_rail.dart';
+import '../../shared/engine_provider.dart';
 import '../../shared/providers/media_provider.dart';
 import '../../shared/providers/topic_provider.dart';
+import '../trust/rating_service.dart';
 import 'model_download_provider.dart';
 import 'edition_display.dart';
 import 'post_language_provider.dart';
@@ -463,6 +465,23 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
       // Tags used in a real post feed the local suggestion list.
       for (final tag in _selectedTags) {
         await ref.read(tagSuggestionsProvider.notifier).recordUsed(tag);
+      }
+
+      // A mention with the compass set is also an evaluation of the
+      // mentioned post — the thread screen's reply rule, applied to the
+      // composer's own target (the mentioned post is what the compass
+      // can rate here). Best-effort after the create: the post is
+      // published either way, and a failed rating is not worth losing
+      // the compose over.
+      if (_showIntent && mentionsPostId.isNotEmpty) {
+        try {
+          await RatingService.rate(
+            engine: ref.read(engineProvider),
+            postId: mentionsPostId,
+            agreement: _intentX.clamp(-1.0, 1.0),
+            quality: ((_intentY + 1) / 2).clamp(0.0, 1.0),
+          );
+        } catch (_) {}
       }
 
       if (mounted) {
@@ -1063,45 +1082,55 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
 
               const SizedBox(height: 12),
 
-              // Intent toggle
-              InkWell(
-                onTap: () => setState(() => _showIntent = !_showIntent),
-                borderRadius: BorderRadius.circular(8),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: _showIntent ? HyfaeColors.accentDim : HyfaeColors.card,
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(
-                      color: _showIntent ? HyfaeColors.accent : HyfaeColors.border,
-                      width: 0.5,
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        _showIntent ? Icons.compass_calibration : Icons.compass_calibration_outlined,
-                        size: 16,
-                        color: _showIntent ? HyfaeColors.accent : HyfaeColors.textMuted,
+              // Intent toggle. Only with a mention set: the composer's
+              // compass is an evaluation of the MENTIONED post (the
+              // thread screen's rule — "replying with the compass set
+              // is also an evaluation of the post being replied to" —
+              // the mention is the composer's reply-target analog), so
+              // without one there is nothing for it to rate and the
+              // control would be inert.
+              if (_showMention) ...[
+                const SizedBox(height: 12),
+                InkWell(
+                  onTap: () => setState(() => _showIntent = !_showIntent),
+                  borderRadius: BorderRadius.circular(8),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: _showIntent ? HyfaeColors.accentDim : HyfaeColors.card,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: _showIntent ? HyfaeColors.accent : HyfaeColors.border,
+                        width: 0.5,
                       ),
-                      const SizedBox(width: 6),
-                      Text(
-                        _showIntent
-                            ? l10n.composeIntentSet
-                            : l10n.composeAddIntent,
-                        style: TextStyle(
-                          fontSize: 11,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          _showIntent ? Icons.compass_calibration : Icons.compass_calibration_outlined,
+                          size: 16,
                           color: _showIntent ? HyfaeColors.accent : HyfaeColors.textMuted,
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 6),
+                        Text(
+                          _showIntent
+                              ? l10n.composeIntentSet
+                              : l10n.composeAddIntent,
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: _showIntent ? HyfaeColors.accent : HyfaeColors.textMuted,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
+              ],
 
-              // Compass grid
-              if (_showIntent) ...[
+              // Compass grid (see the toggle above: only meaningful
+              // when a mention names the post being evaluated).
+              if (_showMention && _showIntent) ...[
                 const SizedBox(height: 12),
                 CompassGrid(
                   x: _intentX,

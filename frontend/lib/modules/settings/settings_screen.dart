@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../../shared/engine/engine_helper.dart';
@@ -184,7 +185,21 @@ class SettingsScreen extends StatelessWidget {
                 // The version string itself is data, not copy: it must
                 // render byte-identically in every locale (release notes,
                 // bug reports and the store listing all quote it verbatim).
-                subtitle: const Text('v0.2.0-alpha'),
+                // PackageInfo reads the build's real version (pubspec's
+                // version + build number) — the hardcoded string went
+                // stale the moment the first build shipped.
+                subtitle: FutureBuilder<PackageInfo>(
+                  future: PackageInfo.fromPlatform(),
+                  builder: (BuildContext context,
+                      AsyncSnapshot<PackageInfo> snapshot) {
+                    final PackageInfo? info = snapshot.data;
+                    return Text(
+                      info == null
+                          ? '...'
+                          : 'v${info.version}+${info.buildNumber}',
+                    );
+                  },
+                ),
               ),
             ],
           ),

@@ -506,6 +506,10 @@
   "@backfillEndOfHistory": {
     "description": "Archive-mode status bar when the backfill query timed out with nothing more available."
   },
+  "backfillStillFetching": "Still fetching in the background — new items appear as they arrive",
+  "@backfillStillFetching": {
+    "description": "Archive-mode status bar after a locally-launched backfill query has been on the wire a while with no push status (the v3 engine emits none yet): the fetch continues, the bar stops spinning."
+  },
   "genericError": "Error: {error}",
   "@genericError": {
     "description": "Fallback error body of AsyncStateBuilder when a screen passes no custom error builder.",

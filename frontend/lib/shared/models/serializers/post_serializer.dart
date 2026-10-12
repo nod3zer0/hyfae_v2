@@ -116,12 +116,13 @@ class PostSerializer {
           engagement['repostedBySelf'] as bool? ?? false,
       tags: tags,
       parentId: ((note['ReplyTo'] as Map?)?['ID'])?.toString(),
-      // The self-declared language (i18n ticket 03): network.Note
-      // marshals Go-cased with omitempty, so absent means
+      // The self-declared language (i18n ticket 03): network.Note is
+      // Go-cased on the wire EXCEPT its two tagged fields — json:"lang"
+      // and json:"anchor" — so the key here is lowercase. Absent means
       // unspecified — never "English".
-      lang: (note['Lang']?.toString().isEmpty ?? true)
+      lang: (note['lang']?.toString().isEmpty ?? true)
           ? null
-          : note['Lang']?.toString(),
+          : note['lang']?.toString(),
       // The edition-group key (i18n tickets 04/06): a flat engagement
       // sibling of the note, present only on feed rows whose post has
       // editions. Absent means monolingual — or a payload from a path

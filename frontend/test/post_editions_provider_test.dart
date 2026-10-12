@@ -15,7 +15,9 @@ Map<String, Object?> _feedRow({String? editionRoot}) {
         'Node': <String, Object?>{'Pubkey': 'authorpk'},
       },
       'Timestamp': '2026-01-01T00:00:00Z',
-      'Lang': 'cs',
+      // network.Note's one lowercase wire key (json:"lang") — the
+      // serializer fixture must match the real wire shape, not Go casing.
+      'lang': 'cs',
     },
     'repostCount': 0,
     'repostedBySelf': false,

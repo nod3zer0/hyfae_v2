@@ -28,3 +28,16 @@ behaviorally dead), whose findings land as their own tickets here.
   (8818 kind + anchor lowercase key + the SetDTagSearcher hook so
   peers can answer d-tag wants), tappable wiki-graph backlinks,
   and the dedicated wiki.byDTag op for wikilink resolution.
+- [04-feed-search-settings-audit](issues/04-feed-search-settings-audit.md)
+  — done 2026-10-12: audit of feed/search/settings/media — the post
+  language key (serializer read 'Lang', the wire emits lowercase
+  'lang' — the understood-languages filter, the language chip, and
+  edition display all dead behind it), the composer's inert intent
+  compass (now rates the mentioned post on submit, the thread
+  screen's rule), the filter FAB promising composition on
+  recency-first slices (now composing-slices only), the backfill
+  bar spinning forever (now degrades to an honest still-fetching
+  state after 30s), the stale hardcoded version tile (now reads
+  the real build version), and the dead MediaPlane.stats method
+  (dropped; the op stays in the manifest). Search came back fully
+  green.
