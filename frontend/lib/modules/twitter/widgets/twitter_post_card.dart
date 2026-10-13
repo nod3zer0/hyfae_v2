@@ -7,7 +7,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
 import '../../../shared/l10n/locale_provider.dart';
-import '../../../shared/models/context_note.dart';
 import '../../../shared/models/post.dart';
 import '../../../shared/models/profile.dart';
 import '../../../shared/providers/post_editions_provider.dart';
@@ -24,7 +23,6 @@ import '../../../shared/widgets/action_button.dart';
 import '../../../shared/widgets/add_context_sheet.dart';
 import 'moderation_sheet.dart';
 import 'tag_repair_sheet.dart';
-import '../../../shared/widgets/aggregated_context_box.dart';
 import '../../../shared/widgets/avatar_widget.dart';
 import '../../../shared/widgets/compass_grid.dart';
 import '../../../shared/widgets/content_rating_mixin.dart';
@@ -53,7 +51,6 @@ class TwitterPostCard extends ConsumerStatefulWidget {
     this.onOpen,
     this.onStartThread,
     this.onReplyTo,
-    this.aggregatedContext,
     this.onTapAuthor,
     this.onTapTag,
     this.onRated,
@@ -91,7 +88,6 @@ class TwitterPostCard extends ConsumerStatefulWidget {
   /// post's new aggregate instead of the stale one; lvp-finishing
   /// ticket 03's symptom A).
   final VoidCallback? onRated;
-  final AggregatedContext? aggregatedContext;
 
   @override
   ConsumerState<TwitterPostCard> createState() => _TwitterPostCardState();
@@ -442,9 +438,6 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
     final String initials = (widget.post.author.nickname ?? 'AN').length >= 2
         ? (widget.post.author.nickname ?? 'AN').substring(0, 2).toUpperCase()
         : (widget.post.author.nickname ?? 'AN').toUpperCase();
-
-    final AggregatedContext? effectiveContext =
-        widget.post.aggregatedContext ?? widget.aggregatedContext;
 
     // The labels read (wayfinder ticket 02): one watch for every
     // acting effect — the spam hide over the prose, the nsfw blur, the
@@ -856,13 +849,6 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                 ),
               ),
             ],
-
-            // Aggregated context (quote posts as fact-check boxes)
-            if (!showCompass && effectiveContext != null)
-              AggregatedContextBox(
-                aggregatedContext: effectiveContext,
-                onHelpful: () {},
-              ),
 
             // Attached wiki article(s), if this post has been escalated to wiki
             if (!showCompass)

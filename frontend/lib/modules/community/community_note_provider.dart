@@ -78,6 +78,13 @@ class CommunityNotesController extends Notifier<CommunityNotesState> {
   }
 
   Future<void> refresh() async {
+    // Refresh-generation guard (comment_thread_provider's rule): the
+    // autoDispose provider can be torn down while the query is in
+    // flight (screen popped mid-load), and a bare state= after dispose
+    // throws UnmountedRefException. Also supersedes an in-flight
+    // refresh with the latest one, so a slow older load never
+    // overwrites a newer one's result.
+    final generation = ++_refreshGeneration;
     try {
       final payload = await EngineHelper.sendQuery(
         engine: ref.read(engineProvider),
@@ -85,6 +92,7 @@ class CommunityNotesController extends Notifier<CommunityNotesState> {
         operation: BackendEndpoints.communityList,
         payload: <String, Object?>{'postId': postId},
       );
+      if (!ref.mounted || generation != _refreshGeneration) return;
       final List<CommunityNoteView> notes =
           (payload['notes'] as List? ?? <Object>[])
               .whereType<Map>()
@@ -95,9 +103,12 @@ class CommunityNotesController extends Notifier<CommunityNotesState> {
     } catch (_) {
       // Degrade to an empty note row, never a stuck spinner — the
       // author's own rating card's rule.
+      if (!ref.mounted || generation != _refreshGeneration) return;
       state = const CommunityNotesState(loading: false);
     }
   }
+
+  int _refreshGeneration = 0;
 
   /// Attaches (or replaces, by address — one note per person per
   /// post) this user's community note on the post. [anchor] carries

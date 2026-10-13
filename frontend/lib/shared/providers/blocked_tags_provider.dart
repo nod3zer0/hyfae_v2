@@ -25,6 +25,14 @@ final blockedTagsProvider =
 );
 
 class BlockedTagsController extends Notifier<List<String>> {
+  // The load-generation rule (the comment thread's own fix): _load runs
+  // a 4s engine query, and a block/unblock during that window left the
+  // load's write landing AFTER the optimistic mutation - silently
+  // reverting the UI to the stale backend list until the next reload
+  // (the backend held the true verdict; only the UI lied). A mutation
+  // bumps the generation, so the in-flight load's write is dropped.
+  int _loadGeneration = 0;
+
   @override
   List<String> build() {
     unawaited(_load());
@@ -32,6 +40,7 @@ class BlockedTagsController extends Notifier<List<String>> {
   }
 
   Future<void> _load() async {
+    final generation = ++_loadGeneration;
     try {
       final Map<String, dynamic> resp = await EngineHelper.sendQuery(
         engine: ref.read(engineProvider),
@@ -43,6 +52,7 @@ class BlockedTagsController extends Notifier<List<String>> {
         for (final dynamic t in (resp['blocked'] as List? ?? <dynamic>[]))
           t.toString(),
       ];
+      if (!ref.mounted || generation != _loadGeneration) return;
       state = blocked;
     } on Exception catch (e) {
       // A failed read leaves the list empty; blocking again rewrites it.
@@ -57,6 +67,9 @@ class BlockedTagsController extends Notifier<List<String>> {
   /// invalidations; this provider's state is what they read.
   Future<bool> blockTag(String tag) async {
     if (tag.isEmpty || state.contains(tag)) return state.contains(tag);
+    // Supersede any in-flight load: the optimistic write below is the
+    // freshest verdict the UI will see until the next explicit load.
+    ++_loadGeneration;
     final List<String> previous = state;
     state = <String>[...state, tag];
     try {
@@ -77,6 +90,8 @@ class BlockedTagsController extends Notifier<List<String>> {
   /// Unblocks a tag (lossy: nothing carrying it was stored during the
   /// block, so it starts cold). Same optimistic shape as blockTag.
   Future<bool> unblockTag(String tag) async {
+    // Same supersede rule as blockTag.
+    ++_loadGeneration;
     final List<String> previous = state;
     state = state.where((t) => t != tag).toList();
     try {

@@ -38,12 +38,20 @@ class FollowsController extends Notifier<AsyncValue<List<String>>> {
   }
 
   Future<void> _refresh() async {
+    // Refresh-generation guard (comment_thread_provider's rule): the
+    // provider can be disposed while the list query is in flight, and
+    // a bare state= after dispose throws UnmountedRefException. The
+    // generation also supersedes an in-flight refresh with the latest
+    // one, so a slow older load never overwrites a newer result.
+    final generation = ++_refreshGeneration;
     try {
       final payload = await EngineHelper.sendQuery(
         engine: ref.read(engineProvider),
         module: BackendEndpoints.followModule,
         operation: BackendEndpoints.followList,
       );
+
+      if (!ref.mounted || generation != _refreshGeneration) return;
 
       final Object? pubkeysRaw = payload['pubkeys'];
       final List<String> pubkeys = <String>[];
@@ -57,9 +65,12 @@ class FollowsController extends Notifier<AsyncValue<List<String>>> {
       }
       state = AsyncValue<List<String>>.data(pubkeys);
     } catch (e, st) {
+      if (!ref.mounted || generation != _refreshGeneration) return;
       state = AsyncValue<List<String>>.error(e, st);
     }
   }
+
+  int _refreshGeneration = 0;
 
   bool isFollowing(String pubkey) =>
       state.value?.contains(pubkey) ?? false;

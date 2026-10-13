@@ -19,8 +19,11 @@ typedef _EventCallbackNative = Void Function(Pointer<Utf8>);
 /// callback from any goroutine-bound OS thread. Dart posts the call onto the
 /// owning isolate's event loop automatically.
 ///
-/// **Memory note**: the pointer passed to [_onNativeEvent] is owned by the
-/// Go CGo runtime. Dart must NOT free it.
+/// **Memory note**: the pointer passed to [_onNativeEvent] is owned by
+/// Dart after the callback — the code below frees it with
+/// `hy_free_string` once the bytes are copied (the Go side's own
+/// contract, main.go: "Dart will call hy_free_string when it's done
+/// copying"). The pointer is NOT owned by the Go CGo runtime.
 class HyfaeEventBridge {
   HyfaeEventBridge(this._bindings);
 

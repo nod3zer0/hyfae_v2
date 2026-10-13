@@ -29,20 +29,17 @@ land here as tickets.
   split swarm/v3 media caches (design decision), retention
   stranger-comment budget (needs a spec answer), readout exclusion
   (deliberate per ListNotes' doc).
-- 07-codebase-review-frontend-plumbing — the frontend shared-plumbing
-  reviewer: engine_helper requestId same-ms collisions (both waiters
-  consume the first response); .timeout does not cancel the
-  firstWhere subscription (listener leak per timeout); comment
-  thread/blocked-tags providers lack race + mounted guards; dead
-  aggregated-context feature (no writer); wasm worker event race at
-  startup (events dropped before onEvent attaches) + shutdown never
-  closes the controller; Go EnqueueRequest drops silently on
-  queue-full while hy_send_json returns success; swarmCommunity
-  swallows errors into empty; misdocumented event-pointer ownership;
-  quote dialog controller leak; media_downloader no timeout;
-  retention storedPosts dead key; negotiation_status dead model;
-  backfill_status snake_case keys vs the camelCase convention. TO
-  VERIFY AND FIX.
+- 07-codebase-review-frontend-plumbing — FIXED AND LANDED (see
+  issues/07-codebase-review-frontend-plumbing.md): 14 items (requestId
+  counter, subscription detach — with the not-awaited cancel lesson
+  the awaiting version failed 39 tests through —, provider
+  mounted/generation guards incl. community-note + follows ones the
+  repro surfaced, dead aggregated-context deleted, wasm event buffer
+  + shutdown close, EnqueueRequest honest status both tiers,
+  swarmCommunity throw, media timeout, negotiation_status deleted,
+  dual-spelling backfill keys, ownership comment). The report's
+  retention storedPosts claim REFUTED (backend emits the key;
+  verified by hand).
 - 08-codebase-review-feed-fab — the ticket-04 change reviewer: the
   FAB gating (fix 3 of ticket 04) removed the ONLY feed-screen entry
   to the understood-languages filter on non-composing slices (the

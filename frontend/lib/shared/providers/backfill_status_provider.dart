@@ -82,7 +82,13 @@ class BackfillStatusNotifier extends Notifier<Map<String, BackfillQueryStatus>> 
       return;
     }
 
-    final queryId = event.payload['query_id']?.toString();
+    // The v2 wantlist emitter (the only emitter that ever existed)
+    // writes snake_case keys; a future v3 emitter would naturally ride
+    // the codebase's camelCase json-tag convention (BroadcastResponse's
+    // queryId). Both spellings read so whichever lands, the push works.
+    String? keyOf(String snake, String camel) =>
+        (event.payload[snake] ?? event.payload[camel])?.toString();
+    final queryId = keyOf('query_id', 'queryId');
     if (queryId == null) return;
 
     final rawState = event.payload['state']?.toString();
@@ -99,8 +105,12 @@ class BackfillStatusNotifier extends Notifier<Map<String, BackfillQueryStatus>> 
     updated[queryId] = BackfillQueryStatus(
       queryId: queryId,
       state: parsedState,
-      newItemsCount: (event.payload['new_items_count'] as num?)?.toInt() ?? 0,
-      hasMore: event.payload['has_more'] == true,
+      newItemsCount:
+          ((event.payload['new_items_count'] ?? event.payload['newItemsCount'])
+                  as num?)
+              ?.toInt() ??
+              0,
+      hasMore: (event.payload['has_more'] ?? event.payload['hasMore']) == true,
     );
     state = updated;
   }

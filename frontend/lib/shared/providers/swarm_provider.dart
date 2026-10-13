@@ -194,7 +194,15 @@ final swarmCommunityProvider =
     type: EngineOperationType.query,
   );
 
-  if (event.type == 'error') return [];
+  // Surface backend errors instead of silently rendering as "no one
+  // here" — the exact swallowed-error class the cached-media provider
+  // below deliberately throws on (an engine error and a genuinely
+  // empty community must not look identical).
+  if (event.type == 'error') {
+    throw Exception(
+      event.payload['message']?.toString() ?? 'stats.community failed',
+    );
+  }
 
   final list = event.payload['result'];
   if (list is! List) {

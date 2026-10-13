@@ -69,6 +69,12 @@ class WasmHyfaeEngine implements HyfaeEngine {
   Future<void> shutdown() async {
     if (!_initialized) return;
     await hyfaeWorkerBridge!.shutdown().toDart;
+    // Close the broadcast controller so subscribers' stream-done futures
+    // resolve and pending listener callbacks are released — shutdown
+    // that leaves the stream open leaks every provider still holding
+    // a subscription. _deliver's isClosed guard covers events racing
+    // this close.
+    await _controller.close();
     _initialized = false;
   }
 

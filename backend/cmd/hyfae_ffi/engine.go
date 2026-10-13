@@ -1450,7 +1450,13 @@ func startRelayRobustness(self string, store repository.Store,
 	netHealer = healer
 }
 
-func EnqueueRequest(reqJSON string) {
+// EnqueueRequest hands a request envelope to the event loop. It
+// returns false when the request was NOT enqueued — either the engine
+// is shut down (queue torn down) or the 100-slot buffer is full. The
+// FFI/wasm exports translate that into a non-zero hy_send_json status;
+// callers that cannot see a return (statement-style call sites) still
+// get the loud log line below.
+func EnqueueRequest(reqJSON string) bool {
 	// Snapshot reqQueue under lifecycleMu rather than reading the
 	// package-level var directly: shutdownLocked can reassign it to nil
 	// (and a later InitEngine to a fresh channel) concurrently, and the
@@ -1460,12 +1466,15 @@ func EnqueueRequest(reqJSON string) {
 	q := reqQueue
 	lifecycleMu.Unlock()
 
-	if q != nil {
-		select {
-		case q <- reqJSON:
-		default:
-			log.Println("Request queue full, dropping request")
-		}
+	if q == nil {
+		return false
+	}
+	select {
+	case q <- reqJSON:
+		return true
+	default:
+		log.Println("Request queue full, dropping request")
+		return false
 	}
 }
 

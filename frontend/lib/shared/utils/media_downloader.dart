@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
@@ -9,9 +10,16 @@ import 'package:path_provider/path_provider.dart';
 /// own documents directory — still on-disk and inspectable via a file
 /// manager, just not indexed in the system gallery/Downloads app.
 ///
-/// Returns the saved file's full path, or null on failure.
+/// The fetch is bounded (30s): a stalled URL must fail with the null
+/// degrade, not hang the caller's await indefinitely. Returns the saved
+/// file's full path, or null on failure.
 Future<String?> downloadMediaToDisk(String url, String suggestedFileName) async {
-  final response = await http.get(Uri.parse(url));
+  final http.Response response;
+  try {
+    response = await http.get(Uri.parse(url)).timeout(_fetchTimeout);
+  } on TimeoutException {
+    return null; // a stalled server is the same degrade as a failed one
+  }
   if (response.statusCode != 200) return null;
 
   final dir = await getDownloadsDirectory() ?? await getApplicationDocumentsDirectory();
@@ -20,6 +28,11 @@ Future<String?> downloadMediaToDisk(String url, String suggestedFileName) async 
   await file.writeAsBytes(response.bodyBytes);
   return path;
 }
+
+/// The media fetch ceiling: long enough for a slow large attachment on a
+/// mobile link, short enough that a stalled server fails the download
+/// instead of parking the caller's await forever.
+const Duration _fetchTimeout = Duration(seconds: 30);
 
 /// Best-effort filename for a media attachment: sha256 prefix (falls back to
 /// a timestamp if unknown) plus an extension derived from its mime type.

@@ -50,6 +50,7 @@ function idbSet(key, value) {
   let worker = null;
   let initPromise = null;
   let eventSink = null;
+  let pendingEvents = [];
   let sendSeq = 0;
 
   // Storage durability: request persistent storage for this origin
@@ -112,7 +113,14 @@ function idbSet(key, value) {
             const msg = e.data;
             switch (msg.t) {
               case "event":
+                // The worker starts emitting as soon as its engine boots
+                // (subscriptions fan out before init() resolves on the
+                // Dart side, which is what assigns onEvent). Buffer
+                // until then; the setter flushes on attach. Broadcast
+                // streams never buffer for late subscribers — this glue
+                // is the seam that owes the backstop.
                 if (eventSink) eventSink(msg.json);
+                else pendingEvents.push(msg.json);
                 break;
               case "error":
                 console.error("[hyfae worker]", msg.message);
@@ -256,6 +264,13 @@ function idbSet(key, value) {
 
     set onEvent(fn) {
       eventSink = fn;
+      // Flush anything the worker emitted before the sink attached
+      // (init() resolving races the engine's first subscription pushes).
+      if (fn && pendingEvents.length > 0) {
+        const queued = pendingEvents;
+        pendingEvents = [];
+        for (const json of queued) fn(json);
+      }
     },
   };
 })();

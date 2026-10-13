@@ -7,6 +7,17 @@ import '../../src/core/contracts/backend_contracts.dart';
 /// Wraps the common pattern of sending a request and waiting for a response,
 /// used across 37+ locations in the codebase
 class EngineHelper {
+  /// Monotonically increasing request id source. A wall-clock
+  /// millisecond timestamp collided whenever two calls to the same
+  /// module.operation landed in the same millisecond — both waiters'
+  /// firstWhere predicates matched the FIRST response to arrive, so
+  /// each waiter could consume the other's data while the second
+  /// response matched nobody. Burst screens (a feed refresh firing
+  /// post.feed + tag aggregates + engagement queries on one frame)
+  /// make same-ms collisions routine, so the id is a counter, never
+  /// a clock.
+  static int _nextRequestId = 0;
+
   /// Sends a request and waits for the matching response event
   ///
   /// Returns the response event (either 'result' or 'error' type)
@@ -18,29 +29,51 @@ class EngineHelper {
     Map<String, Object?>? payload,
     Duration timeout = const Duration(seconds: 4),
   }) async {
-    final reqId = DateTime.now().millisecondsSinceEpoch;
+    final reqId = ++_nextRequestId;
 
     // Subscribed *before* send() is awaited: engine.events is a broadcast
     // stream, which never buffers for late subscribers. An engine that
     // can respond synchronously within send() itself (e.g. a test double)
     // would otherwise emit its event with nobody listening yet, and this
     // would wait out the full timeout for an event that already happened.
-    final futureEvent = engine.events
-        .firstWhere(
-          (e) =>
-              e.module == module &&
-              e.operation == operation &&
-              e.requestId == reqId &&
-              // 'ack' is what the backend sends for a successful command whose
-              // handler returns a nil payload (see cmd/hyfae_ffi/engine.go's
-              // handleRequest) — commands with no data to return never produce a
-              // 'result' event, so omitting 'ack' here made every such command
-              // time out unconditionally regardless of backend speed.
-              (e.type == 'result' || e.type == 'error' || e.type == 'ack'),
-        )
-        .timeout(timeout);
+    //
+    // The listener is an explicit subscription, cancelled in whenComplete:
+    // .timeout() on firstWhere's future abandons the WAIT but leaves the
+    // underlying predicate listener attached to the broadcast stream —
+    // for a request whose response never arrives (a dropped request, a
+    // slow op) that listener inspected every subsequent event forever.
+    // Repeated timeouts accumulated listeners; now the timeout path
+    // detaches.
+    late final StreamSubscription<EngineEvent> subscription;
+    final completer = Completer<EngineEvent>();
+    subscription = engine.events.listen(
+      (e) {
+        if (e.module == module &&
+            e.operation == operation &&
+            e.requestId == reqId &&
+            // 'ack' is what the backend sends for a successful command whose
+            // handler returns a nil payload (see cmd/hyfae_ffi/engine.go's
+            // handleRequest) — commands with no data to return never produce a
+            // 'result' event, so omitting 'ack' here made every such command
+            // time out unconditionally regardless of backend speed.
+            (e.type == 'result' || e.type == 'error' || e.type == 'ack')) {
+          if (!completer.isCompleted) completer.complete(e);
+        }
+      },
+      onError: (Object e) {
+        if (!completer.isCompleted) completer.completeError(e);
+      },
+      onDone: () {
+        if (!completer.isCompleted) {
+          completer.completeError(
+            StateError('engine event stream closed before the response'),
+          );
+        }
+      },
+    );
+    final futureEvent = completer.future.timeout(timeout);
 
-    await engine.send(
+    final int sendStatus = await engine.send(
       EngineRequest(
         requestId: reqId,
         module: module,
@@ -49,8 +82,37 @@ class EngineHelper {
         payload: payload ?? {},
       ),
     );
+    if (sendStatus != 0) {
+      // The engine itself refused the request (hy_send_json returns
+      // non-zero on a full request buffer or a torn-down engine) — no
+      // response event can ever arrive, so fail fast rather than wait
+      // out the timeout. The abandoned wait future must be ignored
+      // here: a later stream close (onDone) completes its completer
+      // with an error nobody listens to anymore, which would surface
+      // as an unhandled async error. The subscription is still
+      // cancelled below.
+      futureEvent.ignore();
+      throw StateError(
+        'engine refused $module.$operation (send status: $sendStatus)',
+      );
+    }
 
-    return futureEvent;
+    try {
+      return await futureEvent;
+    } finally {
+      // Detaches the predicate listener whichever way the wait ended —
+      // matched, timed out, or errored. A timeout does NOT cancel the
+      // request itself; the response (if it ever arrives) is simply no
+      // longer consumed.
+      //
+      // NOT awaited on purpose: a broadcast controller that never
+      // closes (every long-lived engine, and the test mock) resolves
+      // its cancel future only via the done signal — awaiting it here
+      // parks the caller indefinitely and the response never reaches
+      // its consumer. Detach asynchronously; the leak fix is the
+      // detach itself, not waiting for it.
+      unawaited(subscription.cancel());
+    }
   }
 
   /// Sends a query and returns the result payload

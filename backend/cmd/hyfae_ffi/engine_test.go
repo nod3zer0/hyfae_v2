@@ -1426,3 +1426,43 @@ func TestInitDoesNotBlockOnPumpDials(t *testing.T) {
 		t.Fatal("ShutdownEngine blocked behind an in-flight pump start — the mid-dial shutdown handshake broke")
 	}
 }
+
+// TestEnqueueRequestReportsRefusal pins hy_send_json's honesty
+// contract (main.go / main_js.go both translate this bool): a request
+// the engine did not accept returns false, so the caller's send
+// surfaces as failed rather than waiting forever on a response that
+// can never arrive. Two refusal shapes: the torn-down engine and the
+// full request buffer.
+func TestEnqueueRequestReportsRefusal(t *testing.T) {
+	// Torn-down engine: no queue at all.
+	_, _ = setupTestEngine(t)
+	ShutdownEngine()
+	if EnqueueRequest(`{}`) {
+		t.Fatal("enqueue after shutdown must report refusal")
+	}
+
+	// Full buffer: fill the 100-slot queue faster than the event loop
+	// drains it. Malformed JSON is the filler of choice — the loop
+	// logs and continues without spawning handlers, and more
+	// importantly without emitting events, so the fill is silent.
+	_, _ = setupTestEngine(t)
+	defer ShutdownEngine()
+	lifecycleMu.Lock()
+	q := reqQueue
+	lifecycleMu.Unlock()
+	for i := 0; i < cap(q); i++ {
+		q <- "not json"
+	}
+	if EnqueueRequest(`{}`) {
+		t.Fatal("enqueue onto a full buffer must report refusal")
+	}
+
+	// And the healthy path stays true (drain the filler first so the
+	// request is actually enqueued, not just reported as such).
+	for i := 0; i < cap(q); i++ {
+		<-q
+	}
+	if !EnqueueRequest(`{}`) {
+		t.Fatal("enqueue onto a drained engine must be accepted")
+	}
+}

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -56,22 +58,24 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     });
     if (!showCompass) return;
     RatingService.ownRating(
-      engine: ref.read(engineProvider),
-      postId: ratingSubject.id,
-    ).then((own) {
-      if (!mounted || !showCompass || own == null) return;
-      setState(() {
-        compassX = own.agreement.clamp(-1.0, 1.0);
-        // Stored quality is 0..1; the grid's Y is -1..1.
-        compassY = (own.quality * 2) - 1;
-      });
-    }).catchError((_) {}); // a failed read-back leaves the neutral center
+          engine: ref.read(engineProvider),
+          postId: ratingSubject.id,
+        )
+        .then((own) {
+          if (!mounted || !showCompass || own == null) return;
+          setState(() {
+            compassX = own.agreement.clamp(-1.0, 1.0);
+            // Stored quality is 0..1; the grid's Y is -1..1.
+            compassY = (own.quality * 2) - 1;
+          });
+        })
+        .catchError((_) {}); // a failed read-back leaves the neutral center
   }
 
   void updateCompassPosition(double x, double y) => setState(() {
-        compassX = x;
-        compassY = y;
-      });
+    compassX = x;
+    compassY = y;
+  });
 
   Future<void> submitCompassRating(double x, double y) async {
     final double weight = TrustCompassResult.weightFromY(y);
@@ -104,7 +108,10 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(l10n.ratingSubmitFailed('$e')), backgroundColor: HyfaeColors.red),
+          SnackBar(
+            content: Text(l10n.ratingSubmitFailed('$e')),
+            backgroundColor: HyfaeColors.red,
+          ),
         );
       }
     }
@@ -120,7 +127,10 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
 
     if (!lowQuality && !disagree) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(l10n.ratingConfirmed), duration: const Duration(seconds: 1)),
+        SnackBar(
+          content: Text(l10n.ratingConfirmed),
+          duration: const Duration(seconds: 1),
+        ),
       );
       return;
     }
@@ -135,14 +145,20 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
                 lowQuality && disagree
                     ? l10n.ratingNudgeLowQualityDisagree
                     : lowQuality
-                        ? l10n.ratingNudgeLowQuality
-                        : l10n.ratingNudgeDisagree,
+                    ? l10n.ratingNudgeLowQuality
+                    : l10n.ratingNudgeDisagree,
               ),
             ),
             if (lowQuality)
-              TextButton(onPressed: openWikiEscalation, child: Text(l10n.ratingNudgeImprove)),
+              TextButton(
+                onPressed: openWikiEscalation,
+                child: Text(l10n.ratingNudgeImprove),
+              ),
             if (disagree)
-              TextButton(onPressed: navigateToThread, child: Text(l10n.ratingNudgeReply)),
+              TextButton(
+                onPressed: navigateToThread,
+                child: Text(l10n.ratingNudgeReply),
+              ),
           ],
         ),
       ),
@@ -151,8 +167,9 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
 
   void openWikiEscalation() {
     final String content = ratingSubject.content.trim();
-    final String derivedTitle =
-        content.length > 60 ? '${content.substring(0, 60)}...' : content;
+    final String derivedTitle = content.length > 60
+        ? '${content.substring(0, 60)}...'
+        : content;
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => WikiEditScreen(
@@ -173,12 +190,17 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   void navigateToThread() {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => TwitterPostScreen(postId: ratingSubject.id, autoFocusReply: true),
+        builder: (_) =>
+            TwitterPostScreen(postId: ratingSubject.id, autoFocusReply: true),
       ),
     );
   }
 
-  Future<void> submitRepost(String? content, {double? intentX, double? intentY}) async {
+  Future<void> submitRepost(
+    String? content, {
+    double? intentX,
+    double? intentY,
+  }) async {
     // Captured before the awaits; the catch-side snackbar runs afterwards.
     final AppLocalizations l10n = AppLocalizations.of(context);
     try {
@@ -200,9 +222,7 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
           engine: ref.read(engineProvider),
           module: BackendEndpoints.postModule,
           operation: BackendEndpoints.twitterPostRepost,
-          payload: <String, Object?>{
-            'postId': ratingSubject.id,
-          },
+          payload: <String, Object?>{'postId': ratingSubject.id},
         );
       }
       // Quoting/reposting with the compass set is also an evaluation of the
@@ -219,7 +239,10 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(l10n.repostFailed('$e')), backgroundColor: HyfaeColors.red),
+          SnackBar(
+            content: Text(l10n.repostFailed('$e')),
+            backgroundColor: HyfaeColors.red,
+          ),
         );
       }
     }
@@ -231,102 +254,118 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     double intentX = 0.0;
     double intentY = 0.0;
 
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheetState) => Padding(
-          padding: EdgeInsets.only(
-            left: 16, right: 16, top: 16,
-            bottom: MediaQuery.of(ctx).viewInsets.bottom + 16,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                AppLocalizations.of(ctx).quoteDialogTitle,
-                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: HyfaeColors.text),
-              ),
-              const SizedBox(height: 8),
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: HyfaeColors.spore,
-                  borderRadius: BorderRadius.circular(6),
-                  border: Border.all(color: HyfaeColors.border, width: 0.5),
+    // The sheet owns the controller's lifetime: one dispose when the
+    // sheet future resolves (closed by either button, the system back
+    // gesture, or an outside tap — every path resolves the future),
+    // instead of the old shape's one leaked controller per dialog
+    // open.
+    unawaited(
+      showModalBottomSheet(
+        context: context,
+        isScrollControlled: true,
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, setSheetState) => Padding(
+            padding: EdgeInsets.only(
+              left: 16,
+              right: 16,
+              top: 16,
+              bottom: MediaQuery.of(ctx).viewInsets.bottom + 16,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  AppLocalizations.of(ctx).quoteDialogTitle,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: HyfaeColors.text,
+                  ),
                 ),
-                child: Text(
-                  ratingSubject.content.length > 100
-                      ? '${ratingSubject.content.substring(0, 100)}...'
-                      : ratingSubject.content,
-                  style: const TextStyle(fontSize: 11, color: HyfaeColors.textDim),
-                ),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: textController,
-                maxLines: 3,
-                autofocus: true,
-                style: const TextStyle(color: HyfaeColors.text, fontSize: 13),
-                decoration: InputDecoration(
-                  hintText: AppLocalizations.of(ctx).quoteCommentaryHint,
-                  hintStyle: const TextStyle(color: HyfaeColors.textMuted),
-                  border: const OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 8),
-              CompassToggleButton(
-                active: showIntent,
-                onTap: () => setSheetState(() => showIntent = !showIntent),
-              ),
-              if (showIntent) ...[
                 const SizedBox(height: 8),
-                CompassGrid(
-                  x: intentX,
-                  y: intentY,
-                  size: 160,
-                  onPositionChanged: (x, y) => setSheetState(() {
-                    intentX = x;
-                    intentY = y;
-                  }),
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: HyfaeColors.spore,
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: HyfaeColors.border, width: 0.5),
+                  ),
+                  child: Text(
+                    ratingSubject.content.length > 100
+                        ? '${ratingSubject.content.substring(0, 100)}...'
+                        : ratingSubject.content,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: HyfaeColors.textDim,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: textController,
+                  maxLines: 3,
+                  autofocus: true,
+                  style: const TextStyle(color: HyfaeColors.text, fontSize: 13),
+                  decoration: InputDecoration(
+                    hintText: AppLocalizations.of(ctx).quoteCommentaryHint,
+                    hintStyle: const TextStyle(color: HyfaeColors.textMuted),
+                    border: const OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                CompassToggleButton(
+                  active: showIntent,
+                  onTap: () => setSheetState(() => showIntent = !showIntent),
+                ),
+                if (showIntent) ...[
+                  const SizedBox(height: 8),
+                  CompassGrid(
+                    x: intentX,
+                    y: intentY,
+                    size: 160,
+                    onPositionChanged: (x, y) => setSheetState(() {
+                      intentX = x;
+                      intentY = y;
+                    }),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                Builder(
+                  builder: (BuildContext ctx) => Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: () {
+                            Navigator.pop(ctx);
+                            submitRepost(null);
+                          },
+                          child: Text(AppLocalizations.of(ctx).quoteBoost),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: FilledButton(
+                          onPressed: () {
+                            Navigator.pop(ctx);
+                            final text = textController.text.trim();
+                            submitRepost(
+                              text.isEmpty ? null : text,
+                              intentX: showIntent ? intentX : null,
+                              intentY: showIntent ? intentY : null,
+                            );
+                          },
+                          child: Text(AppLocalizations.of(ctx).quoteSubmit),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ],
-              const SizedBox(height: 12),
-              Builder(
-                builder: (BuildContext ctx) => Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () {
-                          Navigator.pop(ctx);
-                          submitRepost(null);
-                        },
-                        child: Text(AppLocalizations.of(ctx).quoteBoost),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: FilledButton(
-                        onPressed: () {
-                          Navigator.pop(ctx);
-                          final text = textController.text.trim();
-                          submitRepost(
-                            text.isEmpty ? null : text,
-                            intentX: showIntent ? intentX : null,
-                            intentY: showIntent ? intentY : null,
-                          );
-                        },
-                        child: Text(AppLocalizations.of(ctx).quoteSubmit),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+            ),
           ),
         ),
-      ),
+      ).whenComplete(() => textController.dispose()),
     );
   }
 }

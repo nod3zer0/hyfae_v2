@@ -1,4 +1,3 @@
-import 'context_note.dart';
 import 'profile.dart';
 
 class MediaAttachment {
@@ -54,7 +53,6 @@ class Post {
     this.authorTrustPerTag = const {},
     this.isBoostedByNetwork = false,
     this.tags = const [],
-    this.aggregatedContext,
     this.parentId,
     this.lang,
     this.editionRoot,
@@ -82,7 +80,6 @@ class Post {
   final Map<String, double> authorTrustPerTag;
   final bool isBoostedByNetwork;
   final List<String> tags;
-  final AggregatedContext? aggregatedContext;
   /// Non-null when this Post is itself a reply — the id of the post/reply it's a
   /// direct child of. Lets a reply tree be represented and rendered (recursively, via
   /// TwitterPostCard) as ordinary Posts instead of a separate model.
@@ -119,7 +116,6 @@ class Post {
     Map<String, double>? authorTrustPerTag,
     bool? isBoostedByNetwork,
     List<String>? tags,
-    AggregatedContext? aggregatedContext,
     String? parentId,
     String? lang,
     String? editionRoot,
@@ -138,7 +134,6 @@ class Post {
       authorTrustPerTag: authorTrustPerTag ?? this.authorTrustPerTag,
       isBoostedByNetwork: isBoostedByNetwork ?? this.isBoostedByNetwork,
       tags: tags ?? this.tags,
-      aggregatedContext: aggregatedContext ?? this.aggregatedContext,
       parentId: parentId ?? this.parentId,
       lang: lang ?? this.lang,
       editionRoot: editionRoot ?? this.editionRoot,

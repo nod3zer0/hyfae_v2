@@ -29,7 +29,8 @@ import (
 // eventQueue is the poll-side event buffer. Bounded: the frontend
 // polls at a steady cadence, but a crashed consumer must not turn an
 // unbounded queue into a leak; dropping with a loud log matches
-// EnqueueRequest's own queue-full behavior.
+// EnqueueRequest's own queue-full drop (which hy_send_json additionally
+// surfaces as a non-zero status to the caller).
 var (
 	eventQueueMu sync.Mutex
 	eventQueue   []string
@@ -102,7 +103,11 @@ func init() {
 		if len(args) == 0 {
 			return 1
 		}
-		EnqueueRequest(args[0].String())
+		// Non-zero when not accepted (engine down / buffer full), the
+		// same contract the cgo export returns.
+		if !EnqueueRequest(args[0].String()) {
+			return 1
+		}
 		return 0
 	}))
 	global.Set("hy_set_event_callback", js.FuncOf(func(_ js.Value, _ []js.Value) any {

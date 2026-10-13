@@ -53,6 +53,14 @@ class CommentThreadController extends Notifier<List<ThreadComment>> {
 
   final CommentRoot root;
 
+  // The notification controller's own rules (its _refresh doc): the
+  // generation counter drops a stale refresh's write (an out-of-order
+  // response must not overwrite a newer one), and ref.mounted guards
+  // the state write on the other side of the await (an autoDispose
+  // family that disposes mid-flight turns a bare state= into
+  // Riverpod's unmounted-ref error, an unhandled async throw).
+  int _refreshGeneration = 0;
+
   @override
   List<ThreadComment> build() {
     unawaited(refresh());
@@ -60,15 +68,23 @@ class CommentThreadController extends Notifier<List<ThreadComment>> {
   }
 
   Future<void> refresh() async {
-    final payload = await EngineHelper.sendQuery(
-      engine: ref.read(engineProvider),
-      module: BackendEndpoints.commentModule,
-      operation: BackendEndpoints.commentList,
-      payload: {'rootId': root.eventId},
-    );
-    final Object? items = payload['comments'];
-    if (items is! List) return;
-    state = items.whereType<Map>().map(_noteToComment).toList(growable: false);
+    final generation = ++_refreshGeneration;
+    try {
+      final payload = await EngineHelper.sendQuery(
+        engine: ref.read(engineProvider),
+        module: BackendEndpoints.commentModule,
+        operation: BackendEndpoints.commentList,
+        payload: {'rootId': root.eventId},
+      );
+      if (!ref.mounted || generation != _refreshGeneration) return;
+      final Object? items = payload['comments'];
+      if (items is! List) return;
+      state = items.whereType<Map>().map(_noteToComment).toList(growable: false);
+    } catch (_) {
+      // The thread's empty list is the honest degrade; the composer's
+      // own error surfacing (commentPostFailed) covers the failure a
+      // user can act on.
+    }
   }
 
   /// Posts a top-level comment ([parentEventId] omitted) or a threaded reply.

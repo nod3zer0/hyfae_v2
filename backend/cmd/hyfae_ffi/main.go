@@ -32,7 +32,13 @@ func hy_init(config_json *C.char) C.int {
 //export hy_send_json
 func hy_send_json(json *C.char) C.int {
 	goStr := C.GoString(json)
-	EnqueueRequest(goStr)
+	// Non-zero when the request was not accepted (engine shut down or
+	// the request buffer is full) — the caller's send() future resolves
+	// to this, so a dropped request surfaces as a failed send instead
+	// of an unanswered one.
+	if !EnqueueRequest(goStr) {
+		return 1
+	}
 	return 0
 }
 
