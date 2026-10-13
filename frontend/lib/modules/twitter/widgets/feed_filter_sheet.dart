@@ -19,8 +19,16 @@ import 'language_picker_section.dart';
 /// as post.feed's rank params and re-requests on every change — live
 /// composition cannot be honored by resorting a fixed batch. No
 /// rating state is read or written.
+///
+/// [showDials] false renders the language section only: the dials ride
+/// the composing slices' rank params, so All/Friends/Discovery (deliberately
+/// recency-first) host the sheet for the every-slice language filter
+/// without promising a recomposition they never do. The presets row and
+/// the save-preset field go with the dials (a preset is a dial set).
 class FeedFilterSheet extends ConsumerStatefulWidget {
-  const FeedFilterSheet({super.key});
+  const FeedFilterSheet({super.key, this.showDials = true});
+
+  final bool showDials;
 
   @override
   ConsumerState<FeedFilterSheet> createState() => _FeedFilterSheetState();
@@ -61,7 +69,7 @@ class _FeedFilterSheetState extends ConsumerState<FeedFilterSheet> {
               Row(
                 children: <Widget>[
                   Expanded(child: Text(l10n.filterFeedTitle, style: HyfaeText.title)),
-                  if (!_draft.isNeutral)
+                  if (widget.showDials && !_draft.isNeutral)
                     TextButton(
                       // Live-apply the reset too: neutral is a real dial
                       // position, not an unknown state.
@@ -70,6 +78,7 @@ class _FeedFilterSheetState extends ConsumerState<FeedFilterSheet> {
                     ),
                 ],
               ),
+            if (widget.showDials) ...<Widget>[
             const SizedBox(height: HyfaeTokens.space2),
             _Dial(
               label: l10n.filterDialQuality,
@@ -92,6 +101,7 @@ class _FeedFilterSheetState extends ConsumerState<FeedFilterSheet> {
               onChanged: (v) => _update(_draft.copyWith(recency: v)),
             ),
             const SizedBox(height: HyfaeTokens.space3),
+            ],
 
             // Languages you understand (i18n ticket 07): the feed-side
             // language filter. Deliberately NOT part of FeedFilter: the
@@ -103,8 +113,9 @@ class _FeedFilterSheetState extends ConsumerState<FeedFilterSheet> {
             const LanguagePickerSection(),
             const SizedBox(height: HyfaeTokens.space3),
 
-            // Presets row
-            if (filterState.presets.isNotEmpty) ...<Widget>[
+            // Presets row (composing-only with the dials: a preset is a
+            // dial set, meaningless on a language-only sheet)
+            if (widget.showDials && filterState.presets.isNotEmpty) ...<Widget>[
               Text(l10n.filterPresetsHeader, style: HyfaeText.label),
               const SizedBox(height: HyfaeTokens.space1),
               Wrap(
@@ -126,9 +137,11 @@ class _FeedFilterSheetState extends ConsumerState<FeedFilterSheet> {
               const SizedBox(height: HyfaeTokens.space3),
             ],
 
-            // Save-as-preset + apply row
+            // Save-as-preset + apply row. The save field is composing-only
+            // (it saves a dial set); the Done close stays on every sheet.
             Row(
               children: <Widget>[
+                if (widget.showDials) ...<Widget>[
                 Expanded(
                   child: TextField(
                     controller: _saveNameController,
@@ -150,6 +163,7 @@ class _FeedFilterSheetState extends ConsumerState<FeedFilterSheet> {
                   child: Text(l10n.filterSavePreset),
                 ),
                 const SizedBox(width: HyfaeTokens.space2),
+                ],
                 // The dials already live-apply, so this only closes the
                 // sheet — kept as a button rather than swipe-to-dismiss
                 // because an explicit close reads clearer than a gesture.

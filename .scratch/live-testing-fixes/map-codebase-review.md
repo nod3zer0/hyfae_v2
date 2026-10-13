@@ -40,8 +40,10 @@ land here as tickets.
   dual-spelling backfill keys, ownership comment). The report's
   retention storedPosts claim REFUTED (backend emits the key;
   verified by hand).
-- 08-codebase-review-feed-fab — the ticket-04 change reviewer: the
-  FAB gating (fix 3 of ticket 04) removed the ONLY feed-screen entry
-  to the understood-languages filter on non-composing slices (the
-  sheet's LanguagePickerSection is every-slice by design; now only
-  Settings reaches it). TO VERIFY AND FIX.
+- 08-codebase-review-feed-fab — FIXED AND LANDED (see
+  issues/08-codebase-review-feed-fab.md): the FAB renders on every
+  slice again; FeedFilterSheet gained showDials so non-composing
+  slices open the sheet in language-only mode (dials + presets +
+  save-preset hidden — the composing-only half), and the FAB accent
+  tracks the slice's own active filter. Pinned by the All-slice FAB
+  test in feed_language_filter_test.

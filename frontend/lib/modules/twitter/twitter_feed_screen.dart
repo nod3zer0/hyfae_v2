@@ -454,37 +454,45 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           // Feed filter (ticket 05's dial sheet, re-meant by
-          // main-functions ticket 04). Composing slices only — the
-          // dials ride the tag-shaped feed requests' rank params, and
-          // All/Friends/Discovery are deliberately recency-first
-          // (ticket 04 answer 5: friends curated at follow time,
-          // discovery a bounded sample). Rendering the FAB there too
-          // would promise a recomposition those slices never do.
-          // Home with subscriptions composes via the multi-tag
-          // provider; Home with none IS All (the slice's own rule).
-          if (_slice is _TagSlice ||
-              _slice is _AggregateSlice ||
-              (_slice is _HomeSlice && subscribed.isNotEmpty)) ...<Widget>[
-            Builder(
-              builder: (BuildContext context) {
-                final bool neutral =
-                    ref.watch(feedFilterProvider).filter.isNeutral;
-                return FloatingActionButton.small(
-                  heroTag: 'feed_filter_fab',
-                  tooltip: neutral
-                      ? l10n.feedFilterTooltip
-                      : l10n.feedFilteredTooltip,
-                  backgroundColor: neutral
-                      ? HyfaeTokens.surfaceHighest
-                      : HyfaeTokens.accent,
-                  foregroundColor: neutral ? HyfaeTokens.accent : HyfaeTokens.bg,
-                  onPressed: _openFilterSheet,
-                  child: Icon(neutral ? Icons.tune : Icons.filter_alt),
-                );
-              },
-            ),
-            const SizedBox(width: HyfaeTokens.space2),
-          ],
+          // main-functions ticket 04). Every slice: the sheet hosts the
+          // every-slice understood-languages filter, so a non-composing
+          // slice must not lose its only feed-screen door to it. The
+          // DIALS are composing-only — they ride the tag-shaped feed
+          // requests' rank params, and All/Friends/Discovery are
+          // deliberately recency-first (ticket 04 answer 5: friends
+          // curated at follow time, discovery a bounded sample), so
+          // those slices open the sheet in language-only mode
+          // (showDials: false) rather than promising a recomposition
+          // they never do. Home with subscriptions composes via the
+          // multi-tag provider; Home with none IS All (the slice's own
+          // rule).
+          Builder(
+            builder: (BuildContext context) {
+              final bool composing =
+                  _slice is _TagSlice ||
+                  _slice is _AggregateSlice ||
+                  (_slice is _HomeSlice && subscribed.isNotEmpty);
+              // Neutral = nothing active on THIS slice: dials at center
+              // (composing slices) and no languages narrowed
+              // (non-composing ones — empty means all).
+              final bool neutral = composing
+                  ? ref.watch(feedFilterProvider).filter.isNeutral
+                  : ref.watch(understoodLanguagesProvider).isEmpty;
+              return FloatingActionButton.small(
+                heroTag: 'feed_filter_fab',
+                tooltip: neutral
+                    ? l10n.feedFilterTooltip
+                    : l10n.feedFilteredTooltip,
+                backgroundColor: neutral
+                    ? HyfaeTokens.surfaceHighest
+                    : HyfaeTokens.accent,
+                foregroundColor: neutral ? HyfaeTokens.accent : HyfaeTokens.bg,
+                onPressed: () => _openFilterSheet(showDials: composing),
+                child: Icon(neutral ? Icons.tune : Icons.filter_alt),
+              );
+            },
+          ),
+          const SizedBox(width: HyfaeTokens.space2),
           FloatingActionButton(
             heroTag: 'feed_fab',
             tooltip: l10n.feedComposeTooltip,
@@ -539,13 +547,15 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
     );
   }
 
-  void _openFilterSheet() {
-    // The dial sheet (ticket 05). The dials rank the fetched feed
-    // client-side; they never touch rating state.
+  void _openFilterSheet({required bool showDials}) {
+    // The filter sheet (ticket 05). Language-only on non-composing
+    // slices — the dials are composition params those feeds never
+    // honor, the language filter is every-slice by design.
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      builder: (sheetContext) => const FeedFilterSheet(),
+      builder: (sheetContext) =>
+          FeedFilterSheet(showDials: showDials),
     );
   }
 

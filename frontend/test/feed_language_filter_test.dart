@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:frontend/modules/twitter/twitter_feed_screen.dart';
+import 'package:frontend/modules/twitter/widgets/language_picker_section.dart';
 
 import 'localized_app_harness.dart';
 
@@ -116,5 +117,42 @@ void main() {
 
     expect(find.text('deutsche fassung a'), findsOneWidget);
     expect(find.text('ceska verze'), findsOneWidget);
+  });
+
+  testWidgets('the filter FAB exists on the All slice and opens the '
+      'language-only sheet',
+      (WidgetTester tester) async {
+    // Ticket 04's FAB gating rendered the filter FAB only on composing
+    // slices (tag, aggregate, Home-with-subscriptions) — but the sheet's
+    // language filter is every-slice by design, so on All/Friends/
+    // Discovery the FAB's disappearance removed the feed screen's only
+    // door to it. The FAB now renders everywhere; non-composing slices
+    // open the sheet without the dials (showDials: false) instead of
+    // promising a recomposition those slices never do.
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    tester.platformDispatcher.localeTestValue = const Locale('cs');
+    addTearDown(tester.platformDispatcher.clearLocaleTestValue);
+
+    await _pumpFeed(
+      tester,
+      responses: <String, Map<String, Object?>>{
+        'post.feed': <String, Object?>{
+          'posts': <Object>[_postRow('plain', 'ceska verze', 'cs')],
+        },
+      },
+    );
+
+    // The All slice (follow.list empty -> All) still renders the FAB.
+    // The test locale is Czech (the harness sets it per-test above).
+    final Finder fab = find.byTooltip('Filtrovat příspěvky');
+    expect(fab, findsOneWidget);
+
+    await tester.tap(fab);
+    await tester.pumpAndSettle(const Duration(seconds: 1));
+
+    // Language section present, dials absent — the every-slice filter
+    // without the composing-only half.
+    expect(find.byType(LanguagePickerSection), findsOneWidget);
+    expect(find.byType(Slider), findsNothing);
   });
 }
