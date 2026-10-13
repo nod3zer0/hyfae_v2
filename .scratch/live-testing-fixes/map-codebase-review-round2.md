@@ -2,6 +2,18 @@
 
 ## Notes
 
+Round 3 launched 2026-10-13 after ticket 09 landed (both round-2
+tickets complete): two reviewer agents over the areas rounds 1-2
+never covered —
+1. **frontend src/widgets reviewer** — lib/src/, lib/shared/widgets/,
+   app shell (app.dart/main.dart), shared models/notifications/utils/
+   theme/engine_provider.
+2. **backend pkg/v3 core reviewer** — repository/ (sqlc store layer
+   + sql/queries/), social/, wot/, labels/, embedding/, messaging/,
+   module/ framework, identity/, engine/ core.
+Findings land as tickets 11/12 when the reports arrive, same
+per-finding hand-verification rule.
+
 Continuation of the standing overnight ask (round 1 fully landed:
 tickets 05-08, four changes on top of live-testing-fixes 01-04).
 Round 2's two reviewer agents, launched 2026-10-13 after ticket 08
