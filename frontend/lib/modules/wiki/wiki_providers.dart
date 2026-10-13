@@ -187,13 +187,16 @@ class WikiHomeController extends Notifier<WikiDiscoverState> {
     try {
       final Map<String, Object?> payload = await pending;
       final Object? items = payload['articles'];
+      if (!ref.mounted) return;
       state = state.copyWith(
         articles: _parseSummaries(items),
         loading: false,
         query: '',
       );
     } on Exception catch (e) {
-      state = state.copyWith(loading: false, error: e.toString());
+      if (ref.mounted) {
+        state = state.copyWith(loading: false, error: e.toString());
+      }
     }
   }
 
@@ -236,13 +239,16 @@ class WikiHomeController extends Notifier<WikiDiscoverState> {
           );
         }
       }
+      if (!ref.mounted) return;
       state = state.copyWith(
         articles: newestPerArticle.values.toList(growable: false),
         loading: false,
         query: trimmed,
       );
     } on Exception catch (e) {
-      state = state.copyWith(loading: false, error: e.toString());
+      if (ref.mounted) {
+        state = state.copyWith(loading: false, error: e.toString());
+      }
     }
   }
 
@@ -504,10 +510,13 @@ class WikiArticleController extends Notifier<WikiArticleState> {
             revisions.indexWhere((WikiRevision r) => r.id == pinned);
         if (pinnedIndex >= 0) index = pinnedIndex;
       }
+      if (!ref.mounted) return;
       state = state.copyWith(
           revisions: revisions, selectedIndex: index, loading: false);
     } on Exception catch (e) {
-      state = state.copyWith(loading: false, error: e.toString());
+      if (ref.mounted) {
+        state = state.copyWith(loading: false, error: e.toString());
+      }
     }
   }
 
@@ -557,6 +566,7 @@ class WikiVersionController extends Notifier<List<WikiVersion>> {
       final Map<String, Object?> payload = await pending;
       final Object? raw = payload['revisions'];
       if (raw is! List) return;
+      if (!ref.mounted) return;
       state = raw.whereType<Map>().map((Map item) {
         final WikiRevision rev =
             WikiRevision.fromWire(item.cast<String, Object?>());
@@ -713,9 +723,10 @@ class WikiDagController extends Notifier<WikiDagState> {
       final Object? rawNodes = payload['nodes'];
       final Object? rawEdges = payload['edges'];
       if (rawNodes is! List || rawEdges is! List) {
-        state = state.copyWith(loading: false);
+        if (ref.mounted) state = state.copyWith(loading: false);
         return;
       }
+      if (!ref.mounted) return;
       state = state.copyWith(
         nodes: rawNodes.whereType<Map>().map((Map raw) {
           return WikiDagNode.fromWire(raw.cast<String, Object?>());
@@ -726,7 +737,9 @@ class WikiDagController extends Notifier<WikiDagState> {
         loading: false,
       );
     } on Exception catch (e) {
-      state = state.copyWith(loading: false, error: e.toString());
+      if (ref.mounted) {
+        state = state.copyWith(loading: false, error: e.toString());
+      }
     }
   }
 }
@@ -964,13 +977,16 @@ class WikiLibraryController extends Notifier<WikiLibraryState> {
         }).toList(growable: false);
       }
 
+      if (!ref.mounted) return;
       state = state.copyWith(
         authored: parse(payload['authored']),
         saved: parse(payload['saved']),
         loading: false,
       );
     } on Exception catch (e) {
-      state = state.copyWith(loading: false, error: e.toString());
+      if (ref.mounted) {
+        state = state.copyWith(loading: false, error: e.toString());
+      }
     }
   }
 
@@ -1051,13 +1067,14 @@ class WikiBacklinksController extends Notifier<List<WikiBacklink>> {
       final Map<String, Object?> payload = await pending;
       final Object? items = payload['backlinks'];
       if (items is! List) return;
+      if (!ref.mounted) return;
       state = items.whereType<Map>().map((Map item) {
         return WikiBacklink.fromWire(item.cast<String, Object?>());
       }).toList(growable: false);
     } on Exception catch (e) {
       // A failed backlinks query shows as an empty panel; the reader retries
       // by reopening the article.
-      state = <WikiBacklink>[];
+      if (ref.mounted) state = <WikiBacklink>[];
       debugPrint('wiki.backlinks failed: $e');
     }
   }

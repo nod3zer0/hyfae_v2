@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
+import '../../../shared/engine_provider.dart';
 import '../../../shared/theme/app_theme.dart';
+import '../../../src/core/contracts/backend_endpoints.dart';
+import '../../../shared/engine/engine_helper.dart';
 import '../models/wiki_block.dart';
 import 'wot_badge.dart';
 
-class WikiParagraphBlock extends StatefulWidget {
+class WikiParagraphBlock extends ConsumerStatefulWidget {
   const WikiParagraphBlock({
     super.key,
     required this.block,
@@ -16,12 +20,14 @@ class WikiParagraphBlock extends StatefulWidget {
   final VoidCallback onTap;
 
   @override
-  State<WikiParagraphBlock> createState() => _WikiParagraphBlockState();
+  ConsumerState<WikiParagraphBlock> createState() =>
+      _WikiParagraphBlockState();
 }
 
-class _WikiParagraphBlockState extends State<WikiParagraphBlock> {
+class _WikiParagraphBlockState extends ConsumerState<WikiParagraphBlock> {
   bool _isRating = false;
   double _currentRating = 3.0;
+  bool _submitting = false;
 
   @override
   Widget build(BuildContext context) {
@@ -99,28 +105,23 @@ class _WikiParagraphBlockState extends State<WikiParagraphBlock> {
                         thumbColor: HyfaeColors.accent,
                         overlayColor: HyfaeColors.accentGlow,
                       ),
-                      child: Slider(
-                        value: _currentRating,
-                        min: 1,
-                        max: 5,
-                        divisions: 4,
-                        label: _currentRating.round().toString(),
-                        onChanged: (double value) {
-                          setState(() {
-                            _currentRating = value;
-                          });
-                        },
-                        onChangeEnd: (double value) {
-                          // In a real app, this would dispatch a network rating update
-                          setState(() {
-                            _isRating = false;
-                          });
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                                content: Text(
-                                    l10n.wikiRatedBlockStars(value.round()))),
-                          );
-                        },
+                      child: AbsorbPointer(
+                        absorbing: _submitting,
+                        child: Slider(
+                          value: _currentRating,
+                          min: 1,
+                          max: 5,
+                          divisions: 4,
+                          label: _currentRating.round().toString(),
+                          onChanged: (double value) {
+                            setState(() {
+                              _currentRating = value;
+                            });
+                          },
+                          onChangeEnd: (double value) {
+                            _submitVerdict(value.round());
+                          },
+                        ),
                       ),
                     ),
                   ],
@@ -141,5 +142,59 @@ class _WikiParagraphBlockState extends State<WikiParagraphBlock> {
         ),
       ),
     );
+  }
+
+  /// The block slider's verdict, dispatched to wiki.endorse — the
+  /// revision-rating op the wiki screen's own verdict buttons use.
+  /// Stars map around the neutral midpoint: 4-5 endorse, 1-2 debunk,
+  /// 3 says nothing (no verdict is sent; the honest abstain — the
+  /// backend's two-verdict wire has no slot for lukewarm).
+  Future<void> _submitVerdict(int stars) async {
+    setState(() => _submitting = true);
+    final String? verdict =
+        stars >= 4 ? 'endorse' : (stars <= 2 ? 'debunk' : null);
+    if (verdict == null) {
+      setState(() {
+        _isRating = false;
+        _submitting = false;
+      });
+      return;
+    }
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    try {
+      await EngineHelper.sendCommand(
+        engine: ref.read(engineProvider),
+        module: BackendEndpoints.wikiModule,
+        operation: BackendEndpoints.wikiEndorse,
+        payload: <String, Object?>{
+          'revisionId': widget.block.id,
+          'verdict': verdict,
+          'reason': '',
+        },
+      );
+      if (mounted) {
+        setState(() {
+          _isRating = false;
+          _submitting = false;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(verdict == 'endorse'
+                ? l10n.wikiRevisionEndorsed
+                : l10n.wikiRevisionDebunked),
+          ),
+        );
+      }
+    } on Exception catch (e) {
+      if (mounted) {
+        setState(() => _submitting = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(l10n.wikiVerdictFailed('$e')),
+            backgroundColor: HyfaeColors.red,
+          ),
+        );
+      }
+    }
   }
 }

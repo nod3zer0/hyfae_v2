@@ -38,7 +38,6 @@ class TagRepairSheet extends ConsumerStatefulWidget {
 
 class _TagRepairSheetState extends ConsumerState<TagRepairSheet> {
   final TextEditingController _searchController = TextEditingController();
-  final TextEditingController _reasonController = TextEditingController();
   final List<String> _suggestedTags = [];
   bool _submitting = false;
   bool _showSearch = false;
@@ -46,7 +45,6 @@ class _TagRepairSheetState extends ConsumerState<TagRepairSheet> {
   @override
   void dispose() {
     _searchController.dispose();
-    _reasonController.dispose();
     super.dispose();
   }
 
@@ -276,22 +274,6 @@ class _TagRepairSheetState extends ConsumerState<TagRepairSheet> {
               ),
             ),
 
-          const SizedBox(height: 12),
-
-          // Reason
-          TextField(
-            controller: _reasonController,
-            maxLines: 2,
-            style: const TextStyle(color: HyfaeColors.text, fontSize: 12),
-            decoration: InputDecoration(
-              hintText: l10n.tagRepairReasonHint,
-              hintStyle: TextStyle(color: HyfaeColors.textMuted, fontSize: 12),
-              isDense: true,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(8),
-              ),
-            ),
-          ),
           const SizedBox(height: 16),
 
           // Submit

@@ -1,0 +1,32 @@
+# Map: codebase-review round 2
+
+## Notes
+
+Continuation of the standing overnight ask (round 1 fully landed:
+tickets 05-08, four changes on top of live-testing-fixes 01-04).
+Round 2's two reviewer agents, launched 2026-10-13 after ticket 08
+landed:
+
+1. **fix-regression reviewer** — reviews the round-1 fix changes
+   themselves (pnytnzwx, svpylunr, ppqlkwls, tsvyqtpp): does each fix
+   do what its description claims, did it introduce a new bug, does
+   its test actually pin the behavior.
+2. **frontend module/UI reviewer** — the screens and widgets under
+   frontend/lib/modules/ (no prior round covered them; the
+   shared-plumbing round stopped at providers/models). Wire-key
+   drift, dead UI, widget lifecycle, user-visible wrongness.
+
+Findings verified by hand before any fix lands, per the standing rule.
+
+## Tickets
+
+- 10-codebase-review-frontend-modules — FIXED AND LANDED (see
+  issues/10-codebase-review-frontend-modules.md): 7 items (the wiki
+  provider mounted-guard class across seven controllers, createPost's
+  invisible failure, the tag-repair lying reason field, the dead
+  wiki block-rating slider now wired to wiki.endorse, the
+  follow-modal controller leak, two substring guards). Not-fixed
+  recorded: the dropped CompassRatingSheet result on the tap path
+  (needs a revision-rating decision), reason-on-the-wire for
+  disputes. The TagDispute suspicion refuted.
+- 09 — fix-regression findings. PENDING (agent still running).

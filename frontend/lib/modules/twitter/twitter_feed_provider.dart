@@ -162,9 +162,13 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
           );
       final EngineEvent event = await result;
       if (event.type == 'error') {
-        // The local-first flow keeps the optimistic post; the caller
-        // learns the create failed to reach the engine.
-        return localId;
+        // The local-first flow keeps the optimistic post in the feed
+        // (it is real state, not a lie about the engine), but the
+        // create itself failed — rethrow so the composer surfaces it
+        // (its catch shows the snackbar). Returning localId here made
+        // every failure invisible: the caller treated any non-null
+        // id as success and popped the composer.
+        throw Exception(event.payload['message'] ?? 'create failed');
       }
       // CreateResponse on the wire: {"note": {"ID": ...}, ...}. The
       // note's id chains the next translation.
@@ -173,9 +177,11 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
         return note['ID'] as String;
       }
       return localId;
-    } catch (_) {
-      // local-first create flow
-      return localId;
+    } on TimeoutException {
+      // The optimistic post stays (the engine may still be processing;
+      // a late wire note reconciles it on the next feed read), but the
+      // composer must hear the failure — its catch shows the snackbar.
+      rethrow;
     }
   }
 

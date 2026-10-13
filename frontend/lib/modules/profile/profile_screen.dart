@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -179,11 +181,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
     final AppLocalizations l10n = AppLocalizations.of(context);
     final TextEditingController npubController = TextEditingController();
 
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (BuildContext ctx) {
+    // The controller outlives the sheet's builders; dispose it once the
+    // sheet is gone (the showQuoteDialog rule — a leaked
+    // TextEditingController keeps its listeners and typed text alive
+    // for nothing).
+    unawaited(
+      showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: Colors.transparent,
+        builder: (BuildContext ctx) {
         return Padding(
           padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
           child: Container(
@@ -313,7 +320,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
             ),
           ),
         );
-      },
+        },
+      ).whenComplete(npubController.dispose),
     );
   }
 }

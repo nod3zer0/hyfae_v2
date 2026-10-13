@@ -80,7 +80,9 @@ class AnchoredNotesSheet extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     Text(n.authorNickname.isEmpty
-                        ? n.authorPubkey.substring(0, 8)
+                        ? (n.authorPubkey.length > 8
+                            ? n.authorPubkey.substring(0, 8)
+                            : n.authorPubkey)
                         : n.authorNickname, style: HyfaeText.label),
                     SizedBox(height: HyfaeTokens.space1),
                     Text(n.content, style: HyfaeText.body),

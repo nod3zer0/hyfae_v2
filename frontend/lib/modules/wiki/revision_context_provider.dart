@@ -88,6 +88,7 @@ class RevisionContextController extends Notifier<RevisionContextState> {
       // would instead leave the loading flag stuck on for the no-selection
       // frame.
       scheduleMicrotask(() {
+        if (!ref.mounted) return;
         state = state.copyWith(loading: false, notes: const <AnchoredNote>[]);
       });
       return;
@@ -103,10 +104,15 @@ class RevisionContextController extends Notifier<RevisionContextState> {
       final List<AnchoredNote> notes = raw is List
           ? raw.whereType<Map>().map(_noteToAnchored).toList(growable: false)
           : const <AnchoredNote>[];
-      // State is only written after the await (provider pattern).
+      // State is only written after the await (provider pattern), and
+      // only if this controller still lives — the autoDispose provider
+      // can be torn down mid-load (WikiMergeRequestsController's rule).
+      if (!ref.mounted) return;
       state = state.copyWith(notes: notes, loading: false);
     } on Exception catch (e) {
-      state = state.copyWith(loading: false, error: e.toString());
+      if (ref.mounted) {
+        state = state.copyWith(loading: false, error: e.toString());
+      }
     }
   }
 

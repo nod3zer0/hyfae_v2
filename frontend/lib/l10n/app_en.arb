@@ -843,10 +843,6 @@
   "@tagRepairAddTag": {
     "description": "Button that reveals the tag search field in the tag-repair sheet."
   },
-  "tagRepairReasonHint": "Why should the tags be different? (optional)",
-  "@tagRepairReasonHint": {
-    "description": "Hint of the free-text reason field in the tag-repair sheet."
-  },
   "tagRepairSubmit": "Submit Repair",
   "@tagRepairSubmit": {
     "description": "Submit button of the tag-repair sheet."
@@ -3337,15 +3333,7 @@
   "@wikiRatingScaleExcellent": {
     "description": "Right anchor label of the wiki block's 1-5 rating slider."
   },
-  "wikiRatedBlockStars": "{stars, plural, =1{Rated block 1 star.} other{Rated block {stars} stars.}}",
-  "@wikiRatedBlockStars": {
-    "description": "Snack-bar after rating a wiki block. The placeholder is num, not int, so the Czech many category (5+ hvezd) is reachable through a rounded fractional slider value.",
-    "placeholders": {
-      "stars": {
-        "type": "num"
-      }
-    }
-  },
+,
   "wikiUnanchoredNotes": "{count, plural, =1{unanchored note (1)} other{unanchored notes ({count})}}",
   "@wikiUnanchoredNotes": {
     "description": "Header of the stale-notes card under the article prose: notes whose anchor quote no longer appears in the rendered revision.",
