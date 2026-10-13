@@ -65,39 +65,43 @@ class EngineHelper {
       },
       onDone: () {
         if (!completer.isCompleted) {
+          // Exception, not StateError: StateError implements Error, and
+          // the app's catch sites (wiki providers, settings, composers)
+          // all catch on Exception — a StateError here would sail past
+          // every one of them and crash the screen instead of showing
+          // its error state.
           completer.completeError(
-            StateError('engine event stream closed before the response'),
+            Exception('engine event stream closed before the response'),
           );
         }
       },
     );
     final futureEvent = completer.future.timeout(timeout);
 
-    final int sendStatus = await engine.send(
-      EngineRequest(
-        requestId: reqId,
-        module: module,
-        operation: operation,
-        type: type,
-        payload: payload ?? {},
-      ),
-    );
-    if (sendStatus != 0) {
-      // The engine itself refused the request (hy_send_json returns
-      // non-zero on a full request buffer or a torn-down engine) — no
-      // response event can ever arrive, so fail fast rather than wait
-      // out the timeout. The abandoned wait future must be ignored
-      // here: a later stream close (onDone) completes its completer
-      // with an error nobody listens to anymore, which would surface
-      // as an unhandled async error. The subscription is still
-      // cancelled below.
-      futureEvent.ignore();
-      throw StateError(
-        'engine refused $module.$operation (send status: $sendStatus)',
-      );
-    }
-
     try {
+      final int sendStatus = await engine.send(
+        EngineRequest(
+          requestId: reqId,
+          module: module,
+          operation: operation,
+          type: type,
+          payload: payload ?? {},
+        ),
+      );
+      if (sendStatus != 0) {
+        // The engine itself refused the request (hy_send_json returns
+        // non-zero on a full request buffer or a torn-down engine) — no
+        // response event can ever arrive, so fail fast rather than wait
+        // out the timeout. The abandoned wait future must be ignored
+        // here: a later stream close (onDone) completes its completer
+        // with an error nobody listens to anymore, which would surface
+        // as an unhandled async error. Exception (not StateError) for
+        // the same reason as onDone above.
+        futureEvent.ignore();
+        throw Exception(
+          'engine refused $module.$operation (send status: $sendStatus)',
+        );
+      }
       return await futureEvent;
     } finally {
       // Detaches the predicate listener whichever way the wait ended —

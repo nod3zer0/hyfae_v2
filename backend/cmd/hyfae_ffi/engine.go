@@ -515,7 +515,7 @@ func InitEngine(configJSON string) {
 	// goroutine keeps its own private reference to the exact channels it
 	// was launched with, immune to whatever the package-level vars are
 	// reassigned to afterward (by a Shutdown, or a subsequent Init).
-	go eventLoop(reqQueue, done)
+	startEventLoop(reqQueue, done)
 }
 
 // sinkNotifier is the FFI root's Notifier: it persists each module
@@ -1563,6 +1563,15 @@ func shutdownLocked() {
 	reqQueue = nil
 }
 
+// startEventLoop launches the request pump. A package var (not a bare
+// `go eventLoop(...)` call) so tests that need exclusive ownership of
+// reqQueue — filling it to capacity to pin the refusal boundary — can
+// swap in a no-op and keep the live loop from draining the filler out
+// from under them.
+var startEventLoop = func(reqQueue chan string, done chan struct{}) {
+	go eventLoop(reqQueue, done)
+}
+
 func eventLoop(reqQueue chan string, done chan struct{}) {
 	for {
 		select {
@@ -1579,9 +1588,6 @@ func eventLoop(reqQueue chan string, done chan struct{}) {
 		}
 	}
 }
-
-// handleRequest dispatches one request and emits the FFI-specific
-// result/ack/error correlation event keyed by RequestID.
 func handleRequest(req EngineRequest) {
 	// Snapshot eng under lifecycleMu, the EnqueueRequest pattern: this
 	// goroutine's lifetime is not bounded by the engine's — shutdownLocked

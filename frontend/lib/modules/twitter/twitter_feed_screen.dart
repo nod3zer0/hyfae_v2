@@ -472,12 +472,14 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
                   _slice is _TagSlice ||
                   _slice is _AggregateSlice ||
                   (_slice is _HomeSlice && subscribed.isNotEmpty);
-              // Neutral = nothing active on THIS slice: dials at center
-              // (composing slices) and no languages narrowed
-              // (non-composing ones — empty means all).
-              final bool neutral = composing
-                  ? ref.watch(feedFilterProvider).filter.isNeutral
-                  : ref.watch(understoodLanguagesProvider).isEmpty;
+              // Neutral = nothing active on THIS slice. The
+              // understood-languages filter is every-slice, so it counts
+              // everywhere (empty means all); the dials only ride the
+              // composing slices' tag-shaped requests, so they count
+              // only there.
+              final bool neutral =
+                  (!composing || ref.watch(feedFilterProvider).filter.isNeutral) &&
+                      ref.watch(understoodLanguagesProvider).isEmpty;
               return FloatingActionButton.small(
                 heroTag: 'feed_filter_fab',
                 tooltip: neutral

@@ -435,7 +435,12 @@ func (m *Moderation) handleFlag(ctx context.Context, req FlagRequest) (FlagRespo
 func (m *Moderation) checkSelfLabel(ctx context.Context, req FlagRequest) error {
 	author, err := m.postAuthor(ctx, req.PostID)
 	if err != nil {
-		return nil // not held as a note (a wiki revision): no author rule applies
+		// A genuine store failure (postAuthor resolves notes AND wiki
+		// revisions; an id held nowhere comes back as "", nil, the
+		// no-author-rule case below). Failing closed here: swallowing
+		// the error would silently skip the author exemption on a
+		// store outage and admit a flag the rule should have rejected.
+		return fmt.Errorf("moderation: self-label check: %w", err)
 	}
 	if author != m.self {
 		return nil

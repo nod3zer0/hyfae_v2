@@ -29,4 +29,18 @@ Findings verified by hand before any fix lands, per the standing rule.
   recorded: the dropped CompassRatingSheet result on the tap path
   (needs a revision-rating decision), reason-on-the-wire for
   disputes. The TagDispute suspicion refuted.
-- 09 — fix-regression findings. PENDING (agent still running).
+- 09-codebase-review-fix-regressions — FIXED AND LANDED (see
+  issues/09-codebase-review-fix-regressions.md): all 7 findings of
+  the fix-regression reviewer processed, 7 fixed, 0 refuted — the
+  refused-send throw leaking its predicate listener (moved inside
+  the try/finally, now covering an engine.send throw too), the
+  StateError-vs-Exception escape from every on Exception catch site
+  (both runtime throws are Exception now; the FFI init StateErrors
+  stay as startup invariants), the full-buffer Go test racing the
+  live eventLoop (startEventLoop is now a swappable package var),
+  Healer.Stop's N×10s stall potential (done-aware heal pass, one
+  in-flight probe bound, pinned deterministically), the
+  composing-slice FAB accent ignoring an active language filter,
+  the bridge's unbounded pre-sink buffer + stale sink on shutdown
+  (capped at 500, cleared), and checkSelfLabel's stale comment that
+  hid a fail-open on a store outage (now propagates, fail-closed).

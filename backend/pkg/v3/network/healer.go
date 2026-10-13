@@ -94,8 +94,20 @@ func (h *Healer) Loop() {
 // below landed under the "" key (a latent bug the canary's per-relay verdicts
 // would have inherited — fixed here because ticket 06's detection is the
 // first per-relay consumer of these writes).
+//
+// The pass is done-aware: it checks done before each probe (Convergence's
+// converge rule) and abandons the rest on a Stop signal. Without this, Stop's
+// wait on loopDone — the fix for a heal running past teardown — would let
+// one shutdown stall N x 10s on a full pass of hung relays, with the FFI
+// root's shutdownLocked holding its locks the whole time. Done-awareness
+// bounds that to the single probe already in flight.
 func (h *Healer) heal() {
 	for relayID, conn := range h.conn.pooledByRelay() {
+		select {
+		case <-h.done:
+			return
+		default:
+		}
 		start := time.Now()
 		if _, err := conn.Query(Filter{Limit: 1}); err != nil {
 			h.view.RecordDial(Endpoint{Relay: Relay{ID: relayID}}, err)

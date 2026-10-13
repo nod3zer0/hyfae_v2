@@ -114,3 +114,99 @@ func TestHealer_StopWaitsForLoopGoroutine(t *testing.T) {
 		t.Fatal("Stop returned before the loop goroutine exited")
 	}
 }
+
+// gateProbeConn reports reaching Query on the shared probes channel
+// and then parks until the shared release channel closes — the shape
+// of a relay whose WSS query is hung.
+type gateProbeConn struct {
+	probes  chan<- struct{}
+	release <-chan struct{}
+}
+
+func (c *gateProbeConn) Endpoint() Endpoint { return Endpoint{} }
+func (c *gateProbeConn) Query(_ Filter) ([]Note, error) {
+	c.probes <- struct{}{}
+	<-c.release
+	return nil, nil
+}
+func (c *gateProbeConn) Publish(Note) error { return nil }
+func (c *gateProbeConn) Subscribe(Filter) (<-chan Note, func(), error) {
+	return nil, nil, assertErr("unused")
+}
+func (c *gateProbeConn) Close() error { return nil }
+
+// gateProbeDialer hands every dial a gateProbeConn sharing the probes
+// and release channels.
+type gateProbeDialer struct {
+	probes  chan<- struct{}
+	release <-chan struct{}
+}
+
+func (d *gateProbeDialer) Transport() Transport { return TransportWSS }
+func (d *gateProbeDialer) Dial(Address) (Conn, error) {
+	return &gateProbeConn{probes: d.probes, release: d.release}, nil
+}
+
+// TestHealer_HealAbandonsRemainingProbesAfterDone pins the done-aware
+// heal: a Stop signal landing mid-pass bounds the wait to the ONE
+// probe already in flight instead of draining every remaining relay.
+// Without the done check before each probe, the FFI root's
+// shutdownLocked (which holds its locks across the Healer's Stop)
+// could stall N x 10s on a pass of hung relays. The Stop-waits-for-
+// Loop contract itself is TestHealer_StopWaitsForLoopGoroutine's;
+// this test pins the bound.
+//
+// h.done is closed directly rather than via Stop: Stop waits on
+// loopDone, which only Loop closes, and the point here is the pass's
+// own behavior once the done signal is observable.
+func TestHealer_HealAbandonsRemainingProbesAfterDone(t *testing.T) {
+	view := NewNetworkView()
+	view.SetTransportUsable(TransportWSS, true)
+	view.SetRelayList("self", []Relay{
+		relayA("r-a", RelayOutbox),
+		relayA("r-b", RelayOutbox),
+	})
+	conn := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+
+	probes := make(chan struct{}, 2)
+	release := make(chan struct{})
+	conn.RegisterDialer(&gateProbeDialer{probes: probes, release: release})
+
+	h := NewHealer(conn, contact("self"), nil)
+
+	require.NoError(t, conn.Connect(relayA("r-a", RelayOutbox)))
+	require.NoError(t, conn.Connect(relayA("r-b", RelayOutbox)))
+
+	healed := make(chan struct{})
+	go func() {
+		h.heal()
+		close(healed)
+	}()
+
+	// Whichever relay the map iterates first, its probe parks — the
+	// second cannot start while the first is parked, so exactly one
+	// probe signal arriving means the pass is mid-probe.
+	<-probes
+
+	// The stop signal lands while that probe is in flight, then the
+	// hung relay finally answers.
+	close(h.done)
+	close(release)
+
+	select {
+	case <-healed:
+	case <-time.After(2 * time.Second):
+		t.Fatal("heal did not return after the done signal and the in-flight probe released")
+	}
+	// The pass abandoned the remaining relay: the one probe signal
+	// consumed above was the only one. A second Query entered before
+	// heal returned would have posted its signal into the buffer
+	// synchronously (capacity 2), so the buffer being empty after
+	// heal's return is deterministic: never two probes. Done-awareness
+	// is what bounds shutdown time.
+	select {
+	case <-probes:
+		t.Fatal("heal probed a second relay after the done signal was closed")
+	default:
+	}
+}

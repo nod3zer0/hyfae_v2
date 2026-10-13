@@ -107,7 +107,10 @@ void main() {
     // arrive, so the helper must fail at the send boundary rather than
     // park the caller for the full timeout on an event that will never
     // come.
-    final controller = StreamController<EngineEvent>.broadcast();
+    var detached = false;
+    final controller = StreamController<EngineEvent>.broadcast(
+      onCancel: () => detached = true,
+    );
     final engine = _SilentEngine(controller, sendStatus: 1);
     final sent = EngineHelper.sendRequest(
       engine: engine,
@@ -116,11 +119,22 @@ void main() {
       type: EngineOperationType.query,
       timeout: const Duration(seconds: 30),
     );
-    // StateError, not TimeoutException — the failure is immediate even
-    // with a 30s window.
-    await expectLater(sent, throwsA(isA<StateError>()));
+    // Exception (the type the app's catch sites match), and not a
+    // TimeoutException — TimeoutException also implements Exception, so
+    // the isNot guard is what pins the failure as immediate rather than
+    // a full 30s wait.
+    await expectLater(
+      sent,
+      throwsA(allOf(isA<Exception>(), isNot(isA<TimeoutException>()))),
+    );
     // Closed only after the expectation resolves: closing earlier lets
     // the stream's onDone error race the send-status throw.
+    // The predicate listener detached too: the cancel is issued by the
+    // finally even on the refused-send throw (the round-2 regression
+    // had the throw before the try, leaking the listener).
+    await pumpEventQueue();
+    expect(detached, isTrue,
+        reason: 'the subscription must detach on a refused send');
     await controller.close();
   });
 }

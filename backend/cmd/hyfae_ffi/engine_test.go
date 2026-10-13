@@ -1441,10 +1441,16 @@ func TestEnqueueRequestReportsRefusal(t *testing.T) {
 		t.Fatal("enqueue after shutdown must report refusal")
 	}
 
-	// Full buffer: fill the 100-slot queue faster than the event loop
-	// drains it. Malformed JSON is the filler of choice — the loop
-	// logs and continues without spawning handlers, and more
-	// importantly without emitting events, so the fill is silent.
+	// Full buffer: fill the 100-slot queue to capacity. Suppressing the
+	// event loop first — with the live loop running (InitEngine starts
+	// one unconditionally) the fill and the drain raced each other, so
+	// the buffer might never actually be full at the probe moment.
+	// Malformed JSON is the filler of choice: a restored loop that did
+	// drain some would log and continue without spawning handlers or
+	// emitting events, so the filler is inert either way.
+	loopSuppressed := startEventLoop
+	startEventLoop = func(chan string, chan struct{}) {}
+	defer func() { startEventLoop = loopSuppressed }()
 	_, _ = setupTestEngine(t)
 	defer ShutdownEngine()
 	lifecycleMu.Lock()

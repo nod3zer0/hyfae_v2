@@ -53,6 +53,14 @@ function idbSet(key, value) {
   let pendingEvents = [];
   let sendSeq = 0;
 
+  // Ceiling on the pre-sink event buffer. The window it covers is real
+  // but bounded (boot to onEvent attach); the cap is the backstop for
+  // the pathological case (a sink that never attaches under a worker
+  // that keeps emitting), where an unbounded array would grow for the
+  // life of the page. Oldest-first drop — the newest events stay the
+  // freshest state on flush.
+  const MAX_PENDING_EVENTS = 500;
+
   // Storage durability: request persistent storage for this origin
   // (navigator.storage.persist). Without it the browser treats OPFS and
   // IndexedDB as best-effort and may evict them all under disk pressure —
@@ -120,7 +128,16 @@ function idbSet(key, value) {
                 // streams never buffer for late subscribers — this glue
                 // is the seam that owes the backstop.
                 if (eventSink) eventSink(msg.json);
-                else pendingEvents.push(msg.json);
+                else {
+                  if (pendingEvents.length >= MAX_PENDING_EVENTS) {
+                    console.warn(
+                      "[hyfae] pre-sink event buffer full — dropping the " +
+                        "oldest (onEvent never attached?)",
+                    );
+                    pendingEvents.shift();
+                  }
+                  pendingEvents.push(msg.json);
+                }
                 break;
               case "error":
                 console.error("[hyfae worker]", msg.message);
@@ -211,6 +228,12 @@ function idbSet(key, value) {
     shutdown() {
       if (worker === null) return Promise.resolve();
       const w = worker;
+      // The sink and any pre-sink backlog die with the engine — a
+      // post-shutdown flush into a stale sink would deliver events
+      // from an engine that no longer exists (defense in depth: the
+      // Dart side also tears its subscription down at shutdown).
+      eventSink = null;
+      pendingEvents = [];
       return new Promise((resolve) => {
         const onDone = (e) => {
           if (e.data && e.data.t === "shutdownDone") {
