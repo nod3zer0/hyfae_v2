@@ -72,6 +72,17 @@ func (r *sqlNoteRepo) NotesNeedingEmbedding(ctx context.Context, kind int, limit
 func (r *sqlNoteRepo) EmbeddingsForSuggest(ctx context.Context, kind int, limit int) ([]repository.NoteEmbedding, error) {
 	// The limit caps notes, not rows: fetch limit tags-worth of headroom,
 	// then stop collecting once that many notes have been read.
+	//
+	// The 32 is an assumption, and it can under-fill: a note with more
+	// than 32 tags consumes more than its 32-slot share of the row
+	// window, so a tag-flood peer (the wire imposes no tag-count cap —
+	// normalizeTags bounds spelling, not count) can shrink the window
+	// to fewer than `limit` notes while more tagged notes exist. The
+	// consumer is the tag suggester, where fewer candidate notes is a
+	// degraded suggestion set, not a wrong answer — the honest degrade.
+	// The full fix is a keyset cursor (re-query on note-id when the
+	// window exhausts before `limit` notes); recorded as a ticket
+	// decision rather than paid for here.
 	rows, err := r.q.ListNoteEmbeddings(ctx, db.ListNoteEmbeddingsParams{
 		Kind:  int64(kind),
 		Limit: int64(limit) * 32,

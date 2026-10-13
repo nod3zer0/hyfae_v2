@@ -848,9 +848,14 @@ func (q *Queries) SaveWikiRevision(ctx context.Context, arg SaveWikiRevisionPara
 const searchWikiRevisions = `-- name: SearchWikiRevisions :many
 SELECT r.id, r.d_tag, r.title, r.content, r.author_pubkey, r.created_at, r.fork_of, r.raw_event
 FROM wiki_revisions r
-WHERE r.title LIKE ? OR r.content LIKE ?
-GROUP BY r.author_pubkey, r.d_tag
-ORDER BY MAX(r.created_at) DESC
+WHERE (r.title LIKE ? OR r.content LIKE ?)
+  AND r.id = (
+      SELECT r2.id FROM wiki_revisions r2
+      WHERE r2.author_pubkey = r.author_pubkey AND r2.d_tag = r.d_tag
+      ORDER BY r2.created_at DESC, r2.id DESC
+      LIMIT 1
+  )
+ORDER BY r.created_at DESC
 LIMIT ?
 `
 
@@ -867,6 +872,14 @@ type SearchWikiRevisionsParams struct {
 // per article - the newest revision matching, newest-first across
 // articles, the same 'latest revision is the one to render' rule trending
 // and the library use.
+// The newest-revision pick is BY CONSTRUCTION (the ListByDTag rule
+// this query's own sibling documents at length), not the GROUP BY +
+// bare-columns shape: on a created_at tie (two revisions of one
+// article inside one second) the served row was whichever SQLite
+// encountered first, not a chosen one, and any engine enforcing full
+// GROUP BY would hard-error. The correlated subquery names the
+// winning row's id outright; a tie breaks on id DESC - one
+// deterministic row per article.
 func (q *Queries) SearchWikiRevisions(ctx context.Context, arg SearchWikiRevisionsParams) ([]WikiRevision, error) {
 	rows, err := q.db.QueryContext(ctx, searchWikiRevisions, arg.Title, arg.Content, arg.Limit)
 	if err != nil {

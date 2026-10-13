@@ -114,12 +114,23 @@ FROM nodes
 JOIN notes ON notes.author_pubkey = nodes.pubkey
           AND notes.kind = 0
           AND notes.discovered = 0
-JOIN (
-    SELECT author_pubkey, MAX(timestamp) AS newest
-    FROM notes WHERE kind = 0 AND discovered = 0
-    GROUP BY author_pubkey
-) newest_kind0 ON newest_kind0.author_pubkey = notes.author_pubkey
-              AND newest_kind0.newest = notes.timestamp
+          -- The newest-kind-0 pick is BY CONSTRUCTION (the wiki
+          -- queries' own rule), not a MAX()-equality join: an author
+          -- with two kind-0 events tied at the max timestamp (a
+          -- relay-retry republish inside one second is the common
+          -- cause) matched BOTH rows under the old shape, emitting
+          -- the same event id twice in one wantlist answer. The
+          -- correlated subquery names the winning row's id outright,
+          -- and a tie breaks on id DESC - one deterministic id per
+          -- author.
+          AND notes.id = (
+              SELECT n2.id FROM notes n2
+              WHERE n2.author_pubkey = notes.author_pubkey
+                AND n2.kind = 0
+                AND n2.discovered = 0
+              ORDER BY n2.timestamp DESC, n2.id DESC
+              LIMIT 1
+          )
 WHERE (nodes.name != '' AND lower(nodes.name) LIKE '%' || lower(?) || '%')
    OR (nodes.pubkey LIKE lower(?) || '%')
 LIMIT ?

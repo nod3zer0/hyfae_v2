@@ -105,3 +105,31 @@ func TestNodeRepo_SearchEventIDsRespectsLimit(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, ids, 3)
 }
+
+// TestNodeRepo_SearchEventIDsTieBreaksOnID pins the duplicate-id fix:
+// an author with two kind-0 events tied at the max timestamp (a
+// relay-retry republish inside one second is the common cause) must
+// yield exactly ONE id - the higher id, the deterministic pick - not
+// both rows as the old MAX()-equality join emitted.
+func TestNodeRepo_SearchEventIDsTieBreaksOnID(t *testing.T) {
+	store := newNodesStore(t)
+	ctx := context.Background()
+
+	dave := "dave-pubkey-dd"
+	require.NoError(t, store.Nodes().Save(ctx, social.Node{Pubkey: dave, Name: "Dave", UpdatedAt: 1000}))
+	saveNote := func(id, author string, ts int64) {
+		require.NoError(t, store.Notes().Save(ctx, network.Note{
+			ID: id, Kind: 0, Content: "meta",
+			Author:    social.Contact{Node: social.NewNode(author, "")},
+			Timestamp: timeUnix(ts),
+		}))
+	}
+	// Two kind-0 events for the same author at the SAME timestamp.
+	saveNote("k0-dave-a", dave, 900)
+	saveNote("k0-dave-b", dave, 900)
+
+	ids, err := store.Nodes().SearchEventIDs(ctx, "dave", 10)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"k0-dave-b"}, ids,
+		"a tied newest pair must serve exactly one id, the id-DESC pick")
+}

@@ -84,6 +84,7 @@ func NewStore(dsn string, opts ...StoreOption) (*SQLStore, error) {
 		return nil, fmt.Errorf("ensure ratings columns: %w", err)
 	}
 	if err := ensureLabelMultiplicityKey(pool); err != nil {
+		pool.Close()
 		return nil, fmt.Errorf("rebuild post_labels for value multiplicity: %w", err)
 	}
 	if err := ensureNodeColumns(pool); err != nil {

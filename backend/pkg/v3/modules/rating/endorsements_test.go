@@ -341,3 +341,69 @@ func TestEndorsement_StaleReplayDoesNotOverwriteNewerDerivedRow(t *testing.T) {
 		t.Fatalf("row sourceEventId = %q, want the reaction's event id", row.SourceEventID)
 	}
 }
+
+// TestEndorsement_SameSecondTieIsArrivalOrderIndependent pins the
+// replay guard's tie-break: Nostr timestamps are second-granular, so
+// a reaction and a repost from the same endorser inside one second is
+// reachable without clock games. The guard drops strictly-older
+// events, and the store's upsert is unconditional (precedence is
+// module-layer policy by its own comment), so without a same-second
+// tie-break the LAST-DELIVERED event won regardless of which actually
+// happened last. The events' own ids break the tie lexicographically:
+// whichever order the two same-second events arrive in, the final
+// derived row is the same — observed through friendAgreements, which
+// reads the friend's stored row at full precision.
+func TestEndorsement_SameSecondTieIsArrivalOrderIndependent(t *testing.T) {
+	mk := func(t *testing.T) (*user, *user, string, *nostr.Event, *nostr.Event) {
+		net := &enginetest.FakeNetwork{}
+		alice := newUser(t, net)
+		bob := newUser(t, net)
+		carol := newUser(t, net)
+		follow(t, bob, carol)
+		befriend(t, bob, carol)
+
+		var created post.CreateResponse
+		alice.handle(t, "post", "create", post.CreateRequest{Content: "post", Tags: []string{"golang"}}, &created)
+
+		ts := nostr.Now()
+		// A negative reaction and a support repost, same second, same
+		// endorser, same target — differing only in id (their contents
+		// differ, so the signed ids differ).
+		rx := &nostr.Event{Kind: 7, Content: "-", CreatedAt: ts}
+		rx.Tags = append(rx.Tags, nostr.Tag{"e", created.Note.ID})
+		signedEndorsement(t, carol, rx)
+
+		rp := &nostr.Event{Kind: 6, Content: string(created.Note.Raw), CreatedAt: ts}
+		rp.Tags = append(rp.Tags, nostr.Tag{"e", created.Note.ID}, nostr.Tag{"p", alice.pubkey()})
+		signedEndorsement(t, carol, rp)
+		return bob, carol, created.Note.ID, rx, rp
+	}
+
+	agreementFor := func(t *testing.T, bob *user, postID, friend string) float64 {
+		var resp rating.FriendAgreementsResponse
+		bob.handle(t, "rating", "friendAgreements", rating.FriendAgreementsRequest{PostID: postID}, &resp)
+		for _, a := range resp.Agreements {
+			if a.FriendPubkey == friend {
+				return a.Agreement
+			}
+		}
+		t.Fatalf("no friendAgreements row for %s", friend)
+		return 0
+	}
+
+	// Order 1: reaction delivered first, repost second.
+	bob1, carol1, post1, rx1, rp1 := mk(t)
+	deliver(t, bob1, rx1)
+	deliver(t, bob1, rp1)
+
+	// Order 2: repost delivered first, reaction second.
+	bob2, carol2, post2, rx2, rp2 := mk(t)
+	deliver(t, bob2, rp2)
+	deliver(t, bob2, rx2)
+
+	a1 := agreementFor(t, bob1, post1, carol1.pubkey())
+	a2 := agreementFor(t, bob2, post2, carol2.pubkey())
+	if a1 != a2 {
+		t.Fatalf("same-second tie resolved by delivery order: order1 agreement = %v, order2 = %v (want identical, the higher-id event wins either way)", a1, a2)
+	}
+}

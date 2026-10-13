@@ -827,3 +827,59 @@ func TestWiki_PostContextRoundTripAndReattach(t *testing.T) {
 		t.Fatalf("orphaned reference = %+v, want one entry with nil Revision", contexts)
 	}
 }
+
+// TestWiki_SearchTieBreaksDeterministicallyOnID pins the by-construction
+// rewrite: two revisions of ONE article in the same second (a created_at
+// tie) must serve exactly the id-DESC row, not whichever row SQLite
+// encountered first under the old GROUP BY + bare-columns shape. Same
+// shape as TestWiki_ListByDTag's own tie pin, on the search path.
+func TestWiki_SearchTieBreaksDeterministicallyOnID(t *testing.T) {
+	store := openTestStore(t)
+	ctx := context.Background()
+
+	mk := func(id, author, dTag, title, body string, ts int64) repository.WikiRevision {
+		return repository.WikiRevision{
+			ID: id, DTag: dTag, Title: title, Content: body,
+			AuthorPubkey: author, CreatedAt: ts,
+			RawEvent: []byte(`{"id":"` + id + `"}`),
+		}
+	}
+	// One article, two revisions at the SAME created_at, both matching
+	// the query. The id-DESC pick is rev-b.
+	for _, r := range []repository.WikiRevision{
+		mk("rev-a", "alice", "go-intro", "golang basics", "intro to golang", 100),
+		mk("rev-b", "alice", "go-intro", "golang basics v2", "intro to golang, revised", 100),
+		// A different article by the same author also matching: must
+		// still appear exactly once.
+		mk("other-1", "alice", "go-adv", "golang advanced", "advanced golang", 200),
+	} {
+		if err := store.Wiki().SaveRevision(ctx, r); err != nil {
+			t.Fatalf("SaveRevision %s: %v", r.ID, err)
+		}
+	}
+
+	got, err := store.Wiki().Search(ctx, "golang", 50)
+	if err != nil {
+		t.Fatalf("Search: %v", err)
+	}
+	var ids []string
+	for _, r := range got {
+		ids = append(ids, r.ID)
+	}
+	if len(ids) != 2 {
+		t.Fatalf("Search ids = %v, want exactly one row per article (2), not one per revision", ids)
+	}
+	seen := map[string]bool{}
+	for _, id := range ids {
+		seen[id] = true
+	}
+	if !seen["rev-b"] {
+		t.Fatalf("Search ids = %v, want rev-b (the id-DESC pick of the tied pair)", ids)
+	}
+	if seen["rev-a"] {
+		t.Fatalf("Search ids = %v, must not serve both rows of a tied pair", ids)
+	}
+	if !seen["other-1"] {
+		t.Fatalf("Search ids = %v, want the other article too", ids)
+	}
+}

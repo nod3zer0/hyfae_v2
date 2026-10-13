@@ -526,18 +526,25 @@ func (r *sqlNoteRepo) SaveEdition(ctx context.Context, editionID, originalID str
 // is seen, and both sides of the row outlive their referents by design
 // (see note_origins in schema.sql).
 func (r *sqlNoteRepo) SaveOrigins(ctx context.Context, noteID string, relayIDs []string) error {
-	for _, relayID := range relayIDs {
-		if relayID == "" {
-			continue
+	// One transaction for the whole set: a failure mid-loop used to
+	// persist the earlier origins and drop the rest — a partial
+	// relay-provenance set the edition fetch would silently seed its
+	// RelayHints from. The rows are idempotent and the pump re-delivers,
+	// so all-or-nothing is strictly the more honest shape.
+	return withTx(ctx, r.pool, r.q, func(q *db.Queries) error {
+		for _, relayID := range relayIDs {
+			if relayID == "" {
+				continue
+			}
+			if err := q.SaveNoteOrigins(ctx, db.SaveNoteOriginsParams{
+				NoteID:  noteID,
+				RelayID: relayID,
+			}); err != nil {
+				return fmt.Errorf("save note origin: %w", err)
+			}
 		}
-		if err := r.q.SaveNoteOrigins(ctx, db.SaveNoteOriginsParams{
-			NoteID:  noteID,
-			RelayID: relayID,
-		}); err != nil {
-			return fmt.Errorf("save note origin: %w", err)
-		}
-	}
-	return nil
+		return nil
+	})
 }
 
 // OriginsFor answers the relays a note was observed on, most recent

@@ -32,6 +32,24 @@ Findings verified by hand before any fix lands, per the standing rule.
 
 ## Tickets
 
+- 11-codebase-review-backend-core — FIXED AND LANDED (see
+  issues/11-codebase-review-backend-core.md): the round-3 backend
+  pkg/v3 core reviewer's 7 findings all processed — the metaspace
+  panic on truncated trailing UTF-8 (reproduced, length-guarded, the
+  honest degrade; attacker-reachable through suggest-tags and the
+  backfill loop, neither of which recovers panics), the
+  SearchNodeEventIDs duplicate-id tie (by-construction correlated
+  subquery, the wiki queries' own rule), SearchWikiRevisions' same
+  GROUP BY + bare-columns shape (same fix), the leaked pool on
+  ensureLabelMultiplicityKey's error path, the endorsement replay
+  guard's same-second hole (tie-break on event ids, the reviewer's
+  match-the-store premise corrected: the ratings upsert is
+  unconditional, the module guard is the ONLY replay protection),
+  SaveOrigins wrapped in withTx, and the embeddings limit*32
+  under-fill documented at the constant (keyset cursor recorded as
+  a decision). Six suspicions refuted with evidence, recorded in the
+  ticket. One rotating-load flake (rendezvous watermark) on the
+  first serial run, green on re-run — round 1's known flake class.
 - 10-codebase-review-frontend-modules — FIXED AND LANDED (see
   issues/10-codebase-review-frontend-modules.md): 7 items (the wiki
   provider mounted-guard class across seven controllers, createPost's

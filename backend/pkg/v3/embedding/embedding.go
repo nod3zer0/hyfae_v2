@@ -232,10 +232,19 @@ func metaspace(s string) []string {
 	// Split on ▁, delimiter merged with next (MergedWithNext): each
 	// piece starts with its delimiter. A trailing delimiter is its
 	// own final piece ("a▁" → ["▁a", "▁"]).
+	//
+	// The lookahead is length-guarded: metaspace copies non-space
+	// bytes through verbatim, so input ending in a truncated multi-
+	// byte UTF-8 sequence (a lone 0xE2, network text being attacker-
+	// controllable) leaves out ending mid-rune — an unguarded
+	// out[i+1]/out[i+2] there panics the whole embedding path. The
+	// honest degrade: a truncated tail passes through as an ordinary
+	// piece tail (the embedding of garbage input is only ever an
+	// approximation of garbage).
 	var pieces []string
 	start := -1
 	for i := 0; i < len(out); {
-		if out[i] == 0xE2 && out[i+1] == 0x96 && out[i+2] == 0x81 {
+		if out[i] == 0xE2 && i+2 < len(out) && out[i+1] == 0x96 && out[i+2] == 0x81 {
 			if start >= 0 {
 				pieces = append(pieces, string(out[start:i]))
 			}

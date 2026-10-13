@@ -171,8 +171,14 @@ func (r *Rating) ingestEndorsement(ctx module.Context, evt *nostr.Event) error {
 		// derived row — the row keys by (post, rater), so a kind:6 and a
 		// later kind:7 from the same endorser collide, and whichever
 		// arrives last would otherwise win regardless of which actually
-		// happened last.
-		if int64(evt.CreatedAt) < existing.CreatedAt {
+		// happened last. On a same-second tie (Nostr timestamps are
+		// second-granular; a reaction and a repost inside one second is
+		// reachable without any clock games) the events' own ids break
+		// it — lexicographic, the same deterministic pick the repo's
+		// correlated-subquery queries use for tied rows — so the
+		// outcome does not depend on relay delivery order.
+		if int64(evt.CreatedAt) < existing.CreatedAt ||
+			(int64(evt.CreatedAt) == existing.CreatedAt && evt.ID <= existing.SourceEventID) {
 			return nil
 		}
 	}

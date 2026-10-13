@@ -90,3 +90,20 @@ func TestTokenize_TrailingDelimiterIsOwnPiece(t *testing.T) {
 		t.Fatalf("tokenize(\"a \") = %v, want [1 0] (▁a + ▁)", got)
 	}
 }
+
+func TestMetaspace_TruncatedTrailingByteDoesNotPanic(t *testing.T) {
+	// metaspace copies non-space bytes through verbatim, so text
+	// ending in a lone 0xE2 (truncated UTF-8 — note content is
+	// network-attacker-controlled) leaves the assembled bytes ending
+	// mid-rune. The split loop's lookahead must be length-guarded or
+	// out[i+1]/out[i+2] index past the slice and panic the whole
+	// embedding path (suggest-tags op, backfill loop — neither has a
+	// recover). The honest degrade: the truncated tail passes through
+	// as an ordinary piece tail.
+	got := metaspace("hello\xE2")
+	// "hello\xE2" → "▁hello\xE2" → pieces ["▁hello\xE2"] — the lone
+	// 0xE2 is not a metaspace delimiter, so it just rides the tail.
+	if len(got) != 1 || got[0] != "▁hello\xE2" {
+		t.Fatalf("metaspace(truncated) = %q, want [▁hello\\xE2]", got)
+	}
+}
