@@ -19,16 +19,16 @@ land here as tickets.
   backend core infrastructure + change-scoped findings; FIXED and
   landed (14 fixes, full tree green, wasm tier green, API docs
   regenerate identical).
-- 06-codebase-review-backend-modules — the uncovered backend modules
-  reviewer (moderation/retention/topic/media/swarm/relay +
-  repository): media precache pins every fetched attachment forever
-  (SetCacheBudget has no caller); relay.add can leave an invisible
-  unremovable pin; topic adoptFor re-dials user-disabled relays;
-  topic publishEdition mutates signal state before publish; PostLabel
-  wire-key drift (FlaggerTrust/Weight); dead ops (media trio,
-  friendFlags, undeclared topic.retract); retention never budgets
-  non-followed content; retention handleGet undercounts; moderation
-  self-label exemption for wiki revisions. TO VERIFY AND FIX.
+- [06-codebase-review-backend-modules](issues/06-codebase-review-backend-modules.md) —
+  the uncovered backend modules reviewer: FIXED and landed (media
+  precache pinning + unwired eviction budget, relay.add invisible pin,
+  topic adoptFor re-dialing disabled relays, PostLabelView wire-key
+  drift, publishEdition commit-after-publish + edition serialization,
+  topic.retract declared, moderation self-label rule extended to wiki
+  revisions). Recorded not-fixed: dead media/friendFlags ops (parked),
+  split swarm/v3 media caches (design decision), retention
+  stranger-comment budget (needs a spec answer), readout exclusion
+  (deliberate per ListNotes' doc).
 - 07-codebase-review-frontend-plumbing — the frontend shared-plumbing
   reviewer: engine_helper requestId same-ms collisions (both waiters
   consume the first response); .timeout does not cancel the

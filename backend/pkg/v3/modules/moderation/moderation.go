@@ -476,14 +476,27 @@ func OffTopicTag(value string) (tag string, ok bool) {
 }
 
 // postAuthor resolves the author of a note this node holds, empty (with
-// no error) when the id is not a held note.
+// no error) when the id is neither a held note nor a held wiki
+// revision. The revision leg keeps the self-label rule honest for
+// whole-article labels (ui-rework ticket 09): without it, a revision's
+// author fell through to "no author rule applies" and could detach-
+// label their own revision with off-topic/community-verdict values —
+// the exact assertion the note-side guard exists to forbid.
 func (m *Moderation) postAuthor(ctx context.Context, postID string) (string, error) {
 	n, err := m.notes.Get(ctx, postID)
 	if err != nil {
-		if errors.Is(err, repository.ErrNotFound) {
-			return "", nil
+		if !errors.Is(err, repository.ErrNotFound) {
+			return "", fmt.Errorf("moderation: look up post %q: %w", postID, err)
 		}
-		return "", fmt.Errorf("moderation: look up post %q: %w", postID, err)
+		// Not a note; a wiki revision (rootExists' own two-leg rule).
+		if m.wiki != nil {
+			if rev, err := m.wiki.GetRevision(ctx, postID); err == nil {
+				return rev.AuthorPubkey, nil
+			} else if !errors.Is(err, repository.ErrNotFound) {
+				return "", fmt.Errorf("moderation: look up revision %q: %w", postID, err)
+			}
+		}
+		return "", nil
 	}
 	return n.Author.Node.Pubkey, nil
 }

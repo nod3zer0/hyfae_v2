@@ -359,8 +359,8 @@ func TestMedia_EvictionRespectsBudget(t *testing.T) {
 
 // TestMedia_PrecacheFetchesFeedAttachments proves the subscription-time
 // trigger: a post arriving on the wire with an imeta attachment causes
-// a background fetch+pin within policy, so availability for the network
-// materializes without anyone reading the post first.
+// a background fetch into the cache tier within policy, so availability
+// for the network materializes without anyone reading the post first.
 func TestMedia_PrecacheFetchesFeedAttachments(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
 	fx := newFixture(t, "an attachment worth seeding")
@@ -393,14 +393,17 @@ func TestMedia_PrecacheFetchesFeedAttachments(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 
-	// The fetched blob is pinned (precache-pinned until consumed) and
-	// locally servable.
+	// The fetched blob is cache-tier, not pinned (precache that pinned
+	// grew the disk without bound: nothing anywhere auto-unpins, so the
+	// whole feed's media would be keep-forever). Locally servable either
+	// way; the eviction budget bounds it, the user's pin is the
+	// keep-forever act.
 	blob, err := alice.store.Media().GetBySHA256(context.Background(), fx.SHA256)
 	if err != nil {
 		t.Fatalf("precached blob not in store: %v", err)
 	}
-	if !blob.Pinned {
-		t.Fatal("precached blob must be pinned, not cache")
+	if blob.Pinned {
+		t.Fatal("precached blob must be cache-tier, not pinned (nothing ever auto-unpins)")
 	}
 }
 

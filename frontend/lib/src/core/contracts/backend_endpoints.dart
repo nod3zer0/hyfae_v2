@@ -278,6 +278,11 @@ abstract final class BackendEndpoints {
   /// into the idea space, never a moderation statement.
   static const String topicCandidates = 'candidates';
 
+  /// Retracts the caller's own signal for one relay+tag (a re-issued
+  /// kind:30002 edition without the relay — the same replaceable
+  /// coordinate, so it replaces rather than appends).
+  static const String topicRetract = 'retract';
+
   // (The old engine's core.tag.create / core.config.* ops are retired —
   // ticket 29: tags are flat and global with no server-side registry, and
   // settings like pinned tags live in device-local storage instead.)
@@ -362,7 +367,7 @@ abstract final class BackendEndpoints {
     profileModule: [profileGet, profileSet, profileFetch],
     searchModule: [searchQuery],
     bazaarModule: [bazaarItemsList],
-    topicModule: [topicSignal, topicCandidates],
+    topicModule: [topicSignal, topicCandidates, topicRetract],
     dmModule: [dmSend, dmHistory, dmConversations],
     notificationModule: [notificationList, notificationMarkRead, notificationRaise],
     moderationModule: [

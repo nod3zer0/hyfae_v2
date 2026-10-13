@@ -148,10 +148,10 @@ var (
 
 // Subscriptions is the subscription-time precache trigger (ticket 21):
 // as feed items arrive via normal subscriptions, their imeta
-// attachments are scheduled for fetch+pin in the background, per
-// policy cap — availability for the network only materializes if the
-// fetch doesn't wait for reads. The handler only enqueues; the Worker
-// does the fetching.
+// attachments are scheduled for background fetch into the cache tier,
+// per policy cap — availability for the network only materializes if
+// the fetch doesn't wait for reads. The handler only enqueues; the
+// Worker does the fetching.
 func (m *Media) Subscriptions() []module.Subscription {
 	return []module.Subscription{
 		{
@@ -204,10 +204,15 @@ func (m *Media) heldBy(ctx context.Context, sha256, cid string) (bool, error) {
 }
 
 // Run drains the precache queue: each enqueued attachment is fetched
-// through the same priority walk media.get uses, then pinned — the
-// pinned entry downgrades to cache later (via unpin) once the
-// attachment is consumed, which is the consumer's call, not this
-// worker's.
+// through the same priority walk media.get uses. A fetched blob lands
+// in the cache tier — unpinned, the same as a direct get's fetch —
+// because pinning here would be forever: nothing anywhere auto-unpins
+// (the pin flag's own doc: it belongs to SetPinned and the precache
+// lifecycle, and consumption has no hook), so a precache that pinned
+// grew the disk without bound on ordinary feed browsing. Cache-tier
+// blobs still serve the network and the imminent read; the eviction
+// budget bounds them, and the user's explicit pin (media.pin) is the
+// keep-forever act.
 func (m *Media) Run(ctx context.Context) error {
 	m.mu.Lock()
 	m.precache = make(chan GetRequest, precacheQueueDepth)
@@ -222,15 +227,9 @@ func (m *Media) Run(ctx context.Context) error {
 			m.mu.Unlock()
 			return nil
 		case req := <-q:
-			resp, err := m.handleGet(ctx, req)
+			_, err := m.handleGet(ctx, req)
 			if err != nil {
 				continue // read-time is the fallback for anything this pass missed
-			}
-			// Precache pins what it fetches (available to the network
-			// and to the imminent read); the downgrade after
-			// consumption is a separate, deliberate act.
-			if resp.CID != "" {
-				_ = m.store.SetPinned(ctx, resp.CID, true)
 			}
 		}
 	}

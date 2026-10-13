@@ -3,6 +3,7 @@ package topic_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"sync"
 	"testing"
 	"time"
@@ -95,7 +96,16 @@ type user struct {
 	conn   *network.ConnectionManager
 }
 
-func newUser(t *testing.T, net *recordingNet) *user {
+// userNet is what newUser needs from its network: engine registration
+// (FakeNetwork's) plus the capture (recordingNet's). failingPublishNet
+// satisfies both while overriding the publish.
+type userNet interface {
+	Register(*engine.Engine)
+	ofKind(int) []nostr.Event
+	Publish(context.Context, nostr.Event) error
+}
+
+func newUser(t *testing.T, net userNet) *user {
 	t.Helper()
 	id, err := identity.Generate()
 	require.NoError(t, err)
@@ -417,4 +427,83 @@ func TestTopic_RetractClearsTheAdoptedSurface(t *testing.T) {
 
 	assert.Empty(t, alice.view.DiscoveredRelaysByTag("mycology", 10),
 		"retracting the last relay must clear the discovered surface")
+}
+
+// TestTopic_UserDisabledRelayNeverAdopts pins the verdict rule: a
+// relay the user turned off stays off even when a trusted peer
+// signals it — adoptFor used to Connect every candidate ungated (and
+// ConnectionManager.Connect does not filter disabled), so any peer's
+// topic signal re-dialed what the user disabled, silently defeating
+// the off-verdict. The disabled candidate is now dropped before
+// registration and dialing.
+func TestTopic_UserDisabledRelayNeverAdopts(t *testing.T) {
+	net := &recordingNet{FakeNetwork: &enginetest.FakeNetwork{}}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+
+	// Bob turns the relay off before any signal mentions it.
+	bob.view.SetUserDisabled("wss://spurned.example", true)
+
+	trustIn(t, bob, "mycology", alice.pubkey(), 0.8)
+	alice.handle(t, "topic", "signal", topic.SignalRequest{Tag: "mycology", Relay: "wss://spurned.example"}, nil)
+
+	// The signal still counts as a candidate (the reader may want to
+	// SEE what peers endorse) but never adopts, never dials.
+	var resp topic.CandidatesResponse
+	bob.handle(t, "topic", "candidates", topic.CandidatesRequest{Tag: "mycology"}, &resp)
+	require.Len(t, resp.Candidates, 1)
+
+	assert.Empty(t, bob.view.DiscoveredRelaysByTag("mycology", 10),
+		"a user-disabled relay must not adopt, even fully trusted")
+	assert.NotContains(t, bob.conn.ConnectedRelayIDs(), "wss://spurned.example",
+		"a user-disabled relay must not be re-dialed by a peer's signal")
+}
+
+// failingPublishNet fails every Publish, standing in for a relay
+// outage at signal time. Embeds recordingNet (newUser's parameter
+// type) but overrides the publish.
+type failingPublishNet struct {
+	*recordingNet
+}
+
+func (f *failingPublishNet) Publish(context.Context, nostr.Event) error {
+	return errors.New("publish outage")
+}
+
+// TestTopic_FailedPublishLeavesPreviousEditionAuthoritative pins the
+// commit-after-publish rule: publishEdition used to write the mutated
+// relay set into the in-memory index BEFORE signing, so a sign or
+// publish failure left memory claiming an edition that never went out
+// (a failed retract still signalled the relay locally; a failed signal
+// claimed a relay nobody ever saw). Now the index mutates only after a
+// successful sign-and-publish; a failure leaves the previous edition
+// authoritative.
+func TestTopic_FailedPublishLeavesPreviousEditionAuthoritative(t *testing.T) {
+	net := &failingPublishNet{recordingNet: &recordingNet{FakeNetwork: &enginetest.FakeNetwork{}}}
+	alice := newUser(t, net)
+
+	// Signal one relay, mutating the empty edition to {a}. The publish
+	// failure surfaces as Published=false, not an error (the local
+	// half still succeeded — the module's own documented contract).
+	payload, err := json.Marshal(topic.SignalRequest{Tag: "mycology", Relay: "wss://a.example"})
+	require.NoError(t, err)
+	out, err := alice.engine.Handle(context.Background(), "topic", "signal", payload)
+	require.NoError(t, err)
+	var sigResp topic.SignalResponse
+	require.NoError(t, json.Unmarshal(out, &sigResp))
+	assert.False(t, sigResp.Published, "the publish outage must surface as published=false")
+
+	// The in-memory index still holds the pre-signal (empty) edition:
+	// the failed signal claimed nothing. Alice's own candidates read is
+	// the window onto her index (self-signals carry implicit full
+	// trust, so a leaked {a} would surface as a candidate — and would
+	// also adopt, dialing a relay her peers never saw).
+	var resp topic.CandidatesResponse
+	alice.handle(t, "topic", "candidates", topic.CandidatesRequest{Tag: "mycology"}, &resp)
+	assert.Empty(t, resp.Candidates,
+		"a failed publish must not leak its edition into the in-memory index")
+
+	// And the leak's downstream half: nothing adopted, nothing dialed.
+	assert.Empty(t, alice.view.DiscoveredRelaysByTag("mycology", 10))
+	assert.NotContains(t, alice.conn.ConnectedRelayIDs(), "wss://a.example")
 }

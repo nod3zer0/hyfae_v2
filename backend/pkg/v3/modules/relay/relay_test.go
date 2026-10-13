@@ -3,6 +3,7 @@ package relay_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"path/filepath"
 	"testing"
 
@@ -430,4 +431,67 @@ func TestBootstrapSeedsAlwaysListAndToggle(t *testing.T) {
 	assert.Contains(t, connected, network.DefaultBootstrapRelays[1].ID,
 		"the enabled seeds are the fallback")
 	assert.Contains(t, connected, network.DefaultBootstrapRelays[2].ID)
+}
+
+// failingDialer fails every dial, standing in for a relay that is
+// down at add time (the handleAdd rule: the pin is durable past a
+// failed dial).
+type failingDialer struct{}
+
+func (f *failingDialer) Transport() network.Transport { return network.TransportWSS }
+func (f *failingDialer) Dial(addr network.Address) (network.Conn, error) {
+	return nil, fmt.Errorf("dial %s", addr.Addr)
+}
+
+// TestListSurfacesPinnedButUnconnectedRelays pins the invisible-pin
+// fix: handleAdd persists the pin BEFORE the dial and keeps it past a
+// dial failure by design ("a transient network blip shouldn't undo the
+// user's decision"), but handleList used to build rows only from
+// ConnectedRelayIDs — a relay pinned while down appeared in NO list,
+// and an invisible pin is an unremovable one (the UI's remove acts on
+// list rows). The pinned-but-unconnected leg now surfaces it,
+// connected=false, so the verdict on it stays visible and reversible.
+func TestListSurfacesPinnedButUnconnectedRelays(t *testing.T) {
+	view := network.NewNetworkView()
+	view.SetTransportUsable(network.TransportWSS, true)
+	conn := network.NewConnectionManager(network.NewRendezvous(view, "self", nil), view)
+	conn.RegisterDialer(&failingDialer{})
+
+	host := &relayhost{view: view, conn: conn}
+	e, err := engine.New(map[string]module.ModuleInfo{
+		"relayhost": host.HyfaeModule(),
+		"relay":     (&relay.Relay{}).HyfaeModule(),
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = e.Shutdown(context.Background()) })
+
+	// The add fails on the dial (the honest verdict) but the pin
+	// survives it — that durability is the module's own documented
+	// rule, not a leak.
+	raw, err := json.Marshal(map[string]any{"url": "wss://down.example"})
+	require.NoError(t, err)
+	_, err = e.Handle(context.Background(), "relay", "add", raw)
+	require.Error(t, err, "the dial failure must surface on the add")
+
+	pinned := host.view.PinnedRelays()
+	require.Len(t, pinned, 1)
+	assert.Equal(t, "wss://down.example", pinned[0].ID)
+
+	// Nothing connected; the pin must still list, connected=false.
+	assert.Empty(t, host.conn.ConnectedRelayIDs())
+	resp := invoke(t, e, "relay", "list", map[string]any{})
+	var out listResponse
+	require.NoError(t, json.Unmarshal(resp, &out))
+	var found *struct {
+		URL       string `json:"url"`
+		IsCustom  bool   `json:"isCustom"`
+		RelayType string `json:"relayType"`
+	}
+	for i := range out.Items {
+		if out.Items[i].URL == "wss://down.example" {
+			found = &out.Items[i]
+		}
+	}
+	require.NotNil(t, found, "a pinned-but-unconnected relay must list (an invisible pin is an unremovable one)")
+	assert.True(t, found.IsCustom)
 }

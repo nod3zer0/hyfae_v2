@@ -33,8 +33,13 @@ class PostLabelView {
       value: str('Value', 'value'),
       reason: str('Reason', 'reason'),
       labelerPubkey: str('LabelerPubkey', 'labelerPubkey'),
-      flaggerTrust: (row['FlaggerTrust'] as num? ?? 0).toDouble(),
-      weight: (row['Weight'] as num? ?? 0).toDouble(),
+      // The wrapper fields ride the backend's camelCase json tags
+      // (TrustedLabel's flaggerTrust/weight), not the repository
+      // struct's Go-cased names — the same wire-key rule the 'Lang'
+      // fix pinned. Both spellings read for fixture tolerance.
+      flaggerTrust: ((row['flaggerTrust'] ?? row['FlaggerTrust']) as num? ?? 0)
+          .toDouble(),
+      weight: ((row['weight'] ?? row['Weight']) as num? ?? 0).toDouble(),
     );
   }
 

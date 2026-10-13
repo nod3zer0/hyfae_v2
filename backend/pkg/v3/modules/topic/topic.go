@@ -90,6 +90,14 @@ type Topic struct {
 	mu  sync.RWMutex
 	st  state
 	sig map[string]map[string]signalSet // signaler pubkey -> tag -> latest edition
+	// editionMu serializes this node's own edition publishes
+	// (build-sign-publish-commit) independently of mu: mu cannot be
+	// held across Publish because the publish fan-out re-enters the
+	// module synchronously (ingestSignal takes mu), and without ANY
+	// lock two concurrent self-editions would both build on the same
+	// pre-edition set and the second commit would drop the first's
+	// relay. editionMu closes that window without the deadlock.
+	editionMu sync.Mutex
 }
 
 // state is the module's substrate, snapshotted under mu — the same
@@ -296,15 +304,23 @@ func (t *Topic) handleRetract(ctx context.Context, req RetractRequest) (RetractR
 // One event per signaler+tag: the replaceable coordinate is the tag, so
 // an edition replaces rather than appends — that is the retraction
 // convention.
+//
+// The index mutates only AFTER the event is signed and published (a
+// failed sign or publish leaves the previous edition authoritative in
+// memory — a failed retract must not leave the relay still signalled
+// locally, and a failed signal must not claim an edition that never
+// went out). editionMu holds the whole build-sign-publish-commit
+// sequence, so a concurrent self-edition always builds on the first's
+// committed set, not a stale read.
 func (t *Topic) publishEdition(ctx context.Context, tag string, mutate func(existing []string) []string) (SignalResponse, error) {
+	t.editionMu.Lock()
+	defer t.editionMu.Unlock()
 	st := t.snapshot()
 
-	t.mu.Lock()
+	t.mu.RLock()
 	existing := append([]string(nil), t.sig[st.self][tag].relays...)
+	t.mu.RUnlock()
 	updated := mutate(existing)
-	t.sig = ensureSignalMap(t.sig, st.self)
-	t.sig[st.self][tag] = signalSet{relays: updated, updatedAt: nowUnix()}
-	t.mu.Unlock()
 
 	evt := nostr.Event{
 		PubKey:    st.self,
@@ -327,6 +343,18 @@ func (t *Topic) publishEdition(ctx context.Context, tag string, mutate func(exis
 		if err := st.publish.Publish(ctx, evt); err != nil {
 			published = false
 		}
+	}
+
+	// Commit only on a real publish (published=false means the edition
+	// never went out; the previous edition stays authoritative in
+	// memory, so a retry rebuilds from it rather than double-counting,
+	// and a retracted-but-failed relay keeps its old signal). A nil
+	// publisher (storeless tests) commits: there is no wire to fail.
+	if published || st.publish == nil {
+		t.mu.Lock()
+		t.sig = ensureSignalMap(t.sig, st.self)
+		t.sig[st.self][tag] = signalSet{relays: updated, updatedAt: nowUnix()}
+		t.mu.Unlock()
 	}
 	return SignalResponse{Tag: tag, Relays: updated, Published: published}, nil
 }
@@ -400,6 +428,15 @@ func (t *Topic) adoptFor(st state, tag string) {
 
 	adopted := make([]network.Relay, 0, len(candidates))
 	for _, c := range candidates {
+		// A user-disabled relay never adopts, even when every trusted
+		// peer signals it: the off-verdict outranks the tag's routing
+		// (the convergence plan's own rule, IsUserDisabled skips there
+		// too). Registering or dialing it here would silently re-enable
+		// what the user turned off — the verdict must hold against
+		// peer pressure, not just against the plan.
+		if st.view.IsUserDisabled(c.Relay) {
+			continue
+		}
 		adopted = append(adopted, network.Relay{
 			ID:        c.Relay,
 			Addresses: []network.Address{{Transport: network.TransportWSS, Addr: c.Relay}},

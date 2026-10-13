@@ -348,6 +348,14 @@ func (r *Relay) handleList(_ context.Context) (ListResponse, error) {
 		})
 	}
 
+	// listed tracks what the legs below already surfaced, so each leg
+	// skips its duplicates (a relay can be connected AND pinned AND a
+	// seed — one row wins, connected=true carries the state).
+	listed := make(map[string]struct{}, len(items))
+	for _, it := range items {
+		listed[it.URL] = struct{}{}
+	}
+
 	// Disabled verdicts for relays not currently connected surface too —
 	// a verdict the user can't see is a verdict they can't undo. Sourced
 	// from the store, the only place a disable for an unconnected relay
@@ -355,10 +363,6 @@ func (r *Relay) handleList(_ context.Context) (ListResponse, error) {
 	if r.relays != nil {
 		rows, err := r.relays.ListAll(context.Background())
 		if err == nil {
-			listed := make(map[string]struct{}, len(items))
-			for _, it := range items {
-				listed[it.URL] = struct{}{}
-			}
 			for _, row := range rows {
 				if !row.UserDisabled {
 					continue
@@ -381,10 +385,38 @@ func (r *Relay) handleList(_ context.Context) (ListResponse, error) {
 					Source:    source,
 					Disabled:  true,
 				})
+				listed[row.URL] = struct{}{}
 			}
 		}
 		// A failed read degrades the list to its connected half — the
 		// shape every other read op here degrades to.
+	}
+
+	// Pinned-but-unconnected relays surface too (the handleAdd rule:
+	// the pin is durable past a failed dial, "a transient network blip
+	// shouldn't undo the user's decision"). A list built only from
+	// connected ids renders that pin invisible — and an invisible pin is
+	// an unremovable one, since the UI's remove acts on list rows. Every
+	// pinned relay the connected pass above missed lists here, connected
+	// false, so the verdict on it stays visible and reversible exactly
+	// like a disabled one.
+	for _, p := range r.view.PinnedRelays() {
+		url := firstWSSAddress(p)
+		if url == "" {
+			continue
+		}
+		if _, have := listed[url]; have {
+			continue // a connected or verdict-listed pin already shows
+		}
+		items = append(items, ListItem{
+			URL:       url,
+			IsCustom:  true,
+			RelayType: typeString(p.Type),
+			Source:    SourcePinned,
+			Disabled:  r.view.IsUserDisabled(p.ID),
+			Connected: isConnected[p.ID],
+		})
+		listed[url] = struct{}{}
 	}
 
 	// The bootstrap seeds always list, connected or not (the fallback
@@ -397,10 +429,6 @@ func (r *Relay) handleList(_ context.Context) (ListResponse, error) {
 	// need: rankEndpoints drops a user-disabled relay from the
 	// fallback plan too, so one verdict turns the fallback off
 	// everywhere at once.
-	listed := make(map[string]struct{}, len(items))
-	for _, it := range items {
-		listed[it.URL] = struct{}{}
-	}
 	for _, seed := range network.DefaultBootstrapRelays {
 		url := firstWSSAddress(seed)
 		if url == "" {

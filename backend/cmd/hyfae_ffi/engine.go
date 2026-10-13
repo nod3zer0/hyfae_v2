@@ -144,6 +144,15 @@ const postKind = 1
 // dropped, no protection rules.
 const discoveryRingSize = 150
 
+// defaultMediaCacheBudget is the unpinned media cache's byte ceiling
+// this composition root wires (2 GiB): enough that a day of feed
+// browsing keeps its attachments warm, bounded enough that a month of
+// it cannot eat the disk. Pinned blobs (user puts, explicit pins) are
+// never subject to it; an explicit mediaCacheBudgetMB in the engine
+// config overrides it (negative = unbounded, the disk-class tier's
+// choice).
+const defaultMediaCacheBudget int64 = 2 * 1024 * 1024 * 1024
+
 // Wire kinds that ride the follow-scoped authors sub alongside postKind
 // (implicit-endorsement spec Q10): a NIP-18 repost (kind:6) and a NIP-25
 // reaction (kind:7) are endorsement signals we only ever derive from
@@ -294,6 +303,17 @@ func InitEngine(configJSON string) {
 	mediaMod := &media.Media{}
 	mediaMod.AddSource(bitswapSource)
 	mediaMod.AddSource(media.HTTPSource{})
+	// The eviction budget is a composition decision the module stays
+	// out of (SetCacheBudget exists exactly for this): without a wired
+	// budget the cache tier is unbounded, and the LRU eviction the
+	// store implements never runs. The default cache ceiling — pinned
+	// blobs (user puts, explicit pins) are never subject to it. The
+	// config's explicit MB override, when set, wins.
+	if config.MediaCacheBudgetMB != 0 {
+		mediaMod.SetCacheBudget(config.MediaCacheBudgetMB * 1024 * 1024)
+	} else {
+		mediaMod.SetCacheBudget(defaultMediaCacheBudget)
+	}
 	mediaInfo := mediaMod.HyfaeModule()
 	mediaInfo.New = func() module.Module { return mediaMod }
 	modules["media"] = mediaInfo
@@ -1139,6 +1159,11 @@ func standPump(
 // identityFor and NewStore below.
 type engineConfigSpec struct {
 	DataDir string `json:"dataDir"`
+	// MediaCacheBudgetMB overrides the default media cache ceiling
+	// (the unpinned blob tier's byte cap). 0 keeps the built-in
+	// default; negative disables eviction entirely (unbounded cache —
+	// the disk-class tier's explicit choice).
+	MediaCacheBudgetMB int64 `json:"mediaCacheBudgetMB"`
 	// DbDsn, when set, replaces the default DataDir/hyfae_v3.db store
 	// path. The browser tier's worker passes the OPFS DSN
 	// ("file:hyfae_v3.db?vfs=opfs" — the VFS the js build's driver

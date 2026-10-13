@@ -730,3 +730,39 @@ func TestModeration_OffTopicSetDetachRespectsMatchMode(t *testing.T) {
 		t.Fatalf("all-of set after the golang detach = %d posts, want 0 (the match itself is broken)", len(allOf.Posts))
 	}
 }
+
+// TestModeration_SelfLabelRulesHoldForWikiRevisions pins the revision
+// leg of the self-label rule (codebase-review round 1): postAuthor
+// used to return "" for wiki revisions, so the revision's own author
+// fell through checkSelfLabel's "no author rule applies" and could
+// off-topic or community-verdict flag their own revision — the exact
+// assertion the note-side guard exists to forbid. The author rule now
+// resolves through the wiki store too, same two-leg shape rootExists
+// already had.
+func TestModeration_SelfLabelRulesHoldForWikiRevisions(t *testing.T) {
+	net := enginetest.NewRecordingNet()
+	alice := newUserModules(t, net, newModules(false, false, true))
+
+	var published wiki.PublishResponse
+	alice.handle(t, "wiki", "publish", wiki.PublishRequest{
+		DTag: "self-label-test", Title: "T", Content: "C", Tags: []string{"t"},
+	}, &published)
+
+	// The author's own nsfw label on their own revision: allowed (a
+	// genuine own-content warning).
+	alice.handle(t, "moderation", "flag", moderation.FlagRequest{
+		PostID: published.Revision.ID, Namespace: "annotation", Value: "nsfw",
+	}, nil)
+
+	// The author's off-topic label on their own revision: rejected.
+	payload, _ := json.Marshal(moderation.FlagRequest{PostID: published.Revision.ID, Namespace: "annotation", Value: "off-topic/t"})
+	if _, err := alice.engine.Handle(context.Background(), "moderation", "flag", payload); err == nil {
+		t.Fatal("an author's off-topic self-label on their own revision should be rejected")
+	}
+
+	// The author's spam label on their own revision: rejected.
+	payload, _ = json.Marshal(moderation.FlagRequest{PostID: published.Revision.ID, Namespace: "ugc", Value: "spam"})
+	if _, err := alice.engine.Handle(context.Background(), "moderation", "flag", payload); err == nil {
+		t.Fatal("an author's spam self-label on their own revision should be rejected")
+	}
+}
