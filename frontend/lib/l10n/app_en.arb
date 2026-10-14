@@ -2848,6 +2848,10 @@
   "@wikiSelectionMenuAttachContext": {
     "description": "Label of the text-selection context-menu button that opens the attach-context sheet for the selected span."
   },
+  "wikiSelectionMenuSuggestFix": "suggest a fix",
+  "@wikiSelectionMenuSuggestFix": {
+    "description": "Label of the text-selection context-menu button that opens the wiki editor on the selected passage: a fork with a merge proposal for someone else's article, a new revision for the reader's own."
+  },
   "wikiVerdictEndorse": "endorse",
   "@wikiVerdictEndorse": {
     "description": "Label of the endorse verdict button on the article stats row."
@@ -2887,6 +2891,28 @@
     "description": "Empty state of the d-tag search screen: nothing cached locally for the wikilink's d-tag.",
     "placeholders": {
       "dTag": {
+        "type": "String"
+      }
+    }
+  },
+  "wikiTagsHint": "Add tag",
+  "@wikiTagsHint": {
+    "description": "Hint for the tags input field in the wiki editor's tag chips row."
+  },
+  "wikiTagFeedEmpty": "No local articles tagged \"{tag}\" yet.",
+  "@wikiTagFeedEmpty": {
+    "description": "Empty state of the tag feed screen: no held article carries this topic tag.",
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
+  "wikiTagFeedFailed": "Tag feed failed: {error}",
+  "@wikiTagFeedFailed": {
+    "description": "Error state of the tag feed screen (the wiki.feed op failed).",
+    "placeholders": {
+      "error": {
         "type": "String"
       }
     }

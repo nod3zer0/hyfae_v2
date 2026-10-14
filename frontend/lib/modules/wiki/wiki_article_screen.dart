@@ -9,6 +9,7 @@ import '../../shared/models/wiki_version.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/avatar_widget.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
+import '../../src/core/identity/identity_provider.dart';
 import 'revision_context_provider.dart';
 import 'wiki_anchors.dart';
 import 'wiki_backlinks_panel.dart';
@@ -19,6 +20,7 @@ import 'wiki_merge_requests_screen.dart';
 import 'wiki_my_version_provider.dart';
 import 'wiki_providers.dart';
 import 'wiki_revision_screen.dart';
+import 'wiki_tag_feed_screen.dart';
 import 'widgets/anchored_notes_sheet.dart';
 import 'widgets/attach_context_sheet.dart';
 import 'widgets/wiki_alternate_versions_sheet.dart';
@@ -142,6 +144,7 @@ class WikiArticleScreen extends ConsumerWidget {
                           article: article,
                           initialTitle: selected.title,
                           initialContent: selected.content,
+                          initialTags: selected.tags,
                         ),
                       ),
                     );
@@ -190,6 +193,31 @@ class WikiArticleScreen extends ConsumerWidget {
                           ],
                         ),
                       SizedBox(height: HyfaeTokens.space3),
+
+                      // Topic tags on this revision (t-tags on the kind 8818
+                      // event): what the article is about, per its author.
+                      // Tapping opens the local tag feed — articles this
+                      // node holds under the same tag.
+                      if (selected != null && selected.tags.isNotEmpty) ...<Widget>[
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          children: <Widget>[
+                            for (final String tag in selected.tags)
+                              ActionChip(
+                                label: Text('#$tag',
+                                    style: const TextStyle(fontSize: 11)),
+                                visualDensity: VisualDensity.compact,
+                                onPressed: () => Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => WikiTagFeedScreen(tag: tag),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                        SizedBox(height: HyfaeTokens.space3),
+                      ],
 
                       // Stats row + version picker + rating entry.
                       _ArticleStatsRow(article: article, selected: selected),
@@ -386,6 +414,7 @@ class _ArticleStatsRow extends ConsumerWidget {
               ),
               initialTitle: version.title,
               initialContent: version.content,
+              initialTags: version.tags,
             ),
           ),
         );
@@ -416,6 +445,7 @@ class _ArticleStatsRow extends ConsumerWidget {
               ),
               initialTitle: version.title,
               initialContent: resolved,
+              initialTags: version.tags,
             ),
           ),
         );
@@ -484,6 +514,50 @@ class _SelectableProseState extends ConsumerState<_SelectableProse> {
     _openAttachSheet(buildAnchor(widget.revision.content, range.start, range.end));
   }
 
+  /// The "suggest a fix" toolbar button: open the editor on this
+  /// revision with the selected passage pre-selected, so the author
+  /// lands on the exact span to retype. A fork of someone else's
+  /// article (the editor's "also propose to author" checkbox then
+  /// chains the merge request into their inbox); a plain new revision
+  /// of the local user's own. The selection is a focus convenience
+  /// only — nothing is derived from it, and an unmatchable selection
+  /// still opens the editor (the honest degrade, same policy as
+  /// _handleAttach).
+  Future<void> _handleSuggestFix(SelectableRegionState region) async {
+    final String? selection = _selection;
+    region.clearSelection();
+    TextRange? range;
+    if (selection != null && selection.trim().isNotEmpty) {
+      range = findSelectionRange(selection, widget.revision.content);
+    }
+    final WikiRevision rev = widget.revision;
+    // Own article → a new revision of it; someone else's → a fork under
+    // this node's pubkey. Resolved here, at navigation time — the editor
+    // stays dumb about authorship.
+    String? ownPubkey;
+    try {
+      final Map<String, dynamic> identity =
+          await ref.read(identityProvider.future);
+      ownPubkey = identity['pubkey'] as String?;
+    } on Exception {
+      ownPubkey = null;
+    }
+    if (!mounted) return;
+    final bool isOwn = ownPubkey != null && ownPubkey == rev.authorPubkey;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => WikiEditScreen(
+          article: widget.article,
+          forkOfRevision: isOwn ? null : rev,
+          initialTitle: rev.title,
+          initialContent: rev.content,
+          initialTags: rev.tags,
+          initialSelection: range,
+        ),
+      ),
+    );
+  }
+
   /// Merges the re-anchored spans into the revision's markdown as
   /// `==...==` markers the prose widget's DisputedSpanSyntax picks up.
   String _markedContent(WikiRevision rev, List<AnchoredNote> notes) {
@@ -526,6 +600,16 @@ class _SelectableProseState extends ConsumerState<_SelectableProse> {
                   ? () {
                       ContextMenuController.removeAny();
                       _handleAttach(selectableRegionState);
+                    }
+                  : null,
+            ),
+            ContextMenuButtonItem(
+              label: AppLocalizations.of(context)
+                  .wikiSelectionMenuSuggestFix,
+              onPressed: canAttach
+                  ? () {
+                      ContextMenuController.removeAny();
+                      _handleSuggestFix(selectableRegionState);
                     }
                   : null,
             ),

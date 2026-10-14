@@ -285,6 +285,35 @@ final wikiDTagSearchProvider = FutureProvider.autoDispose
   }).toList(growable: false);
 });
 
+/// The local tag feed (wiki.feed): every revision this node holds carrying
+/// the tag, newest first. Reduced to one entry per (authorPubkey, dTag)
+/// article — the newest revision, the FeedResponse contract's caller-side
+/// reduction — so tapping a tag lists articles, not an article's whole
+/// revision history.
+final wikiTagFeedProvider = FutureProvider.autoDispose
+    .family<List<WikiRevision>, String>((ref, tag) async {
+  final Map<String, Object?> payload = await EngineHelper.sendQuery(
+    engine: ref.watch(engineProvider),
+    module: BackendEndpoints.wikiModule,
+    operation: BackendEndpoints.wikiFeed,
+    payload: <String, Object?>{'tag': tag},
+  );
+  final Object? raw = payload['revisions'];
+  if (raw is! List) return const <WikiRevision>[];
+  final Map<String, WikiRevision> newestPerArticle =
+      <String, WikiRevision>{};
+  for (final dynamic item in raw) {
+    if (item is! Map) continue;
+    final WikiRevision rev =
+        WikiRevision.fromWire(item.cast<String, Object?>());
+    // Keyed by the article identity pair; ListByTag is newest-first, so
+    // the first row per article wins.
+    final String key = '${rev.authorPubkey}:${rev.dTag}';
+    newestPerArticle.putIfAbsent(key, () => rev);
+  }
+  return newestPerArticle.values.toList(growable: false);
+});
+
 /// Editing state: true while any wiki write (publish/fork/propose) is in
 /// flight, so submit buttons can disable.
 final wikiEditProvider = NotifierProvider.autoDispose<WikiEditController, bool>(
@@ -337,6 +366,7 @@ class WikiEditController extends Notifier<bool> {
     required String postId,
     required String title,
     required String markdown,
+    List<String> tags = const <String>[],
   }) async {
     state = true;
     try {
@@ -347,6 +377,7 @@ class WikiEditController extends Notifier<bool> {
         payload: <String, Object?>{
           'title': title,
           'content': markdown,
+          'tags': tags,
         },
       );
       final Map<String, Object?>? rev =
@@ -573,6 +604,7 @@ class WikiVersionController extends Notifier<List<WikiVersion>> {
           dTag: rev.dTag,
           title: rev.title,
           content: rev.content,
+          tags: rev.tags,
           // listRevisions carries no WoT read — unrated, not a fabricated 0.
           createdAt: rev.createdAt,
           sections: const [],

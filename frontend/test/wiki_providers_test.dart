@@ -8,6 +8,7 @@ import 'package:frontend/modules/wiki/models/wiki_block.dart';
 import 'package:frontend/modules/wiki/wiki_my_version_provider.dart';
 import 'package:frontend/modules/wiki/wiki_providers.dart';
 import 'package:frontend/shared/engine_provider.dart';
+import 'package:frontend/shared/models/wiki_version.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
 import 'package:frontend/src/core/ffi/mock_hyfae_engine.dart';
 
@@ -162,6 +163,78 @@ void main() {
       expect(result, hasLength(2));
       expect(result.first.revision.id, 'rev-a');
       expect(result.any((a) => a.authorPubkey == _otherAuthor), isTrue);
+    });
+  });
+
+  group('wikiTagFeedProvider', () {
+    test('a tag feed reduces revisions to the newest per article', () async {
+      // wiki.feed (ListByTag) is newest-first and can carry several
+      // revisions of one article — the FeedResponse contract leaves the
+      // reduction to the caller, and the screen lists articles, not
+      // history.
+      final engine = MockHyfaeEngine(responses: {
+        'wiki.feed': {
+          'revisions': <Object?>[
+            _revisionJson('rev-new', createdAt: 1770000200),
+            _revisionJson('rev-old', createdAt: 1770000100),
+            _revisionJson('rev-other', author: _otherAuthor),
+          ],
+        },
+      });
+      final container =
+          ProviderContainer(overrides: [engineProvider.overrideWithValue(engine)]);
+      addTearDown(container.dispose);
+
+      final List<WikiRevision> result =
+          await container.read(wikiTagFeedProvider('fungi').future);
+      expect(result, hasLength(2));
+      expect(
+          result.where((r) => r.authorPubkey == _author).single.id, 'rev-new',
+          reason: 'the newest revision wins the (author, d-tag) slot');
+      expect(result.any((r) => r.id == 'rev-old'), isFalse);
+      expect(result.any((r) => r.authorPubkey == _otherAuthor), isTrue);
+    });
+
+    test('an empty feed is an empty list, not an error', () async {
+      final engine = MockHyfaeEngine(responses: {
+        'wiki.feed': <String, Object?>{'revisions': <Object?>[]},
+      });
+      final container =
+          ProviderContainer(overrides: [engineProvider.overrideWithValue(engine)]);
+      addTearDown(container.dispose);
+
+      final List<WikiRevision> result =
+          await container.read(wikiTagFeedProvider('nothing').future);
+      expect(result, isEmpty);
+    });
+  });
+
+  group('WikiVersionController', () {
+    test('fetchVersions carries the revision tags onto the version rows',
+        () async {
+      // The version-sheet fork prefills the editor from WikiVersion —
+      // without tags on the model, every fork from the sheet silently
+      // drops the source's t-tags (the backend only inherits on a nil
+      // tags key, which the UI never sends).
+      final engine = MockHyfaeEngine(responses: {
+        'wiki.listRevisions': {
+          'revisions': <Object?>[_revisionJson('rev-1')],
+        },
+      });
+      final container =
+          ProviderContainer(overrides: [engineProvider.overrideWithValue(engine)]);
+      addTearDown(container.dispose);
+
+      final WikiArticleRef ref = WikiArticleRef(
+        authorPubkey: _author,
+        dTag: 'mycology-101',
+      );
+      await container.read(wikiVersionsProvider.notifier).fetchVersions(ref);
+
+      final List<WikiVersion> versions =
+          container.read(wikiVersionsProvider);
+      expect(versions, hasLength(1));
+      expect(versions.single.tags, const <String>['fungi']);
     });
   });
 
@@ -586,6 +659,38 @@ void main() {
           reason: 'a fork must not double-publish');
     });
 
+    test('submitEdit ships the editor\'s tags on publish and fork', () async {
+      // Whatever the chips show is what the wire ships — including on a
+      // fork, where the explicit list replaces the backend's nil-inherits
+      // branch (the prefill is what preserves the source's tags).
+      final requests = <EngineRequest>[];
+      final engine = MockHyfaeEngine(
+        responses: {
+          'wiki.fork': <String, Object?>{
+            'revision': _revisionJson('fork-9', forkOf: 'rev-old'),
+            'published': true,
+          },
+        },
+        onSend: requests.add,
+      );
+      final container =
+          ProviderContainer(overrides: [engineProvider.overrideWithValue(engine)]);
+      addTearDown(container.dispose);
+
+      await container.read(wikiEditProvider.notifier).submitEdit(
+            markdown: 'my take',
+            title: 'Mycology 101',
+            dTag: 'mycology-101',
+            forkOf: 'rev-old',
+            tags: const <String>['fungi', 'biology'],
+          );
+
+      final forkReq = requests
+          .where((r) => r.module == 'wiki' && r.operation == 'fork')
+          .single;
+      expect(forkReq.payload['tags'], const <String>['fungi', 'biology']);
+    });
+
     test('submitFromPost publishes and attaches the revision back to the post',
         () async {
       final requests = <EngineRequest>[];
@@ -607,12 +712,15 @@ void main() {
             postId: 'post-1',
             title: 'Mycology 101',
             markdown: 'escalated body',
+            tags: const <String>['fungi'],
           );
 
       final publishReqs =
           requests.where((r) => r.module == 'wiki' && r.operation == 'publish');
       expect(publishReqs, hasLength(1));
       expect(publishReqs.single.payload['title'], 'Mycology 101');
+      expect(publishReqs.single.payload['tags'], const <String>['fungi'],
+          reason: 'the post-bound publish path carries the editor\'s tags');
 
       final attachReqs = requests.where(
           (r) => r.module == 'post' && r.operation == 'attachContext');

@@ -23,6 +23,8 @@ class WikiEditScreen extends ConsumerStatefulWidget {
     this.forkOfRevision,
     this.initialTitle,
     this.initialContent,
+    this.initialTags = const <String>[],
+    this.initialSelection,
     this.isNewArticle = false,
   });
 
@@ -45,6 +47,16 @@ class WikiEditScreen extends ConsumerStatefulWidget {
   /// current revision, or forking a specific DAG node, so the author starts
   /// from the real content instead of an empty editor.
   final String? initialContent;
+  /// Pre-fills the tags field — the source revision's tags when editing an
+  /// existing article or forking, so the fork path ships what the reader
+  /// sees rather than silently dropping the source's tags (the backend
+  /// only inherits on a nil tags key, which the UI never sends).
+  final List<String> initialTags;
+  /// A passage of the pre-filled content to select when the editor opens
+  /// (the suggest-a-fix flow hands over the reader's selection so the
+  /// author lands on the exact span to retype). Purely a focus
+  /// convenience — no content is derived from it.
+  final TextRange? initialSelection;
   /// True when opened from a "New article" action rather than an existing
   /// article's edit icon — only affects the submit button's label.
   final bool isNewArticle;
@@ -56,6 +68,13 @@ class WikiEditScreen extends ConsumerStatefulWidget {
 class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
   final TextEditingController _titleController = TextEditingController();
   final TextEditingController _markdownController = TextEditingController();
+  final ScrollController _markdownScrollController = ScrollController();
+  final TextEditingController _tagInputController = TextEditingController();
+  final FocusNode _tagInputFocus = FocusNode();
+  // The draft's tags: trim + lowercase + dedupe on insert, mirroring the
+  // backend's normalizeTags (wiki.go) so what the chips show is what the
+  // wire ships.
+  final List<String> _selectedTags = <String>[];
   bool _preview = false;
   // Defaults on for a fork: publishing the fork and proposing it back to the original
   // author is the common case this editor exists to make cheap, not a rare extra step.
@@ -70,6 +89,22 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
     if (widget.initialContent != null) {
       _markdownController.text = widget.initialContent!;
     }
+    _selectedTags.addAll(widget.initialTags);
+    // The suggest-a-fix handoff: land the cursor on the passage the reader
+    // selected. After the frame builds (the field must have laid out before
+    // a scroll jump can resolve the offset), a no-op selection reapply
+    // makes the span visible in the scroll view.
+    final TextRange? selection = widget.initialSelection;
+    if (selection != null &&
+        selection.start >= 0 &&
+        selection.end <= _markdownController.text.length) {
+      _markdownController.selection =
+          TextSelection(baseOffset: selection.start, extentOffset: selection.end);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _scrollSelectionIntoView();
+      });
+    }
     if (widget.article != null) {
       Future.microtask(
         () => ref.read(wikiVersionsProvider.notifier).fetchVersions(widget.article!),
@@ -77,10 +112,38 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
     }
   }
 
+  /// Best-effort scroll so the handed-over selection is on screen: the
+  /// field's maxScrollExtent approximates the content height well enough
+  /// for a jump; if the math lands short or long, the selection itself is
+  /// still applied — the author can scroll manually.
+  void _scrollSelectionIntoView() {
+    final ScrollPosition pos = _markdownScrollController.position;
+    if (!pos.hasContentDimensions) return;
+    final int caret = _markdownController.selection.extentOffset;
+    final int textLength = _markdownController.text.length;
+    if (textLength == 0) return;
+    final double fraction = caret / textLength;
+    final double target = pos.maxScrollExtent * fraction;
+    _markdownScrollController.position.jumpTo(
+      target.clamp(pos.minScrollExtent, pos.maxScrollExtent),
+    );
+  }
+
+  /// Trim + lowercase + dedupe, mirroring the backend's normalizeTags.
+  void _addTag(String raw) {
+    final String tag = raw.trim().toLowerCase();
+    if (tag.isEmpty || _selectedTags.contains(tag)) return;
+    setState(() => _selectedTags.add(tag));
+    _tagInputController.clear();
+  }
+
   @override
   void dispose() {
     _titleController.dispose();
     _markdownController.dispose();
+    _markdownScrollController.dispose();
+    _tagInputController.dispose();
+    _tagInputFocus.dispose();
     super.dispose();
   }
 
@@ -100,6 +163,7 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
           postId: widget.boundPostId!,
           title: _titleController.text,
           markdown: _markdownController.text,
+          tags: _selectedTags,
         );
         final Map<String, Object?>? rev =
             (result['revision'] as Map?)?.cast<String, Object?>();
@@ -119,6 +183,10 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
               ? widget.forkOfRevision!.dTag
               : widget.article?.dTag ?? '',
           forkOf: isFork ? widget.forkOfRevision!.id : null,
+          // Always the explicit list — the chips are the contract. (The
+          // backend's nil-inherits fork branch is moot on the UI path;
+          // pre-filling initialTags is what preserves the source's tags.)
+          tags: _selectedTags,
         );
         final Map<String, Object?>? rev =
             (result['revision'] as Map?)?.cast<String, Object?>();
@@ -351,6 +419,53 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
               ),
             ],
 
+            const SizedBox(height: 8),
+
+            // ── Tags ─────────────────────────────────────────────────────
+            // Free-form topic tags (kind 8818 t-tags). Pre-filled from the
+            // source revision on edit/fork; whatever the chips show is what
+            // publish/fork ships. Normalized on insert (the backend's
+            // normalizeTags rules) so the wire never surprises the editor.
+            Row(
+              children: <Widget>[
+                Icon(Icons.sell_outlined,
+                    size: 14, color: HyfaeColors.textDim),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: <Widget>[
+                      for (final String tag in _selectedTags)
+                        InputChip(
+                          label: Text(tag,
+                              style: const TextStyle(fontSize: 11)),
+                          visualDensity: VisualDensity.compact,
+                          onDeleted: () =>
+                              setState(() => _selectedTags.remove(tag)),
+                        ),
+                      SizedBox(
+                        width: 140,
+                        child: TextField(
+                          controller: _tagInputController,
+                          focusNode: _tagInputFocus,
+                          style: const TextStyle(fontSize: 12),
+                          decoration: InputDecoration(
+                            hintText: l10n.wikiTagsHint,
+                            hintStyle: const TextStyle(
+                                color: HyfaeColors.textMuted, fontSize: 11),
+                            isDense: true,
+                            border: InputBorder.none,
+                          ),
+                          onSubmitted: _addTag,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+
             const SizedBox(height: 12),
 
             // ── Edit / Preview toggle ───────────────────────────────────
@@ -477,6 +592,7 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
                     )
                   : TextField(
                       controller: _markdownController,
+                      scrollController: _markdownScrollController,
                       maxLines: null,
                       expands: true,
                       decoration: InputDecoration(

@@ -19,6 +19,7 @@ class WikiVersion {
     required this.dTag,
     required this.title,
     required this.content,
+    this.tags = const <String>[],
     this.wotScore,
     required this.createdAt,
     required this.sections,
@@ -31,6 +32,9 @@ class WikiVersion {
   final String dTag;
   final String title;
   final String content;
+  /// Topic tags carried on the revision's kind 8818 event (t-tags) —
+  /// what the editor pre-fills when forking this version.
+  final List<String> tags;
 
   /// Null when no WoT read exists for this version's author — rendered as
   /// "unrated", never a fabricated 0 (which would read as distrust).
