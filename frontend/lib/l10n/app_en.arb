@@ -3333,7 +3333,6 @@
   "@wikiRatingScaleExcellent": {
     "description": "Right anchor label of the wiki block's 1-5 rating slider."
   },
-,
   "wikiUnanchoredNotes": "{count, plural, =1{unanchored note (1)} other{unanchored notes ({count})}}",
   "@wikiUnanchoredNotes": {
     "description": "Header of the stale-notes card under the article prose: notes whose anchor quote no longer appears in the rendered revision.",
