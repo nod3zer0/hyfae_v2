@@ -222,4 +222,49 @@ void main() {
     expect(seenOp, BackendEndpoints.notificationMarkRead);
     expect(seenPayload?['ids'], ['n1']);
   });
+
+  test('a successful refresh clears the error a failed one left', () async {
+    // copyWith's plain `error ?? this.error` could never clear the
+    // error: a refresh that failed once (setting state.error) kept the
+    // stale string forever, even after later refreshes succeeded.
+    int calls = 0;
+    final engine = _NotificationEngine(onQuery: (op) {
+      if (op == BackendEndpoints.notificationList) {
+        calls++;
+        if (calls == 1) {
+          // First refresh fails — the sendQuery contract is a result
+          // event, so simulate the engine erroring via an exception
+          // thrown from the query handler instead.
+          throw Exception('engine: timeout');
+        }
+        return {'items': <Object>[], 'unreadCount': 0};
+      }
+      return {'unreadCount': 0};
+    });
+
+    final container = ProviderContainer(
+      overrides: [engineProvider.overrideWithValue(engine)],
+    );
+    addTearDown(container.dispose);
+
+    // Wait for the failed refresh to land its error.
+    final errored = Completer<void>();
+    container.listen<NotificationCenterState>(
+      notificationCenterProvider,
+      (prev, next) {
+        if (next.error != null && !errored.isCompleted) errored.complete();
+      },
+      fireImmediately: true,
+    );
+    container.read(notificationCenterProvider);
+    await errored.future.timeout(const Duration(seconds: 2));
+    expect(container.read(notificationCenterProvider).error, isNotNull);
+
+    // A second refresh succeeds — the error must be gone, not stuck.
+    await container.read(notificationCenterProvider.notifier).markRead(ids: []);
+    await Future<void>.delayed(Duration.zero);
+    final state = container.read(notificationCenterProvider);
+    expect(state.error, isNull,
+        reason: 'a successful refresh clears the stale error');
+  });
 }

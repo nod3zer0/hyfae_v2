@@ -220,6 +220,18 @@ class _AddContextSheetState extends ConsumerState<AddContextSheet>
           SnackBar(content: Text(l10n.contextNoteAdded)),
         );
       }
+    } on Exception catch (e) {
+      // The _attachArticle rule: a failed note must say so instead of
+      // leaving the sheet open with no explanation (an unhandled async
+      // error the user never sees).
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(l10n.contextNoteFailed('$e')),
+            backgroundColor: HyfaeColors.red,
+          ),
+        );
+      }
     } finally {
       if (mounted) setState(() => _submitting = false);
     }

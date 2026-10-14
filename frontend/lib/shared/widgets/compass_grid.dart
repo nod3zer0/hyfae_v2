@@ -13,6 +13,7 @@ class CompassGrid extends StatefulWidget {
     required this.onPositionChanged,
     this.onDragEnd,
     this.size = 240.0,
+    this.axisLabels,
   });
 
   final double x;
@@ -21,9 +22,35 @@ class CompassGrid extends StatefulWidget {
   final VoidCallback? onDragEnd;
   final double size;
 
+  /// The four axis labels drawn by the painter (top, bottom, left,
+  /// right). Null falls back to the hardcoded English pair — callers
+  /// should pass their locale's strings (the painter draws outside the
+  /// widget tree, so it cannot look up l10n itself).
+  final CompassAxisLabels? axisLabels;
+
   @override
   State<CompassGrid> createState() => _CompassGridState();
 }
+
+/// Localized axis labels for [CompassGrid]. Kept as a plain class (not
+/// four loose parameters) so call sites stay readable.
+class CompassAxisLabels {
+  const CompassAxisLabels({
+    required this.highQuality,
+    required this.lowQuality,
+    required this.disagree,
+    required this.agree,
+  });
+
+  final String highQuality;
+  final String lowQuality;
+  final String disagree;
+  final String agree;
+}
+
+/// Which edge a painted label belongs to — positioning is per-role, not
+/// per-string (a localized label must not be identity-compared).
+enum _LabelRole { quality, disagree, agree }
 
 class _CompassGridState extends State<CompassGrid> {
   static const double _markerRadius = 10.0;
@@ -71,7 +98,12 @@ class _CompassGridState extends State<CompassGrid> {
           onTapDown: (d) => _handleDrag(d.localPosition),
           onTapUp: (_) => widget.onDragEnd?.call(),
           child: CustomPaint(
-            painter: _GridPainter(markerX: markerPx.dx, markerY: markerPx.dy, tint: tint),
+            painter: _GridPainter(
+              markerX: markerPx.dx,
+              markerY: markerPx.dy,
+              tint: tint,
+              labels: widget.axisLabels,
+            ),
             size: Size(widget.size, widget.size),
           ),
         ),
@@ -95,8 +127,11 @@ class _GridPainter extends CustomPainter {
     required this.markerX,
     required this.markerY,
     required this.tint,
+    this.labels,
   });
 
+  // The hardcoded fallback when the caller passes no axisLabels — the
+  // painter draws outside the widget tree and cannot look up l10n.
   static const String _labelHighQuality = 'High quality';
   static const String _labelLowQuality = 'Low quality';
   static const String _labelDisagree = 'Disagree';
@@ -105,6 +140,7 @@ class _GridPainter extends CustomPainter {
   final double markerX;
   final double markerY;
   final Color tint;
+  final CompassAxisLabels? labels;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -144,10 +180,17 @@ class _GridPainter extends CustomPainter {
     // Universal compass axes: Y = quality (deliberately independent of X = agreement —
     // see CalculateOverallWoT in pkg/network — good/bad content and agree/disagree with
     // it are different judgments, this grid must not visually imply they're correlated).
-    _drawLabel(canvas, _labelHighQuality, Offset(cx, 6), size, top: true);
-    _drawLabel(canvas, _labelLowQuality, Offset(cx, size.height - 6), size, top: false);
-    _drawLabel(canvas, _labelDisagree, Offset(6, cy), size, left: true);
-    _drawLabel(canvas, _labelAgree, Offset(size.width - 6, cy), size, left: false);
+    final CompassAxisLabels l =
+        labels ?? const CompassAxisLabels(
+              highQuality: _labelHighQuality,
+              lowQuality: _labelLowQuality,
+              disagree: _labelDisagree,
+              agree: _labelAgree,
+            );
+    _drawLabel(canvas, l.highQuality, Offset(cx, 6), size, top: true);
+    _drawLabel(canvas, l.lowQuality, Offset(cx, size.height - 6), size, top: false);
+    _drawLabel(canvas, l.disagree, Offset(6, cy), size, role: _LabelRole.disagree);
+    _drawLabel(canvas, l.agree, Offset(size.width - 6, cy), size, role: _LabelRole.agree);
 
     canvas.drawCircle(
       Offset(markerX, markerY),
@@ -194,7 +237,7 @@ class _GridPainter extends CustomPainter {
     Offset position,
     Size size, {
     bool top = false,
-    bool left = false,
+    _LabelRole role = _LabelRole.quality,
   }) {
     final TextPainter tp = TextPainter(
       text: TextSpan(
@@ -209,16 +252,14 @@ class _GridPainter extends CustomPainter {
     )..layout(maxWidth: 60);
 
     Offset drawAt;
-    if (!left && text != _labelAgree) {
-      drawAt = Offset(position.dx - tp.width / 2, position.dy);
-    } else if (text == _labelHighQuality || text == _labelLowQuality) {
+    if (role == _LabelRole.quality) {
       if (top) {
         drawAt = Offset(position.dx - tp.width / 2, position.dy);
       } else {
         drawAt = Offset(
             position.dx - tp.width / 2, position.dy - tp.height);
       }
-    } else if (text == _labelDisagree) {
+    } else if (role == _LabelRole.disagree) {
       drawAt = Offset(position.dx, position.dy - tp.height / 2);
     } else {
       drawAt = Offset(position.dx - tp.width, position.dy - tp.height / 2);

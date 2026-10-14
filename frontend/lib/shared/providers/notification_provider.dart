@@ -70,17 +70,23 @@ class NotificationCenterState {
     this.error,
   });
 
+  /// The sentinel for copyWith's error leg: a plain `?? this.error` could
+  /// never clear the error (a successful refresh passing `error: null`
+  /// kept the stale string), so "not passed" and "passed as null" must be
+  /// distinguishable — the standard Dart null-sentinel copyWith.
+  static const Object _unset = Object();
+
   NotificationCenterState copyWith({
     List<AppNotification>? items,
     int? unreadCount,
     bool? loading,
-    String? error,
+    Object? error = _unset,
   }) {
     return NotificationCenterState(
       items: items ?? this.items,
       unreadCount: unreadCount ?? this.unreadCount,
       loading: loading ?? this.loading,
-      error: error ?? this.error,
+      error: identical(error, _unset) ? this.error : error as String?,
     );
   }
 }

@@ -316,6 +316,8 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
                 const SizedBox(height: 8),
                 CompassToggleButton(
                   active: showIntent,
+                  activeLabel: AppLocalizations.of(ctx).compassToggleRated,
+                  inactiveLabel: AppLocalizations.of(ctx).compassToggleRate,
                   onTap: () => setSheetState(() => showIntent = !showIntent),
                 ),
                 if (showIntent) ...[
@@ -324,6 +326,12 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
                     x: intentX,
                     y: intentY,
                     size: 160,
+                    axisLabels: CompassAxisLabels(
+                      highQuality: AppLocalizations.of(ctx).compassAxisHighQuality,
+                      lowQuality: AppLocalizations.of(ctx).compassAxisLowQuality,
+                      disagree: AppLocalizations.of(ctx).compassAxisDisagree,
+                      agree: AppLocalizations.of(ctx).compassAxisAgree,
+                    ),
                     onPositionChanged: (x, y) => setSheetState(() {
                       intentX = x;
                       intentY = y;

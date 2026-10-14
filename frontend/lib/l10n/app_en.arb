@@ -292,6 +292,39 @@
   "@contextNoteAdded": {
     "description": "Snack-bar confirmation after a context note was added to a post."
   },
+  "compassAxisHighQuality": "High quality",
+  "@compassAxisHighQuality": {
+    "description": "Top axis label of the two-axis rating compass grid."
+  },
+  "compassAxisLowQuality": "Low quality",
+  "@compassAxisLowQuality": {
+    "description": "Bottom axis label of the two-axis rating compass grid."
+  },
+  "compassAxisDisagree": "Disagree",
+  "@compassAxisDisagree": {
+    "description": "Left axis label of the two-axis rating compass grid."
+  },
+  "compassAxisAgree": "Agree",
+  "@compassAxisAgree": {
+    "description": "Right axis label of the two-axis rating compass grid."
+  },
+  "compassToggleRated": "Rated",
+  "@compassToggleRated": {
+    "description": "Label of the compass toggle button when a rating intent is active."
+  },
+  "compassToggleRate": "Rate this post",
+  "@compassToggleRate": {
+    "description": "Label of the compass toggle button when no rating intent is set."
+  },
+  "contextNoteFailed": "Context note not added: {error}",
+  "@contextNoteFailed": {
+    "description": "Snack-bar failure message when a context note could not be added to a post.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
   "rateThisContent": "Rate this content",
   "@rateThisContent": {
     "description": "Header of the two-axis compass rating sheet."
@@ -387,38 +420,6 @@
   "@commentReplyAction": {
     "description": "Per-comment action that targets the composer at that comment."
   },
-  "errorMessageWithCause": "{message}: {error}",
-  "@errorMessageWithCause": {
-    "description": "Standard error snack-bar line: the caller's message, then the raw error. {message} is already-translated copy from the caller; {error} is a raw error string.",
-    "placeholders": {
-      "message": {
-        "type": "String"
-      },
-      "error": {
-        "type": "String"
-      }
-    }
-  },
-  "errorClipboardPayload": "Error: {error}\nStack: {stackTrace}",
-  "@errorClipboardPayload": {
-    "description": "Text placed on the clipboard by the copy-error button: raw error and stack trace, both machine-formatted.",
-    "placeholders": {
-      "error": {
-        "type": "String"
-      },
-      "stackTrace": {
-        "type": "String"
-      }
-    }
-  },
-  "errorCopiedToClipboard": "Error copied to clipboard",
-  "@errorCopiedToClipboard": {
-    "description": "Snack-bar confirmation after the error was copied to the clipboard."
-  },
-  "errorCopyButton": "Copy error",
-  "@errorCopyButton": {
-    "description": "Button on the error snack-bar that copies the full error to the clipboard."
-  },
   "relatedLookupFailed": "related lookup failed: {error}",
   "@relatedLookupFailed": {
     "description": "Inline error of the related-posts rail when the lookup failed.",
@@ -509,15 +510,6 @@
   "backfillStillFetching": "Still fetching in the background — new items appear as they arrive",
   "@backfillStillFetching": {
     "description": "Archive-mode status bar after a locally-launched backfill query has been on the wire a while with no push status (the v3 engine emits none yet): the fetch continues, the bar stops spinning."
-  },
-  "genericError": "Error: {error}",
-  "@genericError": {
-    "description": "Fallback error body of AsyncStateBuilder when a screen passes no custom error builder.",
-    "placeholders": {
-      "error": {
-        "type": "String"
-      }
-    }
   },
   "welcomeTitle": "Welcome to Hyfae",
   "@welcomeTitle": {

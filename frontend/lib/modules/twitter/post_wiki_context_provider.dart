@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../shared/engine/engine_helper.dart';
 import '../../shared/engine_provider.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
-import '../wiki/models/wiki_block.dart';
+import '../wiki/models/wiki_block.dart' show WikiBlock, wotScoreFromWire;
 
 /// One-shot fetch of the wiki article(s) attached to a post (post.getContext,
 /// ticket 27) — no live push event exists for "post got new wiki context"
@@ -32,7 +32,12 @@ final postWikiContextProvider =
       id: ctx['revisionId']?.toString() ?? '',
       author: ctx['authorPubkey']?.toString() ?? 'anon',
       content: rev?['content']?.toString() ?? '',
-      wotScore: (m['wotScore'] as num?)?.toDouble() ?? 0,
+      // GetScore is [0,1]; every renderer reads the 0-5 star scale, so
+      // normalize at the parse boundary (PostSerializer's avgQuality*5
+      // convention). WikiBlock.wotScore is non-nullable — an absent
+      // score is a 0 (the card renders the badge's floor), not the
+      // summary rows' "unrated".
+      wotScore: wotScoreFromWire(m['wotScore']) ?? 0,
     );
   }).toList(growable: false);
 });

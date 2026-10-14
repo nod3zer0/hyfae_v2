@@ -839,6 +839,12 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                   x: compassX,
                   y: compassY,
                   size: 180,
+                  axisLabels: CompassAxisLabels(
+                    highQuality: l10n.compassAxisHighQuality,
+                    lowQuality: l10n.compassAxisLowQuality,
+                    disagree: l10n.compassAxisDisagree,
+                    agree: l10n.compassAxisAgree,
+                  ),
                   onPositionChanged: updateCompassPosition,
                   onDragEnd: () {
                     final double x = compassX;

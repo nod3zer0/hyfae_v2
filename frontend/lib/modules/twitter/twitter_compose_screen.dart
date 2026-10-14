@@ -1136,6 +1136,12 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
                   x: _intentX,
                   y: _intentY,
                   size: 200,
+                  axisLabels: CompassAxisLabels(
+                    highQuality: l10n.compassAxisHighQuality,
+                    lowQuality: l10n.compassAxisLowQuality,
+                    disagree: l10n.compassAxisDisagree,
+                    agree: l10n.compassAxisAgree,
+                  ),
                   onPositionChanged: (x, y) => setState(() {
                     _intentX = x;
                     _intentY = y;

@@ -60,6 +60,14 @@ final tagAggregatesProvider =
 class TagAggregatesController extends Notifier<List<TagAggregate>> {
   static const String _storageKey = 'tag_aggregates';
 
+  // The load-generation rule (blocked_tags_provider's own): _load runs
+  // across a SharedPreferences await, and a create/update/delete during
+  // that window would be silently reverted when the stale load's state=
+  // lands after the mutation (the persisted row survives only until the
+  // next reload drops it). Mutations bump the generation so the
+  // in-flight load's write is dropped.
+  int _loadGeneration = 0;
+
   @override
   List<TagAggregate> build() {
     unawaited(_load());
@@ -67,10 +75,12 @@ class TagAggregatesController extends Notifier<List<TagAggregate>> {
   }
 
   Future<void> _load() async {
+    final int generation = ++_loadGeneration;
     try {
       final SharedPreferences prefs = await SharedPreferences.getInstance();
       final List<String> raw =
           prefs.getStringList(_storageKey) ?? const <String>[];
+      if (!ref.mounted || generation != _loadGeneration) return;
       state = <TagAggregate>[
         for (final String row in raw)
           TagAggregate.fromJson(
@@ -100,6 +110,9 @@ class TagAggregatesController extends Notifier<List<TagAggregate>> {
     final List<String> members =
         tags.map((String t) => t.trim().toLowerCase()).where((String t) => t.isNotEmpty).toList();
     if (trimmed.isEmpty || members.isEmpty) return false;
+    // Supersede any in-flight load: the optimistic write below is the
+    // freshest verdict until the next explicit load.
+    ++_loadGeneration;
     final List<TagAggregate> previous = state;
     state = <TagAggregate>[
       ...state,
@@ -124,6 +137,8 @@ class TagAggregatesController extends Notifier<List<TagAggregate>> {
   /// in their own right, and unpinning behind the user's back is the
   /// silent-loss bug this avoids.
   Future<bool> update(String id, {String? name, List<String>? tags}) async {
+    // Same supersede rule as create.
+    ++_loadGeneration;
     final List<TagAggregate> previous = state;
     state = <TagAggregate>[
       for (final TagAggregate a in state)
@@ -155,6 +170,8 @@ class TagAggregatesController extends Notifier<List<TagAggregate>> {
   /// Deletes an aggregate. Members stay pinned — deleting the bundle
   /// is not deleting the subscriptions' retention scope silently.
   Future<bool> delete(String id) async {
+    // Same supersede rule as create.
+    ++_loadGeneration;
     final List<TagAggregate> previous = state;
     state = state.where((TagAggregate a) => a.id != id).toList();
     final bool ok = await _persist();

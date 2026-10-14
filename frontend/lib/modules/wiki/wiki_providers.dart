@@ -8,6 +8,7 @@ import '../../shared/engine_provider.dart';
 import '../../shared/models/wiki_version.dart';
 import '../../src/core/contracts/backend_contracts.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
+import 'models/wiki_block.dart' show wotScoreFromWire;
 import 'wiki_my_version_provider.dart';
 
 /// One immutable wiki revision as it travels the wire (repository.WikiRevision
@@ -66,13 +67,6 @@ String normalizeWikiSlug(String input) {
 String _shortPub(String pub) =>
     pub.length > 8 ? pub.substring(0, 8) : (pub.isEmpty ? 'anon' : pub);
 
-double _asDouble(Object? value) {
-  if (value is double) return value;
-  if (value is int) return value.toDouble();
-  if (value is String) return double.tryParse(value) ?? 0;
-  return 0;
-}
-
 /// One article in a trending list (repository.WikiArticleSummary): the
 /// article's identity pair plus its latest revision, and the WoT-aware
 /// activity score it trended with. Null when the source carries no score
@@ -91,7 +85,9 @@ class WikiArticleSummary {
         dTag: m['dTag']?.toString() ?? '',
         revision: WikiRevision.fromWire(
             (m['revision'] as Map?)?.cast<String, Object?>() ?? const {}),
-        wotScore: m['wotScore'] == null ? null : _asDouble(m['wotScore']),
+        // Trending's wotScore is SUM(quality) — unbounded, not the 0-5
+        // the card renders — normalized (and clamped) by wotScoreFromWire.
+        wotScore: wotScoreFromWire(m['wotScore']),
       );
 
   final String authorPubkey;
@@ -621,7 +617,9 @@ class WikiDagNode {
   factory WikiDagNode.fromWire(Map<String, Object?> m) => WikiDagNode(
         revision: WikiRevision.fromWire(
             (m['revision'] as Map?)?.cast<String, Object?>() ?? const {}),
-        wotScore: _asDouble(m['wotScore']),
+        // DagNode.WotScore is GetScore's [0,1] — the node colors read
+        // the 0-5 star scale, so normalize here.
+        wotScore: wotScoreFromWire(m['wotScore']) ?? 0,
         endorseCount: (m['endorseCount'] as num?)?.toInt() ?? 0,
         debunkCount: (m['debunkCount'] as num?)?.toInt() ?? 0,
       );

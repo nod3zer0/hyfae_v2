@@ -130,12 +130,18 @@ class SwarmNotifier extends AsyncNotifier<SwarmState> {
 
   Future<void> start({int? port}) async {
     final engine = ref.read(engineProvider);
-    await EngineHelper.sendRequest(
+    // sendCommand like stop()/setConfig(): start() previously used
+    // sendRequest and dropped the returned event, so a backend-reported
+    // start failure (port already bound, yggdrasil init failing) never
+    // reached the settings screen's catch — the toggle silently did
+    // nothing.
+    await EngineHelper.sendCommand(
       engine: engine,
       module: BackendEndpoints.swarmModule,
       operation: BackendEndpoints.swarmStart,
-      type: EngineOperationType.command,
       payload: port != null ? {'port': port} : {},
+      // Swarm start can bind a port and init yggdrasil — the 10s the
+      // old direct sendRequest call allowed, not the 4s default.
       timeout: const Duration(seconds: 10),
     );
     ref.invalidateSelf();

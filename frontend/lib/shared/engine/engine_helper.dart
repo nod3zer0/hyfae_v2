@@ -165,6 +165,7 @@ class EngineHelper {
     required String module,
     required String operation,
     Map<String, Object?>? payload,
+    Duration timeout = const Duration(seconds: 4),
   }) async {
     final event = await sendRequest(
       engine: engine,
@@ -172,6 +173,7 @@ class EngineHelper {
       operation: operation,
       type: EngineOperationType.command,
       payload: payload,
+      timeout: timeout,
     );
 
     if (event.type == 'error') {

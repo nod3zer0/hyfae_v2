@@ -92,6 +92,23 @@ class _FeedVideoPlayerState extends State<FeedVideoPlayer> {
   }
 
   @override
+  void didUpdateWidget(covariant FeedVideoPlayer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // The feed's list builds without keys, so a recycled State can be
+    // handed a different post's video (the _PlaneResolvedMedia rule for
+    // images) — reopen the player on a url change rather than playing
+    // the old video under the new post's card.
+    if (oldWidget.url != widget.url) {
+      setState(() {
+        _error = null;
+        _position = Duration.zero;
+        _duration = Duration.zero;
+      });
+      _player.open(Media(widget.url), play: false);
+    }
+  }
+
+  @override
   void dispose() {
     for (final sub in _subs) {
       sub.cancel();

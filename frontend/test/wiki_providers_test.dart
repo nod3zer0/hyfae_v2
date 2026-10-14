@@ -51,7 +51,19 @@ void main() {
               'authorPubkey': _author,
               'dTag': 'mycology-101',
               'revision': _revisionJson('rev-1'),
+              // Backend shape: trending's wotScore is SUM(quality),
+              // unbounded (0.7 + 0.9 + 1.9 across the author's rated
+              // notes) — clamped to the 0-5 scale the card renders.
               'wotScore': 3.5,
+            },
+            <String, Object?>{
+              'authorPubkey': _otherAuthor,
+              'dTag': 'much-rated',
+              'revision': _revisionJson(
+                  'rev-other', author: _otherAuthor, dTag: 'much-rated'),
+              // A sum past the scale's ceiling clamps, not overflows the
+              // bar ('7.0 / 5').
+              'wotScore': 7.0,
             },
           ],
           'consultedRelays': const <String>[],
@@ -69,11 +81,16 @@ void main() {
       await loaded.future.timeout(const Duration(seconds: 2));
 
       final state = container.read(wikiTrendingProvider);
-      expect(state.articles, hasLength(1));
+      expect(state.articles, hasLength(2));
       expect(state.articles.first.authorPubkey, _author);
       expect(state.articles.first.dTag, 'mycology-101');
       expect(state.articles.first.revision.title, 'Mycology 101');
       expect(state.articles.first.wotScore, 3.5);
+      expect(
+        state.articles.firstWhere((a) => a.dTag == 'much-rated').wotScore,
+        5.0,
+        reason: 'a trending sum past 5 clamps to the 0-5 render scale',
+      );
     });
 
     test('search dedupes revisions[] to the newest per article', () async {
@@ -655,7 +672,10 @@ void main() {
           'nodes': <Object?>[
             <String, Object?>{
               'revision': _revisionJson('rev-1'),
-              'wotScore': 2.5,
+              // Backend shape: DagNode.WotScore is GetScore's [0,1]
+              // trust, stretched onto the 0-5 star scale (0.5 trust
+              // reads 2.5 stars, not a red 0.5).
+              'wotScore': 0.5,
               'endorseCount': 3,
               'debunkCount': 1,
             },
@@ -689,7 +709,8 @@ void main() {
       expect(state.nodes.first.eventId, 'rev-1');
       expect(state.nodes.first.endorseCount, 3);
       expect(state.nodes.first.debunkCount, 1);
-      expect(state.nodes.first.wotScore, 2.5);
+      expect(state.nodes.first.wotScore, 2.5,
+          reason: 'GetScore 0.5 normalizes to 2.5 on the star scale');
       expect(state.edges, hasLength(2));
       // Ghost nodes: an edge endpoint this node has no revision for.
       expect(state.ghostEventIds, <String>{'rev-ghost'});
@@ -745,7 +766,9 @@ void main() {
                 'attachedAt': 1770000000,
                 'revision': _revisionJson('rev-1'),
               },
-              'wotScore': 4.0,
+              // Backend shape: ContextEntry.WotScore is GetScore's
+              // [0,1] trust, stretched onto the 0-5 star scale.
+              'wotScore': 0.8,
             },
           ],
         },
@@ -760,7 +783,8 @@ void main() {
       expect(blocks.first.id, 'rev-1',
           reason: 'context cards key on the pinned revision id');
       expect(blocks.first.content, 'fruiting bodies');
-      expect(blocks.first.wotScore, 4.0);
+      expect(blocks.first.wotScore, 4.0,
+          reason: 'GetScore 0.8 normalizes to 4.0 on the star scale');
     });
   });
 }
