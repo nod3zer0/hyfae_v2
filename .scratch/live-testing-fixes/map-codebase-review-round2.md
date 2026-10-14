@@ -2,6 +2,11 @@
 
 ## Notes
 
+Round 3 COMPLETE (both tickets landed 2026-10-14): ticket 11 (backend
+pkg/v3 core) and ticket 12 (frontend src/widgets). The round-3 review
+surface now matches rounds 1-2's combined coverage — no known
+unreviewed layer remains.
+
 Round 3 launched 2026-10-13 after ticket 09 landed (both round-2
 tickets complete): two reviewer agents over the areas rounds 1-2
 never covered —
@@ -32,6 +37,28 @@ Findings verified by hand before any fix lands, per the standing rule.
 
 ## Tickets
 
+- 12-codebase-review-frontend-shell — FIXED AND LANDED (see
+  issues/12-codebase-review-frontend-shell.md): the round-3 frontend
+  src/widgets reviewer's 9 findings all processed, 9 fixed, 0
+  refuted — the wotScore scale mismatch (three wire legs: GetScore's
+  [0,1] into ContextEntry/DagNode and trending's unbounded
+  SUM(quality), all rendered against 0-5 star-scale thresholds, so
+  trusted authors' badges rendered red and trending showed '7.0 / 5';
+  normalized at the parse boundary, the post serializers' own
+  avgQuality*5 convention), NotificationCenterState.copyWith's
+  uncleared error (null-sentinel), SwarmNotifier.start() swallowing
+  backend-reported failures (sendCommand like its siblings),
+  _submitNote's missing error catch (the _attachArticle rule),
+  bootstrap's stderr.writeln on web (debugPrint), FeedVideoPlayer's
+  missing didUpdateWidget on url change (the _PlaneResolvedMedia
+  rule), TagAggregates' load-vs-mutation race (the blocked_tags
+  generation rule), four dead shared widgets deleted with their 5
+  orphaned arb keys, and the compass grid's hardcoded English
+  painter labels (CompassAxisLabels injection, per-role
+  positioning). NOTE: the reviewer agent completed but its handback
+  delivery was lost — the report was recovered from its transcript
+  (subagents/agent-a6e20fd54a80c7c19.jsonl, the SubagentHandback
+  tool_use input).
 - 11-codebase-review-backend-core — FIXED AND LANDED (see
   issues/11-codebase-review-backend-core.md): the round-3 backend
   pkg/v3 core reviewer's 7 findings all processed — the metaspace
