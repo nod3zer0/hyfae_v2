@@ -17,11 +17,28 @@ const identityMnemonicGlobal = "hyfaeNewIdentityMnemonic"
 
 // loadOrGenerateIdentity is the js twin of identity_other.go: no
 // writable filesystem exists, so persistence is the worker host's job.
-// Restore path: the mnemonic the worker pre-loaded from IndexedDB into
-// the config. Generate path: a fresh identity whose mnemonic is handed
-// back through the hyfaeNewIdentityMnemonic global — never logged,
-// never sent over the network.
-func loadOrGenerateIdentity(_, mnemonic string) (*identity.Identity, error) {
+// Three paths:
+//
+//   - extension mode (ADR 0027): the bridge resolved
+//     window.nostr.getPublicKey() before init (the extension API is
+//     async; InitEngine is not) and the config carries the pubkey —
+//     newExtensionSigner bridges Sign/Encrypt/Decrypt to the main
+//     thread. No mnemonic is involved; the local mnemonic stays in
+//     IndexedDB, untouched, so switching back restores the same local
+//     identity.
+//   - restore: the mnemonic the worker pre-loaded from IndexedDB into
+//     the config.
+//   - generate: a fresh identity whose mnemonic is handed back through
+//     the hyfaeNewIdentityMnemonic global — never logged, never sent
+//     over the network.
+func loadOrGenerateIdentity(_, mnemonic, identityMode, pubkey string) (*identity.Identity, error) {
+	if identityMode == "extension" {
+		signer, err := newExtensionSigner(pubkey)
+		if err != nil {
+			return nil, err
+		}
+		return &identity.Identity{Signer: signer}, nil
+	}
 	if mnemonic != "" {
 		return identity.RestoreMnemonic(mnemonic)
 	}

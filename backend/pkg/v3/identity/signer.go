@@ -8,16 +8,20 @@ import (
 	"github.com/nbd-wtf/go-nostr/nip44"
 )
 
-// Signer signs Nostr events on behalf of one identity, and derives a
-// shared conversation key with another party for encrypted delivery.
-// LocalSigner is the only implementation for now; the port is shaped so a
-// future RemoteSigner (delegating to another device, NIP-46-style) can be
-// substituted without changing how a module asks to sign something —
-// see ADR 0004.
+// Signer signs Nostr events on behalf of one identity, and encrypts and
+// decrypts message traffic with another party. LocalSigner holds the
+// private key directly; the port is deliberately capability-shaped —
+// Encrypt/Decrypt instead of key exposure — so a remote signer (NIP-07's
+// window.nostr, NIP-46 delegation) can be substituted without changing
+// how a module asks for a sealed message. Remote signers cannot hand out
+// the nip44 conversation key (it is derived from private key material
+// they never expose), but they can perform the two operations this port
+// names — see ADR 0027.
 type Signer interface {
 	Pubkey() string
 	Sign(evt *nostr.Event) error
-	ConversationKey(otherPub string) ([32]byte, error)
+	Encrypt(otherPub, plaintext string) (string, error)
+	Decrypt(otherPub, ciphertext string) (string, error)
 }
 
 // LocalSigner holds a Nostr private key directly.
@@ -43,6 +47,26 @@ func (s *LocalSigner) Pubkey() string { return s.pubKey }
 
 func (s *LocalSigner) Sign(evt *nostr.Event) error { return evt.Sign(s.privKey) }
 
-func (s *LocalSigner) ConversationKey(otherPub string) ([32]byte, error) {
+// conversationKey derives the nip44 key shared with otherPub. Unexported:
+// the port hands out the Encrypt/Decrypt capability, never the key
+// material (ADR 0027 — remote signers can do the former, never the
+// latter).
+func (s *LocalSigner) conversationKey(otherPub string) ([32]byte, error) {
 	return nip44.GenerateConversationKey(otherPub, s.privKey)
+}
+
+func (s *LocalSigner) Encrypt(otherPub, plaintext string) (string, error) {
+	key, err := s.conversationKey(otherPub)
+	if err != nil {
+		return "", fmt.Errorf("identity: conversation key: %w", err)
+	}
+	return nip44.Encrypt(plaintext, key)
+}
+
+func (s *LocalSigner) Decrypt(otherPub, ciphertext string) (string, error) {
+	key, err := s.conversationKey(otherPub)
+	if err != nil {
+		return "", fmt.Errorf("identity: conversation key: %w", err)
+	}
+	return nip44.Decrypt(ciphertext, key)
 }

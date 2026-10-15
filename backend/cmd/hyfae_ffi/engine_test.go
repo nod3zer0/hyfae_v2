@@ -230,11 +230,11 @@ func TestMultipleRequestsGetCorrectResponses(t *testing.T) {
 func TestLoadOrGenerateIdentity_PersistsAcrossCalls(t *testing.T) {
 	dir := t.TempDir()
 
-	first, err := loadOrGenerateIdentity(dir, "")
+	first, err := loadOrGenerateIdentity(dir, "", "", "")
 	if err != nil {
 		t.Fatalf("loadOrGenerateIdentity (first): %v", err)
 	}
-	second, err := loadOrGenerateIdentity(dir, "")
+	second, err := loadOrGenerateIdentity(dir, "", "", "")
 	if err != nil {
 		t.Fatalf("loadOrGenerateIdentity (second): %v", err)
 	}
@@ -246,11 +246,11 @@ func TestLoadOrGenerateIdentity_PersistsAcrossCalls(t *testing.T) {
 }
 
 func TestLoadOrGenerateIdentity_DifferentDataDirsGetDifferentIdentities(t *testing.T) {
-	a, err := loadOrGenerateIdentity(t.TempDir(), "")
+	a, err := loadOrGenerateIdentity(t.TempDir(), "", "", "")
 	if err != nil {
 		t.Fatalf("loadOrGenerateIdentity (a): %v", err)
 	}
-	b, err := loadOrGenerateIdentity(t.TempDir(), "")
+	b, err := loadOrGenerateIdentity(t.TempDir(), "", "", "")
 	if err != nil {
 		t.Fatalf("loadOrGenerateIdentity (b): %v", err)
 	}

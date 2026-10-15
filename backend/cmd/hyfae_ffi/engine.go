@@ -1186,16 +1186,29 @@ type engineConfigSpec struct {
 	// this field entirely — their identities live in
 	// DataDir/identity.mnemonic.
 	Mnemonic string `json:"mnemonic"`
+	// IdentityMode selects between the local-key identity ("local",
+	// the default) and the browser extension identity ("extension",
+	// ADR 0027/NIP-07: the engine signs and encrypts through
+	// window.nostr, and Pubkey below carries the extension's key —
+	// resolved by the bridge before init, because the extension
+	// API is async and InitEngine is not). js-build only; native
+	// builds ignore both fields and always use the local identity.
+	IdentityMode string `json:"identityMode"`
+	// Pubkey is the extension identity's public key when
+	// IdentityMode is "extension" (ignored otherwise).
+	Pubkey string `json:"pubkey"`
 }
 
 // identityFor is the build-tagged identity seam: the native twin
 // (identity_other.go) loads or generates DataDir/identity.mnemonic; the
 // js twin (identity_js.go) restores the worker-passed mnemonic or
-// generates a fresh one and hands it back through a JS global. Both
-// keep pkg/v3/identity storage-free — this composition root is its
+// generates a fresh one and hands it back through a JS global, or —
+// when the config selects the extension identity (ADR 0027) — returns
+// the extension signer bridging to window.nostr. Both keep
+// pkg/v3/identity storage-free — this composition root is its
 // caller-side persistence, per that package's own contract.
 func identityFor(config engineConfigSpec) (*identity.Identity, error) {
-	return loadOrGenerateIdentity(config.DataDir, config.Mnemonic)
+	return loadOrGenerateIdentity(config.DataDir, config.Mnemonic, config.IdentityMode, config.Pubkey)
 }
 
 // newNetworkPublisher builds the real relay-connected messaging.Publisher

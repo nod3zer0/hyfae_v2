@@ -151,6 +151,17 @@ function startEventPump() {
   }, 50);
 }
 
+// NIP-07 plumbing (ADR 0027): the wasm module's extensionSigner calls
+// hyfaeNip07Bridge.request(op, params) — a global the Go side installs
+// at startup — which parks the calling goroutine on a Promise and hands
+// the request here. window.nostr lives on the main thread, not in a
+// Worker, so the request crosses realms by postMessage and the reply
+// comes back through the bridge's settleRequest, resolving the parked
+// goroutine. Ids are Go-side; this side routes only.
+self.hyfaeNip07Out = (id, op, params) => {
+  postMessage({ t: "nip07req", id: id, op: op, params: params });
+};
+
 self.onmessage = async (e) => {
   const msg = e.data;
   try {
@@ -160,11 +171,17 @@ self.onmessage = async (e) => {
         // OPFS DSN and the persisted mnemonic (empty = generate).
         // msg.base is the document's URL, for resolving wasm_exec.js
         // and hyfae.wasm when this worker runs from a blob URL.
+        // msg.identityMode/pubkey (ADR 0027): the bridge resolved
+        // window.nostr.getPublicKey() on the main thread before init
+        // when the extension identity is selected — the engine config
+        // carries both straight through to identityFor.
         await boot(msg.base);
         const config = {
           dataDir: "/opfs",
           dbDsn: "file:" + DB_NAME + "?vfs=opfs",
           mnemonic: msg.mnemonic || "",
+          identityMode: msg.identityMode || "local",
+          pubkey: msg.pubkey || "",
         };
         const status = self.hy_init(JSON.stringify(config));
         const newMnemonic = self.hyfaeNewIdentityMnemonic || null;
@@ -201,6 +218,12 @@ self.onmessage = async (e) => {
         if (status !== 0) {
           postMessage({ t: "error", message: "hy_send_json failed: " + status });
         }
+        break;
+      }
+      case "nip07res": {
+        // The main thread answered a window.nostr round trip; settle
+        // the parked goroutine's Promise inside the wasm module.
+        self.hyfaeNip07Bridge.settleRequest(msg.id, msg.ok, msg.value);
         break;
       }
       case "shutdown": {

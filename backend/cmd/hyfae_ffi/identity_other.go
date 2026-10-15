@@ -16,7 +16,10 @@ import (
 // restore path (see engineConfigSpec.Mnemonic) and is ignored here:
 // native builds own a writable DataDir, so a mnemonic in the config
 // would be a second source of truth for what the file already holds.
-func loadOrGenerateIdentity(dataDir, _ string) (*identity.Identity, error) {
+// identityMode/pubkey (the js build's extension-identity selection,
+// ADR 0027) are equally ignored: window.nostr does not exist off the
+// browser, so native builds always use the local identity.
+func loadOrGenerateIdentity(dataDir, _, _, _ string) (*identity.Identity, error) {
 	path := filepath.Join(dataDir, "identity.mnemonic")
 	if raw, err := os.ReadFile(path); err == nil {
 		return identity.RestoreMnemonic(strings.TrimSpace(string(raw)))

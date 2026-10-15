@@ -9,7 +9,6 @@ import (
 	"fmt"
 
 	"github.com/nbd-wtf/go-nostr"
-	"github.com/nbd-wtf/go-nostr/nip44"
 	"github.com/nbd-wtf/go-nostr/nip59"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
@@ -57,13 +56,11 @@ func (s *sealer) Seal(ctx context.Context, recipientPub string, rumor nostr.Even
 		return ErrNoPublisher
 	}
 
-	conversationKey, err := s.signer.ConversationKey(recipientPub)
-	if err != nil {
-		return fmt.Errorf("messaging: conversation key: %w", err)
-	}
-
+	// GiftWrap's encrypt callback takes only the plaintext (the recipient
+	// is the Seal argument); adapt the signer's two-party capability to
+	// that shape.
 	encrypt := func(plaintext string) (string, error) {
-		return nip44.Encrypt(plaintext, conversationKey)
+		return s.signer.Encrypt(recipientPub, plaintext)
 	}
 	gw, err := nip59.GiftWrap(rumor, recipientPub, encrypt, s.signer.Sign, nil)
 	if err != nil {
@@ -89,13 +86,10 @@ func (s *sealer) Seal(ctx context.Context, recipientPub string, rumor nostr.Even
 // Called only on events already known to be addressed to this recipient,
 // any error from Open is a genuine problem worth surfacing, not routine.
 func (s *sealer) Open(gw nostr.Event) (nostr.Event, error) {
-	decrypt := func(otherPubkey, ciphertext string) (string, error) {
-		conversationKey, err := s.signer.ConversationKey(otherPubkey)
-		if err != nil {
-			return "", fmt.Errorf("messaging: conversation key: %w", err)
-		}
-		return nip44.Decrypt(ciphertext, conversationKey)
-	}
+	// The signer's capability port (ADR 0027): decrypt through the
+	// signer, so a remote-signer identity decrypts with the same call
+	// shape a local one does.
+	decrypt := s.signer.Decrypt
 
 	rumor, err := nip59.GiftUnwrap(gw, decrypt)
 	if err != nil {

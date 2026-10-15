@@ -57,12 +57,8 @@ func TestLocalSigner_SignProducesAVerifiableEvent(t *testing.T) {
 	}
 }
 
-func TestLocalSigner_ConversationKeyIsSymmetric(t *testing.T) {
+func TestLocalSigner_EncryptDecryptRoundTripsBetweenParties(t *testing.T) {
 	privA := nostr.GeneratePrivateKey()
-	pubA, err := nostr.GetPublicKey(privA)
-	if err != nil {
-		t.Fatalf("GetPublicKey: %v", err)
-	}
 	signerA, err := identity.NewLocalSigner(privA)
 	if err != nil {
 		t.Fatalf("NewLocalSigner: %v", err)
@@ -78,16 +74,32 @@ func TestLocalSigner_ConversationKeyIsSymmetric(t *testing.T) {
 		t.Fatalf("NewLocalSigner: %v", err)
 	}
 
-	keyAB, err := signerA.ConversationKey(pubB)
+	// The capability port (ADR 0027): what A encrypts for B, B decrypts
+	// from A — the symmetry the raw-conversation-key test used to pin,
+	// expressed through the operations the port actually names.
+	ciphertext, err := signerA.Encrypt(pubB, "plausible deniability")
 	if err != nil {
-		t.Fatalf("ConversationKey: %v", err)
+		t.Fatalf("Encrypt: %v", err)
 	}
-	keyBA, err := signerB.ConversationKey(pubA)
+	plaintext, err := signerB.Decrypt(signerA.Pubkey(), ciphertext)
 	if err != nil {
-		t.Fatalf("ConversationKey: %v", err)
+		t.Fatalf("Decrypt: %v", err)
 	}
-	if keyAB != keyBA {
-		t.Fatal("conversation key is not symmetric between the two parties")
+	if plaintext != "plausible deniability" {
+		t.Fatalf("round trip garbled the plaintext: %q", plaintext)
+	}
+
+	// The reverse direction too — ECDH symmetry both ways.
+	ciphertextBA, err := signerB.Encrypt(signerA.Pubkey(), "the other way")
+	if err != nil {
+		t.Fatalf("Encrypt: %v", err)
+	}
+	plaintextBA, err := signerA.Decrypt(pubB, ciphertextBA)
+	if err != nil {
+		t.Fatalf("Decrypt: %v", err)
+	}
+	if plaintextBA != "the other way" {
+		t.Fatalf("reverse round trip garbled the plaintext: %q", plaintextBA)
 	}
 }
 
@@ -95,9 +107,10 @@ func TestLocalSigner_ConversationKeyIsSymmetric(t *testing.T) {
 // anywhere a module asks to sign something.
 type fakeSigner struct{ pub string }
 
-func (f fakeSigner) Pubkey() string                           { return f.pub }
-func (f fakeSigner) Sign(*nostr.Event) error                  { return nil }
-func (f fakeSigner) ConversationKey(string) ([32]byte, error) { return [32]byte{}, nil }
+func (f fakeSigner) Pubkey() string                         { return f.pub }
+func (f fakeSigner) Sign(*nostr.Event) error                { return nil }
+func (f fakeSigner) Encrypt(string, string) (string, error) { return "", nil }
+func (f fakeSigner) Decrypt(string, string) (string, error) { return "", nil }
 
 func TestSigner_IsSatisfiedByMoreThanLocalSigner(t *testing.T) {
 	var _ identity.Signer = fakeSigner{}

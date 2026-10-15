@@ -32,6 +32,19 @@ extension type HyfaeWorkerBridge._(JSObject _) implements JSObject {
   /// prompt's decision input.
   external JSPromise<JSBoolean> modelStatus();
 
+  /// ADR 0027: whether a NIP-07 provider (nos2x et al.) is present on
+  /// this page. The settings toggle's enable input; read-only probe.
+  external bool get nip07Available;
+
+  /// ADR 0027: the persisted identity mode ("local" or "extension") —
+  /// the settings toggle's current-state read.
+  external JSPromise<JSString> identityMode();
+
+  /// ADR 0027: selects the identity mode for the NEXT engine init.
+  /// Persists beside (never over) the mnemonic. No effect on a running
+  /// engine — identity is boot-time state.
+  external JSPromise<JSAny?> setIdentityMode(JSString mode);
+
   /// The event sink: called with one JSON string per event. Assignable
   /// from Dart (WasmHyfaeEngine assigns it in initialize()).
   external set onEvent(JSFunction fn);

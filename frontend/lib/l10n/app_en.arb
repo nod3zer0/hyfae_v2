@@ -908,6 +908,22 @@
   "@settingsKeysComingSoon": {
     "description": "Snack-bar shown when the Keys & Security row is tapped: the sub-screen does not exist yet."
   },
+  "settingsIdentityModeTitle": "Browser extension identity (NIP-07)",
+  "@settingsIdentityModeTitle": {
+    "description": "Settings row (web tier only): select the browser extension as the signing identity."
+  },
+  "settingsIdentityModeSubtitle": "Sign and encrypt through your Nostr extension (e.g. nos2x) instead of the locally generated key",
+  "@settingsIdentityModeSubtitle": {
+    "description": "Subtitle of the extension identity row, explaining what it does."
+  },
+  "settingsIdentityModeUnavailable": "No NIP-07 extension detected in this browser",
+  "@settingsIdentityModeUnavailable": {
+    "description": "Subtitle shown when window.nostr is absent: the row is disabled."
+  },
+  "settingsIdentityModeRestart": "Identity mode saved — restart the app to apply it",
+  "@settingsIdentityModeRestart": {
+    "description": "Snack-bar after toggling the identity mode: the mode takes effect at the next engine init."
+  },
   "settingsProfileDetailsTitle": "Profile Details",
   "@settingsProfileDetailsTitle": {
     "description": "Title of the Settings row that opens the profile editor."

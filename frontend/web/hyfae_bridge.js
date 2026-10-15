@@ -13,6 +13,11 @@
 const IDENTITY_DB = "hyfae-identity";
 const IDENTITY_STORE = "kv";
 const MNEMONIC_KEY = "mnemonic";
+// ADR 0027: "extension" selects the NIP-07 browser-extension identity
+// (window.nostr); "local" (or absent) keeps the mnemonic identity.
+// Stored beside the mnemonic so switching modes never destroys the
+// other mode's identity — switching back restores the same local key.
+const IDENTITY_MODE_KEY = "identityMode";
 
 function idbGet(key) {
   return new Promise((resolve, reject) => {
@@ -44,6 +49,36 @@ function idbSet(key, value) {
       tx.oncomplete = () => db.close();
     };
   });
+}
+
+// ── NIP-07 (ADR 0027): main-thread window.nostr access ──────────────
+//
+// The engine runs in the Worker; the extension injects window.nostr
+// into the page. These helpers are the only code that touches the
+// extension API, keeping the realm boundary in one place.
+
+function postNip07Reply(w, id, ok, value) {
+  w.postMessage({ t: "nip07res", id: id, ok: ok, value: value });
+}
+
+async function nip07Call(op, params) {
+  switch (op) {
+    case "signEvent":
+      return await window.nostr.signEvent(JSON.parse(params.event));
+    case "nip44Encrypt":
+      return await window.nostr.nip44.encrypt(params.peer, params.text);
+    case "nip44Decrypt":
+      return await window.nostr.nip44.decrypt(params.peer, params.text);
+    default:
+      throw new Error("unknown NIP-07 op: " + op);
+  }
+}
+
+// The signEvent reply is an event object; encrypt/decrypt reply with a
+// string. The Go side unmarshals whichever it expects — both cross as
+// JSON strings.
+function stringifyNip07(result) {
+  return typeof result === "string" ? result : JSON.stringify(result);
 }
 
 (function installBridge() {
@@ -120,6 +155,31 @@ function idbSet(key, value) {
           w.onmessage = (e) => {
             const msg = e.data;
             switch (msg.t) {
+              case "nip07req": {
+                // The engine's extensionSigner (ADR 0027) asking
+                // window.nostr on the main thread. The op is
+                // signEvent / nip44Encrypt / nip44Decrypt; params is the
+                // JSON string the Go side marshaled. A missing
+                // window.nostr (extension uninstalled mid-session)
+                // rejects loudly — the goroutine surfaces it as the
+                // op's error, never a silent no-op signature.
+                if (!window.nostr) {
+                  postNip07Error(
+                    w,
+                    msg.id,
+                    "window.nostr is gone — the extension was uninstalled or disabled",
+                  );
+                  break;
+                }
+                nip07Call(msg.op, JSON.parse(msg.params))
+                  .then((result) =>
+                    postNip07Reply(w, msg.id, true, stringifyNip07(result)),
+                  )
+                  .catch((err) =>
+                    postNip07Reply(w, msg.id, false, String(err)),
+                  );
+                break;
+              }
               case "event":
                 // The worker starts emitting as soon as its engine boots
                 // (subscriptions fan out before init() resolves on the
@@ -171,6 +231,42 @@ function idbSet(key, value) {
         } catch (err) {
           console.warn("[hyfae] identity store unreadable:", err);
         }
+        // Extension-identity mode (ADR 0027): resolve the extension's
+        // pubkey BEFORE init — InitEngine is synchronous and cannot
+        // await window.nostr.getPublicKey() itself, so this is the one
+        // place the async-to-sync boundary is paid. A requested
+        // extension that cannot answer (uninstalled, denied) fails the
+        // init loudly: the app must not silently fall back to the
+        // local identity, which would sign with a different key than
+        // the user chose.
+        let identityMode = "local";
+        let extensionPubkey = "";
+        try {
+          identityMode = (await idbGet(IDENTITY_MODE_KEY)) || "local";
+        } catch (err) {
+          console.warn("[hyfae] identity store unreadable:", err);
+        }
+        if (identityMode === "extension") {
+          if (!window.nostr || !window.nostr.getPublicKey) {
+            throw new Error(
+              "[hyfae] extension identity selected but window.nostr is " +
+                "absent — install/enable the NIP-07 extension or switch " +
+                "back to the local identity in settings",
+            );
+          }
+          try {
+            extensionPubkey = await window.nostr.getPublicKey();
+          } catch (err) {
+            throw new Error(
+              "[hyfae] extension identity failed: " + String(err),
+            );
+          }
+          if (!extensionPubkey) {
+            throw new Error(
+              "[hyfae] extension identity returned an empty pubkey",
+            );
+          }
+        }
         const reply = new Promise((resolve, reject) => {
           const onReady = (e) => {
             if (e.data && e.data.t === "ready") {
@@ -185,6 +281,8 @@ function idbSet(key, value) {
           w.postMessage({
             t: "init",
             mnemonic: mnemonic,
+            identityMode: identityMode,
+            pubkey: extensionPubkey,
             base: location.href,
           });
         });
@@ -223,6 +321,32 @@ function idbSet(key, value) {
         });
         return reply;
       });
+    },
+
+    // ADR 0027: whether a NIP-07 provider is present on this page —
+    // the settings toggle's enable/disable input. Read-only probe; no
+    // permission prompts (getPublicKey is only called at init).
+    get nip07Available() {
+      return !!(window.nostr && window.nostr.getPublicKey);
+    },
+
+    // ADR 0027: select the identity mode for the NEXT init. "extension"
+    // runs the engine under window.nostr; "local" restores the mnemonic
+    // identity. Persisted beside the mnemonic (never over it): the
+    // local key survives a mode switch intact. No effect on a running
+    // engine — identity is boot-time state; toggling mid-session would
+    // leave events signed by two different keys.
+    async setIdentityMode(mode) {
+      await idbSet(IDENTITY_MODE_KEY, mode);
+    },
+
+    // The persisted mode, for rendering the toggle's current state.
+    async identityMode() {
+      try {
+        return (await idbGet(IDENTITY_MODE_KEY)) || "local";
+      } catch (_) {
+        return "local";
+      }
     },
 
     shutdown() {

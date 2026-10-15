@@ -19,8 +19,13 @@ const (
 // plus the mnemonic if one was involved (empty when restored from a raw
 // key with no mnemonic). Identity carries no storage of its own —
 // persisting it is a caller's concern, not this package's.
+//
+// Signer is the interface, not *LocalSigner: the browser tier's
+// extension identity (ADR 0027, NIP-07) substitutes its own signer at
+// the composition root, and Generate/Restore* still always return a
+// LocalSigner-backed Identity for every local-key path.
 type Identity struct {
-	Signer   *LocalSigner
+	Signer   Signer
 	Mnemonic string
 }
 
