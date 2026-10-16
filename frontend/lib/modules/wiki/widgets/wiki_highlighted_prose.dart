@@ -5,7 +5,7 @@ import 'package:markdown/markdown.dart' as md;
 
 import '../../../l10n/generated/app_localizations.dart';
 import '../../../shared/theme/hyfae_tokens.dart';
-import '../../../shared/utils/wikilink_parser.dart';
+import '../../../shared/utils/wiki_link_opener.dart';
 import '../wiki_anchors.dart';
 
 /// The article reading surface (ui-rework tickets 04 + 09): the rendered
@@ -30,6 +30,7 @@ class WikiHighlightedProse extends StatelessWidget {
     required this.staleNotes,
     required this.anchoredNotes,
     this.onWikilinkTap,
+    this.onExternalLinkTap,
     this.onSpanTap,
   });
 
@@ -45,7 +46,12 @@ class WikiHighlightedProse extends StatelessWidget {
   /// to find the note(s) whose quote is that span's text.
   final List<AnchoredNote> anchoredNotes;
 
-  final void Function(String dTag)? onWikilinkTap;
+  final void Function(String href)? onWikilinkTap;
+
+  /// An external (non-wiki) link was tapped — normally
+  /// [openExternalLink], called with the raw href. Only http(s) hrefs
+  /// reach the browser (isLaunchableExternalHref's gate).
+  final void Function(String href)? onExternalLinkTap;
 
   /// A highlighted span was tapped: the note(s) whose quote is the
   /// span's exact text.
@@ -79,9 +85,16 @@ class WikiHighlightedProse extends StatelessWidget {
             ),
           ),
           onTapLink: (String text, String? href, String title) {
-            final String? linkedDTag = wikiLinkArticleId(href);
-            if (linkedDTag == null || linkedDTag.isEmpty) return;
-            onWikilinkTap?.call(linkedDTag);
+            if (href == null || href.isEmpty) return;
+            if (href.startsWith('wiki://')) {
+              onWikilinkTap?.call(href);
+              return;
+            }
+            if (isLaunchableExternalHref(href)) {
+              onExternalLinkTap?.call(href);
+            }
+            // Anything else (mailto:, javascript:, unknown schemes)
+            // stays inert — no gesture on a href we can't vouch for.
           },
         ),
         if (staleNotes.isNotEmpty) ...<Widget>[

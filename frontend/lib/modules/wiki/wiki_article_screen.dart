@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show SelectedContent;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,6 +12,8 @@ import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/avatar_widget.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import '../../src/core/identity/identity_provider.dart';
+import '../../shared/utils/wiki_link_opener.dart';
+import '../../shared/utils/wikilink_parser.dart';
 import 'revision_context_provider.dart';
 import 'wiki_anchors.dart';
 import 'wiki_backlinks_panel.dart';
@@ -558,20 +562,87 @@ class _SelectableProseState extends ConsumerState<_SelectableProse> {
     );
   }
 
+  /// A wikilink was tapped. Two href forms come out of
+  /// preprocessWikilinks: `wiki://id/<hex>` names one revision of one
+  /// article — resolve it locally (wiki.get) and open that article at
+  /// its latest revision; a revision this node doesn't hold falls back
+  /// to the same place a bare slug link goes, the by-d-tag search
+  /// screen, which is the multiverse's disambiguation flow. A bare
+  /// `wiki://<slug>` link goes there directly — it never named an
+  /// author.
+  Future<void> _handleWikilinkTap(String href) async {
+    final String? targetId = wikiLinkTargetId(href);
+    if (targetId == null) {
+      final String dTag = wikiLinkArticleId(href) ?? href;
+      if (!mounted) return;
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => WikiDTagSearchScreen(dTag: dTag),
+        ),
+      );
+      return;
+    }
+    try {
+      final Map<String, Object?> payload = await EngineHelper.sendQuery(
+        engine: ref.read(engineProvider),
+        module: BackendEndpoints.wikiModule,
+        operation: BackendEndpoints.wikiGet,
+        payload: <String, Object?>{'revisionId': targetId},
+      );
+      final Map<String, Object?>? rev =
+          (payload['revision'] as Map?)?.cast<String, Object?>();
+      if (rev != null) {
+        final WikiRevision revision = WikiRevision.fromWire(rev);
+        if (revision.authorPubkey.isNotEmpty && revision.dTag.isNotEmpty) {
+          if (!mounted) return;
+          Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => WikiArticleScreen(
+                article: WikiArticleRef.fromRevision(revision),
+              ),
+            ),
+          );
+          return;
+        }
+      }
+    } on Exception {
+      // Not held locally (or the lookup failed) — the search-screen
+      // fallback below is the same destination a bare slug link gets.
+    }
+    if (!mounted) return;
+    // No revision content to derive a title from; the id itself is the
+    // only hint. by-d-tag with a hex id finds nothing local — an empty
+    // result screen, the honest answer for a link this node can't
+    // resolve yet (the reader can widen their network and retry).
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => WikiDTagSearchScreen(dTag: targetId),
+      ),
+    );
+  }
+
   /// Merges the re-anchored spans into the revision's markdown as
-  /// `==...==` markers the prose widget's DisputedSpanSyntax picks up.
+  /// `==...==` markers the prose widget's DisputedSpanSyntax picks up,
+  /// then rewrites `[[...]]` wikilinks into real markdown links — the
+  /// reading path's counterpart of the editor preview's preprocessing.
+  /// Without it a published article renders the literal `[[Title]]`
+  /// brackets (the span merge and the wikilink rewrite touch disjoint
+  /// syntaxes, so the order is safe either way).
   String _markedContent(WikiRevision rev, List<AnchoredNote> notes) {
     final List<TextRange> spans = notes
         .where((AnchoredNote n) => n.range != null)
         .map((AnchoredNote n) => n.range!)
         .toList();
-    if (spans.isEmpty) return rev.content;
-    final List<HighlightedSpan> runs = mergeSpans(spans, rev.content);
-    final StringBuffer buf = StringBuffer();
-    for (final HighlightedSpan run in runs) {
-      buf.write(run.highlighted ? '==${run.text}==' : run.text);
+    String content = rev.content;
+    if (spans.isNotEmpty) {
+      final List<HighlightedSpan> runs = mergeSpans(spans, rev.content);
+      final StringBuffer buf = StringBuffer();
+      for (final HighlightedSpan run in runs) {
+        buf.write(run.highlighted ? '==${run.text}==' : run.text);
+      }
+      content = buf.toString();
     }
-    return buf.toString();
+    return preprocessWikilinks(content);
   }
 
   @override
@@ -620,12 +691,15 @@ class _SelectableProseState extends ConsumerState<_SelectableProse> {
         content: _markedContent(widget.revision, widget.reAnchored),
         staleNotes: widget.reAnchored.where((n) => n.isStale).toList(),
         anchoredNotes: widget.reAnchored,
-        onWikilinkTap: (String linkedDTag) {
-          Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => WikiDTagSearchScreen(dTag: linkedDTag),
-            ),
-          );
+        onWikilinkTap: _handleWikilinkTap,
+        onExternalLinkTap: (String href) {
+          // http(s) only — isLaunchableExternalHref's gate; anything
+          // else stays inert rather than routing arbitrary schemes to
+          // the platform.
+          final Uri? uri = Uri.tryParse(href);
+          if (uri != null) {
+            unawaited(openExternalLink(uri));
+          }
         },
         onSpanTap: (List<AnchoredNote> notes) {
           if (notes.isEmpty) return;

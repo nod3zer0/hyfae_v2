@@ -60,6 +60,7 @@ dependencies:
   # the build (pubspec's version + build number); the string was
   # hardcoded and stale before.
   package_info_plus: ^9.0.1
+  url_launcher: ^6.3.2
 
 dev_dependencies:
   flutter_test:
