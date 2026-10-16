@@ -1,3 +1,4 @@
+import "package:flutter/rendering.dart" show TextRange;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:frontend/shared/utils/wikilink_parser.dart';
@@ -88,6 +89,38 @@ void main() {
       expect(targets, hasLength(1));
       expect(targets[0].targetId, id);
       expect(targets[0].label, 'Bitcoin');
+    });
+  });
+
+  group('activeWikilinkAt', () {
+    test('finds the open span containing the caret at end of text', () {
+      final span = activeWikilinkAt('see [[Bit', 9);
+      expect(span, isNotNull);
+      expect(span!.span, const TextRange(start: 4, end: 9));
+      expect(span.query, 'Bit');
+    });
+
+    test('finds a span mid-text while still typing', () {
+      final span = activeWikilinkAt('see [[Bit]] and more', 9);
+      expect(span, isNotNull);
+      expect(span!.query, 'Bit');
+    });
+
+    test('returns null when the caret is outside any span', () {
+      expect(activeWikilinkAt('plain text', 5), isNull);
+      expect(activeWikilinkAt('see [[Bit]] tail', 15), isNull);
+    });
+
+    test('an id tail in the span is committed text, not query', () {
+      final String id = 'a' * 64;
+      final span = activeWikilinkAt('see [[Title@$id', 8);
+      expect(span, isNotNull);
+      expect(span!.query, 'Title');
+    });
+
+    test('the span covers the brackets for replacement', () {
+      final span = activeWikilinkAt('a [[X]] b', 5);
+      expect(span!.span, const TextRange(start: 2, end: 7));
     });
   });
 }

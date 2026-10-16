@@ -1,6 +1,6 @@
 # 03: Editor autocomplete for `[[`
 
-Status: claimed
+Status: resolved
 
 ## Problem
 No authoring-time help picking the intended wikilink target; bare titles
@@ -22,3 +22,33 @@ collide.
 - Typing `[[so` surfaces articles whose title contains "so".
 - Tap inserts the `@id` form and the caret lands after `]]`.
 - Typing inside the brackets but dismissing leaves the raw text untouched.
+
+## Comments
+
+Resolved as part of backlog item 1 (wiki reading experience). The span
+detection is `activeWikilinkAt(text, caret)` in
+`frontend/lib/shared/utils/wikilink_parser.dart` (handles unterminated
+spans at end of text; an `@hex` tail is committed text, not query).
+The overlay is `WikilinkAutocompleteOverlay` in
+`frontend/lib/modules/wiki/widgets/wiki_wikilink_autocomplete.dart`,
+wired in `wiki_edit_screen.dart`: a controller listener shows the overlay
+immediately, debounces the `wiki.search` query 250ms, and re-checks the
+span is still active before applying results; `_applyWikilinkSuggestion`
+replaces the span via `text.replaceRange` with the `[[Title@id]]`
+completion, caret at end. Snippet rule (first non-heading line, 120
+chars) shared with the link preview via `wikilinkContentSnippet`.
+Tests: `frontend/test/wiki_edit_autocomplete_test.dart` (3) and the
+`activeWikilinkAt` group in `wikilink_parser_test.dart`. Full suite 357
+green, analyze at the 8-info baseline.
+
+## Open
+
+- Local-only deviation (from code review): the ticket said "local store,
+  no wire changes", but the reused `wiki.search` op fans network queries
+  via the backend's `widenThinSearch` when local results are empty
+  (backend/pkg/v3/modules/wiki/wiki.go:796 — ticket 20's routing design,
+  which the search screen already depends on). Autocomplete typing can
+  therefore trigger relay queries and ingest foreign revisions. Recorded
+  rather than fixed: capping the op to local-only would fork the search
+  surface; if autocomplete should be strictly local, the fix is a
+  local-only variant or a flag on the op — decision pending.

@@ -30,6 +30,7 @@ import 'widgets/attach_context_sheet.dart';
 import 'widgets/wiki_alternate_versions_sheet.dart';
 import 'widgets/wiki_highlighted_prose.dart';
 import 'widgets/wiki_label_badges.dart';
+import 'widgets/wiki_link_preview.dart';
 
 /// The article reader (ui-rework ticket 04). An article is
 /// (authorPubkey, dTag) — which revision to render is the reader's own
@@ -621,6 +622,55 @@ class _SelectableProseState extends ConsumerState<_SelectableProse> {
     );
   }
 
+  /// Resolves a wiki:// href to a preview of its target article, local
+  /// queries only (ticket 04: "no hover-induced fetching"). Id links
+  /// read the revision straight out of wiki.get's response; slug links
+  /// take the newest locally-held revision of that d-tag via wiki.byDTag
+  /// — the same first hit the search screen would show. Unresolvable
+  /// targets return null: no card, the reader just taps as before.
+  Future<WikilinkPreviewData?> _resolveWikilinkPreview(
+    WidgetRef ref,
+    String href,
+  ) async {
+    final String? targetId = wikiLinkTargetId(href);
+    if (targetId != null) {
+      try {
+        final Map<String, Object?> payload = await EngineHelper.sendQuery(
+          engine: ref.read(engineProvider),
+          module: BackendEndpoints.wikiModule,
+          operation: BackendEndpoints.wikiGet,
+          payload: <String, Object?>{'revisionId': targetId},
+        );
+        final Map<String, Object?>? rev =
+            (payload['revision'] as Map?)?.cast<String, Object?>();
+        if (rev == null) return null;
+        return WikilinkPreviewData.fromRevision(
+          WikiRevision.fromWire(rev),
+        );
+      } on Exception {
+        return null;
+      }
+    }
+    final String dTag = wikiLinkArticleId(href) ?? href;
+    try {
+      final Map<String, Object?> payload = await EngineHelper.sendQuery(
+        engine: ref.read(engineProvider),
+        module: BackendEndpoints.wikiModule,
+        operation: BackendEndpoints.wikiByDTag,
+        payload: <String, Object?>{'dTag': dTag},
+      );
+      final Object? raw = payload['revisions'];
+      if (raw is! List || raw.isEmpty) return null;
+      final Map<String, Object?> first =
+          (raw.first as Map).cast<String, Object?>();
+      return WikilinkPreviewData.fromRevision(
+        WikiRevision.fromWire(first),
+      );
+    } on Exception {
+      return null;
+    }
+  }
+
   /// Merges the re-anchored spans into the revision's markdown as
   /// `==...==` markers the prose widget's DisputedSpanSyntax picks up,
   /// then rewrites `[[...]]` wikilinks into real markdown links — the
@@ -701,6 +751,8 @@ class _SelectableProseState extends ConsumerState<_SelectableProse> {
             unawaited(openExternalLink(uri));
           }
         },
+        resolveWikilinkPreview: (String href) =>
+            _resolveWikilinkPreview(ref, href),
         onSpanTap: (List<AnchoredNote> notes) {
           if (notes.isEmpty) return;
           AnchoredNotesSheet.show(context, notes: notes);

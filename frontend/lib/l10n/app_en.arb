@@ -3516,5 +3516,13 @@
   "postOptionsTranslate": "Translate this post",
   "@postOptionsTranslate": {
     "description": "Row in the post's overflow menu (own posts only): opens the composer prefilled with the post's text as a starting point for writing another language edition of it."
+  },
+  "wikiAutocompleteHeading": "Link to an article",
+  "@wikiAutocompleteHeading": {
+    "description": "Heading of the [[ autocomplete overlay in the wiki editor: locally-held articles matching the typed label."
+  },
+  "wikiAutocompleteEmpty": "No local articles match — keep typing, or close the brackets for a title link.",
+  "@wikiAutocompleteEmpty": {
+    "description": "The [[ autocomplete overlay when the search found no local articles."
   }
 }

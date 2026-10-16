@@ -1,3 +1,5 @@
+import 'package:flutter/rendering.dart' show TextRange;
+
 import '../../modules/wiki/wiki_providers.dart' show normalizeWikiSlug;
 
 // [[Title@id]]: an optional '@'-separated revision id after the label.
@@ -63,6 +65,44 @@ String? wikiLinkTargetId(String? href) {
   if (href == null || !href.startsWith('wiki://id/')) return null;
   final String id = href.substring('wiki://id/'.length);
   return id.isEmpty ? null : id;
+}
+
+/// The state of the `[[...]]` span a caret sits inside, for the editor's
+/// autocomplete: [span] is the whole `[[...]]` (brackets included) and
+/// [query] is the typed text between the brackets (label only — an `@id`
+/// tail already present counts as committed text, not query).
+class ActiveWikilinkSpan {
+  const ActiveWikilinkSpan({required this.span, required this.query});
+
+  final TextRange span;
+  final String query;
+}
+
+/// The `[[...]]` span containing the caret, or null when the caret isn't
+/// inside one. "Inside" means strictly between the opening `[[` and the
+/// closing `]]` (or end-of-text for an unterminated span — typing `[[Bit`
+/// at the end of the draft is the autocomplete's prime case). The query
+/// is the label text typed so far, `@`-tail excluded.
+ActiveWikilinkSpan? activeWikilinkAt(String text, int caret) {
+  if (text.isEmpty || caret < 0 || caret > text.length) return null;
+  final int open = text.lastIndexOf('[[', caret.clamp(0, text.length));
+  if (open < 0) return null;
+  // A ]] between the [[ and the caret closed the span already.
+  final int closed = text.indexOf(']]', open);
+  if (closed >= 0 && closed < caret) return null;
+  final int innerStart = open + 2;
+  final int innerEnd = closed < 0 ? text.length : closed;
+  if (caret < innerStart) return null; // caret is on the [[ itself
+  final String inner =
+      text.substring(innerStart, innerEnd.clamp(innerStart, text.length));
+  // The query is the label; if an @id tail is being typed, it's part of
+  // the committed text after the @.
+  final int at = inner.indexOf('@');
+  final String label = (at >= 0 ? inner.substring(0, at) : inner).trim();
+  return ActiveWikilinkSpan(
+    span: TextRange(start: open, end: closed < 0 ? text.length : closed + 2),
+    query: label,
+  );
 }
 
 class WikilinkTarget {

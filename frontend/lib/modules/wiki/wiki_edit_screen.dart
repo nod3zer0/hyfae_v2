@@ -1,14 +1,20 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
+import '../../shared/engine/engine_helper.dart';
+import '../../shared/engine_provider.dart';
 import '../../shared/models/wiki_version.dart';
+import '../../src/core/contracts/backend_endpoints.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/utils/wikilink_parser.dart';
 import '../../shared/widgets/post_preview_widget.dart';
 import 'wiki_article_screen.dart';
 import 'wiki_providers.dart';
+import 'widgets/wiki_wikilink_autocomplete.dart';
 
 // TODO: this editor is a plain textarea — a first pass, not the end state. It
 // should eventually let a user select a passage of the draft and attach
@@ -80,9 +86,17 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
   // author is the common case this editor exists to make cheap, not a rare extra step.
   bool _alsoPropose = true;
 
+  // ── [[ autocomplete state ──────────────────────────────────────────
+  // While the caret sits inside a [[...]] span, locally-held articles
+  // matching the typed label are offered; tapping one replaces the span
+  // with [[Title@<revision id>]] — the collision-proof link form.
+  List<WikilinkSuggestion>? _wikilinkSuggestions;
+  Timer? _wikilinkDebounce;
+
   @override
   void initState() {
     super.initState();
+    _markdownController.addListener(_onMarkdownChanged);
     if (widget.initialTitle != null) {
       _titleController.text = widget.initialTitle!;
     }
@@ -139,12 +153,98 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
 
   @override
   void dispose() {
+    _wikilinkDebounce?.cancel();
+    _markdownController.removeListener(_onMarkdownChanged);
     _titleController.dispose();
     _markdownController.dispose();
     _markdownScrollController.dispose();
     _tagInputController.dispose();
     _tagInputFocus.dispose();
     super.dispose();
+  }
+
+  /// Caret moved or text changed: if the caret is inside a [[...]] span,
+  /// offer articles matching the typed label (debounced — the engine
+  /// query is a LIKE scan over every revision, not a keystroke-priced
+  /// index); otherwise hide the overlay.
+  void _onMarkdownChanged() {
+    if (_preview) {
+      _wikilinkSuggestions = null;
+      return;
+    }
+    final TextSelection sel = _markdownController.selection;
+    final ActiveWikilinkSpan? span =
+        activeWikilinkAt(_markdownController.text, sel.extentOffset);
+    if (span == null) {
+      if (_wikilinkSuggestions != null) {
+        setState(() => _wikilinkSuggestions = null);
+      }
+      _wikilinkDebounce?.cancel();
+      return;
+    }
+    final String query = span.query;
+    _wikilinkDebounce?.cancel();
+    _wikilinkDebounce = Timer(const Duration(milliseconds: 250), () {
+      _queryWikilinkSuggestions(query);
+    });
+    // Show the (loading) overlay immediately so the affordance appears
+    // with the first keystroke, not a quarter second later.
+    if (_wikilinkSuggestions == null) {
+      setState(() => _wikilinkSuggestions = const <WikilinkSuggestion>[]);
+    }
+  }
+
+  Future<void> _queryWikilinkSuggestions(String query) async {
+    try {
+      final Map<String, Object?> payload = await EngineHelper.sendQuery(
+        engine: ref.read(engineProvider),
+        module: BackendEndpoints.wikiModule,
+        operation: BackendEndpoints.wikiSearch,
+        payload: <String, Object?>{'query': query, 'limit': 12},
+      );
+      if (!mounted) return;
+      // The caret may have left the span (or typed on) while the query
+      // was in flight — only apply results still relevant to the
+      // current span.
+      final ActiveWikilinkSpan? span = activeWikilinkAt(
+          _markdownController.text, _markdownController.selection.extentOffset);
+      if (span == null) return;
+      final Object? raw = payload['revisions'];
+      final List<WikilinkSuggestion> suggestions = raw is List
+          ? raw
+              .whereType<Map>()
+              .map((Map item) => WikilinkSuggestion.fromRevision(
+                  WikiRevision.fromWire(item.cast<String, Object?>())))
+              .toList(growable: false)
+          : const <WikilinkSuggestion>[];
+      setState(() => _wikilinkSuggestions = suggestions);
+    } on Exception {
+      // A failed search leaves the overlay showing its empty state —
+      // the author can keep typing the bare [[Title]] form.
+      if (mounted) {
+        setState(() => _wikilinkSuggestions = const <WikilinkSuggestion>[]);
+      }
+    }
+  }
+
+  /// A suggestion was picked: replace the whole [[...]] span with the
+  /// picked article's [[Title@id]] form and land the caret after the
+  /// closing brackets.
+  void _applyWikilinkSuggestion(WikilinkSuggestion s) {
+    final ActiveWikilinkSpan? span = activeWikilinkAt(
+        _markdownController.text, _markdownController.selection.extentOffset);
+    if (span == null) return;
+    final String text = _markdownController.text;
+    final String replacement = s.completion;
+    final int start = span.span.start;
+    final int end = span.span.end.clamp(start, text.length);
+    final String next =
+        text.replaceRange(start, end, replacement);
+    _markdownController.value = _markdownController.value.copyWith(
+      text: next,
+      selection: TextSelection.collapsed(offset: start + replacement.length),
+    );
+    setState(() => _wikilinkSuggestions = null);
   }
 
   Future<void> _submit(BuildContext context, WikiEditController controller) async {
@@ -603,6 +703,16 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
             ),
 
             const SizedBox(height: 12),
+
+            // ── [[ autocomplete overlay ─────────────────────────────────
+            // Rendered only while the caret is inside a [[...]] span.
+            if (_wikilinkSuggestions != null)
+              WikilinkAutocompleteOverlay(
+                suggestions: _wikilinkSuggestions!,
+                onSelected: _applyWikilinkSuggestion,
+                onDismissed: () =>
+                    setState(() => _wikilinkSuggestions = null),
+              ),
 
             // ── Submit ─────────────────────────────────────────────────
             // No self-rating step here: rating your own contribution doesn't fit the

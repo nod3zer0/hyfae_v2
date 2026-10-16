@@ -1,8 +1,10 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/modules/wiki/wiki_article_screen.dart';
 import 'package:frontend/modules/wiki/wiki_providers.dart';
+import 'package:frontend/modules/wiki/widgets/wiki_link_preview.dart';
 
 import 'localized_app_harness.dart';
 
@@ -73,34 +75,19 @@ void main() {
   /// RichText, invisible to find.text(); the span's tap zone is reached
   /// by resolving the caret offset for the link text's start through
   /// the RenderParagraph and tapping 30px into the word.
-  Future<void> _tapWikilinkSpan(WidgetTester tester,
-      {bool second = false}) async {
-    for (final RenderObject r in tester.allRenderObjects) {
-      if (r is! RenderParagraph) continue;
-      final String plain = r.text.toPlainText();
-      final int first = plain.indexOf('Mushroom');
-      if (first < 0) continue;
-      final int at = second ? plain.indexOf('Mushroom', first + 5) : first;
-      if (at < 0) continue;
-      final Offset local =
-          r.getOffsetForCaret(TextPosition(offset: at), Rect.zero);
-      await tester.tapAt(r.localToGlobal(local + const Offset(30, 8)));
-      await tester.pumpAndSettle();
-      return;
-    }
-    fail('no RenderParagraph containing a wikilink');
-  }
 
   testWidgets('a published wikilink renders as a link, not literal brackets',
       (WidgetTester tester) async {
     await pumpArticle(tester);
 
-    // The paragraph renders as a RichText whose plain text carries the
-    // link labels — and no literal [[ ]] bracket text anywhere.
+    // The links render as RichTexts whose plain text carries the link
+    // labels — and no literal [[ ]] bracket text anywhere. (Two links,
+    // two labels: each link is its own WikilinkLabel run in the
+    // paragraph's Wrap.)
     final Finder prose = find.byWidgetPredicate((Widget w) =>
         w is RichText &&
         (w.text.toPlainText().contains('Mushroom Identification')));
-    expect(prose, findsOneWidget);
+    expect(prose, findsNWidgets(2));
     expect(find.textContaining('[['), findsNothing);
   });
 
@@ -108,7 +95,7 @@ void main() {
       (WidgetTester tester) async {
     await pumpArticle(tester);
 
-    await _tapWikilinkSpan(tester);
+    await tapWikilinkSpan(tester);
     await tester.pumpAndSettle();
 
     // The search screen's empty state (wiki.byDTag returned nothing)
@@ -121,7 +108,7 @@ void main() {
       (WidgetTester tester) async {
     await pumpArticle(tester);
 
-    await _tapWikilinkSpan(tester, second: true);
+    await tapWikilinkSpan(tester, second: true);
     await tester.pumpAndSettle();
 
     // Not the search screen — the article screen for the link's named
@@ -140,4 +127,75 @@ void main() {
     expect(articles.single.authorPubkey, 'b' * 64);
     expect(articles.single.dTag, 'mushroom-identification');
   });
+
+  testWidgets('hovering a wikilink peeks the target without navigating',
+      (WidgetTester tester) async {
+    await pumpArticle(tester);
+
+    // Mouse hover over the id link: the preview resolves wiki.get and
+    // shows the card near the cursor — and nothing is pushed.
+    final TestGesture gesture =
+        await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await gesture.addPointer(location: Offset.zero);
+    await tester.pumpAndSettle();
+    final Offset at = await linkCenter(tester, second: true);
+    await gesture.moveTo(at);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(WikilinkPreviewCard), findsOneWidget);
+    // The card's title row: the resolved target's title (plus the two
+    // link labels in the prose, which also carry it).
+    expect(find.text('Mushroom Identification'), findsNWidgets(3));
+    expect(find.byType(WikiDTagSearchScreen), findsNothing);
+    expect(find.byType(WikiArticleScreen), findsOneWidget);
+
+    // Hover-out hides the card.
+    await gesture.moveTo(const Offset(5, 5));
+    await tester.pumpAndSettle();
+    expect(find.byType(WikilinkPreviewCard), findsNothing);
+  });
+
+  testWidgets('long-pressing a wikilink peeks the target, and the trailing tap does not navigate',
+      (WidgetTester tester) async {
+    await pumpArticle(tester);
+
+    // Touch long-press on the id link: after kLongPressTimeout the
+    // preview card shows; releasing (the trailing tap) only dismisses
+    // it — no navigation.
+    final Offset at = await linkCenter(tester, second: true);
+    final TestGesture gesture = await tester.startGesture(
+      at,
+      pointer: 7,
+      kind: PointerDeviceKind.touch,
+    );
+    await tester.pump(kLongPressTimeout + const Duration(milliseconds: 100));
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    expect(find.byType(WikilinkPreviewCard), findsOneWidget);
+    expect(find.byType(WikiArticleScreen), findsOneWidget);
+
+    // A tap elsewhere in the prose dismisses the card.
+    final Offset prose = await linkCenter(tester);
+    await tester.tapAt(prose + const Offset(0, 60));
+    await tester.pumpAndSettle();
+    expect(find.byType(WikilinkPreviewCard), findsNothing);
+  });
+}
+
+/// Taps the link labeled "Mushroom Identification" (the second one with
+/// [second] — the id-form link). Each link is its own WikilinkLabel run
+/// in the paragraph's Wrap, so its label is an ordinary findable Text.
+Future<void> tapWikilinkSpan(WidgetTester tester, {bool second = false}) async {
+  final Offset at = await linkCenter(tester, second: second);
+  await tester.tapAt(at);
+  await tester.pumpAndSettle();
+}
+
+/// The center of the link labeled "Mushroom Identification" (the second
+/// one with [second]) — for taps, hover and long-press alike.
+Future<Offset> linkCenter(WidgetTester tester, {bool second = false}) async {
+  final Finder label = find.text('Mushroom Identification');
+  expect(label, second ? findsNWidgets(2) : findsWidgets);
+  return tester.getCenter(label.at(second ? 1 : 0));
 }

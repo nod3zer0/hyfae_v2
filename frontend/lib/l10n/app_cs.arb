@@ -749,5 +749,13 @@
   },
   "feedRailHome": "Domů",
   "feedRailSubscriptions": "Odběry",
-  "feedEmptyAggregate": "Zatím nic - příspěvky se štítky agregace {name} se tu shromáždí."
+  "feedEmptyAggregate": "Zatím nic - příspěvky se štítky agregace {name} se tu shromáždí.",
+  "wikiAutocompleteHeading": "Odkaz na článek",
+  "@wikiAutocompleteHeading": {
+    "description": "Heading of the [[ autocomplete overlay in the wiki editor: locally-held articles matching the typed label."
+  },
+  "wikiAutocompleteEmpty": "Žádné lokální články neodpovídají — pokračujte v psaní, nebo uzavřete závorky pro odkaz podle názvu.",
+  "@wikiAutocompleteEmpty": {
+    "description": "The [[ autocomplete overlay when the search found no local articles."
+  }
 }
