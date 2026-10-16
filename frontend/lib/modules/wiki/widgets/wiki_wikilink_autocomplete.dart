@@ -3,39 +3,33 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
 import '../../../shared/theme/app_theme.dart';
+import '../../../shared/utils/npub.dart';
 import '../wiki_providers.dart';
 import 'wiki_link_preview.dart';
 
 /// A locally-held article offered by the `[[` autocomplete: enough of the
 /// article to pick one — title, author, a content snippet — plus the
 /// revision id the completion will pin into the `[[Title@id]]` link.
+/// The display fields are [WikilinkPreviewData] — the same shape the
+/// hover/long-press preview shows, built by the same `fromRevision`.
 class WikilinkSuggestion {
   const WikilinkSuggestion({
-    required this.title,
-    required this.dTag,
-    required this.authorPubkey,
+    required this.data,
     required this.revisionId,
-    required this.snippet,
   });
 
   factory WikilinkSuggestion.fromRevision(WikiRevision rev) =>
       WikilinkSuggestion(
-        title: rev.title.isEmpty ? rev.dTag : rev.title,
-        dTag: rev.dTag,
-        authorPubkey: rev.authorPubkey,
+        data: WikilinkPreviewData.fromRevision(rev),
         revisionId: rev.id,
-        // The first ~120 characters of the first non-heading, non-blank
-        // line — enough to tell two same-titled articles apart, without
-        // leaking a wall of markdown into a one-line row. Same rule as
-        // the hover/long-press preview (wikilinkContentSnippet).
-        snippet: wikilinkContentSnippet(rev.content),
       );
 
-  final String title;
-  final String dTag;
-  final String authorPubkey;
+  final WikilinkPreviewData data;
   final String revisionId;
-  final String snippet;
+
+  String get title => data.title;
+  String get authorPubkey => data.authorPubkey;
+  String get snippet => data.snippet;
 
   /// What tapping the row inserts into the editor's text: the
   /// collision-proof `[[Title@id]]` form (the id of this article's
@@ -79,9 +73,7 @@ class WikilinkSuggestionTile extends StatelessWidget {
                 ),
                 const SizedBox(width: HyfaeTokens.space2),
                 Text(
-                  suggestion.authorPubkey.length > 10
-                      ? '${suggestion.authorPubkey.substring(0, 10)}…'
-                      : suggestion.authorPubkey,
+                  shortPubkey(suggestion.authorPubkey),
                   style: HyfaeText.caption.copyWith(
                     color: HyfaeTokens.textTertiary,
                   ),

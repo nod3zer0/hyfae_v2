@@ -52,3 +52,9 @@ green, analyze at the 8-info baseline.
   rather than fixed: capping the op to local-only would fork the search
   surface; if autocomplete should be strictly local, the fix is a
   local-only variant or a flag on the op — decision pending.
+
+Deviation kept (user decision, 2nd round): the `wiki.search` op stays as
+the autocomplete's data source, network widening included — same op as
+the search screen, the widening is arguably a feature for autocomplete
+(suggests articles the node doesn't hold yet), and the query is
+debounced. Closed as a deliberate deviation, no fix.
