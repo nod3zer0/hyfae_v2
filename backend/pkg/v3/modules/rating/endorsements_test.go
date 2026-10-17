@@ -354,34 +354,44 @@ func TestEndorsement_StaleReplayDoesNotOverwriteNewerDerivedRow(t *testing.T) {
 // derived row is the same — observed through friendAgreements, which
 // reads the friend's stored row at full precision.
 func TestEndorsement_SameSecondTieIsArrivalOrderIndependent(t *testing.T) {
-	mk := func(t *testing.T) (*user, *user, string, *nostr.Event, *nostr.Event) {
-		net := &enginetest.FakeNetwork{}
-		alice := newUser(t, net)
-		bob := newUser(t, net)
-		carol := newUser(t, net)
-		follow(t, bob, carol)
-		befriend(t, bob, carol)
+	// One scenario, two observers: the signed events (and therefore
+	// their ids, the tie-break's input) are built ONCE and delivered
+	// to two engines in opposite orders. The original shape built a
+	// fresh scenario per order with fresh identities per run, so
+	// WHICH event carried the higher id differed run to run — each
+	// scenario was internally deterministic but the cross-scenario
+	// assertion flipped with the key draw (~50% flake, verified
+	// pre-existing at the parent commit of the change that found it).
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	carol := newUser(t, net)
+	// Two observers, both following and befriending carol, each with
+	// their own engine — the same endorsement pair judged twice.
+	bob1 := newUser(t, net)
+	follow(t, bob1, carol)
+	befriend(t, bob1, carol)
+	bob2 := newUser(t, net)
+	follow(t, bob2, carol)
+	befriend(t, bob2, carol)
 
-		var created post.CreateResponse
-		alice.handle(t, "post", "create", post.CreateRequest{Content: "post", Tags: []string{"golang"}}, &created)
+	var created post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "post", Tags: []string{"golang"}}, &created)
 
-		ts := nostr.Now()
-		// A negative reaction and a support repost, same second, same
-		// endorser, same target — differing only in id (their contents
-		// differ, so the signed ids differ).
-		rx := &nostr.Event{Kind: 7, Content: "-", CreatedAt: ts}
-		rx.Tags = append(rx.Tags, nostr.Tag{"e", created.Note.ID})
-		signedEndorsement(t, carol, rx)
+	ts := nostr.Now()
+	// A negative reaction and a support repost, same second, same
+	// endorser, same target — differing only in id (their contents
+	// differ, so the signed ids differ).
+	rx := &nostr.Event{Kind: 7, Content: "-", CreatedAt: ts}
+	rx.Tags = append(rx.Tags, nostr.Tag{"e", created.Note.ID})
+	signedEndorsement(t, carol, rx)
 
-		rp := &nostr.Event{Kind: 6, Content: string(created.Note.Raw), CreatedAt: ts}
-		rp.Tags = append(rp.Tags, nostr.Tag{"e", created.Note.ID}, nostr.Tag{"p", alice.pubkey()})
-		signedEndorsement(t, carol, rp)
-		return bob, carol, created.Note.ID, rx, rp
-	}
+	rp := &nostr.Event{Kind: 6, Content: string(created.Note.Raw), CreatedAt: ts}
+	rp.Tags = append(rp.Tags, nostr.Tag{"e", created.Note.ID}, nostr.Tag{"p", alice.pubkey()})
+	signedEndorsement(t, carol, rp)
 
-	agreementFor := func(t *testing.T, bob *user, postID, friend string) float64 {
+	agreementFor := func(t *testing.T, bob *user, friend string) float64 {
 		var resp rating.FriendAgreementsResponse
-		bob.handle(t, "rating", "friendAgreements", rating.FriendAgreementsRequest{PostID: postID}, &resp)
+		bob.handle(t, "rating", "friendAgreements", rating.FriendAgreementsRequest{PostID: created.Note.ID}, &resp)
 		for _, a := range resp.Agreements {
 			if a.FriendPubkey == friend {
 				return a.Agreement
@@ -392,17 +402,15 @@ func TestEndorsement_SameSecondTieIsArrivalOrderIndependent(t *testing.T) {
 	}
 
 	// Order 1: reaction delivered first, repost second.
-	bob1, carol1, post1, rx1, rp1 := mk(t)
-	deliver(t, bob1, rx1)
-	deliver(t, bob1, rp1)
+	deliver(t, bob1, rx)
+	deliver(t, bob1, rp)
 
 	// Order 2: repost delivered first, reaction second.
-	bob2, carol2, post2, rx2, rp2 := mk(t)
-	deliver(t, bob2, rp2)
-	deliver(t, bob2, rx2)
+	deliver(t, bob2, rp)
+	deliver(t, bob2, rx)
 
-	a1 := agreementFor(t, bob1, post1, carol1.pubkey())
-	a2 := agreementFor(t, bob2, post2, carol2.pubkey())
+	a1 := agreementFor(t, bob1, carol.pubkey())
+	a2 := agreementFor(t, bob2, carol.pubkey())
 	if a1 != a2 {
 		t.Fatalf("same-second tie resolved by delivery order: order1 agreement = %v, order2 = %v (want identical, the higher-id event wins either way)", a1, a2)
 	}

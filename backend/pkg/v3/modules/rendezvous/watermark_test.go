@@ -135,19 +135,33 @@ func TestWatermarkPublish_SecondPublishReplaces(t *testing.T) {
 	we, id, store := watermarkSetup(t)
 	self := id.Signer.Pubkey()
 
+	// Both publishes are searched for by their (week, counts, author)
+	// triple, never by "the latest note recorded": the Run worker's
+	// own cadence publish and a still-draining earlier enqueue both
+	// land watermarks on the publisher asynchronously, so latest()
+	// could read a count-1 watermark after the second op (the flake
+	// this test carried: first.ID == second.ID and a stale counts
+	// map, ~10% under -count=3, verified pre-existing at its parent
+	// commit). findWatermark is the deterministic pick — the same
+	// rule the counts test above states in its own comment.
+	week := network.ISOWeekTag(time.Now())
 	saveNote(t, store, self, "n1", 1, network.WeekStart(time.Now()).Add(time.Hour))
 	invoke(t, we.e, "watermark.publish", struct{}{})
 	assert.Eventually(t, func() bool {
-		n, ok := we.pub.latest()
-		return ok && n.Kind == network.KindWatermark
+		_, ok := we.pub.findWatermark(week, map[string]int{"1": 1}, self)
+		return ok
 	}, 2*time.Second, 10*time.Millisecond)
-	first, _ := we.pub.latest()
+	first, ok := we.pub.findWatermark(week, map[string]int{"1": 1}, self)
+	require.True(t, ok)
 
 	saveNote(t, store, self, "n2", 1, network.WeekStart(time.Now()).Add(2*time.Hour))
-	before := we.pub.count()
 	invoke(t, we.e, "watermark.publish", struct{}{})
-	assert.Eventually(t, func() bool { return we.pub.count() > before }, 2*time.Second, 10*time.Millisecond)
-	second, _ := we.pub.latest()
+	assert.Eventually(t, func() bool {
+		_, ok := we.pub.findWatermark(week, map[string]int{"1": 2}, self)
+		return ok
+	}, 2*time.Second, 10*time.Millisecond)
+	second, ok := we.pub.findWatermark(week, map[string]int{"1": 2}, self)
+	require.True(t, ok)
 
 	assert.Equal(t, first.DTag, second.DTag, "same week, same address")
 	assert.NotEqual(t, first.ID, second.ID, "a new count is a new event")
