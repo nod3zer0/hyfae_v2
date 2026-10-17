@@ -173,3 +173,10 @@ repository sql suite, not re-pinned in the post suite. The harness's
 `RecordingNet` fits without unwrapping (moderation_test.go's own
 pattern). Full backend tree green, 367 frontend tests green (+3),
 analyze at the 8-info baseline.
+
+**Ticket close-out addendum (session of 2026-02-14)**: the
+manifest-regen gotcha above is fixed — `apidocgen` no longer returns
+early on a manifest-only invocation; `-ops-out` now writes whenever
+its flag names a path, independent of `-out`. The temp-file
+workaround recorded above is retired. Fix landed as its own review-
+polish jj change on top of the block-and-report feature stack.
