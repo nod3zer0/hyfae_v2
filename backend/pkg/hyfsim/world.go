@@ -1,0 +1,263 @@
+// Package hyfsim is the overnight social-simulation harness: it boots N
+// real v3 engines — one per persona, per-user SQLite, FakeNetwork as the
+// wire — and drives each persona through the same engine.Handle dispatch
+// path the production frontend uses. It exists because the v1 testbench
+// failed by reimplementing the system it claimed to test (zero pkg/v3
+// imports, running the abandoned v1 service layer); this harness is
+// structurally unable to fork the implementation, because every action it
+// takes is an op call on a stock engine built from module.Registered().
+//
+// The package lives outside pkg/v3 on purpose: it is a consumer of the
+// engine, never a dependency of it.
+package hyfsim
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sync"
+
+	p2pstore "nod3zer0/hyfae-v2/backend/pkg/store"
+	"nod3zer0/hyfae-v2/backend/pkg/store/dbgen"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/engine"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/engine/enginetest"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/media"
+	v3relay "nod3zer0/hyfae-v2/backend/pkg/v3/modules/relay"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
+	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
+
+	// The full production manifest — the same module set the FFI root
+	// runs, blank-imported the same way. hyfsim adds only the host
+	// siblings (relayhost, suggesthost) the composition root always
+	// registers on top of it.
+	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/standard"
+)
+
+// World is the running simulation: N personas, each a full engine with
+// its own identity and SQLite store, all wired to one FakeNetwork. The
+// wire is FakeNetwork rather than localrelay because the behaviors under
+// test (feeds, WOT, flagging, ratings) never touch the network layer
+// beyond Publish — and FakeNetwork is the same delivery path a relay
+// would use, minus TCP.
+type World struct {
+	mu       sync.Mutex
+	personas []*Persona
+	net      *enginetest.FakeNetwork
+	runDir   string
+}
+
+// simRelayHost is the relayhost sibling the relay, rendezvous, topic,
+// follow, and post modules resolve at Provision — the same pseudo-module
+// the FFI root registers, built over a NetworkView/ConnectionManager
+// pair whose only relay is a permanently unreachable pin. The sim never
+// dials it: every module's actual wire traffic rides the FakeNetwork
+// publisher instead, and the ConnectionManager exists only to satisfy
+// the host interfaces whose nil would abort Validate.
+type simRelayHost struct {
+	view    *network.NetworkView
+	conn    *network.ConnectionManager
+	follows *social.FollowGraph
+	queue   *network.DeliveryQueue
+}
+
+func (h simRelayHost) HyfaeModule() module.ModuleInfo {
+	return module.ModuleInfo{ID: v3relay.HostID, New: func() module.Module { return h }}
+}
+
+func (h simRelayHost) View() *network.NetworkView       { return h.view }
+func (h simRelayHost) Conn() *network.ConnectionManager { return h.conn }
+func (h simRelayHost) Follows() *social.FollowGraph     { return h.follows }
+func (h simRelayHost) Queue() *network.DeliveryQueue    { return h.queue }
+
+// unreachableRelayID is the single pinned relay in every sim persona's
+// view: never dialed (the FakeNetwork publisher is the wire), but
+// present so any plan the ConnectionManager computes is non-empty and
+// deterministic.
+const unreachableRelayID = "wss://hyfsim.invalid/relay"
+
+// NewWorld boots one engine per configured persona into runDir. Each
+// persona gets a fresh identity (or restores the one its config
+// mnemonic carries — the resume path), a per-user directory under
+// runDir/stores/, and the full standard manifest plus the sim's host
+// siblings — the production module set, the production boot path, a
+// fake wire.
+func NewWorld(cfg *Config, runDir string) (*World, error) {
+	if err := os.MkdirAll(filepath.Join(runDir, "stores"), 0o755); err != nil {
+		return nil, fmt.Errorf("hyfsim: create stores dir: %w", err)
+	}
+
+	net := &enginetest.FakeNetwork{}
+	w := &World{net: net, runDir: runDir}
+
+	for i := range cfg.Personas {
+		p, err := newPersona(cfg, i, runDir, net)
+		if err != nil {
+			w.Shutdown()
+			return nil, err
+		}
+		net.Register(p.eng)
+		w.personas = append(w.personas, p)
+	}
+	return w, nil
+}
+
+// newPersona boots one persona's engine. The composition mirrors the
+// FFI root's own choices (engine.go's InitEngine), reduced to what a
+// no-relay, no-P2P sim needs:
+//
+//   - relayhost sibling with WSS marked unusable, so no module ever
+//     attempts a real dial — the ConnectionManager exists for the
+//     interfaces, the FakeNetwork is the actual wire;
+//   - suggesthost with no artifact (tag suggestion simply answers
+//     empty, its documented off state);
+//   - the media module with its HTTP source only (no Bitswap tier —
+//     the swarm never starts);
+//   - swarm.enabled=false pre-seeded into the P2P store before the
+//     engine boots, the live e2e suite's own idiom for running many
+//     engines in one process.
+func newPersona(cfg *Config, idx int, runDir string, net *enginetest.FakeNetwork) (*Persona, error) {
+	name := personaName(cfg, idx)
+	dir := filepath.Join(runDir, "stores", name)
+
+	var id *identity.Identity
+	var err error
+	if m := cfg.Personas[idx].Mnemonic; m != "" {
+		id, err = identity.RestoreMnemonic(m)
+		if err != nil {
+			return nil, fmt.Errorf("hyfsim: persona %s: restore identity: %w", name, err)
+		}
+	} else {
+		id, err = identity.Generate()
+		if err != nil {
+			return nil, fmt.Errorf("hyfsim: persona %s: generate identity: %w", name, err)
+		}
+	}
+
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return nil, fmt.Errorf("hyfsim: persona %s: data dir: %w", name, err)
+	}
+	if err := preSeedSwarmDisabled(dir); err != nil {
+		return nil, fmt.Errorf("hyfsim: persona %s: %w", name, err)
+	}
+
+	store, err := sqlstore.NewStore(filepath.Join(dir, "hyfae_v3.db"),
+		sqlstore.WithLocalPubkey(id.Signer.Pubkey()))
+	if err != nil {
+		return nil, fmt.Errorf("hyfsim: persona %s: open store: %w", name, err)
+	}
+
+	view := network.NewNetworkView()
+	view.SetTransportUsable(network.TransportWSS, false)
+	view.PinRelay(network.Relay{
+		ID:        unreachableRelayID,
+		Addresses: []network.Address{{Transport: network.TransportWSS, Addr: unreachableRelayID}},
+	})
+	follows := social.NewFollowGraph()
+	conn := network.NewConnectionManager(network.NewRendezvous(view, id.Signer.Pubkey(), follows), view)
+	// The DeliveryQueue rendezvous.Validate demands. Unstarted on
+	// purpose: a Start would arm the retry Loop, and with WSS unusable
+	// nothing this queue enqueues can leave the process anyway — the
+	// FakeNetwork publisher is the actual wire. Enqueued notes simply
+	// accumulate as pending retries, bounded by the run's lifetime.
+	queue := network.NewDeliveryQueue(conn)
+	// No dialer registered: with WSS marked unusable the manager has
+	// nothing to dial with anyway, which is exactly the offline shape
+	// every module's error paths already handle.
+
+	modules := module.Registered()
+	modules[v3relay.HostID] = simRelayHost{view: view, conn: conn, follows: follows, queue: queue}.HyfaeModule()
+
+	mediaMod := &media.Media{}
+	mediaMod.AddSource(media.HTTPSource{})
+	mediaInfo := mediaMod.HyfaeModule()
+	mediaInfo.New = func() module.Module { return mediaMod }
+	modules["media"] = mediaInfo
+
+	eng, err := engine.New(modules,
+		engine.WithSigner(id.Signer),
+		engine.WithPublisher(net),
+		engine.WithStore(store),
+		engine.WithDataDir(dir),
+	)
+	if err != nil {
+		store.Close()
+		return nil, fmt.Errorf("hyfsim: persona %s: boot engine: %w", name, err)
+	}
+
+	return &Persona{
+		Name:     name,
+		identity: id,
+		eng:      eng,
+		store:    store,
+		follows:  follows,
+		card:     cfg.Personas[idx].Card,
+	}, nil
+}
+
+// Personas returns the live personas (order = config order).
+func (w *World) Personas() []*Persona {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	out := make([]*Persona, len(w.personas))
+	copy(out, w.personas)
+	return out
+}
+
+// Persona looks up one persona by name.
+func (w *World) Persona(name string) *Persona {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for _, p := range w.personas {
+		if p.Name == name {
+			return p
+		}
+	}
+	return nil
+}
+
+// RunDir is the directory this world's run state lives in.
+func (w *World) RunDir() string { return w.runDir }
+
+// Shutdown tears every persona's engine down and closes its store, in
+// reverse order. Safe to call more than once; a failed persona boot
+// calls it mid-construction for cleanup.
+func (w *World) Shutdown() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for i := len(w.personas) - 1; i >= 0; i-- {
+		w.personas[i].close()
+	}
+	w.personas = nil
+}
+
+// personaName is the persona's stable identifier: the config's Name if
+// given, else persona-<idx>. It names the store directory, so it must
+// be unique and filesystem-safe — validated at config load.
+func personaName(cfg *Config, idx int) string {
+	if n := cfg.Personas[idx].Name; n != "" {
+		return n
+	}
+	return fmt.Sprintf("persona-%d", idx)
+}
+
+// preSeedSwarmDisabled writes swarm.enabled=false into the P2P
+// subsystem's own database before the engine exists, so the swarm
+// module's Worker blocks instead of auto-starting — the live e2e suite's
+// exact idiom (preSeedSwarmDisabled there), applied per sim persona.
+func preSeedSwarmDisabled(dataDir string) error {
+	db, err := p2pstore.Open(filepath.Join(dataDir, "hyfae.db"))
+	if err != nil {
+		return fmt.Errorf("pre-seed swarm config: open db: %w", err)
+	}
+	defer db.Close()
+	if err := db.Q.SetConfig(context.Background(), dbgen.SetConfigParams{
+		Key: "swarm.enabled", Value: "false",
+	}); err != nil {
+		return fmt.Errorf("pre-seed swarm config: set: %w", err)
+	}
+	return nil
+}

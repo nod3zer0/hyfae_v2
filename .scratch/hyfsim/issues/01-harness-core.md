@@ -1,6 +1,6 @@
 # 01 — Harness core: worlds, scripted personas, event log
 
-Status: open
+Status: implemented (reviewed)
 Blocked by: (none)
 
 ## Goal
@@ -101,3 +101,79 @@ never hand-copied.
 - `eventlog_test.go`: write N events, read back, byte-equal round trip.
 - `resume_test.go`: run 10 turns, shut down, resume, run 10 more; assert
   turn counter advanced, no turn IDs repeated, identity pubkeys unchanged.
+
+## Comments
+
+### Implementation notes (2026-10-17)
+
+- Composition discovered empirically (the open question at the bottom
+  resolved): the full standard manifest boots with (a) a relayhost
+  sibling whose ConnectionManager has WSS marked unusable — never
+  dialed; the FakeNetwork publisher is the actual wire — plus a real
+  (unstarted) DeliveryQueue because rendezvous.Validate rejects a nil
+  queue; (b) suggesthost deliberately NOT registered: post's resolution
+  is optional and its absence is the documented feature-off state; (c)
+  the media module with HTTP source only; (d) swarm.enabled=false
+  pre-seeded per persona (the live e2e suite's idiom).
+- The action-space generator rides apidoc.Generate over the live
+  registry (actions.go) and validates every scripted op at config
+  load — the drift guard.
+- Rating propagation observation: a persona's rating lands in the
+  author's Ratings store via kind:8801 ingest (ingestRating); the WoT
+  peer matrix fills only through friendship-gated trust-share
+  broadcasts (debounced). Overnight scenarios wanting propagated trust
+  need seed friendships, not just follows.
+- Event log asserts in tests: every act appears once with request and
+  response; turn sequence strictly increasing across resume; beats
+  never re-fire across resume (rebuilt from the log).
+
+### Review outcome (2026-10-18)
+
+Two-axis review (standards + spec) found and the fixes applied:
+
+- Kill-mid-turn re-execution (AC6's real risk): the checkpoint now
+  lands BEFORE each turn's actions, so a killed turn is skipped on
+  resume instead of re-run — the cheap side of the contract given
+  post.create is not idempotent. The same durability-before-side-
+  effects rule closes the beat window: a beat's start marker goes into
+  the log before its post goes through the engine, so a kill between
+  them still counts the beat as fired.
+- Dormant personas (spec's mid-run troll activation) were unreachable:
+  PersonaConfig gained `dormant`, seeded into the driver on fresh
+  runs; example.yaml now demonstrates activatePersona, and
+  TestBeat_ActivatesDormantPersona covers the ordering.
+- Swallowed errors fixed: resume's beat rebuild now fails loudly on a
+  log read error (an empty rebuild would re-fire every beat);
+  checkpoint write failures are logged as error events; snapshot feed
+  read failures are logged (new "observe" event kind) so an empty
+  feedTopIds is distinguishable from a failed read.
+- Config validation hardened: unique beat IDs, beats must set exactly
+  one of post/activatePersona, sub-millisecond durations rejected
+  (JSON configs carry nanosecond counts — "3600" meant as seconds
+  would silently end the run instantly), cfg.Validate also runs in
+  PrepareRun for library callers, and the harness's own hardcoded ops
+  (post.create, follow.add, post.feed) are checked against the
+  registry at load like scripted ops.
+- fsync added: checkpoint and snapshot temp files are synced before
+  rename; the event log fsyncs at snapshot boundaries
+  ("fsync-on-snapshot" from the design).
+- CLI: `resume <dir> --max-turns N` now parses (same positional-first
+  convention as run); always-nil error returns dropped from
+  NewDriver/Driver.Run/BuildActionSpace call chains.
+- Persona memory (Remember) was dead code — the driver now records a
+  summary per turn, persisted by the next checkpoint.
+
+Accepted deviations from the ticket text:
+
+- The config copy is `run.yaml` (not `run.json`): configs are
+  dual-format and YAML is the human-edited one; final counters live
+  in state.json beside it.
+- AC3's rating is driven by hand after the run, not from a static
+  script: a script cannot know a post's ID before the author creates
+  it. The overseer and ticket 02's LLM brains rate the same way —
+  read the feed, then rate.
+- Snapshot feed reads are engine Handle calls and are logged, but as
+  "observe" events, not "act" — they are observations, and metrics
+  must not count them as persona actions.
+- Turn boundaries are EventTurn + EventAct pairs (start/end folded);
+  no separate turn-end entry.

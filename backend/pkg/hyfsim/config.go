@@ -1,0 +1,301 @@
+package hyfsim
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"regexp"
+	"strings"
+	"time"
+
+	"gopkg.in/yaml.v3"
+)
+
+// Config is one run's whole definition: the personas, the scenario
+// beats, the pacing. It is the file the user edits between runs; the
+// harness itself is code. YAML or JSON (detected by extension).
+type Config struct {
+	// Personas is the cast. Names must be unique and filesystem-safe
+	// (they name the store directories).
+	Personas []PersonaConfig `yaml:"personas" json:"personas"`
+
+	// Beats are scheduled scenario injections: follow waves, post
+	// seeds, troll activation, disinfo drops. Each fires once when the
+	// run clock passes its At offset.
+	Beats []Beat `yaml:"beats" json:"beats"`
+
+	// Duration is the run's wall-clock budget. Zero means the turn
+	// budget alone ends the run.
+	Duration time.Duration `yaml:"duration" json:"duration"`
+
+	// MaxTurns ends the run after this many total persona turns
+	// regardless of Duration. Zero means unbounded.
+	MaxTurns int `yaml:"maxTurns" json:"maxTurns"`
+
+	// TurnInterval is the base pacing between scheduling sweeps — each
+	// persona's own ActivityRate scales how often it acts within a
+	// sweep. Small default; the overnight run stretches via Duration.
+	TurnInterval time.Duration `yaml:"turnInterval" json:"turnInterval"`
+
+	// QuietHours, when non-zero, is a window in which ordinary
+	// personas idle (the [start,end) pair in local hours, e.g.
+	// {23, 7} spans midnight). Troll personas (QuietHours:false) keep
+	// posting — that asymmetry is part of the scenario.
+	QuietHours *QuietHours `yaml:"quietHours" json:"quietHours"`
+
+	// SeedFollows is the pre-run follow graph: persona-name pairs
+	// seeded directly through the follow module before turn one, so
+	// WOT has edges to walk from the first rating.
+	SeedFollows [][2]string `yaml:"seedFollows" json:"seedFollows"`
+
+	// SnapshotEvery is how often (in turns) a world snapshot is
+	// written. Zero means every 50 turns.
+	SnapshotEvery int `yaml:"snapshotEvery" json:"snapshotEvery"`
+}
+
+// PersonaConfig is one simulated user's definition.
+type PersonaConfig struct {
+	// Name is the persona's identifier — unique, filesystem-safe.
+	Name string `yaml:"name" json:"name"`
+
+	// Card is the persona's system-prompt material: who they are,
+	// their stances, their temperament. Free text.
+	Card string `yaml:"card" json:"card"`
+
+	// ActivityRate scales how often this persona acts per scheduling
+	// sweep: 1.0 = every sweep, 0.5 = half the sweeps, 2.0 = twice as
+	// often. Zero defaults to 1.0.
+	ActivityRate float64 `yaml:"activityRate" json:"activityRate"`
+
+	// NoQuietHours opts this persona out of the quiet-hours idle —
+	// the troll cluster's asymmetry.
+	NoQuietHours bool `yaml:"noQuietHours" json:"noQuietHours"`
+
+	// Dormant starts the persona unscheduled (never offered a turn)
+	// until a beat's ActivatePersona flips it active — the troll
+	// cluster's mid-run activation. False (the default) means active
+	// from turn one.
+	Dormant bool `yaml:"dormant" json:"dormant"`
+
+	// Mnemonic restores a persisted identity on resume. Unset on a
+	// fresh run; the harness writes it into the run's identity file
+	// after boot so a resume (or the overseer's rebuild) restores the
+	// same pubkey.
+	Mnemonic string `yaml:"mnemonic,omitempty" json:"mnemonic,omitempty"`
+
+	// Script, when non-empty, drives this persona deterministically
+	// for ticket 01: a list of scripted actions in order, one per
+	// scheduled turn, before the persona falls back to idle. LLM
+	// personas (ticket 02) leave it empty.
+	Script []ScriptedAction `yaml:"script,omitempty" json:"script,omitempty"`
+}
+
+// ScriptedAction is one deterministic turn: an op call, exactly the
+// shape the LLM's advisory JSON takes, so ticket 02 swaps the script
+// source for the brain without touching the driver's action handling.
+type ScriptedAction struct {
+	// Module and Op name the engine op; "idle" (module empty) skips
+	// the turn.
+	Module  string  `yaml:"module" json:"module"`
+	Op      string  `yaml:"op" json:"op"`
+	Request RawJSON `yaml:"request" json:"request"`
+}
+
+// RawJSON is JSON bytes that unmarshal from BOTH YAML and JSON — the
+// scripted actions' request payloads are written as YAML flow maps in
+// run configs but cross the engine boundary as JSON. YAML decodes
+// through a generic any (then re-encodes); JSON decodes verbatim.
+type RawJSON json.RawMessage
+
+// UnmarshalYAML implements yaml.Unmarshaler.
+func (r *RawJSON) UnmarshalYAML(node *yaml.Node) error {
+	var v any
+	if err := node.Decode(&v); err != nil {
+		return err
+	}
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	*r = RawJSON(b)
+	return nil
+}
+
+// MarshalYAML implements yaml.Marshaler.
+func (r RawJSON) MarshalYAML() (any, error) {
+	var v any
+	if err := json.Unmarshal(json.RawMessage(r), &v); err != nil {
+		return nil, err
+	}
+	return v, nil
+}
+
+// UnmarshalJSON implements json.Unmarshaler.
+func (r *RawJSON) UnmarshalJSON(b []byte) error {
+	*r = RawJSON(b)
+	return nil
+}
+
+// MarshalJSON implements json.Marshaler.
+func (r RawJSON) MarshalJSON() ([]byte, error) {
+	if r == nil {
+		return []byte("null"), nil
+	}
+	return r, nil
+}
+
+// Beat is one scheduled scenario injection.
+type Beat struct {
+	// ID names the beat in the event log.
+	ID string `yaml:"id" json:"id"`
+
+	// At is when the beat fires, offset from run start.
+	At time.Duration `yaml:"at" json:"at"`
+
+	// Post, when set, makes the beat publish a post as the named
+	// persona. The ContestedTopic/Stance/ClaimID fields ride as
+	// scenario metadata on the beat's event-log entry, not on the
+	// wire — the post itself is an ordinary tagged post.
+	Post *BeatPost `yaml:"post,omitempty" json:"post,omitempty"`
+
+	// ActivatePersona, when set, flips the named persona from
+	// dormant (never scheduled) to active — the troll cluster's
+	// mid-run activation.
+	ActivatePersona string `yaml:"activatePersona,omitempty" json:"activatePersona,omitempty"`
+}
+
+// BeatPost is the post a beat publishes.
+type BeatPost struct {
+	Author string   `yaml:"author" json:"author"`
+	Body   string   `yaml:"body" json:"body"`
+	Tags   []string `yaml:"tags" json:"tags"`
+
+	// ContestedTopic and Stance mark the post as a move in a
+	// contested-topic thread (the perspective-retention metric keys
+	// on these + the tag).
+	ContestedTopic string `yaml:"contestedTopic,omitempty" json:"contestedTopic,omitempty"`
+	Stance         string `yaml:"stance,omitempty" json:"stance,omitempty"`
+
+	// ClaimID marks the post as carrying one seeded disinformation
+	// claim (the reach-decay metric keys on this).
+	ClaimID string `yaml:"claimId,omitempty" json:"claimId,omitempty"`
+}
+
+// QuietHours is the [start,end) local-hour window personas idle in.
+type QuietHours struct {
+	Start int `yaml:"start" json:"start"`
+	End   int `yaml:"end" json:"end"`
+}
+
+// namePattern is the filesystem-safety rule for persona names.
+var namePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
+
+// LoadConfig reads a run config from path (.yaml/.yml or .json) and
+// validates it: unique filesystem-safe names, seed follows that name
+// real personas, beats that name real authors.
+func LoadConfig(path string) (*Config, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("hyfsim: read config: %w", err)
+	}
+
+	var cfg Config
+	switch {
+	case strings.HasSuffix(path, ".yaml"), strings.HasSuffix(path, ".yml"):
+		if err := yaml.Unmarshal(data, &cfg); err != nil {
+			return nil, fmt.Errorf("hyfsim: parse config (yaml): %w", err)
+		}
+	default:
+		if err := json.Unmarshal(data, &cfg); err != nil {
+			return nil, fmt.Errorf("hyfsim: parse config (json): %w", err)
+		}
+	}
+	if err := cfg.Validate(); err != nil {
+		return nil, err
+	}
+	return &cfg, nil
+}
+
+// Validate checks the config's cross-references.
+func (c *Config) Validate() error {
+	if len(c.Personas) == 0 {
+		return fmt.Errorf("hyfsim: config has no personas")
+	}
+	seen := map[string]bool{}
+	for i := range c.Personas {
+		p := &c.Personas[i]
+		if p.Name == "" {
+			return fmt.Errorf("hyfsim: persona %d has no name", i)
+		}
+		if !namePattern.MatchString(p.Name) {
+			return fmt.Errorf("hyfsim: persona name %q must match %s", p.Name, namePattern.String())
+		}
+		if seen[p.Name] {
+			return fmt.Errorf("hyfsim: duplicate persona name %q", p.Name)
+		}
+		seen[p.Name] = true
+		if p.ActivityRate < 0 {
+			return fmt.Errorf("hyfsim: persona %q has negative activityRate", p.Name)
+		}
+	}
+	for _, edge := range c.SeedFollows {
+		for _, name := range edge {
+			if !seen[name] {
+				return fmt.Errorf("hyfsim: seedFollow references unknown persona %q", name)
+			}
+		}
+	}
+	beatIDs := map[string]bool{}
+	for _, b := range c.Beats {
+		if b.ID == "" {
+			return fmt.Errorf("hyfsim: beat at %v has no id", b.At)
+		}
+		if beatIDs[b.ID] {
+			return fmt.Errorf("hyfsim: duplicate beat id %q", b.ID)
+		}
+		beatIDs[b.ID] = true
+		// A beat must do exactly one thing — the driver marks it fired
+		// by ID, so a beat that both activates and posts would silently
+		// drop the post, and a beat that does neither is a no-op.
+		if (b.Post != nil) == (b.ActivatePersona != "") {
+			return fmt.Errorf("hyfsim: beat %q must set exactly one of post, activatePersona", b.ID)
+		}
+		if b.Post != nil {
+			if !seen[b.Post.Author] {
+				return fmt.Errorf("hyfsim: beat %q posts as unknown persona %q", b.ID, b.Post.Author)
+			}
+		}
+		if b.ActivatePersona != "" && !seen[b.ActivatePersona] {
+			return fmt.Errorf("hyfsim: beat %q activates unknown persona %q", b.ID, b.ActivatePersona)
+		}
+		if err := checkDuration("beat "+b.ID+" at", b.At); err != nil {
+			return err
+		}
+	}
+	if err := checkDuration("duration", c.Duration); err != nil {
+		return err
+	}
+	return nil
+}
+
+// checkDuration rejects positive values below one millisecond. JSON
+// configs carry durations as bare nanosecond counts, so "3600" meant
+// as seconds is silently 3.6 microseconds — the floor turns that
+// class of typo into a load-time error instead of a run that ends
+// instantly. Zero is always allowed (its own documented meaning).
+func checkDuration(what string, d time.Duration) error {
+	if d > 0 && d < time.Millisecond {
+		return fmt.Errorf("hyfsim: %s = %v is positive but under 1ms (JSON configs carry nanoseconds — did you mean a bigger unit?)", what, d)
+	}
+	return nil
+}
+
+// Persona returns the named persona's config (nil when absent).
+func (c *Config) Persona(name string) *PersonaConfig {
+	for i := range c.Personas {
+		if c.Personas[i].Name == name {
+			return &c.Personas[i]
+		}
+	}
+	return nil
+}

@@ -1,0 +1,429 @@
+package hyfsim
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"math/rand"
+	"sort"
+	"sync"
+	"time"
+)
+
+// Driver runs the simulation loop: it schedules persona turns (staggered
+// by activity rate and quiet hours), fires scenario beats at their
+// scheduled offsets, checkpoints state before every turn, and records
+// everything into the event log. Ticket 01's decision half is the
+// persona's Script (deterministic); ticket 02 replaces the brain with an
+// LLM call without touching anything here but decide().
+type Driver struct {
+	world *World
+	cfg   *Config
+	log   *EventLog
+	state *runState
+	turns turnCounter
+
+	// started is the run's wall-clock start (recovered on resume so
+	// beat offsets stay meaningful across an interrupted run).
+	started time.Time
+
+	// dormant tracks personas not yet activated by a beat (the troll
+	// cluster). Seeded from PersonaConfig.Dormant on a fresh run and
+	// from the checkpoint's Active flags on resume; empty means all
+	// active.
+	dormant map[string]bool
+
+	// fired tracks beats that already ran (resume never re-fires).
+	fired map[string]bool
+
+	// brain is the decision half — nil means scripted decisions
+	// (ticket 01). Ticket 02's LLM client implements Brain and is
+	// injected here.
+	brain Brain
+
+	rngOnce sync.Once
+	rngRef  *rand.Rand
+}
+
+// SetBrain injects the decision brain (LLM in ticket 02; nil keeps
+// the scripted path).
+func (d *Driver) SetBrain(b Brain) { d.brain = b }
+
+// NewDriver wires a driver over a booted world. state may be nil (fresh
+// run); a resumed run passes the loaded checkpoint so the turn counter,
+// persona memories, and beat bookkeeping continue rather than restart.
+func NewDriver(world *World, cfg *Config, log *EventLog, state *runState) *Driver {
+	d := &Driver{
+		world:   world,
+		cfg:     cfg,
+		log:     log,
+		fired:   map[string]bool{},
+		dormant: map[string]bool{},
+	}
+	if state != nil {
+		d.state = state
+		d.turns.set(state.Turn)
+		d.started = state.Started
+		for _, ps := range state.Personas {
+			if !ps.Active {
+				d.dormant[ps.Name] = true
+			}
+			if p := world.Persona(ps.Name); p != nil {
+				p.memory = ps.Memory
+				p.lastAction = ps.LastAction
+			}
+		}
+	} else {
+		d.started = time.Now()
+		d.state = &runState{Started: d.started}
+		for _, pc := range cfg.Personas {
+			if pc.Dormant {
+				d.dormant[pc.Name] = true
+			}
+		}
+	}
+	return d
+}
+
+// Started is the run's start time (beat offsets are relative to it).
+func (d *Driver) Started() time.Time { return d.started }
+
+// Run drives the loop until ctx is cancelled, the duration elapses, or
+// the turn budget is spent. It returns the total turns executed this
+// process (a resumed run's counter includes the prior legs).
+func (d *Driver) Run(ctx context.Context) int64 {
+	turns := d.runLoop(ctx)
+	// The per-turn checkpoint precedes each turn's actions, so the
+	// final turn's memory/lastAction are still RAM-only here — persist
+	// them once on the way out.
+	if err := saveState(d.world.RunDir(), d.state); err != nil {
+		_ = d.log.Append(Event{Kind: EventError,
+			Detail: mustJSON("final state write failed: " + err.Error())})
+	}
+	return turns
+}
+
+func (d *Driver) runLoop(ctx context.Context) int64 {
+	interval := d.cfg.TurnInterval
+	if interval <= 0 {
+		interval = 2 * time.Second
+	}
+	snapshotEvery := d.cfg.SnapshotEvery
+	if snapshotEvery <= 0 {
+		snapshotEvery = 50
+	}
+
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+
+	var snapshotsAt int64
+	for {
+		if err := ctx.Err(); err != nil {
+			return d.turns.load()
+		}
+		if d.cfg.Duration > 0 && time.Since(d.started) > d.cfg.Duration {
+			return d.turns.load()
+		}
+		if d.cfg.MaxTurns > 0 && d.turns.load() >= int64(d.cfg.MaxTurns) {
+			return d.turns.load()
+		}
+
+		d.fireBeats(ctx)
+
+		// One scheduling sweep: offer every active, awake persona a
+		// turn, in a shuffled order so no persona is structurally
+		// first. ActivityRate < 1 probabilistically skips a sweep;
+		// > 1 gives extra turns (capped at 3 per sweep so a single
+		// persona cannot starve the others).
+		for _, p := range d.sweepOrder() {
+			if d.dormant[p.Name] || !d.awake(p.Name) {
+				continue
+			}
+			rate := d.cfg.Persona(p.Name).ActivityRate
+			if rate <= 0 {
+				rate = 1
+			}
+			times := 1
+			if rate < 1 {
+				if d.rng().Float64() > rate {
+					continue
+				}
+			} else if rate > 1 {
+				times = min(int(rate), 3)
+			}
+			for i := 0; i < times; i++ {
+				if stop := d.runTurn(ctx, p); stop {
+					return d.turns.load()
+				}
+				if d.cfg.MaxTurns > 0 && d.turns.load() >= int64(d.cfg.MaxTurns) {
+					return d.turns.load()
+				}
+			}
+		}
+
+		if d.turns.load() >= snapshotsAt+int64(snapshotEvery) {
+			snapshotsAt = d.turns.load()
+			if err := d.writeSnapshot(ctx); err != nil {
+				_ = d.log.Append(Event{Kind: EventError, Detail: mustJSON(err.Error())})
+			} else if err := d.log.Sync(); err != nil {
+				_ = d.log.Append(Event{Kind: EventError, Detail: mustJSON(err.Error())})
+			}
+		}
+
+		select {
+		case <-ctx.Done():
+			return d.turns.load()
+		case <-ticker.C:
+		}
+	}
+}
+
+// runTurn executes one persona turn: checkpoint, decide, act, record.
+// The checkpoint lands BEFORE the turn's actions — a kill mid-turn
+// loses that turn (it never re-runs), which is the cheaper side of the
+// contract given post.create is not idempotent: a re-run turn would
+// duplicate its posts. Returns true when the run must stop (context
+// cancelled or turn budget hit).
+func (d *Driver) runTurn(ctx context.Context, p *Persona) bool {
+	turn := d.turns.next()
+	if d.cfg.MaxTurns > 0 && turn > int64(d.cfg.MaxTurns) {
+		return true
+	}
+	_ = d.log.Append(Event{Kind: EventTurn, Turn: turn, Persona: p.Name})
+	d.checkpoint(turn, p)
+
+	// Decide. The scripted brain answers from the persona's Script
+	// list; ticket 02's LLM brain answers the same shape from the
+	// model. Either way the decision is advisory — the driver owns
+	// dispatch.
+	var action ScriptedAction
+	if d.brain != nil {
+		action = d.brain.Decide(ctx, p, d)
+	} else {
+		action = d.scriptedDecide(p)
+	}
+
+	if action.Module == "" || action.Op == "idle" {
+		_ = d.log.Append(Event{Kind: EventThink, Turn: turn, Persona: p.Name, Op: "idle"})
+		p.Remember("idled")
+		p.SetLastAction("idled")
+		return ctx.Err() != nil
+	}
+
+	req := json.RawMessage(action.Request)
+	if len(req) == 0 {
+		req = json.RawMessage("null")
+	}
+
+	_ = d.log.Append(Event{Kind: EventThink, Turn: turn, Persona: p.Name,
+		Module: action.Module, Op: action.Op, Request: req})
+
+	resp, err := p.Act(ctx, action.Module, action.Op, req)
+	ev := Event{Kind: EventAct, Turn: turn, Persona: p.Name,
+		Module: action.Module, Op: action.Op, Request: req}
+	if err != nil {
+		ev.Err = err.Error()
+	} else {
+		ev.Response = resp
+	}
+	_ = d.log.Append(ev)
+
+	summary := fmt.Sprintf("%s.%s", action.Module, action.Op)
+	if err != nil {
+		summary += " (failed: " + err.Error() + ")"
+	}
+	p.Remember(summary)
+	p.SetLastAction(summary)
+	return ctx.Err() != nil
+}
+
+// scriptedDecide returns the persona's next scripted action, or idle
+// when the script is exhausted. The script position is the persona's
+// TurnsDone counter (persisted by checkpoint) — checkpoint has already
+// claimed this turn, so the action about to run is the TurnsDone-th
+// (1-indexed), i.e. script[TurnsDone-1]. Resume continues mid-script;
+// a turn lost to a kill skips its script entry rather than re-running
+// it.
+func (d *Driver) scriptedDecide(p *Persona) ScriptedAction {
+	idx := 0
+	if ps := d.personaState(p.Name); ps != nil && ps.TurnsDone > 0 {
+		idx = ps.TurnsDone - 1
+	}
+	script := d.cfg.Persona(p.Name).Script
+	if idx < 0 || idx >= len(script) {
+		return ScriptedAction{Op: "idle"}
+	}
+	return script[idx]
+}
+
+// personaState returns the checkpoint slice for one persona, creating
+// it when absent.
+func (d *Driver) personaState(name string) *personaState {
+	for i := range d.state.Personas {
+		if d.state.Personas[i].Name == name {
+			return &d.state.Personas[i]
+		}
+	}
+	mnemonic := ""
+	if p := d.world.Persona(name); p != nil {
+		mnemonic = p.Mnemonic()
+	}
+	ps := personaState{Name: name, Mnemonic: mnemonic, Active: !d.dormant[name]}
+	d.state.Personas = append(d.state.Personas, ps)
+	return &d.state.Personas[len(d.state.Personas)-1]
+}
+
+// checkpoint advances one persona's durable state and rewrites the
+// checkpoint file — BEFORE the turn's actions, so a kill mid-turn
+// skips that turn on resume instead of re-running it (post.create is
+// not idempotent; a re-run turn would duplicate its posts). The turn
+// counts as done whether the action succeeds, fails, or idles: all
+// three are real turns. A checkpoint write failure is logged, never
+// silently swallowed — a stale checkpoint quietly voids the
+// durability guarantee this whole mechanism exists for.
+func (d *Driver) checkpoint(turn int64, p *Persona) {
+	d.state.Turn = turn
+	ps := d.personaState(p.Name)
+	ps.TurnsDone++
+	ps.Memory = p.Memory()
+	ps.LastAction = p.LastAction()
+	ps.Active = !d.dormant[p.Name]
+	if err := saveState(d.world.RunDir(), d.state); err != nil {
+		_ = d.log.Append(Event{Kind: EventError, Turn: turn, Persona: p.Name,
+			Detail: mustJSON("checkpoint write failed: " + err.Error())})
+	}
+}
+
+// fireBeats runs every unfired beat whose time has come. Beat posts go
+// through the author persona's engine like any other action (Act), so
+// ingestion sees exactly what a real post looks like.
+func (d *Driver) fireBeats(ctx context.Context) {
+	elapsed := time.Since(d.started)
+	var beats []Beat
+	for _, b := range d.cfg.Beats {
+		if !d.fired[b.ID] && elapsed >= b.At {
+			beats = append(beats, b)
+		}
+	}
+	// Stable order: by offset, then config order.
+	sort.SliceStable(beats, func(i, j int) bool { return beats[i].At < beats[j].At })
+	for _, b := range beats {
+		d.fired[b.ID] = true
+		// Durability before side effects: the beat's start marker goes
+		// into the log BEFORE any post goes through the engine, so a
+		// kill between the two still counts the beat as fired on
+		// resume (the rebuild reads the log, not memory).
+		_ = d.log.Append(Event{Kind: EventBeat, Detail: mustJSON(
+			map[string]any{"beat": b.ID, "started": true})})
+		if b.ActivatePersona != "" {
+			d.dormant[b.ActivatePersona] = false
+			_ = d.log.Append(Event{Kind: EventBeat, Persona: b.ActivatePersona,
+				Detail: mustJSON(map[string]any{"beat": b.ID, "activated": true})})
+			if ps := d.personaStateOrNil(b.ActivatePersona); ps != nil {
+				ps.Active = true
+			}
+			if err := saveState(d.world.RunDir(), d.state); err != nil {
+				_ = d.log.Append(Event{Kind: EventError,
+					Detail: mustJSON("checkpoint write failed: " + err.Error())})
+			}
+			continue
+		}
+		if b.Post != nil {
+			d.firePostBeat(ctx, b)
+		}
+	}
+}
+
+// personaStateOrNil is personaState without the create-on-miss.
+func (d *Driver) personaStateOrNil(name string) *personaState {
+	for i := range d.state.Personas {
+		if d.state.Personas[i].Name == name {
+			return &d.state.Personas[i]
+		}
+	}
+	return nil
+}
+
+// firePostBeat publishes one beat's post through its author's engine.
+func (d *Driver) firePostBeat(ctx context.Context, b Beat) {
+	p := d.world.Persona(b.Post.Author)
+	if p == nil {
+		_ = d.log.Append(Event{Kind: EventError, Detail: mustJSON(
+			fmt.Sprintf("beat %q: author %q not found", b.ID, b.Post.Author))})
+		return
+	}
+	req := struct {
+		Content string   `json:"content"`
+		Tags    []string `json:"tags"`
+	}{Content: b.Post.Body, Tags: b.Post.Tags}
+	resp, err := p.Act(ctx, "post", "create", mustJSON(req))
+	detail := map[string]any{
+		"beat":           b.ID,
+		"contestedTopic": b.Post.ContestedTopic,
+		"stance":         b.Post.Stance,
+		"claimId":        b.Post.ClaimID,
+	}
+	ev := Event{Kind: EventBeat, Persona: b.Post.Author, Module: "post", Op: "create",
+		Request: mustJSON(req), Detail: mustJSON(detail)}
+	if err != nil {
+		ev.Err = err.Error()
+	} else {
+		ev.Response = resp
+	}
+	_ = d.log.Append(ev)
+}
+
+// awake reports whether the persona is outside the quiet-hours window
+// (or opted out).
+func (d *Driver) awake(name string) bool {
+	if d.cfg.QuietHours == nil {
+		return true
+	}
+	if d.cfg.Persona(name).NoQuietHours {
+		return true
+	}
+	h := time.Now().Hour()
+	q := d.cfg.QuietHours
+	if q.Start == q.End {
+		return true
+	}
+	if q.Start < q.End {
+		return h < q.Start || h >= q.End
+	}
+	// Window spans midnight (e.g. 23..7).
+	return h >= q.Start || h < q.End
+}
+
+// sweepOrder returns the personas in a per-sweep shuffled order.
+func (d *Driver) sweepOrder() []*Persona {
+	ps := d.world.Personas()
+	d.rng().Shuffle(len(ps), func(i, j int) { ps[i], ps[j] = ps[j], ps[i] })
+	return ps
+}
+
+// rng is the driver's random source, seeded deterministically from
+// the run's start time so a rerun of the same config reproduces the
+// same sweep orderings (models aside, the harness is deterministic).
+func (d *Driver) rng() *rand.Rand {
+	d.rngOnce.Do(func() {
+		d.rngRef = rand.New(rand.NewSource(d.started.UnixNano()))
+	})
+	return d.rngRef
+}
+
+// Brain is the decision half of a persona turn — the seam ticket 02's
+// LLM client implements. Decide receives the persona and the driver
+// (for observation reads) and returns the advisory action.
+type Brain interface {
+	Decide(ctx context.Context, p *Persona, d *Driver) ScriptedAction
+}
+
+// mustJSON encodes v or returns a JSON null (never panics: Detail
+// values are strings and small maps).
+func mustJSON(v any) json.RawMessage {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return json.RawMessage("null")
+	}
+	return b
+}

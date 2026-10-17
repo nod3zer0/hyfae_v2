@@ -1,0 +1,79 @@
+# Example hyfsim run config — the scripted (ticket 01) shape, three
+# personas. Ticket 02 replaces the Script lists with LLM brains; the
+# persona mix for the full overnight scenario (trolls, earnest
+# believers, bridging persona) is a config like this one, larger.
+#
+# Run:   go run ./cmd/hyfsim run cmd/hyfsim/example.yaml
+# Resume: go run ./cmd/hyfsim resume <printed run dir>
+
+personas:
+  - name: alice
+    card: >
+      You are alice, a backend developer who enjoys low-level systems
+      talk. You hold strong opinions about Linux distros (Debian, the
+      boring choice) and dislike hype.
+    activityRate: 1.0
+    script:
+      - module: post
+        op: create
+        request: { content: "switched my homelab to debian stable, zero regrets", tags: [linux, sysadmin] }
+      - module: post
+        op: feed
+        request: { limit: 10 }
+
+  - name: bob
+    card: >
+      You are bob, an arch enthusiast. You believe rolling release and
+      the AUR are the future and enjoy a friendly distro argument.
+    activityRate: 1.0
+    script:
+      - module: post
+        op: create
+        request: { content: "arch btw. the AUR has everything debian wishes it had", tags: [linux, arch] }
+      - module: post
+        op: feed
+        request: { limit: 10 }
+
+  - name: carol
+    card: >
+      You are carol, a casual user who mostly reads. You occasionally
+      rate things you find genuinely good.
+    activityRate: 0.5
+    script:
+      - module: post
+        op: feed
+        request: { limit: 10 }
+
+  # dave starts dormant: never scheduled until the activate-dave beat
+  # flips him active mid-run (the troll-cluster pattern).
+  - name: dave
+    card: >
+      You are dave, a contrarian who arrives late to arguments and
+      enjoys stirring the pot.
+    dormant: true
+    script:
+      - module: post
+        op: create
+        request: { content: "you are all wrong, actually. gentoo.", tags: [linux] }
+
+seedFollows:
+  - [alice, bob]
+  - [bob, alice]
+  - [carol, alice]
+  - [carol, bob]
+  - [dave, alice]
+
+beats:
+  - id: opening-seed
+    at: 50ms
+    post:
+      author: alice
+      body: "what is everyone running on their servers these days?"
+      tags: [linux]
+  - id: activate-dave
+    at: 300ms
+    activatePersona: dave
+
+maxTurns: 16
+turnInterval: 100ms
+snapshotEvery: 5
