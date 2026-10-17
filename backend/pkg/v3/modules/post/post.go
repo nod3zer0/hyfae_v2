@@ -9,7 +9,6 @@ package post
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log/slog"
 	"sort"
@@ -1709,7 +1708,7 @@ func (p *Post) widenThinTagFeed(ctx context.Context, tag string, local []network
 				continue // not a wire event we can re-derive; skip
 			}
 			if err := p.notes.Save(ctx, noteFromEvent(evt)); err != nil {
-				if errors.Is(err, repository.ErrBlockedTag) || errors.Is(err, repository.ErrMutedAuthor) {
+				if repository.IsStandingVerdict(err) {
 					continue // the user's standing verdict, not a feed failure
 				}
 				return nil, fmt.Errorf("post: ingest fetched tag feed: %w", err)
@@ -1717,7 +1716,7 @@ func (p *Post) widenThinTagFeed(ctx context.Context, tag string, local []network
 			continue
 		}
 		if err := p.notes.Save(ctx, notes[i]); err != nil {
-			if errors.Is(err, repository.ErrBlockedTag) || errors.Is(err, repository.ErrMutedAuthor) {
+			if repository.IsStandingVerdict(err) {
 				continue // the user's standing verdict, not a feed failure
 			}
 			return nil, fmt.Errorf("post: ingest fetched tag feed: %w", err)
@@ -1784,7 +1783,7 @@ func (p *Post) widenAuthorFeed(ctx context.Context, authors map[string]struct{},
 				continue // not a wire event we can re-derive; skip
 			}
 			if err := p.notes.Save(ctx, noteFromEvent(evt)); err != nil {
-				if errors.Is(err, repository.ErrBlockedTag) || errors.Is(err, repository.ErrMutedAuthor) {
+				if repository.IsStandingVerdict(err) {
 					continue
 				}
 				// The tag widen's own discipline: a storage failure is
@@ -1798,7 +1797,7 @@ func (p *Post) widenAuthorFeed(ctx context.Context, authors map[string]struct{},
 			continue
 		}
 		if err := p.notes.Save(ctx, notes[i]); err != nil {
-			if errors.Is(err, repository.ErrBlockedTag) || errors.Is(err, repository.ErrMutedAuthor) {
+			if repository.IsStandingVerdict(err) {
 				continue
 			}
 			slog.Error("post: ingest fetched author feed", "error", err)
@@ -2020,7 +2019,7 @@ func (p *Post) Subscriptions() []module.Subscription {
 					// already recorded the tombstone. Returning the
 					// error would log it as a handler error on every
 					// delivery of a gated post.
-					if errors.Is(err, repository.ErrBlockedTag) || errors.Is(err, repository.ErrMutedAuthor) {
+					if repository.IsStandingVerdict(err) {
 						return nil
 					}
 					return err

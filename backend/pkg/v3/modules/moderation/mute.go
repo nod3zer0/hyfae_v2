@@ -248,7 +248,25 @@ func (m *Moderation) ingestMuteEdition(ctx module.Context, evt *nostr.Event) err
 	// guard drops anything older than the local commit's stamp (the
 	// async echo of this device's own earlier edition cannot roll a
 	// newer commit back; a relay re-seed of a genuinely newer edition
-	// wins).
+	// wins). An EQUAL version is refused here, above the repo guard:
+	// both ops stamp m.now().Unix(), so a mute and an unmute within
+	// the same second share a version, and a delayed echo of the
+	// mute's edition carries that same version — inside ReplaceAll's
+	// "not older" window. Left to the repo guard alone it would
+	// re-apply the muted set and silently roll the unmute back (the
+	// same-second hole follow.go's self-echo refusal exists for;
+	// here self editions ARE applied, for device restore, so the
+	// equal-version case is the one shape that cannot be proven
+	// newer than the local commit — the safe direction is to drop
+	// it. A restore genuinely re-delivering an old edition loses
+	// nothing: its set was already the stored set at that version.)
+	stored, err := m.mutes.Version(ctx, m.self)
+	if err != nil {
+		return fmt.Errorf("moderation: read mute list version: %w", err)
+	}
+	if int64(evt.CreatedAt) <= stored {
+		return nil // a stale echo, or a same-second one: not provably newer
+	}
 	return m.mutes.ReplaceAll(ctx, m.self, muted, int64(evt.CreatedAt))
 }
 

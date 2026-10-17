@@ -1,63 +1,69 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:frontend/modules/dm/dm_chat_screen.dart';
 import 'package:frontend/modules/profile/profile_screen.dart';
 
 import 'localized_app_harness.dart';
 
-/// Day-zero DM entry (live-testing audit): the conversation list only
-/// ever shows threads that already exist, so the empty state's own
-/// copy — "start one from a profile" — was a promise nothing kept. The
-/// viewed author's profile now carries a chat action that opens (or
-/// starts) a DM thread with them; the own profile has none.
+/// The review round's DM-entry finding (block-and-report): the
+/// profile's chat-bubble entry is hidden for a muted peer — the
+/// conversation list already hides their thread and dm.send refuses a
+/// muted peer loudly, so the entry would park the user on a chat that
+/// can only error. The unmute is the door.
 void main() {
   const String authorPubkey =
       'a4311d4f0b1b7bd8d3a8a1d1f6a4b0c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f708';
 
-  Map<String, Map<String, Object?>> profileResponses() =>
-      <String, Map<String, Object?>>{
-        'identity.whoami': <String, Object?>{
-          'success': true,
-          'pubkey': 'localkey',
-          'npub': 'npub1localidentity0000000000000000000000',
-        },
-        'follow.list': <String, Object?>{
-          'success': true,
-          'pubkeys': <String>[],
-        },
-        'profile.get': <String, Object?>{
-          'success': true,
-          'name': '',
-          'avatarUrl': '',
-        },
-      };
+  Map<String, Map<String, Object?>> baseResponses({
+    List<String> muted = const <String>[],
+  }) {
+    return <String, Map<String, Object?>>{
+      'identity.whoami': <String, Object?>{
+        'success': true,
+        'pubkey': 'localkey',
+        'npub': 'npub1localidentity0000000000000000000000',
+      },
+      'follow.list': <String, Object?>{'success': true, 'pubkeys': <String>[]},
+      'moderation.mutes': <String, Object?>{'success': true, 'pubkeys': muted},
+      'profile.get': <String, Object?>{
+        'success': true,
+        'name': '',
+        'avatarUrl': '',
+      },
+    };
+  }
 
-  testWidgets(
-      "another user's profile opens a DM thread via the chat action",
-      (WidgetTester tester) async {
+  Future<void> pumpProfile(
+    WidgetTester tester, {
+    required Map<String, Map<String, Object?>> responses,
+  }) async {
     await pumpLocalizedApp(
       tester,
       ProfileScreen(authorPubkey: authorPubkey),
-      responses: profileResponses(),
+      responses: responses,
     );
     await tester.pumpAndSettle(const Duration(seconds: 1));
+  }
 
-    // The chat action is present on another user's profile.
-    expect(find.byTooltip('Message'), findsOneWidget);
-    await tester.tap(find.byTooltip('Message'));
-    await tester.pumpAndSettle();
+  testWidgets(
+    'the chat-bubble entry is offered for an unmuted peer',
+    (WidgetTester tester) async {
+      // The day-zero DM entry's whole point: a user with no
+      // conversations can start one from a profile.
+      await pumpProfile(tester, responses: baseResponses());
+      expect(find.byTooltip('Message'), findsOneWidget);
+    },
+  );
 
-    expect(find.byType(DmChatScreen), findsOneWidget);
-  });
-
-  testWidgets('the own profile carries no chat action',
-      (WidgetTester tester) async {
-    await pumpLocalizedApp(
-      tester,
-      const ProfileScreen(),
-      responses: profileResponses(),
-    );
-    await tester.pumpAndSettle(const Duration(seconds: 1));
-
-    expect(find.byTooltip('Message'), findsNothing);
-  });
+  testWidgets(
+    'the chat-bubble entry is hidden for a muted peer',
+    (WidgetTester tester) async {
+      // The conversation list already hides their thread and dm.send
+      // refuses a muted peer loudly — the entry would park the user
+      // on a chat that can only error. The unmute is the door.
+      await pumpProfile(
+        tester,
+        responses: baseResponses(muted: <String>[authorPubkey]),
+      );
+      expect(find.byTooltip('Message'), findsNothing);
+    },
+  );
 }

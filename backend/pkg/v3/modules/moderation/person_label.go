@@ -80,8 +80,13 @@ type PersonFlagsResponse struct {
 // other label you carry) — but there is no UI path to it and no
 // reason to special-case it in the op.
 func (m *Moderation) handleFlagPerson(ctx context.Context, req FlagPersonRequest) (FlagPersonResponse, error) {
-	if req.Pubkey == "" {
-		return FlagPersonResponse{}, fmt.Errorf("moderation: pubkey is required")
+	// npub tolerance, mute's accept-both idiom (the review round's
+	// symmetry finding): the sibling person-keyed op in this module
+	// normalizes, this one must too — a pasted npub must not silently
+	// become a p tag that never matches a hex-keyed profile.
+	pubkey, err := normalizeMuteKey(req.Pubkey)
+	if err != nil {
+		return FlagPersonResponse{}, err
 	}
 	if !validNamespace(req.Namespace) {
 		return FlagPersonResponse{}, fmt.Errorf("moderation: namespace must be ugc, annotation, or appreciation, got %q", req.Namespace)
@@ -90,7 +95,7 @@ func (m *Moderation) handleFlagPerson(ctx context.Context, req FlagPersonRequest
 		return FlagPersonResponse{}, fmt.Errorf("moderation: value is required (open vocabulary: any string is valid)")
 	}
 
-	evt := labels.BuildForProfile(m.self, req.Pubkey, req.Namespace, req.Value, req.Reason, time.Now())
+	evt := labels.BuildForProfile(m.self, pubkey, req.Namespace, req.Value, req.Reason, time.Now())
 	if err := m.identity.Sign(&evt); err != nil {
 		return FlagPersonResponse{}, fmt.Errorf("moderation: sign: %w", err)
 	}

@@ -131,3 +131,14 @@ Spec: `.scratch/block-and-report/spec.md` (B1 flag tier, B3 surface).
   (report row opens the person sheet and submits flagPerson with
   the subject pubkey, own profile has no report row, trusted
   labels render and untrusted never do).
+
+**Review round 3 (post-feature)**: one fix. handleFlagPerson now
+normalizes its pubkey through normalizeMuteKey (npub tolerance,
+mute's accept-both idiom) — before, a pasted npub silently became a
+p tag that would never match a hex-keyed profile (the review's
+symmetry finding: the sibling person-keyed op in the same module
+normalizes, this one didn't). The report sheet's intro also stopped
+addressing the subject by their 63-char npub: the button resolves
+the profile's display name through the same ProfileService.get the
+identity header renders from, falling back to the short pubkey the
+header falls back to.

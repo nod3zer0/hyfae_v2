@@ -165,3 +165,58 @@ Spec: `.scratch/block-and-report/spec.md` (B1 mute tier, B2 surface).
   local-applied.
 - Dart: profile mute row + confirm + call; feed exclusion is
   repository-side (Dart tests only pin the UI call and state).
+
+**Review round 3 (post-feature, user-facing bug hunt)**: four
+real findings fixed, one recorded as a decision.
+
+1. **Same-second echo rollback** (standards axis, the only
+   correctness gap): both ops stamp m.now().Unix(), so a mute and
+   an unmute within one second share a version, and a delayed relay
+   echo of the mute's edition passes ReplaceAll's "not older" guard
+   and re-applies the muted set. ingestMuteEdition now refuses
+   equal-version editions above the repo guard (the repo guard stays
+   as-is: the op path legitimately commits same-second versions).
+   Pinned by TestModeration_SameSecondEchoCannotRollbackUnmute with
+   a frozen engine clock (engine.WithNow).
+2. **DM conversation list never checked the mute table** (spec
+   axis): ticket 01 scoped the DM gate to Save only, silently
+   narrowing the spec's "the DM conversation list checks the mute
+   table" sentence. Conversations now drops muted peers' threads
+   (rows stay stored; unmute restores the list entry; History — the
+   deliberately-opened thread — stays unfiltered, ListByAuthor's
+   principle). Pinned by
+   TestModeration_MuteHidesConversationFromList.
+3. **The profile's chat-bubble DM entry** stayed offered for a
+   muted peer: hidden now (the conversation list already hides the
+   thread and dm.send refuses loudly — the entry would park the
+   user on a chat that can only error). Pinned by
+   test/profile_dm_entry_test.dart.
+4. **The dm.send refusal's error string** leaked the repository
+   sentinel's "note is from a muted author" — re-worded to
+   "dm: peer is muted (unmute to talk)" at the module boundary; the
+   repository sentinel is unchanged (other callers keep gating on
+   errors.Is).
+5. **The mute confirmation dialog overpromised** ("their posts,
+   comments and messages stop appearing"): softened in EN+CS with
+   "(older comments can still show inside threads you open)" —
+   ListByRoot is deliberately unfiltered, and now the conversation
+   list IS filtered, so the copy matches the enforced reality.
+
+Also: repository.IsStandingVerdict now owns the
+blocked-tag-or-muted-author rule the six ingest swallow sites
+previously enumerated inline (post.go x5, comment.go x1); the next
+verdict kind extends one function.
+
+**OPEN QUESTION for the user**: the spec's "the post card's author
+row checks the mute table" was never scoped into ticket 01. Feeds
+already exclude muted authors at the repo layer, so a muted
+author's card only survives in deliberately-opened surfaces (their
+profile, a comment thread). What should the author row DO there —
+a muted-indicator badge, nothing, something else? Recorded in
+.scratch/session-reports/2026-10-17-questions.md too.
+
+ADR-tension noted, not changed: publishMuteEdition's `go func()`
+vs ADR 0002's "no module ever calls go" — follow.go/profile.go/
+editions.go all carry the same shape, so it is precedent-backed;
+recorded rather than refactored (the fix would be a host-owned
+enqueue, out of a review round's scope).

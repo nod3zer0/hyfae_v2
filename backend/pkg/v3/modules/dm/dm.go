@@ -162,6 +162,13 @@ func (m *DM) handleSend(ctx context.Context, req SendRequest) (SendResponse, err
 		CreatedAt: int64(rumor.CreatedAt),
 	}
 	if err := m.dm.Save(ctx, rec); err != nil {
+		// The muted-peer refusal is loud on purpose (ticket 01), but
+		// the repository's sentinel names a note ("note is from a
+		// muted author") — wrong noun for a chat. The UI surfaces
+		// this string verbatim, so it is re-worded for the flow.
+		if errors.Is(err, repository.ErrMutedAuthor) {
+			return SendResponse{}, fmt.Errorf("dm: peer is muted (unmute to talk)")
+		}
 		return SendResponse{}, err
 	}
 	if err := m.seal.Seal(ctx, req.PeerPubkey, rumor); err != nil {

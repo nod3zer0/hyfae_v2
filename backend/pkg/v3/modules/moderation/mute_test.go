@@ -407,3 +407,168 @@ func TestModeration_MuteAppliesLocallyWhenPublishFails(t *testing.T) {
 		t.Fatalf("muted set = %v, want the target", out.Pubkeys)
 	}
 }
+
+// TestModeration_SameSecondEchoCannotRollbackUnmute pins the review
+// round's echo-race fix: both ops stamp m.now().Unix(), so a mute and
+// an unmute within one second share a version, and a delayed echo of
+// the mute's edition carries that same version — inside ReplaceAll's
+// "not older" window. ingestMuteEdition refuses equal versions above
+// the repo guard, so the echo cannot re-apply the muted set after the
+// unmute; the engine's clock is frozen on the two ops' shared second
+// to hit the exact window.
+func TestModeration_SameSecondEchoCannotRollbackUnmute(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	id, err := identity.Generate()
+	if err != nil {
+		t.Fatalf("identity.Generate: %v", err)
+	}
+	store, err := sqlstore.NewStore(":memory:", sqlstore.WithLocalPubkey(id.Signer.Pubkey()))
+	if err != nil {
+		t.Fatalf("sqlstore.NewStore: %v", err)
+	}
+	t.Cleanup(func() { store.Close() })
+
+	frozen := time.Unix(1700000000, 0)
+	clock := frozen
+	e, err := engine.New(
+		map[string]module.ModuleInfo{
+			"moderation": (&moderation.Moderation{}).HyfaeModule(),
+		},
+		engine.WithSigner(id.Signer),
+		engine.WithPublisher(net),
+		engine.WithStore(store),
+		engine.WithNow(func() time.Time { return clock }))
+	if err != nil {
+		t.Fatalf("engine.New: %v", err)
+	}
+	t.Cleanup(func() { e.Shutdown(context.Background()) })
+	net.Register(e)
+
+	bob, err := identity.Generate()
+	if err != nil {
+		t.Fatalf("identity.Generate: %v", err)
+	}
+
+	// Mute and unmute in the same frozen second: both commits carry
+	// the same version stamp.
+	for _, op := range []struct {
+		name string
+		req  any
+	}{
+		{"mute", moderation.MuteRequest{Pubkey: bob.Signer.Pubkey()}},
+		{"unmute", moderation.UnmuteRequest{Pubkey: bob.Signer.Pubkey()}},
+	} {
+		payload, _ := json.Marshal(op.req)
+		if _, err := e.Handle(context.Background(), "moderation", op.name, payload); err != nil {
+			t.Fatalf("%s: %v", op.name, err)
+		}
+	}
+	var mutes moderation.MutesResponse
+	payload, _ := json.Marshal(moderation.MutesRequest{})
+	out, err := e.Handle(context.Background(), "moderation", "mutes", payload)
+	if err != nil {
+		t.Fatalf("mutes: %v", err)
+	}
+	_ = json.Unmarshal(out, &mutes)
+	if len(mutes.Pubkeys) != 0 {
+		t.Fatalf("post-unmute mutes = %v, want []", mutes.Pubkeys)
+	}
+
+	edition := func(muted []string, at time.Time) *nostr.Event {
+		evt := &nostr.Event{
+			PubKey:    id.Signer.Pubkey(),
+			Kind:      moderation.KindMuteList,
+			CreatedAt: nostr.Timestamp(at.Unix()),
+		}
+		for _, pk := range muted {
+			evt.Tags = append(evt.Tags, nostr.Tag{"p", pk})
+		}
+		if err := id.Signer.Sign(evt); err != nil {
+			t.Fatalf("sign edition: %v", err)
+		}
+		return evt
+	}
+
+	// The echo of the mute's edition: built at the shared second,
+	// delivered only now (a relay re-seed of a delayed publish — the
+	// ordering the timestamp guard alone cannot see past).
+	e.DeliverEvent(edition([]string{bob.Signer.Pubkey()}, frozen))
+	if _, err := e.Handle(context.Background(), "moderation", "mutes", payload); err != nil {
+		t.Fatalf("mutes: %v", err)
+	}
+	_ = json.Unmarshal(out, &mutes)
+	out, err = e.Handle(context.Background(), "moderation", "mutes", payload)
+	if err != nil {
+		t.Fatalf("mutes after echo: %v", err)
+	}
+	_ = json.Unmarshal(out, &mutes)
+	if len(mutes.Pubkeys) != 0 {
+		t.Fatalf("after the same-second echo, mutes = %v, want [] (the unmute stands)", mutes.Pubkeys)
+	}
+
+	// A genuinely NEWER edition (the device-restore path) still
+	// applies: same set shape, one second later.
+	e.DeliverEvent(edition([]string{bob.Signer.Pubkey()}, frozen.Add(time.Second)))
+	out, err = e.Handle(context.Background(), "moderation", "mutes", payload)
+	if err != nil {
+		t.Fatalf("mutes after restore: %v", err)
+	}
+	_ = json.Unmarshal(out, &mutes)
+	if len(mutes.Pubkeys) != 1 || mutes.Pubkeys[0] != bob.Signer.Pubkey() {
+		t.Fatalf("after a newer restore edition, mutes = %v, want [bob]", mutes.Pubkeys)
+	}
+}
+
+// TestModeration_MuteHidesConversationFromList pins the review
+// round's list-surface fix: the DM conversation list (a feed surface)
+// drops a muted peer's thread while History (the deliberately-opened
+// thread) keeps rendering — held-not-deleted, read-filtered, the
+// shape every other feed uses, and the unmute brings the thread
+// straight back.
+func TestModeration_MuteHidesConversationFromList(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newMuteUser(t, net)
+	bob := newMuteUser(t, net)
+	carol := newMuteUser(t, net)
+
+	// Threads with bob and carol, then bob gets muted.
+	bob.handle(t, "dm", "send", dm.SendRequest{PeerPubkey: alice.pubkey(), Content: "from bob"}, nil)
+	carol.handle(t, "dm", "send", dm.SendRequest{PeerPubkey: alice.pubkey(), Content: "from carol"}, nil)
+
+	convs := func() []string {
+		t.Helper()
+		var out dm.ConversationsResponse
+		alice.handle(t, "dm", "conversations", struct{}{}, &out)
+		peers := make([]string, 0, len(out.Conversations))
+		for _, c := range out.Conversations {
+			other := c.Peer
+			if other == alice.pubkey() {
+				other = c.Author
+			}
+			peers = append(peers, other)
+		}
+		return peers
+	}
+
+	if got := convs(); len(got) != 2 {
+		t.Fatalf("pre-mute conversations = %v, want bob and carol", got)
+	}
+
+	alice.mute(t, bob.pubkey())
+
+	if got := convs(); len(got) != 1 {
+		t.Fatalf("post-mute conversations = %v, want only carol (bob's thread hidden)", got)
+	}
+	// The thread itself stays readable where deliberately opened.
+	var hist dm.HistoryResponse
+	alice.handle(t, "dm", "history", dm.HistoryRequest{PeerPubkey: bob.pubkey()}, &hist)
+	if len(hist.Messages) != 1 {
+		t.Fatalf("post-mute history = %d messages, want 1 (held-not-deleted)", len(hist.Messages))
+	}
+
+	// Unmute restores the list entry; the row was never deleted.
+	alice.unmute(t, bob.pubkey())
+	if got := convs(); len(got) != 2 {
+		t.Fatalf("post-unmute conversations = %v, want bob and carol again", got)
+	}
+}

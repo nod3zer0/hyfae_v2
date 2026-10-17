@@ -69,14 +69,41 @@ func (r *sqlDMRepo) History(ctx context.Context, peer string) ([]repository.DM, 
 	return out, nil
 }
 
+// Conversations returns the latest message of every conversation,
+// the list surface (dm.go's ListConversations projection), with
+// muted peers excluded (the review round over ticket 01: the list is
+// a feed surface — every other feed read filters held rows by the
+// mute verdict, and the conversation list is the one the spec
+// named — "the DM conversation list checks the mute table" — that
+// didn't). Rows stay stored, so an unmute brings the thread straight
+// back, the held-not-deleted read-filtered shape every feed uses.
+// History (the deliberately-opened thread) is NOT filtered, the
+// same principle as notes' ListByAuthor: a surface the user
+// deliberately opened must render, and the unmute lives there.
 func (r *sqlDMRepo) Conversations(ctx context.Context) ([]repository.DM, error) {
 	rows, err := r.q.ListDMConversations(ctx)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]repository.DM, len(rows))
-	for i, row := range rows {
-		out[i] = dmFromRow(row)
+	var out []repository.DM
+	for _, row := range rows {
+		dm := dmFromRow(row)
+		if r.localPubkey != "" {
+			// The conversation's other party, whichever spelling the
+			// latest row carries (Save's own-content exception means a
+			// self-authored latest row still names the muted peer in
+			// the row's other field).
+			other := dm.Peer
+			if other == r.localPubkey {
+				other = dm.Author
+			}
+			if other != r.localPubkey {
+				if n, err := r.q.IsPersonBlocked(ctx, other); err == nil && n > 0 {
+					continue
+				}
+			}
+		}
+		out = append(out, dm)
 	}
 	return out, nil
 }

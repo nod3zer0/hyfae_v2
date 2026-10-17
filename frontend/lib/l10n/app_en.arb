@@ -1433,7 +1433,7 @@
   "@profileMuteConfirmTitle": {
     "description": "Title of the confirmation dialog before muting."
   },
-  "profileMuteConfirmBody": "Their posts, comments and messages stop appearing on this device. Nothing of theirs is deleted, they are not told, and unmuting brings everything back.",
+  "profileMuteConfirmBody": "Their posts, comments and messages stop appearing on this device (older comments can still show inside threads you open). Nothing of theirs is deleted, they are not told, and unmuting brings everything back.",
   "@profileMuteConfirmBody": {
     "description": "Body of the mute confirmation dialog: what a mute does and does not do."
   },

@@ -313,7 +313,7 @@
   "@profileMuteConfirmTitle": {
     "description": "Title of the confirmation dialog before muting."
   },
-  "profileMuteConfirmBody": "Jejich příspěvky, komentáře a zprávy na tomto zařízení přestanou být zobrazovány. Nic z jejich obsahu není smazáno, nejsou informováni a zrušením ztlumení se vše vrátí.",
+  "profileMuteConfirmBody": "Jejich příspěvky, komentáře a zprávy na tomto zařízení přestanou být zobrazovány (starší komentáře se mohou stále zobrazit ve vláknech, která otevřete). Nic z jejich obsahu není smazáno, nejsou informováni a zrušením ztlumení se vše vrátí.",
   "@profileMuteConfirmBody": {
     "description": "Body of the mute confirmation dialog: what a mute does and does not do."
   },

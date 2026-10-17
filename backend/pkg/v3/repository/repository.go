@@ -45,6 +45,16 @@ var ErrBlockedTag = errors.New("note carries a blocked tag")
 // The author being the local user is the standing exception.
 var ErrMutedAuthor = errors.New("note is from a muted author")
 
+// IsStandingVerdict reports whether err is one of the user's standing
+// verdicts refusing a save — a blocked tag or a muted author (either
+// kind of ErrBlockedTag/ErrMutedAuthor wrapped form). Ingest sites
+// gate on this instead of enumerating the sentinels: the absence is
+// the user's own doing, not a failure, and the next verdict kind
+// extends one function instead of six swallow sites.
+func IsStandingVerdict(err error) bool {
+	return errors.Is(err, ErrBlockedTag) || errors.Is(err, ErrMutedAuthor)
+}
+
 // ErrAlreadyResolved is returned by DisputeRepository.Resolve when the
 // dispute is not currently pending — resolution is a one-way, terminal
 // transition, so resolving twice (which would compound a trust penalty)

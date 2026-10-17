@@ -79,7 +79,15 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
           // without a profile entry a user with no conversations can
           // never start one — the empty state's own copy says "start
           // one from a profile", which was a promise nothing kept.
-          if (viewingOther)
+          // Hidden for a muted peer (review round over block-and-report
+          // ticket 01): the conversation list already hides their
+          // thread, and dm.send refuses a muted peer loudly — offering
+          // the entry would park the user on a chat that can only
+          // error. The unmute is the door.
+          if (viewingOther &&
+              !(ref.watch(mutesProvider).value ?? const <String>[]).contains(
+                authorPubkey,
+              ))
             IconButton(
               icon: const Icon(Icons.chat_bubble_outline),
               tooltip: l10n.profileMessageTooltip,
@@ -1913,14 +1921,23 @@ class _ReportAuthorButton extends ConsumerWidget {
       child: SizedBox(
         width: double.infinity,
         child: OutlinedButton.icon(
-          onPressed: () {
-            // The nickname the intro addresses: the npub form (the
-            // sheet's intro is prose, and a raw hex pubkey in prose
-            // reads as noise; a display-name lookup is not wired
-            // here — the profile header renders its own name from
-            // the profile.get read this screen already does).
-            final String nickname =
-                npub.encodeNpub(authorPubkey) ?? authorPubkey;
+          onPressed: () async {
+            // The nickname the intro addresses: the profile's display
+            // name when this node holds it (the same profile.get read
+            // the identity header above renders from), falling back
+            // to the short pubkey the header falls back to — a raw
+            // npub or hex key in prose reads as noise.
+            String nickname = npub.shortPubkey(authorPubkey);
+            try {
+              final profile = await ProfileService.get(
+                engine: ref.read(engineProvider),
+                pubkey: authorPubkey,
+              );
+              if (profile.name.isNotEmpty) nickname = profile.name;
+            } on Exception {
+              // fall back to the short key above
+            }
+            if (!context.mounted) return;
             ModerationSheet.show(
               context,
               subjectPubkey: authorPubkey,
