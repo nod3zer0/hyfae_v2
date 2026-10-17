@@ -1058,6 +1058,33 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
+            // "Edit" is own-posts-only, like translate: the author is
+            // correcting their own words. The composer opens in edit
+            // mode — same prefill as translate except the language
+            // chip keeps the displayed edition's language, so the
+            // correction lands in the same edition group and the
+            // group's newest-wins display rule surfaces it.
+            if (isOwn)
+              ListTile(
+                leading: const Icon(
+                  Icons.edit_outlined,
+                  color: HyfaeColors.textMuted,
+                ),
+                title: Text(
+                  l10n.postOptionsEdit,
+                  style: const TextStyle(color: HyfaeColors.text, fontSize: 13),
+                ),
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => TwitterComposeScreen(
+                        editOf: _displayPost,
+                      ),
+                    ),
+                  );
+                },
+              ),
             if (isOwn)
               ListTile(
                 leading: const Icon(

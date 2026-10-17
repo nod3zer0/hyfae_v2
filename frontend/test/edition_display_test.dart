@@ -1,6 +1,7 @@
 // i18n ticket 06, seam 1: the pure display-edition picker over the
 // whole precedence ladder — locale hit, subtag-only hit (cs-CZ reads
-// cs), no locale hit -> earliest member, and the single-member group.
+// cs), no locale hit -> newest member (post-lifecycle ticket 01's
+// correction rule), and the single-member group.
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:frontend/modules/twitter/edition_display.dart';
@@ -56,12 +57,13 @@ void main() {
     );
   });
 
-  test('no locale hit falls to the earliest member (the original)', () {
+  test('no locale hit falls to the newest member (the author\'s latest '
+      'correction — post-lifecycle ticket 01)', () {
     final group = <Post>[
-      _edition('later', 'de', 200),
       _edition('original', 'fr', 100),
+      _edition('corrected', 'fr', 200),
     ];
-    expect(pickDisplayEdition(group, viewerLocaleTag: 'cs').id, 'original');
+    expect(pickDisplayEdition(group, viewerLocaleTag: 'cs').id, 'corrected');
   });
 
   test('a member with no declared language never satisfies the locale '
@@ -78,9 +80,9 @@ void main() {
     expect(pickDisplayEdition(group, viewerLocaleTag: 'en').id, 'only');
   });
 
-  test('ingestion order does not matter: the earliest member wins '
+  test('ingestion order does not matter: the newest member wins '
       'regardless of list position', () {
-    // The backfill order — the second edition arrives later — must not
+    // The backfill order — the corrected edition arrives first — must not
     // change the pick (seam 2's guarantee at the function level).
     final group = <Post>[
       _edition('edition-late', 'en', 900),
@@ -88,8 +90,42 @@ void main() {
     ];
     expect(
       pickDisplayEdition(group, viewerLocaleTag: 'de').id,
-      'original-early',
+      'edition-late',
     );
+  });
+
+  test('a same-language correction beats the older member in the locale '
+      'rung (edit-as-new-edition)', () {
+    // post-lifecycle ticket 01: an edit publishes a same-language
+    // edition; the locale rung must pick the NEWEST member of the
+    // matching language, so the reader sees the correction.
+    final group = <Post>[
+      _edition('original', 'cs', 100),
+      _edition('edited', 'cs', 300),
+    ];
+    expect(pickDisplayEdition(group, viewerLocaleTag: 'cs').id, 'edited');
+  });
+
+  test('the locale rung still wins over the newer no-rung fallback '
+      'across languages', () {
+    // The correction rule must not leak: a newer edition in a language
+    // the viewer does not read loses to an older edition in theirs.
+    final group = <Post>[
+      _edition('cs-old', 'cs', 100),
+      _edition('en-new', 'en', 500),
+    ];
+    expect(pickDisplayEdition(group, viewerLocaleTag: 'cs').id, 'cs-old');
+  });
+
+  test('primary-subtag rung also prefers the newest member', () {
+    // cs-CZ reads cs: the subtag rung is the correction rule's rung
+    // too (an edit of the cs edition from a cs-CZ reader).
+    final group = <Post>[
+      _edition('cs-original', 'cs', 100),
+      _edition('cs-edited', 'cs', 400),
+    ];
+    expect(pickDisplayEdition(group, viewerLocaleTag: 'cs-CZ').id,
+        'cs-edited');
   });
   group('groupEditions (seam 2: reducer grouping)', () {
     Post plain(String id) => _edition(id, 'cs', 100);

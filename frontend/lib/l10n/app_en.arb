@@ -3517,6 +3517,10 @@
   "@postOptionsTranslate": {
     "description": "Row in the post's overflow menu (own posts only): opens the composer prefilled with the post's text as a starting point for writing another language edition of it."
   },
+  "postOptionsEdit": "Edit",
+  "@postOptionsEdit": {
+    "description": "Row in the post's overflow menu (own posts only): opens the composer prefilled with the post's text and language to publish a corrected edition of it."
+  },
   "wikiAutocompleteHeading": "Link to an article",
   "@wikiAutocompleteHeading": {
     "description": "Heading of the [[ autocomplete overlay in the wiki editor: locally-held articles matching the typed label."

@@ -720,6 +720,10 @@
   "@postOptionsTranslate": {
     "description": "Řádek v rozbalovací nabídce příspěvku (pouze u vlastních): otevře editor předvyplněný textem příspěvku jako výchozí bod pro sepsání jeho jazykové verze."
   },
+  "postOptionsEdit": "Upravit",
+  "@postOptionsEdit": {
+    "description": "Řádek v rozbalovací nabídce příspěvku (pouze u vlastních): otevře editor předvyplněný textem a jazykem příspěvku k vydání jeho opravené verze."
+  },
   "subscriptionsTitle": "Odběry",
   "subscriptionsTagsHeader": "Sledované štítky",
   "subscriptionsAggregatesHeader": "Agregace",

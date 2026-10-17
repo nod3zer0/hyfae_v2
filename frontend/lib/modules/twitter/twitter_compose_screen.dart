@@ -22,7 +22,7 @@ import 'twitter_feed_provider.dart';
 import 'widgets/tag_alias_sheet.dart';
 
 class TwitterComposeScreen extends ConsumerStatefulWidget {
-  const TwitterComposeScreen({super.key, this.translateOf});
+  const TwitterComposeScreen({super.key, this.translateOf, this.editOf});
 
   /// The post being translated (i18n ticket 06, scope 6): set when the
   /// composer was opened through "Translate this post" on one of the
@@ -32,6 +32,15 @@ class TwitterComposeScreen extends ConsumerStatefulWidget {
   /// chip to a DIFFERENT language than the source's — an edition in
   /// the same language as its original is noise on the wire.
   final Post? translateOf;
+
+  /// The post being edited (post-lifecycle ticket 01): set when the
+  /// composer was opened through "Edit" on one of the viewer's own
+  /// posts. Same prefill as [translateOf] (text, tags, translateOf
+  /// pinned) except the language chip keeps the source's OWN
+  /// language — an edit is the one sanctioned same-language edition,
+  /// the corrected text the reader should see (the group's display
+  /// pick prefers the newest member per language rung).
+  final Post? editOf;
 
   @override
   ConsumerState<TwitterComposeScreen> createState() =>
@@ -93,20 +102,26 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
     // The first tab always exists: it is the original. Its language is
     // the provider's current choice (the chip's remembered default),
     // except in the "translate this" prefill where the whole composer
-    // IS a translation tab of the source post.
-    final Post? source = widget.translateOf;
+    // IS a translation tab of the source post, and in the "edit"
+    // prefill where it keeps the source's own language.
+    final Post? source = widget.translateOf ?? widget.editOf;
     if (source != null) {
+      final bool editing = widget.editOf != null;
       // "Translate this" prefill (scope 6): the source text as the
       // starting draft, and the language chip defaulted to the other
       // language we ship — the source's own language would create an
-      // edition that says nothing new.
+      // edition that says nothing new. The "Edit" prefill (post-
+      // lifecycle ticket 01) keeps the source's own language instead:
+      // an edit is the one sanctioned same-language edition, and its
+      // language must match the text the author is about to correct.
       _tabs.add(_ComposeTab(
         TextEditingController(text: source.content),
         null,
       ));
       _selectedTags.addAll(source.tags);
       final String? sourceLang = isLangUnspecified(source) ? null : source.lang;
-      final String? next = translatePrefillLanguage(sourceLang);
+      final String? next =
+          editing ? sourceLang : translatePrefillLanguage(sourceLang);
       // The tab's language is set synchronously here (build has not
       // run yet, so no rebuild is needed): the tab records what THIS
       // post will declare.
@@ -114,7 +129,7 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
       // Session-only, not select(): select persists the choice as the
       // author's new default, and a translation session must not
       // silently change the default for every later post.
-      if (next != null) {
+      if (!editing && next != null) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) {
             ref.read(postLanguageProvider.notifier).selectForSession(next);
@@ -439,7 +454,7 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
       // resolveEdition links each e-tag on ingest. A failure mid-chain
       // keeps the already-published versions (they are real posts);
       // the catch reports where it stopped.
-      String? previousId = widget.translateOf?.id;
+      String? previousId = widget.translateOf?.id ?? widget.editOf?.id;
       for (final _ComposeTab tab in posting) {
         final String text = tab.controller.text.trim();
         if (text.isEmpty && media.isEmpty) continue;

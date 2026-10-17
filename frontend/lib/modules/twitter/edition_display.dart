@@ -27,9 +27,14 @@ bool isLangUnspecified(Post post) =>
 /// Precedence ladder:
 /// 1. the edition matching the viewer's resolved UI locale — exact tag
 ///    first, then primary-subtag (a reader in `cs-CZ` reads `cs`);
-/// 2. else the group's earliest member (the original — editions of
-///    editions resolve to one group, and the oldest timestamp is the
-///    thought's first publication).
+/// 2. else the group's newest member (the author's latest correction —
+///    same-language editions are edits, post-lifecycle ticket 01, and
+///    the newest publication of the thought is the corrected one).
+///
+/// Within a rung the NEWEST member wins: an edit publishes a new
+/// edition into the same group, and the reader should see the
+/// correction, not the original typo. Editions of editions resolve to
+/// one group either way.
 ///
 /// There is deliberately no "author's declared default language" rung:
 /// the wire carries no such marker on any note, so inventing a client
@@ -44,30 +49,45 @@ Post pickDisplayEdition(
 }) {
   assert(group.isNotEmpty, 'pickDisplayEdition: empty group');
   // Exact hit first, so 'cs' vs 'cs-CZ' both work but a full match wins
-  // over a subtag match when both exist.
+  // over a subtag match when both exist. Newst-wins within the rung
+  // (the edit-correction rule): ties on timestamp keep the later list
+  // position, which the backend's oldest-first walk order makes the
+  // newer sibling anyway.
   final String viewerTag = viewerLocaleTag.toLowerCase();
+  Post? exact;
   for (final Post member in group) {
     if (isLangUnspecified(member)) continue;
-    if (member.lang!.toLowerCase() == viewerTag) return member;
+    if (member.lang!.toLowerCase() != viewerTag) continue;
+    if (exact == null || !member.timestamp.isBefore(exact.timestamp)) {
+      exact = member;
+    }
   }
+  if (exact != null) return exact;
   final String viewerPrimary = viewerTag.split('-').first;
+  Post? primary;
   for (final Post member in group) {
     if (isLangUnspecified(member)) continue;
-    if (member.lang!.toLowerCase().split('-').first == viewerPrimary) {
-      return member;
+    if (member.lang!.toLowerCase().split('-').first != viewerPrimary) {
+      continue;
+    }
+    if (primary == null || !member.timestamp.isBefore(primary.timestamp)) {
+      primary = member;
     }
   }
-  // The original: earliest timestamp. The group arrives oldest-first
-  // from the backend's EditionGroup walk, but this function does not
-  // depend on that — ingestion order is not guaranteed anywhere else
-  // in the pipeline, so the sort is local.
-  Post earliest = group.first;
+  if (primary != null) return primary;
+  // No locale rung hit: the group's newest member overall — the
+  // author's latest correction of whatever language the group holds.
+  // The group arrives oldest-first from the backend's EditionGroup
+  // walk, but this function does not depend on that — ingestion
+  // order is not guaranteed anywhere else in the pipeline, so the
+  // pick is local.
+  Post newest = group.first;
   for (final Post member in group.skip(1)) {
-    if (member.timestamp.isBefore(earliest.timestamp)) {
-      earliest = member;
+    if (!member.timestamp.isBefore(newest.timestamp)) {
+      newest = member;
     }
   }
-  return earliest;
+  return newest;
 }
 
 /// Filters a feed page down to posts the reader can read (i18n
