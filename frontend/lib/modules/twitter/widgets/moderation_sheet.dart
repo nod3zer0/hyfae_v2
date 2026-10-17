@@ -6,6 +6,7 @@ import '../../../shared/engine/engine_helper.dart';
 import '../../../shared/engine_provider.dart';
 import '../../../shared/providers/blocked_tags_provider.dart';
 import '../../../shared/providers/pinned_tags_provider.dart';
+import '../../../shared/providers/person_labels_provider.dart';
 import '../../../shared/providers/post_labels_provider.dart';
 import '../../../shared/providers/tag_counts_provider.dart';
 import '../../../shared/theme/app_theme.dart';
@@ -19,6 +20,13 @@ import '../../../src/core/contracts/backend_endpoints.dart';
 /// (local-only, nothing carrying the tag is ever stored on this
 /// device). The two are deliberately separate verbs.
 ///
+/// Block-and-report ticket 02 added the person variant: passing
+/// [subjectPubkey] instead of [postId] reports the person themselves
+/// (moderation.flagPerson, the p-tag profile-label form) — same
+/// namespaces, same open vocabulary, no tag-block section (there is
+/// no post to untag) and no off-topic value (the value is about the
+/// person, not one post's feed placement).
+///
 /// Namespace is the severity (ADR 0022 as amended): ugc = warning,
 /// annotation = neutral note, appreciation = positive signal. Value is
 /// open vocabulary under the namespace — the starter set below is the
@@ -27,21 +35,32 @@ import '../../../src/core/contracts/backend_endpoints.dart';
 class ModerationSheet extends ConsumerStatefulWidget {
   const ModerationSheet({
     super.key,
-    required this.postId,
+    this.postId,
+    this.subjectPubkey,
     required this.authorNickname,
     this.postTags = const <String>[],
-  });
+  }) : assert(
+         (postId == null) != (subjectPubkey == null),
+         'exactly one target: postId (a post report) or subjectPubkey (a person report)',
+       );
 
-  final String postId;
+  /// The reported post's id (post mode). Null in person mode.
+  final String? postId;
+
+  /// The reported person's pubkey (person mode, block-and-report
+  /// ticket 02). Null in post mode.
+  final String? subjectPubkey;
+
   final String authorNickname;
 
   /// The post's current tags — the off-topic picker's choices (the
-  /// value is sent as `off-topic/<tag>`).
+  /// value is sent as `off-topic/<tag>`). Always empty in person mode.
   final List<String> postTags;
 
   static Future<void> show(
     BuildContext context, {
-    required String postId,
+    String? postId,
+    String? subjectPubkey,
     required String authorNickname,
     List<String> postTags = const <String>[],
   }) {
@@ -51,6 +70,7 @@ class ModerationSheet extends ConsumerStatefulWidget {
       backgroundColor: Colors.transparent,
       builder: (_) => ModerationSheet(
         postId: postId,
+        subjectPubkey: subjectPubkey,
         authorNickname: authorNickname,
         postTags: postTags,
       ),
@@ -211,14 +231,23 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
       return;
     }
     final String value = _resolvedValue;
+    final bool personReport = widget.subjectPubkey != null;
     setState(() => _submitting = true);
     try {
       await EngineHelper.sendCommand(
         engine: ref.read(engineProvider),
         module: BackendEndpoints.moderationModule,
-        operation: BackendEndpoints.moderationFlag,
+        // The person variant routes through flagPerson (block-and-report
+        // ticket 02): same namespace/value vocabulary, a p-tag wire
+        // target instead of an e tag.
+        operation: personReport
+            ? BackendEndpoints.moderationFlagPerson
+            : BackendEndpoints.moderationFlag,
         payload: <String, Object?>{
-          'postId': widget.postId,
+          if (personReport)
+            'pubkey': widget.subjectPubkey
+          else
+            'postId': widget.postId,
           'namespace': selected.namespace,
           'value': value,
           'reason': _reasonController.text.trim(),
@@ -227,9 +256,15 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
         // post off-topic is rejected by the backend (the untag is their
         // own mechanism), so the sheet never sends it — but the local
         // copy explains the distinction for the values that do apply.
+        // (No person-mode counterpart: the off-topic value is filtered
+        // out of the person vocabulary below.)
       );
       // The viewer's own label is trusted outright on the next read.
-      ref.invalidate(postLabelsProvider(widget.postId));
+      if (personReport) {
+        ref.invalidate(personFlagsProvider(widget.subjectPubkey!));
+      } else {
+        ref.invalidate(postLabelsProvider(widget.postId!));
+      }
       if (mounted) {
         Navigator.of(context).pop();
         ScaffoldMessenger.of(
@@ -253,9 +288,31 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
   @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
-    final List<(String, List<_ReasonOption>)> vocabulary = _starterVocabulary(
-      l10n,
-    );
+    final bool personReport = widget.subjectPubkey != null;
+    List<(String, List<_ReasonOption>)> vocabulary = _starterVocabulary(l10n);
+    if (personReport) {
+      // The person vocabulary drops off-topic (a value about one
+      // post's feed placement, meaningless about a person) and the
+      // content-warning family (nsfw, cw-*: those describe content the
+      // person might post, not the person — a warning about a person
+      // is ugc's spam/harassment/...). Everything else carries over.
+      vocabulary = vocabulary
+          .map(
+            ((String, List<_ReasonOption>) group) => (
+              group.$1,
+              group.$2
+                  .where(
+                    (_ReasonOption o) =>
+                        !o.value.startsWith('off-topic') &&
+                        o.value != 'nsfw' &&
+                        !o.value.startsWith('cw-'),
+                  )
+                  .toList(),
+            ),
+          )
+          .where(((String, List<_ReasonOption>) group) => group.$2.isNotEmpty)
+          .toList();
+    }
     final double keyboard = MediaQuery.of(context).viewInsets.bottom;
 
     return Container(
@@ -284,7 +341,9 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
               children: <Widget>[
                 Expanded(
                   child: Text(
-                    l10n.moderationReportPost,
+                    personReport
+                        ? l10n.moderationReportPerson
+                        : l10n.moderationReportPost,
                     style: HyfaeText.title,
                   ),
                 ),
@@ -299,7 +358,9 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
               ],
             ),
             Text(
-              l10n.moderationFlagIntro(widget.authorNickname),
+              personReport
+                  ? l10n.moderationFlagPersonIntro(widget.authorNickname)
+                  : l10n.moderationFlagIntro(widget.authorNickname),
               style: HyfaeText.caption,
             ),
             const SizedBox(height: HyfaeTokens.space3),
@@ -331,6 +392,9 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
             // The off-topic tag picker: which feed the post doesn't belong
             // in. Rendered only for the off-topic option, seeded with the
             // post's own tags (an off-topic flag is about one of them).
+            // Off-topic is post-only by construction (filtered out of
+            // the person vocabulary above), so the picker needs no
+            // person-mode guard.
             if (_selected?.value == 'off-topic/<tag>') ...<Widget>[
               const SizedBox(height: HyfaeTokens.space2),
               Text(l10n.moderationOffTopicForWhichTag, style: HyfaeText.label),
@@ -378,7 +442,9 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
             // content (own posts excepted) and gates every future ingest
             // — the strongest personal action available here, one per
             // tag, reversible from the tag browser.
-            if (widget.postTags.isNotEmpty) ...<Widget>[
+            // Tag blocks are post-context actions (a tag the post
+            // carries); person mode has none.
+            if (!personReport && widget.postTags.isNotEmpty) ...<Widget>[
               Text(l10n.moderationBlockTagSection, style: HyfaeText.label),
               const SizedBox(height: HyfaeTokens.space1),
               Text(

@@ -362,6 +362,24 @@ _None._
 | `label` | `repository.PostLabel` |
 | `published` | `bool` |
 
+### moderation.flagPerson
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `pubkey` | `string` |
+| `namespace` | `string` |
+| `value` | `string` |
+| `reason` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `label` | `repository.PersonLabel` |
+| `published` | `bool` |
+
 ### moderation.friendFlags
 
 **Request**
@@ -412,6 +430,21 @@ _None._
 | Field | Type |
 |---|---|
 | `pubkeys` | `[]string` |
+
+### moderation.personFlags
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `pubkey` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `trusted` | `[]moderation.TrustedPersonLabel` |
+| `untrusted` | `[]moderation.TrustedPersonLabel` |
 
 ### moderation.postLabels
 

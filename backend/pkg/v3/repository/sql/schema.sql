@@ -315,6 +315,29 @@ CREATE TABLE IF NOT EXISTS post_labels (
 
 CREATE INDEX IF NOT EXISTS idx_post_labels_labeler ON post_labels(labeler_pubkey);
 
+-- Profile labels (block-and-report ticket 02): one labeler's current
+-- kind:1985 NIP-32 label on one PERSON (a p-tag target, NIP-32's own
+-- profile-label form). A separate table from post_labels, whose
+-- post_id is NOT NULL - reusing it would need a nullable post_id and
+-- a routing rule in every read; a person target is a different thing
+-- being labelled, not a post target with a missing post. The same
+-- no-FK reasoning as post_labels holds here for the subject: a
+-- profile label can arrive before this node has ever heard the
+-- subject's notes, and the row only surfaces when a read asks about
+-- the subject - an orphaned row is harmless. Open vocabulary under the
+-- closed namespaces, accept-and-normalise, same as post_labels.
+CREATE TABLE IF NOT EXISTS person_labels (
+    subject_pubkey TEXT NOT NULL,
+    labeler_pubkey TEXT NOT NULL,
+    namespace      TEXT NOT NULL CHECK(namespace IN ('ugc', 'annotation', 'appreciation')),
+    value          TEXT NOT NULL,
+    reason         TEXT NOT NULL DEFAULT '',
+    created_at     INTEGER NOT NULL,
+    PRIMARY KEY (subject_pubkey, labeler_pubkey, namespace, value)
+);
+
+CREATE INDEX IF NOT EXISTS idx_person_labels_labeler ON person_labels(labeler_pubkey);
+
 -- A post's attached wiki context (ticket 27): one attacher's current
 -- article-as-context reference on one post. The article is named by the
 -- pair (author_pubkey, d_tag), ADR 0016's article identity, plus the

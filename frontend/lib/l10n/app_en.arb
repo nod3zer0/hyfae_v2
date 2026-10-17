@@ -655,6 +655,27 @@
   "@authorTrustViewProfile": {
     "description": "Button in the author trust sheet that opens the author's profile screen."
   },
+  "moderationReportPerson": "Report person",
+  "@moderationReportPerson": {
+    "description": "Title of the person-variant report sheet (block-and-report ticket 02)."
+  },
+  "moderationFlagPersonIntro": "Flag {nickname} as a person. Person flags are WoT-weighted labels about them — nothing is removed for anyone else, and they are not told.",
+  "@moderationFlagPersonIntro": {
+    "description": "Intro of the person-variant report sheet, addressed to the person's nickname: what a person flag is and does not do.",
+    "placeholders": {
+      "nickname": {
+        "type": "String"
+      }
+    }
+  },
+  "profileReportPerson": "Report",
+  "@profileReportPerson": {
+    "description": "The report entry on another person's profile (block-and-report ticket 02); opens the person-variant report sheet."
+  },
+  "personFlagsTrustedHeading": "Trusted reports about this person",
+  "@personFlagsTrustedHeading": {
+    "description": "Heading over the trusted person-label badge row on a profile (block-and-report ticket 02)."
+  },
   "moderationReportPost": "Report post",
   "@moderationReportPost": {
     "description": "Title of the report (flag) sheet."

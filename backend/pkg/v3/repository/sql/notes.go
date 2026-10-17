@@ -510,6 +510,39 @@ func (r *sqlNoteRepo) ListLabelsByPostAuthor(ctx context.Context, authorPubkey s
 	return postLabelsFromRows(rows), err
 }
 
+// ─── person labels (block-and-report ticket 02) ───────────────────────────────
+// SavePersonLabel upserts labeler's current label on one person, the
+// same created_at stale-replay guard SaveLabel carries.
+func (r *sqlNoteRepo) SavePersonLabel(ctx context.Context, l repository.PersonLabel) error {
+	return r.q.UpsertPersonLabel(ctx, db.UpsertPersonLabelParams{
+		SubjectPubkey: l.SubjectPubkey,
+		LabelerPubkey: l.LabelerPubkey,
+		Namespace:     l.Namespace,
+		Value:         l.Value,
+		Reason:        l.Reason,
+		CreatedAt:     l.CreatedAt,
+	})
+}
+
+// ListPersonLabels returns every labeler's current label on one
+// person, oldest first — personFlags' raw material, trust-weighted by
+// the caller like every label read.
+func (r *sqlNoteRepo) ListPersonLabels(ctx context.Context, subjectPubkey string) ([]repository.PersonLabel, error) {
+	rows, err := r.q.ListPersonLabels(ctx, subjectPubkey)
+	out := make([]repository.PersonLabel, len(rows))
+	for i, row := range rows {
+		out[i] = repository.PersonLabel{
+			SubjectPubkey: row.SubjectPubkey,
+			LabelerPubkey: row.LabelerPubkey,
+			Namespace:     row.Namespace,
+			Value:         row.Value,
+			Reason:        row.Reason,
+			CreatedAt:     row.CreatedAt,
+		}
+	}
+	return out, err
+}
+
 func postLabelsFromRows(rows []db.PostLabel) []repository.PostLabel {
 	out := make([]repository.PostLabel, len(rows))
 	for i, row := range rows {

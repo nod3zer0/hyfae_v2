@@ -214,6 +214,18 @@ type NoteRepository interface {
 	// in Go, never in SQL.
 	ListLabelsByPostAuthor(ctx context.Context, authorPubkey string) ([]PostLabel, error)
 
+	// --- Person labels (block-and-report ticket 02) ---
+
+	// SavePersonLabel records labeler's current label on one person
+	// (a profile label, NIP-32's p-tag form). Same latest-per-key and
+	// stale-replay guard as SaveLabel.
+	SavePersonLabel(ctx context.Context, l PersonLabel) error
+	// ListPersonLabels returns every labeler's current label on one
+	// person, oldest first — personFlags' raw material, weighted by
+	// the caller's own trust in each labeler (WoT is the caller's
+	// computation, never SQL's).
+	ListPersonLabels(ctx context.Context, subjectPubkey string) ([]PersonLabel, error)
+
 	// --- Post wiki context (ticket 27) ---
 
 	// SavePostContext records attacher's current wiki-context reference
@@ -395,6 +407,23 @@ type CommunityNote struct {
 // design: a label never deletes or removes anything, anywhere.
 type PostLabel struct {
 	PostID        string `json:"postId"`
+	LabelerPubkey string `json:"labelerPubkey"`
+	// Namespace is "ugc", "annotation", or "appreciation".
+	Namespace string `json:"namespace"`
+	Value     string `json:"value"`
+	Reason    string `json:"reason"`
+	// CreatedAt is unix seconds.
+	CreatedAt int64 `json:"createdAt"`
+}
+
+// PersonLabel is one labeler's current kind:1985 NIP-32 label on one
+// person (block-and-report ticket 02): a profile label, the p-tag
+// target form. Same namespace/value semantics as PostLabel — the
+// labelled thing differs, not the judgement vocabulary. Filter-only by
+// design, like every label: a person label surfaces, it never gates.
+type PersonLabel struct {
+	// SubjectPubkey is the labelled person.
+	SubjectPubkey string `json:"subjectPubkey"`
 	LabelerPubkey string `json:"labelerPubkey"`
 	// Namespace is "ugc", "annotation", or "appreciation".
 	Namespace string `json:"namespace"`

@@ -22,6 +22,8 @@ import '../dm/dm_chat_screen.dart';
 import 'network_map_screen.dart';
 import 'network_provider.dart';
 import 'mutes_provider.dart';
+import '../../shared/providers/person_labels_provider.dart';
+import '../twitter/widgets/moderation_sheet.dart';
 import '../twitter/twitter_feed_provider.dart';
 import '../twitter/twitter_friends_feed_provider.dart';
 import '../twitter/edition_display.dart';
@@ -475,6 +477,17 @@ class _PostsTab extends ConsumerWidget {
           // gave it. Kept visually secondary to the follow button:
           // following is the positive act, muting the boundary.
           if (viewingOther) _MuteAuthorButton(authorPubkey: authorPubkey!),
+
+          // The report entry (block-and-report ticket 02): the social
+          // verdict on a person, the person variant of the post report
+          // sheet. Kept below the mute and secondary to it: the mute is
+          // the immediate reading choice, the report is the WoT-weighted
+          // public statement about them.
+          if (viewingOther) _ReportAuthorButton(authorPubkey: authorPubkey!),
+
+          // The trusted person-label surface (ticket 02): what people
+          // this viewer trusts say about this person.
+          if (viewingOther) _PersonFlagsSection(authorPubkey: authorPubkey!),
 
           // The network map (only for local user): the restore of the
           // graph that used to sit here, removed in ui-rework ticket 25
@@ -1881,6 +1894,131 @@ class _MuteAuthorButton extends ConsumerWidget {
         );
       }
     }
+  }
+}
+
+/// The report entry (block-and-report ticket 02): opens the person
+/// variant of the report sheet — the same namespace/value vocabulary
+/// as the post report, routed to moderation.flagPerson.
+class _ReportAuthorButton extends ConsumerWidget {
+  const _ReportAuthorButton({required this.authorPubkey});
+
+  final String authorPubkey;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 0),
+      child: SizedBox(
+        width: double.infinity,
+        child: OutlinedButton.icon(
+          onPressed: () {
+            // The nickname the intro addresses: the npub form (the
+            // sheet's intro is prose, and a raw hex pubkey in prose
+            // reads as noise; a display-name lookup is not wired
+            // here — the profile header renders its own name from
+            // the profile.get read this screen already does).
+            final String nickname =
+                npub.encodeNpub(authorPubkey) ?? authorPubkey;
+            ModerationSheet.show(
+              context,
+              subjectPubkey: authorPubkey,
+              authorNickname: nickname,
+            );
+          },
+          icon: const Icon(
+            Icons.flag_outlined,
+            size: 18,
+            color: HyfaeColors.textMuted,
+          ),
+          label: Text(
+            l10n.profileReportPerson,
+            style: const TextStyle(
+              color: HyfaeColors.textMuted,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          style: OutlinedButton.styleFrom(
+            side: const BorderSide(color: HyfaeColors.border),
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The trusted person-label surface (block-and-report ticket 02): what
+/// people this viewer trusts say about this person — the same
+/// trust-weighted surfacing rule the post card's badge row runs (a
+/// stranger's report about a person never surfaces here). Rendered as
+/// a wrap of small badges; empty means nothing to show and the section
+/// renders nothing at all.
+class _PersonFlagsSection extends ConsumerWidget {
+  const _PersonFlagsSection({required this.authorPubkey});
+
+  final String authorPubkey;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AsyncValue<PersonFlagsView> flagsAsync = ref.watch(
+      personFlagsProvider(authorPubkey),
+    );
+    return flagsAsync.maybeWhen(
+      data: (PersonFlagsView view) {
+        if (view.trusted.isEmpty) {
+          return const SizedBox.shrink();
+        }
+        final AppLocalizations l10n = AppLocalizations.of(context);
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                l10n.personFlagsTrustedHeading,
+                style: const TextStyle(
+                  color: HyfaeColors.textMuted,
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                children: <Widget>[
+                  for (final PersonLabelView label in view.trusted)
+                    _personFlagBadge(label),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
+      orElse: () => const SizedBox.shrink(),
+    );
+  }
+
+  Widget _personFlagBadge(PersonLabelView label) {
+    final Color color = label.isWarning
+        ? Colors.orangeAccent
+        : label.isPositive
+        ? HyfaeColors.accent
+        : HyfaeColors.textMuted;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: color.withValues(alpha: 0.4)),
+      ),
+      child: Text(label.value, style: TextStyle(color: color, fontSize: 11)),
+    );
   }
 }
 

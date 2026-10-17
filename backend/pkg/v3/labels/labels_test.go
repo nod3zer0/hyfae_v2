@@ -81,3 +81,50 @@ func TestValidNamespace(t *testing.T) {
 		}
 	}
 }
+
+// TestProfileBuildParseRoundTrip pins the wire shape (block-and-report
+// ticket 02): a BuildForProfile event parses back with the p target
+// filled, the e target empty, and the labeler/namespace/value/reason
+// carried.
+func TestProfileBuildParseRoundTrip(t *testing.T) {
+	const subject = "subject-pubkey"
+	evt := BuildForProfile(
+		"labeler-pubkey", subject,
+		NamespaceUGC, "spam", "the reason", time.Unix(1000, 0))
+	if evt.Kind != Kind {
+		t.Fatalf("kind = %d, want %d", evt.Kind, Kind)
+	}
+	parsed := Parse(evt)
+	if parsed.TargetPubkey != subject {
+		t.Fatalf("target pubkey = %q, want the subject's", parsed.TargetPubkey)
+	}
+	if parsed.TargetID != "" {
+		t.Fatalf("target id = %q, want empty for a profile label", parsed.TargetID)
+	}
+	if parsed.LabelerPubkey != "labeler-pubkey" || parsed.Namespace != "ugc" ||
+		parsed.Value != "spam" || parsed.Reason != "the reason" {
+		t.Fatalf("parsed label = %+v, want the built fields back", parsed)
+	}
+}
+
+// TestBothTargetsResolveAsPost pins the ambiguity rule
+// (block-and-report ticket 02): a label carrying both an e and a p
+// tag is the poster's ambiguity, resolved as post-target-wins — in
+// both tag orders, since Parse resolves last-wins.
+func TestBothTargetsResolveAsPost(t *testing.T) {
+	cases := []nostr.Tags{
+		{{"p", "person"}, {"e", "event"}},
+		{{"e", "event"}, {"p", "person"}},
+	}
+	for i, tags := range cases {
+		evt := nostr.Event{PubKey: "labeler", Kind: Kind}
+		evt.Tags = append(tags, nostr.Tag{"L", "ugc"}, nostr.Tag{"l", "spam", "ugc"})
+		parsed := Parse(evt)
+		if parsed.TargetID != "event" {
+			t.Fatalf("case %d: target id = %q, want the e target to win", i, parsed.TargetID)
+		}
+		if parsed.TargetPubkey != "" {
+			t.Fatalf("case %d: target pubkey = %q, want empty (post-target-wins, never both)", i, parsed.TargetPubkey)
+		}
+	}
+}

@@ -406,6 +406,8 @@ func (m *Moderation) Operations() []module.Operation {
 		module.Op("mute", m.handleMute),
 		module.Op("unmute", m.handleUnmute),
 		module.Op("mutes", m.handleMutes),
+		module.Op("flagPerson", m.handleFlagPerson),
+		module.Op("personFlags", m.handlePersonFlags),
 	}
 }
 
@@ -441,7 +443,7 @@ func (m *Moderation) handleFlag(ctx context.Context, req FlagRequest) (FlagRespo
 		return FlagResponse{}, fmt.Errorf("moderation: sign: %w", err)
 	}
 
-	label := labelFromEvent(evt)
+	label := labelFromEvent(labels.Parse(evt))
 	if err := m.notes.SaveLabel(ctx, label); err != nil {
 		return FlagResponse{}, fmt.Errorf("moderation: save label: %w", err)
 	}
@@ -1060,9 +1062,12 @@ func (m *Moderation) DetachedTags(ctx context.Context, postID string) map[string
 // Subscriptions ingests every kind:1985 label this node's engine sees —
 // its own (echoed back, redundantly with handleFlag's own save, which
 // SaveLabel's created_at guard makes harmless) and everyone else's —
-// into local storage, latest-per-(post, labeler); and every kind:8805
-// vote, whose trust accrual applies only when this node trusts the
-// voter (see applyVote's doc comment for the gate's reasoning).
+// into local storage, latest-per-(post, labeler) for e-targeted labels
+// and latest-per-(subject, labeler) for p-targeted person labels
+// (block-and-report ticket 02's routing, ingestedPersonLabel); and
+// every kind:8805 vote, whose trust accrual applies only when this
+// node trusts the voter (see applyVote's doc comment for the gate's
+// reasoning).
 //
 // Known, deliberately deferred limitation, the same one carried by
 // every broad-kind ingestion in this substrate (post's kind:1,
@@ -1080,7 +1085,17 @@ func (m *Moderation) Subscriptions() []module.Subscription {
 				return nostr.Filter{Kinds: []int{KindLabel}}
 			},
 			Handle: func(ctx module.Context, evt *nostr.Event) error {
-				label := labelFromEvent(*evt)
+				// Block-and-report ticket 02's routing: a p-targeted
+				// label is a person label (person_labels); an
+				// e-targeted one is a post label (post_labels). Parse
+				// resolves a both-targets event to the post target
+				// (the e-wins rule, recorded there), so exactly one
+				// branch ever fires per event — one parse feeds both.
+				parsed := labels.Parse(*evt)
+				if pl, ok := ingestedPersonLabel(parsed); ok {
+					return ctx.Store.Notes().SavePersonLabel(ctx, pl)
+				}
+				label := labelFromEvent(parsed)
 				if label.PostID == "" || label.LabelerPubkey == "" || !validNamespace(label.Namespace) || label.Value == "" {
 					return nil // malformed or foreign-shaped label, nothing usable to record
 				}
@@ -1122,8 +1137,7 @@ func (m *Moderation) Subscriptions() []module.Subscription {
 // drift apart on how a field or tag is derived. The parse itself lives
 // in pkg/v3/labels (the extraction the ticket decided); this is the
 // thin adapter from labels.Label to the repository's storage shape.
-func labelFromEvent(evt nostr.Event) repository.PostLabel {
-	l := labels.Parse(evt)
+func labelFromEvent(l labels.Label) repository.PostLabel {
 	return repository.PostLabel{
 		PostID:        l.TargetID,
 		LabelerPubkey: l.LabelerPubkey,

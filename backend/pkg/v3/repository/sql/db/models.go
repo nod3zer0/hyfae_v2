@@ -138,6 +138,15 @@ type Notification struct {
 	ReadAt    sql.NullInt64
 }
 
+type PersonLabel struct {
+	SubjectPubkey string
+	LabelerPubkey string
+	Namespace     string
+	Value         string
+	Reason        string
+	CreatedAt     int64
+}
+
 type PostEdition struct {
 	EditionID  string
 	OriginalID string

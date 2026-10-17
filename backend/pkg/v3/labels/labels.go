@@ -46,8 +46,13 @@ func ValidNamespace(ns string) bool {
 // labelled, by whom, with which namespace/value pair, and why.
 type Label struct {
 	// TargetID is the labelled event's id (a post, a comment, a wiki
-	// revision — anything addressable by event id).
+	// revision — anything addressable by event id). Empty for a
+	// profile label.
 	TargetID string
+	// TargetPubkey is the labelled person's pubkey (a profile label,
+	// NIP-32's p-tag form — block-and-report ticket 02). Empty for an
+	// event label.
+	TargetPubkey string
 	// LabelerPubkey is the label's author.
 	LabelerPubkey string
 	// Namespace is "ugc", "annotation", or "appreciation".
@@ -77,21 +82,58 @@ func Build(pubkey, targetID, namespace, value, reason string, createdAt time.Tim
 	}
 }
 
+// BuildForProfile constructs the unsigned kind:1985 event carrying one
+// profile label (block-and-report ticket 02): NIP-32's own p-tag target
+// form — the labelled thing is a person, not an event. Same L/l pair,
+// same closed namespaces, same open vocabulary; only the target tag
+// differs, so a standard client renders it as an ordinary label.
+func BuildForProfile(pubkey, subjectPubkey, namespace, value, reason string, createdAt time.Time) nostr.Event {
+	return nostr.Event{
+		PubKey:    pubkey,
+		Kind:      Kind,
+		Content:   reason,
+		CreatedAt: nostr.Timestamp(createdAt.Unix()),
+		Tags: nostr.Tags{
+			{"p", subjectPubkey},
+			{"L", namespace},
+			{"l", value, namespace},
+		},
+	}
+}
+
 // Parse extracts the Label a kind:1985 event carries. Resolved via a
 // full loop rather than nostr.Tags.Find: a third-party client's event
 // could carry more than one occurrence of a tag, and Find would silently
 // take the first rather than the last. A tag this node never wrote can
 // be absent; the corresponding field stays empty and the caller's own
 // validity check decides what to do with it.
+//
+// A label carrying both an e and a p tag is the poster's ambiguity,
+// resolved as post-target-wins: TargetPubkey stays empty so the label
+// routes to the event-targeted half (post_labels), never both stores —
+// one event is one label, not two. Recorded here because the ticket's
+// routing decision names this rule.
 func Parse(evt nostr.Event) Label {
-	var target, namespace, value string
+	var target, targetPubkey, namespace, value string
 	for _, tag := range evt.Tags {
 		if len(tag) < 2 {
 			continue
 		}
 		switch tag[0] {
 		case "e":
+			// Post-target-wins: a later e tag clears the p target, so a
+			// both-targets event resolves entirely to the event-targeted
+			// half (mirrors the last-wins resolve every other branch
+			// already runs).
 			target = tag[1]
+			targetPubkey = ""
+		case "p":
+			// Only when no e tag was seen — the post-target-wins rule
+			// above. A p tag preceding an e tag holds, an e tag after it
+			// clears it.
+			if target == "" {
+				targetPubkey = tag[1]
+			}
 		case "L":
 			namespace = tag[1]
 		case "l":
@@ -105,6 +147,7 @@ func Parse(evt nostr.Event) Label {
 	}
 	return Label{
 		TargetID:      target,
+		TargetPubkey:  targetPubkey,
 		LabelerPubkey: evt.PubKey,
 		Namespace:     namespace,
 		Value:         value,

@@ -265,6 +265,17 @@ abstract final class BackendEndpoints {
   static const String moderationUnmute = 'unmute';
   static const String moderationMutes = 'mutes';
 
+  // ── moderation, block-and-report ticket 02 (person labels) ──────────────
+  //
+  // flagPerson/personFlags: the social verdict on a person — a
+  // kind:1985 NIP-32 label whose target is a p tag (the profile-label
+  // form), surfaced through the same trust-weighted machinery as
+  // post labels. The report is signed and public; the mute above is
+  // the personal, silent half.
+
+  static const String moderationFlagPerson = 'flagPerson';
+  static const String moderationPersonFlags = 'personFlags';
+
   // ── retention (cache budgets, implicit-endorsement ticket 04) ───────────
 
   static const String retentionGet = 'get';
@@ -412,6 +423,8 @@ abstract final class BackendEndpoints {
       moderationMute,
       moderationUnmute,
       moderationMutes,
+      moderationFlagPerson,
+      moderationPersonFlags,
     ],
     // Retention (implicit-endorsement ticket 04): RetroShare-style cache
     // budgets. get/set power the Storage settings section; run fires on

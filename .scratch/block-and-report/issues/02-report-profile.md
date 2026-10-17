@@ -1,6 +1,8 @@
 # 02: Report-profile (NIP-32 person labels)
 
-Status: open
+Status: resolved
+
+## Comments (implementation log)
 
 ## What to build
 
@@ -64,3 +66,68 @@ Spec: `.scratch/block-and-report/spec.md` (B1 flag tier, B3 surface).
   namespace validation.
 - Dart: profile report entry opens the person sheet, submit sends
   flagPerson, the person's flag surface renders.
+
+
+- Implementation notes / deviations from the ticket text:
+
+  - labels.Parse resolves a both-targets (e + p) label as
+    post-target-wins by clearing the p target when an e tag is seen
+    (last-wins loop order), so exactly one branch of the ingest
+    routing ever fires per event. Recorded in the Parse doc comment
+    as the ticket asked.
+  - person_labels lives beside post_labels in schema.sql and its
+    queries in queries/person_labels.sql (a new file, following the
+    one-file-per-concern convention the mutes ticket started); the
+    repository methods (SavePersonLabel/ListPersonLabels) sit on
+    NoteRepository beside SaveLabel — the same store owns all label
+    storage, no new repo type.
+  - personFlags carries NO tally tiers (unlike postLabels): the
+    tally's acting effects (blur/hide/detach) are post render
+    concerns; a person label surfaces as a badge for the reader to
+    weigh. Recorded in PersonFlagsResponse's doc.
+  - No self-label rule in flagPerson (unlike flag): the poster
+    self-label exemption is about own-content values (nsfw/spoiler)
+    and off-topic-for-the-author; neither applies to a person
+    target. Flagging yourself is a public self-description, harmless
+    and weighted like any other label — documented in the handler.
+  - The person sheet (ModerationSheet with subjectPubkey) filters
+    the vocabulary to person-meaningful values: no off-topic (a
+    post's feed placement), no nsfw/cw-* (content warnings describe
+    content, not a person). The tag-block section is post-only.
+  - The profile's flag surface renders the TRUSTED side only (the
+    post card badge row's rule): a stranger's report about a person
+    never surfaces.
+
+- KNOWN DEVIATION (spec sentence, review round both axes): the
+  spec's "What this is not" says a muted person's labels about you
+  "never see them rendered - muted-labeler filtering rides the same
+  table" — no label read implements this (handlePostLabels,
+  handlePersonFlags do not consult the mute set). Neither ticket
+  scoped it, and the practical window is narrow (a muted stranger
+  is untrusted anyway; the gap needs a muted person the viewer also
+  trusts). Recorded here rather than half-built: it needs a
+  decision (filter at the read ops, or one shared helper both
+  reads run) and belongs to a follow-up ticket if the user wants
+  the spec sentence honored.
+
+- Review round (spec axis APPROVE, standards axis FIX-FIRST,
+  mechanical): dart format applied to the four touched frontend
+  files; the two p-shape tests moved from moderation's
+  person_label_test.go to pkg/v3/labels/labels_test.go where their
+  Build/Parse siblings live (renamed TestProfileBuildParseRoundTrip
+  / TestBothTargetsResolveAsPost to match the package's unprefixed
+  convention); person_label.go's file-header comment moved off the
+  package clause (godoc concatenated it into moderation's package
+  doc) onto the first declaration; the ingest now parses each
+  kind:1985 once and routes on the parsed label (was: two parses
+  per event, one per adapter); ingestedPersonLabel builds on
+  personLabelFromEvent so one field mapping exists (was: a
+  re-implementation).
+
+- Tests: 2 Go in pkg/v3/labels (profile round trip, both-targets
+  rule - moved there by the standards review), 4 Go in moderation
+  (op contract, wire shape p-tag-no-e, ingest routing p-vs-e with
+  both tables read back, foreign ingest + no-target no-op), 3 Dart
+  (report row opens the person sheet and submits flagPerson with
+  the subject pubkey, own profile has no report row, trusted
+  labels render and untrusted never do).
