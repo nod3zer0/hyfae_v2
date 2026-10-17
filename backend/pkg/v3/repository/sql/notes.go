@@ -127,6 +127,57 @@ func (r *sqlNoteRepo) Delete(ctx context.Context, id string) error {
 	return r.q.DeleteNote(ctx, id)
 }
 
+// DeleteForAuthor is the author-initiated delete body (post-lifecycle
+// ticket 02), the one handler both post.delete and the kind:5 ingest
+// call so a local deletion and an applied ingested deletion cannot
+// drift. One transaction: a delete that stopped halfway would leave
+// the note gone but its tree half-attached (the same coherence the
+// blocked-tag purge runs under). The own-comment exception mirrors
+// BlockTag's: comments this device's user authored survive under a
+// deleted root — their own words, not collateral — and reads skip
+// orphans anyway. Edition edges whose original cascades in SQL; the
+// reverse direction (this note AS an edition) has no FK by design
+// (the schema's backfill-survival reasoning), so DeletePostEditionsFor
+// clears those rows explicitly.
+func (r *sqlNoteRepo) DeleteForAuthor(ctx context.Context, id, ownPubkey string) (int, error) {
+	deleted := 0
+	err := withTx(ctx, r.pool, r.q, func(q *db.Queries) error {
+		tree, err := q.ListNoteTree(ctx, id)
+		if err != nil {
+			return err
+		}
+		seen := make(map[string]struct{}, len(tree))
+		for _, noteID := range tree {
+			if _, dup := seen[noteID]; dup {
+				continue
+			}
+			seen[noteID] = struct{}{}
+			// The own-comment exception: only the tree's descendants
+			// are eligible (the root was just verified as the
+			// author's own post by the caller — the op's own check,
+			// not re-derived here). ownPubkey is always a real key:
+			// both callers pass one (the local identity), never "".
+			if noteID != id {
+				owner, err := q.GetNoteAuthor(ctx, noteID)
+				if err == nil && owner == ownPubkey {
+					continue
+				}
+			}
+			// The reverse-direction edition edges die with the note
+			// (no FK by design); the original_id direction cascades.
+			if err := q.DeletePostEditionsFor(ctx, noteID); err != nil {
+				return err
+			}
+			if err := q.DeleteNote(ctx, noteID); err != nil {
+				return err
+			}
+			deleted++
+		}
+		return nil
+	})
+	return deleted, err
+}
+
 func (r *sqlNoteRepo) List(ctx context.Context) ([]network.Note, error) {
 	var notes []network.Note
 	err := withTx(ctx, r.pool, r.q, func(q *db.Queries) error {

@@ -3521,6 +3521,30 @@
   "@postOptionsEdit": {
     "description": "Row in the post's overflow menu (own posts only): opens the composer prefilled with the post's text and language to publish a corrected edition of it."
   },
+  "postOptionsDelete": "Delete",
+  "@postOptionsDelete": {
+    "description": "Row in the post's overflow menu (own posts only, post-lifecycle ticket 02): permanently deletes the post — locally and, over the wire, a NIP-09 kind:5 asking relays to forget it."
+  },
+  "postDeleteConfirmTitle": "Delete this post?",
+  "@postDeleteConfirmTitle": {
+    "description": "Title of the own-post delete confirmation dialog (post-lifecycle ticket 02)."
+  },
+  "postDeleteConfirmBody": "This removes the post and the comments it holds from your device, and asks relays to forget it. This cannot be undone.",
+  "@postDeleteConfirmBody": {
+    "description": "Body of the own-post delete confirmation dialog (post-lifecycle ticket 02)."
+  },
+  "postDeleteConfirmAction": "Delete",
+  "@postDeleteConfirmAction": {
+    "description": "The destructive confirm button in the own-post delete dialog (post-lifecycle ticket 02)."
+  },
+  "postDeleted": "Post deleted",
+  "@postDeleted": {
+    "description": "Snackbar after the own-post delete was applied locally (post-lifecycle ticket 02)."
+  },
+  "postDeleteFailed": "Could not delete the post",
+  "@postDeleteFailed": {
+    "description": "Snackbar when the own-post delete was rejected by the engine (post-lifecycle ticket 02)."
+  },
   "wikiAutocompleteHeading": "Link to an article",
   "@wikiAutocompleteHeading": {
     "description": "Heading of the [[ autocomplete overlay in the wiki editor: locally-held articles matching the typed label."

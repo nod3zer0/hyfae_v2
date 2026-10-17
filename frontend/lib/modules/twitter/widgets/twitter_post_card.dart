@@ -41,6 +41,7 @@ import '../edition_display.dart';
 import '../media_viewer_screen.dart';
 import '../post_debug_screen.dart';
 import '../twitter_compose_screen.dart';
+import '../twitter_feed_provider.dart';
 import '../twitter_post_screen.dart';
 import '../post_wiki_context_provider.dart';
 
@@ -54,6 +55,7 @@ class TwitterPostCard extends ConsumerStatefulWidget {
     this.onTapAuthor,
     this.onTapTag,
     this.onRated,
+    this.onDeleted,
     this.initialEdition,
   });
 
@@ -88,6 +90,15 @@ class TwitterPostCard extends ConsumerStatefulWidget {
   /// post's new aggregate instead of the stale one; lvp-finishing
   /// ticket 03's symptom A).
   final VoidCallback? onRated;
+
+  /// Fired after the options sheet's Delete confirmed and the engine
+  /// applied it (post-lifecycle ticket 02). The host owns the removal
+  /// UX — the feed screens refresh their provider (the post, its
+  /// comments, and any engagement ripple vanish with one re-fetch),
+  /// the thread screen pops itself (the post it was showing is gone).
+  /// Nullable: cards hosted without one (the profile shelf) simply
+  /// leave the delete's effect to the next natural re-fetch.
+  final VoidCallback? onDeleted;
 
   @override
   ConsumerState<TwitterPostCard> createState() => _TwitterPostCardState();
@@ -234,11 +245,9 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
   /// reads the feed row's live counters — fresher than the
   /// side-load's copy — so the merged count never falls below what
   /// the feed row itself showed.
-  int get _groupReplyCount =>
-      _countOverGroup((Post m) => m.replyCount);
+  int get _groupReplyCount => _countOverGroup((Post m) => m.replyCount);
 
-  int get _groupRepostCount =>
-      _countOverGroup((Post m) => m.repostCount);
+  int get _groupRepostCount => _countOverGroup((Post m) => m.repostCount);
 
   /// The trust badge a grouped card renders: the rater-weighted mean
   /// of the members' quality means (the same 0-5 scale the feed row's
@@ -250,8 +259,12 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
     double weighted = 0;
     int raters = 0;
     for (final Post m in members) {
-      final double? score = m.id == widget.post.id ? widget.post.wotScore : m.wotScore;
-      final int count = m.id == widget.post.id ? widget.post.likeCount : m.likeCount;
+      final double? score = m.id == widget.post.id
+          ? widget.post.wotScore
+          : m.wotScore;
+      final int count = m.id == widget.post.id
+          ? widget.post.likeCount
+          : m.likeCount;
       if (score == null || count <= 0) continue;
       weighted += score * count;
       raters += count;
@@ -268,7 +281,8 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
     if (members == null || members.length < 2) return read(widget.post);
     return members.fold<int>(
       0,
-      (int sum, Post m) => sum + (m.id == widget.post.id ? read(widget.post) : read(m)),
+      (int sum, Post m) =>
+          sum + (m.id == widget.post.id ? read(widget.post) : read(m)),
     );
   }
 
@@ -520,8 +534,7 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                             display.lang!.isNotEmpty) ...<Widget>[
                           const SizedBox(width: 6),
                           Tooltip(
-                            message:
-                                l10n.postLanguageSemantics(display.lang!),
+                            message: l10n.postLanguageSemantics(display.lang!),
                             child: Container(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 4,
@@ -590,8 +603,9 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                         _EditionChip(
                           label: (member.lang ?? '?').toUpperCase(),
                           active: member.id == display.id,
-                          semanticsLabel:
-                              l10n.postLanguageSemantics(member.lang ?? ''),
+                          semanticsLabel: l10n.postLanguageSemantics(
+                            member.lang ?? '',
+                          ),
                           onTap: () =>
                               setState(() => _selectedEdition = member),
                         ),
@@ -670,10 +684,7 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                             sigmaX: 12,
                             sigmaY: 12,
                           ),
-                          child: Text(
-                            display.content,
-                            style: HyfaeText.body,
-                          ),
+                          child: Text(display.content, style: HyfaeText.body),
                         ),
                       )
                     : _buildProse(),
@@ -1049,8 +1060,8 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
     // explicitly excludes, so the row is absent, not disabled.
     final String? selfPubkey =
         (ref.read(identityProvider).value?['pubkey']) as String?;
-    final bool isOwn = selfPubkey != null &&
-        selfPubkey == _displayPost.author.pubkey;
+    final bool isOwn =
+        selfPubkey != null && selfPubkey == _displayPost.author.pubkey;
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: HyfaeColors.card,
@@ -1078,9 +1089,8 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                   Navigator.of(sheetContext).pop();
                   Navigator.of(context).push(
                     MaterialPageRoute<void>(
-                      builder: (_) => TwitterComposeScreen(
-                        editOf: _displayPost,
-                      ),
+                      builder: (_) =>
+                          TwitterComposeScreen(editOf: _displayPost),
                     ),
                   );
                 },
@@ -1105,11 +1115,31 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                   // language as its original is noise on the wire).
                   Navigator.of(context).push(
                     MaterialPageRoute<void>(
-                      builder: (_) => TwitterComposeScreen(
-                        translateOf: _displayPost,
-                      ),
+                      builder: (_) =>
+                          TwitterComposeScreen(translateOf: _displayPost),
                     ),
                   );
+                },
+              ),
+            // "Delete" is own-posts-only, and destructive: a confirm
+            // dialog (the block-tag precedent — one tap on this row is
+            // one slip of the thumb away from permanent). The backend
+            // removes the post, its held comment tree, and its
+            // edition edges, then publishes a NIP-09 kind:5 asking
+            // relays to forget.
+            if (isOwn)
+              ListTile(
+                leading: const Icon(
+                  Icons.delete_outline,
+                  color: HyfaeColors.red,
+                ),
+                title: Text(
+                  l10n.postOptionsDelete,
+                  style: const TextStyle(color: HyfaeColors.red, fontSize: 13),
+                ),
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  _confirmDeletePost();
                 },
               ),
             ListTile(
@@ -1207,6 +1237,65 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(l10n.blockTagFailed),
+          backgroundColor: HyfaeColors.red,
+        ),
+      );
+    }
+  }
+
+  /// The own-post delete (post-lifecycle ticket 02): confirm, then
+  /// post.delete — the engine removes the post and its held comment
+  /// tree locally and publishes a NIP-09 kind:5 naming it. A delete
+  /// that applied locally but failed to publish still counts as
+  /// deleted (local state is authoritative, the create/repost
+  /// lesson); only an engine rejection (someone else's post, an
+  /// unheld id, a timeout) surfaces as failure.
+  Future<void> _confirmDeletePost() async {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final bool? ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: HyfaeColors.card,
+        title: Text(
+          l10n.postDeleteConfirmTitle,
+          style: const TextStyle(color: HyfaeColors.text, fontSize: 15),
+        ),
+        content: Text(
+          l10n.postDeleteConfirmBody,
+          style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 12),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(
+              l10n.commonCancel,
+              style: const TextStyle(color: HyfaeColors.textMuted),
+            ),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(
+              l10n.postDeleteConfirmAction,
+              style: const TextStyle(color: HyfaeColors.red),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    final bool deleted = await ref
+        .read(twitterFeedProvider.notifier)
+        .deletePost(_displayPost.id);
+    if (!mounted) return;
+    if (deleted) {
+      widget.onDeleted?.call();
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(l10n.postDeleted)));
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(l10n.postDeleteFailed),
           backgroundColor: HyfaeColors.red,
         ),
       );

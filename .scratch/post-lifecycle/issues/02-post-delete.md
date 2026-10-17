@@ -1,6 +1,6 @@
 # 02: Post delete (NIP-09 kind:5)
 
-Status: open
+Status: resolved
 
 ## What to build
 
@@ -92,3 +92,84 @@ Spec: `.scratch/post-lifecycle/spec.md` (D2–D4).
   edition-edge cleanup, ratings cascade.
 - Dart: options sheet shows Delete only on own posts; confirm-then-
   provider-call; conformance test green post-manifest-regen.
+
+## Comments (resolution)
+
+Implemented on jj change synnsrox. Deviations and judgement calls,
+with reasons:
+
+- **No `applyDeletion` helper.** The ticket asked for one shared body
+  called by both the op and the ingest handler. In practice the two
+  call sites have different preconditions (the op looks the note up
+  first to check authorship and errors loudly on foreign/unheld ids;
+  the ingest handler must continue, not error, on exactly those same
+  cases), so the shared body is the repository's
+  `NoteRepository.DeleteForAuthor(ctx, id, ownPubkey)` — one SQL
+  transaction (tree walk + per-note edition-edge cleanup + delete)
+  both paths call. The drift the ticket guarded against is still
+  guarded: there is exactly one deletion body, in the repository.
+- **`post_reposts` choice: leave them.** No FK cascade exists on
+  `post_reposts`; the rows stay (a counter over nothing, and count
+  queries join over held posts anyway — the ticket's own fallback
+  option).
+- **Confirm-dialog copy drops the ticket's "ratings history is kept"
+  clause.** The ticket's sketch predated the D2.4 amendment (ratings
+  CASCADE with the delete, schema.sql:97); saying "kept" in the dialog
+  would be false. The copy says what actually happens: the post and
+  its held comments go, relays are asked to forget. Ratings are simply
+  not mentioned.
+- **Ingest tree-exception key: `p.self` (caught in review).** The first
+  implementation passed `evt.PubKey` — the remote deleter — inverting
+  spec D3 on the ingest side (the deleter's comments survived while
+  the local user's died). The op path never sees the difference (there
+  the deleter IS the local user), which is why only the review caught
+  it; the ingest test now pins the local user's own comment surviving
+  under a stranger's deleted root.
+- **Frontend hosts wire `onDeleted`**: All feed refreshes its
+  provider (the deletePost call already optimistically drops the post
+  from the All feed's state), the thread screen pops when the ROOT is
+  deleted and re-fetches when a REPLY is deleted, the profile shelf
+  passes nothing (next natural re-fetch covers it — the card's
+  doc-comment records this).
+- **Standards-review judgement calls kept as-is (with reasons).**
+  (1) No `applyDeletion` helper in post.go: the shared body is the
+  repository's DeleteForAuthor; the author-match precondition lives at
+  the two call sites because their failure modes differ (op errors,
+  ingest continues) — a future third caller must know the rule, which
+  this ticket records. (2) deletePost copies createPost's
+  request-correlation shape rather than extracting a shared
+  send-and-await helper — the copy is deliberate scope containment;
+  extracting a helper shared with create would ripple create's 'ack'
+  contract into a bool-returning call site (the exact premature-true
+  hazard deletePost avoids by NOT matching ack). (3) The card's
+  _confirmDeletePost reaches twitterFeedProvider directly instead of
+  taking the delete call as a parameter like onDeleted: today the All
+  feed's controller is the only engine-call path (the optimistic drop
+  only applies there); making the card host-neutral would need the
+  delete surfaced through every host's provider first — worth doing
+  when a non-All host wants its own optimistic removal. (4) The feed
+  screen's onDeleted refresh after deletePost's own _requestInitialFeed
+  is one redundant round trip; kept because onDeleted is the host's
+  generic hook (the thread screen pops, the reply path re-fetches) and
+  special-casing the All feed host would couple the card to the
+  provider families. (5) The large reformat churn in
+  twitter_feed_screen/twitter_post_screen is dart format's doing on
+  files the onDeleted wiring touched.
+- **Manifest regen gotcha found**: `apidocgen` with only `-ops-out`
+  silently writes nothing — `main.go` returns early when `-out` is
+  empty, before the ops-out write. Worked around by passing
+  `-out` to a temp file. The tool bug itself is out of scope here;
+  worth its own tiny ticket later.
+
+Tests: 4 Go (op contract incl. foreign/unheld rejection,
+publish-shape via RecordingNet, tree totality + own-comment
+exception + edition-edge cleanup in one scenario test,
+apply-local-when-publish-fails, ingest author-match/unheld/stranger
+no-ops) and 3 Dart (own-post-only row, confirm-then-send + onDeleted
++ payload id, engine-rejection snackbar). The ratings-cascade
+acceptance point is covered by the FK itself (schema.sql:97) plus the
+repository sql suite, not re-pinned in the post suite. The harness's
+`newUser` widened from `*FakeNetwork` to a `testNet` interface so
+`RecordingNet` fits without unwrapping (moderation_test.go's own
+pattern). Full backend tree green, 367 frontend tests green (+3),
+analyze at the 8-info baseline.

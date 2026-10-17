@@ -2,9 +2,9 @@ package post_test
 
 import (
 	"context"
-	"fmt"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -36,7 +36,15 @@ type user struct {
 	notifier *module.MemoryNotifier
 }
 
-func newUser(t *testing.T, net *enginetest.FakeNetwork) *user {
+// testNet is everything newUser needs from a network: the publisher
+// the engine sends through and the registration hook both FakeNetwork
+// and RecordingNet provide.
+type testNet interface {
+	Register(e *engine.Engine)
+	Publish(ctx context.Context, evt nostr.Event) error
+}
+
+func newUser(t *testing.T, net testNet) *user {
 	t.Helper()
 	id, err := identity.Generate()
 	if err != nil {
@@ -1767,5 +1775,255 @@ func TestPost_AuthorsFeedFreshStaysLocal(t *testing.T) {
 	}
 	if len(feed.Posts) != 1 || feed.Posts[0].Note.ID != "fresh-local" {
 		t.Fatalf("feed = %+v, want exactly the fresh local post", feed.Posts)
+	}
+}
+
+// TestPost_DeletePublishesKind5AndRemovesTheTree (post-lifecycle
+// ticket 02): the op signs and publishes a NIP-09 kind:5 naming the
+// target, removes the note and its held comment tree (own comments
+// excepted), and cleans the reverse-direction edition edges so a
+// sibling's editions read no longer lists the deleted member.
+func TestPost_DeletePublishesKind5AndRemovesTheTree(t *testing.T) {
+	net := enginetest.NewRecordingNet()
+	// Both users stand before the post exists: FakeNetwork has no
+	// replay for late joiners, so bob must already be registered to
+	// receive the post and be able to comment on it.
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+
+	var created post.CreateResponse
+	alice.handle(t, "create", post.CreateRequest{Content: "to be deleted", Tags: []string{"golang"}}, &created)
+
+	// A foreign comment under the post (dies with the root) and one of
+	// alice's own (survives: her words, not collateral).
+	bob.handleModule(t, "comment", "create", comment.CreateRequest{
+		RootID:  created.Note.ID,
+		Content: "bob's comment under alice's post",
+	}, nil)
+	alice.handleModule(t, "comment", "create", comment.CreateRequest{
+		RootID:  created.Note.ID,
+		Content: "alice's own comment under her post",
+	}, nil)
+
+	// A rating on the post: it cascades with the note (schema.sql's
+	// standing ON DELETE CASCADE design, D2.4 as amended — the first
+	// spec draft fought this; the schema won).
+	bob.handleModule(t, "rating", "rate", rating.RateRequest{
+		PostID: created.Note.ID, Quality: 0.8}, nil)
+
+	// An edition of the post, published by alice: the sibling the
+	// edition-edge cleanup must stop listing once the original is gone.
+	var edition post.CreateResponse
+	alice.handle(t, "create", post.CreateRequest{
+		Content:     "the translation",
+		TranslateOf: created.Note.ID,
+		Lang:        "cs",
+	}, &edition)
+	var editions post.EditionsResponse
+	alice.handle(t, "editions", post.EditionsRequest{ID: edition.Note.ID}, &editions)
+	if len(editions.Editions) != 2 {
+		t.Fatalf("editions before delete = %d members, want 2", len(editions.Editions))
+	}
+
+	var resp post.DeleteResponse
+	alice.handle(t, "delete", post.DeleteRequest{ID: created.Note.ID}, &resp)
+	if !resp.Deleted || resp.NotesGone != 2 {
+		t.Fatalf("delete response = %+v, want deleted with 2 notes gone (root + bob's comment)", resp)
+	}
+	if !resp.Published {
+		t.Fatalf("delete response = %+v, want published=true on a healthy network", resp)
+	}
+
+	// The wire asked relays to forget: exactly one kind:5, naming the
+	// target, signed by alice.
+	del := net.OfKind(nostr.KindDeletion)
+	if len(del) != 1 {
+		t.Fatalf("published %d kind:5 events, want exactly 1", len(del))
+	}
+	e := del[0]
+	if e.PubKey != alice.pubkey() {
+		t.Fatalf("kind:5 pubkey = %s, want alice's %s", e.PubKey, alice.pubkey())
+	}
+	if tag := e.Tags.Find("e"); len(tag) < 2 || tag[1] != created.Note.ID {
+		t.Fatalf("kind:5 e-tag = %v, want the deleted post's id", e.Tags.Find("e"))
+	}
+
+	// The note is gone; alice's own comment survives (positively:
+	// NotesGone == 2 above only implies the exception fired).
+	if _, err := alice.store.Notes().Get(context.Background(), created.Note.ID); err == nil {
+		t.Fatal("deleted post is still retrievable")
+	}
+	aliceComments, err := alice.store.Notes().ListByRoot(context.Background(), created.Note.ID)
+	if err != nil {
+		t.Fatalf("ListByRoot after delete: %v", err)
+	}
+	if len(aliceComments) != 1 || aliceComments[0].Content != "alice's own comment under her post" {
+		contents := make([]string, 0, len(aliceComments))
+		for _, n := range aliceComments {
+			contents = append(contents, n.Content)
+		}
+		t.Fatalf("own comments under the deleted root = %v, want only alice's own", contents)
+	}
+	alice.handle(t, "editions", post.EditionsRequest{ID: edition.Note.ID}, &editions)
+	if len(editions.Editions) != 1 || editions.Editions[0].ID != edition.Note.ID {
+		t.Fatalf("editions after delete = %+v, want only the surviving edition", editions.Editions)
+	}
+
+	// The rating followed the note down (FK cascade, D2.4).
+	var rated rating.GetResponse
+	bob.handleModule(t, "rating", "get", rating.GetRequest{PostID: created.Note.ID}, &rated)
+	if rated.Rated {
+		t.Fatal("rating on the deleted post still reads as rated")
+	}
+}
+
+// TestPost_DeleteRejectsForeignAndUnknownTargets: only one's own held
+// posts are deletable — someone else's id and an unheld id are errors,
+// never silent no-ops.
+func TestPost_DeleteRejectsForeignAndUnknownTargets(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+
+	var created post.CreateResponse
+	bob.handle(t, "create", post.CreateRequest{Content: "bob's words"}, &created)
+
+	payload, _ := json.Marshal(post.DeleteRequest{ID: created.Note.ID})
+	if _, err := alice.engine.Handle(context.Background(), "post", "delete", payload); err == nil {
+		t.Fatal("delete of another author's post succeeded, want an error")
+	}
+
+	payload, _ = json.Marshal(post.DeleteRequest{ID: "never-existed"})
+	if _, err := alice.engine.Handle(context.Background(), "post", "delete", payload); err == nil {
+		t.Fatal("delete of an unheld id succeeded, want an error")
+	}
+}
+
+// TestPost_DeleteAppliesLocallyWhenPublishFails: the
+// successful-but-unpublished contract — local state is authoritative.
+func TestPost_DeleteAppliesLocallyWhenPublishFails(t *testing.T) {
+	id, err := identity.Generate()
+	if err != nil {
+		t.Fatalf("identity.Generate: %v", err)
+	}
+	store, err := sqlstore.NewStore(":memory:")
+	if err != nil {
+		t.Fatalf("sqlstore.NewStore: %v", err)
+	}
+	defer store.Close()
+	e, err := engine.New(map[string]module.ModuleInfo{
+		"post": (&post.Post{}).HyfaeModule(),
+	}, engine.WithSigner(id.Signer), engine.WithPublisher(failPublisher{}), engine.WithStore(store))
+	if err != nil {
+		t.Fatalf("engine.New: %v", err)
+	}
+	defer e.Shutdown(context.Background())
+
+	var created post.CreateResponse
+	payload, _ := json.Marshal(post.CreateRequest{Content: "hi"})
+	out, err := e.Handle(context.Background(), "post", "create", payload)
+	if err != nil {
+		t.Fatalf("Handle(create): %v", err)
+	}
+	_ = json.Unmarshal(out, &created)
+
+	payload, _ = json.Marshal(post.DeleteRequest{ID: created.Note.ID})
+	out, err = e.Handle(context.Background(), "post", "delete", payload)
+	if err != nil {
+		t.Fatalf("Handle(delete): %v, want a successful (if unpublished) delete", err)
+	}
+	var resp post.DeleteResponse
+	_ = json.Unmarshal(out, &resp)
+	if !resp.Deleted || resp.Published {
+		t.Fatalf("delete response = %+v, want deleted locally with published=false", resp)
+	}
+	if _, err := store.Notes().Get(context.Background(), created.Note.ID); err == nil {
+		t.Fatal("post still retrievable after an unpublished delete")
+	}
+}
+
+// TestPost_IngestedKind5FromTheAuthorDeletes (post-lifecycle ticket
+// 02): a kind:5 arriving over the wire from the target's author
+// removes the held note; from anyone else it does nothing; for an
+// unheld id it does nothing.
+func TestPost_IngestedKind5FromTheAuthorDeletes(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+
+	var created post.CreateResponse
+	alice.handle(t, "create", post.CreateRequest{Content: "alice's post", Tags: []string{"golang"}}, &created)
+	// Wait-free: FakeNetwork delivers synchronously, so bob already
+	// holds alice's post here.
+
+	// Bob's own comment under alice's post: spec D3's own-comment
+	// exception on the INGEST side — the local user's words survive
+	// someone else's deleted root. A third-party comment (alice's)
+	// under the same root is collateral and dies with it.
+	bob.handleModule(t, "comment", "create", comment.CreateRequest{
+		RootID:  created.Note.ID,
+		Content: "bob's own comment under alice's post",
+	}, nil)
+	alice.handleModule(t, "comment", "create", comment.CreateRequest{
+		RootID:  created.Note.ID,
+		Content: "alice's comment under her own post",
+	}, nil)
+
+	// A stranger's kind:5 naming the post: nothing may happen.
+	strangerEvt := nostr.Event{
+		PubKey:    bob.pubkey(),
+		Kind:      nostr.KindDeletion,
+		CreatedAt: nostr.Now(),
+		Tags:      nostr.Tags{{"e", created.Note.ID}},
+	}
+	if err := net.Publish(context.Background(), strangerEvt); err != nil {
+		t.Fatalf("publish stranger kind:5: %v", err)
+	}
+	if _, err := bob.store.Notes().Get(context.Background(), created.Note.ID); err != nil {
+		t.Fatal("stranger's kind:5 removed alice's post from bob's store")
+	}
+
+	// The author's kind:5: bob applies it.
+	authorEvt := nostr.Event{
+		PubKey:    alice.pubkey(),
+		Kind:      nostr.KindDeletion,
+		CreatedAt: nostr.Now(),
+		Tags:      nostr.Tags{{"e", created.Note.ID}},
+	}
+	if err := net.Publish(context.Background(), authorEvt); err != nil {
+		t.Fatalf("publish author kind:5: %v", err)
+	}
+	if _, err := bob.store.Notes().Get(context.Background(), created.Note.ID); err == nil {
+		t.Fatal("author's kind:5 did not remove the post from bob's store")
+	}
+
+	// The tree followed the root, except bob's own words: the ingest
+	// path's own-comment exception keys on THIS device's user (spec
+	// D3), not the remote deleter — the earlier evt.PubKey keying
+	// inverted the rule (the deleter's comments survived while the
+	// local user's died). ListByRoot still answers for a deleted root
+	// (the walk is over the notes table, not a held-root check), so
+	// the survivors read out directly.
+	bobComments, err := bob.store.Notes().ListByRoot(context.Background(), created.Note.ID)
+	if err != nil {
+		t.Fatalf("ListByRoot after delete: %v", err)
+	}
+	if len(bobComments) != 1 || bobComments[0].Content != "bob's own comment under alice's post" {
+		contents := make([]string, 0, len(bobComments))
+		for _, n := range bobComments {
+			contents = append(contents, n.Content)
+		}
+		t.Fatalf("comments under the deleted root = %v, want only bob's own", contents)
+	}
+
+	// A kind:5 for an id nobody holds: a no-op, not an error.
+	ghostEvt := nostr.Event{
+		PubKey:    alice.pubkey(),
+		Kind:      nostr.KindDeletion,
+		CreatedAt: nostr.Now(),
+		Tags:      nostr.Tags{{"e", "never-held-anywhere"}},
+	}
+	if err := net.Publish(context.Background(), ghostEvt); err != nil {
+		t.Fatalf("publish ghost kind:5: %v", err)
 	}
 }

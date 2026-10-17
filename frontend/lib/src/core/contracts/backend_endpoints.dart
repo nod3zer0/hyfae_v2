@@ -81,6 +81,11 @@ abstract final class BackendEndpoints {
   static const String postTombstone = 'tombstone';
   static const String postEditions = 'editions';
 
+  // Author-initiated delete (post-lifecycle ticket 02): signs and
+  // publishes a NIP-09 kind:5 naming the post, then removes it (and its
+  // held comment tree, foreign comments included) locally.
+  static const String postDelete = 'delete';
+
   // kind-0 profile metadata (kind-0-profiles ticket 03): NIP-01 names
   // and avatars, ingested from the standard kind-0 event.
   static const String profileGet = 'get';
@@ -313,6 +318,7 @@ abstract final class BackendEndpoints {
       postFetchById,
       postTombstone,
       postEditions,
+      postDelete,
     ],
     wikiModule: [
       wikiTrending,
@@ -350,8 +356,19 @@ abstract final class BackendEndpoints {
     ],
     friendshipModule: [friendshipList, friendshipRequest, friendshipRespond],
     followModule: [followList, followAdd, followRemove],
-    relayModule: [relayList, relayAdd, relayRemove, relaySetType, relaySetEnabled],
-    rendezvousModule: [rendezvousCoverageGet, rendezvousWantlistBroadcast, rendezvousContribution, rendezvousGraph],
+    relayModule: [
+      relayList,
+      relayAdd,
+      relayRemove,
+      relaySetType,
+      relaySetEnabled,
+    ],
+    rendezvousModule: [
+      rendezvousCoverageGet,
+      rendezvousWantlistBroadcast,
+      rendezvousContribution,
+      rendezvousGraph,
+    ],
     swarmModule: [
       swarmStatus,
       swarmStart,
@@ -369,7 +386,11 @@ abstract final class BackendEndpoints {
     bazaarModule: [bazaarItemsList],
     topicModule: [topicSignal, topicCandidates, topicRetract],
     dmModule: [dmSend, dmHistory, dmConversations],
-    notificationModule: [notificationList, notificationMarkRead, notificationRaise],
+    notificationModule: [
+      notificationList,
+      notificationMarkRead,
+      notificationRaise,
+    ],
     moderationModule: [
       moderationFlag,
       moderationPostLabels,

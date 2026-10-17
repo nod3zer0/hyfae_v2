@@ -128,7 +128,9 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
       setState(() {
         _rootPost = PostSerializer.fromJson(postPayload);
         if (repliesPayload['comments'] != null) {
-          _replies = PostSerializer.fromNoteList(repliesPayload['comments'] as List);
+          _replies = PostSerializer.fromNoteList(
+            repliesPayload['comments'] as List,
+          );
         }
         if (repairsPayload['disputes'] != null) {
           _tagRepairs = repairsPayload['disputes'] as List<dynamic>;
@@ -140,9 +142,14 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
       // is exactly where strangers surface). One best-effort ask for the
       // authors still on the npub fallback; whatever it ingests shows on
       // the next re-fetch of this thread.
-      unawaited(_backfillProfiles(
-        [_rootPost, ..._replies].where((p) => p != null).cast<Post>().toList(),
-      ));
+      unawaited(
+        _backfillProfiles(
+          [
+            _rootPost,
+            ..._replies,
+          ].where((p) => p != null).cast<Post>().toList(),
+        ),
+      );
     } catch (e) {
       // A dead reference under a blocked tag (wayfinder ticket 03):
       // post.get fails, but the tombstone read names the tag, and the
@@ -200,9 +207,7 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
     });
     try {
       if (tag != null) {
-        await ref
-            .read(blockedTagsProvider.notifier)
-            .unblockTag(tag);
+        await ref.read(blockedTagsProvider.notifier).unblockTag(tag);
         ref.invalidate(tagCountsProvider);
       }
       await EngineHelper.sendCommand(
@@ -221,7 +226,6 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
       }
     }
   }
-
 
   /// The feed provider's own backfill idiom (kind-0-profiles ticket 03):
   /// authors whose nickname came back as the npub fallback are worth one
@@ -246,9 +250,12 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
     if (mounted) _fetchPostAndReplies();
   }
 
-  void _setReplyTarget(Post target) {    setState(() {
+  void _setReplyTarget(Post target) {
+    setState(() {
       _replyTargetId = target.id;
-      _replyTargetLabel = target.id == widget.postId ? null : (target.author.nickname ?? 'anon');
+      _replyTargetLabel = target.id == widget.postId
+          ? null
+          : (target.author.nickname ?? 'anon');
     });
     FocusScope.of(context).requestFocus(_replyFocusNode);
   }
@@ -268,19 +275,32 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
     return map;
   }
 
-  List<Widget> _buildReplyTree(String parentId, Map<String, List<Post>> childrenOf, int depth) {
+  List<Widget> _buildReplyTree(
+    String parentId,
+    Map<String, List<Post>> childrenOf,
+    int depth,
+  ) {
     final children = childrenOf[parentId] ?? const [];
     return [
       for (final reply in children) ...[
         Padding(
           padding: EdgeInsets.only(
-            left: (depth * _indentPerLevel).clamp(0, _maxVisualIndentLevels * _indentPerLevel),
+            left: (depth * _indentPerLevel).clamp(
+              0,
+              _maxVisualIndentLevels * _indentPerLevel,
+            ),
           ),
           child: TwitterPostCard(
             post: reply.copyWith(replyCount: childrenOf[reply.id]?.length ?? 0),
             onOpen: () {},
             onStartThread: (Post displayed) => _setReplyTarget(displayed),
             onRated: _fetchPostAndReplies,
+            // Deleting a reply re-fetches the thread — a deleted
+            // subtree's siblings and the root's reply count need the
+            // reconciliation; the card's optimistic removal already
+            // handled the immediate vanish in the feed below this
+            // route.
+            onDeleted: _fetchPostAndReplies,
           ),
         ),
         ..._buildReplyTree(reply.id, childrenOf, depth + 1),
@@ -331,16 +351,14 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
         final messenger = ScaffoldMessenger.of(context);
         await _fetchPostAndReplies();
         if (mounted) {
-          messenger.showSnackBar(
-            SnackBar(content: Text(l10n.threadReplySent)),
-          );
+          messenger.showSnackBar(SnackBar(content: Text(l10n.threadReplySent)));
         }
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(l10n.threadReplyFailed('$e'))),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(l10n.threadReplyFailed('$e'))));
       }
     } finally {
       if (mounted) {
@@ -377,14 +395,18 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
                     l10n.threadBlockedTagTitle(_blockedTag!),
                     textAlign: TextAlign.center,
                     style: const TextStyle(
-                        color: HyfaeColors.textDim, fontSize: 13),
+                      color: HyfaeColors.textDim,
+                      fontSize: 13,
+                    ),
                   ),
                   const SizedBox(height: 12),
                   Text(
                     l10n.threadBlockedTagBody(_blockedTag!),
                     textAlign: TextAlign.center,
                     style: const TextStyle(
-                        color: HyfaeColors.textDim, fontSize: 11),
+                      color: HyfaeColors.textDim,
+                      fontSize: 11,
+                    ),
                   ),
                   const SizedBox(height: 12),
                   Wrap(
@@ -394,20 +416,27 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
                     children: <Widget>[
                       TextButton.icon(
                         onPressed: () => _fetchAnyway(),
-                        icon: const Icon(Icons.download,
-                            size: 16, color: HyfaeColors.accent),
-                        label: Text(l10n.threadFetchAnyway,
-                            style: const TextStyle(color: HyfaeColors.accent)),
+                        icon: const Icon(
+                          Icons.download,
+                          size: 16,
+                          color: HyfaeColors.accent,
+                        ),
+                        label: Text(
+                          l10n.threadFetchAnyway,
+                          style: const TextStyle(color: HyfaeColors.accent),
+                        ),
                       ),
                       TextButton.icon(
-                        onPressed: () =>
-                            _fetchAnyway(unblockTag: _blockedTag),
-                        icon: const Icon(Icons.block_flipped,
-                            size: 16, color: HyfaeColors.accent),
+                        onPressed: () => _fetchAnyway(unblockTag: _blockedTag),
+                        icon: const Icon(
+                          Icons.block_flipped,
+                          size: 16,
+                          color: HyfaeColors.accent,
+                        ),
                         label: Text(
-                            l10n.threadUnblockTagAndFetch(_blockedTag!),
-                            style:
-                                const TextStyle(color: HyfaeColors.accent)),
+                          l10n.threadUnblockTagAndFetch(_blockedTag!),
+                          style: const TextStyle(color: HyfaeColors.accent),
+                        ),
                       ),
                     ],
                   ),
@@ -419,20 +448,32 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
               padding: const EdgeInsets.all(16),
               child: Column(
                 children: <Widget>[
-                  const Icon(Icons.error_outline,
-                      size: 40, color: HyfaeColors.red),
+                  const Icon(
+                    Icons.error_outline,
+                    size: 40,
+                    color: HyfaeColors.red,
+                  ),
                   const SizedBox(height: 8),
-                  Text('$_error',
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                          color: HyfaeColors.textDim, fontSize: 13)),
+                  Text(
+                    '$_error',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: HyfaeColors.textDim,
+                      fontSize: 13,
+                    ),
+                  ),
                   const SizedBox(height: 12),
                   TextButton.icon(
                     onPressed: _fetchPostAndReplies,
-                    icon: const Icon(Icons.refresh,
-                        size: 18, color: HyfaeColors.accent),
-                    label: Text(l10n.commonRetry,
-                        style: const TextStyle(color: HyfaeColors.accent)),
+                    icon: const Icon(
+                      Icons.refresh,
+                      size: 18,
+                      color: HyfaeColors.accent,
+                    ),
+                    label: Text(
+                      l10n.commonRetry,
+                      style: const TextStyle(color: HyfaeColors.accent),
+                    ),
                   ),
                 ],
               ),
@@ -440,7 +481,9 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
           else if (_loading && _rootPost == null)
             const Padding(
               padding: EdgeInsets.all(24),
-              child: Center(child: CircularProgressIndicator(color: HyfaeColors.accent)),
+              child: Center(
+                child: CircularProgressIndicator(color: HyfaeColors.accent),
+              ),
             )
           else if (_rootPost != null) ...[
             Builder(
@@ -462,6 +505,16 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
                   // is displayed at the moment "Thread" was tapped.
                   onStartThread: (Post displayed) => _setReplyTarget(displayed),
                   onRated: _fetchPostAndReplies,
+                  // Deleting the thread's root post leaves this screen
+                  // nothing to show — the delete handler already
+                  // refreshed whatever feed lies beneath this route;
+                  // popping returns to it rather than to a "post not
+                  // found" error state.
+                  onDeleted: () {
+                    if (mounted) {
+                      Navigator.of(context).pop();
+                    }
+                  },
                 );
               },
             ),
@@ -499,7 +552,8 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
                     const SizedBox(height: 4),
                     ..._tagRepairs.map((repair) {
                       final r = repair as Map<String, dynamic>;
-                      final disputer = (r['disputerPubkey']?.toString() ?? 'anon');
+                      final disputer =
+                          (r['disputerPubkey']?.toString() ?? 'anon');
                       final disputerShort = npub.shortPubkey(disputer);
                       final tag = r['tag']?.toString() ?? '';
                       final status = r['status']?.toString() ?? '';
@@ -509,23 +563,48 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
                         decoration: BoxDecoration(
                           color: HyfaeColors.card,
                           borderRadius: BorderRadius.circular(6),
-                          border: Border.all(color: HyfaeColors.border, width: 0.5),
+                          border: Border.all(
+                            color: HyfaeColors.border,
+                            width: 0.5,
+                          ),
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Row(
                               children: [
-                                const Icon(Icons.label_outline, size: 12, color: HyfaeColors.accent),
+                                const Icon(
+                                  Icons.label_outline,
+                                  size: 12,
+                                  color: HyfaeColors.accent,
+                                ),
                                 const SizedBox(width: 4),
-                                Text(disputerShort, style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 10)),
-                                Text(l10n.threadDisputesWord, style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 10)),
+                                Text(
+                                  disputerShort,
+                                  style: const TextStyle(
+                                    color: HyfaeColors.textMuted,
+                                    fontSize: 10,
+                                  ),
+                                ),
+                                Text(
+                                  l10n.threadDisputesWord,
+                                  style: const TextStyle(
+                                    color: HyfaeColors.textMuted,
+                                    fontSize: 10,
+                                  ),
+                                ),
                                 TagChip(tag: tag),
                               ],
                             ),
                             if (status.isNotEmpty) ...[
                               const SizedBox(height: 4),
-                              Text(status, style: const TextStyle(color: HyfaeColors.textDim, fontSize: 11)),
+                              Text(
+                                status,
+                                style: const TextStyle(
+                                  color: HyfaeColors.textDim,
+                                  fontSize: 11,
+                                ),
+                              ),
                             ],
                           ],
                         ),
@@ -541,7 +620,10 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
                     ),
                     child: Text(
                       l10n.threadSuggestTagRepair,
-                      style: const TextStyle(color: HyfaeColors.accent, fontSize: 11),
+                      style: const TextStyle(
+                        color: HyfaeColors.accent,
+                        fontSize: 11,
+                      ),
                     ),
                   ),
                   const SizedBox(height: 4),
@@ -556,8 +638,7 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
                       onOpenPost: (post) {
                         Navigator.of(context).push(
                           MaterialPageRoute<void>(
-                            builder: (_) =>
-                                TwitterPostScreen(postId: post.id),
+                            builder: (_) => TwitterPostScreen(postId: post.id),
                           ),
                         );
                       },
@@ -584,18 +665,20 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
           ],
           Expanded(
             child: _loading
-                ? const Center(child: CircularProgressIndicator(color: HyfaeColors.accent))
+                ? const Center(
+                    child: CircularProgressIndicator(color: HyfaeColors.accent),
+                  )
                 : _replies.isEmpty
-                    ? Center(
-                        child: Text(
-                          l10n.threadNoReplies,
-                          style: const TextStyle(color: HyfaeColors.textDim),
-                        ),
-                      )
-                    : ListView(
-                        padding: const EdgeInsets.symmetric(vertical: 4),
-                        children: _buildReplyTree(widget.postId, childrenOf, 1),
-                      ),
+                ? Center(
+                    child: Text(
+                      l10n.threadNoReplies,
+                      style: const TextStyle(color: HyfaeColors.textDim),
+                    ),
+                  )
+                : ListView(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    children: _buildReplyTree(widget.postId, childrenOf, 1),
+                  ),
           ),
 
           // Intent compass (collapsible, above reply bar)
@@ -614,11 +697,18 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
                     children: [
                       Text(
                         l10n.threadRateThisPost,
-                        style: const TextStyle(fontSize: 10, color: HyfaeColors.textMuted),
+                        style: const TextStyle(
+                          fontSize: 10,
+                          color: HyfaeColors.textMuted,
+                        ),
                       ),
                       GestureDetector(
                         onTap: () => setState(() => _showIntent = false),
-                        child: const Icon(Icons.close, size: 16, color: HyfaeColors.textMuted),
+                        child: const Icon(
+                          Icons.close,
+                          size: 16,
+                          color: HyfaeColors.textMuted,
+                        ),
                       ),
                     ],
                   ),
@@ -652,12 +742,19 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
                   Expanded(
                     child: Text(
                       l10n.threadReplyingTo(_replyTargetLabel!),
-                      style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 11),
+                      style: const TextStyle(
+                        color: HyfaeColors.textMuted,
+                        fontSize: 11,
+                      ),
                     ),
                   ),
                   GestureDetector(
                     onTap: _clearReplyTarget,
-                    child: const Icon(Icons.close, size: 14, color: HyfaeColors.textMuted),
+                    child: const Icon(
+                      Icons.close,
+                      size: 14,
+                      color: HyfaeColors.textMuted,
+                    ),
                   ),
                 ],
               ),
@@ -679,16 +776,21 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
                   child: TextField(
                     controller: _replyController,
                     focusNode: _replyFocusNode,
-                    decoration: InputDecoration(
-                      hintText: l10n.threadReplyHint,
-                    ),
+                    decoration: InputDecoration(hintText: l10n.threadReplyHint),
                   ),
                 ),
                 const SizedBox(width: 8),
                 FilledButton(
                   onPressed: _submitting ? null : _sendReply,
                   child: _submitting
-                      ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: HyfaeColors.accent))
+                      ? const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: HyfaeColors.accent,
+                          ),
+                        )
                       : Text(l10n.threadReplyButton),
                 ),
               ],

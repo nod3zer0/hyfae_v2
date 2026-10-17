@@ -1,7 +1,7 @@
 # Post lifecycle: edit-as-new-edition and NIP-09 delete
 
-Status: **spec drafted, awaiting nothing — decided with the user (2026-11-28
-session): backlog items 2+3 were greenlit for autonomous implementation.**
+Status: **backlog item 2 IMPLEMENTED (tickets 01+02, resolved); backlog
+item 3 (block tiers + report-profile) not yet started.**
 
 Backlog item 2 from the feature-gap discussion
 (`.scratch/feature-gap-analysis/discussion.md`, posting table: "Edit post /

@@ -174,7 +174,10 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
   // network with a want per scroll tick.
   void _onScroll() {
     _scrollDebounce?.cancel();
-    _scrollDebounce = Timer(const Duration(milliseconds: 300), _maybeTriggerBackfill);
+    _scrollDebounce = Timer(
+      const Duration(milliseconds: 300),
+      _maybeTriggerBackfill,
+    );
   }
 
   void _maybeTriggerBackfill() {
@@ -188,8 +191,7 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
     // nothing new). The controller's own guards (loading, exhausted)
     // keep this from firing per scroll tick past the end.
     if (_slice is _DiscoverySlice) {
-      unawaited(
-          ref.read(twitterDiscoveryFeedProvider.notifier).loadMore());
+      unawaited(ref.read(twitterDiscoveryFeedProvider.notifier).loadMore());
       return;
     }
 
@@ -221,7 +223,8 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
     // The census behind the rail's counts (ticket 10): a count is entry
     // into the idea space, never a moderation statement.
     final Map<String, int> tagCounts = <String, int>{
-      for (final TagCountView c in ref.watch(tagCountsProvider('')).value ?? const <TagCountView>[])
+      for (final TagCountView c
+          in ref.watch(tagCountsProvider('')).value ?? const <TagCountView>[])
         c.tag: c.count,
     };
 
@@ -229,8 +232,9 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
     // Home's tag set: every subscribed tag (pins + aggregate
     // members), recomputed per build — pin and aggregate changes
     // re-request on the next build, the family key riding the set.
-    final List<String> subscribed =
-        ref.read(tagAggregatesProvider.notifier).subscribedUnion(pinnedTags);
+    final List<String> subscribed = ref
+        .read(tagAggregatesProvider.notifier)
+        .subscribedUnion(pinnedTags);
     final bool showingAll = _slice is _AllSlice || _slice is _HomeSlice;
     switch (_slice) {
       case _AllSlice():
@@ -257,10 +261,14 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
     // preference passes everything (the filter never engages
     // unbidden); an unspecified lang passes (no language is claimed).
     final List<String> understood = ref.watch(understoodLanguagesProvider);
-    final List<Post> readablePosts =
-        filterByUnderstoodLanguages(feedState.posts, understood);
+    final List<Post> readablePosts = filterByUnderstoodLanguages(
+      feedState.posts,
+      understood,
+    );
     final bool loading = feedState.loading && feedState.posts.isEmpty;
-    final bool empty = !loading && readablePosts.isEmpty &&
+    final bool empty =
+        !loading &&
+        readablePosts.isEmpty &&
         (!showingAll || !ref.watch(wikiTeaserProvider).loading) &&
         (!showingAll || ref.watch(wikiTeaserProvider).articles.isEmpty);
 
@@ -397,7 +405,9 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
               hasScrollBody: false,
               child: Column(
                 children: <Widget>[
-                  Expanded(child: EmptyStatePlaceholder(message: _emptyMessage(l10n))),
+                  Expanded(
+                    child: EmptyStatePlaceholder(message: _emptyMessage(l10n)),
+                  ),
                   // Spec Q21's pointer: an empty All feed is a cold-start
                   // state with a way out, never dead silence. The card is
                   // All-slice-only — the Friends and tag slices already
@@ -405,9 +415,14 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
                   if (_slice is _AllSlice)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(
-                          HyfaeTokens.space4, 0, HyfaeTokens.space4, HyfaeTokens.space4),
+                        HyfaeTokens.space4,
+                        0,
+                        HyfaeTokens.space4,
+                        HyfaeTokens.space4,
+                      ),
                       child: _DiscoverPeopleCard(
-                        onTap: () => setState(() => _slice = const _DiscoverySlice()),
+                        onTap: () =>
+                            setState(() => _slice = const _DiscoverySlice()),
                       ),
                     ),
                 ],
@@ -415,38 +430,42 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
             ),
           if (showingAll) _wikiTeasersSliver(),
           SliverList(
-            delegate: SliverChildBuilderDelegate(
-              (BuildContext context, int index) {
-                final post = rankedPosts[index];
-                return TwitterPostCard(
-                  post: post,
-                  // A rating changes the post's aggregate; re-run the
-                  // feed query so the compass badge re-renders
-                  // (lvp-finishing ticket 03, symptom A).
-                  onRated: () => ref
-                      .read(twitterFeedProvider.notifier)
-                      .refreshFeed(),
-                  onOpen: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => TwitterPostScreen(postId: post.id),
-                    ),
+            delegate: SliverChildBuilderDelegate((
+              BuildContext context,
+              int index,
+            ) {
+              final post = rankedPosts[index];
+              return TwitterPostCard(
+                post: post,
+                // A rating changes the post's aggregate; re-run the
+                // feed query so the compass badge re-renders
+                // (lvp-finishing ticket 03, symptom A).
+                onRated: () =>
+                    ref.read(twitterFeedProvider.notifier).refreshFeed(),
+                // The All feed's own provider already optimistically
+                // dropped the deleted post; the refresh reconciles
+                // everything around it (comment trees, engagement).
+                onDeleted: () =>
+                    ref.read(twitterFeedProvider.notifier).refreshFeed(),
+                onOpen: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => TwitterPostScreen(postId: post.id),
                   ),
-                  onTapAuthor: (author) {
-                    Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) =>
-                            ProfileScreen(authorPubkey: author.pubkey),
-                      ),
-                    );
-                  },
-                  onTapTag: (tag) {
-                    setState(() => _slice = _TagSlice(tag));
-                    _recordTagVisit(tag, tagCounts[tag] ?? 0);
-                  },
-                );
-              },
-              childCount: rankedPosts.length,
-            ),
+                ),
+                onTapAuthor: (author) {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) =>
+                          ProfileScreen(authorPubkey: author.pubkey),
+                    ),
+                  );
+                },
+                onTapTag: (tag) {
+                  setState(() => _slice = _TagSlice(tag));
+                  _recordTagVisit(tag, tagCounts[tag] ?? 0);
+                },
+              );
+            }, childCount: rankedPosts.length),
           ),
         ],
       ),
@@ -478,8 +497,9 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
               // composing slices' tag-shaped requests, so they count
               // only there.
               final bool neutral =
-                  (!composing || ref.watch(feedFilterProvider).filter.isNeutral) &&
-                      ref.watch(understoodLanguagesProvider).isEmpty;
+                  (!composing ||
+                      ref.watch(feedFilterProvider).filter.isNeutral) &&
+                  ref.watch(understoodLanguagesProvider).isEmpty;
               return FloatingActionButton.small(
                 heroTag: 'feed_filter_fab',
                 tooltip: neutral
@@ -544,9 +564,9 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
     // The unified search screen (user-search ticket 01): people, tags
     // and articles over the search module's one op — this was the
     // wiki-only search route before it.
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => const SearchScreen()),
-    );
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => const SearchScreen()));
   }
 
   void _openFilterSheet({required bool showDials}) {
@@ -556,8 +576,7 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      builder: (sheetContext) =>
-          FeedFilterSheet(showDials: showDials),
+      builder: (sheetContext) => FeedFilterSheet(showDials: showDials),
     );
   }
 
@@ -611,7 +630,10 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
             Navigator.of(context).pop();
             setState(() {
               _slice = _AggregateSlice(
-                  aggregate.id, aggregate.name, aggregate.tags);
+                aggregate.id,
+                aggregate.name,
+                aggregate.tags,
+              );
               _activeBackfillQueryId = null;
             });
           },
@@ -637,7 +659,9 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
       context: context,
       backgroundColor: HyfaeTokens.surfaceHigh,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(HyfaeTokens.radiusLg)),
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(HyfaeTokens.radiusLg),
+        ),
       ),
       builder: (context) => _TagBrowserSheet(
         recentTags: recent,
@@ -690,27 +714,37 @@ class _DiscoverPeopleCard extends StatelessWidget {
         ),
         child: Row(
           children: <Widget>[
-            const Icon(Icons.travel_explore,
-                size: 20, color: HyfaeTokens.accent),
+            const Icon(
+              Icons.travel_explore,
+              size: 20,
+              color: HyfaeTokens.accent,
+            ),
             const SizedBox(width: HyfaeTokens.space3),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  Text(l10n.feedDiscoverPeopleTitle,
-                      style: HyfaeText.label
-                          .copyWith(color: HyfaeTokens.textPrimary)),
+                  Text(
+                    l10n.feedDiscoverPeopleTitle,
+                    style: HyfaeText.label.copyWith(
+                      color: HyfaeTokens.textPrimary,
+                    ),
+                  ),
                   const SizedBox(height: 2),
                   Text(
                     l10n.feedDiscoverPeopleBody,
-                    style: HyfaeText.caption
-                        .copyWith(color: HyfaeTokens.textSecondary),
+                    style: HyfaeText.caption.copyWith(
+                      color: HyfaeTokens.textSecondary,
+                    ),
                   ),
                 ],
               ),
             ),
-            const Icon(Icons.chevron_right,
-                size: 18, color: HyfaeTokens.textSecondary),
+            const Icon(
+              Icons.chevron_right,
+              size: 18,
+              color: HyfaeTokens.textSecondary,
+            ),
           ],
         ),
       ),
@@ -764,12 +798,18 @@ class _TagRail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
-    final bool allActive = !friendsActive && !discoveryActive &&
-        !homeActive && !aggregateActive && activeTag == null;
+    final bool allActive =
+        !friendsActive &&
+        !discoveryActive &&
+        !homeActive &&
+        !aggregateActive &&
+        activeTag == null;
 
     return Container(
       padding: const EdgeInsets.symmetric(
-          horizontal: HyfaeTokens.space2, vertical: HyfaeTokens.space1),
+        horizontal: HyfaeTokens.space2,
+        vertical: HyfaeTokens.space1,
+      ),
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: Row(
@@ -783,11 +823,7 @@ class _TagRail extends StatelessWidget {
               onTap: onHome,
             ),
             const SizedBox(width: HyfaeTokens.space2),
-            _railChip(
-              label: l10n.feedRailAll,
-              active: allActive,
-              onTap: onAll,
-            ),
+            _railChip(label: l10n.feedRailAll, active: allActive, onTap: onAll),
             const SizedBox(width: HyfaeTokens.space2),
             _railChip(
               label: l10n.feedRailFriends,
@@ -841,7 +877,9 @@ class _TagRail extends StatelessWidget {
       onLongPress: onLongPress,
       child: Container(
         padding: const EdgeInsets.symmetric(
-            horizontal: HyfaeTokens.space3, vertical: HyfaeTokens.space1),
+          horizontal: HyfaeTokens.space3,
+          vertical: HyfaeTokens.space1,
+        ),
         decoration: BoxDecoration(
           color: active ? HyfaeTokens.accentGlow : HyfaeTokens.spore,
           borderRadius: BorderRadius.circular(HyfaeTokens.radiusFull),
@@ -895,8 +933,9 @@ class _TagBrowserSheetState extends ConsumerState<_TagBrowserSheet> {
     // most-used first, prefix-filtered by the search box server-side.
     // Recents ride alongside — a tag you used is a tag you may pin,
     // whether or not this node holds any posts carrying it.
-    final AsyncValue<List<TagCountView>> census =
-        ref.watch(tagCountsProvider(normalizedQuery));
+    final AsyncValue<List<TagCountView>> census = ref.watch(
+      tagCountsProvider(normalizedQuery),
+    );
     final Map<String, int> counts = <String, int>{
       for (final TagCountView c in census.value ?? const <TagCountView>[])
         c.tag: c.count,
@@ -905,12 +944,12 @@ class _TagBrowserSheetState extends ConsumerState<_TagBrowserSheet> {
         .where((String t) => !widget.blocked.contains(t))
         .toList(growable: false);
     final List<String> recents = widget.recentTags
-        .where((String t) =>
-            normalizedQuery.isEmpty && !counts.containsKey(t))
+        .where((String t) => normalizedQuery.isEmpty && !counts.containsKey(t))
         .toList(growable: false);
     // Free-text tags have no registry — the typed query itself is always
     // pinnable, listed first when it isn't among the suggestions.
-    final bool queryIsNew = normalizedQuery.isNotEmpty &&
+    final bool queryIsNew =
+        normalizedQuery.isNotEmpty &&
         !counts.containsKey(normalizedQuery) &&
         !recents.contains(normalizedQuery) &&
         !widget.pinned.contains(normalizedQuery);
@@ -941,14 +980,17 @@ class _TagBrowserSheetState extends ConsumerState<_TagBrowserSheet> {
                     width: 18,
                     height: 18,
                     child: CircularProgressIndicator(
-                        strokeWidth: 2, color: HyfaeTokens.accent),
+                      strokeWidth: 2,
+                      color: HyfaeTokens.accent,
+                    ),
                   ),
                 ),
               ),
               error: (Object e, StackTrace _) => Text(
                 l10n.tagBrowserDiscoveryFailed('$e'),
-                style: HyfaeText.caption
-                    .copyWith(color: HyfaeTokens.textTertiary),
+                style: HyfaeText.caption.copyWith(
+                  color: HyfaeTokens.textTertiary,
+                ),
               ),
               data: (List<TagCountView> rows) => Material(
                 color: Colors.transparent,
@@ -959,14 +1001,20 @@ class _TagBrowserSheetState extends ConsumerState<_TagBrowserSheet> {
                       ListTile(
                         dense: true,
                         visualDensity: VisualDensity.compact,
-                        leading: const Icon(Icons.add,
-                            size: 16, color: HyfaeTokens.accent),
-                        title: Text(l10n.tagBrowserPinTag(normalizedQuery),
-                            style: HyfaeText.label),
+                        leading: const Icon(
+                          Icons.add,
+                          size: 16,
+                          color: HyfaeTokens.accent,
+                        ),
+                        title: Text(
+                          l10n.tagBrowserPinTag(normalizedQuery),
+                          style: HyfaeText.label,
+                        ),
                         onTap: () => widget.onPin(normalizedQuery),
                       ),
                     ...discovered.map(
-                        (tag) => _tagTile(l10n, tag, counts[tag]!)),
+                      (tag) => _tagTile(l10n, tag, counts[tag]!),
+                    ),
                     ...recents.map((tag) => _tagTile(l10n, tag, null)),
                     // The blocked list's home (wayfinder ticket 03):
                     // struck-through rows with an unblock action, shown
@@ -975,14 +1023,18 @@ class _TagBrowserSheetState extends ConsumerState<_TagBrowserSheet> {
                     // types is un-blockable through the same rows).
                     if (widget.blocked.isNotEmpty &&
                         (normalizedQuery.isEmpty ||
-                            widget.blocked.any((String b) =>
-                                b.startsWith(normalizedQuery)))) ...<Widget>[
+                            widget.blocked.any(
+                              (String b) => b.startsWith(normalizedQuery),
+                            ))) ...<Widget>[
                       const SizedBox(height: HyfaeTokens.space2),
                       Padding(
-                        padding:
-                            const EdgeInsets.only(bottom: HyfaeTokens.space1),
-                        child: Text(l10n.tagBrowserBlockedHeader,
-                            style: HyfaeText.label),
+                        padding: const EdgeInsets.only(
+                          bottom: HyfaeTokens.space1,
+                        ),
+                        child: Text(
+                          l10n.tagBrowserBlockedHeader,
+                          style: HyfaeText.label,
+                        ),
                       ),
                       for (final String tag in widget.blocked)
                         if (normalizedQuery.isEmpty ||
@@ -1027,8 +1079,9 @@ class _TagBrowserSheetState extends ConsumerState<_TagBrowserSheet> {
           ? null
           : Text(
               l10n.tagBrowserPostCount(count),
-              style: HyfaeText.caption
-                  .copyWith(color: HyfaeTokens.textTertiary),
+              style: HyfaeText.caption.copyWith(
+                color: HyfaeTokens.textTertiary,
+              ),
             ),
       trailing: isPinned
           ? TextButton(
@@ -1088,39 +1141,49 @@ class _CandidatesLine extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final AppLocalizations l10n = AppLocalizations.of(context);
-    final AsyncValue<List<TopicCandidateView>> candidates =
-        ref.watch(topicCandidatesProvider(tag));
+    final AsyncValue<List<TopicCandidateView>> candidates = ref.watch(
+      topicCandidatesProvider(tag),
+    );
     return candidates.maybeWhen(
       data: (List<TopicCandidateView> rows) {
         if (rows.isEmpty) return const SizedBox.shrink();
         return Padding(
           padding: const EdgeInsets.only(
-              left: HyfaeTokens.space2, top: HyfaeTokens.space3),
+            left: HyfaeTokens.space2,
+            top: HyfaeTokens.space3,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               Row(
                 children: <Widget>[
-                  const Icon(Icons.alt_route,
-                      size: 12, color: HyfaeTokens.textTertiary),
+                  const Icon(
+                    Icons.alt_route,
+                    size: 12,
+                    color: HyfaeTokens.textTertiary,
+                  ),
                   SizedBox(width: HyfaeTokens.space1),
                   Text(
                     l10n.tagBrowserRoutedViaTrustedSignals(rows.length),
-                    style: HyfaeText.caption
-                        .copyWith(color: HyfaeTokens.textTertiary),
+                    style: HyfaeText.caption.copyWith(
+                      color: HyfaeTokens.textTertiary,
+                    ),
                   ),
                 ],
               ),
               for (final TopicCandidateView c in rows)
                 Padding(
                   padding: const EdgeInsets.only(
-                      left: HyfaeTokens.space4, top: HyfaeTokens.space1),
+                    left: HyfaeTokens.space4,
+                    top: HyfaeTokens.space1,
+                  ),
                   child: Text(
                     '${c.relay} · '
                     '${l10n.tagBrowserSignalers(c.signalerCount)}',
                     style: HyfaeText.caption.copyWith(
-                        color: HyfaeTokens.textTertiary,
-                        fontSize: 10),
+                      color: HyfaeTokens.textTertiary,
+                      fontSize: 10,
+                    ),
                   ),
                 ),
             ],

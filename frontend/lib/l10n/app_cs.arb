@@ -724,6 +724,30 @@
   "@postOptionsEdit": {
     "description": "Řádek v rozbalovací nabídce příspěvku (pouze u vlastních): otevře editor předvyplněný textem a jazykem příspěvku k vydání jeho opravené verze."
   },
+  "postOptionsDelete": "Smazat",
+  "@postOptionsDelete": {
+    "description": "Řádek v menu možností příspěvku (pouze vlastní příspěvky, post-lifecycle ticket 02): trvale smaže příspěvek — lokálně a po drátě NIP-09 kind:5 s žádostí relay, aby na něj zapomněly."
+  },
+  "postDeleteConfirmTitle": "Smazat tento příspěvek?",
+  "@postDeleteConfirmTitle": {
+    "description": "Titulek potvrzovacího dialogu mazání vlastního příspěvku (post-lifecycle ticket 02)."
+  },
+  "postDeleteConfirmBody": "Tímto ze svého zařízení odstraníš příspěvek i komentáře pod ním a relay požádáš, aby na něj zapomněly. Tuto akci nelze vrátit.",
+  "@postDeleteConfirmBody": {
+    "description": "Text potvrzovacího dialogu mazání vlastního příspěvku (post-lifecycle ticket 02)."
+  },
+  "postDeleteConfirmAction": "Smazat",
+  "@postDeleteConfirmAction": {
+    "description": "Ničivé potvrzovací tlačítko v dialogu mazání vlastního příspěvku (post-lifecycle ticket 02)."
+  },
+  "postDeleted": "Příspěvek smazán",
+  "@postDeleted": {
+    "description": "Snackbar po lokálním provedení smazání vlastního příspěvku (post-lifecycle ticket 02)."
+  },
+  "postDeleteFailed": "Příspěvek se nepodařilo smazat",
+  "@postDeleteFailed": {
+    "description": "Snackbar, když engine odmítl smazání vlastního příspěvku (post-lifecycle ticket 02)."
+  },
   "subscriptionsTitle": "Odběry",
   "subscriptionsTagsHeader": "Sledované štítky",
   "subscriptionsAggregatesHeader": "Agregace",

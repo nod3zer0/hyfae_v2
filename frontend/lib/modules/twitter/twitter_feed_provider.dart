@@ -97,6 +97,62 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
     }
   }
 
+  /// Deletes one of the user's own posts (post-lifecycle ticket 02):
+  /// post.delete signs and publishes a NIP-09 kind:5 naming the post
+  /// and removes it (plus its held comment tree) locally. Returns
+  /// whether the engine applied the delete — false propagates a
+  /// non-own-post or unheld-id error to the caller, which shows the
+  /// failure snackbar. A publish-only failure still reports true:
+  /// local state is authoritative, exactly like create.
+  Future<bool> deletePost(String postId) async {
+    try {
+      final int requestId = _nextRequestId();
+      // 'result' or 'error' only — no 'ack': unlike create's wait,
+      // post.delete always answers with a payload (the delete
+      // receipt), so an ack could only ever settle this early with
+      // no data, which would read as a false success here.
+      final Future<EngineEvent> result = ref
+          .read(engineProvider)
+          .events
+          .firstWhere(
+            (EngineEvent e) =>
+                e.module == BackendEndpoints.postModule &&
+                e.operation == BackendEndpoints.postDelete &&
+                e.requestId == requestId &&
+                (e.type == 'result' || e.type == 'error'),
+          )
+          .timeout(const Duration(seconds: 10));
+      await ref
+          .read(engineProvider)
+          .send(
+            EngineRequest(
+              requestId: requestId,
+              module: BackendEndpoints.postModule,
+              operation: BackendEndpoints.postDelete,
+              type: EngineOperationType.command,
+              payload: <String, Object?>{'id': postId},
+            ),
+          );
+      final EngineEvent event = await result;
+      if (event.type == 'error') {
+        return false;
+      }
+      // The deleted post disappears from this feed's state right away
+      // (the wire's re-fetch below reconciles the rest — engagement
+      // counts on nearby posts, the removed comment tree — but the
+      // optimistic removal is what makes the card vanish without
+      // waiting on a round trip).
+      state = state.copyWith(
+        posts: state.posts
+            .where((Post p) => p.id != postId)
+            .toList(growable: false),
+      );
+      _requestInitialFeed();
+      return true;
+    } on TimeoutException {
+      return false;
+    }
+  }
 
   /// Creates a post and returns its created id — the id the composer
   /// needs to chain compose-time translations (i18n ticket 10): each
@@ -133,11 +189,13 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
       final Future<EngineEvent> result = ref
           .read(engineProvider)
           .events
-          .firstWhere((EngineEvent e) =>
-              e.module == BackendEndpoints.postModule &&
-              e.operation == BackendEndpoints.twitterPostCreate &&
-              e.requestId == requestId &&
-              (e.type == 'result' || e.type == 'error' || e.type == 'ack'))
+          .firstWhere(
+            (EngineEvent e) =>
+                e.module == BackendEndpoints.postModule &&
+                e.operation == BackendEndpoints.twitterPostCreate &&
+                e.requestId == requestId &&
+                (e.type == 'result' || e.type == 'error' || e.type == 'ack'),
+          )
           .timeout(const Duration(seconds: 10));
       await ref
           .read(engineProvider)
@@ -190,7 +248,8 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
       return;
     }
 
-    if (event.operation == BackendEndpoints.twitterPostCreate && event.type == 'result') {
+    if (event.operation == BackendEndpoints.twitterPostCreate &&
+        event.type == 'result') {
       // The optimistic local post above was built from the create response,
       // which reflects only what we uploaded. Re-fetching the feed (like the
       // repost handler below) replaces it with the stored, engagement-complete
@@ -198,11 +257,13 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
       _requestInitialFeed();
     }
 
-    if (event.operation == BackendEndpoints.twitterPostRepost && event.type == 'result') {
+    if (event.operation == BackendEndpoints.twitterPostRepost &&
+        event.type == 'result') {
       _requestInitialFeed();
     }
 
-    if (event.operation == BackendEndpoints.twitterFeedGet && event.type == 'result') {
+    if (event.operation == BackendEndpoints.twitterFeedGet &&
+        event.type == 'result') {
       // Stale guard: the tag feeds issue post.feed queries under the
       // same module+operation (with a tag payload), and those results
       // are not this feed's — without matching our own requestId the
@@ -212,14 +273,16 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
         return;
       }
       final Object? posts = event.payload['posts'];
-      final List<Post> parsed = (posts as List?)?.whereType<Map>()
-              .map((Map item) => PostSerializer.fromJson(item.cast<String, Object?>()))
+      final List<Post> parsed =
+          (posts as List?)
+              ?.whereType<Map>()
+              .map(
+                (Map item) =>
+                    PostSerializer.fromJson(item.cast<String, Object?>()),
+              )
               .toList(growable: false) ??
           <Post>[];
-      state = state.copyWith(
-        loading: false,
-        posts: parsed,
-      );
+      state = state.copyWith(loading: false, posts: parsed);
       unawaited(_backfillProfiles(parsed));
     }
   }
@@ -252,7 +315,6 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
       pubkeys: missing.toList(growable: false),
     );
   }
-
 
   int _nextRequestId() => ++_requestCounter;
 }

@@ -82,6 +82,19 @@ type NoteRepository interface {
 	Get(ctx context.Context, id string) (network.Note, error)
 	// Delete removes a note by ID (and its tags). No-ops if absent.
 	Delete(ctx context.Context, id string) error
+	// DeleteForAuthor is the author-initiated delete (post-lifecycle
+	// ticket 02): removes the note, its held comment-tree descendants
+	// (comments authored by ownPubkey survive — the user's own words
+	// are theirs even under a deleted root), and its edition-direction
+	// edges (post_editions rows whose edition_id it is; the
+	// original_id direction cascades in SQL). Ratings, tags, and other
+	// note-FK rows cascade with the note per the schema. post_reposts
+	// rows deliberately survive: no FK exists there, and a repost
+	// counter over a gone post is read-join noise, not data (the
+	// caller passes ownPubkey = the local user, spec D3 — NOT the
+	// wire deletion's author, whose keying would invert the rule on
+	// the ingest side). Returns how many notes were removed.
+	DeleteForAuthor(ctx context.Context, id, ownPubkey string) (int, error)
 	// List returns all stored notes ordered by timestamp descending.
 	List(ctx context.Context) ([]network.Note, error)
 	// ListByAuthor returns notes by a specific author pubkey.

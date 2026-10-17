@@ -561,6 +561,7 @@ func (p *Post) Operations() []module.Operation {
 		module.Op("related", p.handleRelated),
 		module.Op("mentions", p.handleMentions),
 		module.Op("editions", p.handleEditions),
+		module.Op("delete", p.handleDelete),
 		module.Op("suggestTags", p.handleSuggestTags),
 	}
 }
@@ -813,6 +814,68 @@ func (p *Post) handleRepost(ctx context.Context, req RepostRequest) (RepostRespo
 		return RepostResponse{Repost: row, Published: false}, nil
 	}
 	return RepostResponse{Repost: row, Published: true}, nil
+}
+
+// DeleteRequest is the author-initiated withdrawal (post-lifecycle
+// ticket 02): sign and publish a NIP-09 kind:5 deletion request naming
+// one of this node's own posts, then apply it locally. The id must
+// name a held note authored by this device's identity — deleting
+// someone else's post is not this op's to do (the ingest path applies
+// the same author-match rule to kind:5 events from the network).
+type DeleteRequest struct {
+	ID string `json:"id"`
+}
+
+// DeleteResponse reports the local outcome. Published false means the
+// kind:5 went out but no relay accepted it (or there is no publisher
+// wired) — the local deletion stands either way, the same
+// successful-but-unpublished contract create and repost carry: what
+// this node holds is authoritative regardless of the wire's answer.
+type DeleteResponse struct {
+	Deleted   bool `json:"deleted"`
+	NotesGone int  `json:"notesGone"`
+	Published bool `json:"published"`
+}
+
+func (p *Post) handleDelete(ctx context.Context, req DeleteRequest) (DeleteResponse, error) {
+	if strings.TrimSpace(req.ID) == "" {
+		return DeleteResponse{}, fmt.Errorf("post: delete: id is required")
+	}
+	target, err := p.notes.Get(ctx, req.ID)
+	if err != nil {
+		return DeleteResponse{}, fmt.Errorf("post: look up delete target %q: %w", req.ID, err)
+	}
+	if target.Author.Node.Pubkey != p.self {
+		return DeleteResponse{}, fmt.Errorf("post: cannot delete %q — authored by %s, not this identity", req.ID, target.Author.Node.Pubkey)
+	}
+
+	// The NIP-09 request: kind:5, one e-tag naming the target. Relays
+	// and peers are ASKED to forget; nothing here can make them.
+	evt := nostr.Event{
+		PubKey:    p.self,
+		Kind:      nostr.KindDeletion,
+		CreatedAt: nostr.Now(),
+		Tags:      nostr.Tags{{"e", target.ID}},
+	}
+	if err := p.identity.Sign(&evt); err != nil {
+		return DeleteResponse{}, fmt.Errorf("post: sign deletion: %w", err)
+	}
+
+	// Local first, publish second — the create/repost lesson: our own
+	// record of what we withdrew must be authoritative regardless of
+	// whether the network send succeeds.
+	gone, err := p.notes.DeleteForAuthor(ctx, target.ID, p.self)
+	if err != nil {
+		return DeleteResponse{}, fmt.Errorf("post: delete note: %w", err)
+	}
+
+	published := false
+	if p.publish != nil {
+		if err := p.publish.Publish(ctx, evt); err == nil {
+			published = true
+		}
+	}
+	return DeleteResponse{Deleted: true, NotesGone: gone, Published: published}, nil
 }
 
 // handleFeed is the tag feed: a real, indexed storage query
@@ -2030,6 +2093,51 @@ func (p *Post) Subscriptions() []module.Subscription {
 					RepostEventID:  evt.ID,
 					CreatedAt:      int64(evt.CreatedAt),
 				})
+			},
+		},
+		{
+			// A NIP-09 kind:5 deletion request (post-lifecycle ticket
+			// 02). Applied only when the deleter IS the target's author:
+			// the deletion event is signed by the deleter, not the
+			// target's author, so honoring a stranger's kind:5 would
+			// let anyone delete anyone's posts locally — the rating
+			// module's ingestDeletion checks the same author-match on
+			// its derived rows for exactly this reason. A deletion for
+			// a note this node does not hold is a no-op, not an error
+			// (backfill ordering: the note may arrive after; standing
+			// deletions are deliberately out of scope, NIP-09's own
+			// best-effort honesty).
+			Name: "deletions",
+			Filter: func(module.Context) nostr.Filter {
+				return nostr.Filter{Kinds: []int{nostr.KindDeletion}}
+			},
+			Handle: func(ctx module.Context, evt *nostr.Event) error {
+				for _, tag := range evt.Tags {
+					if len(tag) < 2 || tag[0] != "e" {
+						continue
+					}
+					target, err := ctx.Store.Notes().Get(ctx, tag[1])
+					if err != nil {
+						continue // not held; nothing to apply
+					}
+					if target.Author.Node.Pubkey != evt.PubKey {
+						continue // not theirs to delete
+					}
+					// The own-comment exception runs with THIS
+					// device's key (spec D3), not the deleter's:
+					// the exception protects the local user's own
+					// words under someone else's deleted root —
+					// "my comment survives their deleted post".
+					// Passing evt.PubKey here would invert the rule
+					// on ingest (the remote deleter's comments
+					// survive while the local user's die), which
+					// the op path never sees because there the
+					// deleter and the local user are the same key.
+					if _, err := ctx.Store.Notes().DeleteForAuthor(ctx, target.ID, p.self); err != nil {
+						return fmt.Errorf("post: apply deletion %q: %w", evt.ID, err)
+					}
+				}
+				return nil
 			},
 		},
 	}
