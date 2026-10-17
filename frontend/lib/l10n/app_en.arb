@@ -1400,6 +1400,38 @@
   "@profileUnfollowed": {
     "description": "Success snack-bar after an unfollow."
   },
+  "profileMute": "Mute",
+  "@profileMute": {
+    "description": "Button on another user's profile: hide them everywhere on this device."
+  },
+  "profileUnmute": "Unmute",
+  "@profileUnmute": {
+    "description": "Button on a muted user's profile: show them again."
+  },
+  "profileMuteConfirmTitle": "Mute this person?",
+  "@profileMuteConfirmTitle": {
+    "description": "Title of the confirmation dialog before muting."
+  },
+  "profileMuteConfirmBody": "Their posts, comments and messages stop appearing on this device. Nothing of theirs is deleted, they are not told, and unmuting brings everything back.",
+  "@profileMuteConfirmBody": {
+    "description": "Body of the mute confirmation dialog: what a mute does and does not do."
+  },
+  "profileMuteConfirmAction": "Mute",
+  "@profileMuteConfirmAction": {
+    "description": "The destructive-affirmative action button of the mute confirmation dialog."
+  },
+  "profileMuted": "Muted",
+  "@profileMuted": {
+    "description": "Success snack-bar after a mute was applied."
+  },
+  "profileUnmuted": "Unmuted",
+  "@profileUnmuted": {
+    "description": "Success snack-bar after an unmute."
+  },
+  "profileMuteFailed": "Could not mute: {error}",
+  "@profileMuteFailed": {
+    "description": "Error snack-bar when the mute op failed."
+  },
   "profileKeyCopied": "Public key copied to clipboard",
   "@profileKeyCopied": {
     "description": "Snack-bar after copying the profile's public key."

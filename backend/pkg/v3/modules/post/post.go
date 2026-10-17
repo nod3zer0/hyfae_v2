@@ -53,11 +53,11 @@ const maxConsultedRelays = 2
 // Post is the module. All state is captured once, at Provision, from
 // module.Context — nothing here is constructed or resolved on its own.
 type Post struct {
-	publish  messaging.Publisher
-	notify   module.Notifier
-	notes    repository.NoteRepository
-	reposts  repository.RepostRepository
-	ratings  repository.RatingRepository
+	publish messaging.Publisher
+	notify  module.Notifier
+	notes   repository.NoteRepository
+	reposts repository.RepostRepository
+	ratings repository.RatingRepository
 	// profiles is the nodes table behind the author name/avatar
 	// enrichment (kind-0-profiles ticket 03): the profile module
 	// writes it, this read side only reads. Nil in the storeless test
@@ -94,6 +94,13 @@ type Post struct {
 	// module's TrustApplier pattern). Nil in an engine without rating —
 	// related then matches literal tags only, never an error.
 	aliases aliasQuerier
+	// mutes backs the follow feed's author exclusion
+	// (block-and-report ticket 01): ListByAuthor is deliberately
+	// unfiltered at the repository layer (the profile page of a
+	// deliberately-opened author must keep rendering), so the feed
+	// boundary filters here. Nil in an engine without a store —
+	// isMuted then answers false, the pre-ticket behavior.
+	mutes repository.MuteRepository
 	// detacher is the moderation seam behind wayfinder ticket 02's
 	// off-topic effect: an applied-tier off-topic/<tag> label detaches
 	// the tag from the labelled post at read time, so the post leaves
@@ -155,6 +162,7 @@ func (p *Post) Provision(ctx module.Context) error {
 	p.notes = nil
 	p.reposts = nil
 	p.ratings = nil
+	p.mutes = nil
 	if ctx.Store != nil {
 		p.notes = ctx.Store.Notes()
 		p.reposts = ctx.Store.Reposts()
@@ -162,6 +170,7 @@ func (p *Post) Provision(ctx module.Context) error {
 		p.wotStore = ctx.Store.WoT()
 		p.wiki = ctx.Store.Wiki()
 		p.profiles = ctx.Store.Nodes()
+		p.mutes = ctx.Store.Mutes()
 	}
 	p.identity = ctx.Identity
 	p.self = ""
@@ -1039,8 +1048,8 @@ type FetchByIdRequest struct {
 // connections) is not an error: the caller renders the honest
 // "nothing came back" state, the same shape a cold wantlist read has.
 type FetchByIdResponse struct {
-	Note network.Note `json:"note"`
-	Found bool        `json:"found"`
+	Note  network.Note `json:"note"`
+	Found bool         `json:"found"`
 }
 
 func (p *Post) handleBlockTag(ctx context.Context, req BlockTagRequest) (BlockTagResponse, error) {
@@ -1116,8 +1125,8 @@ func (p *Post) handleFetchById(ctx context.Context, req FetchByIdRequest) (Fetch
 		return FetchByIdResponse{Found: false}, nil
 	}
 	notes, err := p.conn.Query(network.Filter{
-		IDs:                []string{req.ID},
-		Mode:               network.QueryHistorical,
+		IDs:                 []string{req.ID},
+		Mode:                network.QueryHistorical,
 		FallbackToBootstrap: true,
 	})
 	if err != nil || len(notes) == 0 {
@@ -1194,6 +1203,18 @@ func capFeed(notes []network.Note, limit int) []network.Note {
 	return notes[:limit]
 }
 
+// isMuted reports whether the follow feed should skip this author
+// (the mute-set read, block-and-report ticket 01). Fail-open on a
+// store error — a feed read degrades to pre-mute rendering, never to
+// a failed feed — and always false for self and the no-store shape.
+func (p *Post) isMuted(ctx context.Context, author string) bool {
+	if p.mutes == nil || author == "" || author == p.self {
+		return false
+	}
+	muted, err := p.mutes.IsMuted(ctx, author)
+	return err == nil && muted
+}
+
 func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, error) {
 	// The author-filtered path: posts by the requested author set, tag
 	// still applied when present (the intersection case). Notes carries
@@ -1208,8 +1229,17 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 			authors[a] = struct{}{}
 		}
 		tag := normalizeTag(req.Tag)
+		// ListByAuthor is deliberately NOT muted-filtered (it backs
+		// the profile page of a deliberately-opened author, where held
+		// posts must still show — the unmute lives on that page), so
+		// the mute exclusion happens HERE, at the feed boundary: a
+		// muted author's posts leave the follow feed while their
+		// profile keeps rendering (block-and-report ticket 01).
 		var notes []network.Note
 		for author := range authors {
+			if p.isMuted(ctx, author) {
+				continue
+			}
 			written, err := p.notes.ListByAuthor(ctx, author)
 			if err != nil {
 				return FeedResponse{}, err
@@ -1254,6 +1284,9 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 		if len(consulted) > 0 || req.Widen {
 			notes = nil
 			for author := range authors {
+				if p.isMuted(ctx, author) {
+					continue
+				}
 				written, err := p.notes.ListByAuthor(ctx, author)
 				if err != nil {
 					return FeedResponse{}, err
@@ -1676,7 +1709,7 @@ func (p *Post) widenThinTagFeed(ctx context.Context, tag string, local []network
 				continue // not a wire event we can re-derive; skip
 			}
 			if err := p.notes.Save(ctx, noteFromEvent(evt)); err != nil {
-				if errors.Is(err, repository.ErrBlockedTag) {
+				if errors.Is(err, repository.ErrBlockedTag) || errors.Is(err, repository.ErrMutedAuthor) {
 					continue // the user's standing verdict, not a feed failure
 				}
 				return nil, fmt.Errorf("post: ingest fetched tag feed: %w", err)
@@ -1684,7 +1717,7 @@ func (p *Post) widenThinTagFeed(ctx context.Context, tag string, local []network
 			continue
 		}
 		if err := p.notes.Save(ctx, notes[i]); err != nil {
-			if errors.Is(err, repository.ErrBlockedTag) {
+			if errors.Is(err, repository.ErrBlockedTag) || errors.Is(err, repository.ErrMutedAuthor) {
 				continue // the user's standing verdict, not a feed failure
 			}
 			return nil, fmt.Errorf("post: ingest fetched tag feed: %w", err)
@@ -1751,7 +1784,7 @@ func (p *Post) widenAuthorFeed(ctx context.Context, authors map[string]struct{},
 				continue // not a wire event we can re-derive; skip
 			}
 			if err := p.notes.Save(ctx, noteFromEvent(evt)); err != nil {
-				if errors.Is(err, repository.ErrBlockedTag) {
+				if errors.Is(err, repository.ErrBlockedTag) || errors.Is(err, repository.ErrMutedAuthor) {
 					continue
 				}
 				// The tag widen's own discipline: a storage failure is
@@ -1765,7 +1798,7 @@ func (p *Post) widenAuthorFeed(ctx context.Context, authors map[string]struct{},
 			continue
 		}
 		if err := p.notes.Save(ctx, notes[i]); err != nil {
-			if errors.Is(err, repository.ErrBlockedTag) {
+			if errors.Is(err, repository.ErrBlockedTag) || errors.Is(err, repository.ErrMutedAuthor) {
 				continue
 			}
 			slog.Error("post: ingest fetched author feed", "error", err)
@@ -1987,7 +2020,7 @@ func (p *Post) Subscriptions() []module.Subscription {
 					// already recorded the tombstone. Returning the
 					// error would log it as a handler error on every
 					// delivery of a gated post.
-					if errors.Is(err, repository.ErrBlockedTag) {
+					if errors.Is(err, repository.ErrBlockedTag) || errors.Is(err, repository.ErrMutedAuthor) {
 						return nil
 					}
 					return err

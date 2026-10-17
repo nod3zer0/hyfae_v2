@@ -326,13 +326,13 @@ func findPrompted(resp moderation.PostLabelsResponse, value string) *moderation.
 func TestModeration_WeightedTallyTiers(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
 	alice := newUser(t, net, true, true)
-	bob := newUser(t, net, true, true)    // alice's direct follow
-	carol := newUser(t, net, true, true)   // followed by bob: alice's friend-of-friend
-	dan := newUser(t, net, true, true)    // another friend-of-friend
-	erin := newUser(t, net, true, true)    // a third friend-of-friend
-	hank := newUser(t, net, true, true)    // a fourth friend-of-friend
-	frank := newUser(t, net, true, true)  // a stranger outside the graph
-	gail := newUser(t, net, true, true)   // trusted at 0.8
+	bob := newUser(t, net, true, true)   // alice's direct follow
+	carol := newUser(t, net, true, true) // followed by bob: alice's friend-of-friend
+	dan := newUser(t, net, true, true)   // another friend-of-friend
+	erin := newUser(t, net, true, true)  // a third friend-of-friend
+	hank := newUser(t, net, true, true)  // a fourth friend-of-friend
+	frank := newUser(t, net, true, true) // a stranger outside the graph
+	gail := newUser(t, net, true, true)  // trusted at 0.8
 
 	var created post.CreateResponse
 	alice.handle(t, "post", "create", post.CreateRequest{Content: "a post", Tags: []string{"golang"}}, &created)
@@ -483,8 +483,8 @@ func TestModeration_VoteDisagreeLowersTrust(t *testing.T) {
 func TestModeration_ForeignVoteGatedOnVoterTrust(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
 	alice := newUser(t, net, true, true)
-	bob := newUser(t, net, true, true)    // the flagger
-	carol := newUser(t, net, true, true)  // a voter alice trusts
+	bob := newUser(t, net, true, true)   // the flagger
+	carol := newUser(t, net, true, true) // a voter alice trusts
 	dan := newUser(t, net, true, true)   // a voter alice does not
 
 	var created post.CreateResponse

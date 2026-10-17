@@ -21,6 +21,7 @@ import '../friendship/friendship_provider.dart';
 import '../dm/dm_chat_screen.dart';
 import 'network_map_screen.dart';
 import 'network_provider.dart';
+import 'mutes_provider.dart';
 import '../twitter/twitter_feed_provider.dart';
 import '../twitter/twitter_friends_feed_provider.dart';
 import '../twitter/edition_display.dart';
@@ -68,109 +69,106 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
     final AppLocalizations l10n = AppLocalizations.of(context);
 
     return Scaffold(
-        appBar: AppBar(
-          title: Text(l10n.profileTitle),
-          actions: <Widget>[
-            // Day-zero DM entry (live-testing audit): the conversation
-            // list only ever shows threads that already exist, so
-            // without a profile entry a user with no conversations can
-            // never start one — the empty state's own copy says "start
-            // one from a profile", which was a promise nothing kept.
-            if (viewingOther)
-              IconButton(
-                icon: const Icon(Icons.chat_bubble_outline),
-                tooltip: l10n.profileMessageTooltip,
-                onPressed: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) =>
-                          DmChatScreen(peerPubkey: authorPubkey),
-                    ),
-                  );
-                },
-              ),
+      appBar: AppBar(
+        title: Text(l10n.profileTitle),
+        actions: <Widget>[
+          // Day-zero DM entry (live-testing audit): the conversation
+          // list only ever shows threads that already exist, so
+          // without a profile entry a user with no conversations can
+          // never start one — the empty state's own copy says "start
+          // one from a profile", which was a promise nothing kept.
+          if (viewingOther)
             IconButton(
-              icon: const Icon(Icons.settings_outlined),
+              icon: const Icon(Icons.chat_bubble_outline),
+              tooltip: l10n.profileMessageTooltip,
               onPressed: () {
                 Navigator.of(context).push(
                   MaterialPageRoute<void>(
-                    builder: (_) => const SettingsScreen(),
+                    builder: (_) => DmChatScreen(peerPubkey: authorPubkey),
                   ),
                 );
               },
             ),
+          IconButton(
+            icon: const Icon(Icons.settings_outlined),
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
+              );
+            },
+          ),
+        ],
+        // Tab bar pinned to the AppBar bottom.
+        bottom: TabBar(
+          controller: _tabController,
+          tabs: <Tab>[
+            Tab(text: l10n.profileTabPosts),
+            Tab(text: l10n.profileTabCorrections),
+            Tab(text: l10n.profileTabReputation),
           ],
-          // Tab bar pinned to the AppBar bottom.
-          bottom: TabBar(
+          labelColor: HyfaeColors.accent,
+          unselectedLabelColor: HyfaeColors.textMuted,
+          indicatorColor: HyfaeColors.accent,
+          indicatorWeight: 1.5,
+          labelStyle: TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
+          unselectedLabelStyle: TextStyle(fontSize: 12),
+        ),
+      ),
+      // The old network-graph visualization is gone (ticket 25): it
+      // rendered hard-coded fake nodes, and a real graph-read API
+      // stays on map's fog list. The follow list below is the
+      // real data that survives.
+      body: followsAsync.when(
+        loading: () => const Center(
+          child: CircularProgressIndicator(color: HyfaeColors.accent),
+        ),
+        error: (error, stack) => Center(
+          child: Text(
+            l10n.profileFollowsLoadFailed(error.toString()),
+            style: const TextStyle(color: HyfaeColors.red),
+          ),
+        ),
+        data: (List<String> follows) {
+          return TabBarView(
             controller: _tabController,
-            tabs: <Tab>[
-              Tab(text: l10n.profileTabPosts),
-              Tab(text: l10n.profileTabCorrections),
-              Tab(text: l10n.profileTabReputation),
-            ],
-            labelColor: HyfaeColors.accent,
-            unselectedLabelColor: HyfaeColors.textMuted,
-            indicatorColor: HyfaeColors.accent,
-            indicatorWeight: 1.5,
-            labelStyle: TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
-            unselectedLabelStyle: TextStyle(fontSize: 12),
-          ),
-        ),
-        // The old network-graph visualization is gone (ticket 25): it
-        // rendered hard-coded fake nodes, and a real graph-read API
-        // stays on map's fog list. The follow list below is the
-        // real data that survives.
-        body: followsAsync.when(
-          loading: () => const Center(
-            child: CircularProgressIndicator(color: HyfaeColors.accent),
-          ),
-          error: (error, stack) => Center(
-            child: Text(
-              l10n.profileFollowsLoadFailed(error.toString()),
-              style: const TextStyle(color: HyfaeColors.red),
-            ),
-          ),
-          data: (List<String> follows) {
-            return TabBarView(
-              controller: _tabController,
-              children: <Widget>[
-                // ── Tab 1: Posts ───────────────────────────────────────
-                _PostsTab(
-                  follows: follows,
-                  identityState: identityState,
-                  authorPubkey: authorPubkey,
-                  viewingOther: viewingOther,
-                  ref: ref,
-                ),
-
-                // ── Tab 2: Corrections ────────────────────────────────
-                _CorrectionsTab(
-                  viewingOther: viewingOther,
-                ),
-
-                // ── Tab 3: Reputation ─────────────────────────────────
-                _ReputationTab(
-                  authorPubkey: authorPubkey,
-                  viewingOther: viewingOther,
-                  ref: ref,
-                  onTagSelected: () => _tabController.animateTo(0),
-                ),
-              ],
-            );
-          },
-        ),
-        floatingActionButton: viewingOther
-            ? null
-            : FloatingActionButton.extended(
-                heroTag: 'profile_fab',
-                onPressed: () => _showFollowModal(context, ref, identityState),
-                backgroundColor: HyfaeColors.accent,
-                foregroundColor: Colors.white,
-                icon: const Icon(Icons.person_add),
-                label: Text(l10n.commonFollow,
-                    style: const TextStyle(fontWeight: FontWeight.bold)),
+            children: <Widget>[
+              // ── Tab 1: Posts ───────────────────────────────────────
+              _PostsTab(
+                follows: follows,
+                identityState: identityState,
+                authorPubkey: authorPubkey,
+                viewingOther: viewingOther,
+                ref: ref,
               ),
-      );
+
+              // ── Tab 2: Corrections ────────────────────────────────
+              _CorrectionsTab(viewingOther: viewingOther),
+
+              // ── Tab 3: Reputation ─────────────────────────────────
+              _ReputationTab(
+                authorPubkey: authorPubkey,
+                viewingOther: viewingOther,
+                ref: ref,
+                onTagSelected: () => _tabController.animateTo(0),
+              ),
+            ],
+          );
+        },
+      ),
+      floatingActionButton: viewingOther
+          ? null
+          : FloatingActionButton.extended(
+              heroTag: 'profile_fab',
+              onPressed: () => _showFollowModal(context, ref, identityState),
+              backgroundColor: HyfaeColors.accent,
+              foregroundColor: Colors.white,
+              icon: const Icon(Icons.person_add),
+              label: Text(
+                l10n.commonFollow,
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ),
+    );
   }
 
   void _showFollowModal(
@@ -191,135 +189,158 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
         isScrollControlled: true,
         backgroundColor: Colors.transparent,
         builder: (BuildContext ctx) {
-        return Padding(
-          padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
-          child: Container(
-            decoration: BoxDecoration(
-              color: HyfaeColors.bg,
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-              border: Border.all(color: HyfaeColors.border, width: 0.5),
+          return Padding(
+            padding: EdgeInsets.only(
+              bottom: MediaQuery.of(ctx).viewInsets.bottom,
             ),
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  l10n.profileExtendNetworkTitle,
-                  style: const TextStyle(
+            child: Container(
+              decoration: BoxDecoration(
+                color: HyfaeColors.bg,
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(24),
+                ),
+                border: Border.all(color: HyfaeColors.border, width: 0.5),
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    l10n.profileExtendNetworkTitle,
+                    style: const TextStyle(
                       color: HyfaeColors.text,
                       fontSize: 22,
-                      fontWeight: FontWeight.bold),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  l10n.profileExtendNetworkBody,
-                  style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 13),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 24),
-                TextField(
-                  controller: npubController,
-                  style: const TextStyle(color: HyfaeColors.text),
-                  decoration: InputDecoration(
-                    labelText: l10n.profileTargetNodeIdentifier,
-                    labelStyle: const TextStyle(color: HyfaeColors.textDim),
-                    prefixIcon: const Icon(Icons.qr_code_scanner,
-                        color: HyfaeColors.accentDim),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: HyfaeColors.border),
+                      fontWeight: FontWeight.bold,
                     ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: HyfaeColors.accent),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    l10n.profileExtendNetworkBody,
+                    style: const TextStyle(
+                      color: HyfaeColors.textMuted,
+                      fontSize: 13,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 24),
+                  TextField(
+                    controller: npubController,
+                    style: const TextStyle(color: HyfaeColors.text),
+                    decoration: InputDecoration(
+                      labelText: l10n.profileTargetNodeIdentifier,
+                      labelStyle: const TextStyle(color: HyfaeColors.textDim),
+                      prefixIcon: const Icon(
+                        Icons.qr_code_scanner,
+                        color: HyfaeColors.accentDim,
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: const BorderSide(color: HyfaeColors.border),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: const BorderSide(color: HyfaeColors.accent),
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 24),
-                ElevatedButton(
-                  onPressed: () async {
-                    final targetNpub = npubController.text.trim();
-                    if (targetNpub.isEmpty) return;
+                  const SizedBox(height: 24),
+                  ElevatedButton(
+                    onPressed: () async {
+                      final targetNpub = npubController.text.trim();
+                      if (targetNpub.isEmpty) return;
 
-                    final identity = identityState.value;
-                    if (identity == null) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                            content: Text(l10n.profileNoLocalIdentity)),
-                      );
-                      return;
-                    }
-
-                    // The optimistic set keys on hex; the user may paste
-                    // either spelling. A malformed key is a request
-                    // error the user can fix, not a follow attempt.
-                    final String? targetPubkey =
-                        npub.normalizePubkey(targetNpub);
-                    if (targetPubkey == null) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                            content: Text(
-                                l10n.profileInvalidPubkey,
-                                style: const TextStyle(color: HyfaeColors.red))),
-                      );
-                      return;
-                    }
-                    if (targetPubkey == identity['pubkey']) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                            content: Text(
-                                l10n.profileOwnKeyNotAFollow,
-                                style: const TextStyle(color: HyfaeColors.red))),
-                      );
-                      return;
-                    }
-
-                    try {
-                      // Optimistic: the controller applies the edge
-                      // immediately and reconciles on the response —
-                      // a slow publish/replan on a relay-restricted
-                      // host no longer freezes the modal on this await.
-                      await ref.read(followsProvider.notifier).follow(
-                            targetPubkey,
-                            target: targetNpub,
-                          );
-
-                      if (!context.mounted) return;
-
-                      Navigator.pop(ctx);
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                            content: Text(
-                          l10n.profileFollowedQueued,
-                          style: const TextStyle(color: HyfaeColors.accent),
-                        )),
-                      );
-                    } catch (e) {
-                      if (context.mounted) {
+                      final identity = identityState.value;
+                      if (identity == null) {
                         ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text(l10n.commonFollowFailed(e.toString()),
-                            style: const TextStyle(color: HyfaeColors.red))),
+                          SnackBar(content: Text(l10n.profileNoLocalIdentity)),
                         );
+                        return;
                       }
-                    }
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: HyfaeColors.accent,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12)),
-                  ),
-                  child: Text(l10n.commonFollow,
+
+                      // The optimistic set keys on hex; the user may paste
+                      // either spelling. A malformed key is a request
+                      // error the user can fix, not a follow attempt.
+                      final String? targetPubkey = npub.normalizePubkey(
+                        targetNpub,
+                      );
+                      if (targetPubkey == null) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              l10n.profileInvalidPubkey,
+                              style: const TextStyle(color: HyfaeColors.red),
+                            ),
+                          ),
+                        );
+                        return;
+                      }
+                      if (targetPubkey == identity['pubkey']) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              l10n.profileOwnKeyNotAFollow,
+                              style: const TextStyle(color: HyfaeColors.red),
+                            ),
+                          ),
+                        );
+                        return;
+                      }
+
+                      try {
+                        // Optimistic: the controller applies the edge
+                        // immediately and reconciles on the response —
+                        // a slow publish/replan on a relay-restricted
+                        // host no longer freezes the modal on this await.
+                        await ref
+                            .read(followsProvider.notifier)
+                            .follow(targetPubkey, target: targetNpub);
+
+                        if (!context.mounted) return;
+
+                        Navigator.pop(ctx);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              l10n.profileFollowedQueued,
+                              style: const TextStyle(color: HyfaeColors.accent),
+                            ),
+                          ),
+                        );
+                      } catch (e) {
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                l10n.commonFollowFailed(e.toString()),
+                                style: const TextStyle(color: HyfaeColors.red),
+                              ),
+                            ),
+                          );
+                        }
+                      }
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: HyfaeColors.accent,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    child: Text(
+                      l10n.commonFollow,
                       style: const TextStyle(
-                          fontSize: 16, fontWeight: FontWeight.bold)),
-                ),
-              ],
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-        );
+          );
         },
       ).whenComplete(npubController.dispose),
     );
@@ -387,7 +408,10 @@ class _PostsTab extends ConsumerWidget {
               final short =
                   '${pubkeyNpub.substring(0, 10)}...${pubkeyNpub.substring(pubkeyNpub.length - 6)}';
               return Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 4,
+                ),
                 child: InkWell(
                   onTap: () {
                     Clipboard.setData(ClipboardData(text: pubkeyNpub));
@@ -401,7 +425,9 @@ class _PostsTab extends ConsumerWidget {
                   borderRadius: BorderRadius.circular(8),
                   child: Container(
                     padding: const EdgeInsets.symmetric(
-                        horizontal: 12, vertical: 8),
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
                     decoration: BoxDecoration(
                       color: HyfaeColors.card,
                       borderRadius: BorderRadius.circular(8),
@@ -410,8 +436,11 @@ class _PostsTab extends ConsumerWidget {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(Icons.key_outlined,
-                            size: 14, color: HyfaeColors.textMuted),
+                        const Icon(
+                          Icons.key_outlined,
+                          size: 14,
+                          color: HyfaeColors.textMuted,
+                        ),
                         const SizedBox(width: 6),
                         Text(
                           short,
@@ -422,8 +451,11 @@ class _PostsTab extends ConsumerWidget {
                           ),
                         ),
                         const SizedBox(width: 6),
-                        const Icon(Icons.copy,
-                            size: 12, color: HyfaeColors.textMuted),
+                        const Icon(
+                          Icons.copy,
+                          size: 12,
+                          color: HyfaeColors.textMuted,
+                        ),
                       ],
                     ),
                   ),
@@ -437,6 +469,12 @@ class _PostsTab extends ConsumerWidget {
           // someone by pasted key, this covers the tapped-in case.
           if (viewingOther) _FollowAuthorButton(authorPubkey: authorPubkey!),
 
+          // The mute row (block-and-report ticket 01): a person
+          // verdict, reversible but feed-changing, so it asks for
+          // confirmation — the same destructive-ish tier the spec
+          // gave it. Kept visually secondary to the follow button:
+          // following is the positive act, muting the boundary.
+          if (viewingOther) _MuteAuthorButton(authorPubkey: authorPubkey!),
 
           // The network map (only for local user): the restore of the
           // graph that used to sit here, removed in ui-rework ticket 25
@@ -447,7 +485,9 @@ class _PostsTab extends ConsumerWidget {
           if (!viewingOther)
             Padding(
               padding: const EdgeInsets.symmetric(
-                  horizontal: 16.0, vertical: 8.0),
+                horizontal: 16.0,
+                vertical: 8.0,
+              ),
               child: _NetworkMapTile(
                 peopleCount: follows.length,
                 onTap: () => Navigator.of(context).push(
@@ -463,7 +503,10 @@ class _PostsTab extends ConsumerWidget {
           // stubbed (ticket 25): it rendered hard-coded fake nodes.
           if (!viewingOther) ...[
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+              padding: const EdgeInsets.symmetric(
+                horizontal: 16.0,
+                vertical: 8.0,
+              ),
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: Text(
@@ -480,8 +523,7 @@ class _PostsTab extends ConsumerWidget {
           ],
 
           // Pending friend requests (only for local user)
-          if (!viewingOther)
-            const _PendingFriendRequests(),
+          if (!viewingOther) const _PendingFriendRequests(),
 
           // Follows list (only for local user)
           if (!viewingOther) ...[
@@ -519,7 +561,10 @@ class _PostsTab extends ConsumerWidget {
                       decoration: BoxDecoration(
                         color: HyfaeColors.card,
                         borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: HyfaeColors.border, width: 0.5),
+                        border: Border.all(
+                          color: HyfaeColors.border,
+                          width: 0.5,
+                        ),
                       ),
                       child: Row(
                         children: <Widget>[
@@ -531,65 +576,85 @@ class _PostsTab extends ConsumerWidget {
                             builder: (context, snapshot) {
                               final String url = snapshot.data?.avatarUrl ?? '';
                               if (url.isNotEmpty) {
-                                return AvatarWidget(url: url, radius: 20, initials: initial);
+                                return AvatarWidget(
+                                  url: url,
+                                  radius: 20,
+                                  initials: initial,
+                                );
                               }
-                              return AvatarWidget(radius: 20, initials: initial);
-                            },
-                          ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: FutureBuilder<({String name, String avatarUrl})>(
-                            future: ProfileService.get(
-                              engine: watchRef.read(engineProvider),
-                              pubkey: follow,
-                            ),
-                            builder: (context, snapshot) {
-                              // The stored kind-0 name when this node
-                              // holds one; the short npub spelling
-                              // otherwise — the raw hex this row used
-                              // to render read as "some long string"
-                              // (user report).
-                              final String name = snapshot.data?.name ?? '';
-                              return Text(
-                                name.isNotEmpty ? name : npub.shortPubkey(follow),
-                                style: const TextStyle(
-                                  color: HyfaeColors.text,
-                                  fontSize: 12,
-                                ),
+                              return AvatarWidget(
+                                radius: 20,
+                                initials: initial,
                               );
                             },
                           ),
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.link_off,
-                              color: Colors.redAccent, size: 18),
-                          tooltip: l10n.commonUnfollow,
-                          visualDensity: VisualDensity.compact,
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints(),
-                          onPressed: () async {
-                            try {
-                              // Optimistic: the row disappears
-                              // immediately; a failure restores it and
-                              // files a center notification.
-                              await watchRef
-                                  .read(followsProvider.notifier)
-                                  .unfollow(follow);
-                            } catch (e) {
-                              if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                      content: Text(l10n.commonUnfollowFailed(e.toString()),
-                                          style: const TextStyle(
-                                              color: HyfaeColors.red))),
-                                );
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child:
+                                FutureBuilder<
+                                  ({String name, String avatarUrl})
+                                >(
+                                  future: ProfileService.get(
+                                    engine: watchRef.read(engineProvider),
+                                    pubkey: follow,
+                                  ),
+                                  builder: (context, snapshot) {
+                                    // The stored kind-0 name when this node
+                                    // holds one; the short npub spelling
+                                    // otherwise — the raw hex this row used
+                                    // to render read as "some long string"
+                                    // (user report).
+                                    final String name =
+                                        snapshot.data?.name ?? '';
+                                    return Text(
+                                      name.isNotEmpty
+                                          ? name
+                                          : npub.shortPubkey(follow),
+                                      style: const TextStyle(
+                                        color: HyfaeColors.text,
+                                        fontSize: 12,
+                                      ),
+                                    );
+                                  },
+                                ),
+                          ),
+                          IconButton(
+                            icon: const Icon(
+                              Icons.link_off,
+                              color: Colors.redAccent,
+                              size: 18,
+                            ),
+                            tooltip: l10n.commonUnfollow,
+                            visualDensity: VisualDensity.compact,
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(),
+                            onPressed: () async {
+                              try {
+                                // Optimistic: the row disappears
+                                // immediately; a failure restores it and
+                                // files a center notification.
+                                await watchRef
+                                    .read(followsProvider.notifier)
+                                    .unfollow(follow);
+                              } catch (e) {
+                                if (context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        l10n.commonUnfollowFailed(e.toString()),
+                                        style: const TextStyle(
+                                          color: HyfaeColors.red,
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                }
                               }
-                            }
-                          },
-                        ),
-                      ],
+                            },
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
                   );
                 },
               ),
@@ -608,7 +673,8 @@ class _PostsTab extends ConsumerWidget {
           // surface.
           if (identityState.value != null || authorPubkey != null)
             ShelfList(
-              author: authorPubkey ??
+              author:
+                  authorPubkey ??
                   (identityState.value!['pubkey'] as String? ?? ''),
               onOpenPost: (post) {
                 Navigator.of(context).push(
@@ -620,10 +686,7 @@ class _PostsTab extends ConsumerWidget {
             ),
 
           // Send Friend Request button (when viewing another user)
-          if (viewingOther)
-            _SendFriendRequestButton(
-              targetPub: authorPubkey!,
-            ),
+          if (viewingOther) _SendFriendRequestButton(targetPub: authorPubkey!),
 
           const SizedBox(height: 80), // FAB clearance
         ],
@@ -635,7 +698,6 @@ class _PostsTab extends ConsumerWidget {
 // ════════════════════════════════════════════════════════════════════════════
 // Tab 2 – Corrections
 // ════════════════════════════════════════════════════════════════════════════
-
 
 // _FollowAuthorButton follows/unfollows the viewed author directly from
 // their profile (user report: "there should be button directly at user
@@ -651,8 +713,10 @@ class _FollowAuthorButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final AsyncValue<List<String>> followsAsync = ref.watch(followsProvider);
-    final bool following =
-        followsAsync.maybeWhen(data: (f) => f.contains(authorPubkey), orElse: () => false);
+    final bool following = followsAsync.maybeWhen(
+      data: (f) => f.contains(authorPubkey),
+      orElse: () => false,
+    );
     final AppLocalizations l10n = AppLocalizations.of(context);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -660,8 +724,11 @@ class _FollowAuthorButton extends ConsumerWidget {
         width: double.infinity,
         child: ElevatedButton.icon(
           onPressed: () => _toggle(context, ref, following),
-          icon: Icon(following ? Icons.link_off : Icons.person_add,
-              size: 18, color: following ? Colors.redAccent : Colors.white),
+          icon: Icon(
+            following ? Icons.link_off : Icons.person_add,
+            size: 18,
+            color: following ? Colors.redAccent : Colors.white,
+          ),
           label: Text(
             following ? l10n.commonUnfollow : l10n.commonFollow,
             style: TextStyle(
@@ -674,14 +741,20 @@ class _FollowAuthorButton extends ConsumerWidget {
             foregroundColor: following ? Colors.redAccent : Colors.white,
             side: following ? const BorderSide(color: Colors.redAccent) : null,
             padding: const EdgeInsets.symmetric(vertical: 12),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
           ),
         ),
       ),
     );
   }
 
-  Future<void> _toggle(BuildContext context, WidgetRef ref, bool following) async {
+  Future<void> _toggle(
+    BuildContext context,
+    WidgetRef ref,
+    bool following,
+  ) async {
     // Captured before the awaits below (context use after an un-awaited
     // failure is a lint); same pattern as the settings screen.
     final AppLocalizations l10n = AppLocalizations.of(context);
@@ -697,8 +770,10 @@ class _FollowAuthorButton extends ConsumerWidget {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(following ? l10n.profileUnfollowed : l10n.profileFollowedQueued,
-                style: const TextStyle(color: HyfaeColors.accent)),
+            content: Text(
+              following ? l10n.profileUnfollowed : l10n.profileFollowedQueued,
+              style: const TextStyle(color: HyfaeColors.accent),
+            ),
           ),
         );
       }
@@ -706,10 +781,13 @@ class _FollowAuthorButton extends ConsumerWidget {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-              content: Text(following
+            content: Text(
+              following
                   ? l10n.commonUnfollowFailed(e.toString())
                   : l10n.commonFollowFailed(e.toString()),
-                  style: const TextStyle(color: HyfaeColors.red))),
+              style: const TextStyle(color: HyfaeColors.red),
+            ),
+          ),
         );
       }
     }
@@ -736,50 +814,65 @@ class _ProfileIdentityHeader extends ConsumerWidget {
     final AppLocalizations l10n = AppLocalizations.of(context);
     return FutureBuilder<({String name, String avatarUrl})>(
       future: _load(ref),
-      builder: (BuildContext context,
-          AsyncSnapshot<({String name, String avatarUrl})> snapshot) {
-        final String name = snapshot.data?.name ?? '';
-        final String avatarUrl = snapshot.data?.avatarUrl ?? '';
-        final bool loaded = snapshot.connectionState == ConnectionState.done;
-        final String displayName = name.isNotEmpty
-            ? name
-            : (viewingOther
-                ? npub.shortPubkey(authorPubkey ?? '')
-                : l10n.profileYou);
-        return Column(
-          children: <Widget>[
-            avatarUrl.isNotEmpty
-                ? AvatarWidget(url: avatarUrl, radius: 36, initials: 'U')
-                : Container(
-                    width: 72,
-                    height: 72,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: HyfaeColors.spore,
-                      border: Border.all(color: HyfaeColors.accent, width: 2),
-                    ),
-                    child: const Icon(Icons.person,
-                        size: 36, color: HyfaeColors.accent),
+      builder:
+          (
+            BuildContext context,
+            AsyncSnapshot<({String name, String avatarUrl})> snapshot,
+          ) {
+            final String name = snapshot.data?.name ?? '';
+            final String avatarUrl = snapshot.data?.avatarUrl ?? '';
+            final bool loaded =
+                snapshot.connectionState == ConnectionState.done;
+            final String displayName = name.isNotEmpty
+                ? name
+                : (viewingOther
+                      ? npub.shortPubkey(authorPubkey ?? '')
+                      : l10n.profileYou);
+            return Column(
+              children: <Widget>[
+                avatarUrl.isNotEmpty
+                    ? AvatarWidget(url: avatarUrl, radius: 36, initials: 'U')
+                    : Container(
+                        width: 72,
+                        height: 72,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: HyfaeColors.spore,
+                          border: Border.all(
+                            color: HyfaeColors.accent,
+                            width: 2,
+                          ),
+                        ),
+                        child: const Icon(
+                          Icons.person,
+                          size: 36,
+                          color: HyfaeColors.accent,
+                        ),
+                      ),
+                const SizedBox(height: 12),
+                Text(
+                  // While the profile loads (and forever, when nothing was
+                  // ever ingested) the old short-key display stands.
+                  loaded ? displayName : (viewingOther ? '…' : l10n.profileYou),
+                  style: const TextStyle(
+                    color: HyfaeColors.text,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w600,
                   ),
-            const SizedBox(height: 12),
-            Text(
-              // While the profile loads (and forever, when nothing was
-              // ever ingested) the old short-key display stands.
-              loaded ? displayName : (viewingOther ? '…' : l10n.profileYou),
-              style: const TextStyle(
-                  color: HyfaeColors.text,
-                  fontSize: 18,
-                  fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              viewingOther ? l10n.profileExternalNode : l10n.profileLocalNode,
-              style:
-                  const TextStyle(color: HyfaeColors.textMuted, fontSize: 13),
-            ),
-          ],
-        );
-      },
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  viewingOther
+                      ? l10n.profileExternalNode
+                      : l10n.profileLocalNode,
+                  style: const TextStyle(
+                    color: HyfaeColors.textMuted,
+                    fontSize: 13,
+                  ),
+                ),
+              ],
+            );
+          },
     );
   }
 
@@ -787,10 +880,7 @@ class _ProfileIdentityHeader extends ConsumerWidget {
     final String pubkey = viewingOther
         ? (authorPubkey ?? '')
         : (await ref.read(identityProvider.future))['pubkey'] as String;
-    return ProfileService.get(
-      engine: ref.read(engineProvider),
-      pubkey: pubkey,
-    );
+    return ProfileService.get(engine: ref.read(engineProvider), pubkey: pubkey);
   }
 }
 
@@ -834,8 +924,9 @@ class _CorrectionsTabState extends ConsumerState<_CorrectionsTab> {
       setState(() {
         // A correction is a stated disagreement — agreement below
         // zero on the compass's x axis.
-        _corrections =
-            items.where((i) => i.agreement < 0).toList(growable: false);
+        _corrections = items
+            .where((i) => i.agreement < 0)
+            .toList(growable: false);
         _loading = false;
       });
     } catch (e) {
@@ -860,13 +951,14 @@ class _CorrectionsTabState extends ConsumerState<_CorrectionsTab> {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: <Widget>[
-                  Text(l10n.wotHistoryLoadFailed,
-                      style: const TextStyle(
-                          color: HyfaeColors.textDim, fontSize: 16)),
-                  TextButton(
-                    onPressed: _load,
-                    child: Text(l10n.commonRetry),
+                  Text(
+                    l10n.wotHistoryLoadFailed,
+                    style: const TextStyle(
+                      color: HyfaeColors.textDim,
+                      fontSize: 16,
+                    ),
                   ),
+                  TextButton(onPressed: _load, child: Text(l10n.commonRetry)),
                 ],
               ),
             )
@@ -880,7 +972,8 @@ class _CorrectionsTabState extends ConsumerState<_CorrectionsTab> {
 
     if (_loading) {
       return const Center(
-          child: CircularProgressIndicator(color: HyfaeColors.accent));
+        child: CircularProgressIndicator(color: HyfaeColors.accent),
+      );
     }
 
     if (_corrections.isEmpty) {
@@ -935,8 +1028,11 @@ class _CorrectionsTabState extends ConsumerState<_CorrectionsTab> {
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
-                      const Icon(Icons.edit_note,
-                          size: 14, color: HyfaeColors.amber),
+                      const Icon(
+                        Icons.edit_note,
+                        size: 14,
+                        color: HyfaeColors.amber,
+                      ),
                       const SizedBox(width: 6),
                       Expanded(
                         child: Column(
@@ -945,9 +1041,10 @@ class _CorrectionsTabState extends ConsumerState<_CorrectionsTab> {
                             Text(
                               l10n.wotHistoryDisagree,
                               style: const TextStyle(
-                                  color: HyfaeColors.amber,
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w600),
+                                color: HyfaeColors.amber,
+                                fontSize: 10,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                             const SizedBox(height: 2),
                             Text(
@@ -955,9 +1052,10 @@ class _CorrectionsTabState extends ConsumerState<_CorrectionsTab> {
                                   ? l10n.wotHistoryDisagree
                                   : item.tags.join(', '),
                               style: const TextStyle(
-                                  color: HyfaeColors.text,
-                                  fontSize: 12,
-                                  height: 1.4),
+                                color: HyfaeColors.text,
+                                fontSize: 12,
+                                height: 1.4,
+                              ),
                             ),
                           ],
                         ),
@@ -1107,8 +1205,7 @@ class _ReputationTabState extends ConsumerState<_ReputationTab> {
               authorPubkey: widget.authorPubkey!,
               onTagSelected: widget.onTagSelected,
             ),
-          ]
-          else ...<Widget>[
+          ] else ...<Widget>[
             // Own profile (trust-surfacing ticket 01): how the accepted
             // friends whose trust shares this node ingested report
             // trusting *self*, per tag. The user's call: show it when the
@@ -1132,16 +1229,13 @@ class _ReputationTabState extends ConsumerState<_ReputationTab> {
                 ),
               )
             else if (_error != null)
-              _emptyState(
-                  l10n.profileEvaluationsLoadFailed, _error.toString())
+              _emptyState(l10n.profileEvaluationsLoadFailed, _error.toString())
             else if (_recent.isEmpty)
               _emptyState(
                 l10n.profileNoEvaluations,
                 l10n.profileNoEvaluationsHint,
               )
-            else ...<Widget>[
-              for (final item in _recent) _historyRow(item),
-            ],
+            else ...<Widget>[for (final item in _recent) _historyRow(item)],
           ],
 
           const SizedBox(height: 80), // FAB clearance
@@ -1160,11 +1254,7 @@ class _ReputationTabState extends ConsumerState<_ReputationTab> {
       ),
       child: Column(
         children: [
-          Icon(
-            Icons.shield_outlined,
-            size: 40,
-            color: HyfaeColors.textMuted,
-          ),
+          Icon(Icons.shield_outlined, size: 40, color: HyfaeColors.textMuted),
           const SizedBox(height: 12),
           Text(
             title,
@@ -1178,10 +1268,7 @@ class _ReputationTabState extends ConsumerState<_ReputationTab> {
           Text(
             subtitle,
             textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: HyfaeColors.textMuted,
-              fontSize: 11,
-            ),
+            style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 11),
           ),
         ],
       ),
@@ -1212,7 +1299,10 @@ class _ReputationTabState extends ConsumerState<_ReputationTab> {
                   item.excerpt.isEmpty ? l10n.profileNoContent : item.excerpt,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: HyfaeColors.textDim, fontSize: 12),
+                  style: const TextStyle(
+                    color: HyfaeColors.textDim,
+                    fontSize: 12,
+                  ),
                 ),
                 const SizedBox(height: 2),
                 Text(
@@ -1259,8 +1349,10 @@ class _ReputationTabState extends ConsumerState<_ReputationTab> {
   /// magnitude, muted when neutral.
   Widget _agreementIndicator(double agreement) {
     if (agreement.abs() < 0.05) {
-      return const Text('·',
-          style: TextStyle(color: HyfaeColors.textMuted, fontSize: 11));
+      return const Text(
+        '·',
+        style: TextStyle(color: HyfaeColors.textMuted, fontSize: 11),
+      );
     }
     final bool agree = agreement > 0;
     return Row(
@@ -1321,14 +1413,19 @@ class _AuthorPostsSection extends ConsumerWidget {
             padding: const EdgeInsets.fromLTRB(0, 0, 0, 8),
             child: Row(
               children: <Widget>[
-                const Icon(Icons.filter_alt_outlined,
-                    size: 13, color: HyfaeColors.accent),
+                const Icon(
+                  Icons.filter_alt_outlined,
+                  size: 13,
+                  color: HyfaeColors.accent,
+                ),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
                     l10n.profilePostsInTag(selectedTag),
                     style: const TextStyle(
-                        color: HyfaeColors.textMuted, fontSize: 11),
+                      color: HyfaeColors.textMuted,
+                      fontSize: 11,
+                    ),
                   ),
                 ),
                 InkWell(
@@ -1340,11 +1437,15 @@ class _AuthorPostsSection extends ConsumerWidget {
                   borderRadius: BorderRadius.circular(10),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
-                        horizontal: 8, vertical: 4),
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
                     child: Text(
                       l10n.profileClearFilter,
                       style: const TextStyle(
-                          color: HyfaeColors.accent, fontSize: 11),
+                        color: HyfaeColors.accent,
+                        fontSize: 11,
+                      ),
                     ),
                   ),
                 ),
@@ -1366,10 +1467,12 @@ class _AuthorPostsSection extends ConsumerWidget {
                 selectedTag != null
                     ? l10n.profileNoPostsInTag(selectedTag)
                     : authorPubkey == null
-                        ? l10n.profileNoPostsYet
-                        : l10n.profileNoPostsFromNode,
+                    ? l10n.profileNoPostsYet
+                    : l10n.profileNoPostsFromNode,
                 style: const TextStyle(
-                    color: HyfaeColors.textMuted, fontSize: 12),
+                  color: HyfaeColors.textMuted,
+                  fontSize: 12,
+                ),
               ),
             ),
           )
@@ -1444,22 +1547,40 @@ class _PendingFriendRequests extends ConsumerWidget {
               child: ListTile(
                 leading: CircleAvatar(
                   backgroundColor: HyfaeColors.accent.withValues(alpha: 0.2),
-                  child: const Icon(Icons.person, color: HyfaeColors.accent, size: 20),
+                  child: const Icon(
+                    Icons.person,
+                    color: HyfaeColors.accent,
+                    size: 20,
+                  ),
                 ),
-                title: Text(shortPub, style: const TextStyle(color: HyfaeColors.text, fontSize: 14)),
-                subtitle: Text(l10n.profileWantsToBeFriends, style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 12)),
+                title: Text(
+                  shortPub,
+                  style: const TextStyle(color: HyfaeColors.text, fontSize: 14),
+                ),
+                subtitle: Text(
+                  l10n.profileWantsToBeFriends,
+                  style: const TextStyle(
+                    color: HyfaeColors.textMuted,
+                    fontSize: 12,
+                  ),
+                ),
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     IconButton(
-                      icon: const Icon(Icons.check_circle, color: HyfaeColors.accent),
+                      icon: const Icon(
+                        Icons.check_circle,
+                        color: HyfaeColors.accent,
+                      ),
                       onPressed: () async {
-                        await ref.read(friendshipProvider.notifier).acceptRequest(
-                          request.counterpartPub,
-                        );
+                        await ref
+                            .read(friendshipProvider.notifier)
+                            .acceptRequest(request.counterpartPub);
                         if (context.mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text(l10n.profileFriendRequestAccepted)),
+                            SnackBar(
+                              content: Text(l10n.profileFriendRequestAccepted),
+                            ),
                           );
                         }
                       },
@@ -1467,9 +1588,9 @@ class _PendingFriendRequests extends ConsumerWidget {
                     IconButton(
                       icon: const Icon(Icons.cancel, color: Colors.redAccent),
                       onPressed: () async {
-                        await ref.read(friendshipProvider.notifier).rejectRequest(
-                          request.counterpartPub,
-                        );
+                        await ref
+                            .read(friendshipProvider.notifier)
+                            .rejectRequest(request.counterpartPub);
                       },
                     ),
                   ],
@@ -1495,7 +1616,9 @@ class _SendFriendRequestButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(friendshipProvider);
-    final existing = state.requests.where((r) => r.counterpartPub == targetPub).toList();
+    final existing = state.requests
+        .where((r) => r.counterpartPub == targetPub)
+        .toList();
     final AppLocalizations l10n = AppLocalizations.of(context);
 
     if (existing.isNotEmpty) {
@@ -1504,8 +1627,15 @@ class _SendFriendRequestButton extends ConsumerWidget {
         return Padding(
           padding: const EdgeInsets.all(16),
           child: Chip(
-            avatar: const Icon(Icons.handshake, color: HyfaeColors.accent, size: 18),
-            label: Text(l10n.profileFriends, style: const TextStyle(color: HyfaeColors.accent)),
+            avatar: const Icon(
+              Icons.handshake,
+              color: HyfaeColors.accent,
+              size: 18,
+            ),
+            label: Text(
+              l10n.profileFriends,
+              style: const TextStyle(color: HyfaeColors.accent),
+            ),
             backgroundColor: HyfaeColors.surface,
           ),
         );
@@ -1513,8 +1643,15 @@ class _SendFriendRequestButton extends ConsumerWidget {
       return Padding(
         padding: const EdgeInsets.all(16),
         child: Chip(
-          avatar: const Icon(Icons.hourglass_top, color: HyfaeColors.textMuted, size: 18),
-          label: Text(l10n.profileRequestPending, style: const TextStyle(color: HyfaeColors.textMuted)),
+          avatar: const Icon(
+            Icons.hourglass_top,
+            color: HyfaeColors.textMuted,
+            size: 18,
+          ),
+          label: Text(
+            l10n.profileRequestPending,
+            style: const TextStyle(color: HyfaeColors.textMuted),
+          ),
           backgroundColor: HyfaeColors.surface,
         ),
       );
@@ -1541,7 +1678,9 @@ class _SendFriendRequestButton extends ConsumerWidget {
           } catch (e) {
             if (context.mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text(l10n.profileFriendRequestFailed(e.toString()))),
+                SnackBar(
+                  content: Text(l10n.profileFriendRequestFailed(e.toString())),
+                ),
               );
             }
           }
@@ -1612,7 +1751,9 @@ class _TrustRadarCard<T> extends ConsumerWidget {
               Text(
                 subtitle,
                 style: const TextStyle(
-                    color: HyfaeColors.textMuted, fontSize: 11),
+                  color: HyfaeColors.textMuted,
+                  fontSize: 11,
+                ),
               ),
               const SizedBox(height: 16),
               Center(child: RadarChart(axes: axes)),
@@ -1621,6 +1762,125 @@ class _TrustRadarCard<T> extends ConsumerWidget {
         );
       },
     );
+  }
+}
+
+// _MuteAuthorButton mutes/unmutes the viewed author directly from
+// their profile (block-and-report ticket 01). The mute asks for a
+// confirmation dialog first — reversible, but feed-changing: every
+// list this device reads stops carrying the author's posts and DMs
+// the moment it lands. Unmuting is immediate (nothing was deleted,
+// so there is nothing to restore — held notes simply reappear on
+// the next feed query).
+class _MuteAuthorButton extends ConsumerWidget {
+  const _MuteAuthorButton({required this.authorPubkey});
+
+  final String authorPubkey;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AsyncValue<List<String>> mutesAsync = ref.watch(mutesProvider);
+    final bool muted = mutesAsync.maybeWhen(
+      data: (m) => m.contains(authorPubkey),
+      orElse: () => false,
+    );
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 0),
+      child: SizedBox(
+        width: double.infinity,
+        child: OutlinedButton.icon(
+          onPressed: () {
+            if (muted) {
+              // Unmute needs no dialog: it only makes content reappear.
+              _apply(context, ref, false);
+            } else {
+              _confirm(context, ref);
+            }
+          },
+          icon: Icon(
+            muted ? Icons.visibility : Icons.visibility_off,
+            size: 18,
+            color: muted ? HyfaeColors.accent : Colors.redAccent,
+          ),
+          label: Text(
+            muted ? l10n.profileUnmute : l10n.profileMute,
+            style: TextStyle(
+              color: muted ? HyfaeColors.accent : Colors.redAccent,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          style: OutlinedButton.styleFrom(
+            side: BorderSide(
+              color: muted ? HyfaeColors.border : Colors.redAccent,
+            ),
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _confirm(BuildContext context, WidgetRef ref) async {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final bool? ok = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext context) => AlertDialog(
+        title: Text(l10n.profileMuteConfirmTitle),
+        content: Text(l10n.profileMuteConfirmBody),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(l10n.commonCancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            style: TextButton.styleFrom(foregroundColor: Colors.redAccent),
+            child: Text(l10n.profileMuteConfirmAction),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !context.mounted) {
+      return; // cancelled, or the screen went away mid-dialog
+    }
+    _apply(context, ref, true);
+  }
+
+  Future<void> _apply(BuildContext context, WidgetRef ref, bool mute) async {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    try {
+      final MutesController controller = ref.read(mutesProvider.notifier);
+      if (mute) {
+        await controller.mute(authorPubkey);
+      } else {
+        await controller.unmute(authorPubkey);
+      }
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              mute ? l10n.profileMuted : l10n.profileUnmuted,
+              style: const TextStyle(color: HyfaeColors.accent),
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              l10n.profileMuteFailed(e.toString()),
+              style: const TextStyle(color: Colors.redAccent),
+            ),
+          ),
+        );
+      }
+    }
   }
 }
 
@@ -1654,8 +1914,9 @@ class _ExpertiseSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final AsyncValue<List<ExpertiseView>> expertise =
-        ref.watch(expertiseProvider(authorPubkey));
+    final AsyncValue<List<ExpertiseView>> expertise = ref.watch(
+      expertiseProvider(authorPubkey),
+    );
     final AppLocalizations l10n = AppLocalizations.of(context);
     return expertise.when(
       loading: () => const Center(
@@ -1687,8 +1948,11 @@ class _ExpertiseSection extends ConsumerWidget {
             ),
             child: Column(
               children: <Widget>[
-                const Icon(Icons.shield_outlined,
-                    size: 40, color: HyfaeColors.textMuted),
+                const Icon(
+                  Icons.shield_outlined,
+                  size: 40,
+                  color: HyfaeColors.textMuted,
+                ),
                 const SizedBox(height: 12),
                 Text(
                   l10n.profileNotRatedYet,
@@ -1702,15 +1966,19 @@ class _ExpertiseSection extends ConsumerWidget {
                 Text(
                   l10n.profileNotRatedYetHint,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 11),
+                  style: const TextStyle(
+                    color: HyfaeColors.textMuted,
+                    fontSize: 11,
+                  ),
                 ),
               ],
             ),
           );
         }
 
-        final String? selectedTag =
-            ref.watch(selectedProfileTagProvider(authorPubkey));
+        final String? selectedTag = ref.watch(
+          selectedProfileTagProvider(authorPubkey),
+        );
         final List<ExpertiseView> top = rows.take(_topTags).toList();
         final List<ExpertiseView> rest = rows.skip(_topTags).toList();
 
@@ -1735,7 +2003,9 @@ class _ExpertiseSection extends ConsumerWidget {
             borderRadius: BorderRadius.circular(large ? 14 : 10),
             child: Container(
               padding: EdgeInsets.symmetric(
-                  horizontal: large ? 14 : 10, vertical: large ? 8 : 5),
+                horizontal: large ? 14 : 10,
+                vertical: large ? 8 : 5,
+              ),
               decoration: BoxDecoration(
                 color: selected ? HyfaeColors.accent : HyfaeColors.card,
                 borderRadius: BorderRadius.circular(large ? 14 : 10),
@@ -1850,14 +2120,19 @@ class _NetworkMapTile extends StatelessWidget {
                   const SizedBox(height: 2),
                   Text(
                     l10n.networkMapPeopleCount(peopleCount),
-                    style:
-                        const TextStyle(color: HyfaeColors.textMuted, fontSize: 11),
+                    style: const TextStyle(
+                      color: HyfaeColors.textMuted,
+                      fontSize: 11,
+                    ),
                   ),
                 ],
               ),
             ),
-            const Icon(Icons.chevron_right,
-                color: HyfaeColors.textMuted, size: 20),
+            const Icon(
+              Icons.chevron_right,
+              color: HyfaeColors.textMuted,
+              size: 20,
+            ),
           ],
         ),
       ),

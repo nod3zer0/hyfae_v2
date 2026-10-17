@@ -386,6 +386,33 @@ _None._
 |---|---|
 | `enabled` | `bool` |
 
+### moderation.mute
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `pubkey` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `pubkeys` | `[]string` |
+| `published` | `bool` |
+
+### moderation.mutes
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `pubkeys` | `[]string` |
+
 ### moderation.postLabels
 
 **Request**
@@ -417,6 +444,21 @@ _None._
 | Field | Type |
 |---|---|
 | `enabled` | `bool` |
+
+### moderation.unmute
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `pubkey` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `pubkeys` | `[]string` |
+| `published` | `bool` |
 
 ### moderation.vote
 
@@ -535,6 +577,22 @@ _None._
 | Field | Type |
 |---|---|
 | `note` | `network.Note` |
+| `published` | `bool` |
+
+### post.delete
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `id` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `deleted` | `bool` |
+| `notesGone` | `int` |
 | `published` | `bool` |
 
 ### post.discoveryFeed

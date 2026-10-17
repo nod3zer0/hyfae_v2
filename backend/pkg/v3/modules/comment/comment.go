@@ -435,12 +435,15 @@ func ingestComment(ctx module.Context, evt *nostr.Event) error {
 
 	note := noteFromCommentEvent(*evt, root.Tags, &network.NoteRef{ID: parentID, Root: rootID, Author: parentAuthor})
 	if err := ctx.Store.Notes().Save(ctx, note); err != nil {
-		// A blocked tag is the user's standing verdict, not an ingest
-		// failure (wayfinder ticket 03): the comment copies its root's
-		// tags, so a gated root gates the thread. The tombstone is
-		// already recorded; the notification below is suppressed with
-		// it (no alert for content the user has blocked).
-		if errors.Is(err, repository.ErrBlockedTag) {
+		// A blocked tag or a muted author is the user's standing
+		// verdict, not an ingest failure (wayfinder ticket 03's rule,
+		// block-and-report ticket 01 widened it to persons): the
+		// comment copies its root's tags, so a gated root gates the
+		// thread, and a muted author's comment gates it the same way.
+		// The tag verdict's tombstone is already recorded; the
+		// notification below is suppressed either way (no alert for
+		// content the user has blocked).
+		if errors.Is(err, repository.ErrBlockedTag) || errors.Is(err, repository.ErrMutedAuthor) {
 			return nil
 		}
 		return err

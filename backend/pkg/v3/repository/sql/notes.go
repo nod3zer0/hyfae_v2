@@ -37,6 +37,14 @@ type sqlNoteRepo struct {
 // recorded as a tombstone (naming the tag) and Save returns
 // ErrBlockedTag, so the caller can distinguish "gated out by my own
 // standing verdict" from a real failure. Own content is exempt.
+//
+// The muted-author gate (block-and-report ticket 01) runs second, same
+// position in the first line, with no tombstone: a note from a pubkey
+// this device's user muted returns ErrMutedAuthor and is never stored.
+// SaveIgnoringBlock skips only the tag half — its caller is an explicit
+// user request for a named note, which outranks a topic verdict but is
+// allowed to keep the person verdict (the mute was never about that
+// one note).
 func (r *sqlNoteRepo) Save(ctx context.Context, note network.Note) error {
 	if tag, err := r.blockedTagFor(ctx, note.Tags, note.Author.Node.Pubkey); err != nil {
 		return fmt.Errorf("blocked-tag gate: %w", err)
@@ -49,14 +57,30 @@ func (r *sqlNoteRepo) Save(ctx context.Context, note network.Note) error {
 		}
 		return repository.ErrBlockedTag
 	}
+	if r.mutedAuthor(ctx, note.Author.Node.Pubkey) {
+		return repository.ErrMutedAuthor
+	}
 	return r.saveUngated(ctx, note)
 }
 
-// SaveIgnoringBlock is Save past the gate (the fetch-anyway exception,
-// wayfinder ticket 03): an explicit user request for one named note
-// outranks the standing verdict. The tombstone the gate may have
-// written for this id is the caller's to clear (fetchById does).
+// SaveIgnoringBlock is Save past the blocked-tag gate (the
+// fetch-anyway exception, wayfinder ticket 03): an explicit user
+// request for one named note outranks the standing verdict. The
+// tombstone the gate may have written for this id is the caller's to
+// clear (fetchById does).
+//
+// The muted-author gate STAYS (block-and-report ticket 01): the fetch
+// exception is about a topic verdict — one named note the user asked
+// to see past a tag block. A person verdict is not about one note,
+// and the mute's whole promise is that nothing from that author
+// renders; a dead-reference fetch under a muted author is refused the
+// same as an ordinary ingest. (Unreachable today: the muted author's
+// notes are never referenced from a feed this device renders. Kept
+// anyway — see Save's own gate.)
 func (r *sqlNoteRepo) SaveIgnoringBlock(ctx context.Context, note network.Note) error {
+	if r.mutedAuthor(ctx, note.Author.Node.Pubkey) {
+		return repository.ErrMutedAuthor
+	}
 	return r.saveUngated(ctx, note)
 }
 
@@ -214,7 +238,7 @@ func (r *sqlNoteRepo) ListByKind(ctx context.Context, kind int) ([]network.Note,
 		notes, err = attachTagsToAll(ctx, q, notesFromRows(rows))
 		return err
 	})
-	return notes, err
+	return r.excludeMuted(ctx, notes), err
 }
 
 // ListByTag is the tag feed's storage: a real indexed lookup (the
@@ -238,7 +262,7 @@ func (r *sqlNoteRepo) ListByTag(ctx context.Context, tag string, kind int) ([]ne
 		notes, err = attachTagsToAll(ctx, q, notesFromRows(rows))
 		return err
 	})
-	return notes, err
+	return r.excludeMuted(ctx, notes), err
 }
 
 // ListByAuthorAndTag is the shelf's tagged path: ListByTag's indexed
@@ -258,7 +282,7 @@ func (r *sqlNoteRepo) ListByAuthorAndTag(ctx context.Context, author, tag string
 		notes, err = attachTagsToAll(ctx, q, notesFromRows(rows))
 		return err
 	})
-	return notes, err
+	return r.excludeMuted(ctx, notes), err
 }
 
 // CountPostsPerTag is the tag census (ui-rework ticket 10): one GROUP
@@ -281,6 +305,32 @@ func (r *sqlNoteRepo) CountPostsPerTag(ctx context.Context, kind int, prefix str
 		return nil
 	})
 	return counts, err
+}
+
+// excludeMuted drops rows whose author is muted (block-and-report
+// ticket 01). The feed-level teeth, Go-side by judgement call: the
+// blocked-tag precedent purges at write time because a topic verdict
+// arrives before the note does (the tag rides the note), but a mute is
+// a standing person verdict whose target set must apply to rows
+// already held AND still arrive, while the queries above share one
+// sqlc shape per read -- a JOIN blocked_people per query would mean
+// regenerating every List variant this store answers. The Go-side pass
+// runs after attachTagsToAll inside the same tx-acquired slice, so a
+// concurrent Mute cannot tear a feed: the read holds a snapshot, and
+// the next feed query excludes the new mute. Nil localPubkey (module
+// tests) is inert, matching the write gate.
+func (r *sqlNoteRepo) excludeMuted(ctx context.Context, notes []network.Note) []network.Note {
+	if r.localPubkey == "" || len(notes) == 0 {
+		return notes
+	}
+	out := notes[:0]
+	for _, n := range notes {
+		if n.Author.Node.Pubkey != r.localPubkey && r.mutedAuthor(ctx, n.Author.Node.Pubkey) {
+			continue
+		}
+		out = append(out, n)
+	}
+	return out
 }
 
 // ListByRoot is a comment thread's storage (ticket 11): every note whose
@@ -352,6 +402,12 @@ func (r *sqlNoteRepo) SaveDiscoveryNote(ctx context.Context, note network.Note) 
 		}
 		return repository.ErrBlockedTag
 	}
+	// The muted-author half: no tombstone — a mute is a person
+	// verdict, not a topic verdict, and the rescue-dialog flow does
+	// not apply to it.
+	if r.mutedAuthor(ctx, note.Author.Node.Pubkey) {
+		return repository.ErrMutedAuthor
+	}
 	var rootID, parentID, parentAuthor sql.NullString
 	if note.ReplyTo != nil {
 		rootID = sql.NullString{String: note.ReplyTo.Root, Valid: true}
@@ -396,7 +452,13 @@ func (r *sqlNoteRepo) ListDiscoveryNotes(ctx context.Context) ([]network.Note, e
 		notes, err = attachTagsToAll(ctx, q, notesFromRows(rows))
 		return err
 	})
-	return notes, err
+	// The mute filter runs even though the save-gate already refuses
+	// a muted author's samples: a note sampled before the mute stands
+	// in the ring, and the discovery tab is a feed — the
+	// vanish-on-refresh promise applies to it like any other. (The
+	// Q21 "no local-feed exclusion" comment on the op is about
+	// local-follow scoping, not person verdicts.)
+	return r.excludeMuted(ctx, notes), err
 }
 
 // TrimDiscoveryRing keeps the newest keep discovery rows and deletes

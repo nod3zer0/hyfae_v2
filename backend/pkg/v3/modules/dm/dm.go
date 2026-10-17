@@ -9,6 +9,7 @@ package dm
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -222,6 +223,14 @@ func handleIncoming(ctx module.Context, rumor nostr.Event) error {
 		CreatedAt: int64(rumor.CreatedAt),
 	}
 	if err := dms.Save(ctx, rec); err != nil {
+		// A muted sender is the user's standing verdict, not an
+		// ingest failure (block-and-report ticket 01): the gate
+		// refused the row, and no notification should fire for a
+		// muted peer's words. Returning the error would log it as a
+		// handler error on every delivery of a muted peer's message.
+		if errors.Is(err, repository.ErrMutedAuthor) {
+			return nil
+		}
 		return fmt.Errorf("dm: persist incoming message: %w", err)
 	}
 	if rumor.PubKey == ctx.Identity.Pubkey() {

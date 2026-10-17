@@ -34,6 +34,17 @@ var ErrNotFound = errors.New("not found")
 // content survives one's own verdict); those saves never return this.
 var ErrBlockedTag = errors.New("note carries a blocked tag")
 
+// ErrMutedAuthor is returned by Notes().Save and DMs().Save when the
+// item's author is a pubkey this device's user has muted
+// (block-and-report ticket 01): the item is not stored and no
+// tombstone is recorded — a mute is a person verdict, not a topic
+// verdict, and the blocked-tag rescue-dialog flow (tombstone -> fetch
+// anyway) must not apply to it. Callers gate on
+// errors.Is(err, ErrMutedAuthor) the same way they gate on
+// ErrBlockedTag: the absence is the user's own doing, not a failure.
+// The author being the local user is the standing exception.
+var ErrMutedAuthor = errors.New("note is from a muted author")
+
 // ErrAlreadyResolved is returned by DisputeRepository.Resolve when the
 // dispute is not currently pending — resolution is a one-way, terminal
 // transition, so resolving twice (which would compound a trust penalty)
@@ -611,6 +622,40 @@ type DMRepository interface {
 	// Conversations returns the latest message of every conversation,
 	// most recent first — the derived thread list.
 	Conversations(ctx context.Context) ([]DM, error)
+}
+
+// MuteRepository is the personal mute set (block-and-report ticket
+// 01): the local-authoritative hide-this-person list. A mute is this
+// device's reading choice — nothing is published about the muted
+// person to them (the kind:10000 wire edition is a backup mirror, not
+// a notification), held notes are never deleted, and the shared feed
+// reads exclude the muted author in Go (save-gate in notes/dm, filter
+// after list in the feed queries; ListByAuthor stays unfiltered — the
+// profile of a deliberately-opened author must render, the unmute
+// lives there). Mirror of the blocked-tags verdict shape,
+// deliberately a separate table: a person verdict and a topic verdict
+// are different acts with different rescue flows (a blocked tag has
+// tombstones and a fetch-anyway exception; a mute has neither).
+type MuteRepository interface {
+	// Mute records the verdict. Idempotent. The caller (moderation's
+	// mute op) refuses self-mute before ever reaching here.
+	Mute(ctx context.Context, pubkey string) error
+	// Unmute removes the verdict.
+	Unmute(ctx context.Context, pubkey string) error
+	// ListMuted returns every muted pubkey, most recently muted first.
+	ListMuted(ctx context.Context) ([]string, error)
+	// IsMuted reports whether pubkey is muted.
+	IsMuted(ctx context.Context, pubkey string) (bool, error)
+	// ReplaceAll swaps the entire set (both write paths: the op's
+	// read-merge-commit and the own kind:10000 ingest — device
+	// restore, relay re-seed: the wire edition is the complete set,
+	// so applying it is a replace, not a merge), guarded by version
+	// the follow_lists way: an edition older than the stored one is a
+	// stale replay and is dropped whole.
+	ReplaceAll(ctx context.Context, owner string, pubkeys []string, version int64) error
+	// Version is the latest-applied edition's timestamp, the guard's
+	// high-water mark.
+	Version(ctx context.Context, owner string) (int64, error)
 }
 
 // SettingsRepository is the kv store for one-time flags and small
@@ -1195,9 +1240,9 @@ type WikiLibraryEntry struct {
 // module-side read counts ids, not bytes.
 type ContributionEntry struct {
 	Peer     string  `json:"peer"`
-	NoteIDs   string  `json:"noteIds"`
-	Weight    float64 `json:"weight"`
-	ServedAt  int64   `json:"servedAt"`
+	NoteIDs  string  `json:"noteIds"`
+	Weight   float64 `json:"weight"`
+	ServedAt int64   `json:"servedAt"`
 }
 
 // ContributionRepository is the contribution ledger (ticket 05):
@@ -1235,6 +1280,9 @@ type Store interface {
 	// (network-map-v2 ticket 01).
 	NodeRelayLists() NodeRelayListRepository
 	DMs() DMRepository
+	// Mutes returns the person-mute repository (block-and-report
+	// ticket 01).
+	Mutes() MuteRepository
 	// Settings returns the kv repository (one-time flags and small
 	// host-side values).
 	Settings() SettingsRepository

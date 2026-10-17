@@ -19,6 +19,13 @@
 // scaled by graph distance (closer = heavier — a lone friend-of-friend
 // flag never applies a label, three of them reach the prompt tier).
 //
+// The personal mute set (block-and-report ticket 01, mute.go) rides
+// this module: moderation.mute/unmute/mutes ops over a
+// local-authoritative blocked_people table, mirrored to the wire as a
+// NIP-51 kind:10000 replaceable list for backup and portability — a
+// mute is this device's reading choice (the spec's whole framing),
+// never a wire-visible verdict about the muted person.
+//
 // Votes are published kind:8805 events, never device-local: agreeing
 // casts a signed vote that applies the label for the voter AND raises
 // the flagger's flagging-trust; disagreeing lowers both — which is
@@ -52,6 +59,7 @@ import (
 	"fmt"
 	"math"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/nbd-wtf/go-nostr"
@@ -152,7 +160,6 @@ const effectsSetting = "moderation.effects"
 // one structured spelling under it.
 const offTopicPrefix = "off-topic/"
 
-
 // Moderation is the module. All state is captured once, at Provision,
 // from module.Context — nothing here is constructed or resolved on its
 // own.
@@ -177,7 +184,22 @@ type Moderation struct {
 	follows repository.FollowRepository
 	// settings backs the effects kill-switch.
 	settings repository.SettingsRepository
-	self    string
+	// muteMu serializes the mute op's read-merge-commit (its own
+	// field rather than a package var so tests never share it):
+	// two concurrent mutes would both read the same baseline set
+	// and the second's edition would silently drop the first's
+	// target (follow.mu's own reasoning, one replaceable list
+	// over).
+	muteMu sync.Mutex
+	// mutes backs the personal mute set (block-and-report ticket 01):
+	// the local-authoritative hide-this-person list whose wire mirror
+	// is the kind:10000 replaceable edition (mute.go).
+	mutes repository.MuteRepository
+	// now stamps the mute list's commits (follow's module clock): the
+	// ReplaceAll version and the wire edition's created_at both read
+	// it once, at commit time, never at send time.
+	now  func() time.Time
+	self string
 }
 
 func (*Moderation) HyfaeModule() module.ModuleInfo {
@@ -202,6 +224,7 @@ const wikiKindRevision = 8818
 func (m *Moderation) Provision(ctx module.Context) error {
 	m.publish = ctx.Publish
 	m.notes, m.friend, m.wotStore, m.wiki, m.follows, m.settings = nil, nil, nil, nil, nil, nil
+	m.mutes = nil
 	if ctx.Store != nil {
 		m.notes = ctx.Store.Notes()
 		m.friend = ctx.Store.Friendship()
@@ -209,7 +232,9 @@ func (m *Moderation) Provision(ctx module.Context) error {
 		m.wiki = ctx.Store.Wiki()
 		m.follows = ctx.Store.Follows()
 		m.settings = ctx.Store.Settings()
+		m.mutes = ctx.Store.Mutes()
 	}
+	m.now = ctx.Now // never nil: NewContext defaults time.Now
 	m.identity = ctx.Identity
 	m.self = ""
 	if ctx.Identity != nil {
@@ -351,7 +376,7 @@ type VoteRequest struct {
 // VoteResponse echoes the vote's wire fate and the flagger's accrued
 // flagging-trust after the adjustment.
 type VoteResponse struct {
-	Published bool    `json:"published"`
+	Published    bool    `json:"published"`
 	FlaggerTrust float64 `json:"flaggerTrust"`
 }
 
@@ -378,6 +403,9 @@ func (m *Moderation) Operations() []module.Operation {
 		module.Op("vote", m.handleVote),
 		module.Op("getEffects", m.handleGetEffects),
 		module.Op("setEffects", m.handleSetEffects),
+		module.Op("mute", m.handleMute),
+		module.Op("unmute", m.handleUnmute),
+		module.Op("mutes", m.handleMutes),
 	}
 }
 
@@ -572,7 +600,7 @@ func (m *Moderation) handlePostLabels(ctx context.Context, req PostLabelsRequest
 	// reports. The per-row labelers keep their own TrustedLabel shape so
 	// the legacy split and the tally read from one pass.
 	type tallyRow struct {
-		applied  AppliedLabel
+		applied           AppliedLabel
 		anyTrustedCarrier bool
 	}
 	tallies := map[[2]string]*tallyRow{}
@@ -1083,6 +1111,7 @@ func (m *Moderation) Subscriptions() []module.Subscription {
 				return m.applyVote(ctx, *evt)
 			},
 		},
+		m.muteSubscription(),
 	}
 }
 

@@ -523,6 +523,30 @@ CREATE TABLE IF NOT EXISTS blocked_tags (
     blocked_at INTEGER NOT NULL DEFAULT (unixepoch())
 );
 
+-- Personal mutes (block-and-report ticket 01): the local-authoritative
+-- hide-this-person set. Mirrors blocked_tags' shape deliberately - the
+-- two gates run side by side in the notes Save path. No purge rows,
+-- no tombstones: a mute is a person verdict, not a topic verdict (no
+-- rescue-dialog flow applies), and it is deliberately forward-looking
+-- only - held notes stay stored, feeds exclude by join.
+CREATE TABLE IF NOT EXISTS blocked_people (
+    pubkey     TEXT PRIMARY KEY,
+    blocked_at INTEGER NOT NULL DEFAULT (unixepoch())
+);
+
+-- The mute list's version anchor, the follow_lists reasoning
+-- verbatim: kind:10000 is replaceable, so every edition carries the
+-- complete set and lands as a wholesale replacement guarded by
+-- updated_at -- the exact condition a relay re-seed or this device's
+-- own async publish echo needs checked before it may replace the
+-- local set (the module commits, then publishes off the request
+-- path; a delayed older edition rolling the newer commit back is the
+-- echo race follow.go's ingest refuses outright for self editions).
+CREATE TABLE IF NOT EXISTS mute_list_versions (
+    owner      TEXT NOT NULL PRIMARY KEY,
+    updated_at INTEGER NOT NULL
+);
+
 -- Tombstones for notes the gate rejected (wayfinder ticket 03): the
 -- "this post is under the blocked tag #x" fact a dead reference needs.
 -- Without a row here, a referenced-but-rejected post is

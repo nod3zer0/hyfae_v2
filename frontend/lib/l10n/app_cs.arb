@@ -297,6 +297,38 @@
   "profileOwnKeyNotAFollow": "Tohle je tvůj vlastní klíč — sledovat sebe samého není sledování",
   "profileFollowedQueued": "Sledováno. Publikování kontaktního seznamu je zařazeno do fronty.",
   "profileUnfollowed": "Sledování zrušeno",
+  "profileMute": "Ztlumit",
+  "@profileMute": {
+    "description": "Button on another user's profile: hide them everywhere on this device."
+  },
+  "profileUnmute": "Zrušit ztlumení",
+  "@profileUnmute": {
+    "description": "Button on a muted user's profile: show them again."
+  },
+  "profileMuteConfirmTitle": "Ztlumit tuto osobu?",
+  "@profileMuteConfirmTitle": {
+    "description": "Title of the confirmation dialog before muting."
+  },
+  "profileMuteConfirmBody": "Jejich příspěvky, komentáře a zprávy na tomto zařízení přestanou být zobrazovány. Nic z jejich obsahu není smazáno, nejsou informováni a zrušením ztlumení se vše vrátí.",
+  "@profileMuteConfirmBody": {
+    "description": "Body of the mute confirmation dialog: what a mute does and does not do."
+  },
+  "profileMuteConfirmAction": "Ztlumit",
+  "@profileMuteConfirmAction": {
+    "description": "The destructive-affirmative action button of the mute confirmation dialog."
+  },
+  "profileMuted": "Ztlumeno",
+  "@profileMuted": {
+    "description": "Success snack-bar after a mute was applied."
+  },
+  "profileUnmuted": "Ztlumení zrušeno",
+  "@profileUnmuted": {
+    "description": "Success snack-bar after an unmute."
+  },
+  "profileMuteFailed": "Ztlumení se nezdařilo: {error}",
+  "@profileMuteFailed": {
+    "description": "Error snack-bar when the mute op failed."
+  },
   "profileKeyCopied": "Veřejný klíč zkopírován do schránky",
   "profileFollowsSection": "Sledovaní",
   "profileNoConnections": "Zatím žádná přímá spojení.",

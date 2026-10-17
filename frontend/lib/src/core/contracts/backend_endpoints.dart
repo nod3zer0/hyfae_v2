@@ -254,6 +254,17 @@ abstract final class BackendEndpoints {
   static const String moderationGetEffects = 'getEffects';
   static const String moderationSetEffects = 'setEffects';
 
+  // ── moderation, block-and-report ticket 01 (person mute) ────────────────
+  //
+  // mute/unmute/mutes: the local-authoritative personal hide list,
+  // mirrored to the wire as a NIP-51 kind:10000 replaceable list for
+  // backup/portability. A mute is this device's reading choice — the
+  // muted person is not told, nothing of theirs is deleted.
+
+  static const String moderationMute = 'mute';
+  static const String moderationUnmute = 'unmute';
+  static const String moderationMutes = 'mutes';
+
   // ── retention (cache budgets, implicit-endorsement ticket 04) ───────────
 
   static const String retentionGet = 'get';
@@ -398,6 +409,9 @@ abstract final class BackendEndpoints {
       moderationVote,
       moderationGetEffects,
       moderationSetEffects,
+      moderationMute,
+      moderationUnmute,
+      moderationMutes,
     ],
     // Retention (implicit-endorsement ticket 04): RetroShare-style cache
     // budgets. get/set power the Storage settings section; run fires on

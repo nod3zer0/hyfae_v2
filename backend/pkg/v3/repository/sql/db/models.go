@@ -8,6 +8,11 @@ import (
 	"database/sql"
 )
 
+type BlockedPerson struct {
+	Pubkey    string
+	BlockedAt int64
+}
+
 type BlockedTag struct {
 	Tag       string
 	BlockedAt int64
@@ -61,6 +66,11 @@ type MediaBlob struct {
 	SizeBytes  int64
 	Pinned     int64
 	LastAccess int64
+}
+
+type MuteListVersion struct {
+	Owner     string
+	UpdatedAt int64
 }
 
 type Node struct {

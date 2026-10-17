@@ -40,6 +40,7 @@ type SQLStore struct {
 	// as follows, so ReplaceAll reuses the tx's Queries.
 	nodeRelays *sqlNodeRelayListRepo
 	dms        *sqlDMRepo
+	mutes      *sqlMuteRepo
 	notifs     *sqlNotificationRepo
 	settings   *sqlSettingsRepo
 	contribs   *sqlContributionRepo
@@ -107,15 +108,18 @@ func NewStore(dsn string, opts ...StoreOption) (*SQLStore, error) {
 // root instead of a NewStore signature every caller must update).
 type StoreOption func(*SQLStore)
 
-// WithLocalPubkey sets this device's own identity for the blocked-tag
-// gate's own-content exception: notes the local user authored survive
-// their own block verdicts and their purges (wayfinder ticket 03).
-// The composition root calls this with the same signer pubkey the
-// engine gets; module tests keep the zero value, where the gate is
-// inert (nothing is ever blocked, no note is ever excepted).
+// WithLocalPubkey sets this device's own identity for the repository
+// gates' own-content exceptions: notes the local user authored survive
+// their own verdicts and purges (wayfinder ticket 03's blocked-tag
+// gate), and the local user's own DM rows are never gated
+// (block-and-report ticket 01's muted-author gate). The composition
+// root calls this with the same signer pubkey the engine gets; module
+// tests keep the zero value, where the gates are inert (nothing is
+// ever blocked, no note is ever excepted).
 func WithLocalPubkey(pubkey string) StoreOption {
 	return func(s *SQLStore) {
 		s.notes.localPubkey = pubkey
+		s.dms.localPubkey = pubkey
 	}
 }
 
@@ -283,6 +287,7 @@ func newStore(pool *sql.DB, q *db.Queries) *SQLStore {
 	s.follows = &sqlFollowRepo{pool: pool, q: q}
 	s.nodeRelays = &sqlNodeRelayListRepo{pool: pool, q: q}
 	s.dms = &sqlDMRepo{q: q}
+	s.mutes = &sqlMuteRepo{q: q, pool: pool}
 	s.notifs = &sqlNotificationRepo{q: q}
 	s.settings = &sqlSettingsRepo{q: q}
 	s.contribs = &sqlContributionRepo{q: q}
@@ -308,27 +313,29 @@ func newTxStore(pool *sql.DB, q *db.Queries) *SQLStore {
 	s.follows = &sqlFollowRepo{pool: nil, q: q}
 	s.nodeRelays = &sqlNodeRelayListRepo{pool: nil, q: q}
 	s.dms = &sqlDMRepo{q: q}
+	s.mutes = &sqlMuteRepo{q: q, pool: nil}
 	s.notifs = &sqlNotificationRepo{q: q}
 	s.settings = &sqlSettingsRepo{q: q}
 	s.contribs = &sqlContributionRepo{q: q}
 	return s
 }
 
-func (s *SQLStore) Nodes() repository.NodeRepository                 { return s.nodes }
-func (s *SQLStore) Notes() repository.NoteRepository                 { return s.notes }
-func (s *SQLStore) WoT() repository.WoTRepository                    { return s.wot }
-func (s *SQLStore) Friendship() repository.FriendshipRepository      { return s.friendship }
-func (s *SQLStore) Ratings() repository.RatingRepository             { return s.ratings }
-func (s *SQLStore) Reposts() repository.RepostRepository             { return s.reposts }
-func (s *SQLStore) Disputes() repository.DisputeRepository           { return s.disputes }
-func (s *SQLStore) Wiki() repository.WikiRepository                  { return s.wiki }
-func (s *SQLStore) Relay() repository.RelayRepository                { return s.relay }
-func (s *SQLStore) Media() repository.MediaRepository                { return s.media }
-func (s *SQLStore) Follows() repository.FollowRepository             { return s.follows }
+func (s *SQLStore) Nodes() repository.NodeRepository                   { return s.nodes }
+func (s *SQLStore) Notes() repository.NoteRepository                   { return s.notes }
+func (s *SQLStore) WoT() repository.WoTRepository                      { return s.wot }
+func (s *SQLStore) Friendship() repository.FriendshipRepository        { return s.friendship }
+func (s *SQLStore) Ratings() repository.RatingRepository               { return s.ratings }
+func (s *SQLStore) Reposts() repository.RepostRepository               { return s.reposts }
+func (s *SQLStore) Disputes() repository.DisputeRepository             { return s.disputes }
+func (s *SQLStore) Wiki() repository.WikiRepository                    { return s.wiki }
+func (s *SQLStore) Relay() repository.RelayRepository                  { return s.relay }
+func (s *SQLStore) Media() repository.MediaRepository                  { return s.media }
+func (s *SQLStore) Follows() repository.FollowRepository               { return s.follows }
 func (s *SQLStore) NodeRelayLists() repository.NodeRelayListRepository { return s.nodeRelays }
-func (s *SQLStore) DMs() repository.DMRepository                     { return s.dms }
-func (s *SQLStore) Settings() repository.SettingsRepository          { return s.settings }
-func (s *SQLStore) Notifications() repository.NotificationRepository { return s.notifs }
+func (s *SQLStore) DMs() repository.DMRepository                       { return s.dms }
+func (s *SQLStore) Mutes() repository.MuteRepository                   { return s.mutes }
+func (s *SQLStore) Settings() repository.SettingsRepository            { return s.settings }
+func (s *SQLStore) Notifications() repository.NotificationRepository   { return s.notifs }
 
 // Contributions returns the contribution ledger (wayfinder ticket 05).
 func (s *SQLStore) Contributions() repository.ContributionRepository { return s.contribs }

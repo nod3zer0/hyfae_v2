@@ -15,9 +15,39 @@ import (
 // mutable; these never are (ADR 0025's append-only rule).
 type sqlDMRepo struct {
 	q *db.Queries
+	// localPubkey is this device's own identity, the muted-author
+	// gate's own-content half (block-and-report ticket 01): our own
+	// messages are never gated, whoever the peer is. Empty in stores
+	// built without one — the gate is then inert.
+	localPubkey string
 }
 
+// Save appends one message row, unless the OTHER party is muted
+// (block-and-report ticket 01): a muted peer's incoming messages are
+// never stored — the DM conversation list never surfaces them — and
+// an outgoing send to a muted peer is refused at the repository line
+// the same way. The mute verdict is not suspended for private
+// channels; if the user wants to talk to a muted peer the unmute is
+// the door.
 func (r *sqlDMRepo) Save(ctx context.Context, m repository.DM) error {
+	// The gate keys on the OTHER party, both directions: incoming rows
+	// carry the sender in both fields (handleIncoming's shape), and an
+	// outgoing send names the muted recipient in Peer — the mute is not
+	// suspended for private channels either way; the unmute is the door.
+	if r.localPubkey != "" {
+		var other string
+		switch {
+		case m.Author == r.localPubkey && m.Peer != r.localPubkey:
+			other = m.Peer // outgoing
+		case m.Author != r.localPubkey && (m.Peer == m.Author || m.Peer == r.localPubkey):
+			other = m.Author // incoming, either stored spelling
+		}
+		if other != "" {
+			if n, err := r.q.IsPersonBlocked(ctx, other); err == nil && n > 0 {
+				return repository.ErrMutedAuthor
+			}
+		}
+	}
 	return r.q.SaveDM(ctx, db.SaveDMParams{
 		ID:        m.ID,
 		Author:    m.Author,

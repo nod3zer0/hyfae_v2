@@ -1,6 +1,87 @@
 # 01: Person mute (local-first, NIP-51 kind:10000 on the wire)
 
-Status: open
+Status: resolved
+
+## Comments (implementation log)
+
+- Pre-existing flake noticed while running the full tree:
+  rating's TestEndorsement_SameSecondTieIsArrivalOrderIndependent
+  fails intermittently (~50% of runs), ALSO at this change's parent
+  (verified in a throwaway jj workspace on @-) — two fresh identities
+  per run, so the test's id-lexicographic tie-break can pick opposite
+  winners between its two scenarios. Not caused by this ticket; worth
+  its own tiny fix (make the test's two scenarios share identities or
+  force the id ordering).
+
+- Review round (spec axis + standards axis, both FIX-FIRST): fixed
+  the created_at=0 bug (commit-time stamping through the whole
+  publish path — an edition built after midnight carried the
+  previous day's stamp and lost the version race), the echo race
+  (this device's own op-published edition re-arriving by relay
+  re-seed could beat a newer local commit — now guarded by a
+  mute_list_versions anchor table, ReplaceAll refuses a stale
+  version, the follow_lists pattern), and a newTxStore deadlock
+  (a transaction's tx-store would try to open a nested transaction
+  for ReplaceAll; pool:nil there makes it run inside the caller's
+  transaction like every other repo).
+
+- Deviations from the ticket text, with reasons:
+
+  - Feed exclusion is Go-side (`excludeMuted` after the list reads in
+    ListByKind/ListByTag/ListByAuthorAndTag/ListDiscoveryNotes), not
+    a SQL join — the ticket sketched the blocked-tag exclusion-join
+    pattern, but that join filters rows; here the notes stay stored
+    (a mute never deletes), only reads skip them. Same observable
+    behavior. (The interesting consequence: comment threads'
+    ListByRoot doesn't need the filter at all — see below.)
+  - `ListByAuthor` (the profile page's single-author read) is
+    deliberately UNfiltered: the profile of a deliberately-opened
+    author must render — the unmute button lives there. The friends
+    feed's authors branch (post.feed{authors}) filters muted authors
+    at the module layer instead (p.isMuted), since that read goes
+    through ListByAuthor per author.
+  - Discovery feed: gated at save (SaveDiscoveryNote refuses a
+    muted author's sample, no tombstone) and filtered at read
+    (ListDiscoveryNotes runs excludeMuted — a note sampled before
+    the mute would otherwise keep surfacing; the ring is a feed
+    like any other, the vanish-on-refresh promise applies). Q21's
+    "no local-feed exclusion" comment on the op is about
+    local-follow scoping, not person verdicts.
+  - Comment threads (ListByRoot) are NOT filtered. Reasoning: a
+    comment thread is opened deliberately under a root the reader
+    chose — the same "deliberately opened" reasoning as
+    ListByAuthor. A muted commenter's reply is still stored by
+    the ingest Save (comment.go copies the root's tags, so the
+    tag verdict already gates the thread; the mute gate on Save
+    fires too — a muted commenter's reply is in fact refused by
+    notes.Save and never stored), so the read path has nothing
+    left to filter. Muted comments vanish from threads via the
+    same save-gate as feeds.
+  - `SaveIgnoringBlock` (the blocked-tag fetch-anyway exception)
+    keeps the mute gate: the exception is about a topic verdict on
+    one note; a person verdict is not about one note. Documented
+    in both repos' doc comments.
+  - `Published: true` means enqueued (async goroutine publish,
+    follow's AddResponse precedent), not synchronously sent — the
+    ticket acceptance said "published: false on failure" is
+    observable, but with async publish the op can only ever answer
+    true on enqueue; the publish-failure test pins local state
+    standing anyway (failMutePublisher).
+  - Outgoing DM to a muted peer is REFUSED loudly (the ticket left
+    it open): ErrMutedAuthor through the send path, the same
+    verdict as incoming. A confirmation-not-prevention flow would
+    need UI state the send path doesn't have.
+  - dm.go's handleIncoming returns nil for ErrMutedAuthor (no
+    handler-error log per delivery, no notification for a muted
+    sender) — same treatment the post/comment ingest gates got.
+
+- Judgement-call fixes from the standards review: muteMu moved from
+  package var to Moderation field (sibling modules keep their locks
+  on the struct); dead CurrentMuteEdition and
+  ListNotesByMutedAuthor dropped (never called); the
+  MuteRepository interface doc corrected (said "by join", is
+  Go-side); moderation_test.go's comment realignment is
+  gofmt-required (the struct gained a field), kept.
 
 ## What to build
 
