@@ -266,6 +266,17 @@ scores. The network's stance is that every verdict is personal and
 every enforcement is read-side; the analysis found no threat that
 justifies breaking that stance.
 
+## Follow-up (same session): transparency and confidence
+
+The user's follow-up asks ("users know what posts are being hidden,
+who tagged and why"; "not scared but encouraged to rate"; "small
+contributions can be a huge help") grew into the companion spec at
+`.scratch/transparency-and-confidence/spec.md` — Part 2's fleshed-
+out form plus M1's interlock resolved (a silently-collapsed
+notification flood is auditable in the hidden-content log, so
+silence in the moment does not mean invisibility). The impact-digest
+design (M5 grown) lives there. See that spec for the settled trees.
+
 ## What I need from you
 
 1. Read Part 3's ranking — confirm or reorder.
