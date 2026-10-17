@@ -37,11 +37,15 @@ func main() {
 	docs := apidoc.Generate(module.Registered())
 	md := apidoc.Markdown(docs)
 
+	// The manifest write no longer rides on -out: a manifest-only
+	// invocation (-ops-out alone) used to return early at the
+	// stdout-branch below before ever writing the file — the bug the
+	// block-and-report tickets worked around with a throwaway -out.
+	// Each output is now written when (and only when) its flag names
+	// a path; no flags prints the markdown to stdout as before.
 	if *out == "" {
 		fmt.Print(md)
-		return
-	}
-	if err := os.WriteFile(*out, []byte(md), 0o644); err != nil {
+	} else if err := os.WriteFile(*out, []byte(md), 0o644); err != nil {
 		fmt.Fprintf(os.Stderr, "apidocgen: %v\n", err)
 		os.Exit(1)
 	}
