@@ -266,7 +266,9 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
         // not a hidden empty state (the ticket's own rule).
         feedState = subscribed.isEmpty
             ? ref.watch(twitterFeedProvider)
-            : ref.watch(twitterMultiTagFeedProvider(subscribed));
+            : ref.watch(
+                twitterMultiTagFeedProvider(MultiTagFeedKey(subscribed)),
+              );
       case _FriendsSlice():
         feedState = ref.watch(twitterFriendsFeedProvider);
       case _DiscoverySlice():
@@ -274,7 +276,9 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
       case _TagSlice(:final tag):
         feedState = ref.watch(twitterTagFeedProvider(tag));
       case _AggregateSlice(:final tags):
-        feedState = ref.watch(twitterMultiTagFeedProvider(tags));
+        feedState = ref.watch(
+          twitterMultiTagFeedProvider(MultiTagFeedKey(tags)),
+        );
     }
 
     // The understood-languages filter (i18n ticket 07): applied before
@@ -350,9 +354,13 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
                 // it.
                 case _HomeSlice():
                   ref.read(twitterFeedProvider.notifier).refreshFeed();
-                  ref.invalidate(twitterMultiTagFeedProvider(subscribed));
+                  ref.invalidate(
+                    twitterMultiTagFeedProvider(MultiTagFeedKey(subscribed)),
+                  );
                 case _AggregateSlice(:final tags):
-                  ref.invalidate(twitterMultiTagFeedProvider(tags));
+                  ref.invalidate(
+                    twitterMultiTagFeedProvider(MultiTagFeedKey(tags)),
+                  );
                 case _FriendsSlice():
                   // The friends provider has no public refresh: an
                   // invalidate rebuilds it (build() re-fetches).
@@ -436,49 +444,58 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
           if (empty)
             SliverFillRemaining(
               hasScrollBody: false,
-              child: Column(
-                children: <Widget>[
-                  Expanded(
-                    child: EmptyStatePlaceholder(message: _emptyMessage(l10n)),
-                  ),
-                  // Feed tailoring: a cold Home with no subscriptions and
-                  // no picker answer offers the interest picker — the
-                  // one-time questionnaire that fills the slice — above
-                  // the discover card. Once answered (either button) it
-                  // never nags again; the tag browser keeps the standing
-                  // door.
-                  if (_slice is _HomeSlice &&
-                      subscribed.isEmpty &&
-                      !ref.watch(interestPickerDoneProvider))
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        HyfaeTokens.space4,
-                        0,
-                        HyfaeTokens.space4,
-                        HyfaeTokens.space2,
+              // One centered group: message, picker, discover. The
+              // message used to sit in an Expanded of its own, which
+              // gorged on the remaining height and pinned the cards to
+              // the bottom edge — so the loudest element was the weakest
+              // message while the cold-start affordances hid below the
+              // fold, behind the FABs (the screenshot pass caught the
+              // discover card clipped). The actions are the point of an
+              // empty state; the wayfinding line belongs with them, not
+              // opposite them.
+              child: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    EmptyStatePlaceholder(message: _emptyMessage(l10n)),
+                    // Feed tailoring's cold-start door: the one-time
+                    // questionnaire that fills the slice, above the
+                    // discover card. Once answered (either button) it
+                    // never nags again; the tag browser keeps the
+                    // standing door.
+                    if (_slice is _HomeSlice &&
+                        subscribed.isEmpty &&
+                        !ref.watch(interestPickerDoneProvider))
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(
+                          HyfaeTokens.space4,
+                          HyfaeTokens.space4,
+                          HyfaeTokens.space4,
+                          0,
+                        ),
+                        child: _InterestPickerCard(onTap: _showInterestPicker),
                       ),
-                      child: _InterestPickerCard(onTap: _showInterestPicker),
-                    ),
-                  // Spec Q21's pointer: an empty feed is a cold-start
-                  // state with a way out, never dead silence. Home with
-                  // no subscriptions IS All, so it shows All's own door
-                  // too; the Friends and tag slices already say what to
-                  // do in their own empty copy.
-                  if (_slice is _AllSlice ||
-                      (_slice is _HomeSlice && subscribed.isEmpty))
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        HyfaeTokens.space4,
-                        0,
-                        HyfaeTokens.space4,
-                        HyfaeTokens.space4,
+                    // Spec Q21's pointer: an empty feed is a cold-start
+                    // state with a way out, never dead silence. Home
+                    // with no subscriptions IS All, so it shows All's
+                    // own door too; the Friends and tag slices already
+                    // say what to do in their own empty copy.
+                    if (_slice is _AllSlice ||
+                        (_slice is _HomeSlice && subscribed.isEmpty))
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(
+                          HyfaeTokens.space4,
+                          HyfaeTokens.space2,
+                          HyfaeTokens.space4,
+                          0,
+                        ),
+                        child: _DiscoverPeopleCard(
+                          onTap: () =>
+                              setState(() => _slice = const _DiscoverySlice()),
+                        ),
                       ),
-                      child: _DiscoverPeopleCard(
-                        onTap: () =>
-                            setState(() => _slice = const _DiscoverySlice()),
-                      ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
           if (showingAll) _wikiTeasersSliver(),
@@ -622,8 +639,7 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
   ) {
     final Set<String> blocked = ref.watch(blockedTagsProvider).toSet();
     final List<TrendingTagView> trending =
-        ref.watch(trendingTagsProvider(20)).value ??
-            const <TrendingTagView>[];
+        ref.watch(trendingTagsProvider(20)).value ?? const <TrendingTagView>[];
 
     // The tuning prompt: watching the data (not just the notifier) so
     // an answer re-builds and the card leaves the page with its

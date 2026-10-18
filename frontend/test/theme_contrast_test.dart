@@ -72,8 +72,17 @@ void main() {
     });
 
     // accent is text too — labels, active chips, the Follow buttons'
-    // wording — on the surfaces those render on.
-    for (final String name in <String>['bg', 'surface', 'surfaceHigh']) {
+    // wording — on the surfaces those render on. The screenshot pass
+    // added spore: tag chips and section headers put accent text on
+    // that raised surface everywhere (the test computes the real
+    // ratio; it lands right at the AA line, which is exactly why it
+    // needs pinning).
+    for (final String name in <String>[
+      'bg',
+      'surface',
+      'surfaceHigh',
+      'spore',
+    ]) {
       test('accent on $name', () {
         final double r = _ratio(HyfaeTokens.accent, _c(name));
         expect(r, greaterThanOrEqualTo(4.5), reason: 'measured $r:1');

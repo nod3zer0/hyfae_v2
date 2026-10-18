@@ -66,6 +66,13 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
 
+  # Real-renderer screenshot harness (integration_test/screenshot_test.dart):
+  # `flutter test integration_test -d linux` runs on the desktop embed with
+  # real fonts and the real rasterizer, where widget tests would draw the
+  # fake test font (solid boxes instead of glyphs).
+  integration_test:
+    sdk: flutter
+
   # The "flutter_lints" package below contains a set of recommended lints to
   # encourage good coding practices. The lint set provided by the package is
   # activated in the `analysis_options.yaml` file located at the root of your

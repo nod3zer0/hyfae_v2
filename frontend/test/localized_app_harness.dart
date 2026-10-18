@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_test/flutter_test.dart';import 'package:frontend/l10n/generated/app_localizations.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:frontend/l10n/generated/app_localizations.dart';
 import 'package:frontend/shared/engine_provider.dart';
 import 'package:frontend/shared/l10n/locale_provider.dart';
+import 'package:frontend/shared/theme/app_theme.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
 import 'package:frontend/src/core/ffi/mock_hyfae_engine.dart';
 
@@ -34,6 +36,8 @@ Future<MockHyfaeEngine> pumpLocalizedApp(
   Map<String, Map<String, Object?>>? responses,
   Map<String, Map<String, Object?>>? failures,
   void Function(EngineRequest request)? onSend,
+  Widget Function(Widget app)? outerWrap,
+  bool appTheme = false,
 }) async {
   final MockHyfaeEngine engine = MockHyfaeEngine(
     responses: responses,
@@ -42,21 +46,39 @@ Future<MockHyfaeEngine> pumpLocalizedApp(
   );
   await engine.initialize();
   addTearDown(engine.shutdown);
-  await tester.pumpWidget(
-    ProviderScope(
-      overrides: [engineProvider.overrideWithValue(engine)],
-      child: Consumer(
-        builder: (BuildContext context, WidgetRef ref, _) => MaterialApp(
-          locale: ref.watch(effectiveLocaleProvider),
-          supportedLocales: AppLocalizations.supportedLocales,
-          localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
-            AppLocalizations.delegate,
-            ...GlobalMaterialLocalizations.delegates,
-          ],
-          home: home,
-        ),
+  Widget app = ProviderScope(
+    overrides: [engineProvider.overrideWithValue(engine)],
+    child: Consumer(
+      builder: (BuildContext context, WidgetRef ref, _) => MaterialApp(
+        locale: ref.watch(effectiveLocaleProvider),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+          AppLocalizations.delegate,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        // The app root pins the dark theme (app.dart: theme + darkTheme
+        // + ThemeMode.dark). A render harness that skips it screenshots
+        // Material's light default, not this app — so the shot lies.
+        // Off by default: the widget tests written against the bare
+        // MaterialApp keep rendering exactly as they always did.
+        theme: appTheme ? AppTheme.darkTheme : null,
+        darkTheme: appTheme ? AppTheme.darkTheme : null,
+        themeMode: appTheme ? ThemeMode.dark : ThemeMode.system,
+        // The review shots judge the top chrome; the diagonal DEBUG
+        // ribbon (which the real debug build does draw) covers a
+        // corner of it. A screenshot-only concern, so it goes with
+        // the screenshot-only flag.
+        debugShowCheckedModeBanner: !appTheme,
+        home: home,
       ),
     ),
   );
+  // outerWrap sits ABOVE the MaterialApp, so it sees routes a screen
+  // pushes on top of home (modal sheets, dialogs) — the screenshot
+  // harness relies on that to capture overlays in one boundary.
+  if (outerWrap != null) {
+    app = outerWrap(app);
+  }
+  await tester.pumpWidget(app);
   return engine;
 }

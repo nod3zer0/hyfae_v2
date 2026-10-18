@@ -30,9 +30,43 @@ What each kit gate becomes here:
 | `lint_hardcodes` (raw hex/px in CSS) | no raw `Color(0x...)`, no `fontSize:` literals outside the token files | `test/design_doctrine_guard_test.dart` |
 | One-sided accent-border tell | no `Border(left:/right:/top:/bottom:)` on cards | same guard (allowlist below) |
 | `check_no_emoji` (web extensions) | same scan over `.dart` sources | same guard |
-| Render-and-look (screenshots) | golden tests / manual `flutter run -d linux` | not automated yet — say so, never claim it |
-| Responsive at 280/320/414 | Flutter lays out to the viewport; the meaningful check is narrow-viewport widget tests | not automated yet |
+| Render-and-look (screenshots) | `flutter test integration_test -d linux`: the desktop embed renders with real fonts and the real rasterizer (widget tests draw the fake test font — solid boxes); PNGs land in `frontend/.screenshots/` and get looked at | `integration_test/screenshot_test.dart` + a review pass that reads the PNGs |
+| Responsive at 280/320/414 | Flutter lays out to the viewport; the meaningful check is narrow-viewport shots | same harness (a 320-width capture) |
 | a11y / axe | `Semantics` labels on custom controls, tap-target sizes, screen-reader phrasing in widget tests | partial — per-surface tests |
+
+The screenshot tier deserves its own note: `flutter test integration_test
+-d linux` (from `frontend/`) pumps the real surfaces over the mock engine
+and writes PNGs to `frontend/.screenshots/`. Those images are review
+artifacts, not regression goldens — the judgment pass (an agent reading
+the PNGs, or you) must actually LOOK at them and argue: hierarchy,
+rhythm, the slop tells, what the theme looks like composed. A green run
+proves nothing about taste — and neither does a green test: the first
+pass caught a tag-browser shot that was actually the feed (the tap
+missed into the horizontal rail; the harness now asserts the sheet is
+open before spending a capture on it). Pinning approved shots as
+pixel-diff goldens is deliberate future work; when it lands, the
+fake-font problem does not apply on the desktop embed (real fonts),
+only in plain widget tests.
+
+What the first pass (2026-10-18) found and what happened to it:
+
+- **Home's family key re-requested the engine forever** — the
+  multi-tag family keyed by a fresh `List` per build, so every rebuild
+  minted a new provider: the request storm was invisible to every
+  widget test (all ran the no-subscription path) and showed up as an
+  eternally empty Home. Fixed with `MultiTagFeedKey` (structural
+  equality), pinned by `test/home_feed_family_key_test.dart`.
+- **Cold start buried its own affordances** — the empty message sat in
+  an `Expanded` of its own, centered, pinning the interest picker and
+  discover cards to the bottom edge where the FAB row clipped one.
+  Regrouped as one centered unit.
+- **accent-on-spore was an unmeasured pair** while being the most
+  common chip surface in the app; now an asserted pair (it lands at
+  the AA line by measurement).
+- Open taste-note, deliberately unfixed: at 320 width the post action
+  row's fourth control lives behind the row's horizontal scroll —
+  reachable by design, discoverable by luck. Revisit if a user reports
+  missing it.
 
 ## The five non-negotiables, in this repo
 

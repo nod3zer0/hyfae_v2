@@ -20,10 +20,46 @@ import 'twitter_feed_provider.dart';
 /// keyed by the tag set itself (aggregates by their member list, so
 /// editing members changes the family key and the feed rebuilds
 /// fresh — and Home by its singleton below).
+/// The family key, with structural equality.
+///
+/// The family used to be keyed by the raw `List<String>`, and the
+/// callers build a fresh list every frame (`subscribedUnion` returns a
+/// new List per build). Dart lists compare by identity, so every
+/// rebuild minted a NEW provider: request, response, rebuild, new
+/// list, new provider, forever — the Home slice with subscriptions and
+/// the aggregate tabs request-stormed their own engine and never
+/// settled into content (the integration-test screenshot pass caught
+/// it as an eternally empty feed, where no widget test had ever looked:
+/// the pinned-tags tests all ran the no-subscription path, where Home
+/// collapses to All and the family is never watched).
+///
+/// Sorting a de-duplicated copy also makes the key order-insensitive,
+/// which is the right semantics anyway: the tag SET is the feed.
+class MultiTagFeedKey {
+  MultiTagFeedKey(Iterable<String> tags)
+    : tags = List<String>.unmodifiable((<String>{...tags}.toList()..sort()));
+
+  final List<String> tags;
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    if (other is! MultiTagFeedKey) return false;
+    if (other.tags.length != tags.length) return false;
+    for (int i = 0; i < tags.length; i++) {
+      if (other.tags[i] != tags[i]) return false;
+    }
+    return true;
+  }
+
+  @override
+  int get hashCode => Object.hashAll(tags);
+}
+
 final twitterMultiTagFeedProvider = NotifierProvider.autoDispose
-    .family<TwitterMultiTagFeedController, TwitterFeedState, List<String>>(
-  (List<String> tags) => TwitterMultiTagFeedController(tags),
-);
+    .family<TwitterMultiTagFeedController, TwitterFeedState, MultiTagFeedKey>(
+      (MultiTagFeedKey key) => TwitterMultiTagFeedController(key.tags),
+    );
 
 class TwitterMultiTagFeedController extends Notifier<TwitterFeedState> {
   TwitterMultiTagFeedController(this.tags);
@@ -81,15 +117,18 @@ class TwitterMultiTagFeedController extends Notifier<TwitterFeedState> {
     final Map<String, Object?> rank = <String, Object?>{
       ...ref.read(feedFilterProvider).filter.toRankParams(),
     };
-    final Map<String, double> tagWeights =
-        ref.read(interestProfileProvider.notifier).weightsMap();
+    final Map<String, double> tagWeights = ref
+        .read(interestProfileProvider.notifier)
+        .weightsMap();
     if (tagWeights.isNotEmpty) {
       rank['tagWeights'] = tagWeights;
     }
     final int requestId = _nextRequestId();
     _latestRequestId = requestId;
     try {
-      await ref.read(engineProvider).send(
+      await ref
+          .read(engineProvider)
+          .send(
             EngineRequest(
               requestId: requestId,
               module: BackendEndpoints.postModule,
