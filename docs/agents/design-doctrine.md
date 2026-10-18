@@ -260,8 +260,81 @@ Open taste-notes, recorded and deliberately not changed:
   only reason the position looks defensible). Grouping it with the
   compose row, or pinning it as a bottom action bar, is a design call
   for the owner — not a defect to fix silently.
-- The rating compass's axis labels sit tight against the grid's frame
-  and read dim; legible, but the least considered surface in the app.
+- ~~The rating compass's axis labels sit tight against the grid's frame
+  and read dim; legible, but the least considered surface in the app.~~ —
+  **no longer a taste-note**: "reads dim" turned out to be 1.79:1 with a
+  line drawn through every one of the four words (see the third-pass
+  ledger). Fixed by measurement, not by the eye that called it dim.
+
+## What the third screenshot pass found (2026-10-19)
+
+Resumed on the two artifacts the second pass's last fix wave had
+regenerated (both clean: the activity card's count and its `Join` share a
+line now, the notification empty state reads at its tier), then continued
+over the rest. The populated notification center confirmed the band removal
+in the state that matters — four rows no longer read as three selected plus
+one disabled — and the 280px feed confirmed the action-row `Wrap` holds at
+the narrowest width the harness shoots. One surface did not survive looking.
+
+### The rating compass: a legend that had to be measured twice
+
+`CompassGrid` paints its own axis labels, outside the widget tree, with
+`textMuted` at `fontSize: 8`. Three defects were stacked in that one call:
+
+- **The tier.** `textMuted` is `textTertiary` — the decoration tier the
+  ledger reserves for timestamps and routing metadata. These four words are
+  the *only* thing that says which axis is which: you cannot place the dot
+  without reading them. Content wearing the decoration tier, the same class
+  as the notification preview line.
+- **The size.** 8px, under the app's own 11px floor, and a raw literal
+  feeding the ratchet rather than a token style. Now
+  `HyfaeText.label.copyWith(...)` — same 11px/w500 intent, on scale.
+- **The strikethrough.** All four labels are centred *on* their own axis,
+  and both axes were drawn full-bleed, so every label was painted with a
+  line through the middle of the word. On a control whose subject is
+  disagreement, "High quality" reading as a struck-out word is a bad
+  accident. The axes now stop short of the labels (laid out first, then a
+  4px gap, and the labels painted after the lines so a long translation
+  wins the collision instead of losing it).
+
+**The lesson the tier alone would have missed.** The obvious fix was
+`textSecondary` — content is `textSecondary`, that is the reflex, and it is
+what the first version of the fix shipped. Then the background was
+questioned: the grid *tints the marker's quadrant* red or accent as you
+drag, so the labels never sit on the card, they sit on a composite that the
+user's finger controls. Measured over the worst composite the drag produces
+(`theme_contrast_test.dart` prints it: red 15% over `surfaceHigh` blends to
+`#332622`, accent 12% blends to `#272f22`):
+
+| pairing | on red tint | on accent tint |
+| --- | --- | --- |
+| as shipped (`textTertiary`, 8px) | 1.79:1 | — |
+| `textSecondary` (the reflex) | 3.76:1 | 3.58:1 |
+| `textPrimary` (what shipped) | 10.54:1 | 10.02:1 |
+
+So the reflex tier **fails AA here**, on small text over a 12–15% tint, in a
+test file that had been measuring `textSecondary` against flat surfaces all
+week and passing. Two rules come out of that: measure the pair against the
+composite the user actually sees, not the token's nominal surface; and small
+text is not exempt from being content — it is *less* able to survive a thin
+margin, not more.
+
+### The ratchet had stopped being a ratchet
+
+Removing the 8px literal should have taken `fontSize:` debt from 333 to 332.
+Measuring instead of subtracting found the real count was **304** — the
+constant had drifted 29 above the tree it guards, because the rule says
+"lower it with every migration" and nobody had. An upper bound nobody
+re-measures is not a ratchet, it is a 29-literal allowance that reports
+green. It is now 304 and the declaration carries the one-liner that
+re-measures it, so the next lowering is a command rather than a guess.
+
+Worth naming why any of this was visible at all: the rating-panel artifact
+asserts the panel is *open* before it shoots (the first pass's
+lying-artifact rule). A tier that only exists inside a surface nobody
+captures is a tier nobody reviews.
+
+## The five non-negotiables, in this repo
 - ~~The notification center's unread treatment (`accentGlow` fill)~~ —
   **no longer a taste-note**: it stopped being an opinion the moment it
   measured 1.84:1 under the preview line. Dropped, not repainted (see

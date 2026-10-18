@@ -43,7 +43,14 @@ const List<String> _oneSidedBorderAllowlist = <String>[
 /// The ratchet: fontSize: literals outside the token files, as of the
 /// guard's introduction. May only shrink — every migration lowers this
 /// to the then-current count; at zero it becomes an assertion of zero.
-const int _maxFontSizeLiterals = 333;
+///
+/// Lowered 333 -> 304 with the compass axis labels, after finding that this
+/// constant had drifted 29 above the tree it guards: an upper bound nobody
+/// re-measures stops being a ratchet and becomes a 29-literal allowance.
+/// Re-measure rather than guess when lowering it:
+/// `find lib -name '*.dart' ! -name hyfae_tokens.dart ! -name app_theme.dart \
+///  -exec grep -c 'fontSize:' {} + | awk -F: '{s+=$NF} END {print s}'`
+const int _maxFontSizeLiterals = 304;
 
 /// Collects every .dart file under lib/, excluding nothing: generated
 /// files are under lib/l10n/generated/ and are checked too (they are

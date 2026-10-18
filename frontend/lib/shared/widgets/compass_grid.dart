@@ -48,10 +48,6 @@ class CompassAxisLabels {
   final String agree;
 }
 
-/// Which edge a painted label belongs to — positioning is per-role, not
-/// per-string (a localized label must not be identity-compared).
-enum _LabelRole { quality, disagree, agree }
-
 class _CompassGridState extends State<CompassGrid> {
   static const double _markerRadius = 10.0;
 
@@ -66,10 +62,14 @@ class _CompassGridState extends State<CompassGrid> {
   Offset _pixelToNorm(Offset offset) {
     final double cx = widget.size / 2;
     final double cy = widget.size / 2;
-    final double nx =
-        ((offset.dx - cx) / (cx - _markerRadius)).clamp(-1.0, 1.0);
-    final double ny =
-        (-(offset.dy - cy) / (cy - _markerRadius)).clamp(-1.0, 1.0);
+    final double nx = ((offset.dx - cx) / (cx - _markerRadius)).clamp(
+      -1.0,
+      1.0,
+    );
+    final double ny = (-(offset.dy - cy) / (cy - _markerRadius)).clamp(
+      -1.0,
+      1.0,
+    );
     return Offset(nx, ny);
   }
 
@@ -148,8 +148,10 @@ class _GridPainter extends CustomPainter {
     final double cy = size.height / 2;
 
     if (tint != Colors.transparent) {
-      canvas.drawRect(Rect.fromLTWH(0, 0, size.width, size.height),
-          Paint()..color = tint);
+      canvas.drawRect(
+        Rect.fromLTWH(0, 0, size.width, size.height),
+        Paint()..color = tint,
+      );
     }
 
     final Paint borderPaint = Paint()
@@ -174,23 +176,54 @@ class _GridPainter extends CustomPainter {
     final Paint axisPaint = Paint()
       ..color = HyfaeColors.textMuted
       ..strokeWidth = 1.0;
-    canvas.drawLine(Offset(cx, 0), Offset(cx, size.height), axisPaint);
-    canvas.drawLine(Offset(0, cy), Offset(size.width, cy), axisPaint);
 
     // Universal compass axes: Y = quality (deliberately independent of X = agreement —
     // see CalculateOverallWoT in pkg/network — good/bad content and agree/disagree with
     // it are different judgments, this grid must not visually imply they're correlated).
     final CompassAxisLabels l =
-        labels ?? const CompassAxisLabels(
-              highQuality: _labelHighQuality,
-              lowQuality: _labelLowQuality,
-              disagree: _labelDisagree,
-              agree: _labelAgree,
-            );
-    _drawLabel(canvas, l.highQuality, Offset(cx, 6), size, top: true);
-    _drawLabel(canvas, l.lowQuality, Offset(cx, size.height - 6), size, top: false);
-    _drawLabel(canvas, l.disagree, Offset(6, cy), size, role: _LabelRole.disagree);
-    _drawLabel(canvas, l.agree, Offset(size.width - 6, cy), size, role: _LabelRole.agree);
+        labels ??
+        const CompassAxisLabels(
+          highQuality: _labelHighQuality,
+          lowQuality: _labelLowQuality,
+          disagree: _labelDisagree,
+          agree: _labelAgree,
+        );
+
+    // The labels are laid out BEFORE the axes are drawn because the axes
+    // stop short of them now. They used to run underneath, and all four
+    // labels sit centred ON their own axis, so every one of them was drawn
+    // with a line through the middle of the word: "High quality" read as a
+    // struck-out word, which is a bad accident on a control whose whole
+    // subject is disagreeing (the screenshot pass saw it in rating_panel.png).
+    final TextPainter high = _layout(l.highQuality, size);
+    final TextPainter low = _layout(l.lowQuality, size);
+    final TextPainter disagree = _layout(l.disagree, size);
+    final TextPainter agree = _layout(l.agree, size);
+
+    const double gap = 4.0;
+    final double vTop = _edgeInset + high.height + gap;
+    final double vBottom = size.height - _edgeInset - low.height - gap;
+    if (vTop < vBottom) {
+      canvas.drawLine(Offset(cx, vTop), Offset(cx, vBottom), axisPaint);
+    }
+    final double hLeft = _edgeInset + disagree.width + gap;
+    final double hRight = size.width - _edgeInset - agree.width - gap;
+    if (hLeft < hRight) {
+      canvas.drawLine(Offset(hLeft, cy), Offset(hRight, cy), axisPaint);
+    }
+
+    // Painted after the axes, so if a long translation ever does meet a
+    // line, the word wins and the line loses.
+    high.paint(canvas, Offset(cx - high.width / 2, _edgeInset));
+    low.paint(
+      canvas,
+      Offset(cx - low.width / 2, size.height - _edgeInset - low.height),
+    );
+    disagree.paint(canvas, Offset(_edgeInset, cy - disagree.height / 2));
+    agree.paint(
+      canvas,
+      Offset(size.width - _edgeInset - agree.width, cy - agree.height / 2),
+    );
 
     canvas.drawCircle(
       Offset(markerX, markerY),
@@ -219,54 +252,60 @@ class _GridPainter extends CustomPainter {
     final Paint crossPaint = Paint()
       ..color = markerColor.withValues(alpha: 0.35)
       ..strokeWidth = 0.8;
-    canvas.drawLine(Offset(markerX, 0), Offset(markerX, size.height), crossPaint);
-    canvas.drawLine(Offset(0, markerY), Offset(size.width, markerY), crossPaint);
+    canvas.drawLine(
+      Offset(markerX, 0),
+      Offset(markerX, size.height),
+      crossPaint,
+    );
+    canvas.drawLine(
+      Offset(0, markerY),
+      Offset(size.width, markerY),
+      crossPaint,
+    );
   }
 
   Color _markerColor(double height) {
     // Map pixel Y back to [-1,1] to colour the marker
-    final double normY = -((markerY - (height / 2)) / (height / 2 - 10)).clamp(-1.0, 1.0);
+    final double normY = -((markerY - (height / 2)) / (height / 2 - 10)).clamp(
+      -1.0,
+      1.0,
+    );
     if (normY < -0.7) return HyfaeColors.red;
     if (normY < 0) return HyfaeColors.amber;
     return HyfaeColors.accent;
   }
 
-  void _drawLabel(
-    Canvas canvas,
-    String text,
-    Offset position,
-    Size size, {
-    bool top = false,
-    _LabelRole role = _LabelRole.quality,
-  }) {
-    final TextPainter tp = TextPainter(
-      text: TextSpan(
-        text: text,
-        style: const TextStyle(
-          color: HyfaeColors.textMuted,
-          fontSize: 8,
-          fontWeight: FontWeight.w500,
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout(maxWidth: 60);
+  /// How far a label sits from the grid's edge.
+  static const double _edgeInset = 6.0;
 
-    Offset drawAt;
-    if (role == _LabelRole.quality) {
-      if (top) {
-        drawAt = Offset(position.dx - tp.width / 2, position.dy);
-      } else {
-        drawAt = Offset(
-            position.dx - tp.width / 2, position.dy - tp.height);
-      }
-    } else if (role == _LabelRole.disagree) {
-      drawAt = Offset(position.dx, position.dy - tp.height / 2);
-    } else {
-      drawAt = Offset(position.dx - tp.width, position.dy - tp.height / 2);
-    }
+  /// The axis labels are the control's MEANING: you cannot place a dot
+  /// without knowing which end is quality and which is agreement. They were
+  /// painted in `textMuted` (= textTertiary, the decoration tier the
+  /// doctrine reserves for timestamps and routing metadata) at a raw
+  /// `fontSize: 8`, i.e. below the app's own 11px floor, under an accent dot
+  /// that outshone them completely - and not over a flat surface: the grid
+  /// tints the marker's quadrant red or accent as you drag.
+  ///
+  /// Measured over the WORST of those composites (theme_contrast_test.dart
+  /// prints every number here): the shipped pairing is 1.79:1; the secondary
+  /// tier would be 3.76:1 on the red tint and 3.58:1 on the accent, so the
+  /// usual "content is textSecondary" reflex is not enough for this text -
+  /// it is small AND it sits on a moving tint. The primary tier measures
+  /// 10.54:1 and 10.02:1 on the same two backgrounds, which is the margin the
+  /// legend needs while the thing that decides its contrast is under the
+  /// user's finger. Same 11px/w500 label style, so only the tier moved.
+  static final TextStyle _labelStyle = HyfaeText.label.copyWith(
+    color: HyfaeTokens.textPrimary,
+  );
 
-    tp.paint(canvas, drawAt);
-  }
+  // maxWidth is the grid's own width less the insets: wide enough that a
+  // normal translation stays on one line (the old 60px cap only worked
+  // because the text was 8px), narrow enough that a long one wraps inside
+  // the border instead of over it.
+  TextPainter _layout(String text, Size size) => TextPainter(
+    text: TextSpan(text: text, style: _labelStyle),
+    textDirection: TextDirection.ltr,
+  )..layout(maxWidth: size.width - 2 * _edgeInset);
 
   @override
   bool shouldRepaint(_GridPainter old) =>

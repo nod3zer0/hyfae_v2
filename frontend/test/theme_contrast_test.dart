@@ -104,6 +104,71 @@ void main() {
       final double r = _ratio(HyfaeTokens.textSecondary, _c('surface'));
       expect(r, greaterThanOrEqualTo(4.5), reason: 'measured $r:1');
     });
+
+    // The compass axis labels sit on a background the USER MOVES: the grid
+    // tints the marker's quadrant red or accent, so measuring them against
+    // the bare card would be measuring a state that is only on screen for an
+    // instant. These are the alphas `_quadrantTint` actually reaches at the
+    // ends of its range (red 0.15 at y = -1, accent 0.12 at y = +1) over the
+    // post card's own surfaceHigh — i.e. the worst the drag can produce.
+    test('compass axis labels hold AA on both quadrant tints', () {
+      final Color redTint = _over(
+        HyfaeTokens.red.withValues(alpha: 0.15),
+        _c('surfaceHigh'),
+      );
+      final Color accentTint = _over(
+        HyfaeTokens.accent.withValues(alpha: 0.12),
+        _c('surfaceHigh'),
+      );
+      // The tier they shipped in (textMuted == textTertiary, at fontSize 8).
+      final double shipped = _ratio(HyfaeTokens.textTertiary, redTint);
+      final double secondaryHigh = _ratio(HyfaeTokens.textSecondary, redTint);
+      final double secondaryLow = _ratio(HyfaeTokens.textSecondary, accentTint);
+      final double primaryHigh = _ratio(HyfaeTokens.textPrimary, redTint);
+      final double primaryLow = _ratio(HyfaeTokens.textPrimary, accentTint);
+      // ignore: avoid_print
+      print('red 15% over surfaceHigh blends to ${_hex(redTint)}');
+      // ignore: avoid_print
+      print('accent 12% over surfaceHigh blends to ${_hex(accentTint)}');
+      // ignore: avoid_print
+      print(
+        'compass labels as shipped (textTertiary on red): '
+        '${shipped.toStringAsFixed(2)}:1',
+      );
+      // ignore: avoid_print
+      print(
+        'compass labels in textSecondary: '
+        '${secondaryHigh.toStringAsFixed(2)}:1 on red, '
+        '${secondaryLow.toStringAsFixed(2)}:1 on accent',
+      );
+      // ignore: avoid_print
+      print(
+        'compass labels in textPrimary: '
+        '${primaryHigh.toStringAsFixed(2)}:1 on red, '
+        '${primaryLow.toStringAsFixed(2)}:1 on accent',
+      );
+      // The shipped pairing was broken; pinned so it cannot be reintroduced
+      // from memory ("it looked fine in the screenshot").
+      expect(
+        shipped,
+        lessThan(4.5),
+        reason: 'the old legend color must stay measured, not remembered',
+      );
+      // The tier the labels use now is the one that clears AA on BOTH
+      // composites, which is the point of measuring the tint rather than the
+      // card: textSecondary clears neither, so the legend could not stay
+      // there just because it is the usual content tier.
+      expect(
+        primaryHigh,
+        greaterThanOrEqualTo(4.5),
+        reason: 'the quality axis legend must stay readable while dragging',
+      );
+      expect(
+        primaryLow,
+        greaterThanOrEqualTo(4.5),
+        reason: 'the agreement axis legend must stay readable while dragging',
+      );
+    });
   });
 
   group('recorded deviations (measured, printed, never silently passed)', () {
@@ -156,9 +221,13 @@ void main() {
       // The tier that replaced it, still on the band.
       final double kept = _ratio(HyfaeTokens.textSecondary, band);
       // ignore: avoid_print
-      print('textTertiary on that band (the old preview): ${old.toStringAsFixed(2)}:1');
+      print(
+        'textTertiary on that band (the old preview): ${old.toStringAsFixed(2)}:1',
+      );
       // ignore: avoid_print
-      print('textSecondary on that band (would-be fix): ${kept.toStringAsFixed(2)}:1');
+      print(
+        'textSecondary on that band (would-be fix): ${kept.toStringAsFixed(2)}:1',
+      );
       // Neither reaches AA, so no text color rescues the band: the band
       // itself was the defect. That is the assertion worth keeping.
       expect(
@@ -176,6 +245,12 @@ void main() {
     });
   });
 }
+
+/// `#rrggbb`, for the numbers this test prints.
+String _hex(Color c) =>
+    '#${(c.r * 255).round().toRadixString(16).padLeft(2, '0')}'
+    '${(c.g * 255).round().toRadixString(16).padLeft(2, '0')}'
+    '${(c.b * 255).round().toRadixString(16).padLeft(2, '0')}';
 
 /// Source-over composite of a translucent color over an opaque one.
 Color _over(Color fg, Color bg) {
