@@ -396,6 +396,18 @@ type FeedRankParams struct {
 	// agreeing and ~5 disagreeing, so a pure consensus wall never
 	// forms.
 	AgreeSplit float64 `json:"agreeSplit"`
+	// TagWeights is the caller's per-tag interest profile (feed
+	// tailoring): a 0..1 weight per tag the reader cares about. The
+	// builder reorders WITHIN its pools by these weights — a post
+	// carrying a high-weight tag rides up its pool — but the pool
+	// quotas (disagreeing share, BoD share) are structurally
+	// untouched: tailoring must never thin opposing views or the
+	// graph's unknowns, the composition exists to feed the rating
+	// system (the echo-chamber guardrail the whole design stands on).
+	// Empty map or unknown tags are exact no-ops. Device-local by
+	// design: the caller computes its own profile; the node never
+	// derives one for anyone.
+	TagWeights map[string]float64 `json:"tagWeights"`
 }
 
 // TagCountsRequest asks for the tag census (ui-rework ticket 10): every
@@ -439,6 +451,29 @@ type FeedResponse struct {
 	// trusted kind:30002 signal adopts a relay for the tag).
 	ConsultedRelays []string `json:"consultedRelays"`
 }
+
+// TrendingTagsRequest scopes the trending read (feed tailoring): how
+// far back the activity window reaches (hours; 0/negative = the 48h
+// default) and how many rows to return at most (0/negative = 20).
+type TrendingTagsRequest struct {
+	WindowHours int `json:"windowHours"`
+	Limit       int `json:"limit"`
+}
+
+// TrendingTagsResponse is the recency-windowed census: which tags the
+// posts THIS NODE HOLDS carry inside the window, busiest first. Local
+// truth by architecture — the node has no global view, and the window
+// widens naturally as relay convergence and backfill ingest more — so
+// consumers must scope their copy to the local view, never a global
+// trending claim. Like the census, a count is entry into the idea
+// space, never a moderation statement. Blocked tags are NOT shadowed
+// here: the verdict already refuses new blocked content at the ingest
+// gate, so a blocked row's count is the user's own surviving posts at
+// most — the consumer filters rows it already knows are blocked.
+type TrendingTagsResponse struct {
+	Tags []repository.TagCount `json:"tags"`
+}
+
 
 // PostWithEngagement is one post plus everything the render needs to
 // place it on a card: the note itself, the NIP-18 repost count and
@@ -557,6 +592,7 @@ func (p *Post) Operations() []module.Operation {
 		module.Op("feed", p.handleFeed),
 		module.Op("discoveryFeed", p.handleDiscoveryFeed),
 		module.Op("tagCounts", p.handleTagCounts),
+		module.Op("trendingTags", p.handleTrendingTags),
 		module.Op("blockTag", p.handleBlockTag),
 		module.Op("unblockTag", p.handleUnblockTag),
 		module.Op("fetchById", p.handleFetchById),
@@ -1001,6 +1037,40 @@ func (p *Post) handleTagCounts(ctx context.Context, req TagCountsRequest) (TagCo
 		}
 	}
 	return TagCountsResponse{Tags: tags, Blocked: blocked}, nil
+}
+
+// defaultTrendingWindow is the trending read's activity window: 48
+// hours — long enough that a quiet tag's afternoon still counts, short
+// enough that "what is being talked about now" stays honest on a node
+// whose whole history may be a week old.
+const defaultTrendingWindow = 48 * time.Hour
+
+// defaultTrendingRows caps the trending list: the read feeds an
+// "active now" rail and in-feed activity cards, both of which degrade
+// past a couple dozen rows into noise.
+const defaultTrendingRows = 20
+
+// handleTrendingTags is the recency-windowed census (feed tailoring):
+// which tags the posts this node holds carry inside the window,
+// busiest first. One indexed query over the same junction the census
+// reads; a node with no recent posts answers empty, and that empty is
+// honest (cold start is the discovery ring's and the census's problem,
+// not a reason to widen the window into a lie).
+func (p *Post) handleTrendingTags(ctx context.Context, req TrendingTagsRequest) (TrendingTagsResponse, error) {
+	window := defaultTrendingWindow
+	if req.WindowHours > 0 {
+		window = time.Duration(req.WindowHours) * time.Hour
+	}
+	limit := defaultTrendingRows
+	if req.Limit > 0 {
+		limit = req.Limit
+	}
+	since := time.Now().Add(-window).Unix()
+	tags, err := p.notes.TrendingPostsPerTag(ctx, Kind, since, limit)
+	if err != nil {
+		return TrendingTagsResponse{}, fmt.Errorf("post: trending tags: %w", err)
+	}
+	return TrendingTagsResponse{Tags: tags}, nil
 }
 
 // BlockTagRequest is the personal tag-block verdict (wayfinder ticket

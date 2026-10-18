@@ -53,7 +53,7 @@ class WikiArticleTeaserCard extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  '${DateTimeUtils.timeAgo(rev.createdAt)}',
+                  DateTimeUtils.timeAgo(rev.createdAt),
                   style: HyfaeText.caption,
                 ),
               ],

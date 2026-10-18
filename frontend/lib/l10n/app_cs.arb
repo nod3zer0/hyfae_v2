@@ -821,5 +821,25 @@
   "wikiAutocompleteEmpty": "Žádné lokální články neodpovídají — pokračujte v psaní, nebo uzavřete závorky pro odkaz podle názvu.",
   "@wikiAutocompleteEmpty": {
     "description": "The [[ autocomplete overlay when the search found no local articles."
-  }
+  },
+  "feedActivityCardOverline": "Aktivní štítek",
+  "feedActivityCardCount": "{count, plural, one{{count} nedávný příspěvek ve tvé síti} few{{count} nedávné příspěvky ve tvé síti} many{{count} nedávného příspěvku ve tvé síti} other{{count} nedávných příspěvků ve tvé síti}}",
+  "feedActivityCardSemanticLabel": "#{tag}: {count, plural, one{{count} nedávný příspěvek} few{{count} nedávné příspěvky} many{{count} nedávného příspěvku} other{{count} nedávných příspěvků}} ve tvé síti. Otevře štítek.",
+  "interestPickerTitle": "Co tě zajímá?",
+  "interestPickerBody": "Vyber si pár štítků a tvůj Domov se podle nich utvoří. Kdykoli je změníš - ten seznam je jen tvůj.",
+  "interestPickerSkip": "Přeskočit",
+  "interestPickerSave": "{count, plural, one{Sledovat 1 štítek} few{Sledovat {count} štítky} many{Sledovat {count} štítku} other{Sledovat {count} štítků}}",
+  "feedInterestPickerCardTitle": "Utvoř si svůj feed",
+  "feedInterestPickerCardBody": "Vyber si štítky, které tě zajímají, a Domov ti je bude shromažďovat.",
+  "feedInterestPickerCardAction": "Vybrat zájmy",
+  "feedEmptyHome": "Tady zatím nic není. Příspěvky se štítky, které sleduješ, se tady shromáždí.",
+  "feedTuningSubscribeBody": "K #{tag} se pořád vracíš. Přidat ho do Domova?",
+  "feedTuningLessBody": "Několik příspěvků se štítkem #{tag} jsi ohodnotil nízko. Řadit ho v Domově níž? Nic se neskrývá.",
+  "feedTuningAddToHome": "Přidat do Domova",
+  "feedTuningShowLess": "Zobrazit méně",
+  "feedTuningNotNow": "Teď ne",
+  "tagBrowserActiveNowHeader": "Aktivní teď",
+  "tagBrowserActiveNowSubtitle": "Nedávné příspěvky z toho, co toto zařízení drží",
+  "tagBrowserMostPostsHeader": "Nejvíce příspěvků",
+  "tagBrowserPickInterests": "Vybrat zájmy"
 }

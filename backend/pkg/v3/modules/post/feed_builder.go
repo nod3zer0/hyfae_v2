@@ -36,6 +36,12 @@ const (
 	// authorSpreadSlots is how many of the last slots a repeated
 	// author skips ahead over (the ticket's "~3").
 	authorSpreadSlots = 3
+	// interestBoostScale caps how far a per-tag interest weight (feed
+	// tailoring) may move a post inside its pool: 0.25 of the boost a
+	// full-quality gap is worth. Interest is SIGNAL, not gate — it
+	// reorders within a pool but must never outweigh quality outright
+	// or the ranked pools become an echo chamber ordered by taste.
+	interestBoostScale = 0.25
 )
 
 // Pool names for Quotas — typed, stable wire values. The quota map
@@ -62,6 +68,9 @@ type builderNote struct {
 	quality float64
 	agree   float64
 	inGraph bool
+	// interest is the caller's interest weight for this note's
+	// strongest tag (feed tailoring), 0 when no weight applies.
+	interest float64
 }
 
 // buildFeed composes the ranked tag feed. Input is the tag-matched,
@@ -135,6 +144,16 @@ func (p *Post) buildFeed(ctx context.Context, notes []network.Note, req FeedRank
 			b.quality = sum.AvgQuality
 			b.agree = sum.AvgAgreement
 		}
+		// The interest weight rides the note's STRONGEST tag: a post
+		// carrying one cared-about tag among three strangers' is still
+		// a post about something the reader cares about. Weights the
+		// map does not carry leave 0 — an unknown tag is unranked, not
+		// disliked.
+		for _, tag := range n.Tags {
+			if w := req.TagWeights[tag]; w > b.interest {
+				b.interest = w
+			}
+		}
 		// in-graph defaults true: with no trust graph configured
 		// (storeless, or nothing ingested yet) the BoD pool is the
 		// default posture — benefit of the doubt over stranger
@@ -175,15 +194,27 @@ func (p *Post) buildFeed(ctx context.Context, notes []network.Note, req FeedRank
 	}
 
 	// Within-pool order: quality descending for the rated pools
-	// (the rank half of "window + rank + compose"); BoD and stranger
-	// pools keep recency (nothing to rank on yet — showing them at
-	// all IS the point).
-	byQuality := func(s []builderNote) {
-		sort.SliceStable(s, func(i, j int) bool { return s[i].quality > s[j].quality })
+	// (the rank half of "window + rank + compose"), with the caller's
+	// per-tag interest riding ALONGSIDE (feed tailoring): the boost is
+	// bounded by interestBoostScale so it reorders near-equals without
+	// outweighing quality — interest is a tiebreaker with teeth, never
+	// a gate. BoD and stranger pools rank by interest alone (stable
+	// sort: recency stays the order within equal interest) — nothing
+	// else to rank on yet, and showing them at all IS the point.
+	byQualityThenInterest := func(s []builderNote) {
+		sort.SliceStable(s, func(i, j int) bool {
+			return s[i].quality+interestBoostScale*s[i].interest >
+				s[j].quality+interestBoostScale*s[j].interest
+		})
 	}
-	byQuality(pools[PoolRatedGood])
-	byQuality(pools[PoolDisagreeing])
-	byQuality(pools[PoolRatedBad])
+	byInterestThenRecency := func(s []builderNote) {
+		sort.SliceStable(s, func(i, j int) bool { return s[i].interest > s[j].interest })
+	}
+	byQualityThenInterest(pools[PoolRatedGood])
+	byQualityThenInterest(pools[PoolDisagreeing])
+	byQualityThenInterest(pools[PoolRatedBad])
+	byInterestThenRecency(pools[PoolBoD])
+	byInterestThenRecency(pools[PoolStranger])
 
 	// Quotas: explicit Quotas win when the map carries any recognized
 	// pool; otherwise the default split derived from BoDShare and

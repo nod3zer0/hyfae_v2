@@ -60,6 +60,12 @@ abstract final class BackendEndpoints {
   // its post count — the tag rail's counts and the tag browser's data.
   static const String postTagCounts = 'tagCounts';
 
+  // Trending tags (feed tailoring): the census's recency-windowed
+  // sibling — which tags the posts this node HOLDS carry inside the
+  // window, busiest first. A local truth, never a global trending
+  // claim; the surfaces reading it scope their copy to the local view.
+  static const String postTrendingTags = 'trendingTags';
+
   // Tag suggestion (tag-suggestion ticket 02): the KNN ranker over the
   // device's own ingested corpus. Answers empty on every model-side
   // absence (no model, OOV draft, empty corpus) — never an error the
@@ -334,6 +340,7 @@ abstract final class BackendEndpoints {
       postRelated,
       postMentions,
       postTagCounts,
+      postTrendingTags,
       postSuggestTags,
       postBlockTag,
       postUnblockTag,

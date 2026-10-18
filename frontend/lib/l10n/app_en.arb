@@ -3605,5 +3605,113 @@
   "wikiAutocompleteEmpty": "No local articles match — keep typing, or close the brackets for a title link.",
   "@wikiAutocompleteEmpty": {
     "description": "The [[ autocomplete overlay when the search found no local articles."
+  },
+  "feedActivityCardOverline": "Active tag",
+  "@feedActivityCardOverline": {
+    "description": "Overline of the synthetic activity card interleaved into the feed (feed tailoring): names the card as an active-tag notice, never a post."
+  },
+  "feedActivityCardCount": "{count, plural, =1{1 recent post in your network} other{{count} recent posts in your network}}",
+  "@feedActivityCardCount": {
+    "description": "Count line of the feed's activity card: how many recent posts carrying the tag this device holds. Scoped to the local view on purpose - a node has no global trending truth. ICU plural because Czech needs one/few/many/other.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "feedActivityCardSemanticLabel": "#{tag}: {count, plural, =1{1 recent post} other{{count} recent posts}} in your network. Opens the tag.",
+  "@feedActivityCardSemanticLabel": {
+    "description": "Accessibility label of the feed's activity card: tag, recent held-post count, and what tapping does. The card's Join button announces itself separately.",
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "interestPickerTitle": "What do you care about?",
+  "@interestPickerTitle": {
+    "description": "Title of the first-run interest picker sheet (feed tailoring)."
+  },
+  "interestPickerBody": "Pick a few tags to shape your Home feed. You can change them anytime - the list is yours to edit.",
+  "@interestPickerBody": {
+    "description": "Body of the first-run interest picker: selections become pins, one editable subscription list, no second mechanism."
+  },
+  "interestPickerSkip": "Skip",
+  "@interestPickerSkip": {
+    "description": "Dismisses the first-run interest picker without pinning anything."
+  },
+  "interestPickerSave": "{count, plural, =1{Follow 1 tag} other{Follow {count} tags}}",
+  "@interestPickerSave": {
+    "description": "Confirm button of the first-run interest picker; pins every selected tag. Disabled when nothing is selected, so the zero case never renders.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "feedInterestPickerCardTitle": "Shape your feed",
+  "@feedInterestPickerCardTitle": {
+    "description": "Title of the pointer card in the Home empty state that opens the first-run interest picker."
+  },
+  "feedInterestPickerCardBody": "Pick tags you care about and your Home feed gathers them for you.",
+  "@feedInterestPickerCardBody": {
+    "description": "Body of the pointer card in the Home empty state that opens the first-run interest picker."
+  },
+  "feedInterestPickerCardAction": "Pick interests",
+  "@feedInterestPickerCardAction": {
+    "description": "Button of the pointer card in the Home empty state that opens the first-run interest picker."
+  },
+  "feedEmptyHome": "Nothing here yet. Posts from tags you follow will gather here.",
+  "@feedEmptyHome": {
+    "description": "Empty state of the Home slice (feed tailoring): subscribed-tag union with nothing in it yet."
+  },
+  "feedTuningSubscribeBody": "You keep coming back to #{tag}. Add it to Home?",
+  "@feedTuningSubscribeBody": {
+    "description": "Body of the in-feed subscribe suggestion prompt (feed tailoring): a visited-but-unpinned tag. Keep the # inside the message; the placeholder is the bare tag name.",
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
+  "feedTuningLessBody": "You have rated several posts tagged #{tag} low. Rank it lower in Home? Nothing gets hidden.",
+  "@feedTuningLessBody": {
+    "description": "Body of the in-feed show-less prompt (feed tailoring): a tag the user rated low. The copy must be honest about the mechanism - ordering only, never visibility. Keep the # inside the message.",
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
+  "feedTuningAddToHome": "Add to Home",
+  "@feedTuningAddToHome": {
+    "description": "Affirmative button of the in-feed subscribe suggestion: pins the tag (the one editable subscription list)."
+  },
+  "feedTuningShowLess": "Show less",
+  "@feedTuningShowLess": {
+    "description": "Affirmative button of the in-feed show-less prompt: decays the tag's interest weight. Ordering only."
+  },
+  "feedTuningNotNow": "Not now",
+  "@feedTuningNotNow": {
+    "description": "Dismissal button of every in-feed tuning prompt."
+  },
+  "tagBrowserActiveNowHeader": "Active now",
+  "@tagBrowserActiveNowHeader": {
+    "description": "Header of the trending (recent-window) section at the top of the tag browser (feed tailoring)."
+  },
+  "tagBrowserActiveNowSubtitle": "Recent posts among what this device holds",
+  "@tagBrowserActiveNowSubtitle": {
+    "description": "Subtitle of the trending section in the tag browser: honestly scopes the counts to the local view, never a global trending claim."
+  },
+  "tagBrowserMostPostsHeader": "Most posts",
+  "@tagBrowserMostPostsHeader": {
+    "description": "Header of the all-time census section in the tag browser, demoted below the trending section (feed tailoring)."
+  },
+  "tagBrowserPickInterests": "Pick interests",
+  "@tagBrowserPickInterests": {
+    "description": "Row in the tag browser that reopens the interest picker sheet; the standing door after first run."
   }
 }

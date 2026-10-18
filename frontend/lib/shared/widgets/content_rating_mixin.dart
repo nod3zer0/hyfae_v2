@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../modules/profile/expertise_provider.dart';
 import '../../modules/trust/rating_service.dart';
+import '../../modules/twitter/feed_tuning_provider.dart';
+import '../../modules/twitter/interest_profile_provider.dart';
 import '../../modules/twitter/twitter_post_screen.dart';
 import '../../modules/wiki/wiki_edit_screen.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
@@ -103,6 +105,22 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
         // family drops every cached instance, keyed as they are by
         // person — over-broad only in that other authors' caches go too.
         ref.invalidate(expertiseProvider);
+        // Feed tailoring: a rating is the strongest reading signal there
+        // is — the post's own tags get an interest bump, and a clearly
+        // low-quality one also counts toward the "show less?" prompt's
+        // candidate counter. Raw tags, not the 'general' fallback: a
+        // synthetic interest in "general" would be noise. Both signals
+        // are device-local and ordering-only.
+        if (ratingSubject.tags.isNotEmpty) {
+          ref
+              .read(interestProfileProvider.notifier)
+              .notedRated(ratingSubject.tags);
+          if (weight < lowQualityThreshold) {
+            ref
+                .read(feedTuningProvider.notifier)
+                .notedLowRated(ratingSubject.tags);
+          }
+        }
         showRatingNudges(weight: weight, agreement: x);
       }
     } catch (e) {
@@ -266,10 +284,10 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
         builder: (ctx) => StatefulBuilder(
           builder: (ctx, setSheetState) => Padding(
             padding: EdgeInsets.only(
-              left: 16,
-              right: 16,
-              top: 16,
-              bottom: MediaQuery.of(ctx).viewInsets.bottom + 16,
+              left: HyfaeTokens.space4,
+              right: HyfaeTokens.space4,
+              top: HyfaeTokens.space4,
+              bottom: MediaQuery.of(ctx).viewInsets.bottom + HyfaeTokens.space4,
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -277,43 +295,39 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
               children: [
                 Text(
                   AppLocalizations.of(ctx).quoteDialogTitle,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: HyfaeColors.text,
-                  ),
+                  style: HyfaeText.heading
+                      .copyWith(fontWeight: FontWeight.w600),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: HyfaeTokens.space2),
                 Container(
-                  padding: const EdgeInsets.all(8),
+                  padding: const EdgeInsets.all(HyfaeTokens.space2),
                   decoration: BoxDecoration(
-                    color: HyfaeColors.spore,
-                    borderRadius: BorderRadius.circular(6),
-                    border: Border.all(color: HyfaeColors.border, width: 0.5),
+                    color: HyfaeTokens.spore,
+                    borderRadius: BorderRadius.circular(HyfaeTokens.radiusSm),
+                    border: Border.all(color: HyfaeTokens.outline, width: 0.5),
                   ),
                   child: Text(
                     ratingSubject.content.length > 100
                         ? '${ratingSubject.content.substring(0, 100)}...'
                         : ratingSubject.content,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      color: HyfaeColors.textDim,
-                    ),
+                    style: HyfaeText.caption,
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: HyfaeTokens.space2),
                 TextField(
                   controller: textController,
                   maxLines: 3,
                   autofocus: true,
-                  style: const TextStyle(color: HyfaeColors.text, fontSize: 13),
+                  style: HyfaeText.body,
                   decoration: InputDecoration(
                     hintText: AppLocalizations.of(ctx).quoteCommentaryHint,
-                    hintStyle: const TextStyle(color: HyfaeColors.textMuted),
+                    hintStyle: HyfaeText.caption.copyWith(
+                      color: HyfaeTokens.textTertiary,
+                    ),
                     border: const OutlineInputBorder(),
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: HyfaeTokens.space2),
                 CompassToggleButton(
                   active: showIntent,
                   activeLabel: AppLocalizations.of(ctx).compassToggleRated,
@@ -321,7 +335,7 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
                   onTap: () => setSheetState(() => showIntent = !showIntent),
                 ),
                 if (showIntent) ...[
-                  const SizedBox(height: 8),
+                  const SizedBox(height: HyfaeTokens.space2),
                   CompassGrid(
                     x: intentX,
                     y: intentY,
@@ -338,7 +352,7 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
                     }),
                   ),
                 ],
-                const SizedBox(height: 12),
+                const SizedBox(height: HyfaeTokens.space3),
                 Builder(
                   builder: (BuildContext ctx) => Row(
                     children: [

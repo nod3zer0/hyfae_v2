@@ -113,10 +113,10 @@ class _CompassGridState extends State<CompassGrid> {
 
   Color _quadrantTint(double x, double y) {
     if (y < -0.5) {
-      return HyfaeColors.red.withOpacity(0.05 + ((-y - 0.5) * 0.2));
+      return HyfaeColors.red.withValues(alpha: 0.05 + ((-y - 0.5) * 0.2));
     }
     if (y > 0.3) {
-      return HyfaeColors.accent.withOpacity(0.04 + (y * 0.08));
+      return HyfaeColors.accent.withValues(alpha: 0.04 + (y * 0.08));
     }
     return Colors.transparent;
   }
@@ -196,7 +196,7 @@ class _GridPainter extends CustomPainter {
       Offset(markerX, markerY),
       11,
       Paint()
-        ..color = Colors.black.withOpacity(0.3)
+        ..color = Colors.black.withValues(alpha: 0.3)
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
     );
 
@@ -211,13 +211,13 @@ class _GridPainter extends CustomPainter {
       Offset(markerX, markerY),
       10,
       Paint()
-        ..color = Colors.white.withOpacity(0.8)
+        ..color = Colors.white.withValues(alpha: 0.8)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.5,
     );
 
     final Paint crossPaint = Paint()
-      ..color = markerColor.withOpacity(0.35)
+      ..color = markerColor.withValues(alpha: 0.35)
       ..strokeWidth = 0.8;
     canvas.drawLine(Offset(markerX, 0), Offset(markerX, size.height), crossPaint);
     canvas.drawLine(Offset(0, markerY), Offset(size.width, markerY), crossPaint);

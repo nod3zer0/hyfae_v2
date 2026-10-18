@@ -90,6 +90,59 @@ func (q *Queries) CountPostsPerTag(ctx context.Context, arg CountPostsPerTagPara
 	return items, nil
 }
 
+const countPostsPerTagSince = `-- name: CountPostsPerTagSince :many
+SELECT t.tag AS tag, COUNT(*) AS n
+FROM note_tags t
+JOIN notes n ON n.id = t.note_id
+WHERE n.kind = ? AND n.discovered = 0 AND n.timestamp >= ?
+GROUP BY t.tag
+ORDER BY n DESC, t.tag ASC
+LIMIT ?
+`
+
+type CountPostsPerTagSinceParams struct {
+	Kind      int64
+	Timestamp int64
+	Limit     int64
+}
+
+type CountPostsPerTagSinceRow struct {
+	Tag string
+	N   int64
+}
+
+// Trending tags (feed tailoring): the census's recency-windowed
+// sibling. Same kind scoping and ring exclusion as CountPostsPerTag
+// (a comment's copied tags must not double a tag a discussion
+// touches, and a stranger's discovery sample is not held activity),
+// plus a unix-seconds floor so the count answers "what is being
+// talked about NOW" over the posts this node holds - a local truth,
+// never a global one (the node has no global view, and the UI must
+// not claim one). NOTE: keep this comment ASCII only - sqlc's SQLite
+// lexer mis-parses non-ASCII and emits a truncated query.
+func (q *Queries) CountPostsPerTagSince(ctx context.Context, arg CountPostsPerTagSinceParams) ([]CountPostsPerTagSinceRow, error) {
+	rows, err := q.db.QueryContext(ctx, countPostsPerTagSince, arg.Kind, arg.Timestamp, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CountPostsPerTagSinceRow{}
+	for rows.Next() {
+		var i CountPostsPerTagSinceRow
+		if err := rows.Scan(&i.Tag, &i.N); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const deleteNote = `-- name: DeleteNote :exec
 DELETE FROM notes WHERE id = ?
 `

@@ -1330,6 +1330,91 @@ func TestPost_TagCountsCensusAndPrefixFilter(t *testing.T) {
 	}
 }
 
+// TestPost_TrendingTagsWindowKindScopeAndLimit proves the trending
+// read (feed tailoring): the recency window drops older held posts,
+// kind scoping keeps a comment's copied root tags out of the count,
+// the discovery ring stays excluded, and the row cap holds. The
+// windowed count is a LOCAL truth over held posts — this test pins
+// exactly that contract.
+func TestPost_TrendingTagsWindowKindScopeAndLimit(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+
+	// Two fresh golang posts and one fresh nostr post (create stamps
+	// nostr.Now(), always inside any sane window).
+	var first post.CreateResponse
+	alice.handle(t, "create", post.CreateRequest{Content: "a", Tags: []string{"golang"}}, &first)
+	alice.handle(t, "create", post.CreateRequest{Content: "b", Tags: []string{"golang", "nostr"}}, &first)
+
+	// A comment on the first post carries its root's tags (rating
+	// credit) but must not count toward trending.
+	alice.handleModule(t, "comment", "create", comment.CreateRequest{
+		RootID: first.Note.ID, Content: "c",
+	}, nil)
+
+	// An old golang post (100h back, outside the 48h default window)
+	// held by this node — trending must drop it while the all-time
+	// census still counts it.
+	old := network.NoteFromEvent(func() nostr.Event {
+		evt := nostr.Event{
+			ID: "trending-old", PubKey: alice.pubkey(), Kind: post.Kind,
+			Content: "old", CreatedAt: nostr.Timestamp(time.Now().Add(-100 * time.Hour).Unix()),
+		}
+		evt.Tags = nostr.Tags{{"t", "golang"}}
+		return evt
+	}())
+	if err := alice.store.Notes().Save(context.Background(), old); err != nil {
+		t.Fatalf("save old note: %v", err)
+	}
+
+	// A stranger's tagged sample into the discovery ring — excluded
+	// like every ordinary feed excludes it.
+	strangerTagged := network.NoteFromEvent(func() nostr.Event {
+		evt := nostr.Event{
+			ID: "trending-ring", PubKey: "stranger-key", Kind: post.Kind,
+			Content: "ring", CreatedAt: nostr.Now(),
+		}
+		evt.Tags = nostr.Tags{{"t", "golang"}}
+		return evt
+	}())
+	if err := alice.store.Notes().SaveDiscoveryNote(context.Background(), strangerTagged); err != nil {
+		t.Fatalf("SaveDiscoveryNote: %v", err)
+	}
+
+	// Default window: golang x2 and nostr x1, the old post and the
+	// ring's sample out.
+	var trending post.TrendingTagsResponse
+	alice.handle(t, "trendingTags", post.TrendingTagsRequest{}, &trending)
+	if len(trending.Tags) != 2 {
+		t.Fatalf("trending = %+v, want 2 tags (old post and ring sample excluded)", trending.Tags)
+	}
+	if trending.Tags[0].Tag != "golang" || trending.Tags[0].Count != 2 {
+		t.Fatalf("trending[0] = %+v, want golang x2", trending.Tags[0])
+	}
+	if trending.Tags[1].Tag != "nostr" || trending.Tags[1].Count != 1 {
+		t.Fatalf("trending[1] = %+v, want nostr x1", trending.Tags[1])
+	}
+
+	// A wider window reaches the old post: golang x3.
+	alice.handle(t, "trendingTags", post.TrendingTagsRequest{WindowHours: 200}, &trending)
+	if len(trending.Tags) != 2 || trending.Tags[0].Tag != "golang" || trending.Tags[0].Count != 3 {
+		t.Fatalf("wide-window trending = %+v, want golang x3 first", trending.Tags)
+	}
+
+	// The row cap: one row keeps only the busiest tag.
+	alice.handle(t, "trendingTags", post.TrendingTagsRequest{Limit: 1}, &trending)
+	if len(trending.Tags) != 1 || trending.Tags[0].Tag != "golang" {
+		t.Fatalf("capped trending = %+v, want only golang", trending.Tags)
+	}
+
+	// The census is untouched by the window: golang still x3 there.
+	var census post.TagCountsResponse
+	alice.handle(t, "tagCounts", post.TagCountsRequest{}, &census)
+	if len(census.Tags) != 2 || census.Tags[0].Tag != "golang" || census.Tags[0].Count != 3 {
+		t.Fatalf("census after trending = %+v, want golang x3 (all-time)", census.Tags)
+	}
+}
+
 // TestPost_DiscoveryFeedPagesTheRingAndOrdinaryFeedsExcludeIt proves
 // the discovery ring's read side (implicit-endorsement ticket 05): the
 // discoveryFeed op returns the flagged rows newest first with the

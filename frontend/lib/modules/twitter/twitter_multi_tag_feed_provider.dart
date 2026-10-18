@@ -9,6 +9,7 @@ import '../../src/core/contracts/backend_contracts.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import 'feed_filter_provider.dart';
 import 'feed_page_size.dart';
+import 'interest_profile_provider.dart';
 import 'twitter_feed_provider.dart';
 
 /// The multi-tag feed (pinned-tags overhaul ticket 11, changes B and
@@ -71,9 +72,20 @@ class TwitterMultiTagFeedController extends Notifier<TwitterFeedState> {
 
   Future<void> _requestFeed() async {
     // The dials ride as composition params exactly as the tag feed's
-    // do — an aggregate is composed by the same builder.
-    final Map<String, Object?> rank =
-        ref.read(feedFilterProvider).filter.toRankParams();
+    // do — an aggregate is composed by the same builder. The interest
+    // profile's tagWeights ride the same rank block (feed tailoring):
+    // the backend reorders WITHIN its pools by them — pool quotas
+    // untouched, the echo-chamber guardrail. Fresh weights land with
+    // the next refresh, not a re-request per bump: a rating or visit
+    // shifting ordering is a slow signal, not a live one.
+    final Map<String, Object?> rank = <String, Object?>{
+      ...ref.read(feedFilterProvider).filter.toRankParams(),
+    };
+    final Map<String, double> tagWeights =
+        ref.read(interestProfileProvider.notifier).weightsMap();
+    if (tagWeights.isNotEmpty) {
+      rank['tagWeights'] = tagWeights;
+    }
     final int requestId = _nextRequestId();
     _latestRequestId = requestId;
     try {
