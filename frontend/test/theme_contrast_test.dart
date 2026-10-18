@@ -1,0 +1,132 @@
+// WCAG 2.1 contrast over the REAL token values (docs/agents/
+// design-doctrine.md). The kit's browser gate measures computed CSS
+// styles; Flutter renders to canvas, so the honest equivalent is the
+// math itself — every color IS a token, so the pair ratios are exact,
+// deterministic, and reproducible without a browser. Every number
+// printed by this test is measured, never asserted from memory.
+//
+// Policy (the doctrine's "verify every state" applied to pairs):
+// * content text — anything the user reads as information — must hold
+//   4.5:1 (AA for normal text) on every surface it renders on;
+// * the dim tiers below AA are recorded as MEASURED deviations, printed
+//   every run so they stay visible, and listed in the doctrine's
+//   deviations ledger. They are not silently passed.
+import 'dart:math' as math;
+
+import 'package:flutter/painting.dart' show Color;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:frontend/shared/theme/hyfae_tokens.dart';
+
+/// WCAG 2.1 relative luminance (https://www.w3.org/TR/WCAG21/#dfn-
+/// relative-luminance), computed in sRGB linear space.
+double _luminance(Color c) {
+  double lin(int channel) {
+    final double s = channel / 255;
+    return s <= 0.04045 ? s / 12.92 : math.pow((s + 0.055) / 1.055, 2.4)
+        as double;
+  }
+
+  int channel(Color c, double Function(Color) component) =>
+      (component(c) * 255.0).round() & 0xff;
+
+  return 0.2126 * lin(channel(c, (Color c) => c.r)) +
+      0.7152 * lin(channel(c, (Color c) => c.g)) +
+      0.0722 * lin(channel(c, (Color c) => c.b));
+}
+
+/// WCAG 2.1 contrast ratio (1..21).
+double _ratio(Color a, Color b) {
+  final double la = _luminance(a);
+  final double lb = _luminance(b);
+  final double hi = math.max(la, lb);
+  final double lo = math.min(la, lb);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+void main() {
+  final Map<String, Color> surfaces = <String, String>{
+    'bg': 'bg',
+    'surface': 'surface',
+    'surfaceHigh': 'surfaceHigh',
+    'surfaceHighest': 'surfaceHighest',
+    'spore': 'spore',
+  }.map((String k, String v) => MapEntry<String, Color>(k, _c(v)));
+
+  group('content text holds AA (>= 4.5:1) on every surface it renders on',
+      () {
+    // textPrimary is the reading tier: body copy, headings, post
+    // content. It renders on every surface.
+    for (final MapEntry<String, Color> s in surfaces.entries) {
+      test('textPrimary on ${s.key}', () {
+        final double r = _ratio(HyfaeTokens.textPrimary, s.value);
+        expect(r, greaterThanOrEqualTo(4.5), reason: 'measured $r:1');
+      });
+    }
+
+    // textSecondary renders body-level secondary copy (bodySmall,
+    // captions) on the two page surfaces: bg (the screen behind lists)
+    // and surface (sheets' own background where present).
+    test('textSecondary on bg', () {
+      final double r = _ratio(HyfaeTokens.textSecondary, _c('bg'));
+      expect(r, greaterThanOrEqualTo(4.5), reason: 'measured $r:1');
+    });
+
+    // accent is text too — labels, active chips, the Follow buttons'
+    // wording — on the surfaces those render on.
+    for (final String name in <String>['bg', 'surface', 'surfaceHigh']) {
+      test('accent on $name', () {
+        final double r = _ratio(HyfaeTokens.accent, _c(name));
+        expect(r, greaterThanOrEqualTo(4.5), reason: 'measured $r:1');
+      });
+    }
+
+    // FilledButton: accent background, bg foreground.
+    test('bg (button label) on accent (button surface)', () {
+      final double r = _ratio(_c('bg'), HyfaeTokens.accent);
+      expect(r, greaterThanOrEqualTo(4.5), reason: 'measured $r:1');
+    });
+  });
+
+  group('recorded deviations (measured, printed, never silently passed)',
+      () {
+    // The doctrine's deviations ledger, as numbers. These run WITHOUT an
+    // AA assertion on purpose: the values are design decisions recorded
+    // in docs/agents/design-doctrine.md. They print on every run so
+    // drift is visible; a change here is a palette decision, not a test
+    // flake.
+    test('the dim tiers, measured', () {
+      // ignore: avoid_print
+      print('textSecondary on surfaceHigh: '
+          '${_ratio(HyfaeTokens.textSecondary, _c('surfaceHigh')).toStringAsFixed(2)}:1');
+      // ignore: avoid_print
+      print('textSecondary on spore: '
+          '${_ratio(HyfaeTokens.textSecondary, _c('spore')).toStringAsFixed(2)}:1');
+      // ignore: avoid_print
+      print('textTertiary on bg: '
+          '${_ratio(HyfaeTokens.textTertiary, _c('bg')).toStringAsFixed(2)}:1');
+      // The floor: decoration tier it may be, but it must stay above
+      // 1.5:1 — below that it is not dim, it is invisible.
+      expect(
+        _ratio(HyfaeTokens.textTertiary, _c('bg')),
+        greaterThan(1.5),
+        reason: 'the decoration tier must remain at least perceivable',
+      );
+    });
+  });
+}
+
+Color _c(String name) {
+  switch (name) {
+    case 'bg':
+      return HyfaeTokens.bg;
+    case 'surface':
+      return HyfaeTokens.surface;
+    case 'surfaceHigh':
+      return HyfaeTokens.surfaceHigh;
+    case 'surfaceHighest':
+      return HyfaeTokens.surfaceHighest;
+    case 'spore':
+      return HyfaeTokens.spore;
+  }
+  throw ArgumentError('unknown surface $name');
+}

@@ -3211,7 +3211,7 @@
   "@wikiDagLegendTrust": {
     "description": "Legend line on the revision DAG inspector explaining node coloring by WoT trust score."
   },
-  "wikiDagLegendSize": "⬤ size = net endorsements",
+  "wikiDagLegendSize": "Node size = net endorsements",
   "@wikiDagLegendSize": {
     "description": "Legend line on the revision DAG inspector explaining node sizing by net endorsements."
   },

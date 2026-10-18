@@ -33,11 +33,14 @@ class WotScoreBadge extends StatelessWidget {
             ? HyfaeColors.amber
             : HyfaeColors.red;
 
-    final String icon = score! >= 4
-        ? '★'
+    // Status by icon + text, never a pictograph glyph (the doctrine's
+    // zero-emoji rule): the tier is an IconData, the number carries
+    // the exact score.
+    final IconData icon = score! >= 4
+        ? Icons.star
         : score! >= 3
-            ? '?'
-            : '✗';
+            ? Icons.help_outline
+            : Icons.close;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6.0, vertical: 2.0),
@@ -49,7 +52,7 @@ class WotScoreBadge extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          Text(icon, style: TextStyle(color: scoreColor, fontSize: 9)),
+          Icon(icon, size: 9, color: scoreColor),
           const SizedBox(width: 3),
           Text(
             score!.toStringAsFixed(1),

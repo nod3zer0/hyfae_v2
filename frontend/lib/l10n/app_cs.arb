@@ -653,7 +653,7 @@
   "wikiDagLoadFailed": "Graf revizí se nepodařilo načíst: {error}",
   "wikiNoRevisionsYetShort": "Zatím žádné revize.",
   "wikiDagLegendTrust": "● důvěra (zelená/jantarová/červená)",
-  "wikiDagLegendSize": "⬤ velikost = čistý počet podpor",
+  "wikiDagLegendSize": "Velikost uzlu = čistý počet podpor",
   "wikiDagLegendDebunked": "◯ červený kruh = vyvráceno",
   "wikiCompareWithAnyRevision": "Porovnat s libovolnou revizí",
   "wikiUseThisVersion": "Použít tuto verzi",

@@ -56,8 +56,17 @@ class TagChip extends StatelessWidget {
           ),
           if (trust != null) ...<Widget>[
             const SizedBox(width: 4),
+            // Status by icon + text, never a pictograph glyph: the
+            // trust tier is an IconData (star/help/close), the number
+            // carries the exact score.
+            Icon(
+              _trustIcon(trust!),
+              size: 10,
+              color: _trustColor(trust!),
+            ),
+            const SizedBox(width: 2),
             Text(
-              '${_trustIcon(trust!)} ${(trust! * 5).toStringAsFixed(1)}',
+              (trust! * 5).toStringAsFixed(1),
               style: TextStyle(fontSize: 10, color: _trustColor(trust!)),
             ),
           ],
@@ -81,6 +90,6 @@ class TagChip extends StatelessWidget {
           ? HyfaeColors.amber
           : HyfaeColors.red;
 
-  static String _trustIcon(double t) =>
-      t * 5 >= 4 ? '★' : t * 5 >= 3 ? '?' : '✗';
+  static IconData _trustIcon(double t) =>
+      t * 5 >= 4 ? Icons.star : t * 5 >= 3 ? Icons.help_outline : Icons.close;
 }

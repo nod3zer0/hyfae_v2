@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
+import '../theme/app_theme.dart';
 import '../models/post.dart';
 import '../providers/related_posts_provider.dart';
 
@@ -60,7 +61,7 @@ class RelatedPostsRail extends ConsumerWidget {
           children: <Widget>[
             Text(
               AppLocalizations.of(context).relatedRailHeader,
-              style: const TextStyle(fontSize: 11, color: Color(0xFF888888)),
+              style: HyfaeText.caption,
             ),
             const SizedBox(height: 6),
             SizedBox(

@@ -15,3 +15,7 @@ Issues and specs live as markdown files under `.scratch/<feature-slug>/`. See `d
 ### Domain docs
 
 Single-context: `CONTEXT.md` + `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+
+### Design doctrine
+
+Before any Flutter UI work, read `docs/agents/design-doctrine.md` — the ux-ui kit's rules translated from web/CSS to Flutter tokens, and the verdict on why Playwright gates don't apply (canvas rendering). Enforced by `frontend/test/design_doctrine_guard_test.dart` (raw colors, emoji, one-sided borders, fontSize ratchet) and `frontend/test/theme_contrast_test.dart` (WCAG ratios over the real token values); both run in the normal `flutter test` suite.
