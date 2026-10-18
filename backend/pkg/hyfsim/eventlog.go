@@ -58,6 +58,7 @@ const (
 	EventObserve  = "observe"
 	EventLLM      = "llm" // one brain round trip: model, attempt, token usage
 	EventBeat     = "beat"
+	EventSteer    = "steer" // an overseer adjustment: activity rate, memory note
 	EventSeed     = "seed"
 	EventError    = "error"
 	EventSnapshot = "snapshot"

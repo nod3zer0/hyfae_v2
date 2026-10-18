@@ -48,8 +48,40 @@ type Driver struct {
 	// scripted runs, which stay sequential.
 	stateMu sync.Mutex
 
+	// The overseer's control surface (ticket 03). Everything the MCP
+	// server touches funnels through channels drained by the run
+	// goroutine itself, so cfg mutations and persona-memory writes
+	// never race the loop; pause/resume is a flag plus a broadcast
+	// channel the loop blocks on between sweeps.
+	ctlMu    sync.Mutex
+	paused   bool
+	resumeCh chan struct{}
+	injectCh chan Beat
+	steerCh  chan Steer
+
+	// injectIDs tracks beat IDs queued but not yet fired, so two
+	// rapid injections of the same ID cannot both pass the collision
+	// check in InjectBeat (fired only learns the ID at fire time).
+	// Guarded by stateMu; entries never retire (fired never forgets
+	// either).
+	injectIDs map[string]bool
+
 	rngOnce sync.Once
 	rngRef  *rand.Rand
+}
+
+// Steer is one overseer adjustment to a persona: an activity-rate
+// override, stance overrides on contested topics ("emphasis"), and/or
+// a memory note that lands in the persona's prompt memory ("you've
+// been arguing a lot; ease off"). Activity rates and stances are
+// persisted in the checkpoint so they survive the overseer's own
+// kill-rebuild-resume loop; memory notes ride the persona's memory,
+// which the checkpoint already carries.
+type Steer struct {
+	Persona      string
+	ActivityRate *float64
+	Stances      map[string]string
+	MemoryNote   string
 }
 
 // SetBrain injects the decision brain (LLM in ticket 02; nil keeps
@@ -61,16 +93,39 @@ func (d *Driver) SetBrain(b Brain) { d.brain = b }
 // persona memories, and beat bookkeeping continue rather than restart.
 func NewDriver(world *World, cfg *Config, log *EventLog, state *runState) *Driver {
 	d := &Driver{
-		world:   world,
-		cfg:     cfg,
-		log:     log,
-		fired:   map[string]bool{},
-		dormant: map[string]bool{},
+		world:     world,
+		cfg:       cfg,
+		log:       log,
+		fired:     map[string]bool{},
+		dormant:   map[string]bool{},
+		resumeCh:  make(chan struct{}),
+		injectCh:  make(chan Beat, 16),
+		steerCh:   make(chan Steer, 16),
+		injectIDs: map[string]bool{},
 	}
 	if state != nil {
 		d.state = state
 		d.turns.set(state.Turn)
 		d.started = state.Started
+		// Steered activity rates and stances persist across the
+		// overseer's restarts: reapply them to the config copy the
+		// scheduler reads (a steer that only lived in memory would
+		// silently revert on every kill-rebuild-resume).
+		for name, r := range state.SteeredRates {
+			if pc := cfg.Persona(name); pc != nil {
+				pc.ActivityRate = r
+			}
+		}
+		for name, stances := range state.SteeredStances {
+			if pc := cfg.Persona(name); pc != nil && len(stances) > 0 {
+				if pc.Stances == nil {
+					pc.Stances = map[string]string{}
+				}
+				for topic, stance := range stances {
+					pc.Stances[topic] = stance
+				}
+			}
+		}
 		for _, ps := range state.Personas {
 			if !ps.Active {
 				d.dormant[ps.Name] = true
@@ -121,15 +176,23 @@ func (d *Driver) Run(ctx context.Context) int64 {
 	return turns
 }
 
-func (d *Driver) runLoop(ctx context.Context) int64 {
-	interval := d.cfg.TurnInterval
+// pacing resolves the run's scheduling knobs with their defaults —
+// the loop and the status read must agree on what an unset value
+// means.
+func (d *Driver) pacing() (interval time.Duration, snapshotEvery int) {
+	interval = d.cfg.TurnInterval
 	if interval <= 0 {
 		interval = 2 * time.Second
 	}
-	snapshotEvery := d.cfg.SnapshotEvery
+	snapshotEvery = d.cfg.SnapshotEvery
 	if snapshotEvery <= 0 {
 		snapshotEvery = 50
 	}
+	return interval, snapshotEvery
+}
+
+func (d *Driver) runLoop(ctx context.Context) int64 {
+	interval, snapshotEvery := d.pacing()
 
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
@@ -146,6 +209,17 @@ func (d *Driver) runLoop(ctx context.Context) int64 {
 			return d.turns.load()
 		}
 
+		// The overseer's pause: block between sweeps (turns already
+		// in flight finish; no new ones start) until resume_run.
+		if d.Paused() {
+			select {
+			case <-d.resumeSignal():
+			case <-ctx.Done():
+				return d.turns.load()
+			}
+			continue
+		}
+		d.applySteers()
 		d.fireBeats(ctx)
 
 		// One scheduling sweep: offer every active, awake persona a
@@ -399,9 +473,254 @@ func (d *Driver) checkpoint(turn int64, p *Persona) {
 	}
 }
 
-// fireBeats runs every unfired beat whose time has come. Beat posts go
-// through the author persona's engine like any other action (Act), so
-// ingestion sees exactly what a real post looks like.
+// Pause stops turn advancement: the loop blocks between sweeps (a
+// sweep already in flight finishes its turns) until ResumeRun. Safe to
+// call repeatedly and from any goroutine.
+func (d *Driver) Pause() {
+	d.ctlMu.Lock()
+	defer d.ctlMu.Unlock()
+	d.paused = true
+}
+
+// ResumeRun un-pauses the loop. Closing-and-replacing the channel
+// (under the lock that Pause also takes) keeps every waiter correct.
+func (d *Driver) ResumeRun() {
+	d.ctlMu.Lock()
+	defer d.ctlMu.Unlock()
+	if d.paused {
+		d.paused = false
+		close(d.resumeCh)
+		d.resumeCh = make(chan struct{})
+	}
+}
+
+// Paused reports the pause flag.
+func (d *Driver) Paused() bool {
+	d.ctlMu.Lock()
+	defer d.ctlMu.Unlock()
+	return d.paused
+}
+
+// resumeSignal returns the current resume channel — snapshot under the
+// lock so a concurrent ResumeRun's close cannot be missed.
+func (d *Driver) resumeSignal() <-chan struct{} {
+	d.ctlMu.Lock()
+	defer d.ctlMu.Unlock()
+	return d.resumeCh
+}
+
+// InjectBeat queues a scenario beat to fire on the next scheduling
+// tick. The beat must pass the same validation a config-file beat
+// does, and its ID must not collide with a config beat or an already
+// fired one (the fired map is keyed by ID — a collision would silence
+// the injection). Thread-safe; the run goroutine drains the queue.
+func (d *Driver) InjectBeat(b Beat) error {
+	if err := d.cfg.beatRegistries().validateBeat(b, map[string]bool{}); err != nil {
+		return err
+	}
+	known := map[string]bool{}
+	for _, cb := range d.cfg.Beats {
+		known[cb.ID] = true
+	}
+	d.stateMu.Lock()
+	for id := range d.fired {
+		known[id] = true
+	}
+	for id := range d.injectIDs {
+		known[id] = true
+	}
+	if known[b.ID] {
+		d.stateMu.Unlock()
+		return fmt.Errorf("hyfsim: beat id %q already used in this run", b.ID)
+	}
+	d.injectIDs[b.ID] = true
+	d.stateMu.Unlock()
+	select {
+	case d.injectCh <- b:
+		return nil
+	default:
+		return fmt.Errorf("hyfsim: injection queue full")
+	}
+}
+
+// Steer queues a persona adjustment (activity-rate override and/or a
+// memory note). The run goroutine applies it at the next tick, before
+// the next sweep, and logs it — steers take effect on the persona's
+// next turn. Thread-safe.
+func (d *Driver) Steer(s Steer) error {
+	pc := d.cfg.Persona(s.Persona)
+	if pc == nil {
+		return fmt.Errorf("hyfsim: unknown persona %q", s.Persona)
+	}
+	if s.ActivityRate != nil && (*s.ActivityRate < 0 || *s.ActivityRate > 3) {
+		return fmt.Errorf("hyfsim: activity rate %v out of range [0, 3]", *s.ActivityRate)
+	}
+	for topic, stance := range s.Stances {
+		var known []string
+		valid := false
+		for _, t := range d.cfg.Topics {
+			if t.ID == topic {
+				known = t.Stances
+				for _, st := range t.Stances {
+					if st == stance {
+						valid = true
+					}
+				}
+			}
+		}
+		if !valid {
+			return fmt.Errorf("hyfsim: stance %q is not one of topic %q's stances %v", stance, topic, known)
+		}
+	}
+	if s.ActivityRate == nil && len(s.Stances) == 0 && s.MemoryNote == "" {
+		return fmt.Errorf("hyfsim: steer sets nothing")
+	}
+	select {
+	case d.steerCh <- s:
+		return nil
+	default:
+		return fmt.Errorf("hyfsim: steer queue full")
+	}
+}
+
+// applySteers drains the steer queue into the run's own state:
+// activity rates and stances land on the config copy the scheduler
+// reads AND in the checkpoint (a resumed run reapplies them — run.yaml
+// reloads the original values), memory notes land in the persona's
+// rolling memory (checkpointed with the persona), and each application
+// is logged.
+func (d *Driver) applySteers() {
+	for len(d.steerCh) > 0 {
+		s := <-d.steerCh
+		pc := d.cfg.Persona(s.Persona)
+		if pc == nil {
+			continue
+		}
+		if s.ActivityRate != nil {
+			pc.ActivityRate = *s.ActivityRate
+			d.stateMu.Lock()
+			if d.state.SteeredRates == nil {
+				d.state.SteeredRates = map[string]float64{}
+			}
+			d.state.SteeredRates[s.Persona] = *s.ActivityRate
+			d.stateMu.Unlock()
+			// Durable now, not at the next turn: a steer to rate 0
+			// stops the persona acting, which stops the checkpoint
+			// cadence that would otherwise carry it.
+			if err := saveState(d.world.RunDir(), d.state); err != nil {
+				_ = d.log.Append(Event{Kind: EventError,
+					Detail: mustJSON("steer checkpoint failed: " + err.Error())})
+			}
+		}
+		if len(s.Stances) > 0 {
+			if pc.Stances == nil {
+				pc.Stances = map[string]string{}
+			}
+			d.stateMu.Lock()
+			if d.state.SteeredStances == nil {
+				d.state.SteeredStances = map[string]map[string]string{}
+			}
+			if d.state.SteeredStances[s.Persona] == nil {
+				d.state.SteeredStances[s.Persona] = map[string]string{}
+			}
+			for topic, stance := range s.Stances {
+				pc.Stances[topic] = stance
+				d.state.SteeredStances[s.Persona][topic] = stance
+			}
+			d.stateMu.Unlock()
+			if err := saveState(d.world.RunDir(), d.state); err != nil {
+				_ = d.log.Append(Event{Kind: EventError,
+					Detail: mustJSON("steer checkpoint failed: " + err.Error())})
+			}
+		}
+		if s.MemoryNote != "" {
+			if p := d.world.Persona(s.Persona); p != nil {
+				p.Remember("overseer note: " + s.MemoryNote)
+			}
+		}
+		detail := map[string]any{"persona": s.Persona}
+		if s.ActivityRate != nil {
+			detail["activityRate"] = *s.ActivityRate
+		}
+		if len(s.Stances) > 0 {
+			detail["stances"] = s.Stances
+		}
+		if s.MemoryNote != "" {
+			detail["memoryNote"] = s.MemoryNote
+		}
+		_ = d.log.Append(Event{Kind: EventSteer, Turn: d.turns.load(),
+			Persona: s.Persona, Detail: mustJSON(detail)})
+	}
+}
+
+// StatusSnapshot is the overseer's status read: everything the
+// checkpoint already persists, plus the live scheduling flags and the
+// run's pacing config.
+type StatusSnapshot struct {
+	Turns    int64     `json:"turns"`
+	Started  time.Time `json:"started"`
+	Elapsed  string    `json:"elapsed"`
+	Paused   bool      `json:"paused"`
+	MaxTurns int       `json:"maxTurns"`
+	Duration string    `json:"duration,omitempty"`
+
+	// TurnInterval and SnapshotEvery are the run's pacing, so the
+	// overseer can reason about how long a turn and a snapshot take.
+	TurnInterval  string `json:"turnInterval"`
+	SnapshotEvery int    `json:"snapshotEvery"`
+
+	Personas []PersonaStatus `json:"personas"`
+}
+
+// PersonaStatus is one persona's row in the status read.
+type PersonaStatus struct {
+	Name         string  `json:"name"`
+	Active       bool    `json:"active"`
+	ActivityRate float64 `json:"activityRate"`
+	TurnsDone    int     `json:"turnsDone"`
+	LastAction   string  `json:"lastAction"`
+	MemoryLen    int     `json:"memoryLen"`
+}
+
+// StatusSnapshot collects the run's current state under the locks
+// that govern it — safe to call from any goroutine.
+func (d *Driver) StatusSnapshot() StatusSnapshot {
+	d.stateMu.Lock()
+	interval, snapshotEvery := d.pacing()
+	st := StatusSnapshot{Turns: d.state.Turn, Started: d.started,
+		MaxTurns: d.cfg.MaxTurns, TurnInterval: interval.String(),
+		SnapshotEvery: snapshotEvery, Personas: []PersonaStatus{}}
+	personas := make([]personaState, len(d.state.Personas))
+	copy(personas, d.state.Personas)
+	d.stateMu.Unlock()
+	st.Paused = d.Paused()
+	st.Elapsed = time.Since(d.started).Round(time.Millisecond).String()
+	if d.cfg.Duration > 0 {
+		st.Duration = d.cfg.Duration.String()
+	}
+	rates := map[string]float64{}
+	for _, pc := range d.cfg.Personas {
+		r := pc.ActivityRate
+		if r <= 0 {
+			r = 1
+		}
+		rates[pc.Name] = r
+	}
+	for _, ps := range personas {
+		st.Personas = append(st.Personas, PersonaStatus{
+			Name: ps.Name, Active: ps.Active, ActivityRate: rates[ps.Name],
+			TurnsDone: ps.TurnsDone, LastAction: ps.LastAction, MemoryLen: len(ps.Memory),
+		})
+	}
+	return st
+}
+
+// fireBeats runs every unfired beat whose time has come, plus any the
+// overseer injected since the last tick (injections fire
+// unconditionally on the next drain — the tool stamps their At with
+// the current elapsed). Beat posts go through the author persona's
+// engine like any other action (Act), so ingestion sees exactly what
+// a real post looks like.
 func (d *Driver) fireBeats(ctx context.Context) {
 	elapsed := time.Since(d.started)
 	var beats []Beat
@@ -409,6 +728,11 @@ func (d *Driver) fireBeats(ctx context.Context) {
 		if !d.fired[b.ID] && elapsed >= b.At {
 			beats = append(beats, b)
 		}
+	}
+	// Drain injected beats (injection time already passed by
+	// construction — the tool stamps At with the current elapsed).
+	for len(d.injectCh) > 0 {
+		beats = append(beats, <-d.injectCh)
 	}
 	// Stable order: by offset, then config order.
 	sort.SliceStable(beats, func(i, j int) bool { return beats[i].At < beats[j].At })

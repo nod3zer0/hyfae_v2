@@ -1,13 +1,16 @@
 // Command hyfsim runs the overnight social simulation over the real
 // v3 codebase — see pkg/hyfsim's package comment. Usage:
 //
-//	hyfsim run <config.(yaml|json)> [--rundir DIR] [--max-turns N]
-//	hyfsim resume <rundir>
+//	hyfsim run <config.(yaml|json)> [--rundir DIR] [--max-turns N] [--mcp]
+//	hyfsim resume <rundir> [--max-turns N]
+//	hyfsim serve <rundir>
 //
 // run boots a fresh world from the config; resume continues an
 // interrupted run (same identities, continued turn counter, no
 // re-fired beats) — the path the overnight overseer's
-// fix-rebuild-restart loop depends on.
+// fix-rebuild-restart loop depends on. serve is resume plus the MCP
+// overseer over stdio, with the run paused at attach so the overseer
+// can inspect before continuing.
 package main
 
 import (
@@ -21,6 +24,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
 	"nod3zer0/hyfae-v2/backend/pkg/hyfsim"
 )
 
@@ -33,13 +38,15 @@ func main() {
 		cmdRun(os.Args[2:])
 	case "resume":
 		cmdResume(os.Args[2:])
+	case "serve":
+		cmdServe(os.Args[2:])
 	default:
 		usage()
 	}
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: hyfsim run <config.(yaml|json)> [--rundir DIR] [--max-turns N]\n       hyfsim resume <rundir>")
+	fmt.Fprintln(os.Stderr, "usage: hyfsim run <config.(yaml|json)> [--rundir DIR] [--max-turns N] [--mcp]\n       hyfsim resume <rundir> [--max-turns N]\n       hyfsim serve <rundir>")
 	os.Exit(2)
 }
 
@@ -47,6 +54,7 @@ func cmdRun(args []string) {
 	fs := flag.NewFlagSet("run", flag.ExitOnError)
 	rundir := fs.String("rundir", "", "run directory (default: runs/<config-basename>-<timestamp>)")
 	maxTurns := fs.Int("max-turns", 0, "override the config's turn budget (0 keeps config)")
+	mcpMode := fs.Bool("mcp", false, "expose the run to the MCP overseer over stdio (stdout carries JSON-RPC; human output moves to stderr)")
 	// The config path is the first argument; flags follow. (Go's flag
 	// package stops parsing at the first positional, so the path
 	// comes first by convention — same shape as `go test <pkg> -run
@@ -86,9 +94,78 @@ func cmdRun(args []string) {
 	}
 	defer hyfsim.ShutdownRun(world, log)
 
+	if *mcpMode {
+		turns := runWithOverseer(world, driver, log, cfg, dir, false)
+		fmt.Fprintf(os.Stderr, "hyfsim: run finished after %d turns; state in %s\n", turns, dir)
+		return
+	}
 	turns := driver.Run(signalCtx())
 	writeReport(world, cfg, dir)
 	fmt.Printf("hyfsim: run finished after %d turns; state in %s\n", turns, dir)
+}
+
+// cmdServe attaches to an existing run directory: resume semantics
+// plus the MCP server over stdio, with the run PAUSED before its first
+// turn so the overseer can look around (status, narrative, feeds)
+// before letting it continue.
+func cmdServe(args []string) {
+	fs := flag.NewFlagSet("serve", flag.ExitOnError)
+	maxTurns := fs.Int("max-turns", 0, "override the run's turn budget (0 keeps config)")
+	if len(args) == 0 || args[0] == "" || strings.HasPrefix(args[0], "-") {
+		usage()
+	}
+	dir := args[0]
+	if err := fs.Parse(args[1:]); err != nil {
+		usage()
+	}
+	if fs.NArg() > 0 {
+		usage()
+	}
+
+	// The run's own config copy is the source of truth for a resume —
+	// the same cast, the same beats, plus the identities the original
+	// run generated.
+	cfg, err := hyfsim.LoadConfig(filepath.Join(dir, "run.yaml"))
+	if err != nil {
+		fatal(fmt.Errorf("serve %s: %w", dir, err))
+	}
+	if *maxTurns > 0 {
+		cfg.MaxTurns = *maxTurns
+	}
+
+	world, driver, log, err := hyfsim.PrepareRun(hyfsim.RunConfig{Config: cfg, RunDir: dir})
+	if err != nil {
+		fatal(err)
+	}
+	defer hyfsim.ShutdownRun(world, log)
+
+	turns := runWithOverseer(world, driver, log, cfg, dir, true)
+	fmt.Fprintf(os.Stderr, "hyfsim: run finished after %d total turns; state in %s\n", turns, dir)
+}
+
+// runWithOverseer drives the run with the MCP server live on stdio.
+// stdout carries the JSON-RPC stream — nothing else may print there —
+// so every human-facing message goes to stderr. When autoPause is set
+// the run starts paused (serve's inspect-first contract); the overseer
+// resumes it with resume_run. The server dies with the run's context.
+func runWithOverseer(world *hyfsim.World, driver *hyfsim.Driver, log *hyfsim.EventLog, cfg *hyfsim.Config, dir string, autoPause bool) int64 {
+	ctx, cancel := context.WithCancel(signalCtx())
+	defer cancel()
+	if autoPause {
+		driver.Pause()
+	}
+	srv := hyfsim.NewOverseerServer(hyfsim.OverseerDeps{
+		World: world, Driver: driver, Config: cfg, RunDir: dir,
+	})
+	go func() {
+		if err := srv.Run(ctx, &mcp.StdioTransport{}); err != nil && ctx.Err() == nil {
+			fmt.Fprintf(os.Stderr, "hyfsim: mcp server: %v\n", err)
+		}
+	}()
+	turns := driver.Run(ctx)
+	cancel()
+	writeReport(world, cfg, dir)
+	return turns
 }
 
 func cmdResume(args []string) {

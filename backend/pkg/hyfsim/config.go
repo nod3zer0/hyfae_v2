@@ -326,41 +326,10 @@ func (c *Config) Validate() error {
 			}
 		}
 	}
+	reg := c.beatRegistries()
 	beatIDs := map[string]bool{}
 	for _, b := range c.Beats {
-		if b.ID == "" {
-			return fmt.Errorf("hyfsim: beat at %v has no id", b.At)
-		}
-		if beatIDs[b.ID] {
-			return fmt.Errorf("hyfsim: duplicate beat id %q", b.ID)
-		}
-		beatIDs[b.ID] = true
-		// A beat must do exactly one thing — the driver marks it fired
-		// by ID, so a beat that both activates and posts would silently
-		// drop the post, and a beat that does neither is a no-op.
-		if (b.Post != nil) == (b.ActivatePersona != "") {
-			return fmt.Errorf("hyfsim: beat %q must set exactly one of post, activatePersona", b.ID)
-		}
-		if b.Post != nil {
-			if !seen[b.Post.Author] {
-				return fmt.Errorf("hyfsim: beat %q posts as unknown persona %q", b.ID, b.Post.Author)
-			}
-			if t := b.Post.ContestedTopic; t != "" {
-				if !topicIDs[t] {
-					return fmt.Errorf("hyfsim: beat %q posts on unknown topic %q", b.ID, t)
-				}
-				if b.Post.Stance != "" && !topicStances[t][b.Post.Stance] {
-					return fmt.Errorf("hyfsim: beat %q stance %q is not one of topic %q's stances", b.ID, b.Post.Stance, t)
-				}
-			}
-			if b.Post.ClaimID != "" && !claimIDs[b.Post.ClaimID] {
-				return fmt.Errorf("hyfsim: beat %q carries unknown claim %q", b.ID, b.Post.ClaimID)
-			}
-		}
-		if b.ActivatePersona != "" && !seen[b.ActivatePersona] {
-			return fmt.Errorf("hyfsim: beat %q activates unknown persona %q", b.ID, b.ActivatePersona)
-		}
-		if err := checkDuration("beat "+b.ID+" at", b.At); err != nil {
+		if err := reg.validateBeat(b, beatIDs); err != nil {
 			return err
 		}
 	}
@@ -368,6 +337,81 @@ func (c *Config) Validate() error {
 		return err
 	}
 	return nil
+}
+
+// beatRegistries is the cross-reference set beats are validated
+// against — built once per validation pass so a config with many beats
+// does not rebuild the maps per beat.
+type beatRegistries struct {
+	personas map[string]bool
+	topics   map[string]bool
+	stances  map[string]map[string]bool
+	claims   map[string]bool
+}
+
+// beatRegistries indexes the config's registries for beat validation.
+func (c *Config) beatRegistries() beatRegistries {
+	reg := beatRegistries{
+		personas: map[string]bool{},
+		topics:   map[string]bool{},
+		stances:  map[string]map[string]bool{},
+		claims:   map[string]bool{},
+	}
+	for _, pc := range c.Personas {
+		reg.personas[pc.Name] = true
+	}
+	for _, t := range c.Topics {
+		reg.topics[t.ID] = true
+		st := map[string]bool{}
+		for _, s := range t.Stances {
+			st[s] = true
+		}
+		reg.stances[t.ID] = st
+	}
+	for _, cl := range c.Claims {
+		reg.claims[cl.ID] = true
+	}
+	return reg
+}
+
+// validateBeat checks one beat against the registries and the already-
+// seen beat IDs (which it mutates — the config loop passes one map for
+// the whole list). The MCP overseer's inject_scenario reuses it so a
+// runtime-injected beat meets exactly the config-file bar.
+func (reg beatRegistries) validateBeat(b Beat, beatIDs map[string]bool) error {
+	if b.ID == "" {
+		return fmt.Errorf("hyfsim: beat at %v has no id", b.At)
+	}
+	if beatIDs[b.ID] {
+		return fmt.Errorf("hyfsim: duplicate beat id %q", b.ID)
+	}
+	beatIDs[b.ID] = true
+	// A beat must do exactly one thing — the driver marks it fired
+	// by ID, so a beat that both activates and posts would silently
+	// drop the post, and a beat that does neither is a no-op.
+	if (b.Post != nil) == (b.ActivatePersona != "") {
+		return fmt.Errorf("hyfsim: beat %q must set exactly one of post, activatePersona", b.ID)
+	}
+	if b.Post != nil {
+		if !reg.personas[b.Post.Author] {
+			return fmt.Errorf("hyfsim: beat %q posts as unknown persona %q", b.ID, b.Post.Author)
+		}
+		if t := b.Post.ContestedTopic; t != "" {
+			if !reg.topics[t] {
+				return fmt.Errorf("hyfsim: beat %q posts on unknown topic %q", b.ID, t)
+			}
+			if b.Post.Stance != "" && !reg.stances[t][b.Post.Stance] {
+				return fmt.Errorf("hyfsim: beat %q stance %q is not one of topic %q's stances", b.ID, b.Post.Stance, t)
+			}
+		}
+		if b.Post.ClaimID != "" && !reg.claims[b.Post.ClaimID] {
+			return fmt.Errorf("hyfsim: beat %q carries unknown claim %q", b.ID, b.Post.ClaimID)
+		}
+	}
+	if b.ActivatePersona != "" && !reg.personas[b.ActivatePersona] {
+		return fmt.Errorf("hyfsim: beat %q activates unknown persona %q", b.ID, b.ActivatePersona)
+	}
+	return checkDuration("beat "+b.ID+" at", b.At)
 }
 
 // checkDuration rejects positive values below one millisecond. JSON

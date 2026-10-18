@@ -18,10 +18,18 @@ import (
 // a kill mid-run loses at most the in-flight turn (it is skipped on
 // resume, never re-run), and never the run.
 type runState struct {
-	Turn     int64             `json:"turn"`
-	Started  time.Time         `json:"started"`
-	Personas []personaState    `json:"personas"`
-	Extra    map[string]string `json:"extra,omitempty"`
+	Turn     int64          `json:"turn"`
+	Started  time.Time      `json:"started"`
+	Personas []personaState `json:"personas"`
+
+	// SteeredRates and SteeredStances carry the overseer's overrides
+	// so they survive a kill-rebuild-resume (the config copy reloads
+	// from run.yaml; without this every steer would revert on restart
+	// while memory notes persisted — half a steer lost).
+	SteeredRates   map[string]float64           `json:"steeredRates,omitempty"`
+	SteeredStances map[string]map[string]string `json:"steeredStances,omitempty"`
+
+	Extra map[string]string `json:"extra,omitempty"`
 }
 
 // personaState is one persona's durable slice.
