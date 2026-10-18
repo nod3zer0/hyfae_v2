@@ -73,11 +73,13 @@ class _TagSubscriptionsSheetState extends ConsumerState<TagSubscriptionsSheet> {
           if (pinned.isEmpty)
             Padding(
               padding: const EdgeInsets.all(HyfaeTokens.space4),
+              // An empty-state line is the only copy standing between "this
+              // feature is broken" and "nothing here yet", so it is read,
+              // not scanned as ornament - and this screen's own caption
+              // tier (the style's default) is AA on the page it sits on.
               child: Text(
                 l10n.subscriptionsEmptyHint,
-                style: HyfaeText.caption.copyWith(
-                  color: HyfaeTokens.textTertiary,
-                ),
+                style: HyfaeText.caption,
               ),
             ),
           for (final String tag in pinned)
@@ -107,6 +109,23 @@ class _TagSubscriptionsSheetState extends ConsumerState<TagSubscriptionsSheet> {
               ],
             ),
           ),
+          if (aggregates.isEmpty)
+            // The tags section above answers "nothing pinned" in words;
+            // this one used to answer it with a stretch of empty screen
+            // under a heading, which reads as a section that failed to
+            // load rather than a feature not used yet.
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                HyfaeTokens.space4,
+                0,
+                HyfaeTokens.space4,
+                HyfaeTokens.space4,
+              ),
+              child: Text(
+                l10n.subscriptionsAggregatesEmptyHint,
+                style: HyfaeText.caption,
+              ),
+            ),
           for (final TagAggregate aggregate in aggregates)
             _aggregateRow(l10n, aggregate),
         ],
@@ -134,14 +153,14 @@ class _TagSubscriptionsSheetState extends ConsumerState<TagSubscriptionsSheet> {
           ? _NewDot(label: l10n.subscriptionsNewDot)
           : const Icon(Icons.tag, size: 16, color: HyfaeTokens.textSecondary),
       title: Text('#$tag', style: HyfaeText.body),
+      // The held count is the row's fact - how much of this tag the node
+      // carries, which with the dot is what tells the user whether opening
+      // it is worth a tap. Counts are entry into the idea space (the census
+      // rule), and an entry point has to be readable: the caption style's
+      // own tier, AA on this page, not the decoration tier.
       subtitle: count == null
           ? null
-          : Text(
-              l10n.subscriptionsPostCount(count),
-              style: HyfaeText.caption.copyWith(
-                color: HyfaeTokens.textTertiary,
-              ),
-            ),
+          : Text(l10n.subscriptionsPostCount(count), style: HyfaeText.caption),
       trailing: PopupMenuButton<String>(
         tooltip: l10n.subscriptionsTagSettingsTooltip,
         icon: const Icon(
@@ -188,9 +207,12 @@ class _TagSubscriptionsSheetState extends ConsumerState<TagSubscriptionsSheet> {
         color: HyfaeTokens.accent,
       ),
       title: Text(aggregate.name, style: HyfaeText.body),
+      // The member list is the aggregate's definition - which tags this
+      // name stands for - so it is read, not glanced at, and it is the only
+      // place that answer appears on this screen.
       subtitle: Text(
         aggregate.tags.map((String t) => '#$t').join(' '),
-        style: HyfaeText.caption.copyWith(color: HyfaeTokens.textTertiary),
+        style: HyfaeText.caption,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),

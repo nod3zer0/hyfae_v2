@@ -37,6 +37,15 @@ class HyfaeTokens {
   static const Color accentDim = Color(0xFF4A6836);
   static const Color accentGlow = Color(0x1F7AA35A); // rgba(122,163,90,0.12)
 
+  /// The label/icon color of a SELECTED chip — one whose fill is
+  /// [accentDim]. Not a shorthand for `accent`: `accent` text on that fill
+  /// measures 2.17:1 (theme_contrast_test.dart measures the pair, and this
+  /// token against it), which is the third time a translucent-or-dim accent
+  /// *surface* was found carrying an accent *label* that no gate had ever
+  /// paired. The selected state keeps saying "selected" through its accent
+  /// border and its dark fill; only the label tier changes, to 4.57:1.
+  static const Color chipLabelSelected = textPrimary;
+
   // -- Semantic states -----------------------------------------------------
   static const Color amber = Color(0xFFC9933A);
   static const Color amberDim = Color(0x26C9933A); // rgba(201,147,58,0.15)

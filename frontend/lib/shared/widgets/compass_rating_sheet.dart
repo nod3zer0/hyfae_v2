@@ -116,12 +116,17 @@ class _CompassRatingSheetState extends State<CompassRatingSheet> {
                   backgroundColor: HyfaeColors.accent,
                   foregroundColor: HyfaeColors.bg,
                   padding: const EdgeInsets.symmetric(vertical: 12),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
                 ),
                 icon: const Icon(Icons.note_add_outlined, size: 20),
                 label: Text(
                   l10n.attachWikiContext,
-                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
             ),
@@ -132,29 +137,48 @@ class _CompassRatingSheetState extends State<CompassRatingSheet> {
                 GestureDetector(
                   onTap: () => widget.onSubmit(null),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 7,
+                    ),
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(color: HyfaeColors.border, width: 0.5),
                     ),
-                    child: Text(l10n.commonCancel,
-                        style: const TextStyle(color: HyfaeColors.textDim, fontSize: 12)),
+                    child: Text(
+                      l10n.commonCancel,
+                      style: const TextStyle(
+                        color: HyfaeColors.textDim,
+                        fontSize: 12,
+                      ),
+                    ),
                   ),
                 ),
                 const SizedBox(width: 8),
                 GestureDetector(
-                  onTap: () => widget.onSubmit(TrustCompassResult(x: _x, y: _y)),
+                  onTap: () =>
+                      widget.onSubmit(TrustCompassResult(x: _x, y: _y)),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 7,
+                    ),
                     decoration: BoxDecoration(
                       color: HyfaeColors.accentDim,
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(color: HyfaeColors.accent, width: 0.5),
                     ),
                     child: Text(
+                      // Submitting a rating is this sheet's only reason to
+                      // exist, and its label was accent-on-accentDim at
+                      // 2.17:1 (the selected-chip pairing; see
+                      // theme_contrast_test.dart).
                       l10n.submitRating,
                       style: const TextStyle(
-                          color: HyfaeColors.accent, fontSize: 12, fontWeight: FontWeight.w500),
+                        color: HyfaeTokens.chipLabelSelected,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
                   ),
                 ),

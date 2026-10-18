@@ -342,9 +342,14 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
               Icon(
                 Icons.translate,
                 size: 14,
+                // The selected chip's fill is accentDim, and accent text on
+                // that fill measures 2.17:1 (theme_contrast_test.dart
+                // measures the pair). The accent BORDER keeps saying
+                // "selected"; the label stops being the same color as the
+                // thing it sits on.
                 color: lang == null
                     ? HyfaeColors.textMuted
-                    : HyfaeColors.accent,
+                    : HyfaeTokens.chipLabelSelected,
               ),
               const SizedBox(width: 4),
               Text(
@@ -353,7 +358,7 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
                   fontSize: 11,
                   color: lang == null
                       ? HyfaeColors.textMuted
-                      : HyfaeColors.accent,
+                      : HyfaeTokens.chipLabelSelected,
                 ),
               ),
             ],
@@ -1146,8 +1151,10 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
                       Icon(
                         Icons.link_outlined,
                         size: 16,
+                        // Selected-chip label tier (accentDim fill; see the
+                        // language chip above for the measured pair).
                         color: _showMention
-                            ? HyfaeColors.accent
+                            ? HyfaeTokens.chipLabelSelected
                             : HyfaeColors.textMuted,
                       ),
                       const SizedBox(width: 6),
@@ -1158,7 +1165,7 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
                         style: TextStyle(
                           fontSize: 11,
                           color: _showMention
-                              ? HyfaeColors.accent
+                              ? HyfaeTokens.chipLabelSelected
                               : HyfaeColors.textMuted,
                         ),
                       ),
@@ -1241,8 +1248,9 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
                               ? Icons.compass_calibration
                               : Icons.compass_calibration_outlined,
                           size: 16,
+                          // Selected-chip label tier (accentDim fill).
                           color: _showIntent
-                              ? HyfaeColors.accent
+                              ? HyfaeTokens.chipLabelSelected
                               : HyfaeColors.textMuted,
                         ),
                         const SizedBox(width: 6),
@@ -1253,7 +1261,7 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
                           style: TextStyle(
                             fontSize: 11,
                             color: _showIntent
-                                ? HyfaeColors.accent
+                                ? HyfaeTokens.chipLabelSelected
                                 : HyfaeColors.textMuted,
                           ),
                         ),
@@ -1341,10 +1349,16 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
                             ],
                           )
                         : Text(
+                            // The screen's primary action, and until now the
+                            // only state of it any artifact showed was the
+                            // disabled one (the harness shoots the empty
+                            // composer) - so its ENABLED pairing, accent on
+                            // accentDim at 2.17:1, was never measured and
+                            // never looked at.
                             l10n.composeSprout,
                             style: TextStyle(
                               color: _hasContent
-                                  ? HyfaeColors.accent
+                                  ? HyfaeTokens.chipLabelSelected
                                   : HyfaeColors.textMuted,
                               fontSize: 11,
                               fontWeight: FontWeight.w500,

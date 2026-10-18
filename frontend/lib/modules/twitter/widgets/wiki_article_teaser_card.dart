@@ -72,7 +72,15 @@ class WikiArticleTeaserCard extends StatelessWidget {
             const SizedBox(height: HyfaeTokens.space1),
             Text(
               _plainExcerpt(rev.content),
-              style: HyfaeText.bodySmall,
+              // The excerpt is the article's own prose, and this card's only
+              // content - the file's header calls the card "an invitation to
+              // read". It was styled as metadata (bodySmall, i.e. the
+              // secondary tier) on the card's surfaceHigh fill, where that
+              // tier measures 4.30:1 (printed by theme_contrast_test.dart),
+              // so the artifact showed the teaser's body copy dimmer than a
+              // post's body copy three cards below it. Reading material on a
+              // card wears the reading tier.
+              style: HyfaeText.body,
               maxLines: 3,
               overflow: TextOverflow.ellipsis,
             ),

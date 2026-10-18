@@ -334,13 +334,172 @@ asserts the panel is *open* before it shoots (the first pass's
 lying-artifact rule). A tier that only exists inside a surface nobody
 captures is a tier nobody reviews.
 
-## The five non-negotiables, in this repo
 - ~~The notification center's unread treatment (`accentGlow` fill)~~ —
   **no longer a taste-note**: it stopped being an opinion the moment it
   measured 1.84:1 under the preview line. Dropped, not repainted (see
   the second-pass ledger). The `textSecondary` palette decision below is
   still owed and untouched — removing a translucent fill at one call
   site changes no token value.
+
+## What the fourth screenshot pass found (2026-10-19)
+
+Two classes, both of them the same mistake seen from two sides: **a text
+style was chosen by how important its author felt about the line, when the
+only thing that decides a text color is the fill it lands on.**
+
+### The selected chip: an accent surface wearing an accent label
+
+Recorded here a beat late, because it was found by measuring and confirmed
+by an artifact the harness had never produced. `accentDim` is the SELECTED
+state of the chip idiom (the composer's language/tags/mention chips and its
+submit button, the compass sheet's submit, the alias pill, the backfill
+"history found" pill, the FAB default), and the label on it was `accent`.
+No gate had ever paired them, because every other accent case in
+`theme_contrast_test.dart` measures accent *text* against a *surface* token.
+The fill is opaque, so there is no blend to argue about. Printed by the
+test: `accentDim is #4a6836`, `label on a selected chip: accent 2.17:1,
+textSecondary 1.63:1, bg 3.04:1, chipLabelSelected 4.57:1`.
+
+Three things worth keeping from it:
+
+- **"Use the button pairing instead" is not a fix.** Buttons put `bg` on
+  `accentDim` and that reads because a button is a big mid-tone target; at
+  3.04:1 on a chip it is not a fix either, which the test pins so the
+  suggestion has to be re-derived rather than repeated.
+- **The sibling was measured before it was swept.** The `accentGlow` chips
+  carry the same accent label on a paler version of the same idea; the test
+  prints `accent label on a glow chip: 4.76:1` and asserts it, so the fix
+  stopped at the real boundary. A sweep of every accent-on-accent in sight
+  would have been noise with a diff attached.
+- **The harness had a hole, not the palette.** Every compose artifact
+  photographed the EMPTY composer, so the enabled-and-selected state - the
+  only state a submission ever happens in - was never on screen to be
+  judged. `compose_filled` closes it and asserts the submit label's token,
+  which is the lying-artifact rule pointed at a state rather than a screen.
+
+The token exists so the pairing cannot be re-derived wrong:
+`HyfaeTokens.chipLabelSelected`.
+
+### The tier is a function of the fill, and four fills decide everything
+
+The fourth pass looked at the sheets and the cards (`menu_sheet`,
+`subscriptions_surface`, `interest_picker_sheet`, `tag_browser_sheet`,
+`cold_start_cs`, `feed_scrolled`, `tag_slice`) and found the same line of
+copy written the same way in seven places: content styled "secondary" on a
+raised fill where secondary does not hold, then answered by dropping to the
+decoration tier because secondary "looked wrong there". The table the
+contrast test now prints every run:
+
+| fill | tertiary | secondary | primary |
+|---|---|---|---|
+| `surfaceHigh` (cards, input fills, menu tiles, the sheets' old fill) | 2.05 | 4.30 | 12.06 |
+| `surface` (sheets, the page behind lists) | 2.20 | 4.62 | 12.93 |
+| `spore` (synthetic cards, the language flag's pill) | 1.61 | 3.39 | 9.48 |
+
+Read it as a rule and the fixes write themselves: **on `bg` and `surface`
+the secondary tier is free; on a raised fill there is exactly one tier that
+holds, and it is the reading tier.** So:
+
+- menu tile subtitles (the line that explains what "bazaar" and "swarm"
+  are), the subscription counts, the aggregate member list, the tag
+  browser's counts and its honest-scope sentence, the provenance block
+  ("routed via N trusted signals", per-relay signalers), the backfill
+  bar's three status lines, the activity card's "Active tag" overline and
+  count, the tuning prompt's question, the wiki teaser's excerpt, the
+  post card's language flag and edition count - all off the decoration
+  tier and onto the one tier their fill supports.
+- **Two of those were not taste misses but the failure of the copy's whole
+  job.** The activity card's overline is what says "synthetic card, not a
+  post"; at 3.39:1 on its own spore fill it read as a slightly dim post,
+  i.e. the masquerade the spore fill exists to prevent. The tag browser's
+  "Recent posts among what this device holds" is the sentence that keeps
+  "Active now" from being a trending-worldwide claim about an architecture
+  with no global view. Copy that exists to keep a promise is not
+  decoration.
+- **Icons and text have different bars, and the ledger should say so.**
+  WCAG asks 3:1 for a meaningful graphic and 4.5:1 for text.
+  `textSecondary` on `spore` (3.39) clears the first and not the second,
+  which is why the tuning card's icon stayed and its question moved.
+
+### The sheets were painted one level too high
+
+`_TagBrowserSheet` and `InterestPickerSheet` opened with
+`backgroundColor: surfaceHigh`, the same value the input theme gives a
+`TextField`. In the artifact the tag browser's search field was literally
+the same color as the sheet it sat in, and only its hairline said a field
+was there. The layer order this app draws is page (`bg`) → sheet
+(`surface`) → card and field (`surfaceHigh`); both sheets skipped a level,
+which flattened the top two and - the part that mattered more - put every
+caption-tier line inside them under AA by construction, since secondary is
+4.30 on `surfaceHigh` and 4.62 on `surface`. One constant, `_sheetFill`,
+carries both reasons so the next sheet inherits the decision.
+
+### Type hierarchy that pointed the wrong way
+
+`HyfaeText.label` is 11px and `caption` is 12px. Anywhere a row titled
+itself with `label` and explained itself with `caption`, the explanation
+rendered larger than the thing it explained: the menu sheet's ten
+destinations ("posts and wiki teasers" bigger than "feed"), and the tag
+browser's two action rows sitting smaller than the tag rows below them. The
+token files' own comments say which style owns which slot ("card titles,
+list headers" is `heading`); the rows now use it, and hierarchy comes from
+the type step (14/w500 over 11) instead of from dimming the content.
+
+### The disabled look belongs to disabled controls
+
+The blocked-tag row painted everything - tag name, strikethrough, block
+icon, subtitle - in the decoration tier, which reads as a control that has
+been switched off. It is the opposite of switched off: it is the undo path,
+the one row the user has to read carefully enough to un-block the right
+tag. The strikethrough stays (the icon and the subtitle repeat the state,
+so nothing rides on color), the legibility comes back.
+
+### Two things named and deliberately not fixed
+
+- **The menu does not say which destination you are on.** Its "feed" row
+  wears the same chevron as the nine rows that navigate, and taps to
+  dismiss. Owner's call: marking the current destination needs a signal
+  that is not color, and an invented one deserves its own decision.
+- **The subscriptions row's unread dot** carries a semantics label and a
+  tooltip and nothing a sighted touch user can invoke. The filled-circle
+  versus tag-icon swap is a convention, so it stays; if it drifts into
+  anything with more than one meaning it needs words.
+
+### What the ratchet gave back
+
+302 → **297**: the post card's `fontSize: 8` language flag (1.61:1 on its
+own pill, under the app's 11px floor, on the one mark whose job is to be
+noticed by a reader who does not read this language), its `fontSize: 10`
+edition count, and the backfill bar's three status lines at a raw 11. The
+count is re-measured with the one-liner in the guard's own doc comment
+rather than decremented by hand.
+
+### The remainder, named so it is not mistaken for done
+
+The class is fixed on every surface the harness photographs. It is not
+fixed everywhere, and the remainder is counted rather than waved at (every
+figure below is a `grep -c` on `lib/` excluding the token files and
+`l10n/generated`, run when this was written):
+
+- Caption styles explicitly downgraded to the decoration tier: **20 → 8**.
+  The eight live in `wiki_link_preview`, `wiki_wikilink_autocomplete`,
+  `wiki_highlighted_prose` and `content_rating_mixin`, in screens no
+  artifact has ever photographed, and at least one of them is an input
+  `hintStyle`, which is the decoration tier doing a decoration tier's job.
+- Color references to the tertiary tier: **206**. To the secondary tier:
+  **116**. Neither number is a defect count and neither can be made into
+  one by `grep`, because the same token paints a chevron, a
+  `decorationColor`, a disabled icon and a paragraph you have to read. The
+  only instrument that can tell them apart is an eye on a rendered screen,
+  which is why the sweep followed the harness and stopped where the
+  artifacts stop.
+
+What that leaves is **the palette decision, not two hundred more edits**:
+lighten `textSecondary` until it clears 4.5 on `surfaceHigh` and `spore`
+and the whole raised-fill population is fixed by one value, or keep the
+palette and accept that every screen that paints a card or a sheet has to
+be walked by eye. Both are defensible; the choice is not this file's to
+make, and it has been open since the first pass.
 
 ## The five non-negotiables, in this repo
 
@@ -385,7 +544,10 @@ captures is a tier nobody reviews.
 ## The ratchet (how the debt burns down)
 
 The pre-token UI predates `HyfaeTokens`: ~330 `fontSize:` literals across
-55 files. The guard does not demand zero on day one — it holds a ratchet:
+55 files when the guard landed; **297** now, measured rather than
+subtracted (the constant had drifted 29 above the tree it guards before
+anybody re-measured). The guard does not demand zero on day one — it holds
+a ratchet:
 
 - `fontSize:` literals outside the token files: **must not grow**. Every
   migration PR lowers the constant in `design_doctrine_guard_test.dart`
@@ -404,8 +566,16 @@ Measured, recorded, deliberately not silently passed:
   metadata — but anything a user must READ (an unblock button's label)
   must not use it.
 - `textSecondary` on the raised surfaces (`surfaceHigh`, `spore`)
-  measures below 4.5:1 — borderline for small body text. Pending a
-  palette decision.
+  measures below 4.5:1 — printed by the fourth pass as **4.30** and
+  **3.39** respectively, against **4.62** on `surface` in the same print,
+  and legal on `bg` and `surface` only because the AA group asserts those
+  two pairs (asserted, not printed: if a number is going to be quoted from
+  this ledger later, it has to be one the test actually emitted). Pending
+  a palette decision, and since the fourth
+  pass the consequence is specific rather than "borderline": on a raised
+  fill, content copy cannot use this tier at all, so every card and sheet
+  either walks its own text up to `textPrimary` or ships 4.30:1 body copy.
+  That is the cost of not deciding, and it accrues per screen.
 - ~~Translucent composites (`accentGlow` over surfaces) are not
   measurable by flat-pair math~~ — **resolved, and the ledger line was
   wrong**: a solid translucent token over an opaque surface is a

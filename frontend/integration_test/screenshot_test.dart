@@ -359,9 +359,7 @@ Object _withTag(Object row, String tag) {
   final Map<String, Object?> note = Map<String, Object?>.of(
     copy['note']! as Map<String, Object?>,
   );
-  final List<Object?> tags = List<Object?>.of(
-    note['Tags']! as List<Object?>,
-  );
+  final List<Object?> tags = List<Object?>.of(note['Tags']! as List<Object?>);
   if (!tags.contains(tag)) tags.add(tag);
   note['Tags'] = tags;
   copy['note'] = note;
@@ -673,7 +671,8 @@ void main() {
     expect(
       position.maxScrollExtent,
       greaterThan(0),
-      reason: 'the fixture must overflow the viewport or the slice\'s '
+      reason:
+          'the fixture must overflow the viewport or the slice\'s '
           'scroll-triggered behavior cannot be observed at all',
     );
 
@@ -693,9 +692,10 @@ void main() {
       tester.element(find.byType(TwitterFeedScreen)),
     );
     expect(
-      probe.read(backfillStatusProvider).values.where(
-        (BackfillQueryStatus s) => s.state == BackfillState.started,
-      ),
+      probe
+          .read(backfillStatusProvider)
+          .values
+          .where((BackfillQueryStatus s) => s.state == BackfillState.started),
       isNotEmpty,
       reason:
           'a tag slice that ran out of held posts must ask the network '
@@ -798,6 +798,43 @@ void main() {
     await _capture(tester, 'compose_screen');
   });
 
+  testWidgets('interaction state: the composer WITH content in it', (
+    WidgetTester tester,
+  ) async {
+    // Why this shot exists: every other compose artifact photographs the
+    // EMPTY composer, so the submit chip's DISABLED state was the only one
+    // ever looked at — and its ENABLED state was accent-on-accentDim at
+    // 2.17:1, the screen's primary action being unreadable in exactly the
+    // state a submission happens in. A tier that only appears when the user
+    // has typed is a tier no empty-form screenshot can review.
+    await _pumpFeed(tester);
+    await tester.tap(find.byIcon(Icons.add));
+    await _settle(tester);
+
+    // enterText does not pump, and the chip's enabled state is decided at
+    // build (the lesson twitter_create_failure_test learned the hard way).
+    await tester.enterText(
+      find.byType(TextField).first,
+      'Pinned the rye at 4% by weight and moved it to the shelf.',
+    );
+    await _settle(tester);
+
+    final Text submit = tester.widget<Text>(find.text('Sprout'));
+    expect(
+      submit.style?.color,
+      HyfaeTokens.chipLabelSelected,
+      reason:
+          'the enabled primary action must not wear the accent label that '
+          'measures 2.17:1 on the accentDim chip',
+    );
+    expect(
+      tester.takeException(),
+      isNull,
+      reason: 'a filled composer must lay out at phone width',
+    );
+    await _capture(tester, 'compose_filled');
+  });
+
   testWidgets('notification center: the empty state, named as such', (
     tester,
   ) async {
@@ -825,7 +862,8 @@ void main() {
     expect(
       stateMessage.style?.color,
       HyfaeTokens.textSecondary,
-      reason: 'an empty state explains itself; the decoration tier is '
+      reason:
+          'an empty state explains itself; the decoration tier is '
           'for timestamps, not for the sentence the screen exists to say',
     );
     expect(

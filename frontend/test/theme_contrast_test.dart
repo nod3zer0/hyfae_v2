@@ -105,6 +105,70 @@ void main() {
       expect(r, greaterThanOrEqualTo(4.5), reason: 'measured $r:1');
     });
 
+    // The tier a line of copy may wear is a function of the FILL it lands
+    // on, not of how important the author felt about it. The screenshot
+    // pass over the sheets found the same mistake three times over (menu
+    // tile subtitles, subscription counts, the tag browser's scope
+    // sentence, the wiki teaser excerpt, the post card's language flag and
+    // edition count): copy written as "secondary" on a surface where the
+    // secondary tier does not hold, answered by dropping to the decoration
+    // tier, which produced text no one can read. Both halves are pinned
+    // here so the next one is a decision with numbers, not a reflex.
+    test('the tiers, per fill: what each one is worth where it lands', () {
+      final Color sheetOld = _c('surfaceHigh'); // the sheets' old fill
+      final Color sheetNew = _c('surface'); // the fill they use now
+      final Color card = _c('surfaceHigh'); // cards, input fills, menu tiles
+      final Color chip = _c('spore'); // the language flag's pill
+      for (final MapEntry<String, Color> e in <String, Color>{
+        'sheet (was surfaceHigh)': sheetOld,
+        'sheet (now surface)': sheetNew,
+        'card': card,
+        'chip (spore)': chip,
+      }.entries) {
+        // ignore: avoid_print
+        print(
+          'on ${e.key}: tertiary ${_ratio(HyfaeTokens.textTertiary, e.value).toStringAsFixed(2)}:1'
+          ' secondary ${_ratio(HyfaeTokens.textSecondary, e.value).toStringAsFixed(2)}:1'
+          ' primary ${_ratio(HyfaeTokens.textPrimary, e.value).toStringAsFixed(2)}:1',
+        );
+      }
+      // The claim the sheet fill rests on: the secondary tier is a page
+      // tier, not a raised-card tier. Reverting the sheets to surfaceHigh
+      // would put every caption line in them under AA by construction.
+      expect(
+        _ratio(HyfaeTokens.textSecondary, sheetNew),
+        greaterThanOrEqualTo(4.5),
+        reason: 'the sheets are painted surface so captions clear AA',
+      );
+      expect(
+        _ratio(HyfaeTokens.textSecondary, sheetOld),
+        lessThan(4.5),
+        reason: 'the fill the sheets left is where the defect came from',
+      );
+      // And the claim the raised-fill fixes rest on: on a card or a chip,
+      // the only tier that holds is the reading tier. Nothing moved to
+      // textSecondary on those fills was ever a fix, which is why the menu
+      // subtitle and the language flag shipped at primary instead.
+      expect(
+        _ratio(HyfaeTokens.textPrimary, card),
+        greaterThanOrEqualTo(4.5),
+        reason: 'menu subtitles and the edition count land on a card fill',
+      );
+      expect(
+        _ratio(HyfaeTokens.textPrimary, chip),
+        greaterThanOrEqualTo(4.5),
+        reason: 'the language flag lands on spore',
+      );
+      expect(
+        _ratio(HyfaeTokens.textSecondary, chip),
+        lessThan(4.5),
+        reason:
+            'the reflex tier for content is not enough on spore either, '
+            'so the flag is not "one tier dimmer than the timestamp", it '
+            'is legible or it is not',
+      );
+    });
+
     // The compass axis labels sit on a background the USER MOVES: the grid
     // tints the marker's quadrant red or accent, so measuring them against
     // the bare card would be measuring a state that is only on screen for an
@@ -241,6 +305,72 @@ void main() {
         reason:
             'if a future palette makes the band readable, that is a '
             'deliberate decision to bring it back, not a silent one',
+      );
+    });
+
+    // `accentDim` is the SELECTED state of the chip idiom (compose's
+    // language/tags/mention chips, the submit chip, the active tag chip),
+    // and the label on it was `accent` — a pair this file had never
+    // measured, because every other accent case is measured against a
+    // SURFACE token. Unlike accentGlow it is opaque, so no compositing:
+    // #4A6836 is exactly what the user sees. Nothing in the harness showed
+    // it either: every compose artifact photographs the EMPTY composer, so
+    // the selected/enabled state — the only state a submission happens in
+    // — was never on screen to be judged.
+    test('the selected chip: accent label on accentDim, measured', () {
+      const Color chip = HyfaeTokens.accentDim;
+      final double accent = _ratio(HyfaeTokens.accent, chip);
+      final double secondary = _ratio(HyfaeTokens.textSecondary, chip);
+      final double onChipDark = _ratio(_c('bg'), chip);
+      final double primary = _ratio(HyfaeTokens.chipLabelSelected, chip);
+      // ignore: avoid_print
+      print('accentDim is ${_hex(chip)} (opaque, not a tint)');
+      // ignore: avoid_print
+      print(
+        'label on a selected chip: accent ${accent.toStringAsFixed(2)}:1, '
+        'textSecondary ${secondary.toStringAsFixed(2)}:1, '
+        'bg ${onChipDark.toStringAsFixed(2)}:1, '
+        'chipLabelSelected ${primary.toStringAsFixed(2)}:1',
+      );
+      // The shipped pairing. Under AA by a margin no rounding argument
+      // closes, which is why the label tier moved (and why the dark label
+      // the button idiom uses elsewhere does not work here either).
+      expect(
+        accent,
+        lessThan(4.5),
+        reason: 'the selected chip label must stay measured, not remembered',
+      );
+      expect(
+        onChipDark,
+        lessThan(4.5),
+        reason:
+            '"use the button pairing" is not a fix on this fill: the chip '
+            'stays mid-tone, so it needs the light label, not a dark one',
+      );
+      // The tier the selected chips use now.
+      expect(
+        primary,
+        greaterThanOrEqualTo(4.5),
+        reason: 'a selected control must be readable while it is selected',
+      );
+
+      // The sibling pairing, checked so the fix stops at the real boundary
+      // instead of sweeping every accent-on-accent in sight: the
+      // `accentGlow` chips (12%, translucent — wiki's bound-post pill, the
+      // context picker's selected row) carry the same accent label on a
+      // paler version of the same idea.
+      final Color glowChip = _over(HyfaeTokens.accentGlow, _c('surfaceHigh'));
+      final double glowAccent = _ratio(HyfaeTokens.accent, glowChip);
+      // ignore: avoid_print
+      print('accentGlow over surfaceHigh blends to ${_hex(glowChip)}');
+      // ignore: avoid_print
+      print('accent label on a glow chip: ${glowAccent.toStringAsFixed(2)}:1');
+      expect(
+        glowAccent,
+        greaterThanOrEqualTo(4.5),
+        reason:
+            'the glow chips stay as they are, and this is the number that '
+            'says why - a sweep that "fixed" them would have been noise',
       );
     });
   });

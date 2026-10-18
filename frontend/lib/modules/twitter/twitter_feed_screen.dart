@@ -48,6 +48,24 @@ import 'wiki_teaser_provider.dart';
 import 'widgets/twitter_post_card.dart';
 import 'widgets/wiki_article_teaser_card.dart';
 
+/// The fill of this screen's modal sheets: [HyfaeTokens.surface], not
+/// [HyfaeTokens.surfaceHigh].
+///
+/// The layering this app draws is page (bg) -> sheet (surface) -> card and
+/// input (surfaceHigh). Both sheets here shipped one level too high, which
+/// flattened the top two layers: the tag browser's search field takes its
+/// fill from the input theme, which IS surfaceHigh, so in the artifact it
+/// was the same color as the sheet it sat in, and only its hairline said a
+/// field was there at all.
+///
+/// The legibility half matters more. The secondary content tier is AA on bg
+/// and on surface - theme_contrast_test.dart asserts both pairs - and 4.30
+/// on surfaceHigh, so a sheet painted surfaceHigh puts every caption-tier
+/// line it holds under AA by construction. That is why the rows below read
+/// as faint rather than as dim-by-hierarchy: they were wearing the right
+/// tier for a page and the wrong one for a sheet.
+const Color _sheetFill = HyfaeTokens.surface;
+
 /// The home feed (ui-rework ticket 03): content-generic cards — posts and
 /// wiki-article teasers — under a search row and tag-chip rail, per the
 /// Penpot sketch. The tab strip of the old design is gone: "All" is the
@@ -739,7 +757,7 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
   void _showInterestPicker() {
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: HyfaeTokens.surfaceHigh,
+      backgroundColor: _sheetFill,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(
@@ -879,7 +897,7 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
   void _showTagBrowser() {
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: HyfaeTokens.surfaceHigh,
+      backgroundColor: _sheetFill,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(
           top: Radius.circular(HyfaeTokens.radiusLg),
@@ -945,17 +963,26 @@ class _InterestPickerCard extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
+                  // One idiom, used twice (this card and the discover-people
+                  // card beside it), wrong the same way in both halves. The
+                  // TITLE wore `label`, a chip style: 11px, the same size as
+                  // the body under it, so the pair leaned on weight alone.
+                  // And the body - the sentence that says what the card does,
+                  // on a cold-start screen where it is nearly the only text
+                  // there is - wore the secondary tier on this card's spore
+                  // fill, which theme_contrast_test.dart measures at 3.39:1.
+                  // Spore carries exactly one tier that holds (primary, at
+                  // 9.48), so the body takes it and the hierarchy comes from
+                  // the type step instead: 14/w500 over 11.
                   Text(
                     l10n.feedInterestPickerCardTitle,
-                    style: HyfaeText.label.copyWith(
-                      color: HyfaeTokens.textPrimary,
-                    ),
+                    style: HyfaeText.heading,
                   ),
                   const SizedBox(height: 2),
                   Text(
                     l10n.feedInterestPickerCardBody,
                     style: HyfaeText.caption.copyWith(
-                      color: HyfaeTokens.textSecondary,
+                      color: HyfaeTokens.textPrimary,
                     ),
                   ),
                 ],
@@ -1005,17 +1032,14 @@ class _DiscoverPeopleCard extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  Text(
-                    l10n.feedDiscoverPeopleTitle,
-                    style: HyfaeText.label.copyWith(
-                      color: HyfaeTokens.textPrimary,
-                    ),
-                  ),
+                  // The companion card: same fix, same reasons, stated once
+                  // at _InterestPickerCard.
+                  Text(l10n.feedDiscoverPeopleTitle, style: HyfaeText.heading),
                   const SizedBox(height: 2),
                   Text(
                     l10n.feedDiscoverPeopleBody,
                     style: HyfaeText.caption.copyWith(
-                      color: HyfaeTokens.textSecondary,
+                      color: HyfaeTokens.textPrimary,
                     ),
                   ),
                 ],
@@ -1346,10 +1370,14 @@ class _TagBrowserSheetState extends ConsumerState<_TagBrowserSheet> {
                   ),
                 ),
               ),
+              // A failure that whispers is a failure the user attributes to
+              // their own network. The copy carries what happened (not a
+              // color), and the tier is the one this fill supports at AA, so
+              // the sentence is at least readable when it appears.
               error: (Object e, StackTrace _) => Text(
                 l10n.tagBrowserDiscoveryFailed('$e'),
                 style: HyfaeText.caption.copyWith(
-                  color: HyfaeTokens.textTertiary,
+                  color: HyfaeTokens.textPrimary,
                 ),
               ),
               data: (List<TagCountView> rows) => Material(
@@ -1370,13 +1398,28 @@ class _TagBrowserSheetState extends ConsumerState<_TagBrowserSheet> {
                           size: 16,
                           color: HyfaeTokens.accent,
                         ),
+                        // The body tier, not `label`: the tag rows under
+                        // this one title themselves at body (13), so at 11
+                        // the door into the picker rendered smaller than
+                        // what was behind it (the menu sheet's inversion,
+                        // same cause - `label` is a chip style, and this is
+                        // a row). Trailing chevron because this row OPENS
+                        // something; the pin row below acts in place and so
+                        // wears none.
                         title: Text(
                           l10n.tagBrowserPickInterests,
-                          style: HyfaeText.label,
+                          style: HyfaeText.body.copyWith(
+                            color: HyfaeTokens.accent,
+                          ),
+                        ),
+                        trailing: const Icon(
+                          Icons.chevron_right,
+                          size: 16,
+                          color: HyfaeTokens.textSecondary,
                         ),
                         onTap: () => showModalBottomSheet<void>(
                           context: context,
-                          backgroundColor: HyfaeTokens.surfaceHigh,
+                          backgroundColor: _sheetFill,
                           isScrollControlled: true,
                           shape: const RoundedRectangleBorder(
                             borderRadius: BorderRadius.vertical(
@@ -1397,7 +1440,11 @@ class _TagBrowserSheetState extends ConsumerState<_TagBrowserSheet> {
                         ),
                         title: Text(
                           l10n.tagBrowserPinTag(normalizedQuery),
-                          style: HyfaeText.label,
+                          // Body tier for the same reason as the row above:
+                          // it sits among 13px tag rows.
+                          style: HyfaeText.body.copyWith(
+                            color: HyfaeTokens.accent,
+                          ),
                         ),
                         onTap: () => widget.onPin(normalizedQuery),
                       ),
@@ -1485,13 +1532,13 @@ class _TagBrowserSheetState extends ConsumerState<_TagBrowserSheet> {
               Text(label, style: HyfaeText.label),
             ],
           ),
-          if (subtitle != null)
-            Text(
-              subtitle,
-              style: HyfaeText.caption.copyWith(
-                color: HyfaeTokens.textTertiary,
-              ),
-            ),
+          // The scope sentence is this section's honesty: "Active now"
+          // without "recent posts among what this device holds" is a
+          // trending-worldwide claim the architecture cannot make. Copy
+          // that exists to keep a promise honest is not decoration, so it
+          // wears the tier that holds AA on this sheet rather than the one
+          // that says "dimmer than the header".
+          if (subtitle != null) Text(subtitle, style: HyfaeText.caption),
         ],
       ),
     );
@@ -1518,9 +1565,13 @@ class _TagBrowserSheetState extends ConsumerState<_TagBrowserSheet> {
           color: isPinned ? HyfaeTokens.accent : HyfaeTokens.textPrimary,
         ),
       ),
+      // The windowed count, in the caption style's own tier: the number is
+      // the row's whole claim ("7 recent posts in your network"), and a
+      // count the user is meant to act on cannot live in the decoration
+      // tier. The size step (13 over 11) carries the hierarchy instead.
       subtitle: Text(
         l10n.feedActivityCardCount(t.count),
-        style: HyfaeText.caption.copyWith(color: HyfaeTokens.textTertiary),
+        style: HyfaeText.caption,
       ),
       trailing: isPinned
           ? TextButton(
@@ -1559,12 +1610,7 @@ class _TagBrowserSheetState extends ConsumerState<_TagBrowserSheet> {
       // size, never a moderation statement (the map's tags rule).
       subtitle: count == null
           ? null
-          : Text(
-              l10n.tagBrowserPostCount(count),
-              style: HyfaeText.caption.copyWith(
-                color: HyfaeTokens.textTertiary,
-              ),
-            ),
+          : Text(l10n.tagBrowserPostCount(count), style: HyfaeText.caption),
       trailing: isPinned
           ? TextButton(
               onPressed: () => widget.onUnpin(tag),
@@ -1588,20 +1634,25 @@ class _TagBrowserSheetState extends ConsumerState<_TagBrowserSheet> {
       leading: const Icon(
         Icons.block,
         size: 16,
-        color: HyfaeTokens.textTertiary,
+        color: HyfaeTokens.textSecondary,
       ),
+      // Struck through, yes - that is the state marker, and the icon and
+      // the subtitle repeat it, so nothing rides on color alone. What must
+      // NOT ride on it is legibility: the whole row existed in the
+      // decoration tier, which reads as a disabled control, and this row
+      // is the OPPOSITE of disabled - it is the undo path, the one row the
+      // user needs to read carefully enough to un-block the right tag. The
+      // disabled look belongs to disabled controls; a blocked tag is a
+      // live fact with a live action beside it.
       title: Text(
         '#$tag',
         style: HyfaeText.body.copyWith(
-          color: HyfaeTokens.textTertiary,
+          color: HyfaeTokens.textSecondary,
           decoration: TextDecoration.lineThrough,
-          decorationColor: HyfaeTokens.textTertiary,
+          decorationColor: HyfaeTokens.textSecondary,
         ),
       ),
-      subtitle: Text(
-        l10n.tagBrowserBlockedSubtitle,
-        style: HyfaeText.caption.copyWith(color: HyfaeTokens.textTertiary),
-      ),
+      subtitle: Text(l10n.tagBrowserBlockedSubtitle, style: HyfaeText.caption),
       trailing: TextButton(
         onPressed: () => widget.onUnblock(tag),
         child: Text(l10n.tagBrowserUnblock),
@@ -1642,14 +1693,18 @@ class _CandidatesLine extends ConsumerWidget {
                   const Icon(
                     Icons.alt_route,
                     size: 12,
-                    color: HyfaeTokens.textTertiary,
+                    color: HyfaeTokens.textSecondary,
                   ),
                   SizedBox(width: HyfaeTokens.space1),
+                  // Provenance copy: which of the user's own trusted
+                  // signals carried this tag here. It is the answer to
+                  // "why is this being suggested to me", the question a
+                  // centralized discover feed never has to answer - in the
+                  // decoration tier it was unreadable, which is the same
+                  // outcome as not shipping it.
                   Text(
                     l10n.tagBrowserRoutedViaTrustedSignals(rows.length),
-                    style: HyfaeText.caption.copyWith(
-                      color: HyfaeTokens.textTertiary,
-                    ),
+                    style: HyfaeText.caption,
                   ),
                 ],
               ),
@@ -1659,12 +1714,12 @@ class _CandidatesLine extends ConsumerWidget {
                     left: HyfaeTokens.space4,
                     top: HyfaeTokens.space1,
                   ),
+                  // Which relay, how many of the user's signalers agreed:
+                  // the per-item half of the provenance above.
                   child: Text(
                     '${c.relay} · '
                     '${l10n.tagBrowserSignalers(c.signalerCount)}',
-                    style: HyfaeText.caption.copyWith(
-                      color: HyfaeTokens.textTertiary,
-                    ),
+                    style: HyfaeText.caption,
                   ),
                 ),
             ],

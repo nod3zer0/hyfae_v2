@@ -158,8 +158,10 @@ class _TagAliasSheetState extends ConsumerState<TagAliasSheet> {
                       ),
                       child: Text(
                         '#${row.otherTag}',
+                        // accentDim pill: the selected-chip pairing
+                        // (2.17:1 as shipped, theme_contrast_test.dart).
                         style: const TextStyle(
-                          color: HyfaeColors.accent,
+                          color: HyfaeTokens.chipLabelSelected,
                           fontSize: 11,
                         ),
                       ),
@@ -226,9 +228,10 @@ class _TagAliasSheetState extends ConsumerState<TagAliasSheet> {
                           ),
                         )
                       : Text(
+                          // accentDim fill: the selected-chip pairing.
                           l10n.tagAliasDeclareButton,
                           style: const TextStyle(
-                            color: HyfaeColors.accent,
+                            color: HyfaeTokens.chipLabelSelected,
                             fontSize: 12,
                             fontWeight: FontWeight.w500,
                           ),

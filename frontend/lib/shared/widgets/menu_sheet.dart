@@ -175,6 +175,14 @@ class MenuSheet extends StatelessWidget {
   }
 }
 
+/// The menu tile's explanatory line: the caption style (11px) at the tier
+/// that holds AA on the tile's surfaceHigh fill. A top-level `final`, not a
+/// re-declaration per row: `copyWith` is not const, and a raw size literal
+/// here would be the off-scale debt the guard counts.
+final TextStyle _menuTileSubtitle = HyfaeText.caption.copyWith(
+  color: HyfaeTokens.textPrimary,
+);
+
 class _MenuTile extends StatelessWidget {
   const _MenuTile({
     required this.icon,
@@ -213,13 +221,31 @@ class _MenuTile extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    Text(label, style: HyfaeText.label),
+                    // A destination name is a card title, and the tile's
+                    // own subtitle is a caption: `HyfaeText.label` is 11px
+                    // and `caption` is 12, so the pair shipped inverted -
+                    // in the artifact "posts and wiki teasers" rendered
+                    // LARGER than "feed", and the eye read the qualifier as
+                    // the heading. The heading tier is the token for this
+                    // slot (its own comment: "card titles, list headers");
+                    // accent stays, because this is a router and the accent
+                    // tier is what says "tappable" (it holds AA on the tile
+                    // fill - asserted in theme_contrast_test.dart).
                     Text(
-                      subtitle,
-                      style: HyfaeText.caption.copyWith(
-                        color: HyfaeTokens.textTertiary,
+                      label,
+                      style: HyfaeText.heading.copyWith(
+                        color: HyfaeTokens.accent,
                       ),
                     ),
+                    // The subtitle explains an unfamiliar noun ("bazaar: the
+                    // marketplace", "swarm"), so it is copy the user has to
+                    // read to route, not ornament - the notification
+                    // preview's class. It sat in the decoration tier on a
+                    // surfaceHigh tile, where even the secondary tier lands
+                    // under AA (4.30, printed by the contrast test), so this
+                    // fill has exactly one tier that holds; hierarchy is
+                    // carried by 14/w500 over 11 instead of by dimming.
+                    Text(subtitle, style: _menuTileSubtitle),
                   ],
                 ),
               ),

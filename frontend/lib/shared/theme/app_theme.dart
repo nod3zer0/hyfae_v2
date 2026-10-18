@@ -89,8 +89,9 @@ class AppTheme {
           }
           return const IconThemeData(color: HyfaeColors.textMuted, size: 22);
         }),
-        labelTextStyle:
-            WidgetStateProperty.resolveWith((Set<WidgetState> states) {
+        labelTextStyle: WidgetStateProperty.resolveWith((
+          Set<WidgetState> states,
+        ) {
           if (states.contains(WidgetState.selected)) {
             return const TextStyle(
               fontFamily: 'Inter',
@@ -99,7 +100,11 @@ class AppTheme {
               fontWeight: FontWeight.w500,
             );
           }
-          return const TextStyle(fontFamily: 'Inter', color: HyfaeColors.textMuted, fontSize: 11);
+          return const TextStyle(
+            fontFamily: 'Inter',
+            color: HyfaeColors.textMuted,
+            fontSize: 11,
+          );
         }),
       ),
 
@@ -141,13 +146,8 @@ class AppTheme {
       chipTheme: ChipThemeData(
         backgroundColor: HyfaeColors.spore,
         side: const BorderSide(color: HyfaeColors.border, width: 0.5),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-        ),
-        labelStyle: const TextStyle(
-          color: HyfaeColors.textDim,
-          fontSize: 12,
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        labelStyle: const TextStyle(color: HyfaeColors.textDim, fontSize: 12),
         selectedColor: HyfaeColors.accentGlow,
         secondarySelectedColor: HyfaeColors.accentGlow,
       ),
@@ -185,9 +185,7 @@ class AppTheme {
           backgroundColor: HyfaeColors.accentDim,
           foregroundColor: HyfaeColors.accent,
           side: const BorderSide(color: HyfaeColors.accent, width: 0.5),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(8),
-          ),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
           textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
         ),
       ),
@@ -196,9 +194,7 @@ class AppTheme {
         style: OutlinedButton.styleFrom(
           foregroundColor: HyfaeColors.textDim,
           side: const BorderSide(color: HyfaeColors.border, width: 0.5),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(8),
-          ),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
           textStyle: const TextStyle(fontSize: 12),
         ),
       ),
@@ -246,7 +242,11 @@ class AppTheme {
       // FAB
       floatingActionButtonTheme: const FloatingActionButtonThemeData(
         backgroundColor: HyfaeColors.accentDim,
-        foregroundColor: HyfaeColors.accent,
+        // No FAB in the app still uses this default (all five set their own
+        // colors), so nothing visible changes — but an accent glyph on an
+        // accentDim button is the 2.17:1 selected-chip pairing, and leaving
+        // it here is just pre-loading the defect for the next FAB.
+        foregroundColor: HyfaeTokens.chipLabelSelected,
       ),
 
       // Icon
@@ -256,7 +256,10 @@ class AppTheme {
       listTileTheme: const ListTileThemeData(
         iconColor: HyfaeColors.textDim,
         textColor: HyfaeColors.text,
-        subtitleTextStyle: TextStyle(color: HyfaeColors.textMuted, fontSize: 11),
+        subtitleTextStyle: TextStyle(
+          color: HyfaeColors.textMuted,
+          fontSize: 11,
+        ),
       ),
 
       // Search bar

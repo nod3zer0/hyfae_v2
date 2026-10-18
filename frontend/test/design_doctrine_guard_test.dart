@@ -44,13 +44,20 @@ const List<String> _oneSidedBorderAllowlist = <String>[
 /// guard's introduction. May only shrink — every migration lowers this
 /// to the then-current count; at zero it becomes an assertion of zero.
 ///
-/// Lowered 333 -> 304 with the compass axis labels, after finding that this
-/// constant had drifted 29 above the tree it guards: an upper bound nobody
-/// re-measures stops being a ratchet and becomes a 29-literal allowance.
-/// Re-measure rather than guess when lowering it:
-/// `find lib -name '*.dart' ! -name hyfae_tokens.dart ! -name app_theme.dart \
-///  -exec grep -c 'fontSize:' {} + | awk -F: '{s+=$NF} END {print s}'`
-const int _maxFontSizeLiterals = 304;
+/// Lowered 333 -> 302 -> 300 -> 297 (the post card's `fontSize: 8` language
+/// flag and its `fontSize: 10` edition count, then the backfill bar's three
+/// status lines: all under the 11px floor, all carrying information, now the
+/// caption token).
+///
+/// The 333 had drifted 29 above the tree it guards — an upper bound nobody
+/// re-measures stops being a ratchet and becomes a 29-literal allowance —
+/// and the old count included comment prose and formatter line-wraps, so
+/// documenting a migration registered as new debt. Re-measure rather than
+/// guess (same rule the test applies: occurrences on non-comment lines):
+/// `grep -rn --include='*.dart' --exclude=hyfae_tokens.dart \`
+///  `--exclude=app_theme.dart 'fontSize:' lib | sed 's/^[^:]*:[0-9]*://' \`
+///  `| grep -vE '^[[:space:]]*(//|\*)' | grep -o 'fontSize:' | wc -l`
+const int _maxFontSizeLiterals = 297;
 
 /// Collects every .dart file under lib/, excluding nothing: generated
 /// files are under lib/l10n/generated/ and are checked too (they are
@@ -212,8 +219,21 @@ void main() {
         int n = 0;
         for (final String line in f.readAsLinesSync()) {
           n++;
-          if (line.contains('fontSize:')) {
-            count++;
+          // Comment-only lines are excluded, and occurrences are counted
+          // rather than lines. Both mattered: prose in a doc comment that
+          // *names* the pattern it is deprecating ("the raw fontSize: 8 this
+          // replaces") was counted as debt, so writing down a migration made
+          // the debt look bigger — and `dart format` splitting one long
+          // `TextStyle(...)` across lines moved the number without any code
+          // changing. A ratchet that moves when you document it, or when the
+          // formatter runs, is not measuring code.
+          final String t = line.trim();
+          if (t.startsWith('//') || t.startsWith('*')) {
+            continue;
+          }
+          final int hits = 'fontSize:'.allMatches(line).length;
+          if (hits > 0) {
+            count += hits;
             if (firstHits.length < 5) firstHits.add('${f.path}:$n');
           }
         }

@@ -558,9 +558,19 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                               ),
                               child: Text(
                                 display.lang!.toUpperCase(),
+                                // Three defects stacked in one style, and
+                                // the artifact showed all three: `fontSize:
+                                // 8` (under the app's own 11px floor, the
+                                // compass legend's mistake again), the
+                                // decoration tier on the chip's spore fill
+                                // (theme_contrast_test.dart prints the pair),
+                                // and both on the one mark whose entire job
+                                // is to be noticed by a reader who does not
+                                // read this language. A "EN"/"cs" flag is
+                                // information, not ornament, so it wears the
+                                // tier that holds AA on the fill it sits on.
                                 style: HyfaeText.caption.copyWith(
-                                  fontSize: 8,
-                                  color: HyfaeColors.textMuted,
+                                  color: HyfaeTokens.textPrimary,
                                   letterSpacing: 0.5,
                                 ),
                               ),
@@ -627,9 +637,16 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                         padding: const EdgeInsets.only(left: 2),
                         child: Text(
                           l10n.postEditionsCount(_editions!.length),
-                          style: const TextStyle(
-                            color: HyfaeColors.textMuted,
-                            fontSize: 10,
+                          // The comment above argues for this line existing
+                          // ("says how many exist without counting chips by
+                          // eye") and the style contradicted it: a raw 10px
+                          // under the 11px floor, in the decoration tier, on
+                          // the card's surfaceHigh. A number the design
+                          // asks the reader to use is content, so it gets
+                          // the token style and a tier that survives the
+                          // card fill.
+                          style: HyfaeText.caption.copyWith(
+                            color: HyfaeTokens.textPrimary,
                           ),
                         ),
                       ),
@@ -1804,10 +1821,18 @@ class _EditionChip extends StatelessWidget {
         ),
         child: Text(
           label,
+          // Two defects in one line, both found by measuring rather than
+          // looking. `fontSize: 9` was an off-scale override of a token
+          // style, below the app's own 11px floor, on a TAPPABLE control
+          // that reports which edition you are reading. And the active
+          // state painted `accent` on an `accentDim` fill - 2.17:1, the
+          // selected-chip pairing (theme_contrast_test.dart), on the one
+          // chip whose whole job is to be distinguishable.
           style: HyfaeText.caption.copyWith(
-            fontSize: 9,
             letterSpacing: 0.5,
-            color: active ? HyfaeColors.accent : HyfaeColors.textMuted,
+            color: active
+                ? HyfaeTokens.chipLabelSelected
+                : HyfaeColors.textMuted,
             fontWeight: active ? FontWeight.w600 : FontWeight.w400,
           ),
         ),

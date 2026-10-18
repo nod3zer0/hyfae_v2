@@ -52,7 +52,12 @@ class FeedTuningCard extends StatelessWidget {
               subscribe
                   ? l10n.feedTuningSubscribeBody(prompt.tag)
                   : l10n.feedTuningLessBody(prompt.tag),
-              style: HyfaeText.bodySmall,
+              // The question the app is asking, on the spore fill: the
+              // secondary tier measures 3.39 there, which clears the 3:1
+              // bar this card's ICON has to clear and not the 4.5 bar its
+              // TEXT has to clear. A question the user answers with a tap
+              // is read or it is not asked.
+              style: HyfaeText.body,
             ),
           ),
           const SizedBox(width: HyfaeTokens.space2),

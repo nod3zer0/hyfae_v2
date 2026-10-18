@@ -75,10 +75,18 @@ class TagActivityCard extends StatelessWidget {
                   const SizedBox(width: HyfaeTokens.space2),
                   // The overline says WHAT this is — an active tag, not
                   // a post — so the synthetic card never masquerades.
+                  // Both lines on this card's spore fill wore the secondary
+                  // tier, which the contrast test measures at 3.39:1 there.
+                  // For this card that is not a taste miss but a failure of
+                  // its one job: the overline is what says "synthetic card,
+                  // not a post", and the count line is the sentence that
+                  // scopes the number to this device's network. Read at
+                  // 3.39:1 they are a slightly dim post, which is precisely
+                  // the masquerade the spore fill exists to prevent.
                   Text(
                     l10n.feedActivityCardOverline,
                     style: HyfaeText.caption.copyWith(
-                      color: HyfaeTokens.textSecondary,
+                      color: HyfaeTokens.textPrimary,
                     ),
                   ),
                 ],
@@ -104,7 +112,13 @@ class TagActivityCard extends StatelessWidget {
                   Expanded(
                     child: Text(
                       l10n.feedActivityCardCount(count),
-                      style: HyfaeText.caption,
+                      // See the overline: the scope of the number ("in
+                      // your network") is the honest half of this card, and
+                      // it is carried by the same caption that the spore
+                      // fill dims to 3.39.
+                      style: HyfaeText.caption.copyWith(
+                        color: HyfaeTokens.textPrimary,
+                      ),
                     ),
                   ),
                   TextButton(

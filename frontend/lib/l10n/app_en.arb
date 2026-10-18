@@ -2372,6 +2372,10 @@
   "@subscriptionsAggregatesHeader": {
     "description": "Subscriptions sheet (pinned-tags overhaul ticket 11)."
   },
+  "subscriptionsAggregatesEmptyHint": "None yet. An aggregate groups several tags so you can follow them together.",
+  "@subscriptionsAggregatesEmptyHint": {
+    "description": "Subscriptions sheet: shown under the Aggregates header when no aggregate exists. The tags section has its own hint; without this one the header stood over an empty stretch and read as a broken section."
+  },
   "subscriptionsEmptyHint": "Nothing pinned yet. Use the + next to the feed to find and pin tags.",
   "@subscriptionsEmptyHint": {
     "description": "Subscriptions sheet (pinned-tags overhaul ticket 11)."

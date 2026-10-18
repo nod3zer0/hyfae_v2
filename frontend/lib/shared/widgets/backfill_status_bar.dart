@@ -64,14 +64,27 @@ class _QueryingBar extends StatelessWidget {
           const SizedBox(
             width: 12,
             height: 12,
-            child: CircularProgressIndicator(strokeWidth: 1.5, color: HyfaeColors.accent),
+            child: CircularProgressIndicator(
+              strokeWidth: 1.5,
+              color: HyfaeColors.accent,
+            ),
           ),
           const SizedBox(width: 8),
+          // All three status lines in this widget carried the same defect:
+          // the decoration tier at a raw 11px on the card's surfaceHigh
+          // fill, which theme_contrast_test.dart measures at 2.05:1. These
+          // are not decoration - they are the sentences that say the list
+          // below is still filling, or that nothing more is coming. A
+          // status the user cannot read is worse than no status, because
+          // the empty feed then looks like the whole network, which is the
+          // lie the decentralized-copy rule exists to prevent.
           Text(
             newItemsCount > 0
-                ? AppLocalizations.of(context).backfillQueryingFound(newItemsCount)
+                ? AppLocalizations.of(
+                    context,
+                  ).backfillQueryingFound(newItemsCount)
                 : AppLocalizations.of(context).backfillQuerying,
-            style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 11),
+            style: HyfaeText.caption.copyWith(color: HyfaeTokens.textPrimary),
           ),
         ],
       ),
@@ -80,7 +93,11 @@ class _QueryingBar extends StatelessWidget {
 }
 
 class _HistoryFoundPill extends StatelessWidget {
-  const _HistoryFoundPill({required this.count, required this.hasMore, required this.onDismiss});
+  const _HistoryFoundPill({
+    required this.count,
+    required this.hasMore,
+    required this.onDismiss,
+  });
   final int count;
   final bool hasMore;
   final VoidCallback onDismiss;
@@ -103,13 +120,27 @@ class _HistoryFoundPill extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.history, size: 12, color: HyfaeColors.accent),
+                const Icon(
+                  Icons.history,
+                  size: 12,
+                  color: HyfaeTokens.chipLabelSelected,
+                ),
                 const SizedBox(width: 6),
                 Text(
                   hasMore
-                      ? AppLocalizations.of(context).backfillHistoryFoundMore(count)
-                      : AppLocalizations.of(context).backfillHistoryFound(count),
-                  style: const TextStyle(color: HyfaeColors.accent, fontSize: 11, fontWeight: FontWeight.w500),
+                      ? AppLocalizations.of(
+                          context,
+                        ).backfillHistoryFoundMore(count)
+                      : AppLocalizations.of(
+                          context,
+                        ).backfillHistoryFound(count),
+                  // accentDim fill: the selected-chip pairing, 2.17:1 as
+                  // shipped (theme_contrast_test.dart).
+                  style: const TextStyle(
+                    color: HyfaeTokens.chipLabelSelected,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
               ],
             ),
@@ -135,7 +166,9 @@ class _TimeoutBar extends StatelessWidget {
         child: Text(
           AppLocalizations.of(context).backfillEndOfHistory,
           textAlign: TextAlign.center,
-          style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 11),
+          // See _QueryingBar: a status line is read, and this one is the
+          // only thing saying no more content is coming.
+          style: HyfaeText.caption.copyWith(color: HyfaeTokens.textPrimary),
         ),
       ),
     );
@@ -160,7 +193,9 @@ class _SettledBar extends StatelessWidget {
         child: Text(
           AppLocalizations.of(context).backfillStillFetching,
           textAlign: TextAlign.center,
-          style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 11),
+          // See _QueryingBar: a status line is read, and this one is the
+          // only thing saying no more content is coming.
+          style: HyfaeText.caption.copyWith(color: HyfaeTokens.textPrimary),
         ),
       ),
     );
