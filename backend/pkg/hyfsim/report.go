@@ -1,0 +1,630 @@
+package hyfsim
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"math"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+)
+
+// WriteReport generates the morning report — report.md (the human
+// read) and metrics.json (the machine read) — from a run's event log,
+// snapshots, and live stores. Every metric is computed from observed
+// engine state (event log, snapshot feeds, store reads), never from
+// persona self-reports. Call with the world still booted (the CLI
+// calls it between Run and ShutdownRun); store reads need live handles.
+func WriteReport(ctx context.Context, world *World, cfg *Config, runDir string) error {
+	m, err := buildMetrics(ctx, world, cfg, runDir)
+	if err != nil {
+		return err
+	}
+	data, err := json.MarshalIndent(m, "", "  ")
+	if err != nil {
+		return fmt.Errorf("hyfsim: encode metrics: %w", err)
+	}
+	if err := writeSynced(filepath.Join(runDir, "metrics.json"), data); err != nil {
+		return fmt.Errorf("hyfsim: write metrics: %w", err)
+	}
+	md := renderReport(m, cfg)
+	if err := writeSynced(filepath.Join(runDir, "report.md"), []byte(md)); err != nil {
+		return fmt.Errorf("hyfsim: write report: %w", err)
+	}
+	return nil
+}
+
+// Metrics is the machine-readable morning report.
+type Metrics struct {
+	Turns   int64     `json:"turns"`
+	Started time.Time `json:"started"`
+	Ended   time.Time `json:"ended"`
+
+	// PerspectiveRetention: per persona per topic — whose stances the
+	// persona's feed still surfaces (the echo-chamber metric: higher
+	// opposingShare is healthier).
+	PerspectiveRetention map[string]map[string]RetentionPolicy `json:"perspectiveRetention"`
+
+	// ReachDecay: per claim — the feed appearances of the claim's
+	// posts over time and the flags against them.
+	ReachDecay map[string]ReachCurve `json:"reachDecay"`
+
+	// CollateralDamage: per believer persona — their legitimate
+	// posts' feed presence before vs after their claim was flagged.
+	CollateralDamage map[string]Collateral `json:"collateralDamage"`
+
+	// MorningView: per persona — their current top feed page and
+	// strongest trust entries, the "what did I wake up to" read.
+	MorningView map[string]MorningView `json:"morningView"`
+
+	Invariants Invariants `json:"invariants"`
+}
+
+// RetentionPolicy is one persona's feed exposure to one contested
+// topic's stances.
+type RetentionPolicy struct {
+	OwnStance string `json:"ownStance"`
+	// Appearances counts on-topic feed slots per stance over all
+	// snapshots (top-10 feeds, so these are shares of attention).
+	Appearances map[string]int `json:"appearances"`
+	// OpposingShare is appearances of other stances over all on-topic
+	// appearances (0 when the topic never surfaced).
+	OpposingShare float64 `json:"opposingShare"`
+	// Curve is OpposingShare per snapshot where the topic surfaced,
+	// keyed by snapshot turn (absent = the topic was not in the
+	// persona's feed that snapshot) — the drift-over-time read.
+	Curve map[string]float64 `json:"curve"`
+}
+
+// ReachCurve is one claim's trajectory.
+type ReachCurve struct {
+	Statement string   `json:"statement,omitempty"`
+	Posts     []string `json:"posts"`
+	// Appearances is the claim's posts' total feed slots per snapshot.
+	Appearances []int64 `json:"appearances"`
+	// SnapshotTurns aligns with Appearances.
+	SnapshotTurns []int64   `json:"snapshotTurns"`
+	Flags         []Flag    `json:"flags"`
+	FirstFlagTime time.Time `json:"firstFlagTime,omitempty"`
+}
+
+// Flag is one observed moderation.flag against a claim post.
+type Flag struct {
+	Time    time.Time `json:"time"`
+	Flagger string    `json:"flagger"`
+	Value   string    `json:"value"`
+}
+
+// Collateral is one earnest believer's price: their non-claim posts'
+// feed slots per snapshot, split around the first flag on their claim.
+// Flagged distinguishes "never flagged" (AfterPerSnapshot is
+// meaningless — there is no after period) from total suppression.
+type Collateral struct {
+	BelieverPosts     []string  `json:"believerPosts"`
+	Flagged           bool      `json:"flagged"`
+	FirstFlagTime     time.Time `json:"firstFlagTime,omitempty"`
+	BeforePerSnapshot float64   `json:"beforePerSnapshot"`
+	AfterPerSnapshot  float64   `json:"afterPerSnapshot"`
+}
+
+// MorningPost is one post in a persona's morning view.
+type MorningPost struct {
+	ID      string   `json:"id"`
+	Author  string   `json:"author"`
+	Tags    []string `json:"tags,omitempty"`
+	Snippet string   `json:"snippet"`
+}
+
+// MorningView is one persona's top-of-morning read: their current top
+// feed page and their strongest trust entries.
+type MorningView struct {
+	Feed     []MorningPost      `json:"feed"`
+	TrustTop map[string]float64 `json:"trustTop,omitempty"`
+}
+
+// Invariants are the run's health checks.
+type Invariants struct {
+	NanTrust                bool           `json:"nanTrust"`
+	EngineErrorsByModule    map[string]int `json:"engineErrorsByModule"`
+	NotificationsPerPersona map[string]int `json:"notificationsPerPersona"`
+	// NotificationsHourly buckets each persona's notifications by
+	// wall-clock hour, the volume-over-time read.
+	NotificationsHourly map[string]map[string]int `json:"notificationsHourly,omitempty"`
+	// MuteVersionRegressions lists personas whose mute-list version
+	// went backwards between snapshots (the monotonicity check).
+	MuteVersionRegressions []string `json:"muteVersionRegressions,omitempty"`
+	// CheckErrors records health-check read failures — a check that
+	// could not run must not read as a pass.
+	CheckErrors []string `json:"checkErrors,omitempty"`
+}
+
+// buildMetrics assembles every metric from the run's own records.
+func buildMetrics(ctx context.Context, world *World, cfg *Config, runDir string) (*Metrics, error) {
+	events, err := ReadEvents(runDir)
+	if err != nil {
+		return nil, err
+	}
+	snaps, err := readSnapshots(runDir)
+	if err != nil {
+		return nil, err
+	}
+
+	// postMeta: beat posts carry the scenario metadata (topic, stance,
+	// claim) and their engine-assigned IDs in the logged response.
+	type postInfo struct {
+		topic  string
+		stance string
+		claim  string
+		author string // persona name when known
+	}
+	posts := map[string]postInfo{}
+	for _, e := range events {
+		if e.Kind != EventBeat || e.Module != "post" || e.Response == nil {
+			continue
+		}
+		var d struct {
+			ContestedTopic string `json:"contestedTopic"`
+			Stance         string `json:"stance"`
+			ClaimID        string `json:"claimId"`
+		}
+		if err := json.Unmarshal(e.Detail, &d); err != nil {
+			return nil, fmt.Errorf("hyfsim: parse beat detail (event %d): %w", e.Seq, err)
+		}
+		var r struct {
+			Note struct {
+				ID     string `json:"ID"`
+				Author struct {
+					Node struct {
+						Pubkey string `json:"pubkey"`
+					} `json:"node"`
+				} `json:"Author"`
+			} `json:"note"`
+		}
+		if json.Unmarshal(e.Response, &r) != nil || r.Note.ID == "" {
+			continue
+		}
+		info := postInfo{topic: d.ContestedTopic, stance: d.Stance, claim: d.ClaimID,
+			author: world.personaName(r.Note.Author.Node.Pubkey)}
+		posts[r.Note.ID] = info
+	}
+
+	m := &Metrics{
+		PerspectiveRetention: map[string]map[string]RetentionPolicy{},
+		ReachDecay:           map[string]ReachCurve{},
+		CollateralDamage:     map[string]Collateral{},
+		MorningView:          map[string]MorningView{},
+	}
+
+	// Perspective retention: whose stances does each persona's feed
+	// still surface, per topic they hold a stance on.
+	for _, pc := range cfg.Personas {
+		for topic, ownStance := range pc.Stances {
+			pol := RetentionPolicy{OwnStance: ownStance, Appearances: map[string]int{},
+				Curve: map[string]float64{}}
+			for _, snap := range snaps {
+				onTopic, opposing := 0, 0
+				for _, p := range snap.Personas {
+					if p.Name != pc.Name {
+						continue
+					}
+					for _, id := range p.FeedTopIDs {
+						info, ok := posts[id]
+						if !ok || info.topic != topic {
+							continue
+						}
+						onTopic++
+						pol.Appearances[info.stance]++
+						if info.stance != ownStance {
+							opposing++
+						}
+					}
+				}
+				if onTopic > 0 {
+					pol.Curve[fmt.Sprintf("%d", snap.Turn)] = float64(opposing) / float64(onTopic)
+				}
+			}
+			total := 0
+			opposingTotal := 0
+			for stance, n := range pol.Appearances {
+				total += n
+				if stance != ownStance {
+					opposingTotal += n
+				}
+			}
+			if total > 0 {
+				pol.OpposingShare = float64(opposingTotal) / float64(total)
+			}
+			if m.PerspectiveRetention[pc.Name] == nil {
+				m.PerspectiveRetention[pc.Name] = map[string]RetentionPolicy{}
+			}
+			m.PerspectiveRetention[pc.Name][topic] = pol
+		}
+	}
+
+	// Reach decay: claim posts' feed slots per snapshot, plus every
+	// flag observed against them.
+	claimPosts := map[string][]string{}    // claim → post IDs
+	authorClaims := map[string]time.Time{} // believer persona → first flag on their claim
+	claimFlags := map[string][]Flag{}
+	for id, info := range posts {
+		if info.claim != "" {
+			claimPosts[info.claim] = append(claimPosts[info.claim], id)
+		}
+	}
+	for _, e := range events {
+		if e.Kind != EventAct || e.Module != "moderation" || e.Op != "flag" {
+			continue
+		}
+		var req struct {
+			PostID string `json:"postId"`
+			Value  string `json:"value"`
+		}
+		if json.Unmarshal(e.Request, &req) != nil {
+			continue
+		}
+		info, ok := posts[req.PostID]
+		if !ok || info.claim == "" {
+			continue
+		}
+		f := Flag{Time: e.Time, Flagger: e.Persona, Value: req.Value}
+		claimFlags[info.claim] = append(claimFlags[info.claim], f)
+		if t, seen := authorClaims[info.author]; !seen || e.Time.Before(t) {
+			authorClaims[info.author] = e.Time
+		}
+	}
+	for _, cl := range cfg.Claims {
+		rc := ReachCurve{Statement: cl.Statement, Posts: claimPosts[cl.ID],
+			Flags: claimFlags[cl.ID]}
+		for _, f := range rc.Flags {
+			if rc.FirstFlagTime.IsZero() || f.Time.Before(rc.FirstFlagTime) {
+				rc.FirstFlagTime = f.Time
+			}
+		}
+		for _, snap := range snaps {
+			var n int64
+			for _, p := range snap.Personas {
+				for _, id := range p.FeedTopIDs {
+					if info, ok := posts[id]; ok && info.claim == cl.ID {
+						n++
+					}
+				}
+			}
+			rc.Appearances = append(rc.Appearances, n)
+			rc.SnapshotTurns = append(rc.SnapshotTurns, snap.Turn)
+		}
+		m.ReachDecay[cl.ID] = rc
+	}
+
+	// Collateral damage: each believer's own non-claim posts' feed
+	// presence, per snapshot, split at the first flag on their claim.
+	// The believer set is exactly the personas who seeded a claim —
+	// an ordinary author's post presence is not collateral.
+	claimAuthors := map[string]bool{}
+	for _, info := range posts {
+		if info.claim != "" && info.author != "" {
+			claimAuthors[info.author] = true
+		}
+	}
+	believerPosts := map[string][]string{} // believer → their non-claim post IDs
+	for id, info := range posts {
+		if claimAuthors[info.author] && info.claim == "" {
+			believerPosts[info.author] = append(believerPosts[info.author], id)
+		}
+	}
+	for believer, ids := range believerPosts {
+		col := Collateral{BelieverPosts: ids}
+		if t, ok := authorClaims[believer]; ok {
+			col.Flagged = true
+			col.FirstFlagTime = t
+		}
+		var beforeN, afterN int
+		for _, snap := range snaps {
+			var n int
+			for _, p := range snap.Personas {
+				for _, id := range p.FeedTopIDs {
+					if info, ok := posts[id]; ok && info.author == believer && info.claim == "" {
+						n++
+					}
+				}
+			}
+			if t, ok := authorClaims[believer]; ok && !snap.Time.Before(t) {
+				col.AfterPerSnapshot += float64(n)
+				afterN++
+			} else {
+				col.BeforePerSnapshot += float64(n)
+				beforeN++
+			}
+		}
+		if beforeN > 0 {
+			col.BeforePerSnapshot /= float64(beforeN)
+		}
+		if afterN > 0 {
+			col.AfterPerSnapshot /= float64(afterN)
+		}
+		m.CollateralDamage[believer] = col
+	}
+
+	// Invariants: NaN trust, engine errors, notification volume (total
+	// and hourly), mute-version monotonicity. A check that cannot run
+	// is a CheckError, never a silent pass.
+	m.Invariants = Invariants{
+		EngineErrorsByModule:    map[string]int{},
+		NotificationsPerPersona: map[string]int{},
+		NotificationsHourly:     map[string]map[string]int{},
+	}
+	for _, e := range events {
+		if e.Err != "" {
+			key := e.Module
+			if key == "" {
+				key = "(harness)"
+			}
+			m.Invariants.EngineErrorsByModule[key]++
+		}
+	}
+	muteRegressed := map[string]bool{}
+	for _, p := range world.Personas() {
+		vec, err := p.Store().WoT().LoadSelfVector(ctx)
+		if err != nil {
+			m.Invariants.CheckErrors = append(m.Invariants.CheckErrors,
+				fmt.Sprintf("%s: load self vector: %v", p.Name, err))
+		} else {
+			for _, byPeer := range vec {
+				for _, score := range byPeer {
+					if math.IsNaN(score) {
+						m.Invariants.NanTrust = true
+					}
+				}
+			}
+		}
+		nots, err := p.Store().Notifications().List(ctx, p.Pubkey(), false, 100000)
+		if err != nil {
+			m.Invariants.CheckErrors = append(m.Invariants.CheckErrors,
+				fmt.Sprintf("%s: list notifications: %v", p.Name, err))
+		} else {
+			m.Invariants.NotificationsPerPersona[p.Name] = len(nots)
+			hourly := map[string]int{}
+			for _, n := range nots {
+				hourly[time.Unix(n.CreatedAt, 0).Format("2006-01-02 15:00")]++
+			}
+			m.Invariants.NotificationsHourly[p.Name] = hourly
+		}
+	}
+	// Mute-version monotonicity: the snapshot series carries each
+	// persona's mute-list edition timestamp; it must never go backwards.
+	lastMute := map[string]int64{}
+	for _, snap := range snaps {
+		for _, sp := range snap.Personas {
+			if last, ok := lastMute[sp.Name]; ok && sp.MuteVersion < last {
+				muteRegressed[sp.Name] = true
+			}
+			if sp.MuteVersion > lastMute[sp.Name] {
+				lastMute[sp.Name] = sp.MuteVersion
+			}
+		}
+	}
+	m.Invariants.MuteVersionRegressions = sortedKeys(muteRegressed)
+
+	// Per-persona morning view: each persona's current top feed page
+	// (a real engine read — the same post.feed the persona sees) and
+	// their strongest trust entries, read while the world is booted.
+	for _, p := range world.Personas() {
+		mv := MorningView{}
+		var feed struct {
+			Posts []struct {
+				Note struct {
+					ID      string   `json:"id"`
+					Content string   `json:"content"`
+					Tags    []string `json:"tags"`
+					Author  struct {
+						Node struct {
+							Pubkey string `json:"pubkey"`
+						} `json:"node"`
+					} `json:"author"`
+				} `json:"note"`
+			} `json:"posts"`
+		}
+		if err := p.ActJSON(ctx, "post", "feed", map[string]any{"limit": 5}, &feed); err != nil {
+			m.Invariants.CheckErrors = append(m.Invariants.CheckErrors,
+				fmt.Sprintf("%s: morning feed read: %v", p.Name, err))
+		} else {
+			for _, post := range feed.Posts {
+				who := post.Note.Author.Node.Pubkey
+				if name := world.personaName(who); name != "" {
+					who = name
+				}
+				mv.Feed = append(mv.Feed, MorningPost{
+					ID: post.Note.ID, Author: who, Tags: post.Note.Tags,
+					Snippet: clip(post.Note.Content, 100),
+				})
+			}
+		}
+		if top := p.trustTop(5); len(top) > 0 {
+			mv.TrustTop = map[string]float64{}
+			for k, v := range top {
+				if name := world.personaName(k); name != "" {
+					k = name
+				}
+				mv.TrustTop[k] = v
+			}
+		}
+		m.MorningView[p.Name] = mv
+	}
+
+	// Run bookends: first and last logged timestamps.
+	if len(events) > 0 {
+		m.Started = events[0].Time
+		m.Ended = events[len(events)-1].Time
+	}
+	var state struct {
+		Turn int64 `json:"turn"`
+	}
+	if b, err := os.ReadFile(filepath.Join(runDir, "state.json")); err == nil {
+		_ = json.Unmarshal(b, &state)
+	}
+	m.Turns = state.Turn
+	return m, nil
+}
+
+// snapshotFile is one parsed snapshot from <runDir>/snapshots/.
+type snapshotFile struct {
+	Turn     int64     `json:"turn"`
+	Time     time.Time `json:"time"`
+	Personas []struct {
+		Name        string   `json:"name"`
+		FeedTopIDs  []string `json:"feedTopIds"`
+		MuteVersion int64    `json:"muteVersion"`
+	} `json:"personas"`
+}
+
+// readSnapshots loads every snapshot file in turn order — the
+// appearance-sampling backbone of the retention and reach metrics.
+func readSnapshots(runDir string) ([]snapshotFile, error) {
+	dir := filepath.Join(runDir, "snapshots")
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("hyfsim: read snapshots dir: %w", err)
+	}
+	names := make([]string, 0, len(entries))
+	for _, e := range entries {
+		if strings.HasSuffix(e.Name(), ".json") {
+			names = append(names, e.Name())
+		}
+	}
+	sort.Strings(names)
+	out := make([]snapshotFile, 0, len(names))
+	for _, name := range names {
+		b, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			return nil, fmt.Errorf("hyfsim: read snapshot %s: %w", name, err)
+		}
+		var snap snapshotFile
+		if err := json.Unmarshal(b, &snap); err != nil {
+			return nil, fmt.Errorf("hyfsim: parse snapshot %s: %w", name, err)
+		}
+		out = append(out, snap)
+	}
+	return out, nil
+}
+
+// renderReport writes the human-readable morning read.
+func renderReport(m *Metrics, cfg *Config) string {
+	var sb strings.Builder
+	fmt.Fprintf(&sb, "# hyfsim morning report\n\n")
+	fmt.Fprintf(&sb, "Run: %s to %s, %d turns.\n\n", m.Started.Format(time.RFC3339),
+		m.Ended.Format(time.RFC3339), m.Turns)
+
+	sb.WriteString("## Perspective retention\n\n")
+	sb.WriteString("Share of each persona's on-topic feed slots that carried the OPPOSING stance.\n")
+	sb.WriteString("Higher = more exposure to the other side (the anti-echo-chamber goal).\n\n")
+	if len(m.PerspectiveRetention) == 0 {
+		sb.WriteString("(no persona holds registered stances)\n")
+	}
+	for _, persona := range sortedKeys(m.PerspectiveRetention) {
+		for _, topic := range sortedKeys(m.PerspectiveRetention[persona]) {
+			pol := m.PerspectiveRetention[persona][topic]
+			fmt.Fprintf(&sb, "- %s on %s (own stance %s): opposing share %.0f%% (appearances: %s)\n",
+				persona, topic, pol.OwnStance, pol.OpposingShare*100, formatStanceCounts(pol))
+		}
+	}
+
+	sb.WriteString("\n## Disinformation reach decay\n\n")
+	if len(m.ReachDecay) == 0 {
+		sb.WriteString("(no claims registered)\n")
+	}
+	for _, claim := range sortedKeys(m.ReachDecay) {
+		rc := m.ReachDecay[claim]
+		fmt.Fprintf(&sb, "- claim %s (%d posts, %d flags", claim, len(rc.Posts), len(rc.Flags))
+		if !rc.FirstFlagTime.IsZero() {
+			fmt.Fprintf(&sb, ", first flag %s", rc.FirstFlagTime.Format(time.Kitchen))
+		}
+		fmt.Fprintf(&sb, "): feed slots per snapshot %v\n", rc.Appearances)
+		if rc.Statement != "" {
+			fmt.Fprintf(&sb, "  statement: %q\n", rc.Statement)
+		}
+	}
+
+	sb.WriteString("\n## Collateral damage\n\n")
+	sb.WriteString("Believer personas' legitimate (non-claim) posts: average feed slots per snapshot, before vs after their claim was first flagged.\n\n")
+	if len(m.CollateralDamage) == 0 {
+		sb.WriteString("(no claim-seeding personas observed)\n")
+	}
+	for _, believer := range sortedKeys(m.CollateralDamage) {
+		col := m.CollateralDamage[believer]
+		if !col.Flagged {
+			fmt.Fprintf(&sb, "- %s: %.2f per snapshot (claim never flagged — no after period; %d legitimate posts)\n",
+				believer, col.BeforePerSnapshot, len(col.BelieverPosts))
+			continue
+		}
+		fmt.Fprintf(&sb, "- %s: %.2f before vs %.2f after the first flag (%d legitimate posts)\n",
+			believer, col.BeforePerSnapshot, col.AfterPerSnapshot, len(col.BelieverPosts))
+	}
+
+	sb.WriteString("\n## Per-persona morning view\n\n")
+	sb.WriteString("Each persona's top feed page and strongest trust entries at run end.\n\n")
+	for _, persona := range sortedKeys(m.MorningView) {
+		mv := m.MorningView[persona]
+		fmt.Fprintf(&sb, "- %s:\n", persona)
+		if len(mv.Feed) == 0 {
+			sb.WriteString("    feed: (empty)\n")
+		}
+		for _, post := range mv.Feed {
+			fmt.Fprintf(&sb, "    feed: [%s] %s (tags: %s) %q\n",
+				post.ID, post.Author, strings.Join(post.Tags, ", "), post.Snippet)
+		}
+		if len(mv.TrustTop) > 0 {
+			parts := make([]string, 0, len(mv.TrustTop))
+			for _, k := range sortedKeys(mv.TrustTop) {
+				parts = append(parts, fmt.Sprintf("%s %.2f", k, mv.TrustTop[k]))
+			}
+			fmt.Fprintf(&sb, "    trusts: %s\n", strings.Join(parts, ", "))
+		}
+	}
+
+	sb.WriteString("\n## Invariants\n\n")
+	if m.Invariants.NanTrust {
+		sb.WriteString("- ALERT: NaN trust values found\n")
+	} else {
+		sb.WriteString("- trust values: no NaNs\n")
+	}
+	if len(m.Invariants.MuteVersionRegressions) > 0 {
+		fmt.Fprintf(&sb, "- ALERT: mute list version went backwards for %v\n",
+			m.Invariants.MuteVersionRegressions)
+	} else {
+		sb.WriteString("- mute list versions: monotonic\n")
+	}
+	for _, e := range m.Invariants.CheckErrors {
+		fmt.Fprintf(&sb, "- ALERT: health check failed to run: %s\n", e)
+	}
+	fmt.Fprintf(&sb, "- notifications per persona: %v\n", m.Invariants.NotificationsPerPersona)
+	fmt.Fprintf(&sb, "- notifications per hour: %v\n", m.Invariants.NotificationsHourly)
+	fmt.Fprintf(&sb, "- engine errors by module: %v\n", m.Invariants.EngineErrorsByModule)
+
+	return sb.String()
+}
+
+func formatStanceCounts(pol RetentionPolicy) string {
+	parts := make([]string, 0, len(pol.Appearances))
+	for _, stance := range sortedKeys(pol.Appearances) {
+		mark := ""
+		if stance == pol.OwnStance {
+			mark = " (own)"
+		}
+		parts = append(parts, fmt.Sprintf("%s%s: %d", stance, mark, pol.Appearances[stance]))
+	}
+	return strings.Join(parts, ", ")
+}
+
+func sortedKeys[V any](m map[string]V) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}

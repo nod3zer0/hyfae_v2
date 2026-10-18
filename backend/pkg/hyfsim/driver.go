@@ -7,6 +7,7 @@ import (
 	"math/rand"
 	"sort"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -40,6 +41,12 @@ type Driver struct {
 	// (ticket 01). Ticket 02's LLM client implements Brain and is
 	// injected here.
 	brain Brain
+
+	// stateMu guards d.state and its on-disk writes: with a brain
+	// wired, persona turns run concurrently (see runLoop) and every
+	// checkpoint rewrites the whole state file. Uncontended in
+	// scripted runs, which stay sequential.
+	stateMu sync.Mutex
 
 	rngOnce sync.Once
 	rngRef  *rand.Rand
@@ -100,6 +107,17 @@ func (d *Driver) Run(ctx context.Context) int64 {
 		_ = d.log.Append(Event{Kind: EventError,
 			Detail: mustJSON("final state write failed: " + err.Error())})
 	}
+	// A final snapshot whatever the exit reason: the budget exit
+	// returns from inside the sweep loop and would otherwise skip the
+	// trailing snapshot — leaving the report's last data point
+	// predating every late beat. The fresh context keeps the snapshot
+	// working after a cancellation (SIGINT): observation reads are
+	// quick and read-only.
+	snapCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if err := d.writeSnapshot(snapCtx); err != nil {
+		_ = d.log.Append(Event{Kind: EventError, Detail: mustJSON(err.Error())})
+	}
 	return turns
 }
 
@@ -135,28 +153,28 @@ func (d *Driver) runLoop(ctx context.Context) int64 {
 		// first. ActivityRate < 1 probabilistically skips a sweep;
 		// > 1 gives extra turns (capped at 3 per sweep so a single
 		// persona cannot starve the others).
-		for _, p := range d.sweepOrder() {
-			if d.dormant[p.Name] || !d.awake(p.Name) {
-				continue
+		targets := d.sweepTargets()
+		if d.brain != nil {
+			// LLM runs sweep personas concurrently: a turn's latency
+			// is one API round trip, and serializing ~20 personas per
+			// sweep would gate the overnight run on their sum — the
+			// run was designed around CERIT's 4-concurrent-request
+			// limit, not 1. The client's semaphore is the request
+			// bound; this only bounds goroutines by cast size.
+			if d.runTargets(ctx, targets) {
+				return d.turns.load()
 			}
-			rate := d.cfg.Persona(p.Name).ActivityRate
-			if rate <= 0 {
-				rate = 1
-			}
-			times := 1
-			if rate < 1 {
-				if d.rng().Float64() > rate {
-					continue
-				}
-			} else if rate > 1 {
-				times = min(int(rate), 3)
-			}
-			for i := 0; i < times; i++ {
-				if stop := d.runTurn(ctx, p); stop {
-					return d.turns.load()
-				}
-				if d.cfg.MaxTurns > 0 && d.turns.load() >= int64(d.cfg.MaxTurns) {
-					return d.turns.load()
+		} else {
+			// Scripted runs stay sequential: no model in the loop, no
+			// interleaving — the harness is deterministic.
+			for _, t := range targets {
+				for i := 0; i < t.times; i++ {
+					if stop := d.runTurn(ctx, t.p); stop {
+						return d.turns.load()
+					}
+					if d.cfg.MaxTurns > 0 && d.turns.load() >= int64(d.cfg.MaxTurns) {
+						return d.turns.load()
+					}
 				}
 			}
 		}
@@ -178,6 +196,68 @@ func (d *Driver) runLoop(ctx context.Context) int64 {
 	}
 }
 
+// sweepTarget is one persona's slice of this sweep: the persona and how
+// many turns the activity rate grants it.
+type sweepTarget struct {
+	p     *Persona
+	times int
+}
+
+// sweepTargets applies the scheduling rules (dormant, quiet hours,
+// activity rate) to a shuffled persona order and returns who acts this
+// sweep and how often.
+func (d *Driver) sweepTargets() []sweepTarget {
+	var targets []sweepTarget
+	for _, p := range d.sweepOrder() {
+		if d.dormant[p.Name] || !d.awake(p.Name) {
+			continue
+		}
+		rate := d.cfg.Persona(p.Name).ActivityRate
+		if rate <= 0 {
+			rate = 1
+		}
+		times := 1
+		if rate < 1 {
+			if d.rng().Float64() > rate {
+				continue
+			}
+		} else if rate > 1 {
+			times = min(int(rate), 3)
+		}
+		targets = append(targets, sweepTarget{p: p, times: times})
+	}
+	return targets
+}
+
+// runTargets runs one sweep's persona turns concurrently, one goroutine
+// per target (each target's turns stay sequential within its
+// goroutine). Shared state is safe: the turn counter and event log are
+// concurrency-safe by construction, per-persona state is touched only by
+// its own goroutine, and the checkpoint (the one whole-state rewrite)
+// is mutex-guarded. Returns true when the run must stop.
+func (d *Driver) runTargets(ctx context.Context, targets []sweepTarget) bool {
+	var wg sync.WaitGroup
+	var stop atomic.Bool
+	for _, t := range targets {
+		wg.Add(1)
+		go func(t sweepTarget) {
+			defer wg.Done()
+			for i := 0; i < t.times; i++ {
+				if d.runTurn(ctx, t.p) {
+					stop.Store(true)
+					return
+				}
+				if d.cfg.MaxTurns > 0 && d.turns.load() >= int64(d.cfg.MaxTurns) {
+					stop.Store(true)
+					return
+				}
+			}
+		}(t)
+	}
+	wg.Wait()
+	return stop.Load()
+}
+
 // runTurn executes one persona turn: checkpoint, decide, act, record.
 // The checkpoint lands BEFORE the turn's actions — a kill mid-turn
 // loses that turn (it never re-runs), which is the cheaper side of the
@@ -192,15 +272,18 @@ func (d *Driver) runTurn(ctx context.Context, p *Persona) bool {
 	_ = d.log.Append(Event{Kind: EventTurn, Turn: turn, Persona: p.Name})
 	d.checkpoint(turn, p)
 
-	// Decide. The scripted brain answers from the persona's Script
-	// list; ticket 02's LLM brain answers the same shape from the
-	// model. Either way the decision is advisory — the driver owns
-	// dispatch.
+	// Decide. A persona with a Script answers from it (deterministic,
+	// ticket 01); a persona without one asks the brain when one is
+	// wired (ticket 02's LLM), else idles. Either way the decision is
+	// advisory — the driver owns dispatch.
 	var action ScriptedAction
-	if d.brain != nil {
-		action = d.brain.Decide(ctx, p, d)
-	} else {
+	switch {
+	case len(d.cfg.Persona(p.Name).Script) > 0:
 		action = d.scriptedDecide(p)
+	case d.brain != nil:
+		action = d.brain.Decide(ctx, p, d)
+	default:
+		action = ScriptedAction{Op: "idle"}
 	}
 
 	if action.Module == "" || action.Op == "idle" {
@@ -245,10 +328,12 @@ func (d *Driver) runTurn(ctx context.Context, p *Persona) bool {
 // a turn lost to a kill skips its script entry rather than re-running
 // it.
 func (d *Driver) scriptedDecide(p *Persona) ScriptedAction {
+	d.stateMu.Lock()
 	idx := 0
-	if ps := d.personaState(p.Name); ps != nil && ps.TurnsDone > 0 {
+	if ps := d.personaStateLocked(p.Name); ps != nil && ps.TurnsDone > 0 {
 		idx = ps.TurnsDone - 1
 	}
+	d.stateMu.Unlock()
 	script := d.cfg.Persona(p.Name).Script
 	if idx < 0 || idx >= len(script) {
 		return ScriptedAction{Op: "idle"}
@@ -257,8 +342,20 @@ func (d *Driver) scriptedDecide(p *Persona) ScriptedAction {
 }
 
 // personaState returns the checkpoint slice for one persona, creating
-// it when absent.
+// it when absent. Safe for concurrent persona turns (mixed casts run
+// scripted personas inside the concurrent sweep too).
 func (d *Driver) personaState(name string) *personaState {
+	d.stateMu.Lock()
+	defer d.stateMu.Unlock()
+	return d.personaStateLocked(name)
+}
+
+// personaStateLocked is personaState with stateMu already held. The
+// returned pointer stays valid across appends (it points into the
+// current backing array), but reads of its fields in a concurrent sweep
+// must happen under the same lock — a peer goroutine's checkpoint
+// marshals every persona's state to disk.
+func (d *Driver) personaStateLocked(name string) *personaState {
 	for i := range d.state.Personas {
 		if d.state.Personas[i].Name == name {
 			return &d.state.Personas[i]
@@ -282,8 +379,16 @@ func (d *Driver) personaState(name string) *personaState {
 // silently swallowed — a stale checkpoint quietly voids the
 // durability guarantee this whole mechanism exists for.
 func (d *Driver) checkpoint(turn int64, p *Persona) {
-	d.state.Turn = turn
-	ps := d.personaState(p.Name)
+	d.stateMu.Lock()
+	defer d.stateMu.Unlock()
+	// Concurrent turns complete out of order: the run's turn counter
+	// is the highest claimed turn, never the most recently
+	// checkpointed one (a backwards Turn would make a resumed run
+	// re-run already-spent budget).
+	if turn > d.state.Turn {
+		d.state.Turn = turn
+	}
+	ps := d.personaStateLocked(p.Name)
 	ps.TurnsDone++
 	ps.Memory = p.Memory()
 	ps.LastAction = p.LastAction()
@@ -403,7 +508,10 @@ func (d *Driver) sweepOrder() []*Persona {
 
 // rng is the driver's random source, seeded deterministically from
 // the run's start time so a rerun of the same config reproduces the
-// same sweep orderings (models aside, the harness is deterministic).
+// same sweep orderings. Scripted runs are fully deterministic; LLM
+// runs additionally interleave event-log entries (persona turns run
+// concurrently) and answer through a model — reproducible in shape,
+// not in transcript.
 func (d *Driver) rng() *rand.Rand {
 	d.rngOnce.Do(func() {
 		d.rngRef = rand.New(rand.NewSource(d.started.UnixNano()))

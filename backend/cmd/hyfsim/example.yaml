@@ -1,7 +1,8 @@
-# Example hyfsim run config — the scripted (ticket 01) shape, three
-# personas. Ticket 02 replaces the Script lists with LLM brains; the
-# persona mix for the full overnight scenario (trolls, earnest
-# believers, bridging persona) is a config like this one, larger.
+# Example hyfsim run config — the scripted (ticket 01) shape with a
+# dormant latecomer, plus the ticket 02 surfaces shown commented: an
+# llm section (personas without a script decide through the CERIT
+# API — uncomment and set E_INFRA_API_TOKEN to use it), a contested
+# topic registry, and a disinfo claim registry for the morning report.
 #
 # Run:   go run ./cmd/hyfsim run cmd/hyfsim/example.yaml
 # Resume: go run ./cmd/hyfsim resume <printed run dir>
@@ -77,3 +78,22 @@ beats:
 maxTurns: 16
 turnInterval: 100ms
 snapshotEvery: 5
+
+# Ticket 02: LLM personas. Uncomment to have every persona without a
+# script (here: everyone but the scripted intro turns) decide through
+# the CERIT OpenAI-compatible API. The token rides the
+# E_INFRA_API_TOKEN environment variable; maxConcurrent 4 is the
+# account's documented limit.
+#
+# llm:
+#   baseUrl: https://llm.ai.e-infra.cz/v1
+#   model: mini
+#   maxConcurrent: 4
+
+# Ticket 02: the scenario registries the morning report keys on.
+# topics:
+#   - id: linux
+#     stances: [debian, arch]
+# claims:
+#   - id: 5g-migraines
+#     statement: "5G towers cause migraines"

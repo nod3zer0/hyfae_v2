@@ -19,6 +19,7 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 
 	"nod3zer0/hyfae-v2/backend/pkg/hyfsim"
 )
@@ -86,6 +87,7 @@ func cmdRun(args []string) {
 	defer hyfsim.ShutdownRun(world, log)
 
 	turns := driver.Run(signalCtx())
+	writeReport(world, cfg, dir)
 	fmt.Printf("hyfsim: run finished after %d turns; state in %s\n", turns, dir)
 }
 
@@ -123,7 +125,19 @@ func cmdResume(args []string) {
 	defer hyfsim.ShutdownRun(world, log)
 
 	turns := driver.Run(signalCtx())
+	writeReport(world, cfg, dir)
 	fmt.Printf("hyfsim: run resumed and finished after %d total turns; state in %s\n", turns, dir)
+}
+
+// writeReport generates the morning report while the world is still
+// booted (store reads need live handles); a report failure is a
+// warning, not a run failure — the event log and snapshots survive.
+func writeReport(world *hyfsim.World, cfg *hyfsim.Config, dir string) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	if err := hyfsim.WriteReport(ctx, world, cfg, dir); err != nil {
+		fmt.Fprintf(os.Stderr, "hyfsim: warning: report: %v\n", err)
+	}
 }
 
 // signalCtx ties the run's lifetime to SIGINT/SIGTERM so the overnight

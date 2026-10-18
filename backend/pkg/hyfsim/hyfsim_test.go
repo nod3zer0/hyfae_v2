@@ -360,6 +360,7 @@ func TestBeat_FiresAndPosts(t *testing.T) {
 	cfg := twoPersonaConfig(t)
 	cfg.Personas[0].Script = nil // alice only acts via the beat
 	cfg.MaxTurns = 6             // outlives the beat's 10ms offset
+	cfg.Topics = []hyfsim.Topic{{ID: "editors", Stances: []string{"vim", "emacs"}}}
 	cfg.Beats = []hyfsim.Beat{{
 		ID: "opening-post",
 		At: 10 * time.Millisecond,
@@ -419,7 +420,7 @@ func TestBeat_ActivatesDormantPersona(t *testing.T) {
 	})
 	cfg.Beats = []hyfsim.Beat{{
 		ID:              "activate-carol",
-		At:              15 * time.Millisecond,
+		At:              5 * time.Millisecond,
 		ActivatePersona: "carol",
 	}}
 	runDir := tempRunDir(t)

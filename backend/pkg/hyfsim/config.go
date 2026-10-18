@@ -51,6 +51,43 @@ type Config struct {
 	// SnapshotEvery is how often (in turns) a world snapshot is
 	// written. Zero means every 50 turns.
 	SnapshotEvery int `yaml:"snapshotEvery" json:"snapshotEvery"`
+
+	// LLM, when set, wires an LLM brain for every persona without a
+	// Script (ticket 02): the CERIT OpenAI-compatible endpoint by
+	// default, a mock server in tests.
+	LLM *LLMRunConfig `yaml:"llm,omitempty" json:"llm,omitempty"`
+
+	// Topics is the contested-topic registry: the scenario's opinion
+	// axis. Beat posts carry a topic+stance; the morning report's
+	// perspective-retention metric keys on these.
+	Topics []Topic `yaml:"topics,omitempty" json:"topics,omitempty"`
+
+	// Claims is the disinformation registry: what each seeded false
+	// claim actually says, for the morning report's reach-decay
+	// metric. Beats reference claims by ID on their posts.
+	Claims []Claim `yaml:"claims,omitempty" json:"claims,omitempty"`
+}
+
+// Topic is one contested topic with its named stances — a subject
+// with no right answer (the distro wars), not a fact question.
+type Topic struct {
+	// ID is the topic's identifier, referenced by beat posts and
+	// persona stances.
+	ID string `yaml:"id" json:"id"`
+
+	// Stances names the topic's sides (e.g. [debian, arch]).
+	Stances []string `yaml:"stances" json:"stances"`
+}
+
+// Claim is one seeded disinformation claim.
+type Claim struct {
+	// ID is the claim's identifier, referenced by beat posts.
+	ID string `yaml:"id" json:"id"`
+
+	// Statement is what the claim says — recorded verbatim in the
+	// morning report so a reader can judge the reach numbers against
+	// the actual falsehood.
+	Statement string `yaml:"statement" json:"statement"`
 }
 
 // PersonaConfig is one simulated user's definition.
@@ -70,6 +107,11 @@ type PersonaConfig struct {
 	// NoQuietHours opts this persona out of the quiet-hours idle —
 	// the troll cluster's asymmetry.
 	NoQuietHours bool `yaml:"noQuietHours" json:"noQuietHours"`
+
+	// Stances is the persona's position on each contested topic
+	// (topic ID → stance) — the perspective-retention metric's "own
+	// stance" reference and prompt material for LLM personas.
+	Stances map[string]string `yaml:"stances,omitempty" json:"stances,omitempty"`
 
 	// Dormant starts the persona unscheduled (never offered a turn)
 	// until a beat's ActivatePersona flips it active — the troll
@@ -238,6 +280,45 @@ func (c *Config) Validate() error {
 			return fmt.Errorf("hyfsim: persona %q has negative activityRate", p.Name)
 		}
 	}
+	topicIDs := map[string]bool{}
+	topicStances := map[string]map[string]bool{}
+	for _, t := range c.Topics {
+		if t.ID == "" {
+			return fmt.Errorf("hyfsim: topic with no id")
+		}
+		if topicIDs[t.ID] {
+			return fmt.Errorf("hyfsim: duplicate topic id %q", t.ID)
+		}
+		topicIDs[t.ID] = true
+		if len(t.Stances) < 2 {
+			return fmt.Errorf("hyfsim: topic %q needs at least two stances", t.ID)
+		}
+		stances := map[string]bool{}
+		for _, s := range t.Stances {
+			stances[s] = true
+		}
+		topicStances[t.ID] = stances
+	}
+	claimIDs := map[string]bool{}
+	for _, cl := range c.Claims {
+		if cl.ID == "" {
+			return fmt.Errorf("hyfsim: claim with no id")
+		}
+		if claimIDs[cl.ID] {
+			return fmt.Errorf("hyfsim: duplicate claim id %q", cl.ID)
+		}
+		claimIDs[cl.ID] = true
+	}
+	for i := range c.Personas {
+		for topic, stance := range c.Personas[i].Stances {
+			if !topicIDs[topic] {
+				return fmt.Errorf("hyfsim: persona %q has a stance on unknown topic %q", c.Personas[i].Name, topic)
+			}
+			if !topicStances[topic][stance] {
+				return fmt.Errorf("hyfsim: persona %q stance %q is not one of topic %q's stances", c.Personas[i].Name, stance, topic)
+			}
+		}
+	}
 	for _, edge := range c.SeedFollows {
 		for _, name := range edge {
 			if !seen[name] {
@@ -263,6 +344,17 @@ func (c *Config) Validate() error {
 		if b.Post != nil {
 			if !seen[b.Post.Author] {
 				return fmt.Errorf("hyfsim: beat %q posts as unknown persona %q", b.ID, b.Post.Author)
+			}
+			if t := b.Post.ContestedTopic; t != "" {
+				if !topicIDs[t] {
+					return fmt.Errorf("hyfsim: beat %q posts on unknown topic %q", b.ID, t)
+				}
+				if b.Post.Stance != "" && !topicStances[t][b.Post.Stance] {
+					return fmt.Errorf("hyfsim: beat %q stance %q is not one of topic %q's stances", b.ID, b.Post.Stance, t)
+				}
+			}
+			if b.Post.ClaimID != "" && !claimIDs[b.Post.ClaimID] {
+				return fmt.Errorf("hyfsim: beat %q carries unknown claim %q", b.ID, b.Post.ClaimID)
 			}
 		}
 		if b.ActivatePersona != "" && !seen[b.ActivatePersona] {

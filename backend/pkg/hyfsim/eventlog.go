@@ -56,6 +56,7 @@ const (
 	EventAct      = "act"
 	EventThink    = "think" // the decision before an act (brain output, retries, idle)
 	EventObserve  = "observe"
+	EventLLM      = "llm" // one brain round trip: model, attempt, token usage
 	EventBeat     = "beat"
 	EventSeed     = "seed"
 	EventError    = "error"
@@ -66,8 +67,8 @@ const (
 // EventLog is the run's append-only JSONL writer. It is safe for
 // concurrent use by multiple goroutines and assigns Seq under its
 // lock so the log is a total order, not a per-writer interleave. (The
-// driver itself stays single-threaded; only the log carries this
-// guarantee, so ticket 02's LLM mode must synchronize its own turns.)
+// driver runs persona turns concurrently when an LLM brain is wired —
+// this lock is what keeps that safe.)
 type EventLog struct {
 	mu   sync.Mutex
 	f    *os.File

@@ -1,6 +1,6 @@
 # 02 — LLM personas via CERIT + the morning report
 
-Status: open
+Status: implemented (reviewed)
 Blocked by: 01
 
 ## Goal
@@ -93,3 +93,126 @@ collateral damage, invariants, per-persona feeds).
   known flag timestamp, collateral damage with seeded believer posts).
 - `e2e_scripted_test.go`: 3 personas, mock LLM, 30 turns, report exists
   and parses.
+
+## Implementation notes (2026-10-18)
+
+- llm.go is a minimal OpenAI-compatible client (chat/completions):
+  bearer token from the configured env var (default E_INFRA_API_TOKEN),
+  4-slot semaphore by default, retry on 5xx/429/network with linear
+  backoff, 4xx fails fast. Token usage (prompt/completion) is returned
+  with every call.
+- brain.go implements Brain: system prompt = the persona card, user
+  prompt = rolling memory + the current feed page (read through the
+  persona's own engine, logged as an observe event) + the action menu
+  rendered from the live registry's apidoc (moderation's kill switch
+  deliberately left off the menu). The reply contract is retry-then-
+  idle: one corrective retry for malformed JSON or an unknown op,
+  second failure idles. Every LLM round trip is logged as an "llm"
+  event with model, attempt, and token counts.
+- Personas with a Script stay scripted even when an LLM is wired —
+  mixed casts are expressible.
+- Config gains: llm (endpoint/model/env/timeout/maxConcurrent),
+  topics (contested-topic registry), claims (disinfo registry),
+  per-persona stances; all cross-references validated at load
+  (unknown topic/stance/claim, duplicate ids, beats must carry
+  exactly one of post/activatePersona).
+- report.go computes every metric from observed state — the event
+  log, the snapshot files, and live store reads — never from persona
+  self-reports: perspective retention (per persona per topic, share
+  of on-topic feed slots carrying the opposing stance, with a
+  per-snapshot drift curve), reach decay (claim posts' feed slots
+  per snapshot plus every moderation.flag against them and the first
+  flag time), collateral damage (claim-authors' legitimate posts'
+  average feed presence per snapshot before vs after the first flag
+  on their claim, with a Flagged marker so a never-flagged believer
+  never reads as fully suppressed), the per-persona morning view
+  (each persona's current top feed page read through their own
+  post.feed plus their strongest trust entries), and invariants (NaN
+  trust scan, mute-list version monotonicity across snapshots,
+  engine errors by module, notifications per persona total and
+  per-hour, and check errors — a health check that could not run is
+  reported, never silently passed). Outputs report.md +
+  metrics.json; the CLI writes them at run end while the world is
+  still booted.
+- Driver change the report required: a final snapshot at run exit —
+  the turn-budget exit returns from inside the sweep loop and would
+  otherwise skip the trailing snapshot, leaving the report's last
+  data point predating every late beat.
+
+## Review outcome (2026-10-18)
+
+Two-axis reviewed (standards + spec subagents). All findings fixed
+or recorded below:
+
+- Per-persona morning view was missing (spec, medium-high): added —
+  metrics.MorningView + a report.md section. Placement reasons are
+  not rendered because post.feed carries none (the response's only
+  ordering metadata is consultedRelays); the view shows the page as
+  the persona sees it.
+- Invariants gaps (spec): mute-list version monotonicity now rides
+  the snapshot series (personaSnap.muteVersion via
+  Mutes().Version), notifications are bucketed per hour from
+  CreatedAt, and failed health checks land in CheckErrors instead of
+  reading as passes (standards).
+- Persona turns now run CONCURRENTLY when an LLM brain is wired
+  (standards): the sequential sweep serialized ~20 API round trips
+  per sweep, contradicting the 4-concurrent design input. Shared
+  state is guarded (stateMu around checkpoint/personaState/
+  saveState; the event log and turn counter are concurrency-safe by
+  construction; per-persona state is goroutine-local). Scripted runs
+  keep the sequential path — determinism preserved. The concurrent
+  checkpoint exposed a real bug: state.Turn is now max-claim, not
+  last-write (a lower turn's checkpoint completing after a higher
+  one's wrote Turn backwards, making a resumed run re-run spent
+  budget).
+- Prompt gaps (spec): the persona's own past ratings render next to
+  each rated post (Ratings().ListByRater), and the newest five
+  notifications render as notable events (store read, no markRead
+  side effect).
+- Action menu modules now sorted (prompt stability); the transport
+  retry no longer appends an empty assistant message; llm.go's
+  unreachable final return is a labeled sentinel; beat-detail parse
+  failures are fatal in buildMetrics instead of silently zeroing the
+  metrics; the unflagged-believer collateral case renders
+  "(claim never flagged)".
+- Tests: bounded-memory test added (markers 11-40 survive, 01-10
+  dropped); semaphore test is barrier-based (waits for the cap to be
+  genuinely reached, no timing window); TestReport_Metrics runs as
+  two legs with the flag between them so the collateral after-bucket
+  arithmetic is exercised (beats moved to t=0 so snapshot cadence —
+  which resets on resume — cannot race the seeding).
+- The hyfae_ffi TestInitDoesNotBlockOnPumpDials flake observed once
+  in a full-suite run is unrelated to this package (libp2p accept
+  timing; passes isolated and 3x).
+
+Accepted deviations from the ticket text:
+
+- Engine errors are NOT retried (the ticket listed them in the retry
+  contract): the brain cannot know whether a failed op's write landed
+  (post.create can fail after publish), and retrying a possibly-
+  landed write is the duplicate-post bug the checkpoint machinery
+  exists to avoid. Engine errors are logged as the turn's outcome.
+- Reach decay measures what the engine actually does today: the only
+  implemented feed suppression is the off-topic detach (wayfinder
+  02). ugc/spam flags do not yet suppress (media-flags 02 will make
+  them); the metric needs no change when that lands — the data
+  underneath changes.
+- "Trusted flag" in the reach metric is every observed moderation.flag
+  against the claim post (any flagger). The engine's own
+  per-reader trust evaluation of flaggers is a read-time computation
+  the report would have to re-run per persona per post; the flag
+  curve plus the reach curve give the overseer the same signal
+  without it. Refinement deferred until a run shows it matters.
+- Stance/claim attribution rides the beat metadata: only
+  scenario-seeded posts (beats) carry topic/stance/claim ids, so
+  LLM-authored organic posts are invisible to the retention and
+  reach metrics. Classifying organic content would mean trusting
+  model self-reports — exactly what the metrics exist to avoid.
+- Notable events in the prompt are the five newest raw notification
+  entries (module/type/payload snippet), not curated "your flag was
+  adopted" digests — that curation is the transparency-and-confidence
+  impact-digest work, not yet in the engine.
+- Tests live in llm_test.go / report_test.go (the ticket's
+  prompt_test.go content is covered by TestBrain_PromptContent and
+  TestBrain_BoundedMemory; e2e_scripted_test.go's content by
+  TestReport_MockLLMRun).

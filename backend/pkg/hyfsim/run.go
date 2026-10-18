@@ -104,6 +104,11 @@ func PrepareRun(rc RunConfig) (*World, *Driver, *EventLog, error) {
 	}
 
 	driver := NewDriver(world, cfg, log, state)
+	if cfg.LLM != nil {
+		// Personas without a Script decide through the LLM (ticket 02);
+		// scripted personas stay deterministic either way.
+		driver.SetBrain(NewLLMBrain(NewLLMClient(*cfg.LLM), space))
+	}
 
 	if state == nil {
 		// Fresh run: seed follows before turn one, then persist the

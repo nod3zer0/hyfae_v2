@@ -26,7 +26,11 @@ func (d *Driver) writeSnapshot(ctx context.Context) error {
 		FeedTopIDs          []string           `json:"feedTopIds"`
 		TrustTop            map[string]float64 `json:"trustTop,omitempty"`
 		NotificationBacklog int                `json:"notificationBacklog"`
-		LastAction          string             `json:"lastAction"`
+		// MuteVersion is the persona's mute-list edition timestamp —
+		// the report's monotonicity check reads the series across
+		// snapshots.
+		MuteVersion int64  `json:"muteVersion,omitempty"`
+		LastAction  string `json:"lastAction"`
 	}
 	snap := struct {
 		Turn     int64         `json:"turn"`
@@ -62,6 +66,9 @@ func (d *Driver) writeSnapshot(ctx context.Context) error {
 		}
 		if n, err := p.Store().Notifications().List(ctx, p.Pubkey(), true, 1000); err == nil {
 			ps.NotificationBacklog = len(n)
+		}
+		if v, err := p.Store().Mutes().Version(ctx, p.Pubkey()); err == nil {
+			ps.MuteVersion = v
 		}
 		snap.Personas = append(snap.Personas, ps)
 	}

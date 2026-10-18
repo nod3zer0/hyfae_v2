@@ -219,6 +219,20 @@ func (w *World) Persona(name string) *Persona {
 	return nil
 }
 
+// personaName maps a pubkey back to its persona's name ("" when the
+// key belongs to no persona — used by prompts to render readable
+// authors).
+func (w *World) personaName(pubkey string) string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for _, p := range w.personas {
+		if p.Pubkey() == pubkey {
+			return p.Name
+		}
+	}
+	return ""
+}
+
 // RunDir is the directory this world's run state lives in.
 func (w *World) RunDir() string { return w.runDir }
 
