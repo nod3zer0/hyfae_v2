@@ -91,24 +91,32 @@ class TagActivityCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: HyfaeTokens.space1),
-              Text(
-                l10n.feedActivityCardCount(count),
-                style: HyfaeText.caption,
-              ),
-              const SizedBox(height: HyfaeTokens.space2),
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton(
-                  // The follow action is the card's own verb, not the
-                  // card tap (which opens the slice) — two intents,
-                  // two affordances.
-                  onPressed: () => onFollow(tag),
-                  child: Text(
-                    followed
-                        ? l10n.tagBrowserLeave
-                        : l10n.tagBrowserJoin,
+              // Count and verb share the line. On separate lines the
+              // button's 48dp minimum sat under three short lines of
+              // text and left a void the eye reads as unfinished (the
+              // artifact showed ~90px of nothing between "7 recent posts
+              // in your network" and "Join"). The count keeps its own
+              // width and wraps rather than ellipsizing: "in your
+              // network" is the honest scope of the number, so the
+              // sentence is not allowed to be cut.
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Text(
+                      l10n.feedActivityCardCount(count),
+                      style: HyfaeText.caption,
+                    ),
                   ),
-                ),
+                  TextButton(
+                    // The follow action is the card's own verb, not the
+                    // card tap (which opens the slice) — two intents,
+                    // two affordances.
+                    onPressed: () => onFollow(tag),
+                    child: Text(
+                      followed ? l10n.tagBrowserLeave : l10n.tagBrowserJoin,
+                    ),
+                  ),
+                ],
               ),
             ],
           ),

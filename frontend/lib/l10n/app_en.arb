@@ -308,6 +308,10 @@
   "@compassAxisAgree": {
     "description": "Right axis label of the two-axis rating compass grid."
   },
+  "compassDragHint": "Drag the dot to where this post sits for you, then release to submit.",
+  "@compassDragHint": {
+    "description": "Caption under the post card's inline rating compass. The panel has no submit button - releasing the drag IS the submission - so the panel says so, or the grid reads as a decoration with a dot on it."
+  },
   "compassToggleRated": "Rated",
   "@compassToggleRated": {
     "description": "Label of the compass toggle button when a rating intent is active."
@@ -2299,6 +2303,16 @@
   "@feedRailSubscriptions": {
     "placeholders": null
   },
+  "feedRailLeaveTag": "Back to Home",
+  "@feedRailLeaveTag": {
+    "description": "Tooltip on the close icon of the open tag's chip in the feed rail. Names the destination, not an unfollow - the chip is a location, not a subscription.",
+    "placeholders": null
+  },
+  "feedTagSliceReading": "Reading tag",
+  "@feedTagSliceReading": {
+    "description": "Overline above the tag name in the app bar while a tag's slice is open. The tag itself renders on the line below, so this names the kind of view, not a specific tag.",
+    "placeholders": null
+  },
   "feedEmptyAggregate": "Nothing here yet - posts carrying any of the {name} tags will gather here.",
   "@feedEmptyAggregate": {
     "placeholders": {
@@ -2386,6 +2400,10 @@
   "subscriptionsTagSettingsTooltip": "Tag settings",
   "@subscriptionsTagSettingsTooltip": {
     "description": "Subscriptions sheet (pinned-tags overhaul ticket 11)."
+  },
+  "subscriptionsNewDot": "Something new here since you last looked",
+  "@subscriptionsNewDot": {
+    "description": "Semantics/tooltip of the accent dot on a subscription row. Phrased as change, not as a post count: the held-post census cannot tell new posts from deleted ones, so the dot claims only that something moved."
   },
   "subscriptionsNewAggregate": "New aggregate",
   "@subscriptionsNewAggregate": {
@@ -2832,6 +2850,10 @@
   "wikiEditArticleTooltip": "Edit article",
   "@wikiEditArticleTooltip": {
     "description": "Tooltip of the article-screen app-bar button that opens the editor (a fork when the article is someone else's)."
+  },
+  "wikiArticleLoadFailed": "The article could not be loaded.",
+  "@wikiArticleLoadFailed": {
+    "description": "Headline of the article reader's error state. The raw engine error renders under it as a secondary caption, and Retry sits under that - the screen must offer a way out, not just name the failure."
   },
   "wikiLoadFailed": "Failed to load: {error}",
   "@wikiLoadFailed": {

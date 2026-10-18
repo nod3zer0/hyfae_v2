@@ -6,6 +6,8 @@ import '../../shared/providers/backfill_status_provider.dart';
 import '../../shared/providers/notification_provider.dart';
 import '../../shared/providers/relay_list_provider.dart';
 import '../../shared/theme/app_theme.dart';
+import '../../shared/utils/npub.dart';
+import '../../shared/widgets/relative_timestamp.dart';
 import '../twitter/twitter_post_screen.dart';
 
 /// The notification center (lvp-finishing ticket 01): every module
@@ -49,51 +51,60 @@ class NotificationCenterScreen extends ConsumerWidget {
               child: CircularProgressIndicator(color: HyfaeColors.accent),
             )
           : state.error != null && state.items.isEmpty
-              ? _Message(
-                  icon: Icons.error_outline,
-                  text: state.error!,
-                )
-              : RefreshIndicator(
-                  color: HyfaeColors.accent,
-                  onRefresh: () async {
-                    await ref
-                        .read(notificationCenterProvider.notifier)
-                        .markRead();
-                  },
-                  child: ListView(
-                    children: <Widget>[
-                      const _FetchingSection(),
-                      const _NetworkSection(),
-                      if (state.items.isEmpty)
-                        _Message(
-                          icon: Icons.notifications_none,
-                          text: l10n.notificationsEmpty,
-                        )
-                      else ...<Widget>[
-                        _SectionHeader(l10n.notificationsHistorySection),
-                        for (final n in state.items)
-                          InkWell(
-                            // Tapping a mention / comment / rating / etc
-                            // notification navigates to the post it names —
-                            // the target named in the payload (`postId` on
-                            // `post.mentioned`/`post.commented`/`post.rated`).
-                            onTap: _targetPostId(n) == null
-                                ? null
-                                : () {
-                                    Navigator.of(context).push(
-                                      MaterialPageRoute<void>(
-                                        builder: (_) => TwitterPostScreen(
-                                          postId: _targetPostId(n)!,
-                                        ),
-                                      ),
-                                    );
-                                  },
-                            child: _NotificationTile(notification: n),
-                          ),
-                      ],
-                    ],
-                  ),
-                ),
+          ? _Message(icon: Icons.error_outline, text: state.error!)
+          : RefreshIndicator(
+              color: HyfaeColors.accent,
+              onRefresh: () async {
+                await ref.read(notificationCenterProvider.notifier).markRead();
+              },
+              child: ListView(
+                // Short lists must still pull to refresh: with
+                // clamping physics a list shorter than the viewport
+                // never emits a drag, so the gesture died with the
+                // empty state and with two notifications alike.
+                physics: const AlwaysScrollableScrollPhysics(),
+                children: <Widget>[
+                  const _FetchingSection(),
+                  const _NetworkSection(),
+                  if (state.items.isEmpty)
+                    // _Message centers itself, but a ListView child
+                    // is only as tall as its content, so the center
+                    // collapsed and the empty state printed at the
+                    // top of a black void (the screenshot pass saw
+                    // it). Give it the viewport and it centers the
+                    // way the feed's empty state does.
+                    SizedBox(
+                      height: MediaQuery.sizeOf(context).height * 0.7,
+                      child: _Message(
+                        icon: Icons.notifications_none,
+                        text: l10n.notificationsEmpty,
+                      ),
+                    )
+                  else ...<Widget>[
+                    _SectionHeader(l10n.notificationsHistorySection),
+                    for (final n in state.items)
+                      InkWell(
+                        // Tapping a mention / comment / rating / etc
+                        // notification navigates to the post it names —
+                        // the target named in the payload (`postId` on
+                        // `post.mentioned`/`post.commented`/`post.rated`).
+                        onTap: _targetPostId(n) == null
+                            ? null
+                            : () {
+                                Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => TwitterPostScreen(
+                                      postId: _targetPostId(n)!,
+                                    ),
+                                  ),
+                                );
+                              },
+                        child: _NotificationTile(notification: n),
+                      ),
+                  ],
+                ],
+              ),
+            ),
     );
   }
 }
@@ -136,9 +147,11 @@ class _FetchingSection extends ConsumerWidget {
     final queries = ref.watch(backfillStatusProvider).values.toList()
       ..sort((a, b) => a.queryId.compareTo(b.queryId));
     final inFlight = queries
-        .where((q) =>
-            q.state == BackfillState.started ||
-            q.state == BackfillState.receiving)
+        .where(
+          (q) =>
+              q.state == BackfillState.started ||
+              q.state == BackfillState.receiving,
+        )
         .toList();
     if (inFlight.isEmpty) return const SizedBox.shrink();
     final AppLocalizations l10n = AppLocalizations.of(context);
@@ -156,7 +169,9 @@ class _FetchingSection extends ConsumerWidget {
                   width: 12,
                   height: 12,
                   child: CircularProgressIndicator(
-                      strokeWidth: 1.5, color: HyfaeColors.accent),
+                    strokeWidth: 1.5,
+                    color: HyfaeColors.accent,
+                  ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
@@ -165,7 +180,9 @@ class _FetchingSection extends ConsumerWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                        color: HyfaeColors.textMuted, fontSize: 13),
+                      color: HyfaeColors.textMuted,
+                      fontSize: 13,
+                    ),
                   ),
                 ),
               ],
@@ -213,7 +230,8 @@ class _NetworkSection extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         _SectionHeader(
-            l10n.notificationsNetworkSection(connected, relays.length)),
+          l10n.notificationsNetworkSection(connected, relays.length),
+        ),
         for (final r in relays)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
@@ -233,20 +251,26 @@ class _NetworkSection extends ConsumerWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                        color: HyfaeColors.textMuted, fontSize: 13),
+                      color: HyfaeColors.textMuted,
+                      fontSize: 13,
+                    ),
                   ),
                 ),
                 if (r.disabled)
                   Text(
                     l10n.notificationsRelayOff,
                     style: const TextStyle(
-                        color: HyfaeColors.red, fontSize: 11),
+                      color: HyfaeColors.red,
+                      fontSize: 11,
+                    ),
                   ),
                 if (!r.disabled)
                   Text(
                     r.source,
                     style: const TextStyle(
-                        color: HyfaeColors.textDim, fontSize: 11),
+                      color: HyfaeColors.textDim,
+                      fontSize: 11,
+                    ),
                   ),
               ],
             ),
@@ -265,12 +289,26 @@ class _NotificationTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final spec = _specFor(notification, AppLocalizations.of(context));
     return Container(
-      color: notification.read ? null : HyfaeColors.accentGlow,
+      // No unread fill: the screenshot pass measured what the
+      // `accentGlow` band cost. Computed over `surface` it darkens the
+      // row to ~#22291D, and the preview line - the notification's
+      // actual CONTENT - measures below AA on it even in `textSecondary`
+      // (see theme_contrast_test.dart, which prints both numbers). The
+      // highlight was also the loudest thing on screen while three of
+      // four rows were unread, so most of the list looked SELECTED and
+      // the one read row looked disabled. Unread is still carried by
+      // three signals, two of them not color: the accent icon, the bold
+      // title, the trailing dot.
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Icon(spec.icon, color: notification.read ? HyfaeColors.textMuted : HyfaeColors.accent),
+          Icon(
+            spec.icon,
+            color: notification.read
+                ? HyfaeColors.textDim
+                : HyfaeColors.accent,
+          ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -278,9 +316,19 @@ class _NotificationTile extends StatelessWidget {
               children: <Widget>[
                 Text(
                   spec.title,
+                  // A READ row is past, not disabled: `textMuted` is
+                  // `textTertiary`, the decoration tier the contrast
+                  // test measures below 2.5:1, and rendering a whole
+                  // row's title in it made the read notification look
+                  // switched off (non-negotiable 3: the disabled look
+                  // belongs to disabled controls).
                   style: TextStyle(
-                    color: notification.read ? HyfaeColors.textMuted : HyfaeColors.text,
-                    fontWeight: notification.read ? FontWeight.normal : FontWeight.w600,
+                    color: notification.read
+                        ? HyfaeColors.textDim
+                        : HyfaeColors.text,
+                    fontWeight: notification.read
+                        ? FontWeight.normal
+                        : FontWeight.w600,
                   ),
                 ),
                 if (spec.preview != null) ...<Widget>[
@@ -289,13 +337,34 @@ class _NotificationTile extends StatelessWidget {
                     spec.preview!,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 13),
+                    // The preview IS the notification ("Two days longer
+                    // than I would have guessed..."), so it is content,
+                    // and content does not wear the decoration tier:
+                    // the doctrine's own ledger says textTertiary is for
+                    // timestamps and routing metadata, never for text a
+                    // user must read. This line was in it.
+                    style: const TextStyle(
+                      color: HyfaeColors.textDim,
+                      fontSize: 13,
+                    ),
                   ),
                 ],
                 const SizedBox(height: 4),
-                Text(
-                  _relativeTime(notification.createdAt),
-                  style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 11),
+                // The app's own timestamp widget, not a hand-rolled
+                // formatter: `_relativeTime` here rendered `now` / `5m` /
+                // `18.10.` in EVERY language, which is precisely the
+                // failure relative_time.dart exists to prevent ("text
+                // that no ARB key covers and no string sweep can see"),
+                // and RelativeTimestamp is the seam the suite already
+                // pins for exactly this claim.
+                RelativeTimestamp(
+                  when: DateTime.fromMillisecondsSinceEpoch(
+                    notification.createdAt * 1000,
+                  ),
+                  style: const TextStyle(
+                    color: HyfaeColors.textMuted,
+                    fontSize: 11,
+                  ),
                 ),
               ],
             ),
@@ -356,13 +425,22 @@ _NotificationSpec _specFor(AppNotification n, AppLocalizations l10n) {
       );
     case 'friendship.request.received':
       return _NotificationSpec(
-          Icons.person_add_alt, l10n.notificationsFriendRequest, null);
+        Icons.person_add_alt,
+        l10n.notificationsFriendRequest,
+        null,
+      );
     case 'friendship.request.accepted':
       return _NotificationSpec(
-          Icons.person_add_alt, l10n.notificationsFriendRequestAccepted, null);
+        Icons.person_add_alt,
+        l10n.notificationsFriendRequestAccepted,
+        null,
+      );
     case 'friendship.request.rejected':
-      return _NotificationSpec(Icons.person_remove_alt_1,
-          l10n.notificationsFriendRequestRejected, null);
+      return _NotificationSpec(
+        Icons.person_remove_alt_1,
+        l10n.notificationsFriendRequestRejected,
+        null,
+      );
     case 'post.commented':
       return _NotificationSpec(
         Icons.comment_outlined,
@@ -381,7 +459,12 @@ _NotificationSpec _specFor(AppNotification n, AppLocalizations l10n) {
       // notification: postId is the mentioning post, by/excerpt/onPostId
       // frame who said what about which of your posts.
       final by = (p['by'] as String?) ?? 'someone';
-      final byShort = by.length > 8 ? by.substring(0, 8) : by;
+      // The app's own identity shortening, not a hex slice: the feed,
+      // the profile and the thread all render `npub15sc…44pm`, while
+      // `by.substring(0, 8)` rendered `a4311d4f` - raw hex that reads as
+      // a glitch and matches nothing else the reader sees. `shortPubkey`
+      // handles both spellings (hex and an already-encoded npub).
+      final byShort = shortPubkey(by);
       return _NotificationSpec(
         Icons.link_outlined,
         l10n.notificationsPostMentionsYours,
@@ -389,7 +472,10 @@ _NotificationSpec _specFor(AppNotification n, AppLocalizations l10n) {
       );
     case 'merge.request.received':
       return _NotificationSpec(
-          Icons.call_merge, l10n.notificationsWikiMergeRequest, null);
+        Icons.call_merge,
+        l10n.notificationsWikiMergeRequest,
+        null,
+      );
     case 'action.failed':
       // Filed by the optimistic follow/unfollow rollback path
       // (ActionFailureNotifier): an engine command failed, the UI state
@@ -405,18 +491,12 @@ _NotificationSpec _specFor(AppNotification n, AppLocalizations l10n) {
         reason.isEmpty ? null : reason,
       );
     default:
-      return _NotificationSpec(Icons.notifications_none, '${n.module}.${n.type}', null);
+      return _NotificationSpec(
+        Icons.notifications_none,
+        '${n.module}.${n.type}',
+        null,
+      );
   }
-}
-
-String _relativeTime(int unixSeconds) {
-  final dt = DateTime.fromMillisecondsSinceEpoch(unixSeconds * 1000);
-  final diff = DateTime.now().difference(dt);
-  if (diff.inMinutes < 1) return 'now';
-  if (diff.inMinutes < 60) return '${diff.inMinutes}m';
-  if (diff.inHours < 24) return '${diff.inHours}h';
-  if (diff.inDays < 7) return '${diff.inDays}d';
-  return '${dt.day}.${dt.month}.';
 }
 
 class _Message extends StatelessWidget {
@@ -438,7 +518,14 @@ class _Message extends StatelessWidget {
             Text(
               text,
               textAlign: TextAlign.center,
-              style: const TextStyle(color: HyfaeColors.textMuted),
+              // The message is the reason this state exists - an empty
+              // state explains, an error state tells you what broke - so
+              // it is content, not decoration, and the tier that measures
+              // ~2.4:1 (textMuted == textTertiary) is the ledger's own
+              // "never for anything a user must READ". The icon above it
+              // stays dim: it repeats the words and carries no meaning on
+              // its own.
+              style: const TextStyle(color: HyfaeColors.textDim),
             ),
           ],
         ),

@@ -66,7 +66,208 @@ What the first pass (2026-10-18) found and what happened to it:
 - Open taste-note, deliberately unfixed: at 320 width the post action
   row's fourth control lives behind the row's horizontal scroll —
   reachable by design, discoverable by luck. Revisit if a user reports
-  missing it.
+  missing it. *(The second pass revisited it: the 280dp artifact showed
+  the straddling label cut mid-word, which is not a discoverability
+  judgment but a rendering tell. The row wraps now.)*
+
+## What the second screenshot pass found (2026-10-18)
+
+The pass ran on the standing request "test the UI and fix errors you
+find": run the harness, look at every PNG, fix what the looking turns up.
+
+In the app:
+
+- **An open tag slice announced nothing** — reported by the user from
+  the artifact ("current version does not tell user that he has opened
+  tag x"), and the PNG said it plainly: a page of posts with no chip
+  selected and no tag named anywhere in the chrome. The rail lists the
+  fixed slices only, so opening a tag switched the feed underneath a rail
+  that still looked like the slice the reader came from. Two layers now
+  answer it, both reading one `activeTag`: the rail's leading selected
+  `#tag` chip with a 24dp ✕ exit, and the pinned app bar, which carries
+  an overline ("Reading tag") plus the tag at title size in accent.
+  Pinned by `test/tag_slice_rail_identity_test.dart` (state and visible
+  copy, then the ✕ returning the title to `hyfae`) and by the harness's
+  `tag_slice` / `tag_slice_cs` artifacts — the Czech shot exists because
+  new copy in a pinned bar needs to be judged in the locale that runs
+  longer, not in the one that was measured.
+- **The menu sheet hid most of itself** — ten destinations plus three
+  settings in a fixed `Column` inside a default bottom sheet (capped at
+  9/16): 231px of overflow, the settings section unreachable, the
+  overflow stripes painted across it. Now scroll-controlled with
+  `maxHeight: 0.8 × screen`, the cap keeping the scrim visible so "tap
+  outside" still reads as possible.
+- **Notification timestamps rendered English in every language** —
+  `_NotificationTile` called a private `_relativeTime` that produced
+  `now` / `5m` / `18.10.` regardless of locale, while this app already
+  has `RelativeTimestamp` + `formatRelative` because `timeago` defaults
+  to `en` (see `test/relative_time_localization_test.dart`: text no ARB
+  key covers and no string sweep can see). Swapped to the shared widget.
+  This one is invisible to every gate and to a monolingual review pass —
+  the artifact only pointed at the file. The re-rendered shot reads
+  "40 minutes ago / 3 hours ago / 2 days ago" where it had said
+  `40m / 3h / 2d`.
+- **The same person had two names.** A `post.mentioned` row built its
+  preview with `by.substring(0, 8)` and printed `a4311d4f: …` — raw hex
+  that reads as a glitch — while the feed, the profile and the thread all
+  render `npub15sc…44pm` through `shortPubkey`. Fixed to the shared
+  helper, and the seam is now pinned (`test/notification_center_tap_test
+  .dart`: the row renders a `RelativeTimestamp`, the old `3h` abbreviation
+  is absent, and the preview starts `npub1`).
+- **At 280dp an ellipsis fused with a timestamp** on the wiki teaser
+  card: "Substrate pasteuri…258d ago", one garbled string instead of two
+  fields. The row now reserves `space3` between them.
+- **Sprout was tappable with an empty draft** — the composer's submit is
+  now `onPressed: null` until there is content, so the disabled state is
+  real and the shot shows it (non-negotiable 3).
+- Smaller: a failed wiki load rendered its error with no way to retry;
+  the notification center's empty state was uncentered inside a list
+  that could not be dragged (`AlwaysScrollableScrollPhysics`); the
+  subscriptions surface's "new" dot was meaning-by-color alone and now
+  carries a `Tooltip` + `Semantics` label.
+- **The notification preview was notification content in the decoration
+  tier, on a band that ate the rest of its contrast.** `textMuted` IS
+  `textTertiary` (see `HyfaeColors`), the tier this file's own ledger
+  names as "decoration: timestamps, routing metadata — never anything a
+  user must READ", and the line carrying "Two days longer than I would
+  have guessed…" wore it over `accentGlow`: **1.84:1** as measured. The
+  band went rather than being re-colored, because even the correct tier
+  on it measures **3.87:1** — no text color rescues that surface.
+  Unread is now carried by the accent icon, the bold title and the dot
+  (three signals, two of them not color), which also stops the read row
+  looking switched-off. Pinned twice: the pair in
+  `theme_contrast_test.dart`, the call site in
+  `notification_center_tap_test.dart`.
+- **Three more hand-rolled English timestamps, one of them the most-seen
+  string in the app.** `DateTimeUtils.timeAgo` (post cards + wiki
+  teasers, now deleted), `cached_media_screen._formatAge`, and the
+  notification center's deleted `_relativeTime` each hardcoded
+  `m ago` / `hr ago` / `d ago`; the Czech build's post cards read
+  `290d ago` while every ARB-covered string around them was Czech. The
+  reason they kept being re-invented is that the sanctioned seam offered
+  only the long form, so the dense surfaces had no legitimate way to be
+  terse: `formatRelativeCompact` / `RelativeTimestamp(compact: true)`
+  now answer it through `timeago`'s own short tables (`290d`, `10 měsíců`
+  — the locale's plural rules included), with `cs_short` registered
+  alongside `cs` (an unregistered `cs_short` is the same silent-English
+  failure one register over, and `relative_time_localization_test.dart`
+  says so). The class is gated, not reviewed: `design_doctrine_guard_test
+  .dart` fails any `ago'` literal in `lib/` outside generated
+  localizations.
+- **The post action row's six actions no longer hide behind a scroll.**
+  The first pass recorded this as taste and left it; the 280dp artifact
+  made it mechanical — a scroll viewport of fixed-width children cuts
+  WHICHEVER label straddles the card edge, at rest, with nothing to
+  explain it, so the row printed "Imp" and put Improve (wiki escalation),
+  Context and Tags (tag repair) behind a gesture nobody advertises. The
+  row is a `Wrap` now: two lines at 780, three at 280, every entry
+  visible on every width. The density cost is real and deliberate; the
+  alternative — a "More" sheet holding the three secondary entries — is
+  the owner's call if the height turns out to matter more.
+- **`textMuted` is `textTertiary`, and it had been used as "the gray
+  text" all over.** Once the preview line was measured, the same tier
+  turned up on the notification center's state message — the sentence an
+  empty state exists to say, and the sentence a LOAD ERROR exists to
+  say — now `textDim` (textSecondary), pinned by the empty-state
+  artifact's own assertion. Recorded and NOT swept: dialog body copy
+  elsewhere uses `textMuted` the same way (`twitter_post_card.dart`'s
+  discard dialog, `tag_repair_sheet`'s explainer, `tag_alias_sheet`),
+  none of it in the current artifact set, all of it downstream of the
+  palette decision owed below. Raising `textTertiary` is that decision;
+  repainting each site is a hundred of them.
+- **The activity card had a void where its composition should be.** Its
+  count and its Join button each had a line to themselves, and the
+  button's 48dp tap minimum under three short lines left ~90px of
+  nothing between "7 recent posts in your network" and "Join" — the
+  shape an eye reads as unfinished, in the one card whose job is to be a
+  doorway. They share a row now, and the count gets `Expanded` WITHOUT an
+  ellipsis: "in your network" is the honest scope of the number, so
+  truncating it would trade a layout tell for a copy lie (`ui-ux-principles.md`
+  #2). It wraps instead.
+- **Opening a tag slice resets the rail.** The identity chip is the
+  rail's FIRST child, and a ScrollPosition survives a rebuild, so a rail
+  the reader had scrolled earlier kept its offset and the chip arrived
+  with its `#` past the screen edge (`tag_slice_cs.png`). The scroll view
+  is now keyed by the open slice, so a new slice starts at its head.
+
+In the harness — every one of these is a way an artifact lies, and none
+of them failed a test:
+
+- **A fixture that fits the viewport cannot scroll**, so scroll-triggered
+  behavior silently never happens. The tag slice's backfill bar never
+  appeared because the filtered page measured `maxScrollExtent == 0`: no
+  scroll notification, no debounce, no want, no bar. The test now feeds
+  a page that overflows and asserts `maxScrollExtent > 0` BEFORE it
+  claims anything about scrolling — the difference between "the bar is
+  broken" and "the fixture was too short to test it".
+- **Assert visible copy or real state, never the presence of a widget
+  that may legitimately be empty.** `BackfillStatusBar` renders
+  `SizedBox.shrink()` with nothing to say; a zero-size box reports
+  `visible == false`; finders skip offstage candidates. A widget that is
+  CORRECTLY empty is invisible to a type finder, so its absence proves
+  nothing either way.
+- **An empty state photographed under a list's name is the lying
+  artifact again.** `notifications_center` was fed `{items: []}` for a
+  whole pass: the harness reviewed "nothing yet" twice (bell sheet and
+  center) while the row layout — icon, title, preview, timestamp, unread
+  marker — appeared in no artifact at all. The center is now fed four
+  rows (three with previews, one already read, ages spread across
+  minutes/hours/days so the timestamp buckets are exercised), the test
+  asserts the section header and a row's own copy before spending the
+  capture, and the empty state got an artifact named for itself.
+- **A stale PNG is a lying artifact too.** `.screenshots/` outlives the
+  surfaces that wrote it: `notifications_sheet.png` was still being read
+  as current after the bell stopped opening a sheet and started pushing
+  the center, so no test produced it any more. Rule: the directory holds
+  exactly the names the harness captures — delete what nothing writes,
+  or a reviewer ends up judging a screenshot of an app that no longer
+  exists.
+- **`ensureVisible` parks a target under a pinned `SliverAppBar`** (its
+  default alignment is the viewport's leading edge), and under
+  `IntegrationTestWidgetsFlutterBinding` + `setSurfaceSize` neither
+  `hitTestOnBinding` nor `tap`'s `warnIfMissed` can see it: they probe
+  the binding's implicit view (1280×720), not the resized view the app
+  renders into (the PNGs are 780×1688). A missed tap is SILENT. Only an
+  assertion on what the tap CHANGES distinguishes them.
+- **The mock ignores the request's tags** — `post.feed` answers with the
+  page it was handed, so per-slice filtering is not judgeable from a
+  PNG. The slice artifact is fed the page a filtered slice would
+  actually get (every row carrying the tag, rows kept distinct — a page
+  of duplicates judges nothing) and the wire question stays with
+  `test/tag_feed_rank_wire_test.dart`.
+- **`enterText` does not pump.** `onTap: hasContent ? go : null` is
+  decided at build, so tapping immediately after entering text hits the
+  previous frame's disabled button. That was a real bug in
+  `test/twitter_create_failure_test.dart`, not in the app.
+
+- **A passing position assertion is not a legibility assertion.** The
+  first check on that clipped chip was `chip.left >= 0` and it PASSED: a
+  Text's layout box can sit two pixels inside the viewport while its
+  first glyph is under the edge. The assertion that fails is on the
+  CAUSE — the rail's `ScrollPosition.pixels == 0` — and the geometry
+  check only backs it up. State first, pixels second.
+- **A test that pumps twice is one test comparing a value with itself.**
+  `ProviderScope` reads `overrides` when it first builds and ignores a
+  changed one on rebuild, so a locale test that pumped Czech then English
+  inside a single `testWidgets` read Czech twice and its
+  "cs differs from en" assertion compared `'5 min'` with `'5 min'`.
+  Locale-preference comparisons need one pump per test.
+
+Open taste-notes, recorded and deliberately not changed:
+
+- Compose's `Sprout` is an orphan: right-aligned alone under the tool
+  row with a void beneath it (the shot has no keyboard, which is the
+  only reason the position looks defensible). Grouping it with the
+  compose row, or pinning it as a bottom action bar, is a design call
+  for the owner — not a defect to fix silently.
+- The rating compass's axis labels sit tight against the grid's frame
+  and read dim; legible, but the least considered surface in the app.
+- ~~The notification center's unread treatment (`accentGlow` fill)~~ —
+  **no longer a taste-note**: it stopped being an opinion the moment it
+  measured 1.84:1 under the preview line. Dropped, not repainted (see
+  the second-pass ledger). The `textSecondary` palette decision below is
+  still owed and untouched — removing a translucent fill at one call
+  site changes no token value.
 
 ## The five non-negotiables, in this repo
 
@@ -132,5 +333,14 @@ Measured, recorded, deliberately not silently passed:
 - `textSecondary` on the raised surfaces (`surfaceHigh`, `spore`)
   measures below 4.5:1 — borderline for small body text. Pending a
   palette decision.
-- Translucent composites (`accentGlow` over surfaces) are not measurable
-  by flat-pair math; they need golden/manual review.
+- ~~Translucent composites (`accentGlow` over surfaces) are not
+  measurable by flat-pair math~~ — **resolved, and the ledger line was
+  wrong**: a solid translucent token over an opaque surface is a
+  source-over blend the rasterizer performs in sRGB, so it is exact
+  arithmetic. `theme_contrast_test.dart` now does it (`_over`) and
+  printed `accentGlow over surface blends to #22291d`, `textTertiary on
+  that band: 1.84:1`, `textSecondary on that band: 3.87:1`. Nothing
+  reached AA on that band, which is why the unread fill is gone from the
+  notification row rather than re-colored. Any future "it is only a
+  translucent overlay, I cannot measure it" is a refusal to write the
+  blend, not a limit of the method.

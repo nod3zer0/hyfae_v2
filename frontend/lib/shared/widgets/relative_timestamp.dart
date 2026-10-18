@@ -13,18 +13,30 @@ import '../l10n/relative_time.dart';
 /// — and it is what lets the locale-reached-the-formatter claim be tested by
 /// pumping a widget instead of grepping a source file.
 class RelativeTimestamp extends ConsumerWidget {
-  const RelativeTimestamp({super.key, required this.when, this.style});
+  const RelativeTimestamp({
+    super.key,
+    required this.when,
+    this.style,
+    this.compact = false,
+  });
 
   final DateTime when;
   final TextStyle? style;
 
+  /// The terse register (`290d` / `290 dní`) for dense rows — a post
+  /// card's header, a wiki teaser's revision line. Still localized:
+  /// compactness is the reason a call site used to hand-roll English
+  /// `290d ago`, and [formatRelativeCompact] is the seam that answers it
+  /// without leaving the locale.
+  final bool compact;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final String languageCode = ref.watch(effectiveLocaleProvider).languageCode;
     return Text(
-      formatRelative(
-        when,
-        languageCode: ref.watch(effectiveLocaleProvider).languageCode,
-      ),
+      compact
+          ? formatRelativeCompact(when, languageCode: languageCode)
+          : formatRelative(when, languageCode: languageCode),
       style: style,
     );
   }

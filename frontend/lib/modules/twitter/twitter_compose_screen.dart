@@ -114,14 +114,12 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
       // lifecycle ticket 01) keeps the source's own language instead:
       // an edit is the one sanctioned same-language edition, and its
       // language must match the text the author is about to correct.
-      _tabs.add(_ComposeTab(
-        TextEditingController(text: source.content),
-        null,
-      ));
+      _tabs.add(_ComposeTab(TextEditingController(text: source.content), null));
       _selectedTags.addAll(source.tags);
       final String? sourceLang = isLangUnspecified(source) ? null : source.lang;
-      final String? next =
-          editing ? sourceLang : translatePrefillLanguage(sourceLang);
+      final String? next = editing
+          ? sourceLang
+          : translatePrefillLanguage(sourceLang);
       // The tab's language is set synchronously here (build has not
       // run yet, so no rebuild is needed): the tab records what THIS
       // post will declare.
@@ -145,8 +143,7 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
     // open (native stays idle — delivery is the app bundle there).
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
-        unawaited(
-            ref.read(modelDownloadProvider.notifier).checkOffer());
+        unawaited(ref.read(modelDownloadProvider.notifier).checkOffer());
       }
     });
   }
@@ -173,10 +170,12 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
   /// author just asked to write it.
   void _addTranslationTab() {
     setState(() {
-      _tabs.add(_ComposeTab(
-        TextEditingController(),
-        translatePrefillLanguage(_tabs[_activeTab].lang),
-      ));
+      _tabs.add(
+        _ComposeTab(
+          TextEditingController(),
+          translatePrefillLanguage(_tabs[_activeTab].lang),
+        ),
+      );
       _activeTab = _tabs.length - 1;
     });
   }
@@ -217,10 +216,9 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
     // draft change is also a layout change for the row.
     setState(() {});
     unawaited(
-      ref.read(tagSuggestProvider.notifier).suggest(
-            _contentController.text,
-            List<String>.of(_selectedTags),
-          ),
+      ref
+          .read(tagSuggestProvider.notifier)
+          .suggest(_contentController.text, List<String>.of(_selectedTags)),
     );
   }
 
@@ -236,8 +234,7 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
   /// The one-time model download prompt (spec decision 4's honesty
   /// rule): what is being downloaded, how big, that it stays local —
   /// then download / not-now. The failed state offers a retry.
-  Widget _buildModelPrompt(
-      AppLocalizations l10n, ModelDownloadPhase phase) {
+  Widget _buildModelPrompt(AppLocalizations l10n, ModelDownloadPhase phase) {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -288,7 +285,8 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
                   child: Text(l10n.modelDownloadNow),
                 ),
                 TextButton(
-                  onPressed: () => ref.read(modelDownloadProvider.notifier).skip(),
+                  onPressed: () =>
+                      ref.read(modelDownloadProvider.notifier).skip(),
                   child: Text(l10n.modelDownloadSkip),
                 ),
               ],
@@ -309,7 +307,9 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
     // posts, so the last choice is the next default. The active tab's
     // language follows the chip (i18n ticket 10): the chip names what
     // the version being edited will declare.
-    final String? lang = _tabs.isEmpty ? ref.watch(postLanguageProvider) : _tabs[_activeTab].lang;
+    final String? lang = _tabs.isEmpty
+        ? ref.watch(postLanguageProvider)
+        : _tabs[_activeTab].lang;
     final String label = switch (lang) {
       'cs' => 'CS',
       'en' => 'EN',
@@ -342,14 +342,18 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
               Icon(
                 Icons.translate,
                 size: 14,
-                color: lang == null ? HyfaeColors.textMuted : HyfaeColors.accent,
+                color: lang == null
+                    ? HyfaeColors.textMuted
+                    : HyfaeColors.accent,
               ),
               const SizedBox(width: 4),
               Text(
                 label,
                 style: TextStyle(
                   fontSize: 11,
-                  color: lang == null ? HyfaeColors.textMuted : HyfaeColors.accent,
+                  color: lang == null
+                      ? HyfaeColors.textMuted
+                      : HyfaeColors.accent,
                 ),
               ),
             ],
@@ -390,7 +394,12 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
   }
 
   static const _videoExtensions = <String>{
-    '.mp4', '.mov', '.webm', '.mkv', '.avi', '.m4v',
+    '.mp4',
+    '.mov',
+    '.webm',
+    '.mkv',
+    '.avi',
+    '.m4v',
   };
 
   bool _isVideoFile(XFile file) {
@@ -422,6 +431,15 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
     return attachments;
   }
 
+  /// Whether there is anything to send: text in a tab, or media. The
+  /// submit button's disabled state and [_submitPost]'s tab filter have
+  /// to agree — otherwise the button is live onto a tap that only
+  /// explains itself (the empty warning snack-bar is a race guard, not
+  /// the way an empty composer should answer a tap).
+  bool get _hasContent =>
+      _selectedMedia.isNotEmpty ||
+      _tabs.any((_ComposeTab tab) => tab.controller.text.trim().isNotEmpty);
+
   Future<void> _submitPost() async {
     // Captured before the awaits below: the snack-bars show after them,
     // and the context would be stale by then (lint).
@@ -430,13 +448,16 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
     // skipped, not fatal — an author who added a translation tab and
     // left it empty meant "no translation after all".
     final List<_ComposeTab> posting = _tabs
-        .where((_ComposeTab tab) =>
-            tab.controller.text.trim().isNotEmpty || _selectedMedia.isNotEmpty)
+        .where(
+          (_ComposeTab tab) =>
+              tab.controller.text.trim().isNotEmpty ||
+              _selectedMedia.isNotEmpty,
+        )
         .toList();
     if (posting.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(l10n.composeEmptyWarning)),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(l10n.composeEmptyWarning)));
       return;
     }
 
@@ -445,8 +466,9 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
     try {
       final media = await _uploadMedia();
 
-      final String mentionsPostId =
-          _showMention ? _mentionController.text.trim() : '';
+      final String mentionsPostId = _showMention
+          ? _mentionController.text.trim()
+          : '';
 
       // Publish in tab order (i18n ticket 10): the first version is an
       // ordinary post; every subsequent one is an edition of the
@@ -458,23 +480,25 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
       for (final _ComposeTab tab in posting) {
         final String text = tab.controller.text.trim();
         if (text.isEmpty && media.isEmpty) continue;
-        previousId = await ref.read(twitterFeedProvider.notifier).createPost(
-          content: text,
-          tags: _selectedTags.isNotEmpty ? _selectedTags : null,
-          media: media.isNotEmpty ? media : null,
-          mentionsPostId: mentionsPostId.isEmpty ? null : mentionsPostId,
-          // The translated post (i18n ticket 04): the e-tag link that
-          // makes this an edition rather than an ordinary post. The
-          // backend's resolveEdition rejects a target this node does not
-          // hold — and the target is either the viewer's own source
-          // post (held by construction) or the previous tab's note,
-          // just saved by this very loop.
-          translateOf: previousId,
-          // The declared language (i18n ticket 03): the tab's state,
-          // null emitting no NIP-32 tag at all — the honest
-          // unspecified.
-          lang: tab.lang,
-        );
+        previousId = await ref
+            .read(twitterFeedProvider.notifier)
+            .createPost(
+              content: text,
+              tags: _selectedTags.isNotEmpty ? _selectedTags : null,
+              media: media.isNotEmpty ? media : null,
+              mentionsPostId: mentionsPostId.isEmpty ? null : mentionsPostId,
+              // The translated post (i18n ticket 04): the e-tag link that
+              // makes this an edition rather than an ordinary post. The
+              // backend's resolveEdition rejects a target this node does not
+              // hold — and the target is either the viewer's own source
+              // post (held by construction) or the previous tab's note,
+              // just saved by this very loop.
+              translateOf: previousId,
+              // The declared language (i18n ticket 03): the tab's state,
+              // null emitting no NIP-32 tag at all — the honest
+              // unspecified.
+              lang: tab.lang,
+            );
       }
 
       // Tags used in a real post feed the local suggestion list.
@@ -506,7 +530,10 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
       if (mounted) {
         setState(() => _posting = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(l10n.composeFailed('$e')), backgroundColor: HyfaeColors.red),
+          SnackBar(
+            content: Text(l10n.composeFailed('$e')),
+            backgroundColor: HyfaeColors.red,
+          ),
         );
       }
     }
@@ -674,7 +701,9 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
                               color: HyfaeColors.card,
                               borderRadius: BorderRadius.circular(10),
                               border: Border.all(
-                                color: HyfaeColors.accent.withValues(alpha: 0.4),
+                                color: HyfaeColors.accent.withValues(
+                                  alpha: 0.4,
+                                ),
                               ),
                             ),
                             child: Row(
@@ -745,7 +774,11 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
                                 color: Colors.black54,
                                 shape: BoxShape.circle,
                               ),
-                              child: const Icon(Icons.close, size: 14, color: Colors.white),
+                              child: const Icon(
+                                Icons.close,
+                                size: 14,
+                                color: Colors.white,
+                              ),
                             ),
                           ),
                         ),
@@ -763,18 +796,34 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
                     onTap: _pickImages,
                     borderRadius: BorderRadius.circular(8),
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
                       decoration: BoxDecoration(
                         color: HyfaeColors.card,
                         borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: HyfaeColors.border, width: 0.5),
+                        border: Border.all(
+                          color: HyfaeColors.border,
+                          width: 0.5,
+                        ),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(Icons.image_outlined, size: 14, color: HyfaeColors.textMuted),
+                          const Icon(
+                            Icons.image_outlined,
+                            size: 14,
+                            color: HyfaeColors.textMuted,
+                          ),
                           const SizedBox(width: 4),
-                          Text(l10n.composeGalleryButton, style: const TextStyle(fontSize: 11, color: HyfaeColors.textMuted)),
+                          Text(
+                            l10n.composeGalleryButton,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: HyfaeColors.textMuted,
+                            ),
+                          ),
                         ],
                       ),
                     ),
@@ -784,18 +833,34 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
                     onTap: _takePhoto,
                     borderRadius: BorderRadius.circular(8),
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
                       decoration: BoxDecoration(
                         color: HyfaeColors.card,
                         borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: HyfaeColors.border, width: 0.5),
+                        border: Border.all(
+                          color: HyfaeColors.border,
+                          width: 0.5,
+                        ),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(Icons.camera_alt_outlined, size: 14, color: HyfaeColors.textMuted),
+                          const Icon(
+                            Icons.camera_alt_outlined,
+                            size: 14,
+                            color: HyfaeColors.textMuted,
+                          ),
                           const SizedBox(width: 4),
-                          Text(l10n.composeCameraButton, style: const TextStyle(fontSize: 11, color: HyfaeColors.textMuted)),
+                          Text(
+                            l10n.composeCameraButton,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: HyfaeColors.textMuted,
+                            ),
+                          ),
                         ],
                       ),
                     ),
@@ -805,18 +870,34 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
                     onTap: _pickVideo,
                     borderRadius: BorderRadius.circular(8),
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
                       decoration: BoxDecoration(
                         color: HyfaeColors.card,
                         borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: HyfaeColors.border, width: 0.5),
+                        border: Border.all(
+                          color: HyfaeColors.border,
+                          width: 0.5,
+                        ),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(Icons.videocam_outlined, size: 14, color: HyfaeColors.textMuted),
+                          const Icon(
+                            Icons.videocam_outlined,
+                            size: 14,
+                            color: HyfaeColors.textMuted,
+                          ),
                           const SizedBox(width: 4),
-                          Text(l10n.composeVideoButton, style: const TextStyle(fontSize: 11, color: HyfaeColors.textMuted)),
+                          Text(
+                            l10n.composeVideoButton,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: HyfaeColors.textMuted,
+                            ),
+                          ),
                         ],
                       ),
                     ),
@@ -825,7 +906,10 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
                     const SizedBox(width: 8),
                     Text(
                       l10n.composeAttachedCount(_selectedMedia.length),
-                      style: const TextStyle(fontSize: 11, color: HyfaeColors.accent),
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: HyfaeColors.accent,
+                      ),
                     ),
                   ],
                   // The language chip (i18n ticket 03, spec decision
@@ -891,17 +975,18 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
                       _addTag(normalized);
                     }
                   },
-                  style: const TextStyle(
-                    color: HyfaeColors.text,
-                    fontSize: 12,
-                  ),
+                  style: const TextStyle(color: HyfaeColors.text, fontSize: 12),
                   decoration: InputDecoration(
                     hintText: l10n.composeTagSearchHint,
                     hintStyle: TextStyle(
                       color: HyfaeColors.textMuted,
                       fontSize: 12,
                     ),
-                    prefixIcon: const Icon(Icons.tag, size: 16, color: HyfaeColors.textMuted),
+                    prefixIcon: const Icon(
+                      Icons.tag,
+                      size: 16,
+                      color: HyfaeColors.textMuted,
+                    ),
                     suffixIcon: IconButton(
                       icon: const Icon(Icons.close, size: 16),
                       onPressed: () => setState(() {
@@ -910,7 +995,10 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
                       }),
                     ),
                     isDense: true,
-                    contentPadding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
+                    contentPadding: const EdgeInsets.symmetric(
+                      vertical: 8,
+                      horizontal: 12,
+                    ),
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(8),
                       borderSide: BorderSide(color: HyfaeColors.border),
@@ -943,18 +1031,20 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
                           ...filtered
                               .where((t) => !_selectedTags.contains(t))
                               .take(8)
-                              .map((tag) => ListTile(
-                                    dense: true,
-                                    visualDensity: VisualDensity.compact,
-                                    title: Text(
-                                      '#$tag',
-                                      style: const TextStyle(
-                                        color: HyfaeColors.text,
-                                        fontSize: 12,
-                                      ),
+                              .map(
+                                (tag) => ListTile(
+                                  dense: true,
+                                  visualDensity: VisualDensity.compact,
+                                  title: Text(
+                                    '#$tag',
+                                    style: const TextStyle(
+                                      color: HyfaeColors.text,
+                                      fontSize: 12,
                                     ),
-                                    onTap: () => _addTag(tag),
-                                  )),
+                                  ),
+                                  onTap: () => _addTag(tag),
+                                ),
+                              ),
                           // Free-text tags are always legitimate — this row
                           // just adds the typed tag to the post; it lands in
                           // the local suggestions when the post succeeds.
@@ -963,7 +1053,11 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
                             ListTile(
                               dense: true,
                               visualDensity: VisualDensity.compact,
-                              leading: const Icon(Icons.add, size: 14, color: HyfaeColors.accent),
+                              leading: const Icon(
+                                Icons.add,
+                                size: 14,
+                                color: HyfaeColors.accent,
+                              ),
                               title: Text(
                                 l10n.composeAddTag(query),
                                 style: const TextStyle(
@@ -984,7 +1078,10 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
                   onTap: () => setState(() => _showTagSearch = true),
                   borderRadius: BorderRadius.circular(8),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
                     decoration: BoxDecoration(
                       color: HyfaeColors.card,
                       borderRadius: BorderRadius.circular(8),
@@ -993,7 +1090,11 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(Icons.tag, size: 14, color: HyfaeColors.textMuted),
+                        const Icon(
+                          Icons.tag,
+                          size: 14,
+                          color: HyfaeColors.textMuted,
+                        ),
                         const SizedBox(width: 6),
                         Text(
                           l10n.composeAddTagsButton,
@@ -1024,13 +1125,18 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
                 borderRadius: BorderRadius.circular(8),
                 child: Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 12, vertical: 8,
+                    horizontal: 12,
+                    vertical: 8,
                   ),
                   decoration: BoxDecoration(
-                    color: _showMention ? HyfaeColors.accentDim : HyfaeColors.card,
+                    color: _showMention
+                        ? HyfaeColors.accentDim
+                        : HyfaeColors.card,
                     borderRadius: BorderRadius.circular(8),
                     border: Border.all(
-                      color: _showMention ? HyfaeColors.accent : HyfaeColors.border,
+                      color: _showMention
+                          ? HyfaeColors.accent
+                          : HyfaeColors.border,
                       width: 0.5,
                     ),
                   ),
@@ -1077,7 +1183,8 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
                       ),
                       isDense: true,
                       contentPadding: const EdgeInsets.symmetric(
-                        vertical: 8, horizontal: 12,
+                        vertical: 8,
+                        horizontal: 12,
                       ),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(8),
@@ -1110,12 +1217,19 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
                   onTap: () => setState(() => _showIntent = !_showIntent),
                   borderRadius: BorderRadius.circular(8),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
                     decoration: BoxDecoration(
-                      color: _showIntent ? HyfaeColors.accentDim : HyfaeColors.card,
+                      color: _showIntent
+                          ? HyfaeColors.accentDim
+                          : HyfaeColors.card,
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(
-                        color: _showIntent ? HyfaeColors.accent : HyfaeColors.border,
+                        color: _showIntent
+                            ? HyfaeColors.accent
+                            : HyfaeColors.border,
                         width: 0.5,
                       ),
                     ),
@@ -1123,9 +1237,13 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(
-                          _showIntent ? Icons.compass_calibration : Icons.compass_calibration_outlined,
+                          _showIntent
+                              ? Icons.compass_calibration
+                              : Icons.compass_calibration_outlined,
                           size: 16,
-                          color: _showIntent ? HyfaeColors.accent : HyfaeColors.textMuted,
+                          color: _showIntent
+                              ? HyfaeColors.accent
+                              : HyfaeColors.textMuted,
                         ),
                         const SizedBox(width: 6),
                         Text(
@@ -1134,7 +1252,9 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
                               : l10n.composeAddIntent,
                           style: TextStyle(
                             fontSize: 11,
-                            color: _showIntent ? HyfaeColors.accent : HyfaeColors.textMuted,
+                            color: _showIntent
+                                ? HyfaeColors.accent
+                                : HyfaeColors.textMuted,
                           ),
                         ),
                       ],
@@ -1165,10 +1285,7 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
                 const SizedBox(height: 4),
                 Text(
                   l10n.composeIntentCaption,
-                  style: TextStyle(
-                    fontSize: 9,
-                    color: HyfaeColors.textMuted,
-                  ),
+                  style: TextStyle(fontSize: 9, color: HyfaeColors.textMuted),
                 ),
               ],
 
@@ -1176,17 +1293,26 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
               Align(
                 alignment: Alignment.centerRight,
                 child: GestureDetector(
-                  onTap: _posting ? null : _submitPost,
+                  // The empty composer's submit is disabled, not merely
+                  // chatty: an always-live primary button on an empty
+                  // draft invites a tap whose only answer is a
+                  // snack-bar. Typing rebuilds the screen (the content
+                  // field's onChanged), so this flips as the draft fills.
+                  onTap: (_posting || !_hasContent) ? null : _submitPost,
                   child: Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 14,
                       vertical: 5,
                     ),
                     decoration: BoxDecoration(
-                      color: HyfaeColors.accentDim,
+                      color: _hasContent
+                          ? HyfaeColors.accentDim
+                          : HyfaeColors.card,
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(
-                        color: HyfaeColors.accent,
+                        color: _hasContent
+                            ? HyfaeColors.accent
+                            : HyfaeColors.border,
                         width: 0.5,
                       ),
                     ),
@@ -1216,8 +1342,10 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
                           )
                         : Text(
                             l10n.composeSprout,
-                            style: const TextStyle(
-                              color: HyfaeColors.accent,
+                            style: TextStyle(
+                              color: _hasContent
+                                  ? HyfaeColors.accent
+                                  : HyfaeColors.textMuted,
                               fontSize: 11,
                               fontWeight: FontWeight.w500,
                             ),

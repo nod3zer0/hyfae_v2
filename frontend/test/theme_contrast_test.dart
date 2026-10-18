@@ -22,8 +22,9 @@ import 'package:frontend/shared/theme/hyfae_tokens.dart';
 double _luminance(Color c) {
   double lin(int channel) {
     final double s = channel / 255;
-    return s <= 0.04045 ? s / 12.92 : math.pow((s + 0.055) / 1.055, 2.4)
-        as double;
+    return s <= 0.04045
+        ? s / 12.92
+        : math.pow((s + 0.055) / 1.055, 2.4) as double;
   }
 
   int channel(Color c, double Function(Color) component) =>
@@ -52,8 +53,7 @@ void main() {
     'spore': 'spore',
   }.map((String k, String v) => MapEntry<String, Color>(k, _c(v)));
 
-  group('content text holds AA (>= 4.5:1) on every surface it renders on',
-      () {
+  group('content text holds AA (>= 4.5:1) on every surface it renders on', () {
     // textPrimary is the reading tier: body copy, headings, post
     // content. It renders on every surface.
     for (final MapEntry<String, Color> s in surfaces.entries) {
@@ -94,10 +94,19 @@ void main() {
       final double r = _ratio(_c('bg'), HyfaeTokens.accent);
       expect(r, greaterThanOrEqualTo(4.5), reason: 'measured $r:1');
     });
+
+    // The notification center's preview line, on the surface it now
+    // renders on. The screenshot pass found it wearing `textMuted` (=
+    // textTertiary, the decoration tier) ON TOP OF an `accentGlow` band;
+    // both halves of that measured below AA (printed in the deviations
+    // group below), which is why the tier moved up and the band went.
+    test('textSecondary on surface (notification preview)', () {
+      final double r = _ratio(HyfaeTokens.textSecondary, _c('surface'));
+      expect(r, greaterThanOrEqualTo(4.5), reason: 'measured $r:1');
+    });
   });
 
-  group('recorded deviations (measured, printed, never silently passed)',
-      () {
+  group('recorded deviations (measured, printed, never silently passed)', () {
     // The doctrine's deviations ledger, as numbers. These run WITHOUT an
     // AA assertion on purpose: the values are design decisions recorded
     // in docs/agents/design-doctrine.md. They print on every run so
@@ -105,14 +114,20 @@ void main() {
     // flake.
     test('the dim tiers, measured', () {
       // ignore: avoid_print
-      print('textSecondary on surfaceHigh: '
-          '${_ratio(HyfaeTokens.textSecondary, _c('surfaceHigh')).toStringAsFixed(2)}:1');
+      print(
+        'textSecondary on surfaceHigh: '
+        '${_ratio(HyfaeTokens.textSecondary, _c('surfaceHigh')).toStringAsFixed(2)}:1',
+      );
       // ignore: avoid_print
-      print('textSecondary on spore: '
-          '${_ratio(HyfaeTokens.textSecondary, _c('spore')).toStringAsFixed(2)}:1');
+      print(
+        'textSecondary on spore: '
+        '${_ratio(HyfaeTokens.textSecondary, _c('spore')).toStringAsFixed(2)}:1',
+      );
       // ignore: avoid_print
-      print('textTertiary on bg: '
-          '${_ratio(HyfaeTokens.textTertiary, _c('bg')).toStringAsFixed(2)}:1');
+      print(
+        'textTertiary on bg: '
+        '${_ratio(HyfaeTokens.textTertiary, _c('bg')).toStringAsFixed(2)}:1',
+      );
       // The floor: decoration tier it may be, but it must stay above
       // 1.5:1 — below that it is not dim, it is invisible.
       expect(
@@ -121,7 +136,57 @@ void main() {
         reason: 'the decoration tier must remain at least perceivable',
       );
     });
+
+    // Translucent composites ARE measurable: a solid translucent token
+    // over an opaque surface is a source-over blend, and Flutter
+    // rasterizes it in sRGB, so the blended color is exactly what the
+    // user sees. The doctrine's deviations ledger used to wave these
+    // off as needing manual review; this is the review, in numbers.
+    test('what the notification unread band cost, measured', () {
+      final Color band = _over(HyfaeTokens.accentGlow, _c('surface'));
+      // ignore: avoid_print
+      print(
+        'accentGlow over surface blends to '
+        '#${(band.r * 255).round().toRadixString(16).padLeft(2, '0')}'
+        '${(band.g * 255).round().toRadixString(16).padLeft(2, '0')}'
+        '${(band.b * 255).round().toRadixString(16).padLeft(2, '0')}',
+      );
+      // The preview line as it shipped: the decoration tier on the band.
+      final double old = _ratio(HyfaeTokens.textTertiary, band);
+      // The tier that replaced it, still on the band.
+      final double kept = _ratio(HyfaeTokens.textSecondary, band);
+      // ignore: avoid_print
+      print('textTertiary on that band (the old preview): ${old.toStringAsFixed(2)}:1');
+      // ignore: avoid_print
+      print('textSecondary on that band (would-be fix): ${kept.toStringAsFixed(2)}:1');
+      // Neither reaches AA, so no text color rescues the band: the band
+      // itself was the defect. That is the assertion worth keeping.
+      expect(
+        old,
+        lessThan(4.5),
+        reason: 'the shipped pairing must stay measured, not remembered',
+      );
+      expect(
+        kept,
+        lessThan(4.5),
+        reason:
+            'if a future palette makes the band readable, that is a '
+            'deliberate decision to bring it back, not a silent one',
+      );
+    });
   });
+}
+
+/// Source-over composite of a translucent color over an opaque one.
+Color _over(Color fg, Color bg) {
+  final double a = fg.a;
+  double chan(double Function(Color) f) => (a * f(fg) + (1 - a) * f(bg)) * 255;
+  return Color.fromARGB(
+    0xff,
+    chan((Color c) => c.r).round(),
+    chan((Color c) => c.g).round(),
+    chan((Color c) => c.b).round(),
+  );
 }
 
 Color _c(String name) {

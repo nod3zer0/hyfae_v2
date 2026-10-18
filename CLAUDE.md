@@ -6,6 +6,10 @@ The working copy auto-commits under jj, so a detached-looking `HEAD` in raw git 
 
 When finishing a ticket (or any other discrete unit of work), run `jj describe -m "<brief message>"` to name the current change, then `jj new` to start a fresh change for whatever comes next. Do this per ticket, not per file edit.
 
+## Formatting
+
+**Never run `dart format` across `lib/`, `test/` or `integration_test/`.** The tree is not formatter-clean (~190 files get rewritten), so a whole-tree format buries the review diff of a real change under whitespace noise — and the real change is what a reviewer is there to read. Format only the files you edited, and if a file you did not touch is badly formatted, leave it. (This happened once: one `dart format lib test integration_test` produced a 192-file diff whose real content was 14 files.)
+
 ## Agent skills
 
 ### Issue tracker

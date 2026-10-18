@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
+import '../../shared/l10n/locale_provider.dart';
+import '../../shared/l10n/relative_time.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/providers/swarm_provider.dart';
 
@@ -22,14 +24,16 @@ class CachedMediaScreen extends ConsumerWidget {
     return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(2)} GB';
   }
 
-  String _formatAge(int createdAtEpochSeconds) {
+  String _formatAge(int createdAtEpochSeconds, String languageCode) {
     if (createdAtEpochSeconds <= 0) return '';
-    final created = DateTime.fromMillisecondsSinceEpoch(createdAtEpochSeconds * 1000);
-    final diff = DateTime.now().difference(created);
-    if (diff.inMinutes < 1) return 'just now';
-    if (diff.inHours < 1) return '${diff.inMinutes}m ago';
-    if (diff.inDays < 1) return '${diff.inHours}h ago';
-    return '${diff.inDays}d ago';
+    // The shared localized formatter rather than a private `2d ago`:
+    // this is the third hand-rolled English relative-time formatter the
+    // screenshot pass turned up (post cards, wiki teasers, here), and
+    // each one rendered English ages on the Czech build.
+    return formatRelative(
+      DateTime.fromMillisecondsSinceEpoch(createdAtEpochSeconds * 1000),
+      languageCode: languageCode,
+    );
   }
 
   IconData _iconFor(String mimeType) {
@@ -43,6 +47,7 @@ class CachedMediaScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final mediaAsync = ref.watch(swarmCachedMediaProvider);
     final AppLocalizations l10n = AppLocalizations.of(context);
+    final String ageLocale = ref.watch(effectiveLocaleProvider).languageCode;
 
     return Scaffold(
       appBar: AppBar(
@@ -64,7 +69,9 @@ class CachedMediaScreen extends ConsumerWidget {
                   l10n.cachedMediaEmpty,
                   textAlign: TextAlign.center,
                   style: const TextStyle(
-                      color: HyfaeColors.textMuted, fontSize: 12),
+                    color: HyfaeColors.textMuted,
+                    fontSize: 12,
+                  ),
                 ),
               ),
             );
@@ -86,13 +93,22 @@ class CachedMediaScreen extends ConsumerWidget {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceAround,
                   children: [
-                    _SummaryStat(label: l10n.cachedMediaItems, value: '${items.length}'),
-                    _SummaryStat(label: l10n.cachedMediaOwnUploads, value: '$pinnedCount'),
+                    _SummaryStat(
+                      label: l10n.cachedMediaItems,
+                      value: '${items.length}',
+                    ),
+                    _SummaryStat(
+                      label: l10n.cachedMediaOwnUploads,
+                      value: '$pinnedCount',
+                    ),
                     _SummaryStat(
                       label: l10n.cachedMediaFromPeers,
                       value: '${items.length - pinnedCount}',
                     ),
-                    _SummaryStat(label: l10n.cachedMediaTotal, value: _formatBytes(totalBytes)),
+                    _SummaryStat(
+                      label: l10n.cachedMediaTotal,
+                      value: _formatBytes(totalBytes),
+                    ),
                   ],
                 ),
               ),
@@ -111,7 +127,10 @@ class CachedMediaScreen extends ConsumerWidget {
                         item: items[i],
                         icon: _iconFor(items[i].mimeType),
                         formatBytes: _formatBytes,
-                        formatAge: _formatAge,
+                        formatAge: (int seconds) => _formatAge(
+                          seconds,
+                          ageLocale,
+                        ),
                       ),
                     ],
                   ],
@@ -177,7 +196,9 @@ class _MediaRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
-    final shaShort = item.sha256.length > 8 ? item.sha256.substring(0, 8) : item.sha256;
+    final shaShort = item.sha256.length > 8
+        ? item.sha256.substring(0, 8)
+        : item.sha256;
     final authorShort = item.authorPub.length > 8
         ? item.authorPub.substring(0, 8)
         : item.authorPub;
@@ -237,7 +258,11 @@ class _PinBadge extends StatelessWidget {
       ),
       child: Text(
         pinned ? l10n.cachedMediaMineBadge : l10n.cachedMediaBadge,
-        style: TextStyle(color: color, fontSize: 9, fontWeight: FontWeight.bold),
+        style: TextStyle(
+          color: color,
+          fontSize: 9,
+          fontWeight: FontWeight.bold,
+        ),
       ),
     );
   }

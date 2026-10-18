@@ -78,8 +78,11 @@ void main() {
         }
       }
     }
-    expect(violations, isEmpty,
-        reason: 'Use HyfaeTokens — a raw hex color is a second theme.');
+    expect(
+      violations,
+      isEmpty,
+      reason: 'Use HyfaeTokens — a raw hex color is a second theme.',
+    );
   });
 
   test('no deprecated withOpacity calls', () {
@@ -93,15 +96,61 @@ void main() {
         }
       }
     }
-    expect(violations, isEmpty,
-        reason: 'withOpacity is deprecated; use .withValues(alpha: ...).');
+    expect(
+      violations,
+      isEmpty,
+      reason: 'withOpacity is deprecated; use .withValues(alpha: ...).',
+    );
+  });
+
+  test('no hand-rolled relative timestamps outside the locale seam', () {
+    // The screenshot pass turned up THREE private relative-time
+    // formatters (post cards, wiki teasers, the cached-media list), each
+    // hardcoding English `m ago` / `hr ago` / `d ago` — so the most-seen
+    // string in the app read `290d ago` on the Czech build. It is the
+    // defect relative_time.dart's header describes, re-invented per
+    // screen because the sanctioned seam offered only the long form (it
+    // has formatRelativeCompact now).
+    //
+    // This is a source rule because nothing else can see it: no ARB key
+    // covers a hardcoded English word, no string sweep finds it, and a
+    // monolingual reviewer reads right past it.
+    final RegExp englishAgo = RegExp(r"ago\s*'");
+    final List<String> violations = <String>[];
+    for (final File f in sources) {
+      // Generated localizations ARE shipped copy, in every language.
+      if (f.path.contains('l10n${Platform.pathSeparator}generated')) {
+        continue;
+      }
+      int n = 0;
+      for (final String line in f.readAsLinesSync()) {
+        n++;
+        final String t = line.trim();
+        if (t.startsWith('//') || t.startsWith('*') || t.startsWith('///')) {
+          continue;
+        }
+        if (englishAgo.hasMatch(line)) {
+          violations.add('${f.path}:$n');
+        }
+      }
+    }
+    expect(
+      violations,
+      isEmpty,
+      reason:
+          'Relative time renders through formatRelative / '
+          'formatRelativeCompact (shared/l10n/relative_time.dart) or the '
+          'RelativeTimestamp widget, all of which are handed the active '
+          'language. A literal "ago" is English under every locale.',
+    );
   });
 
   test('no one-sided borders outside the reviewed allowlist', () {
     final List<String> violations = <String>[];
     for (final File f in sources) {
-      if (_oneSidedBorderAllowlist
-          .contains(f.path.split(Platform.pathSeparator).last)) {
+      if (_oneSidedBorderAllowlist.contains(
+        f.path.split(Platform.pathSeparator).last,
+      )) {
         continue;
       }
       int n = 0;
@@ -115,9 +164,13 @@ void main() {
         }
       }
     }
-    expect(violations, isEmpty,
-        reason: 'Full hairline Border.all or surface separation — status '
-            'by icon + text, never a one-sided color bar.');
+    expect(
+      violations,
+      isEmpty,
+      reason:
+          'Full hairline Border.all or surface separation — status '
+          'by icon + text, never a one-sided color bar.',
+    );
   });
 
   test('zero emoji in sources', () {
@@ -131,40 +184,49 @@ void main() {
         }
       }
     }
-    expect(violations, isEmpty,
-        reason: 'Icons are IconData, never emoji (the doctrine\'s '
-            'number-one generated-work tell).');
+    expect(
+      violations,
+      isEmpty,
+      reason:
+          'Icons are IconData, never emoji (the doctrine\'s '
+          'number-one generated-work tell).',
+    );
   });
 
-  test('fontSize literals outside the token files never grow (the ratchet)',
-      () {
-    int count = 0;
-    final List<String> firstHits = <String>[];
-    for (final File f in sources) {
-      if (_tokenFiles.contains(f.path.split(Platform.pathSeparator).last)) {
-        continue;
-      }
-      int n = 0;
-      for (final String line in f.readAsLinesSync()) {
-        n++;
-        if (line.contains('fontSize:')) {
-          count++;
-          if (firstHits.length < 5) firstHits.add('${f.path}:$n');
+  test(
+    'fontSize literals outside the token files never grow (the ratchet)',
+    () {
+      int count = 0;
+      final List<String> firstHits = <String>[];
+      for (final File f in sources) {
+        if (_tokenFiles.contains(f.path.split(Platform.pathSeparator).last)) {
+          continue;
+        }
+        int n = 0;
+        for (final String line in f.readAsLinesSync()) {
+          n++;
+          if (line.contains('fontSize:')) {
+            count++;
+            if (firstHits.length < 5) firstHits.add('${f.path}:$n');
+          }
         }
       }
-    }
-    // The pre-token UI's debt, held not grown. When a migration lowers
-    // the real count, lower _maxFontSizeLiterals with it; at zero,
-    // replace this with expect(count, 0).
-    expect(count, lessThanOrEqualTo(_maxFontSizeLiterals),
-        reason: 'New UI composes HyfaeText styles; a raw fontSize: is '
+      // The pre-token UI's debt, held not grown. When a migration lowers
+      // the real count, lower _maxFontSizeLiterals with it; at zero,
+      // replace this with expect(count, 0).
+      expect(
+        count,
+        lessThanOrEqualTo(_maxFontSizeLiterals),
+        reason:
+            'New UI composes HyfaeText styles; a raw fontSize: is '
             'legacy debt (currently ${firstHits.join(', ')}, ...). Either '
             'use the token styles or lower the ratchet only ever '
-            'downward.');
-  });
+            'downward.',
+      );
+    },
+  );
 
-  test('HyfaeText styles carry no off-scale overrides in their own file',
-      () {
+  test('HyfaeText styles carry no off-scale overrides in their own file', () {
     // The token file's own sizes are the scale: 22/16/14/13/12/11. This
     // pins it, so a new "just one more size" needs a token decision,
     // not a drive-by.

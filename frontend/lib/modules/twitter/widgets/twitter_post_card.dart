@@ -18,9 +18,9 @@ import '../../../shared/providers/pinned_tags_provider.dart';
 import '../../../shared/providers/post_labels_provider.dart';
 import '../../../shared/providers/tag_counts_provider.dart';
 import '../../../shared/theme/app_theme.dart';
-import '../../../shared/utils/datetime_utils.dart';
 import '../../../shared/widgets/action_button.dart';
 import '../../../shared/widgets/add_context_sheet.dart';
+import '../../../shared/widgets/relative_timestamp.dart';
 import 'moderation_sheet.dart';
 import 'tag_repair_sheet.dart';
 import '../../../shared/widgets/avatar_widget.dart';
@@ -520,9 +520,17 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                           widget.post.author.nickname ?? 'anon',
                           style: HyfaeText.heading.copyWith(height: 1.2),
                         ),
-                        Text(
-                          DateTimeUtils.timeAgo(display.timestamp),
+                        // The shared, localized timestamp seam - not
+                        // `DateTimeUtils.timeAgo`, which hardcoded
+                        // `290d ago` in English whatever the UI language
+                        // was (the Czech build's cards said so, and the
+                        // card timestamp is the most-seen string in the
+                        // app). Compact because this row is dense; the
+                        // short tables carry the locale's own plurals.
+                        RelativeTimestamp(
+                          when: display.timestamp,
                           style: HyfaeText.caption,
+                          compact: true,
                         ),
                         // The declared-language chip (i18n ticket 03):
                         // an author-asserted NIP-32 label, uppercase
@@ -865,6 +873,18 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                   },
                 ),
               ),
+              // Releasing the drag IS the submission - there is no
+              // button - so the panel says so. A grid with a dot on it
+              // and no instruction reads as decoration, and the
+              // screenshot pass saw exactly that.
+              const SizedBox(height: HyfaeTokens.space2),
+              Text(
+                l10n.compassDragHint,
+                style: HyfaeText.caption.copyWith(
+                  color: HyfaeTokens.textSecondary,
+                ),
+                textAlign: TextAlign.center,
+              ),
             ],
 
             // Attached wiki article(s), if this post has been escalated to wiki
@@ -890,62 +910,66 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                   top: BorderSide(color: HyfaeTokens.outline, width: 0.5),
                 ),
               ),
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: <Widget>[
-                    // Rate button (opens the compass)
-                    ActionButton(
-                      icon: Icons.tune,
-                      label: l10n.postActionRate,
-                      onPressed: toggleRatingPanel,
+              // A Wrap, not a horizontally scrolling Row. Six labeled
+              // actions never fit a phone, and a scroll viewport of
+              // fixed-width children cuts WHICHEVER button straddles the
+              // card edge - at rest, at every width, with no fade to
+              // explain it. At 280 the screenshot showed "Imp" for
+              // Improve with the three entries behind it (wiki escalation
+              // and tag repair, i.e. the idea-space doors) reachable
+              // only by guessing that the row scrolls. Wrapping costs a
+              // line or two of height on narrow screens and makes every
+              // entry visible on all of them.
+              child: Wrap(
+                spacing: 12,
+                runSpacing: 2,
+                children: <Widget>[
+                  // Rate button (opens the compass)
+                  ActionButton(
+                    icon: Icons.tune,
+                    label: l10n.postActionRate,
+                    onPressed: toggleRatingPanel,
+                  ),
+                  // Thread (was "Reply") — always visible, opens/retargets the thread
+                  ActionButton(
+                    icon: Icons.chat_bubble_outline,
+                    label: l10n.postActionThread(_groupReplyCount),
+                    onPressed: navigateToThread,
+                  ),
+                  // Improve — always visible, jumps straight into the wiki editor
+                  ActionButton(
+                    icon: Icons.auto_fix_high_outlined,
+                    label: l10n.postActionImprove,
+                    onPressed: openWikiEscalation,
+                  ),
+                  // Quote/Repost
+                  ActionButton(
+                    icon: Icons.repeat,
+                    label: '$_groupRepostCount',
+                    onPressed: showQuoteDialog,
+                  ),
+                  // Add Context
+                  ActionButton(
+                    icon: Icons.add_comment_outlined,
+                    label: l10n.postActionContext,
+                    onPressed: () => AddContextSheet.show(
+                      context,
+                      postId: widget.post.id,
+                      targetNickname: widget.post.author.nickname ?? 'anon',
+                      targetContent: widget.post.content,
                     ),
-                    const SizedBox(width: 12),
-                    // Thread (was "Reply") — always visible, opens/retargets the thread
-                    ActionButton(
-                      icon: Icons.chat_bubble_outline,
-                      label: l10n.postActionThread(_groupReplyCount),
-                      onPressed: navigateToThread,
+                  ),
+                  // Tag Repair
+                  ActionButton(
+                    icon: Icons.label_outline,
+                    label: l10n.postActionTags,
+                    onPressed: () => TagRepairSheet.show(
+                      context,
+                      postId: widget.post.id,
+                      currentTags: widget.post.tags,
                     ),
-                    const SizedBox(width: 12),
-                    // Improve — always visible, jumps straight into the wiki editor
-                    ActionButton(
-                      icon: Icons.auto_fix_high_outlined,
-                      label: l10n.postActionImprove,
-                      onPressed: openWikiEscalation,
-                    ),
-                    const SizedBox(width: 12),
-                    // Quote/Repost
-                    ActionButton(
-                      icon: Icons.repeat,
-                      label: '$_groupRepostCount',
-                      onPressed: showQuoteDialog,
-                    ),
-                    const SizedBox(width: 12),
-                    // Add Context
-                    ActionButton(
-                      icon: Icons.add_comment_outlined,
-                      label: l10n.postActionContext,
-                      onPressed: () => AddContextSheet.show(
-                        context,
-                        postId: widget.post.id,
-                        targetNickname: widget.post.author.nickname ?? 'anon',
-                        targetContent: widget.post.content,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    // Tag Repair
-                    ActionButton(
-                      icon: Icons.label_outline,
-                      label: l10n.postActionTags,
-                      onPressed: () => TagRepairSheet.show(
-                        context,
-                        postId: widget.post.id,
-                        currentTags: widget.post.tags,
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           ],

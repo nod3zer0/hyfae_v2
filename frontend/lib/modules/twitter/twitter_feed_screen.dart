@@ -241,6 +241,12 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
   @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
+    // The tag whose slice is open, if any: the pinned title and the
+    // rail's selected chip must read from one source, or the two places
+    // that name the current view can disagree.
+    final String? activeTag = _slice is _TagSlice
+        ? (_slice as _TagSlice).tag
+        : null;
     final pinnedTags = ref.watch(pinnedTagsProvider);
     // The census behind the rail's counts (ticket 10): a count is entry
     // into the idea space, never a moderation statement.
@@ -292,11 +298,17 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
       understood,
     );
     final bool loading = feedState.loading && feedState.posts.isEmpty;
-    final bool empty =
-        !loading &&
-        readablePosts.isEmpty &&
-        (!showingAll || !ref.watch(wikiTeaserProvider).loading) &&
-        (!showingAll || ref.watch(wikiTeaserProvider).articles.isEmpty);
+    // No readable posts IS the empty state, wiki teasers or not. The
+    // teasers are content riding above the list, never a substitute for
+    // the state that explains the screen and carries the cold-start
+    // affordances (interest picker, discover people): the gate here
+    // suppressed the WHOLE empty state whenever the node held a wiki
+    // article, so a fresh device whose relay delivered articles before
+    // posts showed one teaser card and a void - no message, no picker,
+    // no door anywhere (the screenshot pass photographed it). The empty
+    // copy names posts ("No posts yet"), so it stays true beside a
+    // wiki card.
+    final bool empty = !loading && readablePosts.isEmpty;
 
     // The tag feed is COMPOSED by the backend now (main-functions
     // ticket 04): the dials ride post.feed's rank params as
@@ -377,7 +389,35 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
           SliverAppBar(
             pinned: true,
             floating: true,
-            title: Text('hyfae', style: HyfaeText.title),
+            // The slice names itself in the one piece of chrome that
+            // cannot scroll away. The rail chip below marks the open tag
+            // as selected; the screenshot pass judged that too quiet —
+            // opening a tag changed only the posts underneath, so the
+            // pinned title states the context outright (Material's own
+            // convention: the title IS the current view). Two lines the
+            // app bar measures itself, so a large system text scale
+            // grows the header instead of overflowing a fixed banner.
+            title: activeTag == null
+                ? Text('hyfae', style: HyfaeText.title)
+                : Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        l10n.feedTagSliceReading,
+                        style: HyfaeText.caption.copyWith(
+                          color: HyfaeTokens.textSecondary,
+                        ),
+                      ),
+                      Text(
+                        '#$activeTag',
+                        style: HyfaeText.title.copyWith(
+                          color: HyfaeTokens.accent,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
             actions: <Widget>[
               IconButton(
                 tooltip: l10n.feedSearchArticlesTooltip,
@@ -407,7 +447,7 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
             child: _TagRail(
               pinnedTags: pinnedTags,
               tagCounts: tagCounts,
-              activeTag: _slice is _TagSlice ? (_slice as _TagSlice).tag : null,
+              activeTag: activeTag,
               friendsActive: _slice is _FriendsSlice,
               discoveryActive: _slice is _DiscoverySlice,
               homeActive: _slice is _HomeSlice,
@@ -562,6 +602,17 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
                 ),
               };
             }, childCount: feedItems.length),
+          ),
+          // The FAB band. Without trailing air the LAST card cannot
+          // scroll clear of the floating row, so its action bar (rate,
+          // thread, improve, repost - every way to act on a post) sits
+          // under two buttons with no scroll left to free it. The 280dp
+          // capture showed the row over card body text; the tail is the
+          // same overlap with nowhere to go.
+          const SliverToBoxAdapter(
+            child: SizedBox(
+              height: HyfaeTokens.space6 * 2 + HyfaeTokens.space2,
+            ),
           ),
         ],
       ),
@@ -1041,9 +1092,38 @@ class _TagRail extends StatelessWidget {
         vertical: HyfaeTokens.space1,
       ),
       child: SingleChildScrollView(
+        // Keyed by the open slice: a ScrollPosition survives a rebuild,
+        // so a rail the reader scrolled earlier keeps that offset when a
+        // slice inserts its identity chip at the rail's HEAD - and the
+        // chip arrives partly off screen. tag_slice_cs.png showed exactly
+        // that: "cultivation" with its `#` past the left edge, i.e. the
+        // one affordance that answers "which tag am I reading?" arriving
+        // half-erased. A new key starts a new position at zero; scrolling
+        // within one unchanged slice is untouched.
+        key: ValueKey<String>('tag-rail:${activeTag ?? 'slice'}'),
         scrollDirection: Axis.horizontal,
         child: Row(
           children: <Widget>[
+            // "You are here". Tapping a tag chip on a post (or an
+            // activity card) switches the slice without adding anything
+            // to this rail, so the open slice had NO identity: the
+            // tag_slice.png capture showed a page of posts with no chip
+            // selected and no tag named — a reader could not tell which
+            // tag they were reading, nor even that they were in a slice
+            // rather than the feed they came from. Leading position so it
+            // survives the rail's horizontal scroll at 280dp, and the X
+            // is the way out (status by icon + text, not fill colour
+            // alone).
+            if (activeTag != null) ...<Widget>[
+              _railChip(
+                label: '#$activeTag',
+                active: true,
+                onTap: () => onTag(activeTag!),
+                onDelete: onHome,
+                deleteTooltip: l10n.feedRailLeaveTag,
+              ),
+              const SizedBox(width: HyfaeTokens.space2),
+            ],
             // Home (ticket 11, change C): all subscribed tags' posts
             // merged into one feed — the first position, the default
             // answer to "where do I look".
@@ -1101,7 +1181,36 @@ class _TagRail extends StatelessWidget {
     required bool active,
     required VoidCallback onTap,
     VoidCallback? onLongPress,
+
+    /// Renders the chip's exit: a labelled close target that LEAVES the
+    /// state the chip names, rather than a selection marker that only
+    /// says "you are here" and offers no way back.
+    VoidCallback? onDelete,
+    String? deleteTooltip,
   }) {
+    // The chip's exit, built once so the labelled and unlabelled shapes
+    // cannot drift: an icon-only control without a name is unlabeled to
+    // a screen reader, so it is never rendered bare.
+    final Widget? deleteTarget = onDelete == null
+        ? null
+        : GestureDetector(
+            onTap: onDelete,
+            child: Padding(
+              padding: const EdgeInsets.all(HyfaeTokens.space1),
+              child: Icon(
+                Icons.close,
+                // 16 + 4 padding on each side: a 24dp target, the floor
+                // a tap target gets to be hit by a thumb.
+                size: 16,
+                color: active ? HyfaeTokens.accent : HyfaeTokens.textSecondary,
+              ),
+            ),
+          );
+    final Widget? deleteControl = deleteTarget == null
+        ? null
+        : deleteTooltip == null
+        ? deleteTarget
+        : Tooltip(message: deleteTooltip, child: deleteTarget);
     return GestureDetector(
       onTap: onTap,
       onLongPress: onLongPress,
@@ -1118,11 +1227,17 @@ class _TagRail extends StatelessWidget {
             width: 0.5,
           ),
         ),
-        child: Text(
-          label,
-          style: HyfaeText.label.copyWith(
-            color: active ? HyfaeTokens.accent : HyfaeTokens.textSecondary,
-          ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Text(
+              label,
+              style: HyfaeText.label.copyWith(
+                color: active ? HyfaeTokens.accent : HyfaeTokens.textSecondary,
+              ),
+            ),
+            if (deleteControl != null) deleteControl,
+          ],
         ),
       ),
     );
