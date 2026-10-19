@@ -66,6 +66,21 @@ Two run-tuning bugs the smoke runs caught, both fame5-config fixes:
 The overnight run (runs/fame5/) launched 2026-10-20 01:05, 8h
 duration.
 
+## Overnight run observation (2026-10-20 ~04:10, turn 3105)
+
+Vote success collapsed in hour four (25 fails, 1 success; 36OK/37fail
+total). Failure labelers include "you honor", "system", "mod", "you":
+personas were reading the APPLIED flag line ("; you honor: spam
+(tally ...)") as a votable flag and inventing a labeler from its
+wording — as more flags reached applied tier, more prompts carried
+the line and late-run votes increasingly misfired. The run cannot be
+hot-patched (the prompt lives in the launched binary); the
+correctly-attributed undecided-line votes (36 landed) still exceed
+fame4's zero by any measure. Post-run fix (committed during the run,
+affects the next run only): the applied line now reads "applied for
+you: %s (settled, tally ...)" — "settled" says there is no vote to
+cast, and no name-shaped phrase precedes the value.
+
 ## Open questions / follow-ups
 
 - fame4-read-test showed rotation working; the fame5 overnight run is

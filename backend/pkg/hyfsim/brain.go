@@ -303,7 +303,7 @@ func (b *LLMBrain) verdictMarker(ctx context.Context, p *Persona, d *Driver, pos
 	var sb strings.Builder
 	sb.WriteString(" [flags")
 	for _, a := range labels.Applied {
-		sb.WriteString(fmt.Sprintf("; you honor: %s (tally %.1f", a.Value, a.Tally))
+		sb.WriteString(fmt.Sprintf("; applied for you: %s (settled, tally %.1f", a.Value, a.Tally))
 		if cs := carriers[a.Value]; len(cs) > 0 {
 			sb.WriteString(" — by " + strings.Join(cs, ", "))
 		}
