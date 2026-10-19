@@ -154,7 +154,11 @@ func (b *LLMBrain) notableEvents(ctx context.Context, p *Persona) string {
 // observation names what remains — blurred cards, and each post's
 // applied/prompted label tiers with flaggers rendered by name and
 // weight, so a persona can second or dissent a flag via
-// moderation.vote.
+// moderation.vote. Rendering a post into the prompt is also the
+// persona reading it: the rendered ids are reported to post.markRead,
+// so the next observation serves the next page (ADR 0031) — the
+// attention model a real viewport has, which repeated identical feeds
+// never gave the sim.
 func (b *LLMBrain) observe(ctx context.Context, p *Persona, d *Driver) string {
 	var feed struct {
 		Posts []struct {
@@ -194,6 +198,7 @@ func (b *LLMBrain) observe(ctx context.Context, p *Persona, d *Driver) string {
 	}
 
 	var sb strings.Builder
+	seen := make([]string, 0, len(feed.Posts))
 	for i, post := range feed.Posts {
 		who := post.Note.Author.Node.Pubkey
 		if name := d.world.personaName(who); name != "" {
@@ -213,9 +218,26 @@ func (b *LLMBrain) observe(ctx context.Context, p *Persona, d *Driver) string {
 		compass += b.verdictMarker(ctx, p, d, post.Note.ID)
 		fmt.Fprintf(&sb, "%d. [%s] %s (tags: %s)%s\n    %q\n",
 			i+1, post.Note.ID, who, strings.Join(post.Note.Tags, ", "), compass, clip(post.Note.Content, 140))
+		seen = append(seen, post.Note.ID)
 	}
 	if sb.Len() == 0 {
 		return "(your feed is empty)"
+	}
+	// The observation IS the viewport (ADR 0031): the posts rendered
+	// into this prompt are the ones the persona has now actually seen,
+	// so they are reported read and the NEXT observation serves a
+	// different page. Best-effort by design — a failed report leaves
+	// the feed unrotated, never a failed turn — and snapshot, report,
+	// and MCP feed reads never mark anything (they measure, they do
+	// not attend).
+	if len(seen) > 0 {
+		var marked struct {
+			Marked int `json:"marked"`
+		}
+		if err := p.ActJSON(ctx, "post", "markRead", map[string]any{"postIds": seen}, &marked); err != nil {
+			_ = d.log.Append(Event{Kind: EventObserve, Persona: p.Name, Turn: d.turns.load(),
+				Module: "post", Op: "markRead", Err: err.Error()})
+		}
 	}
 	return sb.String()
 }
