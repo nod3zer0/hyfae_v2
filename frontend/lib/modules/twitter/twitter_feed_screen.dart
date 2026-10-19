@@ -1192,7 +1192,7 @@ class _TagRail extends StatelessWidget {
               icon: const Icon(Icons.add_circle_outline),
               color: HyfaeTokens.textSecondary,
               iconSize: 20,
-              tooltip: l10n.feedJoinUniverseTooltip,
+              tooltip: l10n.feedAddTagTooltip,
             ),
           ],
         ),

@@ -26,8 +26,8 @@ What each kit gate becomes here:
 
 | Kit gate (browser) | Flutter equivalent | Enforced by |
 |---|---|---|
-| Contrast on computed styles | WCAG ratio computed from the token values themselves — exact, because every color IS a token | `test/theme_contrast_test.dart` |
-| `lint_hardcodes` (raw hex/px in CSS) | no raw `Color(0x...)`, no `fontSize:` literals outside the token files | `test/design_doctrine_guard_test.dart` |
+| Contrast on computed styles | WCAG ratio computed from the token values themselves — exact, because every color IS a token. Since 2026-10-19 the test also *reads* `AppTheme.darkTheme` instead of transcribing it, so the pairs asserted are the ones the theme actually composes (a fill and a tier the app still uses) | `test/theme_contrast_test.dart` |
+| `lint_hardcodes` (raw hex/px in CSS) | no raw `Color(0x...)`, no `fontSize:` literals outside the token files, and the 11px floor applied *inside* the token files too | `test/design_doctrine_guard_test.dart` |
 | One-sided accent-border tell | no `Border(left:/right:/top:/bottom:)` on cards | same guard (allowlist below) |
 | `check_no_emoji` (web extensions) | same scan over `.dart` sources | same guard |
 | Render-and-look (screenshots) | `flutter test integration_test -d linux`: the desktop embed renders with real fonts and the real rasterizer (widget tests draw the fake test font — solid boxes); PNGs land in `frontend/.screenshots/` and get looked at | `integration_test/screenshot_test.dart` + a review pass that reads the PNGs |
@@ -132,7 +132,12 @@ In the app:
   user must READ", and the line carrying "Two days longer than I would
   have guessed…" wore it over `accentGlow`: **1.84:1** as measured. The
   band went rather than being re-colored, because even the correct tier
-  on it measures **3.87:1** — no text color rescues that surface.
+  on it measured **3.87:1** — no text color rescued that surface. That one
+  figure is history now: the palette decision lifted the same pairing to
+  **5.53:1**, both printed side by side every run. The band still stays gone,
+  on the other reason in this entry, which no token value moves — an accent
+  band is the loudest thing on a list where most rows are unread, so the list
+  read as *selected*.
   Unread is now carried by the accent icon, the bold title and the dot
   (three signals, two of them not color), which also stops the read row
   looking switched-off. Pinned twice: the pair in
@@ -172,9 +177,16 @@ In the app:
   artifact's own assertion. Recorded and NOT swept: dialog body copy
   elsewhere uses `textMuted` the same way (`twitter_post_card.dart`'s
   discard dialog, `tag_repair_sheet`'s explainer, `tag_alias_sheet`),
-  none of it in the current artifact set, all of it downstream of the
-  palette decision owed below. Raising `textTertiary` is that decision;
-  repainting each site is a hundred of them.
+  none of it in the current artifact set. The prescription written here at the
+  time named the wrong tier: it said "raising `textTertiary` is that decision",
+  and the decision raised `textSecondary` and left the decoration tier exactly
+  where it is (§ *The palette decision, taken*). What that leaves is a sweep
+  rather than a decision — the tier these sites belong on is now legal on every
+  fill, so each one is a single token swap — but a sweep no gate can rank,
+  because the same token legitimately paints a close glyph, a chip's delete
+  icon and an input hint. It stays owed, and it stays counted at the figure in
+  § *The remainder, named so it is not mistaken for done* rather than
+  re-counted here: two numbers for one population is how a count drifts.
 - **The activity card had a void where its composition should be.** Its
   count and its Join button each had a line to themselves, and the
   button's 48dp tap minimum under three short lines left ~90px of
@@ -309,15 +321,28 @@ user's finger controls. Measured over the worst composite the drag produces
 | pairing | on red tint | on accent tint |
 | --- | --- | --- |
 | as shipped (`textTertiary`, 8px) | 1.79:1 | — |
-| `textSecondary` (the reflex) | 3.76:1 | 3.58:1 |
+| the reflex, **as the tier then read** (`#7A8572`) | 3.76:1 | 3.58:1 |
+| the reflex, as the tier reads now | 5.38:1 | 5.11:1 |
 | `textPrimary` (what shipped) | 10.54:1 | 10.02:1 |
 
-So the reflex tier **fails AA here**, on small text over a 12–15% tint, in a
+So the reflex tier **failed AA there**, on small text over a 12–15% tint, in a
 test file that had been measuring `textSecondary` against flat surfaces all
-week and passing. Two rules come out of that: measure the pair against the
-composite the user actually sees, not the token's nominal surface; and small
-text is not exempt from being content — it is *less* able to survive a thin
-margin, not more.
+week and passing — and the third row exists because that sentence now needs its
+past tense saying out loud. The palette decision moved this pairing from 3.76 to
+5.38 without anyone touching the compass, which is the sharper version of the
+lesson: **"fails AA" is not a property of a tier, only of a pair, and a pair
+has two tokens that can both change.** Both rows are printed every run, the old
+one labelled with the hex the tokens file no longer contains.
+
+What did not change is where the legend ships. `textPrimary` stays, and for the
+reason the test carries in its own comment rather than in this table: the
+secondary tier clears the tint now by 0.6–0.9, on two blends picked by hand from
+the ends of one slider over one card fill, and a legend that is readable only at
+the exact worst case is one palette nudge from invisible. Two rules come out of
+that, and neither is about this legend: measure the pair against the composite
+the user actually sees, not the token's nominal surface; and small text is not
+exempt from being content — it is *less* able to survive a thin margin, not
+more.
 
 ### The ratchet had stopped being a ratchet
 
@@ -337,9 +362,10 @@ captures is a tier nobody reviews.
 - ~~The notification center's unread treatment (`accentGlow` fill)~~ —
   **no longer a taste-note**: it stopped being an opinion the moment it
   measured 1.84:1 under the preview line. Dropped, not repainted (see
-  the second-pass ledger). The `textSecondary` palette decision below is
-  still owed and untouched — removing a translucent fill at one call
-  site changes no token value.
+  the second-pass ledger). The `textSecondary` palette decision it pointed at
+  has since been taken (§ *The palette decision, taken*); it moved the tier
+  rather than restoring the band, and the band stays gone on the honesty
+  reason — the leg that never depended on a value.
 
 ## What the fourth screenshot pass found (2026-10-19)
 
@@ -358,7 +384,15 @@ No gate had ever paired them, because every other accent case in
 `theme_contrast_test.dart` measures accent *text* against a *surface* token.
 The fill is opaque, so there is no blend to argue about. Printed by the
 test: `accentDim is #4a6836`, `label on a selected chip: accent 2.17:1,
-textSecondary 1.63:1, bg 3.04:1, chipLabelSelected 4.57:1`.
+textSecondary 2.33:1, bg 3.04:1, chipLabelSelected 4.57:1`, and the figure the
+original choice was made against - `the same label on the OLD textSecondary
+(#7a8572): 1.63:1`. Those two secondary figures are the palette decision
+passing through this entry: the tier lifted 1.63 → 2.33 and is **still under
+AA**, because a mid-tone fill does not care how bright the text tier got. The
+test asserts that now (*the tier lift does not reach a mid-tone fill*), which is
+what stops the next pass re-deriving "secondary is AA everywhere now, use it"
+from the AA group's own success - true of every fill except the one this chip
+is.
 
 Three things worth keeping from it:
 
@@ -387,18 +421,25 @@ The fourth pass looked at the sheets and the cards (`menu_sheet`,
 `cold_start_cs`, `feed_scrolled`, `tag_slice`) and found the same line of
 copy written the same way in seven places: content styled "secondary" on a
 raised fill where secondary does not hold, then answered by dropping to the
-decoration tier because secondary "looked wrong there". The table the
-contrast test now prints every run:
+decoration tier because secondary "looked wrong there". This is the table as
+it printed then - the middle column is what the pass was arguing with, and it
+is that column which ended the pass on a palette question:
 
-| fill | tertiary | secondary | primary |
+| fill | tertiary | secondary (then) | primary |
 |---|---|---|---|
 | `surfaceHigh` (cards, input fills, menu tiles, the sheets' old fill) | 2.05 | 4.30 | 12.06 |
 | `surface` (sheets, the page behind lists) | 2.20 | 4.62 | 12.93 |
 | `spore` (synthetic cards, the language flag's pill) | 1.61 | 3.39 | 9.48 |
 
-Read it as a rule and the fixes write themselves: **on `bg` and `surface`
-the secondary tier is free; on a raised fill there is exactly one tier that
-holds, and it is the reading tier.** So:
+Read as it stood, the rule was: **on `bg` and `surface` the secondary tier is
+free; on a raised fill there is exactly one tier that holds, and it is the
+reading tier.** The palette has since moved (§ *The palette decision, taken*):
+the test now prints a second, labelled row with the middle column at **6.60 /
+6.15 / 5.68 / 4.84** over `surface`, `surfaceHigh`, `surfaceHighest`, `spore`.
+So the first half of that rule is obsolete and the second half is what
+survives it - **the tertiary column did not move and still holds nowhere, and
+the fill a line lands on still decides what that line may wear.** Acting on
+the first half as it read at the time, the pass moved:
 
 - menu tile subtitles (the line that explains what "bazaar" and "swarm"
   are), the subscription counts, the aggregate member list, the tag
@@ -419,7 +460,12 @@ holds, and it is the reading tier.** So:
 - **Icons and text have different bars, and the ledger should say so.**
   WCAG asks 3:1 for a meaningful graphic and 4.5:1 for text.
   `textSecondary` on `spore` (3.39) clears the first and not the second,
-  which is why the tuning card's icon stayed and its question moved.
+  which is why the tuning card's icon stayed and its question moved. That
+  pair now measures 4.84 and clears both, so the example has been eaten by
+  the palette decision and the rule is all that is left of it - which is the
+  right outcome, because the rule was never about this pair: a graphic and a
+  sentence on one fill still have different floors, and 3:1 has never once
+  been a pass for copy.
 
 ### The sheets were painted one level too high
 
@@ -429,10 +475,14 @@ holds, and it is the reading tier.** So:
 the same color as the sheet it sat in, and only its hairline said a field
 was there. The layer order this app draws is page (`bg`) → sheet
 (`surface`) → card and field (`surfaceHigh`); both sheets skipped a level,
-which flattened the top two and - the part that mattered more - put every
-caption-tier line inside them under AA by construction, since secondary is
-4.30 on `surfaceHigh` and 4.62 on `surface`. One constant, `_sheetFill`,
-carries both reasons so the next sheet inherits the decision.
+which flattened the top two and - the part that mattered *then* - put every
+caption-tier line inside them under AA by construction, since secondary was
+4.30 on `surfaceHigh`. The palette decision has made the contrast half of
+that sentence moot, and what survives is the half that never depended on a
+value: **a field the same color as the sheet holding it is invisible whatever
+tier it wears.** So the ladder is asserted rather than trusted - page < sheet
+< card/field < tallest, in luminance, in `theme_contrast_test.dart` - and one
+constant, `_sheetFill`, carries the decision so the next sheet inherits it.
 
 ### Type hierarchy that pointed the wrong way
 
@@ -494,12 +544,129 @@ figure below is a `grep -c` on `lib/` excluding the token files and
   which is why the sweep followed the harness and stopped where the
   artifacts stop.
 
-What that leaves is **the palette decision, not two hundred more edits**:
-lighten `textSecondary` until it clears 4.5 on `surfaceHigh` and `spore`
-and the whole raised-fill population is fixed by one value, or keep the
-palette and accept that every screen that paints a card or a sheet has to
-be walked by eye. Both are defensible; the choice is not this file's to
-make, and it has been open since the first pass.
+## The palette decision, taken (2026-10-19)
+
+The item the fourth pass refused to decide on someone else's behalf has been
+decided, and it was decided in the tokens rather than in the screens:
+`HyfaeTokens.textSecondary` moved from `#7A8572` to `#97A091`. One value, and
+the raised-fill population that pass had been walking by eye stopped being a
+population.
+
+**The old value was a page color wearing a tier's name.** It cleared AA on the
+two flattest fills (4.96 on `bg`, 4.62 on `surface`) and failed all three
+raised ones (4.30 on `surfaceHigh`, 3.97 on `surfaceHighest`, 3.39 on `spore`
+- all five still printed every run under *what the OLD secondary tier cost*,
+because a decision nobody can re-measure is a story). Cards, sheets, input
+fills and synthetic cards are where captions actually live, so every screen
+the harness photographs had quietly hand-lifted its copy to `textPrimary` to
+stay readable, and the screens nobody photographs shipped sub-AA. That
+asymmetry is what made "walk every screen instead" the worse of the two
+options the fourth pass named: **the walk only covers the screens someone
+remembers to look at**, and the population it covers shrinks as the app grows.
+
+**The new value is set by the binding constraint, with margin, not at the
+line.** Lightening continued until the hardest fill clears rather than lands:
+`spore` is the constraint and measures **4.84** (bg 7.09, surface 6.60,
+surfaceHigh 6.15, surfaceHighest 5.68). Bringing `spore` to exactly 4.50 would
+have re-created the compass lesson inside the token itself: a 12-15% tint, one
+lighter card tier, or a fill nobody has added yet puts the tier back under AA,
+and a tier that is legal only on its best day is not a tier. The constraint
+gets headroom; the flat fills get a cushion.
+
+**The hierarchy the tier exists to create survives the lift**, and this is the
+figure any future "it looks too loud" argument has to be settled with:
+**1.96:1** below `textPrimary`, **3.00:1** above `textTertiary`, printed every
+run as *tier separation*. "Quieter" still means something in both directions,
+so nothing that was placed relative to the tier needed re-walking for the
+opposite reason. Contrast was never the scarce resource here, either - the
+scarce resource is a tier that means something.
+
+**What was deliberately not lifted: `textTertiary`.** It stays at 2.36 / 2.20
+/ 2.05 / 1.89 / 1.61 across the five fills, printed, asserted below 4.5 in the
+deviation group so it cannot drift upward by accident. The tier does one job -
+timestamps, routing metadata, chevrons, the marks that repeat a state rather
+than carry it - and "never put the decoration tier on text a user must READ"
+is an enforceable rule only while the tiers are measurably different. Lift it
+and the distinction dissolves into a style note. So the 206 tertiary
+references counted above are **not debt**: they are a tier doing its job, and
+the handful the sweep found doing someone else's job (a destination name, a
+row's subtitle, an empty state's sentence) got fixed at their call sites. That
+difference - between a tier and a gray - is the whole reason the decision
+moved one value and left the other alone.
+
+### The fix no screenshot could have caught
+
+The pass's most severe defect was in the **shell**, and no artifact in four
+passes had ever contained it: `AppTheme`'s `navigationBarTheme` and
+`navigationRailTheme` wore the decoration tier on all five destination names -
+the only text that says where a tap goes - at **2.20:1** on the bar's own
+`surface`. Every artifact photographs a screen; the bar is on the shell *below*
+every screen, so the rating-compass section's line - *a tier that only exists
+inside a surface nobody captures is a tier nobody reviews* - was true of the
+app's primary navigation, at a scale the compass it was written about did not
+have. Both bars now wear the content
+tier when unselected (6.60), and selection still does not rest on color: the
+filled-glyph swap and the accentGlow pill are the two signals that survive a
+bad display, the accent is the third.
+
+Two consequences, one taken and one named as owed:
+
+- **Taken: the theme is measured now, not copied.** `theme_contrast_test.dart`
+  has a group that reads `AppTheme.darkTheme` and pins the pairs the theme
+  actually composes - the bar's resolved unselected label against its own fill
+  (re-measured from the `WidgetStateProperty`, not from a value transcribed
+  into the test), the rail against the bar, the sheet fill's place in the
+  surface ladder, the tier and size of the text Material writes on the app's
+  behalf. Before that group, every theme-level number in this repo was
+  hand-copied out of `app_theme.dart`: change the theme and the test stayed
+  green while measuring a fill the app had stopped using. It is the
+  call-site-pin rule applied to a file that has no widgets to pump.
+- **Named, and not fixed: the harness still photographs no shell.** Closing it
+  properly means capturing `app.dart`'s own `Scaffold` with the engine and
+  router mounted, so the bar, the rail and the FAB row are in frame - a bigger
+  harness change than one shot is worth, and the theme pins above cover this
+  defect specifically. What stays open is the general hole, and it should be
+  read as a property of the review method rather than an oversight: **the
+  review set is screens, so anything the shell paints gets reviewed by
+  measurement or not at all.**
+
+### The floor the ratchet could not see
+
+Framework-authored text was the second half of the same blind spot, and it was
+protected by a gate rather than by a person: nobody selects `bodySmall` per
+screen - it is what Material renders for input helper text and trailing
+captions - so no review pass ever saw a choice being made, and it shipped at
+the decoration tier **and** at 10px. The 11px floor is guarded by the ratchet,
+and the ratchet **skips the token files**. That exclusion is correct for colors
+and was a hole for sizes: the one file permitted to set a size was the one file
+with no floor, and it used the room. `bodySmall` and `labelSmall` are 11px on
+the content tier now, and the guard has a floor check written for the token
+files specifically - the shape of the bug is worth keeping in mind, because
+nothing was ever wrong in the numbers: a gate with an exception carved for the
+material it polices reports green while the exception ships.
+
+### The alias layer forwards; it does not freeze
+
+Non-negotiable 2 used to call `HyfaeColors` an alias layer "kept so untouched
+legacy screens render unchanged", and that sentence is false in a way this
+decision exposed. `HyfaeColors.textDim` *is* `HyfaeTokens.textSecondary`; the
+alias carries the old vocabulary and forwards to the current values, so moving
+one token re-tinted every legacy screen that reads it - which is exactly how a
+hundred-odd call sites got fixed without editing them. The layer exists so
+those screens need no **edits**, never so they keep being painted the old way,
+and "unchanged" was ever true of the source, not of the pixels. The risk of the
+old wording is concrete: a future session that reads it as pixels restores the
+old look by re-freezing an alias (`textDim = Color(0xFF7A8572)`), and **no
+other gate here would notice**, since `app_theme.dart` is sanctioned to hold
+raw colors. So the direction of the map is a test now - *HyfaeColors forwards
+to HyfaeTokens instead of freezing it* - and the same test pins the naming
+hazard it has always carried: `textDim` is the content tier, `textMuted` is the
+decoration tier, which is not the ranking the English implies. **Read the map,
+never the name** - and if a name like `captionMuted` or `timestamp` reappears
+in `app_theme.dart`, it is a second vocabulary being born; the dead set that
+file used to export (five styles, zero readers, `timestamp` = 11px decoration)
+was deleted rather than kept as a courtesy, because a plausible name is how a
+doctrine-bypassing choice survives a palette fix.
 
 ## The five non-negotiables, in this repo
 
@@ -508,10 +675,13 @@ make, and it has been open since the first pass.
    Destructive actions wear `HyfaeTokens.red` at every site they appear
    (trigger AND confirm). A blue Delete is a bug here too.
 2. **One theme, one source of truth.** `HyfaeColors`
-   (`app_theme.dart`) is a sanctioned alias layer kept so untouched legacy
-   screens render unchanged — new surface code uses `HyfaeTokens` /
-   `HyfaeText` directly. Raw `TextStyle(fontSize: ..., color: ...)` is
-   legacy debt, not a style choice.
+   (`app_theme.dart`) is a sanctioned alias layer that **forwards** to
+   `HyfaeTokens` — it exists so untouched legacy screens need no edits, not
+   so they keep being painted the old way; a token value changes their
+   pixels on purpose, and that forwarding is pinned by a test (see § *The
+   alias layer forwards; it does not freeze*). New surface code uses
+   `HyfaeTokens` / `HyfaeText` directly. Raw `TextStyle(fontSize: ...,
+   color: ...)` is legacy debt, not a style choice.
 3. **Every interactive element ships its states.** Default Material
    states plus: disabled = `onPressed: null` (never a no-op callback),
    loading replaces content honestly, selected is visible, and custom
@@ -556,34 +726,79 @@ a ratchet:
 - Raw `Color(0x...)` outside `hyfae_tokens.dart` / `app_theme.dart`:
   **zero tolerance** (one straggler was fixed when the guard landed).
 - `.withOpacity(`: zero tolerance (deprecated API; use `.withValues()`).
+- The token files are exempt from all of the above **except the 11px floor**,
+  which they get their own check for. They need the exemption to define
+  anything at all, and that exemption is precisely where two 10px styles lived
+  for a month: the file allowed to set a size was the file with no size floor.
+  An exemption from a count is not an exemption from a rule, and if those two
+  sentences ever get merged back into one check, the 10px comes back with them.
 
 ## Deviations ledger
 
 Measured, recorded, deliberately not silently passed:
 
-- `textTertiary` measures far below AA everywhere it renders (see the
-  contrast test output). It is the decoration tier — timestamps, routing
-  metadata — but anything a user must READ (an unblock button's label)
-  must not use it.
-- `textSecondary` on the raised surfaces (`surfaceHigh`, `spore`)
-  measures below 4.5:1 — printed by the fourth pass as **4.30** and
-  **3.39** respectively, against **4.62** on `surface` in the same print,
-  and legal on `bg` and `surface` only because the AA group asserts those
-  two pairs (asserted, not printed: if a number is going to be quoted from
-  this ledger later, it has to be one the test actually emitted). Pending
-  a palette decision, and since the fourth
-  pass the consequence is specific rather than "borderline": on a raised
-  fill, content copy cannot use this tier at all, so every card and sheet
-  either walks its own text up to `textPrimary` or ships 4.30:1 body copy.
-  That is the cost of not deciding, and it accrues per screen.
+- `textTertiary` measures far below AA everywhere it renders — **2.36 / 2.20
+  / 2.05 / 1.89 / 1.61** over `bg`, `surface`, `surfaceHigh`,
+  `surfaceHighest`, `spore`, printed every run and asserted below 4.5 in the
+  deviation group. It is the decoration tier — timestamps, routing metadata,
+  chevrons — but anything a user must READ (an unblock button's label, a nav
+  destination, a row's subtitle) must not use it. After the palette decision
+  this sub-AA status is **held deliberately rather than tolerated**: it is the
+  only thing that keeps "not the decoration tier" a rule instead of a taste
+  note, which is why the tier was left alone while its neighbour moved.
+- ~~`textSecondary` on the raised surfaces (`surfaceHigh`, `spore`) measures
+  below 4.5:1~~ — **decided 2026-10-19; the tier was a page color wearing a
+  tier's name.** The old `#7A8572` measured **4.96 / 4.62 / 4.30 / 3.97 /
+  3.39** over the five fills, i.e. legal exactly where nothing sits on top of
+  it; `HyfaeTokens.textSecondary` is `#97A091` and the same five pairs measure
+  **7.09 / 6.60 / 6.15 / 5.68 / 4.84**, all six asserted ≥ 4.5 in the AA group
+  with `spore` (the binding constraint) given margin instead of landing on the
+  line. The test prints **both rows** every run, the old one under *what the
+  OLD secondary tier cost* and the old hex as a constant in the test file,
+  because the tokens file no longer contains it and a decision quoted from
+  prose is a decision that drifts. What the decision did *not* buy is
+  hierarchy: separation is **1.96:1** up and **3.00:1** down, printed as *tier
+  separation*, and if the app ever "reads flat" that is the figure to argue
+  from before anybody invents a seventh color. The old consequence — "on a
+  raised fill, content copy cannot use this tier at all, so every card and
+  sheet walks its text up to `textPrimary` or ships 4.30:1 body copy" — is
+  gone, and with it the per-screen accrual the fourth pass named.
 - ~~Translucent composites (`accentGlow` over surfaces) are not
   measurable by flat-pair math~~ — **resolved, and the ledger line was
   wrong**: a solid translucent token over an opaque surface is a
   source-over blend the rasterizer performs in sRGB, so it is exact
   arithmetic. `theme_contrast_test.dart` now does it (`_over`) and
   printed `accentGlow over surface blends to #22291d`, `textTertiary on
-  that band: 1.84:1`, `textSecondary on that band: 3.87:1`. Nothing
-  reached AA on that band, which is why the unread fill is gone from the
-  notification row rather than re-colored. Any future "it is only a
-  translucent overlay, I cannot measure it" is a refusal to write the
+  that band: 1.84:1`, `textSecondary on that band: 3.87:1`. Any future "it is
+  only a translucent overlay, I cannot measure it" is a refusal to write the
   blend, not a limit of the method.
+  - **And one leg of that argument has since gone, which is worth recording
+    more carefully than the fix itself.** The band was dropped for two reasons:
+    no text tier cleared it, *and* it made three unread rows read as a selected
+    list while the one read row looked switched off. The palette decision moved
+    the first reason out from under the fix — the same preview line on the same
+    band now measures **5.53:1**, comfortably AA, printed next to the 3.87 it
+    used to be. The band stays gone, on the strength of the second reason alone.
+    The lesson is not that the measurement was wrong; it is that a decision
+    standing on two legs should say which one is load-bearing, because a future
+    reader who finds one leg missing will reasonably assume the whole verdict
+    was mistaken and put the highlight back.
+- **The theme sat outside the 11px floor, because the gate that polices the
+  floor skips the theme file.** `bodySmall` and `labelSmall` shipped at 10px in
+  `app_theme.dart` — and `bodySmall` is the style Material renders input helper
+  text and trailing captions with, so no screen ever chose it and no review
+  pass ever saw a choice being made. Fixed (11px, content tier) and the guard
+  now floor-checks the token files on their own. Recorded for the shape: every
+  count in every gate was green throughout, because the exemption was in the
+  gate, not in the code.
+- **The review set is screens, so the shell is reviewed by measurement or not
+  at all.** The bottom bar, the rail and the FAB row have never appeared in an
+  artifact, and five destination labels wore the decoration tier (2.20:1)
+  through four screenshot passes as a result. The specific defect is pinned at
+  the theme now; the harness gap is open, and closing it means capturing
+  `app.dart`'s `Scaffold` with the engine and router mounted. Until then, no
+  amount of green on `integration_test` is evidence about the chrome.
+- `HyfaeColors`' tier names are not in the order the English implies:
+  `textDim` is the content tier (`textSecondary`), `textMuted` the decoration
+  tier (`textTertiary`). Measured and pinned so the map's direction, and the
+  ranking, cannot be "corrected" by someone reading the names.

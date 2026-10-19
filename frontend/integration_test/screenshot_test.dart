@@ -905,13 +905,13 @@ void main() {
     // Tooltips are copy too: the Czech string is not the English one,
     // so the finder must speak Czech (an English finder here would
     // match nothing and the shot would be the feed again).
-    final Finder addTag = find.byTooltip('Připojit vesmír');
+    final Finder addTag = find.byTooltip('Přidat štítek ke sledování');
     await tester.ensureVisible(addTag);
     await tester.pump(const Duration(milliseconds: 400));
     await tester.tap(addTag);
     await _settle(tester);
     expect(
-      find.text('Objevuj vesmíry'),
+      find.text('Procházet štítky'),
       findsOneWidget,
       reason: 'the Czech tag browser must be open before capturing',
     );
@@ -1022,7 +1022,7 @@ void main() {
     // the "sheet" shot silently captures the feed instead (it did —
     // the judgment pass caught the lying PNG). Scroll it into view,
     // then prove the sheet opened before spending a capture on it.
-    final Finder addTag = find.byTooltip('Join universe');
+    final Finder addTag = find.byTooltip('Add a tag to follow');
     await tester.ensureVisible(addTag);
     await tester.pump(const Duration(milliseconds: 400));
     await tester.tap(addTag);

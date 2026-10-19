@@ -29,7 +29,30 @@ class HyfaeTokens {
 
   // -- Content (text tiers) ----------------------------------------------
   static const Color textPrimary = Color(0xFFD8DDD2);
-  static const Color textSecondary = Color(0xFF7A8572);
+
+  /// The secondary content tier: captions, subtitles, counts, descriptions.
+  ///
+  /// This value is a decision, not a starting point, and both halves of it
+  /// are printed by `theme_contrast_test.dart` on every run - the old hex
+  /// lives in that test as a measured constant precisely so this comment
+  /// does not have to be believed.
+  ///
+  /// The original `#7A8572` cleared AA on exactly the two flattest fills
+  /// (4.96 on [bg], 4.62 on [surface]) and failed all three raised ones
+  /// (4.30 on [surfaceHigh], 3.97 on [surfaceHighest], 3.39 on [spore]).
+  /// That is not a dim tier, it is a page colour: cards, sheets and
+  /// synthetic cards are where captions actually live, so every screen the
+  /// screenshot pass photographed had hand-lifted its copy to [textPrimary]
+  /// to stay readable, and the screens nobody photographed shipped sub-AA.
+  ///
+  /// Lightened toward white until the hardest fill clears with margin
+  /// instead of landing on the line: [spore] is the binding constraint and
+  /// measures 4.84 (bg 7.09, surface 6.60, surfaceHigh 6.15, surfaceHighest
+  /// 5.68). The hierarchy the tier exists to create survives the lift -
+  /// 1.96:1 below [textPrimary], 3.00:1 above [textTertiary] - so "quieter"
+  /// still means something in both directions, and the decoration tier
+  /// keeps its own job and its own sub-AA status.
+  static const Color textSecondary = Color(0xFF97A091);
   static const Color textTertiary = Color(0xFF4A5244);
 
   // -- Accent -------------------------------------------------------------

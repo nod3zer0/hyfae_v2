@@ -10,6 +10,8 @@
 // * zero emoji in sources (check_no_emoji, ported to scan .dart)
 // * fontSize: literals outside the token files never GROW (the ratchet —
 //   the pre-token UI is ~330 strong; it burns down, never up)
+// * and the token files the ratchet SKIPS still obey the 11px floor, which
+//   needs its own check precisely because they are skipped
 //
 // A skipped gate is not a pass; these run in the normal `flutter test`
 // suite, so CI sees them on every push.
@@ -25,6 +27,10 @@ final RegExp _emoji = RegExp(
   '|[\u{2B00}-\u{2BFF}]|[\u{FE0F}]|[\u{20E3}]',
   unicode: true,
 );
+
+/// A raw `fontSize:` together with the pixels it names, for the scans that
+/// read sizes rather than merely count them.
+final RegExp _fontSizePx = RegExp(r'fontSize:\s*(\d+)');
 
 /// The files allowed to define colors and sizes: the token source and its
 /// sanctioned alias layer. Everything else composes from them.
@@ -267,5 +273,41 @@ void main() {
       }
     }
     expect(scale, <double>{11, 12, 13, 14, 16, 22});
+  });
+
+  test('the theme file obeys the same 11px floor as every other file', () {
+    // The floor is stated as "no copy below 11px" and guarded by the
+    // ratchet — which SKIPS the token files. That exclusion is right for
+    // colors and was a hole for sizes: the one file allowed to set a size
+    // was the one file with no floor, and it used the gap. `bodySmall` and
+    // `labelSmall` shipped at 10px in app_theme.dart, uncaught by any gate,
+    // and bodySmall is the style Material renders its own helper text with
+    // — text the framework writes for the user, under the floor the app
+    // claims for itself. A floor the size-authoring file does not have is
+    // not a floor.
+    final File themeFile = File('lib/shared/theme/app_theme.dart');
+    final Map<String, int> tooSmall = <String, int>{};
+    int line = 0;
+    for (final String text in themeFile.readAsLinesSync()) {
+      line++;
+      final String t = text.trim();
+      if (t.startsWith('//') || t.startsWith('*')) {
+        continue;
+      }
+      for (final RegExpMatch m in _fontSizePx.allMatches(t)) {
+        final int px = int.parse(m.group(1)!);
+        if (px < 11) {
+          tooSmall['app_theme.dart:$line'] = px;
+        }
+      }
+    }
+    expect(
+      tooSmall,
+      isEmpty,
+      reason:
+          'the smallest size this app ships copy at is 11 (HyfaeText '
+          'pins the scale); found $tooSmall in the theme itself, where '
+          'the ratchet cannot see it.',
+    );
   });
 }

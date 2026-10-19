@@ -78,6 +78,22 @@ class AppTheme {
       ),
 
       // Bottom navigation
+      //
+      // THE PRIMARY NAVIGATION, AND THE ONE THING THE SCREENSHOT PASS NEVER
+      // SAW. Every artifact photographs a screen; the bar lives on the shell
+      // BELOW every screen, so no PNG ever contained it, and what it shipped
+      // with is the worst pairing in the app: five destination names - the
+      // only text that says where a tap goes - at the decoration tier,
+      // measured 2.20:1 on this bar's own surface (theme_contrast_test.dart
+      // prints the tier per fill). Unselected is not the same as unreadable:
+      // a destination you cannot read is a destination you cannot reach, and
+      // the dim tier is reserved for copy that is optional.
+      //
+      // Both bars now wear the content tier when unselected (6.60 on
+      // surface). Selection still does NOT rest on colour alone: the
+      // destination also swaps its outlined glyph for the filled one and
+      // grows the accentGlow pill behind it, so two signals survive a
+      // colour-blind reader or a bad display.
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: HyfaeColors.surface,
         indicatorColor: HyfaeColors.accentGlow,
@@ -87,7 +103,7 @@ class AppTheme {
           if (states.contains(WidgetState.selected)) {
             return const IconThemeData(color: HyfaeColors.accent, size: 22);
           }
-          return const IconThemeData(color: HyfaeColors.textMuted, size: 22);
+          return const IconThemeData(color: HyfaeColors.textDim, size: 22);
         }),
         labelTextStyle: WidgetStateProperty.resolveWith((
           Set<WidgetState> states,
@@ -102,24 +118,25 @@ class AppTheme {
           }
           return const TextStyle(
             fontFamily: 'Inter',
-            color: HyfaeColors.textMuted,
+            color: HyfaeColors.textDim,
             fontSize: 11,
           );
         }),
       ),
 
-      // Navigation rail (desktop)
+      // Navigation rail (desktop) — the same five destinations at >= 900dp,
+      // so it carries the same fix and the same reason.
       navigationRailTheme: NavigationRailThemeData(
         backgroundColor: HyfaeColors.surface,
         indicatorColor: HyfaeColors.accentGlow,
         selectedIconTheme: const IconThemeData(color: HyfaeColors.accent),
-        unselectedIconTheme: const IconThemeData(color: HyfaeColors.textMuted),
+        unselectedIconTheme: const IconThemeData(color: HyfaeColors.textDim),
         selectedLabelTextStyle: const TextStyle(
           color: HyfaeColors.accent,
           fontSize: 11,
         ),
         unselectedLabelTextStyle: const TextStyle(
-          color: HyfaeColors.textMuted,
+          color: HyfaeColors.textDim,
           fontSize: 11,
         ),
       ),
@@ -132,13 +149,27 @@ class AppTheme {
       ),
 
       // Bottom sheet (for WoT rating)
+      //
+      // This used to be `rgba(10,12,9,0.85)`, a translucent near-black that
+      // composites DARKER than [HyfaeTokens.bg]: 85% of #0A0C09 over the
+      // dimmed page lands around #090B08 (theme_contrast_test.dart measures
+      // the blend). A sheet darker than the page it rises from inverts the
+      // surface ladder - the topmost layer read as a hole punched in the
+      // screen, and every sheet that did not pass its own `backgroundColor`
+      // inherited it. Sheets are the tallest layer, so they get the surface
+      // tier the hand-fixed twitter sheets already use, and the fill stays
+      // BELOW the fills it carries ([HyfaeTokens.surfaceHigh] inputs,
+      // [HyfaeTokens.spore] chips) instead of competing with them.
       bottomSheetTheme: const BottomSheetThemeData(
-        backgroundColor: Color(0xD90A0C09), // rgba(10,12,9,0.85)
+        backgroundColor: HyfaeColors.surface,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(14)),
           side: BorderSide(color: HyfaeColors.border, width: 0.5),
         ),
-        dragHandleColor: HyfaeColors.textMuted,
+        // The handle is the sheet's only "I drag" affordance, which makes it
+        // meaningful graphics (3:1), not decoration. At the decoration tier
+        // it measured 2.20:1 on this fill and read as a printing artifact.
+        dragHandleColor: HyfaeColors.textDim,
         showDragHandle: true,
       ),
 
@@ -223,14 +254,21 @@ class AppTheme {
           fontSize: 12,
         ),
         bodyMedium: TextStyle(color: HyfaeColors.text, fontSize: 12),
-        bodySmall: TextStyle(color: HyfaeColors.textMuted, fontSize: 10),
+        // Material falls back to bodySmall for the copy it authors itself -
+        // input helper text, list and menu trailing captions. It shipped at
+        // the decoration tier AND 10px: text the framework writes for the
+        // user, at the one tier the doctrine says is never for text you
+        // must read, under the app's own 11px floor.
+        bodySmall: TextStyle(color: HyfaeColors.textDim, fontSize: 11),
         labelLarge: TextStyle(
           color: HyfaeColors.text,
           fontWeight: FontWeight.w500,
           fontSize: 12,
         ),
         labelMedium: TextStyle(color: HyfaeColors.textDim, fontSize: 11),
-        labelSmall: TextStyle(color: HyfaeColors.accent, fontSize: 10),
+        // Same floor as everywhere else: the accent keeps its role, the 10px
+        // does not (11 is the smallest size this app ships copy at).
+        labelSmall: TextStyle(color: HyfaeColors.accent, fontSize: 11),
       ),
 
       // Snack bar
@@ -256,8 +294,12 @@ class AppTheme {
       listTileTheme: const ListTileThemeData(
         iconColor: HyfaeColors.textDim,
         textColor: HyfaeColors.text,
+        // A subtitle is the sentence that says what a row IS ("node and
+        // swarm configuration"), i.e. content, so it wears the content tier;
+        // the decoration tier here would put it at 2.05-2.20:1 on the fills
+        // ListTile actually renders on.
         subtitleTextStyle: TextStyle(
-          color: HyfaeColors.textMuted,
+          color: HyfaeColors.textDim,
           fontSize: 11,
         ),
       ),
@@ -279,30 +321,12 @@ class AppTheme {
     );
   }
 
-  // Common text style constants to reduce inline style definitions
-  static const TextStyle captionMuted = TextStyle(
-    fontSize: 12,
-    color: HyfaeColors.textMuted,
-  );
-
-  static const TextStyle authorName = TextStyle(
-    fontSize: 13,
-    fontWeight: FontWeight.w500,
-    color: HyfaeColors.text,
-  );
-
-  static const TextStyle timestamp = TextStyle(
-    fontSize: 11,
-    color: HyfaeColors.textMuted,
-  );
-
-  static const TextStyle tagLabel = TextStyle(
-    fontSize: 11,
-    color: HyfaeColors.accent,
-  );
-
-  static const TextStyle subtitle = TextStyle(
-    fontSize: 13,
-    color: HyfaeColors.textDim,
-  );
+  // There used to be a second text vocabulary here - captionMuted,
+  // authorName, timestamp, tagLabel, subtitle - "to reduce inline style
+  // definitions". Nothing in lib/, test/ or integration_test/ ever read
+  // them, and leaving them cost more than they saved: a name like
+  // `timestamp` (11px, decoration tier) is a vocabulary entry, and the next
+  // session reaches for the name instead of consulting the doctrine. That
+  // is how "timestamps are decoration" survives a palette fix. `HyfaeText`
+  // is the text layer; this file is colours and component themes only.
 }

@@ -2321,13 +2321,13 @@
       }
     }
   },
-  "feedJoinUniverseTooltip": "Join universe",
-  "@feedJoinUniverseTooltip": {
+  "feedAddTagTooltip": "Add a tag to follow",
+  "@feedAddTagTooltip": {
     "description": "Tooltip of the add-tag button at the end of the feed's tag rail; opens the tag browser."
   },
-  "tagBrowserTitle": "Discover Universes",
+  "tagBrowserTitle": "Browse tags",
   "@tagBrowserTitle": {
-    "description": "Title of the tag browser bottom sheet opened from the feed rail."
+    "description": "Title of the tag browser bottom sheet opened from the feed rail. CONTEXT.md names the thing a Tag and bans owned-place words for it, so the title says what the sheet is rather than selling it."
   },
   "tagBrowserSearchHint": "Search tags...",
   "@tagBrowserSearchHint": {
