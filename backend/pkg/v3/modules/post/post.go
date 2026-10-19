@@ -100,6 +100,14 @@ type Post struct {
 	// boundary filters here. Nil in an engine without a store —
 	// isMuted then answers false, the pre-ticket behavior.
 	mutes repository.MuteRepository
+	// reads is the per-viewer read state (ADR 0031): what this user has
+	// already read, written only by the markRead op's impression
+	// reports and consulted by every feed branch's pre-cap pass. The
+	// interface is the repository's PostReadRepository narrowed to the
+	// two methods the module uses; nil only in a directly-constructed
+	// test shape, where the feed degrades to unfiltered (the isMuted
+	// fail-open precedent) and markRead errors honestly.
+	reads postReadStore
 	// detacher is the moderation seam behind wayfinder ticket 02's
 	// off-topic effect: an applied-tier off-topic/<tag> label detaches
 	// the tag from the labelled post at read time, so the post leaves
@@ -149,6 +157,15 @@ type feedEffectsProvider interface {
 	FeedEffects(ctx context.Context, postID string) (hidden, blurred bool, detached map[string]bool)
 }
 
+// postReadStore is the feed's slice of the repository's PostRead
+// repository (ADR 0031): record impressions, ask which of these ids
+// were already read. Narrow and local like every other module-side
+// seam declaration.
+type postReadStore interface {
+	MarkRead(ctx context.Context, noteIDs []string) (int, error)
+	ReadSet(ctx context.Context, noteIDs []string) (map[string]bool, error)
+}
+
 // followsHost is the optional widening of relay.Host the related rail
 // needs: a relayhost that can also name this node's follow graph. Kept
 // as a narrow private interface rather than a method added to relay.Host
@@ -181,6 +198,7 @@ func (p *Post) Provision(ctx module.Context) error {
 	p.reposts = nil
 	p.ratings = nil
 	p.mutes = nil
+	p.reads = nil
 	if ctx.Store != nil {
 		p.notes = ctx.Store.Notes()
 		p.reposts = ctx.Store.Reposts()
@@ -189,6 +207,7 @@ func (p *Post) Provision(ctx module.Context) error {
 		p.wiki = ctx.Store.Wiki()
 		p.profiles = ctx.Store.Nodes()
 		p.mutes = ctx.Store.Mutes()
+		p.reads = ctx.Store.PostReads()
 	}
 	p.identity = ctx.Identity
 	p.self = ""
@@ -382,6 +401,12 @@ type FeedRequest struct {
 	// staleness window; the dial-move re-requests never set it, so a
 	// composition change alone cannot reopen the query flood.
 	Widen bool `json:"widen"`
+	// IncludeRead asks for the pre-ADR-0031 feed: already-read posts
+	// reappear interleaved by their normal ranking. The default
+	// (false) drops them, with a fallback — profile-style surfaces
+	// and other "show me everything by this author" consumers opt
+	// in here rather than the filter growing per-branch exceptions.
+	IncludeRead bool `json:"includeRead"`
 }
 
 // FeedRankParams is the feed builder's composition config
@@ -511,6 +536,30 @@ type PostWithEngagement struct {
 	// false here is a real "no warning", not a shrug: an engine without
 	// moderation leaves every card false.
 	Blurred bool `json:"blurred"`
+	// Read marks this card as one the viewer has already read (ADR
+	// 0031) — it appears here only through the feed's fallback, when
+	// the unread pool could not fill the requested page, so the UI can
+	// render it as a seen post rather than new content. A false is a
+	// real "unread", not a shrug: an engine whose feed ran with
+	// IncludeRead stamps nothing.
+	Read bool `json:"read"`
+}
+
+// MarkReadRequest reports full-view impressions (ADR 0031): the ids of
+// posts the client actually rendered for this user. Recording is
+// idempotent — first impression wins — and the feed consults the
+// result to drop already-read posts. Deliberately NOT a side effect of
+// feed delivery: the FFI boot warm-up reads a feed no human ever saw,
+// so "served" can never imply "read".
+type MarkReadRequest struct {
+	PostIDs []string `json:"postIds"`
+}
+
+// MarkReadResponse confirms how many of the reported ids were newly
+// recorded. Zero on a full re-report: re-seeing what you already read
+// is an idempotent no-op, not a second read.
+type MarkReadResponse struct {
+	Marked int `json:"marked"`
 }
 
 // GetRequest asks for one post by event id — the single-post read behind
@@ -594,6 +643,7 @@ func (p *Post) Operations() []module.Operation {
 	return []module.Operation{
 		module.Op("create", p.handleCreate),
 		module.Op("feed", p.handleFeed),
+		module.Op("markRead", p.handleMarkRead),
 		module.Op("discoveryFeed", p.handleDiscoveryFeed),
 		module.Op("tagCounts", p.handleTagCounts),
 		module.Op("blockTag", p.handleBlockTag),
@@ -1233,21 +1283,74 @@ const maxFeedLimit = 100
 // it so both sides of the FFI boundary agree on what "no limit" means.
 const DefaultFeedLimit = 15
 
+// feedLimit is the normalized page size every limit-bearing feed path
+// agrees on: 0/negative is one default page, above the ceiling is the
+// ceiling.
+func feedLimit(limit int) int {
+	if limit <= 0 {
+		return DefaultFeedLimit
+	}
+	if limit > maxFeedLimit {
+		return maxFeedLimit
+	}
+	return limit
+}
+
 // capFeed applies req.Limit after sorting, not in SQL: every feed path
 // already sorts newest-first in Go, and the limit is a payload bound
 // (FFI JSON size), not a query semantic — the same reasoning wiki's
 // trending limit uses.
 func capFeed(notes []network.Note, limit int) []network.Note {
-	if limit <= 0 {
-		limit = DefaultFeedLimit
-	}
-	if limit > maxFeedLimit {
-		limit = maxFeedLimit
-	}
+	limit = feedLimit(limit)
 	if len(notes) <= limit {
 		return notes
 	}
 	return notes[:limit]
+}
+
+// dropRead is the feed's ADR 0031 pass, the same pre-cap seam the
+// per-viewer moderation drops use: already-read posts leave the pool
+// while unread posts can fill the requested page, and come back —
+// after the unread ones, in their existing ranking order — when they
+// cannot. A read post never spends a visible slot ahead of an unread
+// one, and a quiet network never starves the feed empty. Fail-open on
+// a store error (a feed read degrades to the unfiltered feed, never a
+// failed feed, the isMuted precedent); the returned read set is the
+// response-stamping input, nil whenever nothing was filtered.
+func (p *Post) dropRead(ctx context.Context, notes []network.Note, limit int, includeRead bool) ([]network.Note, map[string]bool) {
+	if includeRead || p.reads == nil || len(notes) == 0 {
+		return notes, nil
+	}
+	ids := make([]string, len(notes))
+	for i, n := range notes {
+		ids[i] = n.ID
+	}
+	readSet, err := p.reads.ReadSet(ctx, ids)
+	if err != nil {
+		if p.log != nil {
+			p.log.Warn("post: read-set lookup failed, feed left unfiltered", "err", err)
+		}
+		return notes, nil
+	}
+	if len(readSet) == 0 {
+		return notes, nil
+	}
+	unread := make([]network.Note, 0, len(notes))
+	var read []network.Note
+	for _, n := range notes {
+		if readSet[n.ID] {
+			read = append(read, n)
+		} else {
+			unread = append(unread, n)
+		}
+	}
+	if len(unread) >= feedLimit(limit) {
+		return unread, readSet
+	}
+	// The fallback: not enough unread posts to fill the page, so the
+	// read ones return behind them — a full page of mixed read state
+	// beats an empty feed, and the Read flag tells the two apart.
+	return append(unread, read...), readSet
 }
 
 // isMuted reports whether the follow feed should skip this author
@@ -1351,12 +1454,17 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 			sort.Slice(notes, func(i, j int) bool { return notes[i].Timestamp.After(notes[j].Timestamp) })
 		}
 		notes, blurred := p.detachOffTopic(ctx, notes, tag)
+		// The read filter (ADR 0031) rides the same pre-cap seam: an
+		// already-read post never spends a visible slot ahead of an
+		// unread one in the follow feed either.
+		notes, readSet := p.dropRead(ctx, notes, req.Limit, req.IncludeRead)
 		notes = capFeed(notes, req.Limit)
 		engaged, err := p.attachEngagement(ctx, notes)
 		if err != nil {
 			return FeedResponse{}, err
 		}
 		markBlurred(engaged, blurred)
+		stampRead(engaged, readSet)
 		return FeedResponse{Posts: engaged, ConsultedRelays: consulted}, nil
 	}
 
@@ -1378,12 +1486,17 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 			return FeedResponse{}, err
 		}
 		notes, blurred := p.moderateUntagged(ctx, notes)
+		// And the read filter (ADR 0031), same seam: the "All" list is
+		// what the sim's personas and the home timeline re-read — this
+		// is the pass that makes the second read a different page.
+		notes, readSet := p.dropRead(ctx, notes, req.Limit, req.IncludeRead)
 		notes = capFeed(notes, req.Limit)
 		engaged, err := p.attachEngagement(ctx, notes)
 		if err != nil {
 			return FeedResponse{}, err
 		}
 		markBlurred(engaged, blurred)
+		stampRead(engaged, readSet)
 		return FeedResponse{Posts: engaged, ConsultedRelays: []string{}}, nil
 	}
 	exclude := make(map[string]struct{}, len(req.Exclude))
@@ -1451,6 +1564,11 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 	// any-of keeps the note as long as one member it matched still
 	// stands (detaching #a must not evict the note from #b's slice too).
 	notes, blurred := p.detachOffTopicSet(ctx, notes, tagSet, req.MatchAll)
+	// The read filter (ADR 0031), one call covering both the composed
+	// and the recency tag paths: the pool the builder composes over is
+	// already read-filtered, and the fallback's re-admitted posts carry
+	// the Read flag through either cap.
+	notes, readSet := p.dropRead(ctx, notes, req.Limit, req.IncludeRead)
 	if req.Rank != nil {
 		// The feed builder (main-functions ticket 04): the tag feed's
 		// composed default experience. Window + rank + pools, per the
@@ -1461,6 +1579,7 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 			return FeedResponse{}, err
 		}
 		markBlurred(engaged, blurred)
+		stampRead(engaged, readSet)
 		if consulted == nil {
 			consulted = []string{} // wire shape: always a JSON array
 		}
@@ -1472,10 +1591,31 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 		return FeedResponse{}, err
 	}
 	markBlurred(engaged, blurred)
+	stampRead(engaged, readSet)
 	if consulted == nil {
 		consulted = []string{} // wire shape: always a JSON array
 	}
 	return FeedResponse{Posts: engaged, ConsultedRelays: consulted}, nil
+}
+
+// handleMarkRead records full-view impressions (ADR 0031): the ids of
+// posts the client actually rendered. An empty id list is a no-op —
+// impressions are explicit lists, unlike notification.markRead's
+// empty-means-all (clearing a badge and reporting what was seen are
+// different acts). Unknown ids are the repository's accepted shape
+// (the table deliberately carries no FK to notes).
+func (p *Post) handleMarkRead(ctx context.Context, req MarkReadRequest) (MarkReadResponse, error) {
+	if len(req.PostIDs) == 0 {
+		return MarkReadResponse{Marked: 0}, nil
+	}
+	if p.reads == nil {
+		return MarkReadResponse{}, fmt.Errorf("post: no store configured")
+	}
+	marked, err := p.reads.MarkRead(ctx, req.PostIDs)
+	if err != nil {
+		return MarkReadResponse{}, err
+	}
+	return MarkReadResponse{Marked: marked}, nil
 }
 
 // noteEffects resolves one note's per-viewer moderation verdict,
@@ -1499,6 +1639,21 @@ func markBlurred(posts []PostWithEngagement, blurred map[string]bool) {
 	for i := range posts {
 		if blurred[posts[i].Note.ID] {
 			posts[i].Blurred = true
+		}
+	}
+}
+
+// stampRead marks the cards of already-read ids with the seen flag
+// (ADR 0031), after engagement attachment — the fallback's honesty
+// device: a post that returned only because the unread pool ran short
+// is visibly a re-run, not new content.
+func stampRead(posts []PostWithEngagement, readSet map[string]bool) {
+	if readSet == nil {
+		return
+	}
+	for i := range posts {
+		if readSet[posts[i].Note.ID] {
+			posts[i].Read = true
 		}
 	}
 }

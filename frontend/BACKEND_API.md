@@ -672,6 +672,7 @@ _None._
 | `matchAll` | `bool` |
 | `rank` | `post.FeedRankParams` |
 | `widen` | `bool` |
+| `includeRead` | `bool` |
 
 **Response**
 
@@ -722,6 +723,20 @@ _None._
 | Field | Type |
 |---|---|
 | `contexts` | `[]post.ContextEntry` |
+
+### post.markRead
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `postIds` | `[]string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `marked` | `int` |
 
 ### post.mentions
 

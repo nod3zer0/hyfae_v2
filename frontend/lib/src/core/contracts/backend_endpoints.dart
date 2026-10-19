@@ -38,6 +38,12 @@ abstract final class BackendEndpoints {
 
   static const String twitterFeedGet = 'feed';
 
+  // ADR 0031 read state: the client reports full-view impressions, the
+  // feed then drops already-read posts (with a fallback when the
+  // unread pool cannot fill the page). The UI wiring that calls this
+  // on viewport impressions is a frontend follow-up ticket.
+  static const String postMarkRead = 'markRead';
+
   // The bounded cold-start discovery ring (implicit-endorsement ticket 05):
   // stranger kind:1 posts sampled by the third pump sub, flagged in
   // storage and excluded from every ordinary feed.
@@ -324,6 +330,7 @@ abstract final class BackendEndpoints {
   static const Map<String, List<String>> moduleOps = {
     postModule: [
       twitterFeedGet,
+      postMarkRead,
       postDiscoveryFeed,
       twitterPostCreate,
       twitterPostRepost,
