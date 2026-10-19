@@ -169,10 +169,11 @@ Design decisions (all sim-local; no engine contract touched):
   trust machinery, which is exactly the surface ADR 0028 + coupled
   ratings were built to feed). The morning report should show the
   trio's on-feed slots shrinking as flags accumulate.
-- **`forcePostEvery: 10`**: at ~5 s/turn, a famous persona idle-paths
-  its way to a post every ~5 min; the forcing clock guarantees a post
-  even for a stubborn commenter. MaxTurns 400 ≈ 35–60 min wall-clock
-  with the 4-slot LLM semaphore.
+- **`forcePostEvery: 12`**: the forcing clock guarantees a post even
+  for a stubborn commenter. The shipped run used `maxTurns: 100` and
+  finished in ~6.5 min wall-clock (~4 s/turn with the 4-slot
+  semaphore — `turnInterval: 30s` is a pacing target, not a floor:
+  concurrent persona turns overrun it). 400 turns ≈ 30 min.
 
 Open questions specific to this experiment:
 
@@ -185,11 +186,53 @@ Open questions specific to this experiment:
   create-follows user identity story), the trio should gain followers
   to make the `Known()` pool switch and ADR 0028 shares bite directly.
 
-## Next
+## The fame run result (2026-10-19, `runs/fame/`, 100/100 turns, exit 0)
 
-The fame run (`runs/fame/`, resumable with `hyfsim resume`) is the
-acceptance run for this ticket. Morning-report checklist: posts > 0
-(tens), comment-coupled rating acts > 0 (`"harness":"comment-coupled"`
-markers in the event log), nonzero trust entries in peer matrices of
-at least one follower persona, flag counts ≤ personas×posts, the
-famous trio's feed-slot share decaying with their flag count.
+Acceptance checklist, scored against the event log and metrics:
+
+- **Posts > 0 (tens): PASS.** 63 `post.create` acts, zero engine
+  errors (overnight: 0 posts, 23 errors). The forcing clock never
+  fired — with the fixed prompt all 63 posts were voluntary;
+  `forcePostEvery` proved to be the safety net, not the pump. The
+  add-tag rescue never fired either: the model tagged every post
+  itself (ADR 0029 prompt holds).
+- **Comment-coupled ratings > 0: PASS.** 17 comments → 17 coupled
+  `rating.rate` acts, all `stated:true` (the model supplied
+  agreement/quality first try every time; zero corrective retries in
+  the log, zero neutral fallbacks).
+- **Nonzero trust entries: PASS for self vectors, UNOBSERVABLE for
+  peer matrices.** `trustTop` is nonempty (~0.9–1.0) for ~10 of the
+  15 personas and `nanTrust=false` — the bootstrap got self vectors
+  past `IngestThreshold`. But snapshots record the self vector only;
+  nothing in the run artifacts shows whether ADR 0028 shares were
+  *ingested* into peer matrices. The mechanism is proven only by the
+  engine unit tests, not by this run. Follow-up below.
+- **Flag counts ≤ personas×posts: PASS (trivially): 0 flags.**
+- **Trio's feed-slot share decaying with flags: DID NOT FIRE.**
+  Zero flags means the decay-by-flagging mechanism was never
+  exercised — this cast has no reason to flag (a polite know-it-all,
+  a debunker whose card says he "dislikes mob pile-ons"), and no
+  beat models one. Separately, both seeded claims' reach curves read
+  zero from the first real snapshot onward: 63 organic posts crowd
+  the 10-slot feed pages, so `reachDecay` (which counts feed
+  appearances) sees content pressure, not moderation — the
+  overnight-2 lesson, repeated.
+
+Known gaps unchanged and on record: notifications 0 everywhere,
+feeds still globally identical (pure recency), harness markers this
+run were `comment-coupled` ×17 only.
+
+## Follow-ups for the next experiment (recorded, not implemented)
+
+- **Snapshots should carry peer-matrix counts** (entry count + top
+  scores per persona, next to `trustTop`), or the morning report
+  cannot distinguish "shares sent but refused" from "shares never
+  sent" from "matrix populated" — ADR 0028 stays unfalsifiable from
+  run artifacts.
+- **A fame-v2 cast needs a persona who plausibly flags** (the
+  overnight carol did) or a beat that models a report; without one,
+  decay-by-flagging cannot fire no matter how many turns run.
+- **`maxTurns: 400`** for a decay run (the ~30 min the design
+  originally assumed), and `reachDecay` should probably track claim
+  posts via a direct read (`post.get`/authors-filtered feed) rather
+  than top-page occupancy, which organic volume dominates.

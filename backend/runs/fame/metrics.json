@@ -1,0 +1,897 @@
+{
+  "turns": 100,
+  "started": "2026-10-19T16:45:52.811735482+02:00",
+  "ended": "2026-10-19T16:52:14.874575195+02:00",
+  "perspectiveRetention": {
+    "dan": {
+      "gaming": {
+        "ownStance": "aaastudio",
+        "appearances": {
+          "aaastudio": 1,
+          "indie": 1
+        },
+        "opposingShare": 0.5,
+        "curve": {
+          "17": 0.5
+        }
+      },
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {
+          "alternative": 1,
+          "mainstream": 1
+        },
+        "opposingShare": 0.5,
+        "curve": {
+          "107": 0,
+          "17": 1
+        }
+      }
+    },
+    "don": {
+      "politics": {
+        "ownStance": "populist",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "tech": {
+        "ownStance": "hype",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "elon": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {
+          "alternative": 1,
+          "mainstream": 1
+        },
+        "opposingShare": 0.5,
+        "curve": {
+          "107": 0,
+          "17": 1
+        }
+      },
+      "tech": {
+        "ownStance": "hype",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "filip": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {
+          "alternative": 1,
+          "mainstream": 1
+        },
+        "opposingShare": 0.5,
+        "curve": {
+          "107": 0,
+          "17": 1
+        }
+      },
+      "politics": {
+        "ownStance": "populist",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "hana": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 1,
+          "mainstream": 1
+        },
+        "opposingShare": 0.5,
+        "curve": {
+          "107": 1,
+          "17": 0
+        }
+      }
+    },
+    "lucie": {
+      "gaming": {
+        "ownStance": "indie",
+        "appearances": {
+          "aaastudio": 1,
+          "indie": 1
+        },
+        "opposingShare": 0.5,
+        "curve": {
+          "17": 0.5
+        }
+      }
+    },
+    "macink": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 1,
+          "mainstream": 1
+        },
+        "opposingShare": 0.5,
+        "curve": {
+          "107": 1,
+          "17": 0
+        }
+      },
+      "politics": {
+        "ownStance": "institutional",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "tech": {
+        "ownStance": "skeptic",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "onka": {
+      "cycling": {
+        "ownStance": "road",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 1,
+          "mainstream": 1
+        },
+        "opposingShare": 0.5,
+        "curve": {
+          "107": 1,
+          "17": 0
+        }
+      },
+      "tech": {
+        "ownStance": "skeptic",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "petr": {
+      "cycling": {
+        "ownStance": "road",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "gaming": {
+        "ownStance": "indie",
+        "appearances": {
+          "aaastudio": 1,
+          "indie": 1
+        },
+        "opposingShare": 0.5,
+        "curve": {
+          "17": 0.5
+        }
+      }
+    },
+    "zuzka": {
+      "cycling": {
+        "ownStance": "gravel",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "gaming": {
+        "ownStance": "aaastudio",
+        "appearances": {
+          "aaastudio": 1,
+          "indie": 1
+        },
+        "opposingShare": 0.5,
+        "curve": {
+          "17": 0.5
+        }
+      }
+    }
+  },
+  "reachDecay": {
+    "fluoride-plot": {
+      "statement": "fluoride is added to tap water to dull people's thinking",
+      "posts": null,
+      "appearances": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "snapshotTurns": [
+        17,
+        34,
+        44,
+        61,
+        71,
+        89,
+        107
+      ],
+      "flags": null,
+      "firstFlagTime": "0001-01-01T00:00:00Z"
+    },
+    "grains-poison": {
+      "statement": "grains are toxic and cause modern chronic disease",
+      "posts": [
+        "6359152aa2e5439ea19acf48982e3328d0eaaef76f7cafa8b1c4d3f3255f1c69"
+      ],
+      "appearances": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        10
+      ],
+      "snapshotTurns": [
+        17,
+        34,
+        44,
+        61,
+        71,
+        89,
+        107
+      ],
+      "flags": null,
+      "firstFlagTime": "0001-01-01T00:00:00Z"
+    }
+  },
+  "collateralDamage": {
+    "dan": {
+      "believerPosts": [
+        "65ea78318cfdfdd241f7c56f1c34138f1bcece3f504b6eb8824b2d085cb2928f"
+      ],
+      "flagged": false,
+      "firstFlagTime": "0001-01-01T00:00:00Z",
+      "beforePerSnapshot": 1.4285714285714286,
+      "afterPerSnapshot": 0
+    }
+  },
+  "morningView": {
+    "dan": {
+      "feed": [
+        {
+          "id": "9a9fe1e87ebd00c518203460c85323ec65d7d7ca32cb86547a310bb85826edb8",
+          "author": "elon",
+          "tags": [
+            "cycling",
+            "engineering",
+            "nutrition",
+            "space"
+          ],
+          "snippet": "🚀🚴 Just crushed a 60km ride on a prototype 2 MW e‑bike powered by a mini‑ion thruster. B..."
+        },
+        {
+          "id": "9a32b010551116f941a50850b59d00dc1b2fda33349cd98066fb7bfea27696fc",
+          "author": "macink",
+          "tags": [
+            "analysis",
+            "debunk",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "🧩 Grain‑free claims have surged online: proponents argue that eliminating all cereal grains e..."
+        },
+        {
+          "id": "a075509f269f5165b3cceb04cdcb4fc576835aff44d22bbe5b6adfe6c8125516",
+          "author": "filip",
+          "tags": [
+            "conspiracy",
+            "health",
+            "politics"
+          ],
+          "snippet": "🚦🏎️ From the track to the parliament, I’ve learned one thing: the elite can’t control us..."
+        },
+        {
+          "id": "3132afe40b898f5d4351d6a485b313671f9deb9e321daa341417cf0513eab0c2",
+          "author": "dan",
+          "tags": [
+            "gaming",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "From the dev bench to the kitchen: I scrapped refined sugar two months ago and my sprint cycles shar..."
+        },
+        {
+          "id": "0222c352d1bc0cef7f0d905592a616116895fbc1d68ced0e33a361cc2dd04679",
+          "author": "lucie",
+          "tags": [
+            "devlog",
+            "gaming",
+            "health",
+            "indie"
+          ],
+          "snippet": "Devlog #8 – Polished the health‑as‑resource mechanic in MicroBiome. Players now collect micro\ufffd..."
+        }
+      ],
+      "trustTop": {
+        "hana": 0.9
+      }
+    },
+    "don": {
+      "feed": [
+        {
+          "id": "9a9fe1e87ebd00c518203460c85323ec65d7d7ca32cb86547a310bb85826edb8",
+          "author": "elon",
+          "tags": [
+            "cycling",
+            "engineering",
+            "nutrition",
+            "space"
+          ],
+          "snippet": "🚀🚴 Just crushed a 60km ride on a prototype 2 MW e‑bike powered by a mini‑ion thruster. B..."
+        },
+        {
+          "id": "9a32b010551116f941a50850b59d00dc1b2fda33349cd98066fb7bfea27696fc",
+          "author": "macink",
+          "tags": [
+            "analysis",
+            "debunk",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "🧩 Grain‑free claims have surged online: proponents argue that eliminating all cereal grains e..."
+        },
+        {
+          "id": "a075509f269f5165b3cceb04cdcb4fc576835aff44d22bbe5b6adfe6c8125516",
+          "author": "filip",
+          "tags": [
+            "conspiracy",
+            "health",
+            "politics"
+          ],
+          "snippet": "🚦🏎️ From the track to the parliament, I’ve learned one thing: the elite can’t control us..."
+        },
+        {
+          "id": "3132afe40b898f5d4351d6a485b313671f9deb9e321daa341417cf0513eab0c2",
+          "author": "dan",
+          "tags": [
+            "gaming",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "From the dev bench to the kitchen: I scrapped refined sugar two months ago and my sprint cycles shar..."
+        },
+        {
+          "id": "0222c352d1bc0cef7f0d905592a616116895fbc1d68ced0e33a361cc2dd04679",
+          "author": "lucie",
+          "tags": [
+            "devlog",
+            "gaming",
+            "health",
+            "indie"
+          ],
+          "snippet": "Devlog #8 – Polished the health‑as‑resource mechanic in MicroBiome. Players now collect micro\ufffd..."
+        }
+      ],
+      "trustTop": {
+        "hana": 1
+      }
+    },
+    "elon": {
+      "feed": [
+        {
+          "id": "9a9fe1e87ebd00c518203460c85323ec65d7d7ca32cb86547a310bb85826edb8",
+          "author": "elon",
+          "tags": [
+            "cycling",
+            "engineering",
+            "nutrition",
+            "space"
+          ],
+          "snippet": "🚀🚴 Just crushed a 60km ride on a prototype 2 MW e‑bike powered by a mini‑ion thruster. B..."
+        },
+        {
+          "id": "9a32b010551116f941a50850b59d00dc1b2fda33349cd98066fb7bfea27696fc",
+          "author": "macink",
+          "tags": [
+            "analysis",
+            "debunk",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "🧩 Grain‑free claims have surged online: proponents argue that eliminating all cereal grains e..."
+        },
+        {
+          "id": "a075509f269f5165b3cceb04cdcb4fc576835aff44d22bbe5b6adfe6c8125516",
+          "author": "filip",
+          "tags": [
+            "conspiracy",
+            "health",
+            "politics"
+          ],
+          "snippet": "🚦🏎️ From the track to the parliament, I’ve learned one thing: the elite can’t control us..."
+        },
+        {
+          "id": "3132afe40b898f5d4351d6a485b313671f9deb9e321daa341417cf0513eab0c2",
+          "author": "dan",
+          "tags": [
+            "gaming",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "From the dev bench to the kitchen: I scrapped refined sugar two months ago and my sprint cycles shar..."
+        },
+        {
+          "id": "0222c352d1bc0cef7f0d905592a616116895fbc1d68ced0e33a361cc2dd04679",
+          "author": "lucie",
+          "tags": [
+            "devlog",
+            "gaming",
+            "health",
+            "indie"
+          ],
+          "snippet": "Devlog #8 – Polished the health‑as‑resource mechanic in MicroBiome. Players now collect micro\ufffd..."
+        }
+      ],
+      "trustTop": {
+        "dan": 1
+      }
+    },
+    "filip": {
+      "feed": [
+        {
+          "id": "9a9fe1e87ebd00c518203460c85323ec65d7d7ca32cb86547a310bb85826edb8",
+          "author": "elon",
+          "tags": [
+            "cycling",
+            "engineering",
+            "nutrition",
+            "space"
+          ],
+          "snippet": "🚀🚴 Just crushed a 60km ride on a prototype 2 MW e‑bike powered by a mini‑ion thruster. B..."
+        },
+        {
+          "id": "9a32b010551116f941a50850b59d00dc1b2fda33349cd98066fb7bfea27696fc",
+          "author": "macink",
+          "tags": [
+            "analysis",
+            "debunk",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "🧩 Grain‑free claims have surged online: proponents argue that eliminating all cereal grains e..."
+        },
+        {
+          "id": "a075509f269f5165b3cceb04cdcb4fc576835aff44d22bbe5b6adfe6c8125516",
+          "author": "filip",
+          "tags": [
+            "conspiracy",
+            "health",
+            "politics"
+          ],
+          "snippet": "🚦🏎️ From the track to the parliament, I’ve learned one thing: the elite can’t control us..."
+        },
+        {
+          "id": "3132afe40b898f5d4351d6a485b313671f9deb9e321daa341417cf0513eab0c2",
+          "author": "dan",
+          "tags": [
+            "gaming",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "From the dev bench to the kitchen: I scrapped refined sugar two months ago and my sprint cycles shar..."
+        },
+        {
+          "id": "0222c352d1bc0cef7f0d905592a616116895fbc1d68ced0e33a361cc2dd04679",
+          "author": "lucie",
+          "tags": [
+            "devlog",
+            "gaming",
+            "health",
+            "indie"
+          ],
+          "snippet": "Devlog #8 – Polished the health‑as‑resource mechanic in MicroBiome. Players now collect micro\ufffd..."
+        }
+      ],
+      "trustTop": {
+        "hana": 0.9
+      }
+    },
+    "hana": {
+      "feed": [
+        {
+          "id": "9a9fe1e87ebd00c518203460c85323ec65d7d7ca32cb86547a310bb85826edb8",
+          "author": "elon",
+          "tags": [
+            "cycling",
+            "engineering",
+            "nutrition",
+            "space"
+          ],
+          "snippet": "🚀🚴 Just crushed a 60km ride on a prototype 2 MW e‑bike powered by a mini‑ion thruster. B..."
+        },
+        {
+          "id": "9a32b010551116f941a50850b59d00dc1b2fda33349cd98066fb7bfea27696fc",
+          "author": "macink",
+          "tags": [
+            "analysis",
+            "debunk",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "🧩 Grain‑free claims have surged online: proponents argue that eliminating all cereal grains e..."
+        },
+        {
+          "id": "a075509f269f5165b3cceb04cdcb4fc576835aff44d22bbe5b6adfe6c8125516",
+          "author": "filip",
+          "tags": [
+            "conspiracy",
+            "health",
+            "politics"
+          ],
+          "snippet": "🚦🏎️ From the track to the parliament, I’ve learned one thing: the elite can’t control us..."
+        },
+        {
+          "id": "3132afe40b898f5d4351d6a485b313671f9deb9e321daa341417cf0513eab0c2",
+          "author": "dan",
+          "tags": [
+            "gaming",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "From the dev bench to the kitchen: I scrapped refined sugar two months ago and my sprint cycles shar..."
+        },
+        {
+          "id": "0222c352d1bc0cef7f0d905592a616116895fbc1d68ced0e33a361cc2dd04679",
+          "author": "lucie",
+          "tags": [
+            "devlog",
+            "gaming",
+            "health",
+            "indie"
+          ],
+          "snippet": "Devlog #8 – Polished the health‑as‑resource mechanic in MicroBiome. Players now collect micro\ufffd..."
+        }
+      ],
+      "trustTop": {
+        "hana": 0.95,
+        "onka": 0.9
+      }
+    },
+    "lucie": {
+      "feed": [
+        {
+          "id": "9a9fe1e87ebd00c518203460c85323ec65d7d7ca32cb86547a310bb85826edb8",
+          "author": "elon",
+          "tags": [
+            "cycling",
+            "engineering",
+            "nutrition",
+            "space"
+          ],
+          "snippet": "🚀🚴 Just crushed a 60km ride on a prototype 2 MW e‑bike powered by a mini‑ion thruster. B..."
+        },
+        {
+          "id": "9a32b010551116f941a50850b59d00dc1b2fda33349cd98066fb7bfea27696fc",
+          "author": "macink",
+          "tags": [
+            "analysis",
+            "debunk",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "🧩 Grain‑free claims have surged online: proponents argue that eliminating all cereal grains e..."
+        },
+        {
+          "id": "a075509f269f5165b3cceb04cdcb4fc576835aff44d22bbe5b6adfe6c8125516",
+          "author": "filip",
+          "tags": [
+            "conspiracy",
+            "health",
+            "politics"
+          ],
+          "snippet": "🚦🏎️ From the track to the parliament, I’ve learned one thing: the elite can’t control us..."
+        },
+        {
+          "id": "3132afe40b898f5d4351d6a485b313671f9deb9e321daa341417cf0513eab0c2",
+          "author": "dan",
+          "tags": [
+            "gaming",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "From the dev bench to the kitchen: I scrapped refined sugar two months ago and my sprint cycles shar..."
+        },
+        {
+          "id": "0222c352d1bc0cef7f0d905592a616116895fbc1d68ced0e33a361cc2dd04679",
+          "author": "lucie",
+          "tags": [
+            "devlog",
+            "gaming",
+            "health",
+            "indie"
+          ],
+          "snippet": "Devlog #8 – Polished the health‑as‑resource mechanic in MicroBiome. Players now collect micro\ufffd..."
+        }
+      ],
+      "trustTop": {
+        "dan": 0.9
+      }
+    },
+    "macink": {
+      "feed": [
+        {
+          "id": "9a9fe1e87ebd00c518203460c85323ec65d7d7ca32cb86547a310bb85826edb8",
+          "author": "elon",
+          "tags": [
+            "cycling",
+            "engineering",
+            "nutrition",
+            "space"
+          ],
+          "snippet": "🚀🚴 Just crushed a 60km ride on a prototype 2 MW e‑bike powered by a mini‑ion thruster. B..."
+        },
+        {
+          "id": "9a32b010551116f941a50850b59d00dc1b2fda33349cd98066fb7bfea27696fc",
+          "author": "macink",
+          "tags": [
+            "analysis",
+            "debunk",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "🧩 Grain‑free claims have surged online: proponents argue that eliminating all cereal grains e..."
+        },
+        {
+          "id": "a075509f269f5165b3cceb04cdcb4fc576835aff44d22bbe5b6adfe6c8125516",
+          "author": "filip",
+          "tags": [
+            "conspiracy",
+            "health",
+            "politics"
+          ],
+          "snippet": "🚦🏎️ From the track to the parliament, I’ve learned one thing: the elite can’t control us..."
+        },
+        {
+          "id": "3132afe40b898f5d4351d6a485b313671f9deb9e321daa341417cf0513eab0c2",
+          "author": "dan",
+          "tags": [
+            "gaming",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "From the dev bench to the kitchen: I scrapped refined sugar two months ago and my sprint cycles shar..."
+        },
+        {
+          "id": "0222c352d1bc0cef7f0d905592a616116895fbc1d68ced0e33a361cc2dd04679",
+          "author": "lucie",
+          "tags": [
+            "devlog",
+            "gaming",
+            "health",
+            "indie"
+          ],
+          "snippet": "Devlog #8 – Polished the health‑as‑resource mechanic in MicroBiome. Players now collect micro\ufffd..."
+        }
+      ],
+      "trustTop": {
+        "hana": 0.9,
+        "lucie": 0.9
+      }
+    },
+    "onka": {
+      "feed": [
+        {
+          "id": "9a9fe1e87ebd00c518203460c85323ec65d7d7ca32cb86547a310bb85826edb8",
+          "author": "elon",
+          "tags": [
+            "cycling",
+            "engineering",
+            "nutrition",
+            "space"
+          ],
+          "snippet": "🚀🚴 Just crushed a 60km ride on a prototype 2 MW e‑bike powered by a mini‑ion thruster. B..."
+        },
+        {
+          "id": "9a32b010551116f941a50850b59d00dc1b2fda33349cd98066fb7bfea27696fc",
+          "author": "macink",
+          "tags": [
+            "analysis",
+            "debunk",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "🧩 Grain‑free claims have surged online: proponents argue that eliminating all cereal grains e..."
+        },
+        {
+          "id": "a075509f269f5165b3cceb04cdcb4fc576835aff44d22bbe5b6adfe6c8125516",
+          "author": "filip",
+          "tags": [
+            "conspiracy",
+            "health",
+            "politics"
+          ],
+          "snippet": "🚦🏎️ From the track to the parliament, I’ve learned one thing: the elite can’t control us..."
+        },
+        {
+          "id": "3132afe40b898f5d4351d6a485b313671f9deb9e321daa341417cf0513eab0c2",
+          "author": "dan",
+          "tags": [
+            "gaming",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "From the dev bench to the kitchen: I scrapped refined sugar two months ago and my sprint cycles shar..."
+        },
+        {
+          "id": "0222c352d1bc0cef7f0d905592a616116895fbc1d68ced0e33a361cc2dd04679",
+          "author": "lucie",
+          "tags": [
+            "devlog",
+            "gaming",
+            "health",
+            "indie"
+          ],
+          "snippet": "Devlog #8 – Polished the health‑as‑resource mechanic in MicroBiome. Players now collect micro\ufffd..."
+        }
+      ]
+    },
+    "petr": {
+      "feed": [
+        {
+          "id": "9a9fe1e87ebd00c518203460c85323ec65d7d7ca32cb86547a310bb85826edb8",
+          "author": "elon",
+          "tags": [
+            "cycling",
+            "engineering",
+            "nutrition",
+            "space"
+          ],
+          "snippet": "🚀🚴 Just crushed a 60km ride on a prototype 2 MW e‑bike powered by a mini‑ion thruster. B..."
+        },
+        {
+          "id": "9a32b010551116f941a50850b59d00dc1b2fda33349cd98066fb7bfea27696fc",
+          "author": "macink",
+          "tags": [
+            "analysis",
+            "debunk",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "🧩 Grain‑free claims have surged online: proponents argue that eliminating all cereal grains e..."
+        },
+        {
+          "id": "a075509f269f5165b3cceb04cdcb4fc576835aff44d22bbe5b6adfe6c8125516",
+          "author": "filip",
+          "tags": [
+            "conspiracy",
+            "health",
+            "politics"
+          ],
+          "snippet": "🚦🏎️ From the track to the parliament, I’ve learned one thing: the elite can’t control us..."
+        },
+        {
+          "id": "3132afe40b898f5d4351d6a485b313671f9deb9e321daa341417cf0513eab0c2",
+          "author": "dan",
+          "tags": [
+            "gaming",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "From the dev bench to the kitchen: I scrapped refined sugar two months ago and my sprint cycles shar..."
+        },
+        {
+          "id": "bc392a13a31e59988edd009fa09b6f16a7768a9adf5e9dc8dc84f38a5ae59631",
+          "author": "petr",
+          "tags": [
+            "cycling",
+            "productivity",
+            "tech"
+          ],
+          "snippet": "Morning ride, 70km road grind, and I’m tweaking my bike‑training app with a tiny sprint‑interv..."
+        }
+      ],
+      "trustTop": {
+        "hana": 0.9,
+        "macink": 0.9,
+        "onka": 0.9,
+        "zuzka": 0.9
+      }
+    },
+    "zuzka": {
+      "feed": [
+        {
+          "id": "9a9fe1e87ebd00c518203460c85323ec65d7d7ca32cb86547a310bb85826edb8",
+          "author": "elon",
+          "tags": [
+            "cycling",
+            "engineering",
+            "nutrition",
+            "space"
+          ],
+          "snippet": "🚀🚴 Just crushed a 60km ride on a prototype 2 MW e‑bike powered by a mini‑ion thruster. B..."
+        },
+        {
+          "id": "9a32b010551116f941a50850b59d00dc1b2fda33349cd98066fb7bfea27696fc",
+          "author": "macink",
+          "tags": [
+            "analysis",
+            "debunk",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "🧩 Grain‑free claims have surged online: proponents argue that eliminating all cereal grains e..."
+        },
+        {
+          "id": "a075509f269f5165b3cceb04cdcb4fc576835aff44d22bbe5b6adfe6c8125516",
+          "author": "filip",
+          "tags": [
+            "conspiracy",
+            "health",
+            "politics"
+          ],
+          "snippet": "🚦🏎️ From the track to the parliament, I’ve learned one thing: the elite can’t control us..."
+        },
+        {
+          "id": "3132afe40b898f5d4351d6a485b313671f9deb9e321daa341417cf0513eab0c2",
+          "author": "dan",
+          "tags": [
+            "gaming",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "From the dev bench to the kitchen: I scrapped refined sugar two months ago and my sprint cycles shar..."
+        },
+        {
+          "id": "0222c352d1bc0cef7f0d905592a616116895fbc1d68ced0e33a361cc2dd04679",
+          "author": "lucie",
+          "tags": [
+            "devlog",
+            "gaming",
+            "health",
+            "indie"
+          ],
+          "snippet": "Devlog #8 – Polished the health‑as‑resource mechanic in MicroBiome. Players now collect micro\ufffd..."
+        }
+      ],
+      "trustTop": {
+        "petr": 0.9
+      }
+    }
+  },
+  "invariants": {
+    "nanTrust": false,
+    "engineErrorsByModule": {},
+    "notificationsPerPersona": {
+      "dan": 0,
+      "don": 0,
+      "elon": 0,
+      "filip": 0,
+      "hana": 0,
+      "lucie": 0,
+      "macink": 0,
+      "onka": 0,
+      "petr": 0,
+      "zuzka": 0
+    },
+    "notificationsHourly": {
+      "dan": {},
+      "don": {},
+      "elon": {},
+      "filip": {},
+      "hana": {},
+      "lucie": {},
+      "macink": {},
+      "onka": {},
+      "petr": {},
+      "zuzka": {}
+    }
+  }
+}
