@@ -772,6 +772,175 @@ func TestModeration_SelfLabelRulesHoldForWikiRevisions(t *testing.T) {
 	}
 }
 
+func feedHas(feed post.FeedResponse, id string) bool {
+	for _, pwe := range feed.Posts {
+		if pwe.Note.ID == id {
+			return true
+		}
+	}
+	return false
+}
+
+func feedCard(feed post.FeedResponse, id string) *post.PostWithEngagement {
+	for i, pwe := range feed.Posts {
+		if pwe.Note.ID == id {
+			return &feed.Posts[i]
+		}
+	}
+	return nil
+}
+
+// TestModeration_HonoredFlagHidesFromFeed is the ADR 0030 reach-decay
+// regression pin — the one the unfiltered "All" branch used to defeat:
+// a spam flag from a flagger the viewer trusts drops the post from
+// that viewer's All feed AND its tag feed, while every other viewer
+// (one who has never heard of the flagger) keeps seeing it, and the
+// post itself survives untouched: the get op still returns it. Per-
+// viewer suppression, never network-wide removal — ADR 0022's
+// boundary, with the honoring finally wired.
+func TestModeration_HonoredFlagHidesFromFeed(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net, true, true) // the author
+	bob := newUser(t, net, true, true)   // the flagger alice trusts
+	carol := newUser(t, net, true, true) // a viewer who knows nobody
+
+	var created post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "buy my coin", Tags: []string{"golang"}}, &created)
+	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: bob.pubkey(), Score: 0.9}, nil)
+	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: created.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
+
+	var aliceFeed, carolFeed post.FeedResponse
+	alice.handle(t, "post", "feed", post.FeedRequest{}, &aliceFeed)
+	carol.handle(t, "post", "feed", post.FeedRequest{}, &carolFeed)
+	if feedHas(aliceFeed, created.Note.ID) {
+		t.Fatalf("the honored spam flag never decayed reach on the All branch: %+v", aliceFeed.Posts)
+	}
+	if !feedHas(carolFeed, created.Note.ID) {
+		t.Fatal("the stranger's view lost the post (that would be network-wide removal)")
+	}
+
+	// The same verdict the All branch honored, the tag branch honors:
+	// one weighted pass, one answer.
+	var aliceTagFeed post.FeedResponse
+	alice.handle(t, "post", "feed", post.FeedRequest{Tag: "golang"}, &aliceTagFeed)
+	if feedHas(aliceTagFeed, created.Note.ID) {
+		t.Fatal("the tag feed rendered what the viewer's trust applied")
+	}
+
+	// Nothing was deleted: the single-post read still answers for the
+	// post. A feed absence is the viewer's reading, not a fact about
+	// the network.
+	var got post.GetResponse
+	alice.handle(t, "post", "get", post.GetRequest{PostID: created.Note.ID}, &got)
+	if got.Post.Note.ID != created.Note.ID {
+		t.Fatalf("the hidden post stopped existing: %+v", got)
+	}
+	// And it hides from the flagger's own feed too — his own label is
+	// his own honored input (the self rule), which is only sound
+	// because hiding is per-viewer and reversible by retracting the
+	// label: a flag you cast is a reading of your feed, not a deletion.
+	var bobFeed post.FeedResponse
+	bob.handle(t, "post", "feed", post.FeedRequest{}, &bobFeed)
+	if feedHas(bobFeed, created.Note.ID) {
+		t.Fatal("the flagger's own view honors his own applied label inconsistently")
+	}
+}
+
+// TestModeration_CwFlagBlursNotHides pins the value-based split the
+// hide test can't show alone: a cw-* verdict keeps the post in the
+// list, flagged for warning rendering — the viewer's Blurred card —
+// while the same machinery hides spam. Same flagger, same trust,
+// opposite effects, decided by the value alone.
+func TestModeration_CwFlagBlursNotHides(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net, true, true)
+	bob := newUser(t, net, true, true)
+
+	var spider, coin post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "terrarium tour", Tags: []string{"pets"}}, &spider)
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "buy my coin", Tags: []string{"crypto"}}, &coin)
+	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: bob.pubkey(), Score: 0.9}, nil)
+	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: spider.Note.ID, Namespace: "ugc", Value: "cw-spiders"}, nil)
+	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: coin.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
+
+	var feed post.FeedResponse
+	alice.handle(t, "post", "feed", post.FeedRequest{}, &feed)
+	warned := feedCard(feed, spider.Note.ID)
+	if warned == nil {
+		t.Fatal("a cw warning never hides — the post vanished")
+	}
+	if !warned.Blurred {
+		t.Fatal("the cw card is not flagged for warning rendering")
+	}
+	if feedHas(feed, coin.Note.ID) {
+		t.Fatal("the spam verdict blurred instead of hiding")
+	}
+}
+
+// TestModeration_PromptTierFlagIsProposalNotEnforcement is the
+// ticket's core sentence on the feed path: below the apply line a
+// flag changes nothing a viewer sees. A lone direct-follow flag from a
+// wholly unscored flagger (the benefit-of-the-doubt 0.03) lands in the
+// prompt tier — the agree/disagree question the wire carries — and
+// the feed renders the post exactly as if the flag had never arrived.
+func TestModeration_PromptTierFlagIsProposalNotEnforcement(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net, true, true) // the author
+	bob := newUser(t, net, true, true)   // alice's direct follow, never scored
+
+	var created post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "hello", Tags: []string{"golang"}}, &created)
+	seedFollow(t, alice, alice.pubkey(), bob.pubkey())
+	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: created.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
+
+	var summary moderation.PostLabelsResponse
+	alice.handle(t, "moderation", "postLabels", moderation.PostLabelsRequest{PostID: created.Note.ID}, &summary)
+	if findPrompted(summary, "spam") == nil {
+		t.Fatalf("setup: a lone direct-follow flag should prompt: %+v", summary)
+	}
+	var feed post.FeedResponse
+	alice.handle(t, "post", "feed", post.FeedRequest{}, &feed)
+	card := feedCard(feed, created.Note.ID)
+	if card == nil {
+		t.Fatal("a prompt-tier flag enforced itself on the feed")
+	}
+	if card.Blurred {
+		t.Fatal("a prompt-tier flag blurred the card — prompting is a question, not an effect")
+	}
+}
+
+// TestModeration_EffectsKillSwitchStopsHiding pins the kill-switch's
+// widened reach: with the acting effects off, even a trusted flagger's
+// applied spam verdict lists the post again — the verdict stays
+// reported on the wire, feed suppression stops, no restart needed.
+func TestModeration_EffectsKillSwitchStopsHiding(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net, true, true)
+	bob := newUser(t, net, true, true)
+
+	var created post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "buy my coin", Tags: []string{"golang"}}, &created)
+	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: bob.pubkey(), Score: 0.9}, nil)
+	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: created.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
+
+	var before post.FeedResponse
+	alice.handle(t, "post", "feed", post.FeedRequest{}, &before)
+	if feedHas(before, created.Note.ID) {
+		t.Fatal("setup: the honored flag should hide the post first")
+	}
+	alice.handle(t, "moderation", "setEffects", moderation.SetEffectsRequest{Enabled: false}, nil)
+	var after post.FeedResponse
+	alice.handle(t, "post", "feed", post.FeedRequest{}, &after)
+	if !feedHas(after, created.Note.ID) {
+		t.Fatal("the kill switch did not stop feed suppression")
+	}
+	var summary moderation.PostLabelsResponse
+	alice.handle(t, "moderation", "postLabels", moderation.PostLabelsRequest{PostID: created.Note.ID}, &summary)
+	if summary.EffectsEnabled || findApplied(summary, "spam") == nil {
+		t.Fatalf("with effects off the verdict stays reported, unenforced: %+v", summary)
+	}
+}
+
 // selfVector reads a node's raw persisted self vector (tag → target →
 // score), the same store the flagging-trust axes live in.
 func selfVector(t *testing.T, u *user) map[string]map[string]float64 {

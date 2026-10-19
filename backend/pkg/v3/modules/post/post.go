@@ -108,6 +108,13 @@ type Post struct {
 	// package); nil in an engine without moderation, where tag feeds
 	// render exactly as before.
 	detacher labelDetacher
+	// effects is the moderation seam's full per-viewer verdict (hide,
+	// blur, detach in one weighted pass — ADR 0030's honored flags):
+	// resolved from the same moderation sibling as detacher, nil in an
+	// engine without moderation, where feeds render exactly as before.
+	// When present it subsumes detacher's detach-only answer, and the
+	// feed passes resolve one verdict per note, never two passes.
+	effects feedEffectsProvider
 	// suggester is the tag-suggestion embedding seam (tag-suggestion
 	// ticket 01): resolved from the suggesthost sibling (the
 	// relayhost pattern), nil in an engine without one — suggestTags
@@ -128,6 +135,18 @@ type Post struct {
 // TrustApplier pattern).
 type labelDetacher interface {
 	DetachedTags(ctx context.Context, postID string) map[string]bool
+}
+
+// feedEffectsProvider is the widened moderation seam (ADR 0030): the
+// per-viewer effect verdict for one post — hidden from this viewer's
+// feeds, blurred in them, and the tags read-time assembly must detach.
+// Declared with plain return types for the same sibling-seam reason as
+// labelDetacher (no cross-module import); moderation's FeedEffects is
+// the implementation, and it returns the detach set the legacy seam
+// already answered with, so an engine whose moderation carries the
+// full method never pays for two passes per note.
+type feedEffectsProvider interface {
+	FeedEffects(ctx context.Context, postID string) (hidden, blurred bool, detached map[string]bool)
 }
 
 // followsHost is the optional widening of relay.Host the related rail
@@ -203,11 +222,17 @@ func (p *Post) Provision(ctx module.Context) error {
 			p.aliases = q
 		}
 	}
-	// The off-topic detach seam, resolved the same way from moderation.
-	p.detacher = nil
+	// The off-topic detach seam and the full per-viewer effect seam
+	// (ADR 0030), both resolved the same way from moderation: whichever
+	// shape the sibling answers with, the feed uses the widest one it
+	// gets and never pays twice per note (see noteEffects).
+	p.detacher, p.effects = nil, nil
 	if anyMod, err := ctx.Module("moderation"); err == nil {
 		if d, ok := anyMod.(labelDetacher); ok {
 			p.detacher = d
+		}
+		if e, ok := anyMod.(feedEffectsProvider); ok {
+			p.effects = e
 		}
 	}
 	// The tag-suggestion embedding seam (tag-suggestion ticket 01),
@@ -477,6 +502,15 @@ type PostWithEngagement struct {
 	// feed row without an editions op call per card. Computed by the
 	// same connected-component walk the editions op answers with.
 	EditionRoot string `json:"editionRoot,omitempty"`
+	// Blurred is this viewer's moderation render flag (ADR 0030): an
+	// applied-tier cw-* warning makes the card's content a tap-to-reveal
+	// blur, the engine's per-viewer verdict replacing the frontend's
+	// local value→effect guess where the two overlap. Hidden verdicts
+	// never reach this list at all (the feed drops them before the
+	// cap), so Blurred true means "visible to you, warned" — and a
+	// false here is a real "no warning", not a shrug: an engine without
+	// moderation leaves every card false.
+	Blurred bool `json:"blurred"`
 }
 
 // GetRequest asks for one post by event id — the single-post read behind
@@ -1316,12 +1350,13 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 			}
 			sort.Slice(notes, func(i, j int) bool { return notes[i].Timestamp.After(notes[j].Timestamp) })
 		}
-		notes = p.detachOffTopic(ctx, notes, tag)
+		notes, blurred := p.detachOffTopic(ctx, notes, tag)
 		notes = capFeed(notes, req.Limit)
 		engaged, err := p.attachEngagement(ctx, notes)
 		if err != nil {
 			return FeedResponse{}, err
 		}
+		markBlurred(engaged, blurred)
 		return FeedResponse{Posts: engaged, ConsultedRelays: consulted}, nil
 	}
 
@@ -1334,15 +1369,21 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 		// ListByTag("") would join note_tags on tag = '' and match
 		// nothing (an untagged note has no note_tags rows), so the
 		// no-filter case lists every ingested post by kind instead.
+		// "No filter" never meant "no moderation": the per-viewer
+		// effect pass runs here too (ADR 0030) — this is the branch
+		// the home timeline and the sim's snapshots read, so a flag
+		// this viewer honors decays the author's reach exactly here.
 		notes, err := p.notes.ListByKind(ctx, Kind)
 		if err != nil {
 			return FeedResponse{}, err
 		}
+		notes, blurred := p.moderateUntagged(ctx, notes)
 		notes = capFeed(notes, req.Limit)
 		engaged, err := p.attachEngagement(ctx, notes)
 		if err != nil {
 			return FeedResponse{}, err
 		}
+		markBlurred(engaged, blurred)
 		return FeedResponse{Posts: engaged, ConsultedRelays: []string{}}, nil
 	}
 	exclude := make(map[string]struct{}, len(req.Exclude))
@@ -1409,7 +1450,7 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 	// on any member revoked (the note's whole membership is the match),
 	// any-of keeps the note as long as one member it matched still
 	// stands (detaching #a must not evict the note from #b's slice too).
-	notes = p.detachOffTopicSet(ctx, notes, tagSet, req.MatchAll)
+	notes, blurred := p.detachOffTopicSet(ctx, notes, tagSet, req.MatchAll)
 	if req.Rank != nil {
 		// The feed builder (main-functions ticket 04): the tag feed's
 		// composed default experience. Window + rank + pools, per the
@@ -1419,6 +1460,7 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 		if err != nil {
 			return FeedResponse{}, err
 		}
+		markBlurred(engaged, blurred)
 		if consulted == nil {
 			consulted = []string{} // wire shape: always a JSON array
 		}
@@ -1429,29 +1471,90 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 	if err != nil {
 		return FeedResponse{}, err
 	}
+	markBlurred(engaged, blurred)
 	if consulted == nil {
 		consulted = []string{} // wire shape: always a JSON array
 	}
 	return FeedResponse{Posts: engaged, ConsultedRelays: consulted}, nil
 }
 
-// detachOffTopic filters notes whose this-tag membership a label has
-// revoked: moderation's DetachedTags reports, per post, the tags read
-// assembly should drop. One call per note (the no-IN-list idiom) — a
-// tag feed is capped small by construction, and the moderation seam is
-// nil in every engine that boots post without moderation.
-func (p *Post) detachOffTopic(ctx context.Context, notes []network.Note, tag string) []network.Note {
-	if p.detacher == nil || tag == "" || len(notes) == 0 {
-		return notes
+// noteEffects resolves one note's per-viewer moderation verdict,
+// preferring the full FeedEffects seam and falling back to the legacy
+// detach-only seam — an engine whose moderation answers both never
+// pays for two weighted passes over the same labels, and an engine
+// with neither gets the zero verdict (every feed renders as before).
+func (p *Post) noteEffects(ctx context.Context, id string) (hidden, blurred bool, detached map[string]bool) {
+	if p.effects != nil {
+		return p.effects.FeedEffects(ctx, id)
+	}
+	if p.detacher != nil {
+		return false, false, p.detacher.DetachedTags(ctx, id)
+	}
+	return false, false, nil
+}
+
+// markBlurred stamps the cards of the blurred ids with the render flag,
+// after engagement attachment turned the kept notes into wire cards.
+func markBlurred(posts []PostWithEngagement, blurred map[string]bool) {
+	for i := range posts {
+		if blurred[posts[i].Note.ID] {
+			posts[i].Blurred = true
+		}
+	}
+}
+
+// moderateUntagged is the per-viewer effect pass for the feeds that
+// carry no tag semantics — the "All" list, the discovery sample, the
+// follow feed without a tag filter: hide verdicts drop the note before
+// the cap (a hidden post must not spend a visible slot — that absence,
+// per viewer, is reach decay happening), blur verdicts pass through
+// flagged. Detach needs a tag to revoke and is meaningless here.
+func (p *Post) moderateUntagged(ctx context.Context, notes []network.Note) ([]network.Note, map[string]bool) {
+	blurred := map[string]bool{}
+	if p.effects == nil || len(notes) == 0 {
+		return notes, blurred
 	}
 	out := notes[:0]
 	for _, n := range notes {
-		if p.detacher.DetachedTags(ctx, n.ID)[tag] {
+		hidden, blur, _ := p.effects.FeedEffects(ctx, n.ID)
+		if hidden {
 			continue
+		}
+		if blur {
+			blurred[n.ID] = true
 		}
 		out = append(out, n)
 	}
-	return out
+	return out, blurred
+}
+
+// detachOffTopic is the single-tag feed's per-viewer pass: hide drops,
+// blur flags, and an applied-tier off-topic/<tag> label detaches the
+// feed's own tag — the post keeps existing, keeps its stored tags,
+// stays in every other feed; only this tag's assembly skips it. Noop
+// in an engine without moderation or with the effects kill-switch off.
+// One verdict call per note (the no-IN-list idiom the detach seam
+// established) — a tag feed is capped small by construction.
+func (p *Post) detachOffTopic(ctx context.Context, notes []network.Note, tag string) ([]network.Note, map[string]bool) {
+	blurred := map[string]bool{}
+	if (p.effects == nil && p.detacher == nil) || len(notes) == 0 {
+		return notes, blurred
+	}
+	out := notes[:0]
+	for _, n := range notes {
+		hidden, blur, detached := p.noteEffects(ctx, n.ID)
+		if hidden {
+			continue
+		}
+		if tag != "" && detached[tag] {
+			continue
+		}
+		if blur {
+			blurred[n.ID] = true
+		}
+		out = append(out, n)
+	}
+	return out, blurred
 }
 
 // detachOffTopicSet is detachOffTopic for a tag set, respecting the
@@ -1461,14 +1564,20 @@ func (p *Post) detachOffTopic(ctx context.Context, notes []network.Note, tag str
 // actually carries still stands — evicting a note from #b's slice
 // because #a was detached would let one off-topic verdict spill into
 // every other member's feed, the exact spillover the single-tag rule
-// ("only this tag's assembly skips it") exists to prevent.
-func (p *Post) detachOffTopicSet(ctx context.Context, notes []network.Note, tagSet []string, matchAll bool) []network.Note {
-	if p.detacher == nil || len(tagSet) == 0 || len(notes) == 0 {
-		return notes
+// ("only this tag's assembly skips it") exists to prevent. Hide and
+// blur apply regardless of the tag arithmetic: a hidden note matched
+// no member worth listing.
+func (p *Post) detachOffTopicSet(ctx context.Context, notes []network.Note, tagSet []string, matchAll bool) ([]network.Note, map[string]bool) {
+	blurred := map[string]bool{}
+	if (p.effects == nil && p.detacher == nil) || len(tagSet) == 0 || len(notes) == 0 {
+		return notes, blurred
 	}
 	out := notes[:0]
 	for _, n := range notes {
-		detached := p.detacher.DetachedTags(ctx, n.ID)
+		hidden, blur, detached := p.noteEffects(ctx, n.ID)
+		if hidden {
+			continue
+		}
 		// The members this note actually carries (an any-of match may
 		// ride on a subset of the set), compared normalized — the
 		// exclude filter's own rule.
@@ -1484,6 +1593,9 @@ func (p *Post) detachOffTopicSet(ctx context.Context, notes []network.Note, tagS
 		if len(carried) == 0 {
 			// The note matched through no carried member at all (an
 			// empty tag set never reaches here; defensive): keep it.
+			if blur {
+				blurred[n.ID] = true
+			}
 			out = append(out, n)
 			continue
 		}
@@ -1500,9 +1612,12 @@ func (p *Post) detachOffTopicSet(ctx context.Context, notes []network.Note, tagS
 		} else if revoked >= len(carried) {
 			continue // any-of: every carried member revoked, nothing left to match on
 		}
+		if blur {
+			blurred[n.ID] = true
+		}
 		out = append(out, n)
 	}
-	return out
+	return out, blurred
 }
 
 // notesByTagSet assembles the tag-set feed: any-of unions each
@@ -1610,11 +1725,17 @@ func (p *Post) handleDiscoveryFeed(ctx context.Context, req DiscoveryFeedRequest
 			notes = notes[req.Offset:]
 		}
 	}
+	// The per-viewer effect pass, same rule as the All feed (ADR 0030):
+	// "no local-feed exclusion" is the stranger-surfacing rule, not a
+	// moderation exemption — a flag this viewer honors hides the post
+	// from discovery for them too.
+	notes, blurred := p.moderateUntagged(ctx, notes)
 	notes = capFeed(notes, req.Limit)
 	engaged, err := p.attachEngagement(ctx, notes)
 	if err != nil {
 		return FeedResponse{}, err
 	}
+	markBlurred(engaged, blurred)
 	return FeedResponse{Posts: engaged, ConsultedRelays: []string{}}, nil
 }
 
