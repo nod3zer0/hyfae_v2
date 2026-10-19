@@ -260,6 +260,13 @@ func TestBrain_PromptContent(t *testing.T) {
 		"post.create",        // the action space
 		"rating.rate",        // ...with rating ops listed
 		"hello from alice",   // the observation: her own post in the feed
+		// The moderation examples: the flag value vocabulary (runs 2-4
+		// produced value:"1" garbage — an open vocabulary with no
+		// spelling shown gets invented) and the vote shape.
+		"moderation.flag",
+		"misinformation",
+		"off-topic/<tag>",
+		"moderation.vote",
 	} {
 		if !strings.Contains(gotPrompt, want) {
 			t.Errorf("prompt missing %q", want)

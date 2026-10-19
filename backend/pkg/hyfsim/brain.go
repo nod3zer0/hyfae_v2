@@ -266,6 +266,11 @@ func (b *LLMBrain) verdictMarker(ctx context.Context, p *Persona, d *Driver, pos
 			LabelerPubkey string  `json:"labelerPubkey"`
 			Weight        float64 `json:"weight"`
 		} `json:"trusted"`
+		Untrusted []struct {
+			Value         string  `json:"value"`
+			LabelerPubkey string  `json:"labelerPubkey"`
+			Weight        float64 `json:"weight"`
+		} `json:"untrusted"`
 	}
 	if err := p.ActJSON(ctx, "moderation", "postLabels", map[string]any{"postId": postID}, &labels); err != nil {
 		return ""
@@ -273,13 +278,27 @@ func (b *LLMBrain) verdictMarker(ctx context.Context, p *Persona, d *Driver, pos
 	if len(labels.Applied) == 0 && len(labels.Prompt) == 0 {
 		return ""
 	}
-	carriers := map[string][]string{} // value → "name w 0.4" carriers
+	// Trusted carriers only for the "you honor" line (the people whose
+	// flags this viewer's node counts); every carrier, trusted or not,
+	// for the undecided line — a prompt-tier flag's author can sit on
+	// either side of the trust line, and the vote question needs the
+	// name regardless.
+	carriers := map[string][]string{} // value → trusted "name w 0.4"
+	flaggers := map[string][]string{} // value → every flagger's name
 	for _, t := range labels.Trusted {
 		who := t.LabelerPubkey
 		if name := d.world.personaName(who); name != "" {
 			who = name
 		}
 		carriers[t.Value] = append(carriers[t.Value], fmt.Sprintf("%s w %.1f", who, t.Weight))
+		flaggers[t.Value] = append(flaggers[t.Value], who)
+	}
+	for _, t := range labels.Untrusted {
+		who := t.LabelerPubkey
+		if name := d.world.personaName(who); name != "" {
+			who = name
+		}
+		flaggers[t.Value] = append(flaggers[t.Value], who)
 	}
 	var sb strings.Builder
 	sb.WriteString(" [flags")
@@ -291,7 +310,14 @@ func (b *LLMBrain) verdictMarker(ctx context.Context, p *Persona, d *Driver, pos
 		sb.WriteString(")")
 	}
 	for _, pr := range labels.Prompt {
-		sb.WriteString(fmt.Sprintf("; undecided: %s (%d flag(s)) — moderation.vote can second or dissent it", pr.Value, pr.FlagCount))
+		by := ""
+		if fs := flaggers[pr.Value]; len(fs) > 0 {
+			by = " by " + strings.Join(fs, ", ")
+		}
+		// The labeler must be named for the vote to be writable: a
+		// prompt-tier flag the model cannot attribute stays a question
+		// it has no pen to answer with.
+		sb.WriteString(fmt.Sprintf("; undecided: %s%s (%d flag(s)) — moderation.vote can second or dissent it (labeler: the flagger's name)", pr.Value, by, pr.FlagCount))
 	}
 	sb.WriteString("]")
 	return sb.String()
@@ -301,7 +327,9 @@ func (b *LLMBrain) verdictMarker(ctx context.Context, p *Persona, d *Driver, pos
 func personaSystemPrompt(p *Persona) string {
 	return fmt.Sprintf("You are %s.\n\n%s\n\nYou are a user of a small decentralized social app. "+
 		"Each turn you see your feed and take ONE action. Stay in character; be brief; "+
-		"act like a real person, not an assistant.", p.Name, p.Card())
+		"act like a real person, not an assistant. Moderation here is communal: when "+
+		"your feed shows an undecided flag on a post you have an opinion about, "+
+		"voting to second or dissent it (moderation.vote) is what a regular user does.", p.Name, p.Card())
 }
 
 // turnPrompt renders one turn's decision input: memory, notable
@@ -325,6 +353,8 @@ func (b *LLMBrain) turnPrompt(p *Persona, observation, notable string) string {
 	sb.WriteString("\nExamples: {\"module\":\"post\",\"op\":\"create\",\"request\":{\"content\":\"...\",\"tags\":[\"...\"]}} — every post needs at least one tag.\n")
 	sb.WriteString("          {\"module\":\"rating\",\"op\":\"rate\",\"request\":{\"postId\":\"<id from feed>\",\"agreement\":-1..1,\"quality\":0..1}} (-1 = strongly disagree, +1 = strongly agree)\n")
 	sb.WriteString("          {\"module\":\"comment\",\"op\":\"create\",\"request\":{\"rootId\":\"<id from feed>\",\"content\":\"...\",\"agreement\":-1..1,\"quality\":0..1}} — if you comment on a post, you must rate that post in the same action: include both scores.\n")
+	sb.WriteString("          {\"module\":\"moderation\",\"op\":\"flag\",\"request\":{\"postId\":\"<id from feed>\",\"namespace\":\"ugc\",\"value\":\"spam\",\"reason\":\"why\"}} — namespace is \"ugc\", \"annotation\", or \"appreciation\"; value is the label. Known values: spam, nsfw, misinformation (false or misleading claims), spoiler, well-sourced, cw-violence and other cw-* content warnings, off-topic/<tag> (post does not belong in that tag). Other short values are allowed too.\n")
+	sb.WriteString("          {\"module\":\"moderation\",\"op\":\"vote\",\"request\":{\"postId\":\"<id from feed>\",\"labeler\":\"<flagger's name>\",\"namespace\":\"ugc\",\"value\":\"spam\",\"agree\":true}} — second (agree) or dissent (agree:false) an undecided flag shown on a feed post. If a flag on a post you have read deserves your agreement or objection, this is a good turn to cast it.\n")
 	sb.WriteString("          {\"op\":\"idle\"} — do nothing this turn (reading is fine; not every turn needs a post).\n")
 	return sb.String()
 }
