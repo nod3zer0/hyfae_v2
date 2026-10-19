@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"nod3zer0/hyfae-v2/backend/pkg/hyfsim"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/rating"
 )
 
 // scenarioConfig is the metric fixture: alice (debian) and carol
@@ -314,4 +315,131 @@ func TestReport_MockLLMRun(t *testing.T) {
 func mustJSONForTest(v any) json.RawMessage {
 	b, _ := json.Marshal(v)
 	return b
+}
+
+// TestReport_PeerTrustPropagation pins the ADR 0028 observability
+// chain through the sim's own wiring: a persona rates a post, the
+// engine broadcasts the self-vector share to followers, the follower
+// across the follow edge ingests it, and the morning report surfaces
+// that in its invariants and morning view. The engine's unit tests
+// prove the mechanism in isolation; only this test can say the live
+// overnight wiring actually lets the gossip flow — the 2026-10-19
+// fame run could not answer that from its own artifacts.
+func TestReport_PeerTrustPropagation(t *testing.T) {
+	// Shrink the broadcast coalescing window so the test can poll for
+	// arrival in milliseconds. The variable is captured at module
+	// Register, so it must be set before PrepareRun builds engines.
+	old := rating.TrustShareDebounce
+	rating.TrustShareDebounce = 20 * time.Millisecond
+	t.Cleanup(func() { rating.TrustShareDebounce = old })
+
+	runDir := tempRunDir(t)
+	cfg := scenarioConfig(t)
+	cfg.MaxTurns = 4
+	world, driver, log, err := hyfsim.PrepareRun(hyfsim.RunConfig{Config: cfg, RunDir: runDir})
+	if err != nil {
+		t.Fatalf("PrepareRun: %v", err)
+	}
+	if turns := driver.Run(context.Background()); turns != 4 {
+		t.Fatalf("turns = %d, want 4", turns)
+	}
+
+	alice, bob := world.Persona("alice"), world.Persona("bob")
+
+	// The share's PRICE, not a formality: IngestBulk only honors a
+	// sender the receiver already scores >= IngestThreshold, so bob
+	// must first say he trusts alice's judgment. The follow edge
+	// opens the door (trustedShareSender); the score prices it.
+	bobTrustReq := map[string]any{"tag": "linux", "person": alice.Pubkey(), "score": 0.8}
+	resp, err := bob.Act(context.Background(), "rating", "setTrust", mustJSONForTest(bobTrustReq))
+	if err != nil {
+		t.Fatalf("bob trusts alice: %v", err)
+	}
+	if err := log.Append(hyfsim.Event{Kind: hyfsim.EventAct, Persona: "bob",
+		Module: "rating", Op: "setTrust",
+		Request: mustJSONForTest(bobTrustReq), Response: resp}); err != nil {
+		t.Fatalf("log bob setTrust: %v", err)
+	}
+
+	// Alice's material: she trusts carol under linux. bob FOLLOWS
+	// alice in the fixture, so alice's broadcast targets bob, and the
+	// shared entry is about a THIRD party — bob's graph learning whom
+	// his sources rate, which is what ADR 0028 is for.
+	aliceTrustReq := map[string]any{"tag": "linux", "person": world.Persona("carol").Pubkey(), "score": 0.9}
+	resp, err = alice.Act(context.Background(), "rating", "setTrust", mustJSONForTest(aliceTrustReq))
+	if err != nil {
+		t.Fatalf("alice trusts carol: %v", err)
+	}
+	if err := log.Append(hyfsim.Event{Kind: hyfsim.EventAct, Persona: "alice",
+		Module: "rating", Op: "setTrust",
+		Request: mustJSONForTest(aliceTrustReq), Response: resp}); err != nil {
+		t.Fatalf("log alice setTrust: %v", err)
+	}
+
+	// Poll bob's store for the ingested share. A timeout here is the
+	// honest negative the fame run lacked: either the broadcast never
+	// fired, the sim's fake wire dropped the share, or the ingest
+	// refused it.
+	deadline := time.Now().Add(5 * time.Second)
+	var matrix map[string]map[string]map[string]float64
+	for {
+		var err error
+		matrix, err = world.Persona("bob").Store().WoT().LoadPeerMatrix(context.Background())
+		if err != nil {
+			t.Fatalf("bob LoadPeerMatrix: %v", err)
+		}
+		if len(matrix) > 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("alice's trust share never reached bob's peer matrix: " +
+				"broadcast fired-but-dropped, undelivered over the sim wire, or refused at ingest")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	if err := hyfsim.WriteReport(context.Background(), world, cfg, runDir); err != nil {
+		t.Fatalf("WriteReport: %v", err)
+	}
+	hyfsim.ShutdownRun(world, log)
+
+	data, err := os.ReadFile(filepath.Join(runDir, "metrics.json"))
+	if err != nil {
+		t.Fatalf("read metrics.json: %v", err)
+	}
+	var m struct {
+		MorningView map[string]struct {
+			PeerTrust *struct {
+				Senders int                `json:"senders"`
+				Targets int                `json:"targets"`
+				Top     map[string]float64 `json:"top"`
+			} `json:"peerTrust"`
+		} `json:"morningView"`
+		Invariants struct {
+			PeerSharePersonas []string `json:"peerSharePersonas"`
+		} `json:"invariants"`
+	}
+	if err := json.Unmarshal(data, &m); err != nil {
+		t.Fatalf("parse metrics.json: %v", err)
+	}
+	if len(m.Invariants.PeerSharePersonas) == 0 {
+		t.Fatalf("invariants.peerSharePersonas empty, want bob listed: %+v", m)
+	}
+	pt := m.MorningView["bob"].PeerTrust
+	if pt == nil || pt.Senders < 1 || pt.Targets < 1 {
+		t.Fatalf("bob's morning view lacks ingested peer trust: %+v", m.MorningView["bob"])
+	}
+	// Alice trusts CAROL, and bob hears it: carol is the entry in
+	// bob's peer matrix — his graph now knows whom his sources rate.
+	if pt.Top["carol"] <= 0 {
+		t.Fatalf("bob's peer top = %v, want a positive entry for carol", pt.Top)
+	}
+
+	md, err := os.ReadFile(filepath.Join(runDir, "report.md"))
+	if err != nil {
+		t.Fatalf("read report.md: %v", err)
+	}
+	if !strings.Contains(string(md), "trust-share ingestion (ADR 0028): observed") {
+		t.Errorf("report.md does not report the observed trust-share ingestion")
+	}
 }

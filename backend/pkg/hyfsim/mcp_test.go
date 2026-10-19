@@ -191,9 +191,17 @@ func TestOverseer_ReadTools(t *testing.T) {
 		t.Fatal("alice's feed is empty — the seeded posts should be visible")
 	}
 
-	var trust map[string]float64
+	var trust struct {
+		Self map[string]float64 `json:"self"`
+		// peerTrust is exercised for real by
+		// TestReport_PeerTrustPropagation; carol has no follow edge
+		// here, so an absent peerTrust is the correct shape.
+		PeerTrust *struct {
+			Senders int `json:"senders"`
+		} `json:"peerTrust"`
+	}
 	callToolJSON(t, f, "trust", map[string]any{"user": "carol"}, &trust)
-	if len(trust) == 0 {
+	if len(trust.Self) == 0 {
 		t.Fatal("carol's trust vector is empty after rating")
 	}
 

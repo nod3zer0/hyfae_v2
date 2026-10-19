@@ -25,6 +25,12 @@ func (d *Driver) writeSnapshot(ctx context.Context) error {
 		Name                string             `json:"name"`
 		FeedTopIDs          []string           `json:"feedTopIds"`
 		TrustTop            map[string]float64 `json:"trustTop,omitempty"`
+		// PeerTrust is the accepted trust-share material (ADR 0028):
+		// what the persona's network rates whom. Nonzero senders and
+		// targets is the observable that follow-edge propagation is
+		// alive in the live world — trustTop (the self vector) cannot
+		// distinguish "shares sent but refused" from "never sent".
+		PeerTrust           *peerSummary       `json:"peerTrust,omitempty"`
 		NotificationBacklog int                `json:"notificationBacklog"`
 		// MuteVersion is the persona's mute-list edition timestamp —
 		// the report's monotonicity check reads the series across
@@ -40,6 +46,9 @@ func (d *Driver) writeSnapshot(ctx context.Context) error {
 
 	for _, p := range d.world.Personas() {
 		ps := personaSnap{Name: p.Name, LastAction: p.LastAction(), TrustTop: p.trustTop(10)}
+		if sum := p.peerTrustSummary(10); sum.Senders > 0 {
+			ps.PeerTrust = &sum
+		}
 
 		var feed struct {
 			Posts []struct {
@@ -129,10 +138,63 @@ func (p *Persona) trustTop(limit int) map[string]float64 {
 			}
 		}
 	}
-	if len(best) <= limit {
-		if len(best) == 0 {
-			return nil
+	return topN(best, limit)
+}
+
+// peerSummary is the compact shape of a persona's peer matrix — the
+// trust scores OTHERS hold, as delivered by ingested trust shares
+// (ADR 0028). Senders counts who has gossiped to me, targets how many
+// people those shares talk about, Top carries the strongest score per
+// target. A matrix arrives only through accepted shares, so nonzero
+// counts are direct evidence of follow-edge propagation in the run.
+type peerSummary struct {
+	Senders int                `json:"senders"`
+	Targets int                `json:"targets"`
+	Top     map[string]float64 `json:"top,omitempty"`
+}
+
+// peerTrustSummary reads the persona's peer matrix from its own
+// store (the same direct-read rationale as trustTop: this is an
+// observation of persisted state, and no engine op dumps the whole
+// matrix). The self vector answers "whom did I rate"; this answers
+// "whom does my network rate" — with ADR 0028 the two are different
+// sets, and the second is what the sim exists to observe.
+func (p *Persona) peerTrustSummary(limit int) peerSummary {
+	matrix, err := p.store.WoT().LoadPeerMatrix(context.Background())
+	if err != nil {
+		return peerSummary{}
+	}
+	senders := map[string]struct{}{}
+	best := map[string]float64{}
+	for _, bySender := range matrix {
+		for sender, byTarget := range bySender {
+			senders[sender] = struct{}{}
+			for target, score := range byTarget {
+				// Seen-aware max: a target peers only have NEGATIVE
+				// trust in is precisely the echo-chamber evidence,
+				// so it must survive (trustTop's plain > would drop
+				// it against the map's 0 zero value).
+				if prev, ok := best[target]; !ok || score > prev {
+					best[target] = score
+				}
+			}
 		}
+	}
+	return peerSummary{
+		Senders: len(senders),
+		Targets: len(best),
+		Top:     topN(best, limit),
+	}
+}
+
+// topN keeps the limit strongest entries (nil when empty, so
+// omitempty drops absent trust from artifacts instead of dressing a
+// zero up as an answer).
+func topN(best map[string]float64, limit int) map[string]float64 {
+	if len(best) == 0 {
+		return nil
+	}
+	if len(best) <= limit {
 		return best
 	}
 	type kv struct {

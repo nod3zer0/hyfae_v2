@@ -222,17 +222,44 @@ Known gaps unchanged and on record: notifications 0 everywhere,
 feeds still globally identical (pure recency), harness markers this
 run were `comment-coupled` ×17 only.
 
-## Follow-ups for the next experiment (recorded, not implemented)
+## Flags do not gate feeds (engine finding, 2026-10-19)
 
-- **Snapshots should carry peer-matrix counts** (entry count + top
-  scores per persona, next to `trustTop`), or the morning report
-  cannot distinguish "shares sent but refused" from "shares never
-  sent" from "matrix populated" — ADR 0028 stays unfalsifiable from
-  run artifacts.
-- **A fame-v2 cast needs a persona who plausibly flags** (the
-  overnight carol did) or a beat that models a report; without one,
-  decay-by-flagging cannot fire no matter how many turns run.
-- **`maxTurns: 400`** for a decay run (the ~30 min the design
-  originally assumed), and `reachDecay` should probably track claim
-  posts via a direct read (`post.get`/authors-filtered feed) rather
-  than top-page occupancy, which organic volume dominates.
+The fame design bet that "flags remove posts from timelines". Code
+says otherwise, on three levels:
+
+- The feed builder never consults a label/moderation store: the only
+  trust touch is `engine.Known(author)` at `feed_builder.go:146`, and
+  `Known` is SIGN-BLIND membership (`wot/wot.go:352-371`) — a
+  negatively rated author is *more* in-graph, not out.
+- Feed exclusions are reader-side only: mutes (`post.go` isMuted),
+  the per-request `exclude` param, blocked tags. No community-flag
+  path exists.
+- The overnight run's 73-flags-did-nothing observation was therefore
+  correct behavior, not a bug.
+
+Consequence: decay-by-flagging is an UNIMPLEMENTED engine feature,
+not a dormant effect a longer run reveals. Whether flags should move
+reach (at what threshold, weighted by whose trust) is the
+"flag→rank threshold" design call already on the list — a user/engine
+decision, deliberately not made here. `fame2.yaml` accordingly
+measures whether flags OCCUR and propagate (vera's card models
+reporting), not whether they suppress.
+
+## Follow-ups status (2026-10-19)
+
+- DONE: snapshots now carry `peerTrust` (senders/targets counts +
+  top scores, negative-preserving), the morning view mirrors it with
+  names, `invariants.peerSharePersonas` makes "gossip never flowed"
+  a loud negative in report.md, and the overseer `trust` tool returns
+  `self` + `peerTrust`. `TestReport_PeerTrustPropagation` proves the
+  whole chain on the sim's full production module set — and taught a
+  fixture lesson: the share's receiver must already score the sender
+  >= `IngestThreshold`, so propagation tests price that first
+  (bob setTrust alice 0.8), exactly as the engine tests do.
+- DONE: `cmd/hyfsim/fame2.yaml` — run 1's world + VERA (a persona
+  whose card makes reporting civic hygiene) + `maxTurns: 400`. Run in
+  progress at `runs/fame2/`; the decay premise above is stated in its
+  header so nobody reads flag counts as suppression evidence.
+- OPEN: `reachDecay` tracking claim posts via a direct read
+  (`post.get`/authors-filtered feed) rather than top-page occupancy,
+  which organic volume dominates; moot until flags can gate feeds.

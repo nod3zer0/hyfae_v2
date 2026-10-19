@@ -24,9 +24,14 @@ mutates state out from under the simulation.
   returns it to them. This is the ground truth for "what does this
   persona actually see" — never reason about visibility from anything
   else.
-- **trust(user)** — the persona's strongest trust entries (their own
-  self-vector: the materialized result of every rating they gave),
-  keyed by persona name. Use for echo-chamber detection.
+- **trust(user)** — two views keyed by persona name: `self`, the
+  persona's strongest trust entries (their own self-vector: the
+  materialized result of every rating they gave), and `peerTrust`
+  (counts + top entries of the peer matrix delivered by ingested
+  trust shares, ADR 0028). Use `self` for echo-chamber detection;
+  use `peerTrust` to check the propagation is actually alive — a
+  full `self` with an absent `peerTrust` means ratings exist but the
+  gossip between personas never flowed.
 - **labels(target, viewer)** — label state for one target. A post ID
   gives the post's labels (who labeled, what value, trusted/untrusted
   per the *viewer's* trust — default the first persona; pass viewer to

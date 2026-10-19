@@ -164,6 +164,10 @@ func trustHandler(deps OverseerDeps) ToolHandler[TrustInput] {
 		if p == nil {
 			return errResult(fmt.Errorf("hyfsim: unknown persona %q", in.User))
 		}
+		// Two views, and the distinction is the point: "self" is the
+		// persona's own ratings materialized; "peerTrust" is what
+		// arrived through ingested trust shares (ADR 0028). Self full
+		// with peerTrust empty means the gossip never flowed.
 		top := p.trustTop(20)
 		named := map[string]float64{}
 		for k, v := range top {
@@ -172,7 +176,22 @@ func trustHandler(deps OverseerDeps) ToolHandler[TrustInput] {
 			}
 			named[k] = v
 		}
-		return textResult(named)
+		out := struct {
+			Self      map[string]float64 `json:"self"`
+			PeerTrust *peerSummary       `json:"peerTrust,omitempty"`
+		}{Self: named}
+		if sum := p.peerTrustSummary(20); sum.Senders > 0 {
+			namedTop := map[string]float64{}
+			for k, v := range sum.Top {
+				if name := deps.World.personaName(k); name != "" {
+					k = name
+				}
+				namedTop[k] = v
+			}
+			sum.Top = namedTop
+			out.PeerTrust = &sum
+		}
+		return textResult(out)
 	}
 }
 

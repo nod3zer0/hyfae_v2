@@ -123,6 +123,11 @@ type MorningPost struct {
 type MorningView struct {
 	Feed     []MorningPost      `json:"feed"`
 	TrustTop map[string]float64 `json:"trustTop,omitempty"`
+	// PeerTrust is the ingested trust-share material (ADR 0028),
+	// keyed by persona name where known — see peerSummary. Its counts
+	// are what make follow-edge propagation falsifiable from the run
+	// artifacts rather than only from the engine's unit tests.
+	PeerTrust *peerSummary `json:"peerTrust,omitempty"`
 }
 
 // Invariants are the run's health checks.
@@ -139,6 +144,11 @@ type Invariants struct {
 	// CheckErrors records health-check read failures — a check that
 	// could not run must not read as a pass.
 	CheckErrors []string `json:"checkErrors,omitempty"`
+	// PeerSharePersonas lists personas whose peer matrix carries
+	// ingested trust shares (ADR 0028 propagation observed in the
+	// live world). Empty is a loud negative, not a silent omission:
+	// gossip never flowed, however full the self vectors are.
+	PeerSharePersonas []string `json:"peerSharePersonas"`
 }
 
 // buildMetrics assembles every metric from the run's own records.
@@ -410,6 +420,7 @@ func buildMetrics(ctx context.Context, world *World, cfg *Config, runDir string)
 	// Per-persona morning view: each persona's current top feed page
 	// (a real engine read — the same post.feed the persona sees) and
 	// their strongest trust entries, read while the world is booted.
+	var peerSharePersonas []string
 	for _, p := range world.Personas() {
 		mv := MorningView{}
 		var feed struct {
@@ -450,8 +461,21 @@ func buildMetrics(ctx context.Context, world *World, cfg *Config, runDir string)
 				mv.TrustTop[k] = v
 			}
 		}
+		if sum := p.peerTrustSummary(5); sum.Senders > 0 {
+			named := map[string]float64{}
+			for k, v := range sum.Top {
+				if name := world.personaName(k); name != "" {
+					k = name
+				}
+				named[k] = v
+			}
+			sum.Top = named
+			mv.PeerTrust = &sum
+			peerSharePersonas = append(peerSharePersonas, p.Name)
+		}
 		m.MorningView[p.Name] = mv
 	}
+	m.Invariants.PeerSharePersonas = peerSharePersonas
 
 	// Run bookends: first and last logged timestamps.
 	if len(events) > 0 {
@@ -584,6 +608,18 @@ func renderReport(m *Metrics, cfg *Config) string {
 			}
 			fmt.Fprintf(&sb, "    trusts: %s\n", strings.Join(parts, ", "))
 		}
+		if mv.PeerTrust != nil {
+			fmt.Fprintf(&sb, "    peer trust (ingested shares): %d senders talking about %d people",
+				mv.PeerTrust.Senders, mv.PeerTrust.Targets)
+			if len(mv.PeerTrust.Top) > 0 {
+				parts := make([]string, 0, len(mv.PeerTrust.Top))
+				for _, k := range sortedKeys(mv.PeerTrust.Top) {
+					parts = append(parts, fmt.Sprintf("%s %.2f", k, mv.PeerTrust.Top[k]))
+				}
+				fmt.Fprintf(&sb, " (top: %s)", strings.Join(parts, ", "))
+			}
+			sb.WriteString("\n")
+		}
 	}
 
 	sb.WriteString("\n## Invariants\n\n")
@@ -597,6 +633,14 @@ func renderReport(m *Metrics, cfg *Config) string {
 			m.Invariants.MuteVersionRegressions)
 	} else {
 		sb.WriteString("- mute list versions: monotonic\n")
+	}
+	if len(m.Invariants.PeerSharePersonas) > 0 {
+		fmt.Fprintf(&sb, "- trust-share ingestion (ADR 0028): observed for %d persona(s): %v\n",
+			len(m.Invariants.PeerSharePersonas), m.Invariants.PeerSharePersonas)
+	} else {
+		sb.WriteString("- ALERT: trust-share ingestion (ADR 0028): NOT observed — " +
+			"no persona's peer matrix carries an ingested share; self vectors may be " +
+			"full while the gossip between them never flowed\n")
 	}
 	for _, e := range m.Invariants.CheckErrors {
 		fmt.Fprintf(&sb, "- ALERT: health check failed to run: %s\n", e)
