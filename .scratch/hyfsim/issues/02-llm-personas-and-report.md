@@ -216,3 +216,45 @@ Accepted deviations from the ticket text:
   prompt_test.go content is covered by TestBrain_PromptContent and
   TestBrain_BoundedMemory; e2e_scripted_test.go's content by
   TestReport_MockLLMRun).
+
+## Implementation (2026-10-19, ADR 0030 — the blindness is resolved)
+
+The two accepted deviations above that recorded "flags cannot bite"
+("ugc/spam flags do not yet suppress"; "'Trusted flag' = every
+observed moderation.flag, any flagger") are obsolete as of the engine
+work in readiness ticket 02's 2026-10-19 record and ADR 0030: the
+feed path now consults moderation per viewer (hide/blur/detach,
+pre-cap, All branch included), so the reach metric's data substrate
+changed exactly as that deviation predicted it would — the metric
+needed no change, honored hides simply vanish from the persona's
+snapshot feed on their own.
+
+Harness additions making the lifecycle observable and drivable:
+
+- `brain.observe` decodes `blurred` from `post.feed` and runs
+  `moderation.postLabels` per feed post: the prompt now names each
+  post's applied verdicts and flaggers by name and weight
+  ("you honor: spam (tally 0.4 — by vera w 0.4)") and marks the
+  prompt tier as undecided ("moderation.vote can second or dissent
+  it") — the discovery channel runs 2/3 lacked (zero votes cast).
+- Driver vote plumbing: `resolveVoteLabeler` rewrites a
+  `moderation.vote`'s labeler from persona name to pubkey at dispatch
+  (the model only ever sees names), and `voted` dedups one vote per
+  persona per (post, labeler) mirroring the flag dedup
+  (`TestVoteDedup`, `TestResolveVoteLabeler`).
+- Snapshots record `feedBlurredIds`; the morning view carries per-card
+  blur markers.
+- `Metrics.HonoredFlags`: per persona flags filed, votes cast,
+  value → applied-tier post counts (one live postLabels pass per
+  persona over every post any snapshot ever showed anyone — a post no
+  viewer saw is unmeasurable by construction, honestly absent not a
+  silent zero), and the flag-axis self rows (judgment skill); plus
+  `suppressionDelta`: per claim per viewing persona, the share of
+  snapshots the claim's posts were in view, split at the first flag.
+  Rendered as the report's "## Honored flags" section (pinned by the
+  section-presence test).
+- `cmd/hyfsim/fame4.yaml`: run 4's question on the record —
+  suppression differential, the vote layer finally firing, and klara
+  (accurate health flags, reflexive gaming-as-spam flags) testing
+  per-domain distrust in one cast. Drift guard boots it with the
+  other configs.

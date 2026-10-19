@@ -154,3 +154,60 @@ flagging-trust axes key on the label VALUE (`flag:spam`,
 tag being flagged" as the label's l-tag (NIP-32 labels are tags; the
 off-topic value already encodes the flagged tag) — per-value
 subsumes per-tag for the one value where the tag matters.
+
+## Implementation (2026-10-19, engine lifecycle — ADR 0030)
+
+The ticket's other half — flags *bending the walk* — landed engine-side
+after the sim proved the blindness (hyfsim runs 2/3: flags propagated
+into label stores, feeds unchanged). Recorded in
+`docs/adr/0030-flags-as-proposals-trust-honored-in-feed.md`:
+
+- **Per-viewer effect seam**: post resolves moderation's
+  `FeedEffects(ctx, postID) → (hidden, blurred, detached)` beside the
+  existing DetachedTags seam; all four handleFeed branches and
+  discovery run one weighted pass **before capFeed** (hidden posts
+  never spend a page slot), including the filterless All branch — the
+  one the home timeline and the sim snapshots read, which makes
+  honored-flag reach decay measurable. `post.get` by id is untouched;
+  the kill-switch now stops hiding while the verdict stays reported.
+- **Effect base set keyed on the value alone** (namespace would sort
+  severity, not meaning): `off-topic/<tag>` detach, `spam`/`nsfw`
+  hide, `cw-*` blur via the new `PostWithEngagement.Blurred` wire
+  field, anything else badge. Per the stakeholder's scoping call this
+  **overrides the 09-30 frontend stance of nsfw-as-blur**: nsfw joins
+  the hide set; `cw-*` is the warning vocabulary. Frontend table
+  convergence is follow-on work.
+- **Domain-aligned judgment**: a third trust axis
+  `flag:tag/<primary-tag>` (disjoint from value axes), blended 50/50
+  into the flagger's weight — the same flagger, same value, opposite
+  tallies across two domains
+  (`TestModeration_DomainStandingRepricesTheSameFlagger`). Wiki
+  targets have no primary tag and keep the pre-domain weight.
+- **Votes vote on votes**: foreign votes now move the flagger at
+  `voteTrustStep · foreignVoteScale(voterTrust)`,
+  `foreignVoteScale(t) = 0.5 + clamp01(t)/2` — gate decides whether a
+  foreign vote counts, trust decides how far. This deliberately
+  re-pinned `TestModeration_ForeignVoteGatedOnVoterTrust` from the
+  full 0.2 step to the scaled value.
+- **Voter skill**: every vote cast accrues +0.1 on the voter's own
+  three axes (positive-only, unconditional — a dissent earns practice
+  too); recorded only on the voter's node, never on a stranger's
+  behalf, consumed outward through the ordinary self-vector share.
+- **Live-seam routing**: `adjustFlagTrust` writes through rating's
+  exported `ApplyTaggedTrust` when provisioned (live engine + store +
+  debounced whole-vector trust share — the broadcast is
+  change-triggered only, and run 2's mute reporters were the
+  evidence); without rating the direct write still accrues, locally.
+- Ruled semantics, on the record: no author exemption (your own walk
+  honors your own trusted input; retraction reverts), flaggers honor
+  their own applied label, the 0.1 prune cliff means a domain row
+  distrusted under 0.1 reads absent and the weight defaults back to
+  the global price.
+
+Tests: `TestModeration_HonoredFlagHidesFromFeed`,
+`_CwFlagBlursNotHides`, `_PromptTierFlagIsProposalNotEnforcement`,
+`_EffectsKillSwitchStopsHiding`, `_VoterAccruesJudgmentSkill`,
+`_ForeignVoteAccruesFlaggerNotVoter`, `_DomainAxisIsolatesJudgment`,
+`_DomainStandingRepricesTheSameFlagger`, `_VoteBroadcastsFlagTrust`,
+`_FlagTrustAccruesWithoutRatingEngine` (+ in-package
+`moderation_internal_test.go` for the pure helpers).

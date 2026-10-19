@@ -74,3 +74,17 @@ gate — the standing rule from block-and-report).
 - Dart: feed exclusion visible end-to-end through post.feed;
   the tag-repair suggestion row appears for trusted suggest tags
   only.
+
+## Status note (2026-10-19)
+
+ADR 0030 landed the engine's per-viewer effect seam (post resolves
+moderation.FeedEffects; hide/blur/detach honored per viewer's trust,
+pre-cap, All branch included). This ticket narrows to what that did
+not cover: the media-hash dimension (flags on hash: posts), the
+suggest-tag read surface, and the Dart rows. One divergence to settle
+here, not silently: ADR 0030's hide set (spam, nsfw) is viewer-global
+— hidden from *every* feed, not only tag feeds — because reach decay
+needs to bite the home timeline too; per-tag exclusion is
+deliberately off-topic's lever alone. If the hash automation wants
+tag-scoped spam exclusion, that is a new effect value, not a change
+to hide.
