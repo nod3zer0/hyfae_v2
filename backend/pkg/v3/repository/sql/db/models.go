@@ -166,6 +166,11 @@ type PostMention struct {
 	MentionedID  string
 }
 
+type PostRead struct {
+	NoteID string
+	ReadAt int64
+}
+
 type PostRepost struct {
 	PostID         string
 	ReposterPubkey string

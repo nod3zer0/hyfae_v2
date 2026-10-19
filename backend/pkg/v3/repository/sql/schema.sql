@@ -625,3 +625,16 @@ CREATE TABLE IF NOT EXISTS note_origins (
 );
 
 CREATE INDEX IF NOT EXISTS idx_note_origins_note ON note_origins(note_id);
+
+-- Per-viewer read state (ADR 0031): one row per note this user has
+-- actually read, written only by an explicit post.markRead impression
+-- report - never by feed delivery (the FFI boot warm-up reads a feed
+-- no human ever saw). The note_id carries no FK for the same reason
+-- note_origins' does: attention history outlives the note, and relay
+-- backfill pruning must not erase the record that a pruned post was
+-- once read. Rows are append-only and idempotent (first impression
+-- wins), and lookups are by PK so no secondary index exists.
+CREATE TABLE IF NOT EXISTS post_reads (
+    note_id TEXT PRIMARY KEY,
+    read_at INTEGER NOT NULL DEFAULT (unixepoch())
+);

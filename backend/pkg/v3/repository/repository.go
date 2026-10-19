@@ -746,6 +746,24 @@ type NotificationRepository interface {
 	MarkRead(ctx context.Context, forPubkey string, ids []string) error
 }
 
+// PostReadRepository is the per-viewer read state the post feed filters
+// on (ADR 0031): one idempotent row per note this user has actually
+// read, written only by an explicit post.markRead impression report —
+// never by feed delivery, which would poison the state on the FFI
+// boot warm-up's own Limit:1 feed read. The table deliberately carries
+// no FK to notes: attention history outlives the note, and relay
+// backfill pruning must not erase the record that a pruned post was
+// once read.
+type PostReadRepository interface {
+	// MarkRead records impressions, returning how many were new —
+	// re-reporting an already-read note is an idempotent no-op, not a
+	// second read. Unknown ids are accepted (no FK, by design).
+	MarkRead(ctx context.Context, noteIDs []string) (int, error)
+	// ReadSet answers which of the given note ids this user has already
+	// read, the feed's pre-cap partition input. Empty in, empty out.
+	ReadSet(ctx context.Context, noteIDs []string) (map[string]bool, error)
+}
+
 // MediaBlob is one content-addressed media file this node holds (ticket
 // 21): CIDv1/SHA2-256 identity, on-disk bytes at DataPath, and the one
 // flag the whole eviction rule turns on — Pinned means keep (my uploads,
@@ -1333,6 +1351,9 @@ type Store interface {
 	// Notifications returns the stored-notification repository (the
 	// notification center's persistence).
 	Notifications() NotificationRepository
+	// PostReads returns the per-viewer read state the post feed filters
+	// on (ADR 0031).
+	PostReads() PostReadRepository
 	// Contributions returns the contribution ledger (the
 	// fn:contribution axis's writers, wayfinder ticket 05).
 	Contributions() ContributionRepository

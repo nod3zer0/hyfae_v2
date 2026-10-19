@@ -42,8 +42,12 @@ type SQLStore struct {
 	dms        *sqlDMRepo
 	mutes      *sqlMuteRepo
 	notifs     *sqlNotificationRepo
-	settings   *sqlSettingsRepo
-	contribs   *sqlContributionRepo
+	// postReads is the per-viewer read state (ADR 0031); pool is nil in
+	// the tx store, same shape as follows — the feed's ReadSet runs
+	// outside transactions in practice.
+	postReads *sqlPostReadRepo
+	settings  *sqlSettingsRepo
+	contribs  *sqlContributionRepo
 }
 
 // NewStore opens (or creates) the SQLite database at dsn and applies the
@@ -289,6 +293,7 @@ func newStore(pool *sql.DB, q *db.Queries) *SQLStore {
 	s.dms = &sqlDMRepo{q: q}
 	s.mutes = &sqlMuteRepo{q: q, pool: pool}
 	s.notifs = &sqlNotificationRepo{q: q}
+	s.postReads = &sqlPostReadRepo{pool: pool, q: q}
 	s.settings = &sqlSettingsRepo{q: q}
 	s.contribs = &sqlContributionRepo{q: q}
 	return s
@@ -315,6 +320,7 @@ func newTxStore(pool *sql.DB, q *db.Queries) *SQLStore {
 	s.dms = &sqlDMRepo{q: q}
 	s.mutes = &sqlMuteRepo{q: q, pool: nil}
 	s.notifs = &sqlNotificationRepo{q: q}
+	s.postReads = &sqlPostReadRepo{pool: nil, q: q}
 	s.settings = &sqlSettingsRepo{q: q}
 	s.contribs = &sqlContributionRepo{q: q}
 	return s
@@ -336,6 +342,7 @@ func (s *SQLStore) DMs() repository.DMRepository                       { return 
 func (s *SQLStore) Mutes() repository.MuteRepository                   { return s.mutes }
 func (s *SQLStore) Settings() repository.SettingsRepository            { return s.settings }
 func (s *SQLStore) Notifications() repository.NotificationRepository   { return s.notifs }
+func (s *SQLStore) PostReads() repository.PostReadRepository           { return s.postReads }
 
 // Contributions returns the contribution ledger (wayfinder ticket 05).
 func (s *SQLStore) Contributions() repository.ContributionRepository { return s.contribs }
