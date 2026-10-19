@@ -288,6 +288,24 @@ type Moderation struct {
 	// it once, at commit time, never at send time.
 	now  func() time.Time
 	self string
+	// trust is rating's live-write seam (see trustSharer): flagging-
+	// trust accrual routes through it so a vote's trust movement
+	// reaches the wire the way a rating's does, instead of sitting
+	// unrouted in the store. Nil in an engine without rating — the
+	// pre-seam direct write then applies, and accrual still works,
+	// it just travels with whatever broadcast comes next.
+	trust trustSharer
+}
+
+// trustSharer is rating's exported cross-module write path (its
+// ApplyTaggedTrust — the ApplyLocalTrust pattern, widened to carry the
+// axis): a self-vector row written through it lands in rating's live
+// engine, the store, and the debounced whole-vector trust share.
+// Resolved as a sibling, asserted to this local interface, so
+// moderation never imports rating's package (post's labelDetacher and
+// aliasQuerier seams' pattern).
+type trustSharer interface {
+	ApplyTaggedTrust(ctx context.Context, tag, target string, score float64) error
 }
 
 func (*Moderation) HyfaeModule() module.ModuleInfo {
@@ -327,6 +345,15 @@ func (m *Moderation) Provision(ctx module.Context) error {
 	m.self = ""
 	if ctx.Identity != nil {
 		m.self = ctx.Identity.Pubkey()
+	}
+	// The live-seam sibling, resolved the way post resolves rating's
+	// aliasQuerier: optional-by-design, asserted to the local
+	// interface, never an import of rating's package.
+	m.trust = nil
+	if anyMod, err := ctx.Module("rating"); err == nil {
+		if t, ok := anyMod.(trustSharer); ok {
+			m.trust = t
+		}
 	}
 	return nil
 }
@@ -1122,7 +1149,14 @@ func (m *Moderation) applyVote(ctx context.Context, evt nostr.Event, scale float
 // [0, 1] and persisted in the WoT self vector so it survives restarts
 // and rehydrates into every read. Below the engine's own pruning
 // threshold (0.1) the write prunes to nothing — the same rule the whole
-// self vector follows.
+// self vector follows. The write itself routes through rating's live
+// seam when the sibling is provisioned (trustSharer): the live engine
+// stays in sync and the debounced trust-share broadcast fires, so a
+// vote's movement reaches friends and followers the way a rating's
+// does (the broadcast is change-triggered only — accrual written off
+// the live path would sit unrouted in the store until some unrelated
+// change re-fires it). Without rating, the direct store write keeps
+// accrual working locally, unshipped until the next broadcast.
 func (m *Moderation) adjustFlagTrust(ctx context.Context, flagger, tag string, step float64) error {
 	if m.wotStore == nil {
 		return nil
@@ -1136,6 +1170,9 @@ func (m *Moderation) adjustFlagTrust(ctx context.Context, flagger, tag string, s
 		current = score
 	}
 	next := math.Max(0, math.Min(1, current+step))
+	if m.trust != nil {
+		return m.trust.ApplyTaggedTrust(ctx, tag, flagger, next)
+	}
 	return m.wotStore.SaveSelfRating(ctx, tag, flagger, next)
 }
 

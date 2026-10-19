@@ -1116,3 +1116,79 @@ func TestModeration_DomainStandingRepricesTheSameFlagger(t *testing.T) {
 		t.Fatalf("rust tally = %v, want the carried blend (%v)", r.Tally, want)
 	}
 }
+
+// TestModeration_VoteBroadcastsFlagTrust pins the live-seam routing:
+// flag-trust accrual is written through rating (ApplyTaggedTrust), so a
+// vote's movement enters the live engine, the store, and the debounced
+// whole-vector trust share exactly like a rating's does. alice never
+// rates in this fixture — if bob still learns her judgment of carol,
+// the only possible route is the vote itself firing the broadcast. The
+// reads are kept confound-free on purpose: bob prices alice's flagging
+// judgment under "flag" (which both admits alice's share past
+// IngestBulk and weights it in the average), but alice under no "" —
+// so the foreign-vote gate at bob stays shut and the 0.15 he reports
+// cannot be his own scaling of alice's vote; and every vote alice casts
+// rides a different post, since three agreements at 0.2 each put the
+// propagated row at 0.25·0.6, clear of the 0.1 materialisation prune a
+// single 0.2 would fall under.
+func TestModeration_VoteBroadcastsFlagTrust(t *testing.T) {
+	defer func(old time.Duration) { rating.TrustShareDebounce = old }(rating.TrustShareDebounce)
+	rating.TrustShareDebounce = 10 * time.Millisecond // read at engine construction: set before any boots
+
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net, true, true) // the voter, never a rater
+	bob := newUser(t, net, true, true)   // alice's follower and the receiver
+	carol := newUser(t, net, true, true) // the flagger
+
+	// The ADR 0028 consent edge, in both stores as rating's fixtures keep
+	// it: alice's copy is her follower list — the broadcast audience.
+	seedFollow(t, alice, bob.pubkey(), alice.pubkey())
+	seedFollow(t, bob, bob.pubkey(), alice.pubkey())
+	bob.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "flag", Person: alice.pubkey(), Score: 0.9}, nil)
+
+	for _, content := range []string{"an obvious ad", "another ad", "one more ad"} {
+		var created post.CreateResponse
+		bob.handle(t, "post", "create", post.CreateRequest{Content: content, Tags: []string{"golang"}}, &created)
+		carol.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: created.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
+		alice.handle(t, "moderation", "vote", moderation.VoteRequest{PostID: created.Note.ID, Labeler: carol.pubkey(), Namespace: "ugc", Value: "spam", Agree: true}, nil)
+	}
+
+	time.Sleep(5 * rating.TrustShareDebounce)
+
+	var trust rating.TrustResponse
+	bob.handle(t, "rating", "trust", rating.TrustRequest{Tag: "flag", Person: carol.pubkey()}, &trust)
+	if !trust.Found || trust.Score <= 0 {
+		t.Fatalf("bob's flagging trust in carol after alice's votes = %+v, want alice's share propagated", trust)
+	}
+	// The weighted average, not a shrug: 0.25 · 0.6 to 1e-9 would ask the
+	// broadcast to land in a precise instant, so bound the shape loosely.
+	if trust.Score < 0.1 || trust.Score > 0.2 {
+		t.Fatalf("propagated flagging trust = %v, want the trust-weighted average of alice's 0.6 near 0.15", trust.Score)
+	}
+}
+
+// TestModeration_FlagTrustAccruesWithoutRatingEngine keeps the fallback
+// honest: with no rating module provisioned the seam is nil, and the
+// direct store write must still accrue — locally, unshipped until some
+// later broadcast, but never silently dropped.
+func TestModeration_FlagTrustAccruesWithoutRatingEngine(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net, true, false) // no rating module at all
+	bob := newUser(t, net, true, false)
+	carol := newUser(t, net, true, false)
+
+	var created post.CreateResponse
+	bob.handle(t, "post", "create", post.CreateRequest{Content: "a post", Tags: []string{"golang"}}, &created)
+	carol.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: created.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
+
+	var vote moderation.VoteResponse
+	alice.handle(t, "moderation", "vote", moderation.VoteRequest{PostID: created.Note.ID, Labeler: carol.pubkey(), Namespace: "ugc", Value: "spam", Agree: true}, &vote)
+
+	v := selfVector(t, alice)
+	if got := v["flag"][carol.pubkey()]; math.Abs(got-0.2) > 1e-9 {
+		t.Fatalf("endorsed flagger trust on the fallback path = %v, want 0.2 (vector %+v)", got, v)
+	}
+	if got := v["flag"][alice.pubkey()]; math.Abs(got-0.1) > 1e-9 {
+		t.Fatalf("voter skill on the fallback path = %v, want 0.1 (vector %+v)", got, v)
+	}
+}

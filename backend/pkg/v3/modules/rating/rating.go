@@ -849,8 +849,23 @@ func (r *Rating) handleSetTrust(ctx context.Context, req SetTrustRequest) (SetTr
 // instance (the relayhost pseudo-module's resolution pattern, in
 // reverse: no module imports another module's package).
 func (r *Rating) ApplyLocalTrust(ctx context.Context, target string, score float64) error {
+	return r.ApplyTaggedTrust(ctx, "", target, score)
+}
+
+// ApplyTaggedTrust is ApplyLocalTrust for an explicit axis — the same
+// live write (live engine sync, persistence, recalculation, debounced
+// trust-share broadcast) under any tag the caller's domain reserves.
+// It exists because moderation's flagging-trust axes (flag,
+// flag:<value>, flag:tag/<tag>) are self-vector rows like any other:
+// written around rating they sit in the store but never travel — the
+// broadcast is change-triggered only (see scheduleBroadcast), so a
+// vector that changes off the live path stays a secret until some
+// unrelated rating re-fires it. ADR 0028's propagation model promises
+// every self-vector row rides the share; this seam is how a non-rating
+// writer keeps that promise.
+func (r *Rating) ApplyTaggedTrust(ctx context.Context, tag, target string, score float64) error {
 	st := r.snapshot()
-	return r.applyTrust(ctx, st, "", target, score)
+	return r.applyTrust(ctx, st, tag, target, score)
 }
 
 func (r *Rating) handleTrust(_ context.Context, req TrustRequest) (TrustResponse, error) {
