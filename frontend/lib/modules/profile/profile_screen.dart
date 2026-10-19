@@ -109,6 +109,15 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
           ),
         ],
         // Tab bar pinned to the AppBar bottom.
+        //
+        // The label TIERS are not picked here any more — they live in
+        // `ThemeData.tabBarTheme`, where the same rule is answered once
+        // instead of once per screen. What this bar picked was
+        // `unselectedLabelColor: textMuted` (= textTertiary, the decoration
+        // tier): 2.20:1 on this bar's own app-bar fill, on the three words
+        // a reader has to read in order to reach the tab at all. The only
+        // thing left here is the indicator's WEIGHT, which is geometry
+        // specific to this app bar's height, not a tier.
         bottom: TabBar(
           controller: _tabController,
           tabs: <Tab>[
@@ -116,12 +125,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
             Tab(text: l10n.profileTabCorrections),
             Tab(text: l10n.profileTabReputation),
           ],
-          labelColor: HyfaeColors.accent,
-          unselectedLabelColor: HyfaeColors.textMuted,
-          indicatorColor: HyfaeColors.accent,
           indicatorWeight: 1.5,
-          labelStyle: TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
-          unselectedLabelStyle: TextStyle(fontSize: 12),
         ),
       ),
       // The old network-graph visualization is gone (ticket 25): it
@@ -169,12 +173,27 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
           ? null
           : FloatingActionButton.extended(
               heroTag: 'profile_fab',
+              // Named for what it opens. The label here was `commonFollow` —
+              // the same word the one-tap follow toggle on a person's profile
+              // wears — but this button opens a sheet that asks for a stranger's
+              // npub, which is the opposite direction of travel: the profile's
+              // Follow button follows someone you are already looking at, this
+              // one connects a node you have to know the key of. A control named
+              // after a different control is copy that lies about behavior, and
+              // the honest name already existed in both locales as the sheet's
+              // own title. The glyph is the network map's `hub`, for the same
+              // reason: it is the app's existing "network" mark.
+              //
+              // `Colors.white` on the accent fill went the same way as the
+              // follow button's — that pairing is the one the theme already
+              // forbids for an accent fill (theme_contrast_test.dart asserts
+              // [HyfaeTokens.bg] on accent at ≥4.5).
               onPressed: () => _showFollowModal(context, ref, identityState),
               backgroundColor: HyfaeColors.accent,
-              foregroundColor: Colors.white,
-              icon: const Icon(Icons.person_add),
+              foregroundColor: HyfaeColors.bg,
+              icon: const Icon(Icons.hub_outlined),
               label: Text(
-                l10n.commonFollow,
+                l10n.profileExtendNetworkTitle,
                 style: const TextStyle(fontWeight: FontWeight.bold),
               ),
             ),
@@ -229,7 +248,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                   Text(
                     l10n.profileExtendNetworkBody,
                     style: const TextStyle(
-                      color: HyfaeColors.textMuted,
+                      color: HyfaeColors.textDim,
                       fontSize: 13,
                     ),
                     textAlign: TextAlign.center,
@@ -449,22 +468,31 @@ class _PostsTab extends ConsumerWidget {
                         const Icon(
                           Icons.key_outlined,
                           size: 14,
-                          color: HyfaeColors.textMuted,
+                          color: HyfaeColors.textDim,
                         ),
                         const SizedBox(width: 6),
+                        // The content tier, not the decoration tier. This
+                        // string is the one thing on the screen the user is
+                        // meant to COPY and send to someone: a key read off
+                        // a clipboard is unverifiable, and a key the reader
+                        // cannot check before sending is how a wrong identity
+                        // gets shared. Routing metadata is decoration; a
+                        // credential you are handing to a stranger is not.
                         Text(
                           short,
                           style: const TextStyle(
-                            color: HyfaeColors.textMuted,
+                            color: HyfaeColors.textDim,
                             fontSize: 11,
                             fontFamily: 'monospace',
                           ),
                         ),
                         const SizedBox(width: 6),
+                        // The only hint that the chip does anything at all,
+                        // so it is a meaningful graphic (3:1), not ornament.
                         const Icon(
                           Icons.copy,
                           size: 12,
-                          color: HyfaeColors.textMuted,
+                          color: HyfaeColors.textDim,
                         ),
                       ],
                     ),
@@ -549,12 +577,34 @@ class _PostsTab extends ConsumerWidget {
           // Follows list (only for local user)
           if (!viewingOther) ...[
             if (follows.isEmpty)
+              // In the slot its rows would have filled, wearing the
+              // section's own alignment.
+              //
+              // It was `EdgeInsets.all(32)` around a `Center`: one sentence
+              // floating in a 64px band, centred across the page under a
+              // left-aligned header. Two defects in one widget. The band is
+              // dead scroll (the activity card's void, smaller: `Follows`,
+              // nothing, nothing, nothing, "No direct connections yet.",
+              // nothing — the section read as unfinished). And centring is the
+              // alignment of a PAGE-level message, so a reader meeting this
+              // mid-page, between "Follows" and their own posts, cannot tell
+              // which of the three things is empty. Left-aligned at the list's
+              // own 16px inset, at the same offset a row's first line would
+              // sit, the sentence answers the question the header asked.
               Padding(
-                padding: const EdgeInsets.all(32.0),
-                child: Center(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                // `Align`, not merely dropping the `Center`: this Column
+                // defaults to `CrossAxisAlignment.center`, so any child that
+                // sizes to its text is centred by the PARENT — which is also
+                // why the header above wraps itself the same way. The rows
+                // escape it only because a ListView takes the full width.
+                // First attempt here dropped `Center` and the regenerated
+                // shot showed the sentence in exactly the same place.
+                child: Align(
+                  alignment: Alignment.centerLeft,
                   child: Text(
                     l10n.profileNoConnections,
-                    style: const TextStyle(color: HyfaeColors.textMuted),
+                    style: const TextStyle(color: HyfaeColors.textDim),
                   ),
                 ),
               )
@@ -566,7 +616,6 @@ class _PostsTab extends ConsumerWidget {
                 itemCount: follows.length,
                 itemBuilder: (context, index) {
                   final String follow = follows[index];
-                  final String initial = follow.substring(0, 1).toUpperCase();
 
                   return InkWell(
                     onTap: () {
@@ -589,27 +638,32 @@ class _PostsTab extends ConsumerWidget {
                       ),
                       child: Row(
                         children: <Widget>[
-                          FutureBuilder<({String name, String avatarUrl})>(
-                            future: ProfileService.get(
-                              engine: watchRef.read(engineProvider),
-                              pubkey: follow,
-                            ),
-                            builder: (context, snapshot) {
-                              final String url = snapshot.data?.avatarUrl ?? '';
-                              if (url.isNotEmpty) {
-                                return AvatarWidget(
-                                  url: url,
-                                  radius: 20,
-                                  initials: initial,
-                                );
-                              }
-                              return AvatarWidget(
-                                radius: 20,
-                                initials: initial,
-                              );
-                            },
-                          ),
-                          const SizedBox(width: 12),
+                          // ONE request for this row's identity, and the
+                          // letter is derived from the answer.
+                          //
+                          // This row asked twice — two `FutureBuilder`s over
+                          // the same `ProfileService.get`, one for the avatar
+                          // and one for the name — and neither answer fed the
+                          // other, because the letter was not derived from the
+                          // answer at all: it was `follow.substring(0, 1)`, the
+                          // first character of the RAW PUBKEY, while the label
+                          // beside it was the kind-0 name. `profile_own.png`
+                          // therefore read "A  Local node keeper". An avatar
+                          // initial exists to confirm the name next to it when
+                          // there is no picture to confirm it; this one
+                          // confirmed a different string, in the one list where
+                          // the reader is deciding whom they are connected to.
+                          // (Two futures also meant the pair could disagree in
+                          // TIME: the name arrives before the avatar resolves,
+                          // and the row shows a letter for nobody for a frame.)
+                          //
+                          // The mark is the widget's to derive, from the string
+                          // this row displays. The first version of this fix
+                          // recomputed the initial here by hand — correct, and
+                          // still the same two-line mistake waiting for the next
+                          // call site to get it wrong; `AvatarWidget(name:)` is
+                          // the version where glyph and label cannot disagree,
+                          // because they are derived from one value.
                           Expanded(
                             child:
                                 FutureBuilder<
@@ -625,16 +679,39 @@ class _PostsTab extends ConsumerWidget {
                                     // otherwise — the raw hex this row used
                                     // to render read as "some long string"
                                     // (user report).
-                                    final String name =
+                                    final String stored =
                                         snapshot.data?.name ?? '';
-                                    return Text(
-                                      name.isNotEmpty
-                                          ? name
-                                          : npub.shortPubkey(follow),
-                                      style: const TextStyle(
-                                        color: HyfaeColors.text,
-                                        fontSize: 12,
-                                      ),
+                                    final String label = stored.isNotEmpty
+                                        ? stored
+                                        : npub.shortPubkey(follow);
+                                    final String url =
+                                        snapshot.data?.avatarUrl ?? '';
+                                    return Row(
+                                      children: <Widget>[
+                                        // `stored`, not `label`: while the name
+                                        // hasn't arrived (or never will), `label`
+                                        // is the short npub, and the circle would
+                                        // then read "N" — a key fragment wearing
+                                        // an initial's clothes, which is the
+                                        // defect this row had before. The key
+                                        // identifies in the text line; the glyph
+                                        // says no name is known.
+                                        AvatarWidget(
+                                          url: url.isEmpty ? null : url,
+                                          radius: 20,
+                                          name: stored,
+                                        ),
+                                        const SizedBox(width: 12),
+                                        Expanded(
+                                          child: Text(
+                                            label,
+                                            style: const TextStyle(
+                                              color: HyfaeColors.text,
+                                              fontSize: 12,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
                                     );
                                   },
                                 ),
@@ -642,7 +719,7 @@ class _PostsTab extends ConsumerWidget {
                           IconButton(
                             icon: const Icon(
                               Icons.link_off,
-                              color: Colors.redAccent,
+                              color: HyfaeColors.red,
                               size: 18,
                             ),
                             tooltip: l10n.commonUnfollow,
@@ -745,22 +822,40 @@ class _FollowAuthorButton extends ConsumerWidget {
         width: double.infinity,
         child: ElevatedButton.icon(
           onPressed: () => _toggle(context, ref, following),
+          // THE PAIRING NO GATE COULD SEE. The Follow state is an accent
+          // FILL, and `theme_contrast_test.dart` already asserts what goes on
+          // an accent fill — [HyfaeTokens.bg], ≥4.5, because that is what
+          // FilledButton does. This button shipped the inverse: Material
+          // `Colors.white` on [HyfaeColors.accent], the label of the primary
+          // action on a stranger's profile, in a pairing nothing had ever
+          // measured because the token files own the colours and this one
+          // came from the framework. The un-Follow state is a card-colored
+          // outline, so it wears a different foreground on purpose: the tier a
+          // line may wear is a function of the fill it lands on, and one
+          // button with two fills needs two answers.
+          //
+          // `Colors.redAccent` is gone with it — this file also carries
+          // [HyfaeColors.red], so the same word "Unfollow" rendered in two
+          // reds a few rows apart. The red stays on the glyph and the hairline
+          // (graphics owe 3:1) and off the label, which owes 4.5 and cannot
+          // get it from this app's red on this app's card: see the ledger in
+          // docs/agents/design-doctrine.md, "the red is a palette decision".
           icon: Icon(
             following ? Icons.link_off : Icons.person_add,
             size: 18,
-            color: following ? Colors.redAccent : Colors.white,
+            color: following ? HyfaeColors.red : HyfaeColors.bg,
           ),
           label: Text(
             following ? l10n.commonUnfollow : l10n.commonFollow,
             style: TextStyle(
-              color: following ? Colors.redAccent : Colors.white,
+              color: following ? HyfaeColors.text : HyfaeColors.bg,
               fontWeight: FontWeight.bold,
             ),
           ),
           style: ElevatedButton.styleFrom(
             backgroundColor: following ? HyfaeColors.card : HyfaeColors.accent,
-            foregroundColor: following ? Colors.redAccent : Colors.white,
-            side: following ? const BorderSide(color: Colors.redAccent) : null,
+            foregroundColor: following ? HyfaeColors.text : HyfaeColors.bg,
+            side: following ? const BorderSide(color: HyfaeColors.red) : null,
             padding: const EdgeInsets.symmetric(vertical: 12),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
@@ -851,25 +946,25 @@ class _ProfileIdentityHeader extends ConsumerWidget {
                       : l10n.profileYou);
             return Column(
               children: <Widget>[
-                avatarUrl.isNotEmpty
-                    ? AvatarWidget(url: avatarUrl, radius: 36, initials: 'U')
-                    : Container(
-                        width: 72,
-                        height: 72,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: HyfaeColors.spore,
-                          border: Border.all(
-                            color: HyfaeColors.accent,
-                            width: 2,
-                          ),
-                        ),
-                        child: const Icon(
-                          Icons.person,
-                          size: 36,
-                          color: HyfaeColors.accent,
-                        ),
-                      ),
+                // The header used to bypass AvatarWidget entirely: a hand-rolled
+                // 72px Container with a 2px accent ring, which made it the only
+                // avatar in the app drawn at hero weight — and the OTHER branch
+                // passed the literal 'U' as its initials, a placeholder letter
+                // shown even though `displayName` two lines below holds a name.
+                // Same widget as everywhere else now; the 2px accent ring is this
+                // radius's own hero rule, so the editor's preview (40) and its
+                // subject (36) finally wear the same ring.
+                //
+                // `name`, not `displayName` — see the rule on the widget: the
+                // fallback in `displayName` is a short npub for another person
+                // and the word "You" for oneself, and neither is a name. A node
+                // keeper who has never published a kind-0 therefore sees the
+                // glyph above the title "You", which is the truth: no name yet.
+                AvatarWidget(
+                  url: avatarUrl.isNotEmpty ? avatarUrl : null,
+                  radius: 36,
+                  name: name,
+                ),
                 const SizedBox(height: 12),
                 Text(
                   // While the profile loads (and forever, when nothing was
@@ -887,7 +982,7 @@ class _ProfileIdentityHeader extends ConsumerWidget {
                       ? l10n.profileExternalNode
                       : l10n.profileLocalNode,
                   style: const TextStyle(
-                    color: HyfaeColors.textMuted,
+                    color: HyfaeColors.textDim,
                     fontSize: 13,
                   ),
                 ),
@@ -986,7 +1081,7 @@ class _CorrectionsTabState extends ConsumerState<_CorrectionsTab> {
           : Center(
               child: Text(
                 l10n.profileNoCorrections,
-                style: const TextStyle(color: HyfaeColors.textMuted),
+                style: const TextStyle(color: HyfaeColors.textDim),
               ),
             );
     }
@@ -1001,7 +1096,7 @@ class _CorrectionsTabState extends ConsumerState<_CorrectionsTab> {
       return Center(
         child: Text(
           l10n.profileNoCorrections,
-          style: const TextStyle(color: HyfaeColors.textMuted),
+          style: const TextStyle(color: HyfaeColors.textDim),
         ),
       );
     }
@@ -1015,15 +1110,22 @@ class _CorrectionsTabState extends ConsumerState<_CorrectionsTab> {
         itemBuilder: (context, index) {
           final item = _corrections[index];
           return Container(
+            // The 3px amber left bar is gone. It stated "this is a
+            // disagreement" in a status hue on one edge — the kit's accent-bar
+            // tell — and it stated it a THIRD time: the card already carries
+            // the amber edit_note glyph and the amber word "Disagree", i.e.
+            // icon + text, which is what the doctrine asks a status to be
+            // wearing. A bar adds no information, and as the only coloured
+            // edge on the card it was the loudest thing on it.
+            //
+            // The comment beside it ("cannot use borderRadius with non-uniform
+            // border colors") was true and irrelevant: it explained away the
+            // shape rather than the bar, so removing the bar also removes the
+            // reason these cards were the only square-cornered ones in the app.
             decoration: BoxDecoration(
               color: HyfaeColors.card,
-              // Cannot use borderRadius with non-uniform border colors
-              border: Border(
-                left: const BorderSide(color: HyfaeColors.amber, width: 3),
-                top: const BorderSide(color: HyfaeColors.border, width: 0.5),
-                right: const BorderSide(color: HyfaeColors.border, width: 0.5),
-                bottom: const BorderSide(color: HyfaeColors.border, width: 0.5),
-              ),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: HyfaeColors.border, width: 0.5),
             ),
             child: Padding(
               padding: const EdgeInsets.all(12),
@@ -1061,23 +1163,39 @@ class _CorrectionsTabState extends ConsumerState<_CorrectionsTab> {
                           children: <Widget>[
                             Text(
                               l10n.wotHistoryDisagree,
-                              style: const TextStyle(
+                              // 10px -> the label token (11): the word that
+                              // names the verdict is under the app's own floor
+                              // and feeds the ratchet instead of the scale.
+                              style: HyfaeText.label.copyWith(
                                 color: HyfaeColors.amber,
-                                fontSize: 10,
-                                fontWeight: FontWeight.w600,
                               ),
                             ),
-                            const SizedBox(height: 2),
-                            Text(
-                              item.tags.isEmpty
-                                  ? l10n.wotHistoryDisagree
-                                  : item.tags.join(', '),
-                              style: const TextStyle(
-                                color: HyfaeColors.text,
-                                fontSize: 12,
-                                height: 1.4,
+                            // The tag line, or nothing. Its old fallback was
+                            // `wotHistoryDisagree` — the word it sits directly
+                            // under — so an untagged rating printed "Disagree"
+                            // twice, one of them a duplicate of the line above
+                            // rather than information. An empty tag set has
+                            // nothing to say, and a card is not obliged to
+                            // fill its own height to look finished.
+                            if (item.tags.isNotEmpty) ...<Widget>[
+                              const SizedBox(height: 2),
+                              Text(
+                                // With the sigil, because a tag is written
+                                // `#cultivation` everywhere else in the app —
+                                // the chip above, the rail, the rating row
+                                // beside it. Here it was a bare word, so the
+                                // same object appeared twice on one screen
+                                // family under two spellings, and the one
+                                // without the `#` reads as a category label
+                                // rather than a link into a tag.
+                                item.tags.map((String t) => '#$t').join(', '),
+                                style: const TextStyle(
+                                  color: HyfaeColors.text,
+                                  fontSize: 12,
+                                  height: 1.4,
+                                ),
                               ),
-                            ),
+                            ],
                           ],
                         ),
                       ),
@@ -1195,7 +1313,7 @@ class _ReputationTabState extends ConsumerState<_ReputationTab> {
             widget.viewingOther
                 ? l10n.profileReputationIntroOther
                 : l10n.profileReputationIntroSelf,
-            style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 11),
+            style: const TextStyle(color: HyfaeColors.textDim, fontSize: 11),
           ),
           const SizedBox(height: 24),
 
@@ -1236,7 +1354,18 @@ class _ReputationTabState extends ConsumerState<_ReputationTab> {
               watcher: (WidgetRef ref) => ref.watch(friendTrustProvider),
               axisOf: (List<FriendTrustView> rows) => <RadarAxis>[
                 for (final row in rows)
-                  RadarAxis(label: row.tag, value: row.score, peers: row.peers),
+                  RadarAxis(
+                    label: row.tag,
+                    value: row.score,
+                    // Formatted here, where a localization table is
+                    // reachable, and passed as text: the radar paints through
+                    // a CustomPainter, and the English word `'peers'` used to
+                    // live inside that painter. "friends", because that is the
+                    // noun this card's own title uses.
+                    peersCaption: row.peers > 0
+                        ? l10n.radarAxisFriendCount(row.peers)
+                        : null,
+                  ),
               ],
               title: l10n.profileFriendsTrustTitle,
               subtitle: l10n.profileFriendsTrustSubtitle,
@@ -1289,7 +1418,7 @@ class _ReputationTabState extends ConsumerState<_ReputationTab> {
           Text(
             subtitle,
             textAlign: TextAlign.center,
-            style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 11),
+            style: const TextStyle(color: HyfaeColors.textDim, fontSize: 11),
           ),
         ],
       ),
@@ -1316,9 +1445,23 @@ class _ReputationTabState extends ConsumerState<_ReputationTab> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                // Two lines, not one. At one line of 12px the ellipsis fired
+                // on every row in the artifact, so the truncation was the
+                // message: "coffee-ground b…", "beat guessw…" — a row that
+                // states half a word cannot jog the memory of which post it
+                // is, which is the only thing this line is for.
+                //
+                // Honest limit: the regenerated shot still ends mid-word
+                // ("Four days from soa…", "two or th…"), one line later. A
+                // clamp cannot end at a word boundary in Flutter — cutting at
+                // a word boundary in code needs a character count, and a
+                // character count lies the moment the font scale or the
+                // language changes. What two lines buys is that the FIRST
+                // line is now complete on every row in the shot, so the row
+                // identifies its post before it starts abbreviating.
                 Text(
                   item.excerpt.isEmpty ? l10n.profileNoContent : item.excerpt,
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     color: HyfaeColors.textDim,
@@ -1328,11 +1471,15 @@ class _ReputationTabState extends ConsumerState<_ReputationTab> {
                 const SizedBox(height: 2),
                 Text(
                   '#$tag',
-                  style: const TextStyle(
-                    color: HyfaeColors.accent,
-                    fontSize: 10,
-                    fontFamily: 'monospace',
-                  ),
+                  // 10px monospace, i.e. under the app's own 11px floor: the
+                  // one thing identifying which topic this rating belongs to
+                  // was the smallest text on the card. Monospace stays (tag
+                  // identity is read as a token, and it aligns across rows).
+                  style: HyfaeText.caption
+                      .copyWith(
+                        color: HyfaeColors.accent,
+                        fontFamily: 'monospace',
+                      ),
                 ),
               ],
             ),
@@ -1345,7 +1492,7 @@ class _ReputationTabState extends ConsumerState<_ReputationTab> {
           const SizedBox(width: 6),
           Text(
             '${score.toStringAsFixed(1)}/5',
-            style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 11),
+            style: const TextStyle(color: HyfaeColors.textDim, fontSize: 11),
           ),
         ],
       ),
@@ -1366,13 +1513,23 @@ class _ReputationTabState extends ConsumerState<_ReputationTab> {
     );
   }
 
-  /// Compact agreement readout: an arrow glyph plus the value's
-  /// magnitude, muted when neutral.
+  /// Compact agreement readout: an arrow glyph plus the value's magnitude.
+  ///
+  /// THE HUE MOVES ONTO THE GLYPH AND OFF THE DIGIT. Both halves used to wear
+  /// the status hue, which put the number itself in [HyfaeTokens.red] at a raw
+  /// `fontSize: 10`: a figure the row exists to report, at the size the app's
+  /// own floor forbids, in a hue that is redundant with the arrow standing
+  /// beside it (the arrow's direction is the hue's job, and a glyph only owes
+  /// 3:1). The digit is data, so it wears the content tier; the arrow keeps
+  /// the red/accent; the neutral case is a dot rather than an arrow, i.e. it
+  /// is the neutral state's ONLY encoding, which makes it meaningful graphics
+  /// rather than punctuation — it no longer sits at the decoration tier
+  /// either, where it measured below the 3:1 a state marker owes.
   Widget _agreementIndicator(double agreement) {
     if (agreement.abs() < 0.05) {
       return const Text(
         '·',
-        style: TextStyle(color: HyfaeColors.textMuted, fontSize: 11),
+        style: TextStyle(color: HyfaeColors.textDim, fontSize: 11),
       );
     }
     final bool agree = agreement > 0;
@@ -1384,12 +1541,12 @@ class _ReputationTabState extends ConsumerState<_ReputationTab> {
           size: 12,
           color: agree ? HyfaeColors.accent : HyfaeColors.red,
         ),
+        // A gap, not a hair of kerning: with none, "→0.8" sets as a signed
+        // number and the magnitude of a disagreement reads as its negation.
+        const SizedBox(width: 3),
         Text(
           agreement.abs().toStringAsFixed(1),
-          style: TextStyle(
-            color: agree ? HyfaeColors.accent : HyfaeColors.red,
-            fontSize: 10,
-          ),
+          style: HyfaeText.caption.copyWith(color: HyfaeColors.textDim),
         ),
       ],
     );
@@ -1444,7 +1601,7 @@ class _AuthorPostsSection extends ConsumerWidget {
                   child: Text(
                     l10n.profilePostsInTag(selectedTag),
                     style: const TextStyle(
-                      color: HyfaeColors.textMuted,
+                      color: HyfaeColors.textDim,
                       fontSize: 11,
                     ),
                   ),
@@ -1491,7 +1648,7 @@ class _AuthorPostsSection extends ConsumerWidget {
                     ? l10n.profileNoPostsYet
                     : l10n.profileNoPostsFromNode,
                 style: const TextStyle(
-                  color: HyfaeColors.textMuted,
+                  color: HyfaeColors.textDim,
                   fontSize: 12,
                 ),
               ),
@@ -1566,14 +1723,15 @@ class _PendingFriendRequests extends ConsumerWidget {
               color: HyfaeColors.surface,
               margin: const EdgeInsets.only(bottom: 8),
               child: ListTile(
-                leading: CircleAvatar(
-                  backgroundColor: HyfaeColors.accent.withValues(alpha: 0.2),
-                  child: const Icon(
-                    Icons.person,
-                    color: HyfaeColors.accent,
-                    size: 20,
-                  ),
-                ),
+                // The tenth avatar, found by the scan rather than by looking
+                // (it is behind a pending-request list the harness does not
+                // shoot): a Material `CircleAvatar` carrying its OWN accent
+                // wash — `accent.withValues(alpha: 0.2)`, a 20% tint no token
+                // owns, beside the theme's own 12% `accentGlow` — drawing the
+                // very glyph `AvatarWidget` now draws for "no name known". A
+                // request row knows a pubkey, not a name, so the glyph is
+                // correct and only the dialect was wrong.
+                leading: AvatarWidget(radius: 20),
                 title: Text(
                   shortPub,
                   style: const TextStyle(color: HyfaeColors.text, fontSize: 14),
@@ -1581,7 +1739,7 @@ class _PendingFriendRequests extends ConsumerWidget {
                 subtitle: Text(
                   l10n.profileWantsToBeFriends,
                   style: const TextStyle(
-                    color: HyfaeColors.textMuted,
+                    color: HyfaeColors.textDim,
                     fontSize: 12,
                   ),
                 ),
@@ -1607,7 +1765,7 @@ class _PendingFriendRequests extends ConsumerWidget {
                       },
                     ),
                     IconButton(
-                      icon: const Icon(Icons.cancel, color: Colors.redAccent),
+                      icon: const Icon(Icons.cancel, color: HyfaeColors.red),
                       onPressed: () async {
                         await ref
                             .read(friendshipProvider.notifier)
@@ -1664,14 +1822,20 @@ class _SendFriendRequestButton extends ConsumerWidget {
       return Padding(
         padding: const EdgeInsets.all(16),
         child: Chip(
+          // "Request Pending" is this relationship's only state readout, and
+          // the hourglass is the only thing that says pending rather than any
+          // other hourglass reason: words plus a glyph, both state markers,
+          // neither ornament. They shipped at the decoration tier — 2.20 on
+          // the very surface fill this chip sets — so the fact a user needs
+          // before tapping again was the faintest thing on the row.
           avatar: const Icon(
             Icons.hourglass_top,
-            color: HyfaeColors.textMuted,
+            color: HyfaeColors.textDim,
             size: 18,
           ),
           label: Text(
             l10n.profileRequestPending,
-            style: const TextStyle(color: HyfaeColors.textMuted),
+            style: const TextStyle(color: HyfaeColors.textDim),
           ),
           backgroundColor: HyfaeColors.surface,
         ),
@@ -1772,7 +1936,7 @@ class _TrustRadarCard<T> extends ConsumerWidget {
               Text(
                 subtitle,
                 style: const TextStyle(
-                  color: HyfaeColors.textMuted,
+                  color: HyfaeColors.textDim,
                   fontSize: 11,
                 ),
               ),
@@ -1819,21 +1983,25 @@ class _MuteAuthorButton extends ConsumerWidget {
               _confirm(context, ref);
             }
           },
+          // Same rule as the follow button directly above it: one red, worn
+          // by the glyph and the hairline, with the WORD in the text tier.
+          // The muted state is the affirmative one (content comes back), so it
+          // keeps the accent.
           icon: Icon(
             muted ? Icons.visibility : Icons.visibility_off,
             size: 18,
-            color: muted ? HyfaeColors.accent : Colors.redAccent,
+            color: muted ? HyfaeColors.accent : HyfaeColors.red,
           ),
           label: Text(
             muted ? l10n.profileUnmute : l10n.profileMute,
             style: TextStyle(
-              color: muted ? HyfaeColors.accent : Colors.redAccent,
+              color: muted ? HyfaeColors.accent : HyfaeColors.text,
               fontWeight: FontWeight.bold,
             ),
           ),
           style: OutlinedButton.styleFrom(
             side: BorderSide(
-              color: muted ? HyfaeColors.border : Colors.redAccent,
+              color: muted ? HyfaeColors.border : HyfaeColors.red,
             ),
             padding: const EdgeInsets.symmetric(vertical: 12),
             shape: RoundedRectangleBorder(
@@ -1857,10 +2025,19 @@ class _MuteAuthorButton extends ConsumerWidget {
             onPressed: () => Navigator.of(context).pop(false),
             child: Text(l10n.commonCancel),
           ),
-          TextButton(
+          // The destructive verb keeps its red, but on the GLYPH rather than
+          // on the word: this app's red measures in the 3.3-3.4 range on the
+          // fills dialogs and snack bars use (theme_contrast_test.dart prints
+          // it), which clears the 3:1 a graphic owes and not the 4.5 a word
+          // does. `Colors.redAccent` passed only because it is a different,
+          // brighter red that the palette does not own.
+          TextButton.icon(
             onPressed: () => Navigator.of(context).pop(true),
-            style: TextButton.styleFrom(foregroundColor: Colors.redAccent),
-            child: Text(l10n.profileMuteConfirmAction),
+            icon: const Icon(Icons.visibility_off, color: HyfaeColors.red),
+            label: Text(
+              l10n.profileMuteConfirmAction,
+              style: const TextStyle(color: HyfaeColors.text),
+            ),
           ),
         ],
       ),
@@ -1893,12 +2070,14 @@ class _MuteAuthorButton extends ConsumerWidget {
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              l10n.profileMuteFailed(e.toString()),
-              style: const TextStyle(color: Colors.redAccent),
-            ),
-          ),
+          // No text style: this SnackBar wears the theme's own
+          // `contentTextStyle` (textPrimary on [HyfaeTokens.surfaceHigh]). The
+          // override here said the failure in a red instead — and a failure
+          // message is the one sentence on screen that must be readable, since
+          // it is the only thing telling the user the mute did NOT happen. The
+          // words carry the failure; the hue cannot carry it legibly on this
+          // fill, and it was a second red besides.
+          SnackBar(content: Text(l10n.profileMuteFailed(e.toString()))),
         );
       }
     }
@@ -1947,12 +2126,12 @@ class _ReportAuthorButton extends ConsumerWidget {
           icon: const Icon(
             Icons.flag_outlined,
             size: 18,
-            color: HyfaeColors.textMuted,
+            color: HyfaeColors.textDim,
           ),
           label: Text(
             l10n.profileReportPerson,
             style: const TextStyle(
-              color: HyfaeColors.textMuted,
+              color: HyfaeColors.textDim,
               fontWeight: FontWeight.bold,
             ),
           ),
@@ -1991,29 +2170,41 @@ class _PersonFlagsSection extends ConsumerWidget {
           return const SizedBox.shrink();
         }
         final AppLocalizations l10n = AppLocalizations.of(context);
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Text(
-                l10n.personFlagsTrustedHeading,
-                style: const TextStyle(
-                  color: HyfaeColors.textMuted,
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
+        // `width: double.infinity` is load-bearing, not a wrap for its own
+        // sake: the profile body's Column declares no crossAxisAlignment, so
+        // its default `center` makes every child shrink-wrap and float to the
+        // middle. Sections that reach the page margins do it because they
+        // stretch themselves; this one used to rely on its own padding, which
+        // is INSIDE the shrunk box — so the heading and its badges, perfectly
+        // aligned with each other, started ~70px to the right of every card
+        // above and below them. A screen's left edge is one line, and a section
+        // that misses it reads as content belonging to something else.
+        return SizedBox(
+          width: double.infinity,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  l10n.personFlagsTrustedHeading,
+                  style: const TextStyle(
+                    color: HyfaeColors.textDim,
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 4),
-              Wrap(
-                spacing: 6,
-                runSpacing: 4,
-                children: <Widget>[
-                  for (final PersonLabelView label in view.trusted)
-                    _personFlagBadge(label),
-                ],
-              ),
-            ],
+                const SizedBox(height: 4),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: <Widget>[
+                    for (final PersonLabelView label in view.trusted)
+                      _personFlagBadge(label),
+                  ],
+                ),
+              ],
+            ),
           ),
         );
       },
@@ -2021,12 +2212,29 @@ class _PersonFlagsSection extends ConsumerWidget {
     );
   }
 
+  /// One trusted person's label.
+  ///
+  /// The `color` below used to do three jobs at once: the fill tint, the
+  /// border, and the WORD. The third is the one that broke. A neutral label
+  /// (neither a warning nor an appreciation) fell through to
+  /// [HyfaeColors.textMuted], so a word in the decoration tier was printed on
+  /// a 12% tint of the same decoration color over a card — a composite, not a
+  /// token, which is the pair the compass pass wrote a rule about:
+  /// **measure the pair against the composite the user sees**. The arithmetic
+  /// is printed by `theme_contrast_test.dart`: 1.94:1, i.e. the sentence "here
+  /// is what people you trust say about this person" rendered its actual
+  /// content below every threshold in the app.
+  ///
+  /// Now: the hue stays on the graphics (the tint, the border) and the word
+  /// wears the primary tier, which clears 9:1 on all three composites. And
+  /// `Colors.orangeAccent` is [HyfaeColors.amber] — the palette's own warning
+  /// hue, so a warning is the same amber everywhere else in the app.
   Widget _personFlagBadge(PersonLabelView label) {
     final Color color = label.isWarning
-        ? Colors.orangeAccent
+        ? HyfaeColors.amber
         : label.isPositive
         ? HyfaeColors.accent
-        : HyfaeColors.textMuted;
+        : HyfaeColors.borderActive;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
@@ -2034,7 +2242,10 @@ class _PersonFlagsSection extends ConsumerWidget {
         borderRadius: BorderRadius.circular(8),
         border: Border.all(color: color.withValues(alpha: 0.4)),
       ),
-      child: Text(label.value, style: TextStyle(color: color, fontSize: 11)),
+      child: Text(
+        label.value,
+        style: const TextStyle(color: HyfaeColors.text, fontSize: 11),
+      ),
     );
   }
 }
@@ -2067,6 +2278,12 @@ class _ExpertiseSection extends ConsumerWidget {
   /// authors without hiding the tail.
   static const int _topTags = 5;
 
+  /// The size ramp of the top row, one entry per rank: steps down the app's
+  /// own type scale (HyfaeText is 11/12/13/14/16/22) rather than the
+  /// arithmetic ladder it used to compute, which landed on 16.5/15/13.5 —
+  /// three sizes that exist nowhere else in the app.
+  static const List<double> _rankSizes = <double>[16, 14, 14, 13, 12];
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final AsyncValue<List<ExpertiseView>> expertise = ref.watch(
@@ -2089,7 +2306,7 @@ class _ExpertiseSection extends ConsumerWidget {
         ),
         child: Text(
           l10n.profileRatingsLoadFailed(e.toString()),
-          style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 12),
+          style: const TextStyle(color: HyfaeColors.textDim, fontSize: 12),
         ),
       ),
       data: (List<ExpertiseView> rows) {
@@ -2122,7 +2339,7 @@ class _ExpertiseSection extends ConsumerWidget {
                   l10n.profileNotRatedYetHint,
                   textAlign: TextAlign.center,
                   style: const TextStyle(
-                    color: HyfaeColors.textMuted,
+                    color: HyfaeColors.textDim,
                     fontSize: 11,
                   ),
                 ),
@@ -2169,27 +2386,70 @@ class _ExpertiseSection extends ConsumerWidget {
                   width: 0.5,
                 ),
               ),
-              child: Text(
-                '#${row.tag}',
-                // The viewer's own mean quality and count — the numbers
-                // the old text rows carried. They don't belong on the
-                // chip itself (a cloud is the ranking), but they stay one
-                // long-press away, still labeled as the viewer's view.
-                semanticsLabel: l10n.profileTagChipSemantics(
-                  row.tag,
-                  (row.avgQuality * 5).toStringAsFixed(1),
-                  row.count,
-                ),
-                style: TextStyle(
-                  // More expertise = bigger: the top tags scale up with
-                  // their rank within the top slice (the count-desc sort
-                  // is the rank), the pile stays small and flat.
-                  fontSize: large
-                      ? (18.0 - top.indexOf(row) * 1.5).clamp(12.0, 18.0)
-                      : 11.0,
-                  fontWeight: large ? FontWeight.w600 : FontWeight.w400,
-                  color: selected ? Colors.white : HyfaeColors.text,
-                ),
+              child: Row(
+                // The ranking used to be SIZE ALONE: 18px down to 12 by rank,
+                // with the count it ranks by parked in a semanticsLabel one
+                // long-press away. A reader who cannot compare 15.0px with
+                // 13.5px — which is most readers, since that difference is
+                // about the height of a lowercase letter — got a cloud that
+                // looks ranked and says nothing, while the number that IS the
+                // rank was on the device and not on the screen.
+                //
+                // So the large chips state it. The size ramp stays (it is the
+                // cloud's shape, and emphasis is a legitimate second signal),
+                // but it is no longer the only one, and the tail pile keeps
+                // nothing added: those chips are flat by design, and printing
+                // a number that encodes no ranking there would be ornament.
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: <Widget>[
+                  Text(
+                    '#${row.tag}',
+                    // The viewer's own mean quality and count — the numbers
+                    // the old text rows carried. The count is now on the large
+                    // chips as well as here; the mean quality stays one
+                    // long-press away, still labeled as the viewer's view.
+                    semanticsLabel: l10n.profileTagChipSemantics(
+                      row.tag,
+                      (row.avgQuality * 5).toStringAsFixed(1),
+                      row.count,
+                    ),
+                    style: TextStyle(
+                      // More expertise = bigger: the top tags scale up with
+                      // their rank within the top slice (the count-desc sort
+                      // is the rank), the pile stays small and flat.
+                      //
+                      // The ramp walks the app's own type scale
+                      // (16/14/14/13/12) instead of the old
+                      // `18.0 - rank * 1.5`, which produced 16.5/15/13.5 —
+                      // sizes no token defines, in a widget whose ranking is
+                      // now carried by a number anyway, so the only thing the
+                      // off-scale values were achieving was being off-scale.
+                      fontSize: large
+                          ? _rankSizes[top.indexOf(row) % _rankSizes.length]
+                          : 11.0,
+                      fontWeight: large ? FontWeight.w600 : FontWeight.w400,
+                      // `Colors.white` on the SELECTED chip — an accent fill —
+                      // is the third instance of that pairing in this screen
+                      // and the reason it is now measured in the contrast test
+                      // rather than assumed.
+                      color: selected ? HyfaeColors.bg : HyfaeColors.text,
+                    ),
+                  ),
+                  if (large) ...<Widget>[
+                    const SizedBox(width: 6),
+                    Text(
+                      l10n.profileTagChipCount(row.count),
+                      style: HyfaeText.caption.copyWith(
+                        color: selected
+                            ? HyfaeColors.bg
+                            : HyfaeColors.textDim,
+                        height: 1.2,
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
           );
@@ -2208,11 +2468,12 @@ class _ExpertiseSection extends ConsumerWidget {
             ),
             if (rest.isNotEmpty) ...<Widget>[
               const SizedBox(height: 12),
+              // 10px -> the label token: a heading, at the size the app's own
+              // floor forbids, above the tags it is the only thing naming.
               Text(
                 l10n.profileRestOfTags,
-                style: const TextStyle(
+                style: HyfaeText.label.copyWith(
                   color: HyfaeColors.textDim,
-                  fontSize: 10,
                   fontWeight: FontWeight.w600,
                   letterSpacing: 0.5,
                 ),
@@ -2276,7 +2537,7 @@ class _NetworkMapTile extends StatelessWidget {
                   Text(
                     l10n.networkMapPeopleCount(peopleCount),
                     style: const TextStyle(
-                      color: HyfaeColors.textMuted,
+                      color: HyfaeColors.textDim,
                       fontSize: 11,
                     ),
                   ),

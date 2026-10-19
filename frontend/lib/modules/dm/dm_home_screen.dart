@@ -50,9 +50,19 @@ class DmHomeScreen extends ConsumerWidget {
         itemBuilder: (context, index) {
           final conversation = state.conversations[index];
           return ListTile(
-            leading: AvatarWidget(initials: _shortPubkey(conversation.peer), radius: 24),
+            // No name is available for a peer at this layer, so the circle
+            // carries no name and draws the app's "no identity here" glyph. It
+            // used to draw a fragment of the key — the same fact as the title,
+            // wearing an initial's clothes.
+            leading: AvatarWidget(radius: 24),
             title: Text(
-              conversation.peer,
+              // The npub spelling, in the one row of this screen that has to
+              // show a key. The helper below existed for exactly this and had
+              // only ever been wired into the AVATAR, where a key is unreadable
+              // by construction; the title — the row's actual identity slot —
+              // was left as 64 characters of raw hex, ellipsised to a prefix
+              // that cannot be compared with anything.
+              _shortPubkey(conversation.peer),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontFamily: 'monospace', fontSize: 13),

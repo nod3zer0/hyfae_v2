@@ -19,6 +19,7 @@
 // future work, recorded in the doctrine doc's gate table.
 import 'dart:convert' show jsonEncode;
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -26,6 +27,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:frontend/modules/profile/profile_editor_screen.dart';
+import 'package:frontend/modules/profile/profile_screen.dart';
+import 'package:frontend/modules/settings/settings_screen.dart';
 import 'package:frontend/modules/twitter/twitter_compose_screen.dart';
 import 'package:frontend/modules/twitter/twitter_feed_screen.dart';
 import 'package:frontend/modules/twitter/widgets/interest_picker_sheet.dart';
@@ -46,7 +50,37 @@ const Key _shotRootKey = Key('screenshot-root');
 const String _authorPubkey =
     'a4311d4f0b1b7bd8d3a8a1d1f6a4b0c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f708';
 
-Map<String, Object?> _postRow(String id, String content, List<String> tags) {
+/// Self's key, in the same 64-hex form as a peer's.
+///
+/// Not decoration: `npub.encodeNpub` returns null for anything that is not
+/// exactly 64 hex characters, and the profile screen hides the identity
+/// chip when that happens (`profile_screen.dart:417`) while every name
+/// fallback degrades to a raw hex head/tail. An own-profile shot taken
+/// under the old short `'localkey'` would therefore have photographed a
+/// MISSING affordance and reported it as the design.
+const String _selfPubkey =
+    '11c8b3a6f42e5d0a9b7c3e1f5d8a204c6e9b7a3f1d5c8e0b2a4f6d8c0e1a3b57';
+
+/// `identity.whoami`'s display npub. The profile header shortens it with
+/// `substring(0, 10)` / `substring(len - 6)`, so anything under 16 chars
+/// throws a RangeError and the screen goes red.
+const String _selfNpub = 'npub1x8z0pfx0f9uagwh8cn0rd7r9qgs0qal7h29u7rx9qg4x9y0s';
+
+/// The kind-0 name the ingested author actually has.
+///
+/// The cards used to render `npub15sc...44pm` in every artifact because no
+/// profile metadata was ever canned — which also left the author tap, i.e.
+/// the only route from the feed to another person's profile, pointing at
+/// truncated hex. A name makes that route a real one to photograph.
+const String _authorName = 'Marta Vosahlova';
+
+Map<String, Object?> _postRow(
+  String id,
+  String content,
+  List<String> tags, {
+  String author = _authorPubkey,
+  String name = _authorName,
+}) {
   return <String, Object?>{
     'note': <String, Object?>{
       'ID': id,
@@ -54,7 +88,7 @@ Map<String, Object?> _postRow(String id, String content, List<String> tags) {
       'Tags': tags,
       'lang': 'en',
       'Author': <String, Object?>{
-        'Node': <String, Object?>{'Pubkey': _authorPubkey},
+        'Node': <String, Object?>{'Pubkey': author, 'Name': name},
       },
       'Timestamp': '2026-01-01T00:00:00Z',
     },
@@ -71,15 +105,70 @@ Map<String, Object?> _postRow(String id, String content, List<String> tags) {
 Map<String, Map<String, Object?>> _responses({
   List<Object>? posts,
   List<Object>? notifications,
+
+  /// Who self follows. One entry is what makes the profile's follow list,
+  /// the "following" state of the follow button, and the pending-request
+  /// section worth photographing at all — all three render nothing when
+  /// the list is empty, and an artifact of "nothing" has judged a screen
+  /// before.
+  List<String> follows = const <String>[],
+  String profileName = _authorName,
+
+  /// The author's shelf (`post.shelf`), which the profile renders as a
+  /// SECOND list of the same author, below the first, under no heading of
+  /// its own. Populated on purpose: whether a reader can tell the two
+  /// apart is a question only a full frame answers.
+  List<Object>? shelf,
 }) {
   final List<Object> notes = notifications ?? _notificationItems();
   return <String, Map<String, Object?>>{
     'identity.whoami': <String, Object?>{
       'success': true,
-      'pubkey': 'localkey',
-      'npub': 'npub1localidentity0000000000000000000000',
+      'pubkey': _selfPubkey,
+      'npub': _selfNpub,
     },
-    'follow.list': <String, Object?>{'success': true, 'pubkeys': <String>[]},
+    'follow.list': <String, Object?>{'success': true, 'pubkeys': follows},
+    // ── The profile surface ────────────────────────────────────────────
+    // The profile screen was never in the review set, and the ops below
+    // are the reason it could not have been: `EngineHelper.sendQuery`
+    // throws on the bare `ack` the mock hands an unknown op, so every
+    // un-canned QUERY here rendered its section as an empty state — a
+    // profile photographed as "no posts, no ratings, no reputation" while
+    // the screen's real layout never appeared in a single artifact.
+    'profile.get': <String, Object?>{'success': true, 'name': profileName},
+    'post.shelf': <String, Object?>{'posts': shelf ?? <Object>[]},
+    'friendship.list': <String, Object?>{'friendships': <Object>[]},
+    'moderation.mutes': <String, Object?>{'pubkeys': <String>[]},
+    // One trusted label, because `_PersonFlagsSection` renders NOTHING
+    // when both sides are empty — the badge (and the tier it wears) is
+    // otherwise invisible to every pass.
+    'moderation.personFlags': <String, Object?>{
+      'trusted': <Object?>[
+        <String, Object?>{
+          'Namespace': 'appreciation',
+          'Value': 'careful',
+          'Reason': 'keys with photos and says out loud when unsure',
+          'LabelerPubkey': _selfPubkey,
+          'flaggerTrust': 1.0,
+        },
+      ],
+      'untrusted': <Object>[],
+    },
+    'rating.history': <String, Object?>{'ratings': _ratingRows()},
+    'rating.trustForPerson': <String, Object?>{
+      'trust': <String, Object?>{
+        'cultivation': 0.72,
+        'identification': 0.55,
+        'mycology': 0.4,
+      },
+    },
+    'rating.friendTrustOf': <String, Object?>{
+      'tags': <Object?>[
+        <String, Object?>{'tag': 'cultivation', 'score': 0.66, 'peers': 3},
+        <String, Object?>{'tag': 'mycology', 'score': 0.41, 'peers': 2},
+        <String, Object?>{'tag': 'identification', 'score': 0.58, 'peers': 4},
+      ],
+    },
     'post.feed': <String, Object?>{'posts': posts ?? <Object>[]},
     'post.trendingTags': <String, Object?>{
       'tags': <Object?>[
@@ -220,6 +309,132 @@ List<Object> _feedPosts() => <Object>[
   ),
 ];
 
+/// One first-person rating row (`rating.history`).
+///
+/// `agreement` is the compass's x axis: negative means the viewer
+/// disagreed, which is the ONLY thing that makes a row appear on the
+/// Corrections tab (it filters `agreement < 0` in Dart). `quality` is the
+/// y axis and the number the profile's expertise cloud averages per tag.
+Map<String, Object?> _ratingRow({
+  required String postId,
+  required double agreement,
+  required double quality,
+  required List<String> tags,
+  required String excerpt,
+  required int hoursAgo,
+  String authorPubkey = _authorPubkey,
+  String source = 'compass',
+}) => <String, Object?>{
+  'postId': postId,
+  'authorPubkey': authorPubkey,
+  'agreement': agreement,
+  'quality': quality,
+  'createdAt': DateTime.now().millisecondsSinceEpoch ~/ 3600000 - hoursAgo,
+  'excerpt': excerpt,
+  'tags': tags,
+  'source': source,
+};
+
+/// The viewer's own rating history, which is what BOTH deferred tabs read.
+///
+/// Mixed on purpose, and each spread matters: two disagreements (the
+/// Corrections list needs rows, and one of them carries two tags so the
+/// tag row wraps), three agreements of differing quality so the expertise
+/// cloud has a ranking to render rather than five identical chips, and
+/// ages across hours and days so the timestamps exercise more than one
+/// bucket. The mock cannot filter by `person`, so every row is the viewed
+/// author's — which keeps the person profile's cloud honest (the same rows
+/// ARE that author's ratings there) and only over-reaches on the own
+/// profile, where first-person history is legitimately anybody's.
+List<Object> _ratingRows() => <Object>[
+  _ratingRow(
+    postId: 'p1',
+    agreement: -0.45,
+    quality: 0.3,
+    tags: <String>['cultivation'],
+    excerpt:
+        'First oyster pins on the coffee-ground block this morning. '
+        'Four days from soak, right on schedule.',
+    hoursAgo: 5,
+  ),
+  _ratingRow(
+    postId: 'p8',
+    agreement: -0.15,
+    quality: 0.55,
+    tags: <String>['cultivation', 'mycology'],
+    excerpt:
+        'My substrate moisture rule of thumb: a squeezed handful should '
+        'drip two or three times, not stream.',
+    hoursAgo: 26,
+  ),
+  _ratingRow(
+    postId: 'p2',
+    agreement: 0.8,
+    quality: 0.9,
+    tags: <String>['identification'],
+    excerpt:
+        'Reminder that spore prints beat guesswork: one foil, one cap, '
+        'twelve hours, and the color is data.',
+    hoursAgo: 51,
+  ),
+  _ratingRow(
+    postId: 'p5',
+    agreement: 0.35,
+    quality: 0.68,
+    tags: <String>['foraging', 'identification'],
+    excerpt:
+        'Found a chicken of the woods on a wounded oak. Photographed, '
+        'left two-thirds, logged the tree for next year.',
+    hoursAgo: 74,
+  ),
+  _ratingRow(
+    postId: 'p9',
+    agreement: 0.1,
+    quality: 0.78,
+    tags: <String>['mycology'],
+    excerpt:
+        'The local myco club swapped cultures at the meet — eleven '
+        'strains changed hands, all labeled, all legal.',
+    hoursAgo: 122,
+  ),
+];
+
+/// The same page, authored by someone else.
+///
+/// The mock answers `post.feed` with whatever page it was handed and
+/// ignores the `authors` filter, so an own-profile shot fed the ordinary
+/// feed photographs OTHER people's posts under "your posts" — and the one
+/// thing a reviewer could conclude from that PNG is that the profile does
+/// not scope to its author. The fixture IS the filter here (same rule as
+/// [_taggedPage] for the tag slice).
+List<Object> _authorPage(String author) => <Object>[
+  for (final Object row in _feedPosts()) _withAuthor(row, author),
+];
+
+Object _withAuthor(Object row, String pubkey) {
+  final Map<String, Object?> copy = Map<String, Object?>.of(
+    row as Map<String, Object?>,
+  );
+  final Map<String, Object?> note = Map<String, Object?>.of(
+    copy['note']! as Map<String, Object?>,
+  );
+  final Map<String, Object?> author = Map<String, Object?>.of(
+    note['Author']! as Map<String, Object?>,
+  );
+  final Map<String, Object?> node = Map<String, Object?>.of(
+    author['Node']! as Map<String, Object?>,
+  );
+  node['Pubkey'] = pubkey;
+  // Self has never set a kind-0 in this fixture, so the self page keeps
+  // the hex-head display form the screen falls back to — that fallback is
+  // itself part of what the own-profile shot judges.
+  if (pubkey != _selfPubkey) node['Name'] = _authorName;
+  author['Node'] = node;
+  note['Author'] = author;
+  copy['note'] = note;
+  return copy;
+}
+
 /// Notification rows for the bell sheet and the center.
 ///
 /// Four kinds, not four copies: three that carry a preview line (a
@@ -321,6 +536,148 @@ Future<void> _settle(WidgetTester tester) async {
   await tester.pump(const Duration(seconds: 1));
 }
 
+/// The bottom edge of whatever chrome is painted OVER the scrolling content:
+/// an app bar and a tab strip, whichever of them reaches lower.
+///
+/// The frame is not the reader. `profile_person_flags.png` passed the old
+/// viewport check and still arrived with its subject — the "careful" verdict
+/// badge, the whole point of that frame — flush against the tab strip's
+/// hairline and merging into it, because the strip is pinned over a scroll
+/// view that scrolls to y=0 and `ensureVisible` aims its target at that
+/// viewport's top edge. "Inside the viewport" was true and "readable" was
+/// false: the lying artifact again, one layer up.
+double _stickyBottom(WidgetTester tester) {
+  double bottom = 0;
+  for (final Finder chrome in <Finder>[
+    find.byType(AppBar),
+    find.byType(TabBar),
+  ]) {
+    for (int i = 0; i < chrome.evaluate().length; i++) {
+      final Rect r = tester.getRect(chrome.at(i));
+      if (r.bottom > bottom) {
+        bottom = r.bottom;
+      }
+    }
+  }
+  return bottom;
+}
+
+/// Scrolls [target] into the built tree and then into the viewport, and FAILS
+/// if it did not land where a reader can see it in the frame about to be
+/// captured.
+///
+/// Three separate problems, and the harness conflated them one at a time:
+///
+/// * A lazy list never BUILDS what is below the fold, so `find.text` finds
+///   nothing at all — `ensureVisible` then throws `Bad state: No element`
+///   rather than scrolling (this is what the profile-editor shot hit: the
+///   settings row exists in the product, three list items below the fold).
+///   `scrollUntilVisible` is what actually reaches it.
+/// * Once built, a finder still only proves a widget EXISTS. The first
+///   version of the action-stack shot dragged a fixed distance, landed past
+///   the buttons, and wrote `profile_person_actions.png` over a picture of
+///   post cards — every assertion green, because the buttons were there,
+///   offstage. So visibility is measured as a RECT inside the viewport.
+/// * A rect inside the viewport is still not "seen", because pinned chrome
+///   paints OVER the scroll view — see [_stickyBottom]. Two tiers follow:
+///   clear of the chrome is ASSERTED, a margin is asked for and printed when
+///   the list has no scroll left to give (demanding the margin fails a test
+///   whose artifact is fine, which is a worse instrument than one that says
+///   what it could not get).
+///
+/// Each of the three looked finished when it was written. A passing find is
+/// not a legible artifact; neither is a passing rect. Every shot of something
+/// below the fold goes through this.
+Future<void> _showAndExpectOnScreen(WidgetTester tester, Finder target) async {
+  if (target.evaluate().isEmpty) {
+    await tester.scrollUntilVisible(
+      target,
+      200,
+      scrollable: find
+          .byType(Scrollable)
+          .first, // the outermost list on screen
+    );
+  }
+  await tester.ensureVisible(target);
+  await _settle(tester);
+
+  // `ensureVisible` puts the target at the TOP of the scroll viewport, which
+  // on these screens is exactly where the pinned chrome ends — so the subject
+  // arrives FLUSH against the tab strip's hairline and merges with it in the
+  // raster (measured: `subject careful: y=104..120, chrome ends y=104`), and
+  // one row further down the same page arrived 4px UNDER it. Legally inside
+  // the frame, unreadably cropped-looking either way.
+  //
+  // Two tiers, because they are not the same claim:
+  // * HARD — nothing of the subject may sit under the chrome. That is a real
+  //   unreadable artifact, in the raster and in the product.
+  // * BEST EFFORT — a margin so the subject reads as a thing and not as part
+  //   of the bar. When the list has no more scroll to give, the margin is
+  //   unobtainable, and an assertion that demands it fails a test whose
+  //   artifact is fine. So it is printed, not asserted.
+  //
+  // The nudge moves the TARGET'S OWN scroll position, not
+  // `find.byType(Scrollable).first`: a profile page is a TabBarView, so there
+  // are several scrollables and `.first` is whichever the tree happens to
+  // reach first. The first version of this dragged that one, the subject did
+  // not move 4px, and the failure looked like a product bug rather than a
+  // wrong-widget bug.
+  const double margin = 12;
+  double chrome = _stickyBottom(tester);
+  Rect box = tester.getRect(target);
+  if (box.top < chrome + margin) {
+    final double delta = chrome + margin - box.top;
+    final ScrollableState subjectScroll = tester.state(
+      find.ancestor(of: target, matching: find.byType(Scrollable)).first,
+    );
+    final double before = subjectScroll.position.pixels;
+    // BACK toward the top, i.e. pixels DECREASE. The first version added the
+    // delta and the subject moved from y=104 to y=92 — further under the bar —
+    // because scrolling forward moves content up, which is the opposite of
+    // making room above it. A sign error in a harness reads as a product bug:
+    // the assertion below correctly reported "the subject is under the chrome"
+    // about damage this very line had just done.
+    subjectScroll.position.jumpTo(math.max(0, before - delta));
+    await _settle(tester);
+    chrome = _stickyBottom(tester);
+    box = tester.getRect(target);
+    // ignore: avoid_print
+    print('  gave the subject ${delta.toStringAsFixed(0)}px of air '
+        '(scroll ${before.toStringAsFixed(0)} -> '
+        '${subjectScroll.position.pixels.toStringAsFixed(0)} of '
+        '${subjectScroll.position.maxScrollExtent.toStringAsFixed(0)})');
+  }
+
+  final double height =
+      tester.view.physicalSize.height / tester.view.devicePixelRatio;
+  // ignore: avoid_print
+  print('  subject ${_describe(target)}: y=${box.top.toStringAsFixed(0)}..'
+      '${box.bottom.toStringAsFixed(0)}, chrome ends y=${chrome.toStringAsFixed(0)}'
+      '${box.top < chrome + margin ? ' [no air: at the end of the list]' : ''}, '
+      'frame ends y=${height.toStringAsFixed(0)}');
+  expect(
+    box.top >= chrome && box.bottom < height,
+    isTrue,
+    reason:
+        '$target must be inside the captured viewport AND not under the '
+        'pinned app bar / tab strip (chrome ends at y=${chrome.toStringAsFixed(0)}, '
+        'the subject starts at y=${box.top.toStringAsFixed(0)}), or this PNG '
+        'is another artifact of the thing beside it',
+  );
+}
+
+/// A short human name for a finder, for the placement line above. Finder's
+/// `toString` is a multi-line dump ("Found 1 widget with text \"careful\": [
+/// ... ]"), so the label is the quoted text if there is one, else the first
+/// line — and always one line, because a wrapped placement line is a
+/// placement line a grep misses, which is how this one got read as absent.
+String _describe(Finder target) {
+  final String s = target.toString();
+  final RegExpMatch? m = RegExp(r'text ["\x27]([^"\x27]+)["\x27]').firstMatch(s);
+  final String label = m?.group(1) ?? s.split('\n').first;
+  return label.length > 40 ? '${label.substring(0, 40)}…' : label;
+}
+
 /// Closes whatever sheet or pushed screen is on top. NOT `pageBack`:
 /// that helper looks for a back BUTTON (Cupertino chrome) and a modal
 /// bottom sheet has none, so it fails the test instead of popping.
@@ -373,6 +730,9 @@ Future<void> _pumpFeed(
   List<Object>? notifications,
   List<String>? sentOps,
   List<Object>? posts,
+  List<String> follows = const <String>[],
+  String profileName = _authorName,
+  List<Object>? shelf,
 }) async {
   SharedPreferences.setMockInitialValues(<String, Object>{
     // Deterministic shots: English copy regardless of the machine's
@@ -387,6 +747,9 @@ Future<void> _pumpFeed(
     responses: _responses(
       posts: empty ? <Object>[] : (posts ?? _feedPosts()),
       notifications: notifications,
+      follows: follows,
+      profileName: profileName,
+      shelf: shelf,
     ),
     appTheme: true,
     onSend: (EngineRequest request) =>
@@ -437,6 +800,85 @@ void _expectTagChipReadable(WidgetTester tester, String label) {
         '$label is the rail\'s identity chip; clipped at the left edge '
         'it stops naming the slice and reads as a partial word',
   );
+}
+
+/// Every tab label on screen must be drawn WHOLE, in the face the theme names.
+///
+/// This gate lives here, on the embed, and cannot live in `test/`: a widget
+/// test cannot see text metrics at all. `flutter test` renders every glyph as
+/// the 1em Ahem square — `TextStyle(fontFamily: 'Inter')` measures 60.0px for
+/// "Posts" there, exactly what no family measures — and Flutter 3.35 ships no
+/// `FontLoader`, so the Inter TTFs the app declares cannot be registered in
+/// that tier at any price. The first draft of this check WAS
+/// `test/tab_label_fit_test.dart`; it printed `"Corrections" needs 132px, the
+/// tab offers 88px` — Ahem arithmetic, twice the truth (the real figure is
+/// 67.3), and the fix it argued for was to cut real copy to fit a fake font.
+/// "Widget tests draw the fake test font" was already written down as a reason
+/// to look at PNGs instead; it turns out to apply to MEASUREMENT and not just
+/// to appearance, which is the stronger claim: a width assertion in `test/` is
+/// not weak coverage, it is no coverage.
+///
+/// Two assertions, because the second was being measured in the wrong face:
+///  * the style the label draws with NAMES a family. A family-less style
+///    resolves silently to the embedder's fallback, and the fallback here
+///    measures 8-11% NARROWER than Inter ("Corrections" 62.0 vs 67.3), so
+///    measuring one reports the other — and the family-less style is itself
+///    the defect: five tab strips drawing in a sixth typeface.
+///  * the label's INTRINSIC width fits what the tab OFFERS. Offered is read
+///    from the live constraints, not from the laid-out box: Material hands a
+///    Tab's Text `maxWidth = tab - labelPadding` and the Text shrinks to that
+///    ceiling, so box-against-tab is a tautology — it is what the first draft
+///    meant by "a 60px label in a 60px tab", green while the PNG read
+///    "Correction".
+void _expectTabLabelsReadable(WidgetTester tester, {required String where}) {
+  final Finder strip = find.byType(TabBar).first;
+  final ThemeData theme = Theme.of(tester.element(strip));
+  // The SELECTED style: heavier of the two (w500 over w400 at the same 12px),
+  // so a destination is measured at its widest legal state.
+  final TextStyle? style = theme.tabBarTheme.labelStyle;
+  expect(
+    style?.fontFamily,
+    isNotNull,
+    reason:
+        'the tab labels at $where are sized by ThemeData.tabBarTheme, which '
+        'must name the family they draw in — without one they draw in the '
+        'embedder fallback, a different face from every other line in the app '
+        'and a different width from anything the token layer measured',
+  );
+  final Finder tabs = find.descendant(of: strip, matching: find.byType(Tab));
+  final int count = tabs.evaluate().length;
+  expect(count, greaterThan(0), reason: 'no tab strip on screen at $where');
+  for (int i = 0; i < count; i++) {
+    final Tab tab = tester.widget<Tab>(tabs.at(i));
+    final String? label = tab.text;
+    if (label == null) continue; // icon-only tab — nothing here to fit
+    final Finder glyphs = find
+        .descendant(of: tabs.at(i), matching: find.byType(Text))
+        .first;
+    final double offered = tester
+        .renderObject<RenderBox>(glyphs)
+        .constraints
+        .maxWidth;
+    final TextPainter tp = TextPainter(
+      text: TextSpan(text: label, style: style),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    // ignore: avoid_print
+    print(
+      '  [$where] "$label" needs ${tp.width.toStringAsFixed(1)}px, the tab '
+      'offers ${offered.toStringAsFixed(1)}px '
+      '(${(offered - tp.width).toStringAsFixed(1)} spare)',
+    );
+    expect(
+      tp.width,
+      lessThanOrEqualTo(offered),
+      reason:
+          '"$label" is ${(tp.width - offered).toStringAsFixed(1)}px wider '
+          'than its tab at $where, so the strip paints a clipped destination '
+          'name — mid-word, with no ellipsis to admit it, under a selection '
+          'indicator painted into the same clipped space',
+    );
+  }
 }
 
 void main() {
@@ -1035,5 +1477,348 @@ void main() {
           'of the feed under the name tag_browser_sheet.png is a lie',
     );
     await _capture(tester, 'tag_browser_sheet');
+  });
+
+  // ═════════════════════════════════════════════════════════════════════
+  // The profile surface — five passes late.
+  //
+  // `profile_screen.dart` is the largest screen in the app and had never
+  // been photographed: four judgment passes produced no profile artifact,
+  // so it never met the tier-by-fill rule, the palette decision, the
+  // disabled-look rule, or any fix wave. Its own tabs 2 and 3 are built
+  // lazily (a TabBarView's PageView has cacheExtent 0), so their ops do not
+  // even fire until the tab is tapped — which is why the fixtures above
+  // exist and these tests tap.
+  // ═════════════════════════════════════════════════════════════════════
+
+  testWidgets('profile: own node, corrections, reputation', (tester) async {
+    await _pumpFeed(
+      tester,
+      // Self's own posts (`post.feed` ignores its authors filter, so the
+      // fixture scopes the page — see [_authorPage]).
+      posts: _authorPage(_selfPubkey),
+      shelf: _authorPage(_selfPubkey).take(2).toList(),
+      follows: <String>[_authorPubkey],
+      // One op answers for every pubkey, so the fixture can carry one
+      // kind-0 name: this test spends it on self (the header is the thing
+      // under review) and the single follow row therefore shows the same
+      // label. That is the mock's limit, not the screen's — read the row's
+      // layout from this PNG, not its identity.
+      profileName: 'Local node keeper',
+    );
+    await tester.tap(find.byTooltip('Menu'));
+    await _settle(tester);
+    await tester.tap(find.text('profile'));
+    await _settle(tester);
+    // Navigation asserted before capture, and specifically that this is
+    // SELF's profile: the screen renders the same chrome for either
+    // person, so "a profile opened" proves nothing about which one.
+    expect(find.byType(ProfileScreen), findsOneWidget);
+    expect(
+      tester.widget<ProfileScreen>(find.byType(ProfileScreen)).authorPubkey,
+      isNull,
+      reason: 'the menu row opens the local identity, not a peer',
+    );
+    expect(
+      find.text('Local node keeper'),
+      findsWidgets,
+      reason:
+          'the header must wear the kind-0 name — the hex head/tail '
+          'fallback is a state, not the design',
+    );
+    expect(
+      find.text('local node'),
+      findsOneWidget,
+      reason: 'the own profile says whose node this is',
+    );
+    expect(
+      find.text('Follows'),
+      findsOneWidget,
+      reason: 'the follow list is the own profile\'s own section',
+    );
+    expect(
+      tester.takeException(),
+      isNull,
+      reason: 'the own profile must lay out at phone width',
+    );
+    _expectTabLabelsReadable(tester, where: 'profile, 390dp');
+    await _capture(tester, 'profile_own');
+
+    // Tab 2: the disagreements the viewer has stated.
+    await tester.tap(find.text('Corrections'));
+    await _settle(tester);
+    expect(
+      find.textContaining('First oyster pins'),
+      findsOneWidget,
+      reason:
+          'a row with negative agreement is a correction; if this is '
+          'empty the tab was fed nothing and the shot judges an empty state',
+    );
+    expect(
+      tester.takeException(),
+      isNull,
+      reason: 'correction rows must lay out at phone width',
+    );
+    await _capture(tester, 'profile_corrections');
+
+    // Tab 3: trust. The radar's own card is the assertion — it renders
+    // `SizedBox.shrink()` on loading, on error AND on empty axes, so a
+    // shot without it is a title over an empty page.
+    await tester.tap(find.text('Reputation'));
+    await _settle(tester);
+    expect(
+      find.text('Trust Reputation'),
+      findsOneWidget,
+      reason: 'the reputation tab must be the open one',
+    );
+    expect(
+      find.text('How your friends trust you'),
+      findsOneWidget,
+      reason:
+          'the radar card collapses to nothing on loading, error and '
+          'empty alike, so this is the only way to tell the three apart',
+    );
+    expect(
+      tester.takeException(),
+      isNull,
+      reason: 'the radar must lay out inside its card',
+    );
+    await _capture(tester, 'profile_reputation');
+  });
+
+  testWidgets('profile: another person, from a tap on the author', (
+    tester,
+  ) async {
+    await _pumpFeed(tester, follows: <String>[_authorPubkey]);
+    // The reader's own route: the card's author line. Found through the
+    // card's own model rather than a hardcoded string, so the finder cannot
+    // drift from the fixture.
+    expect(
+      find.text(_authorName),
+      findsWidgets,
+      reason: 'the card must render the ingested kind-0 name',
+    );
+    await tester.tap(find.text(_authorName).first);
+    await _settle(tester);
+    expect(
+      tester.widget<ProfileScreen>(find.byType(ProfileScreen)).authorPubkey,
+      _authorPubkey,
+      reason: 'the shot must be THIS author\'s profile, not the local one',
+    );
+    expect(
+      find.text('external node'),
+      findsOneWidget,
+      reason: 'a peer profile says so in its subtitle',
+    );
+    expect(
+      find.text('Send Friend Request'),
+      findsOneWidget,
+      reason:
+          'the action stack belongs to a peer profile; on screen or not, '
+          'its absence means the wrong profile opened',
+    );
+    expect(
+      tester.takeException(),
+      isNull,
+      reason: 'the peer header must lay out at phone width',
+    );
+    await _capture(tester, 'profile_person');
+
+    // The button stack — follow, mute, report, then a label badge — is
+    // below the fold at 390dp. It is the densest cluster of state-bearing
+    // controls in the app (and the place where "already following",
+    // "muted" and "a working action" all reach for the same visual cues),
+    // so it gets its own frame rather than being judged from a caption.
+    // The frame must CONTAIN what it is named for — see
+    // [_showAndExpectOnScreen], which is where that rule now lives, since a
+    // second shot below the fold needed it and a rule inside one test body is
+    // a rule the next test never sees.
+    await _showAndExpectOnScreen(tester, find.text('Report'));
+    expect(
+      tester.takeException(),
+      isNull,
+      reason: 'the action stack must lay out',
+    );
+    await _capture(tester, 'profile_person_actions');
+
+    // The trusted-label badge gets its own frame for the same reason: what
+    // is under review is whether a bare verdict WORD carries meaning
+    // without the reason that was written for it.
+    await _showAndExpectOnScreen(tester, find.text('careful'));
+    expect(
+      tester.takeException(),
+      isNull,
+      reason: 'the person-label badge must lay out',
+    );
+    await _capture(tester, 'profile_person_flags');
+
+    // Their expertise cloud: how THIS viewer rated this author, per tag.
+    await tester.tap(find.text('Reputation'));
+    await _settle(tester);
+    expect(
+      find.text('Trust Reputation'),
+      findsOneWidget,
+      reason: 'the reputation tab must be the open one',
+    );
+    expect(
+      find.text('#cultivation'),
+      findsWidgets,
+      reason:
+          'the cloud is the tab\'s content; without chips this PNG is '
+          'the "you have not rated this author" state wearing the tab\'s name',
+    );
+    expect(
+      tester.takeException(),
+      isNull,
+      reason: 'the expertise cloud must lay out',
+    );
+    await _capture(tester, 'profile_person_reputation');
+  });
+
+  testWidgets('profile editor: the fields that exist', (tester) async {
+    await _pumpFeed(tester);
+    await tester.tap(find.byTooltip('Menu'));
+    await _settle(tester);
+    // The editor's ONLY entry in the product is inside Settings — the
+    // profile screen itself does not link to it. Photographed as reached,
+    // because the route is part of what is under review.
+    //
+    // Disambiguated by SIZE, and the reason is a finding: the sheet's
+    // group header and its single tile say the same word ("settings"), so
+    // `find.text('settings')` is two widgets and the header — 11px at the
+    // decoration tier — is the one a plain finder reaches for first.
+    final Finder settingsRow = find.byWidgetPredicate(
+      (Widget w) =>
+          w is Text && w.data == 'settings' && (w.style?.fontSize ?? 0) > 12,
+    );
+    await tester.tap(settingsRow);
+    await _settle(tester);
+    expect(find.byType(SettingsScreen), findsOneWidget);
+    // The row is "Profile Details" (settingsProfileDetailsTitle); the screen
+    // it opens is titled "Edit Profile" (profileEditorTitle). Finding the row
+    // by the SCREEN's name is the mistake this harness keeps making in
+    // miniature — a finder written from what the destination looks like,
+    // instead of from what the entry says. Recorded as a copy finding too: one
+    // object, named twice across a tap.
+    final Finder editorRow = find.text('Profile Details');
+    await _showAndExpectOnScreen(tester, editorRow);
+    await tester.tap(editorRow);
+    await _settle(tester);
+    expect(
+      find.byType(ProfileEditorScreen),
+      findsOneWidget,
+      reason: 'an editor shot of the settings list is a lying artifact',
+    );
+    expect(
+      find.text('Edit Profile'),
+      findsOneWidget,
+      reason: 'the editor arrived under its own title, not the row\'s',
+    );
+    expect(
+      find.text('Save'),
+      findsOneWidget,
+      reason: 'the editor must show its primary action',
+    );
+    expect(
+      tester.takeException(),
+      isNull,
+      reason: 'the editor must lay out at phone width',
+    );
+    await _capture(tester, 'profile_editor');
+  });
+
+  testWidgets('profile at 280dp', (tester) async {
+    await _pumpFeed(
+      tester,
+      posts: _authorPage(_selfPubkey),
+      // Self's kind-0 name, not the peer's: one op answers for every
+      // pubkey, so leaving this at the default photographed MY profile
+      // wearing the other person's name — a fixture leak a reviewer
+      // would rightly read as the screen showing the wrong identity.
+      profileName: 'Local node keeper',
+    );
+    await tester.binding.setSurfaceSize(const Size(280, 600));
+    await _settle(tester);
+    await tester.tap(find.byTooltip('Menu'));
+    await _settle(tester);
+    await tester.tap(find.text('profile'));
+    await _settle(tester);
+    expect(find.byType(ProfileScreen), findsOneWidget);
+    expect(
+      tester.takeException(),
+      isNull,
+      reason:
+          'the identity header, npub chip and follow button all have to '
+          'fit the narrowest width the doctrine checks',
+    );
+    // `profile_280.png` is where the middle tab came out as "Correction":
+    // three names over 280dp, the last letter cut with no ellipsis. A
+    // passing layout does not catch it — nothing overflows, the Text simply
+    // shrinks to the width it was offered and the glyphs spill inside it.
+    _expectTabLabelsReadable(tester, where: 'profile, 280dp');
+    await _capture(tester, 'profile_280');
+  });
+
+  testWidgets('profile in Czech', (tester) async {
+    // Its own test, not a second half: this file pumps every locale from a
+    // clean binding (the two existing Czech tests do the same), and the
+    // first version of this one re-pumped after a route had been pushed in
+    // the same body — after which the menu button was gone from the tree
+    // and the tap failed on an empty finder. A locale shot that cannot
+    // open its own chrome is worth nothing, so it gets its own mount.
+    //
+    // What it judges: three tab labels share one TabBar, and Czech runs
+    // longer — "Příspěvky / Opravy / Reputace" in the space "Posts /
+    // Corrections / Reputation" was measured in.
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'app_locale_preference': 'cs',
+    });
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    await pumpLocalizedApp(
+      tester,
+      const TwitterFeedScreen(),
+      responses: _responses(
+        posts: _authorPage(_selfPubkey),
+        // This screen is SELF's, opened from the menu — so the one kind-0
+        // name the mock carries has to be spent on self. Left at its default
+        // it is the peer's, and the shot read "Marta Vosahlová / lokální uzel":
+        // another person's name wearing the "local node" caption, which a
+        // reviewer would read as the screen showing the wrong identity. (The
+        // 280dp test says the same thing about the same leak.) A Czech name,
+        // because this is the Czech artifact and the header is the largest
+        // text in it.
+        profileName: 'Lokální správce',
+      ),
+      appTheme: true,
+      outerWrap: (Widget app) => RepaintBoundary(key: _shotRootKey, child: app),
+    );
+    await _settle(tester);
+    await tester.tap(find.byTooltip('Menu'));
+    await _settle(tester);
+    await tester.tap(find.text('profil'));
+    await _settle(tester);
+    expect(
+      find.byType(ProfileScreen),
+      findsOneWidget,
+      reason: 'the Czech menu row must open the profile (an English '
+          'finder here matches nothing and photographs the menu)',
+    );
+    expect(find.text('Sledovaní'), findsOneWidget);
+    expect(
+      tester.takeException(),
+      isNull,
+      reason: 'Czech tab labels and section heads must fit without overflow',
+    );
+    _expectTabLabelsReadable(tester, where: 'profile cs, 390dp');
+    await _capture(tester, 'profile_cs');
+
+    // The worst case in the app is not either shot: it is the longer locale
+    // AT the narrower width, and no artifact photographs that pair. Locale is
+    // a user setting and width is the device's, so the two compose freely —
+    // measure the product, not the two samples that happen to have PNGs.
+    // Nothing is captured here; the numbers are the point.
+    await tester.binding.setSurfaceSize(const Size(280, 600));
+    await _settle(tester);
+    _expectTabLabelsReadable(tester, where: 'profile cs, 280dp');
   });
 }

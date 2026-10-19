@@ -296,12 +296,12 @@ class _AddContextSheetState extends ConsumerState<AddContextSheet>
 
           const SizedBox(height: 16),
 
-          // Tabs
+          // Tabs — the tiers this sheet hand-picked (accent when selected,
+          // textDim when not) are what `ThemeData.tabBarTheme` now carries,
+          // so the picks are gone rather than changed: two places answering
+          // one rule is how the profile came to answer it differently.
           TabBar(
             controller: _tabController,
-            labelColor: HyfaeColors.accent,
-            unselectedLabelColor: HyfaeColors.textDim,
-            indicatorColor: HyfaeColors.accent,
             tabs: <Tab>[
               Tab(text: l10n.addContextTabLink),
               Tab(text: l10n.addContextTabNew),

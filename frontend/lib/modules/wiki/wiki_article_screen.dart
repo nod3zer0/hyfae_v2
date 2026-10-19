@@ -228,9 +228,14 @@ class WikiArticleScreen extends ConsumerWidget {
                   if (selected != null)
                     Row(
                       children: <Widget>[
+                        // This call site passed the WHOLE nickname as the
+                        // "initials" — a 15-character string in a 20px circle
+                        // paints straight out of it and over the text beside it.
+                        // `name:` is the parameter that cannot be misused that
+                        // way: it takes a name and draws one character.
                         AvatarWidget(
                           radius: 10,
-                          initials: selected.authorNickname,
+                          name: selected.authorNickname,
                         ),
                         SizedBox(width: HyfaeTokens.space2),
                         Expanded(

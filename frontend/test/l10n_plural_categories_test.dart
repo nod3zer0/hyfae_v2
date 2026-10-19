@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart' show Locale;
 import 'package:flutter_test/flutter_test.dart';
 
@@ -17,6 +19,11 @@ import 'package:frontend/l10n/generated/app_localizations.dart';
 /// produced: a simple count+noun (cached posts), a sentence with an
 /// embedded plural (spam flags), a fractional-count rating (stars), and
 /// the collapsed multi-clause swarm stats row.
+///
+/// The profile pass added a second question this seam had not asked: not
+/// *which* noun form a count selects, but whether the count appears at
+/// all. See the last two groups — a message can pluralize flawlessly into
+/// the string "# friends".
 void main() {
   AppLocalizations cs() => lookupAppLocalizations(const Locale('cs'));
   AppLocalizations en() => lookupAppLocalizations(const Locale('en'));
@@ -67,5 +74,92 @@ void main() {
       expect(l10n.searchHeldPosts(2), '2 held posts');
       expect(l10n.searchHeldPosts(5), '5 held posts');
     });
+  });
+
+  // ---------------------------------------------------------------------
+  // Does the number survive at all (profile pass).
+  //
+  // Everything above this line asks which noun form a count selects. These
+  // two groups ask the question the seam had never asked, because nothing
+  // had ever failed it: is the count printed?
+  //
+  // The trigger was an artifact, not an exception. The reputation tab's
+  // radar legend gained a localized caption — "3 friends" under each axis —
+  // and rendered literally "# friends", three times, with the number
+  // missing. `gen-l10n` does not implement ICU's `#` placeholder inside a
+  // plural clause; it emits the hash into the string as ordinary text.
+  // Nothing downstream can notice: the message is non-empty, it has the
+  // right number of clauses, each clause pluralizes correctly, the widget
+  // lays it out without overflow, and every assertion style used above
+  // this line passes on it — `contains('přátel')` is satisfied by the
+  // literal string "# přátel". A plural is the one message shape where a
+  // test that only looks at the noun certifies half a string.
+  // ---------------------------------------------------------------------
+  group('the count itself renders', () {
+    test('en radar caption carries the figure in both categories', () {
+      // Exact equality on purpose — see the group comment.
+      expect(en().radarAxisFriendCount(1), '1 friend');
+      expect(en().radarAxisFriendCount(3), '3 friends');
+    });
+
+    test('cs radar caption carries the figure in all four categories', () {
+      final AppLocalizations l10n = cs();
+      expect(l10n.radarAxisFriendCount(1), '1 přítel');
+      expect(l10n.radarAxisFriendCount(2), '2 přátelé');
+      expect(l10n.radarAxisFriendCount(5), '5 přátel');
+    });
+
+    test('the expertise chip count carries the figure', () {
+      expect(en().profileTagChipCount(1), '1 rated');
+      expect(en().profileTagChipCount(4), '4 rated');
+      expect(cs().profileTagChipCount(2), '2 hodnocení');
+    });
+  });
+
+  test('no plural clause asks ICU for its number with "#"', () {
+    // The class, not the instance: 3 clauses were written this way, all 3
+    // in the pass that added the radar caption, and the other 86 in the
+    // tree already used `{count}`. So this is a regression gate over a
+    // convention the tree kept by accident — `{count}` is what works, and
+    // `#` is what a hand writing ICU reaches for first.
+    //
+    // `#{` is exempt and must stay exempt: `#{tag}: …` is a hashtag on a
+    // tag name, which is copy (2 clauses use it), not a placeholder.
+    final RegExp hashNotPlaceholder = RegExp(r'#[^{]');
+    final List<String> violations = <String>[];
+    int clauses = 0;
+
+    for (final String path in <String>[
+      'lib/l10n/app_en.arb',
+      'lib/l10n/app_cs.arb',
+    ]) {
+      final List<String> lines = File(path).readAsLinesSync();
+      for (int i = 0; i < lines.length; i++) {
+        final String line = lines[i];
+        // Message declarations only. `@key` metadata lines carry the
+        // English descriptions, where a stray `#` is prose about the
+        // message rather than the message.
+        if (!line.contains('plural') || line.trimLeft().startsWith('"@')) {
+          continue;
+        }
+        clauses++;
+        if (hashNotPlaceholder.hasMatch(line)) {
+          violations.add('$path:${i + 1}  ${line.trim()}');
+        }
+      }
+    }
+
+    expect(clauses, greaterThan(80),
+        reason: 'the ARBs moved somewhere unexpected; re-check what this '
+            'gate is actually walking before trusting a green result');
+    expect(violations, isEmpty,
+        reason: 'a plural clause uses `#` for its count. gen-l10n emits '
+            'the hash literally, so the UI shows "# friends" and the user '
+            'never learns the number. Write `{count}` — as ${clauses - violations.length} of '
+                '$clauses plural clauses in these files already do.');
+    // Printed, not asserted: this is the number the reason above quotes.
+    // ignore: avoid_print
+    print('plural clauses scanned for an unsubstituted `#`: $clauses '
+        '(violations: ${violations.length})');
   });
 }

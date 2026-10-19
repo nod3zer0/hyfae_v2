@@ -449,9 +449,6 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
       _selectedEdition = null;
     }
     final Post display = _displayPost;
-    final String initials = (widget.post.author.nickname ?? 'AN').length >= 2
-        ? (widget.post.author.nickname ?? 'AN').substring(0, 2).toUpperCase()
-        : (widget.post.author.nickname ?? 'AN').toUpperCase();
 
     // The labels read (wayfinder ticket 02): one watch for every
     // acting effect — the spam hide over the prose, the nsfw blur, the
@@ -500,7 +497,12 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                   child: AvatarWidget(
                     url: widget.post.author.avatarUrl,
                     radius: 14,
-                    initials: initials,
+                    // No name held → the person glyph. The row used to draw the
+                    // first two CHARACTERS of the nickname ("Marta Vosahlova" →
+                    // "MA": a truncation, not initials) and `?? 'AN'` for an
+                    // author with no kind-0 — placeholder letters with no word
+                    // behind them, in the app's most repeated element.
+                    name: widget.post.author.nickname,
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -1690,23 +1692,15 @@ class _AuthorTrustSheet extends StatelessWidget {
           children: [
             Row(
               children: [
-                CircleAvatar(
+                // A raw Material `CircleAvatar` was the ninth avatar in the app
+                // and the only one speaking a different dialect: an `accentGlow`
+                // fill where every other circle is `spore`, no ring, and its own
+                // `?? 'A'` fallback. Same fact about the same person, drawn in a
+                // second dialect on the screen that says the most about them.
+                AvatarWidget(
+                  url: author.avatarUrl,
                   radius: 24,
-                  backgroundColor: HyfaeColors.accentGlow,
-                  // The author's kind-0 avatar when there is one
-                  // (kind-0-profiles ticket 03); the initial
-                  // otherwise, as before.
-                  backgroundImage: author.avatarUrl != null
-                      ? NetworkImage(author.avatarUrl!)
-                      : null,
-                  child: author.avatarUrl != null
-                      ? null
-                      : Text(
-                          (author.nickname ?? 'A')
-                              .substring(0, 1)
-                              .toUpperCase(),
-                          style: const TextStyle(color: HyfaeColors.accent),
-                        ),
+                  name: author.nickname,
                 ),
                 const SizedBox(width: 12),
                 Expanded(

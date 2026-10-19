@@ -1615,6 +1615,15 @@
   "@profileFriendsTrustSubtitle": {
     "description": "Subtitle of the trust-radar card on the own profile."
   },
+  "radarAxisFriendCount": "{count, plural, =1{{count} friend} other{{count} friends}}",
+  "@radarAxisFriendCount": {
+    "description": "Caption under one axis of the trust radar: how many friends' trust reports back that axis's average. Rendered inside a canvas painter, so it is passed in as text. Says \"friend\", the word the card above it uses, not a second noun for the same people.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "profileEvaluationsLoadFailed": "Could not load evaluations",
   "@profileEvaluationsLoadFailed": {
     "description": "Error title on the Reputation tab when rating history failed to load."
@@ -1729,6 +1738,15 @@
       "score": {
         "type": "String"
       },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "profileTagChipCount": "{count, plural, =1{{count} rated} other{{count} rated}}",
+  "@profileTagChipCount": {
+    "description": "The count printed beside a tag in the expertise cloud: how many of this viewer's own ratings fall under that tag — i.e. the number the chip's size ranks by, now also stated. Kept short enough to sit on a chip; the chip's accessibility label carries the same figure in a full sentence.",
+    "placeholders": {
       "count": {
         "type": "int"
       }

@@ -19,12 +19,16 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart'
     show
         BottomSheetThemeData,
+        ButtonStyle,
+        ColorScheme,
         NavigationBarThemeData,
         NavigationRailThemeData,
+        TabBarThemeData,
         TextTheme,
         ThemeData,
         TextStyle,
-        WidgetState;
+        WidgetState,
+        WidgetStateProperty;
 import 'package:flutter/painting.dart' show Color;
 import 'package:flutter_test/flutter_test.dart';
 // app_theme.dart re-exports the tokens, so the two names this file needs
@@ -125,6 +129,106 @@ void main() {
     test('bg (button label) on accent (button surface)', () {
       final double r = _ratio(_c('bg'), HyfaeTokens.accent);
       expect(r, greaterThanOrEqualTo(4.5), reason: 'measured $r:1');
+    });
+
+    // THE ACCENT FILL, WHEREVER IT GETS CHOSEN BY HAND. The case above has
+    // been asserted for a while, and it did not prevent the profile from
+    // shipping the same fill three more times with Material `Colors.white`
+    // as the label: the Follow button's un-followed state, the FAB that
+    // opens the follow sheet, and a selected expertise chip. Nobody had ever
+    // measured white-on-accent, because the pairing came from the framework
+    // and the framework does not know this palette.
+    //
+    // All four candidates are printed, because the reflex fix is wrong twice
+    // over. White fails. So does the light label the selected-chip idiom uses
+    // (`chipLabelSelected` on `accentDim`) — a FULL accent is a light-mid
+    // tone and wants a DARK label, while `accentDim` is a dark-mid tone and
+    // wants a light one. Same hue family, opposite answers, and only the
+    // arithmetic distinguishes them: this is why "match the chip" is not a
+    // rule and a measured pair is.
+    test('an accent fill takes a dark label, wherever it is chosen', () {
+      const Color accent = HyfaeTokens.accent;
+      const Color white = Color(0xFFFFFFFF);
+      final double bg = _ratio(_c('bg'), accent);
+      final double whiteOnAccent = _ratio(white, accent);
+      final double lightLabel = _ratio(HyfaeTokens.chipLabelSelected, accent);
+      final double darkOnAccentDim = _ratio(
+        _c('bg'),
+        HyfaeTokens.accentDim,
+      );
+      // ignore: avoid_print
+      print('label on a full accent fill: bg ${bg.toStringAsFixed(2)}:1, '
+          'Material white ${whiteOnAccent.toStringAsFixed(2)}:1, '
+          'chipLabelSelected ${lightLabel.toStringAsFixed(2)}:1');
+      // ignore: avoid_print
+      print('and the reverse case, bg on accentDim: '
+          '${darkOnAccentDim.toStringAsFixed(2)}:1 '
+          '(the selected chip needs the LIGHT label, the opposite of this)');
+      expect(bg, greaterThanOrEqualTo(4.5), reason: 'measured $bg:1');
+      expect(
+        whiteOnAccent,
+        lessThan(4.5),
+        reason:
+            'the pairing three profile controls shipped with, pinned as a '
+            'failure so it cannot come back from a framework default',
+      );
+      expect(
+        lightLabel,
+        lessThan(4.5),
+        reason:
+            'chipLabelSelected belongs to accentDim; sweeping it onto a '
+            'full accent fill would have "fixed" one defect with another',
+      );
+      expect(
+        darkOnAccentDim,
+        lessThan(4.5),
+        reason: 'and the opposite sweep is equally wrong — measure the pair',
+      );
+    });
+
+    // A TINT IS A FILL, NOT A DECORATION. A person label renders as 12% of
+    // its hue over a card, with the word on top of that blend — so the pair
+    // to measure is (word, blend), never (word, card). The first version let
+    // one color do three jobs (tint, border, word), which meant a NEUTRAL
+    // label printed the decoration tier on a 12% tint of the decoration tier:
+    // the composite is barely darker than the text, and the sentence "here is
+    // what people you trust say" rendered at a fifth of the contrast it needs.
+    test('a trusted-label badge: the word is measured on the tint, not the card',
+        () {
+      for (final MapEntry<String, Color> hue in <String, Color>{
+        'warning (amber)': HyfaeTokens.amber,
+        'appreciation (accent)': HyfaeTokens.accent,
+        'neutral (outlineActive)': HyfaeTokens.outlineActive,
+      }.entries) {
+        final Color tint = _over(hue.value.withValues(alpha: 0.12), _c(
+          'surfaceHigh',
+        ));
+        final double now = _ratio(HyfaeTokens.textPrimary, tint);
+        // ignore: avoid_print
+        print('${hue.key} at 12% over a card blends to ${_hex(tint)}; '
+            'the word in textPrimary measures ${now.toStringAsFixed(2)}:1');
+        expect(
+          now,
+          greaterThanOrEqualTo(4.5),
+          reason: '${hue.key}: a label a reader must be able to read',
+        );
+      }
+      // The shipped pairing for the neutral case: textTertiary for both the
+      // tint and the word. Printed and pinned below AA, because "it is only a
+      // neutral badge" is how a sub-visible label survives a review pass.
+      final Color neutralTint = _over(
+        HyfaeTokens.textTertiary.withValues(alpha: 0.12),
+        _c('surfaceHigh'),
+      );
+      final double shipped = _ratio(HyfaeTokens.textTertiary, neutralTint);
+      // ignore: avoid_print
+      print('as shipped (decoration tier on a tint of itself, '
+          '${_hex(neutralTint)}): ${shipped.toStringAsFixed(2)}:1');
+      expect(
+        shipped,
+        lessThan(4.5),
+        reason: 'the pairing the badge shipped with stays measured, not remembered',
+      );
     });
 
     // (The notification center's preview line, which the first screenshot
@@ -618,6 +722,134 @@ void main() {
             'says why - a sweep that "fixed" them would have been noise',
       );
     });
+
+    // THE APP'S RED IS NOT A TEXT COLOR, AND THIS IS THE DECISION THAT FOLLOWS.
+    // `HyfaeTokens.red` carries the destructive/status hue everywhere: the
+    // failed-load messages, the mute dialog, the disagreement readout, error
+    // snack bars. Measured on the fills it actually lands on, it clears the
+    // 3:1 a GLYPH owes and not the 4.5 a WORD does — so every one of those
+    // sentences is sub-AA right now, in a file that prints AA for the text
+    // tiers and never once asked about the status hues.
+    //
+    // The reason nobody noticed is worth keeping: the profile's mute/unfollow
+    // stack was wearing Material's `Colors.redAccent`, which DOES clear AA
+    // (printed below). The app looked compliant because the compliant red was
+    // the one the palette does not own. Consolidating on the token red was
+    // therefore a real trade — one palette, sub-AA labels — and the answer
+    // taken is the one the doctrine already implies: put the hue on the glyph
+    // and the hairline, and the word in the reading tier. That fixes every
+    // call site the profile pass touched without inventing a color.
+    //
+    // What is STILL owed, and is deliberately not decided here: whether the
+    // palette gains a red that can carry text (which would let error copy be
+    // red again, app-wide) or whether "red is for graphics" becomes a rule.
+    // Recorded in the doctrine's ledger beside the tier decision; the numbers
+    // are printed on every run so the question cannot quietly close itself.
+    test('the status red: fine on glyphs, not on words (decision owed)', () {
+      for (final MapEntry<String, Color> s in surfaces.entries) {
+        final double r = _ratio(HyfaeTokens.red, s.value);
+        final bool glyphOk = r >= 3.0;
+        // ignore: avoid_print
+        print(
+          'red on ${s.key}: ${r.toStringAsFixed(2)}:1 '
+          '${glyphOk ? "(glyphs OK, words no)" : "(below even the 3.0 glyph floor)"}',
+        );
+        expect(
+          r,
+          lessThan(4.5),
+          reason:
+              'if this ever clears AA, the decision below is open again and '
+              'error copy can be red - until then, hue on graphics, tier on text',
+        );
+      }
+      const Color materialRed = Color(0xFFFF5252); // Colors.redAccent
+      final double material = _ratio(materialRed, _c('surfaceHigh'));
+      final double tokenOnCard = _ratio(HyfaeTokens.red, _c('surfaceHigh'));
+      // ignore: avoid_print
+      print('Material redAccent on a card: ${material.toStringAsFixed(2)}:1 '
+          'vs the token red ${tokenOnCard.toStringAsFixed(2)}:1 - '
+          'the Material red passed, which is why it survived');
+      expect(
+        material,
+        greaterThanOrEqualTo(4.5),
+        reason: 'the reason the second red was never questioned, measured',
+      );
+      // The glyphs this leaves in place: red arrow / link_off / flag on a
+      // card. 3.0 is the graphics floor, and the token red clears it on every
+      // dark fill except the chip color, where no red glyph is drawn.
+      for (final String name in <String>['bg', 'surface', 'surfaceHigh']) {
+        expect(
+          _ratio(HyfaeTokens.red, _c(name)),
+          greaterThanOrEqualTo(3.0),
+          reason: 'red stays usable as a glyph on the fills it is used on',
+        );
+      }
+    });
+  });
+
+  // -----------------------------------------------------------------
+  // Status hues worn as TEXT, not as an icon or a bar.
+  //
+  // The doctrine says "a status is icon + word, never hue alone", and a word
+  // has to be readable, so the word's color is a text question. The profile
+  // pass painted one such word — the Corrections card's verdict, "disagree",
+  // in `HyfaeColors.amber` at 11px on a card — and found that no measurement
+  // in this file had ever asked whether a status hue can carry text at all.
+  // The hex guard cannot see it (both sides are tokens), and neither could a
+  // call-site rule: the question was simply not in the instrument.
+  //
+  // Measured, the answer splits, and the split is the finding:
+  //
+  //   amber  7.06 / 6.12 on bg / surfaceHigh      AA, comfortably
+  //   accent 6.60 / 5.72                          AA
+  //   red    3.94 / 3.41                          FAILS AA everywhere
+  //
+  // So the rule is NOT "status colors are for graphics" — amber and accent
+  // carry words at 11px today and will keep doing so. It is that RED is the
+  // one hue the palette has no text tier for, because it was picked as a
+  // 40%-saturated mid-tone (0xB85050): too dark to brighten into AA against
+  // a light-on-dark scheme's surfaces, too light to darken without turning
+  // brown. Every red word in the app is therefore at 3.41:1 or worse, and the
+  // reason `Colors.redAccent` (5.22 on a card) survived in a call site while
+  // the token red did not is that the Material one was the compliant one.
+  //
+  // This group pins the four numbers so the choice gets made rather than
+  // inherited. The two ways out are a text-capable red in the palette, or
+  // "red is a graphic hue; red words wear a text tier and keep red on the
+  // glyph" — the second is what the profile pass shipped. It is not decided
+  // here; the ledger in the doctrine doc carries the question.
+  // -----------------------------------------------------------------
+  group('a status hue worn as text', () {
+    test('amber and accent carry 11px words; red does not', () {
+      for (final MapEntry<String, Color> s in surfaces.entries) {
+        final double amber = _ratio(HyfaeTokens.amber, s.value);
+        final double accent = _ratio(HyfaeTokens.accent, s.value);
+        final double red = _ratio(HyfaeTokens.red, s.value);
+        // ignore: avoid_print
+        print(
+          'as text on ${s.key}: amber ${amber.toStringAsFixed(2)}, '
+          'accent ${accent.toStringAsFixed(2)}, red ${red.toStringAsFixed(2)}',
+        );
+        // The two that carry words must keep carrying them. If either falls,
+        // every amber verdict label and every accent tag line in the app just
+        // became unreadable, and that is a palette decision, not a tweak.
+        expect(amber, greaterThanOrEqualTo(4.5),
+            reason: 'amber is the verdict/status WORD on Corrections');
+        expect(accent, greaterThanOrEqualTo(4.5),
+            reason: 'accent is the tag line, the selected chip, the tab label');
+      }
+      // Red, recorded rather than asserted-at-4.5: it cannot reach it, and a
+      // `lessThan` here is the honest form — it fails loudly the day someone
+      // brightens red past AA without noticing that `redAccent` was deleted
+      // for being redundant.
+      expect(
+        _ratio(HyfaeTokens.red, _c('surfaceHigh')),
+        lessThan(4.5),
+        reason: 'red on a card is 3.41:1. If this has changed, the palette '
+            'gained a text-capable red: say so in the doctrine ledger, '
+            'migrate the red WORDS onto it, and delete this assertion.',
+      );
+    });
   });
 
   // ---------------------------------------------------------------
@@ -659,6 +891,97 @@ void main() {
         greaterThanOrEqualTo(4.5),
         reason: 'the alias called "dim" is the tier content reads at',
       );
+    });
+
+    test('every button the theme configures paints an AA pair', () {
+      // A theme is a PRECEDENCE CHAIN, and measuring the wrong link is worse
+      // than not measuring: this test's first version read `colorScheme`
+      // (primaryContainer/onPrimaryContainer), printed 6.60:1, went green — and
+      // the screenshot still showed the Save button at 2.17:1, because a
+      // component theme shadows the scheme and `filledButtonTheme` had typed
+      // the bad pair by hand. A green that describes a pair no widget paints
+      // is not coverage, it is the instrument reporting on itself.
+      //
+      // So: resolve the component theme, fall back to the scheme only when the
+      // theme is silent, and assert BOTH links, so that deleting
+      // `filledButtonTheme` cannot quietly hand the button back to a pair
+      // nobody measured either.
+      final ColorScheme scheme = theme.colorScheme;
+      Color? ink(WidgetStateProperty<Color?>? p) => p?.resolve(
+            const <WidgetState>{},
+          );
+
+      final ButtonStyle filled = theme.filledButtonTheme.style ??
+          const ButtonStyle();
+      final ButtonStyle outlined = theme.outlinedButtonTheme.style ??
+          const ButtonStyle();
+      final ButtonStyle text = theme.textButtonTheme.style ??
+          const ButtonStyle();
+
+      // The page these sit on: Outlined/Text buttons paint no fill, so their
+      // ground is the screen behind them, which is the scaffold (`bg`) on the
+      // editor and the sheet fill inside a sheet. The darker ground is the
+      // conservative one only if the ink is light — so both grounds are
+      // measured, and the worst of the two is the verdict.
+      final Map<String, List<Color>> composed = <String, List<Color>>{
+        'FilledButton (theme, else scheme primaryContainer)': <Color>[
+          ink(filled.foregroundColor) ?? scheme.onPrimaryContainer,
+          ink(filled.backgroundColor) ?? scheme.primaryContainer,
+        ],
+        'ElevatedButton / FAB (scheme primary)': <Color>[
+          scheme.onPrimary,
+          scheme.primary,
+        ],
+        'OutlinedButton ink on the page (bg)': <Color>[
+          ink(outlined.foregroundColor) ?? scheme.onSurface,
+          _c('bg'),
+        ],
+        'OutlinedButton ink on a sheet (surface)': <Color>[
+          ink(outlined.foregroundColor) ?? scheme.onSurface,
+          _c('surface'),
+        ],
+        'TextButton ink on the page (bg)': <Color>[
+          ink(text.foregroundColor) ?? scheme.primary,
+          _c('bg'),
+        ],
+        'dialog and sheet body (onSurface/surface)': <Color>[
+          scheme.onSurface,
+          scheme.surface,
+        ],
+      };
+      composed.forEach((String who, List<Color> pair) {
+        final double ratio = _ratio(pair[0], pair[1]);
+        // ignore: avoid_print
+        print('$who: ${_hex(pair[0])} on ${_hex(pair[1])} = '
+            '${ratio.toStringAsFixed(2)}:1');
+        expect(ratio, greaterThanOrEqualTo(4.5),
+            reason:
+                '$who paints this pair in every screen that does not name '
+                'its own colors, so it is app-wide copy, not a token idea');
+      });
+
+      // The scheme link, asserted on its own so the fallback is also safe.
+      expect(
+        _ratio(scheme.onPrimaryContainer, scheme.primaryContainer),
+        greaterThanOrEqualTo(4.5),
+        reason: 'if the component theme goes away, the scheme is next, and '
+            'it must not be the 2.17:1 pair this pass found there',
+      );
+      // The shadow itself, pinned: a test that only measures the effective
+      // pair would pass if someone re-typed accentDim here while ALSO fixing
+      // the scheme, i.e. the regression would be invisible until the theme
+      // entry was deleted.
+      expect(ink(filled.backgroundColor), isNot(HyfaeTokens.accentDim),
+          reason: 'a hue behind a darker copy of itself is 2.17:1 whatever '
+              'the scheme says; the filled button keeps the bright ground');
+
+      // The direction the palette cannot fix, printed every run: bg on red is
+      // 2.62 and text on red is 3.53, so `onError` shipped the better of two
+      // failures. See the "status hue worn as text" group for the rule that
+      // follows from this (red stays on glyphs; red words wear a text tier).
+      // ignore: avoid_print
+      print('onError on error: ${_ratio(scheme.onError, scheme.error).toStringAsFixed(2)}:1 '
+          '(the better direction; neither reaches AA)');
     });
 
     test('the navigation bar and rail wear the content tier unselected', () {
@@ -703,6 +1026,40 @@ void main() {
       );
       expect(rail.unselectedLabelTextStyle?.color, HyfaeTokens.textSecondary);
       expect(rail.unselectedIconTheme?.color, HyfaeTokens.textSecondary);
+    });
+
+    test('the tab bar carries the same rule the two nav surfaces carry', () {
+      // The third navigation surface, and the one the theme never styled:
+      // five screens each picked their own label tiers, so the same question
+      // ("what does an unselected destination look like?") was answered five
+      // ways — the profile at the decoration tier, bazaar in Material white.
+      // The pin is on the THEME, because a per-screen override is exactly what
+      // this test could not see while it was green.
+      final TabBarThemeData tabs = theme.tabBarTheme;
+      final Color appBarFill = theme.appBarTheme.backgroundColor!;
+      expect(
+        tabs.unselectedLabelColor,
+        HyfaeTokens.textSecondary,
+        reason:
+            'a tab label is the only thing saying what a tap opens; the '
+            'profile wore textTertiary here and measured 2.20:1',
+      );
+      expect(
+        _ratio(tabs.unselectedLabelColor!, appBarFill),
+        greaterThanOrEqualTo(4.5),
+        reason: 'measured against the app bar the tabs actually sit in',
+      );
+      expect(
+        _ratio(tabs.labelColor!, appBarFill),
+        greaterThanOrEqualTo(4.5),
+        reason: 'the SELECTED destination is the one copy that must read best',
+      );
+      expect(tabs.labelStyle?.fontSize, greaterThanOrEqualTo(11.0));
+      expect(tabs.unselectedLabelStyle?.fontSize, greaterThanOrEqualTo(11.0));
+      // Selection is not color alone: the indicator is a shape, so a reader
+      // who cannot separate accent from textSecondary still sees which tab
+      // they are on.
+      expect(tabs.indicatorColor, tabs.labelColor);
     });
 
     test('the sheet fill sits where the surface ladder says', () {

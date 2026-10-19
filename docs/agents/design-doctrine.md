@@ -134,10 +134,10 @@ In the app:
   band went rather than being re-colored, because even the correct tier
   on it measured **3.87:1** — no text color rescued that surface. That one
   figure is history now: the palette decision lifted the same pairing to
-  **5.53:1**, both printed side by side every run. The band still stays gone,
-  on the other reason in this entry, which no token value moves — an accent
-  band is the loudest thing on a list where most rows are unread, so the list
-  read as *selected*.
+  **5.53:1**, both printed side by side every run. The band stays gone
+  regardless, on this entry's other reason, which no token value moves: an
+  accent band is the loudest thing on a list where most rows are unread, so the
+  list read as *selected*.
   Unread is now carried by the accent icon, the bold title and the dot
   (three signals, two of them not color), which also stops the read row
   looking switched-off. Pinned twice: the pair in
@@ -668,6 +668,273 @@ file used to export (five styles, zero readers, `timestamp` = 11px decoration)
 was deleted rather than kept as a courtesy, because a plausible name is how a
 doctrine-bypassing choice survives a palette fix.
 
+## What the fifth screenshot pass found (2026-10-19) — profiles
+
+Ten profile frames joined the harness: the own profile, its Corrections tab, its
+Reputation tab, another author's profile, her action stack, her trusted-reports
+section, her trust radar, the editor reached the way a user reaches it (through
+Settings, because the profile screen itself does not link to it), the same page at
+280dp, and the set again in Czech. The harness runs 17 green; every one of the ten
+profile frames was looked at, and the two that a fix changed were looked at again
+after the re-shoot rather than trusted because the run went green.
+
+The frames yielded two geometry defects. The pass's three largest findings were not
+in any frame, and one of them had been re-drawing the app's most common controls in
+the wrong typeface since `app_theme.dart` was written. That ordering is the section's
+shape: what looking found, then what looking structurally cannot find.
+
+### A sixth typeface, seven per cent of a word wide
+
+`ThemeData(fontFamily: 'Inter')` seeds `textTheme` **and nothing else**. A component
+theme's text style is applied by its widget *as* the style rather than merged into
+the ambient one, so a `chipTheme` or `filledButtonTheme` entry that declares a size
+and no family replaces the Inter-carrying default with the embedder's fallback face.
+`FilledButton`, `TextButton`, `OutlinedButton` and `Chip` — the most common text in
+the app — were all drawing in a face the design system does not own, while
+`InputDecoration`, `SearchBar` and `ListTile`, which merge instead of replace, kept
+Inter. The split ran through the middle of every sheet.
+
+Measured on the linux embed rather than reasoned about: **"Corrections" at 12px is
+62.0px in the fallback and 66.3px in Inter**, i.e. the fallback set the app's buttons
+about 7% narrower than the type system thinks they are. Thirteen theme entries now
+name the family, and the guard test `every sized style the theme declares names the
+font family` keeps it that way. Two things about that guard are worth more than the
+fix:
+
+- **Its scope is a measurement, not a preference.** 294 `TextStyle`s in `lib/`
+  declare a size with no family and **not one is a defect** — `Text(style: …)`
+  merges with the inherited `DefaultTextStyle` and keeps Inter (verified: merged
+  family = Inter). A guard that fired 294 times would be deleted inside a week; this
+  one fires only when a theme entry opts the app out of its own typeface.
+- **Nothing can see it.** The fallback face is a plausible sans-serif, so every
+  screen of it reads as "the app", and the pass whose whole method is *look at the
+  PNGs* could not have found it in a thousand frames. What gave it away was a
+  symptom: a tab label clipping mid-word at 280dp. 7% of width is invisible until a
+  label was already at the edge of its tab — which is why
+  `_expectTabLabelsReadable` now measures every tab label against its real offered
+  width in both locales at both widths, and refuses to measure at all unless
+  `tabBarTheme.labelStyle` names a family. Last run: `[profile cs, 280dp]
+  "Reputace" needs 54.2px, the tab offers 77.3px (23.1 spare)`.
+
+The retroactive consequence is the part to remember: **every fit judgement made
+before this was written was made on glyphs ~7% narrower than the ones on screen.**
+Any "it fits" in a ticket comment predating this section is suspect in the direction
+where it matters.
+
+### Every primary action in the app looked disabled
+
+`primaryContainer` and `onPrimaryContainer` were set to mirror `primary` and
+`onPrimary`, which is what they looked like they were for. They are not: `FilledButton`
+composes fill *and* label from the container pair, so every filled button painted
+`accent` text on `accentDim` — **2.17:1, on 11 call sites**, in the primary action of
+every sheet in the app (Save, Apply, the interest picker, the rating sheet). At
+2.17:1 on an 11px label it does not merely fail contrast, it reads as *disabled*,
+which is the failure this doctrine has its sharpest rule about: the disabled look
+belongs to disabled controls, and a form whose Save button cannot be read is a form
+whose user cannot tell whether submitting worked.
+
+It is now the pair the app already paints by hand everywhere a color was typed
+manually — the FAB, the Follow button, a selected chip: accent ground, `bg` ink,
+6.60:1. Nothing in `lib/` read those two slots by name, so the only thing the change
+moves is the button, which is the argument for making it. The frame that shows it is
+`profile_editor.png`: the editor has one primary action, and it is now a solid accent
+ground with dark ink instead of a green-on-green whisper — the first frame in five
+passes where the thing a user is supposed to press looks pressable.
+
+The same reading found `onError` and did **not** fix it: `bg` on red is 2.62 and
+`text` on red is 3.53, so `text` is the better of two failures rather than a pass.
+Red is the one hue in this palette with no text tier, which is why the app keeps red
+on glyphs and hairlines and gives red *words* a tier; the pair is asserted in
+`theme_contrast_test.dart` so the compromise is visible rather than inherited.
+
+### One person, nine faces — and a crash in the ninth
+
+The same human being was rendered nine ways depending on where you met them: two
+characters of their nickname in the feed (the first two *characters*, so "Marta" →
+"MA"), one in the editor, an `Icons.person` glyph in the profile header — a
+hand-rolled `Container`, because the header never used the avatar widget — the
+literal `'U'` in search results, a fragment of their public key in the DM list, the
+**whole nickname** in the wiki header (a 15-character string in a 20px circle,
+painted over the text beside it), and a Material `CircleAvatar` in the author trust
+sheet with its own fill token and its own fallback letter. One identity, per-screen
+dialects, every one of them composed at the call site out of a free `initials:`
+string.
+
+`AvatarWidget(name:)` owns the derivation now, and `test/avatar_fallback_mark_test.dart`
+is the rule written as measurements: the mark is the name's **first character,
+uppercased**, taken as a grapheme cluster and not a code unit; no name renders the
+glyph and — the load-bearing half — **no `Text` at all**, which excludes `?`, `U`,
+`A`, `AN` and a key fragment simultaneously, including the placeholder variants
+nobody has thought of yet; the mark never sits under the type scale's floor; the ring
+is one rule about size rather than one decision per call site.
+
+The ninth face was also a crash. A hand-rolled `substring(0, 1)` throws `RangeError`
+on the empty string, so an author with a kind-0 record whose display name was blank
+**crashed the wiki version list**. That is in the test as `takeException isNull`
+across `null`, `''` and `'   '`, because "the fallback must not throw" is a different
+claim from "the fallback must look right" and only one of them was ever made. And
+because an app can always grow a second avatar component — Material ships one —
+the guard test counts second dialects (`CircleAvatar` / `Avatar(`) outside the seam:
+**second-dialect avatar call sites: 0**, printed every run.
+
+### A chart whose ink is a cross, boxed as a square — and then bounded wrong
+
+Two defects, one per pass over the same file, and the second was inside the fix for
+the first. `RadarChart` had been given a derived *width* while its height stayed a
+square, so at 390dp the widest axis word bounded the radius at ~74px, the labels
+needed ~30px of height, and the remaining ~112px of a 320px square held nothing —
+above and below a cross-shaped ink field, which reads as a component that failed to
+finish loading. Deriving the height from the ink removed it.
+
+Deriving it was not the same as measuring it. The first derivation bounded the
+height with `2 * (radius + labelReserve)`: one worst-case label, mirrored. But a
+label sits at `radius × sin(angle)` from the center, so **only a spoke that points
+straight up or down reaches the rim.** On three axes the lower two sit at ±30° from
+horizontal and stop at half the radius, so half a radius of box was ink-free — and
+because the top spoke *does* point straight up, all of it collected at the bottom of
+the card, where a reader has just finished the last line on it. Measured in the
+raster: **60dp of card below the bottom labels against 20dp above them**. After the
+per-side fix: **304dp card, 20dp above the ink and 20dp below**, i.e. the asymmetry
+is gone and what remains is the card's own padding. Four axes were exact and three
+were wrong by half a radius, and the axis count is the author's rating history —
+**the amount of nothing in the card was a function of how many tags somebody had
+rated.** The test that pins it is font-independent by construction (one-character
+labels, three axes against four, same set): the triangle's box must be shorter than
+the square's, because the box follows the spokes rather than the rim they could have
+reached.
+
+### The section that floated out of its own page
+
+The trusted-reports section's heading and its `careful` badge began ~70px right of
+every card on the screen. The cause was not the section's padding, which was
+correct, but the absence of a `crossAxisAlignment` on the profile body's `Column`:
+the default is `center`, so children shrink-wrap, and a section's own `EdgeInsets`
+then lives **inside** the box that already shrank — padding as a margin inside a box
+of the wrong width. `SizedBox(width: double.infinity)` around it fixes the box and
+lets the padding do what it said.
+
+Verified in the raster, not by eye: the heading and the badge moved from rendered
+x=140 to x=32, which is exactly the edge their own Unfollow / Mute / Report siblings
+sit at. The pass's own rule applies — a fix is confirmed by looking at the artifact,
+and the measurement is what stops "looks aligned in a thumbnail" from being the
+evidence.
+
+What the same measurement exposed and did **not** fix: the post cards' left edge is
+x=16, because `TwitterPostCard` carries its own `space2` margin — the feed's rhythm,
+owned by the card and shared by every feed screen — while the profile's own sections
+sit at 16dp. Two left edges on one screen, 8dp apart, decided by which widget holds
+the inset. Aligning them means either moving every feed or buying a compensating
+magic number on one screen; neither is a design pass's call, so it is ledgered.
+
+### The number a chip ranks by, and the word a painter hardcoded
+
+The expertise chips size themselves by how many of the viewer's own ratings fall
+under a tag, and never said so; they do now (`profileTagChipCount`, "N rated", with
+the same figure in the chip's accessibility label as a full sentence). And the radar's
+per-axis caption was assembled *inside* the painter with the English word written
+into the Dart — a `CustomPainter` has no `BuildContext`, so nothing downstream could
+reach a table. That is the rating compass's defect class, second occurrence, same
+root cause, and the rule it teaches is the one the compass already stated: **a
+painter draws finished text; the caller localizes it.** `radarAxisFriendCount` is a
+plural-aware l10n string now, and the plural matters for the reason the l10n guard
+exists — Czech has three forms, and `"{count} peers"` was wrong in one of them even
+if the word had been translated.
+
+### Three problems wearing one helper's name
+
+`_showAndExpectOnScreen` is where every below-the-fold frame goes now, because the
+harness had been conflating three separate failures and each one looked finished:
+
+- A lazy list never **builds** what is below the fold, so `ensureVisible` throws
+  `Bad state: No element` instead of scrolling. The editor's target row existed in
+  the product, three items down. `scrollUntilVisible` is what reaches it.
+- Built is not **seen**: the first version dragged a fixed distance, landed past the
+  buttons, and wrote `profile_person_actions.png` over a picture of post cards with
+  every assertion green, because the buttons were in the tree, offstage. Visibility
+  is now a rect inside the viewport.
+- A rect inside the viewport is still not legible, because **pinned chrome paints
+  over** the scroll view: measured `subject careful: y=104..120, chrome ends y=104` —
+  legally in frame, merged with the tab strip's hairline in the raster. Two tiers
+  follow: clear-of-chrome is asserted, a comfortable margin is asked for and
+  *printed* when the list has no scroll left to give, because demanding the margin
+  fails tests whose artifacts are fine, which makes a worse instrument.
+
+And the editor's own path recorded a copy finding: the menu sheet's group header and
+its single tile both read "settings", so the plain finder reached the 11px
+decoration-tier header rather than the row; the disambiguation is by size. The row
+is "Profile Details" and the screen it opens is titled "Edit Profile" — one object,
+named twice across a tap, which is also why `find.text('Edit Profile')` after the
+tap is an assertion rather than a finder.
+
+### What the widget tests could not see, and the two ways they hung instead
+
+Three findings live in the deviations ledger with their measurements and are not
+repeated here: **a widget test can measure real text** (Ahem 132.0 vs Inter 66.29 for
+the same word, pinned by `test/real_font_metrics_test.dart`), **an un-answered engine
+request is a spinner forever** in the mock, and the two 10-minute silent hangs they
+produced (`Scrollable.ensureVisible` with a non-zero duration awaited inside a test
+body; `pumpAndSettle` against that spinner). What belongs to the method is the fourth:
+before blaming the product for an unreachable chip, **measure the scroll extent** —
+`maxScrollExtent: 199.5` said the reputation tab scrolls and the chip is reachable,
+so the defect was in the test, unlike the Home family-key bug two passes back, where
+the artifact lied because the product did. Three tests in this pass were pinned to
+old copy or old geometry (`#myco` vs the real tag, a chip's folded position, the
+radar's square) and were changed rather than worked around; a test that asserts a
+value the product stopped producing is not a regression detector.
+
+### What the ratchet gave back: nothing, measured
+
+All three instruments were re-measured from the tree rather than adjusted by the
+diff: **`fontSize:` literals 290, sub-floor sites 59, Material `Colors.` uses 73** —
+each exactly at its ceiling, none drifted. This change contains **zero** `fontSize:`
+lines and **zero** `Colors.` lines, so the constants did not move because nothing
+moved, not because nobody looked: a pass that fixed geometry and identity had no
+type debt to give back, and the count is the check on that claim rather than a
+decoration on it.
+
+The pass's own limit is the interesting half. The two largest defects — a wrong
+typeface on the app's most common controls, and a 2.17:1 primary action — are
+invisible to all three instruments, because the instruments count **literals** and
+neither defect is a literal: the theme entry had a family *missing*, and a button's
+contrast is a property of two slots no counter looks at together. Which is the same
+conclusion the shell pass reached from the other direction, now with the arithmetic:
+counts catch drift, only measurement catches composition.
+
+### Recorded, not fixed
+
+- **The severity ladder on a person's profile is inverted.** Unfollow and Mute wear
+  `red` outlines and red glyphs; Report — the public, WoT-weighted statement about
+  somebody, the one with consequences for them rather than only for the viewer's
+  feed — is neutral grey. So the reddest words on the screen are the two reversible
+  ones. Red here is a *reversibility* signal wearing a *harm* color, and the fix is a
+  decision about what red means in this app, not a sweep.
+- **The extended FAB covers card copy, and 280dp is where that stops being
+  normal.** Content passing under a floating button is how a floating button works,
+  and at 390dp the pill overlaps a mid-list row that scrolls away. At 280dp the pill
+  is nearly as wide as the viewport and it sits over the **first** post's body copy
+  at the top of the scroll — the obscuring is at the place where reading begins. Fix
+  is width-triggered collapse to the icon-only FAB, or a bottom inset on the list;
+  recorded because the answer is a product decision about the label, not a pixel.
+  Method note attached to it, since it cost a judgement: the Reputation row whose
+  truncation this pass wanted to measure is the row the pill covers in that frame, so
+  the frame is not evidence about that row. An artifact you cannot read is not a
+  passing artifact.
+- **The Reputation tab's excerpt clamp ends mid-word** ("Four days from soa…", "two
+  or th…"). It was one line and is two now, which is the fix the row could actually
+  make: a Flutter clamp cannot end at a word boundary, and cutting at one in code
+  needs a character count, which lies the moment the font scale or the language
+  changes. The honest limit is written at the call site rather than declared solved.
+  The same excerpt renders complete on the Corrections tab, which is the evidence
+  that the clamp — not the data — is what abbreviates.
+- **The Settings sheet names its group and its tile the same word**, which is a
+  finder hazard and a reading hazard at once, and the row/screen pair says it again
+  one tap later (`Profile Details` → `Edit Profile`). Copy decision, ledgered
+  alongside the title-case seam above.
+- Carried from earlier passes and still open: the shell is photographed by no frame;
+  **does every loading state have an exit when the node never answers**; the 9px
+  white video overlays on pixels no token owns; `accent.withValues(alpha: .2)`-style
+  tints that no token owns; golden pixel-diff pinning of the approved shots.
+
 ## The five non-negotiables, in this repo
 
 1. **Token by intent.** `HyfaeTokens` / `HyfaeText`
@@ -707,6 +974,17 @@ doctrine-bypassing choice survives a palette fix.
 - **No native `<select>`** maps to: never a bare dropdown where the app's
   established pattern is a bottom sheet (`_TagBrowserSheet`,
   `FeedFilterSheet`); follow the existing sheet idioms.
+- **One avatar component.** `AvatarWidget(name:)` owns what a person looks like:
+  the name's first character, uppercased, as a grapheme cluster; when there is no
+  name, the glyph and **no text at all**. A second avatar — Material's
+  `CircleAvatar` included, which is why the guard counts rather than trusts — is a
+  second opinion on the same identity, and one person wearing eight faces is what
+  that opinion costs.
+- **A sized style declared in the theme names its font family.**
+  `ThemeData(fontFamily:)` seeds `textTheme` and nothing else, so a component-theme
+  style with a size and no family draws in the embedder's fallback face (~7% off).
+  Call-site `TextStyle`s are exempt on measurement, not on taste: `Text` merges with
+  the inherited style and keeps Inter.
 - **Copy never lies about behavior** — `ui-ux-principles.md` #2. A
   "Show less" must rank, not hide; an "Active tag" count must be local
   truth ("in your network"), never a global claim.
@@ -714,15 +992,32 @@ doctrine-bypassing choice survives a palette fix.
 ## The ratchet (how the debt burns down)
 
 The pre-token UI predates `HyfaeTokens`: ~330 `fontSize:` literals across
-55 files when the guard landed; **297** now, measured rather than
+55 files when the guard landed; **290** now, measured rather than
 subtracted (the constant had drifted 29 above the tree it guards before
-anybody re-measured). The guard does not demand zero on day one — it holds
-a ratchet:
+anybody re-measured — and this section's own prose then drifted too, quoting
+297 for two passes after the tree had moved to 290, which is what a number
+outside the gate that checks it is worth). The guard does not demand zero on
+day one — it holds a ratchet:
 
 - `fontSize:` literals outside the token files: **must not grow**. Every
   migration PR lowers the constant in `design_doctrine_guard_test.dart`
   to the new measured count. When it hits zero, the ratchet becomes an
   assertion of zero.
+- `fontSize:` literals **below the 11px floor**, same scope: **59** measured.
+  The instrument above counts occurrences and is indifferent to their value, so
+  `fontSize: 9` passes it as long as it is the only new one — which is how a tag
+  line shipped at 10px with every count green. This one reads the number.
+- Material `Colors.<name>` uses outside the token files: **73**,
+  `Colors.transparent` excepted. A hex guard cannot see a class-scoped color and
+  the contrast test has no token pair to measure, so a call-site hue is invisible
+  to both; without its own counter it is invisible to the suite as well.
+
+All three sit **exactly at their measured ceilings today** — 290 / 59 / 73 — and
+that equality is the whole point of a ratchet: a ceiling equal to the measurement
+cannot admit one more, while a ceiling a few above it is not a ratchet at all but an
+allowance that reports green. Every constant declaration carries the one-line command
+that re-measures it, because the number in the comment and the number the test counts
+are two different measurements if nobody makes them the same one.
 - Raw `Color(0x...)` outside `hyfae_tokens.dart` / `app_theme.dart`:
   **zero tolerance** (one straggler was fixed when the guard landed).
 - `.withOpacity(`: zero tolerance (deprecated API; use `.withValues()`).
@@ -802,3 +1097,36 @@ Measured, recorded, deliberately not silently passed:
   `textDim` is the content tier (`textSecondary`), `textMuted` the decoration
   tier (`textTertiary`). Measured and pinned so the map's direction, and the
   ranking, cannot be "corrected" by someone reading the names.
+- **A widget test can measure real text, and almost nothing here does.** The
+  doctrine's "Ahem makes glyph metrics unmeasurable in `flutter test`" was true
+  of the default font and written as though it were true of the environment: the
+  app bundles Inter as ordinary assets, `rootBundle` serves pubspec assets to a
+  widget test, and `FontLoader` loads them, so real advances are available in the
+  fast suite. Measured: "Corrections" at 12px is **132.0px in Ahem, 66.29px in
+  Inter** — the test font overstates this word by ~2x, so a fit conclusion drawn
+  from it is wrong in an unknown direction, not merely imprecise. Pinned by
+  `test/real_font_metrics_test.dart`, which also records the hazard: load under a
+  probe family, because registering `Inter` gives every later test in the file
+  real layout and makes a suite's geometry depend on which test ran first. What
+  is owed is the use, not the discovery — label fit, truncation and chip width
+  could be asserted ~450-times-a-run instead of once per desktop embed.
+- **An un-answered engine request is a spinner forever, and the harness makes
+  that easy to hit.** `MockHyfaeEngine` answers an op it has no fixture for with
+  `ack`, which the providers read as "pending", so any screen that mounts a card
+  asking for an op the test did not think of keeps a `CircularProgressIndicator`
+  repeating — off-screen, silently — and turns `pumpAndSettle` into a 10-minute
+  `TimeoutException` with no assertion in it. Two consequences: a test file over
+  such a screen must pump a bounded number of frames (see
+  `test/profile_tag_filter_test.dart`), and the product question stays open —
+  **does every loading state have an exit when the node never answers**, which no
+  gate here measures and no artifact has ever shown.
+- **App-bar titles are capitalized two ways, and the seam is a navigation
+  boundary.** Counted over `app_en.arb`'s `*Title` strings: **58 capitalized, 6
+  lowercase**, and the six are exactly the destinations — `profile`, `chat`,
+  `wiki`, `compose`, `notifications`, `direct message`. So the case is not random
+  drift; it encodes "you are at a destination". What it also means is that the
+  case changes mid-flow, at the most literal seam the profile pass photographed:
+  the screen titled `profile` opens a screen titled `Edit Profile`. A rule and an
+  inconsistency at once, which makes it a copy decision rather than a sweep —
+  and `jj` history shows no ADR for it, so nobody should "fix" 58 strings by
+  inferring one.

@@ -75,7 +75,13 @@ void main() {
     // post does not.
     expect(find.text('a post this node disagrees with'), findsOneWidget);
     expect(find.text('a post this node agrees with'), findsNothing);
-    expect(find.text('myco'), findsOneWidget);
+    // '#myco', with the sigil — the row used to print the bare word while the
+    // chip above it, the rail and the rating row all wrote `#cultivation`, so
+    // the same object appeared on one screen family under two spellings. This
+    // assertion was pinned to the old spelling and is the reason it is being
+    // updated here rather than the product: what the row renders is now what
+    // the rest of the app renders.
+    expect(find.text('#myco'), findsOneWidget);
   });
 
   testWidgets(

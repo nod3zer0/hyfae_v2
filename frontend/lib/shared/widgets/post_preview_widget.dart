@@ -17,15 +17,10 @@ class PostPreviewWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Derive initials from nickname.
-    final String initials = nickname.length >= 2
-        ? nickname.substring(0, 2).toUpperCase()
-        : nickname.toUpperCase();
-
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        AvatarWidget(url: avatarUrl, radius: 11, initials: initials),
+        AvatarWidget(url: avatarUrl, radius: 11, name: nickname),
         const SizedBox(width: 8),
         Expanded(
           child: Text(
