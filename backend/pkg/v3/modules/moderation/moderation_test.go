@@ -6,6 +6,7 @@ package moderation_test
 import (
 	"context"
 	"encoding/json"
+	"math"
 	"testing"
 	"time"
 
@@ -496,12 +497,16 @@ func TestModeration_ForeignVoteGatedOnVoterTrust(t *testing.T) {
 	carol.handle(t, "moderation", "vote", moderation.VoteRequest{PostID: created.Note.ID, Labeler: bob.pubkey(), Namespace: "ugc", Value: "spam", Agree: true}, nil)
 	dan.handle(t, "moderation", "vote", moderation.VoteRequest{PostID: created.Note.ID, Labeler: bob.pubkey(), Namespace: "ugc", Value: "spam", Agree: true}, nil)
 
-	// Bob's flagging-trust at alice: carol's trusted vote moved both
-	// axes (overall "flag" and value-specific "flag:spam") to 0.2, which
-	// the shrinkage blend (ticket 05's answer 2) reads as 0.2 — the two
-	// axes are blended, no longer stacked. Dan's vote contributed
-	// nothing: one trusted vote, not two (two would move both axes to
-	// 0.4, blended 0.4).
+	// Bob's flagging-trust at alice: carol's trusted vote moved the
+	// axes — overall "flag", value-specific "flag:spam", and the
+	// moderated post's domain axis "flag:tag/golang" — by a
+	// trust-scaled step: 0.2 · foreignVoteScale(0.9) = 0.19. Scaling is
+	// the weighted-vote rule applied to the votes-about-flags layer:
+	// the gate decides whether a foreign voter counts at all, their
+	// trust decides how far their word moves the needle. The shrinkage
+	// blend (ticket 05's answer 2) reads the equal axes back unchanged.
+	// Dan's vote contributed nothing: one trusted vote, not two (two
+	// would move the axes to ~0.38 blended).
 	var second post.CreateResponse
 	alice.handle(t, "post", "create", post.CreateRequest{Content: "another post", Tags: []string{"golang"}}, &second)
 	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: second.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
@@ -511,8 +516,8 @@ func TestModeration_ForeignVoteGatedOnVoterTrust(t *testing.T) {
 	if applied == nil {
 		t.Fatalf("the trusted voter's endorsement never accrued: %+v", summary)
 	}
-	if applied.Tally != 0.2 {
-		t.Fatalf("accrued weight = %v, want one trusted vote's blended axes (0.2)", applied.Tally)
+	if want := 0.2 * (0.5 + 0.9/2); math.Abs(applied.Tally-want) > 1e-9 { // voteTrustStep · foreignVoteScale(0.9)
+		t.Fatalf("accrued weight = %v, want one trusted vote's scaled step (%v)", applied.Tally, want)
 	}
 }
 
@@ -764,5 +769,181 @@ func TestModeration_SelfLabelRulesHoldForWikiRevisions(t *testing.T) {
 	payload, _ = json.Marshal(moderation.FlagRequest{PostID: published.Revision.ID, Namespace: "ugc", Value: "spam"})
 	if _, err := alice.engine.Handle(context.Background(), "moderation", "flag", payload); err == nil {
 		t.Fatal("an author's spam self-label on their own revision should be rejected")
+	}
+}
+
+// selfVector reads a node's raw persisted self vector (tag → target →
+// score), the same store the flagging-trust axes live in.
+func selfVector(t *testing.T, u *user) map[string]map[string]float64 {
+	t.Helper()
+	v, err := u.store.WoT().LoadSelfVector(context.Background())
+	if err != nil {
+		t.Fatalf("load self vector: %v", err)
+	}
+	return v
+}
+
+// TestModeration_VoterAccruesJudgmentSkill proves the loop the vote
+// tally was missing: everyone who votes accrues judgment skill on
+// their own axes — overall, value, and the moderated post's domain.
+// The accrual is positive-only and unconditional: a dissent adds to
+// the voter's practice like an endorsement does, and the penalty side
+// of a verdict stays where it belongs, on the flagger.
+func TestModeration_VoterAccruesJudgmentSkill(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net, true, true)
+	bob := newUser(t, net, true, true)
+
+	var created post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "a post", Tags: []string{"golang"}}, &created)
+	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: created.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
+
+	// One vote already accrues skill on all three axes.
+	alice.handle(t, "moderation", "vote", moderation.VoteRequest{PostID: created.Note.ID, Labeler: bob.pubkey(), Namespace: "ugc", Value: "spam", Agree: true}, nil)
+	v := selfVector(t, alice)
+	for _, tag := range []string{"flag", "flag:spam", "flag:tag/golang"} {
+		if got := v[tag][alice.pubkey()]; math.Abs(got-0.1) > 1e-9 {
+			t.Fatalf("voter skill on %s = %v, want 0.1 after one vote (vector %+v)", tag, got, v)
+		}
+	}
+	if got := v["flag"][bob.pubkey()]; math.Abs(got-0.2) > 1e-9 {
+		t.Fatalf("endorsed flagger trust = %v, want 0.2 (vector %+v)", got, v)
+	}
+
+	// Dissenting adds to the voter too and subtracts from the flagger.
+	var second post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "another", Tags: []string{"golang"}}, &second)
+	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: second.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
+	alice.handle(t, "moderation", "vote", moderation.VoteRequest{PostID: second.Note.ID, Labeler: bob.pubkey(), Namespace: "ugc", Value: "spam", Agree: false}, nil)
+
+	v = selfVector(t, alice)
+	for _, tag := range []string{"flag", "flag:spam", "flag:tag/golang"} {
+		if got := v[tag][alice.pubkey()]; math.Abs(got-0.2) > 1e-9 {
+			t.Fatalf("voter skill on %s = %v, want 0.2 — a dissent adds practice too (vector %+v)", tag, got, v)
+		}
+	}
+	if got := v["flag"][bob.pubkey()]; got > 1e-9 {
+		t.Fatalf("flagger trust after the disagree = %v, want 0 — the penalty lands on the flagger", got)
+	}
+}
+
+// TestModeration_ForeignVoteAccruesFlaggerNotVoter pins the per-node
+// half of voter skill: judgment skill is recorded on the voter's own
+// node only. A foreign node weights the flagger by the vote (trust
+// gating, trust scaling), but never accrues skill on the stranger's
+// behalf — carol's skill rides carol's vector, and travels outward
+// through her ordinary self-vector shares.
+func TestModeration_ForeignVoteAccruesFlaggerNotVoter(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net, true, true)
+	bob := newUser(t, net, true, true)   // the flagger
+	carol := newUser(t, net, true, true) // a voter alice trusts
+
+	var created post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "a post", Tags: []string{"golang"}}, &created)
+	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: carol.pubkey(), Score: 0.9}, nil)
+	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: created.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
+	carol.handle(t, "moderation", "vote", moderation.VoteRequest{PostID: created.Note.ID, Labeler: bob.pubkey(), Namespace: "ugc", Value: "spam", Agree: true}, nil)
+
+	v := selfVector(t, alice)
+	if got := v["flag"][bob.pubkey()]; got <= 0 {
+		t.Fatalf("the foreign trusted vote never moved the flagger's trust at alice: %+v", v)
+	}
+	for _, tag := range []string{"flag", "flag:spam", "flag:tag/golang"} {
+		if _, ok := v[tag][carol.pubkey()]; ok {
+			t.Fatalf("alice accrued judgment skill on foreign voter carol's axis %q: %+v", tag, v[tag])
+		}
+	}
+
+	// carol's own node recorded the accrual for the vote she cast.
+	cv := selfVector(t, carol)
+	if got := cv["flag"][carol.pubkey()]; math.Abs(got-0.1) > 1e-9 {
+		t.Fatalf("carol's own skill row = %v, want 0.1 (vector %+v)", got, cv["flag"])
+	}
+}
+
+// TestModeration_DomainAxisIsolatesJudgment proves the per-domain
+// half of per-domain distrust: a verdict lands in the moderated
+// post's domain (its primary tag) and nowhere else — a second-round
+// endorsement in another domain leaves the first domain exactly where
+// the dissent left it.
+func TestModeration_DomainAxisIsolatesJudgment(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net, true, true)
+	bob := newUser(t, net, true, true)
+
+	var golangPost post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "generics", Tags: []string{"golang", "rust"}}, &golangPost)
+	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: golangPost.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
+	alice.handle(t, "moderation", "vote", moderation.VoteRequest{PostID: golangPost.Note.ID, Labeler: bob.pubkey(), Namespace: "ugc", Value: "spam", Agree: false}, nil)
+
+	v := selfVector(t, alice)
+	if got := v["flag:tag/golang"][bob.pubkey()]; got > 1e-9 {
+		t.Fatalf("the disagree never moved the domain axis: %v", got)
+	}
+	if _, ok := v["flag:tag/rust"][bob.pubkey()]; ok {
+		t.Fatal("a golang-domain (primary-tag) dissent must never touch the rust axis")
+	}
+
+	// An endorsement in a rust-primary post accrues in rust alone.
+	var rustPost post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "lifetimes", Tags: []string{"rust"}}, &rustPost)
+	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: rustPost.Note.ID, Namespace: "annotation", Value: "hype"}, nil)
+	alice.handle(t, "moderation", "vote", moderation.VoteRequest{PostID: rustPost.Note.ID, Labeler: bob.pubkey(), Namespace: "annotation", Value: "hype", Agree: true}, nil)
+
+	v = selfVector(t, alice)
+	if got := v["flag:tag/rust"][bob.pubkey()]; math.Abs(got-0.2) > 1e-9 {
+		t.Fatalf("rust domain axis = %v, want 0.2 (vector %+v)", got, v["flag:tag/rust"])
+	}
+	if got := v["flag:tag/golang"][bob.pubkey()]; got > 1e-9 {
+		t.Fatalf("the rust endorsement leaked into the golang domain: %v", got)
+	}
+}
+
+// TestModeration_DomainStandingRepricesTheSameFlagger is the ADR 0030
+// headline in one read: the same flagger, the same value, the same
+// viewer — and opposite tallies, because the viewer's domain-specific
+// history with that flagger differs. Alice earned bob's flagging trust
+// overall (one agree on a third post, so neither tally below carries
+// her own label), then made her domain views explicit: sharp about
+// rust (0.9), discredited about golang (0.1). The blend prices bob's
+// identical spam flags 0.55 on the rust post and 0.15 on the golang
+// one — skill and not reputation, made arithmetical.
+func TestModeration_DomainStandingRepricesTheSameFlagger(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net, true, true)
+	bob := newUser(t, net, true, true)
+
+	// Bob earns general flagging trust on a post nobody tallies below.
+	var votePost post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "cgo", Tags: []string{"golang"}}, &votePost)
+	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: votePost.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
+	alice.handle(t, "moderation", "vote", moderation.VoteRequest{PostID: votePost.Note.ID, Labeler: bob.pubkey(), Namespace: "ugc", Value: "spam", Agree: true}, nil)
+
+	// Alice's explicit domain standing toward bob.
+	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "flag:tag/rust", Person: bob.pubkey(), Score: 0.9}, nil)
+	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "flag:tag/golang", Person: bob.pubkey(), Score: 0.1}, nil)
+
+	// Bob's identical spam flags on one post per domain.
+	var golangPost, rustPost post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "generics", Tags: []string{"golang"}}, &golangPost)
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "lifetimes", Tags: []string{"rust"}}, &rustPost)
+	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: golangPost.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
+	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: rustPost.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
+
+	// Pre-domain weight is the blended flag axes (0.2); the domain leg
+	// then shrinks or carries it at the softer domainBlendWeight.
+	var gSummary, rSummary moderation.PostLabelsResponse
+	alice.handle(t, "moderation", "postLabels", moderation.PostLabelsRequest{PostID: golangPost.Note.ID}, &gSummary)
+	alice.handle(t, "moderation", "postLabels", moderation.PostLabelsRequest{PostID: rustPost.Note.ID}, &rSummary)
+	g, r := findApplied(gSummary, "spam"), findApplied(rSummary, "spam")
+	if g == nil || r == nil {
+		t.Fatalf("neither flag applied: golang %+v, rust %+v", gSummary.Applied, rSummary.Applied)
+	}
+	if want := 0.5*0.1 + 0.5*0.2; math.Abs(g.Tally-want) > 1e-9 {
+		t.Fatalf("golang tally = %v, want the discounted blend (%v)", g.Tally, want)
+	}
+	if want := 0.5*0.9 + 0.5*0.2; math.Abs(r.Tally-want) > 1e-9 {
+		t.Fatalf("rust tally = %v, want the carried blend (%v)", r.Tally, want)
 	}
 }
