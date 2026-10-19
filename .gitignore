@@ -21,3 +21,9 @@ frontend/web/static-embedding.hyfm
 # reproducible, regenerable by any tool invocation, and diff noise otherwise.
 frontend/lib/l10n/generated/
 frontend/lib/l10n/untranslated.json
+
+# Raw hyfsim event logs: the heavy append-only traces. Run evidence
+# lives in report.md + metrics.json + snapshots/; the raw log regenerates on
+# every run and routinely exceeds jj's snapshot size cap (see ticket 04
+# open questions on runs/ artifacts).
+backend/runs/**/events.jsonl

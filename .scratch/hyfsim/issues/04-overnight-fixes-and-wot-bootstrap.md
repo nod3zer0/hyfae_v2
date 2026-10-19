@@ -129,9 +129,12 @@ will be enforced in the real app also."
 - **Dormant-activation + force-post interaction**: a persona
   activated mid-run starts its force-post clock from zero; documented
   behavior, undocumented in oversight.md.
-- **runs/ artifacts** (backend/runs/**): committed for now as run
-  evidence; decide whether they belong in the repo or in the release
-  notes of each experiment.
+- **runs/ artifacts** (backend/runs/**): report.md, metrics.json,
+  run.yaml, state.json and snapshots commit as run evidence; the raw
+  `events.jsonl` traces are now gitignored (they regenerate per run
+  and routinely exceed jj's snapshot cap — overnight-2's was 1.4MiB).
+  Still open whether the evidence files belong in the repo at all or
+  in the release notes of each experiment.
 - **Feed placement is still trust-boolean-only** (`Known(author)` as a
   pool switch; `AuthorTrust` display-only). Deliberate, on record:
   making trust move core ranking is its own design ticket, not a sim
