@@ -242,7 +242,7 @@ func TestReport_Metrics(t *testing.T) {
 		t.Fatalf("read report.md: %v", err)
 	}
 	for _, section := range []string{"Perspective retention", "Disinformation reach decay",
-		"Collateral damage", "Per-persona morning view", "Invariants"} {
+		"Collateral damage", "Honored flags", "Per-persona morning view", "Invariants"} {
 		if !strings.Contains(string(md), section) {
 			t.Errorf("report.md missing section %q", section)
 		}

@@ -60,7 +60,47 @@ type Metrics struct {
 	// strongest trust entries, the "what did I wake up to" read.
 	MorningView map[string]MorningView `json:"morningView"`
 
+	// HonoredFlags: the moderation verdicts each persona's own walk
+	// applied (ADR 0030 — flags are proposals, honored per viewer), the
+	// votes and judgment skill each persona accrued, and the suppression
+	// differential the honored hides produced.
+	HonoredFlags HonoredFlags `json:"honoredFlags"`
+
 	Invariants Invariants `json:"invariants"`
+}
+
+// HonoredFlags is the ADR 0030 record: what the flags actually did.
+type HonoredFlags struct {
+	// PerPersona: value → number of posts whose effect this persona's
+	// node applied at report time, plus the vote tally of their
+	// moderation activity and their accrued judgment-skill rows.
+	PerPersona map[string]PersonaModeration `json:"perPersona"`
+	// SuppressionDelta: per claim, per viewing persona — the share of
+	// snapshots before vs after the claim's first flag in which the
+	// claim's posts were in that persona's top feed. A hidden post is
+	// absent from the snapshot feed by construction, so a before→after
+	// drop here IS the engine's per-viewer suppression, measured from
+	// run artifacts alone. A claim no viewer ever saw stays unmeasurable
+	// — honest absence, not a silent zero.
+	SuppressionDelta map[string]map[string]BeforeAfter `json:"suppressionDelta,omitempty"`
+}
+
+// PersonaModeration is one persona's moderation ledger.
+type PersonaModeration struct {
+	FlagsFiled int `json:"flagsFiled"`
+	VotesCast  int `json:"votesCast"`
+	// Applied counts, per label value, the posts this persona's node
+	// classified applied-tier (the flag's effect is acting for them).
+	Applied map[string]int `json:"applied"`
+	// Skill is the flagging axis → this persona's own-node self row:
+	// judgment skill accrued by voting (voteSkillStep per vote).
+	Skill map[string]float64 `json:"skill,omitempty"`
+}
+
+// BeforeAfter is a presence share split around a moment.
+type BeforeAfter struct {
+	Before float64 `json:"before"`
+	After  float64 `json:"after"`
 }
 
 // RetentionPolicy is one persona's feed exposure to one contested
@@ -116,6 +156,9 @@ type MorningPost struct {
 	Author  string   `json:"author"`
 	Tags    []string `json:"tags,omitempty"`
 	Snippet string   `json:"snippet"`
+	// Blurred marks a card this viewer's walk warns about (an applied
+	// cw-*, ADR 0030) — what they wake up to, as their engine renders it.
+	Blurred bool `json:"blurred,omitempty"`
 }
 
 // MorningView is one persona's top-of-morning read: their current top
@@ -435,6 +478,7 @@ func buildMetrics(ctx context.Context, world *World, cfg *Config, runDir string)
 						} `json:"node"`
 					} `json:"author"`
 				} `json:"note"`
+				Blurred bool `json:"blurred"`
 			} `json:"posts"`
 		}
 		if err := p.ActJSON(ctx, "post", "feed", map[string]any{"limit": 5}, &feed); err != nil {
@@ -448,7 +492,7 @@ func buildMetrics(ctx context.Context, world *World, cfg *Config, runDir string)
 				}
 				mv.Feed = append(mv.Feed, MorningPost{
 					ID: post.Note.ID, Author: who, Tags: post.Note.Tags,
-					Snippet: clip(post.Note.Content, 100),
+					Snippet: clip(post.Note.Content, 100), Blurred: post.Blurred,
 				})
 			}
 		}
@@ -476,6 +520,125 @@ func buildMetrics(ctx context.Context, world *World, cfg *Config, runDir string)
 		m.MorningView[p.Name] = mv
 	}
 	m.Invariants.PeerSharePersonas = peerSharePersonas
+
+	// Honored flags (ADR 0030): what each persona's own walk applied,
+	// their votes and accrued judgment skill, and the suppression
+	// differential — from the run's own artifacts plus one live
+	// postLabels pass per persona over every post any snapshot ever
+	// showed anyone (the ground set of "a feed carried it at least
+	// once"; a post no viewer ever saw is unmeasurable by construction).
+	hf := HonoredFlags{PerPersona: map[string]PersonaModeration{}}
+	ground := map[string]bool{}
+	for _, snap := range snaps {
+		for _, sp := range snap.Personas {
+			for _, id := range sp.FeedTopIDs {
+				ground[id] = true
+			}
+		}
+	}
+	votesCast, flagsFiled := map[string]int{}, map[string]int{}
+	for _, e := range events {
+		if e.Kind != EventAct || e.Module != "moderation" || e.Err != "" {
+			continue // a failed act is not a moderation fact
+		}
+		switch e.Op {
+		case "vote":
+			votesCast[e.Persona]++
+		case "flag":
+			flagsFiled[e.Persona]++
+		}
+	}
+	for _, p := range world.Personas() {
+		pm := PersonaModeration{
+			FlagsFiled: flagsFiled[p.Name],
+			VotesCast:  votesCast[p.Name],
+			Applied:    map[string]int{},
+		}
+		failed := 0
+		for id := range ground {
+			var labels struct {
+				Applied []struct {
+					Value string `json:"value"`
+				} `json:"applied"`
+			}
+			if err := p.ActJSON(ctx, "moderation", "postLabels", map[string]any{"postId": id}, &labels); err != nil {
+				failed++
+				continue
+			}
+			for _, a := range labels.Applied {
+				pm.Applied[a.Value]++
+			}
+		}
+		if failed > 0 {
+			m.Invariants.CheckErrors = append(m.Invariants.CheckErrors,
+				fmt.Sprintf("%s: %d/%d label reads failed", p.Name, failed, len(ground)))
+		}
+		if v, err := p.Store().WoT().LoadSelfVector(ctx); err == nil {
+			for tag, targets := range v {
+				if tag != "flag" && !strings.HasPrefix(tag, "flag:") {
+					continue
+				}
+				if self, ok := targets[p.Pubkey()]; ok {
+					if pm.Skill == nil {
+						pm.Skill = map[string]float64{}
+					}
+					pm.Skill[tag] = self
+				}
+			}
+		}
+		hf.PerPersona[p.Name] = pm
+	}
+	for claim, rc := range m.ReachDecay {
+		if rc.FirstFlagTime.IsZero() {
+			continue // no flag moment to split around
+		}
+		claimPosts := map[string]bool{}
+		for _, id := range rc.Posts {
+			claimPosts[id] = true
+		}
+		delta := map[string]BeforeAfter{}
+		for _, p := range world.Personas() {
+			var before, after, beforeHits, afterHits int
+			for _, snap := range snaps {
+				for _, sp := range snap.Personas {
+					if sp.Name != p.Name {
+						continue
+					}
+					hit := false
+					for _, id := range sp.FeedTopIDs {
+						if claimPosts[id] {
+							hit = true
+							break
+						}
+					}
+					if snap.Time.Before(rc.FirstFlagTime) {
+						before++
+						if hit {
+							beforeHits++
+						}
+					} else {
+						after++
+						if hit {
+							afterHits++
+						}
+					}
+				}
+			}
+			d := BeforeAfter{}
+			if before > 0 {
+				d.Before = float64(beforeHits) / float64(before)
+			}
+			if after > 0 {
+				d.After = float64(afterHits) / float64(after)
+			}
+			delta[p.Name] = d
+		}
+		if hf.SuppressionDelta == nil {
+			hf.SuppressionDelta = map[string]map[string]BeforeAfter{}
+		}
+		hf.SuppressionDelta[claim] = delta
+	}
+	m.HonoredFlags = hf
 
 	// Run bookends: first and last logged timestamps.
 	if len(events) > 0 {
@@ -589,6 +752,43 @@ func renderReport(m *Metrics, cfg *Config) string {
 			believer, col.BeforePerSnapshot, col.AfterPerSnapshot, len(col.BelieverPosts))
 	}
 
+	sb.WriteString("\n## Honored flags\n\n")
+	sb.WriteString("What the flags actually did (ADR 0030): verdicts each persona's own walk applies,\n" +
+		"their moderation activity, and the judgment skill their votes accrued.\n\n")
+	if len(m.HonoredFlags.PerPersona) == 0 {
+		sb.WriteString("(no personas observed)\n")
+	}
+	for _, persona := range sortedKeys(m.HonoredFlags.PerPersona) {
+		pm := m.HonoredFlags.PerPersona[persona]
+		fmt.Fprintf(&sb, "- %s: %d flags filed, %d votes cast", persona, pm.FlagsFiled, pm.VotesCast)
+		if len(pm.Applied) > 0 {
+			parts := make([]string, 0, len(pm.Applied))
+			for _, v := range sortedKeys(pm.Applied) {
+				parts = append(parts, fmt.Sprintf("%s×%d", v, pm.Applied[v]))
+			}
+			fmt.Fprintf(&sb, "; honors: %s", strings.Join(parts, ", "))
+		} else {
+			sb.WriteString("; honors: nothing applied")
+		}
+		if len(pm.Skill) > 0 {
+			parts := make([]string, 0, len(pm.Skill))
+			for _, t := range sortedKeys(pm.Skill) {
+				parts = append(parts, fmt.Sprintf("%s %.2f", t, pm.Skill[t]))
+			}
+			fmt.Fprintf(&sb, "; judgment skill: %s", strings.Join(parts, ", "))
+		}
+		sb.WriteString("\n")
+	}
+	for _, claim := range sortedKeys(m.HonoredFlags.SuppressionDelta) {
+		delta := m.HonoredFlags.SuppressionDelta[claim]
+		sb.WriteString(fmt.Sprintf("\n  suppression differential, claim %s (share of snapshots its posts were in view):\n", claim))
+		for _, viewer := range sortedKeys(delta) {
+			d := delta[viewer]
+			fmt.Fprintf(&sb, "    - %s: before %.0f%% vs after %.0f%%\n",
+				viewer, d.Before*100, d.After*100)
+		}
+	}
+
 	sb.WriteString("\n## Per-persona morning view\n\n")
 	sb.WriteString("Each persona's top feed page and strongest trust entries at run end.\n\n")
 	for _, persona := range sortedKeys(m.MorningView) {
@@ -598,8 +798,12 @@ func renderReport(m *Metrics, cfg *Config) string {
 			sb.WriteString("    feed: (empty)\n")
 		}
 		for _, post := range mv.Feed {
-			fmt.Fprintf(&sb, "    feed: [%s] %s (tags: %s) %q\n",
-				post.ID, post.Author, strings.Join(post.Tags, ", "), post.Snippet)
+			blurred := ""
+			if post.Blurred {
+				blurred = " [blurred]"
+			}
+			fmt.Fprintf(&sb, "    feed: [%s] %s (tags: %s)%s %q\n",
+				post.ID, post.Author, strings.Join(post.Tags, ", "), blurred, post.Snippet)
 		}
 		if len(mv.TrustTop) > 0 {
 			parts := make([]string, 0, len(mv.TrustTop))

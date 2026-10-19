@@ -346,6 +346,81 @@ func (d *Driver) noteFlagged(p *Persona, req json.RawMessage) {
 	d.flagged[p.Name+"\x00"+key] = true
 }
 
+// resolveVoteLabeler rewrites a moderation.vote's labeler from persona
+// name to pubkey: the engine resolves votes by pubkey, while every
+// surface the model reads — the feed, the observation's flag markers —
+// renders flaggers by name. Runs before dispatch and before the vote
+// dedup, so both see the exact bytes that will be recorded. Not a
+// vote, an unknown name, or an already-key-shaped request passes
+// through untouched (a wrong pubkey fails honestly at the engine,
+// logged like any other engine error).
+func (d *Driver) resolveVoteLabeler(module, op string, req json.RawMessage) json.RawMessage {
+	if module != "moderation" || op != "vote" {
+		return req
+	}
+	var m map[string]any
+	if json.Unmarshal(req, &m) != nil {
+		return req
+	}
+	name, _ := m["labeler"].(string)
+	if name == "" {
+		return req
+	}
+	pk := d.world.personaPubkey(name)
+	if pk == "" || pk == name {
+		return req
+	}
+	m["labeler"] = pk
+	out, err := json.Marshal(m)
+	if err != nil {
+		return req
+	}
+	return out
+}
+
+// voteTarget extracts the dedup key of a vote request: the (post,
+// labeler) pair it speaks about. As with flags, the granularity is
+// coarse on purpose — one vote per persona per pair, ever; re-firing
+// the same endorsement every turn is the same carol-problem the flag
+// dedup exists for, and the vote tally is a stateless recompute, not
+// something a repeat can strengthen.
+func voteTarget(req json.RawMessage) string {
+	var m map[string]any
+	if err := json.Unmarshal(req, &m); err != nil {
+		return ""
+	}
+	post, _ := m["postId"].(string)
+	if post == "" {
+		return ""
+	}
+	labeler, _ := m["labeler"].(string)
+	return post + "\x00" + labeler
+}
+
+// alreadyVoted / noteVoted mirror the flag dedup for moderation.vote.
+func (d *Driver) alreadyVoted(p *Persona, module, op string, req json.RawMessage) bool {
+	if module != "moderation" || op != "vote" {
+		return false
+	}
+	key := voteTarget(req)
+	if key == "" {
+		return false
+	}
+	d.forcingMu.Lock()
+	defer d.forcingMu.Unlock()
+	return d.voted[p.Name+"\x00"+key]
+}
+
+func (d *Driver) noteVoted(p *Persona, req json.RawMessage) {
+	key := voteTarget(req)
+	if key == "" {
+		return
+	}
+	d.forcingMu.Lock()
+	defer d.forcingMu.Unlock()
+	d.voted[p.Name+"\x00"+key] = true
+}
+
 // notePosted arms the force-post clock.
 func (d *Driver) notePosted(name string, turn int64) {
 	d.forcingMu.Lock()

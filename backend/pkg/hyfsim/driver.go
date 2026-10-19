@@ -67,14 +67,16 @@ type Driver struct {
 	// either).
 	injectIDs map[string]bool
 
-	// forcingMu guards lastPost and flagged — the force-post clock and
-	// the flag-dedup memory (see forcing.go). Harness-local, not
-	// checkpointed: after a resume the force clock restarts and dedup
-	// forgets, which is imprecise but cheap, and persisting two more
-	// maps into state.json is not worth the schema churn.
+	// forcingMu guards lastPost, flagged and voted — the force-post
+	// clock, the flag-dedup and the vote-dedup memory (see forcing.go).
+	// Harness-local, not checkpointed: after a resume the force clock
+	// restarts and dedup forgets, which is imprecise but cheap, and
+	// persisting two more maps into state.json is not worth the schema
+	// churn.
 	forcingMu sync.Mutex
 	lastPost  map[string]int64
 	flagged   map[string]bool
+	voted     map[string]bool
 
 	rngOnce sync.Once
 	rngRef  *rand.Rand
@@ -114,6 +116,7 @@ func NewDriver(world *World, cfg *Config, log *EventLog, state *runState) *Drive
 		injectIDs: map[string]bool{},
 		lastPost:  map[string]int64{},
 		flagged:   map[string]bool{},
+		voted:     map[string]bool{},
 	}
 	if state != nil {
 		d.state = state
@@ -383,10 +386,20 @@ func (d *Driver) runTurn(ctx context.Context, p *Persona) bool {
 	// content-bearing action reshaped into post.create (also marked).
 	if action.Module != "" && action.Op != "idle" {
 		action.Request = RawJSON(coerceRequest(action.Module, action.Op, json.RawMessage(action.Request)))
+		// A moderation.vote names its labeler by pubkey while the model
+		// only ever sees names (the feed and the flag markers render
+		// them); resolve before dedup and dispatch so both see the
+		// exact bytes (forcing.go).
+		action.Request = RawJSON(d.resolveVoteLabeler(action.Module, action.Op, json.RawMessage(action.Request)))
 		if d.alreadyFlagged(p, action.Module, action.Op, json.RawMessage(action.Request)) {
 			_ = d.log.Append(Event{Kind: EventThink, Turn: turn, Persona: p.Name,
 				Module: action.Module, Op: action.Op, Request: json.RawMessage(action.Request),
 				Detail: mustJSON(map[string]any{"harness": "dedup-flag"})})
+			action = ScriptedAction{Op: "idle"}
+		} else if d.alreadyVoted(p, action.Module, action.Op, json.RawMessage(action.Request)) {
+			_ = d.log.Append(Event{Kind: EventThink, Turn: turn, Persona: p.Name,
+				Module: action.Module, Op: action.Op, Request: json.RawMessage(action.Request),
+				Detail: mustJSON(map[string]any{"harness": "dedup-vote"})})
 			action = ScriptedAction{Op: "idle"}
 		} else if shaped := enforcePostShape(action, d.mustPost(p)); shaped.Module != action.Module || shaped.Op != action.Op {
 			_ = d.log.Append(Event{Kind: EventThink, Turn: turn, Persona: p.Name,
@@ -474,6 +487,9 @@ func (d *Driver) runTurn(ctx context.Context, p *Persona) bool {
 		}
 		if action.Module == "moderation" && action.Op == "flag" {
 			d.noteFlagged(p, req)
+		}
+		if action.Module == "moderation" && action.Op == "vote" {
+			d.noteVoted(p, req)
 		}
 		// The comment's rating lands only if the comment did — a rating
 		// for a comment nobody received would be noise. Best-effort: a

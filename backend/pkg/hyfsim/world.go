@@ -233,6 +233,21 @@ func (w *World) personaName(pubkey string) string {
 	return ""
 }
 
+// personaPubkey is personaName's inverse ("" for an unknown name): the
+// repair for actions the engine keys by pubkey but the model can only
+// name — a moderation.vote's labeler, since every surface the model
+// reads renders flaggers by name.
+func (w *World) personaPubkey(name string) string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for _, p := range w.personas {
+		if p.Name == name {
+			return p.Pubkey()
+		}
+	}
+	return ""
+}
+
 // RunDir is the directory this world's run state lives in.
 func (w *World) RunDir() string { return w.runDir }
 

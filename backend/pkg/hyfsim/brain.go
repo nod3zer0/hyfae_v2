@@ -148,7 +148,13 @@ func (b *LLMBrain) notableEvents(ctx context.Context, p *Persona) string {
 // observe reads the persona's current feed page through their own
 // engine — a real read of real state, logged as an observation so it
 // is distinguishable from actions in the log. Posts the persona has
-// already rated carry their own rating next to the compass.
+// already rated carry their own rating next to the compass, and the
+// walk's moderation verdicts are shown too (ADR 0030 observability):
+// what this persona honors as hidden is simply not here, so the
+// observation names what remains — blurred cards, and each post's
+// applied/prompted label tiers with flaggers rendered by name and
+// weight, so a persona can second or dissent a flag via
+// moderation.vote.
 func (b *LLMBrain) observe(ctx context.Context, p *Persona, d *Driver) string {
 	var feed struct {
 		Posts []struct {
@@ -165,6 +171,7 @@ func (b *LLMBrain) observe(ctx context.Context, p *Persona, d *Driver) string {
 			NumRaters    int     `json:"numRaters"`
 			AvgQuality   float64 `json:"avgQuality"`
 			AvgAgreement float64 `json:"avgAgreement"`
+			Blurred      bool    `json:"blurred"`
 		} `json:"posts"`
 	}
 	req := map[string]any{"limit": 10}
@@ -200,12 +207,71 @@ func (b *LLMBrain) observe(ctx context.Context, p *Persona, d *Driver) string {
 		if q, ok := own[post.Note.ID]; ok {
 			compass += fmt.Sprintf(" [you rated: quality %.1f, agreement %+.1f]", q[0], q[1])
 		}
+		if post.Blurred {
+			compass += " [your walk blurs this: an applied content warning]"
+		}
+		compass += b.verdictMarker(ctx, p, d, post.Note.ID)
 		fmt.Fprintf(&sb, "%d. [%s] %s (tags: %s)%s\n    %q\n",
 			i+1, post.Note.ID, who, strings.Join(post.Note.Tags, ", "), compass, clip(post.Note.Content, 140))
 	}
 	if sb.Len() == 0 {
 		return "(your feed is empty)"
 	}
+	return sb.String()
+}
+
+// verdictMarker reads one post's moderation verdict as this persona's
+// own node computes it (moderation.postLabels) and renders it into a
+// feed line: the values whose effects this walk already honors (hide
+// applied upstream simply removes the post, so anything named here is
+// visible-but-flagged: a blur or a badge), each trusted carrier by
+// name and weight, and the prompt-tier values whose vote question this
+// persona could move with moderation.vote. A failed read stays quiet —
+// the observation degrades to the unannotated line rather than failing
+// the turn.
+func (b *LLMBrain) verdictMarker(ctx context.Context, p *Persona, d *Driver, postID string) string {
+	var labels struct {
+		Applied []struct {
+			Value string  `json:"value"`
+			Tally float64 `json:"tally"`
+		} `json:"applied"`
+		Prompt []struct {
+			Value     string `json:"value"`
+			FlagCount int    `json:"flagCount"`
+		} `json:"prompt"`
+		Trusted []struct {
+			Value         string  `json:"value"`
+			LabelerPubkey string  `json:"labelerPubkey"`
+			Weight        float64 `json:"weight"`
+		} `json:"trusted"`
+	}
+	if err := p.ActJSON(ctx, "moderation", "postLabels", map[string]any{"postId": postID}, &labels); err != nil {
+		return ""
+	}
+	if len(labels.Applied) == 0 && len(labels.Prompt) == 0 {
+		return ""
+	}
+	carriers := map[string][]string{} // value → "name w 0.4" carriers
+	for _, t := range labels.Trusted {
+		who := t.LabelerPubkey
+		if name := d.world.personaName(who); name != "" {
+			who = name
+		}
+		carriers[t.Value] = append(carriers[t.Value], fmt.Sprintf("%s w %.1f", who, t.Weight))
+	}
+	var sb strings.Builder
+	sb.WriteString(" [flags")
+	for _, a := range labels.Applied {
+		sb.WriteString(fmt.Sprintf("; you honor: %s (tally %.1f", a.Value, a.Tally))
+		if cs := carriers[a.Value]; len(cs) > 0 {
+			sb.WriteString(" — by " + strings.Join(cs, ", "))
+		}
+		sb.WriteString(")")
+	}
+	for _, pr := range labels.Prompt {
+		sb.WriteString(fmt.Sprintf("; undecided: %s (%d flag(s)) — moderation.vote can second or dissent it", pr.Value, pr.FlagCount))
+	}
+	sb.WriteString("]")
 	return sb.String()
 }
 

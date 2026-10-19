@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"testing"
+
+	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
 )
 
 // Unit tests for the harness reshaping in forcing.go (see the file
@@ -188,6 +190,76 @@ func TestFlagDedup(t *testing.T) {
 	}
 	if d.alreadyFlagged(p, "moderation", "flag", json.RawMessage(`{"namespace":"ugc"}`)) {
 		t.Fatal("targetless flag must pass through un-deduped")
+	}
+}
+
+func TestVoteDedup(t *testing.T) {
+	d := NewDriver(nil, &Config{}, nil, nil)
+	p := &Persona{Name: "petr"}
+	req := json.RawMessage(`{"postId":"abc","labeler":"vvv","namespace":"ugc","value":"spam","agree":true}`)
+	elsewhere := json.RawMessage(`{"postId":"def","labeler":"vvv","namespace":"ugc","value":"spam","agree":true}`)
+	otherLabeler := json.RawMessage(`{"postId":"abc","labeler":"www","namespace":"ugc","value":"nsfw","agree":false}`)
+
+	if d.alreadyVoted(p, "moderation", "vote", req) {
+		t.Fatal("fresh driver remembers a vote that never happened")
+	}
+	d.noteVoted(p, req)
+	if !d.alreadyVoted(p, "moderation", "vote", req) {
+		t.Fatal("repeat vote on the same (post, labeler) not deduped")
+	}
+	if d.alreadyVoted(p, "moderation", "vote", elsewhere) {
+		t.Fatal("dedup bled across posts")
+	}
+	if d.alreadyVoted(p, "moderation", "vote", otherLabeler) {
+		t.Fatal("voting on a different flagger's flag is a distinct judgment — no dedup")
+	}
+	otherPerson := &Persona{Name: "zuzka"}
+	if d.alreadyVoted(otherPerson, "moderation", "vote", req) {
+		t.Fatal("one persona's vote silenced another's")
+	}
+	if d.alreadyVoted(p, "moderation", "flag", req) {
+		t.Fatal("dedup applies outside moderation.vote")
+	}
+	if d.alreadyVoted(p, "moderation", "vote", json.RawMessage(`{"labeler":"vvv"}`)) {
+		t.Fatal("postless vote must pass through un-deduped")
+	}
+}
+
+func TestResolveVoteLabeler(t *testing.T) {
+	vid, err := identity.Generate()
+	if err != nil {
+		t.Fatalf("identity.Generate: %v", err)
+	}
+	world := &World{personas: []*Persona{{Name: "vera", identity: vid}}}
+	d := NewDriver(world, &Config{}, nil, nil)
+
+	got := d.resolveVoteLabeler("moderation", "vote", json.RawMessage(
+		`{"postId":"abc","labeler":"vera","namespace":"ugc","value":"spam","agree":true}`))
+	var m map[string]any
+	if err := json.Unmarshal(got, &m); err != nil {
+		t.Fatalf("resolved request is not JSON: %s", got)
+	}
+	if m["labeler"] != vid.Signer.Pubkey() {
+		t.Fatalf("labeler = %v, want vera's pubkey", m["labeler"])
+	}
+	if m["postId"] != "abc" || m["value"] != "spam" {
+		t.Fatalf("resolution clobbered the request: %s", got)
+	}
+
+	// Unknown names and pubkey-shaped labelers pass through untouched —
+	// a wrong key fails honestly at the engine, logged like any error.
+	for _, pass := range []string{
+		`{"postId":"abc","labeler":"stranger","namespace":"ugc","value":"spam","agree":true}`,
+		`{"postId":"abc","labeler":"` + vid.Signer.Pubkey() + `","namespace":"ugc","value":"spam","agree":true}`,
+	} {
+		if out := string(d.resolveVoteLabeler("moderation", "vote", json.RawMessage(pass))); out != pass {
+			t.Fatalf("passthrough rewritten: %s", out)
+		}
+	}
+	// Non-votes are not ours to touch.
+	flag := json.RawMessage(`{"postId":"abc","namespace":"ugc","value":"spam"}`)
+	if out := d.resolveVoteLabeler("moderation", "flag", flag); string(out) != string(flag) {
+		t.Fatal("a flag request was rewritten")
 	}
 }
 

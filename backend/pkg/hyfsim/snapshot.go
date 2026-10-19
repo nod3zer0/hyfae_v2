@@ -22,16 +22,21 @@ func (d *Driver) writeSnapshot(ctx context.Context) error {
 	}
 
 	type personaSnap struct {
-		Name                string             `json:"name"`
-		FeedTopIDs          []string           `json:"feedTopIds"`
-		TrustTop            map[string]float64 `json:"trustTop,omitempty"`
+		Name       string   `json:"name"`
+		FeedTopIDs []string `json:"feedTopIds"`
+		// FeedBlurredIDs names the feedTopIds whose cards this viewer's
+		// walk renders blurred (an applied cw-*, ADR 0030) — the
+		// honored-warning evidence over time. Absent (older snapshots)
+		// reads as "none blurred", the honest zero for pre-change runs.
+		FeedBlurredIDs []string           `json:"feedBlurredIds,omitempty"`
+		TrustTop       map[string]float64 `json:"trustTop,omitempty"`
 		// PeerTrust is the accepted trust-share material (ADR 0028):
 		// what the persona's network rates whom. Nonzero senders and
 		// targets is the observable that follow-edge propagation is
 		// alive in the live world — trustTop (the self vector) cannot
 		// distinguish "shares sent but refused" from "never sent".
-		PeerTrust           *peerSummary       `json:"peerTrust,omitempty"`
-		NotificationBacklog int                `json:"notificationBacklog"`
+		PeerTrust           *peerSummary `json:"peerTrust,omitempty"`
+		NotificationBacklog int          `json:"notificationBacklog"`
 		// MuteVersion is the persona's mute-list edition timestamp —
 		// the report's monotonicity check reads the series across
 		// snapshots.
@@ -55,6 +60,7 @@ func (d *Driver) writeSnapshot(ctx context.Context) error {
 				Note struct {
 					ID string `json:"id"`
 				} `json:"note"`
+				Blurred bool `json:"blurred"`
 			} `json:"posts"`
 		}
 		if err := p.ActJSON(ctx, "post", "feed",
@@ -68,6 +74,9 @@ func (d *Driver) writeSnapshot(ctx context.Context) error {
 		} else {
 			for _, post := range feed.Posts {
 				ps.FeedTopIDs = append(ps.FeedTopIDs, post.Note.ID)
+				if post.Blurred {
+					ps.FeedBlurredIDs = append(ps.FeedBlurredIDs, post.Note.ID)
+				}
 			}
 			_ = d.log.Append(Event{Kind: EventObserve, Turn: snap.Turn, Persona: p.Name,
 				Module: "post", Op: "feed",
