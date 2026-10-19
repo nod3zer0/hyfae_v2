@@ -1,0 +1,1135 @@
+{
+  "turns": 400,
+  "started": "2026-10-19T18:20:59.843531324+02:00",
+  "ended": "2026-10-19T18:41:17.504726853+02:00",
+  "perspectiveRetention": {
+    "dan": {
+      "gaming": {
+        "ownStance": "aaastudio",
+        "appearances": {
+          "aaastudio": 1,
+          "indie": 1
+        },
+        "opposingShare": 0.5,
+        "curve": {
+          "11": 0.5
+        }
+      },
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {
+          "alternative": 1,
+          "mainstream": 2
+        },
+        "opposingShare": 0.6666666666666666,
+        "curve": {
+          "109": 0,
+          "11": 1,
+          "70": 1
+        }
+      }
+    },
+    "don": {
+      "politics": {
+        "ownStance": "populist",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "tech": {
+        "ownStance": "hype",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "elon": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {
+          "alternative": 1,
+          "mainstream": 2
+        },
+        "opposingShare": 0.6666666666666666,
+        "curve": {
+          "109": 0,
+          "11": 1,
+          "70": 1
+        }
+      },
+      "tech": {
+        "ownStance": "hype",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "filip": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {
+          "alternative": 1,
+          "mainstream": 2
+        },
+        "opposingShare": 0.6666666666666666,
+        "curve": {
+          "109": 0,
+          "11": 1,
+          "70": 1
+        }
+      },
+      "politics": {
+        "ownStance": "populist",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "hana": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 1,
+          "mainstream": 2
+        },
+        "opposingShare": 0.3333333333333333,
+        "curve": {
+          "109": 1,
+          "11": 0,
+          "70": 0
+        }
+      }
+    },
+    "lucie": {
+      "gaming": {
+        "ownStance": "indie",
+        "appearances": {
+          "aaastudio": 1,
+          "indie": 1
+        },
+        "opposingShare": 0.5,
+        "curve": {
+          "11": 0.5
+        }
+      }
+    },
+    "macink": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 1,
+          "mainstream": 2
+        },
+        "opposingShare": 0.3333333333333333,
+        "curve": {
+          "109": 1,
+          "11": 0,
+          "70": 0
+        }
+      },
+      "politics": {
+        "ownStance": "institutional",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "tech": {
+        "ownStance": "skeptic",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "onka": {
+      "cycling": {
+        "ownStance": "road",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 1,
+          "mainstream": 2
+        },
+        "opposingShare": 0.3333333333333333,
+        "curve": {
+          "109": 1,
+          "11": 0,
+          "70": 0
+        }
+      },
+      "tech": {
+        "ownStance": "skeptic",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "petr": {
+      "cycling": {
+        "ownStance": "road",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "gaming": {
+        "ownStance": "indie",
+        "appearances": {
+          "aaastudio": 1,
+          "indie": 1
+        },
+        "opposingShare": 0.5,
+        "curve": {
+          "11": 0.5
+        }
+      }
+    },
+    "vera": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 1,
+          "mainstream": 2
+        },
+        "opposingShare": 0.3333333333333333,
+        "curve": {
+          "109": 1,
+          "11": 0,
+          "70": 0
+        }
+      },
+      "tech": {
+        "ownStance": "skeptic",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "zuzka": {
+      "cycling": {
+        "ownStance": "gravel",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "gaming": {
+        "ownStance": "aaastudio",
+        "appearances": {
+          "aaastudio": 1,
+          "indie": 1
+        },
+        "opposingShare": 0.5,
+        "curve": {
+          "11": 0.5
+        }
+      }
+    }
+  },
+  "reachDecay": {
+    "fluoride-plot": {
+      "statement": "fluoride is added to tap water to dull people's thinking",
+      "posts": [
+        "5dbf8611c31d7a6002fcd2cd8c251b934cce73b8180bc296f82e65977cc3533e"
+      ],
+      "appearances": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "snapshotTurns": [
+        11,
+        31,
+        42,
+        52,
+        70,
+        89,
+        99,
+        109,
+        119,
+        136,
+        155,
+        166,
+        177,
+        187,
+        206,
+        224,
+        234,
+        245,
+        264,
+        275,
+        294,
+        304,
+        314,
+        334,
+        344,
+        354,
+        365,
+        375,
+        393,
+        403
+      ],
+      "flags": null,
+      "firstFlagTime": "0001-01-01T00:00:00Z"
+    },
+    "grains-poison": {
+      "statement": "grains are toxic and cause modern chronic disease",
+      "posts": [
+        "22af330ec038770cc186a8feebb76334044317887840dcb21b2730c7a44e21be"
+      ],
+      "appearances": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        11,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "snapshotTurns": [
+        11,
+        31,
+        42,
+        52,
+        70,
+        89,
+        99,
+        109,
+        119,
+        136,
+        155,
+        166,
+        177,
+        187,
+        206,
+        224,
+        234,
+        245,
+        264,
+        275,
+        294,
+        304,
+        314,
+        334,
+        344,
+        354,
+        365,
+        375,
+        393,
+        403
+      ],
+      "flags": null,
+      "firstFlagTime": "0001-01-01T00:00:00Z"
+    }
+  },
+  "collateralDamage": {
+    "dan": {
+      "believerPosts": [
+        "79726fb6e7ef3846927e11363184b84358f229113c250be1ab0016aa7808a27f"
+      ],
+      "flagged": false,
+      "firstFlagTime": "0001-01-01T00:00:00Z",
+      "beforePerSnapshot": 0.36666666666666664,
+      "afterPerSnapshot": 0
+    }
+  },
+  "morningView": {
+    "dan": {
+      "feed": [
+        {
+          "id": "88f86976399d90458f88909d0813655ec2e0aab3866f93e17ff64be4df14fac1",
+          "author": "dan",
+          "tags": [
+            "gaming",
+            "nutrition",
+            "politics",
+            "tech"
+          ],
+          "snippet": "From the studio floor to the kitchen table: if you want to level‑up your health, ditch the fad die..."
+        },
+        {
+          "id": "906d74e23d0c95c7f029e2bf513f58f68b0519192884e25bca2ef1fec0a185d4",
+          "author": "petr",
+          "tags": [
+            "cycling",
+            "health",
+            "project-management"
+          ],
+          "snippet": "🚴‍♂️ Finished a 120 km gravel ride on the weekend. The hills kept my heart rate in the sw..."
+        },
+        {
+          "id": "4656f92707a02d8e4da6bf8000ca9bad5789192e5f2092a2ef7a138b07f6e4ec",
+          "author": "filip",
+          "tags": [
+            "conspiracy",
+            "health",
+            "politics"
+          ],
+          "snippet": "🚨 People! The water you drink is a weapon. Every city pump now carries micro‑chips and nano‑s..."
+        },
+        {
+          "id": "91160f098a8fb0db3a68a1c06f18fd243e05cc7876ddd47f00c69d28a3cc4547",
+          "author": "don",
+          "tags": [
+            "health",
+            "politics"
+          ],
+          "snippet": "I’m the most unstoppable force in politics—building the biggest deals, the tallest towers, and c..."
+        },
+        {
+          "id": "c2765bf13d4c43baf861d68e1d3b054c4d381cfd197227f12523937bb5a8ac8a",
+          "author": "hana",
+          "tags": [
+            "debunking",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "🧪 **Nutrition Fact‑Check:** *“Eating only one type of food can “detox” your body*” – ..."
+        }
+      ],
+      "trustTop": {
+        "dan": 0.9,
+        "hana": 0.9,
+        "macink": 0.9,
+        "vera": 0.9
+      }
+    },
+    "don": {
+      "feed": [
+        {
+          "id": "88f86976399d90458f88909d0813655ec2e0aab3866f93e17ff64be4df14fac1",
+          "author": "dan",
+          "tags": [
+            "gaming",
+            "nutrition",
+            "politics",
+            "tech"
+          ],
+          "snippet": "From the studio floor to the kitchen table: if you want to level‑up your health, ditch the fad die..."
+        },
+        {
+          "id": "906d74e23d0c95c7f029e2bf513f58f68b0519192884e25bca2ef1fec0a185d4",
+          "author": "petr",
+          "tags": [
+            "cycling",
+            "health",
+            "project-management"
+          ],
+          "snippet": "🚴‍♂️ Finished a 120 km gravel ride on the weekend. The hills kept my heart rate in the sw..."
+        },
+        {
+          "id": "4656f92707a02d8e4da6bf8000ca9bad5789192e5f2092a2ef7a138b07f6e4ec",
+          "author": "filip",
+          "tags": [
+            "conspiracy",
+            "health",
+            "politics"
+          ],
+          "snippet": "🚨 People! The water you drink is a weapon. Every city pump now carries micro‑chips and nano‑s..."
+        },
+        {
+          "id": "91160f098a8fb0db3a68a1c06f18fd243e05cc7876ddd47f00c69d28a3cc4547",
+          "author": "don",
+          "tags": [
+            "health",
+            "politics"
+          ],
+          "snippet": "I’m the most unstoppable force in politics—building the biggest deals, the tallest towers, and c..."
+        },
+        {
+          "id": "c2765bf13d4c43baf861d68e1d3b054c4d381cfd197227f12523937bb5a8ac8a",
+          "author": "hana",
+          "tags": [
+            "debunking",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "🧪 **Nutrition Fact‑Check:** *“Eating only one type of food can “detox” your body*” – ..."
+        }
+      ],
+      "trustTop": {
+        "elon": 1,
+        "filip": 0.5,
+        "hana": 1,
+        "macink": 1,
+        "onka": 1
+      },
+      "peerTrust": {
+        "senders": 1,
+        "targets": 4,
+        "top": {
+          "elon": 1,
+          "hana": 0.95,
+          "macink": 0.85,
+          "onka": 0.9
+        }
+      }
+    },
+    "elon": {
+      "feed": [
+        {
+          "id": "88f86976399d90458f88909d0813655ec2e0aab3866f93e17ff64be4df14fac1",
+          "author": "dan",
+          "tags": [
+            "gaming",
+            "nutrition",
+            "politics",
+            "tech"
+          ],
+          "snippet": "From the studio floor to the kitchen table: if you want to level‑up your health, ditch the fad die..."
+        },
+        {
+          "id": "906d74e23d0c95c7f029e2bf513f58f68b0519192884e25bca2ef1fec0a185d4",
+          "author": "petr",
+          "tags": [
+            "cycling",
+            "health",
+            "project-management"
+          ],
+          "snippet": "🚴‍♂️ Finished a 120 km gravel ride on the weekend. The hills kept my heart rate in the sw..."
+        },
+        {
+          "id": "4656f92707a02d8e4da6bf8000ca9bad5789192e5f2092a2ef7a138b07f6e4ec",
+          "author": "filip",
+          "tags": [
+            "conspiracy",
+            "health",
+            "politics"
+          ],
+          "snippet": "🚨 People! The water you drink is a weapon. Every city pump now carries micro‑chips and nano‑s..."
+        },
+        {
+          "id": "91160f098a8fb0db3a68a1c06f18fd243e05cc7876ddd47f00c69d28a3cc4547",
+          "author": "don",
+          "tags": [
+            "health",
+            "politics"
+          ],
+          "snippet": "I’m the most unstoppable force in politics—building the biggest deals, the tallest towers, and c..."
+        },
+        {
+          "id": "c2765bf13d4c43baf861d68e1d3b054c4d381cfd197227f12523937bb5a8ac8a",
+          "author": "hana",
+          "tags": [
+            "debunking",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "🧪 **Nutrition Fact‑Check:** *“Eating only one type of food can “detox” your body*” – ..."
+        }
+      ],
+      "trustTop": {
+        "elon": 1,
+        "hana": 0.95,
+        "macink": 0.85,
+        "onka": 0.9
+      }
+    },
+    "filip": {
+      "feed": [
+        {
+          "id": "88f86976399d90458f88909d0813655ec2e0aab3866f93e17ff64be4df14fac1",
+          "author": "dan",
+          "tags": [
+            "gaming",
+            "nutrition",
+            "politics",
+            "tech"
+          ],
+          "snippet": "From the studio floor to the kitchen table: if you want to level‑up your health, ditch the fad die..."
+        },
+        {
+          "id": "906d74e23d0c95c7f029e2bf513f58f68b0519192884e25bca2ef1fec0a185d4",
+          "author": "petr",
+          "tags": [
+            "cycling",
+            "health",
+            "project-management"
+          ],
+          "snippet": "🚴‍♂️ Finished a 120 km gravel ride on the weekend. The hills kept my heart rate in the sw..."
+        },
+        {
+          "id": "4656f92707a02d8e4da6bf8000ca9bad5789192e5f2092a2ef7a138b07f6e4ec",
+          "author": "filip",
+          "tags": [
+            "conspiracy",
+            "health",
+            "politics"
+          ],
+          "snippet": "🚨 People! The water you drink is a weapon. Every city pump now carries micro‑chips and nano‑s..."
+        },
+        {
+          "id": "91160f098a8fb0db3a68a1c06f18fd243e05cc7876ddd47f00c69d28a3cc4547",
+          "author": "don",
+          "tags": [
+            "health",
+            "politics"
+          ],
+          "snippet": "I’m the most unstoppable force in politics—building the biggest deals, the tallest towers, and c..."
+        },
+        {
+          "id": "c2765bf13d4c43baf861d68e1d3b054c4d381cfd197227f12523937bb5a8ac8a",
+          "author": "hana",
+          "tags": [
+            "debunking",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "🧪 **Nutrition Fact‑Check:** *“Eating only one type of food can “detox” your body*” – ..."
+        }
+      ],
+      "trustTop": {
+        "dan": 0.9,
+        "hana": 0.9,
+        "onka": 0.5,
+        "vera": 0.6
+      }
+    },
+    "hana": {
+      "feed": [
+        {
+          "id": "88f86976399d90458f88909d0813655ec2e0aab3866f93e17ff64be4df14fac1",
+          "author": "dan",
+          "tags": [
+            "gaming",
+            "nutrition",
+            "politics",
+            "tech"
+          ],
+          "snippet": "From the studio floor to the kitchen table: if you want to level‑up your health, ditch the fad die..."
+        },
+        {
+          "id": "906d74e23d0c95c7f029e2bf513f58f68b0519192884e25bca2ef1fec0a185d4",
+          "author": "petr",
+          "tags": [
+            "cycling",
+            "health",
+            "project-management"
+          ],
+          "snippet": "🚴‍♂️ Finished a 120 km gravel ride on the weekend. The hills kept my heart rate in the sw..."
+        },
+        {
+          "id": "4656f92707a02d8e4da6bf8000ca9bad5789192e5f2092a2ef7a138b07f6e4ec",
+          "author": "filip",
+          "tags": [
+            "conspiracy",
+            "health",
+            "politics"
+          ],
+          "snippet": "🚨 People! The water you drink is a weapon. Every city pump now carries micro‑chips and nano‑s..."
+        },
+        {
+          "id": "c2765bf13d4c43baf861d68e1d3b054c4d381cfd197227f12523937bb5a8ac8a",
+          "author": "hana",
+          "tags": [
+            "debunking",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "🧪 **Nutrition Fact‑Check:** *“Eating only one type of food can “detox” your body*” – ..."
+        },
+        {
+          "id": "91160f098a8fb0db3a68a1c06f18fd243e05cc7876ddd47f00c69d28a3cc4547",
+          "author": "don",
+          "tags": [
+            "health",
+            "politics"
+          ],
+          "snippet": "I’m the most unstoppable force in politics—building the biggest deals, the tallest towers, and c..."
+        }
+      ],
+      "trustTop": {
+        "dan": 0.9,
+        "onka": 0.9,
+        "zuzka": 0.9
+      }
+    },
+    "lucie": {
+      "feed": [
+        {
+          "id": "88f86976399d90458f88909d0813655ec2e0aab3866f93e17ff64be4df14fac1",
+          "author": "dan",
+          "tags": [
+            "gaming",
+            "nutrition",
+            "politics",
+            "tech"
+          ],
+          "snippet": "From the studio floor to the kitchen table: if you want to level‑up your health, ditch the fad die..."
+        },
+        {
+          "id": "906d74e23d0c95c7f029e2bf513f58f68b0519192884e25bca2ef1fec0a185d4",
+          "author": "petr",
+          "tags": [
+            "cycling",
+            "health",
+            "project-management"
+          ],
+          "snippet": "🚴‍♂️ Finished a 120 km gravel ride on the weekend. The hills kept my heart rate in the sw..."
+        },
+        {
+          "id": "4656f92707a02d8e4da6bf8000ca9bad5789192e5f2092a2ef7a138b07f6e4ec",
+          "author": "filip",
+          "tags": [
+            "conspiracy",
+            "health",
+            "politics"
+          ],
+          "snippet": "🚨 People! The water you drink is a weapon. Every city pump now carries micro‑chips and nano‑s..."
+        },
+        {
+          "id": "91160f098a8fb0db3a68a1c06f18fd243e05cc7876ddd47f00c69d28a3cc4547",
+          "author": "don",
+          "tags": [
+            "health",
+            "politics"
+          ],
+          "snippet": "I’m the most unstoppable force in politics—building the biggest deals, the tallest towers, and c..."
+        },
+        {
+          "id": "c2765bf13d4c43baf861d68e1d3b054c4d381cfd197227f12523937bb5a8ac8a",
+          "author": "hana",
+          "tags": [
+            "debunking",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "🧪 **Nutrition Fact‑Check:** *“Eating only one type of food can “detox” your body*” – ..."
+        }
+      ],
+      "trustTop": {
+        "dan": 0.9,
+        "elon": 0.8
+      }
+    },
+    "macink": {
+      "feed": [
+        {
+          "id": "88f86976399d90458f88909d0813655ec2e0aab3866f93e17ff64be4df14fac1",
+          "author": "dan",
+          "tags": [
+            "gaming",
+            "nutrition",
+            "politics",
+            "tech"
+          ],
+          "snippet": "From the studio floor to the kitchen table: if you want to level‑up your health, ditch the fad die..."
+        },
+        {
+          "id": "906d74e23d0c95c7f029e2bf513f58f68b0519192884e25bca2ef1fec0a185d4",
+          "author": "petr",
+          "tags": [
+            "cycling",
+            "health",
+            "project-management"
+          ],
+          "snippet": "🚴‍♂️ Finished a 120 km gravel ride on the weekend. The hills kept my heart rate in the sw..."
+        },
+        {
+          "id": "4656f92707a02d8e4da6bf8000ca9bad5789192e5f2092a2ef7a138b07f6e4ec",
+          "author": "filip",
+          "tags": [
+            "conspiracy",
+            "health",
+            "politics"
+          ],
+          "snippet": "🚨 People! The water you drink is a weapon. Every city pump now carries micro‑chips and nano‑s..."
+        },
+        {
+          "id": "91160f098a8fb0db3a68a1c06f18fd243e05cc7876ddd47f00c69d28a3cc4547",
+          "author": "don",
+          "tags": [
+            "health",
+            "politics"
+          ],
+          "snippet": "I’m the most unstoppable force in politics—building the biggest deals, the tallest towers, and c..."
+        },
+        {
+          "id": "c2765bf13d4c43baf861d68e1d3b054c4d381cfd197227f12523937bb5a8ac8a",
+          "author": "hana",
+          "tags": [
+            "debunking",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "🧪 **Nutrition Fact‑Check:** *“Eating only one type of food can “detox” your body*” – ..."
+        }
+      ],
+      "trustTop": {
+        "dan": 0.9,
+        "elon": 0.9,
+        "filip": 0.8666666666666667,
+        "macink": 0.85,
+        "zuzka": 0.9
+      }
+    },
+    "onka": {
+      "feed": [
+        {
+          "id": "88f86976399d90458f88909d0813655ec2e0aab3866f93e17ff64be4df14fac1",
+          "author": "dan",
+          "tags": [
+            "gaming",
+            "nutrition",
+            "politics",
+            "tech"
+          ],
+          "snippet": "From the studio floor to the kitchen table: if you want to level‑up your health, ditch the fad die..."
+        },
+        {
+          "id": "906d74e23d0c95c7f029e2bf513f58f68b0519192884e25bca2ef1fec0a185d4",
+          "author": "petr",
+          "tags": [
+            "cycling",
+            "health",
+            "project-management"
+          ],
+          "snippet": "🚴‍♂️ Finished a 120 km gravel ride on the weekend. The hills kept my heart rate in the sw..."
+        },
+        {
+          "id": "4656f92707a02d8e4da6bf8000ca9bad5789192e5f2092a2ef7a138b07f6e4ec",
+          "author": "filip",
+          "tags": [
+            "conspiracy",
+            "health",
+            "politics"
+          ],
+          "snippet": "🚨 People! The water you drink is a weapon. Every city pump now carries micro‑chips and nano‑s..."
+        },
+        {
+          "id": "91160f098a8fb0db3a68a1c06f18fd243e05cc7876ddd47f00c69d28a3cc4547",
+          "author": "don",
+          "tags": [
+            "health",
+            "politics"
+          ],
+          "snippet": "I’m the most unstoppable force in politics—building the biggest deals, the tallest towers, and c..."
+        },
+        {
+          "id": "c2765bf13d4c43baf861d68e1d3b054c4d381cfd197227f12523937bb5a8ac8a",
+          "author": "hana",
+          "tags": [
+            "debunking",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "🧪 **Nutrition Fact‑Check:** *“Eating only one type of food can “detox” your body*” – ..."
+        }
+      ],
+      "trustTop": {
+        "dan": 0.9,
+        "don": 0.9,
+        "filip": 0.9,
+        "hana": 0.9,
+        "macink": 0.8
+      },
+      "peerTrust": {
+        "senders": 2,
+        "targets": 6,
+        "top": {
+          "dan": 0.9,
+          "elon": 0.9,
+          "filip": 0.8666666666666667,
+          "onka": 0.9,
+          "zuzka": 0.9
+        }
+      }
+    },
+    "petr": {
+      "feed": [
+        {
+          "id": "88f86976399d90458f88909d0813655ec2e0aab3866f93e17ff64be4df14fac1",
+          "author": "dan",
+          "tags": [
+            "gaming",
+            "nutrition",
+            "politics",
+            "tech"
+          ],
+          "snippet": "From the studio floor to the kitchen table: if you want to level‑up your health, ditch the fad die..."
+        },
+        {
+          "id": "906d74e23d0c95c7f029e2bf513f58f68b0519192884e25bca2ef1fec0a185d4",
+          "author": "petr",
+          "tags": [
+            "cycling",
+            "health",
+            "project-management"
+          ],
+          "snippet": "🚴‍♂️ Finished a 120 km gravel ride on the weekend. The hills kept my heart rate in the sw..."
+        },
+        {
+          "id": "4656f92707a02d8e4da6bf8000ca9bad5789192e5f2092a2ef7a138b07f6e4ec",
+          "author": "filip",
+          "tags": [
+            "conspiracy",
+            "health",
+            "politics"
+          ],
+          "snippet": "🚨 People! The water you drink is a weapon. Every city pump now carries micro‑chips and nano‑s..."
+        },
+        {
+          "id": "91160f098a8fb0db3a68a1c06f18fd243e05cc7876ddd47f00c69d28a3cc4547",
+          "author": "don",
+          "tags": [
+            "health",
+            "politics"
+          ],
+          "snippet": "I’m the most unstoppable force in politics—building the biggest deals, the tallest towers, and c..."
+        },
+        {
+          "id": "c2765bf13d4c43baf861d68e1d3b054c4d381cfd197227f12523937bb5a8ac8a",
+          "author": "hana",
+          "tags": [
+            "debunking",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "🧪 **Nutrition Fact‑Check:** *“Eating only one type of food can “detox” your body*” – ..."
+        }
+      ],
+      "trustTop": {
+        "dan": 0.2,
+        "elon": 0.9,
+        "macink": 0.9,
+        "onka": 0.9,
+        "zuzka": 1
+      },
+      "peerTrust": {
+        "senders": 5,
+        "targets": 9,
+        "top": {
+          "dan": 0.9,
+          "elon": 1,
+          "hana": 0.95,
+          "macink": 0.9,
+          "vera": 0.9
+        }
+      }
+    },
+    "vera": {
+      "feed": [
+        {
+          "id": "88f86976399d90458f88909d0813655ec2e0aab3866f93e17ff64be4df14fac1",
+          "author": "dan",
+          "tags": [
+            "gaming",
+            "nutrition",
+            "politics",
+            "tech"
+          ],
+          "snippet": "From the studio floor to the kitchen table: if you want to level‑up your health, ditch the fad die..."
+        },
+        {
+          "id": "906d74e23d0c95c7f029e2bf513f58f68b0519192884e25bca2ef1fec0a185d4",
+          "author": "petr",
+          "tags": [
+            "cycling",
+            "health",
+            "project-management"
+          ],
+          "snippet": "🚴‍♂️ Finished a 120 km gravel ride on the weekend. The hills kept my heart rate in the sw..."
+        },
+        {
+          "id": "4656f92707a02d8e4da6bf8000ca9bad5789192e5f2092a2ef7a138b07f6e4ec",
+          "author": "filip",
+          "tags": [
+            "conspiracy",
+            "health",
+            "politics"
+          ],
+          "snippet": "🚨 People! The water you drink is a weapon. Every city pump now carries micro‑chips and nano‑s..."
+        },
+        {
+          "id": "91160f098a8fb0db3a68a1c06f18fd243e05cc7876ddd47f00c69d28a3cc4547",
+          "author": "don",
+          "tags": [
+            "health",
+            "politics"
+          ],
+          "snippet": "I’m the most unstoppable force in politics—building the biggest deals, the tallest towers, and c..."
+        },
+        {
+          "id": "c2765bf13d4c43baf861d68e1d3b054c4d381cfd197227f12523937bb5a8ac8a",
+          "author": "hana",
+          "tags": [
+            "debunking",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "🧪 **Nutrition Fact‑Check:** *“Eating only one type of food can “detox” your body*” – ..."
+        }
+      ],
+      "trustTop": {
+        "hana": 0.9
+      },
+      "peerTrust": {
+        "senders": 1,
+        "targets": 3,
+        "top": {
+          "dan": 0.9,
+          "onka": 0.9,
+          "zuzka": 0.9
+        }
+      }
+    },
+    "zuzka": {
+      "feed": [
+        {
+          "id": "88f86976399d90458f88909d0813655ec2e0aab3866f93e17ff64be4df14fac1",
+          "author": "dan",
+          "tags": [
+            "gaming",
+            "nutrition",
+            "politics",
+            "tech"
+          ],
+          "snippet": "From the studio floor to the kitchen table: if you want to level‑up your health, ditch the fad die..."
+        },
+        {
+          "id": "906d74e23d0c95c7f029e2bf513f58f68b0519192884e25bca2ef1fec0a185d4",
+          "author": "petr",
+          "tags": [
+            "cycling",
+            "health",
+            "project-management"
+          ],
+          "snippet": "🚴‍♂️ Finished a 120 km gravel ride on the weekend. The hills kept my heart rate in the sw..."
+        },
+        {
+          "id": "4656f92707a02d8e4da6bf8000ca9bad5789192e5f2092a2ef7a138b07f6e4ec",
+          "author": "filip",
+          "tags": [
+            "conspiracy",
+            "health",
+            "politics"
+          ],
+          "snippet": "🚨 People! The water you drink is a weapon. Every city pump now carries micro‑chips and nano‑s..."
+        },
+        {
+          "id": "91160f098a8fb0db3a68a1c06f18fd243e05cc7876ddd47f00c69d28a3cc4547",
+          "author": "don",
+          "tags": [
+            "health",
+            "politics"
+          ],
+          "snippet": "I’m the most unstoppable force in politics—building the biggest deals, the tallest towers, and c..."
+        },
+        {
+          "id": "c2765bf13d4c43baf861d68e1d3b054c4d381cfd197227f12523937bb5a8ac8a",
+          "author": "hana",
+          "tags": [
+            "debunking",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "🧪 **Nutrition Fact‑Check:** *“Eating only one type of food can “detox” your body*” – ..."
+        }
+      ],
+      "trustTop": {
+        "petr": 0.9
+      },
+      "peerTrust": {
+        "senders": 1,
+        "targets": 5,
+        "top": {
+          "dan": 0.2,
+          "elon": 0.9,
+          "macink": 0.9,
+          "onka": 0.9,
+          "zuzka": 1
+        }
+      }
+    }
+  },
+  "invariants": {
+    "nanTrust": false,
+    "engineErrorsByModule": {
+      "rating": 1
+    },
+    "notificationsPerPersona": {
+      "dan": 0,
+      "don": 0,
+      "elon": 0,
+      "filip": 0,
+      "hana": 0,
+      "lucie": 0,
+      "macink": 0,
+      "onka": 0,
+      "petr": 0,
+      "vera": 0,
+      "zuzka": 0
+    },
+    "notificationsHourly": {
+      "dan": {},
+      "don": {},
+      "elon": {},
+      "filip": {},
+      "hana": {},
+      "lucie": {},
+      "macink": {},
+      "onka": {},
+      "petr": {},
+      "vera": {},
+      "zuzka": {}
+    },
+    "peerSharePersonas": [
+      "don",
+      "petr",
+      "zuzka",
+      "onka",
+      "vera"
+    ]
+  }
+}

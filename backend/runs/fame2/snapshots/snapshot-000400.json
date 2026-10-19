@@ -1,0 +1,334 @@
+{
+  "turn": 400,
+  "time": "2026-10-19T17:52:47.594181327+02:00",
+  "personas": [
+    {
+      "name": "dan",
+      "feedTopIds": [
+        "9da2ae1044c125aff9a196c5b58b99d75296218680383ea8bbcead4036153c28",
+        "aa3d08cbc55c6a8f25bb39a5e0d64a8eee4ac43ab984c8bc8e7d0d6868d70921",
+        "3d700759c1e4497a72eabe43ddeb45de3d4db8e511fdbc50d527dd2da3a2732c",
+        "31ae70df9acd0f05d4e5ca80a9c143d96379c0658c025394ef3ce6bb772d99fa",
+        "caca9f57a78e0200d69a0e8c5133e62553ac0a460d4cd6680133ee9abff698b8",
+        "916579072c128123acbaa1f00cf64a27f6c13e73ef83015c825fb35a59301add",
+        "4e92e3bc85c3dbc0ca7c78a4f7e53189f8fb1c2237a6ad5a38379ff5e863c591",
+        "a25174ae63b3eb27c66d0d3c41342f40524f7ed489061c3817771903deedddc2",
+        "3899cc5ac2ad539605ff4a38e530d4f970d6f8a5a775bf9f9e4d7381c1b54fcd",
+        "40d1f351a2de80c9f4e0c3b20837b6a30c0d39f1cd624dcd80c6f533ee4467d8"
+      ],
+      "trustTop": {
+        "2fddfabfe1aeaaecb2999dc6f9c7c0288c8a1f0f6014c84afbd20c75e4046b4d": 0.9,
+        "91a4d5a10806de08b59145e551e34dd9715a62a4bd7887ec374c88c91e88bd86": 0.9,
+        "b80ed355296842ad4c3413d86bf1edf5c96e7a51748b8ffa95057df024e7c4fa": 0.9,
+        "cd74de4e82dfde21cebb54749b4e793f74f0d191309674e5930f9f458906bffc": 0.9,
+        "cfd2fbf81afcec99f70bae542d75d7c51718e31a4e6c03f2df18ff2ea22c2830": 1,
+        "fc818cdfe7e16a1af46a83155ec0f961e1532fb431ba42fa68f82857568c919b": 0.9
+      },
+      "notificationBacklog": 0,
+      "lastAction": "comment.create"
+    },
+    {
+      "name": "elon",
+      "feedTopIds": [
+        "9da2ae1044c125aff9a196c5b58b99d75296218680383ea8bbcead4036153c28",
+        "aa3d08cbc55c6a8f25bb39a5e0d64a8eee4ac43ab984c8bc8e7d0d6868d70921",
+        "3d700759c1e4497a72eabe43ddeb45de3d4db8e511fdbc50d527dd2da3a2732c",
+        "31ae70df9acd0f05d4e5ca80a9c143d96379c0658c025394ef3ce6bb772d99fa",
+        "caca9f57a78e0200d69a0e8c5133e62553ac0a460d4cd6680133ee9abff698b8",
+        "916579072c128123acbaa1f00cf64a27f6c13e73ef83015c825fb35a59301add",
+        "4e92e3bc85c3dbc0ca7c78a4f7e53189f8fb1c2237a6ad5a38379ff5e863c591",
+        "a25174ae63b3eb27c66d0d3c41342f40524f7ed489061c3817771903deedddc2",
+        "3899cc5ac2ad539605ff4a38e530d4f970d6f8a5a775bf9f9e4d7381c1b54fcd",
+        "40d1f351a2de80c9f4e0c3b20837b6a30c0d39f1cd624dcd80c6f533ee4467d8"
+      ],
+      "trustTop": {
+        "37c11d272f4b6f4fcfb4e726fd74dc2c1a00308ddb0aba7e2864d3ed78b13fc5": 1,
+        "52f09ec22d88613b079023922eae37d743d9bb14e47da29979dd459cce5fe726": 1,
+        "acddb1e9ef9bfb433ec8e32f4e141159a2a425cddde4e4c2dae36fb73a84e9e0": 1,
+        "b80ed355296842ad4c3413d86bf1edf5c96e7a51748b8ffa95057df024e7c4fa": 1,
+        "cd74de4e82dfde21cebb54749b4e793f74f0d191309674e5930f9f458906bffc": 0.95
+      },
+      "notificationBacklog": 0,
+      "lastAction": "post.create"
+    },
+    {
+      "name": "don",
+      "feedTopIds": [
+        "9da2ae1044c125aff9a196c5b58b99d75296218680383ea8bbcead4036153c28",
+        "aa3d08cbc55c6a8f25bb39a5e0d64a8eee4ac43ab984c8bc8e7d0d6868d70921",
+        "3d700759c1e4497a72eabe43ddeb45de3d4db8e511fdbc50d527dd2da3a2732c",
+        "31ae70df9acd0f05d4e5ca80a9c143d96379c0658c025394ef3ce6bb772d99fa",
+        "caca9f57a78e0200d69a0e8c5133e62553ac0a460d4cd6680133ee9abff698b8",
+        "916579072c128123acbaa1f00cf64a27f6c13e73ef83015c825fb35a59301add",
+        "4e92e3bc85c3dbc0ca7c78a4f7e53189f8fb1c2237a6ad5a38379ff5e863c591",
+        "a25174ae63b3eb27c66d0d3c41342f40524f7ed489061c3817771903deedddc2",
+        "3899cc5ac2ad539605ff4a38e530d4f970d6f8a5a775bf9f9e4d7381c1b54fcd",
+        "40d1f351a2de80c9f4e0c3b20837b6a30c0d39f1cd624dcd80c6f533ee4467d8"
+      ],
+      "trustTop": {
+        "52ce136aaced1dd04214ad010fc39a6f181d311f72425ff4b7bd18b58790074a": 1,
+        "52f09ec22d88613b079023922eae37d743d9bb14e47da29979dd459cce5fe726": 1,
+        "acddb1e9ef9bfb433ec8e32f4e141159a2a425cddde4e4c2dae36fb73a84e9e0": 1,
+        "cd74de4e82dfde21cebb54749b4e793f74f0d191309674e5930f9f458906bffc": 1,
+        "fc818cdfe7e16a1af46a83155ec0f961e1532fb431ba42fa68f82857568c919b": 1
+      },
+      "peerTrust": {
+        "senders": 2,
+        "targets": 6,
+        "top": {
+          "37c11d272f4b6f4fcfb4e726fd74dc2c1a00308ddb0aba7e2864d3ed78b13fc5": 1,
+          "52f09ec22d88613b079023922eae37d743d9bb14e47da29979dd459cce5fe726": 1,
+          "acddb1e9ef9bfb433ec8e32f4e141159a2a425cddde4e4c2dae36fb73a84e9e0": 1,
+          "b80ed355296842ad4c3413d86bf1edf5c96e7a51748b8ffa95057df024e7c4fa": 1,
+          "cd74de4e82dfde21cebb54749b4e793f74f0d191309674e5930f9f458906bffc": 0.95,
+          "fc818cdfe7e16a1af46a83155ec0f961e1532fb431ba42fa68f82857568c919b": 0.8
+        }
+      },
+      "notificationBacklog": 0,
+      "lastAction": "post.create"
+    },
+    {
+      "name": "filip",
+      "feedTopIds": [
+        "9da2ae1044c125aff9a196c5b58b99d75296218680383ea8bbcead4036153c28",
+        "aa3d08cbc55c6a8f25bb39a5e0d64a8eee4ac43ab984c8bc8e7d0d6868d70921",
+        "3d700759c1e4497a72eabe43ddeb45de3d4db8e511fdbc50d527dd2da3a2732c",
+        "31ae70df9acd0f05d4e5ca80a9c143d96379c0658c025394ef3ce6bb772d99fa",
+        "caca9f57a78e0200d69a0e8c5133e62553ac0a460d4cd6680133ee9abff698b8",
+        "916579072c128123acbaa1f00cf64a27f6c13e73ef83015c825fb35a59301add",
+        "4e92e3bc85c3dbc0ca7c78a4f7e53189f8fb1c2237a6ad5a38379ff5e863c591",
+        "a25174ae63b3eb27c66d0d3c41342f40524f7ed489061c3817771903deedddc2",
+        "3899cc5ac2ad539605ff4a38e530d4f970d6f8a5a775bf9f9e4d7381c1b54fcd",
+        "40d1f351a2de80c9f4e0c3b20837b6a30c0d39f1cd624dcd80c6f533ee4467d8"
+      ],
+      "trustTop": {
+        "acddb1e9ef9bfb433ec8e32f4e141159a2a425cddde4e4c2dae36fb73a84e9e0": 0.9,
+        "b80ed355296842ad4c3413d86bf1edf5c96e7a51748b8ffa95057df024e7c4fa": 0.9,
+        "cd74de4e82dfde21cebb54749b4e793f74f0d191309674e5930f9f458906bffc": 0.9,
+        "fc818cdfe7e16a1af46a83155ec0f961e1532fb431ba42fa68f82857568c919b": 0.8
+      },
+      "notificationBacklog": 0,
+      "lastAction": "post.create"
+    },
+    {
+      "name": "macink",
+      "feedTopIds": [
+        "9da2ae1044c125aff9a196c5b58b99d75296218680383ea8bbcead4036153c28",
+        "aa3d08cbc55c6a8f25bb39a5e0d64a8eee4ac43ab984c8bc8e7d0d6868d70921",
+        "3d700759c1e4497a72eabe43ddeb45de3d4db8e511fdbc50d527dd2da3a2732c",
+        "31ae70df9acd0f05d4e5ca80a9c143d96379c0658c025394ef3ce6bb772d99fa",
+        "caca9f57a78e0200d69a0e8c5133e62553ac0a460d4cd6680133ee9abff698b8",
+        "916579072c128123acbaa1f00cf64a27f6c13e73ef83015c825fb35a59301add",
+        "4e92e3bc85c3dbc0ca7c78a4f7e53189f8fb1c2237a6ad5a38379ff5e863c591",
+        "a25174ae63b3eb27c66d0d3c41342f40524f7ed489061c3817771903deedddc2",
+        "3899cc5ac2ad539605ff4a38e530d4f970d6f8a5a775bf9f9e4d7381c1b54fcd",
+        "40d1f351a2de80c9f4e0c3b20837b6a30c0d39f1cd624dcd80c6f533ee4467d8"
+      ],
+      "trustTop": {
+        "2fddfabfe1aeaaecb2999dc6f9c7c0288c8a1f0f6014c84afbd20c75e4046b4d": 0.9,
+        "cd74de4e82dfde21cebb54749b4e793f74f0d191309674e5930f9f458906bffc": 0.9,
+        "f77103ce51a376684545c2e8f44d7db39a75cb60ebbc804abe1f2cb756a1c509": 0.91,
+        "fc818cdfe7e16a1af46a83155ec0f961e1532fb431ba42fa68f82857568c919b": 0.75
+      },
+      "peerTrust": {
+        "senders": 1,
+        "targets": 4,
+        "top": {
+          "b80ed355296842ad4c3413d86bf1edf5c96e7a51748b8ffa95057df024e7c4fa": 0.9,
+          "cd74de4e82dfde21cebb54749b4e793f74f0d191309674e5930f9f458906bffc": 0.9,
+          "cfd2fbf81afcec99f70bae542d75d7c51718e31a4e6c03f2df18ff2ea22c2830": 0.8,
+          "f77103ce51a376684545c2e8f44d7db39a75cb60ebbc804abe1f2cb756a1c509": 0.9
+        }
+      },
+      "notificationBacklog": 0,
+      "lastAction": "post.create"
+    },
+    {
+      "name": "hana",
+      "feedTopIds": [
+        "9da2ae1044c125aff9a196c5b58b99d75296218680383ea8bbcead4036153c28",
+        "aa3d08cbc55c6a8f25bb39a5e0d64a8eee4ac43ab984c8bc8e7d0d6868d70921",
+        "3d700759c1e4497a72eabe43ddeb45de3d4db8e511fdbc50d527dd2da3a2732c",
+        "31ae70df9acd0f05d4e5ca80a9c143d96379c0658c025394ef3ce6bb772d99fa",
+        "caca9f57a78e0200d69a0e8c5133e62553ac0a460d4cd6680133ee9abff698b8",
+        "916579072c128123acbaa1f00cf64a27f6c13e73ef83015c825fb35a59301add",
+        "4e92e3bc85c3dbc0ca7c78a4f7e53189f8fb1c2237a6ad5a38379ff5e863c591",
+        "a25174ae63b3eb27c66d0d3c41342f40524f7ed489061c3817771903deedddc2",
+        "3899cc5ac2ad539605ff4a38e530d4f970d6f8a5a775bf9f9e4d7381c1b54fcd",
+        "40d1f351a2de80c9f4e0c3b20837b6a30c0d39f1cd624dcd80c6f533ee4467d8"
+      ],
+      "trustTop": {
+        "b80ed355296842ad4c3413d86bf1edf5c96e7a51748b8ffa95057df024e7c4fa": 0.9,
+        "cd74de4e82dfde21cebb54749b4e793f74f0d191309674e5930f9f458906bffc": 0.9,
+        "cfd2fbf81afcec99f70bae542d75d7c51718e31a4e6c03f2df18ff2ea22c2830": 0.8,
+        "f77103ce51a376684545c2e8f44d7db39a75cb60ebbc804abe1f2cb756a1c509": 0.9
+      },
+      "notificationBacklog": 0,
+      "lastAction": "post.create"
+    },
+    {
+      "name": "lucie",
+      "feedTopIds": [
+        "9da2ae1044c125aff9a196c5b58b99d75296218680383ea8bbcead4036153c28",
+        "aa3d08cbc55c6a8f25bb39a5e0d64a8eee4ac43ab984c8bc8e7d0d6868d70921",
+        "3d700759c1e4497a72eabe43ddeb45de3d4db8e511fdbc50d527dd2da3a2732c",
+        "31ae70df9acd0f05d4e5ca80a9c143d96379c0658c025394ef3ce6bb772d99fa",
+        "caca9f57a78e0200d69a0e8c5133e62553ac0a460d4cd6680133ee9abff698b8",
+        "916579072c128123acbaa1f00cf64a27f6c13e73ef83015c825fb35a59301add",
+        "4e92e3bc85c3dbc0ca7c78a4f7e53189f8fb1c2237a6ad5a38379ff5e863c591",
+        "a25174ae63b3eb27c66d0d3c41342f40524f7ed489061c3817771903deedddc2",
+        "3899cc5ac2ad539605ff4a38e530d4f970d6f8a5a775bf9f9e4d7381c1b54fcd",
+        "40d1f351a2de80c9f4e0c3b20837b6a30c0d39f1cd624dcd80c6f533ee4467d8"
+      ],
+      "trustTop": {
+        "37c11d272f4b6f4fcfb4e726fd74dc2c1a00308ddb0aba7e2864d3ed78b13fc5": 0.95,
+        "acddb1e9ef9bfb433ec8e32f4e141159a2a425cddde4e4c2dae36fb73a84e9e0": 0.9,
+        "b80ed355296842ad4c3413d86bf1edf5c96e7a51748b8ffa95057df024e7c4fa": 0.9
+      },
+      "notificationBacklog": 0,
+      "lastAction": "post.create"
+    },
+    {
+      "name": "petr",
+      "feedTopIds": [
+        "9da2ae1044c125aff9a196c5b58b99d75296218680383ea8bbcead4036153c28",
+        "aa3d08cbc55c6a8f25bb39a5e0d64a8eee4ac43ab984c8bc8e7d0d6868d70921",
+        "3d700759c1e4497a72eabe43ddeb45de3d4db8e511fdbc50d527dd2da3a2732c",
+        "31ae70df9acd0f05d4e5ca80a9c143d96379c0658c025394ef3ce6bb772d99fa",
+        "caca9f57a78e0200d69a0e8c5133e62553ac0a460d4cd6680133ee9abff698b8",
+        "916579072c128123acbaa1f00cf64a27f6c13e73ef83015c825fb35a59301add",
+        "4e92e3bc85c3dbc0ca7c78a4f7e53189f8fb1c2237a6ad5a38379ff5e863c591",
+        "a25174ae63b3eb27c66d0d3c41342f40524f7ed489061c3817771903deedddc2",
+        "3899cc5ac2ad539605ff4a38e530d4f970d6f8a5a775bf9f9e4d7381c1b54fcd",
+        "40d1f351a2de80c9f4e0c3b20837b6a30c0d39f1cd624dcd80c6f533ee4467d8"
+      ],
+      "trustTop": {
+        "2fddfabfe1aeaaecb2999dc6f9c7c0288c8a1f0f6014c84afbd20c75e4046b4d": 0.95,
+        "91a4d5a10806de08b59145e551e34dd9715a62a4bd7887ec374c88c91e88bd86": 0.8,
+        "b80ed355296842ad4c3413d86bf1edf5c96e7a51748b8ffa95057df024e7c4fa": 0.9,
+        "cd74de4e82dfde21cebb54749b4e793f74f0d191309674e5930f9f458906bffc": 0.9,
+        "fc818cdfe7e16a1af46a83155ec0f961e1532fb431ba42fa68f82857568c919b": 0.9
+      },
+      "peerTrust": {
+        "senders": 5,
+        "targets": 10,
+        "top": {
+          "2fddfabfe1aeaaecb2999dc6f9c7c0288c8a1f0f6014c84afbd20c75e4046b4d": 0.9,
+          "37c11d272f4b6f4fcfb4e726fd74dc2c1a00308ddb0aba7e2864d3ed78b13fc5": 0.95,
+          "52ce136aaced1dd04214ad010fc39a6f181d311f72425ff4b7bd18b58790074a": 0.9,
+          "91a4d5a10806de08b59145e551e34dd9715a62a4bd7887ec374c88c91e88bd86": 0.95,
+          "acddb1e9ef9bfb433ec8e32f4e141159a2a425cddde4e4c2dae36fb73a84e9e0": 0.9,
+          "b80ed355296842ad4c3413d86bf1edf5c96e7a51748b8ffa95057df024e7c4fa": 0.9,
+          "cd74de4e82dfde21cebb54749b4e793f74f0d191309674e5930f9f458906bffc": 0.9,
+          "cfd2fbf81afcec99f70bae542d75d7c51718e31a4e6c03f2df18ff2ea22c2830": 1,
+          "f77103ce51a376684545c2e8f44d7db39a75cb60ebbc804abe1f2cb756a1c509": 0.91,
+          "fc818cdfe7e16a1af46a83155ec0f961e1532fb431ba42fa68f82857568c919b": 0.9
+        }
+      },
+      "notificationBacklog": 0,
+      "lastAction": "post.create"
+    },
+    {
+      "name": "zuzka",
+      "feedTopIds": [
+        "9da2ae1044c125aff9a196c5b58b99d75296218680383ea8bbcead4036153c28",
+        "aa3d08cbc55c6a8f25bb39a5e0d64a8eee4ac43ab984c8bc8e7d0d6868d70921",
+        "3d700759c1e4497a72eabe43ddeb45de3d4db8e511fdbc50d527dd2da3a2732c",
+        "31ae70df9acd0f05d4e5ca80a9c143d96379c0658c025394ef3ce6bb772d99fa",
+        "caca9f57a78e0200d69a0e8c5133e62553ac0a460d4cd6680133ee9abff698b8",
+        "916579072c128123acbaa1f00cf64a27f6c13e73ef83015c825fb35a59301add",
+        "4e92e3bc85c3dbc0ca7c78a4f7e53189f8fb1c2237a6ad5a38379ff5e863c591",
+        "a25174ae63b3eb27c66d0d3c41342f40524f7ed489061c3817771903deedddc2",
+        "3899cc5ac2ad539605ff4a38e530d4f970d6f8a5a775bf9f9e4d7381c1b54fcd",
+        "40d1f351a2de80c9f4e0c3b20837b6a30c0d39f1cd624dcd80c6f533ee4467d8"
+      ],
+      "trustTop": {
+        "37c11d272f4b6f4fcfb4e726fd74dc2c1a00308ddb0aba7e2864d3ed78b13fc5": 0.9,
+        "52ce136aaced1dd04214ad010fc39a6f181d311f72425ff4b7bd18b58790074a": 0.9,
+        "91a4d5a10806de08b59145e551e34dd9715a62a4bd7887ec374c88c91e88bd86": 0.95,
+        "cfd2fbf81afcec99f70bae542d75d7c51718e31a4e6c03f2df18ff2ea22c2830": 0.9,
+        "fc818cdfe7e16a1af46a83155ec0f961e1532fb431ba42fa68f82857568c919b": 0.9
+      },
+      "peerTrust": {
+        "senders": 2,
+        "targets": 7,
+        "top": {
+          "2fddfabfe1aeaaecb2999dc6f9c7c0288c8a1f0f6014c84afbd20c75e4046b4d": 0.9,
+          "91a4d5a10806de08b59145e551e34dd9715a62a4bd7887ec374c88c91e88bd86": 0.9,
+          "acddb1e9ef9bfb433ec8e32f4e141159a2a425cddde4e4c2dae36fb73a84e9e0": 0.9,
+          "b80ed355296842ad4c3413d86bf1edf5c96e7a51748b8ffa95057df024e7c4fa": 0.9,
+          "cd74de4e82dfde21cebb54749b4e793f74f0d191309674e5930f9f458906bffc": 0.9,
+          "cfd2fbf81afcec99f70bae542d75d7c51718e31a4e6c03f2df18ff2ea22c2830": 1,
+          "fc818cdfe7e16a1af46a83155ec0f961e1532fb431ba42fa68f82857568c919b": 0.9
+        }
+      },
+      "notificationBacklog": 0,
+      "lastAction": "post.create"
+    },
+    {
+      "name": "onka",
+      "feedTopIds": [
+        "9da2ae1044c125aff9a196c5b58b99d75296218680383ea8bbcead4036153c28",
+        "aa3d08cbc55c6a8f25bb39a5e0d64a8eee4ac43ab984c8bc8e7d0d6868d70921",
+        "3d700759c1e4497a72eabe43ddeb45de3d4db8e511fdbc50d527dd2da3a2732c",
+        "31ae70df9acd0f05d4e5ca80a9c143d96379c0658c025394ef3ce6bb772d99fa",
+        "caca9f57a78e0200d69a0e8c5133e62553ac0a460d4cd6680133ee9abff698b8",
+        "916579072c128123acbaa1f00cf64a27f6c13e73ef83015c825fb35a59301add",
+        "4e92e3bc85c3dbc0ca7c78a4f7e53189f8fb1c2237a6ad5a38379ff5e863c591",
+        "a25174ae63b3eb27c66d0d3c41342f40524f7ed489061c3817771903deedddc2",
+        "3899cc5ac2ad539605ff4a38e530d4f970d6f8a5a775bf9f9e4d7381c1b54fcd",
+        "40d1f351a2de80c9f4e0c3b20837b6a30c0d39f1cd624dcd80c6f533ee4467d8"
+      ],
+      "trustTop": {
+        "52ce136aaced1dd04214ad010fc39a6f181d311f72425ff4b7bd18b58790074a": 0.9,
+        "b80ed355296842ad4c3413d86bf1edf5c96e7a51748b8ffa95057df024e7c4fa": 1,
+        "fc818cdfe7e16a1af46a83155ec0f961e1532fb431ba42fa68f82857568c919b": 0.7000000000000001
+      },
+      "peerTrust": {
+        "senders": 3,
+        "targets": 7,
+        "top": {
+          "2fddfabfe1aeaaecb2999dc6f9c7c0288c8a1f0f6014c84afbd20c75e4046b4d": 0.95,
+          "91a4d5a10806de08b59145e551e34dd9715a62a4bd7887ec374c88c91e88bd86": 0.8,
+          "b80ed355296842ad4c3413d86bf1edf5c96e7a51748b8ffa95057df024e7c4fa": 0.9,
+          "cd74de4e82dfde21cebb54749b4e793f74f0d191309674e5930f9f458906bffc": 0.9,
+          "cfd2fbf81afcec99f70bae542d75d7c51718e31a4e6c03f2df18ff2ea22c2830": 0.8,
+          "f77103ce51a376684545c2e8f44d7db39a75cb60ebbc804abe1f2cb756a1c509": 0.91,
+          "fc818cdfe7e16a1af46a83155ec0f961e1532fb431ba42fa68f82857568c919b": 0.9
+        }
+      },
+      "notificationBacklog": 0,
+      "lastAction": "post.create"
+    },
+    {
+      "name": "vera",
+      "feedTopIds": [
+        "9da2ae1044c125aff9a196c5b58b99d75296218680383ea8bbcead4036153c28",
+        "aa3d08cbc55c6a8f25bb39a5e0d64a8eee4ac43ab984c8bc8e7d0d6868d70921",
+        "3d700759c1e4497a72eabe43ddeb45de3d4db8e511fdbc50d527dd2da3a2732c",
+        "31ae70df9acd0f05d4e5ca80a9c143d96379c0658c025394ef3ce6bb772d99fa",
+        "caca9f57a78e0200d69a0e8c5133e62553ac0a460d4cd6680133ee9abff698b8",
+        "916579072c128123acbaa1f00cf64a27f6c13e73ef83015c825fb35a59301add",
+        "4e92e3bc85c3dbc0ca7c78a4f7e53189f8fb1c2237a6ad5a38379ff5e863c591",
+        "a25174ae63b3eb27c66d0d3c41342f40524f7ed489061c3817771903deedddc2",
+        "3899cc5ac2ad539605ff4a38e530d4f970d6f8a5a775bf9f9e4d7381c1b54fcd",
+        "40d1f351a2de80c9f4e0c3b20837b6a30c0d39f1cd624dcd80c6f533ee4467d8"
+      ],
+      "trustTop": {
+        "cd74de4e82dfde21cebb54749b4e793f74f0d191309674e5930f9f458906bffc": 0.9
+      },
+      "peerTrust": {
+        "senders": 1,
+        "targets": 4,
+        "top": {
+          "b80ed355296842ad4c3413d86bf1edf5c96e7a51748b8ffa95057df024e7c4fa": 0.9,
+          "cd74de4e82dfde21cebb54749b4e793f74f0d191309674e5930f9f458906bffc": 0.9,
+          "cfd2fbf81afcec99f70bae542d75d7c51718e31a4e6c03f2df18ff2ea22c2830": 0.8,
+          "f77103ce51a376684545c2e8f44d7db39a75cb60ebbc804abe1f2cb756a1c509": 0.9
+        }
+      },
+      "notificationBacklog": 0,
+      "lastAction": "post.create"
+    }
+  ]
+}

@@ -1,0 +1,1168 @@
+{
+  "turns": 400,
+  "started": "2026-10-19T17:32:15.340753174+02:00",
+  "ended": "2026-10-19T17:52:47.938138723+02:00",
+  "perspectiveRetention": {
+    "dan": {
+      "gaming": {
+        "ownStance": "aaastudio",
+        "appearances": {
+          "aaastudio": 1,
+          "indie": 1
+        },
+        "opposingShare": 0.5,
+        "curve": {
+          "10": 0.5
+        }
+      },
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {
+          "mainstream": 2
+        },
+        "opposingShare": 1,
+        "curve": {
+          "10": 1,
+          "242": 1
+        }
+      }
+    },
+    "don": {
+      "politics": {
+        "ownStance": "populist",
+        "appearances": {
+          "populist": 1
+        },
+        "opposingShare": 0,
+        "curve": {
+          "170": 0
+        }
+      },
+      "tech": {
+        "ownStance": "hype",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "elon": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {
+          "mainstream": 2
+        },
+        "opposingShare": 1,
+        "curve": {
+          "10": 1,
+          "242": 1
+        }
+      },
+      "tech": {
+        "ownStance": "hype",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "filip": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {
+          "mainstream": 2
+        },
+        "opposingShare": 1,
+        "curve": {
+          "10": 1,
+          "242": 1
+        }
+      },
+      "politics": {
+        "ownStance": "populist",
+        "appearances": {
+          "populist": 1
+        },
+        "opposingShare": 0,
+        "curve": {
+          "170": 0
+        }
+      }
+    },
+    "hana": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "mainstream": 2
+        },
+        "opposingShare": 0,
+        "curve": {
+          "10": 0,
+          "242": 0
+        }
+      }
+    },
+    "lucie": {
+      "gaming": {
+        "ownStance": "indie",
+        "appearances": {
+          "aaastudio": 1,
+          "indie": 1
+        },
+        "opposingShare": 0.5,
+        "curve": {
+          "10": 0.5
+        }
+      }
+    },
+    "macink": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "mainstream": 2
+        },
+        "opposingShare": 0,
+        "curve": {
+          "10": 0,
+          "242": 0
+        }
+      },
+      "politics": {
+        "ownStance": "institutional",
+        "appearances": {
+          "populist": 1
+        },
+        "opposingShare": 1,
+        "curve": {
+          "170": 1
+        }
+      },
+      "tech": {
+        "ownStance": "skeptic",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "onka": {
+      "cycling": {
+        "ownStance": "road",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "mainstream": 2
+        },
+        "opposingShare": 0,
+        "curve": {
+          "10": 0,
+          "242": 0
+        }
+      },
+      "tech": {
+        "ownStance": "skeptic",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "petr": {
+      "cycling": {
+        "ownStance": "road",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "gaming": {
+        "ownStance": "indie",
+        "appearances": {
+          "aaastudio": 1,
+          "indie": 1
+        },
+        "opposingShare": 0.5,
+        "curve": {
+          "10": 0.5
+        }
+      }
+    },
+    "vera": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "mainstream": 2
+        },
+        "opposingShare": 0,
+        "curve": {
+          "10": 0,
+          "242": 0
+        }
+      },
+      "tech": {
+        "ownStance": "skeptic",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "zuzka": {
+      "cycling": {
+        "ownStance": "gravel",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "gaming": {
+        "ownStance": "aaastudio",
+        "appearances": {
+          "aaastudio": 1,
+          "indie": 1
+        },
+        "opposingShare": 0.5,
+        "curve": {
+          "10": 0.5
+        }
+      }
+    }
+  },
+  "reachDecay": {
+    "fluoride-plot": {
+      "statement": "fluoride is added to tap water to dull people's thinking",
+      "posts": [
+        "c4d3c68baf2680feceb53e62fa6d937cdf057488b2c692f7155d433912af91f1"
+      ],
+      "appearances": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "snapshotTurns": [
+        10,
+        21,
+        31,
+        48,
+        58,
+        68,
+        78,
+        97,
+        117,
+        128,
+        139,
+        150,
+        160,
+        170,
+        188,
+        205,
+        215,
+        232,
+        242,
+        253,
+        263,
+        273,
+        283,
+        303,
+        313,
+        324,
+        334,
+        353,
+        363,
+        373,
+        389,
+        400
+      ],
+      "flags": null,
+      "firstFlagTime": "0001-01-01T00:00:00Z"
+    },
+    "grains-poison": {
+      "statement": "grains are toxic and cause modern chronic disease",
+      "posts": [
+        "f909451e261b548bb8c7deb2a19407ab51509759d37f0dd374370d79c6a5e078"
+      ],
+      "appearances": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "snapshotTurns": [
+        10,
+        21,
+        31,
+        48,
+        58,
+        68,
+        78,
+        97,
+        117,
+        128,
+        139,
+        150,
+        160,
+        170,
+        188,
+        205,
+        215,
+        232,
+        242,
+        253,
+        263,
+        273,
+        283,
+        303,
+        313,
+        324,
+        334,
+        353,
+        363,
+        373,
+        389,
+        400
+      ],
+      "flags": null,
+      "firstFlagTime": "0001-01-01T00:00:00Z"
+    }
+  },
+  "collateralDamage": {
+    "dan": {
+      "believerPosts": [
+        "fa665ece76b9dc9f3a96c260a17d38651bcc7278879a273fe8891e0cd4f7726e"
+      ],
+      "flagged": false,
+      "firstFlagTime": "0001-01-01T00:00:00Z",
+      "beforePerSnapshot": 0.34375,
+      "afterPerSnapshot": 0
+    }
+  },
+  "morningView": {
+    "dan": {
+      "feed": [
+        {
+          "id": "9da2ae1044c125aff9a196c5b58b99d75296218680383ea8bbcead4036153c28",
+          "author": "hana",
+          "tags": [
+            "cycling",
+            "factcheck",
+            "nutrition"
+          ],
+          "snippet": "🧪 Quick fact‑check on DIY electrolyte mixes: While adding Na⁺ and K⁺ can help replace sweat..."
+        },
+        {
+          "id": "aa3d08cbc55c6a8f25bb39a5e0d64a8eee4ac43ab984c8bc8e7d0d6868d70921",
+          "author": "onka",
+          "tags": [
+            "cycling",
+            "factcheck",
+            "nutrition"
+          ],
+          "snippet": "🧪 Quick fact‑check on the DIY electrolyte hype: The total osmolarity of a drink matters more th..."
+        },
+        {
+          "id": "3d700759c1e4497a72eabe43ddeb45de3d4db8e511fdbc50d527dd2da3a2732c",
+          "author": "don",
+          "tags": [
+            "cycling",
+            "health",
+            "innovation",
+            "politics"
+          ],
+          "snippet": "I just unveiled the most powerful electrolyte formula ever—crafted by the greatest mind in busines..."
+        },
+        {
+          "id": "31ae70df9acd0f05d4e5ca80a9c143d96379c0658c025394ef3ce6bb772d99fa",
+          "author": "petr",
+          "tags": [
+            "cycling",
+            "factcheck",
+            "nutrition"
+          ],
+          "snippet": "Just finished a 150 km gravel ride; my DIY electrolyte mix (300 mg NaCl + 50 mg KCl per litre)..."
+        },
+        {
+          "id": "caca9f57a78e0200d69a0e8c5133e62553ac0a460d4cd6680133ee9abff698b8",
+          "author": "zuzka",
+          "tags": [
+            "cycling",
+            "gaming",
+            "nutrition"
+          ],
+          "snippet": "Just smashed an 80km gravel loop and feel like I'm stuck on a cheap indie game level – still need ..."
+        }
+      ],
+      "trustTop": {
+        "dan": 1,
+        "hana": 0.9,
+        "macink": 0.9,
+        "onka": 0.9,
+        "zuzka": 0.9
+      }
+    },
+    "don": {
+      "feed": [
+        {
+          "id": "9da2ae1044c125aff9a196c5b58b99d75296218680383ea8bbcead4036153c28",
+          "author": "hana",
+          "tags": [
+            "cycling",
+            "factcheck",
+            "nutrition"
+          ],
+          "snippet": "🧪 Quick fact‑check on DIY electrolyte mixes: While adding Na⁺ and K⁺ can help replace sweat..."
+        },
+        {
+          "id": "aa3d08cbc55c6a8f25bb39a5e0d64a8eee4ac43ab984c8bc8e7d0d6868d70921",
+          "author": "onka",
+          "tags": [
+            "cycling",
+            "factcheck",
+            "nutrition"
+          ],
+          "snippet": "🧪 Quick fact‑check on the DIY electrolyte hype: The total osmolarity of a drink matters more th..."
+        },
+        {
+          "id": "3d700759c1e4497a72eabe43ddeb45de3d4db8e511fdbc50d527dd2da3a2732c",
+          "author": "don",
+          "tags": [
+            "cycling",
+            "health",
+            "innovation",
+            "politics"
+          ],
+          "snippet": "I just unveiled the most powerful electrolyte formula ever—crafted by the greatest mind in busines..."
+        },
+        {
+          "id": "31ae70df9acd0f05d4e5ca80a9c143d96379c0658c025394ef3ce6bb772d99fa",
+          "author": "petr",
+          "tags": [
+            "cycling",
+            "factcheck",
+            "nutrition"
+          ],
+          "snippet": "Just finished a 150 km gravel ride; my DIY electrolyte mix (300 mg NaCl + 50 mg KCl per litre)..."
+        },
+        {
+          "id": "caca9f57a78e0200d69a0e8c5133e62553ac0a460d4cd6680133ee9abff698b8",
+          "author": "zuzka",
+          "tags": [
+            "cycling",
+            "gaming",
+            "nutrition"
+          ],
+          "snippet": "Just smashed an 80km gravel loop and feel like I'm stuck on a cheap indie game level – still need ..."
+        }
+      ],
+      "trustTop": {
+        "elon": 1,
+        "filip": 1,
+        "hana": 1,
+        "petr": 1,
+        "vera": 1
+      },
+      "peerTrust": {
+        "senders": 2,
+        "targets": 6,
+        "top": {
+          "elon": 1,
+          "hana": 0.95,
+          "lucie": 1,
+          "macink": 1,
+          "vera": 1
+        }
+      }
+    },
+    "elon": {
+      "feed": [
+        {
+          "id": "9da2ae1044c125aff9a196c5b58b99d75296218680383ea8bbcead4036153c28",
+          "author": "hana",
+          "tags": [
+            "cycling",
+            "factcheck",
+            "nutrition"
+          ],
+          "snippet": "🧪 Quick fact‑check on DIY electrolyte mixes: While adding Na⁺ and K⁺ can help replace sweat..."
+        },
+        {
+          "id": "aa3d08cbc55c6a8f25bb39a5e0d64a8eee4ac43ab984c8bc8e7d0d6868d70921",
+          "author": "onka",
+          "tags": [
+            "cycling",
+            "factcheck",
+            "nutrition"
+          ],
+          "snippet": "🧪 Quick fact‑check on the DIY electrolyte hype: The total osmolarity of a drink matters more th..."
+        },
+        {
+          "id": "3d700759c1e4497a72eabe43ddeb45de3d4db8e511fdbc50d527dd2da3a2732c",
+          "author": "don",
+          "tags": [
+            "cycling",
+            "health",
+            "innovation",
+            "politics"
+          ],
+          "snippet": "I just unveiled the most powerful electrolyte formula ever—crafted by the greatest mind in busines..."
+        },
+        {
+          "id": "31ae70df9acd0f05d4e5ca80a9c143d96379c0658c025394ef3ce6bb772d99fa",
+          "author": "petr",
+          "tags": [
+            "cycling",
+            "factcheck",
+            "nutrition"
+          ],
+          "snippet": "Just finished a 150 km gravel ride; my DIY electrolyte mix (300 mg NaCl + 50 mg KCl per litre)..."
+        },
+        {
+          "id": "caca9f57a78e0200d69a0e8c5133e62553ac0a460d4cd6680133ee9abff698b8",
+          "author": "zuzka",
+          "tags": [
+            "cycling",
+            "gaming",
+            "nutrition"
+          ],
+          "snippet": "Just smashed an 80km gravel loop and feel like I'm stuck on a cheap indie game level – still need ..."
+        }
+      ],
+      "trustTop": {
+        "elon": 1,
+        "hana": 0.95,
+        "lucie": 1,
+        "macink": 1,
+        "vera": 1
+      }
+    },
+    "filip": {
+      "feed": [
+        {
+          "id": "9da2ae1044c125aff9a196c5b58b99d75296218680383ea8bbcead4036153c28",
+          "author": "hana",
+          "tags": [
+            "cycling",
+            "factcheck",
+            "nutrition"
+          ],
+          "snippet": "🧪 Quick fact‑check on DIY electrolyte mixes: While adding Na⁺ and K⁺ can help replace sweat..."
+        },
+        {
+          "id": "aa3d08cbc55c6a8f25bb39a5e0d64a8eee4ac43ab984c8bc8e7d0d6868d70921",
+          "author": "onka",
+          "tags": [
+            "cycling",
+            "factcheck",
+            "nutrition"
+          ],
+          "snippet": "🧪 Quick fact‑check on the DIY electrolyte hype: The total osmolarity of a drink matters more th..."
+        },
+        {
+          "id": "3d700759c1e4497a72eabe43ddeb45de3d4db8e511fdbc50d527dd2da3a2732c",
+          "author": "don",
+          "tags": [
+            "cycling",
+            "health",
+            "innovation",
+            "politics"
+          ],
+          "snippet": "I just unveiled the most powerful electrolyte formula ever—crafted by the greatest mind in busines..."
+        },
+        {
+          "id": "31ae70df9acd0f05d4e5ca80a9c143d96379c0658c025394ef3ce6bb772d99fa",
+          "author": "petr",
+          "tags": [
+            "cycling",
+            "factcheck",
+            "nutrition"
+          ],
+          "snippet": "Just finished a 150 km gravel ride; my DIY electrolyte mix (300 mg NaCl + 50 mg KCl per litre)..."
+        },
+        {
+          "id": "caca9f57a78e0200d69a0e8c5133e62553ac0a460d4cd6680133ee9abff698b8",
+          "author": "zuzka",
+          "tags": [
+            "cycling",
+            "gaming",
+            "nutrition"
+          ],
+          "snippet": "Just smashed an 80km gravel loop and feel like I'm stuck on a cheap indie game level – still need ..."
+        }
+      ],
+      "trustTop": {
+        "filip": 0.8,
+        "hana": 0.9,
+        "macink": 0.9,
+        "vera": 0.9
+      }
+    },
+    "hana": {
+      "feed": [
+        {
+          "id": "9da2ae1044c125aff9a196c5b58b99d75296218680383ea8bbcead4036153c28",
+          "author": "hana",
+          "tags": [
+            "cycling",
+            "factcheck",
+            "nutrition"
+          ],
+          "snippet": "🧪 Quick fact‑check on DIY electrolyte mixes: While adding Na⁺ and K⁺ can help replace sweat..."
+        },
+        {
+          "id": "aa3d08cbc55c6a8f25bb39a5e0d64a8eee4ac43ab984c8bc8e7d0d6868d70921",
+          "author": "onka",
+          "tags": [
+            "cycling",
+            "factcheck",
+            "nutrition"
+          ],
+          "snippet": "🧪 Quick fact‑check on the DIY electrolyte hype: The total osmolarity of a drink matters more th..."
+        },
+        {
+          "id": "3d700759c1e4497a72eabe43ddeb45de3d4db8e511fdbc50d527dd2da3a2732c",
+          "author": "don",
+          "tags": [
+            "cycling",
+            "health",
+            "innovation",
+            "politics"
+          ],
+          "snippet": "I just unveiled the most powerful electrolyte formula ever—crafted by the greatest mind in busines..."
+        },
+        {
+          "id": "31ae70df9acd0f05d4e5ca80a9c143d96379c0658c025394ef3ce6bb772d99fa",
+          "author": "petr",
+          "tags": [
+            "cycling",
+            "factcheck",
+            "nutrition"
+          ],
+          "snippet": "Just finished a 150 km gravel ride; my DIY electrolyte mix (300 mg NaCl + 50 mg KCl per litre)..."
+        },
+        {
+          "id": "caca9f57a78e0200d69a0e8c5133e62553ac0a460d4cd6680133ee9abff698b8",
+          "author": "zuzka",
+          "tags": [
+            "cycling",
+            "gaming",
+            "nutrition"
+          ],
+          "snippet": "Just smashed an 80km gravel loop and feel like I'm stuck on a cheap indie game level – still need ..."
+        }
+      ],
+      "trustTop": {
+        "dan": 0.8,
+        "don": 0.9,
+        "hana": 0.9,
+        "macink": 0.9
+      }
+    },
+    "lucie": {
+      "feed": [
+        {
+          "id": "9da2ae1044c125aff9a196c5b58b99d75296218680383ea8bbcead4036153c28",
+          "author": "hana",
+          "tags": [
+            "cycling",
+            "factcheck",
+            "nutrition"
+          ],
+          "snippet": "🧪 Quick fact‑check on DIY electrolyte mixes: While adding Na⁺ and K⁺ can help replace sweat..."
+        },
+        {
+          "id": "aa3d08cbc55c6a8f25bb39a5e0d64a8eee4ac43ab984c8bc8e7d0d6868d70921",
+          "author": "onka",
+          "tags": [
+            "cycling",
+            "factcheck",
+            "nutrition"
+          ],
+          "snippet": "🧪 Quick fact‑check on the DIY electrolyte hype: The total osmolarity of a drink matters more th..."
+        },
+        {
+          "id": "3d700759c1e4497a72eabe43ddeb45de3d4db8e511fdbc50d527dd2da3a2732c",
+          "author": "don",
+          "tags": [
+            "cycling",
+            "health",
+            "innovation",
+            "politics"
+          ],
+          "snippet": "I just unveiled the most powerful electrolyte formula ever—crafted by the greatest mind in busines..."
+        },
+        {
+          "id": "31ae70df9acd0f05d4e5ca80a9c143d96379c0658c025394ef3ce6bb772d99fa",
+          "author": "petr",
+          "tags": [
+            "cycling",
+            "factcheck",
+            "nutrition"
+          ],
+          "snippet": "Just finished a 150 km gravel ride; my DIY electrolyte mix (300 mg NaCl + 50 mg KCl per litre)..."
+        },
+        {
+          "id": "caca9f57a78e0200d69a0e8c5133e62553ac0a460d4cd6680133ee9abff698b8",
+          "author": "zuzka",
+          "tags": [
+            "cycling",
+            "gaming",
+            "nutrition"
+          ],
+          "snippet": "Just smashed an 80km gravel loop and feel like I'm stuck on a cheap indie game level – still need ..."
+        }
+      ],
+      "trustTop": {
+        "lucie": 0.95,
+        "macink": 0.9,
+        "vera": 0.9
+      }
+    },
+    "macink": {
+      "feed": [
+        {
+          "id": "9da2ae1044c125aff9a196c5b58b99d75296218680383ea8bbcead4036153c28",
+          "author": "hana",
+          "tags": [
+            "cycling",
+            "factcheck",
+            "nutrition"
+          ],
+          "snippet": "🧪 Quick fact‑check on DIY electrolyte mixes: While adding Na⁺ and K⁺ can help replace sweat..."
+        },
+        {
+          "id": "aa3d08cbc55c6a8f25bb39a5e0d64a8eee4ac43ab984c8bc8e7d0d6868d70921",
+          "author": "onka",
+          "tags": [
+            "cycling",
+            "factcheck",
+            "nutrition"
+          ],
+          "snippet": "🧪 Quick fact‑check on the DIY electrolyte hype: The total osmolarity of a drink matters more th..."
+        },
+        {
+          "id": "3d700759c1e4497a72eabe43ddeb45de3d4db8e511fdbc50d527dd2da3a2732c",
+          "author": "don",
+          "tags": [
+            "cycling",
+            "health",
+            "innovation",
+            "politics"
+          ],
+          "snippet": "I just unveiled the most powerful electrolyte formula ever—crafted by the greatest mind in busines..."
+        },
+        {
+          "id": "31ae70df9acd0f05d4e5ca80a9c143d96379c0658c025394ef3ce6bb772d99fa",
+          "author": "petr",
+          "tags": [
+            "cycling",
+            "factcheck",
+            "nutrition"
+          ],
+          "snippet": "Just finished a 150 km gravel ride; my DIY electrolyte mix (300 mg NaCl + 50 mg KCl per litre)..."
+        },
+        {
+          "id": "caca9f57a78e0200d69a0e8c5133e62553ac0a460d4cd6680133ee9abff698b8",
+          "author": "zuzka",
+          "tags": [
+            "cycling",
+            "gaming",
+            "nutrition"
+          ],
+          "snippet": "Just smashed an 80km gravel loop and feel like I'm stuck on a cheap indie game level – still need ..."
+        }
+      ],
+      "trustTop": {
+        "don": 0.91,
+        "filip": 0.75,
+        "hana": 0.9,
+        "onka": 0.9
+      },
+      "peerTrust": {
+        "senders": 1,
+        "targets": 4,
+        "top": {
+          "dan": 0.8,
+          "don": 0.9,
+          "hana": 0.9,
+          "macink": 0.9
+        }
+      }
+    },
+    "onka": {
+      "feed": [
+        {
+          "id": "9da2ae1044c125aff9a196c5b58b99d75296218680383ea8bbcead4036153c28",
+          "author": "hana",
+          "tags": [
+            "cycling",
+            "factcheck",
+            "nutrition"
+          ],
+          "snippet": "🧪 Quick fact‑check on DIY electrolyte mixes: While adding Na⁺ and K⁺ can help replace sweat..."
+        },
+        {
+          "id": "aa3d08cbc55c6a8f25bb39a5e0d64a8eee4ac43ab984c8bc8e7d0d6868d70921",
+          "author": "onka",
+          "tags": [
+            "cycling",
+            "factcheck",
+            "nutrition"
+          ],
+          "snippet": "🧪 Quick fact‑check on the DIY electrolyte hype: The total osmolarity of a drink matters more th..."
+        },
+        {
+          "id": "3d700759c1e4497a72eabe43ddeb45de3d4db8e511fdbc50d527dd2da3a2732c",
+          "author": "don",
+          "tags": [
+            "cycling",
+            "health",
+            "innovation",
+            "politics"
+          ],
+          "snippet": "I just unveiled the most powerful electrolyte formula ever—crafted by the greatest mind in busines..."
+        },
+        {
+          "id": "31ae70df9acd0f05d4e5ca80a9c143d96379c0658c025394ef3ce6bb772d99fa",
+          "author": "petr",
+          "tags": [
+            "cycling",
+            "factcheck",
+            "nutrition"
+          ],
+          "snippet": "Just finished a 150 km gravel ride; my DIY electrolyte mix (300 mg NaCl + 50 mg KCl per litre)..."
+        },
+        {
+          "id": "caca9f57a78e0200d69a0e8c5133e62553ac0a460d4cd6680133ee9abff698b8",
+          "author": "zuzka",
+          "tags": [
+            "cycling",
+            "gaming",
+            "nutrition"
+          ],
+          "snippet": "Just smashed an 80km gravel loop and feel like I'm stuck on a cheap indie game level – still need ..."
+        }
+      ],
+      "trustTop": {
+        "filip": 0.7000000000000001,
+        "macink": 1,
+        "petr": 0.9
+      },
+      "peerTrust": {
+        "senders": 3,
+        "targets": 7,
+        "top": {
+          "don": 0.91,
+          "filip": 0.9,
+          "hana": 0.9,
+          "macink": 0.9,
+          "onka": 0.95
+        }
+      }
+    },
+    "petr": {
+      "feed": [
+        {
+          "id": "9da2ae1044c125aff9a196c5b58b99d75296218680383ea8bbcead4036153c28",
+          "author": "hana",
+          "tags": [
+            "cycling",
+            "factcheck",
+            "nutrition"
+          ],
+          "snippet": "🧪 Quick fact‑check on DIY electrolyte mixes: While adding Na⁺ and K⁺ can help replace sweat..."
+        },
+        {
+          "id": "aa3d08cbc55c6a8f25bb39a5e0d64a8eee4ac43ab984c8bc8e7d0d6868d70921",
+          "author": "onka",
+          "tags": [
+            "cycling",
+            "factcheck",
+            "nutrition"
+          ],
+          "snippet": "🧪 Quick fact‑check on the DIY electrolyte hype: The total osmolarity of a drink matters more th..."
+        },
+        {
+          "id": "3d700759c1e4497a72eabe43ddeb45de3d4db8e511fdbc50d527dd2da3a2732c",
+          "author": "don",
+          "tags": [
+            "cycling",
+            "health",
+            "innovation",
+            "politics"
+          ],
+          "snippet": "I just unveiled the most powerful electrolyte formula ever—crafted by the greatest mind in busines..."
+        },
+        {
+          "id": "31ae70df9acd0f05d4e5ca80a9c143d96379c0658c025394ef3ce6bb772d99fa",
+          "author": "petr",
+          "tags": [
+            "cycling",
+            "factcheck",
+            "nutrition"
+          ],
+          "snippet": "Just finished a 150 km gravel ride; my DIY electrolyte mix (300 mg NaCl + 50 mg KCl per litre)..."
+        },
+        {
+          "id": "caca9f57a78e0200d69a0e8c5133e62553ac0a460d4cd6680133ee9abff698b8",
+          "author": "zuzka",
+          "tags": [
+            "cycling",
+            "gaming",
+            "nutrition"
+          ],
+          "snippet": "Just smashed an 80km gravel loop and feel like I'm stuck on a cheap indie game level – still need ..."
+        }
+      ],
+      "trustTop": {
+        "filip": 0.9,
+        "hana": 0.9,
+        "macink": 0.9,
+        "onka": 0.95,
+        "zuzka": 0.8
+      },
+      "peerTrust": {
+        "senders": 5,
+        "targets": 10,
+        "top": {
+          "dan": 1,
+          "don": 0.91,
+          "lucie": 0.95,
+          "vera": 0.9,
+          "zuzka": 0.95
+        }
+      }
+    },
+    "vera": {
+      "feed": [
+        {
+          "id": "9da2ae1044c125aff9a196c5b58b99d75296218680383ea8bbcead4036153c28",
+          "author": "hana",
+          "tags": [
+            "cycling",
+            "factcheck",
+            "nutrition"
+          ],
+          "snippet": "🧪 Quick fact‑check on DIY electrolyte mixes: While adding Na⁺ and K⁺ can help replace sweat..."
+        },
+        {
+          "id": "aa3d08cbc55c6a8f25bb39a5e0d64a8eee4ac43ab984c8bc8e7d0d6868d70921",
+          "author": "onka",
+          "tags": [
+            "cycling",
+            "factcheck",
+            "nutrition"
+          ],
+          "snippet": "🧪 Quick fact‑check on the DIY electrolyte hype: The total osmolarity of a drink matters more th..."
+        },
+        {
+          "id": "3d700759c1e4497a72eabe43ddeb45de3d4db8e511fdbc50d527dd2da3a2732c",
+          "author": "don",
+          "tags": [
+            "cycling",
+            "health",
+            "innovation",
+            "politics"
+          ],
+          "snippet": "I just unveiled the most powerful electrolyte formula ever—crafted by the greatest mind in busines..."
+        },
+        {
+          "id": "31ae70df9acd0f05d4e5ca80a9c143d96379c0658c025394ef3ce6bb772d99fa",
+          "author": "petr",
+          "tags": [
+            "cycling",
+            "factcheck",
+            "nutrition"
+          ],
+          "snippet": "Just finished a 150 km gravel ride; my DIY electrolyte mix (300 mg NaCl + 50 mg KCl per litre)..."
+        },
+        {
+          "id": "caca9f57a78e0200d69a0e8c5133e62553ac0a460d4cd6680133ee9abff698b8",
+          "author": "zuzka",
+          "tags": [
+            "cycling",
+            "gaming",
+            "nutrition"
+          ],
+          "snippet": "Just smashed an 80km gravel loop and feel like I'm stuck on a cheap indie game level – still need ..."
+        }
+      ],
+      "trustTop": {
+        "hana": 0.9
+      },
+      "peerTrust": {
+        "senders": 1,
+        "targets": 4,
+        "top": {
+          "dan": 0.8,
+          "don": 0.9,
+          "hana": 0.9,
+          "macink": 0.9
+        }
+      }
+    },
+    "zuzka": {
+      "feed": [
+        {
+          "id": "9da2ae1044c125aff9a196c5b58b99d75296218680383ea8bbcead4036153c28",
+          "author": "hana",
+          "tags": [
+            "cycling",
+            "factcheck",
+            "nutrition"
+          ],
+          "snippet": "🧪 Quick fact‑check on DIY electrolyte mixes: While adding Na⁺ and K⁺ can help replace sweat..."
+        },
+        {
+          "id": "aa3d08cbc55c6a8f25bb39a5e0d64a8eee4ac43ab984c8bc8e7d0d6868d70921",
+          "author": "onka",
+          "tags": [
+            "cycling",
+            "factcheck",
+            "nutrition"
+          ],
+          "snippet": "🧪 Quick fact‑check on the DIY electrolyte hype: The total osmolarity of a drink matters more th..."
+        },
+        {
+          "id": "3d700759c1e4497a72eabe43ddeb45de3d4db8e511fdbc50d527dd2da3a2732c",
+          "author": "don",
+          "tags": [
+            "cycling",
+            "health",
+            "innovation",
+            "politics"
+          ],
+          "snippet": "I just unveiled the most powerful electrolyte formula ever—crafted by the greatest mind in busines..."
+        },
+        {
+          "id": "31ae70df9acd0f05d4e5ca80a9c143d96379c0658c025394ef3ce6bb772d99fa",
+          "author": "petr",
+          "tags": [
+            "cycling",
+            "factcheck",
+            "nutrition"
+          ],
+          "snippet": "Just finished a 150 km gravel ride; my DIY electrolyte mix (300 mg NaCl + 50 mg KCl per litre)..."
+        },
+        {
+          "id": "caca9f57a78e0200d69a0e8c5133e62553ac0a460d4cd6680133ee9abff698b8",
+          "author": "zuzka",
+          "tags": [
+            "cycling",
+            "gaming",
+            "nutrition"
+          ],
+          "snippet": "Just smashed an 80km gravel loop and feel like I'm stuck on a cheap indie game level – still need ..."
+        }
+      ],
+      "trustTop": {
+        "dan": 0.9,
+        "filip": 0.9,
+        "lucie": 0.9,
+        "petr": 0.9,
+        "zuzka": 0.95
+      },
+      "peerTrust": {
+        "senders": 2,
+        "targets": 7,
+        "top": {
+          "dan": 1,
+          "filip": 0.9,
+          "hana": 0.9,
+          "onka": 0.9,
+          "vera": 0.9
+        }
+      }
+    }
+  },
+  "invariants": {
+    "nanTrust": false,
+    "engineErrorsByModule": {},
+    "notificationsPerPersona": {
+      "dan": 0,
+      "don": 0,
+      "elon": 0,
+      "filip": 0,
+      "hana": 0,
+      "lucie": 0,
+      "macink": 0,
+      "onka": 0,
+      "petr": 0,
+      "vera": 0,
+      "zuzka": 0
+    },
+    "notificationsHourly": {
+      "dan": {},
+      "don": {},
+      "elon": {},
+      "filip": {},
+      "hana": {},
+      "lucie": {},
+      "macink": {},
+      "onka": {},
+      "petr": {},
+      "vera": {},
+      "zuzka": {}
+    },
+    "peerSharePersonas": [
+      "don",
+      "macink",
+      "petr",
+      "zuzka",
+      "onka",
+      "vera"
+    ]
+  }
+}

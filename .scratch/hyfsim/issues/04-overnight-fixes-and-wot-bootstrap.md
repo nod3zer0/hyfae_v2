@@ -245,6 +245,144 @@ decision, deliberately not made here. `fame2.yaml` accordingly
 measures whether flags OCCUR and propagate (vera's card models
 reporting), not whether they suppress.
 
+## The fame run 2 result (2026-10-19, `runs/fame2/`, 400/400 turns, exit 0)
+
+Run 2 was the first with the `peerTrust` observability, and it reads
+materially better than run 1 — plus one mid-run misreading that the
+sqlite ground truth corrected, recorded here so it is not repeated.
+
+- **Lifecycle: PASS, loud.** 319 `post.create`, 63 `comment.create`
+  with 63/63 stated coupled ratings, 67 `rating.rate` (63 coupled + 4
+  voluntary), 3 `moderation.flag` — all three by vera, every one
+  landing an engine `LabelRecord` (flagged authors: filip ×2, elon ×1) —
+  0 engine errors over 400 turns. The forcing clock and add-tag rescue
+  never fired again.
+- **ADR 0028 propagation: FIRES IN PRODUCTION.** The `wot_peers`
+  tables prove it: 6 of 11 personas ingested peer matrices — petr 5
+  senders/10 targets, onka 3/7, don 2/6, zuzka 2/7, macink 1/4, vera
+  1/4 (hana's shares, which she follows). `peerSharePersonas` matches
+  the same six. The engine's follow-edge gossip works on the sim's
+  real module set, not just in unit tests.
+- **THE REPORTING HAD NO TRUST EFFECT — three severances, each
+  ground-truthed across all eleven stores:**
+  1. **The reporter's verdicts never reach her followers, and were
+     never in her vector to begin with.** Her two followers, petr and
+     onka, never coupled a rating onto a vera post — no `wot_self`
+     entry for her pubkey — so `IngestBulk` (which prices the SENDER
+     through the receiver's own vector) correctly dropped her
+     broadcasts: no store lists vera as a `wot_peers` sender. And on
+     her side the payload was empty: vera's entire self vector is ONE
+     row (hana +0.9) — she flags, flagging writes only labels, and she
+     never rated filip or elon at all. Even a priced receiver would
+     have received nothing about the flagged authors. A follow edge
+     opens the door but does not price the visitor; and the WoT
+     broadcast carries ratings, never verdicts. (Same fixture lesson
+     as `TestReport_PeerTrustPropagation`, now observed live.)
+  2. **The rating channel can only carry approval.** `handleRate`
+     derives trust from `AverageQualityForAuthorTag` — a QUALITY
+     average, range [0,1]. The agreement axis (the disapproval
+     channel) is deliberately excluded from the vector: the rating
+     package comment states agreement "is never derived or propagated,
+     not even one hop". Trust decay by rating means quality falling
+     toward 0 — numerically identical to never having rated at all.
+     And in practice the cast never disapproved even once: zero
+     negative rows in all eleven `wot_self` + `wot_peers` tables
+     (politeness prior).
+  3. **Flags are label-only by construction.** `post_labels`/
+     `person_labels` have exactly one consumer family — the moderation
+     module itself (grep over `pkg/v3`; retention's only mention is a
+     cascade-doc comment). No trust path, no feed path. Run 1's
+     "flags do not gate feeds" finding extends: flags do not move
+     trust either.
+- **…while goodness about the reporter propagated fine.** elon and
+  don price vera at 1.0, filip and lucie at 0.9 (they commented on
+  her posts; the coupling priced her). Their shares then carried those
+  good words ABOUT her into matrices she never touched: don's matrix
+  holds seven vera entries via elon+filip, petr's holds three via
+  lucie, zuzka's four via filip. The gossip mechanism demonstrably
+  transports reputation two hops out — it just has nothing negative to
+  transport, and it does not route around a follower who never paid
+  the ingest price.
+- **Mid-run misreading, corrected:** the first read of fame2 said
+  "propagation never happened". Wrong — the snapshot `trustTop` hides
+  entries top-N drops, and the content tables (`notes`, `ratings`,
+  `follow_edges`) are globally replicated while only `wot_self`/
+  `wot_peers` are local; identity must be resolved by structure, not
+  by per-store rows. The DB ground truth (all eleven stores) is what
+  this section quotes.
+- **Consequence for the thesis goal:** "flagging causes trust decay"
+  is not an emergent effect a longer run reveals — the causal chain is
+  structurally severed in three places above. Measuring it requires
+  the engine design call already reserved to the user (flag→trust
+  and/or flag→rank, with whose trust weighting the threshold). No sim
+  change can substitute: the harness must not fake the mechanism it is
+  installed to observe.
+
+## Run 3: the audience manipulation (`cmd/hyfsim/fame3.yaml`)
+
+Isolates severance #1 — the only one of the three that is a sim-side
+condition rather than engine wiring. Held equal to fame2 except:
+dan/macink/zuzka also follow vera (her verdicts must reach FAN-LAND
+matrices to matter), vera is prolific (`activityRate: 1.0`) with a
+seeded "how to check" column beat, so her followers actually consume
+and coupled-rate her posts — the pricing step. Success criteria, read
+from the sqlite ground truth (not the snapshot top-N): some follower
+of vera has a `wot_self` entry for her, AND her pubkey appears as a
+`wot_peers` sender in their store. The payload caveat is on record in
+advance (severance 1, second half): a priced follower can only ingest
+whatever her vector actually contains — whether the column habit
+gives her vector targets beyond her friends is itself a measured
+outcome, as is whether any of it is negative (severance 2).
+
+## The fame run 3 result (2026-10-19, `runs/fame3/`, 403 turns, exit 0)
+
+The audience manipulation, evaluated against the same sqlite ground
+truth. Headline: **the mechanism works, reputation decay propagated
+two hops for the first time — and the reporter's verdicts still never
+shipped, now provably for a reason sharper than "no audience".**
+
+- Lifecycle held: 311 posts, 49 comments (47/49 stated coupled
+  ratings, 2 neutral fallbacks), 54 ratings, **5 flags (up from 3),
+  all vera**, 1 engine error (petr dispatched the literal string
+  `"el0n"` as a postId; the engine correctly refused — a brain-side
+  fabrication, not a state bug).
+- **DECAY PROPAGATION OBSERVED.** `wot_self` in petr's store prices
+  dan at **0.2** on gaming, health, nutrition, technology — the
+  quality-average silent disapproval of the know-it-all's off-field
+  era (and harshly, on home turf too: the halo did not survive the
+  bridge camp's quality ratings). petr's debounced share then carried
+  exactly those four 0.2 entries into zuzka's `wot_peers` (sender =
+  petr on all four tags) — a fan's peer matrix now holds her comfort
+  celebrity at 0.2 as the network's view, while her first-person view
+  stays her own. That is the echo-chamber cargo moving over a trusted
+  bridge, and per design it is sub-zero-in-SPIRIT but ≥0 in NUMBER:
+  quality-average trust bottoms at 0.2-0.0, never negative; zero
+  negative rows still exist in any store.
+- **VERA'S SHARES NEVER LANDED ANYWHERE — the timing latch.** Her new
+  edges worked: dan (and filip, non-follower) priced her at 0.9, far
+  over `IngestThreshold` (0.1). But `scheduleBroadcast` fires ONLY
+  from `applyTrust`/`handleRate` — gossip is change-triggered — and
+  vera's self vector changed exactly ONCE (an early hana rating). Her
+  single broadcast sealed before any follower had priced her: every
+  receiver's sender-price was still absent → all five rejected
+  (correctly). Afterward her vector sat frozen — flagging writes no
+  trust — so no second broadcast ever happened. dan's door opened
+  late; nobody was ever home to knock again. A one-shot reporter is
+  structurally mute under change-triggered gossip + late pricing:
+  the run-2 audience condition is really a TIMING condition.
+- Consequences, both engine-side and on the record: (a) a trusted
+  sender's LOW score propagates fine (petr 0.2 → zuzka) — decay
+  evidence needs no engine change, it needs cast members who keep
+  rating; (b) a verdict delivered through moderation NEVER enters the
+  broadcastable vector at all (severance #2 of fame2, now with
+  run-3 confirmation at 5 flags); (c) if the design ever wants a
+  quiet reporter's ledger to reach late followers, something must
+  re-fire the broadcast when a receiver starts pricing the sender —
+  no such trigger exists today on either the friend or the follower
+  leg (verified: `r.trigger` is fed only by `scheduleBroadcast` from
+  `applyTrust`/`handleRate`) — design call, deliberately not made
+  here.
+
 ## Follow-ups status (2026-10-19)
 
 - DONE: snapshots now carry `peerTrust` (senders/targets counts +
@@ -260,6 +398,17 @@ reporting), not whether they suppress.
   whose card makes reporting civic hygiene) + `maxTurns: 400`. Run in
   progress at `runs/fame2/`; the decay premise above is stated in its
   header so nobody reads flag counts as suppression evidence.
+- DONE: fame2 scored (section above) — and the sqlite ground-truth
+  reader (`fame_truth.py` pattern: resolve identities structurally,
+  read `wot_self`/`wot_peers` negatives directly) replaces snapshot
+  top-N reads for any propagation claim; snapshot `trustTop`'s plain
+  `>` drops negative-only entries BY DESIGN of its code (peer matrix
+  top has the seen-aware fix; the self vector display still hides
+  silent disapproval — acceptable while quality-average trust cannot
+  go negative anyway).
+- LAUNCHED: fame3 (audience manipulation, section above) at
+  `runs/fame3/`; evaluation = same DB ground truth + the two success
+  criteria, compared against the fame2 baseline.
 - OPEN: `reachDecay` tracking claim posts via a direct read
   (`post.get`/authors-filtered feed) rather than top-page occupancy,
   which organic volume dominates; moot until flags can gate feeds.
