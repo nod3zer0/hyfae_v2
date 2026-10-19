@@ -661,10 +661,21 @@ other gate here would notice**, since `app_theme.dart` is sanctioned to hold
 raw colors. So the direction of the map is a test now - *HyfaeColors forwards
 to HyfaeTokens instead of freezing it* - and the same test pins the naming
 hazard it has always carried: `textDim` is the content tier, `textMuted` is the
-decoration tier, which is not the ranking the English implies. **Read the map,
-never the name** - and if a name like `captionMuted` or `timestamp` reappears
-in `app_theme.dart`, it is a second vocabulary being born; the dead set that
-file used to export (five styles, zero readers, `timestamp` = 11px decoration)
+decoration tier, which is not the ranking the English implies.
+
+**That test has been seen to fail**, which is the difference between a guard and a
+hypothesis: `textDim` was re-frozen to `Color(0xFF7A8572)`, the exact edit this
+paragraph says somebody will eventually make, and the run failed at
+`theme_contrast_test.dart:882` - the line asserting the forwarding - then passed
+again once the file was restored. What the probe does *not* establish is the sentence
+two lines above it: only that one test file was run against the mutation, so "no
+other gate here would notice" is still an argument from those gates' exemption lists
+and not a measurement. A negative probe proves the instrument; it does not prove the
+instrument is the only one in the room.
+
+**Read the map, never the name** - and if a name like `captionMuted` or
+`timestamp` reappears in `app_theme.dart`, it is a second vocabulary being born;
+the dead set that file used to export (five styles, zero readers, `timestamp` = 11px decoration)
 was deleted rather than kept as a courtesy, because a plausible name is how a
 doctrine-bypassing choice survives a palette fix.
 
