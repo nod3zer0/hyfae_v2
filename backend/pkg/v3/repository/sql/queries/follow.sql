@@ -39,3 +39,10 @@ SELECT COALESCE(
 
 -- name: ListKnownFollowers :many
 SELECT DISTINCT follower FROM follow_edges ORDER BY follower ASC;
+
+-- name: ListFollowers :many
+-- Reverse lookup over follow_edges: who follows the given pubkey,
+-- backed by idx_follow_edges_followed. The trust-share audience
+-- (ADR 0028): followers are the consented recipients of a node's
+-- WoT gossip, mirroring how they already opted into its posts.
+SELECT follower FROM follow_edges WHERE followed = ? ORDER BY follower ASC;

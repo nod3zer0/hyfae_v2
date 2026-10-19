@@ -176,7 +176,7 @@ func TestPost_EditionsFetchFindsANeverHeldSibling(t *testing.T) {
 	var created post.CreateResponse
 	// Save the original through the module so its ID is the real
 	// event id the sibling's e tag must name.
-	alice.handle(t, "create", post.CreateRequest{Content: "let's go for a beer", Lang: "en"}, &created)
+	alice.handle(t, "create", post.CreateRequest{Content: "let's go for a beer", Lang: "en", Tags: []string{"i18n"}}, &created)
 	// Rebuild the sibling against the REAL original id (the created
 	// note's id is the wire id; the pre-built one used a placeholder).
 	sibling = signedEditionEvent(t, translator, created.Note.ID, "ceska verze", "cs")
@@ -224,9 +224,9 @@ func TestPost_EditionsFetchSurvivesASilentRelay(t *testing.T) {
 	alice, rconn := newEditionFetchUser(t, net, nil)
 
 	var created post.CreateResponse
-	alice.handle(t, "create", post.CreateRequest{Content: "original", Lang: "en"}, &created)
+	alice.handle(t, "create", post.CreateRequest{Content: "original", Lang: "en", Tags: []string{"i18n"}}, &created)
 	var cs post.CreateResponse
-	alice.handle(t, "create", post.CreateRequest{Content: "ceska verze", Lang: "cs", TranslateOf: created.Note.ID}, &cs)
+	alice.handle(t, "create", post.CreateRequest{Content: "ceska verze", Lang: "cs", Tags: []string{"i18n"}, TranslateOf: created.Note.ID}, &cs)
 
 	// The relay hangs longer than the whole budget: only the timeout
 	// can end the pass.
@@ -262,7 +262,7 @@ func TestPost_EditionsFetchSeedsRelayHintsFromOrigins(t *testing.T) {
 	alice, rconn := newEditionFetchUser(t, net, nil)
 
 	var created post.CreateResponse
-	alice.handle(t, "create", post.CreateRequest{Content: "original", Lang: "en"}, &created)
+	alice.handle(t, "create", post.CreateRequest{Content: "original", Lang: "en", Tags: []string{"i18n"}}, &created)
 
 	// The original was observed on this relay - the row the pump
 	// writes from Note.SeenOn.
@@ -307,7 +307,7 @@ func TestPost_EditionsFetchWithoutOriginsKeepsTheFallbackPlan(t *testing.T) {
 	alice, rconn := newEditionFetchUser(t, net, nil)
 
 	var created post.CreateResponse
-	alice.handle(t, "create", post.CreateRequest{Content: "original", Lang: "en"}, &created)
+	alice.handle(t, "create", post.CreateRequest{Content: "original", Lang: "en", Tags: []string{"i18n"}}, &created)
 
 	var resp post.EditionsResponse
 	alice.handle(t, "editions", post.EditionsRequest{ID: created.Note.ID}, &resp)

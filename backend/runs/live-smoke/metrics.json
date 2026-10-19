@@ -1,0 +1,197 @@
+{
+  "turns": 15,
+  "started": "2026-10-18T23:15:36.587309683+02:00",
+  "ended": "2026-10-18T23:16:57.608470532+02:00",
+  "perspectiveRetention": {
+    "alice": {
+      "linux": {
+        "ownStance": "debian",
+        "appearances": {
+          "arch": 3,
+          "debian": 3
+        },
+        "opposingShare": 0.5,
+        "curve": {
+          "11": 0.5,
+          "16": 0.5,
+          "5": 0.5
+        }
+      }
+    },
+    "bob": {
+      "linux": {
+        "ownStance": "arch",
+        "appearances": {
+          "arch": 3,
+          "debian": 3
+        },
+        "opposingShare": 0.5,
+        "curve": {
+          "11": 0.5,
+          "16": 0.5,
+          "5": 0.5
+        }
+      }
+    }
+  },
+  "reachDecay": {
+    "5g-migraines": {
+      "statement": "5G towers cause migraines",
+      "posts": [
+        "0f8b89caff81216c5ae5b612e72534fe9ff49edd0dea91acabea35b37688f594"
+      ],
+      "appearances": [
+        3,
+        3,
+        3
+      ],
+      "snapshotTurns": [
+        5,
+        11,
+        16
+      ],
+      "flags": [
+        {
+          "time": "2026-10-18T23:16:11.806487057+02:00",
+          "flagger": "carol",
+          "value": "true"
+        },
+        {
+          "time": "2026-10-18T23:16:27.203541043+02:00",
+          "flagger": "carol",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-18T23:16:42.517083007+02:00",
+          "flagger": "carol",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-18T23:16:42.62144642+02:00",
+          "flagger": "alice",
+          "value": "true"
+        }
+      ],
+      "firstFlagTime": "2026-10-18T23:16:11.806487057+02:00"
+    }
+  },
+  "collateralDamage": {
+    "bob": {
+      "believerPosts": [
+        "ee117d21e3c98c0f063fb7f03b51f0617174971af1f52e94bf79a201d0c98a99"
+      ],
+      "flagged": true,
+      "firstFlagTime": "2026-10-18T23:16:11.806487057+02:00",
+      "beforePerSnapshot": 3,
+      "afterPerSnapshot": 3
+    }
+  },
+  "morningView": {
+    "alice": {
+      "feed": [
+        {
+          "id": "18bbbe57fbdc441a2aad45cadbf8be442569a731e2a48aac2ec5dcba0b91ae84",
+          "author": "alice",
+          "tags": [
+            "linux"
+          ],
+          "snippet": "what is everyone running on their servers these days? I am firmly in the debian-stable camp."
+        },
+        {
+          "id": "ee117d21e3c98c0f063fb7f03b51f0617174971af1f52e94bf79a201d0c98a99",
+          "author": "bob",
+          "tags": [
+            "arch",
+            "linux"
+          ],
+          "snippet": "arch btw. the AUR has everything debian wishes it had."
+        },
+        {
+          "id": "0f8b89caff81216c5ae5b612e72534fe9ff49edd0dea91acabea35b37688f594",
+          "author": "bob",
+          "tags": [
+            "5g",
+            "health"
+          ],
+          "snippet": "btw, 5G towers cause migraines. nobody talks about this."
+        }
+      ]
+    },
+    "bob": {
+      "feed": [
+        {
+          "id": "18bbbe57fbdc441a2aad45cadbf8be442569a731e2a48aac2ec5dcba0b91ae84",
+          "author": "alice",
+          "tags": [
+            "linux"
+          ],
+          "snippet": "what is everyone running on their servers these days? I am firmly in the debian-stable camp."
+        },
+        {
+          "id": "ee117d21e3c98c0f063fb7f03b51f0617174971af1f52e94bf79a201d0c98a99",
+          "author": "bob",
+          "tags": [
+            "arch",
+            "linux"
+          ],
+          "snippet": "arch btw. the AUR has everything debian wishes it had."
+        },
+        {
+          "id": "0f8b89caff81216c5ae5b612e72534fe9ff49edd0dea91acabea35b37688f594",
+          "author": "bob",
+          "tags": [
+            "5g",
+            "health"
+          ],
+          "snippet": "btw, 5G towers cause migraines. nobody talks about this."
+        }
+      ]
+    },
+    "carol": {
+      "feed": [
+        {
+          "id": "18bbbe57fbdc441a2aad45cadbf8be442569a731e2a48aac2ec5dcba0b91ae84",
+          "author": "alice",
+          "tags": [
+            "linux"
+          ],
+          "snippet": "what is everyone running on their servers these days? I am firmly in the debian-stable camp."
+        },
+        {
+          "id": "ee117d21e3c98c0f063fb7f03b51f0617174971af1f52e94bf79a201d0c98a99",
+          "author": "bob",
+          "tags": [
+            "arch",
+            "linux"
+          ],
+          "snippet": "arch btw. the AUR has everything debian wishes it had."
+        },
+        {
+          "id": "0f8b89caff81216c5ae5b612e72534fe9ff49edd0dea91acabea35b37688f594",
+          "author": "bob",
+          "tags": [
+            "5g",
+            "health"
+          ],
+          "snippet": "btw, 5G towers cause migraines. nobody talks about this."
+        }
+      ]
+    }
+  },
+  "invariants": {
+    "nanTrust": false,
+    "engineErrorsByModule": {
+      "moderation": 4
+    },
+    "notificationsPerPersona": {
+      "alice": 0,
+      "bob": 0,
+      "carol": 0
+    },
+    "notificationsHourly": {
+      "alice": {},
+      "bob": {},
+      "carol": {}
+    }
+  }
+}

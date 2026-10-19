@@ -384,7 +384,7 @@ func TestPost_CreateMentionOfAnUnknownPostIsARequestError(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
 	u, _ := newRelatedUser(t, net)
 
-	payload, _ := json.Marshal(post.CreateRequest{Content: "x", MentionsPostID: "no-such-post"})
+	payload, _ := json.Marshal(post.CreateRequest{Content: "x", Tags: []string{"x"}, MentionsPostID: "no-such-post"})
 	if _, err := u.engine.Handle(context.Background(), "post", "create", payload); err == nil {
 		t.Fatal("mentioning a post this node does not hold should be a request error")
 	}

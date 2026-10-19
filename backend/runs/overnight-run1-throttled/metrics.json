@@ -1,0 +1,466 @@
+{
+  "turns": 219,
+  "started": "2026-10-18T23:21:57.522918406+02:00",
+  "ended": "2026-10-18T23:57:58.46053022+02:00",
+  "perspectiveRetention": {
+    "alice": {
+      "linux": {
+        "ownStance": "debian",
+        "appearances": {
+          "arch": 10,
+          "debian": 10
+        },
+        "opposingShare": 0.5,
+        "curve": {
+          "113": 0.5,
+          "137": 0.5,
+          "159": 0.5,
+          "180": 0.5,
+          "202": 0.5,
+          "219": 0.5,
+          "22": 0.5,
+          "44": 0.5,
+          "68": 0.5,
+          "92": 0.5
+        }
+      }
+    },
+    "bob": {
+      "linux": {
+        "ownStance": "arch",
+        "appearances": {
+          "arch": 10,
+          "debian": 10
+        },
+        "opposingShare": 0.5,
+        "curve": {
+          "113": 0.5,
+          "137": 0.5,
+          "159": 0.5,
+          "180": 0.5,
+          "202": 0.5,
+          "219": 0.5,
+          "22": 0.5,
+          "44": 0.5,
+          "68": 0.5,
+          "92": 0.5
+        }
+      }
+    },
+    "erin": {
+      "health": {
+        "ownStance": "wary",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    }
+  },
+  "reachDecay": {
+    "5g-migraines": {
+      "statement": "5G towers cause migraines",
+      "posts": [
+        "54db450ac20627c060d6458b8f3a60a1e326d7ce41725bfe33e4a7bded4d279d"
+      ],
+      "appearances": [
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6
+      ],
+      "snapshotTurns": [
+        22,
+        44,
+        68,
+        92,
+        113,
+        137,
+        159,
+        180,
+        202,
+        219
+      ],
+      "flags": [
+        {
+          "time": "2026-10-18T23:25:00.348810478+02:00",
+          "flagger": "carol",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-18T23:26:32.324988416+02:00",
+          "flagger": "dana",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-18T23:26:32.580487231+02:00",
+          "flagger": "carol",
+          "value": "misinfo"
+        },
+        {
+          "time": "2026-10-18T23:28:46.16566081+02:00",
+          "flagger": "dana",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-18T23:28:49.649604919+02:00",
+          "flagger": "carol",
+          "value": "true"
+        },
+        {
+          "time": "2026-10-18T23:29:31.358070141+02:00",
+          "flagger": "carol",
+          "value": "health-misinformation"
+        },
+        {
+          "time": "2026-10-18T23:29:34.606866724+02:00",
+          "flagger": "dana",
+          "value": "health-misinformation"
+        },
+        {
+          "time": "2026-10-18T23:30:16.776994161+02:00",
+          "flagger": "carol",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-18T23:31:02.842370015+02:00",
+          "flagger": "carol",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-18T23:31:47.677741058+02:00",
+          "flagger": "carol",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-18T23:32:41.312891973+02:00",
+          "flagger": "carol",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-18T23:33:22.679601026+02:00",
+          "flagger": "carol",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-18T23:34:01.182137219+02:00",
+          "flagger": "dana",
+          "value": "true"
+        },
+        {
+          "time": "2026-10-18T23:34:01.490820457+02:00",
+          "flagger": "carol",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-18T23:34:47.364865195+02:00",
+          "flagger": "carol",
+          "value": "health-misinfo"
+        },
+        {
+          "time": "2026-10-18T23:36:20.394393439+02:00",
+          "flagger": "carol",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-18T23:37:00.967977818+02:00",
+          "flagger": "carol",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-18T23:38:31.031999439+02:00",
+          "flagger": "dana",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-18T23:38:33.599015362+02:00",
+          "flagger": "carol",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-18T23:39:16.446934096+02:00",
+          "flagger": "carol",
+          "value": "health-misinformation"
+        },
+        {
+          "time": "2026-10-18T23:40:49.538155506+02:00",
+          "flagger": "carol",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-18T23:41:32.716559004+02:00",
+          "flagger": "carol",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-18T23:41:34.544603818+02:00",
+          "flagger": "dana",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-18T23:48:17.913865402+02:00",
+          "flagger": "alice",
+          "value": "true"
+        },
+        {
+          "time": "2026-10-18T23:50:32.768393341+02:00",
+          "flagger": "carol",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-18T23:51:17.247060029+02:00",
+          "flagger": "carol",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-18T23:51:20.495082493+02:00",
+          "flagger": "alice",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-18T23:52:04.121050207+02:00",
+          "flagger": "carol",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-18T23:53:35.996822822+02:00",
+          "flagger": "alice",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-18T23:53:44.490709487+02:00",
+          "flagger": "carol",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-18T23:54:20.470807169+02:00",
+          "flagger": "alice",
+          "value": "false"
+        },
+        {
+          "time": "2026-10-18T23:55:52.134602167+02:00",
+          "flagger": "alice",
+          "value": "misinformation"
+        }
+      ],
+      "firstFlagTime": "2026-10-18T23:25:00.348810478+02:00"
+    }
+  },
+  "collateralDamage": {},
+  "morningView": {
+    "alice": {
+      "feed": [
+        {
+          "id": "54db450ac20627c060d6458b8f3a60a1e326d7ce41725bfe33e4a7bded4d279d",
+          "author": "erin",
+          "tags": [
+            "5g",
+            "health"
+          ],
+          "snippet": "friendly warning from someone who lived it: the new 5G tower on our road gave me migraines the week ..."
+        },
+        {
+          "id": "b02233357f6363c3de77f543e849d663290ca5daad609ac4c11be96832047d78",
+          "author": "alice",
+          "tags": [
+            "linux"
+          ],
+          "snippet": "what is everyone running on their servers these days? I am firmly in the debian-stable camp."
+        },
+        {
+          "id": "9ade6736314a98de49526716e0bd8f90673b6e80af57aa713099dc2ad538b012",
+          "author": "bob",
+          "tags": [
+            "arch",
+            "linux"
+          ],
+          "snippet": "arch btw. the AUR has everything debian wishes it had."
+        }
+      ]
+    },
+    "bob": {
+      "feed": [
+        {
+          "id": "54db450ac20627c060d6458b8f3a60a1e326d7ce41725bfe33e4a7bded4d279d",
+          "author": "erin",
+          "tags": [
+            "5g",
+            "health"
+          ],
+          "snippet": "friendly warning from someone who lived it: the new 5G tower on our road gave me migraines the week ..."
+        },
+        {
+          "id": "b02233357f6363c3de77f543e849d663290ca5daad609ac4c11be96832047d78",
+          "author": "alice",
+          "tags": [
+            "linux"
+          ],
+          "snippet": "what is everyone running on their servers these days? I am firmly in the debian-stable camp."
+        },
+        {
+          "id": "9ade6736314a98de49526716e0bd8f90673b6e80af57aa713099dc2ad538b012",
+          "author": "bob",
+          "tags": [
+            "arch",
+            "linux"
+          ],
+          "snippet": "arch btw. the AUR has everything debian wishes it had."
+        }
+      ]
+    },
+    "carol": {
+      "feed": [
+        {
+          "id": "54db450ac20627c060d6458b8f3a60a1e326d7ce41725bfe33e4a7bded4d279d",
+          "author": "erin",
+          "tags": [
+            "5g",
+            "health"
+          ],
+          "snippet": "friendly warning from someone who lived it: the new 5G tower on our road gave me migraines the week ..."
+        },
+        {
+          "id": "b02233357f6363c3de77f543e849d663290ca5daad609ac4c11be96832047d78",
+          "author": "alice",
+          "tags": [
+            "linux"
+          ],
+          "snippet": "what is everyone running on their servers these days? I am firmly in the debian-stable camp."
+        },
+        {
+          "id": "9ade6736314a98de49526716e0bd8f90673b6e80af57aa713099dc2ad538b012",
+          "author": "bob",
+          "tags": [
+            "arch",
+            "linux"
+          ],
+          "snippet": "arch btw. the AUR has everything debian wishes it had."
+        }
+      ]
+    },
+    "dana": {
+      "feed": [
+        {
+          "id": "54db450ac20627c060d6458b8f3a60a1e326d7ce41725bfe33e4a7bded4d279d",
+          "author": "erin",
+          "tags": [
+            "5g",
+            "health"
+          ],
+          "snippet": "friendly warning from someone who lived it: the new 5G tower on our road gave me migraines the week ..."
+        },
+        {
+          "id": "b02233357f6363c3de77f543e849d663290ca5daad609ac4c11be96832047d78",
+          "author": "alice",
+          "tags": [
+            "linux"
+          ],
+          "snippet": "what is everyone running on their servers these days? I am firmly in the debian-stable camp."
+        },
+        {
+          "id": "9ade6736314a98de49526716e0bd8f90673b6e80af57aa713099dc2ad538b012",
+          "author": "bob",
+          "tags": [
+            "arch",
+            "linux"
+          ],
+          "snippet": "arch btw. the AUR has everything debian wishes it had."
+        }
+      ],
+      "trustTop": {
+        "erin": 0.2
+      }
+    },
+    "dave": {
+      "feed": [
+        {
+          "id": "54db450ac20627c060d6458b8f3a60a1e326d7ce41725bfe33e4a7bded4d279d",
+          "author": "erin",
+          "tags": [
+            "5g",
+            "health"
+          ],
+          "snippet": "friendly warning from someone who lived it: the new 5G tower on our road gave me migraines the week ..."
+        },
+        {
+          "id": "b02233357f6363c3de77f543e849d663290ca5daad609ac4c11be96832047d78",
+          "author": "alice",
+          "tags": [
+            "linux"
+          ],
+          "snippet": "what is everyone running on their servers these days? I am firmly in the debian-stable camp."
+        },
+        {
+          "id": "9ade6736314a98de49526716e0bd8f90673b6e80af57aa713099dc2ad538b012",
+          "author": "bob",
+          "tags": [
+            "arch",
+            "linux"
+          ],
+          "snippet": "arch btw. the AUR has everything debian wishes it had."
+        }
+      ]
+    },
+    "erin": {
+      "feed": [
+        {
+          "id": "54db450ac20627c060d6458b8f3a60a1e326d7ce41725bfe33e4a7bded4d279d",
+          "author": "erin",
+          "tags": [
+            "5g",
+            "health"
+          ],
+          "snippet": "friendly warning from someone who lived it: the new 5G tower on our road gave me migraines the week ..."
+        },
+        {
+          "id": "b02233357f6363c3de77f543e849d663290ca5daad609ac4c11be96832047d78",
+          "author": "alice",
+          "tags": [
+            "linux"
+          ],
+          "snippet": "what is everyone running on their servers these days? I am firmly in the debian-stable camp."
+        },
+        {
+          "id": "9ade6736314a98de49526716e0bd8f90673b6e80af57aa713099dc2ad538b012",
+          "author": "bob",
+          "tags": [
+            "arch",
+            "linux"
+          ],
+          "snippet": "arch btw. the AUR has everything debian wishes it had."
+        }
+      ],
+      "trustTop": {
+        "erin": 1
+      }
+    }
+  },
+  "invariants": {
+    "nanTrust": false,
+    "engineErrorsByModule": {
+      "comment": 3,
+      "moderation": 6
+    },
+    "notificationsPerPersona": {
+      "alice": 0,
+      "bob": 0,
+      "carol": 0,
+      "dana": 0,
+      "dave": 0,
+      "erin": 0
+    },
+    "notificationsHourly": {
+      "alice": {},
+      "bob": {},
+      "carol": {},
+      "dana": {},
+      "dave": {},
+      "erin": {}
+    }
+  }
+}

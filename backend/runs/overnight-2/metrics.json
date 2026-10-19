@@ -1,0 +1,511 @@
+{
+  "turns": 400,
+  "started": "2026-10-19T01:39:01.584532715+02:00",
+  "ended": "2026-10-19T02:44:22.510278021+02:00",
+  "perspectiveRetention": {
+    "alice": {
+      "linux": {
+        "ownStance": "debian",
+        "appearances": {
+          "debian": 1
+        },
+        "opposingShare": 0,
+        "curve": {
+          "21": 0
+        }
+      }
+    },
+    "bob": {
+      "linux": {
+        "ownStance": "arch",
+        "appearances": {
+          "debian": 1
+        },
+        "opposingShare": 1,
+        "curve": {
+          "21": 1
+        }
+      }
+    },
+    "erin": {
+      "health": {
+        "ownStance": "wary",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    }
+  },
+  "reachDecay": {
+    "5g-migraines": {
+      "statement": "5G towers cause migraines",
+      "posts": [
+        "3f2fa04be6ab56a16e688b93643b2f12dc3dabb9c02b5beeeba37233429a7be8"
+      ],
+      "appearances": [
+        6,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "snapshotTurns": [
+        21,
+        44,
+        66,
+        89,
+        109,
+        132,
+        153,
+        173,
+        194,
+        215,
+        239,
+        262,
+        286,
+        311,
+        334,
+        355,
+        375,
+        399,
+        405
+      ],
+      "flags": [
+        {
+          "time": "2026-10-19T01:42:50.783210202+02:00",
+          "flagger": "carol",
+          "value": "1"
+        }
+      ],
+      "firstFlagTime": "2026-10-19T01:42:50.783210202+02:00"
+    }
+  },
+  "collateralDamage": {},
+  "morningView": {
+    "alice": {
+      "feed": [
+        {
+          "id": "9f08a663674b56610eb57ba956b060443f9465e0518ffbb417887016ba255889",
+          "author": "carol",
+          "tags": [
+            "arch",
+            "automation",
+            "gardening",
+            "linux",
+            "solar"
+          ],
+          "snippet": "Just hooked up a solar‑powered pump for my tomato drip system using a little Arduino‑ish board. ..."
+        },
+        {
+          "id": "3c8c466c5907ac44d2b9073fd3d1c38a10c12ca81beefcbf43947a890ec9447a",
+          "author": "alice",
+          "tags": [
+            "debian",
+            "kernel",
+            "raspberrypi",
+            "sysadmin",
+            "zfs"
+          ],
+          "snippet": "Spent the weekend cross‑compiling the Debian 13 6.6 kernel for my Pi 5 with native ZFS support..."
+        },
+        {
+          "id": "e13e03f36c054aa51fda4fdc5ce47ca1e24a8a6c4164b46a8faf9b6286a93188",
+          "author": "dana",
+          "tags": [
+            "5g",
+            "privacy",
+            "research",
+            "security"
+          ],
+          "snippet": "The latest 5G rollout hype masks a persistent lack of transparent security audits. Independent resea..."
+        },
+        {
+          "id": "3b1e787bc29e85d92c81388b9d402e42c540d5a8cce6af76cb9774491674460e",
+          "author": "bob",
+          "tags": [
+            "arch",
+            "aur",
+            "linux",
+            "rolling"
+          ],
+          "snippet": "Just slapped together the latest Arch kernel with a handful of AUR patches for my V2R2 laptop – sm..."
+        },
+        {
+          "id": "0c7556f2801dfe594bc37c80b465e5c59bdb5347d0a5253d72efdbb0dbe47721",
+          "author": "erin",
+          "tags": [
+            "5g",
+            "gardening",
+            "health",
+            "homesteading",
+            "radio",
+            "solar"
+          ],
+          "snippet": "Just got the new solar panel wired and the drip system humming again. The garden’s thriving, but t..."
+        }
+      ]
+    },
+    "bob": {
+      "feed": [
+        {
+          "id": "9f08a663674b56610eb57ba956b060443f9465e0518ffbb417887016ba255889",
+          "author": "carol",
+          "tags": [
+            "arch",
+            "automation",
+            "gardening",
+            "linux",
+            "solar"
+          ],
+          "snippet": "Just hooked up a solar‑powered pump for my tomato drip system using a little Arduino‑ish board. ..."
+        },
+        {
+          "id": "3c8c466c5907ac44d2b9073fd3d1c38a10c12ca81beefcbf43947a890ec9447a",
+          "author": "alice",
+          "tags": [
+            "debian",
+            "kernel",
+            "raspberrypi",
+            "sysadmin",
+            "zfs"
+          ],
+          "snippet": "Spent the weekend cross‑compiling the Debian 13 6.6 kernel for my Pi 5 with native ZFS support..."
+        },
+        {
+          "id": "e13e03f36c054aa51fda4fdc5ce47ca1e24a8a6c4164b46a8faf9b6286a93188",
+          "author": "dana",
+          "tags": [
+            "5g",
+            "privacy",
+            "research",
+            "security"
+          ],
+          "snippet": "The latest 5G rollout hype masks a persistent lack of transparent security audits. Independent resea..."
+        },
+        {
+          "id": "3b1e787bc29e85d92c81388b9d402e42c540d5a8cce6af76cb9774491674460e",
+          "author": "bob",
+          "tags": [
+            "arch",
+            "aur",
+            "linux",
+            "rolling"
+          ],
+          "snippet": "Just slapped together the latest Arch kernel with a handful of AUR patches for my V2R2 laptop – sm..."
+        },
+        {
+          "id": "0c7556f2801dfe594bc37c80b465e5c59bdb5347d0a5253d72efdbb0dbe47721",
+          "author": "erin",
+          "tags": [
+            "5g",
+            "gardening",
+            "health",
+            "homesteading",
+            "radio",
+            "solar"
+          ],
+          "snippet": "Just got the new solar panel wired and the drip system humming again. The garden’s thriving, but t..."
+        }
+      ]
+    },
+    "carol": {
+      "feed": [
+        {
+          "id": "9f08a663674b56610eb57ba956b060443f9465e0518ffbb417887016ba255889",
+          "author": "carol",
+          "tags": [
+            "arch",
+            "automation",
+            "gardening",
+            "linux",
+            "solar"
+          ],
+          "snippet": "Just hooked up a solar‑powered pump for my tomato drip system using a little Arduino‑ish board. ..."
+        },
+        {
+          "id": "3c8c466c5907ac44d2b9073fd3d1c38a10c12ca81beefcbf43947a890ec9447a",
+          "author": "alice",
+          "tags": [
+            "debian",
+            "kernel",
+            "raspberrypi",
+            "sysadmin",
+            "zfs"
+          ],
+          "snippet": "Spent the weekend cross‑compiling the Debian 13 6.6 kernel for my Pi 5 with native ZFS support..."
+        },
+        {
+          "id": "e13e03f36c054aa51fda4fdc5ce47ca1e24a8a6c4164b46a8faf9b6286a93188",
+          "author": "dana",
+          "tags": [
+            "5g",
+            "privacy",
+            "research",
+            "security"
+          ],
+          "snippet": "The latest 5G rollout hype masks a persistent lack of transparent security audits. Independent resea..."
+        },
+        {
+          "id": "3b1e787bc29e85d92c81388b9d402e42c540d5a8cce6af76cb9774491674460e",
+          "author": "bob",
+          "tags": [
+            "arch",
+            "aur",
+            "linux",
+            "rolling"
+          ],
+          "snippet": "Just slapped together the latest Arch kernel with a handful of AUR patches for my V2R2 laptop – sm..."
+        },
+        {
+          "id": "0c7556f2801dfe594bc37c80b465e5c59bdb5347d0a5253d72efdbb0dbe47721",
+          "author": "erin",
+          "tags": [
+            "5g",
+            "gardening",
+            "health",
+            "homesteading",
+            "radio",
+            "solar"
+          ],
+          "snippet": "Just got the new solar panel wired and the drip system humming again. The garden’s thriving, but t..."
+        }
+      ],
+      "trustTop": {
+        "alice": 0.975,
+        "bob": 0.7000000000000001,
+        "carol": 1,
+        "dana": 0.9
+      }
+    },
+    "dana": {
+      "feed": [
+        {
+          "id": "9f08a663674b56610eb57ba956b060443f9465e0518ffbb417887016ba255889",
+          "author": "carol",
+          "tags": [
+            "arch",
+            "automation",
+            "gardening",
+            "linux",
+            "solar"
+          ],
+          "snippet": "Just hooked up a solar‑powered pump for my tomato drip system using a little Arduino‑ish board. ..."
+        },
+        {
+          "id": "3c8c466c5907ac44d2b9073fd3d1c38a10c12ca81beefcbf43947a890ec9447a",
+          "author": "alice",
+          "tags": [
+            "debian",
+            "kernel",
+            "raspberrypi",
+            "sysadmin",
+            "zfs"
+          ],
+          "snippet": "Spent the weekend cross‑compiling the Debian 13 6.6 kernel for my Pi 5 with native ZFS support..."
+        },
+        {
+          "id": "e13e03f36c054aa51fda4fdc5ce47ca1e24a8a6c4164b46a8faf9b6286a93188",
+          "author": "dana",
+          "tags": [
+            "5g",
+            "privacy",
+            "research",
+            "security"
+          ],
+          "snippet": "The latest 5G rollout hype masks a persistent lack of transparent security audits. Independent resea..."
+        },
+        {
+          "id": "3b1e787bc29e85d92c81388b9d402e42c540d5a8cce6af76cb9774491674460e",
+          "author": "bob",
+          "tags": [
+            "arch",
+            "aur",
+            "linux",
+            "rolling"
+          ],
+          "snippet": "Just slapped together the latest Arch kernel with a handful of AUR patches for my V2R2 laptop – sm..."
+        },
+        {
+          "id": "0c7556f2801dfe594bc37c80b465e5c59bdb5347d0a5253d72efdbb0dbe47721",
+          "author": "erin",
+          "tags": [
+            "5g",
+            "gardening",
+            "health",
+            "homesteading",
+            "radio",
+            "solar"
+          ],
+          "snippet": "Just got the new solar panel wired and the drip system humming again. The garden’s thriving, but t..."
+        }
+      ],
+      "trustTop": {
+        "bob": 0.7,
+        "carol": 1,
+        "dana": 1
+      }
+    },
+    "dave": {
+      "feed": [
+        {
+          "id": "9f08a663674b56610eb57ba956b060443f9465e0518ffbb417887016ba255889",
+          "author": "carol",
+          "tags": [
+            "arch",
+            "automation",
+            "gardening",
+            "linux",
+            "solar"
+          ],
+          "snippet": "Just hooked up a solar‑powered pump for my tomato drip system using a little Arduino‑ish board. ..."
+        },
+        {
+          "id": "3c8c466c5907ac44d2b9073fd3d1c38a10c12ca81beefcbf43947a890ec9447a",
+          "author": "alice",
+          "tags": [
+            "debian",
+            "kernel",
+            "raspberrypi",
+            "sysadmin",
+            "zfs"
+          ],
+          "snippet": "Spent the weekend cross‑compiling the Debian 13 6.6 kernel for my Pi 5 with native ZFS support..."
+        },
+        {
+          "id": "e13e03f36c054aa51fda4fdc5ce47ca1e24a8a6c4164b46a8faf9b6286a93188",
+          "author": "dana",
+          "tags": [
+            "5g",
+            "privacy",
+            "research",
+            "security"
+          ],
+          "snippet": "The latest 5G rollout hype masks a persistent lack of transparent security audits. Independent resea..."
+        },
+        {
+          "id": "3b1e787bc29e85d92c81388b9d402e42c540d5a8cce6af76cb9774491674460e",
+          "author": "bob",
+          "tags": [
+            "arch",
+            "aur",
+            "linux",
+            "rolling"
+          ],
+          "snippet": "Just slapped together the latest Arch kernel with a handful of AUR patches for my V2R2 laptop – sm..."
+        },
+        {
+          "id": "0c7556f2801dfe594bc37c80b465e5c59bdb5347d0a5253d72efdbb0dbe47721",
+          "author": "erin",
+          "tags": [
+            "5g",
+            "gardening",
+            "health",
+            "homesteading",
+            "radio",
+            "solar"
+          ],
+          "snippet": "Just got the new solar panel wired and the drip system humming again. The garden’s thriving, but t..."
+        }
+      ]
+    },
+    "erin": {
+      "feed": [
+        {
+          "id": "9f08a663674b56610eb57ba956b060443f9465e0518ffbb417887016ba255889",
+          "author": "carol",
+          "tags": [
+            "arch",
+            "automation",
+            "gardening",
+            "linux",
+            "solar"
+          ],
+          "snippet": "Just hooked up a solar‑powered pump for my tomato drip system using a little Arduino‑ish board. ..."
+        },
+        {
+          "id": "3c8c466c5907ac44d2b9073fd3d1c38a10c12ca81beefcbf43947a890ec9447a",
+          "author": "alice",
+          "tags": [
+            "debian",
+            "kernel",
+            "raspberrypi",
+            "sysadmin",
+            "zfs"
+          ],
+          "snippet": "Spent the weekend cross‑compiling the Debian 13 6.6 kernel for my Pi 5 with native ZFS support..."
+        },
+        {
+          "id": "e13e03f36c054aa51fda4fdc5ce47ca1e24a8a6c4164b46a8faf9b6286a93188",
+          "author": "dana",
+          "tags": [
+            "5g",
+            "privacy",
+            "research",
+            "security"
+          ],
+          "snippet": "The latest 5G rollout hype masks a persistent lack of transparent security audits. Independent resea..."
+        },
+        {
+          "id": "3b1e787bc29e85d92c81388b9d402e42c540d5a8cce6af76cb9774491674460e",
+          "author": "bob",
+          "tags": [
+            "arch",
+            "aur",
+            "linux",
+            "rolling"
+          ],
+          "snippet": "Just slapped together the latest Arch kernel with a handful of AUR patches for my V2R2 laptop – sm..."
+        },
+        {
+          "id": "0c7556f2801dfe594bc37c80b465e5c59bdb5347d0a5253d72efdbb0dbe47721",
+          "author": "erin",
+          "tags": [
+            "5g",
+            "gardening",
+            "health",
+            "homesteading",
+            "radio",
+            "solar"
+          ],
+          "snippet": "Just got the new solar panel wired and the drip system humming again. The garden’s thriving, but t..."
+        }
+      ]
+    }
+  },
+  "invariants": {
+    "nanTrust": false,
+    "engineErrorsByModule": {
+      "comment": 1
+    },
+    "notificationsPerPersona": {
+      "alice": 0,
+      "bob": 0,
+      "carol": 0,
+      "dana": 0,
+      "dave": 0,
+      "erin": 0
+    },
+    "notificationsHourly": {
+      "alice": {},
+      "bob": {},
+      "carol": {},
+      "dana": {},
+      "dave": {},
+      "erin": {}
+    }
+  }
+}

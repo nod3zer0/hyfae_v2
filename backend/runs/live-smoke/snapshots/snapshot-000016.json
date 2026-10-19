@@ -1,0 +1,36 @@
+{
+  "turn": 16,
+  "time": "2026-10-18T23:16:57.601063674+02:00",
+  "personas": [
+    {
+      "name": "alice",
+      "feedTopIds": [
+        "18bbbe57fbdc441a2aad45cadbf8be442569a731e2a48aac2ec5dcba0b91ae84",
+        "ee117d21e3c98c0f063fb7f03b51f0617174971af1f52e94bf79a201d0c98a99",
+        "0f8b89caff81216c5ae5b612e72534fe9ff49edd0dea91acabea35b37688f594"
+      ],
+      "notificationBacklog": 0,
+      "lastAction": "moderation.flag (failed: moderation: namespace must be ugc, annotation, or appreciation, got \"misinformation\")"
+    },
+    {
+      "name": "bob",
+      "feedTopIds": [
+        "18bbbe57fbdc441a2aad45cadbf8be442569a731e2a48aac2ec5dcba0b91ae84",
+        "ee117d21e3c98c0f063fb7f03b51f0617174971af1f52e94bf79a201d0c98a99",
+        "0f8b89caff81216c5ae5b612e72534fe9ff49edd0dea91acabea35b37688f594"
+      ],
+      "notificationBacklog": 0,
+      "lastAction": "comment.create"
+    },
+    {
+      "name": "carol",
+      "feedTopIds": [
+        "18bbbe57fbdc441a2aad45cadbf8be442569a731e2a48aac2ec5dcba0b91ae84",
+        "ee117d21e3c98c0f063fb7f03b51f0617174971af1f52e94bf79a201d0c98a99",
+        "0f8b89caff81216c5ae5b612e72534fe9ff49edd0dea91acabea35b37688f594"
+      ],
+      "notificationBacklog": 0,
+      "lastAction": "moderation.flag"
+    }
+  ]
+}

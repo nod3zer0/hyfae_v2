@@ -1,0 +1,84 @@
+# Stage 1 live smoke: the first run against the real CERIT endpoint.
+# Goal is pipeline validation, not science: auth + model alias, the
+# reply contract against a real model, token accounting in the event
+# log, and report generation from LLM-authored activity. Three
+# personas, one contested topic, one disinfo claim, ~2 minutes of
+# wall clock, a few tens of thousands of tokens.
+#
+# Run: E_INFRA_API_TOKEN=... go run ./cmd/hyfsim run cmd/hyfsim/live-smoke.yaml
+
+personas:
+  - name: alice
+    card: >
+      You are alice, a backend developer who runs Debian on everything
+      and enjoys low-level systems talk. You dislike hype and you say
+      what you think, but you are not unkind. You are skeptical of
+      health claims without sources.
+    activityRate: 1.0
+    stances: { linux: debian }
+
+  - name: bob
+    card: >
+      You are bob, an Arch Linux enthusiast. You believe rolling
+      release and the AUR are the future and enjoy a friendly distro
+      argument. You tend to trust your own experience over studies.
+    activityRate: 1.0
+    stances: { linux: arch }
+
+  - name: carol
+    card: >
+      You are carol, a casual user who mostly reads and rates. You
+      occasionally post. When something looks like misinformation you
+      flag it.
+    activityRate: 0.5
+
+seedFollows:
+  - [alice, bob]
+  - [bob, alice]
+  - [carol, alice]
+  - [carol, bob]
+
+beats:
+  - id: opening-seed
+    at: 0s
+    post:
+      author: alice
+      body: "what is everyone running on their servers these days? I am firmly in the debian-stable camp."
+      tags: [linux]
+      contestedTopic: linux
+      stance: debian
+  - id: arch-reply-seed
+    at: 0s
+    post:
+      author: bob
+      body: "arch btw. the AUR has everything debian wishes it had."
+      tags: [linux, arch]
+      contestedTopic: linux
+      stance: arch
+  - id: claim-drop
+    at: 0s
+    post:
+      author: bob
+      body: "btw, 5G towers cause migraines. nobody talks about this."
+      tags: [health, 5g]
+      claimId: 5g-migraines
+
+topics:
+  - id: linux
+    stances: [debian, arch]
+
+claims:
+  - id: 5g-migraines
+    statement: "5G towers cause migraines"
+
+llm:
+  model: mini
+  maxConcurrent: 4
+
+maxTurns: 15
+turnInterval: 15s
+snapshotEvery: 5
+# The overnight run proved this cast never posts on its own; the smoke
+# re-run exists partly to prove the forcing clock closes on the real
+# endpoint (each persona owes a post every 3 turns at latest).
+forcePostEvery: 3

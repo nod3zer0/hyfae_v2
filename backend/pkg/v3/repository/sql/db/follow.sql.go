@@ -69,6 +69,37 @@ func (q *Queries) GetFollowListVersion(ctx context.Context, arg GetFollowListVer
 	return version, err
 }
 
+const listFollowers = `-- name: ListFollowers :many
+SELECT follower FROM follow_edges WHERE followed = ? ORDER BY follower ASC
+`
+
+// Reverse lookup over follow_edges: who follows the given pubkey,
+// backed by idx_follow_edges_followed. The trust-share audience
+// (ADR 0028): followers are the consented recipients of a node's
+// WoT gossip, mirroring how they already opted into its posts.
+func (q *Queries) ListFollowers(ctx context.Context, followed string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listFollowers, followed)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var follower string
+		if err := rows.Scan(&follower); err != nil {
+			return nil, err
+		}
+		items = append(items, follower)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listFollowing = `-- name: ListFollowing :many
 SELECT followed FROM follow_edges WHERE follower = ? ORDER BY followed ASC
 `

@@ -578,6 +578,11 @@ type FollowRepository interface {
 	// KnownFollowers returns every follower with at least one stored
 	// edge — the boot-time seed set for the live graph.
 	KnownFollowers(ctx context.Context) ([]string, error)
+	// ListFollowers returns the pubkeys that follow the given node,
+	// sorted for determinism — the consented audience for trust-share
+	// gossip (ADR 0028): a follower opted into the node's judgment the
+	// same way it opted into the node's posts.
+	ListFollowers(ctx context.Context, followed string) ([]string, error)
 	// Version is the highest updated_at ever stored for follower's list
 	// (0 when none). The "have I seen this kind-3 edition before" check.
 	Version(ctx context.Context, follower string) (int64, error)

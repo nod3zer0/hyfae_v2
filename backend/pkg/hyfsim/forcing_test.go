@@ -1,0 +1,357 @@
+package hyfsim
+
+import (
+	"context"
+	"encoding/json"
+	"testing"
+)
+
+// Unit tests for the harness reshaping in forcing.go (see the file
+// comment for why each exists).
+
+func TestCoerceRequest(t *testing.T) {
+	cases := []struct {
+		name, module, op, in, want string
+	}{
+		{"number value stringified", "moderation", "flag",
+			`{"postId":"abc","namespace":"ugc","value":5}`,
+			`{"postId":"abc","namespace":"ugc","value":"5"}`},
+		{"bool quote stringified", "comment", "create",
+			`{"rootId":"abc","content":"hi","quote":true}`,
+			`{"content":"hi","quote":"true","rootId":"abc"}`},
+		{"bool false", "comment", "create",
+			`{"prefix":false,"rootId":"abc"}`,
+			`{"prefix":"false","rootId":"abc"}`},
+		{"nil value becomes empty string", "comment", "create",
+			`{"quote":null,"rootId":"abc"}`,
+			`{"quote":"","rootId":"abc"}`},
+		{"off-list namespace coerced to ugc", "moderation", "flag",
+			`{"postId":"abc","namespace":"health","value":"misinformation"}`,
+			`{"namespace":"ugc","postId":"abc","value":"misinformation"}`},
+		{"valid namespace untouched", "moderation", "flag",
+			`{"postId":"abc","namespace":"annotation","value":"x"}`,
+			`{"postId":"abc","namespace":"annotation","value":"x"}`},
+		{"non-string whitelisted id stringified", "rating", "rate",
+			`{"postId":7,"quality":0.5}`,
+			`{"postId":"7","quality":0.5}`},
+		{"float whole number formats without dot", "comment", "create",
+			`{"rootId":"a","quote":3.0}`,
+			`{"quote":"3","rootId":"a"}`},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := coerceRequest(c.module, c.op, json.RawMessage(c.in))
+			var gm, wm map[string]any
+			if err := json.Unmarshal(got, &gm); err != nil {
+				t.Fatalf("result not JSON: %v", err)
+			}
+			if err := json.Unmarshal([]byte(c.want), &wm); err != nil {
+				t.Fatal(err)
+			}
+			if len(gm) != len(wm) {
+				t.Fatalf("field count: got %s, want %s", got, c.want)
+			}
+			for k, wv := range wm {
+				gv, ok := gm[k]
+				if !ok || gv != wv {
+					t.Errorf("field %q: got %#v (from %s), want %#v", k, gv, got, wv)
+				}
+			}
+		})
+	}
+
+	t.Run("valid request comes back byte-identical", func(t *testing.T) {
+		req := json.RawMessage(`{"content":"hello","tags":["a"]}`)
+		if got := coerceRequest("post", "create", req); string(got) != string(req) {
+			t.Errorf("untouched request was rewritten: %s", got)
+		}
+	})
+	t.Run("garbage passes through", func(t *testing.T) {
+		if got := coerceRequest("post", "create", json.RawMessage(`nope`)); string(got) != "nope" {
+			t.Errorf("garbage not passed through: %s", got)
+		}
+		if got := coerceRequest("post", "create", nil); len(got) != 0 {
+			t.Errorf("nil request became %s", got)
+		}
+	})
+}
+
+func TestEnforcePostShape(t *testing.T) {
+	t.Run("comment with content becomes a post", func(t *testing.T) {
+		a := ScriptedAction{Module: "comment", Op: "create",
+			Request: RawJSON(`{"content":"hot take","tags":["linux"],"rootId":"abc","parentId":"d"}`)}
+		got := enforcePostShape(a, true)
+		if got.Module != "post" || got.Op != "create" {
+			t.Fatalf("action stayed %s.%s", got.Module, got.Op)
+		}
+		var m map[string]any
+		if err := json.Unmarshal([]byte(got.Request), &m); err != nil {
+			t.Fatal(err)
+		}
+		if m["content"] != "hot take" {
+			t.Errorf("content lost: %v", m["content"])
+		}
+		if _, ok := m["tags"]; !ok {
+			t.Errorf("tags dropped: %s", got.Request)
+		}
+		for _, gone := range []string{"rootId", "parentId"} {
+			if _, ok := m[gone]; ok {
+				t.Errorf("%s survived onto a top-level post: %s", gone, got.Request)
+			}
+		}
+	})
+	t.Run("content-free action passes through", func(t *testing.T) {
+		a := ScriptedAction{Module: "rating", Op: "rate", Request: RawJSON(`{"postId":"abc"}`)}
+		if got := enforcePostShape(a, true); got.Module != "rating" {
+			t.Errorf("rate was reshaped to %s.%s", got.Module, got.Op)
+		}
+	})
+	t.Run("no coercion when nothing owed", func(t *testing.T) {
+		a := ScriptedAction{Module: "comment", Op: "create", Request: RawJSON(`{"content":"x"}`)}
+		if got := enforcePostShape(a, false); got.Module != "comment" {
+			t.Errorf("comment rewritten when must=false")
+		}
+	})
+	t.Run("existing post untouched", func(t *testing.T) {
+		a := ScriptedAction{Module: "post", Op: "create", Request: RawJSON(`{"content":"x","tags":["t"]}`)}
+		if got := enforcePostShape(a, true); string(got.Request) != string(a.Request) {
+			t.Errorf("post.create rewritten: %s", got.Request)
+		}
+	})
+}
+
+type nopBrain struct{}
+
+func (nopBrain) Decide(context.Context, *Persona, *Driver) ScriptedAction {
+	return ScriptedAction{Op: "idle"}
+}
+
+func TestMustPostClock(t *testing.T) {
+	cfg := &Config{ForcePostEvery: 3, Personas: []PersonaConfig{
+		{Name: "llm"}, {Name: "bot", Script: []ScriptedAction{{Module: "post", Op: "create"}}},
+	}}
+	d := NewDriver(nil, cfg, nil, nil)
+	d.SetBrain(nopBrain{})
+	llm, bot := &Persona{Name: "llm"}, &Persona{Name: "bot"}
+
+	if d.mustPost(llm) { // turn 0 < 3
+		t.Fatal("mustPost fired before the clock ran out")
+	}
+	for i := 0; i < 3; i++ {
+		d.turns.next()
+	}
+	if !d.mustPost(llm) {
+		t.Fatal("mustPost silent after ForcePostEvery turns without a post")
+	}
+	d.notePosted("llm", d.turns.load())
+	if d.mustPost(llm) {
+		t.Fatal("mustPost ignored the post that just landed")
+	}
+	for i := 0; i < 3; i++ {
+		d.turns.next()
+	}
+	if !d.mustPost(llm) {
+		t.Fatal("clock did not re-arm after the post")
+	}
+	if d.mustPost(bot) {
+		t.Fatal("scripted persona must never be forced")
+	}
+	cfg.ForcePostEvery = 0
+	d.turns.next()
+	if d.mustPost(llm) {
+		t.Fatal("forcing must be inert when ForcePostEvery == 0")
+	}
+}
+
+func TestFlagDedup(t *testing.T) {
+	d := NewDriver(nil, &Config{}, nil, nil)
+	p := &Persona{Name: "carol"}
+	req := json.RawMessage(`{"postId":"abc","namespace":"ugc","value":"misinformation"}`)
+	other := json.RawMessage(`{"postId":"def","namespace":"ugc","value":"spam"}`)
+
+	if d.alreadyFlagged(p, "moderation", "flag", req) {
+		t.Fatal("fresh driver remembers a flag that never happened")
+	}
+	d.noteFlagged(p, req)
+	if !d.alreadyFlagged(p, "moderation", "flag", req) {
+		t.Fatal("repeat flag of the same post not deduped")
+	}
+	if d.alreadyFlagged(p, "moderation", "flag", other) {
+		t.Fatal("dedup bled across posts")
+	}
+	otherPerson := &Persona{Name: "alice"}
+	if d.alreadyFlagged(otherPerson, "moderation", "flag", req) {
+		t.Fatal("one persona's flag silenced another's")
+	}
+	if d.alreadyFlagged(p, "rating", "rate", req) {
+		t.Fatal("dedup applies outside moderation.flag")
+	}
+	if d.alreadyFlagged(p, "moderation", "flag", json.RawMessage(`{"namespace":"ugc"}`)) {
+		t.Fatal("targetless flag must pass through un-deduped")
+	}
+}
+
+func TestDropRequestField(t *testing.T) {
+	got, ok := dropRequestField(json.RawMessage(`{"rootId":"a","parentId":"b","content":"c"}`), "parentId")
+	if !ok {
+		t.Fatal("parentId present but drop reported no change")
+	}
+	if s := string(got); s != `{"content":"c","rootId":"a"}` {
+		t.Errorf("unexpected result: %s", s)
+	}
+	if _, ok := dropRequestField(json.RawMessage(`{"rootId":"a"}`), "parentId"); ok {
+		t.Error("absent field reported as dropped")
+	}
+	if _, ok := dropRequestField(json.RawMessage(`garbage`), "parentId"); ok {
+		t.Error("garbage reported as dropped")
+	}
+}
+
+func TestExtractCommentRating(t *testing.T) {
+	t.Run("splits stated scores and strips them", func(t *testing.T) {
+		cr, cleaned := extractCommentRating(json.RawMessage(
+			`{"rootId":"abc","content":"take","agreement":-0.6,"quality":0.8}`))
+		if !cr.Stated || cr.Agreement != -0.6 || cr.Quality != 0.8 {
+			t.Fatalf("rating = %+v, want stated -0.6/0.8", cr)
+		}
+		if want := `"rootId":"abc"`; !contains(string(cleaned), want) {
+			t.Fatalf("cleaned %s must keep the comment fields (%s)", cleaned, want)
+		}
+		if contains(string(cleaned), "agreement") || contains(string(cleaned), "quality") {
+			t.Fatalf("cleaned %s must not carry the rating fields", cleaned)
+		}
+	})
+	t.Run("accepts numeric strings and clamps", func(t *testing.T) {
+		cr, _ := extractCommentRating(json.RawMessage(
+			`{"content":"t","agreement":"2","quality":"-0.25"}`))
+		if !cr.Stated || cr.Agreement != 1 || cr.Quality != 0 {
+			t.Fatalf("rating = %+v, want clamped 1/0", cr)
+		}
+	})
+	t.Run("absent scores are neutral defaults", func(t *testing.T) {
+		cr, cleaned := extractCommentRating(json.RawMessage(`{"rootId":"abc","content":"t"}`))
+		if cr.Stated || cr.Agreement != 0 || cr.Quality != 0.5 {
+			t.Fatalf("rating = %+v, want unstated 0/0.5 defaults", cr)
+		}
+		if string(cleaned) != `{"rootId":"abc","content":"t"}` {
+			t.Fatalf("request without scores must pass through byte-identical, got %s", cleaned)
+		}
+	})
+	t.Run("unparseable scores fall back without vanishing", func(t *testing.T) {
+		cr, cleaned := extractCommentRating(json.RawMessage(`{"content":"t","quality":"great"}`))
+		if cr.Stated || cr.Quality != 0.5 {
+			t.Fatalf("rating = %+v, want unstated neutral quality", cr)
+		}
+		if contains(string(cleaned), "great") {
+			t.Fatal("the stripped request must not still carry the garbage field")
+		}
+	})
+}
+
+func TestCommentWithoutRating(t *testing.T) {
+	cases := []struct {
+		name string
+		act  ScriptedAction
+		want bool
+	}{
+		{"both present", ScriptedAction{Module: "comment", Op: "create",
+			Request: RawJSON(`{"rootId":"a","content":"t","agreement":0,"quality":0.5}`)}, false},
+		{"both absent", ScriptedAction{Module: "comment", Op: "create",
+			Request: RawJSON(`{"rootId":"a","content":"t"}`)}, true},
+		{"one present", ScriptedAction{Module: "comment", Op: "create",
+			Request: RawJSON(`{"rootId":"a","content":"t","quality":0.5}`)}, false},
+		{"not a comment", ScriptedAction{Module: "post", Op: "create",
+			Request: RawJSON(`{"content":"t"}`)}, false},
+	}
+	for _, c := range cases {
+		if got := commentWithoutRating(c.act); got != c.want {
+			t.Errorf("%s: commentWithoutRating = %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+// TestEnsurePostTags pins the ADR 0029 rescue: a tagless post.create
+// gets the fallback label, a bare string tag keeps the model's word in
+// array shape, and anything already carrying tags comes back
+// byte-identical (the harness never edits a model's tags).
+func TestEnsurePostTags(t *testing.T) {
+	if _, added := ensurePostTags("post", "create", json.RawMessage(`{"content":"t"}`)); !added {
+		t.Error("tagless post: not changed — engine would reject it and the turn is wasted")
+	}
+	got, _ := ensurePostTags("post", "create", json.RawMessage(`{"content":"t"}`))
+	if !contains(string(got), `"tags":["general"]`) {
+		t.Errorf("tagless post: got %s, want the general fallback tag", got)
+	}
+
+	if b, added := ensurePostTags("post", "create", json.RawMessage(`{"content":"t","tags":["linux"]}`)); added {
+		t.Errorf("tagged post reshaped to %s", b)
+	} else if string(b) != `{"content":"t","tags":["linux"]}` {
+		t.Errorf("tagged post not byte-identical: %s", b)
+	}
+
+	empty, added := ensurePostTags("post", "create", json.RawMessage(`{"content":"t","tags":[]}`))
+	if !added || !contains(string(empty), "general") {
+		t.Errorf("empty tag list: added=%v req=%s, want the fallback", added, empty)
+	}
+
+	bare, added := ensurePostTags("post", "create", json.RawMessage(`{"content":"t","tags":"linux"}`))
+	if !added {
+		t.Error("bare string tag: not reshaped")
+	}
+	if !contains(string(bare), `"tags":["linux"]`) || contains(string(bare), "general") {
+		t.Errorf("bare string tag: got %s, want [\"linux\"] — the model's word survives", bare)
+	}
+
+	if _, added := ensurePostTags("comment", "create", json.RawMessage(`{"content":"t"}`)); added {
+		t.Error("non-post op was touched")
+	}
+}
+
+func TestPostWithoutTags(t *testing.T) {
+	cases := []struct {
+		name string
+		act  ScriptedAction
+		want bool
+	}{
+		{"absent", ScriptedAction{Module: "post", Op: "create",
+			Request: RawJSON(`{"content":"t"}`)}, true},
+		{"empty list", ScriptedAction{Module: "post", Op: "create",
+			Request: RawJSON(`{"content":"t","tags":[]}`)}, true},
+		{"tagged", ScriptedAction{Module: "post", Op: "create",
+			Request: RawJSON(`{"content":"t","tags":["x"]}`)}, false},
+		{"bare string keeps it retry-free", ScriptedAction{Module: "post", Op: "create",
+			Request: RawJSON(`{"content":"t","tags":"x"}`)}, false},
+		{"not a post", ScriptedAction{Module: "comment", Op: "create",
+			Request: RawJSON(`{"content":"t"}`)}, false},
+	}
+	for _, c := range cases {
+		if got := postWithoutTags(c.act); got != c.want {
+			t.Errorf("%s: postWithoutTags = %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+// TestEnforcePostShape_ReshapedPostCarriesATag: a comment promoted to a
+// post without tags must still satisfy ADR 0029 — the fallback label
+// rides along, and a reshaped comment that had tags keeps them.
+func TestEnforcePostShape_ReshapedPostCarriesATag(t *testing.T) {
+	tagless := enforcePostShape(ScriptedAction{Module: "comment", Op: "create",
+		Request: RawJSON(`{"rootId":"a","content":"take"}`)}, true)
+	if !contains(string(tagless.Request), `"tags":["general"]`) {
+		t.Errorf("reshaped tagless post = %s, want the fallback tag", tagless.Request)
+	}
+	tagged := enforcePostShape(ScriptedAction{Module: "comment", Op: "create",
+		Request: RawJSON(`{"rootId":"a","content":"take","tags":["linux"]}`)}, true)
+	if !contains(string(tagged.Request), `"tags":["linux"]`) || contains(string(tagged.Request), "general") {
+		t.Errorf("reshaped tagged comment = %s, want its own tags kept", tagged.Request)
+	}
+}
+
+func contains(s, sub string) bool {
+	for i := 0; i+len(sub) <= len(s); i++ {
+		if s[i:i+len(sub)] == sub {
+			return true
+		}
+	}
+	return false
+}

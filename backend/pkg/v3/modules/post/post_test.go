@@ -126,6 +126,39 @@ func TestPost_CreateThenFeedFindsItByTag(t *testing.T) {
 	}
 }
 
+// TestPost_CreateRequiresAtLeastOneTag pins ADR 0029: an untagged post
+// is invisible to the tag feed, the moderation tallies and community
+// tagging while still consuming follow-feed slots, so the create must
+// fail — and fail on the post-normalization tag set, because a tag that
+// normalizes away was never a tag.
+func TestPost_CreateRequiresAtLeastOneTag(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+
+	for _, tags := range [][]string{
+		nil,                            // absent
+		{},                             // present but empty
+		{"   ", "\t"},                  // normalize away to empties
+		{""},                           // explicit empty
+	} {
+		payload, _ := json.Marshal(post.CreateRequest{Content: "tagless take", Tags: tags})
+		if _, err := alice.engine.Handle(context.Background(), "post", "create", payload); err == nil {
+			t.Errorf("create with tags %#v: succeeded, want rejection", tags)
+		}
+	}
+
+	// One surviving tag is enough, and normalization still applies —
+	// the check gates, it does not pre-empt the normalizer.
+	var created post.CreateResponse
+	alice.handle(t, "create", post.CreateRequest{
+		Content: "tagged take",
+		Tags:    []string{"  Golang ", "golang", "   "},
+	}, &created)
+	if len(created.Note.Tags) != 1 || created.Note.Tags[0] != "golang" {
+		t.Fatalf("created note tags = %v, want the one normalized tag [golang]", created.Note.Tags)
+	}
+}
+
 func TestPost_CreatedNoteCarriesTheOriginalSignedEventBytes(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
 	alice := newUser(t, net)
@@ -153,15 +186,21 @@ func TestPost_CreatedNoteCarriesTheOriginalSignedEventBytes(t *testing.T) {
 	}
 }
 
-func TestPost_UntaggedFeedListsAllPosts(t *testing.T) {
+// TestPost_FilterlessFeedListsAllPosts: a feed request with neither a
+// tag nor an authors filter lists every held kind:1 post, whatever its
+// tags. (Since ADR 0029 a locally-created post always carries at least
+// one tag — the no-tag fixture this test used to prove with can no
+// longer be created; the point was always the request shape, not the
+// absence.)
+func TestPost_FilterlessFeedListsAllPosts(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
 	alice := newUser(t, net)
 	bob := newUser(t, net)
 
-	// One tagged, one untagged, one comment (a different kind): the
-	// no-authors-no-tag feed must list the first two and not the third.
+	// Two posts on two topics, one comment (a different kind): the
+	// no-authors-no-tag feed must list the posts and not the comment.
 	alice.handle(t, "create", post.CreateRequest{Content: "tagged", Tags: []string{"golang"}}, nil)
-	alice.handle(t, "create", post.CreateRequest{Content: "untagged"}, nil)
+	alice.handle(t, "create", post.CreateRequest{Content: "second post", Tags: []string{"nostr"}}, nil)
 
 	var created post.CreateResponse
 	alice.handle(t, "create", post.CreateRequest{Content: "root", Tags: []string{"golang"}}, &created)
@@ -182,7 +221,8 @@ func TestPost_UntaggedFeedListsAllPosts(t *testing.T) {
 	}
 
 	// The same untagged feed on another node that ingested the posts
-	// over the fake wire: ingestion alone (no follows, no tags) must be
+	// over the fake wire: ingestion alone (no follows, no filter on the
+	// request) must be
 	// enough to see them.
 	var bobFeed post.FeedResponse
 	bob.handle(t, "feed", post.FeedRequest{}, &bobFeed)
@@ -352,25 +392,32 @@ func TestPost_CreateSucceedsAsUnpublishedWhenTheSendFails(t *testing.T) {
 	}
 }
 
+// TestPost_SubscriberIngestsUntaggedPosts: ADR 0029 gates what this
+// node publishes, not what it receives — remote nodes are free to
+// publish untagged kind:1, and ticket 25's flip of the old
+// drop-untagged rule stands: the follow feed's authors filter surfaces
+// untagged posts, so ingesting them is no longer pure waste. Injected
+// over the wire (a locally-created untagged post is now impossible).
 func TestPost_SubscriberIngestsUntaggedPosts(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
 	alice := newUser(t, net)
 	bob := newUser(t, net)
 
-	var created post.CreateResponse
-	alice.handle(t, "create", post.CreateRequest{Content: "no tags here"}, &created)
-	if created.Note.ID == "" {
-		t.Fatal("created note has no ID")
+	evt := nostr.Event{
+		PubKey:    alice.pubkey(),
+		Kind:      post.Kind,
+		Content:   "no tags out there",
+		CreatedAt: nostr.Now(),
+	}
+	if err := alice.id.Signer.Sign(&evt); err != nil {
+		t.Fatalf("sign: %v", err)
+	}
+	if err := net.Publish(context.Background(), evt); err != nil {
+		t.Fatalf("publish: %v", err)
 	}
 
-	// Ticket 25 flipped the old drop-untagged rule: the follow feed's
-	// authors filter surfaces untagged posts, so persisting them is no
-	// longer pure waste. Both parties hold the note now.
-	if _, err := bob.store.Notes().Get(context.Background(), created.Note.ID); err != nil {
-		t.Fatalf("bob should have ingested alice's untagged post (the follow feed needs it): %v", err)
-	}
-	if _, err := alice.store.Notes().Get(context.Background(), created.Note.ID); err != nil {
-		t.Fatalf("alice's own untagged post should still be saved locally (her own authored record, not the broad-ingestion path): %v", err)
+	if _, err := bob.store.Notes().Get(context.Background(), evt.ID); err != nil {
+		t.Fatalf("bob should have ingested the remote untagged post (the follow feed needs it): %v", err)
 	}
 }
 
@@ -1171,8 +1218,8 @@ func TestPost_FeedFiltersByAuthors(t *testing.T) {
 
 	alice.handle(t, "create", post.CreateRequest{Content: "alice's tagged post", Tags: []string{"myco"}}, nil)
 	bob.handle(t, "create", post.CreateRequest{Content: "bob's tagged post", Tags: []string{"myco"}}, nil)
-	bob.handle(t, "create", post.CreateRequest{Content: "bob's other post"}, nil)
-	carol.handle(t, "create", post.CreateRequest{Content: "carol's post"}, nil)
+	bob.handle(t, "create", post.CreateRequest{Content: "bob's other post", Tags: []string{"offtopic"}}, nil)
+	carol.handle(t, "create", post.CreateRequest{Content: "carol's post", Tags: []string{"offtopic"}}, nil)
 
 	// Follows bob and carol: their three posts, not alice's own.
 	var feed post.FeedResponse
@@ -1269,7 +1316,7 @@ func TestPost_AttachContextRejectsAnUnknownPost(t *testing.T) {
 	bob := newUser(t, net)
 
 	var created post.CreateResponse
-	alice.handle(t, "create", post.CreateRequest{Content: "alice's post"}, &created)
+	alice.handle(t, "create", post.CreateRequest{Content: "alice's post", Tags: []string{"golang"}}, &created)
 
 	rev := repository.WikiRevision{
 		ID: "rev-1", DTag: "golang-basics", Title: "Golang Basics",
@@ -1816,6 +1863,7 @@ func TestPost_DeletePublishesKind5AndRemovesTheTree(t *testing.T) {
 	var edition post.CreateResponse
 	alice.handle(t, "create", post.CreateRequest{
 		Content:     "the translation",
+		Tags:        []string{"i18n"},
 		TranslateOf: created.Note.ID,
 		Lang:        "cs",
 	}, &edition)
@@ -1886,7 +1934,7 @@ func TestPost_DeleteRejectsForeignAndUnknownTargets(t *testing.T) {
 	bob := newUser(t, net)
 
 	var created post.CreateResponse
-	bob.handle(t, "create", post.CreateRequest{Content: "bob's words"}, &created)
+	bob.handle(t, "create", post.CreateRequest{Content: "bob's words", Tags: []string{"misc"}}, &created)
 
 	payload, _ := json.Marshal(post.DeleteRequest{ID: created.Note.ID})
 	if _, err := alice.engine.Handle(context.Background(), "post", "delete", payload); err == nil {
@@ -1920,7 +1968,7 @@ func TestPost_DeleteAppliesLocallyWhenPublishFails(t *testing.T) {
 	defer e.Shutdown(context.Background())
 
 	var created post.CreateResponse
-	payload, _ := json.Marshal(post.CreateRequest{Content: "hi"})
+	payload, _ := json.Marshal(post.CreateRequest{Content: "hi", Tags: []string{"misc"}})
 	out, err := e.Handle(context.Background(), "post", "create", payload)
 	if err != nil {
 		t.Fatalf("Handle(create): %v", err)

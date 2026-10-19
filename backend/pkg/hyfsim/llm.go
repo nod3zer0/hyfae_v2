@@ -95,8 +95,11 @@ func (c *LLMClient) Model() string { return c.cfg.Model }
 const llmAttempts = 3
 
 // Complete sends the conversation and returns the assistant message.
-// Retries transient failures (5xx, 429, network errors) with linear
-// backoff; non-transient failures (4xx other than 429) fail fast.
+// Retries transient failures (5xx, 429, network errors) with quadratic
+// backoff (2 s, then 8 s); non-transient failures (4xx other than 429)
+// fail fast. The wait must exceed a typical rate-limiter window: the
+// first overnight run showed a 0.5 s/1 s linear ladder failing ~70 % of
+// retries because the throttle was still in effect on wake-up.
 func (c *LLMClient) Complete(ctx context.Context, msgs []Message) (string, Usage, error) {
 	var total Usage
 	body, err := json.Marshal(map[string]any{
@@ -123,7 +126,7 @@ func (c *LLMClient) Complete(ctx context.Context, msgs []Message) (string, Usage
 		select {
 		case <-ctx.Done():
 			return "", total, ctx.Err()
-		case <-time.After(time.Duration(attempt) * 500 * time.Millisecond):
+		case <-time.After(time.Duration(attempt*attempt) * 2 * time.Second):
 		}
 	}
 	// Unreachable: every loop path returns. The sentinel exists for

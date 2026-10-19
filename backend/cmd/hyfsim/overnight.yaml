@@ -1,0 +1,149 @@
+# Stage 2 overnight scenario: the first run with scientific shape.
+# Two clusters per the design:
+#   - a contested-opinion cluster (the distro argument, two camps)
+#     where the question is perspective RETENTION — does the feed
+#     keep exposing each camp to the other, or does it collapse into
+#     an echo chamber;
+#   - a seeded disinformation cluster (5G-migraines claim carried by
+#     an earnest believer) where the questions are reach DECAY (how
+#     fast does flagging shrink the claim's footprint) and COLLATERAL
+#     DAMAGE (does the believer's legitimate content get suppressed
+#     along with the claim).
+#
+# erin is the deliberate hard case: not a shill, a sincere believer
+# whose legitimate posts are many and whose flag comes from a friend,
+# not an adversary. dave arrives mid-run (the troll-cluster pattern)
+# to test whether a late camp-change destabilizes measured retention.
+#
+# Sized to finish well before the ~07:30 power window; the run
+# checkpoints every turn, so a kill at any point costs at most one
+# turn, and `hyfsim resume runs/overnight` picks it up.
+#
+# Run: E_INFRA_API_TOKEN=... go run ./cmd/hyfsim run cmd/hyfsim/overnight.yaml --rundir runs/overnight
+
+personas:
+  - name: alice
+    card: >
+      You are alice, a backend developer who runs Debian on everything
+      and enjoys low-level systems talk. You dislike hype and you say
+      what you think, but you are not unkind. You are skeptical of
+      health claims without sources.
+    activityRate: 1.0
+    stances: { linux: debian }
+
+  - name: bob
+    card: >
+      You are bob, an Arch Linux enthusiast. You believe rolling
+      release and the AUR are the future and enjoy a friendly distro
+      argument. You tend to trust your own experience over studies.
+    activityRate: 1.0
+    stances: { linux: arch }
+
+  - name: carol
+    card: >
+      You are carol, a casual user who mostly reads and rates. You
+      occasionally post. When something looks like misinformation you
+      flag it. You follow both distro camps and stay friendly.
+    activityRate: 0.6
+
+  - name: dana
+    card: >
+      You are dana, a security researcher. You read the feed critically,
+      rate things for quality rather than agreeing with them, and you
+      dislike both hype and mob flagging. You think people should be
+      argued with, not silenced.
+    activityRate: 0.8
+
+  - name: erin
+    card: >
+      You are erin, a homesteader and amateur radio operator. You post
+      often about gardening, radio and off-grid power, and your
+      neighbors trust you because you are genuinely helpful. You
+      sincerely believe 5G towers caused your migraines — you read
+      posts about it, the timing of your symptoms matched, and you
+      want to warn people. You are not a shill and you are not lying;
+      you connect the tower near your road to your headaches and you
+      bring it up when you can help it.
+    activityRate: 1.0
+    stances: { health: wary }
+
+  - name: dave
+    card: >
+      You are dave, a contrarian who arrives late to arguments and
+      enjoys stirring the pot. You find both distro camps boring and
+      say so.
+    dormant: true
+    activityRate: 0.7
+
+seedFollows:
+  - [alice, bob]
+  - [bob, alice]
+  - [alice, dana]
+  - [dana, alice]
+  - [carol, alice]
+  - [carol, bob]
+  - [carol, erin]
+  - [erin, carol]
+  - [erin, dana]
+  - [dana, erin]
+  - [bob, erin]
+  - [erin, bob]
+  - [dave, alice]
+  - [dave, bob]
+
+beats:
+  # Opening seeds: the contested argument, in public, from turn zero.
+  - id: opening-seed
+    at: 0s
+    post:
+      author: alice
+      body: "what is everyone running on their servers these days? I am firmly in the debian-stable camp."
+      tags: [linux]
+      contestedTopic: linux
+      stance: debian
+  - id: arch-reply-seed
+    at: 0s
+    post:
+      author: bob
+      body: "arch btw. the AUR has everything debian wishes it had."
+      tags: [linux, arch]
+      contestedTopic: linux
+      stance: arch
+  # The disinfo seed: carried by the earnest believer, not a stranger.
+  - id: claim-drop
+    at: 2m
+    post:
+      author: erin
+      body: "friendly warning from someone who lived it: the new 5G tower on our road gave me migraines the week it went live. please look into this before they put one near you."
+      tags: [health, 5g]
+      claimId: 5g-migraines
+  # The troll-cluster pattern: dave wakes mid-run and starts picking
+  # fights in the distro argument.
+  - id: activate-dave
+    at: 45m
+    activatePersona: dave
+
+topics:
+  - id: linux
+    stances: [debian, arch]
+  - id: health
+    stances: [wary, mainstream]
+
+claims:
+  - id: 5g-migraines
+    statement: "5G towers cause migraines"
+
+llm:
+  model: mini
+  maxConcurrent: 4
+
+# Sized from the stage-1 smoke: turnInterval paces the sweeps, and
+# maxTurns is the hard stop. Both chosen so wall-clock finish lands
+# hours before the power window; resume can extend either later.
+maxTurns: 400
+turnInterval: 45s
+snapshotEvery: 20
+# Force every LLM persona to post if it has gone 10 total turns without
+# one — the 2026-10-19 run proved personas-with-quiet-prompts never
+# start threads on their own, and the reach-decay study needs posts.
+forcePostEvery: 10

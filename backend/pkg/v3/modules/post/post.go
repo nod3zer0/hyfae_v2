@@ -250,7 +250,12 @@ func (p *Post) Validate() error {
 
 // CreateRequest asks to publish a new post.
 type CreateRequest struct {
-	Content string                    `json:"content"`
+	Content string `json:"content"`
+	// Tags carries the post's topics — at least one is required
+	// (ADR 0029). Tags are normalized (trimmed, lowercased, deduped,
+	// empties dropped), so the requirement is about surviving
+	// normalization: a request whose only tag is punctuation is a
+	// tagless request and the create fails.
 	Tags    []string                  `json:"tags"`
 	Media   []network.MediaAttachment `json:"media"`
 	// MentionsPostID optionally names one post this post references
@@ -594,6 +599,15 @@ func (p *Post) Operations() []module.Operation {
 // request error rather than an event no reader can follow back.
 func (p *Post) handleCreate(ctx context.Context, req CreateRequest) (CreateResponse, error) {
 	tags := normalizeTags(req.Tags)
+	// Every post must carry at least one tag (ADR 0029). Tags are what
+	// the tag feed, the moderation tallies and community tagging hang
+	// off; an untagged post is invisible to all of them while still
+	// consuming the follow feed's slots — the free-riding shape the
+	// trust system exists to make visible. Checked after normalization,
+	// because tags that normalize away were never tags.
+	if len(tags) == 0 {
+		return CreateResponse{}, fmt.Errorf("post: at least one tag is required")
+	}
 
 	evt := nostr.Event{
 		PubKey:    p.self,

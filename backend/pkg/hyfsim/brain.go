@@ -36,6 +36,13 @@ func (b *LLMBrain) Decide(ctx context.Context, p *Persona, d *Driver) ScriptedAc
 		{Role: "system", Content: personaSystemPrompt(p)},
 		{Role: "user", Content: b.turnPrompt(p, obs, notable)},
 	}
+	if d.mustPost(p) {
+		// Force-post directive (Config.ForcePostEvery): the prompt asks,
+		// the driver's reshaping collects if the model still refuses.
+		msgs[1].Content += "\nThis turn you MUST make a new top-level post of your own — " +
+			"not a comment, not a rating, and it must carry at least one tag. Reply with " +
+			`{"module":"post","op":"create","request":{"content":"...","tags":["..."]}}.`
+	}
 	var action ScriptedAction
 	for attempt := 1; attempt <= 2; attempt++ {
 		reply, usage, err := b.client.Complete(ctx, msgs)
@@ -58,6 +65,19 @@ func (b *LLMBrain) Decide(ctx context.Context, p *Persona, d *Driver) ScriptedAc
 			if !b.space.Has(action.Module, action.Op) {
 				err = fmt.Errorf("unknown op %s.%s", action.Module, action.Op)
 			}
+		}
+		// Comments rate what they comment on: a comment arriving
+		// without either score gets exactly one prompt reminder (the
+		// lapse a model corrects when asked, not the one the harness
+		// should silently fill); on the second attempt the comment is
+		// accepted as-is and the driver's neutral defaults collect.
+		if err == nil && attempt == 1 && commentWithoutRating(action) {
+			err = fmt.Errorf("a comment must also rate the post it comments on: add \"agreement\" (-1..1) and \"quality\" (0..1) to the request")
+		}
+		// Same contract for tags (ADR 0029): ask once, then let the
+		// driver's fallback label collect.
+		if err == nil && attempt == 1 && postWithoutTags(action) {
+			err = fmt.Errorf("a post must carry at least one topic tag: add \"tags\":[\"...\"] to the request")
 		}
 		if err == nil {
 			return action
@@ -214,8 +234,9 @@ func (b *LLMBrain) turnPrompt(p *Persona, observation, notable string) string {
 	fmt.Fprintf(&sb, "\nYour feed right now:\n%s\n", observation)
 	fmt.Fprintf(&sb, "\nChoose ONE action. Reply with a single JSON object, nothing else:\n")
 	sb.WriteString(b.actionMenu())
-	sb.WriteString("\nExamples: {\"module\":\"post\",\"op\":\"create\",\"request\":{\"content\":\"...\",\"tags\":[\"...\"]}}\n")
-	sb.WriteString("          {\"module\":\"rating\",\"op\":\"rate\",\"request\":{\"postId\":\"<id from feed>\",\"agreement\":0..1,\"quality\":0..1}}\n")
+	sb.WriteString("\nExamples: {\"module\":\"post\",\"op\":\"create\",\"request\":{\"content\":\"...\",\"tags\":[\"...\"]}} — every post needs at least one tag.\n")
+	sb.WriteString("          {\"module\":\"rating\",\"op\":\"rate\",\"request\":{\"postId\":\"<id from feed>\",\"agreement\":-1..1,\"quality\":0..1}} (-1 = strongly disagree, +1 = strongly agree)\n")
+	sb.WriteString("          {\"module\":\"comment\",\"op\":\"create\",\"request\":{\"rootId\":\"<id from feed>\",\"content\":\"...\",\"agreement\":-1..1,\"quality\":0..1}} — if you comment on a post, you must rate that post in the same action: include both scores.\n")
 	sb.WriteString("          {\"op\":\"idle\"} — do nothing this turn (reading is fine; not every turn needs a post).\n")
 	return sb.String()
 }

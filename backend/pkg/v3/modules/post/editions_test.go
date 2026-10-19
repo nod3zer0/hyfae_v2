@@ -64,7 +64,7 @@ func TestPost_CreateEditionEmitsMarkerTag(t *testing.T) {
 	alice.handle(t, "create", post.CreateRequest{Content: "let's go for a beer", Lang: "en", Tags: []string{"editionguard"}}, &original)
 
 	var edition post.CreateResponse
-	alice.handle(t, "create", post.CreateRequest{Content: "Pojdte na pivo.", Lang: "cs", TranslateOf: original.Note.ID}, &edition)
+	alice.handle(t, "create", post.CreateRequest{Content: "Pojdte na pivo.", Lang: "cs", Tags: []string{"editionguard"}, TranslateOf: original.Note.ID}, &edition)
 
 	evt := rawEvent(t, edition.Note)
 	if evt.Kind != 1 {
@@ -90,7 +90,7 @@ func TestPost_CreateWithoutTranslateOfEmitsNoETag(t *testing.T) {
 	alice := newUser(t, net)
 
 	var created post.CreateResponse
-	alice.handle(t, "create", post.CreateRequest{Content: "plain post", Lang: "cs"}, &created)
+	alice.handle(t, "create", post.CreateRequest{Content: "plain post", Lang: "cs", Tags: []string{"editionguard"}}, &created)
 
 	evt := rawEvent(t, created.Note)
 	for _, tag := range evt.Tags {
@@ -109,7 +109,7 @@ func TestPost_CreateEditionUnknownTargetIsRequestError(t *testing.T) {
 	alice := newUser(t, net)
 
 	var resp post.CreateResponse
-	err := alice.handleErr(t, "create", post.CreateRequest{Content: "translation of nothing", TranslateOf: "doesnotexist"}, &resp)
+	err := alice.handleErr(t, "create", post.CreateRequest{Content: "translation of nothing", Tags: []string{"editionguard"}, TranslateOf: "doesnotexist"}, &resp)
 	if err == nil {
 		t.Fatal("creating an edition of an unknown post must be a request error")
 	}

@@ -1,0 +1,57 @@
+{
+  "turn": 7,
+  "time": "2026-10-19T16:41:47.186627251+02:00",
+  "personas": [
+    {
+      "name": "alice",
+      "feedTopIds": [
+        "5551fabc18c585a5523483314ce0a20511b71ad253ad9b89c8bcdb29ac6db30a",
+        "aa74ef916380ccf00e4b7966434de7f196ad250ed0f08e585566ade64acca434",
+        "1b58af2b0b8658e2decdd0e5f8224d7fb7bb585c88ae38260dd9215ebd16720e",
+        "d716c32eb02c26d94a557d1cd81c36539205597056c773b207c9561a64f77605",
+        "54b20fb6bf41d93feab190ff97464de63fd017bf375586cc09c2114cd90914bf",
+        "c99a30152960ab931076de249b2e509dfd5f5896dccaa59f6bd3223713730070",
+        "e13b65eb2caf336d84961702376d78815941fe831b3701e880b14129c67e1f25",
+        "884dc03d6d3bac1ca22a2687a59fa9cfb27fc54c271bcb0d5c272718117cf5d9"
+      ],
+      "trustTop": {
+        "7d11c7e39d9e5de89685f62f00b054bf73364c5d2647940ca1db0769c5ccc891": 0.9
+      },
+      "notificationBacklog": 0,
+      "lastAction": "post.create"
+    },
+    {
+      "name": "bob",
+      "feedTopIds": [
+        "5551fabc18c585a5523483314ce0a20511b71ad253ad9b89c8bcdb29ac6db30a",
+        "aa74ef916380ccf00e4b7966434de7f196ad250ed0f08e585566ade64acca434",
+        "1b58af2b0b8658e2decdd0e5f8224d7fb7bb585c88ae38260dd9215ebd16720e",
+        "d716c32eb02c26d94a557d1cd81c36539205597056c773b207c9561a64f77605",
+        "54b20fb6bf41d93feab190ff97464de63fd017bf375586cc09c2114cd90914bf",
+        "c99a30152960ab931076de249b2e509dfd5f5896dccaa59f6bd3223713730070",
+        "e13b65eb2caf336d84961702376d78815941fe831b3701e880b14129c67e1f25",
+        "884dc03d6d3bac1ca22a2687a59fa9cfb27fc54c271bcb0d5c272718117cf5d9"
+      ],
+      "trustTop": {
+        "e60d1a9af02bddbfb941182734b43886d2bd963fed1874af6adb9c305a6d47c9": 0.8
+      },
+      "notificationBacklog": 0,
+      "lastAction": "post.create"
+    },
+    {
+      "name": "carol",
+      "feedTopIds": [
+        "5551fabc18c585a5523483314ce0a20511b71ad253ad9b89c8bcdb29ac6db30a",
+        "aa74ef916380ccf00e4b7966434de7f196ad250ed0f08e585566ade64acca434",
+        "1b58af2b0b8658e2decdd0e5f8224d7fb7bb585c88ae38260dd9215ebd16720e",
+        "d716c32eb02c26d94a557d1cd81c36539205597056c773b207c9561a64f77605",
+        "54b20fb6bf41d93feab190ff97464de63fd017bf375586cc09c2114cd90914bf",
+        "c99a30152960ab931076de249b2e509dfd5f5896dccaa59f6bd3223713730070",
+        "e13b65eb2caf336d84961702376d78815941fe831b3701e880b14129c67e1f25",
+        "884dc03d6d3bac1ca22a2687a59fa9cfb27fc54c271bcb0d5c272718117cf5d9"
+      ],
+      "notificationBacklog": 0,
+      "lastAction": "post.create"
+    }
+  ]
+}

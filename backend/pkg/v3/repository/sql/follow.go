@@ -81,3 +81,11 @@ func (r *sqlFollowRepo) Version(ctx context.Context, follower string) (int64, er
 func (r *sqlFollowRepo) KnownFollowers(ctx context.Context) ([]string, error) {
 	return r.q.ListKnownFollowers(ctx)
 }
+
+// ListFollowers is the reverse lookup: who follows the given pubkey,
+// sorted for determinism. The trust-share audience per ADR 0028 -
+// followers opted into this node's judgment the same way they opted
+// into its posts.
+func (r *sqlFollowRepo) ListFollowers(ctx context.Context, followed string) ([]string, error) {
+	return r.q.ListFollowers(ctx, followed)
+}

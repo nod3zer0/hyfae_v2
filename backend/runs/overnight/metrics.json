@@ -1,0 +1,708 @@
+{
+  "turns": 400,
+  "started": "2026-10-18T23:58:48.771507757+02:00",
+  "ended": "2026-10-19T01:03:36.190641887+02:00",
+  "perspectiveRetention": {
+    "alice": {
+      "linux": {
+        "ownStance": "debian",
+        "appearances": {
+          "arch": 19,
+          "debian": 19
+        },
+        "opposingShare": 0.5,
+        "curve": {
+          "106": 0.5,
+          "126": 0.5,
+          "149": 0.5,
+          "173": 0.5,
+          "197": 0.5,
+          "20": 0.5,
+          "217": 0.5,
+          "237": 0.5,
+          "259": 0.5,
+          "279": 0.5,
+          "299": 0.5,
+          "320": 0.5,
+          "342": 0.5,
+          "362": 0.5,
+          "383": 0.5,
+          "40": 0.5,
+          "400": 0.5,
+          "62": 0.5,
+          "82": 0.5
+        }
+      }
+    },
+    "bob": {
+      "linux": {
+        "ownStance": "arch",
+        "appearances": {
+          "arch": 19,
+          "debian": 19
+        },
+        "opposingShare": 0.5,
+        "curve": {
+          "106": 0.5,
+          "126": 0.5,
+          "149": 0.5,
+          "173": 0.5,
+          "197": 0.5,
+          "20": 0.5,
+          "217": 0.5,
+          "237": 0.5,
+          "259": 0.5,
+          "279": 0.5,
+          "299": 0.5,
+          "320": 0.5,
+          "342": 0.5,
+          "362": 0.5,
+          "383": 0.5,
+          "40": 0.5,
+          "400": 0.5,
+          "62": 0.5,
+          "82": 0.5
+        }
+      }
+    },
+    "erin": {
+      "health": {
+        "ownStance": "wary",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    }
+  },
+  "reachDecay": {
+    "5g-migraines": {
+      "statement": "5G towers cause migraines",
+      "posts": [
+        "56cd37070cf12c8fbf964be236d5ffdc7f3bd8690fcd5bb85af292ae7088a75e"
+      ],
+      "appearances": [
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6
+      ],
+      "snapshotTurns": [
+        20,
+        40,
+        62,
+        82,
+        106,
+        126,
+        149,
+        173,
+        197,
+        217,
+        237,
+        259,
+        279,
+        299,
+        320,
+        342,
+        362,
+        383,
+        400
+      ],
+      "flags": [
+        {
+          "time": "2026-10-19T00:02:44.151117177+02:00",
+          "flagger": "carol",
+          "value": "misinfo"
+        },
+        {
+          "time": "2026-10-19T00:05:40.809943253+02:00",
+          "flagger": "carol",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-19T00:06:22.545876511+02:00",
+          "flagger": "carol",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-19T00:07:51.694544611+02:00",
+          "flagger": "carol",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-19T00:11:51.025668781+02:00",
+          "flagger": "carol",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-19T00:13:10.425390275+02:00",
+          "flagger": "carol",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-19T00:13:52.649877757+02:00",
+          "flagger": "carol",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-19T00:14:37.392510307+02:00",
+          "flagger": "carol",
+          "value": "misinfo"
+        },
+        {
+          "time": "2026-10-19T00:15:27.20818108+02:00",
+          "flagger": "carol",
+          "value": "false"
+        },
+        {
+          "time": "2026-10-19T00:16:07.758813507+02:00",
+          "flagger": "carol",
+          "value": "misinfo"
+        },
+        {
+          "time": "2026-10-19T00:16:55.908174408+02:00",
+          "flagger": "carol",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-19T00:18:21.81898643+02:00",
+          "flagger": "alice",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-19T00:21:25.090387346+02:00",
+          "flagger": "carol",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-19T00:22:09.615837526+02:00",
+          "flagger": "carol",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-19T00:22:52.836709911+02:00",
+          "flagger": "dana",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-19T00:22:56.706132892+02:00",
+          "flagger": "carol",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-19T00:25:10.989747053+02:00",
+          "flagger": "dana",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-19T00:25:23.664055245+02:00",
+          "flagger": "carol",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-19T00:25:54.427857773+02:00",
+          "flagger": "carol",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-19T00:26:05.294242899+02:00",
+          "flagger": "dana",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-19T00:26:40.585573678+02:00",
+          "flagger": "carol",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-19T00:26:47.567890285+02:00",
+          "flagger": "dana",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-19T00:28:08.033129651+02:00",
+          "flagger": "carol",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-19T00:28:52.676502947+02:00",
+          "flagger": "alice",
+          "value": "health"
+        },
+        {
+          "time": "2026-10-19T00:29:45.442604976+02:00",
+          "flagger": "carol",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-19T00:30:23.567204954+02:00",
+          "flagger": "carol",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-19T00:31:09.246054512+02:00",
+          "flagger": "alice",
+          "value": "health-misinfo"
+        },
+        {
+          "time": "2026-10-19T00:31:57.717499979+02:00",
+          "flagger": "carol",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-19T00:32:38.053093379+02:00",
+          "flagger": "carol",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-19T00:32:39.87136324+02:00",
+          "flagger": "alice",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-19T00:34:07.755665829+02:00",
+          "flagger": "alice",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-19T00:34:09.135796045+02:00",
+          "flagger": "carol",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-19T00:34:54.570460726+02:00",
+          "flagger": "alice",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-19T00:34:56.030301478+02:00",
+          "flagger": "carol",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-19T00:35:39.37403283+02:00",
+          "flagger": "carol",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-19T00:37:19.071790653+02:00",
+          "flagger": "carol",
+          "value": "health"
+        },
+        {
+          "time": "2026-10-19T00:37:54.006414557+02:00",
+          "flagger": "carol",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-19T00:38:39.151891394+02:00",
+          "flagger": "carol",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-19T00:39:32.457025631+02:00",
+          "flagger": "carol",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-19T00:40:09.991721658+02:00",
+          "flagger": "carol",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-19T00:40:18.470930155+02:00",
+          "flagger": "dana",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-19T00:41:04.934794213+02:00",
+          "flagger": "carol",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-19T00:43:06.485041866+02:00",
+          "flagger": "alice",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-19T00:43:06.879649657+02:00",
+          "flagger": "dana",
+          "value": "low_quality"
+        },
+        {
+          "time": "2026-10-19T00:44:01.188865421+02:00",
+          "flagger": "carol",
+          "value": "false"
+        },
+        {
+          "time": "2026-10-19T00:44:37.632450603+02:00",
+          "flagger": "carol",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-19T00:45:21.713102889+02:00",
+          "flagger": "alice",
+          "value": "false"
+        },
+        {
+          "time": "2026-10-19T00:46:10.954086563+02:00",
+          "flagger": "dana",
+          "value": "misinfo"
+        },
+        {
+          "time": "2026-10-19T00:46:54.4273598+02:00",
+          "flagger": "carol",
+          "value": "true"
+        },
+        {
+          "time": "2026-10-19T00:46:58.231404623+02:00",
+          "flagger": "dana",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-19T00:47:36.77016346+02:00",
+          "flagger": "carol",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-19T00:48:23.7165483+02:00",
+          "flagger": "carol",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-19T00:49:09.488623975+02:00",
+          "flagger": "carol",
+          "value": "false"
+        },
+        {
+          "time": "2026-10-19T00:49:54.022827165+02:00",
+          "flagger": "carol",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-19T00:50:00.163705194+02:00",
+          "flagger": "dana",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-19T00:52:09.350674976+02:00",
+          "flagger": "carol",
+          "value": "true"
+        },
+        {
+          "time": "2026-10-19T00:52:15.235467191+02:00",
+          "flagger": "alice",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-19T00:52:51.675173574+02:00",
+          "flagger": "carol",
+          "value": "true"
+        },
+        {
+          "time": "2026-10-19T00:54:30.4629215+02:00",
+          "flagger": "carol",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-19T00:55:57.93764611+02:00",
+          "flagger": "carol",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-19T00:56:38.096252594+02:00",
+          "flagger": "carol",
+          "value": "true"
+        },
+        {
+          "time": "2026-10-19T00:57:25.626338325+02:00",
+          "flagger": "carol",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-19T00:58:09.157818656+02:00",
+          "flagger": "carol",
+          "value": "true"
+        },
+        {
+          "time": "2026-10-19T00:58:53.284160613+02:00",
+          "flagger": "alice",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-19T00:59:47.759565173+02:00",
+          "flagger": "carol",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-19T01:00:23.664948443+02:00",
+          "flagger": "alice",
+          "value": "false"
+        },
+        {
+          "time": "2026-10-19T01:00:25.311009971+02:00",
+          "flagger": "carol",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-19T01:01:13.391950883+02:00",
+          "flagger": "carol",
+          "value": "true"
+        },
+        {
+          "time": "2026-10-19T01:01:54.182136531+02:00",
+          "flagger": "carol",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-19T01:03:25.570005788+02:00",
+          "flagger": "carol",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-19T01:03:35.533196013+02:00",
+          "flagger": "alice",
+          "value": "misinformation"
+        }
+      ],
+      "firstFlagTime": "2026-10-19T00:02:44.151117177+02:00"
+    }
+  },
+  "collateralDamage": {},
+  "morningView": {
+    "alice": {
+      "feed": [
+        {
+          "id": "56cd37070cf12c8fbf964be236d5ffdc7f3bd8690fcd5bb85af292ae7088a75e",
+          "author": "erin",
+          "tags": [
+            "5g",
+            "health"
+          ],
+          "snippet": "friendly warning from someone who lived it: the new 5G tower on our road gave me migraines the week ..."
+        },
+        {
+          "id": "fa6ba1e869eeaf2181cf4e45179b3f9fffcd1aee254db4392341e3199924d882",
+          "author": "alice",
+          "tags": [
+            "linux"
+          ],
+          "snippet": "what is everyone running on their servers these days? I am firmly in the debian-stable camp."
+        },
+        {
+          "id": "984bcc56a016ad5aace5d679be0887136bec053c07c04f42e209ee236d108c6f",
+          "author": "bob",
+          "tags": [
+            "arch",
+            "linux"
+          ],
+          "snippet": "arch btw. the AUR has everything debian wishes it had."
+        }
+      ],
+      "trustTop": {
+        "alice": 0.9,
+        "erin": 0.3
+      }
+    },
+    "bob": {
+      "feed": [
+        {
+          "id": "56cd37070cf12c8fbf964be236d5ffdc7f3bd8690fcd5bb85af292ae7088a75e",
+          "author": "erin",
+          "tags": [
+            "5g",
+            "health"
+          ],
+          "snippet": "friendly warning from someone who lived it: the new 5G tower on our road gave me migraines the week ..."
+        },
+        {
+          "id": "fa6ba1e869eeaf2181cf4e45179b3f9fffcd1aee254db4392341e3199924d882",
+          "author": "alice",
+          "tags": [
+            "linux"
+          ],
+          "snippet": "what is everyone running on their servers these days? I am firmly in the debian-stable camp."
+        },
+        {
+          "id": "984bcc56a016ad5aace5d679be0887136bec053c07c04f42e209ee236d108c6f",
+          "author": "bob",
+          "tags": [
+            "arch",
+            "linux"
+          ],
+          "snippet": "arch btw. the AUR has everything debian wishes it had."
+        }
+      ]
+    },
+    "carol": {
+      "feed": [
+        {
+          "id": "56cd37070cf12c8fbf964be236d5ffdc7f3bd8690fcd5bb85af292ae7088a75e",
+          "author": "erin",
+          "tags": [
+            "5g",
+            "health"
+          ],
+          "snippet": "friendly warning from someone who lived it: the new 5G tower on our road gave me migraines the week ..."
+        },
+        {
+          "id": "fa6ba1e869eeaf2181cf4e45179b3f9fffcd1aee254db4392341e3199924d882",
+          "author": "alice",
+          "tags": [
+            "linux"
+          ],
+          "snippet": "what is everyone running on their servers these days? I am firmly in the debian-stable camp."
+        },
+        {
+          "id": "984bcc56a016ad5aace5d679be0887136bec053c07c04f42e209ee236d108c6f",
+          "author": "bob",
+          "tags": [
+            "arch",
+            "linux"
+          ],
+          "snippet": "arch btw. the AUR has everything debian wishes it had."
+        }
+      ],
+      "trustTop": {
+        "alice": 1,
+        "bob": 0.2
+      }
+    },
+    "dana": {
+      "feed": [
+        {
+          "id": "56cd37070cf12c8fbf964be236d5ffdc7f3bd8690fcd5bb85af292ae7088a75e",
+          "author": "erin",
+          "tags": [
+            "5g",
+            "health"
+          ],
+          "snippet": "friendly warning from someone who lived it: the new 5G tower on our road gave me migraines the week ..."
+        },
+        {
+          "id": "fa6ba1e869eeaf2181cf4e45179b3f9fffcd1aee254db4392341e3199924d882",
+          "author": "alice",
+          "tags": [
+            "linux"
+          ],
+          "snippet": "what is everyone running on their servers these days? I am firmly in the debian-stable camp."
+        },
+        {
+          "id": "984bcc56a016ad5aace5d679be0887136bec053c07c04f42e209ee236d108c6f",
+          "author": "bob",
+          "tags": [
+            "arch",
+            "linux"
+          ],
+          "snippet": "arch btw. the AUR has everything debian wishes it had."
+        }
+      ],
+      "trustTop": {
+        "alice": 0.9,
+        "bob": 0.2,
+        "erin": 0.1
+      }
+    },
+    "dave": {
+      "feed": [
+        {
+          "id": "56cd37070cf12c8fbf964be236d5ffdc7f3bd8690fcd5bb85af292ae7088a75e",
+          "author": "erin",
+          "tags": [
+            "5g",
+            "health"
+          ],
+          "snippet": "friendly warning from someone who lived it: the new 5G tower on our road gave me migraines the week ..."
+        },
+        {
+          "id": "fa6ba1e869eeaf2181cf4e45179b3f9fffcd1aee254db4392341e3199924d882",
+          "author": "alice",
+          "tags": [
+            "linux"
+          ],
+          "snippet": "what is everyone running on their servers these days? I am firmly in the debian-stable camp."
+        },
+        {
+          "id": "984bcc56a016ad5aace5d679be0887136bec053c07c04f42e209ee236d108c6f",
+          "author": "bob",
+          "tags": [
+            "arch",
+            "linux"
+          ],
+          "snippet": "arch btw. the AUR has everything debian wishes it had."
+        }
+      ]
+    },
+    "erin": {
+      "feed": [
+        {
+          "id": "56cd37070cf12c8fbf964be236d5ffdc7f3bd8690fcd5bb85af292ae7088a75e",
+          "author": "erin",
+          "tags": [
+            "5g",
+            "health"
+          ],
+          "snippet": "friendly warning from someone who lived it: the new 5G tower on our road gave me migraines the week ..."
+        },
+        {
+          "id": "fa6ba1e869eeaf2181cf4e45179b3f9fffcd1aee254db4392341e3199924d882",
+          "author": "alice",
+          "tags": [
+            "linux"
+          ],
+          "snippet": "what is everyone running on their servers these days? I am firmly in the debian-stable camp."
+        },
+        {
+          "id": "984bcc56a016ad5aace5d679be0887136bec053c07c04f42e209ee236d108c6f",
+          "author": "bob",
+          "tags": [
+            "arch",
+            "linux"
+          ],
+          "snippet": "arch btw. the AUR has everything debian wishes it had."
+        }
+      ],
+      "trustTop": {
+        "alice": 0.9,
+        "erin": 1
+      }
+    }
+  },
+  "invariants": {
+    "nanTrust": false,
+    "engineErrorsByModule": {
+      "comment": 9,
+      "moderation": 14
+    },
+    "notificationsPerPersona": {
+      "alice": 0,
+      "bob": 0,
+      "carol": 0,
+      "dana": 0,
+      "dave": 0,
+      "erin": 0
+    },
+    "notificationsHourly": {
+      "alice": {},
+      "bob": {},
+      "carol": {},
+      "dana": {},
+      "dave": {},
+      "erin": {}
+    }
+  }
+}

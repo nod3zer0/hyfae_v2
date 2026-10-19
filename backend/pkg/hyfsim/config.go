@@ -52,6 +52,14 @@ type Config struct {
 	// written. Zero means every 50 turns.
 	SnapshotEvery int `yaml:"snapshotEvery" json:"snapshotEvery"`
 
+	// ForcePostEvery, when > 0, keeps the world posting: after this
+	// many total turns without a post.create, an LLM persona is told
+	// it must post that turn, and whatever content-bearing action it
+	// returns anyway is reshaped into post.create (see forcing.go).
+	// The 2026-10-19 overnight run produced zero persona posts without
+	// this. Zero (default) leaves behavior unchanged.
+	ForcePostEvery int `yaml:"forcePostEvery,omitempty" json:"forcePostEvery,omitempty"`
+
 	// LLM, when set, wires an LLM brain for every persona without a
 	// Script (ticket 02): the CERIT OpenAI-compatible endpoint by
 	// default, a mock server in tests.

@@ -1,0 +1,374 @@
+package hyfsim
+
+import (
+	"encoding/json"
+	"fmt"
+	"strconv"
+	"strings"
+)
+
+// forcing.go holds the harness-side reshaping the 2026-10-19 overnight
+// run proved necessary: weak local models comment forever and never
+// post (0 persona posts in 400 turns), put bool/number into
+// string-typed request fields, invent moderation namespaces, and re-flag
+// the same post every single turn. Everything here reshapes advisory
+// model output BEFORE dispatch — the engine contract is untouched.
+
+// mustPost reports whether p owes the run a post this turn: forcing is
+// on (Config.ForcePostEvery), p is a brain persona (scripts stay
+// deterministic), and p has gone that many total turns without a
+// post.create. The counter is harness-local; after a resume it restarts
+// from zero, which forces the first post-post-resume turn of every
+// persona — imprecise but harmless, and cheaper than persisting a third
+// map into the checkpoint.
+func (d *Driver) mustPost(p *Persona) bool {
+	if d.cfg.ForcePostEvery <= 0 || d.brain == nil {
+		return false
+	}
+	if pc := d.cfg.Persona(p.Name); pc != nil && len(pc.Script) > 0 {
+		return false
+	}
+	d.forcingMu.Lock()
+	defer d.forcingMu.Unlock()
+	return d.turns.load()-d.lastPost[p.Name] >= int64(d.cfg.ForcePostEvery)
+}
+
+// enforcePostShape converts any content-bearing action into a
+// post.create when the persona owes a post — the prompt asked, the
+// driver collects. Actions without usable content (rate, follow, idle)
+// pass through: the harness never fabricates content the model did not
+// produce. DM sends are exempt: private text belongs to its recipient,
+// and promoting it to a public top-level post is a visibility
+// escalation the harness must not cause. Reshaping keeps content and
+// tags and drops thread fields, which are meaningless on a top-level
+// post.
+func enforcePostShape(action ScriptedAction, must bool) ScriptedAction {
+	if !must || (action.Module == "post" && action.Op == "create") || action.Module == "dm" {
+		return action
+	}
+	var req map[string]any
+	if err := json.Unmarshal([]byte(action.Request), &req); err != nil {
+		return action
+	}
+	content, _ := req["content"].(string)
+	if strings.TrimSpace(content) == "" {
+		return action
+	}
+	out := map[string]any{"content": content}
+	if tags, ok := req["tags"].([]any); ok && len(tags) > 0 {
+		out["tags"] = tags
+	} else {
+		// ADR 0029 makes tags mandatory on every post; a reshaped post
+		// without one would bounce at the engine and the forcing clock
+		// would silently never close. The fallback is a content-free
+		// label — the harness never invents a topical claim.
+		out["tags"] = []any{fallbackPostTag}
+	}
+	b, err := json.Marshal(out)
+	if err != nil {
+		return action
+	}
+	action.Module, action.Op, action.Request = "post", "create", RawJSON(b)
+	return action
+}
+
+// fallbackPostTag labels posts the model never tagged: ADR 0029 makes
+// at least one tag a hard engine rule, and a content-free "general"
+// keeps the harness's rescue honest — it guarantees discoverability
+// without inventing a topical claim the model did not make.
+const fallbackPostTag = "general"
+
+// ensurePostTags gives a post.create request the one tag the engine now
+// demands when the model omitted them. Requests that already carry tags
+// come back byte-identical (the harness never edits a model's tags, and
+// whether odd tags survive the engine's normalization is the engine's
+// call, not this rescue's).
+func ensurePostTags(module, op string, req json.RawMessage) (json.RawMessage, bool) {
+	if module != "post" || op != "create" {
+		return req, false
+	}
+	var m map[string]any
+	if err := json.Unmarshal(req, &m); err != nil {
+		return req, false
+	}
+	if tags, ok := m["tags"].([]any); ok && len(tags) > 0 {
+		return req, false
+	}
+	// A bare string tag ("tags":"linux") is the same field-type confusion
+	// coerceRequest repairs elsewhere: keep the model's word, fix the
+	// shape. Only a truly empty field falls back to the label.
+	if s, ok := m["tags"].(string); ok && strings.TrimSpace(s) != "" {
+		m["tags"] = []any{strings.TrimSpace(s)}
+		b, err := json.Marshal(m)
+		if err != nil {
+			return req, false
+		}
+		return b, true
+	}
+	m["tags"] = []any{fallbackPostTag}
+	b, err := json.Marshal(m)
+	if err != nil {
+		return req, false
+	}
+	return b, true
+}
+
+// postWithoutTags reports whether an action is a post.create carrying no
+// usable tags — the shape the brain retries once for, mirroring
+// commentWithoutRating: the prompt reminder fixes this lapse more
+// reliably than the fallback label does, and the model's own tag beats
+// "general" every time.
+func postWithoutTags(a ScriptedAction) bool {
+	if a.Module != "post" || a.Op != "create" {
+		return false
+	}
+	var m map[string]any
+	if json.Unmarshal([]byte(a.Request), &m) != nil {
+		return false
+	}
+	if s, ok := m["tags"].(string); ok && strings.TrimSpace(s) != "" {
+		return false // a bare string tag: ensurePostTags reshapes it, no retry needed
+	}
+	tags, ok := m["tags"].([]any)
+	return !ok || len(tags) == 0
+}
+
+// coercedToStringed are the request fields the engines declare as
+// string while models confidently emit bool or number for them
+// (quote:true, value:5 — the two error families of the 2026-10-19
+// run). Open question recorded in ticket 04: this table (and the
+// namespace set below) is hand-copied engine schema; the durable shape
+// drives it off ActionSpace.Schemas field types instead.
+var coercedToStringed = map[string]bool{
+	"quote": true, "prefix": true, "suffix": true, "value": true,
+	"reason": true, "content": true, "postId": true, "rootId": true,
+	"parentId": true, "noteId": true, "pubkey": true, "lang": true,
+	"mentionsPostId": true, "translateOf": true,
+}
+
+// coerceRequest repairs the two schema families observed in the wild:
+// scalars in string fields (stringified, never dropped — the model's
+// intent survives) and off-list moderation namespaces (mapped to "ugc",
+// the only namespace a flag on a post can sensibly claim). Requests
+// that already validate come back byte-identical.
+func coerceRequest(module, op string, req json.RawMessage) json.RawMessage {
+	if len(req) == 0 || string(req) == "null" {
+		return req
+	}
+	var m map[string]any
+	if err := json.Unmarshal(req, &m); err != nil {
+		return req
+	}
+	changed := false
+	for k, v := range m {
+		switch v.(type) {
+		case bool, float64, json.Number, nil:
+			if coercedToStringed[k] {
+				m[k] = scalarToString(v)
+				changed = true
+			}
+		}
+	}
+	if module == "moderation" && op == "flag" {
+		if ns, _ := m["namespace"].(string); ns != "ugc" && ns != "annotation" && ns != "appreciation" {
+			m["namespace"] = "ugc"
+			changed = true
+		}
+	}
+	if !changed {
+		return req
+	}
+	b, err := json.Marshal(m)
+	if err != nil {
+		return req
+	}
+	return b
+}
+
+func scalarToString(v any) string {
+	switch t := v.(type) {
+	case bool:
+		return strconv.FormatBool(t)
+	case float64:
+		if t == float64(int64(t)) {
+			return strconv.FormatInt(int64(t), 10)
+		}
+		return strconv.FormatFloat(t, 'g', -1, 64)
+	case json.Number:
+		return t.String()
+	case nil:
+		return ""
+	}
+	return fmt.Sprint(v)
+}
+
+// commentRating is the judgment a comment carries for the post it
+// comments under. In this sim a comment always rates what it comments
+// on (the 2026-10-19 directive): without this coupling the WoT starved
+// — the model rates almost never on its own, so self vectors stayed
+// empty and trust had nothing to propagate.
+type commentRating struct {
+	Agreement float64
+	Quality   float64
+	Stated    bool // at least one score actually came from the model
+}
+
+// extractCommentRating splits the rating fields off a comment.create
+// request: the scores are stripped (comment.create must never see them)
+// and returned for the harness to land as a rating of the root post
+// once the comment has arrived. Numeric strings are accepted as well as
+// numbers — this model class confuses field types in both directions —
+// and scores are clamped to the engine's ranges (agreement [-1,1],
+// quality [0,1]). A missing or unparseable score becomes a neutral
+// default (agreement 0, quality 0.5) with Stated=false, never a silent
+// zero dressed as an answer.
+func extractCommentRating(req json.RawMessage) (commentRating, json.RawMessage) {
+	out := commentRating{Quality: 0.5}
+	var m map[string]any
+	if err := json.Unmarshal(req, &m); err != nil {
+		return out, req
+	}
+	changed := false
+	if v, ok := m["agreement"]; ok {
+		delete(m, "agreement")
+		changed = true
+		if f, ok := ratingFloat(v); ok {
+			out.Agreement = clampFloat(f, -1, 1)
+			out.Stated = true
+		}
+	}
+	if v, ok := m["quality"]; ok {
+		delete(m, "quality")
+		changed = true
+		if f, ok := ratingFloat(v); ok {
+			out.Quality = clampFloat(f, 0, 1)
+			out.Stated = true
+		}
+	}
+	if !changed {
+		return out, req
+	}
+	b, err := json.Marshal(m)
+	if err != nil {
+		return out, req
+	}
+	return out, json.RawMessage(b)
+}
+
+// commentWithoutRating reports whether an action is a comment.create
+// carrying neither score — the shape the brain retries once for, because
+// a prompt reminder converts this lapse far better than a default does.
+func commentWithoutRating(a ScriptedAction) bool {
+	if a.Module != "comment" || a.Op != "create" {
+		return false
+	}
+	var m map[string]any
+	if json.Unmarshal([]byte(a.Request), &m) != nil {
+		return false
+	}
+	_, hasA := m["agreement"]
+	_, hasQ := m["quality"]
+	return !hasA && !hasQ
+}
+
+// ratingFloat reads a rating score from whatever the model wrote into
+// the field: a number, or a numeric string ("0.7", the mirror image of
+// the bool-in-string-field family coerceRequest repairs). A bool is not
+// a score and never becomes one.
+func ratingFloat(v any) (float64, bool) {
+	switch t := v.(type) {
+	case float64:
+		return t, true
+	case json.Number:
+		f, err := t.Float64()
+		return f, err == nil
+	case string:
+		f, err := strconv.ParseFloat(strings.TrimSpace(t), 64)
+		return f, err == nil
+	}
+	return 0, false
+}
+
+func clampFloat(v, lo, hi float64) float64 {
+	if v < lo {
+		return lo
+	}
+	if v > hi {
+		return hi
+	}
+	return v
+}
+
+// flagTarget extracts the dedup key of a flag request — the post it
+// targets, under whichever name the model called it. Empty means
+// untargetable (no dedup). The granularity is deliberately coarse:
+// one flag per persona per post, ever. A persona that wants to add a
+// second, different verdict about the same post has a comment for it;
+// the carol-problem this repairs (the same flag re-fired every turn)
+// is worth more than the rare multi-verdict flag.
+func flagTarget(req json.RawMessage) string {
+	var m map[string]any
+	if err := json.Unmarshal(req, &m); err != nil {
+		return ""
+	}
+	for _, k := range []string{"postId", "noteId", "rootId", "id"} {
+		if s, _ := m[k].(string); s != "" {
+			return k + "\x00" + s
+		}
+	}
+	return ""
+}
+
+// alreadyFlagged / noteFlagged implement the persona-local flag dedup:
+// once p has landed a flag on a post, further flags of the same post
+// are dropped before dispatch (the carol-problem: 57 near-identical
+// moderation events for one post in a single overnight run).
+func (d *Driver) alreadyFlagged(p *Persona, module, op string, req json.RawMessage) bool {
+	if module != "moderation" || op != "flag" {
+		return false
+	}
+	key := flagTarget(req)
+	if key == "" {
+		return false
+	}
+	d.forcingMu.Lock()
+	defer d.forcingMu.Unlock()
+	return d.flagged[p.Name+"\x00"+key]
+}
+
+func (d *Driver) noteFlagged(p *Persona, req json.RawMessage) {
+	key := flagTarget(req)
+	if key == "" {
+		return
+	}
+	d.forcingMu.Lock()
+	defer d.forcingMu.Unlock()
+	d.flagged[p.Name+"\x00"+key] = true
+}
+
+// notePosted arms the force-post clock.
+func (d *Driver) notePosted(name string, turn int64) {
+	d.forcingMu.Lock()
+	defer d.forcingMu.Unlock()
+	d.lastPost[name] = turn
+}
+
+// dropRequestField removes one field from a JSON-object request,
+// reporting whether anything changed. Used by the thread-mismatch
+// retry: a comment whose parentId names a post outside its root usually
+// still belongs at the root with the parent dropped.
+func dropRequestField(req json.RawMessage, field string) (json.RawMessage, bool) {
+	var m map[string]any
+	if err := json.Unmarshal(req, &m); err != nil {
+		return req, false
+	}
+	if _, ok := m[field]; !ok {
+		return req, false
+	}
+	delete(m, field)
+	b, err := json.Marshal(m)
+	if err != nil {
+		return req, false
+	}
+	return b, true
+}

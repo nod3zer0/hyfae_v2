@@ -63,7 +63,7 @@ func TestPost_CreateWithLangEmitsBothTags(t *testing.T) {
 	alice := newUser(t, net)
 
 	var created post.CreateResponse
-	alice.handle(t, "create", post.CreateRequest{Content: "ahoj svete", Lang: "cs"}, &created)
+	alice.handle(t, "create", post.CreateRequest{Content: "ahoj svete", Tags: []string{"langtest"}, Lang: "cs"}, &created)
 
 	evt := rawEvent(t, created.Note)
 	if !hasLangMark(evt) {
@@ -108,13 +108,13 @@ func TestPost_CreateLangNormalization(t *testing.T) {
 	alice := newUser(t, net)
 
 	var created post.CreateResponse
-	alice.handle(t, "create", post.CreateRequest{Content: "nazdar", Lang: "CS"}, &created)
+	alice.handle(t, "create", post.CreateRequest{Content: "nazdar", Tags: []string{"langtest"}, Lang: "CS"}, &created)
 	if created.Note.Lang != "cs" {
 		t.Fatalf("note.Lang = %q, want cs (CS normalized)", created.Note.Lang)
 	}
 
 	var junk post.CreateResponse
-	alice.handle(t, "create", post.CreateRequest{Content: "junk", Lang: "not a language!"}, &junk)
+	alice.handle(t, "create", post.CreateRequest{Content: "junk", Tags: []string{"langtest"}, Lang: "not a language!"}, &junk)
 	if junk.Note.Lang != "" {
 		t.Fatalf("note.Lang = %q, want empty for junk", junk.Note.Lang)
 	}

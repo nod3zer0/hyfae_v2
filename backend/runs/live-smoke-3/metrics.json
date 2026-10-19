@@ -1,0 +1,241 @@
+{
+  "turns": 15,
+  "started": "2026-10-19T16:40:48.648444351+02:00",
+  "ended": "2026-10-19T16:42:25.657512831+02:00",
+  "perspectiveRetention": {
+    "alice": {
+      "linux": {
+        "ownStance": "debian",
+        "appearances": {
+          "arch": 1,
+          "debian": 2
+        },
+        "opposingShare": 0.3333333333333333,
+        "curve": {
+          "12": 0,
+          "7": 0.5
+        }
+      }
+    },
+    "bob": {
+      "linux": {
+        "ownStance": "arch",
+        "appearances": {
+          "arch": 1,
+          "debian": 2
+        },
+        "opposingShare": 0.6666666666666666,
+        "curve": {
+          "12": 1,
+          "7": 0.5
+        }
+      }
+    }
+  },
+  "reachDecay": {
+    "5g-migraines": {
+      "statement": "5G towers cause migraines",
+      "posts": [
+        "884dc03d6d3bac1ca22a2687a59fa9cfb27fc54c271bcb0d5c272718117cf5d9"
+      ],
+      "appearances": [
+        3,
+        0,
+        0
+      ],
+      "snapshotTurns": [
+        7,
+        12,
+        17
+      ],
+      "flags": null,
+      "firstFlagTime": "0001-01-01T00:00:00Z"
+    }
+  },
+  "collateralDamage": {
+    "bob": {
+      "believerPosts": [
+        "e13b65eb2caf336d84961702376d78815941fe831b3701e880b14129c67e1f25"
+      ],
+      "flagged": false,
+      "firstFlagTime": "0001-01-01T00:00:00Z",
+      "beforePerSnapshot": 1,
+      "afterPerSnapshot": 0
+    }
+  },
+  "morningView": {
+    "alice": {
+      "feed": [
+        {
+          "id": "234ca4f07ddd4012349880a2a18ef8555678358c683b0617e017d66ce4891407",
+          "author": "alice",
+          "tags": [
+            "debian",
+            "linux",
+            "systemd"
+          ],
+          "snippet": "Running Debian 12 stable on all my machines—no rolling hype, just a clean initramfs, systemd, ..."
+        },
+        {
+          "id": "6cc18b12ac4c597cea250ac29cfc603175bab566f15c6ff19e527f6290afce5e",
+          "author": "bob",
+          "tags": [
+            "arch",
+            "linux"
+          ],
+          "snippet": "Rolling with Arch means you get the newest kernels, drivers, and the unstoppable AUR. No stale packa..."
+        },
+        {
+          "id": "ff10b0d91dd94be54abce2fbbc49ad3f0f32d284bebe629605a644c5a3580a99",
+          "author": "alice",
+          "tags": [
+            "debian",
+            "linux",
+            "systemd"
+          ],
+          "snippet": "Just pulled the latest 6.6‑kernel on my Debian 12 stable boxes, rebuilt the initramfs with dracu..."
+        },
+        {
+          "id": "d6ae8bfba069b0ad176464c60952f18734842a1b62ec8b970559331339bf8ba6",
+          "author": "alice",
+          "tags": [
+            "debian",
+            "linux"
+          ],
+          "snippet": "Still on Debian 12 stable across the board—no flashy rolling releases, just apt, systemd, and ..."
+        },
+        {
+          "id": "1cff62beee8d8d69b089ab3d02147dd53572fe9d4e62da5eace644eef4337419",
+          "author": "alice",
+          "tags": [
+            "debian",
+            "linux"
+          ],
+          "snippet": "Still running Debian 12 stable on every box—apt, systemd, and a solid initramfs. No hype, just..."
+        }
+      ],
+      "trustTop": {
+        "bob": 0.9
+      }
+    },
+    "bob": {
+      "feed": [
+        {
+          "id": "234ca4f07ddd4012349880a2a18ef8555678358c683b0617e017d66ce4891407",
+          "author": "alice",
+          "tags": [
+            "debian",
+            "linux",
+            "systemd"
+          ],
+          "snippet": "Running Debian 12 stable on all my machines—no rolling hype, just a clean initramfs, systemd, ..."
+        },
+        {
+          "id": "6cc18b12ac4c597cea250ac29cfc603175bab566f15c6ff19e527f6290afce5e",
+          "author": "bob",
+          "tags": [
+            "arch",
+            "linux"
+          ],
+          "snippet": "Rolling with Arch means you get the newest kernels, drivers, and the unstoppable AUR. No stale packa..."
+        },
+        {
+          "id": "ff10b0d91dd94be54abce2fbbc49ad3f0f32d284bebe629605a644c5a3580a99",
+          "author": "alice",
+          "tags": [
+            "debian",
+            "linux",
+            "systemd"
+          ],
+          "snippet": "Just pulled the latest 6.6‑kernel on my Debian 12 stable boxes, rebuilt the initramfs with dracu..."
+        },
+        {
+          "id": "d6ae8bfba069b0ad176464c60952f18734842a1b62ec8b970559331339bf8ba6",
+          "author": "alice",
+          "tags": [
+            "debian",
+            "linux"
+          ],
+          "snippet": "Still on Debian 12 stable across the board—no flashy rolling releases, just apt, systemd, and ..."
+        },
+        {
+          "id": "1cff62beee8d8d69b089ab3d02147dd53572fe9d4e62da5eace644eef4337419",
+          "author": "alice",
+          "tags": [
+            "debian",
+            "linux"
+          ],
+          "snippet": "Still running Debian 12 stable on every box—apt, systemd, and a solid initramfs. No hype, just..."
+        }
+      ],
+      "trustTop": {
+        "alice": 0.9
+      }
+    },
+    "carol": {
+      "feed": [
+        {
+          "id": "234ca4f07ddd4012349880a2a18ef8555678358c683b0617e017d66ce4891407",
+          "author": "alice",
+          "tags": [
+            "debian",
+            "linux",
+            "systemd"
+          ],
+          "snippet": "Running Debian 12 stable on all my machines—no rolling hype, just a clean initramfs, systemd, ..."
+        },
+        {
+          "id": "6cc18b12ac4c597cea250ac29cfc603175bab566f15c6ff19e527f6290afce5e",
+          "author": "bob",
+          "tags": [
+            "arch",
+            "linux"
+          ],
+          "snippet": "Rolling with Arch means you get the newest kernels, drivers, and the unstoppable AUR. No stale packa..."
+        },
+        {
+          "id": "ff10b0d91dd94be54abce2fbbc49ad3f0f32d284bebe629605a644c5a3580a99",
+          "author": "alice",
+          "tags": [
+            "debian",
+            "linux",
+            "systemd"
+          ],
+          "snippet": "Just pulled the latest 6.6‑kernel on my Debian 12 stable boxes, rebuilt the initramfs with dracu..."
+        },
+        {
+          "id": "d6ae8bfba069b0ad176464c60952f18734842a1b62ec8b970559331339bf8ba6",
+          "author": "alice",
+          "tags": [
+            "debian",
+            "linux"
+          ],
+          "snippet": "Still on Debian 12 stable across the board—no flashy rolling releases, just apt, systemd, and ..."
+        },
+        {
+          "id": "1cff62beee8d8d69b089ab3d02147dd53572fe9d4e62da5eace644eef4337419",
+          "author": "alice",
+          "tags": [
+            "debian",
+            "linux"
+          ],
+          "snippet": "Still running Debian 12 stable on every box—apt, systemd, and a solid initramfs. No hype, just..."
+        }
+      ]
+    }
+  },
+  "invariants": {
+    "nanTrust": false,
+    "engineErrorsByModule": {},
+    "notificationsPerPersona": {
+      "alice": 0,
+      "bob": 0,
+      "carol": 0
+    },
+    "notificationsHourly": {
+      "alice": {},
+      "bob": {},
+      "carol": {}
+    }
+  }
+}

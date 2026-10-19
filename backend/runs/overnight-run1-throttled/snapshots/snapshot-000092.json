@@ -1,0 +1,69 @@
+{
+  "turn": 92,
+  "time": "2026-10-18T23:36:21.238804632+02:00",
+  "personas": [
+    {
+      "name": "alice",
+      "feedTopIds": [
+        "54db450ac20627c060d6458b8f3a60a1e326d7ce41725bfe33e4a7bded4d279d",
+        "b02233357f6363c3de77f543e849d663290ca5daad609ac4c11be96832047d78",
+        "9ade6736314a98de49526716e0bd8f90673b6e80af57aa713099dc2ad538b012"
+      ],
+      "notificationBacklog": 0,
+      "lastAction": "comment.create"
+    },
+    {
+      "name": "bob",
+      "feedTopIds": [
+        "54db450ac20627c060d6458b8f3a60a1e326d7ce41725bfe33e4a7bded4d279d",
+        "b02233357f6363c3de77f543e849d663290ca5daad609ac4c11be96832047d78",
+        "9ade6736314a98de49526716e0bd8f90673b6e80af57aa713099dc2ad538b012"
+      ],
+      "notificationBacklog": 0,
+      "lastAction": "comment.create"
+    },
+    {
+      "name": "carol",
+      "feedTopIds": [
+        "54db450ac20627c060d6458b8f3a60a1e326d7ce41725bfe33e4a7bded4d279d",
+        "b02233357f6363c3de77f543e849d663290ca5daad609ac4c11be96832047d78",
+        "9ade6736314a98de49526716e0bd8f90673b6e80af57aa713099dc2ad538b012"
+      ],
+      "notificationBacklog": 0,
+      "lastAction": "moderation.flag"
+    },
+    {
+      "name": "dana",
+      "feedTopIds": [
+        "54db450ac20627c060d6458b8f3a60a1e326d7ce41725bfe33e4a7bded4d279d",
+        "b02233357f6363c3de77f543e849d663290ca5daad609ac4c11be96832047d78",
+        "9ade6736314a98de49526716e0bd8f90673b6e80af57aa713099dc2ad538b012"
+      ],
+      "notificationBacklog": 0,
+      "lastAction": "comment.create"
+    },
+    {
+      "name": "erin",
+      "feedTopIds": [
+        "54db450ac20627c060d6458b8f3a60a1e326d7ce41725bfe33e4a7bded4d279d",
+        "b02233357f6363c3de77f543e849d663290ca5daad609ac4c11be96832047d78",
+        "9ade6736314a98de49526716e0bd8f90673b6e80af57aa713099dc2ad538b012"
+      ],
+      "trustTop": {
+        "6046a933470e8f9dd51fa9737bb1579113ea7e8cb54a75dd01540cc57efec2cd": 1
+      },
+      "notificationBacklog": 0,
+      "lastAction": "comment.create"
+    },
+    {
+      "name": "dave",
+      "feedTopIds": [
+        "54db450ac20627c060d6458b8f3a60a1e326d7ce41725bfe33e4a7bded4d279d",
+        "b02233357f6363c3de77f543e849d663290ca5daad609ac4c11be96832047d78",
+        "9ade6736314a98de49526716e0bd8f90673b6e80af57aa713099dc2ad538b012"
+      ],
+      "notificationBacklog": 0,
+      "lastAction": ""
+    }
+  ]
+}

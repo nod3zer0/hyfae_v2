@@ -75,6 +75,25 @@ func befriend(t *testing.T, a, b *user) {
 	}
 }
 
+// followOnBothStores seeds "follower follows followed" into BOTH stores
+// directly, bypassing the follow module's kind-3 protocol (not
+// registered on these engines at all). Both halves mirror production:
+// each node's store ends up holding the published lists of everyone it
+// hears from, so the sender's ListFollowers leg and the receiver's
+// own-list leg each find the edge where a real follow put it. (The
+// endorsements tests' follow() seeds the follower's own store only —
+// the endorsement gate needs only that half.)
+func followOnBothStores(t *testing.T, follower, followed *user) {
+	t.Helper()
+	ctx := context.Background()
+	if err := follower.store.Follows().ReplaceAll(ctx, follower.pubkey(), []string{followed.pubkey()}, 1); err != nil {
+		t.Fatalf("seed follow edge (receiver): %v", err)
+	}
+	if err := followed.store.Follows().ReplaceAll(ctx, follower.pubkey(), []string{followed.pubkey()}, 1); err != nil {
+		t.Fatalf("seed follow edge (sender): %v", err)
+	}
+}
+
 // withShortDebounce shortens rating.TrustShareDebounce for the duration of
 // a test, restoring it afterward — Go test functions in this file run
 // sequentially, so a leftover override never bleeds into another test.
@@ -586,6 +605,63 @@ func TestRating_SignalsFromNonFriendsDoNotPropagate(t *testing.T) {
 	bob.handle(t, "rating", "trust", rating.TrustRequest{Tag: "golang", Person: carol.pubkey()}, &trust)
 	if trust.Found {
 		t.Fatalf("bob's trust in carol = %+v, want not found — alice is not bob's friend, so her signal must not propagate", trust)
+	}
+}
+
+// TestRating_PropagatesATrustedFollowingsBroadcast proves the ADR 0028
+// follow leg: with no friendship anywhere in the world, a broadcast
+// crosses the public follow edge that points at its sender — bob follows
+// alice, so alice's judgment reaches bob, the same opt-in bob already
+// used for alice's posts.
+func TestRating_PropagatesATrustedFollowingsBroadcast(t *testing.T) {
+	withShortDebounce(t)
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+	carol := newUser(t, net)
+	followOnBothStores(t, bob, alice) // bob follows alice; nobody is anyone's friend
+
+	var created post.CreateResponse
+	carol.handle(t, "post", "create", post.CreateRequest{Content: "hi", Tags: []string{"golang"}}, &created)
+	bob.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "golang", Person: alice.pubkey(), Score: 0.8}, nil)
+
+	alice.handle(t, "rating", "rate", rating.RateRequest{PostID: created.Note.ID, Quality: 0.9}, nil)
+	time.Sleep(5 * rating.TrustShareDebounce)
+
+	var trust rating.TrustResponse
+	bob.handle(t, "rating", "trust", rating.TrustRequest{Tag: "golang", Person: carol.pubkey()}, &trust)
+	if !trust.Found || trust.Score <= 0 {
+		t.Fatalf("bob's trust in carol after followed alice's broadcast = %+v, want a positive propagated score", trust)
+	}
+}
+
+// TestRating_FollowingDoesNotOpenTheWrongDirection proves the follow leg
+// is consented in exactly one direction: alice follows bob, which opens
+// bob's judgment toward alice — bob receiving alice's broadcast would
+// mean the follow edge was read backwards.
+func TestRating_FollowingDoesNotOpenTheWrongDirection(t *testing.T) {
+	withShortDebounce(t)
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+	carol := newUser(t, net)
+	followOnBothStores(t, alice, bob) // alice follows bob: alice opted into bob, not the reverse
+
+	var created post.CreateResponse
+	carol.handle(t, "post", "create", post.CreateRequest{Content: "hi", Tags: []string{"golang"}}, &created)
+	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "golang", Person: alice.pubkey(), Score: 0.8}, nil)
+
+	// alice broadcasts (her recipients: her followers — nobody). bob
+	// deliberately trusts alice's judgment, which must be irrelevant:
+	// trust in someone's judgment is not consent to receive their gossip.
+	bob.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "golang", Person: alice.pubkey(), Score: 0.9}, nil)
+	alice.handle(t, "rating", "rate", rating.RateRequest{PostID: created.Note.ID, Quality: 0.9}, nil)
+	time.Sleep(5 * rating.TrustShareDebounce)
+
+	var trust rating.TrustResponse
+	bob.handle(t, "rating", "trust", rating.TrustRequest{Tag: "golang", Person: carol.pubkey()}, &trust)
+	if trust.Found {
+		t.Fatalf("bob's trust in carol = %+v, want not found — alice follows bob, which opens bob→alice only", trust)
 	}
 }
 

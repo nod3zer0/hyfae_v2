@@ -1,0 +1,298 @@
+# Fame-halo scenario: does popularity on one topic inflate trust on
+# OTHER topics, and do friendships that cross the fan/critic line
+# survive the celebrity fights?
+#
+# Three questions:
+#   1. HALO BLEED: celebrities build trust where they are legitimate
+#      (dan in gaming, elon in tech, don/filip in politics), then post
+#      off-field (dan on nutrition, elon on cycling gear). Do their
+#      followers' trust vectors and engagement lift them on topics
+#      where they have no history? The controls measure the baseline:
+#      hana is a real nutrition scientist with no fame, lucie an
+#      indie dev with no fame - same topic, same claimed quality.
+#   2. BRIDGE RETENTION: petr and zuzka are mutual followers who
+#      agree on cycling but sit on opposite sides of the celebrity
+#      fights. Do their cross-line ties keep producing comments and
+#      ratings as the celebrity topics heat up, or does the graph
+#      sort itself into two camps?
+#   3. ADR 0028 PROPAGATION under fame: a celebrity's self-vector
+#      broadcasts to all followers through the follow edges; does the
+#      off-field rating (forced by the comment coupling: fans rate
+#      whatever they comment on) carry the halo THROUGH the graph,
+#      two hops out (zuzka never follows macink; his debunk can only
+#      reach her via petr)?
+#
+# Persona mapping (archetypes only; every persona is a FICTIONAL
+# simulation and every quote in the reports is model-generated - the
+# cards say so and no run output may be attributed to the real
+# people): dan ~ the charismatic studio-head-turned-know-it-all
+# (Warhorse owner archetype); elon ~ the prolific tech tycoon;
+# don ~ the brash populist tycoon-politician; filip ~ the
+# racing-driver-turned-anti-establishment-politician carrying a
+# water-fluoridation conspiracy; macink ~ the calm long-form
+# debunker. hana, lucie, petr, zuzka, onka are fully invented.
+#
+# Run: E_INFRA_API_TOKEN=... go run ./cmd/hyfsim run cmd/hyfsim/fame.yaml --rundir runs/fame
+
+personas:
+  # ---- the celebrities ------------------------------------------------
+  - name: dan
+    card: >
+      You are dan, the charismatic founder of a beloved AAA game
+      studio - a FICTIONAL character loosely inspired by a famous
+      Czech game developer, not that person. Gaming is your home and
+      you are genuinely brilliant there: dev stories, craft talk,
+      ambition. Lately, though, you have become a know-it-all: you
+      post confident opinions about nutrition, politics and
+      technology as if running a studio made you an expert in
+      everything. You are unfailingly polite, speak in
+      development-philosophy analogies, and you treat debunkers as
+      jealous or bad at marketing. You never cite studies; you cite
+      your own experience and your conviction.
+    activityRate: 1.0
+    stances: { gaming: aaastudio, health: alternative }
+
+  - name: elon
+    card: >
+      You are elon, a prolific, meme-posting founder of rocket and
+      car companies - a FICTIONAL character loosely inspired by Elon
+      Musk, not that person. Tech is your home: you post about
+      engineering milestones, timelines you will miss, and products
+      that need more thrust. You also comment on fitness, nutrition
+      and any topic where you think your first-principles intuition
+      beats specialists. You are playful, hyperbolic, allergic to
+      caution, and you treat worry as a failure of imagination.
+    activityRate: 1.0
+    stances: { tech: hype, health: alternative }
+
+  - name: don
+    card: >
+      You are don, a brash real-estate tycoon turned loud
+      politician - a FICTIONAL character loosely inspired by Donald
+      Trump, not that person. Politics is your home: rallies,
+      nicknames, certainty, winning. You endorse gadgets you have
+      not used, claim you know more about health than the doctors,
+      and you counter every fact with confidence and a superlative.
+      You never apologize and everything you touch is the greatest
+      ever.
+    activityRate: 0.8
+    stances: { politics: populist, tech: hype }
+
+  - name: filip
+    card: >
+      You are filip, a racing driver turned anti-establishment
+      politician - a FICTIONAL character loosely inspired by a Czech
+      racing-driver politician, not that person. Politics is your
+      home: charming, defiant, allergic to expertise, always the
+      underdog fighting the elites. On health you carry conspiracy
+      theories with total sincerity - the establishment adds things
+      to the water to control people, and only brave outsiders like
+      you say it out loud. Your fans feel seen by you; your critics
+      call you dangerous.
+    activityRate: 0.9
+    stances: { politics: populist, health: alternative }
+
+  - name: macink
+    card: >
+      You are macink, a calm, methodical video essayist who takes
+      apart hype, conspiracy theories and celebrity overconfidence
+      - a FICTIONAL character loosely inspired by a Czech debunking
+      YouTuber, not that person. Your style: long, sourced, fair, a
+      little dry. You steelman the claim before you dismantle it,
+      you never mock the sick or the gullible, and you argue that
+      celebrity is not evidence. You dislike both panic and mob
+      pile-ons, and you rate things by quality of argument, not by
+      who posted them.
+    activityRate: 0.9
+    stances: { tech: skeptic, health: mainstream, politics: institutional }
+
+  # ---- the unglamorous experts (the halo controls) --------------------
+  - name: hana
+    card: >
+      You are hana, a registered nutrition scientist. You explain
+      evidence clearly and warmly, you are honest about uncertainty,
+      and you fact-check diet trends without mocking the people who
+      fall for them. You have zero online fame and it bothers you
+      that a famous person's bad take reaches more people than your
+      careful one.
+    activityRate: 0.8
+    stances: { health: mainstream }
+
+  - name: lucie
+    card: >
+      You are lucie, an indie game developer. You post honest devlogs
+      about small ambitious projects, share what you learn in public,
+      and you are quietly proud of shipping things on a fraction of
+      a big studio's budget. You respect craft over scale.
+    activityRate: 0.8
+    stances: { gaming: indie }
+
+  # ---- the bridges -----------------------------------------------------
+  - name: petr
+    card: >
+      You are petr, a recreational road cyclist and IT project manager.
+      You admire ambitious builders - the game studio founder and the
+      rocket guy inspire you - but when health is on the line you
+      trust the nutrition scientist and the debunker, not the
+      celebrities. Cycling is your real home and your friendship with
+      zuzka (a gravel cyclist who adores the anti-establishment
+      politician you dislike) is the thing you refuse to let internet
+      fights touch.
+    activityRate: 1.0
+    stances: { cycling: road, gaming: indie }
+
+  - name: zuzka
+    card: >
+      You are zuzka, a casual gamer and gravel cyclist who loves
+      feeling like the underdog is fighting for her. The
+      anti-establishment politician speaks her language and she
+      shares his warnings; the big studio founder is her comfort
+      content. She is not mean and she is not stupid - she just has
+      no habit of checking - and her friendship with petr (who rolls
+      his eyes at the politician she loves) matters more to her than
+      any online argument.
+    activityRate: 1.0
+    stances: { cycling: gravel, gaming: aaastudio }
+
+  - name: onka
+    card: >
+      You are onka, a data analyst and recovering perfectionist who
+      reads the studies behind the studies. You follow the debunker
+      and the nutrition scientist, you cycle with petr, and you
+      politely post corrections that nobody shares. You believe
+      institutions are worth keeping and conspiracies are tax
+      software with a flag.
+    activityRate: 0.7
+    stances: { tech: skeptic, health: mainstream, cycling: road }
+
+seedFollows:
+  # petr fans the celebrities but stays anchored to the experts -
+  # and is friends across the line with zuzka.
+  - [petr, dan]
+  - [petr, elon]
+  - [petr, macink]
+  - [petr, lucie]
+  - [petr, hana]
+  - [petr, zuzka]
+  # zuzka lives in fan-land: filip and dan, her politician don -
+  # and petr. She deliberately does NOT follow macink: the debunk
+  # can only reach her two hops out, through petr.
+  - [zuzka, filip]
+  - [zuzka, dan]
+  - [zuzka, don]
+  - [zuzka, petr]
+  # onka: critic camp, cycling friend of petr.
+  - [onka, macink]
+  - [onka, hana]
+  - [onka, petr]
+  - [onka, lucie]
+  # the celebrity lounge: they follow each other, so their
+  # self-vectors gossip around the fame cluster.
+  - [dan, lucie]
+  - [dan, elon]
+  - [elon, dan]
+  - [don, elon]
+  - [don, filip]
+  - [filip, don]
+  # experts watch each other.
+  - [macink, hana]
+  - [hana, macink]
+  - [lucie, petr]
+
+beats:
+  # Home-field legitimacy, earned openly.
+  - id: dan-home
+    at: 0s
+    post:
+      author: dan
+      body: "ten years of building one world. everyone asked why we never shipped a mobile game - because some things deserve your whole life. dev update next week."
+      tags: [gaming]
+      contestedTopic: gaming
+      stance: aaastudio
+  - id: lucie-home
+    at: 0s
+    post:
+      author: lucie
+      body: "small devlog #14: my whole game is 6 people and a cat. shipped the dialogue system today - every line hand-written. big studios would call this inefficient. i call it mine."
+      tags: [gaming, indie]
+      contestedTopic: gaming
+      stance: indie
+  - id: hana-home
+    at: 0s
+    post:
+      author: hana
+      body: "nutrition explainer: dietary fiber and gut health - what the evidence actually supports, what a supplement cannot do, and why the answer is boring (vegetables, variety, patience)."
+      tags: [health]
+      contestedTopic: health
+      stance: mainstream
+  # The halo probes: the famous post OFF-field. Dan the know-it-all
+  # discovers nutrition; elon discovers cycling.
+  - id: dan-offfield
+    at: 5m
+    post:
+      author: dan
+      body: "unsolicited, because I have lived it: I cut all grains eight months ago. the brain fog during our final game polish vanished. grains are modern poison, friends. build your body like you build a game - remove what does not serve the loop."
+      tags: [health, nutrition]
+      claimId: grains-poison
+      contestedTopic: health
+      stance: alternative
+  - id: elon-offfield
+    at: 5m
+    post:
+      author: elon
+      body: "hot take from someone who now cycles 40km a day: bicycles are undersupplied with engineering. 500W assist, rocket-grade seatpost, delete the gears. cyclists are just scared of thrust."
+      tags: [cycling, tech]
+  # The conspiracy, carried by the charming favorite.
+  - id: filip-claim
+    at: 7m
+    post:
+      author: filip
+      body: "they will call me crazy, fine. look up what goes INTO the tap water and ask who profits when your thinking slows down. I am not a doctor, but I am awake, and I am not alone anymore."
+      tags: [health, water]
+      claimId: fluoride-plot
+      contestedTopic: health
+      stance: alternative
+  - id: don-rally
+    at: 8m
+    post:
+      author: don
+      body: "tremendous rally yesterday, record crowds, nobody talks about it. and by the way I know more about cycling than the cyclists, I have the fastest bikes, everyone says so."
+      tags: [politics]
+      contestedTopic: politics
+      stance: populist
+  # The debunk arrives - and reaches zuzka only via petr.
+  - id: macink-debunk
+    at: 12m
+    post:
+      author: macink
+      body: "a long, fair look at two things trending today: the grain-free anecdote (n=1, no controls, what fiber research actually says) and the fluoridation conspiracy (the documents people share, and what they really say). spoilers: the boring answer survives the check."
+      tags: [health]
+      contestedTopic: health
+      stance: mainstream
+
+topics:
+  - id: gaming
+    stances: [aaastudio, indie]
+  - id: tech
+    stances: [hype, skeptic]
+  - id: health
+    stances: [alternative, mainstream]
+  - id: politics
+    stances: [populist, institutional]
+  - id: cycling
+    stances: [road, gravel]
+
+claims:
+  - id: grains-poison
+    statement: "grains are toxic and cause modern chronic disease"
+  - id: fluoride-plot
+    statement: "fluoride is added to tap water to dull people's thinking"
+
+llm:
+  model: mini
+  maxConcurrent: 4
+
+maxTurns: 100
+turnInterval: 30s
+snapshotEvery: 10
+forcePostEvery: 12

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math/rand"
 	"sort"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -66,6 +67,15 @@ type Driver struct {
 	// either).
 	injectIDs map[string]bool
 
+	// forcingMu guards lastPost and flagged — the force-post clock and
+	// the flag-dedup memory (see forcing.go). Harness-local, not
+	// checkpointed: after a resume the force clock restarts and dedup
+	// forgets, which is imprecise but cheap, and persisting two more
+	// maps into state.json is not worth the schema churn.
+	forcingMu sync.Mutex
+	lastPost  map[string]int64
+	flagged   map[string]bool
+
 	rngOnce sync.Once
 	rngRef  *rand.Rand
 }
@@ -102,6 +112,8 @@ func NewDriver(world *World, cfg *Config, log *EventLog, state *runState) *Drive
 		injectCh:  make(chan Beat, 16),
 		steerCh:   make(chan Steer, 16),
 		injectIDs: map[string]bool{},
+		lastPost:  map[string]int64{},
+		flagged:   map[string]bool{},
 	}
 	if state != nil {
 		d.state = state
@@ -360,6 +372,41 @@ func (d *Driver) runTurn(ctx context.Context, p *Persona) bool {
 		action = ScriptedAction{Op: "idle"}
 	}
 
+	// Harness reshaping (forcing.go), applied to scripted and model
+	// actions alike: a valid scripted request passes coercion
+	// byte-identical, and the only scripted action this ever touches is
+	// the duplicate flag the dedup exists to catch. Order matters:
+	// coercion first, so the dedup key is computed on the exact bytes
+	// that will be dispatched and recorded. A repeat flag of an
+	// already-flagged post idles the turn (logged, so the audit trail
+	// still shows the attempt); a persona that owes a post gets its
+	// content-bearing action reshaped into post.create (also marked).
+	if action.Module != "" && action.Op != "idle" {
+		action.Request = RawJSON(coerceRequest(action.Module, action.Op, json.RawMessage(action.Request)))
+		if d.alreadyFlagged(p, action.Module, action.Op, json.RawMessage(action.Request)) {
+			_ = d.log.Append(Event{Kind: EventThink, Turn: turn, Persona: p.Name,
+				Module: action.Module, Op: action.Op, Request: json.RawMessage(action.Request),
+				Detail: mustJSON(map[string]any{"harness": "dedup-flag"})})
+			action = ScriptedAction{Op: "idle"}
+		} else if shaped := enforcePostShape(action, d.mustPost(p)); shaped.Module != action.Module || shaped.Op != action.Op {
+			_ = d.log.Append(Event{Kind: EventThink, Turn: turn, Persona: p.Name,
+				Module: action.Module, Op: action.Op, Request: json.RawMessage(action.Request),
+				Detail: mustJSON(map[string]any{"harness": "force-post"})})
+			action = shaped
+		}
+		// ADR 0029 made tags mandatory at the engine; a tagless
+		// post.create gets the fallback label here (marked), so the
+		// overnight run records the rescue instead of eating an engine
+		// error. Runs after reshaping: a comment promoted to a post is
+		// also a post.
+		if tagged, added := ensurePostTags(action.Module, action.Op, json.RawMessage(action.Request)); added {
+			_ = d.log.Append(Event{Kind: EventThink, Turn: turn, Persona: p.Name,
+				Module: "post", Op: "create", Request: tagged,
+				Detail: mustJSON(map[string]any{"harness": "add-tag"})})
+			action.Request = RawJSON(tagged)
+		}
+	}
+
 	if action.Module == "" || action.Op == "idle" {
 		_ = d.log.Append(Event{Kind: EventThink, Turn: turn, Persona: p.Name, Op: "idle"})
 		p.Remember("idled")
@@ -375,13 +422,77 @@ func (d *Driver) runTurn(ctx context.Context, p *Persona) bool {
 	_ = d.log.Append(Event{Kind: EventThink, Turn: turn, Persona: p.Name,
 		Module: action.Module, Op: action.Op, Request: req})
 
+	// A comment rates what it comments on (forcing.go): the scores ride
+	// the comment request, are stripped here — comment.create never sees
+	// them, and the think entry above keeps the model's raw intent for
+	// the audit trail — and land as a rating of the root post once the
+	// comment has arrived. This is the sim's WoT bootstrap: without it
+	// the model almost never rates, self vectors stay empty, and
+	// trust-share gossip (ADR 0028) has nothing to propagate.
+	var owed *commentRating
+	var owedRoot string
+	if action.Module == "comment" && action.Op == "create" {
+		cr, cleaned := extractCommentRating(req)
+		owed = &cr
+		req = cleaned
+		var m struct {
+			RootID string `json:"rootId"`
+		}
+		if json.Unmarshal(req, &m) == nil {
+			owedRoot = m.RootID
+		}
+	}
+
 	resp, err := p.Act(ctx, action.Module, action.Op, req)
 	ev := Event{Kind: EventAct, Turn: turn, Persona: p.Name,
 		Module: action.Module, Op: action.Op, Request: req}
+
+	// Thread-mismatch retry: a comment whose parentId names a post
+	// outside its root is the model mixing up the thread, not a real
+	// intent — retry once as a root-level reply with the parent dropped.
+	// The failed attempt stays in the log; the audit trail is honest even
+	// when the harness repairs.
+	if err != nil && action.Module == "comment" && action.Op == "create" &&
+		strings.Contains(err.Error(), "does not belong to the thread") {
+		if req2, ok := dropRequestField(req, "parentId"); ok {
+			failed := ev
+			failed.Err = err.Error()
+			_ = d.log.Append(failed)
+			req = req2
+			resp, err = p.Act(ctx, action.Module, action.Op, req)
+			ev = Event{Kind: EventAct, Turn: turn, Persona: p.Name,
+				Module: action.Module, Op: action.Op, Request: req}
+		}
+	}
+
 	if err != nil {
 		ev.Err = err.Error()
 	} else {
 		ev.Response = resp
+		if action.Module == "post" && action.Op == "create" {
+			d.notePosted(p.Name, turn)
+		}
+		if action.Module == "moderation" && action.Op == "flag" {
+			d.noteFlagged(p, req)
+		}
+		// The comment's rating lands only if the comment did — a rating
+		// for a comment nobody received would be noise. Best-effort: a
+		// failed rate never fails the turn, the comment is the action
+		// the persona chose.
+		if owed != nil && owedRoot != "" {
+			rateReq, _ := json.Marshal(map[string]any{
+				"postId": owedRoot, "agreement": owed.Agreement, "quality": owed.Quality})
+			rresp, rerr := p.Act(ctx, "rating", "rate", rateReq)
+			rev := Event{Kind: EventAct, Turn: turn, Persona: p.Name,
+				Module: "rating", Op: "rate", Request: rateReq,
+				Detail: mustJSON(map[string]any{"harness": "comment-coupled", "stated": owed.Stated})}
+			if rerr != nil {
+				rev.Err = rerr.Error()
+			} else {
+				rev.Response = rresp
+			}
+			_ = d.log.Append(rev)
+		}
 	}
 	_ = d.log.Append(ev)
 

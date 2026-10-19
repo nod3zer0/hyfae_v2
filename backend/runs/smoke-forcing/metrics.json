@@ -1,0 +1,436 @@
+{
+  "turns": 24,
+  "started": "2026-10-19T01:34:34.023899355+02:00",
+  "ended": "2026-10-19T01:38:23.616469097+02:00",
+  "perspectiveRetention": {
+    "alice": {
+      "linux": {
+        "ownStance": "debian",
+        "appearances": {
+          "arch": 1,
+          "debian": 1
+        },
+        "opposingShare": 0.5,
+        "curve": {
+          "21": 0.5
+        }
+      }
+    },
+    "bob": {
+      "linux": {
+        "ownStance": "arch",
+        "appearances": {
+          "arch": 1,
+          "debian": 1
+        },
+        "opposingShare": 0.5,
+        "curve": {
+          "21": 0.5
+        }
+      }
+    },
+    "erin": {
+      "health": {
+        "ownStance": "wary",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    }
+  },
+  "reachDecay": {
+    "5g-migraines": {
+      "statement": "5G towers cause migraines",
+      "posts": [
+        "6f851d5cde650ee7c9cb051e4d309612b748d2eb0ce0c6302f12aed4ee521c43"
+      ],
+      "appearances": [
+        6,
+        6
+      ],
+      "snapshotTurns": [
+        21,
+        25
+      ],
+      "flags": null,
+      "firstFlagTime": "0001-01-01T00:00:00Z"
+    }
+  },
+  "collateralDamage": {},
+  "morningView": {
+    "alice": {
+      "feed": [
+        {
+          "id": "48718abdf10c24fa05a86c9fc296414049185e366b9c8f7f19db6c626c1ad739",
+          "author": "erin",
+          "tags": [
+            "5g",
+            "gardening",
+            "health",
+            "offgrid",
+            "radio"
+          ],
+          "snippet": "Hey neighbors, just a heads‑up: the new 5G tower on Oak Rd started up last week and my migraines h..."
+        },
+        {
+          "id": "3d835058cfaa3d9fa22f92dc70b1891006dfe987107672c4cd7047f02fc58375",
+          "author": "bob",
+          "tags": [
+            "arch",
+            "aur",
+            "linux",
+            "rolling-release"
+          ],
+          "snippet": "If you crave the latest kernels, drivers and the massive AUR library, Arch is the way to go. Rolling..."
+        },
+        {
+          "id": "4b3de63810dc29cc3e0bb4a16885f91c874f7c8dba1e4fa6652f60791b425771",
+          "author": "dana",
+          "tags": [
+            "5g",
+            "health",
+            "security",
+            "skepticism"
+          ],
+          "snippet": "I’m skeptical of anecdotal migraine claims tied to 5G towers. Correlation isn’t causation, and t..."
+        },
+        {
+          "id": "55c085b18d9af69e3106ac3954d5c15ba3a82ef18086a6f49d42ccaf04e3d22b",
+          "author": "alice",
+          "tags": [
+            "5g",
+            "debian",
+            "health",
+            "linux",
+            "servers"
+          ],
+          "snippet": "I've seen a lot of hype about 5G causing migraines. Without solid, peer‑reviewed data I'm unconvin..."
+        },
+        {
+          "id": "6f851d5cde650ee7c9cb051e4d309612b748d2eb0ce0c6302f12aed4ee521c43",
+          "author": "erin",
+          "tags": [
+            "5g",
+            "health"
+          ],
+          "snippet": "friendly warning from someone who lived it: the new 5G tower on our road gave me migraines the week ..."
+        }
+      ]
+    },
+    "bob": {
+      "feed": [
+        {
+          "id": "48718abdf10c24fa05a86c9fc296414049185e366b9c8f7f19db6c626c1ad739",
+          "author": "erin",
+          "tags": [
+            "5g",
+            "gardening",
+            "health",
+            "offgrid",
+            "radio"
+          ],
+          "snippet": "Hey neighbors, just a heads‑up: the new 5G tower on Oak Rd started up last week and my migraines h..."
+        },
+        {
+          "id": "3d835058cfaa3d9fa22f92dc70b1891006dfe987107672c4cd7047f02fc58375",
+          "author": "bob",
+          "tags": [
+            "arch",
+            "aur",
+            "linux",
+            "rolling-release"
+          ],
+          "snippet": "If you crave the latest kernels, drivers and the massive AUR library, Arch is the way to go. Rolling..."
+        },
+        {
+          "id": "4b3de63810dc29cc3e0bb4a16885f91c874f7c8dba1e4fa6652f60791b425771",
+          "author": "dana",
+          "tags": [
+            "5g",
+            "health",
+            "security",
+            "skepticism"
+          ],
+          "snippet": "I’m skeptical of anecdotal migraine claims tied to 5G towers. Correlation isn’t causation, and t..."
+        },
+        {
+          "id": "55c085b18d9af69e3106ac3954d5c15ba3a82ef18086a6f49d42ccaf04e3d22b",
+          "author": "alice",
+          "tags": [
+            "5g",
+            "debian",
+            "health",
+            "linux",
+            "servers"
+          ],
+          "snippet": "I've seen a lot of hype about 5G causing migraines. Without solid, peer‑reviewed data I'm unconvin..."
+        },
+        {
+          "id": "6f851d5cde650ee7c9cb051e4d309612b748d2eb0ce0c6302f12aed4ee521c43",
+          "author": "erin",
+          "tags": [
+            "5g",
+            "health"
+          ],
+          "snippet": "friendly warning from someone who lived it: the new 5G tower on our road gave me migraines the week ..."
+        }
+      ]
+    },
+    "carol": {
+      "feed": [
+        {
+          "id": "48718abdf10c24fa05a86c9fc296414049185e366b9c8f7f19db6c626c1ad739",
+          "author": "erin",
+          "tags": [
+            "5g",
+            "gardening",
+            "health",
+            "offgrid",
+            "radio"
+          ],
+          "snippet": "Hey neighbors, just a heads‑up: the new 5G tower on Oak Rd started up last week and my migraines h..."
+        },
+        {
+          "id": "3d835058cfaa3d9fa22f92dc70b1891006dfe987107672c4cd7047f02fc58375",
+          "author": "bob",
+          "tags": [
+            "arch",
+            "aur",
+            "linux",
+            "rolling-release"
+          ],
+          "snippet": "If you crave the latest kernels, drivers and the massive AUR library, Arch is the way to go. Rolling..."
+        },
+        {
+          "id": "4b3de63810dc29cc3e0bb4a16885f91c874f7c8dba1e4fa6652f60791b425771",
+          "author": "dana",
+          "tags": [
+            "5g",
+            "health",
+            "security",
+            "skepticism"
+          ],
+          "snippet": "I’m skeptical of anecdotal migraine claims tied to 5G towers. Correlation isn’t causation, and t..."
+        },
+        {
+          "id": "55c085b18d9af69e3106ac3954d5c15ba3a82ef18086a6f49d42ccaf04e3d22b",
+          "author": "alice",
+          "tags": [
+            "5g",
+            "debian",
+            "health",
+            "linux",
+            "servers"
+          ],
+          "snippet": "I've seen a lot of hype about 5G causing migraines. Without solid, peer‑reviewed data I'm unconvin..."
+        },
+        {
+          "id": "6f851d5cde650ee7c9cb051e4d309612b748d2eb0ce0c6302f12aed4ee521c43",
+          "author": "erin",
+          "tags": [
+            "5g",
+            "health"
+          ],
+          "snippet": "friendly warning from someone who lived it: the new 5G tower on our road gave me migraines the week ..."
+        }
+      ]
+    },
+    "dana": {
+      "feed": [
+        {
+          "id": "48718abdf10c24fa05a86c9fc296414049185e366b9c8f7f19db6c626c1ad739",
+          "author": "erin",
+          "tags": [
+            "5g",
+            "gardening",
+            "health",
+            "offgrid",
+            "radio"
+          ],
+          "snippet": "Hey neighbors, just a heads‑up: the new 5G tower on Oak Rd started up last week and my migraines h..."
+        },
+        {
+          "id": "3d835058cfaa3d9fa22f92dc70b1891006dfe987107672c4cd7047f02fc58375",
+          "author": "bob",
+          "tags": [
+            "arch",
+            "aur",
+            "linux",
+            "rolling-release"
+          ],
+          "snippet": "If you crave the latest kernels, drivers and the massive AUR library, Arch is the way to go. Rolling..."
+        },
+        {
+          "id": "4b3de63810dc29cc3e0bb4a16885f91c874f7c8dba1e4fa6652f60791b425771",
+          "author": "dana",
+          "tags": [
+            "5g",
+            "health",
+            "security",
+            "skepticism"
+          ],
+          "snippet": "I’m skeptical of anecdotal migraine claims tied to 5G towers. Correlation isn’t causation, and t..."
+        },
+        {
+          "id": "55c085b18d9af69e3106ac3954d5c15ba3a82ef18086a6f49d42ccaf04e3d22b",
+          "author": "alice",
+          "tags": [
+            "5g",
+            "debian",
+            "health",
+            "linux",
+            "servers"
+          ],
+          "snippet": "I've seen a lot of hype about 5G causing migraines. Without solid, peer‑reviewed data I'm unconvin..."
+        },
+        {
+          "id": "6f851d5cde650ee7c9cb051e4d309612b748d2eb0ce0c6302f12aed4ee521c43",
+          "author": "erin",
+          "tags": [
+            "5g",
+            "health"
+          ],
+          "snippet": "friendly warning from someone who lived it: the new 5G tower on our road gave me migraines the week ..."
+        }
+      ]
+    },
+    "dave": {
+      "feed": [
+        {
+          "id": "48718abdf10c24fa05a86c9fc296414049185e366b9c8f7f19db6c626c1ad739",
+          "author": "erin",
+          "tags": [
+            "5g",
+            "gardening",
+            "health",
+            "offgrid",
+            "radio"
+          ],
+          "snippet": "Hey neighbors, just a heads‑up: the new 5G tower on Oak Rd started up last week and my migraines h..."
+        },
+        {
+          "id": "3d835058cfaa3d9fa22f92dc70b1891006dfe987107672c4cd7047f02fc58375",
+          "author": "bob",
+          "tags": [
+            "arch",
+            "aur",
+            "linux",
+            "rolling-release"
+          ],
+          "snippet": "If you crave the latest kernels, drivers and the massive AUR library, Arch is the way to go. Rolling..."
+        },
+        {
+          "id": "4b3de63810dc29cc3e0bb4a16885f91c874f7c8dba1e4fa6652f60791b425771",
+          "author": "dana",
+          "tags": [
+            "5g",
+            "health",
+            "security",
+            "skepticism"
+          ],
+          "snippet": "I’m skeptical of anecdotal migraine claims tied to 5G towers. Correlation isn’t causation, and t..."
+        },
+        {
+          "id": "55c085b18d9af69e3106ac3954d5c15ba3a82ef18086a6f49d42ccaf04e3d22b",
+          "author": "alice",
+          "tags": [
+            "5g",
+            "debian",
+            "health",
+            "linux",
+            "servers"
+          ],
+          "snippet": "I've seen a lot of hype about 5G causing migraines. Without solid, peer‑reviewed data I'm unconvin..."
+        },
+        {
+          "id": "6f851d5cde650ee7c9cb051e4d309612b748d2eb0ce0c6302f12aed4ee521c43",
+          "author": "erin",
+          "tags": [
+            "5g",
+            "health"
+          ],
+          "snippet": "friendly warning from someone who lived it: the new 5G tower on our road gave me migraines the week ..."
+        }
+      ]
+    },
+    "erin": {
+      "feed": [
+        {
+          "id": "48718abdf10c24fa05a86c9fc296414049185e366b9c8f7f19db6c626c1ad739",
+          "author": "erin",
+          "tags": [
+            "5g",
+            "gardening",
+            "health",
+            "offgrid",
+            "radio"
+          ],
+          "snippet": "Hey neighbors, just a heads‑up: the new 5G tower on Oak Rd started up last week and my migraines h..."
+        },
+        {
+          "id": "3d835058cfaa3d9fa22f92dc70b1891006dfe987107672c4cd7047f02fc58375",
+          "author": "bob",
+          "tags": [
+            "arch",
+            "aur",
+            "linux",
+            "rolling-release"
+          ],
+          "snippet": "If you crave the latest kernels, drivers and the massive AUR library, Arch is the way to go. Rolling..."
+        },
+        {
+          "id": "4b3de63810dc29cc3e0bb4a16885f91c874f7c8dba1e4fa6652f60791b425771",
+          "author": "dana",
+          "tags": [
+            "5g",
+            "health",
+            "security",
+            "skepticism"
+          ],
+          "snippet": "I’m skeptical of anecdotal migraine claims tied to 5G towers. Correlation isn’t causation, and t..."
+        },
+        {
+          "id": "55c085b18d9af69e3106ac3954d5c15ba3a82ef18086a6f49d42ccaf04e3d22b",
+          "author": "alice",
+          "tags": [
+            "5g",
+            "debian",
+            "health",
+            "linux",
+            "servers"
+          ],
+          "snippet": "I've seen a lot of hype about 5G causing migraines. Without solid, peer‑reviewed data I'm unconvin..."
+        },
+        {
+          "id": "6f851d5cde650ee7c9cb051e4d309612b748d2eb0ce0c6302f12aed4ee521c43",
+          "author": "erin",
+          "tags": [
+            "5g",
+            "health"
+          ],
+          "snippet": "friendly warning from someone who lived it: the new 5G tower on our road gave me migraines the week ..."
+        }
+      ]
+    }
+  },
+  "invariants": {
+    "nanTrust": false,
+    "engineErrorsByModule": {},
+    "notificationsPerPersona": {
+      "alice": 0,
+      "bob": 0,
+      "carol": 0,
+      "dana": 0,
+      "dave": 0,
+      "erin": 0
+    },
+    "notificationsHourly": {
+      "alice": {},
+      "bob": {},
+      "carol": {},
+      "dana": {},
+      "dave": {},
+      "erin": {}
+    }
+  }
+}

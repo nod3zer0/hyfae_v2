@@ -311,14 +311,18 @@ func (r *Rating) Run(ctx context.Context) error {
 }
 
 // broadcastTrustShare sends this node's entire current self vector,
-// gift-wrapped, to every accepted friend individually — "own-opinion
-// broadcast" (ADR 0009): each friend receives only what this node itself
-// directly believes, never anything received from someone else, which is
-// what makes the mechanism structurally loop-free. Best-effort per
-// friend: one friend's send failing doesn't block the others.
+// gift-wrapped, to every accepted friend and every follower
+// individually — "own-opinion broadcast" (ADR 0009): each recipient
+// receives only what this node itself directly believes, never anything
+// received from someone else, which is what makes the mechanism
+// structurally loop-free. The follower leg is ADR 0028: followers opted
+// into this node's judgment the same public, revocable way they opted
+// into its posts, and the follow graph is the one real accounts (and
+// the simulation) actually have — friendship alone starved the WoT.
+// Best-effort per recipient: one send failing doesn't block the others.
 func (r *Rating) broadcastTrustShare(ctx context.Context) {
 	st := r.snapshot()
-	if st.wotStore == nil || st.friendship == nil || st.seal == nil {
+	if st.wotStore == nil || st.seal == nil || (st.friendship == nil && st.follows == nil) {
 		return
 	}
 
@@ -335,13 +339,34 @@ func (r *Rating) broadcastTrustShare(ctx context.Context) {
 		return
 	}
 
-	friends, err := st.friendship.ListByStatus(ctx, repository.FriendshipAccepted)
-	if err != nil {
-		return
+	// Union of the two consented audiences, de-duplicated (a mutual
+	// friend-and-follower is one recipient, not two sealed copies) and
+	// sent in sorted order for a deterministic wire.
+	recipients := map[string]bool{}
+	if st.friendship != nil {
+		if friends, err := st.friendship.ListByStatus(ctx, repository.FriendshipAccepted); err == nil {
+			for _, f := range friends {
+				recipients[f.PeerPubkey] = true
+			}
+		}
 	}
-	for _, f := range friends {
+	if st.follows != nil {
+		if followers, err := st.follows.ListFollowers(ctx, st.self); err == nil {
+			for _, follower := range followers {
+				if follower != st.self {
+					recipients[follower] = true
+				}
+			}
+		}
+	}
+	peers := make([]string, 0, len(recipients))
+	for peer := range recipients {
+		peers = append(peers, peer)
+	}
+	sort.Strings(peers)
+	for _, peer := range peers {
 		rumor := nostr.Event{Kind: KindTrustShare, Content: string(payload), CreatedAt: nostr.Now()}
-		_ = st.seal.Seal(ctx, f.PeerPubkey, rumor)
+		_ = st.seal.Seal(ctx, peer, rumor)
 	}
 }
 
@@ -974,10 +999,14 @@ func (r *Rating) Subscriptions() []module.Subscription {
 }
 
 // ingestTrustShare unwraps a gift-wrapped trust-share, verifies the sender
-// is an accepted friend (ADR 0009: "friend-scoped privacy" — a stranger's
-// broadcast is not honored regardless of what wot.WoTEngine's own
-// IngestBulk gatekeeping would separately decide), and feeds the payload
-// into this node's peer matrix. Any other module's sealed content sharing
+// is someone whose judgment this node opted into — an accepted friend
+// (ADR 0009's "friend-scoped privacy") or a followed node (ADR 0028: a
+// kind-3 follow is a public, revocable opt-in to whose judgment reaches
+// you, and follows are the graph real accounts actually have; friendship
+// alone starved the WoT beyond the direct circle) — and feeds the payload
+// into this node's peer matrix. A stranger's broadcast is not honored
+// regardless of what wot.WoTEngine's own IngestBulk gatekeeping would
+// separately decide. Any other module's sealed content sharing
 // this same outer kind+p-tag filter is excluded by rumor.Kind, exactly
 // like the friendship module's own gift-wrap subscription does.
 //
@@ -1001,12 +1030,11 @@ func (r *Rating) ingestTrustShare(ctx module.Context, evt *nostr.Event) error {
 	}
 
 	st := r.snapshot()
-	if st.friendship == nil {
+	if st.friendship == nil && st.follows == nil {
 		return nil
 	}
-	sender, err := st.friendship.Get(ctx, rumor.PubKey)
-	if err != nil || sender.Status != repository.FriendshipAccepted {
-		return nil // not an accepted friend; their broadcast is not honored
+	if !r.trustedShareSender(ctx, st, rumor.PubKey) {
+		return nil // neither friend nor followee; their broadcast is not honored
 	}
 
 	var w wireTrustShare
@@ -1022,6 +1050,33 @@ func (r *Rating) ingestTrustShare(ctx module.Context, evt *nostr.Event) error {
 	}
 	st.engine.RecalculateScores()
 	return nil
+}
+
+// trustedShareSender decides whose trust-share broadcasts this node
+// honors: accepted friends (ADR 0009) and nodes on this node's own
+// follow list (ADR 0028). The follow leg checks SELF's list, not the
+// sender's: the receiver is the party opting into whose judgment
+// reaches it, and the sender's matching rule (share to my followers)
+// keeps the halves aligned — a share only ever crosses follow edges
+// pointing at its sender. Repository failures on one leg simply fall
+// through to the other; a store with neither repository never reaches
+// this function (the nil gate upstream).
+func (r *Rating) trustedShareSender(ctx context.Context, st state, sender string) bool {
+	if st.friendship != nil {
+		if f, err := st.friendship.Get(ctx, sender); err == nil && f.Status == repository.FriendshipAccepted {
+			return true
+		}
+	}
+	if st.follows != nil {
+		if list, err := st.follows.List(ctx, st.self); err == nil {
+			for _, followed := range list {
+				if followed == sender {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 func ingestRating(ctx module.Context, evt *nostr.Event) error {
