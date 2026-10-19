@@ -913,12 +913,13 @@ counts catch drift, only measurement catches composition.
 
 ### Recorded, not fixed
 
-- **The severity ladder on a person's profile is inverted.** Unfollow and Mute wear
-  `red` outlines and red glyphs; Report — the public, WoT-weighted statement about
-  somebody, the one with consequences for them rather than only for the viewer's
-  feed — is neutral grey. So the reddest words on the screen are the two reversible
-  ones. Red here is a *reversibility* signal wearing a *harm* color, and the fix is a
-  decision about what red means in this app, not a sweep.
+- **The severity ladder on a person's profile is inverted.** **Resolved 2026-10-20,
+  by re-ordering rather than re-colouring — see the sixth pass below.** Unfollow and
+  Mute wear `red` outlines and red glyphs; Report — the public, WoT-weighted
+  statement about somebody, the one with consequences for them rather than only for
+  the viewer's feed — is neutral grey. So the reddest words on the screen are the two
+  reversible ones. Red here is a *reversibility* signal wearing a *harm* color, and
+  the fix is a decision about what red means in this app, not a sweep.
 - **The extended FAB covers card copy, and 280dp is where that stops being
   normal.** Content passing under a floating button is how a floating button works,
   and at 390dp the pill overlaps a mid-list row that scrolls away. At 280dp the pill
@@ -945,6 +946,105 @@ counts catch drift, only measurement catches composition.
   **does every loading state have an exit when the node never answers**; the 9px
   white video overlays on pixels no token owns; `accent.withValues(alpha: .2)`-style
   tints that no token owns; golden pixel-diff pinning of the approved shots.
+
+## What the sixth pass found (2026-10-20) — profile verbs and the network map
+
+Prompted by the fifth pass's open ledger item ("the severity ladder on a person's
+profile is inverted") plus the first artifact the network map ever had: one new
+harness frame (`network map: the populated graph` over a canned `rendezvous.graph`
+fixture). The pass also carried backend ticket 05 from `.scratch/network-map-v2/`.
+
+### The severity ladder was an ordering defect wearing a colour's clothes
+
+The ledger item asked which tone Report should wear relative to Unfollow and Mute.
+Asked as **ordering** it dissolved: another person's profile opened Unfollow → Mute →
+Report, with Send Friend Request *last*, below the posts. The verbs a reader came
+for — Follow, Send Friend Request — now lead the page (the file's own standing rule:
+following is the positive act, everything else is secondary to it), and Mute /
+Report — consequences, not verbs — left the body entirely for an AppBar kebab sheet
+that reuses the post-card `ListTile` idiom. No red was redesigned, because there is
+no red ladder at the top of the page left to invert. **Rule: before re-colouring a
+hierarchy, re-order it — most "X is louder than Y" defects are placement, not
+paint.** Mechanical note with a doctrine edge: the sheet's confirm dialogs and
+snackbars are anchored to the *page's* context, because the sheet's own context dies
+on pop — a snackbar launched from a dying context never paints, silently.
+
+### A canvas is a screen too: the map's six classes
+
+The map was reviewed twice by use, never by pass — and it carried every defect class
+the widget passes had already evicted from lists and cards:
+
+1. The self node wore `Colors.white` on the accent fill with a raw `fontSize: 12` →
+   the accent/body-bg pairing the chip pass proved (6.60:1) and a `HyfaeText` token.
+2. The relay host word sat at `fontSize: 10` and, when the relay was disabled, in
+   `textMuted` — the node's *identity* wearing the decoration tier below the app's
+   own floor → an 11px token; "off" is state (the icon and ghosting carry it), not
+   decoration, so the word stays in the content tier.
+3. Empty and filtered-empty *sentences* in `textMuted` — the notification-preview
+   class again: copy the reader must read is never decoration.
+4. Load-error copy as red words — the snackbar rule ("the words carry the failure;
+   the hue cannot carry it legibly"): red stays on the icon, the words take the text
+   tier.
+5. Inbox edges at amber-with-0.4-alpha: measured **2.08:1** against the canvas (the
+   blend on `bg` is ~#59451F), under the 3:1 a thin meaningful stroke owes — and
+   invisible to a PIL scan for amber pixels, because at 0.4 alpha nothing on screen
+   is amber. Full amber measures **7.06:1** and holds at 1.2px. **Rule: a tint no
+   token owns cannot carry meaning at hairline weight; a full-strength stroke can.
+   Measure the blend, not the token.**
+6. No legend anywhere: trust tint ramp, three edge colours, six glyphs, the ghosted
+   disabled relay — all unexplained. Fixed with a legend sheet (AppBar ⓘ) whose
+   swatch rows share the node/edge paint math, so the legend cannot drift from the
+   canvas it describes.
+
+(Plus the stale-header class: the file header still claimed the layout was
+force-directed long after `_RadialLayoutAlgorithm` replaced it.)
+
+### The legend rule, generalized
+
+The compass pass wrote "a chart whose judgment the colour cannot carry alone gets a
+legend." The map shows the rule is wider: **any canvas whose encodings — fills,
+strokes, glyphs — are unexplained gets a legend**, whether or not a judgment rides on
+it. And the legend's swatches must be built from the canvas's own constants, because
+a legend that re-describes its canvas is a second source of truth that will drift.
+
+### Open position is designed, and additive margins lie
+
+`InteractiveViewer` without a `TransformationController` opens the ~900dp canvas
+top-left-aligned, so self — the load-bearing node, the "which are we" — sat at the
+edge with half the graph off-screen, and the tap-test's Alice was out of the viewport
+entirely. Open now centers self once and fits the **people ring** — and only it: the
+relay ring stays one pan away, because fit-everything was measured and rejected
+(`InteractiveViewer` scales the text *raster*; at the relay-fit scale the 13px labels
+read as ~5px). Two instrumented lessons cost real failures:
+
+- **Subtract the margin from the viewport; do not add it to the ring.** `2·(r+m)`
+  divides the margin by `(r+m)`, so the planned 96dp shrank to 59dp at 390dp and the
+  angle-0 chip *still* clipped — its border measured on the last pixel column of the
+  re-shot PNG. `(w − 2m) / 2r` guarantees the 96dp at any width.
+- **Pan is a zoomed-in interaction.** At the fit scale the whole map is on screen, so
+  a drag has no runway and clamps to nothing; the widget test that asserts panning
+  zooms the controller first. A test that fails after a correct design change is
+  measuring the interaction model, not a regression.
+
+### Ticket 05: the map's nameless people were a backend gap
+
+"Too much users without name" (first-session user report) survived the graph work
+because the graph's people set — follows ∪ WoT self-vector targets — is wider than
+the backfill's (self + follows). Fixed in the profile module (the ticket's option
+b): an **empty** `profile.fetch` request derives self ∪ follows ∪ trust targets
+inside the module, fetched through the existing missing-only leg, fired at boot and
+on every follow change by a shared `fireProfileFetch` (the `fireRelayListFetch`
+idiom). Until a given person's kind-0 lands, the 8-hex fallback is the honest label —
+and the harness fixture keeps one nameless trust target on stage on purpose.
+
+### What the ratchet gave back
+
+Re-measured from the tree per the documented one-liners, never subtracted from the
+constant: **`fontSize:` literals 290 → 287** (the map's three raw literals — self 12,
+relay host 10, error copy 13 — moved onto `HyfaeText`), **sub-floor sites 59 → 58**,
+**Material `Colors.` uses 73 → 72**. Each constant equals today's measurement
+exactly, which is the whole instrument: an upper bound nobody re-measures is not a
+ratchet but an allowance reporting green.
 
 ## The five non-negotiables, in this repo
 

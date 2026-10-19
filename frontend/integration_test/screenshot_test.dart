@@ -27,6 +27,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:frontend/modules/profile/network_map_screen.dart';
 import 'package:frontend/modules/profile/profile_editor_screen.dart';
 import 'package:frontend/modules/profile/profile_screen.dart';
 import 'package:frontend/modules/settings/settings_screen.dart';
@@ -64,7 +65,16 @@ const String _selfPubkey =
 /// `identity.whoami`'s display npub. The profile header shortens it with
 /// `substring(0, 10)` / `substring(len - 6)`, so anything under 16 chars
 /// throws a RangeError and the screen goes red.
-const String _selfNpub = 'npub1x8z0pfx0f9uagwh8cn0rd7r9qgs0qal7h29u7rx9qg4x9y0s';
+const String _selfNpub =
+    'npub1x8z0pfx0f9uagwh8cn0rd7r9qgs0qal7h29u7rx9qg4x9y0s';
+
+/// A third identity for the network-map fixture (network-map-v2 ticket
+/// 05): someone this node holds a trust value about but never followed,
+/// so the boot profile backfill never fetched their kind-0 and the map
+/// renders them by the 8-hex fallback. The artifact must show the
+/// nameless state honestly until the backfill leg lands.
+const String _namelessPubkey =
+    'f0e1d2c3b4a5968700fff0e1d2c3b4a5968700fff0e1d2c3b4a5968700fff0e1d200';
 
 /// The kind-0 name the ingested author actually has.
 ///
@@ -219,6 +229,62 @@ Map<String, Map<String, Object?>> _responses({
     // with a 4s timeout, so leaving it un-canned would stall the
     // backfill bar the tag-slice shot exists to capture.
     'rendezvous.wantlist.broadcast': <String, Object?>{'success': true},
+    // The network map (sixth pass): the screen had no frame at all
+    // because the real read is a per-person graph and the mock's bare
+    // `ack` would have rendered the empty state as the design. Every
+    // node state is here on purpose: one named/trusted/followed friend,
+    // one trust target with no kind-0 (ticket 05's nameless fallback —
+    // the artifact is HONEST about the defect until the backfill leg
+    // lands), one inbox and one outbox relay so both edge colors paint,
+    // and one own relay ghosted by the user's own off-verdict.
+    'rendezvous.graph': <String, Object?>{
+      'self': _selfPubkey,
+      'people': <Object?>[
+        <String, Object?>{
+          'pubkey': _authorPubkey,
+          'name': _authorName,
+          'followed': true,
+          'follower': false,
+          'friend': 'accepted',
+          'trust': 0.72,
+          'trustFound': true,
+          'trustTags': <String, Object?>{'cultivation': 0.8},
+          'agreement': 0.35,
+          'agreementFound': true,
+        },
+        <String, Object?>{
+          'pubkey': _namelessPubkey,
+          'name': '',
+          'followed': false,
+          'follower': true,
+          'friend': '',
+          'trust': 0.4,
+          'trustFound': true,
+          'trustTags': <String, Object?>{'mycology': 0.4},
+          'agreement': 0.0,
+          'agreementFound': false,
+        },
+      ],
+      'relays': <Object?>[
+        <String, Object?>{
+          'url': 'wss://hyfae-relay.example/',
+          'kind': 'inbox',
+          'users': <String>[_authorPubkey],
+        },
+        <String, Object?>{
+          'url': 'wss://shared-relay.example',
+          'kind': 'outbox',
+          'users': <String>[_authorPubkey, _namelessPubkey],
+        },
+      ],
+      'selfRelays': <Object?>[
+        <String, Object?>{
+          'url': 'wss://seed.hyfae.example',
+          'kind': 'general',
+          'disabled': true,
+        },
+      ],
+    },
     // One held article, for the wiki-teaser row wherever it renders (the
     // All slice, the cold-start empty state - Home shows posts only).
     'wiki.trending': <String, Object?>{
@@ -593,9 +659,7 @@ Future<void> _showAndExpectOnScreen(WidgetTester tester, Finder target) async {
     await tester.scrollUntilVisible(
       target,
       200,
-      scrollable: find
-          .byType(Scrollable)
-          .first, // the outermost list on screen
+      scrollable: find.byType(Scrollable).first, // the outermost list on screen
     );
   }
   await tester.ensureVisible(target);
@@ -642,19 +706,23 @@ Future<void> _showAndExpectOnScreen(WidgetTester tester, Finder target) async {
     chrome = _stickyBottom(tester);
     box = tester.getRect(target);
     // ignore: avoid_print
-    print('  gave the subject ${delta.toStringAsFixed(0)}px of air '
-        '(scroll ${before.toStringAsFixed(0)} -> '
-        '${subjectScroll.position.pixels.toStringAsFixed(0)} of '
-        '${subjectScroll.position.maxScrollExtent.toStringAsFixed(0)})');
+    print(
+      '  gave the subject ${delta.toStringAsFixed(0)}px of air '
+      '(scroll ${before.toStringAsFixed(0)} -> '
+      '${subjectScroll.position.pixels.toStringAsFixed(0)} of '
+      '${subjectScroll.position.maxScrollExtent.toStringAsFixed(0)})',
+    );
   }
 
   final double height =
       tester.view.physicalSize.height / tester.view.devicePixelRatio;
   // ignore: avoid_print
-  print('  subject ${_describe(target)}: y=${box.top.toStringAsFixed(0)}..'
-      '${box.bottom.toStringAsFixed(0)}, chrome ends y=${chrome.toStringAsFixed(0)}'
-      '${box.top < chrome + margin ? ' [no air: at the end of the list]' : ''}, '
-      'frame ends y=${height.toStringAsFixed(0)}');
+  print(
+    '  subject ${_describe(target)}: y=${box.top.toStringAsFixed(0)}..'
+    '${box.bottom.toStringAsFixed(0)}, chrome ends y=${chrome.toStringAsFixed(0)}'
+    '${box.top < chrome + margin ? ' [no air: at the end of the list]' : ''}, '
+    'frame ends y=${height.toStringAsFixed(0)}',
+  );
   expect(
     box.top >= chrome && box.bottom < height,
     isTrue,
@@ -673,7 +741,9 @@ Future<void> _showAndExpectOnScreen(WidgetTester tester, Finder target) async {
 /// placement line a grep misses, which is how this one got read as absent.
 String _describe(Finder target) {
   final String s = target.toString();
-  final RegExpMatch? m = RegExp(r'text ["\x27]([^"\x27]+)["\x27]').firstMatch(s);
+  final RegExpMatch? m = RegExp(
+    r'text ["\x27]([^"\x27]+)["\x27]',
+  ).firstMatch(s);
   final String label = m?.group(1) ?? s.split('\n').first;
   return label.length > 40 ? '${label.substring(0, 40)}…' : label;
 }
@@ -1586,6 +1656,65 @@ void main() {
     await _capture(tester, 'profile_reputation');
   });
 
+  // The network map had no artifact at all in five passes: it is a pushed
+  // route off the own profile over `rendezvous.graph`, and the mock's bare
+  // ack would have photographed the EMPTY state as if it were the design.
+  // Reached the same way a reader reaches it: menu → profile → the tile.
+  testWidgets('network map: the populated graph', (tester) async {
+    await _pumpFeed(tester, follows: <String>[_authorPubkey]);
+    await tester.tap(find.byTooltip('Menu'));
+    await _settle(tester);
+    await tester.tap(find.text('profile'));
+    await _settle(tester);
+    expect(
+      tester.widget<ProfileScreen>(find.byType(ProfileScreen)).authorPubkey,
+      isNull,
+      reason: 'the map lives only on the own profile — the peer one hides it',
+    );
+    // The tile, not a route shortcut: which entry the map is found through
+    // is part of what the artifact judges.
+    await _showAndExpectOnScreen(tester, find.text('Network map'));
+    await tester.tap(find.text('Network map'));
+    await _settle(tester);
+    expect(
+      find.byType(NetworkMapScreen),
+      findsOneWidget,
+      reason: 'the tile must push the map, not re-render the profile',
+    );
+    // The canvas' builders run for every node (no lazy list), so a found
+    // chip only proves the graph PARSED — visibility in the raster is the
+    // thing the PNG is for, not an assertion (see the pass-6 doc section).
+    expect(
+      find.text(_authorName),
+      findsWidgets,
+      reason: 'a named, trusted, followed friend must be a node',
+    );
+    expect(
+      find.text(_namelessPubkey.substring(0, 8)),
+      findsOneWidget,
+      reason:
+          'the trust target with no kind-0 wears the 8-hex fallback — '
+          'ticket 05\'s defect, photographed honestly until the backfill lands',
+    );
+    expect(
+      find.text('hyfae-relay.example'),
+      findsOneWidget,
+      reason: 'a peer relay must be a node (kind 10002 lands on the map)',
+    );
+    expect(
+      find.text('seed.hyfae.example'),
+      findsOneWidget,
+      reason:
+          'a disabled own relay stays visible so the verdict stays undoable',
+    );
+    expect(
+      tester.takeException(),
+      isNull,
+      reason: 'the graph canvas must lay out at phone width',
+    );
+    await _capture(tester, 'network_map');
+  });
+
   testWidgets('profile: another person, from a tap on the author', (
     tester,
   ) async {
@@ -1624,22 +1753,32 @@ void main() {
     );
     await _capture(tester, 'profile_person');
 
-    // The button stack — follow, mute, report, then a label badge — is
-    // below the fold at 390dp. It is the densest cluster of state-bearing
-    // controls in the app (and the place where "already following",
-    // "muted" and "a working action" all reach for the same visual cues),
-    // so it gets its own frame rather than being judged from a caption.
-    // The frame must CONTAIN what it is named for — see
-    // [_showAndExpectOnScreen], which is where that rule now lives, since a
-    // second shot below the fold needed it and a rule inside one test body is
-    // a rule the next test never sees.
-    await _showAndExpectOnScreen(tester, find.text('Report'));
+    // The consequential actions — mute (behind its confirm) and
+    // report — live behind the AppBar kebab now: the body's first rows
+    // are the connect verbs, the equivalent-consequence verbs wait in
+    // the sheet (the user report that ordered this page). The SHEET
+    // is the state-bearing surface under review (the "muted" state
+    // switch and the confirm-gated red glyph meet on it), so the frame
+    // opens it and photographs that.
+    await tester.tap(find.byTooltip('Author actions'));
+    await _settle(tester);
+    expect(
+      find.text('Mute'),
+      findsOneWidget,
+      reason: 'the kebab sheet must carry the mute action',
+    );
+    expect(
+      find.text('Report'),
+      findsOneWidget,
+      reason: 'the kebab sheet must carry the report action',
+    );
     expect(
       tester.takeException(),
       isNull,
-      reason: 'the action stack must lay out',
+      reason: 'the actions sheet must lay out',
     );
     await _capture(tester, 'profile_person_actions');
+    await _popTop(tester);
 
     // The trusted-label badge gets its own frame for the same reason: what
     // is under review is whether a bare verdict WORD carries meaning
@@ -1800,7 +1939,8 @@ void main() {
     expect(
       find.byType(ProfileScreen),
       findsOneWidget,
-      reason: 'the Czech menu row must open the profile (an English '
+      reason:
+          'the Czech menu row must open the profile (an English '
           'finder here matches nothing and photographs the menu)',
     );
     expect(find.text('Sledovaní'), findsOneWidget);

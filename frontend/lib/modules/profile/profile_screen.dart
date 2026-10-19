@@ -99,6 +99,24 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                 );
               },
             ),
+          // The rare, consequential person verbs (block-and-report
+          // tickets 01/02) behind the kebab — the post card's own
+          // idiom: a ListTile sheet with Mute behind its confirm and
+          // Report opening the person report sheet. They used to be
+          // the body's second and third rows (red mute hairline right
+          // under Follow, Report a full row under that): the severity
+          // ladder sat at the TOP of the page while the verbs a viewer
+          // actually came for waited below the fold. First screenful
+          // now: Follow, Send Friend Request; consequences: here.
+          if (viewingOther)
+            IconButton(
+              icon: const Icon(Icons.more_vert),
+              tooltip: l10n.profileAuthorActionsTooltip,
+              onPressed: () => _AuthorActionsSheet.show(
+                context,
+                authorPubkey: authorPubkey,
+              ),
+            ),
           IconButton(
             icon: const Icon(Icons.settings_outlined),
             onPressed: () {
@@ -507,22 +525,22 @@ class _PostsTab extends ConsumerWidget {
           // someone by pasted key, this covers the tapped-in case.
           if (viewingOther) _FollowAuthorButton(authorPubkey: authorPubkey!),
 
-          // The mute row (block-and-report ticket 01): a person
-          // verdict, reversible but feed-changing, so it asks for
-          // confirmation — the same destructive-ish tier the spec
-          // gave it. Kept visually secondary to the follow button:
-          // following is the positive act, muting the boundary.
-          if (viewingOther) _MuteAuthorButton(authorPubkey: authorPubkey!),
-
-          // The report entry (block-and-report ticket 02): the social
-          // verdict on a person, the person variant of the post report
-          // sheet. Kept below the mute and secondary to it: the mute is
-          // the immediate reading choice, the report is the WoT-weighted
-          // public statement about them.
-          if (viewingOther) _ReportAuthorButton(authorPubkey: authorPubkey!),
+          // Send Friend Request, directly under Follow: the two
+          // positive connect verbs are the profile's first-row actions
+          // (the user report that ordered this page — the friend
+          // request had sunk to the last row before the FAB clearance,
+          // BELOW the author's posts and shelf). Mute and report, the
+          // rare consequential verbs, moved to the AppBar kebab's
+          // sheet instead of sitting here as red rows: the first
+          // screenful is what the viewer can DO with the person, not
+          // what they can do against them.
+          if (viewingOther) _SendFriendRequestButton(targetPub: authorPubkey!),
 
           // The trusted person-label surface (ticket 02): what people
-          // this viewer trusts say about this person.
+          // this viewer trusts say about this person. It now follows
+          // the two connect actions, which is its honest reading
+          // position: the verdicts of people you trust, after your own
+          // two verbs.
           if (viewingOther) _PersonFlagsSection(authorPubkey: authorPubkey!),
 
           // The network map (only for local user): the restore of the
@@ -665,56 +683,52 @@ class _PostsTab extends ConsumerWidget {
                           // the version where glyph and label cannot disagree,
                           // because they are derived from one value.
                           Expanded(
-                            child:
-                                FutureBuilder<
-                                  ({String name, String avatarUrl})
-                                >(
-                                  future: ProfileService.get(
-                                    engine: watchRef.read(engineProvider),
-                                    pubkey: follow,
-                                  ),
-                                  builder: (context, snapshot) {
-                                    // The stored kind-0 name when this node
-                                    // holds one; the short npub spelling
-                                    // otherwise — the raw hex this row used
-                                    // to render read as "some long string"
-                                    // (user report).
-                                    final String stored =
-                                        snapshot.data?.name ?? '';
-                                    final String label = stored.isNotEmpty
-                                        ? stored
-                                        : npub.shortPubkey(follow);
-                                    final String url =
-                                        snapshot.data?.avatarUrl ?? '';
-                                    return Row(
-                                      children: <Widget>[
-                                        // `stored`, not `label`: while the name
-                                        // hasn't arrived (or never will), `label`
-                                        // is the short npub, and the circle would
-                                        // then read "N" — a key fragment wearing
-                                        // an initial's clothes, which is the
-                                        // defect this row had before. The key
-                                        // identifies in the text line; the glyph
-                                        // says no name is known.
-                                        AvatarWidget(
-                                          url: url.isEmpty ? null : url,
-                                          radius: 20,
-                                          name: stored,
+                            child: FutureBuilder<({String name, String avatarUrl})>(
+                              future: ProfileService.get(
+                                engine: watchRef.read(engineProvider),
+                                pubkey: follow,
+                              ),
+                              builder: (context, snapshot) {
+                                // The stored kind-0 name when this node
+                                // holds one; the short npub spelling
+                                // otherwise — the raw hex this row used
+                                // to render read as "some long string"
+                                // (user report).
+                                final String stored = snapshot.data?.name ?? '';
+                                final String label = stored.isNotEmpty
+                                    ? stored
+                                    : npub.shortPubkey(follow);
+                                final String url =
+                                    snapshot.data?.avatarUrl ?? '';
+                                return Row(
+                                  children: <Widget>[
+                                    // `stored`, not `label`: while the name
+                                    // hasn't arrived (or never will), `label`
+                                    // is the short npub, and the circle would
+                                    // then read "N" — a key fragment wearing
+                                    // an initial's clothes, which is the
+                                    // defect this row had before. The key
+                                    // identifies in the text line; the glyph
+                                    // says no name is known.
+                                    AvatarWidget(
+                                      url: url.isEmpty ? null : url,
+                                      radius: 20,
+                                      name: stored,
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Text(
+                                        label,
+                                        style: const TextStyle(
+                                          color: HyfaeColors.text,
+                                          fontSize: 12,
                                         ),
-                                        const SizedBox(width: 12),
-                                        Expanded(
-                                          child: Text(
-                                            label,
-                                            style: const TextStyle(
-                                              color: HyfaeColors.text,
-                                              fontSize: 12,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    );
-                                  },
-                                ),
+                                      ),
+                                    ),
+                                  ],
+                                );
+                              },
+                            ),
                           ),
                           IconButton(
                             icon: const Icon(
@@ -783,9 +797,9 @@ class _PostsTab extends ConsumerWidget {
               },
             ),
 
-          // Send Friend Request button (when viewing another user)
-          if (viewingOther) _SendFriendRequestButton(targetPub: authorPubkey!),
-
+          // (The friend-request row used to be wedged HERE, after the
+          // shelf, the last widget before this clearance — see the
+          // comment at the follow button for why it moved to the top.)
           const SizedBox(height: 80), // FAB clearance
         ],
       ),
@@ -1475,11 +1489,10 @@ class _ReputationTabState extends ConsumerState<_ReputationTab> {
                   // one thing identifying which topic this rating belongs to
                   // was the smallest text on the card. Monospace stays (tag
                   // identity is read as a token, and it aligns across rows).
-                  style: HyfaeText.caption
-                      .copyWith(
-                        color: HyfaeColors.accent,
-                        fontFamily: 'monospace',
-                      ),
+                  style: HyfaeText.caption.copyWith(
+                    color: HyfaeColors.accent,
+                    fontFamily: 'monospace',
+                  ),
                 ),
               ],
             ),
@@ -1950,73 +1963,118 @@ class _TrustRadarCard<T> extends ConsumerWidget {
   }
 }
 
-// _MuteAuthorButton mutes/unmutes the viewed author directly from
-// their profile (block-and-report ticket 01). The mute asks for a
-// confirmation dialog first — reversible, but feed-changing: every
-// list this device reads stops carrying the author's posts and DMs
-// the moment it lands. Unmuting is immediate (nothing was deleted,
-// so there is nothing to restore — held notes simply reappear on
-// the next feed query).
-class _MuteAuthorButton extends ConsumerWidget {
-  const _MuteAuthorButton({required this.authorPubkey});
+/// The author-actions sheet (block-and-report tickets 01/02, re-homed
+/// from two body rows to the AppBar kebab when the page's verbs were
+/// re-ordered): the rare, consequential person verbs. Mute asks for a
+/// confirmation dialog first — reversible, but feed-changing: every
+/// list this device reads stops carrying the author's posts and DMs
+/// the moment it lands. Unmuting is immediate (nothing was deleted,
+/// so there is nothing to restore — held notes simply reappear on the
+/// next feed query). Report opens the person variant of the report
+/// sheet, routed to moderation.flagPerson — the social, WoT-weighted
+/// verdict, sitting one click deeper than the private boundary.
+///
+/// The shape is the post card's own: a sheet of ListTiles, so the
+/// gesture is learned once. [parentContext] is the SCREEN's context,
+/// kept for everything that must outlive the sheet — the sheet's own
+/// context dies on pop, and the confirm dialog, the report sheet and
+/// the snack-bars all come after the pop.
+class _AuthorActionsSheet extends ConsumerWidget {
+  const _AuthorActionsSheet({
+    required this.authorPubkey,
+    required this.parentContext,
+  });
 
   final String authorPubkey;
+  final BuildContext parentContext;
 
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final AsyncValue<List<String>> mutesAsync = ref.watch(mutesProvider);
-    final bool muted = mutesAsync.maybeWhen(
-      data: (m) => m.contains(authorPubkey),
-      orElse: () => false,
-    );
-    final AppLocalizations l10n = AppLocalizations.of(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 0),
-      child: SizedBox(
-        width: double.infinity,
-        child: OutlinedButton.icon(
-          onPressed: () {
-            if (muted) {
-              // Unmute needs no dialog: it only makes content reappear.
-              _apply(context, ref, false);
-            } else {
-              _confirm(context, ref);
-            }
-          },
-          // Same rule as the follow button directly above it: one red, worn
-          // by the glyph and the hairline, with the WORD in the text tier.
-          // The muted state is the affirmative one (content comes back), so it
-          // keeps the accent.
-          icon: Icon(
-            muted ? Icons.visibility : Icons.visibility_off,
-            size: 18,
-            color: muted ? HyfaeColors.accent : HyfaeColors.red,
-          ),
-          label: Text(
-            muted ? l10n.profileUnmute : l10n.profileMute,
-            style: TextStyle(
-              color: muted ? HyfaeColors.accent : HyfaeColors.text,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          style: OutlinedButton.styleFrom(
-            side: BorderSide(
-              color: muted ? HyfaeColors.border : HyfaeColors.red,
-            ),
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-          ),
-        ),
+  static void show(BuildContext context, {required String authorPubkey}) {
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (_) => _AuthorActionsSheet(
+        authorPubkey: authorPubkey,
+        parentContext: context,
       ),
     );
   }
 
-  Future<void> _confirm(BuildContext context, WidgetRef ref) async {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
     final AppLocalizations l10n = AppLocalizations.of(context);
+    final bool muted = ref
+        .watch(mutesProvider)
+        .maybeWhen(data: (m) => m.contains(authorPubkey), orElse: () => false);
+    return SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          ListTile(
+            // The rule the body row carried, restated for a tile: one
+            // red, worn by the glyph, the WORD in the text tier. The
+            // muted state is the affirmative one (content comes back),
+            // so its glyph keeps the accent.
+            leading: Icon(
+              muted ? Icons.visibility : Icons.visibility_off,
+              color: muted ? HyfaeColors.accent : HyfaeColors.red,
+            ),
+            title: Text(
+              muted ? l10n.profileUnmute : l10n.profileMute,
+              style: HyfaeText.body,
+            ),
+            onTap: () {
+              final MutesController controller = ref.read(
+                mutesProvider.notifier,
+              );
+              Navigator.of(context).pop();
+              if (muted) {
+                // Unmute needs no dialog: it only makes content reappear.
+                _apply(controller, false);
+              } else {
+                _confirm(controller);
+              }
+            },
+          ),
+          ListTile(
+            leading: const Icon(
+              Icons.flag_outlined,
+              color: HyfaeColors.textMuted,
+            ),
+            title: Text(l10n.profileReportPerson, style: HyfaeText.body),
+            onTap: () async {
+              final engine = ref.read(engineProvider);
+              Navigator.of(context).pop();
+              // The nickname the intro addresses: the profile's display
+              // name when this node holds it (the same profile.get read
+              // the identity header renders from), falling back to the
+              // short pubkey the header falls back to — a raw npub or
+              // hex key in prose reads as noise.
+              String nickname = npub.shortPubkey(authorPubkey);
+              try {
+                final profile = await ProfileService.get(
+                  engine: engine,
+                  pubkey: authorPubkey,
+                );
+                if (profile.name.isNotEmpty) nickname = profile.name;
+              } on Exception {
+                // fall back to the short key above
+              }
+              if (!parentContext.mounted) return;
+              ModerationSheet.show(
+                parentContext,
+                subjectPubkey: authorPubkey,
+                authorNickname: nickname,
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _confirm(MutesController controller) async {
+    final AppLocalizations l10n = AppLocalizations.of(parentContext);
     final bool? ok = await showDialog<bool>(
-      context: context,
+      context: parentContext,
       builder: (BuildContext context) => AlertDialog(
         title: Text(l10n.profileMuteConfirmTitle),
         content: Text(l10n.profileMuteConfirmBody),
@@ -2042,23 +2100,22 @@ class _MuteAuthorButton extends ConsumerWidget {
         ],
       ),
     );
-    if (ok != true || !context.mounted) {
+    if (ok != true || !parentContext.mounted) {
       return; // cancelled, or the screen went away mid-dialog
     }
-    _apply(context, ref, true);
+    _apply(controller, true);
   }
 
-  Future<void> _apply(BuildContext context, WidgetRef ref, bool mute) async {
-    final AppLocalizations l10n = AppLocalizations.of(context);
+  Future<void> _apply(MutesController controller, bool mute) async {
+    final AppLocalizations l10n = AppLocalizations.of(parentContext);
     try {
-      final MutesController controller = ref.read(mutesProvider.notifier);
       if (mute) {
         await controller.mute(authorPubkey);
       } else {
         await controller.unmute(authorPubkey);
       }
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+      if (parentContext.mounted) {
+        ScaffoldMessenger.of(parentContext).showSnackBar(
           SnackBar(
             content: Text(
               mute ? l10n.profileMuted : l10n.profileUnmuted,
@@ -2068,8 +2125,8 @@ class _MuteAuthorButton extends ConsumerWidget {
         );
       }
     } catch (e) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+      if (parentContext.mounted) {
+        ScaffoldMessenger.of(parentContext).showSnackBar(
           // No text style: this SnackBar wears the theme's own
           // `contentTextStyle` (textPrimary on [HyfaeTokens.surfaceHigh]). The
           // override here said the failure in a red instead — and a failure
@@ -2081,70 +2138,6 @@ class _MuteAuthorButton extends ConsumerWidget {
         );
       }
     }
-  }
-}
-
-/// The report entry (block-and-report ticket 02): opens the person
-/// variant of the report sheet — the same namespace/value vocabulary
-/// as the post report, routed to moderation.flagPerson.
-class _ReportAuthorButton extends ConsumerWidget {
-  const _ReportAuthorButton({required this.authorPubkey});
-
-  final String authorPubkey;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final AppLocalizations l10n = AppLocalizations.of(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 0),
-      child: SizedBox(
-        width: double.infinity,
-        child: OutlinedButton.icon(
-          onPressed: () async {
-            // The nickname the intro addresses: the profile's display
-            // name when this node holds it (the same profile.get read
-            // the identity header above renders from), falling back
-            // to the short pubkey the header falls back to — a raw
-            // npub or hex key in prose reads as noise.
-            String nickname = npub.shortPubkey(authorPubkey);
-            try {
-              final profile = await ProfileService.get(
-                engine: ref.read(engineProvider),
-                pubkey: authorPubkey,
-              );
-              if (profile.name.isNotEmpty) nickname = profile.name;
-            } on Exception {
-              // fall back to the short key above
-            }
-            if (!context.mounted) return;
-            ModerationSheet.show(
-              context,
-              subjectPubkey: authorPubkey,
-              authorNickname: nickname,
-            );
-          },
-          icon: const Icon(
-            Icons.flag_outlined,
-            size: 18,
-            color: HyfaeColors.textDim,
-          ),
-          label: Text(
-            l10n.profileReportPerson,
-            style: const TextStyle(
-              color: HyfaeColors.textDim,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          style: OutlinedButton.styleFrom(
-            side: const BorderSide(color: HyfaeColors.border),
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-          ),
-        ),
-      ),
-    );
   }
 }
 
@@ -2442,9 +2435,7 @@ class _ExpertiseSection extends ConsumerWidget {
                     Text(
                       l10n.profileTagChipCount(row.count),
                       style: HyfaeText.caption.copyWith(
-                        color: selected
-                            ? HyfaeColors.bg
-                            : HyfaeColors.textDim,
+                        color: selected ? HyfaeColors.bg : HyfaeColors.textDim,
                         height: 1.2,
                       ),
                     ),

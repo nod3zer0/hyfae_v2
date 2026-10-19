@@ -5,11 +5,14 @@ import 'package:frontend/src/core/contracts/backend_contracts.dart';
 
 import 'localized_app_harness.dart';
 
-/// The profile's mute row (block-and-report ticket 01): viewing another
-/// user's profile offers Mute behind a confirmation dialog that issues
-/// moderation.mute; an already-muted author shows Unmute, which
-/// un-mutes immediately (nothing was deleted, so there is nothing to
-/// restore).
+/// The profile's mute surface (block-and-report ticket 01, re-homed to
+/// the AppBar kebab's actions sheet when the page's verbs were
+/// re-ordered): viewing another user's profile offers Mute behind a
+/// confirmation dialog that issues moderation.mute; an already-muted
+/// author shows Unmute, which un-mutes immediately (nothing was
+/// deleted, so there is nothing to restore). The own profile offers
+/// neither — the kebab itself is absent there (self-mute is refused
+/// server-side, and there is nothing to report about oneself).
 void main() {
   const String authorPubkey =
       'a4311d4f0b1b7bd8d3a8a1d1f6a4b0c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f708';
@@ -48,14 +51,28 @@ void main() {
     return sent;
   }
 
+  /// Opens the kebab's author-actions sheet. The tap-and-confirm
+  /// assertions below only make sense from inside it — finding the
+  /// row first is what proves the sheet owns the verbs.
+  Future<void> openActionsSheet(WidgetTester tester) async {
+    await tester.tap(find.byTooltip('Author actions'));
+    await tester.pumpAndSettle(const Duration(seconds: 1));
+  }
+
   testWidgets(
-    'viewing another user shows a Mute button that confirms before sending',
+    'viewing another user shows a Mute action that confirms before sending',
     (WidgetTester tester) async {
       final List<EngineRequest> sent = await pumpProfile(
         tester,
         responses: baseResponses(),
       );
 
+      // The body's first rows are the connect verbs now; the mute row
+      // no longer sits under them.
+      expect(find.text('Mute'), findsNothing);
+      expect(find.text('Send Friend Request'), findsOneWidget);
+
+      await openActionsSheet(tester);
       expect(find.text('Mute'), findsOneWidget);
 
       // Tapping Mute alone sends nothing — the confirmation dialog is
@@ -68,8 +85,9 @@ void main() {
         reason: 'no moderation.mute before the dialog is confirmed',
       );
 
-      // Confirm in the dialog, then the op goes out.
-      await tester.tap(find.text('Mute').last); // the dialog's action button
+      // Confirm in the dialog, then the op goes out. (The sheet has
+      // popped by now, so 'Mute' is the dialog's action button.)
+      await tester.tap(find.text('Mute'));
       await tester.pumpAndSettle(const Duration(seconds: 1));
       expect(
         sent.any((r) => r.module == 'moderation' && r.operation == 'mute'),
@@ -86,6 +104,7 @@ void main() {
         responses: baseResponses(muted: <String>[authorPubkey]),
       );
 
+      await openActionsSheet(tester);
       expect(find.text('Unmute'), findsOneWidget);
 
       // No dialog on the way back: unmuting only makes content reappear.
@@ -104,18 +123,18 @@ void main() {
     },
   );
 
-  testWidgets(
-    'the local user\'s own profile shows no mute row (self-mute is refused server-side)',
-    (WidgetTester tester) async {
-      await pumpLocalizedApp(
-        tester,
-        const ProfileScreen(),
-        responses: baseResponses(),
-      );
-      await tester.pumpAndSettle(const Duration(seconds: 1));
+  testWidgets('the local user\'s own profile has no actions kebab at all', (
+    WidgetTester tester,
+  ) async {
+    await pumpLocalizedApp(
+      tester,
+      const ProfileScreen(),
+      responses: baseResponses(),
+    );
+    await tester.pumpAndSettle(const Duration(seconds: 1));
 
-      expect(find.text('Mute'), findsNothing);
-      expect(find.text('Unmute'), findsNothing);
-    },
-  );
+    expect(find.byTooltip('Author actions'), findsNothing);
+    expect(find.text('Mute'), findsNothing);
+    expect(find.text('Unmute'), findsNothing);
+  });
 }

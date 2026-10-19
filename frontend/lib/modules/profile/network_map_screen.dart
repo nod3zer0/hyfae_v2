@@ -18,13 +18,19 @@ import 'profile_screen.dart';
 /// 25, this time over the real `rendezvous.graph` read instead of the
 /// hard-coded fake nodes the old one rendered.
 ///
-/// The layout is force-directed (Fruchterman-Reingold), the Obsidian
-/// network view reference the user named: pan/zoom via InteractiveViewer,
-/// person nodes tinted by trust, relay nodes shaped apart from people,
-/// self visually prominent. Person-to-person edges are deliberately NOT
-/// drawn: the read is self-perspective only (followed/follower flags
-/// render as node badges instead), and a hairball of third-party
-/// relationships the node cannot actually see would be theater.
+/// The layout is the deterministic radial one documented on
+/// [_RadialLayoutAlgorithm] below (self centered, people on a ring,
+/// relays at their users' mid-angle) — the force-directed
+/// Fruchterman-Reingold this header used to announce was replaced
+/// because its unseeded Random re-jumbled the map on every open; the
+/// comment just never got the memo. The Obsidian network-view
+/// reference the user named survives in the chrome around it:
+/// pan/zoom via InteractiveViewer, person nodes tinted by trust,
+/// relay nodes shaped apart from people, self visually prominent.
+/// Person-to-person edges are deliberately NOT drawn: the read is
+/// self-perspective only (followed/follower flags render as node
+/// badges instead), and a hairball of third-party relationships the
+/// node cannot actually see would be theater.
 class NetworkMapScreen extends ConsumerWidget {
   const NetworkMapScreen({super.key});
 
@@ -33,8 +39,9 @@ class NetworkMapScreen extends ConsumerWidget {
     final AppLocalizations l10n = AppLocalizations.of(context);
     // The filtered view, not the raw read: the sheet's axes slice the
     // loaded graph without a refetch (network-map-v2 ticket 03).
-    final AsyncValue<NetworkGraph> graphAsync =
-        ref.watch(filteredGraphProvider);
+    final AsyncValue<NetworkGraph> graphAsync = ref.watch(
+      filteredGraphProvider,
+    );
 
     Widget body = graphAsync.when(
       loading: () => const Center(
@@ -50,7 +57,13 @@ class NetworkMapScreen extends ConsumerWidget {
           Center(
             child: Text(
               l10n.networkMapLoadFailed(error.toString()),
-              style: const TextStyle(color: HyfaeColors.red, fontSize: 13),
+              // Red words are a defect class (the hue clears the 3:1 a
+              // graphic owes, never the 4.5 a word does — the mute
+              // snack-bar comment in profile_screen.dart carries the
+              // measurement). Red stays on the icon above; the
+              // sentence telling the user the load FAILED is the one
+              // thing on this branch that must be readable.
+              style: HyfaeText.body,
               textAlign: TextAlign.center,
             ),
           ),
@@ -66,13 +79,21 @@ class NetworkMapScreen extends ConsumerWidget {
             return ListView(
               children: <Widget>[
                 const SizedBox(height: 120),
-                Icon(Icons.filter_alt_off,
-                    color: HyfaeColors.textMuted, size: 36),
+                Icon(
+                  Icons.filter_alt_off,
+                  color: HyfaeColors.textMuted,
+                  size: 36,
+                ),
                 const SizedBox(height: 12),
                 Center(
+                  // A sentence the reader must read (the map is NOT
+                  // broken — the own filter hid everyone) cannot wear
+                  // the decoration tier: textMuted is for timestamps
+                  // and routing metadata. The icon keeps it; the words
+                  // wear the content tier.
                   child: Text(
                     l10n.networkMapFilteredEmpty,
-                    style: const TextStyle(color: HyfaeColors.textMuted),
+                    style: HyfaeText.bodySmall,
                     textAlign: TextAlign.center,
                   ),
                 ),
@@ -86,9 +107,12 @@ class NetworkMapScreen extends ConsumerWidget {
               Icon(Icons.hub_outlined, color: HyfaeColors.textMuted, size: 36),
               const SizedBox(height: 12),
               Center(
+                // Same tier rule as the filtered copy above: this line
+                // is the only thing telling the reader how the map
+                // grows, so it is content, not decoration.
                 child: Text(
                   l10n.networkMapEmpty,
-                  style: const TextStyle(color: HyfaeColors.textMuted),
+                  style: HyfaeText.bodySmall,
                   textAlign: TextAlign.center,
                 ),
               ),
@@ -105,7 +129,8 @@ class NetworkMapScreen extends ConsumerWidget {
     // a canvas whose whole point is moving around. The graph branch
     // refreshes through the AppBar-less routes anyway (reopen, or a
     // filter change repopulating the view).
-    final bool graphVisible = graphAsync.hasValue &&
+    final bool graphVisible =
+        graphAsync.hasValue &&
         !(graphAsync.value?.isEmpty ?? true) &&
         !graphAsync.isRefreshing;
     if (!graphVisible) {
@@ -120,6 +145,21 @@ class NetworkMapScreen extends ConsumerWidget {
       appBar: AppBar(
         title: Text(l10n.networkMapTitle),
         actions: <Widget>[
+          // The legend (the action-priority pass, after the harness
+          // first photographed the map): trust tints, three glyph
+          // badges, three edge colours and the ghosted-off relay all
+          // carry meaning nothing else on the canvas names — the
+          // compass pass's rule, generalized from charts to any
+          // canvas: an encoding the colour cannot explain alone gets
+          // a legend.
+          IconButton(
+            tooltip: l10n.networkMapLegendTooltip,
+            icon: const Icon(Icons.info_outline, color: HyfaeColors.textDim),
+            onPressed: () => showModalBottomSheet<void>(
+              context: context,
+              builder: (_) => const _NetworkMapLegendSheet(),
+            ),
+          ),
           IconButton(
             tooltip: l10n.networkMapFilterTooltip,
             icon: Icon(
@@ -142,11 +182,12 @@ class NetworkMapScreen extends ConsumerWidget {
 }
 
 /// The graph body: builds the GraphView graph from the model and lays
-/// it out force-directed. A StatefulWidget only to own the algorithm
-/// instance across rebuilds — the graph itself rebuilds from the
-/// model each time (a change in data re-runs the layout, which is
-/// the honest behaviour: the map is a view of current data, not a
-/// cached arrangement of stale data).
+/// it out with the deterministic radial algorithm. A StatefulWidget
+/// to own the algorithm instance across rebuilds — the graph itself
+/// rebuilds from the model each time (a change in data re-runs the
+/// layout, which is the honest behaviour: the map is a view of current
+/// data, not a cached arrangement of stale data) — and the viewport's
+/// transformation controller.
 class _NetworkGraphView extends StatefulWidget {
   const _NetworkGraphView({required this.graph});
 
@@ -158,11 +199,25 @@ class _NetworkGraphView extends StatefulWidget {
 
 class _NetworkGraphViewState extends State<_NetworkGraphView> {
   late final _RadialLayoutAlgorithm _algorithm;
+  late final TransformationController _viewController;
+
+  /// Whether the opening centering has run (or been given up on). After
+  /// it, the transform belongs to the user's pan/zoom: a data change
+  /// re-running the layout must NOT yank the viewport back to self.
+  bool _openingCentered = false;
+  int _centeringAttempts = 0;
 
   @override
   void initState() {
     super.initState();
     _algorithm = _RadialLayoutAlgorithm();
+    _viewController = TransformationController();
+  }
+
+  @override
+  void dispose() {
+    _viewController.dispose();
+    super.dispose();
   }
 
   @override
@@ -227,13 +282,29 @@ class _NetworkGraphViewState extends State<_NetworkGraphView> {
         Node.Id('self'),
         Node.Id('selfRelay:${relay.url}'),
         paint: Paint()
-          ..color = relay.disabled ? HyfaeColors.textMuted : HyfaeColors.borderActive
+          ..color = relay.disabled
+              ? HyfaeColors.textMuted
+              : HyfaeColors.borderActive
           ..strokeWidth = 1.2
           ..style = PaintingStyle.stroke,
       );
     }
 
+    // Center self on the first paint: with no transformation
+    // controller an unconstrained InteractiveViewer opens the
+    // ~900×900 canvas aligned top-LEFT, and self — the layout's
+    // center, the map's "which are we" answer — sat at the viewport
+    // edge while half the people and relays opened off-screen (seen
+    // on the pass's own harness frame, which also clipped the only
+    // amber inbox edges).
+    if (!_openingCentered) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _centerSelfOnOpen();
+      });
+    }
+
     return InteractiveViewer(
+      transformationController: _viewController,
       constrained: false,
       boundaryMargin: const EdgeInsets.all(80),
       minScale: 0.2,
@@ -251,9 +322,14 @@ class _NetworkGraphViewState extends State<_NetworkGraphView> {
             return _SelfNode(label: AppLocalizations.of(context).networkMapYou);
           }
           if (id.startsWith('selfRelay:')) {
-            final NetworkGraphSelfRelay relay =
-                graph.selfRelays.firstWhere((NetworkGraphSelfRelay r) => 'selfRelay:${r.url}' == id);
-            return _RelayNode(url: relay.url, disabled: relay.disabled, isSelf: true);
+            final NetworkGraphSelfRelay relay = graph.selfRelays.firstWhere(
+              (NetworkGraphSelfRelay r) => 'selfRelay:${r.url}' == id,
+            );
+            return _RelayNode(
+              url: relay.url,
+              disabled: relay.disabled,
+              isSelf: true,
+            );
           }
           if (id.startsWith('relay:')) {
             final NetworkGraphRelay relay = relaysById[id]!;
@@ -266,10 +342,71 @@ class _NetworkGraphViewState extends State<_NetworkGraphView> {
     );
   }
 
+  /// Puts self at the viewport's center, once. GraphView runs the
+  /// algorithm in its own first pass, which can land after this
+  /// widget's first post-frame callback — so a miss retries next
+  /// frame, a few frames at most, and giving up just means the map
+  /// opens top-left as it always did (pan still works); it is never
+  /// a spin.
+  void _centerSelfOnOpen() {
+    if (!mounted || _openingCentered) {
+      return;
+    }
+    final Offset? self = _algorithm.selfPosition;
+    if (self == null) {
+      if (_centeringAttempts++ < 4) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          _centerSelfOnOpen();
+        });
+      } else {
+        _openingCentered = true;
+      }
+      return;
+    }
+    final Size? viewport = context.size;
+    if (viewport == null || viewport.isEmpty) {
+      _openingCentered = true;
+      return;
+    }
+    _openingCentered = true;
+    // Fit the people ring at open, not just self: centering alone
+    // lands the nearest neighbours a flat personRingRadius (220dp)
+    // from center — past the right edge on a 390dp phone, which is
+    // how the tap-test's Alice first fell out of the viewport. The
+    // scale must also leave room for a node's own reach, and the
+    // margin belongs SUBTRACTED from the viewport, not added to the
+    // ring: 2·(r+m) divides the margin by (r+m), so 96 shrank to 59dp
+    // on the phone and the angle-0 chip still clipped (its green run
+    // measured to the last pixel column on the re-shot harness
+    // frame); (w − 2m)/2r guarantees the full 96dp at any width. The
+    // relay ring stays one pan away either way, the map's honest
+    // answer to showing everything at once.
+    final double s =
+        ((min(viewport.width, viewport.height) - 2 * 96) /
+                (2 * _RadialLayoutAlgorithm.personRingRadius))
+            .clamp(0.2, 1.0)
+            .toDouble();
+    // Built by entries — the fluent translate/scale helpers this used
+    // to chain are deprecated in favour of *ByVector/*ByDouble forms
+    // that read worse than the matrix itself for "scale s, then
+    // translate self onto the viewport center".
+    _viewController.value = Matrix4.identity()
+      ..setEntry(0, 0, s)
+      ..setEntry(1, 1, s)
+      ..setEntry(0, 3, viewport.width / 2 - self.dx * s)
+      ..setEntry(1, 3, viewport.height / 2 - self.dy * s);
+  }
+
   Color _relayEdgeColor(String kind) {
     switch (kind) {
       case 'inbox':
-        return HyfaeColors.amber.withValues(alpha: 0.4);
+        // Full amber, no owned tint: the 0.4 alpha it shipped with
+        // blends to ~#59451F on this canvas, 2.1:1 against the
+        // background — under the 3:1 a meaningful line owes, invisible
+        // at 1.2px on a phone. Full amber measures 7.1:1, which a
+        // hairline holds (the same "a line may hold the hue" verdict
+        // the hairline edges already rely on).
+        return HyfaeColors.amber;
       case 'outbox':
         return HyfaeColors.accentDim;
       default:
@@ -294,8 +431,16 @@ class _RadialLayoutAlgorithm extends Algorithm {
     renderer = ArrowEdgeRenderer(noArrow: true);
   }
 
-  static const double _personRadius = 220;
+  // The people ring's radius. Public for one caller: the viewport's
+  // opening transform scales so this ring fits the smaller screen
+  // dimension (see [_NetworkGraphViewState._centerSelfOnOpen]).
+  static const double personRingRadius = 220;
   static const double _relayRadius = 420;
+
+  /// Self's canvas position from the most recent run, for the
+  /// viewport's opening centering ([_NetworkGraphViewState] reads
+  /// it in a post-frame callback after GraphView's layout pass).
+  Offset? selfPosition;
 
   @override
   Size run(Graph? graph, double shiftX, double shiftY) {
@@ -333,8 +478,8 @@ class _RadialLayoutAlgorithm extends Algorithm {
     for (int i = 0; i < people.length; i++) {
       final double angle = (2 * pi * i) / people.length;
       people[i].position = Offset(
-        cos(angle) * _personRadius,
-        sin(angle) * _personRadius,
+        cos(angle) * personRingRadius,
+        sin(angle) * personRingRadius,
       );
     }
 
@@ -359,17 +504,11 @@ class _RadialLayoutAlgorithm extends Algorithm {
         // No visible users: spread evenly around the outer ring.
         final int index = relays.indexOf(relay);
         final double angle = (2 * pi * index) / max(1, relays.length);
-        position = Offset(
-          cos(angle) * _relayRadius,
-          sin(angle) * _relayRadius,
-        );
+        position = Offset(cos(angle) * _relayRadius, sin(angle) * _relayRadius);
       } else if (users.length == 1) {
         // Sole user: the relay sits radially behind them.
         final double angle = angleOf(users.single);
-        position = Offset(
-          cos(angle) * _relayRadius,
-          sin(angle) * _relayRadius,
-        );
+        position = Offset(cos(angle) * _relayRadius, sin(angle) * _relayRadius);
         // Distinguish two relays of the same sole user: nudge the
         // angle slightly so they do not stack.
         position = Offset(
@@ -394,8 +533,7 @@ class _RadialLayoutAlgorithm extends Algorithm {
 
     // Anything else (unknown id schemes) goes on the outer ring too.
     for (int i = 0; i < isolated.length; i++) {
-      final double angle =
-          (2 * pi * (i + 0.5)) / max(1, isolated.length);
+      final double angle = (2 * pi * (i + 0.5)) / max(1, isolated.length);
       isolated[i].position = Offset(
         cos(angle) * _relayRadius,
         sin(angle) * _relayRadius,
@@ -408,18 +546,16 @@ class _RadialLayoutAlgorithm extends Algorithm {
     // RenderBox would paint outside its bounds, unreachable by pan).
     final Rect bounds = graph.calculateGraphBounds();
     final double pad = 40;
-    final Offset shift = Offset(
-      pad - bounds.left,
-      pad - bounds.top,
-    );
+    final Offset shift = Offset(pad - bounds.left, pad - bounds.top);
     for (final Node node in graph.nodes) {
       node.position = node.position + shift;
     }
+    // The anchor the viewport centers on at open: the layout's center
+    // (self, or the first node when an edge-only graph has none),
+    // after the positive-space shift.
+    selfPosition = center.position;
 
-    return Size(
-      bounds.width + pad * 2,
-      bounds.height + pad * 2,
-    );
+    return Size(bounds.width + pad * 2, bounds.height + pad * 2);
   }
 
   @override
@@ -446,10 +582,14 @@ class _SelfNode extends StatelessWidget {
       ),
       child: Text(
         label,
-        style: const TextStyle(
-          color: Colors.white,
-          fontSize: 12,
-          fontWeight: FontWeight.bold,
+        // The accent-fill rule the pass-5 sweep set on every primary
+        // action: the page's darkest token on accent (bg measures
+        // 6.60:1 on it), never white — white on this green sits in the
+        // 2.5:1 range, worse than the borderline greys it was meant to
+        // beat. The token keeps Inter + the 12px/w600 intent.
+        style: HyfaeText.bodySmall.copyWith(
+          color: HyfaeTokens.bg,
+          fontWeight: FontWeight.w600,
         ),
       ),
     );
@@ -471,13 +611,17 @@ class _PersonNode extends StatelessWidget {
     // the text stays readable at every tint level.
     final Color fill = person.trustFound
         ? Color.alphaBlend(
-            HyfaeColors.accent.withValues(alpha: 0.15 + 0.45 * person.trust.clamp(0, 1)),
+            HyfaeColors.accent.withValues(
+              alpha: 0.15 + 0.45 * person.trust.clamp(0, 1),
+            ),
             HyfaeColors.card,
           )
         : HyfaeColors.card;
     final Color border = person.trustFound
         ? Color.alphaBlend(
-            HyfaeColors.accent.withValues(alpha: 0.3 + 0.7 * person.trust.clamp(0, 1)),
+            HyfaeColors.accent.withValues(
+              alpha: 0.3 + 0.7 * person.trust.clamp(0, 1),
+            ),
             HyfaeColors.border,
           )
         : HyfaeColors.border;
@@ -494,7 +638,10 @@ class _PersonNode extends StatelessWidget {
         decoration: BoxDecoration(
           color: fill,
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: border, width: person.trustFound ? 1.5 : 0.5),
+          border: Border.all(
+            color: border,
+            width: person.trustFound ? 1.5 : 0.5,
+          ),
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -517,11 +664,23 @@ class _PersonNode extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
                   if (person.followed)
-                    const Icon(Icons.arrow_outward, size: 9, color: HyfaeColors.textDim),
+                    const Icon(
+                      Icons.arrow_outward,
+                      size: 9,
+                      color: HyfaeColors.textDim,
+                    ),
                   if (person.follower)
-                    const Icon(Icons.arrow_back, size: 9, color: HyfaeColors.textDim),
+                    const Icon(
+                      Icons.arrow_back,
+                      size: 9,
+                      color: HyfaeColors.textDim,
+                    ),
                   if (person.friend == 'accepted')
-                    const Icon(Icons.handshake_outlined, size: 9, color: HyfaeColors.amber),
+                    const Icon(
+                      Icons.handshake_outlined,
+                      size: 9,
+                      color: HyfaeColors.amber,
+                    ),
                 ],
               ),
           ],
@@ -548,7 +707,12 @@ class _RelayNode extends StatelessWidget {
 
   String get host {
     String h = url;
-    for (final String scheme in <String>['wss://', 'ws://', 'https://', 'http://']) {
+    for (final String scheme in <String>[
+      'wss://',
+      'ws://',
+      'https://',
+      'http://',
+    ]) {
       if (h.startsWith(scheme)) {
         h = h.substring(scheme.length);
         break;
@@ -587,9 +751,166 @@ class _RelayNode extends StatelessWidget {
               host,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: color, fontSize: 10),
+              // The host word is the node's identity — content, not
+              // the decoration tier it shipped in (textMuted) under
+              // the app's own 11px floor (fontSize 10). The off
+              // verdict is carried by the icon + the thin hairline;
+              // the NAME of a disabled relay is exactly the word the
+              // user must read to undo it, so it stays content-tier
+              // even then. The token keeps the floor + Inter.
+              style: HyfaeText.caption.copyWith(
+                color: disabled ? HyfaeColors.textDim : color,
+              ),
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The map's legend (the pass that first photographed the canvas):
+/// one row per encoding the canvas uses — the trust tint ramp, the
+/// direction/friend badges, the two relay edge colours, the
+/// ghosted-off self relay. The swatches are built from the same
+/// token math as the nodes and edges themselves, so the legend can
+/// never drift from the map it explains.
+class _NetworkMapLegendSheet extends StatelessWidget {
+  const _NetworkMapLegendSheet();
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.all(HyfaeTokens.space4),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    l10n.networkMapLegendTitle,
+                    style: HyfaeText.title,
+                  ),
+                ),
+                IconButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(
+                    Icons.close,
+                    size: 18,
+                    color: HyfaeTokens.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: HyfaeTokens.space3),
+            // Self, in its accent pill.
+            _row(
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: HyfaeColors.accent,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  l10n.networkMapYou,
+                  style: HyfaeText.caption.copyWith(color: HyfaeTokens.bg),
+                ),
+              ),
+              l10n.networkMapLegendYouRow,
+            ),
+            // The trust blend at a mid value — the same 0.15+0.45·t
+            // fill and 0.3+0.7·t border math _PersonNode paints.
+            _row(
+              Container(
+                width: 36,
+                height: 20,
+                decoration: BoxDecoration(
+                  color: Color.alphaBlend(
+                    HyfaeColors.accent.withValues(alpha: 0.45),
+                    HyfaeColors.card,
+                  ),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: Color.alphaBlend(
+                      HyfaeColors.accent.withValues(alpha: 0.72),
+                      HyfaeColors.border,
+                    ),
+                    width: 1.5,
+                  ),
+                ),
+              ),
+              l10n.networkMapLegendTrustedRow,
+            ),
+            // The three badge glyphs, at their node size and tiers.
+            _row(
+              const Icon(
+                Icons.arrow_outward,
+                size: 13,
+                color: HyfaeColors.textDim,
+              ),
+              l10n.networkMapLegendFollowRow,
+            ),
+            _row(
+              const Icon(
+                Icons.arrow_back,
+                size: 13,
+                color: HyfaeColors.textDim,
+              ),
+              l10n.networkMapLegendFollowerRow,
+            ),
+            _row(
+              const Icon(
+                Icons.handshake_outlined,
+                size: 13,
+                color: HyfaeColors.amber,
+              ),
+              l10n.networkMapLegendFriendRow,
+            ),
+            // The two relay edge colours, as edge-width strokes.
+            _row(
+              Container(width: 36, height: 2, color: HyfaeColors.amber),
+              l10n.networkMapLegendInboxRow,
+            ),
+            _row(
+              Container(width: 36, height: 2, color: HyfaeColors.accentDim),
+              l10n.networkMapLegendOutboxRow,
+            ),
+            // The ghosted-off self relay: the muted power glyph on its
+            // thin hairline, the same "off" the map itself renders.
+            _row(
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                decoration: BoxDecoration(
+                  color: HyfaeColors.accentGlow,
+                  borderRadius: BorderRadius.circular(4),
+                  border: Border.all(color: HyfaeColors.textMuted, width: 0.5),
+                ),
+                child: const Icon(
+                  Icons.power_settings_new,
+                  size: 11,
+                  color: HyfaeColors.textMuted,
+                ),
+              ),
+              l10n.networkMapLegendDisabledRow,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _row(Widget sample, String label) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: HyfaeTokens.space2),
+      child: Row(
+        children: <Widget>[
+          SizedBox(width: 48, child: Center(child: sample)),
+          const SizedBox(width: HyfaeTokens.space2),
+          Expanded(child: Text(label, style: HyfaeText.bodySmall)),
         ],
       ),
     );

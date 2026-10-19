@@ -104,7 +104,10 @@ final RegExp _statusHue = RegExp(
 /// `grep -rn --include='*.dart' --exclude=hyfae_tokens.dart \`
 ///  `--exclude=app_theme.dart 'fontSize:' lib | sed 's/^[^:]*:[0-9]*://' \`
 ///  `| grep -vE '^[[:space:]]*(//|\*)' | grep -o 'fontSize:' | wc -l`
-const int _maxFontSizeLiterals = 290;
+// 287, measured by the command above after the network-map pass moved
+// the map's three raw literals (self 12, relay-host 10, error-copy 13)
+// onto HyfaeText — the first pass to spend the ratchet downward.
+const int _maxFontSizeLiterals = 287;
 
 /// The floor, as a ratchet: `fontSize:` literals below 11px outside the token
 /// files. May only shrink.
@@ -149,20 +152,24 @@ const int _maxFontSizeLiterals = 290;
 /// The regex stops at 10 by construction (`0?[0-9]|10`), so it cannot silently
 /// widen to 11px copy; if the scale's floor ever moves, this constant and the
 /// alternation move together.
-const int _maxSubFloorFontSizeSites = 59;
+/// 58, measured the same day as the fontSize count below it: the
+/// map's 10px relay-host word was the one site this pass removed.
+const int _maxSubFloorFontSizeSites = 58;
 
 /// The second ratchet: Material `Colors.<name>` call sites outside the token
 /// files, `Colors.transparent` excepted. See the test for why a class-scoped
 /// color needs its own counter — the hex guard cannot see it and neither can
 /// the contrast test, because there is no token pair to measure.
 ///
-/// 73, measured on the day the profile pass consolidated three reds and three
-/// whites onto tokens. The first measurement said 79 and was wrong by the six
-/// occurrences living in comment prose — the same mistake that let the fontSize
-/// constant drift 29 above its tree, caught here by making the documented
-/// command skip comment lines exactly like the test does, so the number in the
-/// constant and the number the test prints are the same measurement.
-const int _maxMaterialPaletteUses = 73;
+/// 72, measured after the network-map pass took the self node's
+/// `Colors.white` onto the accent-fill token rule. The first
+/// measurement said 79 and was wrong by the six occurrences living in
+/// comment prose — the same mistake that let the fontSize constant
+/// drift 29 above its tree, caught here by making the documented
+/// command skip comment lines exactly like the test does, so the
+/// number in the constant and the number the test prints are the
+/// same measurement.
+const int _maxMaterialPaletteUses = 72;
 
 /// Collects every .dart file under lib/, excluding nothing: generated
 /// files are under lib/l10n/generated/ and are checked too (they are

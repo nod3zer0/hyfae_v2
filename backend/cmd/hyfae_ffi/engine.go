@@ -442,16 +442,18 @@ func InitEngine(configJSON string) {
 	// suite's repeated init, or a user's quick restart) would otherwise
 	// leave this goroutine dereferencing a nil graph.
 	graphRef, ownerRef := netFollows, selfPubkey
-	go func() {
-		authors := append([]string{ownerRef}, graphRef.Following(ownerRef)...)
-		payload, err := json.Marshal(v3profile.FetchRequest{Pubkeys: authors})
-		if err != nil {
-			return
-		}
-		if _, err := e.Handle(context.Background(), "profile", "fetch", payload); err != nil {
-			log.Printf("Profile backfill not started (%v) — names/avatars stay as last ingested\n", err)
-		}
-	}()
+	// The empty request derives the people set in the module itself
+	// (network-map-v2 ticket 05): the inline self+follows list used to
+	// leave trust targets — the graph's other half — nameless forever
+	// (user report: "too much users without name"). Same goroutine
+	// rules as every other boot leg: fire-and-forget, a failure
+	// degrades to "names stay as last ingested", never a failed boot.
+	// engRef/graphRef/ownerRef are captured as locals, not read from
+	// the package vars inside the goroutines: shutdownLocked nils
+	// netFollows/selfPubkey, and a fast Shutdown→Init cycle (the test
+	// suite's repeated init, or a user's quick restart) would otherwise
+	// leave them dereferencing a nil graph.
+	go fireProfileFetch(e, "Profile backfill not started (%v) — names/avatars stay as last ingested\n")
 
 	// Relay-list backfill (network-map-v2 ticket 04): the same history
 	// gap as the profile backfill above, for NIP-65 kind-10002 lists —
@@ -499,6 +501,14 @@ func InitEngine(configJSON string) {
 	// as clearDiscoveryFor's listener above.
 	followMod.OnFollowsChanged(func() {
 		go fireRelayListFetch(e, "Relay-list fetch after follow change failed: %v\n")
+		// The same flip's kind-0 leg (ticket 05's follow-change hook): a
+		// new follow's stored profile is history too, so the same fire
+		// brings their name without waiting for the next boot. Trust
+		// targets change via the compass/trust settings — those already
+		// outrank discovery on the map only when the name is held, which
+		// the NEXT follow flip or boot refreshes; recorded in the ticket
+		// as the accepted scope.
+		go fireProfileFetch(e, "Profile fetch after follow change failed: %v\n")
 	})
 
 	// Retention (implicit-endorsement ticket 04): one opportunistic
@@ -1417,6 +1427,23 @@ func fireRelayListFetch(e *v3engine.Engine, errFormat string) {
 		return
 	}
 	if _, err := e.Handle(context.Background(), "rendezvous", "relayList.fetch", payload); err != nil {
+		log.Printf(errFormat, err)
+	}
+}
+
+// fireProfileFetch runs one best-effort profile fetch over the map's
+// people set (network-map-v2 ticket 05: the EMPTY request derives
+// self + follows ∪ trust targets in the module, so this root never
+// carries a copy of the rule). Both FFI-root call sites — the
+// boot-time backfill and the follow-change hook — are the same leg,
+// one shared shape instead of two copies; errFormat carries the
+// site's log line, the fireRelayListFetch convention.
+func fireProfileFetch(e *v3engine.Engine, errFormat string) {
+	payload, err := json.Marshal(v3profile.FetchRequest{})
+	if err != nil {
+		return
+	}
+	if _, err := e.Handle(context.Background(), "profile", "fetch", payload); err != nil {
 		log.Printf(errFormat, err)
 	}
 }

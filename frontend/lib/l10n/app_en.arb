@@ -1567,6 +1567,46 @@
   "@networkMapFilteredEmpty": {
     "description": "Empty state when people exist but the active filters exclude them all."
   },
+  "networkMapLegendTooltip": "What the marks mean",
+  "@networkMapLegendTooltip": {
+    "description": "Tooltip of the info icon in the network map's app bar, opening the legend sheet."
+  },
+  "networkMapLegendTitle": "Map legend",
+  "@networkMapLegendTitle": {
+    "description": "Title of the network map's legend sheet."
+  },
+  "networkMapLegendYouRow": "You — this node",
+  "@networkMapLegendYouRow": {
+    "description": "Legend row next to the accent self node."
+  },
+  "networkMapLegendTrustedRow": "A person you hold trust about; the tint deepens with it",
+  "@networkMapLegendTrustedRow": {
+    "description": "Legend row next to a trust-tinted person node."
+  },
+  "networkMapLegendFollowRow": "You follow them",
+  "@networkMapLegendFollowRow": {
+    "description": "Legend row next to the outward-arrow badge on a person node."
+  },
+  "networkMapLegendFollowerRow": "They follow you",
+  "@networkMapLegendFollowerRow": {
+    "description": "Legend row next to the inward-arrow badge on a person node."
+  },
+  "networkMapLegendFriendRow": "Friend (accepted request)",
+  "@networkMapLegendFriendRow": {
+    "description": "Legend row next to the handshake badge on a person node."
+  },
+  "networkMapLegendInboxRow": "Inbox relay — they read from it",
+  "@networkMapLegendInboxRow": {
+    "description": "Legend row next to the amber edge sample, a relay someone advertises as their inbox."
+  },
+  "networkMapLegendOutboxRow": "Outbox relay — they write to it",
+  "@networkMapLegendOutboxRow": {
+    "description": "Legend row next to the accent-dim edge sample, a relay someone advertises as their outbox."
+  },
+  "networkMapLegendDisabledRow": "A relay of yours, switched off",
+  "@networkMapLegendDisabledRow": {
+    "description": "Legend row next to the ghosted relay sample."
+  },
   "profileYou": "you",
   "@profileYou": {
     "description": "Fallback display name on the own profile header when no kind-0 name is stored."
@@ -1697,6 +1737,10 @@
   "profileMessageTooltip": "Message",
   "@profileMessageTooltip": {
     "description": "Tooltip of the chat icon on another user's profile, opening (or starting) a DM thread with them."
+  },
+  "profileAuthorActionsTooltip": "Author actions",
+  "@profileAuthorActionsTooltip": {
+    "description": "Tooltip of the overflow (kebab) icon on another user's profile, opening the sheet with the rare consequential actions: mute/unmute and report."
   },
   "profileFriendRequestSent": "Friend request sent!",
   "@profileFriendRequestSent": {
