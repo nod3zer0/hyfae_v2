@@ -453,6 +453,32 @@ type PostLabelsResponse struct {
 	EffectsEnabled bool `json:"effectsEnabled"`
 }
 
+// PostLabelsBatchRequest asks for many posts' tier classification in
+// ONE call — the report sweep's shape: a caller with a whole ground
+// set of posts must not pay the per-call overhead (worst of all the
+// trust-graph rehydration) once per post.
+type PostLabelsBatchRequest struct {
+	PostIDs []string `json:"postIds"`
+}
+
+// PostLabelsBatchItem is one post's classification: the applied and
+// prompt tiers exactly as postLabels would report them. An unknown
+// post id is empty tiers, not an error (the postAuthor two-leg rule:
+// neither note nor wiki revision); Err is reserved for a store-level
+// read failure on that one post — one bad post never fails the batch.
+type PostLabelsBatchItem struct {
+	PostID  string         `json:"postId"`
+	Applied []AppliedLabel `json:"applied"`
+	Prompt  []AppliedLabel `json:"prompt"`
+	Err     string         `json:"err,omitempty"`
+}
+
+// PostLabelsBatchResponse carries one item per requested post, in
+// request order.
+type PostLabelsBatchResponse struct {
+	Posts []PostLabelsBatchItem `json:"posts"`
+}
+
 // FriendFlagsRequest asks which direct friends have been flagged by
 // people this node trusts — the surface that prompts the user's own
 // trust decision (ADR 0022: enforcement is personal responsibility).
@@ -514,6 +540,7 @@ func (m *Moderation) Operations() []module.Operation {
 	return []module.Operation{
 		module.Op("flag", m.handleFlag),
 		module.Op("postLabels", m.handlePostLabels),
+		module.Op("postLabelsBatch", m.handlePostLabelsBatch),
 		module.Op("friendFlags", m.handleFriendFlags),
 		module.Op("vote", m.handleVote),
 		module.Op("getEffects", m.handleGetEffects),
@@ -712,6 +739,42 @@ func (m *Moderation) handlePostLabels(ctx context.Context, req PostLabelsRequest
 	return out, nil
 }
 
+// handlePostLabelsBatch classifies many posts' labels in one call: the
+// trust graph is rehydrated ONCE and reused for every post (the cost
+// that made the fame5/fame6 report sweeps time out was the per-post
+// rehydration, not the tallying), and a post that fails to read
+// carries its Err instead of failing the batch — the caller decides
+// whether a missing post matters. The tiers are the same
+// postLabels classification; the trusted/untrusted split is omitted
+// (a batch consumer wants verdicts, not carrier detail).
+func (m *Moderation) handlePostLabelsBatch(ctx context.Context, req PostLabelsBatchRequest) (PostLabelsBatchResponse, error) {
+	out := PostLabelsBatchResponse{Posts: make([]PostLabelsBatchItem, 0, len(req.PostIDs))}
+	if len(req.PostIDs) == 0 {
+		return out, nil
+	}
+	engine, err := wot.Rehydrate(ctx, m.wotStore)
+	if err != nil {
+		return PostLabelsBatchResponse{}, fmt.Errorf("moderation: rehydrate trust graph: %w", err)
+	}
+	for _, id := range req.PostIDs {
+		item := PostLabelsBatchItem{PostID: id, Applied: []AppliedLabel{}, Prompt: []AppliedLabel{}}
+		tallies, _, _, err := m.tallyLabelsWith(ctx, engine, id)
+		if err != nil {
+			item.Err = err.Error()
+		} else {
+			for _, row := range tallies {
+				if appliesTally(row) {
+					item.Applied = append(item.Applied, row.applied)
+				} else if row.applied.Tally >= promptThreshold {
+					item.Prompt = append(item.Prompt, row.applied)
+				}
+			}
+		}
+		out.Posts = append(out.Posts, item)
+	}
+	return out, nil
+}
+
 // tallyRow accumulates one (namespace, value) pair's weighted vote: the
 // tally total, the flag count, the author's self-label marker, and
 // whether any carrier cleared flagThreshold on raw trust (the outright
@@ -737,13 +800,21 @@ func appliesTally(row *tallyRow) bool {
 // same tallies, never two passes that could drift. Returns one row per
 // (namespace, value) plus the legacy trusted/untrusted label split.
 func (m *Moderation) tallyLabels(ctx context.Context, postID string) (map[[2]string]*tallyRow, []TrustedLabel, []TrustedLabel, error) {
-	rows, err := m.notes.ListLabels(ctx, postID)
-	if err != nil {
-		return nil, nil, nil, err
-	}
 	engine, err := wot.Rehydrate(ctx, m.wotStore)
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("moderation: rehydrate trust graph: %w", err)
+	}
+	return m.tallyLabelsWith(ctx, engine, postID)
+}
+
+// tallyLabelsWith is tallyLabels over a caller-rehydrated engine — the
+// batch read's seam: one Rehydrate per BATCH, not per post (the
+// fame5/fame6 report sweep rehydrated the trust graph 210K times and
+// timed out measuring verdicts that existed on disk all along).
+func (m *Moderation) tallyLabelsWith(ctx context.Context, engine *wot.WoTEngine, postID string) (map[[2]string]*tallyRow, []TrustedLabel, []TrustedLabel, error) {
+	rows, err := m.notes.ListLabels(ctx, postID)
+	if err != nil {
+		return nil, nil, nil, err
 	}
 	author, err := m.postAuthor(ctx, postID)
 	if err != nil {

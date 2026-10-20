@@ -209,8 +209,12 @@ func cmdResume(args []string) {
 // writeReport generates the morning report while the world is still
 // booted (store reads need live handles); a report failure is a
 // warning, not a run failure — the event log and snapshots survive.
+// The budget is generous on purpose: an overnight run's ground set
+// (fame6: 4.2K posts x 50 personas) needs minutes even batched, and
+// the fame5/fame6 one-minute budget starved the label sweep into
+// reporting "nothing applied" as an unmeasured zero.
 func writeReport(world *hyfsim.World, cfg *hyfsim.Config, dir string) {
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
 	defer cancel()
 	if err := hyfsim.WriteReport(ctx, world, cfg, dir); err != nil {
 		fmt.Fprintf(os.Stderr, "hyfsim: warning: report: %v\n", err)

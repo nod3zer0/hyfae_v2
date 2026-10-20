@@ -535,9 +535,9 @@ func buildMetrics(ctx context.Context, world *World, cfg *Config, runDir string)
 
 	// Honored flags (ADR 0030): what each persona's own walk applied,
 	// their votes and accrued judgment skill, and the suppression
-	// differential — from the run's own artifacts plus one live
-	// postLabels pass per persona over every post any snapshot ever
-	// showed anyone (the ground set of "a feed carried it at least
+	// differential — from the run's own artifacts plus one batched
+	// postLabelsBatch pass per persona over every post any snapshot
+	// ever showed anyone (the ground set of "a feed carried it at least
 	// once"; a post no viewer ever saw is unmeasurable by construction).
 	hf := HonoredFlags{PerPersona: map[string]PersonaModeration{}}
 	ground := map[string]bool{}
@@ -567,18 +567,35 @@ func buildMetrics(ctx context.Context, world *World, cfg *Config, runDir string)
 			Applied:    map[string]int{},
 		}
 		failed := 0
+		// One batched postLabelsBatch call per persona over the whole
+		// ground set: the per-post loop this replaces rehydrated the
+		// trust graph once per post and never fit the report's budget
+		// (fame5 and fame6 both reported "nothing applied" as an
+		// unmeasured zero). Per-post failures still count.
+		ids := make([]string, 0, len(ground))
 		for id := range ground {
-			var labels struct {
+			ids = append(ids, id)
+		}
+		var batch struct {
+			Posts []struct {
+				PostID  string `json:"postId"`
 				Applied []struct {
 					Value string `json:"value"`
 				} `json:"applied"`
-			}
-			if err := p.ActJSON(ctx, "moderation", "postLabels", map[string]any{"postId": id}, &labels); err != nil {
-				failed++
-				continue
-			}
-			for _, a := range labels.Applied {
-				pm.Applied[a.Value]++
+				Err string `json:"err"`
+			} `json:"posts"`
+		}
+		if err := p.ActJSON(ctx, "moderation", "postLabelsBatch", map[string]any{"postIds": ids}, &batch); err != nil {
+			failed = len(ground)
+		} else {
+			for _, item := range batch.Posts {
+				if item.Err != "" {
+					failed++
+					continue
+				}
+				for _, a := range item.Applied {
+					pm.Applied[a.Value]++
+				}
 			}
 		}
 		if failed > 0 {

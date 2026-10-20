@@ -464,6 +464,20 @@ _None._
 | `prompt` | `[]moderation.AppliedLabel` |
 | `effectsEnabled` | `bool` |
 
+### moderation.postLabelsBatch
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `postIds` | `[]string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `posts` | `[]moderation.PostLabelsBatchItem` |
+
 ### moderation.setEffects
 
 **Request**
