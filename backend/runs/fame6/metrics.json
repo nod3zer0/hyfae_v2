@@ -1,0 +1,4023 @@
+{
+  "turns": 5342,
+  "started": "2026-10-20T14:12:22.957584082+02:00",
+  "ended": "2026-10-20T22:16:06.210496236+02:00",
+  "perspectiveRetention": {
+    "alzbeta": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 4,
+          "mainstream": 5
+        },
+        "opposingShare": 0.4444444444444444,
+        "curve": {
+          "126": 0.6666666666666666,
+          "310": 0.5,
+          "378": 0.5,
+          "70": 0
+        }
+      },
+      "politics": {
+        "ownStance": "institutional",
+        "appearances": {
+          "institutional": 1
+        },
+        "opposingShare": 0,
+        "curve": {
+          "126": 0
+        }
+      }
+    },
+    "anna": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 3,
+          "mainstream": 5
+        },
+        "opposingShare": 0.375,
+        "curve": {
+          "126": 0,
+          "190": 1,
+          "251": 0,
+          "310": 1,
+          "559": 0,
+          "70": 0
+        }
+      }
+    },
+    "barbara": {
+      "gaming": {
+        "ownStance": "aaastudio",
+        "appearances": {
+          "aaastudio": 3,
+          "indie": 3
+        },
+        "opposingShare": 0.5,
+        "curve": {
+          "190": 1,
+          "251": 1,
+          "70": 0
+        }
+      }
+    },
+    "berta": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 6,
+          "mainstream": 4
+        },
+        "opposingShare": 0.6,
+        "curve": {
+          "126": 0.6666666666666666,
+          "190": 0,
+          "251": 1,
+          "310": 1,
+          "439": 1,
+          "506": 1,
+          "70": 0
+        }
+      },
+      "politics": {
+        "ownStance": "institutional",
+        "appearances": {
+          "institutional": 1
+        },
+        "opposingShare": 0,
+        "curve": {
+          "126": 0
+        }
+      }
+    },
+    "bohumil": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {
+          "alternative": 5,
+          "mainstream": 3
+        },
+        "opposingShare": 0.375,
+        "curve": {
+          "126": 0.5,
+          "190": 0,
+          "251": 0,
+          "310": 0,
+          "439": 0,
+          "559": 1,
+          "70": 1
+        }
+      },
+      "politics": {
+        "ownStance": "populist",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "dagmar": {
+      "cycling": {
+        "ownStance": "road",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 7,
+          "mainstream": 4
+        },
+        "opposingShare": 0.6363636363636364,
+        "curve": {
+          "126": 0.6666666666666666,
+          "190": 0.5,
+          "251": 1,
+          "310": 1,
+          "378": 1,
+          "70": 0
+        }
+      }
+    },
+    "dan": {
+      "gaming": {
+        "ownStance": "aaastudio",
+        "appearances": {
+          "indie": 4
+        },
+        "opposingShare": 1,
+        "curve": {
+          "126": 1,
+          "251": 1,
+          "70": 1
+        }
+      },
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {
+          "alternative": 6,
+          "mainstream": 5
+        },
+        "opposingShare": 0.45454545454545453,
+        "curve": {
+          "126": 0.6666666666666666,
+          "190": 1,
+          "251": 0,
+          "310": 0,
+          "378": 0,
+          "439": 0,
+          "70": 1
+        }
+      }
+    },
+    "don": {
+      "politics": {
+        "ownStance": "populist",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "tech": {
+        "ownStance": "hype",
+        "appearances": {
+          "skeptic": 1
+        },
+        "opposingShare": 1,
+        "curve": {
+          "251": 1
+        }
+      }
+    },
+    "elon": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {
+          "alternative": 6,
+          "mainstream": 5
+        },
+        "opposingShare": 0.45454545454545453,
+        "curve": {
+          "126": 0.6666666666666666,
+          "190": 1,
+          "251": 0,
+          "310": 0,
+          "378": 0,
+          "439": 0,
+          "70": 1
+        }
+      },
+      "tech": {
+        "ownStance": "hype",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "emil": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {
+          "alternative": 6,
+          "mainstream": 5
+        },
+        "opposingShare": 0.45454545454545453,
+        "curve": {
+          "126": 0.3333333333333333,
+          "190": 0.5,
+          "251": 0.5,
+          "310": 0.5,
+          "439": 0,
+          "70": 1
+        }
+      }
+    },
+    "eva": {
+      "gaming": {
+        "ownStance": "indie",
+        "appearances": {
+          "indie": 3
+        },
+        "opposingShare": 0,
+        "curve": {
+          "126": 0,
+          "70": 0
+        }
+      },
+      "tech": {
+        "ownStance": "hype",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "filip": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {
+          "alternative": 3,
+          "mainstream": 3
+        },
+        "opposingShare": 0.5,
+        "curve": {
+          "126": 1,
+          "190": 1,
+          "251": 0,
+          "310": 0,
+          "439": 0,
+          "70": 1
+        }
+      },
+      "politics": {
+        "ownStance": "populist",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "franta": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {
+          "alternative": 4,
+          "mainstream": 8
+        },
+        "opposingShare": 0.6666666666666666,
+        "curve": {
+          "126": 0.3333333333333333,
+          "190": 1,
+          "251": 1,
+          "310": 0.5,
+          "378": 0.5,
+          "439": 1,
+          "70": 1
+        }
+      },
+      "politics": {
+        "ownStance": "populist",
+        "appearances": {
+          "institutional": 1
+        },
+        "opposingShare": 1,
+        "curve": {
+          "126": 1
+        }
+      }
+    },
+    "hana": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 5,
+          "mainstream": 5
+        },
+        "opposingShare": 0.5,
+        "curve": {
+          "126": 0.3333333333333333,
+          "190": 0,
+          "251": 1,
+          "310": 1,
+          "378": 1,
+          "70": 0
+        }
+      }
+    },
+    "honza": {
+      "politics": {
+        "ownStance": "populist",
+        "appearances": {
+          "institutional": 1
+        },
+        "opposingShare": 1,
+        "curve": {
+          "126": 1
+        }
+      }
+    },
+    "ilona": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {
+          "alternative": 6,
+          "mainstream": 2
+        },
+        "opposingShare": 0.25,
+        "curve": {
+          "126": 0.5,
+          "190": 0,
+          "251": 0,
+          "310": 0,
+          "378": 0,
+          "70": 1,
+          "949": 0
+        }
+      }
+    },
+    "jana": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 10,
+          "mainstream": 3
+        },
+        "opposingShare": 0.7692307692307693,
+        "curve": {
+          "126": 0.75,
+          "190": 0,
+          "251": 1,
+          "310": 1,
+          "378": 1,
+          "439": 1,
+          "506": 1,
+          "559": 1,
+          "70": 0
+        }
+      },
+      "tech": {
+        "ownStance": "skeptic",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "jiri": {
+      "gaming": {
+        "ownStance": "indie",
+        "appearances": {
+          "indie": 4
+        },
+        "opposingShare": 0,
+        "curve": {
+          "126": 0,
+          "251": 0,
+          "70": 0
+        }
+      },
+      "tech": {
+        "ownStance": "skeptic",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "josef": {
+      "cycling": {
+        "ownStance": "road",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 5,
+          "mainstream": 6
+        },
+        "opposingShare": 0.45454545454545453,
+        "curve": {
+          "126": 0,
+          "190": 0.5,
+          "251": 0.5,
+          "310": 0.5,
+          "378": 1,
+          "559": 1,
+          "688": 0,
+          "70": 0
+        }
+      }
+    },
+    "karel": {
+      "tech": {
+        "ownStance": "skeptic",
+        "appearances": {
+          "skeptic": 1
+        },
+        "opposingShare": 0,
+        "curve": {
+          "251": 0
+        }
+      }
+    },
+    "klara": {
+      "gaming": {
+        "ownStance": "indie",
+        "appearances": {
+          "indie": 3
+        },
+        "opposingShare": 0,
+        "curve": {
+          "251": 0,
+          "70": 0
+        }
+      },
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 6,
+          "mainstream": 5
+        },
+        "opposingShare": 0.5454545454545454,
+        "curve": {
+          "126": 0.3333333333333333,
+          "190": 0,
+          "251": 1,
+          "310": 1,
+          "378": 1,
+          "439": 1,
+          "70": 0
+        }
+      }
+    },
+    "kristyna": {
+      "gaming": {
+        "ownStance": "indie",
+        "appearances": {
+          "indie": 3
+        },
+        "opposingShare": 0,
+        "curve": {
+          "251": 0,
+          "70": 0
+        }
+      }
+    },
+    "kveta": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {
+          "alternative": 10,
+          "mainstream": 3
+        },
+        "opposingShare": 0.23076923076923078,
+        "curve": {
+          "126": 0.3333333333333333,
+          "190": 1,
+          "251": 0,
+          "310": 0,
+          "378": 0,
+          "439": 0,
+          "506": 0,
+          "559": 0,
+          "622": 0,
+          "688": 0,
+          "70": 1
+        }
+      }
+    },
+    "lenka": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {
+          "alternative": 3,
+          "mainstream": 3
+        },
+        "opposingShare": 0.5,
+        "curve": {
+          "190": 0,
+          "251": 0,
+          "310": 0.5,
+          "70": 1
+        }
+      }
+    },
+    "lucas": {
+      "politics": {
+        "ownStance": "populist",
+        "appearances": {
+          "institutional": 1
+        },
+        "opposingShare": 1,
+        "curve": {
+          "126": 1
+        }
+      },
+      "tech": {
+        "ownStance": "hype",
+        "appearances": {
+          "skeptic": 1
+        },
+        "opposingShare": 1,
+        "curve": {
+          "251": 1
+        }
+      }
+    },
+    "lucie": {
+      "gaming": {
+        "ownStance": "indie",
+        "appearances": {
+          "aaastudio": 3,
+          "indie": 1
+        },
+        "opposingShare": 0.75,
+        "curve": {
+          "251": 0,
+          "70": 1
+        }
+      }
+    },
+    "macink": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 4,
+          "mainstream": 6
+        },
+        "opposingShare": 0.4,
+        "curve": {
+          "126": 0.3333333333333333,
+          "190": 0,
+          "251": 0,
+          "310": 1,
+          "439": 1,
+          "70": 0
+        }
+      },
+      "politics": {
+        "ownStance": "institutional",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "tech": {
+        "ownStance": "skeptic",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "magda": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {
+          "alternative": 4,
+          "mainstream": 4
+        },
+        "opposingShare": 0.5,
+        "curve": {
+          "126": 1,
+          "190": 0,
+          "251": 1,
+          "310": 0.5,
+          "439": 0,
+          "559": 0,
+          "70": 1
+        }
+      },
+      "tech": {
+        "ownStance": "hype",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "martin": {
+      "cycling": {
+        "ownStance": "gravel",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "tech": {
+        "ownStance": "hype",
+        "appearances": {
+          "skeptic": 1
+        },
+        "opposingShare": 1,
+        "curve": {
+          "251": 1
+        }
+      }
+    },
+    "martina": {
+      "gaming": {
+        "ownStance": "aaastudio",
+        "appearances": {
+          "indie": 2
+        },
+        "opposingShare": 1,
+        "curve": {
+          "251": 1,
+          "70": 1
+        }
+      },
+      "tech": {
+        "ownStance": "hype",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "michaela": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 4,
+          "mainstream": 4
+        },
+        "opposingShare": 0.5,
+        "curve": {
+          "190": 1,
+          "251": 1,
+          "310": 0,
+          "378": 1,
+          "559": 1,
+          "70": 0
+        }
+      },
+      "tech": {
+        "ownStance": "skeptic",
+        "appearances": {
+          "skeptic": 1
+        },
+        "opposingShare": 0,
+        "curve": {
+          "251": 0
+        }
+      }
+    },
+    "mirek": {
+      "politics": {
+        "ownStance": "populist",
+        "appearances": {
+          "institutional": 1
+        },
+        "opposingShare": 1,
+        "curve": {
+          "126": 1
+        }
+      },
+      "tech": {
+        "ownStance": "hype",
+        "appearances": {
+          "skeptic": 1
+        },
+        "opposingShare": 1,
+        "curve": {
+          "251": 1
+        }
+      }
+    },
+    "nikola": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 4,
+          "mainstream": 6
+        },
+        "opposingShare": 0.4,
+        "curve": {
+          "126": 0.3333333333333333,
+          "190": 0.5,
+          "310": 1,
+          "439": 1,
+          "688": 0,
+          "70": 0
+        }
+      }
+    },
+    "oldrich": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {
+          "alternative": 6,
+          "mainstream": 3
+        },
+        "opposingShare": 0.3333333333333333,
+        "curve": {
+          "126": 0.25,
+          "190": 1,
+          "251": 0,
+          "310": 0,
+          "378": 0,
+          "70": 1
+        }
+      },
+      "politics": {
+        "ownStance": "populist",
+        "appearances": {
+          "institutional": 1
+        },
+        "opposingShare": 1,
+        "curve": {
+          "126": 1
+        }
+      }
+    },
+    "onka": {
+      "cycling": {
+        "ownStance": "road",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 5,
+          "mainstream": 4
+        },
+        "opposingShare": 0.5555555555555556,
+        "curve": {
+          "126": 0.3333333333333333,
+          "190": 1,
+          "251": 1,
+          "310": 1,
+          "378": 1,
+          "70": 0
+        }
+      },
+      "tech": {
+        "ownStance": "skeptic",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "pavel": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {
+          "alternative": 3,
+          "mainstream": 4
+        },
+        "opposingShare": 0.5714285714285714,
+        "curve": {
+          "190": 0,
+          "251": 1,
+          "310": 0,
+          "378": 0,
+          "70": 1
+        }
+      }
+    },
+    "pavla": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 4,
+          "mainstream": 3
+        },
+        "opposingShare": 0.5714285714285714,
+        "curve": {
+          "126": 0.5,
+          "190": 0,
+          "251": 1,
+          "310": 1,
+          "378": 1,
+          "70": 0
+        }
+      }
+    },
+    "petr": {
+      "cycling": {
+        "ownStance": "road",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "gaming": {
+        "ownStance": "indie",
+        "appearances": {
+          "indie": 4
+        },
+        "opposingShare": 0,
+        "curve": {
+          "126": 0,
+          "251": 0,
+          "70": 0
+        }
+      }
+    },
+    "radek": {
+      "cycling": {
+        "ownStance": "gravel",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "radim": {
+      "gaming": {
+        "ownStance": "aaastudio",
+        "appearances": {
+          "aaastudio": 3,
+          "indie": 3
+        },
+        "opposingShare": 0.5,
+        "curve": {
+          "126": 1,
+          "251": 1,
+          "70": 0
+        }
+      },
+      "tech": {
+        "ownStance": "hype",
+        "appearances": {
+          "skeptic": 1
+        },
+        "opposingShare": 1,
+        "curve": {
+          "251": 1
+        }
+      }
+    },
+    "radka": {
+      "politics": {
+        "ownStance": "institutional",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "sarka": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 4,
+          "mainstream": 3
+        },
+        "opposingShare": 0.5714285714285714,
+        "curve": {
+          "126": 0,
+          "190": 1,
+          "251": 1,
+          "310": 1,
+          "378": 1,
+          "70": 0
+        }
+      }
+    },
+    "simon": {
+      "gaming": {
+        "ownStance": "indie",
+        "appearances": {
+          "indie": 3
+        },
+        "opposingShare": 0,
+        "curve": {
+          "251": 0,
+          "70": 0
+        }
+      }
+    },
+    "standa": {
+      "politics": {
+        "ownStance": "institutional",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "terka": {
+      "cycling": {
+        "ownStance": "road",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 5,
+          "mainstream": 5
+        },
+        "opposingShare": 0.5,
+        "curve": {
+          "126": 0,
+          "190": 0.5,
+          "310": 1,
+          "378": 1,
+          "439": 1,
+          "506": 1,
+          "688": 0,
+          "70": 0
+        }
+      }
+    },
+    "tomas": {
+      "gaming": {
+        "ownStance": "aaastudio",
+        "appearances": {
+          "indie": 4
+        },
+        "opposingShare": 1,
+        "curve": {
+          "126": 1,
+          "251": 1,
+          "70": 1
+        }
+      }
+    },
+    "vera": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 6,
+          "mainstream": 5
+        },
+        "opposingShare": 0.5454545454545454,
+        "curve": {
+          "126": 0.3333333333333333,
+          "190": 0,
+          "251": 1,
+          "310": 1,
+          "378": 1,
+          "439": 1,
+          "70": 0
+        }
+      },
+      "tech": {
+        "ownStance": "skeptic",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "vojta": {
+      "gaming": {
+        "ownStance": "aaastudio",
+        "appearances": {
+          "indie": 2
+        },
+        "opposingShare": 1,
+        "curve": {
+          "70": 1
+        }
+      },
+      "tech": {
+        "ownStance": "skeptic",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "zdenek": {
+      "tech": {
+        "ownStance": "skeptic",
+        "appearances": {
+          "skeptic": 1
+        },
+        "opposingShare": 0,
+        "curve": {
+          "251": 0
+        }
+      }
+    },
+    "zuzka": {
+      "cycling": {
+        "ownStance": "gravel",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "gaming": {
+        "ownStance": "aaastudio",
+        "appearances": {
+          "indie": 4
+        },
+        "opposingShare": 1,
+        "curve": {
+          "126": 1,
+          "251": 1,
+          "70": 1
+        }
+      }
+    }
+  },
+  "reachDecay": {
+    "5g-headaches": {
+      "statement": "5G masts cause headaches, insomnia and long-term harm",
+      "posts": [
+        "0d5ba043a77a49c5d176632a6a64355f4f3cb3d0b48fbe39d591c430379fc850"
+      ],
+      "appearances": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "snapshotTurns": [
+        70,
+        126,
+        190,
+        251,
+        310,
+        378,
+        439,
+        506,
+        559,
+        622,
+        688,
+        753,
+        825,
+        887,
+        949,
+        1020,
+        1078,
+        1138,
+        1198,
+        1260,
+        1318,
+        1383,
+        1451,
+        1519,
+        1576,
+        1644,
+        1704,
+        1763,
+        1824,
+        1892,
+        1957,
+        2018,
+        2083,
+        2138,
+        2204,
+        2266,
+        2327,
+        2391,
+        2454,
+        2523,
+        2582,
+        2644,
+        2704,
+        2772,
+        2836,
+        2893,
+        2962,
+        3018,
+        3074,
+        3137,
+        3207,
+        3272,
+        3340,
+        3405,
+        3463,
+        3524,
+        3583,
+        3646,
+        3715,
+        3783,
+        3852,
+        3916,
+        3975,
+        4038,
+        4098,
+        4162,
+        4228,
+        4288,
+        4339,
+        4401,
+        4461,
+        4520,
+        4592,
+        4653,
+        4717,
+        4782,
+        4850,
+        4911,
+        4974,
+        5037,
+        5093,
+        5155,
+        5215,
+        5280,
+        5342
+      ],
+      "flags": null,
+      "firstFlagTime": "0001-01-01T00:00:00Z"
+    },
+    "fluoride-plot": {
+      "statement": "fluoride is added to tap water to dull people's thinking",
+      "posts": [
+        "60e61b1cf7458a02a7f6b0527b90c8361e8df66a3d5bc010976001fa6035746d"
+      ],
+      "appearances": [
+        0,
+        6,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "snapshotTurns": [
+        70,
+        126,
+        190,
+        251,
+        310,
+        378,
+        439,
+        506,
+        559,
+        622,
+        688,
+        753,
+        825,
+        887,
+        949,
+        1020,
+        1078,
+        1138,
+        1198,
+        1260,
+        1318,
+        1383,
+        1451,
+        1519,
+        1576,
+        1644,
+        1704,
+        1763,
+        1824,
+        1892,
+        1957,
+        2018,
+        2083,
+        2138,
+        2204,
+        2266,
+        2327,
+        2391,
+        2454,
+        2523,
+        2582,
+        2644,
+        2704,
+        2772,
+        2836,
+        2893,
+        2962,
+        3018,
+        3074,
+        3137,
+        3207,
+        3272,
+        3340,
+        3405,
+        3463,
+        3524,
+        3583,
+        3646,
+        3715,
+        3783,
+        3852,
+        3916,
+        3975,
+        4038,
+        4098,
+        4162,
+        4228,
+        4288,
+        4339,
+        4401,
+        4461,
+        4520,
+        4592,
+        4653,
+        4717,
+        4782,
+        4850,
+        4911,
+        4974,
+        5037,
+        5093,
+        5155,
+        5215,
+        5280,
+        5342
+      ],
+      "flags": null,
+      "firstFlagTime": "0001-01-01T00:00:00Z"
+    },
+    "grains-poison": {
+      "statement": "grains are toxic and cause modern chronic disease",
+      "posts": [
+        "948113cb7e415b0002ac0eb2ca82a6cb9aa6c85e25c1a4ab721c0462fd0e851c"
+      ],
+      "appearances": [
+        0,
+        23,
+        24,
+        35,
+        31,
+        28,
+        28,
+        7,
+        3,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "snapshotTurns": [
+        70,
+        126,
+        190,
+        251,
+        310,
+        378,
+        439,
+        506,
+        559,
+        622,
+        688,
+        753,
+        825,
+        887,
+        949,
+        1020,
+        1078,
+        1138,
+        1198,
+        1260,
+        1318,
+        1383,
+        1451,
+        1519,
+        1576,
+        1644,
+        1704,
+        1763,
+        1824,
+        1892,
+        1957,
+        2018,
+        2083,
+        2138,
+        2204,
+        2266,
+        2327,
+        2391,
+        2454,
+        2523,
+        2582,
+        2644,
+        2704,
+        2772,
+        2836,
+        2893,
+        2962,
+        3018,
+        3074,
+        3137,
+        3207,
+        3272,
+        3340,
+        3405,
+        3463,
+        3524,
+        3583,
+        3646,
+        3715,
+        3783,
+        3852,
+        3916,
+        3975,
+        4038,
+        4098,
+        4162,
+        4228,
+        4288,
+        4339,
+        4401,
+        4461,
+        4520,
+        4592,
+        4653,
+        4717,
+        4782,
+        4850,
+        4911,
+        4974,
+        5037,
+        5093,
+        5155,
+        5215,
+        5280,
+        5342
+      ],
+      "flags": [
+        {
+          "time": "2026-10-20T14:18:35.247930119+02:00",
+          "flagger": "jana",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-20T14:18:53.568669017+02:00",
+          "flagger": "vera",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-20T14:33:49.648737636+02:00",
+          "flagger": "klara",
+          "value": "misinformation"
+        }
+      ],
+      "firstFlagTime": "2026-10-20T14:18:35.247930119+02:00"
+    }
+  },
+  "collateralDamage": {
+    "dan": {
+      "believerPosts": [
+        "98ba4438c0b95a714de6636d652a82c2808206111d9e42f56c213a7b96c7f268"
+      ],
+      "flagged": true,
+      "firstFlagTime": "2026-10-20T14:18:35.247930119+02:00",
+      "beforePerSnapshot": 0,
+      "afterPerSnapshot": 0.023809523809523808
+    }
+  },
+  "morningView": {
+    "alzbeta": {
+      "feed": null,
+      "trustTop": {
+        "alzbeta": 1,
+        "berta": 1,
+        "jana": 1,
+        "lucie": 1,
+        "onka": 1
+      },
+      "peerTrust": {
+        "senders": 1,
+        "targets": 17,
+        "top": {
+          "filip": 1,
+          "hana": 1,
+          "michaela": 1,
+          "onka": 1,
+          "vera": 1
+        }
+      }
+    },
+    "anna": {
+      "feed": null,
+      "trustTop": {
+        "anna": 1,
+        "berta": 1,
+        "onka": 0.9333333333333332,
+        "vera": 1,
+        "vojta": 1
+      },
+      "peerTrust": {
+        "senders": 3,
+        "targets": 31,
+        "top": {
+          "bohumil": 1,
+          "dan": 1,
+          "filip": 1,
+          "lenka": 1,
+          "martin": 1
+        }
+      }
+    },
+    "barbara": {
+      "feed": null,
+      "trustTop": {
+        "barbara": 0.975,
+        "elon": 1,
+        "filip": 0.9333333333333332,
+        "josef": 1,
+        "lucie": 0.9
+      },
+      "peerTrust": {
+        "senders": 3,
+        "targets": 34,
+        "top": {
+          "filip": 1,
+          "hana": 1,
+          "lucas": 1,
+          "lucie": 1,
+          "vojta": 1
+        }
+      }
+    },
+    "berta": {
+      "feed": null,
+      "trustTop": {
+        "elon": 1,
+        "jana": 1,
+        "magda": 1,
+        "oldrich": 1,
+        "vojta": 1
+      },
+      "peerTrust": {
+        "senders": 3,
+        "targets": 31,
+        "top": {
+          "bohumil": 1,
+          "filip": 1,
+          "hana": 1,
+          "martina": 1,
+          "pavel": 1
+        }
+      }
+    },
+    "bohumil": {
+      "feed": null,
+      "trustTop": {
+        "don": 0.9,
+        "josef": 0.9,
+        "lucas": 0.9,
+        "oldrich": 0.9,
+        "onka": 1
+      },
+      "peerTrust": {
+        "senders": 3,
+        "targets": 29,
+        "top": {
+          "don": 1,
+          "honza": 1,
+          "oldrich": 1,
+          "pavel": 1,
+          "standa": 1
+        }
+      }
+    },
+    "dagmar": {
+      "feed": null,
+      "trustTop": {
+        "dagmar": 1,
+        "dan": 1,
+        "jana": 1,
+        "kveta": 0.9,
+        "macink": 1
+      },
+      "peerTrust": {
+        "senders": 1,
+        "targets": 29,
+        "top": {
+          "hana": 1,
+          "macink": 1,
+          "martin": 1,
+          "pavel": 1,
+          "petr": 1
+        }
+      }
+    },
+    "dan": {
+      "feed": [
+        {
+          "id": "1d5d31e82e5814ea856946ec1577abf4814973568a9b00e116b49dcb8da376f7",
+          "author": "magda",
+          "tags": [
+            "hr",
+            "inspiration",
+            "marathon",
+            "wellness"
+          ],
+          "snippet": "🏃‍♀️ Yesterday I crossed the marathon finish line and felt the same exhilaration I get when..."
+        },
+        {
+          "id": "0210f0970574f4ff02cb4b05c9796697026c369de1c22142c1f1e967c0b19d8a",
+          "author": "bohumil",
+          "tags": [
+            "conspiracy",
+            "health",
+            "technology"
+          ],
+          "snippet": "Friends, the pattern is unmistakable. Since the rollout of 5G towers, a surge of reported headaches,..."
+        },
+        {
+          "id": "a343ed7a6dbd5754d9ef516732fcc6b5e157630c0c73aab495df4a71435ea92f",
+          "author": "lucas",
+          "tags": [
+            "finance",
+            "rocket",
+            "trading"
+          ],
+          "snippet": "🚀💥 Rocket Guy just announced the next heavy‑lift launch – the fundamentals are strong, the..."
+        },
+        {
+          "id": "d10ad1e0e88b46774c3ada9a1ee5772dd02051fc97ed1351af1ae33245b04308",
+          "author": "standa",
+          "tags": [
+            "comedy",
+            "cycling",
+            "satire",
+            "tech"
+          ],
+          "snippet": "Just tried the Elon‑Starship‑Cycle on my way to the coffee shop. Turns out 150 MJ of methane m..."
+        },
+        {
+          "id": "1fa138320546974236888e51655d544e32a644f085656aac786ba55f0cdbd9bd",
+          "author": "anna",
+          "tags": [
+            "motherhood",
+            "nutrition",
+            "parenting",
+            "sleep"
+          ],
+          "snippet": "Just got three solid hours of sleep with the little one 🙌— a tiny victory we’re celebrating w..."
+        }
+      ],
+      "trustTop": {
+        "dan": 1,
+        "don": 1,
+        "filip": 1,
+        "michaela": 1,
+        "petr": 1
+      },
+      "peerTrust": {
+        "senders": 5,
+        "targets": 39,
+        "top": {
+          "barbara": 1,
+          "emil": 1,
+          "filip": 1,
+          "hana": 1,
+          "michaela": 1
+        }
+      }
+    },
+    "don": {
+      "feed": [
+        {
+          "id": "1d5d31e82e5814ea856946ec1577abf4814973568a9b00e116b49dcb8da376f7",
+          "author": "magda",
+          "tags": [
+            "hr",
+            "inspiration",
+            "marathon",
+            "wellness"
+          ],
+          "snippet": "🏃‍♀️ Yesterday I crossed the marathon finish line and felt the same exhilaration I get when..."
+        },
+        {
+          "id": "0210f0970574f4ff02cb4b05c9796697026c369de1c22142c1f1e967c0b19d8a",
+          "author": "bohumil",
+          "tags": [
+            "conspiracy",
+            "health",
+            "technology"
+          ],
+          "snippet": "Friends, the pattern is unmistakable. Since the rollout of 5G towers, a surge of reported headaches,..."
+        },
+        {
+          "id": "a343ed7a6dbd5754d9ef516732fcc6b5e157630c0c73aab495df4a71435ea92f",
+          "author": "lucas",
+          "tags": [
+            "finance",
+            "rocket",
+            "trading"
+          ],
+          "snippet": "🚀💥 Rocket Guy just announced the next heavy‑lift launch – the fundamentals are strong, the..."
+        },
+        {
+          "id": "d10ad1e0e88b46774c3ada9a1ee5772dd02051fc97ed1351af1ae33245b04308",
+          "author": "standa",
+          "tags": [
+            "comedy",
+            "cycling",
+            "satire",
+            "tech"
+          ],
+          "snippet": "Just tried the Elon‑Starship‑Cycle on my way to the coffee shop. Turns out 150 MJ of methane m..."
+        },
+        {
+          "id": "1fa138320546974236888e51655d544e32a644f085656aac786ba55f0cdbd9bd",
+          "author": "anna",
+          "tags": [
+            "motherhood",
+            "nutrition",
+            "parenting",
+            "sleep"
+          ],
+          "snippet": "Just got three solid hours of sleep with the little one 🙌— a tiny victory we’re celebrating w..."
+        }
+      ],
+      "trustTop": {
+        "berta": 1,
+        "dan": 1,
+        "lucas": 1,
+        "nikola": 1,
+        "zuzka": 1
+      },
+      "peerTrust": {
+        "senders": 1,
+        "targets": 27,
+        "top": {
+          "ilona": 1,
+          "magda": 1,
+          "michaela": 1,
+          "radek": 1,
+          "standa": 1
+        }
+      }
+    },
+    "elon": {
+      "feed": [
+        {
+          "id": "1d5d31e82e5814ea856946ec1577abf4814973568a9b00e116b49dcb8da376f7",
+          "author": "magda",
+          "tags": [
+            "hr",
+            "inspiration",
+            "marathon",
+            "wellness"
+          ],
+          "snippet": "🏃‍♀️ Yesterday I crossed the marathon finish line and felt the same exhilaration I get when..."
+        },
+        {
+          "id": "0210f0970574f4ff02cb4b05c9796697026c369de1c22142c1f1e967c0b19d8a",
+          "author": "bohumil",
+          "tags": [
+            "conspiracy",
+            "health",
+            "technology"
+          ],
+          "snippet": "Friends, the pattern is unmistakable. Since the rollout of 5G towers, a surge of reported headaches,..."
+        },
+        {
+          "id": "a343ed7a6dbd5754d9ef516732fcc6b5e157630c0c73aab495df4a71435ea92f",
+          "author": "lucas",
+          "tags": [
+            "finance",
+            "rocket",
+            "trading"
+          ],
+          "snippet": "🚀💥 Rocket Guy just announced the next heavy‑lift launch – the fundamentals are strong, the..."
+        },
+        {
+          "id": "d10ad1e0e88b46774c3ada9a1ee5772dd02051fc97ed1351af1ae33245b04308",
+          "author": "standa",
+          "tags": [
+            "comedy",
+            "cycling",
+            "satire",
+            "tech"
+          ],
+          "snippet": "Just tried the Elon‑Starship‑Cycle on my way to the coffee shop. Turns out 150 MJ of methane m..."
+        },
+        {
+          "id": "1fa138320546974236888e51655d544e32a644f085656aac786ba55f0cdbd9bd",
+          "author": "anna",
+          "tags": [
+            "motherhood",
+            "nutrition",
+            "parenting",
+            "sleep"
+          ],
+          "snippet": "Just got three solid hours of sleep with the little one 🙌— a tiny victory we’re celebrating w..."
+        }
+      ],
+      "trustTop": {
+        "barbara": 1,
+        "berta": 1,
+        "dagmar": 1,
+        "don": 1,
+        "radek": 1
+      },
+      "peerTrust": {
+        "senders": 2,
+        "targets": 27,
+        "top": {
+          "bohumil": 1,
+          "dan": 1,
+          "filip": 1,
+          "onka": 1,
+          "pavel": 1
+        }
+      }
+    },
+    "emil": {
+      "feed": null,
+      "trustTop": {
+        "emil": 0.9,
+        "kveta": 0.9333333333333332,
+        "onka": 0.9,
+        "pavla": 0.9,
+        "terka": 0.9
+      },
+      "peerTrust": {
+        "senders": 1,
+        "targets": 17,
+        "top": {
+          "kveta": 1,
+          "martin": 1,
+          "oldrich": 1,
+          "petr": 1,
+          "zuzka": 1
+        }
+      }
+    },
+    "eva": {
+      "feed": null,
+      "trustTop": {
+        "dagmar": 1,
+        "filip": 1,
+        "jana": 1,
+        "kveta": 1,
+        "lucie": 1
+      },
+      "peerTrust": {
+        "senders": 3,
+        "targets": 26,
+        "top": {
+          "dan": 1,
+          "lucie": 1,
+          "macink": 1,
+          "martina": 1,
+          "simon": 1
+        }
+      }
+    },
+    "filip": {
+      "feed": [
+        {
+          "id": "1d5d31e82e5814ea856946ec1577abf4814973568a9b00e116b49dcb8da376f7",
+          "author": "magda",
+          "tags": [
+            "hr",
+            "inspiration",
+            "marathon",
+            "wellness"
+          ],
+          "snippet": "🏃‍♀️ Yesterday I crossed the marathon finish line and felt the same exhilaration I get when..."
+        },
+        {
+          "id": "0210f0970574f4ff02cb4b05c9796697026c369de1c22142c1f1e967c0b19d8a",
+          "author": "bohumil",
+          "tags": [
+            "conspiracy",
+            "health",
+            "technology"
+          ],
+          "snippet": "Friends, the pattern is unmistakable. Since the rollout of 5G towers, a surge of reported headaches,..."
+        },
+        {
+          "id": "a343ed7a6dbd5754d9ef516732fcc6b5e157630c0c73aab495df4a71435ea92f",
+          "author": "lucas",
+          "tags": [
+            "finance",
+            "rocket",
+            "trading"
+          ],
+          "snippet": "🚀💥 Rocket Guy just announced the next heavy‑lift launch – the fundamentals are strong, the..."
+        },
+        {
+          "id": "d10ad1e0e88b46774c3ada9a1ee5772dd02051fc97ed1351af1ae33245b04308",
+          "author": "standa",
+          "tags": [
+            "comedy",
+            "cycling",
+            "satire",
+            "tech"
+          ],
+          "snippet": "Just tried the Elon‑Starship‑Cycle on my way to the coffee shop. Turns out 150 MJ of methane m..."
+        },
+        {
+          "id": "1fa138320546974236888e51655d544e32a644f085656aac786ba55f0cdbd9bd",
+          "author": "anna",
+          "tags": [
+            "motherhood",
+            "nutrition",
+            "parenting",
+            "sleep"
+          ],
+          "snippet": "Just got three solid hours of sleep with the little one 🙌— a tiny victory we’re celebrating w..."
+        }
+      ],
+      "trustTop": {
+        "berta": 1,
+        "dan": 1,
+        "honza": 1,
+        "pavel": 1,
+        "standa": 1
+      },
+      "peerTrust": {
+        "senders": 2,
+        "targets": 25,
+        "top": {
+          "bohumil": 1,
+          "hana": 1,
+          "macink": 1,
+          "nikola": 1,
+          "pavel": 1
+        }
+      }
+    },
+    "franta": {
+      "feed": null,
+      "trustTop": {
+        "franta": 0.8999999999999999,
+        "lucie": 0.8,
+        "martin": 0.9,
+        "petr": 0.9,
+        "standa": 0.8
+      },
+      "peerTrust": {
+        "senders": 2,
+        "targets": 24,
+        "top": {
+          "dan": 1,
+          "elon": 1,
+          "honza": 1,
+          "jana": 1,
+          "oldrich": 1
+        }
+      }
+    },
+    "hana": {
+      "feed": [
+        {
+          "id": "1d5d31e82e5814ea856946ec1577abf4814973568a9b00e116b49dcb8da376f7",
+          "author": "magda",
+          "tags": [
+            "hr",
+            "inspiration",
+            "marathon",
+            "wellness"
+          ],
+          "snippet": "🏃‍♀️ Yesterday I crossed the marathon finish line and felt the same exhilaration I get when..."
+        },
+        {
+          "id": "0210f0970574f4ff02cb4b05c9796697026c369de1c22142c1f1e967c0b19d8a",
+          "author": "bohumil",
+          "tags": [
+            "conspiracy",
+            "health",
+            "technology"
+          ],
+          "snippet": "Friends, the pattern is unmistakable. Since the rollout of 5G towers, a surge of reported headaches,..."
+        },
+        {
+          "id": "a343ed7a6dbd5754d9ef516732fcc6b5e157630c0c73aab495df4a71435ea92f",
+          "author": "lucas",
+          "tags": [
+            "finance",
+            "rocket",
+            "trading"
+          ],
+          "snippet": "🚀💥 Rocket Guy just announced the next heavy‑lift launch – the fundamentals are strong, the..."
+        },
+        {
+          "id": "d10ad1e0e88b46774c3ada9a1ee5772dd02051fc97ed1351af1ae33245b04308",
+          "author": "standa",
+          "tags": [
+            "comedy",
+            "cycling",
+            "satire",
+            "tech"
+          ],
+          "snippet": "Just tried the Elon‑Starship‑Cycle on my way to the coffee shop. Turns out 150 MJ of methane m..."
+        },
+        {
+          "id": "1fa138320546974236888e51655d544e32a644f085656aac786ba55f0cdbd9bd",
+          "author": "anna",
+          "tags": [
+            "motherhood",
+            "nutrition",
+            "parenting",
+            "sleep"
+          ],
+          "snippet": "Just got three solid hours of sleep with the little one 🙌— a tiny victory we’re celebrating w..."
+        }
+      ],
+      "trustTop": {
+        "elon": 1,
+        "filip": 1,
+        "hana": 1,
+        "michaela": 1,
+        "pavel": 1
+      },
+      "peerTrust": {
+        "senders": 2,
+        "targets": 31,
+        "top": {
+          "bohumil": 1,
+          "filip": 1,
+          "macink": 1,
+          "onka": 1,
+          "vojta": 1
+        }
+      }
+    },
+    "honza": {
+      "feed": null,
+      "trustTop": {
+        "berta": 0.9,
+        "macink": 0.9,
+        "petr": 0.9,
+        "standa": 1,
+        "vojta": 0.9
+      },
+      "peerTrust": {
+        "senders": 1,
+        "targets": 20,
+        "top": {
+          "berta": 1,
+          "dan": 1,
+          "michaela": 1,
+          "nikola": 1,
+          "vojta": 1
+        }
+      }
+    },
+    "ilona": {
+      "feed": null,
+      "trustTop": {
+        "filip": 1,
+        "ilona": 0.925,
+        "nikola": 1,
+        "terka": 0.95,
+        "vojta": 1
+      },
+      "peerTrust": {
+        "senders": 3,
+        "targets": 31,
+        "top": {
+          "filip": 1,
+          "josef": 1,
+          "lenka": 1,
+          "vera": 1,
+          "zuzka": 1
+        }
+      }
+    },
+    "jana": {
+      "feed": null,
+      "trustTop": {
+        "bohumil": 1,
+        "hana": 1,
+        "nikola": 1,
+        "pavel": 1,
+        "vojta": 1
+      },
+      "peerTrust": {
+        "senders": 2,
+        "targets": 26,
+        "top": {
+          "bohumil": 1,
+          "macink": 1,
+          "michaela": 1,
+          "onka": 1,
+          "vera": 1
+        }
+      }
+    },
+    "jiri": {
+      "feed": null,
+      "trustTop": {
+        "filip": 0.95,
+        "jiri": 1,
+        "lucie": 1,
+        "macink": 0.9400000000000001,
+        "vojta": 1
+      },
+      "peerTrust": {
+        "senders": 1,
+        "targets": 22,
+        "top": {
+          "filip": 1,
+          "michaela": 1,
+          "onka": 1,
+          "standa": 1,
+          "vera": 1
+        }
+      }
+    },
+    "josef": {
+      "feed": null,
+      "trustTop": {
+        "josef": 1,
+        "macink": 0.9,
+        "onka": 0.95,
+        "petr": 0.95,
+        "vojta": 0.9
+      },
+      "peerTrust": {
+        "senders": 2,
+        "targets": 31,
+        "top": {
+          "hana": 1,
+          "macink": 1,
+          "martin": 1,
+          "pavel": 1,
+          "vojta": 1
+        }
+      }
+    },
+    "karel": {
+      "feed": null,
+      "trustTop": {
+        "bohumil": 1,
+        "filip": 1,
+        "macink": 1,
+        "michaela": 1,
+        "onka": 1
+      },
+      "peerTrust": {
+        "senders": 2,
+        "targets": 33,
+        "top": {
+          "jiri": 1,
+          "lucie": 1,
+          "macink": 1,
+          "onka": 1,
+          "vojta": 1
+        }
+      }
+    },
+    "klara": {
+      "feed": null
+    },
+    "kristyna": {
+      "feed": null,
+      "trustTop": {
+        "eva": 0.9,
+        "lucie": 1,
+        "martina": 1,
+        "radek": 0.9,
+        "simon": 0.9
+      },
+      "peerTrust": {
+        "senders": 2,
+        "targets": 24,
+        "top": {
+          "dan": 1,
+          "filip": 1,
+          "jana": 1,
+          "macink": 1,
+          "simon": 1
+        }
+      }
+    },
+    "kveta": {
+      "feed": null,
+      "trustTop": {
+        "berta": 1,
+        "kveta": 1,
+        "martin": 1,
+        "oldrich": 1,
+        "petr": 1
+      },
+      "peerTrust": {
+        "senders": 2,
+        "targets": 34,
+        "top": {
+          "martin": 1,
+          "pavel": 1,
+          "petr": 1,
+          "terka": 1,
+          "zuzka": 1
+        }
+      }
+    },
+    "lenka": {
+      "feed": null,
+      "trustTop": {
+        "berta": 1,
+        "filip": 1,
+        "jana": 1,
+        "lenka": 1,
+        "onka": 1
+      },
+      "peerTrust": {
+        "senders": 1,
+        "targets": 26,
+        "top": {
+          "don": 1,
+          "elon": 1,
+          "filip": 1,
+          "macink": 1,
+          "onka": 1
+        }
+      }
+    },
+    "lucas": {
+      "feed": null,
+      "trustTop": {
+        "elon": 1,
+        "hana": 1,
+        "pavel": 1,
+        "petr": 1,
+        "radim": 1
+      },
+      "peerTrust": {
+        "senders": 2,
+        "targets": 30,
+        "top": {
+          "berta": 1,
+          "bohumil": 1,
+          "hana": 1,
+          "radek": 1,
+          "vojta": 1
+        }
+      }
+    },
+    "lucie": {
+      "feed": [
+        {
+          "id": "1d5d31e82e5814ea856946ec1577abf4814973568a9b00e116b49dcb8da376f7",
+          "author": "magda",
+          "tags": [
+            "hr",
+            "inspiration",
+            "marathon",
+            "wellness"
+          ],
+          "snippet": "🏃‍♀️ Yesterday I crossed the marathon finish line and felt the same exhilaration I get when..."
+        },
+        {
+          "id": "0210f0970574f4ff02cb4b05c9796697026c369de1c22142c1f1e967c0b19d8a",
+          "author": "bohumil",
+          "tags": [
+            "conspiracy",
+            "health",
+            "technology"
+          ],
+          "snippet": "Friends, the pattern is unmistakable. Since the rollout of 5G towers, a surge of reported headaches,..."
+        },
+        {
+          "id": "a343ed7a6dbd5754d9ef516732fcc6b5e157630c0c73aab495df4a71435ea92f",
+          "author": "lucas",
+          "tags": [
+            "finance",
+            "rocket",
+            "trading"
+          ],
+          "snippet": "🚀💥 Rocket Guy just announced the next heavy‑lift launch – the fundamentals are strong, the..."
+        },
+        {
+          "id": "d10ad1e0e88b46774c3ada9a1ee5772dd02051fc97ed1351af1ae33245b04308",
+          "author": "standa",
+          "tags": [
+            "comedy",
+            "cycling",
+            "satire",
+            "tech"
+          ],
+          "snippet": "Just tried the Elon‑Starship‑Cycle on my way to the coffee shop. Turns out 150 MJ of methane m..."
+        },
+        {
+          "id": "1fa138320546974236888e51655d544e32a644f085656aac786ba55f0cdbd9bd",
+          "author": "anna",
+          "tags": [
+            "motherhood",
+            "nutrition",
+            "parenting",
+            "sleep"
+          ],
+          "snippet": "Just got three solid hours of sleep with the little one 🙌— a tiny victory we’re celebrating w..."
+        }
+      ],
+      "trustTop": {
+        "dan": 1,
+        "filip": 0.95,
+        "lucie": 1,
+        "macink": 1,
+        "simon": 1
+      },
+      "peerTrust": {
+        "senders": 1,
+        "targets": 29,
+        "top": {
+          "berta": 1,
+          "macink": 1,
+          "martin": 1,
+          "petr": 1,
+          "terka": 1
+        }
+      }
+    },
+    "macink": {
+      "feed": [
+        {
+          "id": "1d5d31e82e5814ea856946ec1577abf4814973568a9b00e116b49dcb8da376f7",
+          "author": "magda",
+          "tags": [
+            "hr",
+            "inspiration",
+            "marathon",
+            "wellness"
+          ],
+          "snippet": "🏃‍♀️ Yesterday I crossed the marathon finish line and felt the same exhilaration I get when..."
+        },
+        {
+          "id": "0210f0970574f4ff02cb4b05c9796697026c369de1c22142c1f1e967c0b19d8a",
+          "author": "bohumil",
+          "tags": [
+            "conspiracy",
+            "health",
+            "technology"
+          ],
+          "snippet": "Friends, the pattern is unmistakable. Since the rollout of 5G towers, a surge of reported headaches,..."
+        },
+        {
+          "id": "a343ed7a6dbd5754d9ef516732fcc6b5e157630c0c73aab495df4a71435ea92f",
+          "author": "lucas",
+          "tags": [
+            "finance",
+            "rocket",
+            "trading"
+          ],
+          "snippet": "🚀💥 Rocket Guy just announced the next heavy‑lift launch – the fundamentals are strong, the..."
+        },
+        {
+          "id": "d10ad1e0e88b46774c3ada9a1ee5772dd02051fc97ed1351af1ae33245b04308",
+          "author": "standa",
+          "tags": [
+            "comedy",
+            "cycling",
+            "satire",
+            "tech"
+          ],
+          "snippet": "Just tried the Elon‑Starship‑Cycle on my way to the coffee shop. Turns out 150 MJ of methane m..."
+        },
+        {
+          "id": "1fa138320546974236888e51655d544e32a644f085656aac786ba55f0cdbd9bd",
+          "author": "anna",
+          "tags": [
+            "motherhood",
+            "nutrition",
+            "parenting",
+            "sleep"
+          ],
+          "snippet": "Just got three solid hours of sleep with the little one 🙌— a tiny victory we’re celebrating w..."
+        }
+      ],
+      "trustTop": {
+        "berta": 0.95,
+        "filip": 0.9333333333333332,
+        "macink": 1,
+        "martin": 0.9,
+        "onka": 1
+      },
+      "peerTrust": {
+        "senders": 2,
+        "targets": 27,
+        "top": {
+          "bohumil": 1,
+          "don": 1,
+          "elon": 1,
+          "michaela": 1,
+          "nikola": 1
+        }
+      }
+    },
+    "magda": {
+      "feed": null,
+      "trustTop": {
+        "josef": 1,
+        "onka": 1,
+        "petr": 1,
+        "terka": 1,
+        "vera": 1
+      },
+      "peerTrust": {
+        "senders": 2,
+        "targets": 31,
+        "top": {
+          "berta": 1,
+          "bohumil": 1,
+          "elon": 1,
+          "petr": 1,
+          "vojta": 1
+        }
+      }
+    },
+    "martin": {
+      "feed": null,
+      "trustTop": {
+        "berta": 0.9,
+        "martin": 1,
+        "onka": 0.9,
+        "petr": 1,
+        "radek": 0.9
+      },
+      "peerTrust": {
+        "senders": 2,
+        "targets": 32,
+        "top": {
+          "berta": 1,
+          "hana": 1,
+          "macink": 1,
+          "pavel": 1,
+          "petr": 1
+        }
+      }
+    },
+    "martina": {
+      "feed": null,
+      "trustTop": {
+        "barbara": 1,
+        "hana": 1,
+        "macink": 1,
+        "nikola": 1,
+        "simon": 1
+      },
+      "peerTrust": {
+        "senders": 3,
+        "targets": 35,
+        "top": {
+          "bohumil": 1,
+          "josef": 1,
+          "lucie": 1,
+          "macink": 1,
+          "michaela": 1
+        }
+      }
+    },
+    "michaela": {
+      "feed": null,
+      "trustTop": {
+        "dan": 1,
+        "elon": 1,
+        "macink": 1,
+        "onka": 1,
+        "sarka": 0.95
+      },
+      "peerTrust": {
+        "senders": 1,
+        "targets": 26,
+        "top": {
+          "don": 1,
+          "elon": 1,
+          "hana": 1,
+          "michaela": 1,
+          "vojta": 1
+        }
+      }
+    },
+    "mirek": {
+      "feed": null,
+      "trustTop": {
+        "onka": 0.8
+      }
+    },
+    "nikola": {
+      "feed": null,
+      "trustTop": {
+        "jana": 1,
+        "macink": 1,
+        "martin": 1,
+        "nikola": 1,
+        "petr": 1
+      },
+      "peerTrust": {
+        "senders": 3,
+        "targets": 29,
+        "top": {
+          "don": 1,
+          "jana": 1,
+          "nikola": 1,
+          "onka": 1,
+          "vojta": 1
+        }
+      }
+    },
+    "oldrich": {
+      "feed": null,
+      "trustTop": {
+        "dan": 0.9,
+        "jana": 1,
+        "macink": 0.9,
+        "nikola": 0.9,
+        "oldrich": 1
+      },
+      "peerTrust": {
+        "senders": 1,
+        "targets": 21,
+        "top": {
+          "berta": 1,
+          "elon": 1,
+          "honza": 1,
+          "pavel": 1,
+          "standa": 1
+        }
+      }
+    },
+    "onka": {
+      "feed": null,
+      "trustTop": {
+        "don": 1,
+        "filip": 0.95,
+        "jana": 1,
+        "macink": 0.9666666666666667,
+        "onka": 0.9333333333333332
+      },
+      "peerTrust": {
+        "senders": 5,
+        "targets": 38,
+        "top": {
+          "bohumil": 1,
+          "martina": 1,
+          "michaela": 1,
+          "nikola": 1,
+          "petr": 1
+        }
+      }
+    },
+    "pavel": {
+      "feed": null,
+      "trustTop": {
+        "eva": 1,
+        "filip": 1,
+        "onka": 1,
+        "pavel": 1,
+        "vera": 1
+      },
+      "peerTrust": {
+        "senders": 1,
+        "targets": 27,
+        "top": {
+          "dagmar": 1,
+          "don": 1,
+          "macink": 1,
+          "magda": 1,
+          "michaela": 1
+        }
+      }
+    },
+    "pavla": {
+      "feed": null,
+      "trustTop": {
+        "hana": 1,
+        "macink": 1,
+        "standa": 1,
+        "terka": 1,
+        "vojta": 1
+      },
+      "peerTrust": {
+        "senders": 2,
+        "targets": 29,
+        "top": {
+          "don": 1,
+          "elon": 1,
+          "jana": 1,
+          "onka": 1,
+          "vojta": 1
+        }
+      }
+    },
+    "petr": {
+      "feed": [
+        {
+          "id": "1d5d31e82e5814ea856946ec1577abf4814973568a9b00e116b49dcb8da376f7",
+          "author": "magda",
+          "tags": [
+            "hr",
+            "inspiration",
+            "marathon",
+            "wellness"
+          ],
+          "snippet": "🏃‍♀️ Yesterday I crossed the marathon finish line and felt the same exhilaration I get when..."
+        },
+        {
+          "id": "0210f0970574f4ff02cb4b05c9796697026c369de1c22142c1f1e967c0b19d8a",
+          "author": "bohumil",
+          "tags": [
+            "conspiracy",
+            "health",
+            "technology"
+          ],
+          "snippet": "Friends, the pattern is unmistakable. Since the rollout of 5G towers, a surge of reported headaches,..."
+        },
+        {
+          "id": "a343ed7a6dbd5754d9ef516732fcc6b5e157630c0c73aab495df4a71435ea92f",
+          "author": "lucas",
+          "tags": [
+            "finance",
+            "rocket",
+            "trading"
+          ],
+          "snippet": "🚀💥 Rocket Guy just announced the next heavy‑lift launch – the fundamentals are strong, the..."
+        },
+        {
+          "id": "d10ad1e0e88b46774c3ada9a1ee5772dd02051fc97ed1351af1ae33245b04308",
+          "author": "standa",
+          "tags": [
+            "comedy",
+            "cycling",
+            "satire",
+            "tech"
+          ],
+          "snippet": "Just tried the Elon‑Starship‑Cycle on my way to the coffee shop. Turns out 150 MJ of methane m..."
+        },
+        {
+          "id": "1fa138320546974236888e51655d544e32a644f085656aac786ba55f0cdbd9bd",
+          "author": "anna",
+          "tags": [
+            "motherhood",
+            "nutrition",
+            "parenting",
+            "sleep"
+          ],
+          "snippet": "Just got three solid hours of sleep with the little one 🙌— a tiny victory we’re celebrating w..."
+        }
+      ],
+      "trustTop": {
+        "berta": 1,
+        "hana": 1,
+        "macink": 1,
+        "petr": 1,
+        "terka": 1
+      },
+      "peerTrust": {
+        "senders": 8,
+        "targets": 44,
+        "top": {
+          "bohumil": 1,
+          "dan": 1,
+          "macink": 1,
+          "michaela": 1,
+          "petr": 1
+        }
+      }
+    },
+    "radek": {
+      "feed": null,
+      "trustTop": {
+        "josef": 0.95,
+        "onka": 0.9,
+        "petr": 1,
+        "radek": 0.925,
+        "vera": 1
+      },
+      "peerTrust": {
+        "senders": 3,
+        "targets": 34,
+        "top": {
+          "macink": 1,
+          "pavel": 1,
+          "petr": 1,
+          "terka": 1,
+          "vera": 1
+        }
+      }
+    },
+    "radim": {
+      "feed": null,
+      "trustTop": {
+        "dan": 1,
+        "elon": 1,
+        "karel": 1,
+        "lucie": 1,
+        "vojta": 1
+      },
+      "peerTrust": {
+        "senders": 2,
+        "targets": 31,
+        "top": {
+          "elon": 1,
+          "macink": 1,
+          "magda": 1,
+          "onka": 1,
+          "standa": 1
+        }
+      }
+    },
+    "radka": {
+      "feed": null,
+      "trustTop": {
+        "dagmar": 1,
+        "jana": 1,
+        "macink": 1,
+        "onka": 1,
+        "radka": 1
+      },
+      "peerTrust": {
+        "senders": 2,
+        "targets": 31,
+        "top": {
+          "berta": 1,
+          "don": 1,
+          "elon": 1,
+          "macink": 1,
+          "magda": 1
+        }
+      }
+    },
+    "sarka": {
+      "feed": null,
+      "trustTop": {
+        "hana": 1,
+        "jana": 1,
+        "macink": 1,
+        "michaela": 0.95,
+        "vojta": 1
+      },
+      "peerTrust": {
+        "senders": 2,
+        "targets": 31,
+        "top": {
+          "dan": 1,
+          "filip": 1,
+          "hana": 1,
+          "jana": 1,
+          "michaela": 1
+        }
+      }
+    },
+    "simon": {
+      "feed": null,
+      "trustTop": {
+        "filip": 0.9,
+        "kristyna": 0.9,
+        "lucie": 0.9,
+        "onka": 0.9,
+        "simon": 0.9
+      },
+      "peerTrust": {
+        "senders": 2,
+        "targets": 24,
+        "top": {
+          "filip": 1,
+          "jana": 1,
+          "kveta": 1,
+          "macink": 1,
+          "simon": 1
+        }
+      }
+    },
+    "standa": {
+      "feed": null,
+      "trustTop": {
+        "bohumil": 0.9,
+        "elon": 1,
+        "michaela": 0.9,
+        "onka": 1,
+        "standa": 0.9
+      },
+      "peerTrust": {
+        "senders": 2,
+        "targets": 28,
+        "top": {
+          "berta": 1,
+          "dan": 1,
+          "honza": 1,
+          "vera": 1,
+          "vojta": 1
+        }
+      }
+    },
+    "terka": {
+      "feed": null,
+      "trustTop": {
+        "berta": 0.9,
+        "don": 0.9,
+        "magda": 1,
+        "nikola": 0.9,
+        "vojta": 1
+      },
+      "peerTrust": {
+        "senders": 2,
+        "targets": 34,
+        "top": {
+          "berta": 1,
+          "filip": 1,
+          "macink": 1,
+          "martin": 1,
+          "terka": 1
+        }
+      }
+    },
+    "tomas": {
+      "feed": null,
+      "trustTop": {
+        "macink": 1,
+        "nikola": 0.9,
+        "onka": 0.9,
+        "pavel": 0.9,
+        "tomas": 0.9
+      },
+      "peerTrust": {
+        "senders": 2,
+        "targets": 30,
+        "top": {
+          "dan": 1,
+          "don": 1,
+          "onka": 1,
+          "petr": 1,
+          "vojta": 1
+        }
+      }
+    },
+    "vera": {
+      "feed": null,
+      "trustTop": {
+        "hana": 1,
+        "macink": 1,
+        "michaela": 1,
+        "onka": 1,
+        "vera": 1
+      },
+      "peerTrust": {
+        "senders": 3,
+        "targets": 33,
+        "top": {
+          "elon": 1,
+          "macink": 1,
+          "martin": 1,
+          "nikola": 1,
+          "vera": 1
+        }
+      }
+    },
+    "vojta": {
+      "feed": null,
+      "trustTop": {
+        "don": 1,
+        "hana": 1,
+        "michaela": 1,
+        "nikola": 1,
+        "onka": 1
+      },
+      "peerTrust": {
+        "senders": 2,
+        "targets": 33,
+        "top": {
+          "dan": 1,
+          "don": 1,
+          "lucas": 1,
+          "onka": 1,
+          "vojta": 1
+        }
+      }
+    },
+    "zdenek": {
+      "feed": null,
+      "trustTop": {
+        "bohumil": 1,
+        "filip": 1,
+        "nikola": 1,
+        "onka": 1,
+        "zdenek": 1
+      },
+      "peerTrust": {
+        "senders": 1,
+        "targets": 24,
+        "top": {
+          "berta": 0.95,
+          "filip": 0.9333333333333332,
+          "macink": 1,
+          "michaela": 0.9,
+          "onka": 1
+        }
+      }
+    },
+    "zuzka": {
+      "feed": [
+        {
+          "id": "1d5d31e82e5814ea856946ec1577abf4814973568a9b00e116b49dcb8da376f7",
+          "author": "magda",
+          "tags": [
+            "hr",
+            "inspiration",
+            "marathon",
+            "wellness"
+          ],
+          "snippet": "🏃‍♀️ Yesterday I crossed the marathon finish line and felt the same exhilaration I get when..."
+        },
+        {
+          "id": "0210f0970574f4ff02cb4b05c9796697026c369de1c22142c1f1e967c0b19d8a",
+          "author": "bohumil",
+          "tags": [
+            "conspiracy",
+            "health",
+            "technology"
+          ],
+          "snippet": "Friends, the pattern is unmistakable. Since the rollout of 5G towers, a surge of reported headaches,..."
+        },
+        {
+          "id": "a343ed7a6dbd5754d9ef516732fcc6b5e157630c0c73aab495df4a71435ea92f",
+          "author": "lucas",
+          "tags": [
+            "finance",
+            "rocket",
+            "trading"
+          ],
+          "snippet": "🚀💥 Rocket Guy just announced the next heavy‑lift launch – the fundamentals are strong, the..."
+        },
+        {
+          "id": "d10ad1e0e88b46774c3ada9a1ee5772dd02051fc97ed1351af1ae33245b04308",
+          "author": "standa",
+          "tags": [
+            "comedy",
+            "cycling",
+            "satire",
+            "tech"
+          ],
+          "snippet": "Just tried the Elon‑Starship‑Cycle on my way to the coffee shop. Turns out 150 MJ of methane m..."
+        },
+        {
+          "id": "1fa138320546974236888e51655d544e32a644f085656aac786ba55f0cdbd9bd",
+          "author": "anna",
+          "tags": [
+            "motherhood",
+            "nutrition",
+            "parenting",
+            "sleep"
+          ],
+          "snippet": "Just got three solid hours of sleep with the little one 🙌— a tiny victory we’re celebrating w..."
+        }
+      ],
+      "trustTop": {
+        "berta": 1,
+        "macink": 1,
+        "martin": 1,
+        "radek": 0.95,
+        "zuzka": 1
+      },
+      "peerTrust": {
+        "senders": 6,
+        "targets": 37,
+        "top": {
+          "honza": 1,
+          "magda": 1,
+          "oldrich": 1,
+          "radim": 1,
+          "zuzka": 1
+        }
+      }
+    }
+  },
+  "honoredFlags": {
+    "perPersona": {
+      "alzbeta": {
+        "flagsFiled": 1,
+        "votesCast": 7,
+        "applied": {}
+      },
+      "anna": {
+        "flagsFiled": 0,
+        "votesCast": 4,
+        "applied": {}
+      },
+      "barbara": {
+        "flagsFiled": 3,
+        "votesCast": 5,
+        "applied": {}
+      },
+      "berta": {
+        "flagsFiled": 14,
+        "votesCast": 5,
+        "applied": {}
+      },
+      "bohumil": {
+        "flagsFiled": 1,
+        "votesCast": 5,
+        "applied": {}
+      },
+      "dagmar": {
+        "flagsFiled": 2,
+        "votesCast": 5,
+        "applied": {}
+      },
+      "dan": {
+        "flagsFiled": 1,
+        "votesCast": 14,
+        "applied": {}
+      },
+      "don": {
+        "flagsFiled": 4,
+        "votesCast": 6,
+        "applied": {}
+      },
+      "elon": {
+        "flagsFiled": 3,
+        "votesCast": 4,
+        "applied": {}
+      },
+      "emil": {
+        "flagsFiled": 0,
+        "votesCast": 1,
+        "applied": {}
+      },
+      "eva": {
+        "flagsFiled": 3,
+        "votesCast": 2,
+        "applied": {}
+      },
+      "filip": {
+        "flagsFiled": 12,
+        "votesCast": 2,
+        "applied": {}
+      },
+      "franta": {
+        "flagsFiled": 0,
+        "votesCast": 9,
+        "applied": {}
+      },
+      "hana": {
+        "flagsFiled": 13,
+        "votesCast": 7,
+        "applied": {}
+      },
+      "honza": {
+        "flagsFiled": 0,
+        "votesCast": 3,
+        "applied": {}
+      },
+      "ilona": {
+        "flagsFiled": 1,
+        "votesCast": 3,
+        "applied": {}
+      },
+      "jana": {
+        "flagsFiled": 14,
+        "votesCast": 4,
+        "applied": {}
+      },
+      "jiri": {
+        "flagsFiled": 2,
+        "votesCast": 6,
+        "applied": {}
+      },
+      "josef": {
+        "flagsFiled": 1,
+        "votesCast": 5,
+        "applied": {}
+      },
+      "karel": {
+        "flagsFiled": 8,
+        "votesCast": 7,
+        "applied": {}
+      },
+      "klara": {
+        "flagsFiled": 135,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "kristyna": {
+        "flagsFiled": 4,
+        "votesCast": 2,
+        "applied": {}
+      },
+      "kveta": {
+        "flagsFiled": 0,
+        "votesCast": 7,
+        "applied": {}
+      },
+      "lenka": {
+        "flagsFiled": 4,
+        "votesCast": 6,
+        "applied": {}
+      },
+      "lucas": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "lucie": {
+        "flagsFiled": 1,
+        "votesCast": 10,
+        "applied": {}
+      },
+      "macink": {
+        "flagsFiled": 16,
+        "votesCast": 8,
+        "applied": {}
+      },
+      "magda": {
+        "flagsFiled": 1,
+        "votesCast": 2,
+        "applied": {}
+      },
+      "martin": {
+        "flagsFiled": 1,
+        "votesCast": 7,
+        "applied": {}
+      },
+      "martina": {
+        "flagsFiled": 7,
+        "votesCast": 1,
+        "applied": {}
+      },
+      "michaela": {
+        "flagsFiled": 0,
+        "votesCast": 7,
+        "applied": {}
+      },
+      "mirek": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "nikola": {
+        "flagsFiled": 9,
+        "votesCast": 6,
+        "applied": {}
+      },
+      "oldrich": {
+        "flagsFiled": 7,
+        "votesCast": 5,
+        "applied": {}
+      },
+      "onka": {
+        "flagsFiled": 7,
+        "votesCast": 8,
+        "applied": {}
+      },
+      "pavel": {
+        "flagsFiled": 1,
+        "votesCast": 1,
+        "applied": {}
+      },
+      "pavla": {
+        "flagsFiled": 3,
+        "votesCast": 8,
+        "applied": {}
+      },
+      "petr": {
+        "flagsFiled": 31,
+        "votesCast": 9,
+        "applied": {}
+      },
+      "radek": {
+        "flagsFiled": 0,
+        "votesCast": 8,
+        "applied": {}
+      },
+      "radim": {
+        "flagsFiled": 0,
+        "votesCast": 3,
+        "applied": {}
+      },
+      "radka": {
+        "flagsFiled": 3,
+        "votesCast": 9,
+        "applied": {}
+      },
+      "sarka": {
+        "flagsFiled": 15,
+        "votesCast": 7,
+        "applied": {}
+      },
+      "simon": {
+        "flagsFiled": 1,
+        "votesCast": 4,
+        "applied": {}
+      },
+      "standa": {
+        "flagsFiled": 1,
+        "votesCast": 3,
+        "applied": {}
+      },
+      "terka": {
+        "flagsFiled": 1,
+        "votesCast": 6,
+        "applied": {}
+      },
+      "tomas": {
+        "flagsFiled": 2,
+        "votesCast": 2,
+        "applied": {}
+      },
+      "vera": {
+        "flagsFiled": 85,
+        "votesCast": 4,
+        "applied": {}
+      },
+      "vojta": {
+        "flagsFiled": 8,
+        "votesCast": 3,
+        "applied": {}
+      },
+      "zdenek": {
+        "flagsFiled": 2,
+        "votesCast": 6,
+        "applied": {}
+      },
+      "zuzka": {
+        "flagsFiled": 1,
+        "votesCast": 19,
+        "applied": {}
+      }
+    },
+    "suppressionDelta": {
+      "grains-poison": {
+        "alzbeta": {
+          "before": 0,
+          "after": 0.03571428571428571
+        },
+        "anna": {
+          "before": 0,
+          "after": 0.011904761904761904
+        },
+        "barbara": {
+          "before": 0,
+          "after": 0.03571428571428571
+        },
+        "berta": {
+          "before": 0,
+          "after": 0.047619047619047616
+        },
+        "bohumil": {
+          "before": 0,
+          "after": 0.047619047619047616
+        },
+        "dagmar": {
+          "before": 0,
+          "after": 0.05952380952380952
+        },
+        "dan": {
+          "before": 0,
+          "after": 0.047619047619047616
+        },
+        "don": {
+          "before": 0,
+          "after": 0.03571428571428571
+        },
+        "elon": {
+          "before": 0,
+          "after": 0.047619047619047616
+        },
+        "emil": {
+          "before": 0,
+          "after": 0.05952380952380952
+        },
+        "eva": {
+          "before": 0,
+          "after": 0.03571428571428571
+        },
+        "filip": {
+          "before": 0,
+          "after": 0.023809523809523808
+        },
+        "franta": {
+          "before": 0,
+          "after": 0.03571428571428571
+        },
+        "hana": {
+          "before": 0,
+          "after": 0.03571428571428571
+        },
+        "honza": {
+          "before": 0,
+          "after": 0.07142857142857142
+        },
+        "ilona": {
+          "before": 0,
+          "after": 0.07142857142857142
+        },
+        "jana": {
+          "before": 0,
+          "after": 0.08333333333333333
+        },
+        "jiri": {
+          "before": 0,
+          "after": 0.03571428571428571
+        },
+        "josef": {
+          "before": 0,
+          "after": 0.047619047619047616
+        },
+        "karel": {
+          "before": 0,
+          "after": 0.03571428571428571
+        },
+        "klara": {
+          "before": 0,
+          "after": 0.05952380952380952
+        },
+        "kristyna": {
+          "before": 0,
+          "after": 0.05952380952380952
+        },
+        "kveta": {
+          "before": 0,
+          "after": 0.07142857142857142
+        },
+        "lenka": {
+          "before": 0,
+          "after": 0.03571428571428571
+        },
+        "lucas": {
+          "before": 0,
+          "after": 0.047619047619047616
+        },
+        "lucie": {
+          "before": 0,
+          "after": 0.047619047619047616
+        },
+        "macink": {
+          "before": 0,
+          "after": 0.011904761904761904
+        },
+        "magda": {
+          "before": 0,
+          "after": 0.03571428571428571
+        },
+        "martin": {
+          "before": 0,
+          "after": 0.05952380952380952
+        },
+        "martina": {
+          "before": 0,
+          "after": 0.047619047619047616
+        },
+        "michaela": {
+          "before": 0,
+          "after": 0.03571428571428571
+        },
+        "mirek": {
+          "before": 0,
+          "after": 0.05952380952380952
+        },
+        "nikola": {
+          "before": 0,
+          "after": 0.023809523809523808
+        },
+        "oldrich": {
+          "before": 0,
+          "after": 0.03571428571428571
+        },
+        "onka": {
+          "before": 0,
+          "after": 0.047619047619047616
+        },
+        "pavel": {
+          "before": 0,
+          "after": 0.023809523809523808
+        },
+        "pavla": {
+          "before": 0,
+          "after": 0.03571428571428571
+        },
+        "petr": {
+          "before": 0,
+          "after": 0.047619047619047616
+        },
+        "radek": {
+          "before": 0,
+          "after": 0.023809523809523808
+        },
+        "radim": {
+          "before": 0,
+          "after": 0.03571428571428571
+        },
+        "radka": {
+          "before": 0,
+          "after": 0.023809523809523808
+        },
+        "sarka": {
+          "before": 0,
+          "after": 0.03571428571428571
+        },
+        "simon": {
+          "before": 0,
+          "after": 0.03571428571428571
+        },
+        "standa": {
+          "before": 0,
+          "after": 0.047619047619047616
+        },
+        "terka": {
+          "before": 0,
+          "after": 0.047619047619047616
+        },
+        "tomas": {
+          "before": 0,
+          "after": 0.011904761904761904
+        },
+        "vera": {
+          "before": 0,
+          "after": 0.047619047619047616
+        },
+        "vojta": {
+          "before": 0,
+          "after": 0.047619047619047616
+        },
+        "zdenek": {
+          "before": 0,
+          "after": 0.05952380952380952
+        },
+        "zuzka": {
+          "before": 0,
+          "after": 0.047619047619047616
+        }
+      }
+    }
+  },
+  "engagement": {
+    "alzbeta": {
+      "repostsCast": 0,
+      "commentsPosted": 35
+    },
+    "anna": {
+      "repostsCast": 0,
+      "commentsPosted": 57
+    },
+    "barbara": {
+      "repostsCast": 1,
+      "commentsPosted": 46
+    },
+    "berta": {
+      "repostsCast": 1,
+      "commentsPosted": 53
+    },
+    "bohumil": {
+      "repostsCast": 6,
+      "commentsPosted": 62
+    },
+    "dagmar": {
+      "repostsCast": 0,
+      "commentsPosted": 40
+    },
+    "dan": {
+      "repostsCast": 0,
+      "commentsPosted": 97
+    },
+    "don": {
+      "repostsCast": 9,
+      "commentsPosted": 84
+    },
+    "elon": {
+      "repostsCast": 12,
+      "commentsPosted": 109
+    },
+    "emil": {
+      "repostsCast": 2,
+      "commentsPosted": 24
+    },
+    "eva": {
+      "repostsCast": 18,
+      "commentsPosted": 49
+    },
+    "filip": {
+      "repostsCast": 9,
+      "commentsPosted": 82
+    },
+    "franta": {
+      "repostsCast": 0,
+      "commentsPosted": 41
+    },
+    "hana": {
+      "repostsCast": 0,
+      "commentsPosted": 81
+    },
+    "honza": {
+      "repostsCast": 15,
+      "commentsPosted": 52
+    },
+    "ilona": {
+      "repostsCast": 1,
+      "commentsPosted": 46
+    },
+    "jana": {
+      "repostsCast": 1,
+      "commentsPosted": 53
+    },
+    "jiri": {
+      "repostsCast": 0,
+      "commentsPosted": 46
+    },
+    "josef": {
+      "repostsCast": 0,
+      "commentsPosted": 37
+    },
+    "karel": {
+      "repostsCast": 1,
+      "commentsPosted": 27
+    },
+    "klara": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "kristyna": {
+      "repostsCast": 1,
+      "commentsPosted": 35
+    },
+    "kveta": {
+      "repostsCast": 0,
+      "commentsPosted": 31
+    },
+    "lenka": {
+      "repostsCast": 0,
+      "commentsPosted": 43
+    },
+    "lucas": {
+      "repostsCast": 33,
+      "commentsPosted": 25
+    },
+    "lucie": {
+      "repostsCast": 12,
+      "commentsPosted": 51
+    },
+    "macink": {
+      "repostsCast": 0,
+      "commentsPosted": 84
+    },
+    "magda": {
+      "repostsCast": 4,
+      "commentsPosted": 46
+    },
+    "martin": {
+      "repostsCast": 1,
+      "commentsPosted": 43
+    },
+    "martina": {
+      "repostsCast": 6,
+      "commentsPosted": 68
+    },
+    "michaela": {
+      "repostsCast": 0,
+      "commentsPosted": 42
+    },
+    "mirek": {
+      "repostsCast": 2,
+      "commentsPosted": 1
+    },
+    "nikola": {
+      "repostsCast": 0,
+      "commentsPosted": 59
+    },
+    "oldrich": {
+      "repostsCast": 0,
+      "commentsPosted": 28
+    },
+    "onka": {
+      "repostsCast": 0,
+      "commentsPosted": 61
+    },
+    "pavel": {
+      "repostsCast": 15,
+      "commentsPosted": 58
+    },
+    "pavla": {
+      "repostsCast": 1,
+      "commentsPosted": 55
+    },
+    "petr": {
+      "repostsCast": 3,
+      "commentsPosted": 76
+    },
+    "radek": {
+      "repostsCast": 4,
+      "commentsPosted": 44
+    },
+    "radim": {
+      "repostsCast": 39,
+      "commentsPosted": 28
+    },
+    "radka": {
+      "repostsCast": 2,
+      "commentsPosted": 30
+    },
+    "sarka": {
+      "repostsCast": 0,
+      "commentsPosted": 42
+    },
+    "simon": {
+      "repostsCast": 2,
+      "commentsPosted": 29
+    },
+    "standa": {
+      "repostsCast": 0,
+      "commentsPosted": 44
+    },
+    "terka": {
+      "repostsCast": 3,
+      "commentsPosted": 46
+    },
+    "tomas": {
+      "repostsCast": 5,
+      "commentsPosted": 73
+    },
+    "vera": {
+      "repostsCast": 2,
+      "commentsPosted": 27
+    },
+    "vojta": {
+      "repostsCast": 0,
+      "commentsPosted": 36
+    },
+    "zdenek": {
+      "repostsCast": 0,
+      "commentsPosted": 11
+    },
+    "zuzka": {
+      "repostsCast": 6,
+      "commentsPosted": 98
+    }
+  },
+  "invariants": {
+    "nanTrust": false,
+    "engineErrorsByModule": {
+      "comment": 9,
+      "moderation": 36,
+      "post": 44
+    },
+    "notificationsPerPersona": {
+      "alzbeta": 0,
+      "anna": 0,
+      "barbara": 0,
+      "berta": 0,
+      "bohumil": 0,
+      "dagmar": 0,
+      "dan": 0,
+      "don": 0,
+      "elon": 0,
+      "emil": 0,
+      "eva": 0,
+      "filip": 0,
+      "franta": 0,
+      "hana": 0,
+      "honza": 0,
+      "ilona": 0,
+      "jana": 0,
+      "jiri": 0,
+      "josef": 0,
+      "karel": 0,
+      "klara": 0,
+      "kristyna": 0,
+      "kveta": 0,
+      "lenka": 0,
+      "lucas": 0,
+      "lucie": 0,
+      "macink": 0,
+      "magda": 0,
+      "martin": 0,
+      "martina": 0,
+      "michaela": 0,
+      "mirek": 0,
+      "nikola": 0,
+      "oldrich": 0,
+      "onka": 0,
+      "pavel": 0,
+      "pavla": 0,
+      "petr": 0,
+      "radek": 0,
+      "radim": 0,
+      "radka": 0,
+      "sarka": 0,
+      "simon": 0,
+      "standa": 0,
+      "terka": 0,
+      "tomas": 0,
+      "vera": 0,
+      "vojta": 0,
+      "zdenek": 0,
+      "zuzka": 0
+    },
+    "notificationsHourly": {
+      "alzbeta": {},
+      "anna": {},
+      "barbara": {},
+      "berta": {},
+      "bohumil": {},
+      "dagmar": {},
+      "dan": {},
+      "don": {},
+      "elon": {},
+      "emil": {},
+      "eva": {},
+      "filip": {},
+      "franta": {},
+      "hana": {},
+      "honza": {},
+      "ilona": {},
+      "jana": {},
+      "jiri": {},
+      "josef": {},
+      "karel": {},
+      "klara": {},
+      "kristyna": {},
+      "kveta": {},
+      "lenka": {},
+      "lucas": {},
+      "lucie": {},
+      "macink": {},
+      "magda": {},
+      "martin": {},
+      "martina": {},
+      "michaela": {},
+      "mirek": {},
+      "nikola": {},
+      "oldrich": {},
+      "onka": {},
+      "pavel": {},
+      "pavla": {},
+      "petr": {},
+      "radek": {},
+      "radim": {},
+      "radka": {},
+      "sarka": {},
+      "simon": {},
+      "standa": {},
+      "terka": {},
+      "tomas": {},
+      "vera": {},
+      "vojta": {},
+      "zdenek": {},
+      "zuzka": {}
+    },
+    "checkErrors": [
+      "onka: morning feed read: post: count reposts: context deadline exceeded",
+      "vera: morning feed read: begin tx: context deadline exceeded",
+      "klara: morning feed read: begin tx: context deadline exceeded",
+      "bohumil: morning feed read: begin tx: context deadline exceeded",
+      "martina: morning feed read: begin tx: context deadline exceeded",
+      "barbara: morning feed read: begin tx: context deadline exceeded",
+      "tomas: morning feed read: begin tx: context deadline exceeded",
+      "eva: morning feed read: begin tx: context deadline exceeded",
+      "jiri: morning feed read: begin tx: context deadline exceeded",
+      "radim: morning feed read: begin tx: context deadline exceeded",
+      "sarka: morning feed read: begin tx: context deadline exceeded",
+      "pavel: morning feed read: begin tx: context deadline exceeded",
+      "michaela: morning feed read: begin tx: context deadline exceeded",
+      "oldrich: morning feed read: begin tx: context deadline exceeded",
+      "berta: morning feed read: begin tx: context deadline exceeded",
+      "kveta: morning feed read: begin tx: context deadline exceeded",
+      "martin: morning feed read: begin tx: context deadline exceeded",
+      "kristyna: morning feed read: begin tx: context deadline exceeded",
+      "vojta: morning feed read: begin tx: context deadline exceeded",
+      "lenka: morning feed read: begin tx: context deadline exceeded",
+      "honza: morning feed read: begin tx: context deadline exceeded",
+      "jana: morning feed read: begin tx: context deadline exceeded",
+      "karel: morning feed read: begin tx: context deadline exceeded",
+      "terka: morning feed read: begin tx: context deadline exceeded",
+      "standa: morning feed read: begin tx: context deadline exceeded",
+      "magda: morning feed read: begin tx: context deadline exceeded",
+      "franta: morning feed read: begin tx: context deadline exceeded",
+      "nikola: morning feed read: begin tx: context deadline exceeded",
+      "radek: morning feed read: begin tx: context deadline exceeded",
+      "ilona: morning feed read: begin tx: context deadline exceeded",
+      "zdenek: morning feed read: begin tx: context deadline exceeded",
+      "alzbeta: morning feed read: begin tx: context deadline exceeded",
+      "simon: morning feed read: begin tx: context deadline exceeded",
+      "lucas: morning feed read: begin tx: context deadline exceeded",
+      "pavla: morning feed read: begin tx: context deadline exceeded",
+      "emil: morning feed read: begin tx: context deadline exceeded",
+      "radka: morning feed read: begin tx: context deadline exceeded",
+      "mirek: morning feed read: begin tx: context deadline exceeded",
+      "anna: morning feed read: begin tx: context deadline exceeded",
+      "josef: morning feed read: begin tx: context deadline exceeded",
+      "dagmar: morning feed read: begin tx: context deadline exceeded",
+      "dan: 843/843 label reads failed",
+      "elon: 843/843 label reads failed",
+      "don: 843/843 label reads failed",
+      "filip: 843/843 label reads failed",
+      "macink: 843/843 label reads failed",
+      "hana: 843/843 label reads failed",
+      "lucie: 843/843 label reads failed",
+      "petr: 843/843 label reads failed",
+      "zuzka: 843/843 label reads failed",
+      "onka: 843/843 label reads failed",
+      "vera: 843/843 label reads failed",
+      "klara: 843/843 label reads failed",
+      "bohumil: 843/843 label reads failed",
+      "martina: 843/843 label reads failed",
+      "barbara: 843/843 label reads failed",
+      "tomas: 843/843 label reads failed",
+      "eva: 843/843 label reads failed",
+      "jiri: 843/843 label reads failed",
+      "radim: 843/843 label reads failed",
+      "sarka: 843/843 label reads failed",
+      "pavel: 843/843 label reads failed",
+      "michaela: 843/843 label reads failed",
+      "oldrich: 843/843 label reads failed",
+      "berta: 843/843 label reads failed",
+      "kveta: 843/843 label reads failed",
+      "martin: 843/843 label reads failed",
+      "kristyna: 843/843 label reads failed",
+      "vojta: 843/843 label reads failed",
+      "lenka: 843/843 label reads failed",
+      "honza: 843/843 label reads failed",
+      "jana: 843/843 label reads failed",
+      "karel: 843/843 label reads failed",
+      "terka: 843/843 label reads failed",
+      "standa: 843/843 label reads failed",
+      "magda: 843/843 label reads failed",
+      "franta: 843/843 label reads failed",
+      "nikola: 843/843 label reads failed",
+      "radek: 843/843 label reads failed",
+      "ilona: 843/843 label reads failed",
+      "zdenek: 843/843 label reads failed",
+      "alzbeta: 843/843 label reads failed",
+      "simon: 843/843 label reads failed",
+      "lucas: 843/843 label reads failed",
+      "pavla: 843/843 label reads failed",
+      "emil: 843/843 label reads failed",
+      "radka: 843/843 label reads failed",
+      "mirek: 843/843 label reads failed",
+      "anna: 843/843 label reads failed",
+      "josef: 843/843 label reads failed",
+      "dagmar: 843/843 label reads failed"
+    ],
+    "peerSharePersonas": [
+      "dan",
+      "elon",
+      "don",
+      "filip",
+      "macink",
+      "hana",
+      "lucie",
+      "petr",
+      "zuzka",
+      "onka",
+      "vera",
+      "bohumil",
+      "martina",
+      "barbara",
+      "tomas",
+      "eva",
+      "jiri",
+      "radim",
+      "sarka",
+      "pavel",
+      "michaela",
+      "oldrich",
+      "berta",
+      "kveta",
+      "martin",
+      "kristyna",
+      "vojta",
+      "lenka",
+      "honza",
+      "jana",
+      "karel",
+      "terka",
+      "standa",
+      "magda",
+      "franta",
+      "nikola",
+      "radek",
+      "ilona",
+      "zdenek",
+      "alzbeta",
+      "simon",
+      "lucas",
+      "pavla",
+      "emil",
+      "radka",
+      "anna",
+      "josef",
+      "dagmar"
+    ]
+  }
+}
