@@ -13,10 +13,14 @@ package hyfsim
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 
 	p2pstore "nod3zer0/hyfae-v2/backend/pkg/store"
 	"nod3zer0/hyfae-v2/backend/pkg/store/dbgen"
@@ -27,6 +31,7 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/media"
 	v3relay "nod3zer0/hyfae-v2/backend/pkg/v3/modules/relay"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
 
@@ -182,6 +187,16 @@ func newPersona(cfg *Config, idx int, runDir string, net *enginetest.FakeNetwork
 		engine.WithPublisher(net),
 		engine.WithStore(store),
 		engine.WithDataDir(dir),
+		// The store-backed notifier (the FFI root's sinkNotifier minus
+		// the live-app forward): without it the engine's default
+		// MemoryNotifier swallowed every notification the persona's
+		// ingest paths emitted, and fame6 and fame7 both measured zero
+		// notifications for all 50 personas — a harness gap, not an
+		// engine gap.
+		engine.WithNotifier(storeNotifier{
+			pubkey: id.Signer.Pubkey(),
+			nots:   store.Notifications(),
+		}),
 	)
 	if err != nil {
 		store.Close()
@@ -196,6 +211,52 @@ func newPersona(cfg *Config, idx int, runDir string, net *enginetest.FakeNetwork
 		follows:  follows,
 		card:     cfg.Personas[idx].Card,
 	}, nil
+}
+
+// storeNotifier persists module notifications into the persona's own
+// store — the harness's mirror of the FFI root's sinkNotifier, minus
+// the live-app event forward (hyfsim has no push consumer; the
+// notification center's rows are the whole story here). Without it the
+// engine's default MemoryNotifier swallows every notification the
+// ingest paths emit, and the notification center measures nothing.
+//
+// The For check is the same author-awareness the FFI root applies:
+// module ingest runs on every engine that sees an event, and bob's
+// engine ingesting a comment on alice's post emits a notification For
+// alice — persisting that into bob's store would be someone else's
+// alert. The row id is content-derived (module + type + payload
+// bytes), the same idempotence-by-construction the FFI keys on, so a
+// re-ingested note stores one row, not two. Persistence failures are
+// dropped, never returned: a badge row must not fail the emitting
+// module's ingest (the sinkNotifier contract).
+type storeNotifier struct {
+	pubkey string
+	nots   repository.NotificationRepository
+}
+
+func (s storeNotifier) Notify(ctx context.Context, n module.Notification) error {
+	if n.For != s.pubkey {
+		return nil
+	}
+	inner, err := json.Marshal(n.Payload)
+	if err != nil {
+		return err
+	}
+	digest := sha256.Sum256([]byte(n.Module + "\x00" + n.Type + "\x00" + string(inner)))
+	_, err = s.nots.Save(ctx, repository.StoredNotification{
+		ID:        hex.EncodeToString(digest[:]),
+		Module:    n.Module,
+		Type:      n.Type,
+		ForPubkey: n.For,
+		Payload:   string(inner),
+		CreatedAt: time.Now().Unix(),
+	})
+	if err != nil {
+		// Logged, not returned (the sinkNotifier contract): a failed
+		// badge row must not fail the emitting module's ingest.
+		fmt.Fprintf(os.Stderr, "hyfsim: persist notification %s.%s: %v\n", n.Module, n.Type, err)
+	}
+	return nil
 }
 
 // Personas returns the live personas (order = config order).
