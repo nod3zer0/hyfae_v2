@@ -1,0 +1,119 @@
+# Trust-weighted composition and personal stances rank the tag feed
+
+Date: 2026-10-21
+Status: accepted
+
+## Context
+
+The fame6 overnight run measured what the feed builder actually
+delivers, and the answer was: nothing personal. When no flagged
+content sat in the top slots, all 50 personas — each with a
+different trust graph, stance registration, and rating history —
+received byte-identical feed pages. The causes are structural, all
+verified in `feed_builder.go`:
+
+1. Trust in the author is read and then thrown away. The builder
+   rehydrates the viewer's whole WoT engine, uses it only as the
+   boolean `engine.Known(author)` (BoD pool vs stranger pool), and
+   never touches the trust *value*. No post is ever scored by "how
+   much do I trust this author in this tag."
+2. No low-trust mechanism exists anywhere. Trust lives in [0,1],
+   unknown is deliberately not zero (ADR 0009's "Known absent means
+   unknown"), and the only per-viewer visibility filter in the engine
+   is the moderation label verdict (ADR 0030). Two users with
+   opposite trust in an author get the same page.
+3. Agreement is the crowd's, not the viewer's. The AgreeSplit pools
+   split on the post's `AvgAgreement` — the average across all
+   raters, identical for every viewer. The viewer's own stance
+   enters only as one vote inside that crowd average.
+4. The sim never turns the builder on: hyfsim's viewport requests
+   `post.feed {limit}` with no `rank` params and no tag, so every
+   observation rides the default recency path (ADR 0032's weave).
+
+The owner's requirements, verbatim in substance: the feed should
+use trust in the author and the post's ratings *combined*; a user
+with low enough trust in someone should see that reflected (a drop
+on the moderation axis, not just flags); and agreement should work
+as "as I rate posts the app learns whom I agree/disagree with on
+which tags, and uses that to sort new unrated posts."
+
+## Decision
+
+**Within-pool rank blends author trust into post quality.** The
+rated pools order by `score = (1 - trustShare) * avgQuality +
+trustShare * trustInAuthor` where `trustInAuthor` is the viewer's
+WoT score for the post's author under the feed's tag (falling back
+to the untagged axis, then to the graph mean). `TrustShare` joins
+`FeedRankParams` as a typed dial (default 0.3) — a composition
+parameter in the struct's existing additive style, not a redesign.
+The BoD and stranger pools, which have no ratings to rank on,
+order by author trust descending instead of recency: trust is the
+only signal they carry, and today they ignore it.
+
+**A distrust floor demotes, softly.** `DistrustFloor` (default
+0.15): a post whose author's trust falls below the floor joins a
+new `distrusted` pool that is backfill-only — the same soft posture
+as `ratedBad` under the quality floor, never a hard drop. A
+distrusted author's posts still reach the page when nothing else
+can fill it, and the demotion is the missing per-viewer divergence:
+low trust now costs an author feed slots without anyone having to
+file a flag first.
+
+**Pool membership becomes the viewer's, not the crowd's.** A post
+the viewer has rated joins the agreeing/disagreeing side by the
+*viewer's own* agreement sign (today the viewer's own rating is
+ignored in favor of the crowd average — the owner's complaint in
+its purest form). A post the viewer has not rated joins by
+*predicted* agreement: the personal stance model, one grouped
+query per feed call over the viewer's own rating history, yielding
+per (tag, author) average agreement with the fallback ladder
+author-in-tag, author-any-tag, tag mean, 0. Unrated posts order by
+`abs(prediction)` descending — the ones the model is most confident
+about, either way, come first.
+
+**The omitted AgreeSplit default is derived, and the client dial
+still wins.** When the request omits `AgreeSplit`, the server
+centers the split on the viewer's actual pool sizes instead of
+0.5-for-everyone, clamped to [0.25, 0.75]: a viewer whose stance
+model leaves one side chronically unfilled stops receiving a page
+whose quota degenerates into backfill. An explicit client number
+overrides exactly as today, and the value remains re-centered into
+(0,1) — a pure echo chamber stays inexpressible.
+
+**ADR 0009 is amended, narrowly.** Agreement may now be *derived
+viewer-locally as a private sort key*: computed from the viewer's
+own ratings, used only to order and pool that viewer's own feed.
+It is never rendered as an agreement value (no card, no API
+surface exposes a prediction), never propagated to anyone, never
+blended into trust, and never displayed as though anyone stated
+it. 0009's false-consensus concern was about surfacing synthetic
+agreement as a real stated position; a private ranking asserts
+nothing to anyone. The word "derived" in 0009 gains the qualifier
+"for anyone else's view or for display" — the propagation half of
+0009 is untouched.
+
+## Consequences
+
+- The composed tag feed becomes per-viewer end to end: two users
+  with different trust graphs or rating histories get different
+  pages even with zero flags in play. The fame6 byte-identical
+  measurement inverts into the regression test: distinct feeds
+  become the pinned behavior.
+- One new grouped query per composed feed call (the stance
+  rollup), alongside the existing summary and rehydrate reads — no
+  per-id loops, the traction-query precedent. The trust values
+  come from the engine already rehydrated for `Known()`, so no
+  second graph rebuild.
+- Wire additions are typed and additive: `TrustShare`,
+  `DistrustFloor`, the `distrusted` pool key. Unknown keys are
+  already ignored by the quota map, so old clients and new servers
+  interoperate in both directions.
+- ADR 0009's amendment must be quoted carefully in thesis text:
+  agreement still never propagates, never becomes trust, and never
+  renders as anyone's stated position. What changed is the word
+  "locally" in "not even one hop, not even locally" — it now reads
+  "not for any shared or displayed surface."
+- hyfsim's viewport must send `rank` params (and a tag) before any
+  of this is measured; fame7 on the composed feed is the
+  validating run, and perspective retention finally tests the
+  mixing machine instead of the shared timeline.
