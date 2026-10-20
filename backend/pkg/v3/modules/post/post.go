@@ -448,6 +448,15 @@ type FeedRankParams struct {
 	// everyone's; the stranger's path to visibility is the
 	// discovery ring.
 	BoDShare float64 `json:"bodShare"`
+	// TrustShare is how much the viewer's trust in the post's author
+	// weighs into the within-pool rank (ADR 0033, default 0.3):
+	// score = (1-trustShare)*avgQuality + trustShare*trustInAuthor, so
+	// trust in the author and the post's ratings COMBINE instead of the
+	// ratings standing alone. The unrated pools order by author trust
+	// desc — trust is the only signal they carry. An author absent
+	// from the graph is neutral (0.5), never a lying zero, so a
+	// stranger's recency order survives.
+	TrustShare float64 `json:"trustShare"`
 	// AgreeSplit is the agreement-axis target between more-agreeing
 	// and more-disagreeing rated posts (default 0.5 = balanced): the
 	// user's example — 0.5 means the next batch of ten has ~5
@@ -1839,7 +1848,7 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 		// The feed builder (main-functions ticket 04): the tag feed's
 		// composed default experience. Window + rank + pools, per the
 		// answer's shape; the builder caps internally.
-		notes = p.buildFeed(ctx, notes, *req.Rank, req.Limit)
+		notes = p.buildFeed(ctx, notes, *req.Rank, tagSet, req.Limit)
 		engaged, err := p.attachEngagement(ctx, notes)
 		if err != nil {
 			return FeedResponse{}, err

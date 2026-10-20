@@ -302,3 +302,108 @@ func TestPost_FeedTagSetAnyOfAndAllOf(t *testing.T) {
 		t.Fatalf("excluded set = %+v, want only the tech-only post", feed.Posts)
 	}
 }
+
+// TestPost_FeedBuilderTrustRanksWithinThePools pins ADR 0033's rank
+// blend: two viewers with different trust in the same authors get
+// different within-pool order on equal-quality posts — trust in the
+// author and the post's ratings combine, so the composed feed stops
+// being the same page for everyone.
+func TestPost_FeedBuilderTrustRanksWithinThePools(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	dave := newUser(t, net)
+	bob := newUser(t, net)
+	carol := newUser(t, net)
+
+	// Equal quality on both posts for both viewers, so only trust can
+	// separate them.
+	bobs := mustCreateAt(t, bob, "bob's take", "golang")
+	carols := mustCreateAt(t, carol, "carol's take", "golang")
+	for _, u := range []*user{alice, dave} {
+		rateFor(t, u, bobs, "r1", 0.8, 0.0)
+		rateFor(t, u, carols, "r1", 0.8, 0.0)
+	}
+
+	// Alice trusts bob under the tag; dave trusts carol. Each viewer's
+	// other author is absent from their graph — neutral 0.5.
+	if err := alice.store.WoT().SaveSelfRating(context.Background(), "golang", bob.pubkey(), 0.9); err != nil {
+		t.Fatalf("save alice's trust: %v", err)
+	}
+	if err := dave.store.WoT().SaveSelfRating(context.Background(), "golang", carol.pubkey(), 0.9); err != nil {
+		t.Fatalf("save dave's trust: %v", err)
+	}
+
+	var a, d post.FeedResponse
+	alice.handle(t, "feed", post.FeedRequest{Tag: "golang", Rank: &post.FeedRankParams{}}, &a)
+	dave.handle(t, "feed", post.FeedRequest{Tag: "golang", Rank: &post.FeedRankParams{}}, &d)
+
+	if len(a.Posts) != 2 || len(d.Posts) != 2 {
+		t.Fatalf("feeds = %d and %d posts, want 2 each", len(a.Posts), len(d.Posts))
+	}
+	if a.Posts[0].Note.ID != bobs {
+		t.Errorf("alice's first = %q, want her trusted bob's %q", a.Posts[0].Note.ID, bobs)
+	}
+	if d.Posts[0].Note.ID != carols {
+		t.Errorf("dave's first = %q, want his trusted carol's %q", d.Posts[0].Note.ID, carols)
+	}
+}
+
+// TestPost_FeedBuilderBoDOrdersByAuthorTrust pins the unrated pools'
+// ADR 0033 order: BoD candidates rank by author trust, not recency,
+// while strangers (all neutral, absent from the graph) keep their
+// recency order — absent means unknown, never a lying zero.
+func TestPost_FeedBuilderBoDOrdersByAuthorTrust(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+	eve := newUser(t, net)
+
+	// Both authors are in-graph with different trust; eve posts FIRST
+	// so recency alone would put her ahead — trust must overrule it.
+	if err := alice.store.WoT().SaveSelfRating(context.Background(), "golang", bob.pubkey(), 0.9); err != nil {
+		t.Fatalf("save bob trust: %v", err)
+	}
+	if err := alice.store.WoT().SaveSelfRating(context.Background(), "golang", eve.pubkey(), 0.2); err != nil {
+		t.Fatalf("save eve trust: %v", err)
+	}
+	eves := mustCreateAt(t, eve, "eve's unrated", "golang")
+	bobs := mustCreateAt(t, bob, "bob's unrated", "golang")
+
+	var feed post.FeedResponse
+	alice.handle(t, "feed", post.FeedRequest{Tag: "golang", Rank: &post.FeedRankParams{}}, &feed)
+
+	if len(feed.Posts) != 2 {
+		t.Fatalf("builder returned %d posts, want 2", len(feed.Posts))
+	}
+	if feed.Posts[0].Note.ID != bobs {
+		t.Errorf("first = %q, want the trusted author's %q ahead of %q (BoD orders by trust, not recency)",
+			feed.Posts[0].Note.ID, bobs, eves)
+	}
+}
+
+// TestPost_FeedBuilderEqualTrustKeepsQualityOrder pins the blend's
+// monotonicity: when the viewer's trust does not separate the authors,
+// quality alone orders the pool — the pre-0033 rank behavior, held by
+// the blend rather than by an off switch (TrustShare 0 means the
+// default, like every other dial).
+func TestPost_FeedBuilderEqualTrustKeepsQualityOrder(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+
+	low := mustCreateAt(t, bob, "mediocre", "golang")
+	high := mustCreateAt(t, bob, "excellent", "golang")
+	rateFor(t, alice, low, "r1", 0.5, 0.0)
+	rateFor(t, alice, high, "r1", 0.9, 0.0)
+
+	var feed post.FeedResponse
+	alice.handle(t, "feed", post.FeedRequest{Tag: "golang", Rank: &post.FeedRankParams{}}, &feed)
+
+	if len(feed.Posts) != 2 {
+		t.Fatalf("builder returned %d posts, want 2", len(feed.Posts))
+	}
+	if feed.Posts[0].Note.ID != high {
+		t.Errorf("first = %q, want the higher-quality %q (same author, same trust: quality decides)",
+			feed.Posts[0].Note.ID, high)
+	}
+}

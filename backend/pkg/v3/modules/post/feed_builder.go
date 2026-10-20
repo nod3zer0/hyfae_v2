@@ -33,6 +33,10 @@ const (
 	defaultQualityFloor = 0.4
 	// defaultBoDShare is the unrated in-graph pool's default share.
 	defaultBoDShare = 0.3
+	// defaultTrustShare is how much author trust weighs into the
+	// within-pool rank by default (ADR 0033): ratings stay the primary
+	// signal, trust tilts ties and near-ties.
+	defaultTrustShare = 0.3
 	// authorSpreadSlots is how many of the last slots a repeated
 	// author skips ahead over (the ticket's "~3").
 	authorSpreadSlots = 3
@@ -62,6 +66,39 @@ type builderNote struct {
 	quality float64
 	agree   float64
 	inGraph bool
+	// trust is the viewer's trust in the post's author under the feed's
+	// tag set (ADR 0033), resolved once here so the sorts never
+	// re-query the engine. Neutral 0.5 for an author absent from the
+	// graph — Known absent means unknown, never a lying zero.
+	trust float64
+}
+
+// authorTrust resolves the viewer's trust in pubkey under tagSet: the
+// best per-tag score across the set (any-of semantics — the set's
+// members are alternative contexts, and the strongest is the one that
+// should rank), falling back to the overall best score, then 0.5
+// neutral when the author is absent from the graph entirely. A nil
+// engine (no trust store configured) is neutral for everyone.
+func authorTrust(engine *wot.WoTEngine, tagSet []string, pubkey string) float64 {
+	if engine == nil {
+		return 0.5
+	}
+	best, found := 0.0, false
+	for _, tag := range tagSet {
+		if s, ok := engine.GetScore(tag, pubkey); ok && (!found || s > best) {
+			best, found = s, true
+		}
+	}
+	if found {
+		return best
+	}
+	if s := engine.OverallScore(pubkey); s > 0 {
+		return s
+	}
+	if engine.Known(pubkey) {
+		return 0 // in the graph with no positive score: genuinely low
+	}
+	return 0.5 // absent: unknown, not distrusted
 }
 
 // buildFeed composes the ranked tag feed. Input is the tag-matched,
@@ -70,7 +107,7 @@ type builderNote struct {
 // display order. Errors degrade to the recency order — a broken
 // ratings read never blanks the feed (the ticket's degradation
 // stance: full feed beats pure composition).
-func (p *Post) buildFeed(ctx context.Context, notes []network.Note, req FeedRankParams, limit int) []network.Note {
+func (p *Post) buildFeed(ctx context.Context, notes []network.Note, req FeedRankParams, tagSet []string, limit int) []network.Note {
 	if len(notes) == 0 {
 		return notes
 	}
@@ -90,6 +127,10 @@ func (p *Post) buildFeed(ctx context.Context, notes []network.Note, req FeedRank
 	bodShare := req.BoDShare
 	if bodShare <= 0 || bodShare >= 1 {
 		bodShare = defaultBoDShare
+	}
+	trustShare := req.TrustShare
+	if trustShare <= 0 || trustShare >= 1 {
+		trustShare = defaultTrustShare
 	}
 	agreeSplit := req.AgreeSplit
 	if agreeSplit <= 0 || agreeSplit >= 1 {
@@ -146,6 +187,7 @@ func (p *Post) buildFeed(ctx context.Context, notes []network.Note, req FeedRank
 		if engine != nil && n.Author.Node.Pubkey != p.self && !engine.Known(n.Author.Node.Pubkey) {
 			b.inGraph = false
 		}
+		b.trust = authorTrust(engine, tagSet, n.Author.Node.Pubkey)
 		classed[i] = b
 	}
 
@@ -174,16 +216,28 @@ func (p *Post) buildFeed(ctx context.Context, notes []network.Note, req FeedRank
 		}
 	}
 
-	// Within-pool order: quality descending for the rated pools
-	// (the rank half of "window + rank + compose"); BoD and stranger
-	// pools keep recency (nothing to rank on yet — showing them at
-	// all IS the point).
-	byQuality := func(s []builderNote) {
-		sort.SliceStable(s, func(i, j int) bool { return s[i].quality > s[j].quality })
+	// Within-pool order (ADR 0033): the rated pools rank by the blended
+	// score — (1-trustShare)*avgQuality + trustShare*trustInAuthor — so
+	// trust in the author and the post's ratings combine; TrustShare 0
+	// is exactly the old quality-only order. The unrated pools rank by
+	// author trust desc (trust is the only signal they carry); ties
+	// keep the input recency order through the stable sort, so a
+	// stranger-only graph still composes as before.
+	byScore := func(s []builderNote) {
+		sort.SliceStable(s, func(i, j int) bool {
+			si := (1-trustShare)*s[i].quality + trustShare*s[i].trust
+			sj := (1-trustShare)*s[j].quality + trustShare*s[j].trust
+			return si > sj
+		})
 	}
-	byQuality(pools[PoolRatedGood])
-	byQuality(pools[PoolDisagreeing])
-	byQuality(pools[PoolRatedBad])
+	byTrust := func(s []builderNote) {
+		sort.SliceStable(s, func(i, j int) bool { return s[i].trust > s[j].trust })
+	}
+	byScore(pools[PoolRatedGood])
+	byScore(pools[PoolDisagreeing])
+	byScore(pools[PoolRatedBad])
+	byTrust(pools[PoolBoD])
+	byTrust(pools[PoolStranger])
 
 	// Quotas: explicit Quotas win when the map carries any recognized
 	// pool; otherwise the default split derived from BoDShare and
