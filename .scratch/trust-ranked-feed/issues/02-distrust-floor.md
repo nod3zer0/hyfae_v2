@@ -1,7 +1,7 @@
 # 02: Distrust floor demotes below-trust authors
 
 Type: task
-Status: open
+Status: done
 
 `FeedRankParams` gains `DistrustFloor float64` (json `distrustFloor`,
 default 0.15 when <= 0). A post whose author's trust (same lookup as

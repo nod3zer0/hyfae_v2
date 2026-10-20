@@ -37,6 +37,11 @@ const (
 	// within-pool rank by default (ADR 0033): ratings stay the primary
 	// signal, trust tilts ties and near-ties.
 	defaultTrustShare = 0.3
+	// defaultDistrustFloor is the author-trust level below which posts
+	// are demoted to backfill-only (ADR 0033): low enough that only the
+	// graph's genuinely low entries fall through, high enough that a
+	// known-but-cold author (a 0.1 from one old rating) is not erased.
+	defaultDistrustFloor = 0.15
 	// authorSpreadSlots is how many of the last slots a repeated
 	// author skips ahead over (the ticket's "~3").
 	authorSpreadSlots = 3
@@ -56,6 +61,9 @@ const (
 	PoolBoD = "bod"
 	// PoolStranger: unrated, out-of-graph author.
 	PoolStranger = "stranger"
+	// PoolDistrusted: author below the DistrustFloor (ADR 0033) —
+	// backfill-only, regardless of the post's own ratings.
+	PoolDistrusted = "distrusted"
 )
 
 // builderNote is one post's builder-side classification: the note
@@ -132,6 +140,10 @@ func (p *Post) buildFeed(ctx context.Context, notes []network.Note, req FeedRank
 	if trustShare <= 0 || trustShare >= 1 {
 		trustShare = defaultTrustShare
 	}
+	distrustFloor := req.DistrustFloor
+	if distrustFloor <= 0 {
+		distrustFloor = defaultDistrustFloor
+	}
 	agreeSplit := req.AgreeSplit
 	if agreeSplit <= 0 || agreeSplit >= 1 {
 		agreeSplit = 0.5
@@ -195,14 +207,23 @@ func (p *Post) buildFeed(ctx context.Context, notes []network.Note, req FeedRank
 	// is soft (answer 4): they only enter once the pools above it
 	// cannot fill the batch.
 	pools := map[string][]builderNote{
-		PoolRatedGood:     {},
-		PoolDisagreeing:   {},
-		PoolRatedBad:      {},
-		PoolBoD:           {},
-		PoolStranger:      {},
+		PoolRatedGood:   {},
+		PoolDisagreeing: {},
+		PoolRatedBad:    {},
+		PoolBoD:         {},
+		PoolStranger:    {},
+		PoolDistrusted:  {},
 	}
 	for _, b := range classed {
 		switch {
+		// The distrust gate comes first (ADR 0033): a below-floor
+		// author's posts are demoted regardless of their own ratings —
+		// low trust costs slots before quality can earn them back.
+		// Only graph-known authors can fall through (absent authors are
+		// neutral 0.5, above any sane floor), so the stranger pool's
+		// population is untouched.
+		case b.trust < distrustFloor:
+			pools[PoolDistrusted] = append(pools[PoolDistrusted], b)
 		case !b.rated && b.inGraph:
 			pools[PoolBoD] = append(pools[PoolBoD], b)
 		case !b.rated:
@@ -236,6 +257,7 @@ func (p *Post) buildFeed(ctx context.Context, notes []network.Note, req FeedRank
 	byScore(pools[PoolRatedGood])
 	byScore(pools[PoolDisagreeing])
 	byScore(pools[PoolRatedBad])
+	byScore(pools[PoolDistrusted])
 	byTrust(pools[PoolBoD])
 	byTrust(pools[PoolStranger])
 
@@ -256,7 +278,7 @@ func (p *Post) buildFeed(ctx context.Context, notes []network.Note, req FeedRank
 		quotas[PoolRatedGood] = ratedShare * agreeSplit
 		quotas[PoolDisagreeing] = ratedShare * (1 - agreeSplit)
 		quotas[PoolBoD] = bodShare
-		// stranger and ratedBad stay at 0 — backfill only.
+		// stranger, ratedBad, and distrusted stay at 0 — backfill only.
 	}
 
 	// The interleave: round-robin by quota weight. Each pool's
@@ -373,7 +395,7 @@ func (p *Post) buildFeed(ctx context.Context, notes []network.Note, req FeedRank
 // poolOrder is the deterministic iteration order over the pools —
 // map iteration order in Go is random, and a random pool order makes
 // the interleave nondeterministic between identical requests.
-var poolOrder = []string{PoolRatedGood, PoolDisagreeing, PoolRatedBad, PoolBoD, PoolStranger}
+var poolOrder = []string{PoolRatedGood, PoolDisagreeing, PoolRatedBad, PoolBoD, PoolStranger, PoolDistrusted}
 
 // repeatsInPool reports whether the pool can offer NO fresh author:
 // every candidate repeats one of recentAuthors, or the pool is empty

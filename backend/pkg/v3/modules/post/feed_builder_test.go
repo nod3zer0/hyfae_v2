@@ -407,3 +407,78 @@ func TestPost_FeedBuilderEqualTrustKeepsQualityOrder(t *testing.T) {
 			feed.Posts[0].Note.ID, high)
 	}
 }
+
+// TestPost_FeedBuilderDistrustFloorDemotes pins ADR 0033's distrust
+// floor: an author the viewer holds below the floor loses feed slots
+// even with a highly-rated post — low trust costs slots before
+// quality can earn them back — and the demotion is soft (backfill
+// only), never a hard drop.
+func TestPost_FeedBuilderDistrustFloorDemotes(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+	eve := newUser(t, net)
+
+	// Alice trusts bob (0.9) and holds eve at 0.1 — below the default
+	// floor (0.15). Eve's post is the HIGHER quality one, so without
+	// the floor the blend would rank her first.
+	if err := alice.store.WoT().SaveSelfRating(context.Background(), "golang", bob.pubkey(), 0.9); err != nil {
+		t.Fatalf("save bob trust: %v", err)
+	}
+	if err := alice.store.WoT().SaveSelfRating(context.Background(), "golang", eve.pubkey(), 0.1); err != nil {
+		t.Fatalf("save eve trust: %v", err)
+	}
+	eves := mustCreateAt(t, eve, "eve's excellent post", "golang")
+	bobs := mustCreateAt(t, bob, "bob's decent post", "golang")
+	rateFor(t, alice, eves, "r1", 0.9, 0.0)
+	rateFor(t, alice, bobs, "r1", 0.5, 0.0)
+
+	var feed post.FeedResponse
+	alice.handle(t, "feed", post.FeedRequest{Tag: "golang", Rank: &post.FeedRankParams{}}, &feed)
+	if len(feed.Posts) != 2 {
+		t.Fatalf("builder returned %d posts, want 2", len(feed.Posts))
+	}
+	if feed.Posts[0].Note.ID != bobs {
+		t.Errorf("first = %q, want the trusted author's %q (below-floor author demoted despite higher quality)",
+			feed.Posts[0].Note.ID, bobs)
+	}
+
+	// One slot: the demoted post spends no visible slot while a
+	// above-floor candidate exists.
+	alice.handle(t, "feed", post.FeedRequest{Tag: "golang", Limit: 1, Rank: &post.FeedRankParams{}}, &feed)
+	if len(feed.Posts) != 1 || feed.Posts[0].Note.ID != bobs {
+		t.Fatalf("one-slot feed = %+v, want only the trusted author's post", feed.Posts)
+	}
+}
+
+// TestPost_FeedBuilderDistrustFloorCoversUnrated pins the gate's
+// placement: the floor demotes an author's UNRATED posts out of the
+// BoD pool too — benefit of the doubt is for the graph's unknowns,
+// not its known lows.
+func TestPost_FeedBuilderDistrustFloorCoversUnrated(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+	eve := newUser(t, net)
+
+	if err := alice.store.WoT().SaveSelfRating(context.Background(), "golang", bob.pubkey(), 0.9); err != nil {
+		t.Fatalf("save bob trust: %v", err)
+	}
+	if err := alice.store.WoT().SaveSelfRating(context.Background(), "golang", eve.pubkey(), 0.1); err != nil {
+		t.Fatalf("save eve trust: %v", err)
+	}
+	// Eve posts FIRST: recency and BoD posture would both put her
+	// ahead — the distrust gate must overrule both.
+	_ = mustCreateAt(t, eve, "eve's unrated", "golang")
+	bobs := mustCreateAt(t, bob, "bob's unrated", "golang")
+
+	var feed post.FeedResponse
+	alice.handle(t, "feed", post.FeedRequest{Tag: "golang", Rank: &post.FeedRankParams{}}, &feed)
+	if len(feed.Posts) != 2 {
+		t.Fatalf("builder returned %d posts, want 2", len(feed.Posts))
+	}
+	if feed.Posts[0].Note.ID != bobs {
+		t.Errorf("first = %q, want the trusted author's %q (below-floor unrated posts do not ride BoD)",
+			feed.Posts[0].Note.ID, bobs)
+	}
+}

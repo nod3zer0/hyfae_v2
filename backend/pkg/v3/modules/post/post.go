@@ -457,6 +457,16 @@ type FeedRankParams struct {
 	// from the graph is neutral (0.5), never a lying zero, so a
 	// stranger's recency order survives.
 	TrustShare float64 `json:"trustShare"`
+	// DistrustFloor is the author-trust level below which the author's
+	// posts are demoted to backfill-only (ADR 0033, default 0.15 when
+	// zero/negative): a `distrusted` pool with no default quota, the
+	// same soft posture as ratedBad under the quality floor — low trust
+	// costs the author feed slots without anyone having to file a flag,
+	// but a starved batch still backfills from the pool rather than
+	// going short. Authors absent from the graph are neutral (0.5) and
+	// never fall through this floor; only the graph's own low entries
+	// do.
+	DistrustFloor float64 `json:"distrustFloor"`
 	// AgreeSplit is the agreement-axis target between more-agreeing
 	// and more-disagreeing rated posts (default 0.5 = balanced): the
 	// user's example — 0.5 means the next batch of ten has ~5
