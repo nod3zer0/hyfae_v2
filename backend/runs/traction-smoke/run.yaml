@@ -1,0 +1,380 @@
+personas:
+    - name: alice
+      card: scripted poster
+      activityRate: 0
+      noQuietHours: false
+      dormant: false
+      script:
+        - module: post
+          op: create
+          request:
+            content: alice post 0 about go
+            tags:
+                - go
+        - module: post
+          op: create
+          request:
+            content: alice post 1 about go
+            tags:
+                - go
+        - module: post
+          op: create
+          request:
+            content: alice post 2 about rust
+            tags:
+                - rust
+        - module: post
+          op: create
+          request:
+            content: alice post 3 about go
+            tags:
+                - go
+        - module: post
+          op: create
+          request:
+            content: alice post 4 about rust
+            tags:
+                - rust
+        - module: post
+          op: create
+          request:
+            content: alice post 5 about go
+            tags:
+                - go
+        - module: post
+          op: feed
+          request:
+            limit: 10
+        - module: post
+          op: feed
+          request:
+            limit: 10
+        - module: post
+          op: feed
+          request:
+            limit: 10
+        - module: post
+          op: feed
+          request:
+            limit: 10
+    - name: bob
+      card: scripted poster
+      activityRate: 0
+      noQuietHours: false
+      dormant: false
+      script:
+        - module: post
+          op: create
+          request:
+            content: bob post 0 about go
+            tags:
+                - go
+        - module: post
+          op: create
+          request:
+            content: bob post 1 about rust
+            tags:
+                - rust
+        - module: post
+          op: create
+          request:
+            content: bob post 2 about go
+            tags:
+                - go
+        - module: post
+          op: create
+          request:
+            content: bob post 3 about rust
+            tags:
+                - rust
+        - module: post
+          op: create
+          request:
+            content: bob post 4 about go
+            tags:
+                - go
+        - module: post
+          op: create
+          request:
+            content: bob post 5 about rust
+            tags:
+                - rust
+        - module: post
+          op: feed
+          request:
+            limit: 10
+        - module: post
+          op: feed
+          request:
+            limit: 10
+        - module: post
+          op: feed
+          request:
+            limit: 10
+        - module: post
+          op: feed
+          request:
+            limit: 10
+    - name: carol
+      card: scripted poster
+      activityRate: 0
+      noQuietHours: false
+      dormant: false
+      script:
+        - module: post
+          op: create
+          request:
+            content: carol post 0 about rust
+            tags:
+                - rust
+        - module: post
+          op: create
+          request:
+            content: carol post 1 about go
+            tags:
+                - go
+        - module: post
+          op: create
+          request:
+            content: carol post 2 about rust
+            tags:
+                - rust
+        - module: post
+          op: create
+          request:
+            content: carol post 3 about go
+            tags:
+                - go
+        - module: post
+          op: create
+          request:
+            content: carol post 4 about rust
+            tags:
+                - rust
+        - module: post
+          op: create
+          request:
+            content: carol post 5 about go
+            tags:
+                - go
+        - module: post
+          op: feed
+          request:
+            limit: 10
+        - module: post
+          op: feed
+          request:
+            limit: 10
+        - module: post
+          op: feed
+          request:
+            limit: 10
+        - module: post
+          op: feed
+          request:
+            limit: 10
+    - name: dave
+      card: scripted poster
+      activityRate: 0
+      noQuietHours: false
+      dormant: false
+      script:
+        - module: post
+          op: create
+          request:
+            content: dave post 0 about go
+            tags:
+                - go
+        - module: post
+          op: create
+          request:
+            content: dave post 1 about go
+            tags:
+                - go
+        - module: post
+          op: create
+          request:
+            content: dave post 2 about rust
+            tags:
+                - rust
+        - module: post
+          op: create
+          request:
+            content: dave post 3 about go
+            tags:
+                - go
+        - module: post
+          op: create
+          request:
+            content: dave post 4 about rust
+            tags:
+                - rust
+        - module: post
+          op: create
+          request:
+            content: dave post 5 about go
+            tags:
+                - go
+        - module: post
+          op: feed
+          request:
+            limit: 10
+        - module: post
+          op: feed
+          request:
+            limit: 10
+        - module: post
+          op: feed
+          request:
+            limit: 10
+        - module: post
+          op: feed
+          request:
+            limit: 10
+    - name: erin
+      card: scripted poster
+      activityRate: 0
+      noQuietHours: false
+      dormant: false
+      script:
+        - module: post
+          op: create
+          request:
+            content: erin post 0 about rust
+            tags:
+                - rust
+        - module: post
+          op: create
+          request:
+            content: erin post 1 about rust
+            tags:
+                - rust
+        - module: post
+          op: create
+          request:
+            content: erin post 2 about go
+            tags:
+                - go
+        - module: post
+          op: create
+          request:
+            content: erin post 3 about rust
+            tags:
+                - rust
+        - module: post
+          op: create
+          request:
+            content: erin post 4 about go
+            tags:
+                - go
+        - module: post
+          op: create
+          request:
+            content: erin post 5 about rust
+            tags:
+                - rust
+        - module: post
+          op: feed
+          request:
+            limit: 10
+        - module: post
+          op: feed
+          request:
+            limit: 10
+        - module: post
+          op: feed
+          request:
+            limit: 10
+        - module: post
+          op: feed
+          request:
+            limit: 10
+    - name: frank
+      card: scripted poster
+      activityRate: 0
+      noQuietHours: false
+      dormant: false
+      script:
+        - module: post
+          op: create
+          request:
+            content: frank post 0 about go
+            tags:
+                - go
+        - module: post
+          op: create
+          request:
+            content: frank post 1 about rust
+            tags:
+                - rust
+        - module: post
+          op: create
+          request:
+            content: frank post 2 about go
+            tags:
+                - go
+        - module: post
+          op: create
+          request:
+            content: frank post 3 about rust
+            tags:
+                - rust
+        - module: post
+          op: create
+          request:
+            content: frank post 4 about go
+            tags:
+                - go
+        - module: post
+          op: create
+          request:
+            content: frank post 5 about rust
+            tags:
+                - rust
+        - module: post
+          op: feed
+          request:
+            limit: 10
+        - module: post
+          op: feed
+          request:
+            limit: 10
+        - module: post
+          op: feed
+          request:
+            limit: 10
+        - module: post
+          op: feed
+          request:
+            limit: 10
+beats: []
+duration: 0s
+maxTurns: 60
+turnInterval: 5ms
+quietHours: null
+seedFollows:
+    - - alice
+      - bob
+    - - alice
+      - carol
+    - - bob
+      - alice
+    - - bob
+      - dave
+    - - carol
+      - alice
+    - - carol
+      - erin
+    - - dave
+      - bob
+    - - dave
+      - frank
+    - - erin
+      - carol
+    - - erin
+      - frank
+    - - frank
+      - dave
+    - - frank
+      - erin
+snapshotEvery: 10

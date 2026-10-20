@@ -83,3 +83,9 @@ they measure what the persona is served; they do not attend.
   `MarkNotificationRead` per-id discipline.
 - Fail-open everywhere on the read path: a store error degrades the
   feed to unfiltered (the `isMuted` precedent), never a failed feed.
+- Amended by ADR 0032: a re-reported impression now *touches*
+  `read_at` (the row records last attention, not first), so a
+  resurfaced post the viewer actually re-saw stops resurfacing.
+  `Marked` still counts first impressions only, and the
+  read-once drop itself is unchanged — 0032 carves a bounded,
+  card-flagged exception for posts whose discussion moved on.

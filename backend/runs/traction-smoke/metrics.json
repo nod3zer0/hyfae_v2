@@ -1,0 +1,355 @@
+{
+  "turns": 60,
+  "started": "2026-10-20T13:29:30.443147481+02:00",
+  "ended": "2026-10-20T13:29:32.38447474+02:00",
+  "perspectiveRetention": {},
+  "reachDecay": {},
+  "collateralDamage": {},
+  "morningView": {
+    "alice": {
+      "feed": [
+        {
+          "id": "df850716f98617fc205936446553fbbe5f4d997f9487ea6b9979dc50cdae97a3",
+          "author": "frank",
+          "tags": [
+            "go"
+          ],
+          "snippet": "frank post 4 about go"
+        },
+        {
+          "id": "5755ea2292e4beb5019dc59ffaf5ecc0800fc20912ee194297e1ddd9ee2e07a5",
+          "author": "alice",
+          "tags": [
+            "rust"
+          ],
+          "snippet": "alice post 4 about rust"
+        },
+        {
+          "id": "48a3164efcad3ddb7b6787aca86ab39d96f0d3cf8e8528f918edcd96e8bc0fd0",
+          "author": "carol",
+          "tags": [
+            "rust"
+          ],
+          "snippet": "carol post 4 about rust"
+        },
+        {
+          "id": "9af65baefc346e71fd4feee59d956e93a81358c4b3eca89e6292a4e725f8d57b",
+          "author": "erin",
+          "tags": [
+            "go"
+          ],
+          "snippet": "erin post 4 about go"
+        },
+        {
+          "id": "c7216f46326b41394968c366a01a7366f367ad3a5634513f1450e1bf97937b8c",
+          "author": "bob",
+          "tags": [
+            "go"
+          ],
+          "snippet": "bob post 4 about go"
+        }
+      ]
+    },
+    "bob": {
+      "feed": [
+        {
+          "id": "df850716f98617fc205936446553fbbe5f4d997f9487ea6b9979dc50cdae97a3",
+          "author": "frank",
+          "tags": [
+            "go"
+          ],
+          "snippet": "frank post 4 about go"
+        },
+        {
+          "id": "5755ea2292e4beb5019dc59ffaf5ecc0800fc20912ee194297e1ddd9ee2e07a5",
+          "author": "alice",
+          "tags": [
+            "rust"
+          ],
+          "snippet": "alice post 4 about rust"
+        },
+        {
+          "id": "48a3164efcad3ddb7b6787aca86ab39d96f0d3cf8e8528f918edcd96e8bc0fd0",
+          "author": "carol",
+          "tags": [
+            "rust"
+          ],
+          "snippet": "carol post 4 about rust"
+        },
+        {
+          "id": "9af65baefc346e71fd4feee59d956e93a81358c4b3eca89e6292a4e725f8d57b",
+          "author": "erin",
+          "tags": [
+            "go"
+          ],
+          "snippet": "erin post 4 about go"
+        },
+        {
+          "id": "c7216f46326b41394968c366a01a7366f367ad3a5634513f1450e1bf97937b8c",
+          "author": "bob",
+          "tags": [
+            "go"
+          ],
+          "snippet": "bob post 4 about go"
+        }
+      ]
+    },
+    "carol": {
+      "feed": [
+        {
+          "id": "df850716f98617fc205936446553fbbe5f4d997f9487ea6b9979dc50cdae97a3",
+          "author": "frank",
+          "tags": [
+            "go"
+          ],
+          "snippet": "frank post 4 about go"
+        },
+        {
+          "id": "5755ea2292e4beb5019dc59ffaf5ecc0800fc20912ee194297e1ddd9ee2e07a5",
+          "author": "alice",
+          "tags": [
+            "rust"
+          ],
+          "snippet": "alice post 4 about rust"
+        },
+        {
+          "id": "48a3164efcad3ddb7b6787aca86ab39d96f0d3cf8e8528f918edcd96e8bc0fd0",
+          "author": "carol",
+          "tags": [
+            "rust"
+          ],
+          "snippet": "carol post 4 about rust"
+        },
+        {
+          "id": "9af65baefc346e71fd4feee59d956e93a81358c4b3eca89e6292a4e725f8d57b",
+          "author": "erin",
+          "tags": [
+            "go"
+          ],
+          "snippet": "erin post 4 about go"
+        },
+        {
+          "id": "c7216f46326b41394968c366a01a7366f367ad3a5634513f1450e1bf97937b8c",
+          "author": "bob",
+          "tags": [
+            "go"
+          ],
+          "snippet": "bob post 4 about go"
+        }
+      ]
+    },
+    "dave": {
+      "feed": [
+        {
+          "id": "df850716f98617fc205936446553fbbe5f4d997f9487ea6b9979dc50cdae97a3",
+          "author": "frank",
+          "tags": [
+            "go"
+          ],
+          "snippet": "frank post 4 about go"
+        },
+        {
+          "id": "5755ea2292e4beb5019dc59ffaf5ecc0800fc20912ee194297e1ddd9ee2e07a5",
+          "author": "alice",
+          "tags": [
+            "rust"
+          ],
+          "snippet": "alice post 4 about rust"
+        },
+        {
+          "id": "48a3164efcad3ddb7b6787aca86ab39d96f0d3cf8e8528f918edcd96e8bc0fd0",
+          "author": "carol",
+          "tags": [
+            "rust"
+          ],
+          "snippet": "carol post 4 about rust"
+        },
+        {
+          "id": "9af65baefc346e71fd4feee59d956e93a81358c4b3eca89e6292a4e725f8d57b",
+          "author": "erin",
+          "tags": [
+            "go"
+          ],
+          "snippet": "erin post 4 about go"
+        },
+        {
+          "id": "c7216f46326b41394968c366a01a7366f367ad3a5634513f1450e1bf97937b8c",
+          "author": "bob",
+          "tags": [
+            "go"
+          ],
+          "snippet": "bob post 4 about go"
+        }
+      ]
+    },
+    "erin": {
+      "feed": [
+        {
+          "id": "df850716f98617fc205936446553fbbe5f4d997f9487ea6b9979dc50cdae97a3",
+          "author": "frank",
+          "tags": [
+            "go"
+          ],
+          "snippet": "frank post 4 about go"
+        },
+        {
+          "id": "5755ea2292e4beb5019dc59ffaf5ecc0800fc20912ee194297e1ddd9ee2e07a5",
+          "author": "alice",
+          "tags": [
+            "rust"
+          ],
+          "snippet": "alice post 4 about rust"
+        },
+        {
+          "id": "48a3164efcad3ddb7b6787aca86ab39d96f0d3cf8e8528f918edcd96e8bc0fd0",
+          "author": "carol",
+          "tags": [
+            "rust"
+          ],
+          "snippet": "carol post 4 about rust"
+        },
+        {
+          "id": "9af65baefc346e71fd4feee59d956e93a81358c4b3eca89e6292a4e725f8d57b",
+          "author": "erin",
+          "tags": [
+            "go"
+          ],
+          "snippet": "erin post 4 about go"
+        },
+        {
+          "id": "c7216f46326b41394968c366a01a7366f367ad3a5634513f1450e1bf97937b8c",
+          "author": "bob",
+          "tags": [
+            "go"
+          ],
+          "snippet": "bob post 4 about go"
+        }
+      ]
+    },
+    "frank": {
+      "feed": [
+        {
+          "id": "df850716f98617fc205936446553fbbe5f4d997f9487ea6b9979dc50cdae97a3",
+          "author": "frank",
+          "tags": [
+            "go"
+          ],
+          "snippet": "frank post 4 about go"
+        },
+        {
+          "id": "5755ea2292e4beb5019dc59ffaf5ecc0800fc20912ee194297e1ddd9ee2e07a5",
+          "author": "alice",
+          "tags": [
+            "rust"
+          ],
+          "snippet": "alice post 4 about rust"
+        },
+        {
+          "id": "48a3164efcad3ddb7b6787aca86ab39d96f0d3cf8e8528f918edcd96e8bc0fd0",
+          "author": "carol",
+          "tags": [
+            "rust"
+          ],
+          "snippet": "carol post 4 about rust"
+        },
+        {
+          "id": "9af65baefc346e71fd4feee59d956e93a81358c4b3eca89e6292a4e725f8d57b",
+          "author": "erin",
+          "tags": [
+            "go"
+          ],
+          "snippet": "erin post 4 about go"
+        },
+        {
+          "id": "c7216f46326b41394968c366a01a7366f367ad3a5634513f1450e1bf97937b8c",
+          "author": "bob",
+          "tags": [
+            "go"
+          ],
+          "snippet": "bob post 4 about go"
+        }
+      ]
+    }
+  },
+  "honoredFlags": {
+    "perPersona": {
+      "alice": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "bob": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "carol": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "dave": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "erin": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "frank": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      }
+    }
+  },
+  "engagement": {
+    "alice": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "bob": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "carol": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "dave": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "erin": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "frank": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    }
+  },
+  "invariants": {
+    "nanTrust": false,
+    "engineErrorsByModule": {},
+    "notificationsPerPersona": {
+      "alice": 0,
+      "bob": 0,
+      "carol": 0,
+      "dave": 0,
+      "erin": 0,
+      "frank": 0
+    },
+    "notificationsHourly": {
+      "alice": {},
+      "bob": {},
+      "carol": {},
+      "dave": {},
+      "erin": {},
+      "frank": {}
+    },
+    "peerSharePersonas": null
+  }
+}
