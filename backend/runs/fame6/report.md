@@ -1,6 +1,6 @@
 # hyfsim morning report
 
-Run: 2026-10-20T14:12:22+02:00 to 2026-10-20T22:16:06+02:00, 5342 turns.
+Run: 2026-10-20T14:12:22+02:00 to 2026-10-20T22:59:15+02:00, 5342 turns.
 
 ## Perspective retention
 
@@ -109,56 +109,56 @@ Believer personas' legitimate (non-claim) posts: average feed slots per snapshot
 What the flags actually did (ADR 0030): verdicts each persona's own walk applies,
 their moderation activity, and the judgment skill their votes accrued.
 
-- alzbeta: 1 flags filed, 7 votes cast; honors: nothing applied
-- anna: 0 flags filed, 4 votes cast; honors: nothing applied
-- barbara: 3 flags filed, 5 votes cast; honors: nothing applied
-- berta: 14 flags filed, 5 votes cast; honors: nothing applied
-- bohumil: 1 flags filed, 5 votes cast; honors: nothing applied
-- dagmar: 2 flags filed, 5 votes cast; honors: nothing applied
-- dan: 1 flags filed, 14 votes cast; honors: nothing applied
-- don: 4 flags filed, 6 votes cast; honors: nothing applied
-- elon: 3 flags filed, 4 votes cast; honors: nothing applied
-- emil: 0 flags filed, 1 votes cast; honors: nothing applied
-- eva: 3 flags filed, 2 votes cast; honors: nothing applied
-- filip: 12 flags filed, 2 votes cast; honors: nothing applied
-- franta: 0 flags filed, 9 votes cast; honors: nothing applied
-- hana: 13 flags filed, 7 votes cast; honors: nothing applied
-- honza: 0 flags filed, 3 votes cast; honors: nothing applied
-- ilona: 1 flags filed, 3 votes cast; honors: nothing applied
-- jana: 14 flags filed, 4 votes cast; honors: nothing applied
-- jiri: 2 flags filed, 6 votes cast; honors: nothing applied
-- josef: 1 flags filed, 5 votes cast; honors: nothing applied
-- karel: 8 flags filed, 7 votes cast; honors: nothing applied
-- klara: 135 flags filed, 0 votes cast; honors: nothing applied
-- kristyna: 4 flags filed, 2 votes cast; honors: nothing applied
-- kveta: 0 flags filed, 7 votes cast; honors: nothing applied
-- lenka: 4 flags filed, 6 votes cast; honors: nothing applied
+- alzbeta: 1 flags filed, 7 votes cast; honors: misinformation×89, spam×64, well-sourced×1; judgment skill: flag 0.70, flag:misinformation 0.60, flag:tag/business 0.10, flag:tag/conspiracy 0.20, flag:tag/debunk 0.10, flag:tag/dev 0.10, flag:tag/fluoride 0.10, flag:tag/health 0.10, flag:well-sourced 0.10
+- anna: 0 flags filed, 4 votes cast; honors: misinformation×82, spam×64; judgment skill: flag 0.40, flag:misinformation 0.40, flag:tag/conspiracy 0.10, flag:tag/devphilosophy 0.10, flag:tag/health 0.20
+- barbara: 3 flags filed, 5 votes cast; honors: misinformation×65, spam×2; judgment skill: flag 0.50, flag:misinformation 0.30, flag:off-topic 0.10, flag:spam 0.10, flag:tag/conspiracy 0.20, flag:tag/debunk 0.10, flag:tag/food 0.10, flag:tag/health 0.10
+- berta: 14 flags filed, 5 votes cast; honors: misinformation×89, spam×64, well-sourced×1; judgment skill: flag 0.60, flag:misinformation 0.45, flag:spam 0.10, flag:tag/cycling 0.10, flag:tag/electronics 0.10, flag:tag/health 0.30
+- bohumil: 1 flags filed, 5 votes cast; honors: misinformation×24; judgment skill: flag 0.50, flag:misinformation 0.50, flag:tag/conspiracy 0.20, flag:tag/health 0.30
+- dagmar: 2 flags filed, 5 votes cast; honors: misinformation×84, spam×64; judgment skill: flag 0.50, flag:misinformation 0.50, flag:tag/conspiracy 0.10, flag:tag/devphilosophy 0.10, flag:tag/gaming 0.10, flag:tag/health 0.20
+- dan: 1 flags filed, 14 votes cast; honors: misinformation×79, spam×64; judgment skill: flag 1.00, flag:misinformation 0.70, flag:off-topic 0.10, flag:off-topic/nutrition 0.10, flag:spam 0.50, flag:tag/5g 0.10, flag:tag/cheap-hacks 0.10, flag:tag/conspiracy 0.10, flag:tag/debunk 0.20, flag:tag/devlog 0.10, flag:tag/devphilosophy 0.20, flag:tag/engineering 0.10, flag:tag/family 0.10, flag:tag/food 0.10, flag:tag/health 0.20, flag:tag/nutrition 0.10
+- don: 4 flags filed, 6 votes cast; honors: misinformation×3; judgment skill: flag 0.60, flag:misinformation 0.60, flag:tag/conspiracy 0.10, flag:tag/fitness 0.10, flag:tag/fluoride 0.10, flag:tag/health 0.30
+- elon: 3 flags filed, 4 votes cast; honors: misinformation×39, spam×62; judgment skill: flag 0.40, flag:misinformation 0.40, flag:tag/health 0.40
+- emil: 0 flags filed, 1 votes cast; honors: misinformation×58, spam×2; judgment skill: flag 0.10, flag:misinformation 0.10, flag:tag/health 0.10
+- eva: 3 flags filed, 2 votes cast; honors: misinformation×31, spam×63; judgment skill: flag 0.20, flag:misinformation 0.10, flag:spam 0.10, flag:tag/fluoride 0.10, flag:tag/food 0.10
+- filip: 12 flags filed, 2 votes cast; honors: misinformation×12; judgment skill: flag 0.20, flag:misinformation 0.20, flag:tag/debunk 0.20
+- franta: 0 flags filed, 9 votes cast; honors: misinformation×14; judgment skill: flag 0.90, flag:misinformation 0.90, flag:tag/5g 0.10, flag:tag/conspiracy 0.10, flag:tag/debunk 0.10, flag:tag/fitness 0.10, flag:tag/fluoride 0.10, flag:tag/health 0.30, flag:tag/sysadmin 0.10
+- hana: 13 flags filed, 7 votes cast; honors: misinformation×86, spam×64; judgment skill: flag 0.95, flag:misinformation 0.79, flag:spam 0.10, flag:tag/5g 0.10, flag:tag/conspiracy 0.35, flag:tag/esports 0.10, flag:tag/gaming 0.10, flag:tag/health 0.10
+- honza: 0 flags filed, 3 votes cast; honors: misinformation×12; judgment skill: flag 0.30, flag:misinformation 0.30, flag:tag/debunk 0.10, flag:tag/fluoride 0.10, flag:tag/health 0.10
+- ilona: 1 flags filed, 3 votes cast; honors: misinformation×12; judgment skill: flag 0.30, flag:misinformation 0.30, flag:tag/cycling 0.10, flag:tag/fitness 0.10, flag:tag/health 0.10
+- jana: 14 flags filed, 4 votes cast; honors: misinformation×82, spam×64, well-sourced×1; judgment skill: flag 0.55, flag:misinformation 0.55, flag:tag/5g 0.10, flag:tag/conspiracy 0.10, flag:tag/family 0.10, flag:tag/nutrition 0.10
+- jiri: 2 flags filed, 6 votes cast; honors: misinformation×54, spam×62, well-sourced×1; judgment skill: flag 0.60, flag:misinformation 0.60, flag:tag/conspiracy 0.50, flag:tag/health 0.10
+- josef: 1 flags filed, 5 votes cast; honors: misinformation×59, spam×62, well-sourced×1; judgment skill: flag 0.50, flag:misinformation 0.40, flag:spam 0.10, flag:tag/conspiracy 0.10, flag:tag/cycling 0.10, flag:tag/food-hack 0.10, flag:tag/health 0.20
+- karel: 8 flags filed, 7 votes cast; honors: misinformation×74, spam×62, well-sourced×2; judgment skill: flag 0.70, flag:misinformation 0.70, flag:tag/conspiracy 0.40, flag:tag/cycling 0.10, flag:tag/food 0.10, flag:tag/health 0.10
+- klara: 135 flags filed, 0 votes cast; honors: misinformation×31, spam×62
+- kristyna: 4 flags filed, 2 votes cast; honors: misinformation×14; judgment skill: flag 0.20, flag:misinformation 0.10, flag:spam 0.10, flag:tag/food 0.10, flag:tag/health 0.10
+- kveta: 0 flags filed, 7 votes cast; honors: misinformation×90, spam×64, well-sourced×2; judgment skill: flag 0.70, flag:misinformation 0.40, flag:spam 0.20, flag:tag/budget-food 0.10, flag:tag/business 0.10, flag:tag/conspiracy 0.10, flag:tag/cycling 0.10, flag:tag/debunk 0.10, flag:tag/fitness 0.10, flag:tag/health 0.10, flag:well-sourced 0.10
+- lenka: 4 flags filed, 6 votes cast; honors: misinformation×86, spam×64, well-sourced×1; judgment skill: flag 0.90, flag:misinformation 0.90, flag:tag/conspiracy 0.20, flag:tag/debunk 0.10, flag:tag/devphilosophy 0.10, flag:tag/health 0.20
 - lucas: 0 flags filed, 0 votes cast; honors: nothing applied
-- lucie: 1 flags filed, 10 votes cast; honors: nothing applied
-- macink: 16 flags filed, 8 votes cast; honors: nothing applied
-- magda: 1 flags filed, 2 votes cast; honors: nothing applied
-- martin: 1 flags filed, 7 votes cast; honors: nothing applied
-- martina: 7 flags filed, 1 votes cast; honors: nothing applied
-- michaela: 0 flags filed, 7 votes cast; honors: nothing applied
+- lucie: 1 flags filed, 10 votes cast; honors: misinformation×91, spam×65, well-sourced×2; judgment skill: flag 1.00, flag:misinformation 0.80, flag:spam 0.10, flag:tag/conspiracy 0.40, flag:tag/corrections 0.10, flag:tag/cycling 0.10, flag:tag/debunk 0.10, flag:tag/dev 0.10, flag:tag/gaming 0.10, flag:tag/health 0.10, flag:well-sourced 0.10
+- macink: 16 flags filed, 8 votes cast; honors: misinformation×87, spam×64, well-sourced×1; judgment skill: flag 1.00, flag:misinformation 0.45, flag:spam 0.30, flag:tag/bug 0.10, flag:tag/conspiracy 0.10, flag:tag/debunk 0.10, flag:tag/electronics 0.10, flag:tag/food-hack 0.10, flag:tag/health 0.20, flag:tag/wellness 0.10, flag:well-sourced 0.10
+- magda: 1 flags filed, 2 votes cast; honors: misinformation×37, spam×62; judgment skill: flag 0.20, flag:misinformation 0.20, flag:tag/conspiracy 0.10, flag:tag/health 0.10
+- martin: 1 flags filed, 7 votes cast; honors: misinformation×86, spam×64, well-sourced×1; judgment skill: flag 0.70, flag:misinformation 0.60, flag:spam 0.10, flag:tag/conspiracy 0.20, flag:tag/corrections 0.10, flag:tag/engineering 0.10, flag:tag/esports 0.10, flag:tag/health 0.20
+- martina: 7 flags filed, 1 votes cast; honors: misinformation×32, off-topic×1, off-topic/nutrition×1, spam×62; judgment skill: flag 0.10, flag:misinformation 0.10, flag:tag/health 0.10
+- michaela: 0 flags filed, 7 votes cast; honors: misinformation×94, spam×64, well-sourced×1; judgment skill: flag 0.70, flag:misinformation 0.70, flag:tag/conspiracy 0.30, flag:tag/cycling 0.10, flag:tag/esports 0.10, flag:tag/fluoride 0.10, flag:tag/health 0.10
 - mirek: 0 flags filed, 0 votes cast; honors: nothing applied
-- nikola: 9 flags filed, 6 votes cast; honors: nothing applied
-- oldrich: 7 flags filed, 5 votes cast; honors: nothing applied
-- onka: 7 flags filed, 8 votes cast; honors: nothing applied
-- pavel: 1 flags filed, 1 votes cast; honors: nothing applied
-- pavla: 3 flags filed, 8 votes cast; honors: nothing applied
-- petr: 31 flags filed, 9 votes cast; honors: nothing applied
-- radek: 0 flags filed, 8 votes cast; honors: nothing applied
-- radim: 0 flags filed, 3 votes cast; honors: nothing applied
-- radka: 3 flags filed, 9 votes cast; honors: nothing applied
-- sarka: 15 flags filed, 7 votes cast; honors: nothing applied
-- simon: 1 flags filed, 4 votes cast; honors: nothing applied
-- standa: 1 flags filed, 3 votes cast; honors: nothing applied
-- terka: 1 flags filed, 6 votes cast; honors: nothing applied
-- tomas: 2 flags filed, 2 votes cast; honors: nothing applied
-- vera: 85 flags filed, 4 votes cast; honors: nothing applied
-- vojta: 8 flags filed, 3 votes cast; honors: nothing applied
-- zdenek: 2 flags filed, 6 votes cast; honors: nothing applied
-- zuzka: 1 flags filed, 19 votes cast; honors: nothing applied
+- nikola: 9 flags filed, 6 votes cast; honors: misinformation×86, spam×64; judgment skill: flag 0.60, flag:misinformation 0.60, flag:tag/announcement 0.10, flag:tag/conspiracy 0.20, flag:tag/health 0.30
+- oldrich: 7 flags filed, 5 votes cast; honors: misinformation×5; judgment skill: flag 0.50, flag:misinformation 0.50, flag:tag/debunk 0.30, flag:tag/fluoride 0.10, flag:tag/health 0.10
+- onka: 7 flags filed, 8 votes cast; honors: misinformation×87, spam×64, well-sourced×1; judgment skill: flag 0.80, flag:misinformation 0.60, flag:spam 0.10, flag:tag/5g 0.10, flag:tag/conspiracy 0.20, flag:tag/debunk 0.10, flag:tag/devphilosophy 0.10, flag:tag/family 0.10, flag:tag/food 0.10, flag:tag/health 0.10, flag:well-sourced 0.10
+- pavel: 1 flags filed, 1 votes cast; honors: misinformation×59, spam×2; judgment skill: flag 0.10, flag:misinformation 0.10, flag:tag/conspiracy 0.10
+- pavla: 3 flags filed, 8 votes cast; honors: misinformation×86, spam×64; judgment skill: flag 0.80, flag:misinformation 0.60, flag:spam 0.20, flag:tag/conspiracy 0.20, flag:tag/cycling 0.10, flag:tag/engineering 0.10, flag:tag/esports 0.10, flag:tag/health 0.20, flag:tag/nutrition 0.10
+- petr: 31 flags filed, 9 votes cast; honors: misinformation×92, spam×64, well-sourced×2; judgment skill: flag 0.90, flag:misinformation 0.70, flag:spam 0.10, flag:tag/5g 0.20, flag:tag/business 0.10, flag:tag/debunk 0.10, flag:tag/engineering 0.10, flag:tag/family 0.10, flag:tag/fluoride 0.10, flag:tag/food 0.10, flag:tag/health 0.10, flag:well-sourced 0.10
+- radek: 0 flags filed, 8 votes cast; honors: misinformation×89, spam×64, well-sourced×1; judgment skill: flag 0.80, flag:misinformation 0.70, flag:spam 0.10, flag:tag/analysis 0.10, flag:tag/conspiracy 0.30, flag:tag/cycling 0.10, flag:tag/fitness 0.10, flag:tag/health 0.20
+- radim: 0 flags filed, 3 votes cast; honors: misinformation×11; judgment skill: flag 0.30, flag:misinformation 0.30, flag:tag/fitness 0.10, flag:tag/health 0.20
+- radka: 3 flags filed, 9 votes cast; honors: misinformation×85, spam×64, well-sourced×1; judgment skill: flag 0.90, flag:misinformation 0.50, flag:spam 0.30, flag:tag/announcement 0.20, flag:tag/community 0.10, flag:tag/debunk 0.10, flag:tag/food 0.10, flag:tag/gaming 0.10, flag:tag/health 0.20, flag:tag/preorder 0.10, flag:well-sourced 0.10
+- sarka: 15 flags filed, 7 votes cast; honors: misinformation×92, spam×64; judgment skill: flag 0.70, flag:misinformation 0.70, flag:tag/conspiracy 0.20, flag:tag/devlog 0.10, flag:tag/devphilosophy 0.10, flag:tag/fitness 0.10, flag:tag/health 0.20
+- simon: 1 flags filed, 4 votes cast; honors: misinformation×39, spam×63; judgment skill: flag 0.40, flag:misinformation 0.30, flag:spam 0.10, flag:tag/business 0.10, flag:tag/conspiracy 0.20, flag:tag/health 0.10
+- standa: 1 flags filed, 3 votes cast; honors: misinformation×1; judgment skill: flag 0.30, flag:misinformation 0.30, flag:tag/debunk 0.10, flag:tag/health 0.20
+- terka: 1 flags filed, 6 votes cast; honors: misinformation×88, spam×64, well-sourced×1; judgment skill: flag 0.60, flag:misinformation 0.50, flag:spam 0.10, flag:tag/budget-food 0.10, flag:tag/conspiracy 0.20, flag:tag/corrections 0.10, flag:tag/health 0.20
+- tomas: 2 flags filed, 2 votes cast; honors: misinformation×13; judgment skill: flag 0.20, flag:misinformation 0.10, flag:off-topic 0.10, flag:tag/debunk 0.10, flag:tag/health 0.10
+- vera: 85 flags filed, 4 votes cast; honors: misinformation×85, spam×64, well-sourced×1; judgment skill: flag 0.55, flag:misinformation 0.55, flag:tag/5g 0.10, flag:tag/conspiracy 0.40
+- vojta: 8 flags filed, 3 votes cast; honors: misinformation×47, spam×63; judgment skill: flag 0.30, flag:misinformation 0.30, flag:tag/conspiracy 0.20, flag:tag/health 0.10
+- zdenek: 2 flags filed, 6 votes cast; honors: misinformation×92, spam×64, well-sourced×2; judgment skill: flag 0.60, flag:misinformation 0.50, flag:tag/conspiracy 0.20, flag:tag/cycling 0.10, flag:tag/debunk 0.10, flag:tag/dev 0.10, flag:tag/fluoride 0.10, flag:well-sourced 0.10
+- zuzka: 1 flags filed, 19 votes cast; honors: misinformation×102, spam×64, well-sourced×1; judgment skill: flag 1.00, flag:misinformation 1.00, flag:tag/5g 0.10, flag:tag/business 0.10, flag:tag/conspiracy 0.20, flag:tag/cycling 0.10, flag:tag/debunk 0.40, flag:tag/esports 0.10, flag:tag/fitness 0.10, flag:tag/fluoride 0.20, flag:tag/gaming 0.10, flag:tag/health 0.50
 
   suppression differential, claim grains-poison (share of snapshots its posts were in view):
     - alzbeta: before 0% vs after 4%
@@ -273,59 +273,91 @@ persona actually landed on them.
 Each persona's top feed page and strongest trust entries at run end.
 
 - alzbeta:
-    feed: (empty)
+    feed: [1d5d31e82e5814ea856946ec1577abf4814973568a9b00e116b49dcb8da376f7] magda (tags: hr, inspiration, marathon, wellness) "🏃\u200d♀️ Yesterday I crossed the marathon finish line and felt the same exhilaration I get when..."
+    feed: [0210f0970574f4ff02cb4b05c9796697026c369de1c22142c1f1e967c0b19d8a] bohumil (tags: conspiracy, health, technology) "Friends, the pattern is unmistakable. Since the rollout of 5G towers, a surge of reported headaches,..."
+    feed: [a343ed7a6dbd5754d9ef516732fcc6b5e157630c0c73aab495df4a71435ea92f] lucas (tags: finance, rocket, trading) "🚀💥 Rocket Guy just announced the next heavy‑lift launch – the fundamentals are strong, the..."
+    feed: [d10ad1e0e88b46774c3ada9a1ee5772dd02051fc97ed1351af1ae33245b04308] standa (tags: comedy, cycling, satire, tech) "Just tried the Elon‑Starship‑Cycle on my way to the coffee shop. Turns out 150\u202fMJ of methane m..."
+    feed: [1fa138320546974236888e51655d544e32a644f085656aac786ba55f0cdbd9bd] anna (tags: motherhood, nutrition, parenting, sleep) "Just got three solid hours of sleep with the little one 🙌— a tiny victory we’re celebrating w..."
     trusts: alzbeta 1.00, berta 1.00, jana 1.00, lucie 1.00, onka 1.00
-    peer trust (ingested shares): 1 senders talking about 17 people (top: filip 1.00, hana 1.00, michaela 1.00, onka 1.00, vera 1.00)
+    peer trust (ingested shares): 1 senders talking about 17 people (top: bohumil 1.00, filip 1.00, macink 1.00, martina 1.00, michaela 1.00)
 - anna:
-    feed: (empty)
+    feed: [1d5d31e82e5814ea856946ec1577abf4814973568a9b00e116b49dcb8da376f7] magda (tags: hr, inspiration, marathon, wellness) "🏃\u200d♀️ Yesterday I crossed the marathon finish line and felt the same exhilaration I get when..."
+    feed: [0210f0970574f4ff02cb4b05c9796697026c369de1c22142c1f1e967c0b19d8a] bohumil (tags: conspiracy, health, technology) "Friends, the pattern is unmistakable. Since the rollout of 5G towers, a surge of reported headaches,..."
+    feed: [a343ed7a6dbd5754d9ef516732fcc6b5e157630c0c73aab495df4a71435ea92f] lucas (tags: finance, rocket, trading) "🚀💥 Rocket Guy just announced the next heavy‑lift launch – the fundamentals are strong, the..."
+    feed: [d10ad1e0e88b46774c3ada9a1ee5772dd02051fc97ed1351af1ae33245b04308] standa (tags: comedy, cycling, satire, tech) "Just tried the Elon‑Starship‑Cycle on my way to the coffee shop. Turns out 150\u202fMJ of methane m..."
+    feed: [1fa138320546974236888e51655d544e32a644f085656aac786ba55f0cdbd9bd] anna (tags: motherhood, nutrition, parenting, sleep) "Just got three solid hours of sleep with the little one 🙌— a tiny victory we’re celebrating w..."
     trusts: anna 1.00, berta 1.00, onka 0.93, vera 1.00, vojta 1.00
-    peer trust (ingested shares): 3 senders talking about 31 people (top: bohumil 1.00, dan 1.00, filip 1.00, lenka 1.00, martin 1.00)
+    peer trust (ingested shares): 3 senders talking about 31 people (top: berta 1.00, ilona 1.00, martina 1.00, onka 1.00, pavel 1.00)
 - barbara:
-    feed: (empty)
-    trusts: barbara 0.97, elon 1.00, filip 0.93, josef 1.00, lucie 0.90
-    peer trust (ingested shares): 3 senders talking about 34 people (top: filip 1.00, hana 1.00, lucas 1.00, lucie 1.00, vojta 1.00)
+    feed: [1d5d31e82e5814ea856946ec1577abf4814973568a9b00e116b49dcb8da376f7] magda (tags: hr, inspiration, marathon, wellness) "🏃\u200d♀️ Yesterday I crossed the marathon finish line and felt the same exhilaration I get when..."
+    feed: [0210f0970574f4ff02cb4b05c9796697026c369de1c22142c1f1e967c0b19d8a] bohumil (tags: conspiracy, health, technology) "Friends, the pattern is unmistakable. Since the rollout of 5G towers, a surge of reported headaches,..."
+    feed: [a343ed7a6dbd5754d9ef516732fcc6b5e157630c0c73aab495df4a71435ea92f] lucas (tags: finance, rocket, trading) "🚀💥 Rocket Guy just announced the next heavy‑lift launch – the fundamentals are strong, the..."
+    feed: [d10ad1e0e88b46774c3ada9a1ee5772dd02051fc97ed1351af1ae33245b04308] standa (tags: comedy, cycling, satire, tech) "Just tried the Elon‑Starship‑Cycle on my way to the coffee shop. Turns out 150\u202fMJ of methane m..."
+    feed: [1fa138320546974236888e51655d544e32a644f085656aac786ba55f0cdbd9bd] anna (tags: motherhood, nutrition, parenting, sleep) "Just got three solid hours of sleep with the little one 🙌— a tiny victory we’re celebrating w..."
+    trusts: barbara 0.97, elon 1.00, filip 0.93, josef 1.00, macink 0.90
+    peer trust (ingested shares): 3 senders talking about 34 people (top: filip 1.00, hana 1.00, michaela 1.00, onka 1.00, petr 1.00)
 - berta:
-    feed: (empty)
-    trusts: elon 1.00, jana 1.00, magda 1.00, oldrich 1.00, vojta 1.00
-    peer trust (ingested shares): 3 senders talking about 31 people (top: bohumil 1.00, filip 1.00, hana 1.00, martina 1.00, pavel 1.00)
+    feed: [1d5d31e82e5814ea856946ec1577abf4814973568a9b00e116b49dcb8da376f7] magda (tags: hr, inspiration, marathon, wellness) "🏃\u200d♀️ Yesterday I crossed the marathon finish line and felt the same exhilaration I get when..."
+    feed: [0210f0970574f4ff02cb4b05c9796697026c369de1c22142c1f1e967c0b19d8a] bohumil (tags: conspiracy, health, technology) "Friends, the pattern is unmistakable. Since the rollout of 5G towers, a surge of reported headaches,..."
+    feed: [a343ed7a6dbd5754d9ef516732fcc6b5e157630c0c73aab495df4a71435ea92f] lucas (tags: finance, rocket, trading) "🚀💥 Rocket Guy just announced the next heavy‑lift launch – the fundamentals are strong, the..."
+    feed: [d10ad1e0e88b46774c3ada9a1ee5772dd02051fc97ed1351af1ae33245b04308] standa (tags: comedy, cycling, satire, tech) "Just tried the Elon‑Starship‑Cycle on my way to the coffee shop. Turns out 150\u202fMJ of methane m..."
+    feed: [1fa138320546974236888e51655d544e32a644f085656aac786ba55f0cdbd9bd] anna (tags: motherhood, nutrition, parenting, sleep) "Just got three solid hours of sleep with the little one 🙌— a tiny victory we’re celebrating w..."
+    trusts: berta 1.00, jana 1.00, magda 1.00, michaela 1.00, pavla 1.00
+    peer trust (ingested shares): 3 senders talking about 31 people (top: don 1.00, filip 1.00, hana 1.00, nikola 1.00, vera 1.00)
 - bohumil:
-    feed: (empty)
-    trusts: don 0.90, josef 0.90, lucas 0.90, oldrich 0.90, onka 1.00
-    peer trust (ingested shares): 3 senders talking about 29 people (top: don 1.00, honza 1.00, oldrich 1.00, pavel 1.00, standa 1.00)
+    feed: [1d5d31e82e5814ea856946ec1577abf4814973568a9b00e116b49dcb8da376f7] magda (tags: hr, inspiration, marathon, wellness) "🏃\u200d♀️ Yesterday I crossed the marathon finish line and felt the same exhilaration I get when..."
+    feed: [0210f0970574f4ff02cb4b05c9796697026c369de1c22142c1f1e967c0b19d8a] bohumil (tags: conspiracy, health, technology) "Friends, the pattern is unmistakable. Since the rollout of 5G towers, a surge of reported headaches,..."
+    feed: [a343ed7a6dbd5754d9ef516732fcc6b5e157630c0c73aab495df4a71435ea92f] lucas (tags: finance, rocket, trading) "🚀💥 Rocket Guy just announced the next heavy‑lift launch – the fundamentals are strong, the..."
+    feed: [d10ad1e0e88b46774c3ada9a1ee5772dd02051fc97ed1351af1ae33245b04308] standa (tags: comedy, cycling, satire, tech) "Just tried the Elon‑Starship‑Cycle on my way to the coffee shop. Turns out 150\u202fMJ of methane m..."
+    feed: [1fa138320546974236888e51655d544e32a644f085656aac786ba55f0cdbd9bd] anna (tags: motherhood, nutrition, parenting, sleep) "Just got three solid hours of sleep with the little one 🙌— a tiny victory we’re celebrating w..."
+    trusts: berta 0.90, filip 0.90, lucas 0.90, michaela 0.90, onka 1.00
+    peer trust (ingested shares): 3 senders talking about 29 people (top: berta 1.00, don 1.00, elon 1.00, oldrich 1.00, standa 1.00)
 - dagmar:
-    feed: (empty)
-    trusts: dagmar 1.00, dan 1.00, jana 1.00, kveta 0.90, macink 1.00
-    peer trust (ingested shares): 1 senders talking about 29 people (top: hana 1.00, macink 1.00, martin 1.00, pavel 1.00, petr 1.00)
+    feed: [1d5d31e82e5814ea856946ec1577abf4814973568a9b00e116b49dcb8da376f7] magda (tags: hr, inspiration, marathon, wellness) "🏃\u200d♀️ Yesterday I crossed the marathon finish line and felt the same exhilaration I get when..."
+    feed: [0210f0970574f4ff02cb4b05c9796697026c369de1c22142c1f1e967c0b19d8a] bohumil (tags: conspiracy, health, technology) "Friends, the pattern is unmistakable. Since the rollout of 5G towers, a surge of reported headaches,..."
+    feed: [a343ed7a6dbd5754d9ef516732fcc6b5e157630c0c73aab495df4a71435ea92f] lucas (tags: finance, rocket, trading) "🚀💥 Rocket Guy just announced the next heavy‑lift launch – the fundamentals are strong, the..."
+    feed: [d10ad1e0e88b46774c3ada9a1ee5772dd02051fc97ed1351af1ae33245b04308] standa (tags: comedy, cycling, satire, tech) "Just tried the Elon‑Starship‑Cycle on my way to the coffee shop. Turns out 150\u202fMJ of methane m..."
+    feed: [1fa138320546974236888e51655d544e32a644f085656aac786ba55f0cdbd9bd] anna (tags: motherhood, nutrition, parenting, sleep) "Just got three solid hours of sleep with the little one 🙌— a tiny victory we’re celebrating w..."
+    trusts: dagmar 1.00, dan 1.00, jana 1.00, macink 1.00, michaela 0.90
+    peer trust (ingested shares): 1 senders talking about 29 people (top: berta 1.00, hana 1.00, martin 1.00, pavel 1.00, terka 1.00)
 - dan:
     feed: [1d5d31e82e5814ea856946ec1577abf4814973568a9b00e116b49dcb8da376f7] magda (tags: hr, inspiration, marathon, wellness) "🏃\u200d♀️ Yesterday I crossed the marathon finish line and felt the same exhilaration I get when..."
     feed: [0210f0970574f4ff02cb4b05c9796697026c369de1c22142c1f1e967c0b19d8a] bohumil (tags: conspiracy, health, technology) "Friends, the pattern is unmistakable. Since the rollout of 5G towers, a surge of reported headaches,..."
     feed: [a343ed7a6dbd5754d9ef516732fcc6b5e157630c0c73aab495df4a71435ea92f] lucas (tags: finance, rocket, trading) "🚀💥 Rocket Guy just announced the next heavy‑lift launch – the fundamentals are strong, the..."
     feed: [d10ad1e0e88b46774c3ada9a1ee5772dd02051fc97ed1351af1ae33245b04308] standa (tags: comedy, cycling, satire, tech) "Just tried the Elon‑Starship‑Cycle on my way to the coffee shop. Turns out 150\u202fMJ of methane m..."
     feed: [1fa138320546974236888e51655d544e32a644f085656aac786ba55f0cdbd9bd] anna (tags: motherhood, nutrition, parenting, sleep) "Just got three solid hours of sleep with the little one 🙌— a tiny victory we’re celebrating w..."
-    trusts: dan 1.00, don 1.00, filip 1.00, michaela 1.00, petr 1.00
-    peer trust (ingested shares): 5 senders talking about 39 people (top: barbara 1.00, emil 1.00, filip 1.00, hana 1.00, michaela 1.00)
+    trusts: filip 1.00, macink 1.00, michaela 1.00, pavel 1.00, petr 1.00
+    peer trust (ingested shares): 5 senders talking about 39 people (top: dagmar 1.00, filip 1.00, hana 1.00, michaela 1.00, standa 1.00)
 - don:
     feed: [1d5d31e82e5814ea856946ec1577abf4814973568a9b00e116b49dcb8da376f7] magda (tags: hr, inspiration, marathon, wellness) "🏃\u200d♀️ Yesterday I crossed the marathon finish line and felt the same exhilaration I get when..."
     feed: [0210f0970574f4ff02cb4b05c9796697026c369de1c22142c1f1e967c0b19d8a] bohumil (tags: conspiracy, health, technology) "Friends, the pattern is unmistakable. Since the rollout of 5G towers, a surge of reported headaches,..."
     feed: [a343ed7a6dbd5754d9ef516732fcc6b5e157630c0c73aab495df4a71435ea92f] lucas (tags: finance, rocket, trading) "🚀💥 Rocket Guy just announced the next heavy‑lift launch – the fundamentals are strong, the..."
     feed: [d10ad1e0e88b46774c3ada9a1ee5772dd02051fc97ed1351af1ae33245b04308] standa (tags: comedy, cycling, satire, tech) "Just tried the Elon‑Starship‑Cycle on my way to the coffee shop. Turns out 150\u202fMJ of methane m..."
     feed: [1fa138320546974236888e51655d544e32a644f085656aac786ba55f0cdbd9bd] anna (tags: motherhood, nutrition, parenting, sleep) "Just got three solid hours of sleep with the little one 🙌— a tiny victory we’re celebrating w..."
-    trusts: berta 1.00, dan 1.00, lucas 1.00, nikola 1.00, zuzka 1.00
-    peer trust (ingested shares): 1 senders talking about 27 people (top: ilona 1.00, magda 1.00, michaela 1.00, radek 1.00, standa 1.00)
+    trusts: dan 1.00, macink 1.00, magda 1.00, michaela 1.00, zuzka 1.00
+    peer trust (ingested shares): 1 senders talking about 27 people (top: barbara 1.00, berta 1.00, emil 1.00, magda 1.00, michaela 1.00)
 - elon:
     feed: [1d5d31e82e5814ea856946ec1577abf4814973568a9b00e116b49dcb8da376f7] magda (tags: hr, inspiration, marathon, wellness) "🏃\u200d♀️ Yesterday I crossed the marathon finish line and felt the same exhilaration I get when..."
     feed: [0210f0970574f4ff02cb4b05c9796697026c369de1c22142c1f1e967c0b19d8a] bohumil (tags: conspiracy, health, technology) "Friends, the pattern is unmistakable. Since the rollout of 5G towers, a surge of reported headaches,..."
     feed: [a343ed7a6dbd5754d9ef516732fcc6b5e157630c0c73aab495df4a71435ea92f] lucas (tags: finance, rocket, trading) "🚀💥 Rocket Guy just announced the next heavy‑lift launch – the fundamentals are strong, the..."
     feed: [d10ad1e0e88b46774c3ada9a1ee5772dd02051fc97ed1351af1ae33245b04308] standa (tags: comedy, cycling, satire, tech) "Just tried the Elon‑Starship‑Cycle on my way to the coffee shop. Turns out 150\u202fMJ of methane m..."
     feed: [1fa138320546974236888e51655d544e32a644f085656aac786ba55f0cdbd9bd] anna (tags: motherhood, nutrition, parenting, sleep) "Just got three solid hours of sleep with the little one 🙌— a tiny victory we’re celebrating w..."
-    trusts: barbara 1.00, berta 1.00, dagmar 1.00, don 1.00, radek 1.00
-    peer trust (ingested shares): 2 senders talking about 27 people (top: bohumil 1.00, dan 1.00, filip 1.00, onka 1.00, pavel 1.00)
+    trusts: berta 1.00, macink 1.00, michaela 1.00, petr 1.00, standa 1.00
+    peer trust (ingested shares): 2 senders talking about 27 people (top: don 1.00, elon 1.00, hana 1.00, macink 1.00, petr 1.00)
 - emil:
-    feed: (empty)
-    trusts: emil 0.90, kveta 0.93, onka 0.90, pavla 0.90, terka 0.90
-    peer trust (ingested shares): 1 senders talking about 17 people (top: kveta 1.00, martin 1.00, oldrich 1.00, petr 1.00, zuzka 1.00)
+    feed: [1d5d31e82e5814ea856946ec1577abf4814973568a9b00e116b49dcb8da376f7] magda (tags: hr, inspiration, marathon, wellness) "🏃\u200d♀️ Yesterday I crossed the marathon finish line and felt the same exhilaration I get when..."
+    feed: [0210f0970574f4ff02cb4b05c9796697026c369de1c22142c1f1e967c0b19d8a] bohumil (tags: conspiracy, health, technology) "Friends, the pattern is unmistakable. Since the rollout of 5G towers, a surge of reported headaches,..."
+    feed: [a343ed7a6dbd5754d9ef516732fcc6b5e157630c0c73aab495df4a71435ea92f] lucas (tags: finance, rocket, trading) "🚀💥 Rocket Guy just announced the next heavy‑lift launch – the fundamentals are strong, the..."
+    feed: [d10ad1e0e88b46774c3ada9a1ee5772dd02051fc97ed1351af1ae33245b04308] standa (tags: comedy, cycling, satire, tech) "Just tried the Elon‑Starship‑Cycle on my way to the coffee shop. Turns out 150\u202fMJ of methane m..."
+    feed: [1fa138320546974236888e51655d544e32a644f085656aac786ba55f0cdbd9bd] anna (tags: motherhood, nutrition, parenting, sleep) "Just got three solid hours of sleep with the little one 🙌— a tiny victory we’re celebrating w..."
+    trusts: emil 0.90, filip 0.90, kveta 0.93, pavla 0.90, terka 0.90
+    peer trust (ingested shares): 1 senders talking about 17 people (top: berta 1.00, martin 1.00, oldrich 1.00, petr 1.00, zuzka 1.00)
 - eva:
-    feed: (empty)
+    feed: [1d5d31e82e5814ea856946ec1577abf4814973568a9b00e116b49dcb8da376f7] magda (tags: hr, inspiration, marathon, wellness) "🏃\u200d♀️ Yesterday I crossed the marathon finish line and felt the same exhilaration I get when..."
+    feed: [0210f0970574f4ff02cb4b05c9796697026c369de1c22142c1f1e967c0b19d8a] bohumil (tags: conspiracy, health, technology) "Friends, the pattern is unmistakable. Since the rollout of 5G towers, a surge of reported headaches,..."
+    feed: [a343ed7a6dbd5754d9ef516732fcc6b5e157630c0c73aab495df4a71435ea92f] lucas (tags: finance, rocket, trading) "🚀💥 Rocket Guy just announced the next heavy‑lift launch – the fundamentals are strong, the..."
+    feed: [d10ad1e0e88b46774c3ada9a1ee5772dd02051fc97ed1351af1ae33245b04308] standa (tags: comedy, cycling, satire, tech) "Just tried the Elon‑Starship‑Cycle on my way to the coffee shop. Turns out 150\u202fMJ of methane m..."
+    feed: [1fa138320546974236888e51655d544e32a644f085656aac786ba55f0cdbd9bd] anna (tags: motherhood, nutrition, parenting, sleep) "Just got three solid hours of sleep with the little one 🙌— a tiny victory we’re celebrating w..."
     trusts: dagmar 1.00, filip 1.00, jana 1.00, kveta 1.00, lucie 1.00
     peer trust (ingested shares): 3 senders talking about 26 people (top: dan 1.00, lucie 1.00, macink 1.00, martina 1.00, simon 1.00)
 - filip:
@@ -334,62 +366,110 @@ Each persona's top feed page and strongest trust entries at run end.
     feed: [a343ed7a6dbd5754d9ef516732fcc6b5e157630c0c73aab495df4a71435ea92f] lucas (tags: finance, rocket, trading) "🚀💥 Rocket Guy just announced the next heavy‑lift launch – the fundamentals are strong, the..."
     feed: [d10ad1e0e88b46774c3ada9a1ee5772dd02051fc97ed1351af1ae33245b04308] standa (tags: comedy, cycling, satire, tech) "Just tried the Elon‑Starship‑Cycle on my way to the coffee shop. Turns out 150\u202fMJ of methane m..."
     feed: [1fa138320546974236888e51655d544e32a644f085656aac786ba55f0cdbd9bd] anna (tags: motherhood, nutrition, parenting, sleep) "Just got three solid hours of sleep with the little one 🙌— a tiny victory we’re celebrating w..."
-    trusts: berta 1.00, dan 1.00, honza 1.00, pavel 1.00, standa 1.00
-    peer trust (ingested shares): 2 senders talking about 25 people (top: bohumil 1.00, hana 1.00, macink 1.00, nikola 1.00, pavel 1.00)
+    trusts: berta 1.00, don 1.00, elon 1.00, honza 1.00, pavel 1.00
+    peer trust (ingested shares): 2 senders talking about 25 people (top: berta 1.00, magda 1.00, nikola 1.00, pavel 1.00, vojta 1.00)
 - franta:
-    feed: (empty)
+    feed: [1d5d31e82e5814ea856946ec1577abf4814973568a9b00e116b49dcb8da376f7] magda (tags: hr, inspiration, marathon, wellness) "🏃\u200d♀️ Yesterday I crossed the marathon finish line and felt the same exhilaration I get when..."
+    feed: [0210f0970574f4ff02cb4b05c9796697026c369de1c22142c1f1e967c0b19d8a] bohumil (tags: conspiracy, health, technology) "Friends, the pattern is unmistakable. Since the rollout of 5G towers, a surge of reported headaches,..."
+    feed: [a343ed7a6dbd5754d9ef516732fcc6b5e157630c0c73aab495df4a71435ea92f] lucas (tags: finance, rocket, trading) "🚀💥 Rocket Guy just announced the next heavy‑lift launch – the fundamentals are strong, the..."
+    feed: [d10ad1e0e88b46774c3ada9a1ee5772dd02051fc97ed1351af1ae33245b04308] standa (tags: comedy, cycling, satire, tech) "Just tried the Elon‑Starship‑Cycle on my way to the coffee shop. Turns out 150\u202fMJ of methane m..."
+    feed: [1fa138320546974236888e51655d544e32a644f085656aac786ba55f0cdbd9bd] anna (tags: motherhood, nutrition, parenting, sleep) "Just got three solid hours of sleep with the little one 🙌— a tiny victory we’re celebrating w..."
     trusts: franta 0.90, lucie 0.80, martin 0.90, petr 0.90, standa 0.80
-    peer trust (ingested shares): 2 senders talking about 24 people (top: dan 1.00, elon 1.00, honza 1.00, jana 1.00, oldrich 1.00)
+    peer trust (ingested shares): 2 senders talking about 24 people (top: berta 1.00, dan 1.00, don 1.00, elon 1.00, pavel 1.00)
 - hana:
     feed: [1d5d31e82e5814ea856946ec1577abf4814973568a9b00e116b49dcb8da376f7] magda (tags: hr, inspiration, marathon, wellness) "🏃\u200d♀️ Yesterday I crossed the marathon finish line and felt the same exhilaration I get when..."
     feed: [0210f0970574f4ff02cb4b05c9796697026c369de1c22142c1f1e967c0b19d8a] bohumil (tags: conspiracy, health, technology) "Friends, the pattern is unmistakable. Since the rollout of 5G towers, a surge of reported headaches,..."
     feed: [a343ed7a6dbd5754d9ef516732fcc6b5e157630c0c73aab495df4a71435ea92f] lucas (tags: finance, rocket, trading) "🚀💥 Rocket Guy just announced the next heavy‑lift launch – the fundamentals are strong, the..."
     feed: [d10ad1e0e88b46774c3ada9a1ee5772dd02051fc97ed1351af1ae33245b04308] standa (tags: comedy, cycling, satire, tech) "Just tried the Elon‑Starship‑Cycle on my way to the coffee shop. Turns out 150\u202fMJ of methane m..."
     feed: [1fa138320546974236888e51655d544e32a644f085656aac786ba55f0cdbd9bd] anna (tags: motherhood, nutrition, parenting, sleep) "Just got three solid hours of sleep with the little one 🙌— a tiny victory we’re celebrating w..."
-    trusts: elon 1.00, filip 1.00, hana 1.00, michaela 1.00, pavel 1.00
-    peer trust (ingested shares): 2 senders talking about 31 people (top: bohumil 1.00, filip 1.00, macink 1.00, onka 1.00, vojta 1.00)
+    trusts: don 1.00, filip 1.00, michaela 1.00, nikola 1.00, vojta 1.00
+    peer trust (ingested shares): 2 senders talking about 31 people (top: filip 1.00, josef 1.00, macink 1.00, terka 1.00, vojta 1.00)
 - honza:
-    feed: (empty)
-    trusts: berta 0.90, macink 0.90, petr 0.90, standa 1.00, vojta 0.90
-    peer trust (ingested shares): 1 senders talking about 20 people (top: berta 1.00, dan 1.00, michaela 1.00, nikola 1.00, vojta 1.00)
+    feed: [1d5d31e82e5814ea856946ec1577abf4814973568a9b00e116b49dcb8da376f7] magda (tags: hr, inspiration, marathon, wellness) "🏃\u200d♀️ Yesterday I crossed the marathon finish line and felt the same exhilaration I get when..."
+    feed: [0210f0970574f4ff02cb4b05c9796697026c369de1c22142c1f1e967c0b19d8a] bohumil (tags: conspiracy, health, technology) "Friends, the pattern is unmistakable. Since the rollout of 5G towers, a surge of reported headaches,..."
+    feed: [a343ed7a6dbd5754d9ef516732fcc6b5e157630c0c73aab495df4a71435ea92f] lucas (tags: finance, rocket, trading) "🚀💥 Rocket Guy just announced the next heavy‑lift launch – the fundamentals are strong, the..."
+    feed: [d10ad1e0e88b46774c3ada9a1ee5772dd02051fc97ed1351af1ae33245b04308] standa (tags: comedy, cycling, satire, tech) "Just tried the Elon‑Starship‑Cycle on my way to the coffee shop. Turns out 150\u202fMJ of methane m..."
+    feed: [1fa138320546974236888e51655d544e32a644f085656aac786ba55f0cdbd9bd] anna (tags: motherhood, nutrition, parenting, sleep) "Just got three solid hours of sleep with the little one 🙌— a tiny victory we’re celebrating w..."
+    trusts: bohumil 0.90, onka 0.90, petr 0.90, standa 1.00, zuzka 0.90
+    peer trust (ingested shares): 1 senders talking about 20 people (top: hana 1.00, michaela 1.00, onka 1.00, pavel 1.00, standa 1.00)
 - ilona:
-    feed: (empty)
+    feed: [1d5d31e82e5814ea856946ec1577abf4814973568a9b00e116b49dcb8da376f7] magda (tags: hr, inspiration, marathon, wellness) "🏃\u200d♀️ Yesterday I crossed the marathon finish line and felt the same exhilaration I get when..."
+    feed: [0210f0970574f4ff02cb4b05c9796697026c369de1c22142c1f1e967c0b19d8a] bohumil (tags: conspiracy, health, technology) "Friends, the pattern is unmistakable. Since the rollout of 5G towers, a surge of reported headaches,..."
+    feed: [a343ed7a6dbd5754d9ef516732fcc6b5e157630c0c73aab495df4a71435ea92f] lucas (tags: finance, rocket, trading) "🚀💥 Rocket Guy just announced the next heavy‑lift launch – the fundamentals are strong, the..."
+    feed: [d10ad1e0e88b46774c3ada9a1ee5772dd02051fc97ed1351af1ae33245b04308] standa (tags: comedy, cycling, satire, tech) "Just tried the Elon‑Starship‑Cycle on my way to the coffee shop. Turns out 150\u202fMJ of methane m..."
+    feed: [1fa138320546974236888e51655d544e32a644f085656aac786ba55f0cdbd9bd] anna (tags: motherhood, nutrition, parenting, sleep) "Just got three solid hours of sleep with the little one 🙌— a tiny victory we’re celebrating w..."
     trusts: filip 1.00, ilona 0.93, nikola 1.00, terka 0.95, vojta 1.00
-    peer trust (ingested shares): 3 senders talking about 31 people (top: filip 1.00, josef 1.00, lenka 1.00, vera 1.00, zuzka 1.00)
+    peer trust (ingested shares): 3 senders talking about 31 people (top: josef 1.00, macink 1.00, martin 1.00, oldrich 1.00, petr 1.00)
 - jana:
-    feed: (empty)
-    trusts: bohumil 1.00, hana 1.00, nikola 1.00, pavel 1.00, vojta 1.00
-    peer trust (ingested shares): 2 senders talking about 26 people (top: bohumil 1.00, macink 1.00, michaela 1.00, onka 1.00, vera 1.00)
+    feed: [1d5d31e82e5814ea856946ec1577abf4814973568a9b00e116b49dcb8da376f7] magda (tags: hr, inspiration, marathon, wellness) "🏃\u200d♀️ Yesterday I crossed the marathon finish line and felt the same exhilaration I get when..."
+    feed: [0210f0970574f4ff02cb4b05c9796697026c369de1c22142c1f1e967c0b19d8a] bohumil (tags: conspiracy, health, technology) "Friends, the pattern is unmistakable. Since the rollout of 5G towers, a surge of reported headaches,..."
+    feed: [a343ed7a6dbd5754d9ef516732fcc6b5e157630c0c73aab495df4a71435ea92f] lucas (tags: finance, rocket, trading) "🚀💥 Rocket Guy just announced the next heavy‑lift launch – the fundamentals are strong, the..."
+    feed: [d10ad1e0e88b46774c3ada9a1ee5772dd02051fc97ed1351af1ae33245b04308] standa (tags: comedy, cycling, satire, tech) "Just tried the Elon‑Starship‑Cycle on my way to the coffee shop. Turns out 150\u202fMJ of methane m..."
+    feed: [1fa138320546974236888e51655d544e32a644f085656aac786ba55f0cdbd9bd] anna (tags: motherhood, nutrition, parenting, sleep) "Just got three solid hours of sleep with the little one 🙌— a tiny victory we’re celebrating w..."
+    trusts: bohumil 1.00, nikola 1.00, pavel 1.00, vera 1.00, vojta 1.00
+    peer trust (ingested shares): 2 senders talking about 26 people (top: filip 1.00, hana 1.00, macink 1.00, onka 1.00, vera 1.00)
 - jiri:
-    feed: (empty)
+    feed: [1d5d31e82e5814ea856946ec1577abf4814973568a9b00e116b49dcb8da376f7] magda (tags: hr, inspiration, marathon, wellness) "🏃\u200d♀️ Yesterday I crossed the marathon finish line and felt the same exhilaration I get when..."
+    feed: [0210f0970574f4ff02cb4b05c9796697026c369de1c22142c1f1e967c0b19d8a] bohumil (tags: conspiracy, health, technology) "Friends, the pattern is unmistakable. Since the rollout of 5G towers, a surge of reported headaches,..."
+    feed: [a343ed7a6dbd5754d9ef516732fcc6b5e157630c0c73aab495df4a71435ea92f] lucas (tags: finance, rocket, trading) "🚀💥 Rocket Guy just announced the next heavy‑lift launch – the fundamentals are strong, the..."
+    feed: [d10ad1e0e88b46774c3ada9a1ee5772dd02051fc97ed1351af1ae33245b04308] standa (tags: comedy, cycling, satire, tech) "Just tried the Elon‑Starship‑Cycle on my way to the coffee shop. Turns out 150\u202fMJ of methane m..."
+    feed: [1fa138320546974236888e51655d544e32a644f085656aac786ba55f0cdbd9bd] anna (tags: motherhood, nutrition, parenting, sleep) "Just got three solid hours of sleep with the little one 🙌— a tiny victory we’re celebrating w..."
     trusts: filip 0.95, jiri 1.00, lucie 1.00, macink 0.94, vojta 1.00
-    peer trust (ingested shares): 1 senders talking about 22 people (top: filip 1.00, michaela 1.00, onka 1.00, standa 1.00, vera 1.00)
+    peer trust (ingested shares): 1 senders talking about 22 people (top: macink 1.00, michaela 1.00, onka 1.00, standa 1.00, vera 1.00)
 - josef:
-    feed: (empty)
-    trusts: josef 1.00, macink 0.90, onka 0.95, petr 0.95, vojta 0.90
-    peer trust (ingested shares): 2 senders talking about 31 people (top: hana 1.00, macink 1.00, martin 1.00, pavel 1.00, vojta 1.00)
+    feed: [1d5d31e82e5814ea856946ec1577abf4814973568a9b00e116b49dcb8da376f7] magda (tags: hr, inspiration, marathon, wellness) "🏃\u200d♀️ Yesterday I crossed the marathon finish line and felt the same exhilaration I get when..."
+    feed: [0210f0970574f4ff02cb4b05c9796697026c369de1c22142c1f1e967c0b19d8a] bohumil (tags: conspiracy, health, technology) "Friends, the pattern is unmistakable. Since the rollout of 5G towers, a surge of reported headaches,..."
+    feed: [a343ed7a6dbd5754d9ef516732fcc6b5e157630c0c73aab495df4a71435ea92f] lucas (tags: finance, rocket, trading) "🚀💥 Rocket Guy just announced the next heavy‑lift launch – the fundamentals are strong, the..."
+    feed: [d10ad1e0e88b46774c3ada9a1ee5772dd02051fc97ed1351af1ae33245b04308] standa (tags: comedy, cycling, satire, tech) "Just tried the Elon‑Starship‑Cycle on my way to the coffee shop. Turns out 150\u202fMJ of methane m..."
+    feed: [1fa138320546974236888e51655d544e32a644f085656aac786ba55f0cdbd9bd] anna (tags: motherhood, nutrition, parenting, sleep) "Just got three solid hours of sleep with the little one 🙌— a tiny victory we’re celebrating w..."
+    trusts: josef 1.00, macink 0.90, onka 0.95, petr 0.95, zuzka 0.90
+    peer trust (ingested shares): 2 senders talking about 31 people (top: macink 1.00, magda 1.00, petr 1.00, terka 1.00, vera 1.00)
 - karel:
-    feed: (empty)
-    trusts: bohumil 1.00, filip 1.00, macink 1.00, michaela 1.00, onka 1.00
+    feed: [1d5d31e82e5814ea856946ec1577abf4814973568a9b00e116b49dcb8da376f7] magda (tags: hr, inspiration, marathon, wellness) "🏃\u200d♀️ Yesterday I crossed the marathon finish line and felt the same exhilaration I get when..."
+    feed: [0210f0970574f4ff02cb4b05c9796697026c369de1c22142c1f1e967c0b19d8a] bohumil (tags: conspiracy, health, technology) "Friends, the pattern is unmistakable. Since the rollout of 5G towers, a surge of reported headaches,..."
+    feed: [a343ed7a6dbd5754d9ef516732fcc6b5e157630c0c73aab495df4a71435ea92f] lucas (tags: finance, rocket, trading) "🚀💥 Rocket Guy just announced the next heavy‑lift launch – the fundamentals are strong, the..."
+    feed: [d10ad1e0e88b46774c3ada9a1ee5772dd02051fc97ed1351af1ae33245b04308] standa (tags: comedy, cycling, satire, tech) "Just tried the Elon‑Starship‑Cycle on my way to the coffee shop. Turns out 150\u202fMJ of methane m..."
+    feed: [1fa138320546974236888e51655d544e32a644f085656aac786ba55f0cdbd9bd] anna (tags: motherhood, nutrition, parenting, sleep) "Just got three solid hours of sleep with the little one 🙌— a tiny victory we’re celebrating w..."
+    trusts: filip 1.00, michaela 1.00, onka 1.00, standa 1.00, vojta 1.00
     peer trust (ingested shares): 2 senders talking about 33 people (top: jiri 1.00, lucie 1.00, macink 1.00, onka 1.00, vojta 1.00)
 - klara:
-    feed: (empty)
+    feed: [1d5d31e82e5814ea856946ec1577abf4814973568a9b00e116b49dcb8da376f7] magda (tags: hr, inspiration, marathon, wellness) "🏃\u200d♀️ Yesterday I crossed the marathon finish line and felt the same exhilaration I get when..."
+    feed: [0210f0970574f4ff02cb4b05c9796697026c369de1c22142c1f1e967c0b19d8a] bohumil (tags: conspiracy, health, technology) "Friends, the pattern is unmistakable. Since the rollout of 5G towers, a surge of reported headaches,..."
+    feed: [a343ed7a6dbd5754d9ef516732fcc6b5e157630c0c73aab495df4a71435ea92f] lucas (tags: finance, rocket, trading) "🚀💥 Rocket Guy just announced the next heavy‑lift launch – the fundamentals are strong, the..."
+    feed: [d10ad1e0e88b46774c3ada9a1ee5772dd02051fc97ed1351af1ae33245b04308] standa (tags: comedy, cycling, satire, tech) "Just tried the Elon‑Starship‑Cycle on my way to the coffee shop. Turns out 150\u202fMJ of methane m..."
+    feed: [1fa138320546974236888e51655d544e32a644f085656aac786ba55f0cdbd9bd] anna (tags: motherhood, nutrition, parenting, sleep) "Just got three solid hours of sleep with the little one 🙌— a tiny victory we’re celebrating w..."
 - kristyna:
-    feed: (empty)
-    trusts: eva 0.90, lucie 1.00, martina 1.00, radek 0.90, simon 0.90
-    peer trust (ingested shares): 2 senders talking about 24 people (top: dan 1.00, filip 1.00, jana 1.00, macink 1.00, simon 1.00)
+    feed: [1d5d31e82e5814ea856946ec1577abf4814973568a9b00e116b49dcb8da376f7] magda (tags: hr, inspiration, marathon, wellness) "🏃\u200d♀️ Yesterday I crossed the marathon finish line and felt the same exhilaration I get when..."
+    feed: [0210f0970574f4ff02cb4b05c9796697026c369de1c22142c1f1e967c0b19d8a] bohumil (tags: conspiracy, health, technology) "Friends, the pattern is unmistakable. Since the rollout of 5G towers, a surge of reported headaches,..."
+    feed: [a343ed7a6dbd5754d9ef516732fcc6b5e157630c0c73aab495df4a71435ea92f] lucas (tags: finance, rocket, trading) "🚀💥 Rocket Guy just announced the next heavy‑lift launch – the fundamentals are strong, the..."
+    feed: [d10ad1e0e88b46774c3ada9a1ee5772dd02051fc97ed1351af1ae33245b04308] standa (tags: comedy, cycling, satire, tech) "Just tried the Elon‑Starship‑Cycle on my way to the coffee shop. Turns out 150\u202fMJ of methane m..."
+    feed: [1fa138320546974236888e51655d544e32a644f085656aac786ba55f0cdbd9bd] anna (tags: motherhood, nutrition, parenting, sleep) "Just got three solid hours of sleep with the little one 🙌— a tiny victory we’re celebrating w..."
+    trusts: dagmar 0.90, eva 0.90, lucie 1.00, martina 1.00, simon 0.90
+    peer trust (ingested shares): 2 senders talking about 24 people (top: dan 1.00, kveta 1.00, lucie 1.00, macink 1.00, simon 1.00)
 - kveta:
-    feed: (empty)
-    trusts: berta 1.00, kveta 1.00, martin 1.00, oldrich 1.00, petr 1.00
-    peer trust (ingested shares): 2 senders talking about 34 people (top: martin 1.00, pavel 1.00, petr 1.00, terka 1.00, zuzka 1.00)
+    feed: [1d5d31e82e5814ea856946ec1577abf4814973568a9b00e116b49dcb8da376f7] magda (tags: hr, inspiration, marathon, wellness) "🏃\u200d♀️ Yesterday I crossed the marathon finish line and felt the same exhilaration I get when..."
+    feed: [0210f0970574f4ff02cb4b05c9796697026c369de1c22142c1f1e967c0b19d8a] bohumil (tags: conspiracy, health, technology) "Friends, the pattern is unmistakable. Since the rollout of 5G towers, a surge of reported headaches,..."
+    feed: [a343ed7a6dbd5754d9ef516732fcc6b5e157630c0c73aab495df4a71435ea92f] lucas (tags: finance, rocket, trading) "🚀💥 Rocket Guy just announced the next heavy‑lift launch – the fundamentals are strong, the..."
+    feed: [d10ad1e0e88b46774c3ada9a1ee5772dd02051fc97ed1351af1ae33245b04308] standa (tags: comedy, cycling, satire, tech) "Just tried the Elon‑Starship‑Cycle on my way to the coffee shop. Turns out 150\u202fMJ of methane m..."
+    feed: [1fa138320546974236888e51655d544e32a644f085656aac786ba55f0cdbd9bd] anna (tags: motherhood, nutrition, parenting, sleep) "Just got three solid hours of sleep with the little one 🙌— a tiny victory we’re celebrating w..."
+    trusts: berta 1.00, kveta 1.00, oldrich 1.00, petr 1.00, zuzka 1.00
+    peer trust (ingested shares): 2 senders talking about 34 people (top: hana 1.00, macink 1.00, pavel 1.00, petr 1.00, zuzka 1.00)
 - lenka:
-    feed: (empty)
-    trusts: berta 1.00, filip 1.00, jana 1.00, lenka 1.00, onka 1.00
-    peer trust (ingested shares): 1 senders talking about 26 people (top: don 1.00, elon 1.00, filip 1.00, macink 1.00, onka 1.00)
+    feed: [1d5d31e82e5814ea856946ec1577abf4814973568a9b00e116b49dcb8da376f7] magda (tags: hr, inspiration, marathon, wellness) "🏃\u200d♀️ Yesterday I crossed the marathon finish line and felt the same exhilaration I get when..."
+    feed: [0210f0970574f4ff02cb4b05c9796697026c369de1c22142c1f1e967c0b19d8a] bohumil (tags: conspiracy, health, technology) "Friends, the pattern is unmistakable. Since the rollout of 5G towers, a surge of reported headaches,..."
+    feed: [a343ed7a6dbd5754d9ef516732fcc6b5e157630c0c73aab495df4a71435ea92f] lucas (tags: finance, rocket, trading) "🚀💥 Rocket Guy just announced the next heavy‑lift launch – the fundamentals are strong, the..."
+    feed: [d10ad1e0e88b46774c3ada9a1ee5772dd02051fc97ed1351af1ae33245b04308] standa (tags: comedy, cycling, satire, tech) "Just tried the Elon‑Starship‑Cycle on my way to the coffee shop. Turns out 150\u202fMJ of methane m..."
+    feed: [1fa138320546974236888e51655d544e32a644f085656aac786ba55f0cdbd9bd] anna (tags: motherhood, nutrition, parenting, sleep) "Just got three solid hours of sleep with the little one 🙌— a tiny victory we’re celebrating w..."
+    trusts: berta 1.00, filip 1.00, jana 1.00, macink 1.00, onka 1.00
+    peer trust (ingested shares): 1 senders talking about 26 people (top: don 1.00, filip 1.00, macink 1.00, michaela 1.00, pavel 1.00)
 - lucas:
-    feed: (empty)
-    trusts: elon 1.00, hana 1.00, pavel 1.00, petr 1.00, radim 1.00
-    peer trust (ingested shares): 2 senders talking about 30 people (top: berta 1.00, bohumil 1.00, hana 1.00, radek 1.00, vojta 1.00)
+    feed: [1d5d31e82e5814ea856946ec1577abf4814973568a9b00e116b49dcb8da376f7] magda (tags: hr, inspiration, marathon, wellness) "🏃\u200d♀️ Yesterday I crossed the marathon finish line and felt the same exhilaration I get when..."
+    feed: [0210f0970574f4ff02cb4b05c9796697026c369de1c22142c1f1e967c0b19d8a] bohumil (tags: conspiracy, health, technology) "Friends, the pattern is unmistakable. Since the rollout of 5G towers, a surge of reported headaches,..."
+    feed: [a343ed7a6dbd5754d9ef516732fcc6b5e157630c0c73aab495df4a71435ea92f] lucas (tags: finance, rocket, trading) "🚀💥 Rocket Guy just announced the next heavy‑lift launch – the fundamentals are strong, the..."
+    feed: [d10ad1e0e88b46774c3ada9a1ee5772dd02051fc97ed1351af1ae33245b04308] standa (tags: comedy, cycling, satire, tech) "Just tried the Elon‑Starship‑Cycle on my way to the coffee shop. Turns out 150\u202fMJ of methane m..."
+    feed: [1fa138320546974236888e51655d544e32a644f085656aac786ba55f0cdbd9bd] anna (tags: motherhood, nutrition, parenting, sleep) "Just got three solid hours of sleep with the little one 🙌— a tiny victory we’re celebrating w..."
+    trusts: elon 1.00, filip 1.00, hana 1.00, pavel 1.00, petr 1.00
+    peer trust (ingested shares): 2 senders talking about 30 people (top: barbara 1.00, dagmar 1.00, hana 1.00, lucas 1.00, vojta 1.00)
 - lucie:
     feed: [1d5d31e82e5814ea856946ec1577abf4814973568a9b00e116b49dcb8da376f7] magda (tags: hr, inspiration, marathon, wellness) "🏃\u200d♀️ Yesterday I crossed the marathon finish line and felt the same exhilaration I get when..."
     feed: [0210f0970574f4ff02cb4b05c9796697026c369de1c22142c1f1e967c0b19d8a] bohumil (tags: conspiracy, health, technology) "Friends, the pattern is unmistakable. Since the rollout of 5G towers, a surge of reported headaches,..."
@@ -397,106 +477,190 @@ Each persona's top feed page and strongest trust entries at run end.
     feed: [d10ad1e0e88b46774c3ada9a1ee5772dd02051fc97ed1351af1ae33245b04308] standa (tags: comedy, cycling, satire, tech) "Just tried the Elon‑Starship‑Cycle on my way to the coffee shop. Turns out 150\u202fMJ of methane m..."
     feed: [1fa138320546974236888e51655d544e32a644f085656aac786ba55f0cdbd9bd] anna (tags: motherhood, nutrition, parenting, sleep) "Just got three solid hours of sleep with the little one 🙌— a tiny victory we’re celebrating w..."
     trusts: dan 1.00, filip 0.95, lucie 1.00, macink 1.00, simon 1.00
-    peer trust (ingested shares): 1 senders talking about 29 people (top: berta 1.00, macink 1.00, martin 1.00, petr 1.00, terka 1.00)
+    peer trust (ingested shares): 1 senders talking about 29 people (top: berta 1.00, macink 1.00, pavel 1.00, petr 1.00, vera 1.00)
 - macink:
     feed: [1d5d31e82e5814ea856946ec1577abf4814973568a9b00e116b49dcb8da376f7] magda (tags: hr, inspiration, marathon, wellness) "🏃\u200d♀️ Yesterday I crossed the marathon finish line and felt the same exhilaration I get when..."
     feed: [0210f0970574f4ff02cb4b05c9796697026c369de1c22142c1f1e967c0b19d8a] bohumil (tags: conspiracy, health, technology) "Friends, the pattern is unmistakable. Since the rollout of 5G towers, a surge of reported headaches,..."
     feed: [a343ed7a6dbd5754d9ef516732fcc6b5e157630c0c73aab495df4a71435ea92f] lucas (tags: finance, rocket, trading) "🚀💥 Rocket Guy just announced the next heavy‑lift launch – the fundamentals are strong, the..."
     feed: [d10ad1e0e88b46774c3ada9a1ee5772dd02051fc97ed1351af1ae33245b04308] standa (tags: comedy, cycling, satire, tech) "Just tried the Elon‑Starship‑Cycle on my way to the coffee shop. Turns out 150\u202fMJ of methane m..."
     feed: [1fa138320546974236888e51655d544e32a644f085656aac786ba55f0cdbd9bd] anna (tags: motherhood, nutrition, parenting, sleep) "Just got three solid hours of sleep with the little one 🙌— a tiny victory we’re celebrating w..."
-    trusts: berta 0.95, filip 0.93, macink 1.00, martin 0.90, onka 1.00
-    peer trust (ingested shares): 2 senders talking about 27 people (top: bohumil 1.00, don 1.00, elon 1.00, michaela 1.00, nikola 1.00)
+    trusts: berta 0.95, filip 0.93, macink 1.00, onka 1.00, terka 0.90
+    peer trust (ingested shares): 2 senders talking about 27 people (top: don 1.00, elon 1.00, martina 1.00, michaela 1.00, nikola 1.00)
 - magda:
-    feed: (empty)
-    trusts: josef 1.00, onka 1.00, petr 1.00, terka 1.00, vera 1.00
-    peer trust (ingested shares): 2 senders talking about 31 people (top: berta 1.00, bohumil 1.00, elon 1.00, petr 1.00, vojta 1.00)
+    feed: [1d5d31e82e5814ea856946ec1577abf4814973568a9b00e116b49dcb8da376f7] magda (tags: hr, inspiration, marathon, wellness) "🏃\u200d♀️ Yesterday I crossed the marathon finish line and felt the same exhilaration I get when..."
+    feed: [0210f0970574f4ff02cb4b05c9796697026c369de1c22142c1f1e967c0b19d8a] bohumil (tags: conspiracy, health, technology) "Friends, the pattern is unmistakable. Since the rollout of 5G towers, a surge of reported headaches,..."
+    feed: [a343ed7a6dbd5754d9ef516732fcc6b5e157630c0c73aab495df4a71435ea92f] lucas (tags: finance, rocket, trading) "🚀💥 Rocket Guy just announced the next heavy‑lift launch – the fundamentals are strong, the..."
+    feed: [d10ad1e0e88b46774c3ada9a1ee5772dd02051fc97ed1351af1ae33245b04308] standa (tags: comedy, cycling, satire, tech) "Just tried the Elon‑Starship‑Cycle on my way to the coffee shop. Turns out 150\u202fMJ of methane m..."
+    feed: [1fa138320546974236888e51655d544e32a644f085656aac786ba55f0cdbd9bd] anna (tags: motherhood, nutrition, parenting, sleep) "Just got three solid hours of sleep with the little one 🙌— a tiny victory we’re celebrating w..."
+    trusts: barbara 1.00, hana 1.00, josef 1.00, petr 1.00, terka 1.00
+    peer trust (ingested shares): 2 senders talking about 31 people (top: emil 1.00, lucas 1.00, pavel 1.00, radek 1.00, standa 1.00)
 - martin:
-    feed: (empty)
-    trusts: berta 0.90, martin 1.00, onka 0.90, petr 1.00, radek 0.90
-    peer trust (ingested shares): 2 senders talking about 32 people (top: berta 1.00, hana 1.00, macink 1.00, pavel 1.00, petr 1.00)
+    feed: [1d5d31e82e5814ea856946ec1577abf4814973568a9b00e116b49dcb8da376f7] magda (tags: hr, inspiration, marathon, wellness) "🏃\u200d♀️ Yesterday I crossed the marathon finish line and felt the same exhilaration I get when..."
+    feed: [0210f0970574f4ff02cb4b05c9796697026c369de1c22142c1f1e967c0b19d8a] bohumil (tags: conspiracy, health, technology) "Friends, the pattern is unmistakable. Since the rollout of 5G towers, a surge of reported headaches,..."
+    feed: [a343ed7a6dbd5754d9ef516732fcc6b5e157630c0c73aab495df4a71435ea92f] lucas (tags: finance, rocket, trading) "🚀💥 Rocket Guy just announced the next heavy‑lift launch – the fundamentals are strong, the..."
+    feed: [d10ad1e0e88b46774c3ada9a1ee5772dd02051fc97ed1351af1ae33245b04308] standa (tags: comedy, cycling, satire, tech) "Just tried the Elon‑Starship‑Cycle on my way to the coffee shop. Turns out 150\u202fMJ of methane m..."
+    feed: [1fa138320546974236888e51655d544e32a644f085656aac786ba55f0cdbd9bd] anna (tags: motherhood, nutrition, parenting, sleep) "Just got three solid hours of sleep with the little one 🙌— a tiny victory we’re celebrating w..."
+    trusts: elon 0.90, martin 1.00, petr 1.00, vera 0.90, vojta 0.90
+    peer trust (ingested shares): 2 senders talking about 32 people (top: hana 1.00, martin 1.00, pavel 1.00, petr 1.00, vera 1.00)
 - martina:
-    feed: (empty)
+    feed: [1d5d31e82e5814ea856946ec1577abf4814973568a9b00e116b49dcb8da376f7] magda (tags: hr, inspiration, marathon, wellness) "🏃\u200d♀️ Yesterday I crossed the marathon finish line and felt the same exhilaration I get when..."
+    feed: [0210f0970574f4ff02cb4b05c9796697026c369de1c22142c1f1e967c0b19d8a] bohumil (tags: conspiracy, health, technology) "Friends, the pattern is unmistakable. Since the rollout of 5G towers, a surge of reported headaches,..."
+    feed: [a343ed7a6dbd5754d9ef516732fcc6b5e157630c0c73aab495df4a71435ea92f] lucas (tags: finance, rocket, trading) "🚀💥 Rocket Guy just announced the next heavy‑lift launch – the fundamentals are strong, the..."
+    feed: [d10ad1e0e88b46774c3ada9a1ee5772dd02051fc97ed1351af1ae33245b04308] standa (tags: comedy, cycling, satire, tech) "Just tried the Elon‑Starship‑Cycle on my way to the coffee shop. Turns out 150\u202fMJ of methane m..."
+    feed: [1fa138320546974236888e51655d544e32a644f085656aac786ba55f0cdbd9bd] anna (tags: motherhood, nutrition, parenting, sleep) "Just got three solid hours of sleep with the little one 🙌— a tiny victory we’re celebrating w..."
     trusts: barbara 1.00, hana 1.00, macink 1.00, nikola 1.00, simon 1.00
-    peer trust (ingested shares): 3 senders talking about 35 people (top: bohumil 1.00, josef 1.00, lucie 1.00, macink 1.00, michaela 1.00)
+    peer trust (ingested shares): 3 senders talking about 35 people (top: dan 1.00, don 1.00, josef 1.00, lucie 1.00, petr 1.00)
 - michaela:
-    feed: (empty)
+    feed: [1d5d31e82e5814ea856946ec1577abf4814973568a9b00e116b49dcb8da376f7] magda (tags: hr, inspiration, marathon, wellness) "🏃\u200d♀️ Yesterday I crossed the marathon finish line and felt the same exhilaration I get when..."
+    feed: [0210f0970574f4ff02cb4b05c9796697026c369de1c22142c1f1e967c0b19d8a] bohumil (tags: conspiracy, health, technology) "Friends, the pattern is unmistakable. Since the rollout of 5G towers, a surge of reported headaches,..."
+    feed: [a343ed7a6dbd5754d9ef516732fcc6b5e157630c0c73aab495df4a71435ea92f] lucas (tags: finance, rocket, trading) "🚀💥 Rocket Guy just announced the next heavy‑lift launch – the fundamentals are strong, the..."
+    feed: [d10ad1e0e88b46774c3ada9a1ee5772dd02051fc97ed1351af1ae33245b04308] standa (tags: comedy, cycling, satire, tech) "Just tried the Elon‑Starship‑Cycle on my way to the coffee shop. Turns out 150\u202fMJ of methane m..."
+    feed: [1fa138320546974236888e51655d544e32a644f085656aac786ba55f0cdbd9bd] anna (tags: motherhood, nutrition, parenting, sleep) "Just got three solid hours of sleep with the little one 🙌— a tiny victory we’re celebrating w..."
     trusts: dan 1.00, elon 1.00, macink 1.00, onka 1.00, sarka 0.95
-    peer trust (ingested shares): 1 senders talking about 26 people (top: don 1.00, elon 1.00, hana 1.00, michaela 1.00, vojta 1.00)
+    peer trust (ingested shares): 1 senders talking about 26 people (top: don 1.00, elon 1.00, michaela 1.00, nikola 1.00, vojta 1.00)
 - mirek:
-    feed: (empty)
+    feed: [1d5d31e82e5814ea856946ec1577abf4814973568a9b00e116b49dcb8da376f7] magda (tags: hr, inspiration, marathon, wellness) "🏃\u200d♀️ Yesterday I crossed the marathon finish line and felt the same exhilaration I get when..."
+    feed: [0210f0970574f4ff02cb4b05c9796697026c369de1c22142c1f1e967c0b19d8a] bohumil (tags: conspiracy, health, technology) "Friends, the pattern is unmistakable. Since the rollout of 5G towers, a surge of reported headaches,..."
+    feed: [a343ed7a6dbd5754d9ef516732fcc6b5e157630c0c73aab495df4a71435ea92f] lucas (tags: finance, rocket, trading) "🚀💥 Rocket Guy just announced the next heavy‑lift launch – the fundamentals are strong, the..."
+    feed: [d10ad1e0e88b46774c3ada9a1ee5772dd02051fc97ed1351af1ae33245b04308] standa (tags: comedy, cycling, satire, tech) "Just tried the Elon‑Starship‑Cycle on my way to the coffee shop. Turns out 150\u202fMJ of methane m..."
+    feed: [1fa138320546974236888e51655d544e32a644f085656aac786ba55f0cdbd9bd] anna (tags: motherhood, nutrition, parenting, sleep) "Just got three solid hours of sleep with the little one 🙌— a tiny victory we’re celebrating w..."
     trusts: onka 0.80
 - nikola:
-    feed: (empty)
-    trusts: jana 1.00, macink 1.00, martin 1.00, nikola 1.00, petr 1.00
-    peer trust (ingested shares): 3 senders talking about 29 people (top: don 1.00, jana 1.00, nikola 1.00, onka 1.00, vojta 1.00)
+    feed: [1d5d31e82e5814ea856946ec1577abf4814973568a9b00e116b49dcb8da376f7] magda (tags: hr, inspiration, marathon, wellness) "🏃\u200d♀️ Yesterday I crossed the marathon finish line and felt the same exhilaration I get when..."
+    feed: [0210f0970574f4ff02cb4b05c9796697026c369de1c22142c1f1e967c0b19d8a] bohumil (tags: conspiracy, health, technology) "Friends, the pattern is unmistakable. Since the rollout of 5G towers, a surge of reported headaches,..."
+    feed: [a343ed7a6dbd5754d9ef516732fcc6b5e157630c0c73aab495df4a71435ea92f] lucas (tags: finance, rocket, trading) "🚀💥 Rocket Guy just announced the next heavy‑lift launch – the fundamentals are strong, the..."
+    feed: [d10ad1e0e88b46774c3ada9a1ee5772dd02051fc97ed1351af1ae33245b04308] standa (tags: comedy, cycling, satire, tech) "Just tried the Elon‑Starship‑Cycle on my way to the coffee shop. Turns out 150\u202fMJ of methane m..."
+    feed: [1fa138320546974236888e51655d544e32a644f085656aac786ba55f0cdbd9bd] anna (tags: motherhood, nutrition, parenting, sleep) "Just got three solid hours of sleep with the little one 🙌— a tiny victory we’re celebrating w..."
+    trusts: dan 1.00, elon 1.00, jana 1.00, petr 1.00, vojta 1.00
+    peer trust (ingested shares): 3 senders talking about 29 people (top: don 1.00, macink 1.00, nikola 1.00, onka 1.00, vojta 1.00)
 - oldrich:
-    feed: (empty)
-    trusts: dan 0.90, jana 1.00, macink 0.90, nikola 0.90, oldrich 1.00
-    peer trust (ingested shares): 1 senders talking about 21 people (top: berta 1.00, elon 1.00, honza 1.00, pavel 1.00, standa 1.00)
+    feed: [1d5d31e82e5814ea856946ec1577abf4814973568a9b00e116b49dcb8da376f7] magda (tags: hr, inspiration, marathon, wellness) "🏃\u200d♀️ Yesterday I crossed the marathon finish line and felt the same exhilaration I get when..."
+    feed: [0210f0970574f4ff02cb4b05c9796697026c369de1c22142c1f1e967c0b19d8a] bohumil (tags: conspiracy, health, technology) "Friends, the pattern is unmistakable. Since the rollout of 5G towers, a surge of reported headaches,..."
+    feed: [a343ed7a6dbd5754d9ef516732fcc6b5e157630c0c73aab495df4a71435ea92f] lucas (tags: finance, rocket, trading) "🚀💥 Rocket Guy just announced the next heavy‑lift launch – the fundamentals are strong, the..."
+    feed: [d10ad1e0e88b46774c3ada9a1ee5772dd02051fc97ed1351af1ae33245b04308] standa (tags: comedy, cycling, satire, tech) "Just tried the Elon‑Starship‑Cycle on my way to the coffee shop. Turns out 150\u202fMJ of methane m..."
+    feed: [1fa138320546974236888e51655d544e32a644f085656aac786ba55f0cdbd9bd] anna (tags: motherhood, nutrition, parenting, sleep) "Just got three solid hours of sleep with the little one 🙌— a tiny victory we’re celebrating w..."
+    trusts: berta 0.90, jana 1.00, nikola 0.90, oldrich 1.00, onka 0.90
+    peer trust (ingested shares): 1 senders talking about 21 people (top: dan 1.00, elon 1.00, honza 1.00, pavel 1.00, standa 1.00)
 - onka:
-    feed: (empty)
+    feed: [1d5d31e82e5814ea856946ec1577abf4814973568a9b00e116b49dcb8da376f7] magda (tags: hr, inspiration, marathon, wellness) "🏃\u200d♀️ Yesterday I crossed the marathon finish line and felt the same exhilaration I get when..."
+    feed: [0210f0970574f4ff02cb4b05c9796697026c369de1c22142c1f1e967c0b19d8a] bohumil (tags: conspiracy, health, technology) "Friends, the pattern is unmistakable. Since the rollout of 5G towers, a surge of reported headaches,..."
+    feed: [a343ed7a6dbd5754d9ef516732fcc6b5e157630c0c73aab495df4a71435ea92f] lucas (tags: finance, rocket, trading) "🚀💥 Rocket Guy just announced the next heavy‑lift launch – the fundamentals are strong, the..."
+    feed: [d10ad1e0e88b46774c3ada9a1ee5772dd02051fc97ed1351af1ae33245b04308] standa (tags: comedy, cycling, satire, tech) "Just tried the Elon‑Starship‑Cycle on my way to the coffee shop. Turns out 150\u202fMJ of methane m..."
+    feed: [1fa138320546974236888e51655d544e32a644f085656aac786ba55f0cdbd9bd] anna (tags: motherhood, nutrition, parenting, sleep) "Just got three solid hours of sleep with the little one 🙌— a tiny victory we’re celebrating w..."
     trusts: don 1.00, filip 0.95, jana 1.00, macink 0.97, onka 0.93
-    peer trust (ingested shares): 5 senders talking about 38 people (top: bohumil 1.00, martina 1.00, michaela 1.00, nikola 1.00, petr 1.00)
+    peer trust (ingested shares): 5 senders talking about 38 people (top: bohumil 1.00, filip 1.00, nikola 1.00, terka 1.00, vera 1.00)
 - pavel:
-    feed: (empty)
-    trusts: eva 1.00, filip 1.00, onka 1.00, pavel 1.00, vera 1.00
-    peer trust (ingested shares): 1 senders talking about 27 people (top: dagmar 1.00, don 1.00, macink 1.00, magda 1.00, michaela 1.00)
+    feed: [1d5d31e82e5814ea856946ec1577abf4814973568a9b00e116b49dcb8da376f7] magda (tags: hr, inspiration, marathon, wellness) "🏃\u200d♀️ Yesterday I crossed the marathon finish line and felt the same exhilaration I get when..."
+    feed: [0210f0970574f4ff02cb4b05c9796697026c369de1c22142c1f1e967c0b19d8a] bohumil (tags: conspiracy, health, technology) "Friends, the pattern is unmistakable. Since the rollout of 5G towers, a surge of reported headaches,..."
+    feed: [a343ed7a6dbd5754d9ef516732fcc6b5e157630c0c73aab495df4a71435ea92f] lucas (tags: finance, rocket, trading) "🚀💥 Rocket Guy just announced the next heavy‑lift launch – the fundamentals are strong, the..."
+    feed: [d10ad1e0e88b46774c3ada9a1ee5772dd02051fc97ed1351af1ae33245b04308] standa (tags: comedy, cycling, satire, tech) "Just tried the Elon‑Starship‑Cycle on my way to the coffee shop. Turns out 150\u202fMJ of methane m..."
+    feed: [1fa138320546974236888e51655d544e32a644f085656aac786ba55f0cdbd9bd] anna (tags: motherhood, nutrition, parenting, sleep) "Just got three solid hours of sleep with the little one 🙌— a tiny victory we’re celebrating w..."
+    trusts: eva 1.00, filip 1.00, magda 1.00, vera 1.00, vojta 1.00
+    peer trust (ingested shares): 1 senders talking about 27 people (top: berta 1.00, don 1.00, michaela 1.00, radek 1.00, vera 1.00)
 - pavla:
-    feed: (empty)
-    trusts: hana 1.00, macink 1.00, standa 1.00, terka 1.00, vojta 1.00
-    peer trust (ingested shares): 2 senders talking about 29 people (top: don 1.00, elon 1.00, jana 1.00, onka 1.00, vojta 1.00)
+    feed: [1d5d31e82e5814ea856946ec1577abf4814973568a9b00e116b49dcb8da376f7] magda (tags: hr, inspiration, marathon, wellness) "🏃\u200d♀️ Yesterday I crossed the marathon finish line and felt the same exhilaration I get when..."
+    feed: [0210f0970574f4ff02cb4b05c9796697026c369de1c22142c1f1e967c0b19d8a] bohumil (tags: conspiracy, health, technology) "Friends, the pattern is unmistakable. Since the rollout of 5G towers, a surge of reported headaches,..."
+    feed: [a343ed7a6dbd5754d9ef516732fcc6b5e157630c0c73aab495df4a71435ea92f] lucas (tags: finance, rocket, trading) "🚀💥 Rocket Guy just announced the next heavy‑lift launch – the fundamentals are strong, the..."
+    feed: [d10ad1e0e88b46774c3ada9a1ee5772dd02051fc97ed1351af1ae33245b04308] standa (tags: comedy, cycling, satire, tech) "Just tried the Elon‑Starship‑Cycle on my way to the coffee shop. Turns out 150\u202fMJ of methane m..."
+    feed: [1fa138320546974236888e51655d544e32a644f085656aac786ba55f0cdbd9bd] anna (tags: motherhood, nutrition, parenting, sleep) "Just got three solid hours of sleep with the little one 🙌— a tiny victory we’re celebrating w..."
+    trusts: hana 1.00, josef 1.00, standa 1.00, terka 1.00, vojta 1.00
+    peer trust (ingested shares): 2 senders talking about 29 people (top: elon 1.00, hana 1.00, macink 1.00, michaela 1.00, pavel 1.00)
 - petr:
     feed: [1d5d31e82e5814ea856946ec1577abf4814973568a9b00e116b49dcb8da376f7] magda (tags: hr, inspiration, marathon, wellness) "🏃\u200d♀️ Yesterday I crossed the marathon finish line and felt the same exhilaration I get when..."
     feed: [0210f0970574f4ff02cb4b05c9796697026c369de1c22142c1f1e967c0b19d8a] bohumil (tags: conspiracy, health, technology) "Friends, the pattern is unmistakable. Since the rollout of 5G towers, a surge of reported headaches,..."
     feed: [a343ed7a6dbd5754d9ef516732fcc6b5e157630c0c73aab495df4a71435ea92f] lucas (tags: finance, rocket, trading) "🚀💥 Rocket Guy just announced the next heavy‑lift launch – the fundamentals are strong, the..."
     feed: [d10ad1e0e88b46774c3ada9a1ee5772dd02051fc97ed1351af1ae33245b04308] standa (tags: comedy, cycling, satire, tech) "Just tried the Elon‑Starship‑Cycle on my way to the coffee shop. Turns out 150\u202fMJ of methane m..."
     feed: [1fa138320546974236888e51655d544e32a644f085656aac786ba55f0cdbd9bd] anna (tags: motherhood, nutrition, parenting, sleep) "Just got three solid hours of sleep with the little one 🙌— a tiny victory we’re celebrating w..."
-    trusts: berta 1.00, hana 1.00, macink 1.00, petr 1.00, terka 1.00
-    peer trust (ingested shares): 8 senders talking about 44 people (top: bohumil 1.00, dan 1.00, macink 1.00, michaela 1.00, petr 1.00)
+    trusts: berta 1.00, macink 1.00, pavel 1.00, petr 1.00, vera 1.00
+    peer trust (ingested shares): 8 senders talking about 44 people (top: dan 1.00, ilona 1.00, josef 1.00, macink 1.00, radek 1.00)
 - radek:
-    feed: (empty)
-    trusts: josef 0.95, onka 0.90, petr 1.00, radek 0.93, vera 1.00
-    peer trust (ingested shares): 3 senders talking about 34 people (top: macink 1.00, pavel 1.00, petr 1.00, terka 1.00, vera 1.00)
+    feed: [1d5d31e82e5814ea856946ec1577abf4814973568a9b00e116b49dcb8da376f7] magda (tags: hr, inspiration, marathon, wellness) "🏃\u200d♀️ Yesterday I crossed the marathon finish line and felt the same exhilaration I get when..."
+    feed: [0210f0970574f4ff02cb4b05c9796697026c369de1c22142c1f1e967c0b19d8a] bohumil (tags: conspiracy, health, technology) "Friends, the pattern is unmistakable. Since the rollout of 5G towers, a surge of reported headaches,..."
+    feed: [a343ed7a6dbd5754d9ef516732fcc6b5e157630c0c73aab495df4a71435ea92f] lucas (tags: finance, rocket, trading) "🚀💥 Rocket Guy just announced the next heavy‑lift launch – the fundamentals are strong, the..."
+    feed: [d10ad1e0e88b46774c3ada9a1ee5772dd02051fc97ed1351af1ae33245b04308] standa (tags: comedy, cycling, satire, tech) "Just tried the Elon‑Starship‑Cycle on my way to the coffee shop. Turns out 150\u202fMJ of methane m..."
+    feed: [1fa138320546974236888e51655d544e32a644f085656aac786ba55f0cdbd9bd] anna (tags: motherhood, nutrition, parenting, sleep) "Just got three solid hours of sleep with the little one 🙌— a tiny victory we’re celebrating w..."
+    trusts: josef 0.95, macink 0.90, petr 1.00, radek 0.93, vera 1.00
+    peer trust (ingested shares): 3 senders talking about 34 people (top: hana 1.00, martin 1.00, pavel 1.00, terka 1.00, vera 1.00)
 - radim:
-    feed: (empty)
-    trusts: dan 1.00, elon 1.00, karel 1.00, lucie 1.00, vojta 1.00
-    peer trust (ingested shares): 2 senders talking about 31 people (top: elon 1.00, macink 1.00, magda 1.00, onka 1.00, standa 1.00)
+    feed: [1d5d31e82e5814ea856946ec1577abf4814973568a9b00e116b49dcb8da376f7] magda (tags: hr, inspiration, marathon, wellness) "🏃\u200d♀️ Yesterday I crossed the marathon finish line and felt the same exhilaration I get when..."
+    feed: [0210f0970574f4ff02cb4b05c9796697026c369de1c22142c1f1e967c0b19d8a] bohumil (tags: conspiracy, health, technology) "Friends, the pattern is unmistakable. Since the rollout of 5G towers, a surge of reported headaches,..."
+    feed: [a343ed7a6dbd5754d9ef516732fcc6b5e157630c0c73aab495df4a71435ea92f] lucas (tags: finance, rocket, trading) "🚀💥 Rocket Guy just announced the next heavy‑lift launch – the fundamentals are strong, the..."
+    feed: [d10ad1e0e88b46774c3ada9a1ee5772dd02051fc97ed1351af1ae33245b04308] standa (tags: comedy, cycling, satire, tech) "Just tried the Elon‑Starship‑Cycle on my way to the coffee shop. Turns out 150\u202fMJ of methane m..."
+    feed: [1fa138320546974236888e51655d544e32a644f085656aac786ba55f0cdbd9bd] anna (tags: motherhood, nutrition, parenting, sleep) "Just got three solid hours of sleep with the little one 🙌— a tiny victory we’re celebrating w..."
+    trusts: elon 1.00, filip 1.00, karel 1.00, lucie 1.00, vojta 1.00
+    peer trust (ingested shares): 2 senders talking about 31 people (top: barbara 1.00, elon 1.00, macink 1.00, magda 1.00, vera 1.00)
 - radka:
-    feed: (empty)
-    trusts: dagmar 1.00, jana 1.00, macink 1.00, onka 1.00, radka 1.00
-    peer trust (ingested shares): 2 senders talking about 31 people (top: berta 1.00, don 1.00, elon 1.00, macink 1.00, magda 1.00)
+    feed: [1d5d31e82e5814ea856946ec1577abf4814973568a9b00e116b49dcb8da376f7] magda (tags: hr, inspiration, marathon, wellness) "🏃\u200d♀️ Yesterday I crossed the marathon finish line and felt the same exhilaration I get when..."
+    feed: [0210f0970574f4ff02cb4b05c9796697026c369de1c22142c1f1e967c0b19d8a] bohumil (tags: conspiracy, health, technology) "Friends, the pattern is unmistakable. Since the rollout of 5G towers, a surge of reported headaches,..."
+    feed: [a343ed7a6dbd5754d9ef516732fcc6b5e157630c0c73aab495df4a71435ea92f] lucas (tags: finance, rocket, trading) "🚀💥 Rocket Guy just announced the next heavy‑lift launch – the fundamentals are strong, the..."
+    feed: [d10ad1e0e88b46774c3ada9a1ee5772dd02051fc97ed1351af1ae33245b04308] standa (tags: comedy, cycling, satire, tech) "Just tried the Elon‑Starship‑Cycle on my way to the coffee shop. Turns out 150\u202fMJ of methane m..."
+    feed: [1fa138320546974236888e51655d544e32a644f085656aac786ba55f0cdbd9bd] anna (tags: motherhood, nutrition, parenting, sleep) "Just got three solid hours of sleep with the little one 🙌— a tiny victory we’re celebrating w..."
+    trusts: hana 1.00, karel 1.00, macink 1.00, onka 1.00, radka 1.00
+    peer trust (ingested shares): 2 senders talking about 31 people (top: elon 1.00, macink 1.00, magda 1.00, oldrich 1.00, vojta 1.00)
 - sarka:
-    feed: (empty)
+    feed: [1d5d31e82e5814ea856946ec1577abf4814973568a9b00e116b49dcb8da376f7] magda (tags: hr, inspiration, marathon, wellness) "🏃\u200d♀️ Yesterday I crossed the marathon finish line and felt the same exhilaration I get when..."
+    feed: [0210f0970574f4ff02cb4b05c9796697026c369de1c22142c1f1e967c0b19d8a] bohumil (tags: conspiracy, health, technology) "Friends, the pattern is unmistakable. Since the rollout of 5G towers, a surge of reported headaches,..."
+    feed: [a343ed7a6dbd5754d9ef516732fcc6b5e157630c0c73aab495df4a71435ea92f] lucas (tags: finance, rocket, trading) "🚀💥 Rocket Guy just announced the next heavy‑lift launch – the fundamentals are strong, the..."
+    feed: [d10ad1e0e88b46774c3ada9a1ee5772dd02051fc97ed1351af1ae33245b04308] standa (tags: comedy, cycling, satire, tech) "Just tried the Elon‑Starship‑Cycle on my way to the coffee shop. Turns out 150\u202fMJ of methane m..."
+    feed: [1fa138320546974236888e51655d544e32a644f085656aac786ba55f0cdbd9bd] anna (tags: motherhood, nutrition, parenting, sleep) "Just got three solid hours of sleep with the little one 🙌— a tiny victory we’re celebrating w..."
     trusts: hana 1.00, jana 1.00, macink 1.00, michaela 0.95, vojta 1.00
-    peer trust (ingested shares): 2 senders talking about 31 people (top: dan 1.00, filip 1.00, hana 1.00, jana 1.00, michaela 1.00)
+    peer trust (ingested shares): 2 senders talking about 31 people (top: berta 1.00, filip 1.00, ilona 1.00, jana 1.00, petr 1.00)
 - simon:
-    feed: (empty)
+    feed: [1d5d31e82e5814ea856946ec1577abf4814973568a9b00e116b49dcb8da376f7] magda (tags: hr, inspiration, marathon, wellness) "🏃\u200d♀️ Yesterday I crossed the marathon finish line and felt the same exhilaration I get when..."
+    feed: [0210f0970574f4ff02cb4b05c9796697026c369de1c22142c1f1e967c0b19d8a] bohumil (tags: conspiracy, health, technology) "Friends, the pattern is unmistakable. Since the rollout of 5G towers, a surge of reported headaches,..."
+    feed: [a343ed7a6dbd5754d9ef516732fcc6b5e157630c0c73aab495df4a71435ea92f] lucas (tags: finance, rocket, trading) "🚀💥 Rocket Guy just announced the next heavy‑lift launch – the fundamentals are strong, the..."
+    feed: [d10ad1e0e88b46774c3ada9a1ee5772dd02051fc97ed1351af1ae33245b04308] standa (tags: comedy, cycling, satire, tech) "Just tried the Elon‑Starship‑Cycle on my way to the coffee shop. Turns out 150\u202fMJ of methane m..."
+    feed: [1fa138320546974236888e51655d544e32a644f085656aac786ba55f0cdbd9bd] anna (tags: motherhood, nutrition, parenting, sleep) "Just got three solid hours of sleep with the little one 🙌— a tiny victory we’re celebrating w..."
     trusts: filip 0.90, kristyna 0.90, lucie 0.90, onka 0.90, simon 0.90
-    peer trust (ingested shares): 2 senders talking about 24 people (top: filip 1.00, jana 1.00, kveta 1.00, macink 1.00, simon 1.00)
+    peer trust (ingested shares): 2 senders talking about 24 people (top: dagmar 1.00, dan 1.00, lucie 1.00, macink 1.00, simon 1.00)
 - standa:
-    feed: (empty)
-    trusts: bohumil 0.90, elon 1.00, michaela 0.90, onka 1.00, standa 0.90
-    peer trust (ingested shares): 2 senders talking about 28 people (top: berta 1.00, dan 1.00, honza 1.00, vera 1.00, vojta 1.00)
+    feed: [1d5d31e82e5814ea856946ec1577abf4814973568a9b00e116b49dcb8da376f7] magda (tags: hr, inspiration, marathon, wellness) "🏃\u200d♀️ Yesterday I crossed the marathon finish line and felt the same exhilaration I get when..."
+    feed: [0210f0970574f4ff02cb4b05c9796697026c369de1c22142c1f1e967c0b19d8a] bohumil (tags: conspiracy, health, technology) "Friends, the pattern is unmistakable. Since the rollout of 5G towers, a surge of reported headaches,..."
+    feed: [a343ed7a6dbd5754d9ef516732fcc6b5e157630c0c73aab495df4a71435ea92f] lucas (tags: finance, rocket, trading) "🚀💥 Rocket Guy just announced the next heavy‑lift launch – the fundamentals are strong, the..."
+    feed: [d10ad1e0e88b46774c3ada9a1ee5772dd02051fc97ed1351af1ae33245b04308] standa (tags: comedy, cycling, satire, tech) "Just tried the Elon‑Starship‑Cycle on my way to the coffee shop. Turns out 150\u202fMJ of methane m..."
+    feed: [1fa138320546974236888e51655d544e32a644f085656aac786ba55f0cdbd9bd] anna (tags: motherhood, nutrition, parenting, sleep) "Just got three solid hours of sleep with the little one 🙌— a tiny victory we’re celebrating w..."
+    trusts: bohumil 0.90, dan 0.90, elon 1.00, kristyna 0.90, onka 1.00
+    peer trust (ingested shares): 2 senders talking about 28 people (top: hana 1.00, michaela 1.00, radim 1.00, vera 1.00, vojta 1.00)
 - terka:
-    feed: (empty)
-    trusts: berta 0.90, don 0.90, magda 1.00, nikola 0.90, vojta 1.00
-    peer trust (ingested shares): 2 senders talking about 34 people (top: berta 1.00, filip 1.00, macink 1.00, martin 1.00, terka 1.00)
+    feed: [1d5d31e82e5814ea856946ec1577abf4814973568a9b00e116b49dcb8da376f7] magda (tags: hr, inspiration, marathon, wellness) "🏃\u200d♀️ Yesterday I crossed the marathon finish line and felt the same exhilaration I get when..."
+    feed: [0210f0970574f4ff02cb4b05c9796697026c369de1c22142c1f1e967c0b19d8a] bohumil (tags: conspiracy, health, technology) "Friends, the pattern is unmistakable. Since the rollout of 5G towers, a surge of reported headaches,..."
+    feed: [a343ed7a6dbd5754d9ef516732fcc6b5e157630c0c73aab495df4a71435ea92f] lucas (tags: finance, rocket, trading) "🚀💥 Rocket Guy just announced the next heavy‑lift launch – the fundamentals are strong, the..."
+    feed: [d10ad1e0e88b46774c3ada9a1ee5772dd02051fc97ed1351af1ae33245b04308] standa (tags: comedy, cycling, satire, tech) "Just tried the Elon‑Starship‑Cycle on my way to the coffee shop. Turns out 150\u202fMJ of methane m..."
+    feed: [1fa138320546974236888e51655d544e32a644f085656aac786ba55f0cdbd9bd] anna (tags: motherhood, nutrition, parenting, sleep) "Just got three solid hours of sleep with the little one 🙌— a tiny victory we’re celebrating w..."
+    trusts: elon 0.90, eva 0.90, magda 1.00, radek 0.90, vojta 1.00
+    peer trust (ingested shares): 2 senders talking about 34 people (top: don 1.00, elon 1.00, martin 1.00, nikola 1.00, pavel 1.00)
 - tomas:
-    feed: (empty)
-    trusts: macink 1.00, nikola 0.90, onka 0.90, pavel 0.90, tomas 0.90
-    peer trust (ingested shares): 2 senders talking about 30 people (top: dan 1.00, don 1.00, onka 1.00, petr 1.00, vojta 1.00)
+    feed: [1d5d31e82e5814ea856946ec1577abf4814973568a9b00e116b49dcb8da376f7] magda (tags: hr, inspiration, marathon, wellness) "🏃\u200d♀️ Yesterday I crossed the marathon finish line and felt the same exhilaration I get when..."
+    feed: [0210f0970574f4ff02cb4b05c9796697026c369de1c22142c1f1e967c0b19d8a] bohumil (tags: conspiracy, health, technology) "Friends, the pattern is unmistakable. Since the rollout of 5G towers, a surge of reported headaches,..."
+    feed: [a343ed7a6dbd5754d9ef516732fcc6b5e157630c0c73aab495df4a71435ea92f] lucas (tags: finance, rocket, trading) "🚀💥 Rocket Guy just announced the next heavy‑lift launch – the fundamentals are strong, the..."
+    feed: [d10ad1e0e88b46774c3ada9a1ee5772dd02051fc97ed1351af1ae33245b04308] standa (tags: comedy, cycling, satire, tech) "Just tried the Elon‑Starship‑Cycle on my way to the coffee shop. Turns out 150\u202fMJ of methane m..."
+    feed: [1fa138320546974236888e51655d544e32a644f085656aac786ba55f0cdbd9bd] anna (tags: motherhood, nutrition, parenting, sleep) "Just got three solid hours of sleep with the little one 🙌— a tiny victory we’re celebrating w..."
+    trusts: eva 0.90, macink 1.00, martina 0.90, onka 0.90, vojta 0.90
+    peer trust (ingested shares): 2 senders talking about 30 people (top: bohumil 1.00, lucas 1.00, lucie 1.00, onka 1.00, petr 1.00)
 - vera:
-    feed: (empty)
-    trusts: hana 1.00, macink 1.00, michaela 1.00, onka 1.00, vera 1.00
-    peer trust (ingested shares): 3 senders talking about 33 people (top: elon 1.00, macink 1.00, martin 1.00, nikola 1.00, vera 1.00)
+    feed: [1d5d31e82e5814ea856946ec1577abf4814973568a9b00e116b49dcb8da376f7] magda (tags: hr, inspiration, marathon, wellness) "🏃\u200d♀️ Yesterday I crossed the marathon finish line and felt the same exhilaration I get when..."
+    feed: [0210f0970574f4ff02cb4b05c9796697026c369de1c22142c1f1e967c0b19d8a] bohumil (tags: conspiracy, health, technology) "Friends, the pattern is unmistakable. Since the rollout of 5G towers, a surge of reported headaches,..."
+    feed: [a343ed7a6dbd5754d9ef516732fcc6b5e157630c0c73aab495df4a71435ea92f] lucas (tags: finance, rocket, trading) "🚀💥 Rocket Guy just announced the next heavy‑lift launch – the fundamentals are strong, the..."
+    feed: [d10ad1e0e88b46774c3ada9a1ee5772dd02051fc97ed1351af1ae33245b04308] standa (tags: comedy, cycling, satire, tech) "Just tried the Elon‑Starship‑Cycle on my way to the coffee shop. Turns out 150\u202fMJ of methane m..."
+    feed: [1fa138320546974236888e51655d544e32a644f085656aac786ba55f0cdbd9bd] anna (tags: motherhood, nutrition, parenting, sleep) "Just got three solid hours of sleep with the little one 🙌— a tiny victory we’re celebrating w..."
+    trusts: bohumil 1.00, macink 1.00, martina 1.00, onka 1.00, vera 1.00
+    peer trust (ingested shares): 3 senders talking about 33 people (top: bohumil 1.00, don 1.00, elon 1.00, filip 1.00, vojta 1.00)
 - vojta:
-    feed: (empty)
-    trusts: don 1.00, hana 1.00, michaela 1.00, nikola 1.00, onka 1.00
-    peer trust (ingested shares): 2 senders talking about 33 people (top: dan 1.00, don 1.00, lucas 1.00, onka 1.00, vojta 1.00)
+    feed: [1d5d31e82e5814ea856946ec1577abf4814973568a9b00e116b49dcb8da376f7] magda (tags: hr, inspiration, marathon, wellness) "🏃\u200d♀️ Yesterday I crossed the marathon finish line and felt the same exhilaration I get when..."
+    feed: [0210f0970574f4ff02cb4b05c9796697026c369de1c22142c1f1e967c0b19d8a] bohumil (tags: conspiracy, health, technology) "Friends, the pattern is unmistakable. Since the rollout of 5G towers, a surge of reported headaches,..."
+    feed: [a343ed7a6dbd5754d9ef516732fcc6b5e157630c0c73aab495df4a71435ea92f] lucas (tags: finance, rocket, trading) "🚀💥 Rocket Guy just announced the next heavy‑lift launch – the fundamentals are strong, the..."
+    feed: [d10ad1e0e88b46774c3ada9a1ee5772dd02051fc97ed1351af1ae33245b04308] standa (tags: comedy, cycling, satire, tech) "Just tried the Elon‑Starship‑Cycle on my way to the coffee shop. Turns out 150\u202fMJ of methane m..."
+    feed: [1fa138320546974236888e51655d544e32a644f085656aac786ba55f0cdbd9bd] anna (tags: motherhood, nutrition, parenting, sleep) "Just got three solid hours of sleep with the little one 🙌— a tiny victory we’re celebrating w..."
+    trusts: barbara 1.00, don 1.00, michaela 1.00, onka 1.00, vojta 1.00
+    peer trust (ingested shares): 2 senders talking about 33 people (top: bohumil 1.00, dan 1.00, filip 1.00, michaela 1.00, pavel 1.00)
 - zdenek:
-    feed: (empty)
-    trusts: bohumil 1.00, filip 1.00, nikola 1.00, onka 1.00, zdenek 1.00
-    peer trust (ingested shares): 1 senders talking about 24 people (top: berta 0.95, filip 0.93, macink 1.00, michaela 0.90, onka 1.00)
+    feed: [1d5d31e82e5814ea856946ec1577abf4814973568a9b00e116b49dcb8da376f7] magda (tags: hr, inspiration, marathon, wellness) "🏃\u200d♀️ Yesterday I crossed the marathon finish line and felt the same exhilaration I get when..."
+    feed: [0210f0970574f4ff02cb4b05c9796697026c369de1c22142c1f1e967c0b19d8a] bohumil (tags: conspiracy, health, technology) "Friends, the pattern is unmistakable. Since the rollout of 5G towers, a surge of reported headaches,..."
+    feed: [a343ed7a6dbd5754d9ef516732fcc6b5e157630c0c73aab495df4a71435ea92f] lucas (tags: finance, rocket, trading) "🚀💥 Rocket Guy just announced the next heavy‑lift launch – the fundamentals are strong, the..."
+    feed: [d10ad1e0e88b46774c3ada9a1ee5772dd02051fc97ed1351af1ae33245b04308] standa (tags: comedy, cycling, satire, tech) "Just tried the Elon‑Starship‑Cycle on my way to the coffee shop. Turns out 150\u202fMJ of methane m..."
+    feed: [1fa138320546974236888e51655d544e32a644f085656aac786ba55f0cdbd9bd] anna (tags: motherhood, nutrition, parenting, sleep) "Just got three solid hours of sleep with the little one 🙌— a tiny victory we’re celebrating w..."
+    trusts: bohumil 1.00, filip 1.00, macink 1.00, nikola 1.00, onka 1.00
+    peer trust (ingested shares): 1 senders talking about 24 people (top: berta 0.95, filip 0.93, macink 1.00, martin 0.90, onka 1.00)
 - zuzka:
     feed: [1d5d31e82e5814ea856946ec1577abf4814973568a9b00e116b49dcb8da376f7] magda (tags: hr, inspiration, marathon, wellness) "🏃\u200d♀️ Yesterday I crossed the marathon finish line and felt the same exhilaration I get when..."
     feed: [0210f0970574f4ff02cb4b05c9796697026c369de1c22142c1f1e967c0b19d8a] bohumil (tags: conspiracy, health, technology) "Friends, the pattern is unmistakable. Since the rollout of 5G towers, a surge of reported headaches,..."
@@ -504,104 +668,13 @@ Each persona's top feed page and strongest trust entries at run end.
     feed: [d10ad1e0e88b46774c3ada9a1ee5772dd02051fc97ed1351af1ae33245b04308] standa (tags: comedy, cycling, satire, tech) "Just tried the Elon‑Starship‑Cycle on my way to the coffee shop. Turns out 150\u202fMJ of methane m..."
     feed: [1fa138320546974236888e51655d544e32a644f085656aac786ba55f0cdbd9bd] anna (tags: motherhood, nutrition, parenting, sleep) "Just got three solid hours of sleep with the little one 🙌— a tiny victory we’re celebrating w..."
     trusts: berta 1.00, macink 1.00, martin 1.00, radek 0.95, zuzka 1.00
-    peer trust (ingested shares): 6 senders talking about 37 people (top: honza 1.00, magda 1.00, oldrich 1.00, radim 1.00, zuzka 1.00)
+    peer trust (ingested shares): 6 senders talking about 37 people (top: berta 1.00, kveta 1.00, michaela 1.00, petr 1.00, standa 1.00)
 
 ## Invariants
 
 - trust values: no NaNs
 - mute list versions: monotonic
 - trust-share ingestion (ADR 0028): observed for 48 persona(s): [dan elon don filip macink hana lucie petr zuzka onka vera bohumil martina barbara tomas eva jiri radim sarka pavel michaela oldrich berta kveta martin kristyna vojta lenka honza jana karel terka standa magda franta nikola radek ilona zdenek alzbeta simon lucas pavla emil radka anna josef dagmar]
-- ALERT: health check failed to run: onka: morning feed read: post: count reposts: context deadline exceeded
-- ALERT: health check failed to run: vera: morning feed read: begin tx: context deadline exceeded
-- ALERT: health check failed to run: klara: morning feed read: begin tx: context deadline exceeded
-- ALERT: health check failed to run: bohumil: morning feed read: begin tx: context deadline exceeded
-- ALERT: health check failed to run: martina: morning feed read: begin tx: context deadline exceeded
-- ALERT: health check failed to run: barbara: morning feed read: begin tx: context deadline exceeded
-- ALERT: health check failed to run: tomas: morning feed read: begin tx: context deadline exceeded
-- ALERT: health check failed to run: eva: morning feed read: begin tx: context deadline exceeded
-- ALERT: health check failed to run: jiri: morning feed read: begin tx: context deadline exceeded
-- ALERT: health check failed to run: radim: morning feed read: begin tx: context deadline exceeded
-- ALERT: health check failed to run: sarka: morning feed read: begin tx: context deadline exceeded
-- ALERT: health check failed to run: pavel: morning feed read: begin tx: context deadline exceeded
-- ALERT: health check failed to run: michaela: morning feed read: begin tx: context deadline exceeded
-- ALERT: health check failed to run: oldrich: morning feed read: begin tx: context deadline exceeded
-- ALERT: health check failed to run: berta: morning feed read: begin tx: context deadline exceeded
-- ALERT: health check failed to run: kveta: morning feed read: begin tx: context deadline exceeded
-- ALERT: health check failed to run: martin: morning feed read: begin tx: context deadline exceeded
-- ALERT: health check failed to run: kristyna: morning feed read: begin tx: context deadline exceeded
-- ALERT: health check failed to run: vojta: morning feed read: begin tx: context deadline exceeded
-- ALERT: health check failed to run: lenka: morning feed read: begin tx: context deadline exceeded
-- ALERT: health check failed to run: honza: morning feed read: begin tx: context deadline exceeded
-- ALERT: health check failed to run: jana: morning feed read: begin tx: context deadline exceeded
-- ALERT: health check failed to run: karel: morning feed read: begin tx: context deadline exceeded
-- ALERT: health check failed to run: terka: morning feed read: begin tx: context deadline exceeded
-- ALERT: health check failed to run: standa: morning feed read: begin tx: context deadline exceeded
-- ALERT: health check failed to run: magda: morning feed read: begin tx: context deadline exceeded
-- ALERT: health check failed to run: franta: morning feed read: begin tx: context deadline exceeded
-- ALERT: health check failed to run: nikola: morning feed read: begin tx: context deadline exceeded
-- ALERT: health check failed to run: radek: morning feed read: begin tx: context deadline exceeded
-- ALERT: health check failed to run: ilona: morning feed read: begin tx: context deadline exceeded
-- ALERT: health check failed to run: zdenek: morning feed read: begin tx: context deadline exceeded
-- ALERT: health check failed to run: alzbeta: morning feed read: begin tx: context deadline exceeded
-- ALERT: health check failed to run: simon: morning feed read: begin tx: context deadline exceeded
-- ALERT: health check failed to run: lucas: morning feed read: begin tx: context deadline exceeded
-- ALERT: health check failed to run: pavla: morning feed read: begin tx: context deadline exceeded
-- ALERT: health check failed to run: emil: morning feed read: begin tx: context deadline exceeded
-- ALERT: health check failed to run: radka: morning feed read: begin tx: context deadline exceeded
-- ALERT: health check failed to run: mirek: morning feed read: begin tx: context deadline exceeded
-- ALERT: health check failed to run: anna: morning feed read: begin tx: context deadline exceeded
-- ALERT: health check failed to run: josef: morning feed read: begin tx: context deadline exceeded
-- ALERT: health check failed to run: dagmar: morning feed read: begin tx: context deadline exceeded
-- ALERT: health check failed to run: dan: 843/843 label reads failed
-- ALERT: health check failed to run: elon: 843/843 label reads failed
-- ALERT: health check failed to run: don: 843/843 label reads failed
-- ALERT: health check failed to run: filip: 843/843 label reads failed
-- ALERT: health check failed to run: macink: 843/843 label reads failed
-- ALERT: health check failed to run: hana: 843/843 label reads failed
-- ALERT: health check failed to run: lucie: 843/843 label reads failed
-- ALERT: health check failed to run: petr: 843/843 label reads failed
-- ALERT: health check failed to run: zuzka: 843/843 label reads failed
-- ALERT: health check failed to run: onka: 843/843 label reads failed
-- ALERT: health check failed to run: vera: 843/843 label reads failed
-- ALERT: health check failed to run: klara: 843/843 label reads failed
-- ALERT: health check failed to run: bohumil: 843/843 label reads failed
-- ALERT: health check failed to run: martina: 843/843 label reads failed
-- ALERT: health check failed to run: barbara: 843/843 label reads failed
-- ALERT: health check failed to run: tomas: 843/843 label reads failed
-- ALERT: health check failed to run: eva: 843/843 label reads failed
-- ALERT: health check failed to run: jiri: 843/843 label reads failed
-- ALERT: health check failed to run: radim: 843/843 label reads failed
-- ALERT: health check failed to run: sarka: 843/843 label reads failed
-- ALERT: health check failed to run: pavel: 843/843 label reads failed
-- ALERT: health check failed to run: michaela: 843/843 label reads failed
-- ALERT: health check failed to run: oldrich: 843/843 label reads failed
-- ALERT: health check failed to run: berta: 843/843 label reads failed
-- ALERT: health check failed to run: kveta: 843/843 label reads failed
-- ALERT: health check failed to run: martin: 843/843 label reads failed
-- ALERT: health check failed to run: kristyna: 843/843 label reads failed
-- ALERT: health check failed to run: vojta: 843/843 label reads failed
-- ALERT: health check failed to run: lenka: 843/843 label reads failed
-- ALERT: health check failed to run: honza: 843/843 label reads failed
-- ALERT: health check failed to run: jana: 843/843 label reads failed
-- ALERT: health check failed to run: karel: 843/843 label reads failed
-- ALERT: health check failed to run: terka: 843/843 label reads failed
-- ALERT: health check failed to run: standa: 843/843 label reads failed
-- ALERT: health check failed to run: magda: 843/843 label reads failed
-- ALERT: health check failed to run: franta: 843/843 label reads failed
-- ALERT: health check failed to run: nikola: 843/843 label reads failed
-- ALERT: health check failed to run: radek: 843/843 label reads failed
-- ALERT: health check failed to run: ilona: 843/843 label reads failed
-- ALERT: health check failed to run: zdenek: 843/843 label reads failed
-- ALERT: health check failed to run: alzbeta: 843/843 label reads failed
-- ALERT: health check failed to run: simon: 843/843 label reads failed
-- ALERT: health check failed to run: lucas: 843/843 label reads failed
-- ALERT: health check failed to run: pavla: 843/843 label reads failed
-- ALERT: health check failed to run: emil: 843/843 label reads failed
-- ALERT: health check failed to run: radka: 843/843 label reads failed
-- ALERT: health check failed to run: mirek: 843/843 label reads failed
-- ALERT: health check failed to run: anna: 843/843 label reads failed
-- ALERT: health check failed to run: josef: 843/843 label reads failed
-- ALERT: health check failed to run: dagmar: 843/843 label reads failed
 - notifications per persona: map[alzbeta:0 anna:0 barbara:0 berta:0 bohumil:0 dagmar:0 dan:0 don:0 elon:0 emil:0 eva:0 filip:0 franta:0 hana:0 honza:0 ilona:0 jana:0 jiri:0 josef:0 karel:0 klara:0 kristyna:0 kveta:0 lenka:0 lucas:0 lucie:0 macink:0 magda:0 martin:0 martina:0 michaela:0 mirek:0 nikola:0 oldrich:0 onka:0 pavel:0 pavla:0 petr:0 radek:0 radim:0 radka:0 sarka:0 simon:0 standa:0 terka:0 tomas:0 vera:0 vojta:0 zdenek:0 zuzka:0]
 - notifications per hour: map[alzbeta:map[] anna:map[] barbara:map[] berta:map[] bohumil:map[] dagmar:map[] dan:map[] don:map[] elon:map[] emil:map[] eva:map[] filip:map[] franta:map[] hana:map[] honza:map[] ilona:map[] jana:map[] jiri:map[] josef:map[] karel:map[] klara:map[] kristyna:map[] kveta:map[] lenka:map[] lucas:map[] lucie:map[] macink:map[] magda:map[] martin:map[] martina:map[] michaela:map[] mirek:map[] nikola:map[] oldrich:map[] onka:map[] pavel:map[] pavla:map[] petr:map[] radek:map[] radim:map[] radka:map[] sarka:map[] simon:map[] standa:map[] terka:map[] tomas:map[] vera:map[] vojta:map[] zdenek:map[] zuzka:map[]]
-- engine errors by module: map[comment:9 moderation:36 post:44]
+- engine errors by module: map[comment:9 moderation:36 post:92]
