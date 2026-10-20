@@ -43,6 +43,11 @@ const (
 	// graph's genuinely low entries fall through, high enough that a
 	// known-but-cold author (a 0.1 from one old rating) is not erased.
 	defaultDistrustFloor = 0.15
+	// derivedAgreeSplitMin/Max clamp the pool-derived AgreeSplit default
+	// (ADR 0033): the split tilts toward the viewer's bigger agree pool
+	// but can never monopolize either side.
+	derivedAgreeSplitMin = 0.25
+	derivedAgreeSplitMax = 0.75
 	// authorSpreadSlots is how many of the last slots a repeated
 	// author skips ahead over (the ticket's "~3").
 	authorSpreadSlots = 3
@@ -211,8 +216,14 @@ func (p *Post) buildFeed(ctx context.Context, notes []network.Note, req FeedRank
 	if distrustFloor <= 0 {
 		distrustFloor = defaultDistrustFloor
 	}
+	// AgreeSplit: an explicit number in (0,1) wins exactly as it
+	// always has; a value at or beyond 1 re-centers to 0.5 (outside
+	// (0,1) is meaningless). An omitted (zero/negative) split is no
+	// longer a flat 0.5-for-everyone — it derives from the viewer's
+	// actual pool sizes once the pools exist (below, ADR 0033).
 	agreeSplit := req.AgreeSplit
-	if agreeSplit <= 0 || agreeSplit >= 1 {
+	deriveSplit := agreeSplit <= 0
+	if agreeSplit >= 1 {
 		agreeSplit = 0.5
 	}
 
@@ -364,6 +375,32 @@ func (p *Post) buildFeed(ctx context.Context, notes []network.Note, req FeedRank
 	byScore(pools[PoolDistrusted])
 	byPrediction(pools[PoolBoD])
 	byPrediction(pools[PoolStranger])
+
+	// The derived AgreeSplit (ADR 0033): when the request omits the
+	// dial, the default centers on the viewer's actual agree-pool
+	// sizes instead of 0.5-for-everyone — a viewer whose lean history
+	// leaves one side chronically unfilled stops receiving a page
+	// whose quota degenerates into backfill. Clamped to
+	// [0.25, 0.75] so the split can tilt toward the bigger pool but
+	// never monopolize either side; an explicit client number never
+	// reaches this branch and wins exactly as before.
+	if deriveSplit {
+		agreePool, disagreePool := len(pools[PoolRatedGood]), len(pools[PoolDisagreeing])
+		switch {
+		case agreePool+disagreePool == 0:
+			// No rated candidates at all: the flat 0.5 default —
+			// there is no pool shape to derive from.
+			agreeSplit = 0.5
+		default:
+			agreeSplit = float64(agreePool) / float64(agreePool+disagreePool)
+			if agreeSplit < derivedAgreeSplitMin {
+				agreeSplit = derivedAgreeSplitMin
+			}
+			if agreeSplit > derivedAgreeSplitMax {
+				agreeSplit = derivedAgreeSplitMax
+			}
+		}
+	}
 
 	// Quotas: explicit Quotas win when the map carries any recognized
 	// pool; otherwise the default split derived from BoDShare and

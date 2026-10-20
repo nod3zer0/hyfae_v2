@@ -582,3 +582,113 @@ func TestPost_FeedBuilderStanceModelSortsUnrated(t *testing.T) {
 		t.Errorf("second = %q, want eve's %q", feed.Posts[1].Note.ID, eves)
 	}
 }
+
+// seedAgreePools builds a viewer whose tag window holds nAgree
+// crowd-agreeing and nDisagree crowd-disagreeing posts — one
+// distinct author each, all rated at 0.8 quality (above the floor),
+// none rated by the viewer herself, so the pools are exactly the
+// crowd-sign splits and nothing personal interferes.
+func seedAgreePools(t *testing.T, nAgree, nDisagree int) (*user, []string, []string) {
+	t.Helper()
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	var agreeing, disagreeing []string
+	for i := 0; i < nAgree+nDisagree; i++ {
+		author := newUser(t, net)
+		id := mustCreateAt(t, author, fmt.Sprintf("post #%d", i), "golang")
+		sign := 0.5
+		if i >= nAgree {
+			sign = -0.5
+			disagreeing = append(disagreeing, id)
+		} else {
+			agreeing = append(agreeing, id)
+		}
+		rateAs(t, alice, id, "r1", author.pubkey(), 0.8, sign)
+	}
+	return alice, agreeing, disagreeing
+}
+
+// countFromIDs counts how many page posts come from the id set.
+func countFromIDs(posts []post.PostWithEngagement, ids []string) int {
+	set := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		set[id] = true
+	}
+	n := 0
+	for _, p := range posts {
+		if set[p.Note.ID] {
+			n++
+		}
+	}
+	return n
+}
+
+// TestPost_FeedBuilderDerivedAgreeSplitShiftsWithPools pins ADR
+// 0033's derived default: an omitted AgreeSplit centers on the
+// viewer's actual pool sizes instead of 0.5-for-everyone, so a
+// 6:2 pool shape composes a 3:1 page rather than the flat 2:2 —
+// the quota no longer degenerates into backfill for the thin side.
+func TestPost_FeedBuilderDerivedAgreeSplitShiftsWithPools(t *testing.T) {
+	alice, agreeing, disagreeing := seedAgreePools(t, 6, 2)
+
+	var feed post.FeedResponse
+	alice.handle(t, "feed", post.FeedRequest{Tag: "golang", Limit: 4, Rank: &post.FeedRankParams{}}, &feed)
+	if len(feed.Posts) != 4 {
+		t.Fatalf("builder returned %d posts, want 4", len(feed.Posts))
+	}
+	if got := countFromIDs(feed.Posts, agreeing); got != 3 {
+		t.Errorf("agreeing posts on page = %d, want 3 (derived 0.75 split tilts to the bigger pool)", got)
+	}
+	if got := countFromIDs(feed.Posts, disagreeing); got != 1 {
+		t.Errorf("disagreeing posts on page = %d, want 1", got)
+	}
+}
+
+// TestPost_FeedBuilderExplicitAgreeSplitWins pins the override half:
+// an explicit client number composes exactly what it always
+// composed — 0.5 stays the flat 2:2 even over lopsided pools, and a
+// value outside (0,1) re-centers to 0.5 as before. The derived
+// default never reaches an explicit request.
+func TestPost_FeedBuilderExplicitAgreeSplitWins(t *testing.T) {
+	alice, agreeing, disagreeing := seedAgreePools(t, 6, 2)
+
+	for _, split := range []float64{0.5, 2.0} {
+		var feed post.FeedResponse
+		alice.handle(t, "feed", post.FeedRequest{Tag: "golang", Limit: 4, Rank: &post.FeedRankParams{AgreeSplit: split}}, &feed)
+		if len(feed.Posts) != 4 {
+			t.Fatalf("split %v: builder returned %d posts, want 4", split, len(feed.Posts))
+		}
+		if got := countFromIDs(feed.Posts, agreeing); got != 2 {
+			t.Errorf("split %v: agreeing posts on page = %d, want 2 (explicit dial wins)", split, got)
+		}
+		if got := countFromIDs(feed.Posts, disagreeing); got != 2 {
+			t.Errorf("split %v: disagreeing posts on page = %d, want 2", split, got)
+		}
+	}
+}
+
+// TestPost_FeedBuilderDerivedSplitClampsAtEmptyPool pins the clamp:
+// with one agree pool entirely empty the raw ratio is 0 (or 1), and
+// the clamp holds the split at the bound instead of letting the
+// quota degenerate — the page still fills from whichever pool exists.
+func TestPost_FeedBuilderDerivedSplitClampsAtEmptyPool(t *testing.T) {
+	alice, _, disagreeing := seedAgreePools(t, 0, 4)
+	var feed post.FeedResponse
+	alice.handle(t, "feed", post.FeedRequest{Tag: "golang", Limit: 4, Rank: &post.FeedRankParams{}}, &feed)
+	if len(feed.Posts) != 4 {
+		t.Fatalf("empty agree pool: builder returned %d posts, want a full page of 4", len(feed.Posts))
+	}
+	if got := countFromIDs(feed.Posts, disagreeing); got != 4 {
+		t.Errorf("empty agree pool: disagreeing posts on page = %d, want 4", got)
+	}
+
+	alice2, agreeing, _ := seedAgreePools(t, 4, 0)
+	var feed2 post.FeedResponse
+	alice2.handle(t, "feed", post.FeedRequest{Tag: "golang", Limit: 4, Rank: &post.FeedRankParams{}}, &feed2)
+	if len(feed2.Posts) != 4 {
+		t.Fatalf("empty disagree pool: builder returned %d posts, want a full page of 4", len(feed2.Posts))
+	}
+	if got := countFromIDs(feed2.Posts, agreeing); got != 4 {
+		t.Errorf("empty disagree pool: agreeing posts on page = %d, want 4", got)
+	}
+}

@@ -1,7 +1,7 @@
 # 04: Omitted AgreeSplit derives from the viewer's pool sizes
 
 Type: task
-Status: open
+Status: done
 
 When the request omits `AgreeSplit` (zero), the server derives the
 default from the viewer's actual pool sizes instead of the fixed
