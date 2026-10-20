@@ -94,3 +94,20 @@ FROM ratings
 WHERE rater_pubkey = ? AND source = 'compass'
 GROUP BY author_pubkey
 ORDER BY author_pubkey ASC;
+
+-- name: AvgAgreementByTagAuthor :many
+-- The feed builder's stance model, per-tag tier (ADR 0033): self's
+-- own average stated agreement with each rated author PER TAG. One
+-- grouped read per composed feed call, never a per-post loop. ADR
+-- 0009's amendment holds in full -- the average aggregates only
+-- ratings this node itself stated and stays a viewer-local sort key:
+-- never rendered, never propagated, never an input to trust.
+-- Explicit ratings only ('compass' source), same reason as
+-- AvgAgreementByAuthor: a derived repost/reaction row is the wire's
+-- implicit lean, not a stated one.
+SELECT nt.tag AS tag, r.author_pubkey AS author_pubkey, AVG(r.agreement) AS avg_agreement
+FROM ratings r
+JOIN note_tags nt ON nt.note_id = r.post_id
+WHERE r.rater_pubkey = ? AND r.source = 'compass'
+GROUP BY nt.tag, r.author_pubkey
+ORDER BY nt.tag ASC, r.author_pubkey ASC;

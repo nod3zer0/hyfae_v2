@@ -67,9 +67,10 @@ its purest form). A post the viewer has not rated joins by
 *predicted* agreement: the personal stance model, one grouped
 query per feed call over the viewer's own rating history, yielding
 per (tag, author) average agreement with the fallback ladder
-author-in-tag, author-any-tag, tag mean, 0. Unrated posts order by
-`abs(prediction)` descending — the ones the model is most confident
-about, either way, come first.
+author-in-tag, author-any-tag, none (a tag-wide mean is constant
+across the feed's candidates and cannot order anything). Unrated
+posts order by `abs(prediction)` descending — the ones the model is
+most confident about, either way, come first.
 
 **The omitted AgreeSplit default is derived, and the client dial
 still wins.** When the request omits `AgreeSplit`, the server

@@ -2,6 +2,7 @@ package post
 
 import (
 	"context"
+	"math"
 	"sort"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
@@ -79,6 +80,72 @@ type builderNote struct {
 	// re-query the engine. Neutral 0.5 for an author absent from the
 	// graph — Known absent means unknown, never a lying zero.
 	trust float64
+	// pred / predKnown carry the stance model's predicted agreement
+	// (ADR 0033): the viewer's expected lean toward this post's author
+	// under the tag set, from the viewer's own stated rating history.
+	// A private sort key — never rendered, never propagated (ADR 0009's
+	// amendment); predKnown false is the cold model, prediction 0.
+	pred      float64
+	predKnown bool
+	// ownRated / ownAgree are the viewer's own rating of THIS post
+	// (ADR 0033): the strongest lean signal there is — what the viewer
+	// actually stated beats both the crowd's average and the model's
+	// prediction for the author.
+	ownRated bool
+	ownAgree float64
+}
+
+// stanceModel is the viewer's own agreement history (ADR 0033): the
+// per-(tag, author) and per-author averages of agreements THIS viewer
+// stated. Built once per composed feed call; viewer-local and private
+// by construction — the ADR 0009 amendment's whole point is that this
+// never leaves the feed's own ordering.
+type stanceModel struct {
+	byTagAuthor map[string]map[string]float64
+	byAuthor    map[string]float64
+}
+
+// predict returns the viewer's expected agreement with author under
+// tagSet: the per-(tag, author) average for the first set tag that has
+// one (set order is request priority), else the per-author average,
+// else not found. Not found is the cold model — the caller falls back
+// to the crowd's average, exactly the pre-0033 behavior.
+func (s *stanceModel) predict(tagSet []string, author string) (float64, bool) {
+	if s == nil {
+		return 0, false
+	}
+	for _, tag := range tagSet {
+		if m := s.byTagAuthor[tag]; m != nil {
+			if v, ok := m[author]; ok {
+				return v, true
+			}
+		}
+	}
+	if v, ok := s.byAuthor[author]; ok {
+		return v, true
+	}
+	return 0, false
+}
+
+// loadStances reads the viewer's own agreement history for the stance
+// model's two tiers. Each tier degrades independently (an empty tier
+// is simply absent); both empty or both failed returns nil — the cold
+// model, the pre-0033 crowd-only behavior.
+func (p *Post) loadStances(ctx context.Context) *stanceModel {
+	if p.ratings == nil {
+		return nil
+	}
+	s := &stanceModel{}
+	if byTagAuthor, err := p.ratings.AvgAgreementByTagAuthor(ctx, p.self); err == nil && len(byTagAuthor) > 0 {
+		s.byTagAuthor = byTagAuthor
+	}
+	if byAuthor, err := p.ratings.AvgAgreementByAuthor(ctx, p.self); err == nil && len(byAuthor) > 0 {
+		s.byAuthor = byAuthor
+	}
+	if s.byTagAuthor == nil && s.byAuthor == nil {
+		return nil
+	}
+	return s
 }
 
 // authorTrust resolves the viewer's trust in pubkey under tagSet: the
@@ -179,6 +246,12 @@ func (p *Post) buildFeed(ctx context.Context, notes []network.Note, req FeedRank
 			return capFeed(notes, limit)
 		}
 	}
+	// The stance model (ADR 0033): the viewer's own stated agreement
+	// history, per (tag, author) and per author. Viewer-local and
+	// private — its only consumer is this feed's order (ADR 0009's
+	// amendment); a failed or empty read is the old crowd-only
+	// behavior, never a failed feed.
+	stances := p.loadStances(ctx)
 
 	classed := make([]builderNote, len(notes))
 	for i, n := range notes {
@@ -187,6 +260,19 @@ func (p *Post) buildFeed(ctx context.Context, notes []network.Note, req FeedRank
 			b.rated = true
 			b.quality = sum.AvgQuality
 			b.agree = sum.AvgAgreement
+		}
+		// The viewer's own rating of THIS post (ADR 0033): a point
+		// read per window post, the SummaryForPosts loop precedent —
+		// the window bounds it at 30. ErrNotFound (the common case,
+		// not rated) is not an error here.
+		if p.ratings != nil {
+			if own, err := p.ratings.Get(ctx, n.ID, p.self); err == nil {
+				b.ownRated = true
+				b.ownAgree = own.Agreement
+			}
+		}
+		if v, ok := stances.predict(tagSet, n.Author.Node.Pubkey); ok {
+			b.pred, b.predKnown = v, true
 		}
 		// in-graph defaults true: with no trust graph configured
 		// (storeless, or nothing ingested yet) the BoD pool is the
@@ -215,6 +301,17 @@ func (p *Post) buildFeed(ctx context.Context, notes []network.Note, req FeedRank
 		PoolDistrusted:  {},
 	}
 	for _, b := range classed {
+		// The agree-axis lean (ADR 0033): the viewer's own stated
+		// agreement with THIS post first, then the stance model's
+		// prediction for its author, and only then the crowd's average —
+		// the viewer's lean always outranks the room's.
+		lean := b.agree
+		if b.predKnown {
+			lean = b.pred
+		}
+		if b.ownRated {
+			lean = b.ownAgree
+		}
 		switch {
 		// The distrust gate comes first (ADR 0033): a below-floor
 		// author's posts are demoted regardless of their own ratings —
@@ -230,7 +327,7 @@ func (p *Post) buildFeed(ctx context.Context, notes []network.Note, req FeedRank
 			pools[PoolStranger] = append(pools[PoolStranger], b)
 		case b.quality < floor:
 			pools[PoolRatedBad] = append(pools[PoolRatedBad], b)
-		case b.agree < 0:
+		case lean < 0:
 			pools[PoolDisagreeing] = append(pools[PoolDisagreeing], b)
 		default:
 			pools[PoolRatedGood] = append(pools[PoolRatedGood], b)
@@ -241,9 +338,10 @@ func (p *Post) buildFeed(ctx context.Context, notes []network.Note, req FeedRank
 	// score — (1-trustShare)*avgQuality + trustShare*trustInAuthor — so
 	// trust in the author and the post's ratings combine; TrustShare 0
 	// is exactly the old quality-only order. The unrated pools rank by
-	// author trust desc (trust is the only signal they carry); ties
-	// keep the input recency order through the stable sort, so a
-	// stranger-only graph still composes as before.
+	// prediction confidence first (abs(pred) desc — the ones the stance
+	// model is most sure about, either way, come first) with author
+	// trust as the tiebreak, so a cold model degrades to pure trust
+	// order and a trust-neutral graph to recency (stable sort).
 	byScore := func(s []builderNote) {
 		sort.SliceStable(s, func(i, j int) bool {
 			si := (1-trustShare)*s[i].quality + trustShare*s[i].trust
@@ -251,15 +349,21 @@ func (p *Post) buildFeed(ctx context.Context, notes []network.Note, req FeedRank
 			return si > sj
 		})
 	}
-	byTrust := func(s []builderNote) {
-		sort.SliceStable(s, func(i, j int) bool { return s[i].trust > s[j].trust })
+	byPrediction := func(s []builderNote) {
+		sort.SliceStable(s, func(i, j int) bool {
+			ai, aj := math.Abs(s[i].pred), math.Abs(s[j].pred)
+			if ai != aj {
+				return ai > aj
+			}
+			return s[i].trust > s[j].trust
+		})
 	}
 	byScore(pools[PoolRatedGood])
 	byScore(pools[PoolDisagreeing])
 	byScore(pools[PoolRatedBad])
 	byScore(pools[PoolDistrusted])
-	byTrust(pools[PoolBoD])
-	byTrust(pools[PoolStranger])
+	byPrediction(pools[PoolBoD])
+	byPrediction(pools[PoolStranger])
 
 	// Quotas: explicit Quotas win when the map carries any recognized
 	// pool; otherwise the default split derived from BoDShare and

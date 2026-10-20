@@ -82,6 +82,53 @@ func (q *Queries) AvgAgreementByAuthor(ctx context.Context, raterPubkey string) 
 	return items, nil
 }
 
+const avgAgreementByTagAuthor = `-- name: AvgAgreementByTagAuthor :many
+SELECT nt.tag AS tag, r.author_pubkey AS author_pubkey, AVG(r.agreement) AS avg_agreement
+FROM ratings r
+JOIN note_tags nt ON nt.note_id = r.post_id
+WHERE r.rater_pubkey = ? AND r.source = 'compass'
+GROUP BY nt.tag, r.author_pubkey
+ORDER BY nt.tag ASC, r.author_pubkey ASC
+`
+
+type AvgAgreementByTagAuthorRow struct {
+	Tag          string
+	AuthorPubkey string
+	AvgAgreement sql.NullFloat64
+}
+
+// The feed builder's stance model, per-tag tier (ADR 0033): self's
+// own average stated agreement with each rated author PER TAG. One
+// grouped read per composed feed call, never a per-post loop. ADR
+// 0009's amendment holds in full -- the average aggregates only
+// ratings this node itself stated and stays a viewer-local sort key:
+// never rendered, never propagated, never an input to trust.
+// Explicit ratings only ('compass' source), same reason as
+// AvgAgreementByAuthor: a derived repost/reaction row is the wire's
+// implicit lean, not a stated one.
+func (q *Queries) AvgAgreementByTagAuthor(ctx context.Context, raterPubkey string) ([]AvgAgreementByTagAuthorRow, error) {
+	rows, err := q.db.QueryContext(ctx, avgAgreementByTagAuthor, raterPubkey)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AvgAgreementByTagAuthorRow{}
+	for rows.Next() {
+		var i AvgAgreementByTagAuthorRow
+		if err := rows.Scan(&i.Tag, &i.AuthorPubkey, &i.AvgAgreement); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getRating = `-- name: GetRating :one
 SELECT post_id, rater_pubkey, author_pubkey, agreement, quality, created_at, source, source_event_id
 FROM ratings WHERE post_id = ? AND rater_pubkey = ?

@@ -482,3 +482,103 @@ func TestPost_FeedBuilderDistrustFloorCoversUnrated(t *testing.T) {
 			feed.Posts[0].Note.ID, bobs)
 	}
 }
+
+// rateAs saves a rating with full control over rater, author, and
+// source -- the stance model's tiers group by real author pubkeys and
+// count only the rater's own compass rows, which rateFor's fixed
+// "anyone" author cannot express.
+func rateAs(t *testing.T, u *user, postID, rater, author string, quality, agreement float64) {
+	t.Helper()
+	if err := u.store.Ratings().Save(context.Background(), repository.Rating{
+		PostID: postID, RaterPubkey: rater, AuthorPubkey: author,
+		Quality: quality, Agreement: agreement, CreatedAt: 100,
+	}); err != nil {
+		t.Fatalf("save rating: %v", err)
+	}
+}
+
+// TestPost_FeedBuilderOwnAgreementPoolsByOwnSign pins ADR 0033's
+// strongest lean: a post the viewer has rated pools by the viewer's
+// OWN agreement sign, even when the crowd leans the other way — the
+// pre-0033 behavior ignored the viewer's own rating in favor of the
+// crowd average.
+func TestPost_FeedBuilderOwnAgreementPoolsByOwnSign(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+	carol := newUser(t, net)
+
+	// Two crowd-agreeing, above-floor posts by different authors (same
+	// author would drag both through the stance model together). Alice
+	// rated bob's one DISagreeing herself; carol's she never touched.
+	own := mustCreateAt(t, bob, "alice disagrees with this one", "golang")
+	other := mustCreateAt(t, carol, "alice never rated this one", "golang")
+	rateAs(t, alice, own, "r1", bob.pubkey(), 0.8, 0.5)    // crowd: agreeing
+	rateAs(t, alice, other, "r1", carol.pubkey(), 0.8, 0.5) // crowd: agreeing
+	rateAs(t, alice, own, alice.pubkey(), bob.pubkey(), 0.8, -0.8) // alice: disagreeing
+
+	// All slots to the agreeing pool: the crowd-sign post fills the
+	// quota; alice's own-disagreed post only reaches the page through
+	// backfill, after it. (Under the old crowd-sign rule the own-rated
+	// post would fill the agreeing slot first — creation order.)
+	var feed post.FeedResponse
+	alice.handle(t, "feed", post.FeedRequest{Tag: "golang", Rank: &post.FeedRankParams{
+		Quotas: map[string]float64{"agreeing": 1.0},
+	}}, &feed)
+	if len(feed.Posts) != 2 {
+		t.Fatalf("builder returned %d posts, want 2", len(feed.Posts))
+	}
+	if feed.Posts[0].Note.ID != other {
+		t.Errorf("first = %q, want the crowd-agreeing %q (own-rated post pooled by alice's own negative sign)",
+			feed.Posts[0].Note.ID, other)
+	}
+}
+
+// TestPost_FeedBuilderStanceModelSortsUnrated pins the prediction
+// half: new unrated posts order by the stance model's confidence
+// (abs of the viewer's historical agreement with the author), trust
+// as tiebreak — the owner's "as I rate posts the app learns whom I
+// agree with, and uses that to sort new unrated posts".
+func TestPost_FeedBuilderStanceModelSortsUnrated(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+	eve := newUser(t, net)
+
+	// Equal trust for both authors, so trust cannot be the separator;
+	// alice's rating history is the only signal: she consistently
+	// agreed with bob (+0.9 avg) and mildly disagreed with eve (-0.3).
+	if err := alice.store.WoT().SaveSelfRating(context.Background(), "golang", bob.pubkey(), 0.6); err != nil {
+		t.Fatalf("save bob trust: %v", err)
+	}
+	if err := alice.store.WoT().SaveSelfRating(context.Background(), "golang", eve.pubkey(), 0.6); err != nil {
+		t.Fatalf("save eve trust: %v", err)
+	}
+	for i, agree := range []float64{0.9, 0.8, 1.0} {
+		old := mustCreateAt(t, bob, fmt.Sprintf("bob's rated #%d", i), "golang")
+		rateAs(t, alice, old, alice.pubkey(), bob.pubkey(), 0.5, agree)
+	}
+	for i, agree := range []float64{-0.2, -0.4} {
+		old := mustCreateAt(t, eve, fmt.Sprintf("eve's rated #%d", i), "golang")
+		rateAs(t, alice, old, alice.pubkey(), eve.pubkey(), 0.5, agree)
+	}
+
+	// Eve's NEW post is created first — recency would put it ahead.
+	eves := mustCreateAt(t, eve, "eve's new unrated", "golang")
+	bobs := mustCreateAt(t, bob, "bob's new unrated", "golang")
+
+	var feed post.FeedResponse
+	alice.handle(t, "feed", post.FeedRequest{Tag: "golang", Limit: 2, Rank: &post.FeedRankParams{
+		Quotas: map[string]float64{"bod": 1.0},
+	}}, &feed)
+	if len(feed.Posts) != 2 {
+		t.Fatalf("builder returned %d posts, want 2", len(feed.Posts))
+	}
+	if feed.Posts[0].Note.ID != bobs {
+		t.Errorf("first = %q, want bob's %q (stance model's |0.9| confidence beats eve's |0.3|, recency aside)",
+			feed.Posts[0].Note.ID, bobs)
+	}
+	if feed.Posts[1].Note.ID != eves {
+		t.Errorf("second = %q, want eve's %q", feed.Posts[1].Note.ID, eves)
+	}
+}

@@ -930,6 +930,13 @@ type RatingRepository interface {
 	// reaction carries the wire's implicit lean, not the rater's own
 	// stated agreement.
 	AvgAgreementByAuthor(ctx context.Context, rater string) (map[string]float64, error)
+	// AvgAgreementByTagAuthor is the stance model's per-tag tier (ADR
+	// 0033): rater's own average stated agreement per (tag, rated
+	// author). Same privacy stance as AvgAgreementByAuthor — rater's
+	// own stated values only — with one addition the ADR 0009
+	// amendment carries: its only consumer is a private sort key for
+	// the rater's own feed, so it is never rendered either.
+	AvgAgreementByTagAuthor(ctx context.Context, rater string) (map[string]map[string]float64, error)
 
 	// --- Implicit endorsement (spec Q6-Q9) ---
 

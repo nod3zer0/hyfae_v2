@@ -316,3 +316,61 @@ func TestRatings_ListByRaterJoinsExcerptAndTagsNewestFirst(t *testing.T) {
 		t.Fatalf("filtered rows = %+v, want exactly [old]", onlyOld)
 	}
 }
+
+func TestRatings_AvgAgreementByTagAuthorGroupsPerTagPerAuthor(t *testing.T) {
+	store := openTestStore(t)
+	ctx := context.Background()
+
+	// Two posts by author-a under golang (+0.5, -0.5 -> avg 0), one by
+	// author-b under golang (+1), one by author-a under mycology (+0.8):
+	// the per-(tag, author) grouping must keep the tags apart. A
+	// derived (repost) row and a stranger's row must not count --
+	// self's own stated values only, the stance model's whole privacy
+	// stance (ADR 0033).
+	for _, n := range []network.Note{
+		testNoteByAuthor("a1", "author-a", 100, "golang"),
+		testNoteByAuthor("a2", "author-a", 110, "golang"),
+		testNoteByAuthor("b1", "author-b", 120, "golang"),
+		testNoteByAuthor("a3", "author-a", 130, "mycology"),
+		testNoteByAuthor("a4", "author-a", 140, "golang"),
+	} {
+		if err := store.Notes().Save(ctx, n); err != nil {
+			t.Fatalf("Notes().Save: %v", err)
+		}
+	}
+	for _, rt := range []repository.Rating{
+		{PostID: "a1", RaterPubkey: "self", AuthorPubkey: "author-a", Agreement: 0.5, Quality: 0.5, CreatedAt: 100},
+		{PostID: "a2", RaterPubkey: "self", AuthorPubkey: "author-a", Agreement: -0.5, Quality: 0.5, CreatedAt: 110},
+		{PostID: "b1", RaterPubkey: "self", AuthorPubkey: "author-b", Agreement: 1.0, Quality: 0.5, CreatedAt: 120},
+		{PostID: "a3", RaterPubkey: "self", AuthorPubkey: "author-a", Agreement: 0.8, Quality: 0.5, CreatedAt: 130},
+		{PostID: "a4", RaterPubkey: "self", AuthorPubkey: "author-a", Agreement: 1.0, Quality: 0.5, CreatedAt: 140, Source: repository.RatingSourceRepost},
+		{PostID: "a1", RaterPubkey: "stranger", AuthorPubkey: "author-a", Agreement: -1.0, Quality: 0.5, CreatedAt: 150},
+	} {
+		if err := store.Ratings().Save(ctx, rt); err != nil {
+			t.Fatalf("Save %+v: %v", rt, err)
+		}
+	}
+
+	got, err := store.Ratings().AvgAgreementByTagAuthor(ctx, "self")
+	if err != nil {
+		t.Fatalf("AvgAgreementByTagAuthor: %v", err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("tags = %v, want exactly golang and mycology", got)
+	}
+	if v := got["golang"]["author-a"]; v != 0 {
+		t.Errorf("golang/author-a = %f, want 0 (average of +0.5 and -0.5)", v)
+	}
+	if v := got["golang"]["author-b"]; v != 1 {
+		t.Errorf("golang/author-b = %f, want 1", v)
+	}
+	if v := got["mycology"]["author-a"]; v != 0.8 {
+		t.Errorf("mycology/author-a = %f, want 0.8", v)
+	}
+	if _, ok := got["golang"]["author-a"]; !ok {
+		t.Errorf("golang/author-a missing: %+v", got["golang"])
+	}
+	if _, ok := got["golang"]["stranger"]; ok {
+		t.Errorf("stranger's rows leaked into self's stance model: %+v", got["golang"])
+	}
+}

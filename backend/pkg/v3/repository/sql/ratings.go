@@ -185,6 +185,30 @@ func (r *sqlRatingRepo) ListByRater(ctx context.Context, rater, person string, l
 	return out, nil
 }
 
+// AvgAgreementByTagAuthor is the feed builder's stance model, per-tag
+// tier (ADR 0033): self's own average stated agreement with each rated
+// author PER TAG. Viewer-local by construction -- it aggregates only
+// ratings this node itself stated, and its only consumer is ordering
+// this viewer's own feed: never rendered, never propagated, never an
+// input to trust (ADR 0009's amendment, quoted in the query).
+func (r *sqlRatingRepo) AvgAgreementByTagAuthor(ctx context.Context, rater string) (map[string]map[string]float64, error) {
+	rows, err := r.q.AvgAgreementByTagAuthor(ctx, rater)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]map[string]float64, len(rows))
+	for _, row := range rows {
+		if !row.AvgAgreement.Valid {
+			continue
+		}
+		if out[row.Tag] == nil {
+			out[row.Tag] = map[string]float64{}
+		}
+		out[row.Tag][row.AuthorPubkey] = row.AvgAgreement.Float64
+	}
+	return out, nil
+}
+
 // AvgAgreementByAuthor is the network map's agreement axis: self's own
 // explicit (compass) agreement averaged per rated author. Derived rows
 // (repost/reaction) are filtered out in the query — their agreement is

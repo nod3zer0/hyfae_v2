@@ -1,7 +1,7 @@
 # 03: Personal stance model pools and sorts by the viewer's own agreement
 
 Type: task
-Status: open
+Status: done
 
 Repository: one grouped query per feed call over the viewer's own
 ratings joined to note authors (and tags) — per (tag, author)
@@ -11,7 +11,7 @@ means as fallbacks. No per-id loops.
 Builder: pool membership for a post the viewer has rated uses the
 viewer's own agreement sign (not the crowd's AvgAgreement). An
 unrated post pools by predicted agreement — fallback ladder
-author-in-tag, author-any-tag, tag mean, 0 — and the BoD/stranger
+author-in-tag, author-any-tag, none — and the BoD/stranger
 pools order by abs(prediction) desc (most-confident first). The
 prediction is a private sort key: never on the wire card, never
 propagated (ADR 0009 amendment, ADR 0033).
