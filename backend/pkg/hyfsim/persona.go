@@ -123,3 +123,63 @@ func (p *Persona) close() {
 	_ = p.eng.Shutdown(context.Background())
 	_ = p.store.Close()
 }
+
+// strongestTag returns the persona's strongest interest tag: the modal
+// tag over their own rating history — the tags of the posts they chose
+// to engage with, the same history the composed feed's stance model
+// learns from — falling back to the modal tag over their own posts,
+// "" when the persona has neither yet. Ties break alphabetically so
+// the same store always composes the same feed. A failed read is no
+// tag, never a failed turn: the viewport falls back to the default
+// recency feed.
+func (p *Persona) strongestTag(ctx context.Context) string {
+	counts := map[string]int{}
+	rated, err := p.store.Ratings().ListByRater(ctx, p.Pubkey(), "", 1000)
+	switch {
+	case err == nil && len(rated) > 0:
+		for _, r := range rated {
+			for _, tag := range r.Tags {
+				counts[tag]++
+			}
+		}
+	default:
+		// No ratings to learn from (or the read failed): what the
+		// persona posts about is the remaining interest signal.
+		notes, err := p.store.Notes().ListByAuthor(ctx, p.Pubkey())
+		if err != nil {
+			return ""
+		}
+		for _, n := range notes {
+			if n.Kind != 1 {
+				continue // a comment rides its root's tags; interests are posts
+			}
+			for _, tag := range n.Tags {
+				counts[tag]++
+			}
+		}
+	}
+	best, bestN := "", 0
+	for tag, n := range counts {
+		if n > bestN || (n == bestN && tag < best) {
+			best, bestN = tag, n
+		}
+	}
+	return best
+}
+
+// composedFeedRequest is the viewport's post.feed request (ADR 0033's
+// measurement half): over the persona's strongest interest tag with
+// rank params left at every default — the defaults are exactly what a
+// run must exercise — or the bare recency feed when the persona has no
+// tag history yet. The returned tag names what was composed ("" for
+// the default feed) so the prompt header and the snapshot can say it.
+func (p *Persona) composedFeedRequest(ctx context.Context, limit int) (map[string]any, string) {
+	req := map[string]any{"limit": limit}
+	tag := p.strongestTag(ctx)
+	if tag == "" {
+		return req, ""
+	}
+	req["tag"] = tag
+	req["rank"] = map[string]any{}
+	return req, tag
+}

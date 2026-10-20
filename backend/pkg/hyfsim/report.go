@@ -493,7 +493,11 @@ func buildMetrics(ctx context.Context, world *World, cfg *Config, runDir string)
 				Blurred bool `json:"blurred"`
 			} `json:"posts"`
 		}
-		if err := p.ActJSON(ctx, "post", "feed", map[string]any{"limit": 5}, &feed); err != nil {
+		// The morning view reads the same composed feed the persona's
+		// own viewport reads (ADR 0033) — "the same post.feed the
+		// persona sees" is only true if it composes too.
+		feedReq, _ := p.composedFeedRequest(ctx, 5)
+		if err := p.ActJSON(ctx, "post", "feed", feedReq, &feed); err != nil {
 			m.Invariants.CheckErrors = append(m.Invariants.CheckErrors,
 				fmt.Sprintf("%s: morning feed read: %v", p.Name, err))
 		} else {

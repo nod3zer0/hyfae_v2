@@ -183,7 +183,11 @@ func (b *LLMBrain) observe(ctx context.Context, p *Persona, d *Driver) string {
 			NewComments    int     `json:"newComments"`
 		} `json:"posts"`
 	}
-	req := map[string]any{"limit": 10}
+	// The composed viewport (ADR 0033): the feed request carries rank
+	// params over the persona's strongest interest tag, all defaults —
+	// the run finally measures the builder, not the shared recency
+	// timeline that made every persona's page byte-identical in fame6.
+	req, composedTag := p.composedFeedRequest(ctx, 10)
 	if err := p.ActJSON(ctx, "post", "feed", req, &feed); err != nil {
 		_ = d.log.Append(Event{Kind: EventObserve, Persona: p.Name, Turn: d.turns.load(),
 			Module: "post", Op: "feed", Err: err.Error()})
@@ -203,6 +207,12 @@ func (b *LLMBrain) observe(ctx context.Context, p *Persona, d *Driver) string {
 	}
 
 	var sb strings.Builder
+	// The feed header says which tag was composed — the persona should
+	// know their viewport is theirs, ranked by their own trust and
+	// rating history, not the room's timeline.
+	if composedTag != "" && len(feed.Posts) > 0 {
+		fmt.Fprintf(&sb, "(composed for you from #%s, ranked by your trust in authors and your own agreement history)\n", composedTag)
+	}
 	seen := make([]string, 0, len(feed.Posts))
 	for i, post := range feed.Posts {
 		who := post.Note.Author.Node.Pubkey

@@ -28,7 +28,12 @@ func (d *Driver) writeSnapshot(ctx context.Context) error {
 		// walk renders blurred (an applied cw-*, ADR 0030) — the
 		// honored-warning evidence over time. Absent (older snapshots)
 		// reads as "none blurred", the honest zero for pre-change runs.
-		FeedBlurredIDs []string           `json:"feedBlurredIds,omitempty"`
+		FeedBlurredIDs []string `json:"feedBlurredIds,omitempty"`
+		// ComposedTag is the interest tag the feed page was composed
+		// over (ADR 0033); absent means the default recency feed — the
+		// persona had no tag history yet. FeedTopIds across personas
+		// with the same ComposedTag are the byte-identical check.
+		ComposedTag string `json:"composedTag,omitempty"`
 		TrustTop       map[string]float64 `json:"trustTop,omitempty"`
 		// PeerTrust is the accepted trust-share material (ADR 0028):
 		// what the persona's network rates whom. Nonzero senders and
@@ -63,8 +68,13 @@ func (d *Driver) writeSnapshot(ctx context.Context) error {
 				Blurred bool `json:"blurred"`
 			} `json:"posts"`
 		}
-		if err := p.ActJSON(ctx, "post", "feed",
-			map[string]any{"limit": 10}, &feed); err != nil {
+		// The composed viewport (ADR 0033): the snapshot reads the same
+		// composed tag feed the persona's own observation reads, so
+		// feedTopIds measures the builder's per-viewer output, not the
+		// shared recency page every persona got in fame6.
+		req, composedTag := p.composedFeedRequest(ctx, 10)
+		ps.ComposedTag = composedTag
+		if err := p.ActJSON(ctx, "post", "feed", req, &feed); err != nil {
 			// The failed read is recorded in the event log (below) so
 			// an empty feedTopIds in the snapshot is distinguishable
 			// from a genuinely empty feed in the morning report.

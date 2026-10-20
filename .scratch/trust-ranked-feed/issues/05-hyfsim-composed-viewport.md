@@ -1,7 +1,7 @@
 # 05: hyfsim viewport exercises the composed feed
 
 Type: task
-Status: open
+Status: done
 
 brain.go's observe (and snapshot.go's feed read) request the
 composed tag feed instead of the bare default: a `rank` param set
