@@ -172,10 +172,15 @@ func (b *LLMBrain) observe(ctx context.Context, p *Persona, d *Driver) string {
 					} `json:"node"`
 				} `json:"author"`
 			} `json:"note"`
-			NumRaters    int     `json:"numRaters"`
-			AvgQuality   float64 `json:"avgQuality"`
-			AvgAgreement float64 `json:"avgAgreement"`
-			Blurred      bool    `json:"blurred"`
+			NumRaters      int     `json:"numRaters"`
+			AvgQuality     float64 `json:"avgQuality"`
+			AvgAgreement   float64 `json:"avgAgreement"`
+			Blurred        bool    `json:"blurred"`
+			CommentCount   int     `json:"commentCount"`
+			RepostCount    int     `json:"repostCount"`
+			RepostedBySelf bool    `json:"repostedBySelf"`
+			Resurfaced     bool    `json:"resurfaced"`
+			NewComments    int     `json:"newComments"`
 		} `json:"posts"`
 	}
 	req := map[string]any{"limit": 10}
@@ -209,6 +214,19 @@ func (b *LLMBrain) observe(ctx context.Context, p *Persona, d *Driver) string {
 			compass = fmt.Sprintf(" [compass: %d raters, quality %.1f, agreement %.1f]",
 				post.NumRaters, post.AvgQuality, post.AvgAgreement)
 		}
+		if post.CommentCount > 0 {
+			compass += fmt.Sprintf(" [%d comments]", post.CommentCount)
+		}
+		if post.RepostCount > 0 {
+			compass += fmt.Sprintf(" [%d reposts]", post.RepostCount)
+		}
+		if post.RepostedBySelf {
+			compass += " [you reposted this]"
+		}
+		if post.Resurfaced {
+			compass += fmt.Sprintf(" [resurfaced: %d new comments since you last saw it]",
+				post.NewComments)
+		}
 		if q, ok := own[post.Note.ID]; ok {
 			compass += fmt.Sprintf(" [you rated: quality %.1f, agreement %+.1f]", q[0], q[1])
 		}
@@ -218,6 +236,9 @@ func (b *LLMBrain) observe(ctx context.Context, p *Persona, d *Driver) string {
 		compass += b.verdictMarker(ctx, p, d, post.Note.ID)
 		fmt.Fprintf(&sb, "%d. [%s] %s (tags: %s)%s\n    %q\n",
 			i+1, post.Note.ID, who, strings.Join(post.Note.Tags, ", "), compass, clip(post.Note.Content, 140))
+		if post.Resurfaced {
+			sb.WriteString(b.resurfacedComments(ctx, p, d, post.Note.ID))
+		}
 		seen = append(seen, post.Note.ID)
 	}
 	if sb.Len() == 0 {
@@ -238,6 +259,41 @@ func (b *LLMBrain) observe(ctx context.Context, p *Persona, d *Driver) string {
 			_ = d.log.Append(Event{Kind: EventObserve, Persona: p.Name, Turn: d.turns.load(),
 				Module: "post", Op: "markRead", Err: err.Error()})
 		}
+	}
+	return sb.String()
+}
+
+// resurfacedComments renders the tail of a resurfaced post's thread —
+// the "with some comments showing" half of requirement three: a post
+// coming back must show WHAT came back, or the persona sees a stranger
+// to its own past. The latest two comments only (prompt budget), each
+// by name the model can address. A failed read stays quiet — the
+// marker line above already says the discussion moved on.
+func (b *LLMBrain) resurfacedComments(ctx context.Context, p *Persona, d *Driver, postID string) string {
+	var list struct {
+		Comments []struct {
+			Content string `json:"content"`
+			Author  struct {
+				Node struct {
+					Pubkey string `json:"pubkey"`
+				} `json:"node"`
+			} `json:"author"`
+		} `json:"comments"`
+	}
+	if err := p.ActJSON(ctx, "comment", "list", map[string]any{"rootId": postID}, &list); err != nil || len(list.Comments) == 0 {
+		return ""
+	}
+	var sb strings.Builder
+	tail := list.Comments
+	if len(tail) > 2 {
+		tail = tail[len(tail)-2:]
+	}
+	for _, c := range tail {
+		who := c.Author.Node.Pubkey
+		if name := d.world.personaName(who); name != "" {
+			who = name
+		}
+		fmt.Fprintf(&sb, "      %s: %q\n", who, clip(c.Content, 100))
 	}
 	return sb.String()
 }
@@ -353,6 +409,7 @@ func (b *LLMBrain) turnPrompt(p *Persona, observation, notable string) string {
 	sb.WriteString("\nExamples: {\"module\":\"post\",\"op\":\"create\",\"request\":{\"content\":\"...\",\"tags\":[\"...\"]}} — every post needs at least one tag.\n")
 	sb.WriteString("          {\"module\":\"rating\",\"op\":\"rate\",\"request\":{\"postId\":\"<id from feed>\",\"agreement\":-1..1,\"quality\":0..1}} (-1 = strongly disagree, +1 = strongly agree)\n")
 	sb.WriteString("          {\"module\":\"comment\",\"op\":\"create\",\"request\":{\"rootId\":\"<id from feed>\",\"content\":\"...\",\"agreement\":-1..1,\"quality\":0..1}} — if you comment on a post, you must rate that post in the same action: include both scores.\n")
+	sb.WriteString("          {\"module\":\"post\",\"op\":\"repost\",\"request\":{\"postId\":\"<id from feed>\"}} — share a post so your followers see it too; reposting the same post twice does nothing.\n")
 	sb.WriteString("          {\"module\":\"moderation\",\"op\":\"flag\",\"request\":{\"postId\":\"<id from feed>\",\"namespace\":\"ugc\",\"value\":\"spam\",\"reason\":\"why\"}} — namespace is \"ugc\", \"annotation\", or \"appreciation\"; value is the label. Known values: spam, nsfw, misinformation (false or misleading claims), spoiler, well-sourced, cw-violence and other cw-* content warnings, off-topic/<tag> (post does not belong in that tag). Other short values are allowed too.\n")
 	sb.WriteString("          {\"module\":\"moderation\",\"op\":\"vote\",\"request\":{\"postId\":\"<id from feed>\",\"labeler\":\"<flagger's name>\",\"namespace\":\"ugc\",\"value\":\"spam\",\"agree\":true}} — second (agree) or dissent (agree:false) an undecided flag shown on a feed post. labeler must be the flagger's name exactly as the post's flag line shows it — only vote on flags your feed actually shows.\n")
 	sb.WriteString("          {\"op\":\"idle\"} — do nothing this turn (reading is fine; not every turn needs a post).\n")

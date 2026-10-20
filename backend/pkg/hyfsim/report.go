@@ -66,6 +66,11 @@ type Metrics struct {
 	// differential the honored hides produced.
 	HonoredFlags HonoredFlags `json:"honoredFlags"`
 
+	// Engagement: per persona — the reposts cast and comments written,
+	// the sharing-and-discussion axes the traction feed now ranks on
+	// (ADR 0032).
+	Engagement map[string]PersonaEngagement `json:"engagement"`
+
 	Invariants Invariants `json:"invariants"`
 }
 
@@ -83,6 +88,13 @@ type HonoredFlags struct {
 	// run artifacts alone. A claim no viewer ever saw stays unmeasurable
 	// — honest absence, not a silent zero.
 	SuppressionDelta map[string]map[string]BeforeAfter `json:"suppressionDelta,omitempty"`
+}
+
+// PersonaEngagement is one persona's sharing-and-discussion ledger:
+// what the persona did on the axes the traction feed ranks by.
+type PersonaEngagement struct {
+	RepostsCast    int `json:"repostsCast"`
+	CommentsPosted int `json:"commentsPosted"`
 }
 
 // PersonaModeration is one persona's moderation ledger.
@@ -640,6 +652,29 @@ func buildMetrics(ctx context.Context, world *World, cfg *Config, runDir string)
 	}
 	m.HonoredFlags = hf
 
+	// Traction engagement (ADR 0032): the reposts and comments each
+	// persona actually landed — what the traction weave ranks on, so
+	// the morning report can say whether personas met each other in
+	// discussion or only passed each other's feeds. Same honesty rule
+	// as the moderation counts: a failed act is not an engagement fact.
+	m.Engagement = map[string]PersonaEngagement{}
+	for _, p := range world.Personas() {
+		m.Engagement[p.Name] = PersonaEngagement{}
+	}
+	for _, e := range events {
+		if e.Kind != EventAct || e.Err != "" {
+			continue
+		}
+		pe := m.Engagement[e.Persona]
+		switch {
+		case e.Module == "post" && e.Op == "repost":
+			pe.RepostsCast++
+		case e.Module == "comment" && e.Op == "create":
+			pe.CommentsPosted++
+		}
+		m.Engagement[e.Persona] = pe
+	}
+
 	// Run bookends: first and last logged timestamps.
 	if len(events) > 0 {
 		m.Started = events[0].Time
@@ -787,6 +822,15 @@ func renderReport(m *Metrics, cfg *Config) string {
 			fmt.Fprintf(&sb, "    - %s: before %.0f%% vs after %.0f%%\n",
 				viewer, d.Before*100, d.After*100)
 		}
+	}
+
+	sb.WriteString("\n## Traction engagement\n\n")
+	sb.WriteString("The sharing-and-discussion axes the feed now ranks on (ADR 0032): what each\n" +
+		"persona actually landed on them.\n\n")
+	for _, persona := range sortedKeys(m.Engagement) {
+		pe := m.Engagement[persona]
+		fmt.Fprintf(&sb, "- %s: %d reposts cast, %d comments posted\n",
+			persona, pe.RepostsCast, pe.CommentsPosted)
 	}
 
 	sb.WriteString("\n## Per-persona morning view\n\n")

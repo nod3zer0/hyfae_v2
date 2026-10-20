@@ -267,6 +267,9 @@ func TestBrain_PromptContent(t *testing.T) {
 		"misinformation",
 		"off-topic/<tag>",
 		"moderation.vote",
+		// The repost example (ADR 0032): sharing is now on the menu
+		// with its shape spelled out.
+		"reposting the same post twice does nothing",
 	} {
 		if !strings.Contains(gotPrompt, want) {
 			t.Errorf("prompt missing %q", want)

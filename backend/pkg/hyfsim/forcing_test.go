@@ -427,3 +427,31 @@ func contains(s, sub string) bool {
 	}
 	return false
 }
+
+func TestRepostDedup(t *testing.T) {
+	d := NewDriver(nil, &Config{}, nil, nil)
+	p := &Persona{Name: "milan"}
+	req := json.RawMessage(`{"postId":"abc"}`)
+	elsewhere := json.RawMessage(`{"postId":"def"}`)
+
+	if d.alreadyReposted(p, "post", "repost", req) {
+		t.Fatal("fresh driver remembers a repost that never happened")
+	}
+	d.noteReposted(p, req)
+	if !d.alreadyReposted(p, "post", "repost", req) {
+		t.Fatal("repeat repost of the same post not deduped")
+	}
+	if d.alreadyReposted(p, "post", "repost", elsewhere) {
+		t.Fatal("dedup bled across posts")
+	}
+	otherPerson := &Persona{Name: "jana"}
+	if d.alreadyReposted(otherPerson, "post", "repost", req) {
+		t.Fatal("one persona's repost silenced another's")
+	}
+	if d.alreadyReposted(p, "comment", "create", req) {
+		t.Fatal("dedup applies outside post.repost")
+	}
+	if d.alreadyReposted(p, "post", "repost", json.RawMessage(`{"content":"..."}`)) {
+		t.Fatal("targetless repost must pass through un-deduped")
+	}
+}

@@ -67,16 +67,17 @@ type Driver struct {
 	// either).
 	injectIDs map[string]bool
 
-	// forcingMu guards lastPost, flagged and voted — the force-post
-	// clock, the flag-dedup and the vote-dedup memory (see forcing.go).
-	// Harness-local, not checkpointed: after a resume the force clock
-	// restarts and dedup forgets, which is imprecise but cheap, and
-	// persisting two more maps into state.json is not worth the schema
-	// churn.
+	// forcingMu guards lastPost, flagged, voted and reposted — the
+	// force-post clock, the flag-dedup, the vote-dedup and the
+	// repost-dedup memory (see forcing.go). Harness-local, not
+	// checkpointed: after a resume the force clock restarts and dedup
+	// forgets, which is imprecise but cheap, and persisting two more
+	// maps into state.json is not worth the schema churn.
 	forcingMu sync.Mutex
 	lastPost  map[string]int64
 	flagged   map[string]bool
 	voted     map[string]bool
+	reposted  map[string]bool
 
 	rngOnce sync.Once
 	rngRef  *rand.Rand
@@ -117,6 +118,7 @@ func NewDriver(world *World, cfg *Config, log *EventLog, state *runState) *Drive
 		lastPost:  map[string]int64{},
 		flagged:   map[string]bool{},
 		voted:     map[string]bool{},
+		reposted:  map[string]bool{},
 	}
 	if state != nil {
 		d.state = state
@@ -401,6 +403,11 @@ func (d *Driver) runTurn(ctx context.Context, p *Persona) bool {
 				Module: action.Module, Op: action.Op, Request: json.RawMessage(action.Request),
 				Detail: mustJSON(map[string]any{"harness": "dedup-vote"})})
 			action = ScriptedAction{Op: "idle"}
+		} else if d.alreadyReposted(p, action.Module, action.Op, json.RawMessage(action.Request)) {
+			_ = d.log.Append(Event{Kind: EventThink, Turn: turn, Persona: p.Name,
+				Module: action.Module, Op: action.Op, Request: json.RawMessage(action.Request),
+				Detail: mustJSON(map[string]any{"harness": "dedup-repost"})})
+			action = ScriptedAction{Op: "idle"}
 		} else if shaped := enforcePostShape(action, d.mustPost(p)); shaped.Module != action.Module || shaped.Op != action.Op {
 			_ = d.log.Append(Event{Kind: EventThink, Turn: turn, Persona: p.Name,
 				Module: action.Module, Op: action.Op, Request: json.RawMessage(action.Request),
@@ -490,6 +497,12 @@ func (d *Driver) runTurn(ctx context.Context, p *Persona) bool {
 		}
 		if action.Module == "moderation" && action.Op == "vote" {
 			d.noteVoted(p, req)
+		}
+		// post.repost is idempotent at the engine (one row per
+		// post+reposter pair); the dedup only saves the model from
+		// spending turns repeating itself.
+		if action.Module == "post" && action.Op == "repost" {
+			d.noteReposted(p, req)
 		}
 		// The comment's rating lands only if the comment did — a rating
 		// for a comment nobody received would be noise. Best-effort: a

@@ -421,6 +421,45 @@ func (d *Driver) noteVoted(p *Persona, req json.RawMessage) {
 	d.voted[p.Name+"\x00"+key] = true
 }
 
+// repostTarget extracts a repost request's post id — the dedup key.
+func repostTarget(req json.RawMessage) string {
+	var m struct {
+		PostID string `json:"postId"`
+	}
+	if json.Unmarshal(req, &m) != nil {
+		return ""
+	}
+	return m.PostID
+}
+
+// alreadyReposted / noteReposted mirror the vote dedup for post.repost.
+// The engine is already idempotent (one post_reposts row per
+// post+reposter pair, so a repeat is a no-op there); the harness dedup
+// exists to save the model's turns — a persona that keeps reposting
+// the same post never discovers anything else.
+func (d *Driver) alreadyReposted(p *Persona, module, op string, req json.RawMessage) bool {
+	if module != "post" || op != "repost" {
+		return false
+	}
+	key := repostTarget(req)
+	if key == "" {
+		return false
+	}
+	d.forcingMu.Lock()
+	defer d.forcingMu.Unlock()
+	return d.reposted[p.Name+"\x00"+key]
+}
+
+func (d *Driver) noteReposted(p *Persona, req json.RawMessage) {
+	key := repostTarget(req)
+	if key == "" {
+		return
+	}
+	d.forcingMu.Lock()
+	defer d.forcingMu.Unlock()
+	d.reposted[p.Name+"\x00"+key] = true
+}
+
 // notePosted arms the force-post clock.
 func (d *Driver) notePosted(name string, turn int64) {
 	d.forcingMu.Lock()
