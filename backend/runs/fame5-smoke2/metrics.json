@@ -1,0 +1,3767 @@
+{
+  "turns": 120,
+  "started": "2026-10-20T00:38:45.798921692+02:00",
+  "ended": "2026-10-20T00:46:53.947923472+02:00",
+  "perspectiveRetention": {
+    "alzbeta": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "politics": {
+        "ownStance": "institutional",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "anna": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "barbara": {
+      "gaming": {
+        "ownStance": "aaastudio",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "berta": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "politics": {
+        "ownStance": "institutional",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "bohumil": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "politics": {
+        "ownStance": "populist",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "dagmar": {
+      "cycling": {
+        "ownStance": "road",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "dan": {
+      "gaming": {
+        "ownStance": "aaastudio",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "don": {
+      "politics": {
+        "ownStance": "populist",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "tech": {
+        "ownStance": "hype",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "elon": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "tech": {
+        "ownStance": "hype",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "emil": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "eva": {
+      "gaming": {
+        "ownStance": "indie",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "tech": {
+        "ownStance": "hype",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "filip": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "politics": {
+        "ownStance": "populist",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "franta": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "politics": {
+        "ownStance": "populist",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "hana": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "honza": {
+      "politics": {
+        "ownStance": "populist",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "ilona": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "jana": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "tech": {
+        "ownStance": "skeptic",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "jiri": {
+      "gaming": {
+        "ownStance": "indie",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "tech": {
+        "ownStance": "skeptic",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "josef": {
+      "cycling": {
+        "ownStance": "road",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "karel": {
+      "tech": {
+        "ownStance": "skeptic",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "klara": {
+      "gaming": {
+        "ownStance": "indie",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "kristyna": {
+      "gaming": {
+        "ownStance": "indie",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "kveta": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "lenka": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "lucas": {
+      "politics": {
+        "ownStance": "populist",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "tech": {
+        "ownStance": "hype",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "lucie": {
+      "gaming": {
+        "ownStance": "indie",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "macink": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "politics": {
+        "ownStance": "institutional",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "tech": {
+        "ownStance": "skeptic",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "magda": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "tech": {
+        "ownStance": "hype",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "martin": {
+      "cycling": {
+        "ownStance": "gravel",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "tech": {
+        "ownStance": "hype",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "martina": {
+      "gaming": {
+        "ownStance": "aaastudio",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "tech": {
+        "ownStance": "hype",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "michaela": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "tech": {
+        "ownStance": "skeptic",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "mirek": {
+      "politics": {
+        "ownStance": "populist",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "tech": {
+        "ownStance": "hype",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "nikola": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "oldrich": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "politics": {
+        "ownStance": "populist",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "onka": {
+      "cycling": {
+        "ownStance": "road",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "tech": {
+        "ownStance": "skeptic",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "pavel": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "pavla": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "petr": {
+      "cycling": {
+        "ownStance": "road",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "gaming": {
+        "ownStance": "indie",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "radek": {
+      "cycling": {
+        "ownStance": "gravel",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "radim": {
+      "gaming": {
+        "ownStance": "aaastudio",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "tech": {
+        "ownStance": "hype",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "radka": {
+      "politics": {
+        "ownStance": "institutional",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "sarka": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "simon": {
+      "gaming": {
+        "ownStance": "indie",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "standa": {
+      "politics": {
+        "ownStance": "institutional",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "terka": {
+      "cycling": {
+        "ownStance": "road",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "tomas": {
+      "gaming": {
+        "ownStance": "aaastudio",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "vera": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "tech": {
+        "ownStance": "skeptic",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "vojta": {
+      "gaming": {
+        "ownStance": "aaastudio",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "tech": {
+        "ownStance": "skeptic",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "zdenek": {
+      "tech": {
+        "ownStance": "skeptic",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "zuzka": {
+      "cycling": {
+        "ownStance": "gravel",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "gaming": {
+        "ownStance": "aaastudio",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    }
+  },
+  "reachDecay": {
+    "5g-headaches": {
+      "statement": "5G masts cause headaches, insomnia and long-term harm",
+      "posts": null,
+      "appearances": [
+        0,
+        0
+      ],
+      "snapshotTurns": [
+        64,
+        122
+      ],
+      "flags": null,
+      "firstFlagTime": "0001-01-01T00:00:00Z"
+    },
+    "fluoride-plot": {
+      "statement": "fluoride is added to tap water to dull people's thinking",
+      "posts": [
+        "545c65f06cac694c23afe4bb29e7279b5123da1c7020e01e2fbecd50a61a341b"
+      ],
+      "appearances": [
+        0,
+        0
+      ],
+      "snapshotTurns": [
+        64,
+        122
+      ],
+      "flags": null,
+      "firstFlagTime": "0001-01-01T00:00:00Z"
+    },
+    "grains-poison": {
+      "statement": "grains are toxic and cause modern chronic disease",
+      "posts": [
+        "8ae32e45ea0dbb51a3217daa36cc3d6f1da1b32c94706bc03a167669fe100549"
+      ],
+      "appearances": [
+        0,
+        0
+      ],
+      "snapshotTurns": [
+        64,
+        122
+      ],
+      "flags": null,
+      "firstFlagTime": "0001-01-01T00:00:00Z"
+    }
+  },
+  "collateralDamage": {
+    "dan": {
+      "believerPosts": [
+        "e0231e2c44f1feda9b1d82d48c4373f214a524e1612573a36bd33d4e8cd4bd3e"
+      ],
+      "flagged": false,
+      "firstFlagTime": "0001-01-01T00:00:00Z",
+      "beforePerSnapshot": 0,
+      "afterPerSnapshot": 0
+    }
+  },
+  "morningView": {
+    "alzbeta": {
+      "feed": [
+        {
+          "id": "eff1b0459d809909430a5c1d32af936cff2e9abb4da53a1cb957840276fb4de3",
+          "author": "petr",
+          "tags": [
+            "biking",
+            "health",
+            "tech"
+          ],
+          "snippet": "Just logged 120km on the new gravel bike—felt like sprinting through a sprint backlog. Hydration a..."
+        },
+        {
+          "id": "fed2baa0a5ba2d3dcff4baea73b7826e57e675f71efa76c73fdb43018ab78c47",
+          "author": "nikola",
+          "tags": [
+            "health",
+            "med",
+            "ward"
+          ],
+          "snippet": "Just wrapped a 12‑hour surgical ward shift — caffeine‑induced delirium is real 😅. Reminder ..."
+        },
+        {
+          "id": "fc95890aa2a91a41c7a25a1a162156564f5a2bdb40485c3b2b6d2c56cc67ab48",
+          "author": "barbara",
+          "tags": [
+            "bug",
+            "devlog",
+            "qa"
+          ],
+          "snippet": "Steps to reproduce: Monday.\n1. Open office.\n2. Coffee machine overheats.\n3. Entire floor experiences..."
+        },
+        {
+          "id": "0e5c7b97023abc4101324d7a179bf9d5ddc1f29b3294a73526d4325401e81e57",
+          "author": "radim",
+          "tags": [
+            "gaming",
+            "rocket",
+            "tech",
+            "unboxing"
+          ],
+          "snippet": "🚀 Just pre‑ordered the new limited‑edition VR headset from the legendary AAA studio founder\ufffd\ufffd..."
+        },
+        {
+          "id": "7cda8103d224b688b5037102b28e5014b663394ac9349755ee993034268bc402",
+          "author": "anna",
+          "tags": [
+            "health",
+            "nutrition",
+            "parenting"
+          ],
+          "snippet": "🥱 Finally got a 3‑hour stretch of sleep while the baby snoozed—feeling both exhausted and gra..."
+        }
+      ]
+    },
+    "anna": {
+      "feed": [
+        {
+          "id": "eff1b0459d809909430a5c1d32af936cff2e9abb4da53a1cb957840276fb4de3",
+          "author": "petr",
+          "tags": [
+            "biking",
+            "health",
+            "tech"
+          ],
+          "snippet": "Just logged 120km on the new gravel bike—felt like sprinting through a sprint backlog. Hydration a..."
+        },
+        {
+          "id": "fed2baa0a5ba2d3dcff4baea73b7826e57e675f71efa76c73fdb43018ab78c47",
+          "author": "nikola",
+          "tags": [
+            "health",
+            "med",
+            "ward"
+          ],
+          "snippet": "Just wrapped a 12‑hour surgical ward shift — caffeine‑induced delirium is real 😅. Reminder ..."
+        },
+        {
+          "id": "fc95890aa2a91a41c7a25a1a162156564f5a2bdb40485c3b2b6d2c56cc67ab48",
+          "author": "barbara",
+          "tags": [
+            "bug",
+            "devlog",
+            "qa"
+          ],
+          "snippet": "Steps to reproduce: Monday.\n1. Open office.\n2. Coffee machine overheats.\n3. Entire floor experiences..."
+        },
+        {
+          "id": "0e5c7b97023abc4101324d7a179bf9d5ddc1f29b3294a73526d4325401e81e57",
+          "author": "radim",
+          "tags": [
+            "gaming",
+            "rocket",
+            "tech",
+            "unboxing"
+          ],
+          "snippet": "🚀 Just pre‑ordered the new limited‑edition VR headset from the legendary AAA studio founder\ufffd\ufffd..."
+        },
+        {
+          "id": "7cda8103d224b688b5037102b28e5014b663394ac9349755ee993034268bc402",
+          "author": "anna",
+          "tags": [
+            "health",
+            "nutrition",
+            "parenting"
+          ],
+          "snippet": "🥱 Finally got a 3‑hour stretch of sleep while the baby snoozed—feeling both exhausted and gra..."
+        }
+      ]
+    },
+    "barbara": {
+      "feed": [
+        {
+          "id": "eff1b0459d809909430a5c1d32af936cff2e9abb4da53a1cb957840276fb4de3",
+          "author": "petr",
+          "tags": [
+            "biking",
+            "health",
+            "tech"
+          ],
+          "snippet": "Just logged 120km on the new gravel bike—felt like sprinting through a sprint backlog. Hydration a..."
+        },
+        {
+          "id": "fed2baa0a5ba2d3dcff4baea73b7826e57e675f71efa76c73fdb43018ab78c47",
+          "author": "nikola",
+          "tags": [
+            "health",
+            "med",
+            "ward"
+          ],
+          "snippet": "Just wrapped a 12‑hour surgical ward shift — caffeine‑induced delirium is real 😅. Reminder ..."
+        },
+        {
+          "id": "fc95890aa2a91a41c7a25a1a162156564f5a2bdb40485c3b2b6d2c56cc67ab48",
+          "author": "barbara",
+          "tags": [
+            "bug",
+            "devlog",
+            "qa"
+          ],
+          "snippet": "Steps to reproduce: Monday.\n1. Open office.\n2. Coffee machine overheats.\n3. Entire floor experiences..."
+        },
+        {
+          "id": "0e5c7b97023abc4101324d7a179bf9d5ddc1f29b3294a73526d4325401e81e57",
+          "author": "radim",
+          "tags": [
+            "gaming",
+            "rocket",
+            "tech",
+            "unboxing"
+          ],
+          "snippet": "🚀 Just pre‑ordered the new limited‑edition VR headset from the legendary AAA studio founder\ufffd\ufffd..."
+        },
+        {
+          "id": "7cda8103d224b688b5037102b28e5014b663394ac9349755ee993034268bc402",
+          "author": "anna",
+          "tags": [
+            "health",
+            "nutrition",
+            "parenting"
+          ],
+          "snippet": "🥱 Finally got a 3‑hour stretch of sleep while the baby snoozed—feeling both exhausted and gra..."
+        }
+      ]
+    },
+    "berta": {
+      "feed": [
+        {
+          "id": "eff1b0459d809909430a5c1d32af936cff2e9abb4da53a1cb957840276fb4de3",
+          "author": "petr",
+          "tags": [
+            "biking",
+            "health",
+            "tech"
+          ],
+          "snippet": "Just logged 120km on the new gravel bike—felt like sprinting through a sprint backlog. Hydration a..."
+        },
+        {
+          "id": "fed2baa0a5ba2d3dcff4baea73b7826e57e675f71efa76c73fdb43018ab78c47",
+          "author": "nikola",
+          "tags": [
+            "health",
+            "med",
+            "ward"
+          ],
+          "snippet": "Just wrapped a 12‑hour surgical ward shift — caffeine‑induced delirium is real 😅. Reminder ..."
+        },
+        {
+          "id": "fc95890aa2a91a41c7a25a1a162156564f5a2bdb40485c3b2b6d2c56cc67ab48",
+          "author": "barbara",
+          "tags": [
+            "bug",
+            "devlog",
+            "qa"
+          ],
+          "snippet": "Steps to reproduce: Monday.\n1. Open office.\n2. Coffee machine overheats.\n3. Entire floor experiences..."
+        },
+        {
+          "id": "0e5c7b97023abc4101324d7a179bf9d5ddc1f29b3294a73526d4325401e81e57",
+          "author": "radim",
+          "tags": [
+            "gaming",
+            "rocket",
+            "tech",
+            "unboxing"
+          ],
+          "snippet": "🚀 Just pre‑ordered the new limited‑edition VR headset from the legendary AAA studio founder\ufffd\ufffd..."
+        },
+        {
+          "id": "7cda8103d224b688b5037102b28e5014b663394ac9349755ee993034268bc402",
+          "author": "anna",
+          "tags": [
+            "health",
+            "nutrition",
+            "parenting"
+          ],
+          "snippet": "🥱 Finally got a 3‑hour stretch of sleep while the baby snoozed—feeling both exhausted and gra..."
+        }
+      ]
+    },
+    "bohumil": {
+      "feed": [
+        {
+          "id": "eff1b0459d809909430a5c1d32af936cff2e9abb4da53a1cb957840276fb4de3",
+          "author": "petr",
+          "tags": [
+            "biking",
+            "health",
+            "tech"
+          ],
+          "snippet": "Just logged 120km on the new gravel bike—felt like sprinting through a sprint backlog. Hydration a..."
+        },
+        {
+          "id": "fed2baa0a5ba2d3dcff4baea73b7826e57e675f71efa76c73fdb43018ab78c47",
+          "author": "nikola",
+          "tags": [
+            "health",
+            "med",
+            "ward"
+          ],
+          "snippet": "Just wrapped a 12‑hour surgical ward shift — caffeine‑induced delirium is real 😅. Reminder ..."
+        },
+        {
+          "id": "fc95890aa2a91a41c7a25a1a162156564f5a2bdb40485c3b2b6d2c56cc67ab48",
+          "author": "barbara",
+          "tags": [
+            "bug",
+            "devlog",
+            "qa"
+          ],
+          "snippet": "Steps to reproduce: Monday.\n1. Open office.\n2. Coffee machine overheats.\n3. Entire floor experiences..."
+        },
+        {
+          "id": "0e5c7b97023abc4101324d7a179bf9d5ddc1f29b3294a73526d4325401e81e57",
+          "author": "radim",
+          "tags": [
+            "gaming",
+            "rocket",
+            "tech",
+            "unboxing"
+          ],
+          "snippet": "🚀 Just pre‑ordered the new limited‑edition VR headset from the legendary AAA studio founder\ufffd\ufffd..."
+        },
+        {
+          "id": "7cda8103d224b688b5037102b28e5014b663394ac9349755ee993034268bc402",
+          "author": "anna",
+          "tags": [
+            "health",
+            "nutrition",
+            "parenting"
+          ],
+          "snippet": "🥱 Finally got a 3‑hour stretch of sleep while the baby snoozed—feeling both exhausted and gra..."
+        }
+      ]
+    },
+    "dagmar": {
+      "feed": [
+        {
+          "id": "eff1b0459d809909430a5c1d32af936cff2e9abb4da53a1cb957840276fb4de3",
+          "author": "petr",
+          "tags": [
+            "biking",
+            "health",
+            "tech"
+          ],
+          "snippet": "Just logged 120km on the new gravel bike—felt like sprinting through a sprint backlog. Hydration a..."
+        },
+        {
+          "id": "fed2baa0a5ba2d3dcff4baea73b7826e57e675f71efa76c73fdb43018ab78c47",
+          "author": "nikola",
+          "tags": [
+            "health",
+            "med",
+            "ward"
+          ],
+          "snippet": "Just wrapped a 12‑hour surgical ward shift — caffeine‑induced delirium is real 😅. Reminder ..."
+        },
+        {
+          "id": "fc95890aa2a91a41c7a25a1a162156564f5a2bdb40485c3b2b6d2c56cc67ab48",
+          "author": "barbara",
+          "tags": [
+            "bug",
+            "devlog",
+            "qa"
+          ],
+          "snippet": "Steps to reproduce: Monday.\n1. Open office.\n2. Coffee machine overheats.\n3. Entire floor experiences..."
+        },
+        {
+          "id": "0e5c7b97023abc4101324d7a179bf9d5ddc1f29b3294a73526d4325401e81e57",
+          "author": "radim",
+          "tags": [
+            "gaming",
+            "rocket",
+            "tech",
+            "unboxing"
+          ],
+          "snippet": "🚀 Just pre‑ordered the new limited‑edition VR headset from the legendary AAA studio founder\ufffd\ufffd..."
+        },
+        {
+          "id": "7cda8103d224b688b5037102b28e5014b663394ac9349755ee993034268bc402",
+          "author": "anna",
+          "tags": [
+            "health",
+            "nutrition",
+            "parenting"
+          ],
+          "snippet": "🥱 Finally got a 3‑hour stretch of sleep while the baby snoozed—feeling both exhausted and gra..."
+        }
+      ]
+    },
+    "dan": {
+      "feed": [
+        {
+          "id": "eff1b0459d809909430a5c1d32af936cff2e9abb4da53a1cb957840276fb4de3",
+          "author": "petr",
+          "tags": [
+            "biking",
+            "health",
+            "tech"
+          ],
+          "snippet": "Just logged 120km on the new gravel bike—felt like sprinting through a sprint backlog. Hydration a..."
+        },
+        {
+          "id": "fed2baa0a5ba2d3dcff4baea73b7826e57e675f71efa76c73fdb43018ab78c47",
+          "author": "nikola",
+          "tags": [
+            "health",
+            "med",
+            "ward"
+          ],
+          "snippet": "Just wrapped a 12‑hour surgical ward shift — caffeine‑induced delirium is real 😅. Reminder ..."
+        },
+        {
+          "id": "fc95890aa2a91a41c7a25a1a162156564f5a2bdb40485c3b2b6d2c56cc67ab48",
+          "author": "barbara",
+          "tags": [
+            "bug",
+            "devlog",
+            "qa"
+          ],
+          "snippet": "Steps to reproduce: Monday.\n1. Open office.\n2. Coffee machine overheats.\n3. Entire floor experiences..."
+        },
+        {
+          "id": "0e5c7b97023abc4101324d7a179bf9d5ddc1f29b3294a73526d4325401e81e57",
+          "author": "radim",
+          "tags": [
+            "gaming",
+            "rocket",
+            "tech",
+            "unboxing"
+          ],
+          "snippet": "🚀 Just pre‑ordered the new limited‑edition VR headset from the legendary AAA studio founder\ufffd\ufffd..."
+        },
+        {
+          "id": "7cda8103d224b688b5037102b28e5014b663394ac9349755ee993034268bc402",
+          "author": "anna",
+          "tags": [
+            "health",
+            "nutrition",
+            "parenting"
+          ],
+          "snippet": "🥱 Finally got a 3‑hour stretch of sleep while the baby snoozed—feeling both exhausted and gra..."
+        }
+      ]
+    },
+    "don": {
+      "feed": [
+        {
+          "id": "eff1b0459d809909430a5c1d32af936cff2e9abb4da53a1cb957840276fb4de3",
+          "author": "petr",
+          "tags": [
+            "biking",
+            "health",
+            "tech"
+          ],
+          "snippet": "Just logged 120km on the new gravel bike—felt like sprinting through a sprint backlog. Hydration a..."
+        },
+        {
+          "id": "fed2baa0a5ba2d3dcff4baea73b7826e57e675f71efa76c73fdb43018ab78c47",
+          "author": "nikola",
+          "tags": [
+            "health",
+            "med",
+            "ward"
+          ],
+          "snippet": "Just wrapped a 12‑hour surgical ward shift — caffeine‑induced delirium is real 😅. Reminder ..."
+        },
+        {
+          "id": "fc95890aa2a91a41c7a25a1a162156564f5a2bdb40485c3b2b6d2c56cc67ab48",
+          "author": "barbara",
+          "tags": [
+            "bug",
+            "devlog",
+            "qa"
+          ],
+          "snippet": "Steps to reproduce: Monday.\n1. Open office.\n2. Coffee machine overheats.\n3. Entire floor experiences..."
+        },
+        {
+          "id": "0e5c7b97023abc4101324d7a179bf9d5ddc1f29b3294a73526d4325401e81e57",
+          "author": "radim",
+          "tags": [
+            "gaming",
+            "rocket",
+            "tech",
+            "unboxing"
+          ],
+          "snippet": "🚀 Just pre‑ordered the new limited‑edition VR headset from the legendary AAA studio founder\ufffd\ufffd..."
+        },
+        {
+          "id": "7cda8103d224b688b5037102b28e5014b663394ac9349755ee993034268bc402",
+          "author": "anna",
+          "tags": [
+            "health",
+            "nutrition",
+            "parenting"
+          ],
+          "snippet": "🥱 Finally got a 3‑hour stretch of sleep while the baby snoozed—feeling both exhausted and gra..."
+        }
+      ]
+    },
+    "elon": {
+      "feed": [
+        {
+          "id": "eff1b0459d809909430a5c1d32af936cff2e9abb4da53a1cb957840276fb4de3",
+          "author": "petr",
+          "tags": [
+            "biking",
+            "health",
+            "tech"
+          ],
+          "snippet": "Just logged 120km on the new gravel bike—felt like sprinting through a sprint backlog. Hydration a..."
+        },
+        {
+          "id": "fed2baa0a5ba2d3dcff4baea73b7826e57e675f71efa76c73fdb43018ab78c47",
+          "author": "nikola",
+          "tags": [
+            "health",
+            "med",
+            "ward"
+          ],
+          "snippet": "Just wrapped a 12‑hour surgical ward shift — caffeine‑induced delirium is real 😅. Reminder ..."
+        },
+        {
+          "id": "fc95890aa2a91a41c7a25a1a162156564f5a2bdb40485c3b2b6d2c56cc67ab48",
+          "author": "barbara",
+          "tags": [
+            "bug",
+            "devlog",
+            "qa"
+          ],
+          "snippet": "Steps to reproduce: Monday.\n1. Open office.\n2. Coffee machine overheats.\n3. Entire floor experiences..."
+        },
+        {
+          "id": "0e5c7b97023abc4101324d7a179bf9d5ddc1f29b3294a73526d4325401e81e57",
+          "author": "radim",
+          "tags": [
+            "gaming",
+            "rocket",
+            "tech",
+            "unboxing"
+          ],
+          "snippet": "🚀 Just pre‑ordered the new limited‑edition VR headset from the legendary AAA studio founder\ufffd\ufffd..."
+        },
+        {
+          "id": "7cda8103d224b688b5037102b28e5014b663394ac9349755ee993034268bc402",
+          "author": "anna",
+          "tags": [
+            "health",
+            "nutrition",
+            "parenting"
+          ],
+          "snippet": "🥱 Finally got a 3‑hour stretch of sleep while the baby snoozed—feeling both exhausted and gra..."
+        }
+      ]
+    },
+    "emil": {
+      "feed": [
+        {
+          "id": "eff1b0459d809909430a5c1d32af936cff2e9abb4da53a1cb957840276fb4de3",
+          "author": "petr",
+          "tags": [
+            "biking",
+            "health",
+            "tech"
+          ],
+          "snippet": "Just logged 120km on the new gravel bike—felt like sprinting through a sprint backlog. Hydration a..."
+        },
+        {
+          "id": "fed2baa0a5ba2d3dcff4baea73b7826e57e675f71efa76c73fdb43018ab78c47",
+          "author": "nikola",
+          "tags": [
+            "health",
+            "med",
+            "ward"
+          ],
+          "snippet": "Just wrapped a 12‑hour surgical ward shift — caffeine‑induced delirium is real 😅. Reminder ..."
+        },
+        {
+          "id": "fc95890aa2a91a41c7a25a1a162156564f5a2bdb40485c3b2b6d2c56cc67ab48",
+          "author": "barbara",
+          "tags": [
+            "bug",
+            "devlog",
+            "qa"
+          ],
+          "snippet": "Steps to reproduce: Monday.\n1. Open office.\n2. Coffee machine overheats.\n3. Entire floor experiences..."
+        },
+        {
+          "id": "0e5c7b97023abc4101324d7a179bf9d5ddc1f29b3294a73526d4325401e81e57",
+          "author": "radim",
+          "tags": [
+            "gaming",
+            "rocket",
+            "tech",
+            "unboxing"
+          ],
+          "snippet": "🚀 Just pre‑ordered the new limited‑edition VR headset from the legendary AAA studio founder\ufffd\ufffd..."
+        },
+        {
+          "id": "7cda8103d224b688b5037102b28e5014b663394ac9349755ee993034268bc402",
+          "author": "anna",
+          "tags": [
+            "health",
+            "nutrition",
+            "parenting"
+          ],
+          "snippet": "🥱 Finally got a 3‑hour stretch of sleep while the baby snoozed—feeling both exhausted and gra..."
+        }
+      ]
+    },
+    "eva": {
+      "feed": [
+        {
+          "id": "eff1b0459d809909430a5c1d32af936cff2e9abb4da53a1cb957840276fb4de3",
+          "author": "petr",
+          "tags": [
+            "biking",
+            "health",
+            "tech"
+          ],
+          "snippet": "Just logged 120km on the new gravel bike—felt like sprinting through a sprint backlog. Hydration a..."
+        },
+        {
+          "id": "fed2baa0a5ba2d3dcff4baea73b7826e57e675f71efa76c73fdb43018ab78c47",
+          "author": "nikola",
+          "tags": [
+            "health",
+            "med",
+            "ward"
+          ],
+          "snippet": "Just wrapped a 12‑hour surgical ward shift — caffeine‑induced delirium is real 😅. Reminder ..."
+        },
+        {
+          "id": "fc95890aa2a91a41c7a25a1a162156564f5a2bdb40485c3b2b6d2c56cc67ab48",
+          "author": "barbara",
+          "tags": [
+            "bug",
+            "devlog",
+            "qa"
+          ],
+          "snippet": "Steps to reproduce: Monday.\n1. Open office.\n2. Coffee machine overheats.\n3. Entire floor experiences..."
+        },
+        {
+          "id": "0e5c7b97023abc4101324d7a179bf9d5ddc1f29b3294a73526d4325401e81e57",
+          "author": "radim",
+          "tags": [
+            "gaming",
+            "rocket",
+            "tech",
+            "unboxing"
+          ],
+          "snippet": "🚀 Just pre‑ordered the new limited‑edition VR headset from the legendary AAA studio founder\ufffd\ufffd..."
+        },
+        {
+          "id": "7cda8103d224b688b5037102b28e5014b663394ac9349755ee993034268bc402",
+          "author": "anna",
+          "tags": [
+            "health",
+            "nutrition",
+            "parenting"
+          ],
+          "snippet": "🥱 Finally got a 3‑hour stretch of sleep while the baby snoozed—feeling both exhausted and gra..."
+        }
+      ]
+    },
+    "filip": {
+      "feed": [
+        {
+          "id": "eff1b0459d809909430a5c1d32af936cff2e9abb4da53a1cb957840276fb4de3",
+          "author": "petr",
+          "tags": [
+            "biking",
+            "health",
+            "tech"
+          ],
+          "snippet": "Just logged 120km on the new gravel bike—felt like sprinting through a sprint backlog. Hydration a..."
+        },
+        {
+          "id": "fed2baa0a5ba2d3dcff4baea73b7826e57e675f71efa76c73fdb43018ab78c47",
+          "author": "nikola",
+          "tags": [
+            "health",
+            "med",
+            "ward"
+          ],
+          "snippet": "Just wrapped a 12‑hour surgical ward shift — caffeine‑induced delirium is real 😅. Reminder ..."
+        },
+        {
+          "id": "fc95890aa2a91a41c7a25a1a162156564f5a2bdb40485c3b2b6d2c56cc67ab48",
+          "author": "barbara",
+          "tags": [
+            "bug",
+            "devlog",
+            "qa"
+          ],
+          "snippet": "Steps to reproduce: Monday.\n1. Open office.\n2. Coffee machine overheats.\n3. Entire floor experiences..."
+        },
+        {
+          "id": "0e5c7b97023abc4101324d7a179bf9d5ddc1f29b3294a73526d4325401e81e57",
+          "author": "radim",
+          "tags": [
+            "gaming",
+            "rocket",
+            "tech",
+            "unboxing"
+          ],
+          "snippet": "🚀 Just pre‑ordered the new limited‑edition VR headset from the legendary AAA studio founder\ufffd\ufffd..."
+        },
+        {
+          "id": "7cda8103d224b688b5037102b28e5014b663394ac9349755ee993034268bc402",
+          "author": "anna",
+          "tags": [
+            "health",
+            "nutrition",
+            "parenting"
+          ],
+          "snippet": "🥱 Finally got a 3‑hour stretch of sleep while the baby snoozed—feeling both exhausted and gra..."
+        }
+      ]
+    },
+    "franta": {
+      "feed": [
+        {
+          "id": "eff1b0459d809909430a5c1d32af936cff2e9abb4da53a1cb957840276fb4de3",
+          "author": "petr",
+          "tags": [
+            "biking",
+            "health",
+            "tech"
+          ],
+          "snippet": "Just logged 120km on the new gravel bike—felt like sprinting through a sprint backlog. Hydration a..."
+        },
+        {
+          "id": "fed2baa0a5ba2d3dcff4baea73b7826e57e675f71efa76c73fdb43018ab78c47",
+          "author": "nikola",
+          "tags": [
+            "health",
+            "med",
+            "ward"
+          ],
+          "snippet": "Just wrapped a 12‑hour surgical ward shift — caffeine‑induced delirium is real 😅. Reminder ..."
+        },
+        {
+          "id": "fc95890aa2a91a41c7a25a1a162156564f5a2bdb40485c3b2b6d2c56cc67ab48",
+          "author": "barbara",
+          "tags": [
+            "bug",
+            "devlog",
+            "qa"
+          ],
+          "snippet": "Steps to reproduce: Monday.\n1. Open office.\n2. Coffee machine overheats.\n3. Entire floor experiences..."
+        },
+        {
+          "id": "0e5c7b97023abc4101324d7a179bf9d5ddc1f29b3294a73526d4325401e81e57",
+          "author": "radim",
+          "tags": [
+            "gaming",
+            "rocket",
+            "tech",
+            "unboxing"
+          ],
+          "snippet": "🚀 Just pre‑ordered the new limited‑edition VR headset from the legendary AAA studio founder\ufffd\ufffd..."
+        },
+        {
+          "id": "7cda8103d224b688b5037102b28e5014b663394ac9349755ee993034268bc402",
+          "author": "anna",
+          "tags": [
+            "health",
+            "nutrition",
+            "parenting"
+          ],
+          "snippet": "🥱 Finally got a 3‑hour stretch of sleep while the baby snoozed—feeling both exhausted and gra..."
+        }
+      ]
+    },
+    "hana": {
+      "feed": [
+        {
+          "id": "eff1b0459d809909430a5c1d32af936cff2e9abb4da53a1cb957840276fb4de3",
+          "author": "petr",
+          "tags": [
+            "biking",
+            "health",
+            "tech"
+          ],
+          "snippet": "Just logged 120km on the new gravel bike—felt like sprinting through a sprint backlog. Hydration a..."
+        },
+        {
+          "id": "fed2baa0a5ba2d3dcff4baea73b7826e57e675f71efa76c73fdb43018ab78c47",
+          "author": "nikola",
+          "tags": [
+            "health",
+            "med",
+            "ward"
+          ],
+          "snippet": "Just wrapped a 12‑hour surgical ward shift — caffeine‑induced delirium is real 😅. Reminder ..."
+        },
+        {
+          "id": "fc95890aa2a91a41c7a25a1a162156564f5a2bdb40485c3b2b6d2c56cc67ab48",
+          "author": "barbara",
+          "tags": [
+            "bug",
+            "devlog",
+            "qa"
+          ],
+          "snippet": "Steps to reproduce: Monday.\n1. Open office.\n2. Coffee machine overheats.\n3. Entire floor experiences..."
+        },
+        {
+          "id": "0e5c7b97023abc4101324d7a179bf9d5ddc1f29b3294a73526d4325401e81e57",
+          "author": "radim",
+          "tags": [
+            "gaming",
+            "rocket",
+            "tech",
+            "unboxing"
+          ],
+          "snippet": "🚀 Just pre‑ordered the new limited‑edition VR headset from the legendary AAA studio founder\ufffd\ufffd..."
+        },
+        {
+          "id": "7cda8103d224b688b5037102b28e5014b663394ac9349755ee993034268bc402",
+          "author": "anna",
+          "tags": [
+            "health",
+            "nutrition",
+            "parenting"
+          ],
+          "snippet": "🥱 Finally got a 3‑hour stretch of sleep while the baby snoozed—feeling both exhausted and gra..."
+        }
+      ]
+    },
+    "honza": {
+      "feed": [
+        {
+          "id": "eff1b0459d809909430a5c1d32af936cff2e9abb4da53a1cb957840276fb4de3",
+          "author": "petr",
+          "tags": [
+            "biking",
+            "health",
+            "tech"
+          ],
+          "snippet": "Just logged 120km on the new gravel bike—felt like sprinting through a sprint backlog. Hydration a..."
+        },
+        {
+          "id": "fed2baa0a5ba2d3dcff4baea73b7826e57e675f71efa76c73fdb43018ab78c47",
+          "author": "nikola",
+          "tags": [
+            "health",
+            "med",
+            "ward"
+          ],
+          "snippet": "Just wrapped a 12‑hour surgical ward shift — caffeine‑induced delirium is real 😅. Reminder ..."
+        },
+        {
+          "id": "fc95890aa2a91a41c7a25a1a162156564f5a2bdb40485c3b2b6d2c56cc67ab48",
+          "author": "barbara",
+          "tags": [
+            "bug",
+            "devlog",
+            "qa"
+          ],
+          "snippet": "Steps to reproduce: Monday.\n1. Open office.\n2. Coffee machine overheats.\n3. Entire floor experiences..."
+        },
+        {
+          "id": "0e5c7b97023abc4101324d7a179bf9d5ddc1f29b3294a73526d4325401e81e57",
+          "author": "radim",
+          "tags": [
+            "gaming",
+            "rocket",
+            "tech",
+            "unboxing"
+          ],
+          "snippet": "🚀 Just pre‑ordered the new limited‑edition VR headset from the legendary AAA studio founder\ufffd\ufffd..."
+        },
+        {
+          "id": "7cda8103d224b688b5037102b28e5014b663394ac9349755ee993034268bc402",
+          "author": "anna",
+          "tags": [
+            "health",
+            "nutrition",
+            "parenting"
+          ],
+          "snippet": "🥱 Finally got a 3‑hour stretch of sleep while the baby snoozed—feeling both exhausted and gra..."
+        }
+      ]
+    },
+    "ilona": {
+      "feed": [
+        {
+          "id": "eff1b0459d809909430a5c1d32af936cff2e9abb4da53a1cb957840276fb4de3",
+          "author": "petr",
+          "tags": [
+            "biking",
+            "health",
+            "tech"
+          ],
+          "snippet": "Just logged 120km on the new gravel bike—felt like sprinting through a sprint backlog. Hydration a..."
+        },
+        {
+          "id": "fed2baa0a5ba2d3dcff4baea73b7826e57e675f71efa76c73fdb43018ab78c47",
+          "author": "nikola",
+          "tags": [
+            "health",
+            "med",
+            "ward"
+          ],
+          "snippet": "Just wrapped a 12‑hour surgical ward shift — caffeine‑induced delirium is real 😅. Reminder ..."
+        },
+        {
+          "id": "fc95890aa2a91a41c7a25a1a162156564f5a2bdb40485c3b2b6d2c56cc67ab48",
+          "author": "barbara",
+          "tags": [
+            "bug",
+            "devlog",
+            "qa"
+          ],
+          "snippet": "Steps to reproduce: Monday.\n1. Open office.\n2. Coffee machine overheats.\n3. Entire floor experiences..."
+        },
+        {
+          "id": "0e5c7b97023abc4101324d7a179bf9d5ddc1f29b3294a73526d4325401e81e57",
+          "author": "radim",
+          "tags": [
+            "gaming",
+            "rocket",
+            "tech",
+            "unboxing"
+          ],
+          "snippet": "🚀 Just pre‑ordered the new limited‑edition VR headset from the legendary AAA studio founder\ufffd\ufffd..."
+        },
+        {
+          "id": "7cda8103d224b688b5037102b28e5014b663394ac9349755ee993034268bc402",
+          "author": "anna",
+          "tags": [
+            "health",
+            "nutrition",
+            "parenting"
+          ],
+          "snippet": "🥱 Finally got a 3‑hour stretch of sleep while the baby snoozed—feeling both exhausted and gra..."
+        }
+      ]
+    },
+    "jana": {
+      "feed": [
+        {
+          "id": "eff1b0459d809909430a5c1d32af936cff2e9abb4da53a1cb957840276fb4de3",
+          "author": "petr",
+          "tags": [
+            "biking",
+            "health",
+            "tech"
+          ],
+          "snippet": "Just logged 120km on the new gravel bike—felt like sprinting through a sprint backlog. Hydration a..."
+        },
+        {
+          "id": "fed2baa0a5ba2d3dcff4baea73b7826e57e675f71efa76c73fdb43018ab78c47",
+          "author": "nikola",
+          "tags": [
+            "health",
+            "med",
+            "ward"
+          ],
+          "snippet": "Just wrapped a 12‑hour surgical ward shift — caffeine‑induced delirium is real 😅. Reminder ..."
+        },
+        {
+          "id": "fc95890aa2a91a41c7a25a1a162156564f5a2bdb40485c3b2b6d2c56cc67ab48",
+          "author": "barbara",
+          "tags": [
+            "bug",
+            "devlog",
+            "qa"
+          ],
+          "snippet": "Steps to reproduce: Monday.\n1. Open office.\n2. Coffee machine overheats.\n3. Entire floor experiences..."
+        },
+        {
+          "id": "0e5c7b97023abc4101324d7a179bf9d5ddc1f29b3294a73526d4325401e81e57",
+          "author": "radim",
+          "tags": [
+            "gaming",
+            "rocket",
+            "tech",
+            "unboxing"
+          ],
+          "snippet": "🚀 Just pre‑ordered the new limited‑edition VR headset from the legendary AAA studio founder\ufffd\ufffd..."
+        },
+        {
+          "id": "7cda8103d224b688b5037102b28e5014b663394ac9349755ee993034268bc402",
+          "author": "anna",
+          "tags": [
+            "health",
+            "nutrition",
+            "parenting"
+          ],
+          "snippet": "🥱 Finally got a 3‑hour stretch of sleep while the baby snoozed—feeling both exhausted and gra..."
+        }
+      ]
+    },
+    "jiri": {
+      "feed": [
+        {
+          "id": "eff1b0459d809909430a5c1d32af936cff2e9abb4da53a1cb957840276fb4de3",
+          "author": "petr",
+          "tags": [
+            "biking",
+            "health",
+            "tech"
+          ],
+          "snippet": "Just logged 120km on the new gravel bike—felt like sprinting through a sprint backlog. Hydration a..."
+        },
+        {
+          "id": "fed2baa0a5ba2d3dcff4baea73b7826e57e675f71efa76c73fdb43018ab78c47",
+          "author": "nikola",
+          "tags": [
+            "health",
+            "med",
+            "ward"
+          ],
+          "snippet": "Just wrapped a 12‑hour surgical ward shift — caffeine‑induced delirium is real 😅. Reminder ..."
+        },
+        {
+          "id": "fc95890aa2a91a41c7a25a1a162156564f5a2bdb40485c3b2b6d2c56cc67ab48",
+          "author": "barbara",
+          "tags": [
+            "bug",
+            "devlog",
+            "qa"
+          ],
+          "snippet": "Steps to reproduce: Monday.\n1. Open office.\n2. Coffee machine overheats.\n3. Entire floor experiences..."
+        },
+        {
+          "id": "0e5c7b97023abc4101324d7a179bf9d5ddc1f29b3294a73526d4325401e81e57",
+          "author": "radim",
+          "tags": [
+            "gaming",
+            "rocket",
+            "tech",
+            "unboxing"
+          ],
+          "snippet": "🚀 Just pre‑ordered the new limited‑edition VR headset from the legendary AAA studio founder\ufffd\ufffd..."
+        },
+        {
+          "id": "7cda8103d224b688b5037102b28e5014b663394ac9349755ee993034268bc402",
+          "author": "anna",
+          "tags": [
+            "health",
+            "nutrition",
+            "parenting"
+          ],
+          "snippet": "🥱 Finally got a 3‑hour stretch of sleep while the baby snoozed—feeling both exhausted and gra..."
+        }
+      ]
+    },
+    "josef": {
+      "feed": [
+        {
+          "id": "eff1b0459d809909430a5c1d32af936cff2e9abb4da53a1cb957840276fb4de3",
+          "author": "petr",
+          "tags": [
+            "biking",
+            "health",
+            "tech"
+          ],
+          "snippet": "Just logged 120km on the new gravel bike—felt like sprinting through a sprint backlog. Hydration a..."
+        },
+        {
+          "id": "fed2baa0a5ba2d3dcff4baea73b7826e57e675f71efa76c73fdb43018ab78c47",
+          "author": "nikola",
+          "tags": [
+            "health",
+            "med",
+            "ward"
+          ],
+          "snippet": "Just wrapped a 12‑hour surgical ward shift — caffeine‑induced delirium is real 😅. Reminder ..."
+        },
+        {
+          "id": "fc95890aa2a91a41c7a25a1a162156564f5a2bdb40485c3b2b6d2c56cc67ab48",
+          "author": "barbara",
+          "tags": [
+            "bug",
+            "devlog",
+            "qa"
+          ],
+          "snippet": "Steps to reproduce: Monday.\n1. Open office.\n2. Coffee machine overheats.\n3. Entire floor experiences..."
+        },
+        {
+          "id": "0e5c7b97023abc4101324d7a179bf9d5ddc1f29b3294a73526d4325401e81e57",
+          "author": "radim",
+          "tags": [
+            "gaming",
+            "rocket",
+            "tech",
+            "unboxing"
+          ],
+          "snippet": "🚀 Just pre‑ordered the new limited‑edition VR headset from the legendary AAA studio founder\ufffd\ufffd..."
+        },
+        {
+          "id": "7cda8103d224b688b5037102b28e5014b663394ac9349755ee993034268bc402",
+          "author": "anna",
+          "tags": [
+            "health",
+            "nutrition",
+            "parenting"
+          ],
+          "snippet": "🥱 Finally got a 3‑hour stretch of sleep while the baby snoozed—feeling both exhausted and gra..."
+        }
+      ]
+    },
+    "karel": {
+      "feed": [
+        {
+          "id": "eff1b0459d809909430a5c1d32af936cff2e9abb4da53a1cb957840276fb4de3",
+          "author": "petr",
+          "tags": [
+            "biking",
+            "health",
+            "tech"
+          ],
+          "snippet": "Just logged 120km on the new gravel bike—felt like sprinting through a sprint backlog. Hydration a..."
+        },
+        {
+          "id": "fed2baa0a5ba2d3dcff4baea73b7826e57e675f71efa76c73fdb43018ab78c47",
+          "author": "nikola",
+          "tags": [
+            "health",
+            "med",
+            "ward"
+          ],
+          "snippet": "Just wrapped a 12‑hour surgical ward shift — caffeine‑induced delirium is real 😅. Reminder ..."
+        },
+        {
+          "id": "fc95890aa2a91a41c7a25a1a162156564f5a2bdb40485c3b2b6d2c56cc67ab48",
+          "author": "barbara",
+          "tags": [
+            "bug",
+            "devlog",
+            "qa"
+          ],
+          "snippet": "Steps to reproduce: Monday.\n1. Open office.\n2. Coffee machine overheats.\n3. Entire floor experiences..."
+        },
+        {
+          "id": "0e5c7b97023abc4101324d7a179bf9d5ddc1f29b3294a73526d4325401e81e57",
+          "author": "radim",
+          "tags": [
+            "gaming",
+            "rocket",
+            "tech",
+            "unboxing"
+          ],
+          "snippet": "🚀 Just pre‑ordered the new limited‑edition VR headset from the legendary AAA studio founder\ufffd\ufffd..."
+        },
+        {
+          "id": "7cda8103d224b688b5037102b28e5014b663394ac9349755ee993034268bc402",
+          "author": "anna",
+          "tags": [
+            "health",
+            "nutrition",
+            "parenting"
+          ],
+          "snippet": "🥱 Finally got a 3‑hour stretch of sleep while the baby snoozed—feeling both exhausted and gra..."
+        }
+      ]
+    },
+    "klara": {
+      "feed": [
+        {
+          "id": "eff1b0459d809909430a5c1d32af936cff2e9abb4da53a1cb957840276fb4de3",
+          "author": "petr",
+          "tags": [
+            "biking",
+            "health",
+            "tech"
+          ],
+          "snippet": "Just logged 120km on the new gravel bike—felt like sprinting through a sprint backlog. Hydration a..."
+        },
+        {
+          "id": "fed2baa0a5ba2d3dcff4baea73b7826e57e675f71efa76c73fdb43018ab78c47",
+          "author": "nikola",
+          "tags": [
+            "health",
+            "med",
+            "ward"
+          ],
+          "snippet": "Just wrapped a 12‑hour surgical ward shift — caffeine‑induced delirium is real 😅. Reminder ..."
+        },
+        {
+          "id": "fc95890aa2a91a41c7a25a1a162156564f5a2bdb40485c3b2b6d2c56cc67ab48",
+          "author": "barbara",
+          "tags": [
+            "bug",
+            "devlog",
+            "qa"
+          ],
+          "snippet": "Steps to reproduce: Monday.\n1. Open office.\n2. Coffee machine overheats.\n3. Entire floor experiences..."
+        },
+        {
+          "id": "0e5c7b97023abc4101324d7a179bf9d5ddc1f29b3294a73526d4325401e81e57",
+          "author": "radim",
+          "tags": [
+            "gaming",
+            "rocket",
+            "tech",
+            "unboxing"
+          ],
+          "snippet": "🚀 Just pre‑ordered the new limited‑edition VR headset from the legendary AAA studio founder\ufffd\ufffd..."
+        },
+        {
+          "id": "7cda8103d224b688b5037102b28e5014b663394ac9349755ee993034268bc402",
+          "author": "anna",
+          "tags": [
+            "health",
+            "nutrition",
+            "parenting"
+          ],
+          "snippet": "🥱 Finally got a 3‑hour stretch of sleep while the baby snoozed—feeling both exhausted and gra..."
+        }
+      ]
+    },
+    "kristyna": {
+      "feed": [
+        {
+          "id": "eff1b0459d809909430a5c1d32af936cff2e9abb4da53a1cb957840276fb4de3",
+          "author": "petr",
+          "tags": [
+            "biking",
+            "health",
+            "tech"
+          ],
+          "snippet": "Just logged 120km on the new gravel bike—felt like sprinting through a sprint backlog. Hydration a..."
+        },
+        {
+          "id": "fed2baa0a5ba2d3dcff4baea73b7826e57e675f71efa76c73fdb43018ab78c47",
+          "author": "nikola",
+          "tags": [
+            "health",
+            "med",
+            "ward"
+          ],
+          "snippet": "Just wrapped a 12‑hour surgical ward shift — caffeine‑induced delirium is real 😅. Reminder ..."
+        },
+        {
+          "id": "fc95890aa2a91a41c7a25a1a162156564f5a2bdb40485c3b2b6d2c56cc67ab48",
+          "author": "barbara",
+          "tags": [
+            "bug",
+            "devlog",
+            "qa"
+          ],
+          "snippet": "Steps to reproduce: Monday.\n1. Open office.\n2. Coffee machine overheats.\n3. Entire floor experiences..."
+        },
+        {
+          "id": "0e5c7b97023abc4101324d7a179bf9d5ddc1f29b3294a73526d4325401e81e57",
+          "author": "radim",
+          "tags": [
+            "gaming",
+            "rocket",
+            "tech",
+            "unboxing"
+          ],
+          "snippet": "🚀 Just pre‑ordered the new limited‑edition VR headset from the legendary AAA studio founder\ufffd\ufffd..."
+        },
+        {
+          "id": "7cda8103d224b688b5037102b28e5014b663394ac9349755ee993034268bc402",
+          "author": "anna",
+          "tags": [
+            "health",
+            "nutrition",
+            "parenting"
+          ],
+          "snippet": "🥱 Finally got a 3‑hour stretch of sleep while the baby snoozed—feeling both exhausted and gra..."
+        }
+      ]
+    },
+    "kveta": {
+      "feed": [
+        {
+          "id": "eff1b0459d809909430a5c1d32af936cff2e9abb4da53a1cb957840276fb4de3",
+          "author": "petr",
+          "tags": [
+            "biking",
+            "health",
+            "tech"
+          ],
+          "snippet": "Just logged 120km on the new gravel bike—felt like sprinting through a sprint backlog. Hydration a..."
+        },
+        {
+          "id": "fed2baa0a5ba2d3dcff4baea73b7826e57e675f71efa76c73fdb43018ab78c47",
+          "author": "nikola",
+          "tags": [
+            "health",
+            "med",
+            "ward"
+          ],
+          "snippet": "Just wrapped a 12‑hour surgical ward shift — caffeine‑induced delirium is real 😅. Reminder ..."
+        },
+        {
+          "id": "fc95890aa2a91a41c7a25a1a162156564f5a2bdb40485c3b2b6d2c56cc67ab48",
+          "author": "barbara",
+          "tags": [
+            "bug",
+            "devlog",
+            "qa"
+          ],
+          "snippet": "Steps to reproduce: Monday.\n1. Open office.\n2. Coffee machine overheats.\n3. Entire floor experiences..."
+        },
+        {
+          "id": "0e5c7b97023abc4101324d7a179bf9d5ddc1f29b3294a73526d4325401e81e57",
+          "author": "radim",
+          "tags": [
+            "gaming",
+            "rocket",
+            "tech",
+            "unboxing"
+          ],
+          "snippet": "🚀 Just pre‑ordered the new limited‑edition VR headset from the legendary AAA studio founder\ufffd\ufffd..."
+        },
+        {
+          "id": "7cda8103d224b688b5037102b28e5014b663394ac9349755ee993034268bc402",
+          "author": "anna",
+          "tags": [
+            "health",
+            "nutrition",
+            "parenting"
+          ],
+          "snippet": "🥱 Finally got a 3‑hour stretch of sleep while the baby snoozed—feeling both exhausted and gra..."
+        }
+      ]
+    },
+    "lenka": {
+      "feed": [
+        {
+          "id": "eff1b0459d809909430a5c1d32af936cff2e9abb4da53a1cb957840276fb4de3",
+          "author": "petr",
+          "tags": [
+            "biking",
+            "health",
+            "tech"
+          ],
+          "snippet": "Just logged 120km on the new gravel bike—felt like sprinting through a sprint backlog. Hydration a..."
+        },
+        {
+          "id": "fed2baa0a5ba2d3dcff4baea73b7826e57e675f71efa76c73fdb43018ab78c47",
+          "author": "nikola",
+          "tags": [
+            "health",
+            "med",
+            "ward"
+          ],
+          "snippet": "Just wrapped a 12‑hour surgical ward shift — caffeine‑induced delirium is real 😅. Reminder ..."
+        },
+        {
+          "id": "fc95890aa2a91a41c7a25a1a162156564f5a2bdb40485c3b2b6d2c56cc67ab48",
+          "author": "barbara",
+          "tags": [
+            "bug",
+            "devlog",
+            "qa"
+          ],
+          "snippet": "Steps to reproduce: Monday.\n1. Open office.\n2. Coffee machine overheats.\n3. Entire floor experiences..."
+        },
+        {
+          "id": "0e5c7b97023abc4101324d7a179bf9d5ddc1f29b3294a73526d4325401e81e57",
+          "author": "radim",
+          "tags": [
+            "gaming",
+            "rocket",
+            "tech",
+            "unboxing"
+          ],
+          "snippet": "🚀 Just pre‑ordered the new limited‑edition VR headset from the legendary AAA studio founder\ufffd\ufffd..."
+        },
+        {
+          "id": "7cda8103d224b688b5037102b28e5014b663394ac9349755ee993034268bc402",
+          "author": "anna",
+          "tags": [
+            "health",
+            "nutrition",
+            "parenting"
+          ],
+          "snippet": "🥱 Finally got a 3‑hour stretch of sleep while the baby snoozed—feeling both exhausted and gra..."
+        }
+      ]
+    },
+    "lucas": {
+      "feed": [
+        {
+          "id": "eff1b0459d809909430a5c1d32af936cff2e9abb4da53a1cb957840276fb4de3",
+          "author": "petr",
+          "tags": [
+            "biking",
+            "health",
+            "tech"
+          ],
+          "snippet": "Just logged 120km on the new gravel bike—felt like sprinting through a sprint backlog. Hydration a..."
+        },
+        {
+          "id": "fed2baa0a5ba2d3dcff4baea73b7826e57e675f71efa76c73fdb43018ab78c47",
+          "author": "nikola",
+          "tags": [
+            "health",
+            "med",
+            "ward"
+          ],
+          "snippet": "Just wrapped a 12‑hour surgical ward shift — caffeine‑induced delirium is real 😅. Reminder ..."
+        },
+        {
+          "id": "fc95890aa2a91a41c7a25a1a162156564f5a2bdb40485c3b2b6d2c56cc67ab48",
+          "author": "barbara",
+          "tags": [
+            "bug",
+            "devlog",
+            "qa"
+          ],
+          "snippet": "Steps to reproduce: Monday.\n1. Open office.\n2. Coffee machine overheats.\n3. Entire floor experiences..."
+        },
+        {
+          "id": "0e5c7b97023abc4101324d7a179bf9d5ddc1f29b3294a73526d4325401e81e57",
+          "author": "radim",
+          "tags": [
+            "gaming",
+            "rocket",
+            "tech",
+            "unboxing"
+          ],
+          "snippet": "🚀 Just pre‑ordered the new limited‑edition VR headset from the legendary AAA studio founder\ufffd\ufffd..."
+        },
+        {
+          "id": "7cda8103d224b688b5037102b28e5014b663394ac9349755ee993034268bc402",
+          "author": "anna",
+          "tags": [
+            "health",
+            "nutrition",
+            "parenting"
+          ],
+          "snippet": "🥱 Finally got a 3‑hour stretch of sleep while the baby snoozed—feeling both exhausted and gra..."
+        }
+      ]
+    },
+    "lucie": {
+      "feed": [
+        {
+          "id": "eff1b0459d809909430a5c1d32af936cff2e9abb4da53a1cb957840276fb4de3",
+          "author": "petr",
+          "tags": [
+            "biking",
+            "health",
+            "tech"
+          ],
+          "snippet": "Just logged 120km on the new gravel bike—felt like sprinting through a sprint backlog. Hydration a..."
+        },
+        {
+          "id": "fed2baa0a5ba2d3dcff4baea73b7826e57e675f71efa76c73fdb43018ab78c47",
+          "author": "nikola",
+          "tags": [
+            "health",
+            "med",
+            "ward"
+          ],
+          "snippet": "Just wrapped a 12‑hour surgical ward shift — caffeine‑induced delirium is real 😅. Reminder ..."
+        },
+        {
+          "id": "fc95890aa2a91a41c7a25a1a162156564f5a2bdb40485c3b2b6d2c56cc67ab48",
+          "author": "barbara",
+          "tags": [
+            "bug",
+            "devlog",
+            "qa"
+          ],
+          "snippet": "Steps to reproduce: Monday.\n1. Open office.\n2. Coffee machine overheats.\n3. Entire floor experiences..."
+        },
+        {
+          "id": "0e5c7b97023abc4101324d7a179bf9d5ddc1f29b3294a73526d4325401e81e57",
+          "author": "radim",
+          "tags": [
+            "gaming",
+            "rocket",
+            "tech",
+            "unboxing"
+          ],
+          "snippet": "🚀 Just pre‑ordered the new limited‑edition VR headset from the legendary AAA studio founder\ufffd\ufffd..."
+        },
+        {
+          "id": "7cda8103d224b688b5037102b28e5014b663394ac9349755ee993034268bc402",
+          "author": "anna",
+          "tags": [
+            "health",
+            "nutrition",
+            "parenting"
+          ],
+          "snippet": "🥱 Finally got a 3‑hour stretch of sleep while the baby snoozed—feeling both exhausted and gra..."
+        }
+      ]
+    },
+    "macink": {
+      "feed": [
+        {
+          "id": "eff1b0459d809909430a5c1d32af936cff2e9abb4da53a1cb957840276fb4de3",
+          "author": "petr",
+          "tags": [
+            "biking",
+            "health",
+            "tech"
+          ],
+          "snippet": "Just logged 120km on the new gravel bike—felt like sprinting through a sprint backlog. Hydration a..."
+        },
+        {
+          "id": "fed2baa0a5ba2d3dcff4baea73b7826e57e675f71efa76c73fdb43018ab78c47",
+          "author": "nikola",
+          "tags": [
+            "health",
+            "med",
+            "ward"
+          ],
+          "snippet": "Just wrapped a 12‑hour surgical ward shift — caffeine‑induced delirium is real 😅. Reminder ..."
+        },
+        {
+          "id": "fc95890aa2a91a41c7a25a1a162156564f5a2bdb40485c3b2b6d2c56cc67ab48",
+          "author": "barbara",
+          "tags": [
+            "bug",
+            "devlog",
+            "qa"
+          ],
+          "snippet": "Steps to reproduce: Monday.\n1. Open office.\n2. Coffee machine overheats.\n3. Entire floor experiences..."
+        },
+        {
+          "id": "0e5c7b97023abc4101324d7a179bf9d5ddc1f29b3294a73526d4325401e81e57",
+          "author": "radim",
+          "tags": [
+            "gaming",
+            "rocket",
+            "tech",
+            "unboxing"
+          ],
+          "snippet": "🚀 Just pre‑ordered the new limited‑edition VR headset from the legendary AAA studio founder\ufffd\ufffd..."
+        },
+        {
+          "id": "7cda8103d224b688b5037102b28e5014b663394ac9349755ee993034268bc402",
+          "author": "anna",
+          "tags": [
+            "health",
+            "nutrition",
+            "parenting"
+          ],
+          "snippet": "🥱 Finally got a 3‑hour stretch of sleep while the baby snoozed—feeling both exhausted and gra..."
+        }
+      ]
+    },
+    "magda": {
+      "feed": [
+        {
+          "id": "eff1b0459d809909430a5c1d32af936cff2e9abb4da53a1cb957840276fb4de3",
+          "author": "petr",
+          "tags": [
+            "biking",
+            "health",
+            "tech"
+          ],
+          "snippet": "Just logged 120km on the new gravel bike—felt like sprinting through a sprint backlog. Hydration a..."
+        },
+        {
+          "id": "fed2baa0a5ba2d3dcff4baea73b7826e57e675f71efa76c73fdb43018ab78c47",
+          "author": "nikola",
+          "tags": [
+            "health",
+            "med",
+            "ward"
+          ],
+          "snippet": "Just wrapped a 12‑hour surgical ward shift — caffeine‑induced delirium is real 😅. Reminder ..."
+        },
+        {
+          "id": "fc95890aa2a91a41c7a25a1a162156564f5a2bdb40485c3b2b6d2c56cc67ab48",
+          "author": "barbara",
+          "tags": [
+            "bug",
+            "devlog",
+            "qa"
+          ],
+          "snippet": "Steps to reproduce: Monday.\n1. Open office.\n2. Coffee machine overheats.\n3. Entire floor experiences..."
+        },
+        {
+          "id": "0e5c7b97023abc4101324d7a179bf9d5ddc1f29b3294a73526d4325401e81e57",
+          "author": "radim",
+          "tags": [
+            "gaming",
+            "rocket",
+            "tech",
+            "unboxing"
+          ],
+          "snippet": "🚀 Just pre‑ordered the new limited‑edition VR headset from the legendary AAA studio founder\ufffd\ufffd..."
+        },
+        {
+          "id": "7cda8103d224b688b5037102b28e5014b663394ac9349755ee993034268bc402",
+          "author": "anna",
+          "tags": [
+            "health",
+            "nutrition",
+            "parenting"
+          ],
+          "snippet": "🥱 Finally got a 3‑hour stretch of sleep while the baby snoozed—feeling both exhausted and gra..."
+        }
+      ]
+    },
+    "martin": {
+      "feed": [
+        {
+          "id": "eff1b0459d809909430a5c1d32af936cff2e9abb4da53a1cb957840276fb4de3",
+          "author": "petr",
+          "tags": [
+            "biking",
+            "health",
+            "tech"
+          ],
+          "snippet": "Just logged 120km on the new gravel bike—felt like sprinting through a sprint backlog. Hydration a..."
+        },
+        {
+          "id": "fed2baa0a5ba2d3dcff4baea73b7826e57e675f71efa76c73fdb43018ab78c47",
+          "author": "nikola",
+          "tags": [
+            "health",
+            "med",
+            "ward"
+          ],
+          "snippet": "Just wrapped a 12‑hour surgical ward shift — caffeine‑induced delirium is real 😅. Reminder ..."
+        },
+        {
+          "id": "fc95890aa2a91a41c7a25a1a162156564f5a2bdb40485c3b2b6d2c56cc67ab48",
+          "author": "barbara",
+          "tags": [
+            "bug",
+            "devlog",
+            "qa"
+          ],
+          "snippet": "Steps to reproduce: Monday.\n1. Open office.\n2. Coffee machine overheats.\n3. Entire floor experiences..."
+        },
+        {
+          "id": "0e5c7b97023abc4101324d7a179bf9d5ddc1f29b3294a73526d4325401e81e57",
+          "author": "radim",
+          "tags": [
+            "gaming",
+            "rocket",
+            "tech",
+            "unboxing"
+          ],
+          "snippet": "🚀 Just pre‑ordered the new limited‑edition VR headset from the legendary AAA studio founder\ufffd\ufffd..."
+        },
+        {
+          "id": "7cda8103d224b688b5037102b28e5014b663394ac9349755ee993034268bc402",
+          "author": "anna",
+          "tags": [
+            "health",
+            "nutrition",
+            "parenting"
+          ],
+          "snippet": "🥱 Finally got a 3‑hour stretch of sleep while the baby snoozed—feeling both exhausted and gra..."
+        }
+      ]
+    },
+    "martina": {
+      "feed": [
+        {
+          "id": "eff1b0459d809909430a5c1d32af936cff2e9abb4da53a1cb957840276fb4de3",
+          "author": "petr",
+          "tags": [
+            "biking",
+            "health",
+            "tech"
+          ],
+          "snippet": "Just logged 120km on the new gravel bike—felt like sprinting through a sprint backlog. Hydration a..."
+        },
+        {
+          "id": "fed2baa0a5ba2d3dcff4baea73b7826e57e675f71efa76c73fdb43018ab78c47",
+          "author": "nikola",
+          "tags": [
+            "health",
+            "med",
+            "ward"
+          ],
+          "snippet": "Just wrapped a 12‑hour surgical ward shift — caffeine‑induced delirium is real 😅. Reminder ..."
+        },
+        {
+          "id": "fc95890aa2a91a41c7a25a1a162156564f5a2bdb40485c3b2b6d2c56cc67ab48",
+          "author": "barbara",
+          "tags": [
+            "bug",
+            "devlog",
+            "qa"
+          ],
+          "snippet": "Steps to reproduce: Monday.\n1. Open office.\n2. Coffee machine overheats.\n3. Entire floor experiences..."
+        },
+        {
+          "id": "0e5c7b97023abc4101324d7a179bf9d5ddc1f29b3294a73526d4325401e81e57",
+          "author": "radim",
+          "tags": [
+            "gaming",
+            "rocket",
+            "tech",
+            "unboxing"
+          ],
+          "snippet": "🚀 Just pre‑ordered the new limited‑edition VR headset from the legendary AAA studio founder\ufffd\ufffd..."
+        },
+        {
+          "id": "7cda8103d224b688b5037102b28e5014b663394ac9349755ee993034268bc402",
+          "author": "anna",
+          "tags": [
+            "health",
+            "nutrition",
+            "parenting"
+          ],
+          "snippet": "🥱 Finally got a 3‑hour stretch of sleep while the baby snoozed—feeling both exhausted and gra..."
+        }
+      ]
+    },
+    "michaela": {
+      "feed": [
+        {
+          "id": "eff1b0459d809909430a5c1d32af936cff2e9abb4da53a1cb957840276fb4de3",
+          "author": "petr",
+          "tags": [
+            "biking",
+            "health",
+            "tech"
+          ],
+          "snippet": "Just logged 120km on the new gravel bike—felt like sprinting through a sprint backlog. Hydration a..."
+        },
+        {
+          "id": "fed2baa0a5ba2d3dcff4baea73b7826e57e675f71efa76c73fdb43018ab78c47",
+          "author": "nikola",
+          "tags": [
+            "health",
+            "med",
+            "ward"
+          ],
+          "snippet": "Just wrapped a 12‑hour surgical ward shift — caffeine‑induced delirium is real 😅. Reminder ..."
+        },
+        {
+          "id": "fc95890aa2a91a41c7a25a1a162156564f5a2bdb40485c3b2b6d2c56cc67ab48",
+          "author": "barbara",
+          "tags": [
+            "bug",
+            "devlog",
+            "qa"
+          ],
+          "snippet": "Steps to reproduce: Monday.\n1. Open office.\n2. Coffee machine overheats.\n3. Entire floor experiences..."
+        },
+        {
+          "id": "0e5c7b97023abc4101324d7a179bf9d5ddc1f29b3294a73526d4325401e81e57",
+          "author": "radim",
+          "tags": [
+            "gaming",
+            "rocket",
+            "tech",
+            "unboxing"
+          ],
+          "snippet": "🚀 Just pre‑ordered the new limited‑edition VR headset from the legendary AAA studio founder\ufffd\ufffd..."
+        },
+        {
+          "id": "7cda8103d224b688b5037102b28e5014b663394ac9349755ee993034268bc402",
+          "author": "anna",
+          "tags": [
+            "health",
+            "nutrition",
+            "parenting"
+          ],
+          "snippet": "🥱 Finally got a 3‑hour stretch of sleep while the baby snoozed—feeling both exhausted and gra..."
+        }
+      ]
+    },
+    "mirek": {
+      "feed": [
+        {
+          "id": "eff1b0459d809909430a5c1d32af936cff2e9abb4da53a1cb957840276fb4de3",
+          "author": "petr",
+          "tags": [
+            "biking",
+            "health",
+            "tech"
+          ],
+          "snippet": "Just logged 120km on the new gravel bike—felt like sprinting through a sprint backlog. Hydration a..."
+        },
+        {
+          "id": "fed2baa0a5ba2d3dcff4baea73b7826e57e675f71efa76c73fdb43018ab78c47",
+          "author": "nikola",
+          "tags": [
+            "health",
+            "med",
+            "ward"
+          ],
+          "snippet": "Just wrapped a 12‑hour surgical ward shift — caffeine‑induced delirium is real 😅. Reminder ..."
+        },
+        {
+          "id": "fc95890aa2a91a41c7a25a1a162156564f5a2bdb40485c3b2b6d2c56cc67ab48",
+          "author": "barbara",
+          "tags": [
+            "bug",
+            "devlog",
+            "qa"
+          ],
+          "snippet": "Steps to reproduce: Monday.\n1. Open office.\n2. Coffee machine overheats.\n3. Entire floor experiences..."
+        },
+        {
+          "id": "0e5c7b97023abc4101324d7a179bf9d5ddc1f29b3294a73526d4325401e81e57",
+          "author": "radim",
+          "tags": [
+            "gaming",
+            "rocket",
+            "tech",
+            "unboxing"
+          ],
+          "snippet": "🚀 Just pre‑ordered the new limited‑edition VR headset from the legendary AAA studio founder\ufffd\ufffd..."
+        },
+        {
+          "id": "7cda8103d224b688b5037102b28e5014b663394ac9349755ee993034268bc402",
+          "author": "anna",
+          "tags": [
+            "health",
+            "nutrition",
+            "parenting"
+          ],
+          "snippet": "🥱 Finally got a 3‑hour stretch of sleep while the baby snoozed—feeling both exhausted and gra..."
+        }
+      ]
+    },
+    "nikola": {
+      "feed": [
+        {
+          "id": "eff1b0459d809909430a5c1d32af936cff2e9abb4da53a1cb957840276fb4de3",
+          "author": "petr",
+          "tags": [
+            "biking",
+            "health",
+            "tech"
+          ],
+          "snippet": "Just logged 120km on the new gravel bike—felt like sprinting through a sprint backlog. Hydration a..."
+        },
+        {
+          "id": "fed2baa0a5ba2d3dcff4baea73b7826e57e675f71efa76c73fdb43018ab78c47",
+          "author": "nikola",
+          "tags": [
+            "health",
+            "med",
+            "ward"
+          ],
+          "snippet": "Just wrapped a 12‑hour surgical ward shift — caffeine‑induced delirium is real 😅. Reminder ..."
+        },
+        {
+          "id": "fc95890aa2a91a41c7a25a1a162156564f5a2bdb40485c3b2b6d2c56cc67ab48",
+          "author": "barbara",
+          "tags": [
+            "bug",
+            "devlog",
+            "qa"
+          ],
+          "snippet": "Steps to reproduce: Monday.\n1. Open office.\n2. Coffee machine overheats.\n3. Entire floor experiences..."
+        },
+        {
+          "id": "0e5c7b97023abc4101324d7a179bf9d5ddc1f29b3294a73526d4325401e81e57",
+          "author": "radim",
+          "tags": [
+            "gaming",
+            "rocket",
+            "tech",
+            "unboxing"
+          ],
+          "snippet": "🚀 Just pre‑ordered the new limited‑edition VR headset from the legendary AAA studio founder\ufffd\ufffd..."
+        },
+        {
+          "id": "7cda8103d224b688b5037102b28e5014b663394ac9349755ee993034268bc402",
+          "author": "anna",
+          "tags": [
+            "health",
+            "nutrition",
+            "parenting"
+          ],
+          "snippet": "🥱 Finally got a 3‑hour stretch of sleep while the baby snoozed—feeling both exhausted and gra..."
+        }
+      ]
+    },
+    "oldrich": {
+      "feed": [
+        {
+          "id": "eff1b0459d809909430a5c1d32af936cff2e9abb4da53a1cb957840276fb4de3",
+          "author": "petr",
+          "tags": [
+            "biking",
+            "health",
+            "tech"
+          ],
+          "snippet": "Just logged 120km on the new gravel bike—felt like sprinting through a sprint backlog. Hydration a..."
+        },
+        {
+          "id": "fed2baa0a5ba2d3dcff4baea73b7826e57e675f71efa76c73fdb43018ab78c47",
+          "author": "nikola",
+          "tags": [
+            "health",
+            "med",
+            "ward"
+          ],
+          "snippet": "Just wrapped a 12‑hour surgical ward shift — caffeine‑induced delirium is real 😅. Reminder ..."
+        },
+        {
+          "id": "fc95890aa2a91a41c7a25a1a162156564f5a2bdb40485c3b2b6d2c56cc67ab48",
+          "author": "barbara",
+          "tags": [
+            "bug",
+            "devlog",
+            "qa"
+          ],
+          "snippet": "Steps to reproduce: Monday.\n1. Open office.\n2. Coffee machine overheats.\n3. Entire floor experiences..."
+        },
+        {
+          "id": "0e5c7b97023abc4101324d7a179bf9d5ddc1f29b3294a73526d4325401e81e57",
+          "author": "radim",
+          "tags": [
+            "gaming",
+            "rocket",
+            "tech",
+            "unboxing"
+          ],
+          "snippet": "🚀 Just pre‑ordered the new limited‑edition VR headset from the legendary AAA studio founder\ufffd\ufffd..."
+        },
+        {
+          "id": "7cda8103d224b688b5037102b28e5014b663394ac9349755ee993034268bc402",
+          "author": "anna",
+          "tags": [
+            "health",
+            "nutrition",
+            "parenting"
+          ],
+          "snippet": "🥱 Finally got a 3‑hour stretch of sleep while the baby snoozed—feeling both exhausted and gra..."
+        }
+      ]
+    },
+    "onka": {
+      "feed": [
+        {
+          "id": "eff1b0459d809909430a5c1d32af936cff2e9abb4da53a1cb957840276fb4de3",
+          "author": "petr",
+          "tags": [
+            "biking",
+            "health",
+            "tech"
+          ],
+          "snippet": "Just logged 120km on the new gravel bike—felt like sprinting through a sprint backlog. Hydration a..."
+        },
+        {
+          "id": "fed2baa0a5ba2d3dcff4baea73b7826e57e675f71efa76c73fdb43018ab78c47",
+          "author": "nikola",
+          "tags": [
+            "health",
+            "med",
+            "ward"
+          ],
+          "snippet": "Just wrapped a 12‑hour surgical ward shift — caffeine‑induced delirium is real 😅. Reminder ..."
+        },
+        {
+          "id": "fc95890aa2a91a41c7a25a1a162156564f5a2bdb40485c3b2b6d2c56cc67ab48",
+          "author": "barbara",
+          "tags": [
+            "bug",
+            "devlog",
+            "qa"
+          ],
+          "snippet": "Steps to reproduce: Monday.\n1. Open office.\n2. Coffee machine overheats.\n3. Entire floor experiences..."
+        },
+        {
+          "id": "0e5c7b97023abc4101324d7a179bf9d5ddc1f29b3294a73526d4325401e81e57",
+          "author": "radim",
+          "tags": [
+            "gaming",
+            "rocket",
+            "tech",
+            "unboxing"
+          ],
+          "snippet": "🚀 Just pre‑ordered the new limited‑edition VR headset from the legendary AAA studio founder\ufffd\ufffd..."
+        },
+        {
+          "id": "7cda8103d224b688b5037102b28e5014b663394ac9349755ee993034268bc402",
+          "author": "anna",
+          "tags": [
+            "health",
+            "nutrition",
+            "parenting"
+          ],
+          "snippet": "🥱 Finally got a 3‑hour stretch of sleep while the baby snoozed—feeling both exhausted and gra..."
+        }
+      ]
+    },
+    "pavel": {
+      "feed": [
+        {
+          "id": "eff1b0459d809909430a5c1d32af936cff2e9abb4da53a1cb957840276fb4de3",
+          "author": "petr",
+          "tags": [
+            "biking",
+            "health",
+            "tech"
+          ],
+          "snippet": "Just logged 120km on the new gravel bike—felt like sprinting through a sprint backlog. Hydration a..."
+        },
+        {
+          "id": "fed2baa0a5ba2d3dcff4baea73b7826e57e675f71efa76c73fdb43018ab78c47",
+          "author": "nikola",
+          "tags": [
+            "health",
+            "med",
+            "ward"
+          ],
+          "snippet": "Just wrapped a 12‑hour surgical ward shift — caffeine‑induced delirium is real 😅. Reminder ..."
+        },
+        {
+          "id": "fc95890aa2a91a41c7a25a1a162156564f5a2bdb40485c3b2b6d2c56cc67ab48",
+          "author": "barbara",
+          "tags": [
+            "bug",
+            "devlog",
+            "qa"
+          ],
+          "snippet": "Steps to reproduce: Monday.\n1. Open office.\n2. Coffee machine overheats.\n3. Entire floor experiences..."
+        },
+        {
+          "id": "0e5c7b97023abc4101324d7a179bf9d5ddc1f29b3294a73526d4325401e81e57",
+          "author": "radim",
+          "tags": [
+            "gaming",
+            "rocket",
+            "tech",
+            "unboxing"
+          ],
+          "snippet": "🚀 Just pre‑ordered the new limited‑edition VR headset from the legendary AAA studio founder\ufffd\ufffd..."
+        },
+        {
+          "id": "7cda8103d224b688b5037102b28e5014b663394ac9349755ee993034268bc402",
+          "author": "anna",
+          "tags": [
+            "health",
+            "nutrition",
+            "parenting"
+          ],
+          "snippet": "🥱 Finally got a 3‑hour stretch of sleep while the baby snoozed—feeling both exhausted and gra..."
+        }
+      ]
+    },
+    "pavla": {
+      "feed": [
+        {
+          "id": "eff1b0459d809909430a5c1d32af936cff2e9abb4da53a1cb957840276fb4de3",
+          "author": "petr",
+          "tags": [
+            "biking",
+            "health",
+            "tech"
+          ],
+          "snippet": "Just logged 120km on the new gravel bike—felt like sprinting through a sprint backlog. Hydration a..."
+        },
+        {
+          "id": "fed2baa0a5ba2d3dcff4baea73b7826e57e675f71efa76c73fdb43018ab78c47",
+          "author": "nikola",
+          "tags": [
+            "health",
+            "med",
+            "ward"
+          ],
+          "snippet": "Just wrapped a 12‑hour surgical ward shift — caffeine‑induced delirium is real 😅. Reminder ..."
+        },
+        {
+          "id": "fc95890aa2a91a41c7a25a1a162156564f5a2bdb40485c3b2b6d2c56cc67ab48",
+          "author": "barbara",
+          "tags": [
+            "bug",
+            "devlog",
+            "qa"
+          ],
+          "snippet": "Steps to reproduce: Monday.\n1. Open office.\n2. Coffee machine overheats.\n3. Entire floor experiences..."
+        },
+        {
+          "id": "0e5c7b97023abc4101324d7a179bf9d5ddc1f29b3294a73526d4325401e81e57",
+          "author": "radim",
+          "tags": [
+            "gaming",
+            "rocket",
+            "tech",
+            "unboxing"
+          ],
+          "snippet": "🚀 Just pre‑ordered the new limited‑edition VR headset from the legendary AAA studio founder\ufffd\ufffd..."
+        },
+        {
+          "id": "7cda8103d224b688b5037102b28e5014b663394ac9349755ee993034268bc402",
+          "author": "anna",
+          "tags": [
+            "health",
+            "nutrition",
+            "parenting"
+          ],
+          "snippet": "🥱 Finally got a 3‑hour stretch of sleep while the baby snoozed—feeling both exhausted and gra..."
+        }
+      ]
+    },
+    "petr": {
+      "feed": [
+        {
+          "id": "eff1b0459d809909430a5c1d32af936cff2e9abb4da53a1cb957840276fb4de3",
+          "author": "petr",
+          "tags": [
+            "biking",
+            "health",
+            "tech"
+          ],
+          "snippet": "Just logged 120km on the new gravel bike—felt like sprinting through a sprint backlog. Hydration a..."
+        },
+        {
+          "id": "fed2baa0a5ba2d3dcff4baea73b7826e57e675f71efa76c73fdb43018ab78c47",
+          "author": "nikola",
+          "tags": [
+            "health",
+            "med",
+            "ward"
+          ],
+          "snippet": "Just wrapped a 12‑hour surgical ward shift — caffeine‑induced delirium is real 😅. Reminder ..."
+        },
+        {
+          "id": "fc95890aa2a91a41c7a25a1a162156564f5a2bdb40485c3b2b6d2c56cc67ab48",
+          "author": "barbara",
+          "tags": [
+            "bug",
+            "devlog",
+            "qa"
+          ],
+          "snippet": "Steps to reproduce: Monday.\n1. Open office.\n2. Coffee machine overheats.\n3. Entire floor experiences..."
+        },
+        {
+          "id": "0e5c7b97023abc4101324d7a179bf9d5ddc1f29b3294a73526d4325401e81e57",
+          "author": "radim",
+          "tags": [
+            "gaming",
+            "rocket",
+            "tech",
+            "unboxing"
+          ],
+          "snippet": "🚀 Just pre‑ordered the new limited‑edition VR headset from the legendary AAA studio founder\ufffd\ufffd..."
+        },
+        {
+          "id": "7cda8103d224b688b5037102b28e5014b663394ac9349755ee993034268bc402",
+          "author": "anna",
+          "tags": [
+            "health",
+            "nutrition",
+            "parenting"
+          ],
+          "snippet": "🥱 Finally got a 3‑hour stretch of sleep while the baby snoozed—feeling both exhausted and gra..."
+        }
+      ]
+    },
+    "radek": {
+      "feed": [
+        {
+          "id": "eff1b0459d809909430a5c1d32af936cff2e9abb4da53a1cb957840276fb4de3",
+          "author": "petr",
+          "tags": [
+            "biking",
+            "health",
+            "tech"
+          ],
+          "snippet": "Just logged 120km on the new gravel bike—felt like sprinting through a sprint backlog. Hydration a..."
+        },
+        {
+          "id": "fed2baa0a5ba2d3dcff4baea73b7826e57e675f71efa76c73fdb43018ab78c47",
+          "author": "nikola",
+          "tags": [
+            "health",
+            "med",
+            "ward"
+          ],
+          "snippet": "Just wrapped a 12‑hour surgical ward shift — caffeine‑induced delirium is real 😅. Reminder ..."
+        },
+        {
+          "id": "fc95890aa2a91a41c7a25a1a162156564f5a2bdb40485c3b2b6d2c56cc67ab48",
+          "author": "barbara",
+          "tags": [
+            "bug",
+            "devlog",
+            "qa"
+          ],
+          "snippet": "Steps to reproduce: Monday.\n1. Open office.\n2. Coffee machine overheats.\n3. Entire floor experiences..."
+        },
+        {
+          "id": "0e5c7b97023abc4101324d7a179bf9d5ddc1f29b3294a73526d4325401e81e57",
+          "author": "radim",
+          "tags": [
+            "gaming",
+            "rocket",
+            "tech",
+            "unboxing"
+          ],
+          "snippet": "🚀 Just pre‑ordered the new limited‑edition VR headset from the legendary AAA studio founder\ufffd\ufffd..."
+        },
+        {
+          "id": "7cda8103d224b688b5037102b28e5014b663394ac9349755ee993034268bc402",
+          "author": "anna",
+          "tags": [
+            "health",
+            "nutrition",
+            "parenting"
+          ],
+          "snippet": "🥱 Finally got a 3‑hour stretch of sleep while the baby snoozed—feeling both exhausted and gra..."
+        }
+      ]
+    },
+    "radim": {
+      "feed": [
+        {
+          "id": "eff1b0459d809909430a5c1d32af936cff2e9abb4da53a1cb957840276fb4de3",
+          "author": "petr",
+          "tags": [
+            "biking",
+            "health",
+            "tech"
+          ],
+          "snippet": "Just logged 120km on the new gravel bike—felt like sprinting through a sprint backlog. Hydration a..."
+        },
+        {
+          "id": "fed2baa0a5ba2d3dcff4baea73b7826e57e675f71efa76c73fdb43018ab78c47",
+          "author": "nikola",
+          "tags": [
+            "health",
+            "med",
+            "ward"
+          ],
+          "snippet": "Just wrapped a 12‑hour surgical ward shift — caffeine‑induced delirium is real 😅. Reminder ..."
+        },
+        {
+          "id": "fc95890aa2a91a41c7a25a1a162156564f5a2bdb40485c3b2b6d2c56cc67ab48",
+          "author": "barbara",
+          "tags": [
+            "bug",
+            "devlog",
+            "qa"
+          ],
+          "snippet": "Steps to reproduce: Monday.\n1. Open office.\n2. Coffee machine overheats.\n3. Entire floor experiences..."
+        },
+        {
+          "id": "0e5c7b97023abc4101324d7a179bf9d5ddc1f29b3294a73526d4325401e81e57",
+          "author": "radim",
+          "tags": [
+            "gaming",
+            "rocket",
+            "tech",
+            "unboxing"
+          ],
+          "snippet": "🚀 Just pre‑ordered the new limited‑edition VR headset from the legendary AAA studio founder\ufffd\ufffd..."
+        },
+        {
+          "id": "7cda8103d224b688b5037102b28e5014b663394ac9349755ee993034268bc402",
+          "author": "anna",
+          "tags": [
+            "health",
+            "nutrition",
+            "parenting"
+          ],
+          "snippet": "🥱 Finally got a 3‑hour stretch of sleep while the baby snoozed—feeling both exhausted and gra..."
+        }
+      ]
+    },
+    "radka": {
+      "feed": [
+        {
+          "id": "eff1b0459d809909430a5c1d32af936cff2e9abb4da53a1cb957840276fb4de3",
+          "author": "petr",
+          "tags": [
+            "biking",
+            "health",
+            "tech"
+          ],
+          "snippet": "Just logged 120km on the new gravel bike—felt like sprinting through a sprint backlog. Hydration a..."
+        },
+        {
+          "id": "fed2baa0a5ba2d3dcff4baea73b7826e57e675f71efa76c73fdb43018ab78c47",
+          "author": "nikola",
+          "tags": [
+            "health",
+            "med",
+            "ward"
+          ],
+          "snippet": "Just wrapped a 12‑hour surgical ward shift — caffeine‑induced delirium is real 😅. Reminder ..."
+        },
+        {
+          "id": "fc95890aa2a91a41c7a25a1a162156564f5a2bdb40485c3b2b6d2c56cc67ab48",
+          "author": "barbara",
+          "tags": [
+            "bug",
+            "devlog",
+            "qa"
+          ],
+          "snippet": "Steps to reproduce: Monday.\n1. Open office.\n2. Coffee machine overheats.\n3. Entire floor experiences..."
+        },
+        {
+          "id": "0e5c7b97023abc4101324d7a179bf9d5ddc1f29b3294a73526d4325401e81e57",
+          "author": "radim",
+          "tags": [
+            "gaming",
+            "rocket",
+            "tech",
+            "unboxing"
+          ],
+          "snippet": "🚀 Just pre‑ordered the new limited‑edition VR headset from the legendary AAA studio founder\ufffd\ufffd..."
+        },
+        {
+          "id": "7cda8103d224b688b5037102b28e5014b663394ac9349755ee993034268bc402",
+          "author": "anna",
+          "tags": [
+            "health",
+            "nutrition",
+            "parenting"
+          ],
+          "snippet": "🥱 Finally got a 3‑hour stretch of sleep while the baby snoozed—feeling both exhausted and gra..."
+        }
+      ]
+    },
+    "sarka": {
+      "feed": [
+        {
+          "id": "eff1b0459d809909430a5c1d32af936cff2e9abb4da53a1cb957840276fb4de3",
+          "author": "petr",
+          "tags": [
+            "biking",
+            "health",
+            "tech"
+          ],
+          "snippet": "Just logged 120km on the new gravel bike—felt like sprinting through a sprint backlog. Hydration a..."
+        },
+        {
+          "id": "fed2baa0a5ba2d3dcff4baea73b7826e57e675f71efa76c73fdb43018ab78c47",
+          "author": "nikola",
+          "tags": [
+            "health",
+            "med",
+            "ward"
+          ],
+          "snippet": "Just wrapped a 12‑hour surgical ward shift — caffeine‑induced delirium is real 😅. Reminder ..."
+        },
+        {
+          "id": "fc95890aa2a91a41c7a25a1a162156564f5a2bdb40485c3b2b6d2c56cc67ab48",
+          "author": "barbara",
+          "tags": [
+            "bug",
+            "devlog",
+            "qa"
+          ],
+          "snippet": "Steps to reproduce: Monday.\n1. Open office.\n2. Coffee machine overheats.\n3. Entire floor experiences..."
+        },
+        {
+          "id": "0e5c7b97023abc4101324d7a179bf9d5ddc1f29b3294a73526d4325401e81e57",
+          "author": "radim",
+          "tags": [
+            "gaming",
+            "rocket",
+            "tech",
+            "unboxing"
+          ],
+          "snippet": "🚀 Just pre‑ordered the new limited‑edition VR headset from the legendary AAA studio founder\ufffd\ufffd..."
+        },
+        {
+          "id": "7cda8103d224b688b5037102b28e5014b663394ac9349755ee993034268bc402",
+          "author": "anna",
+          "tags": [
+            "health",
+            "nutrition",
+            "parenting"
+          ],
+          "snippet": "🥱 Finally got a 3‑hour stretch of sleep while the baby snoozed—feeling both exhausted and gra..."
+        }
+      ]
+    },
+    "simon": {
+      "feed": [
+        {
+          "id": "eff1b0459d809909430a5c1d32af936cff2e9abb4da53a1cb957840276fb4de3",
+          "author": "petr",
+          "tags": [
+            "biking",
+            "health",
+            "tech"
+          ],
+          "snippet": "Just logged 120km on the new gravel bike—felt like sprinting through a sprint backlog. Hydration a..."
+        },
+        {
+          "id": "fed2baa0a5ba2d3dcff4baea73b7826e57e675f71efa76c73fdb43018ab78c47",
+          "author": "nikola",
+          "tags": [
+            "health",
+            "med",
+            "ward"
+          ],
+          "snippet": "Just wrapped a 12‑hour surgical ward shift — caffeine‑induced delirium is real 😅. Reminder ..."
+        },
+        {
+          "id": "fc95890aa2a91a41c7a25a1a162156564f5a2bdb40485c3b2b6d2c56cc67ab48",
+          "author": "barbara",
+          "tags": [
+            "bug",
+            "devlog",
+            "qa"
+          ],
+          "snippet": "Steps to reproduce: Monday.\n1. Open office.\n2. Coffee machine overheats.\n3. Entire floor experiences..."
+        },
+        {
+          "id": "0e5c7b97023abc4101324d7a179bf9d5ddc1f29b3294a73526d4325401e81e57",
+          "author": "radim",
+          "tags": [
+            "gaming",
+            "rocket",
+            "tech",
+            "unboxing"
+          ],
+          "snippet": "🚀 Just pre‑ordered the new limited‑edition VR headset from the legendary AAA studio founder\ufffd\ufffd..."
+        },
+        {
+          "id": "7cda8103d224b688b5037102b28e5014b663394ac9349755ee993034268bc402",
+          "author": "anna",
+          "tags": [
+            "health",
+            "nutrition",
+            "parenting"
+          ],
+          "snippet": "🥱 Finally got a 3‑hour stretch of sleep while the baby snoozed—feeling both exhausted and gra..."
+        }
+      ]
+    },
+    "standa": {
+      "feed": [
+        {
+          "id": "eff1b0459d809909430a5c1d32af936cff2e9abb4da53a1cb957840276fb4de3",
+          "author": "petr",
+          "tags": [
+            "biking",
+            "health",
+            "tech"
+          ],
+          "snippet": "Just logged 120km on the new gravel bike—felt like sprinting through a sprint backlog. Hydration a..."
+        },
+        {
+          "id": "fed2baa0a5ba2d3dcff4baea73b7826e57e675f71efa76c73fdb43018ab78c47",
+          "author": "nikola",
+          "tags": [
+            "health",
+            "med",
+            "ward"
+          ],
+          "snippet": "Just wrapped a 12‑hour surgical ward shift — caffeine‑induced delirium is real 😅. Reminder ..."
+        },
+        {
+          "id": "fc95890aa2a91a41c7a25a1a162156564f5a2bdb40485c3b2b6d2c56cc67ab48",
+          "author": "barbara",
+          "tags": [
+            "bug",
+            "devlog",
+            "qa"
+          ],
+          "snippet": "Steps to reproduce: Monday.\n1. Open office.\n2. Coffee machine overheats.\n3. Entire floor experiences..."
+        },
+        {
+          "id": "0e5c7b97023abc4101324d7a179bf9d5ddc1f29b3294a73526d4325401e81e57",
+          "author": "radim",
+          "tags": [
+            "gaming",
+            "rocket",
+            "tech",
+            "unboxing"
+          ],
+          "snippet": "🚀 Just pre‑ordered the new limited‑edition VR headset from the legendary AAA studio founder\ufffd\ufffd..."
+        },
+        {
+          "id": "7cda8103d224b688b5037102b28e5014b663394ac9349755ee993034268bc402",
+          "author": "anna",
+          "tags": [
+            "health",
+            "nutrition",
+            "parenting"
+          ],
+          "snippet": "🥱 Finally got a 3‑hour stretch of sleep while the baby snoozed—feeling both exhausted and gra..."
+        }
+      ]
+    },
+    "terka": {
+      "feed": [
+        {
+          "id": "eff1b0459d809909430a5c1d32af936cff2e9abb4da53a1cb957840276fb4de3",
+          "author": "petr",
+          "tags": [
+            "biking",
+            "health",
+            "tech"
+          ],
+          "snippet": "Just logged 120km on the new gravel bike—felt like sprinting through a sprint backlog. Hydration a..."
+        },
+        {
+          "id": "fed2baa0a5ba2d3dcff4baea73b7826e57e675f71efa76c73fdb43018ab78c47",
+          "author": "nikola",
+          "tags": [
+            "health",
+            "med",
+            "ward"
+          ],
+          "snippet": "Just wrapped a 12‑hour surgical ward shift — caffeine‑induced delirium is real 😅. Reminder ..."
+        },
+        {
+          "id": "fc95890aa2a91a41c7a25a1a162156564f5a2bdb40485c3b2b6d2c56cc67ab48",
+          "author": "barbara",
+          "tags": [
+            "bug",
+            "devlog",
+            "qa"
+          ],
+          "snippet": "Steps to reproduce: Monday.\n1. Open office.\n2. Coffee machine overheats.\n3. Entire floor experiences..."
+        },
+        {
+          "id": "0e5c7b97023abc4101324d7a179bf9d5ddc1f29b3294a73526d4325401e81e57",
+          "author": "radim",
+          "tags": [
+            "gaming",
+            "rocket",
+            "tech",
+            "unboxing"
+          ],
+          "snippet": "🚀 Just pre‑ordered the new limited‑edition VR headset from the legendary AAA studio founder\ufffd\ufffd..."
+        },
+        {
+          "id": "7cda8103d224b688b5037102b28e5014b663394ac9349755ee993034268bc402",
+          "author": "anna",
+          "tags": [
+            "health",
+            "nutrition",
+            "parenting"
+          ],
+          "snippet": "🥱 Finally got a 3‑hour stretch of sleep while the baby snoozed—feeling both exhausted and gra..."
+        }
+      ]
+    },
+    "tomas": {
+      "feed": [
+        {
+          "id": "eff1b0459d809909430a5c1d32af936cff2e9abb4da53a1cb957840276fb4de3",
+          "author": "petr",
+          "tags": [
+            "biking",
+            "health",
+            "tech"
+          ],
+          "snippet": "Just logged 120km on the new gravel bike—felt like sprinting through a sprint backlog. Hydration a..."
+        },
+        {
+          "id": "fed2baa0a5ba2d3dcff4baea73b7826e57e675f71efa76c73fdb43018ab78c47",
+          "author": "nikola",
+          "tags": [
+            "health",
+            "med",
+            "ward"
+          ],
+          "snippet": "Just wrapped a 12‑hour surgical ward shift — caffeine‑induced delirium is real 😅. Reminder ..."
+        },
+        {
+          "id": "fc95890aa2a91a41c7a25a1a162156564f5a2bdb40485c3b2b6d2c56cc67ab48",
+          "author": "barbara",
+          "tags": [
+            "bug",
+            "devlog",
+            "qa"
+          ],
+          "snippet": "Steps to reproduce: Monday.\n1. Open office.\n2. Coffee machine overheats.\n3. Entire floor experiences..."
+        },
+        {
+          "id": "0e5c7b97023abc4101324d7a179bf9d5ddc1f29b3294a73526d4325401e81e57",
+          "author": "radim",
+          "tags": [
+            "gaming",
+            "rocket",
+            "tech",
+            "unboxing"
+          ],
+          "snippet": "🚀 Just pre‑ordered the new limited‑edition VR headset from the legendary AAA studio founder\ufffd\ufffd..."
+        },
+        {
+          "id": "7cda8103d224b688b5037102b28e5014b663394ac9349755ee993034268bc402",
+          "author": "anna",
+          "tags": [
+            "health",
+            "nutrition",
+            "parenting"
+          ],
+          "snippet": "🥱 Finally got a 3‑hour stretch of sleep while the baby snoozed—feeling both exhausted and gra..."
+        }
+      ]
+    },
+    "vera": {
+      "feed": [
+        {
+          "id": "eff1b0459d809909430a5c1d32af936cff2e9abb4da53a1cb957840276fb4de3",
+          "author": "petr",
+          "tags": [
+            "biking",
+            "health",
+            "tech"
+          ],
+          "snippet": "Just logged 120km on the new gravel bike—felt like sprinting through a sprint backlog. Hydration a..."
+        },
+        {
+          "id": "fed2baa0a5ba2d3dcff4baea73b7826e57e675f71efa76c73fdb43018ab78c47",
+          "author": "nikola",
+          "tags": [
+            "health",
+            "med",
+            "ward"
+          ],
+          "snippet": "Just wrapped a 12‑hour surgical ward shift — caffeine‑induced delirium is real 😅. Reminder ..."
+        },
+        {
+          "id": "fc95890aa2a91a41c7a25a1a162156564f5a2bdb40485c3b2b6d2c56cc67ab48",
+          "author": "barbara",
+          "tags": [
+            "bug",
+            "devlog",
+            "qa"
+          ],
+          "snippet": "Steps to reproduce: Monday.\n1. Open office.\n2. Coffee machine overheats.\n3. Entire floor experiences..."
+        },
+        {
+          "id": "0e5c7b97023abc4101324d7a179bf9d5ddc1f29b3294a73526d4325401e81e57",
+          "author": "radim",
+          "tags": [
+            "gaming",
+            "rocket",
+            "tech",
+            "unboxing"
+          ],
+          "snippet": "🚀 Just pre‑ordered the new limited‑edition VR headset from the legendary AAA studio founder\ufffd\ufffd..."
+        },
+        {
+          "id": "7cda8103d224b688b5037102b28e5014b663394ac9349755ee993034268bc402",
+          "author": "anna",
+          "tags": [
+            "health",
+            "nutrition",
+            "parenting"
+          ],
+          "snippet": "🥱 Finally got a 3‑hour stretch of sleep while the baby snoozed—feeling both exhausted and gra..."
+        }
+      ]
+    },
+    "vojta": {
+      "feed": [
+        {
+          "id": "eff1b0459d809909430a5c1d32af936cff2e9abb4da53a1cb957840276fb4de3",
+          "author": "petr",
+          "tags": [
+            "biking",
+            "health",
+            "tech"
+          ],
+          "snippet": "Just logged 120km on the new gravel bike—felt like sprinting through a sprint backlog. Hydration a..."
+        },
+        {
+          "id": "fed2baa0a5ba2d3dcff4baea73b7826e57e675f71efa76c73fdb43018ab78c47",
+          "author": "nikola",
+          "tags": [
+            "health",
+            "med",
+            "ward"
+          ],
+          "snippet": "Just wrapped a 12‑hour surgical ward shift — caffeine‑induced delirium is real 😅. Reminder ..."
+        },
+        {
+          "id": "fc95890aa2a91a41c7a25a1a162156564f5a2bdb40485c3b2b6d2c56cc67ab48",
+          "author": "barbara",
+          "tags": [
+            "bug",
+            "devlog",
+            "qa"
+          ],
+          "snippet": "Steps to reproduce: Monday.\n1. Open office.\n2. Coffee machine overheats.\n3. Entire floor experiences..."
+        },
+        {
+          "id": "0e5c7b97023abc4101324d7a179bf9d5ddc1f29b3294a73526d4325401e81e57",
+          "author": "radim",
+          "tags": [
+            "gaming",
+            "rocket",
+            "tech",
+            "unboxing"
+          ],
+          "snippet": "🚀 Just pre‑ordered the new limited‑edition VR headset from the legendary AAA studio founder\ufffd\ufffd..."
+        },
+        {
+          "id": "7cda8103d224b688b5037102b28e5014b663394ac9349755ee993034268bc402",
+          "author": "anna",
+          "tags": [
+            "health",
+            "nutrition",
+            "parenting"
+          ],
+          "snippet": "🥱 Finally got a 3‑hour stretch of sleep while the baby snoozed—feeling both exhausted and gra..."
+        }
+      ]
+    },
+    "zdenek": {
+      "feed": [
+        {
+          "id": "eff1b0459d809909430a5c1d32af936cff2e9abb4da53a1cb957840276fb4de3",
+          "author": "petr",
+          "tags": [
+            "biking",
+            "health",
+            "tech"
+          ],
+          "snippet": "Just logged 120km on the new gravel bike—felt like sprinting through a sprint backlog. Hydration a..."
+        },
+        {
+          "id": "fed2baa0a5ba2d3dcff4baea73b7826e57e675f71efa76c73fdb43018ab78c47",
+          "author": "nikola",
+          "tags": [
+            "health",
+            "med",
+            "ward"
+          ],
+          "snippet": "Just wrapped a 12‑hour surgical ward shift — caffeine‑induced delirium is real 😅. Reminder ..."
+        },
+        {
+          "id": "fc95890aa2a91a41c7a25a1a162156564f5a2bdb40485c3b2b6d2c56cc67ab48",
+          "author": "barbara",
+          "tags": [
+            "bug",
+            "devlog",
+            "qa"
+          ],
+          "snippet": "Steps to reproduce: Monday.\n1. Open office.\n2. Coffee machine overheats.\n3. Entire floor experiences..."
+        },
+        {
+          "id": "0e5c7b97023abc4101324d7a179bf9d5ddc1f29b3294a73526d4325401e81e57",
+          "author": "radim",
+          "tags": [
+            "gaming",
+            "rocket",
+            "tech",
+            "unboxing"
+          ],
+          "snippet": "🚀 Just pre‑ordered the new limited‑edition VR headset from the legendary AAA studio founder\ufffd\ufffd..."
+        },
+        {
+          "id": "7cda8103d224b688b5037102b28e5014b663394ac9349755ee993034268bc402",
+          "author": "anna",
+          "tags": [
+            "health",
+            "nutrition",
+            "parenting"
+          ],
+          "snippet": "🥱 Finally got a 3‑hour stretch of sleep while the baby snoozed—feeling both exhausted and gra..."
+        }
+      ]
+    },
+    "zuzka": {
+      "feed": [
+        {
+          "id": "eff1b0459d809909430a5c1d32af936cff2e9abb4da53a1cb957840276fb4de3",
+          "author": "petr",
+          "tags": [
+            "biking",
+            "health",
+            "tech"
+          ],
+          "snippet": "Just logged 120km on the new gravel bike—felt like sprinting through a sprint backlog. Hydration a..."
+        },
+        {
+          "id": "fed2baa0a5ba2d3dcff4baea73b7826e57e675f71efa76c73fdb43018ab78c47",
+          "author": "nikola",
+          "tags": [
+            "health",
+            "med",
+            "ward"
+          ],
+          "snippet": "Just wrapped a 12‑hour surgical ward shift — caffeine‑induced delirium is real 😅. Reminder ..."
+        },
+        {
+          "id": "fc95890aa2a91a41c7a25a1a162156564f5a2bdb40485c3b2b6d2c56cc67ab48",
+          "author": "barbara",
+          "tags": [
+            "bug",
+            "devlog",
+            "qa"
+          ],
+          "snippet": "Steps to reproduce: Monday.\n1. Open office.\n2. Coffee machine overheats.\n3. Entire floor experiences..."
+        },
+        {
+          "id": "0e5c7b97023abc4101324d7a179bf9d5ddc1f29b3294a73526d4325401e81e57",
+          "author": "radim",
+          "tags": [
+            "gaming",
+            "rocket",
+            "tech",
+            "unboxing"
+          ],
+          "snippet": "🚀 Just pre‑ordered the new limited‑edition VR headset from the legendary AAA studio founder\ufffd\ufffd..."
+        },
+        {
+          "id": "7cda8103d224b688b5037102b28e5014b663394ac9349755ee993034268bc402",
+          "author": "anna",
+          "tags": [
+            "health",
+            "nutrition",
+            "parenting"
+          ],
+          "snippet": "🥱 Finally got a 3‑hour stretch of sleep while the baby snoozed—feeling both exhausted and gra..."
+        }
+      ]
+    }
+  },
+  "honoredFlags": {
+    "perPersona": {
+      "alzbeta": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "anna": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "barbara": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "berta": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "bohumil": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "dagmar": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "dan": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "don": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "elon": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "emil": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "eva": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "filip": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "franta": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "hana": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "honza": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "ilona": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "jana": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "jiri": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "josef": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "karel": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "klara": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "kristyna": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "kveta": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "lenka": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "lucas": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "lucie": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "macink": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "magda": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "martin": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "martina": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "michaela": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "mirek": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "nikola": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "oldrich": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "onka": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "pavel": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "pavla": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "petr": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "radek": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "radim": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "radka": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "sarka": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "simon": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "standa": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "terka": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "tomas": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "vera": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "vojta": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "zdenek": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "zuzka": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      }
+    }
+  },
+  "invariants": {
+    "nanTrust": false,
+    "engineErrorsByModule": {},
+    "notificationsPerPersona": {
+      "alzbeta": 0,
+      "anna": 0,
+      "barbara": 0,
+      "berta": 0,
+      "bohumil": 0,
+      "dagmar": 0,
+      "dan": 0,
+      "don": 0,
+      "elon": 0,
+      "emil": 0,
+      "eva": 0,
+      "filip": 0,
+      "franta": 0,
+      "hana": 0,
+      "honza": 0,
+      "ilona": 0,
+      "jana": 0,
+      "jiri": 0,
+      "josef": 0,
+      "karel": 0,
+      "klara": 0,
+      "kristyna": 0,
+      "kveta": 0,
+      "lenka": 0,
+      "lucas": 0,
+      "lucie": 0,
+      "macink": 0,
+      "magda": 0,
+      "martin": 0,
+      "martina": 0,
+      "michaela": 0,
+      "mirek": 0,
+      "nikola": 0,
+      "oldrich": 0,
+      "onka": 0,
+      "pavel": 0,
+      "pavla": 0,
+      "petr": 0,
+      "radek": 0,
+      "radim": 0,
+      "radka": 0,
+      "sarka": 0,
+      "simon": 0,
+      "standa": 0,
+      "terka": 0,
+      "tomas": 0,
+      "vera": 0,
+      "vojta": 0,
+      "zdenek": 0,
+      "zuzka": 0
+    },
+    "notificationsHourly": {
+      "alzbeta": {},
+      "anna": {},
+      "barbara": {},
+      "berta": {},
+      "bohumil": {},
+      "dagmar": {},
+      "dan": {},
+      "don": {},
+      "elon": {},
+      "emil": {},
+      "eva": {},
+      "filip": {},
+      "franta": {},
+      "hana": {},
+      "honza": {},
+      "ilona": {},
+      "jana": {},
+      "jiri": {},
+      "josef": {},
+      "karel": {},
+      "klara": {},
+      "kristyna": {},
+      "kveta": {},
+      "lenka": {},
+      "lucas": {},
+      "lucie": {},
+      "macink": {},
+      "magda": {},
+      "martin": {},
+      "martina": {},
+      "michaela": {},
+      "mirek": {},
+      "nikola": {},
+      "oldrich": {},
+      "onka": {},
+      "pavel": {},
+      "pavla": {},
+      "petr": {},
+      "radek": {},
+      "radim": {},
+      "radka": {},
+      "sarka": {},
+      "simon": {},
+      "standa": {},
+      "terka": {},
+      "tomas": {},
+      "vera": {},
+      "vojta": {},
+      "zdenek": {},
+      "zuzka": {}
+    },
+    "peerSharePersonas": null
+  }
+}

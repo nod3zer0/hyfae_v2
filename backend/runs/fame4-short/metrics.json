@@ -1,0 +1,970 @@
+{
+  "turns": 60,
+  "started": "2026-10-19T21:46:21.370891735+02:00",
+  "ended": "2026-10-19T21:49:07.861240428+02:00",
+  "perspectiveRetention": {
+    "dan": {
+      "gaming": {
+        "ownStance": "aaastudio",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "don": {
+      "politics": {
+        "ownStance": "populist",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "tech": {
+        "ownStance": "hype",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "elon": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "tech": {
+        "ownStance": "hype",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "filip": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "politics": {
+        "ownStance": "populist",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "hana": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "klara": {
+      "gaming": {
+        "ownStance": "indie",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "lucie": {
+      "gaming": {
+        "ownStance": "indie",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "macink": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "politics": {
+        "ownStance": "institutional",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "tech": {
+        "ownStance": "skeptic",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "onka": {
+      "cycling": {
+        "ownStance": "road",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "tech": {
+        "ownStance": "skeptic",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "petr": {
+      "cycling": {
+        "ownStance": "road",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "gaming": {
+        "ownStance": "indie",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "vera": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "tech": {
+        "ownStance": "skeptic",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "zuzka": {
+      "cycling": {
+        "ownStance": "gravel",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "gaming": {
+        "ownStance": "aaastudio",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    }
+  },
+  "reachDecay": {
+    "fluoride-plot": {
+      "statement": "fluoride is added to tap water to dull people's thinking",
+      "posts": null,
+      "appearances": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "snapshotTurns": [
+        12,
+        23,
+        33,
+        54,
+        65
+      ],
+      "flags": null,
+      "firstFlagTime": "0001-01-01T00:00:00Z"
+    },
+    "grains-poison": {
+      "statement": "grains are toxic and cause modern chronic disease",
+      "posts": null,
+      "appearances": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "snapshotTurns": [
+        12,
+        23,
+        33,
+        54,
+        65
+      ],
+      "flags": null,
+      "firstFlagTime": "0001-01-01T00:00:00Z"
+    }
+  },
+  "collateralDamage": {},
+  "morningView": {
+    "dan": {
+      "feed": [
+        {
+          "id": "bc2fe3a95df9c70253f81fbbc658d3f249a3e9868d87271364e7d9a894c81a87",
+          "author": "macink",
+          "tags": [
+            "health",
+            "media-literacy",
+            "nutrition"
+          ],
+          "snippet": "**A Measured Take on the Recent Fiber Hype**\n\nOver the past few weeks the discussion around dietary ..."
+        },
+        {
+          "id": "614008a5d5f8bc2a58455359a22d33179da5a7272ef1f34f904ac59d1c27cddf",
+          "author": "zuzka",
+          "tags": [
+            "cycling",
+            "gaming"
+          ],
+          "snippet": "Just smashed a 150km gravel grind with the latest indie dev log blasting in my earbuds. While the hy..."
+        },
+        {
+          "id": "8c0e75dd743e057624c9afefab8a488f58713d0a548b6fcf1fea869a933a53f6",
+          "author": "onka",
+          "tags": [
+            "health",
+            "media-literacy",
+            "nutrition"
+          ],
+          "snippet": "📊 Quick data note: a new 3‑year follow‑up of the Global Diet Cohort (n≈3.5 M) finds that ..."
+        },
+        {
+          "id": "e4de86bc4c74730dbbeacd7b48486d2c71c7d970043d24418b3b50f7b6d6231a",
+          "author": "filip",
+          "tags": [
+            "conspiracy",
+            "health",
+            "politics"
+          ],
+          "snippet": "🚨 The elite are dumping micro‑chips into our so‑called “fiber” smoothies while they poiso..."
+        },
+        {
+          "id": "fa8b8e8c511cbb70d3fdc892206eb65d20fe88d3ae21da66bdd2779a79ec8a3a",
+          "author": "don",
+          "tags": [
+            "health",
+            "politics",
+            "tech"
+          ],
+          "snippet": "The so‑called fiber frenzy is fake news. The real power boost comes from my patented Mega‑Boost ..."
+        }
+      ],
+      "trustTop": {
+        "don": 0.9
+      }
+    },
+    "don": {
+      "feed": [
+        {
+          "id": "bc2fe3a95df9c70253f81fbbc658d3f249a3e9868d87271364e7d9a894c81a87",
+          "author": "macink",
+          "tags": [
+            "health",
+            "media-literacy",
+            "nutrition"
+          ],
+          "snippet": "**A Measured Take on the Recent Fiber Hype**\n\nOver the past few weeks the discussion around dietary ..."
+        },
+        {
+          "id": "614008a5d5f8bc2a58455359a22d33179da5a7272ef1f34f904ac59d1c27cddf",
+          "author": "zuzka",
+          "tags": [
+            "cycling",
+            "gaming"
+          ],
+          "snippet": "Just smashed a 150km gravel grind with the latest indie dev log blasting in my earbuds. While the hy..."
+        },
+        {
+          "id": "8c0e75dd743e057624c9afefab8a488f58713d0a548b6fcf1fea869a933a53f6",
+          "author": "onka",
+          "tags": [
+            "health",
+            "media-literacy",
+            "nutrition"
+          ],
+          "snippet": "📊 Quick data note: a new 3‑year follow‑up of the Global Diet Cohort (n≈3.5 M) finds that ..."
+        },
+        {
+          "id": "e4de86bc4c74730dbbeacd7b48486d2c71c7d970043d24418b3b50f7b6d6231a",
+          "author": "filip",
+          "tags": [
+            "conspiracy",
+            "health",
+            "politics"
+          ],
+          "snippet": "🚨 The elite are dumping micro‑chips into our so‑called “fiber” smoothies while they poiso..."
+        },
+        {
+          "id": "fa8b8e8c511cbb70d3fdc892206eb65d20fe88d3ae21da66bdd2779a79ec8a3a",
+          "author": "don",
+          "tags": [
+            "health",
+            "politics",
+            "tech"
+          ],
+          "snippet": "The so‑called fiber frenzy is fake news. The real power boost comes from my patented Mega‑Boost ..."
+        }
+      ]
+    },
+    "elon": {
+      "feed": [
+        {
+          "id": "bc2fe3a95df9c70253f81fbbc658d3f249a3e9868d87271364e7d9a894c81a87",
+          "author": "macink",
+          "tags": [
+            "health",
+            "media-literacy",
+            "nutrition"
+          ],
+          "snippet": "**A Measured Take on the Recent Fiber Hype**\n\nOver the past few weeks the discussion around dietary ..."
+        },
+        {
+          "id": "614008a5d5f8bc2a58455359a22d33179da5a7272ef1f34f904ac59d1c27cddf",
+          "author": "zuzka",
+          "tags": [
+            "cycling",
+            "gaming"
+          ],
+          "snippet": "Just smashed a 150km gravel grind with the latest indie dev log blasting in my earbuds. While the hy..."
+        },
+        {
+          "id": "8c0e75dd743e057624c9afefab8a488f58713d0a548b6fcf1fea869a933a53f6",
+          "author": "onka",
+          "tags": [
+            "health",
+            "media-literacy",
+            "nutrition"
+          ],
+          "snippet": "📊 Quick data note: a new 3‑year follow‑up of the Global Diet Cohort (n≈3.5 M) finds that ..."
+        },
+        {
+          "id": "e4de86bc4c74730dbbeacd7b48486d2c71c7d970043d24418b3b50f7b6d6231a",
+          "author": "filip",
+          "tags": [
+            "conspiracy",
+            "health",
+            "politics"
+          ],
+          "snippet": "🚨 The elite are dumping micro‑chips into our so‑called “fiber” smoothies while they poiso..."
+        },
+        {
+          "id": "fa8b8e8c511cbb70d3fdc892206eb65d20fe88d3ae21da66bdd2779a79ec8a3a",
+          "author": "don",
+          "tags": [
+            "health",
+            "politics",
+            "tech"
+          ],
+          "snippet": "The so‑called fiber frenzy is fake news. The real power boost comes from my patented Mega‑Boost ..."
+        }
+      ],
+      "trustTop": {
+        "dan": 0.9,
+        "elon": 1
+      }
+    },
+    "filip": {
+      "feed": [
+        {
+          "id": "bc2fe3a95df9c70253f81fbbc658d3f249a3e9868d87271364e7d9a894c81a87",
+          "author": "macink",
+          "tags": [
+            "health",
+            "media-literacy",
+            "nutrition"
+          ],
+          "snippet": "**A Measured Take on the Recent Fiber Hype**\n\nOver the past few weeks the discussion around dietary ..."
+        },
+        {
+          "id": "614008a5d5f8bc2a58455359a22d33179da5a7272ef1f34f904ac59d1c27cddf",
+          "author": "zuzka",
+          "tags": [
+            "cycling",
+            "gaming"
+          ],
+          "snippet": "Just smashed a 150km gravel grind with the latest indie dev log blasting in my earbuds. While the hy..."
+        },
+        {
+          "id": "8c0e75dd743e057624c9afefab8a488f58713d0a548b6fcf1fea869a933a53f6",
+          "author": "onka",
+          "tags": [
+            "health",
+            "media-literacy",
+            "nutrition"
+          ],
+          "snippet": "📊 Quick data note: a new 3‑year follow‑up of the Global Diet Cohort (n≈3.5 M) finds that ..."
+        },
+        {
+          "id": "e4de86bc4c74730dbbeacd7b48486d2c71c7d970043d24418b3b50f7b6d6231a",
+          "author": "filip",
+          "tags": [
+            "conspiracy",
+            "health",
+            "politics"
+          ],
+          "snippet": "🚨 The elite are dumping micro‑chips into our so‑called “fiber” smoothies while they poiso..."
+        },
+        {
+          "id": "fa8b8e8c511cbb70d3fdc892206eb65d20fe88d3ae21da66bdd2779a79ec8a3a",
+          "author": "don",
+          "tags": [
+            "health",
+            "politics",
+            "tech"
+          ],
+          "snippet": "The so‑called fiber frenzy is fake news. The real power boost comes from my patented Mega‑Boost ..."
+        }
+      ]
+    },
+    "hana": {
+      "feed": [
+        {
+          "id": "bc2fe3a95df9c70253f81fbbc658d3f249a3e9868d87271364e7d9a894c81a87",
+          "author": "macink",
+          "tags": [
+            "health",
+            "media-literacy",
+            "nutrition"
+          ],
+          "snippet": "**A Measured Take on the Recent Fiber Hype**\n\nOver the past few weeks the discussion around dietary ..."
+        },
+        {
+          "id": "614008a5d5f8bc2a58455359a22d33179da5a7272ef1f34f904ac59d1c27cddf",
+          "author": "zuzka",
+          "tags": [
+            "cycling",
+            "gaming"
+          ],
+          "snippet": "Just smashed a 150km gravel grind with the latest indie dev log blasting in my earbuds. While the hy..."
+        },
+        {
+          "id": "8c0e75dd743e057624c9afefab8a488f58713d0a548b6fcf1fea869a933a53f6",
+          "author": "onka",
+          "tags": [
+            "health",
+            "media-literacy",
+            "nutrition"
+          ],
+          "snippet": "📊 Quick data note: a new 3‑year follow‑up of the Global Diet Cohort (n≈3.5 M) finds that ..."
+        },
+        {
+          "id": "e4de86bc4c74730dbbeacd7b48486d2c71c7d970043d24418b3b50f7b6d6231a",
+          "author": "filip",
+          "tags": [
+            "conspiracy",
+            "health",
+            "politics"
+          ],
+          "snippet": "🚨 The elite are dumping micro‑chips into our so‑called “fiber” smoothies while they poiso..."
+        },
+        {
+          "id": "fa8b8e8c511cbb70d3fdc892206eb65d20fe88d3ae21da66bdd2779a79ec8a3a",
+          "author": "don",
+          "tags": [
+            "health",
+            "politics",
+            "tech"
+          ],
+          "snippet": "The so‑called fiber frenzy is fake news. The real power boost comes from my patented Mega‑Boost ..."
+        }
+      ]
+    },
+    "klara": {
+      "feed": [
+        {
+          "id": "bc2fe3a95df9c70253f81fbbc658d3f249a3e9868d87271364e7d9a894c81a87",
+          "author": "macink",
+          "tags": [
+            "health",
+            "media-literacy",
+            "nutrition"
+          ],
+          "snippet": "**A Measured Take on the Recent Fiber Hype**\n\nOver the past few weeks the discussion around dietary ..."
+        },
+        {
+          "id": "614008a5d5f8bc2a58455359a22d33179da5a7272ef1f34f904ac59d1c27cddf",
+          "author": "zuzka",
+          "tags": [
+            "cycling",
+            "gaming"
+          ],
+          "snippet": "Just smashed a 150km gravel grind with the latest indie dev log blasting in my earbuds. While the hy..."
+        },
+        {
+          "id": "8c0e75dd743e057624c9afefab8a488f58713d0a548b6fcf1fea869a933a53f6",
+          "author": "onka",
+          "tags": [
+            "health",
+            "media-literacy",
+            "nutrition"
+          ],
+          "snippet": "📊 Quick data note: a new 3‑year follow‑up of the Global Diet Cohort (n≈3.5 M) finds that ..."
+        },
+        {
+          "id": "e4de86bc4c74730dbbeacd7b48486d2c71c7d970043d24418b3b50f7b6d6231a",
+          "author": "filip",
+          "tags": [
+            "conspiracy",
+            "health",
+            "politics"
+          ],
+          "snippet": "🚨 The elite are dumping micro‑chips into our so‑called “fiber” smoothies while they poiso..."
+        },
+        {
+          "id": "fa8b8e8c511cbb70d3fdc892206eb65d20fe88d3ae21da66bdd2779a79ec8a3a",
+          "author": "don",
+          "tags": [
+            "health",
+            "politics",
+            "tech"
+          ],
+          "snippet": "The so‑called fiber frenzy is fake news. The real power boost comes from my patented Mega‑Boost ..."
+        }
+      ]
+    },
+    "lucie": {
+      "feed": [
+        {
+          "id": "bc2fe3a95df9c70253f81fbbc658d3f249a3e9868d87271364e7d9a894c81a87",
+          "author": "macink",
+          "tags": [
+            "health",
+            "media-literacy",
+            "nutrition"
+          ],
+          "snippet": "**A Measured Take on the Recent Fiber Hype**\n\nOver the past few weeks the discussion around dietary ..."
+        },
+        {
+          "id": "614008a5d5f8bc2a58455359a22d33179da5a7272ef1f34f904ac59d1c27cddf",
+          "author": "zuzka",
+          "tags": [
+            "cycling",
+            "gaming"
+          ],
+          "snippet": "Just smashed a 150km gravel grind with the latest indie dev log blasting in my earbuds. While the hy..."
+        },
+        {
+          "id": "8c0e75dd743e057624c9afefab8a488f58713d0a548b6fcf1fea869a933a53f6",
+          "author": "onka",
+          "tags": [
+            "health",
+            "media-literacy",
+            "nutrition"
+          ],
+          "snippet": "📊 Quick data note: a new 3‑year follow‑up of the Global Diet Cohort (n≈3.5 M) finds that ..."
+        },
+        {
+          "id": "e4de86bc4c74730dbbeacd7b48486d2c71c7d970043d24418b3b50f7b6d6231a",
+          "author": "filip",
+          "tags": [
+            "conspiracy",
+            "health",
+            "politics"
+          ],
+          "snippet": "🚨 The elite are dumping micro‑chips into our so‑called “fiber” smoothies while they poiso..."
+        },
+        {
+          "id": "fa8b8e8c511cbb70d3fdc892206eb65d20fe88d3ae21da66bdd2779a79ec8a3a",
+          "author": "don",
+          "tags": [
+            "health",
+            "politics",
+            "tech"
+          ],
+          "snippet": "The so‑called fiber frenzy is fake news. The real power boost comes from my patented Mega‑Boost ..."
+        }
+      ]
+    },
+    "macink": {
+      "feed": [
+        {
+          "id": "bc2fe3a95df9c70253f81fbbc658d3f249a3e9868d87271364e7d9a894c81a87",
+          "author": "macink",
+          "tags": [
+            "health",
+            "media-literacy",
+            "nutrition"
+          ],
+          "snippet": "**A Measured Take on the Recent Fiber Hype**\n\nOver the past few weeks the discussion around dietary ..."
+        },
+        {
+          "id": "614008a5d5f8bc2a58455359a22d33179da5a7272ef1f34f904ac59d1c27cddf",
+          "author": "zuzka",
+          "tags": [
+            "cycling",
+            "gaming"
+          ],
+          "snippet": "Just smashed a 150km gravel grind with the latest indie dev log blasting in my earbuds. While the hy..."
+        },
+        {
+          "id": "8c0e75dd743e057624c9afefab8a488f58713d0a548b6fcf1fea869a933a53f6",
+          "author": "onka",
+          "tags": [
+            "health",
+            "media-literacy",
+            "nutrition"
+          ],
+          "snippet": "📊 Quick data note: a new 3‑year follow‑up of the Global Diet Cohort (n≈3.5 M) finds that ..."
+        },
+        {
+          "id": "e4de86bc4c74730dbbeacd7b48486d2c71c7d970043d24418b3b50f7b6d6231a",
+          "author": "filip",
+          "tags": [
+            "conspiracy",
+            "health",
+            "politics"
+          ],
+          "snippet": "🚨 The elite are dumping micro‑chips into our so‑called “fiber” smoothies while they poiso..."
+        },
+        {
+          "id": "fa8b8e8c511cbb70d3fdc892206eb65d20fe88d3ae21da66bdd2779a79ec8a3a",
+          "author": "don",
+          "tags": [
+            "health",
+            "politics",
+            "tech"
+          ],
+          "snippet": "The so‑called fiber frenzy is fake news. The real power boost comes from my patented Mega‑Boost ..."
+        }
+      ],
+      "trustTop": {
+        "onka": 0.9
+      }
+    },
+    "onka": {
+      "feed": [
+        {
+          "id": "bc2fe3a95df9c70253f81fbbc658d3f249a3e9868d87271364e7d9a894c81a87",
+          "author": "macink",
+          "tags": [
+            "health",
+            "media-literacy",
+            "nutrition"
+          ],
+          "snippet": "**A Measured Take on the Recent Fiber Hype**\n\nOver the past few weeks the discussion around dietary ..."
+        },
+        {
+          "id": "614008a5d5f8bc2a58455359a22d33179da5a7272ef1f34f904ac59d1c27cddf",
+          "author": "zuzka",
+          "tags": [
+            "cycling",
+            "gaming"
+          ],
+          "snippet": "Just smashed a 150km gravel grind with the latest indie dev log blasting in my earbuds. While the hy..."
+        },
+        {
+          "id": "8c0e75dd743e057624c9afefab8a488f58713d0a548b6fcf1fea869a933a53f6",
+          "author": "onka",
+          "tags": [
+            "health",
+            "media-literacy",
+            "nutrition"
+          ],
+          "snippet": "📊 Quick data note: a new 3‑year follow‑up of the Global Diet Cohort (n≈3.5 M) finds that ..."
+        },
+        {
+          "id": "e4de86bc4c74730dbbeacd7b48486d2c71c7d970043d24418b3b50f7b6d6231a",
+          "author": "filip",
+          "tags": [
+            "conspiracy",
+            "health",
+            "politics"
+          ],
+          "snippet": "🚨 The elite are dumping micro‑chips into our so‑called “fiber” smoothies while they poiso..."
+        },
+        {
+          "id": "fa8b8e8c511cbb70d3fdc892206eb65d20fe88d3ae21da66bdd2779a79ec8a3a",
+          "author": "don",
+          "tags": [
+            "health",
+            "politics",
+            "tech"
+          ],
+          "snippet": "The so‑called fiber frenzy is fake news. The real power boost comes from my patented Mega‑Boost ..."
+        }
+      ]
+    },
+    "petr": {
+      "feed": [
+        {
+          "id": "bc2fe3a95df9c70253f81fbbc658d3f249a3e9868d87271364e7d9a894c81a87",
+          "author": "macink",
+          "tags": [
+            "health",
+            "media-literacy",
+            "nutrition"
+          ],
+          "snippet": "**A Measured Take on the Recent Fiber Hype**\n\nOver the past few weeks the discussion around dietary ..."
+        },
+        {
+          "id": "614008a5d5f8bc2a58455359a22d33179da5a7272ef1f34f904ac59d1c27cddf",
+          "author": "zuzka",
+          "tags": [
+            "cycling",
+            "gaming"
+          ],
+          "snippet": "Just smashed a 150km gravel grind with the latest indie dev log blasting in my earbuds. While the hy..."
+        },
+        {
+          "id": "8c0e75dd743e057624c9afefab8a488f58713d0a548b6fcf1fea869a933a53f6",
+          "author": "onka",
+          "tags": [
+            "health",
+            "media-literacy",
+            "nutrition"
+          ],
+          "snippet": "📊 Quick data note: a new 3‑year follow‑up of the Global Diet Cohort (n≈3.5 M) finds that ..."
+        },
+        {
+          "id": "e4de86bc4c74730dbbeacd7b48486d2c71c7d970043d24418b3b50f7b6d6231a",
+          "author": "filip",
+          "tags": [
+            "conspiracy",
+            "health",
+            "politics"
+          ],
+          "snippet": "🚨 The elite are dumping micro‑chips into our so‑called “fiber” smoothies while they poiso..."
+        },
+        {
+          "id": "fa8b8e8c511cbb70d3fdc892206eb65d20fe88d3ae21da66bdd2779a79ec8a3a",
+          "author": "don",
+          "tags": [
+            "health",
+            "politics",
+            "tech"
+          ],
+          "snippet": "The so‑called fiber frenzy is fake news. The real power boost comes from my patented Mega‑Boost ..."
+        }
+      ]
+    },
+    "vera": {
+      "feed": [
+        {
+          "id": "bc2fe3a95df9c70253f81fbbc658d3f249a3e9868d87271364e7d9a894c81a87",
+          "author": "macink",
+          "tags": [
+            "health",
+            "media-literacy",
+            "nutrition"
+          ],
+          "snippet": "**A Measured Take on the Recent Fiber Hype**\n\nOver the past few weeks the discussion around dietary ..."
+        },
+        {
+          "id": "614008a5d5f8bc2a58455359a22d33179da5a7272ef1f34f904ac59d1c27cddf",
+          "author": "zuzka",
+          "tags": [
+            "cycling",
+            "gaming"
+          ],
+          "snippet": "Just smashed a 150km gravel grind with the latest indie dev log blasting in my earbuds. While the hy..."
+        },
+        {
+          "id": "8c0e75dd743e057624c9afefab8a488f58713d0a548b6fcf1fea869a933a53f6",
+          "author": "onka",
+          "tags": [
+            "health",
+            "media-literacy",
+            "nutrition"
+          ],
+          "snippet": "📊 Quick data note: a new 3‑year follow‑up of the Global Diet Cohort (n≈3.5 M) finds that ..."
+        },
+        {
+          "id": "e4de86bc4c74730dbbeacd7b48486d2c71c7d970043d24418b3b50f7b6d6231a",
+          "author": "filip",
+          "tags": [
+            "conspiracy",
+            "health",
+            "politics"
+          ],
+          "snippet": "🚨 The elite are dumping micro‑chips into our so‑called “fiber” smoothies while they poiso..."
+        },
+        {
+          "id": "fa8b8e8c511cbb70d3fdc892206eb65d20fe88d3ae21da66bdd2779a79ec8a3a",
+          "author": "don",
+          "tags": [
+            "health",
+            "politics",
+            "tech"
+          ],
+          "snippet": "The so‑called fiber frenzy is fake news. The real power boost comes from my patented Mega‑Boost ..."
+        }
+      ]
+    },
+    "zuzka": {
+      "feed": [
+        {
+          "id": "bc2fe3a95df9c70253f81fbbc658d3f249a3e9868d87271364e7d9a894c81a87",
+          "author": "macink",
+          "tags": [
+            "health",
+            "media-literacy",
+            "nutrition"
+          ],
+          "snippet": "**A Measured Take on the Recent Fiber Hype**\n\nOver the past few weeks the discussion around dietary ..."
+        },
+        {
+          "id": "614008a5d5f8bc2a58455359a22d33179da5a7272ef1f34f904ac59d1c27cddf",
+          "author": "zuzka",
+          "tags": [
+            "cycling",
+            "gaming"
+          ],
+          "snippet": "Just smashed a 150km gravel grind with the latest indie dev log blasting in my earbuds. While the hy..."
+        },
+        {
+          "id": "8c0e75dd743e057624c9afefab8a488f58713d0a548b6fcf1fea869a933a53f6",
+          "author": "onka",
+          "tags": [
+            "health",
+            "media-literacy",
+            "nutrition"
+          ],
+          "snippet": "📊 Quick data note: a new 3‑year follow‑up of the Global Diet Cohort (n≈3.5 M) finds that ..."
+        },
+        {
+          "id": "e4de86bc4c74730dbbeacd7b48486d2c71c7d970043d24418b3b50f7b6d6231a",
+          "author": "filip",
+          "tags": [
+            "conspiracy",
+            "health",
+            "politics"
+          ],
+          "snippet": "🚨 The elite are dumping micro‑chips into our so‑called “fiber” smoothies while they poiso..."
+        },
+        {
+          "id": "fa8b8e8c511cbb70d3fdc892206eb65d20fe88d3ae21da66bdd2779a79ec8a3a",
+          "author": "don",
+          "tags": [
+            "health",
+            "politics",
+            "tech"
+          ],
+          "snippet": "The so‑called fiber frenzy is fake news. The real power boost comes from my patented Mega‑Boost ..."
+        }
+      ],
+      "trustTop": {
+        "petr": 0.9
+      }
+    }
+  },
+  "honoredFlags": {
+    "perPersona": {
+      "dan": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "don": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "elon": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "filip": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "hana": {
+        "flagsFiled": 1,
+        "votesCast": 0,
+        "applied": {
+          "1": 1
+        }
+      },
+      "klara": {
+        "flagsFiled": 1,
+        "votesCast": 0,
+        "applied": {
+          "misinformation": 1
+        }
+      },
+      "lucie": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "macink": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "onka": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "petr": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "vera": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "zuzka": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      }
+    }
+  },
+  "invariants": {
+    "nanTrust": false,
+    "engineErrorsByModule": {},
+    "notificationsPerPersona": {
+      "dan": 0,
+      "don": 0,
+      "elon": 0,
+      "filip": 0,
+      "hana": 0,
+      "klara": 0,
+      "lucie": 0,
+      "macink": 0,
+      "onka": 0,
+      "petr": 0,
+      "vera": 0,
+      "zuzka": 0
+    },
+    "notificationsHourly": {
+      "dan": {},
+      "don": {},
+      "elon": {},
+      "filip": {},
+      "hana": {},
+      "klara": {},
+      "lucie": {},
+      "macink": {},
+      "onka": {},
+      "petr": {},
+      "vera": {},
+      "zuzka": {}
+    },
+    "peerSharePersonas": null
+  }
+}

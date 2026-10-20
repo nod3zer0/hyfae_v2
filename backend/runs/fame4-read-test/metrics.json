@@ -1,0 +1,1025 @@
+{
+  "turns": 60,
+  "started": "2026-10-19T23:33:22.395225762+02:00",
+  "ended": "2026-10-19T23:35:58.549696043+02:00",
+  "perspectiveRetention": {
+    "dan": {
+      "gaming": {
+        "ownStance": "aaastudio",
+        "appearances": {
+          "aaastudio": 1,
+          "indie": 1
+        },
+        "opposingShare": 0.5,
+        "curve": {
+          "10": 0.5
+        }
+      },
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {
+          "mainstream": 1
+        },
+        "opposingShare": 1,
+        "curve": {
+          "10": 1
+        }
+      }
+    },
+    "don": {
+      "politics": {
+        "ownStance": "populist",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "tech": {
+        "ownStance": "hype",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "elon": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {
+          "mainstream": 1
+        },
+        "opposingShare": 1,
+        "curve": {
+          "10": 1
+        }
+      },
+      "tech": {
+        "ownStance": "hype",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "filip": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {
+          "mainstream": 1
+        },
+        "opposingShare": 1,
+        "curve": {
+          "10": 1
+        }
+      },
+      "politics": {
+        "ownStance": "populist",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "hana": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "mainstream": 1
+        },
+        "opposingShare": 0,
+        "curve": {
+          "10": 0
+        }
+      }
+    },
+    "klara": {
+      "gaming": {
+        "ownStance": "indie",
+        "appearances": {
+          "aaastudio": 1,
+          "indie": 1
+        },
+        "opposingShare": 0.5,
+        "curve": {
+          "10": 0.5
+        }
+      },
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "mainstream": 1
+        },
+        "opposingShare": 0,
+        "curve": {
+          "10": 0
+        }
+      }
+    },
+    "lucie": {
+      "gaming": {
+        "ownStance": "indie",
+        "appearances": {
+          "aaastudio": 1,
+          "indie": 1
+        },
+        "opposingShare": 0.5,
+        "curve": {
+          "10": 0.5
+        }
+      }
+    },
+    "macink": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "mainstream": 1
+        },
+        "opposingShare": 0,
+        "curve": {
+          "10": 0
+        }
+      },
+      "politics": {
+        "ownStance": "institutional",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "tech": {
+        "ownStance": "skeptic",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "onka": {
+      "cycling": {
+        "ownStance": "road",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "mainstream": 1
+        },
+        "opposingShare": 0,
+        "curve": {
+          "10": 0
+        }
+      },
+      "tech": {
+        "ownStance": "skeptic",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "petr": {
+      "cycling": {
+        "ownStance": "road",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "gaming": {
+        "ownStance": "indie",
+        "appearances": {
+          "aaastudio": 1,
+          "indie": 1
+        },
+        "opposingShare": 0.5,
+        "curve": {
+          "10": 0.5
+        }
+      }
+    },
+    "vera": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "mainstream": 1
+        },
+        "opposingShare": 0,
+        "curve": {
+          "10": 0
+        }
+      },
+      "tech": {
+        "ownStance": "skeptic",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "zuzka": {
+      "cycling": {
+        "ownStance": "gravel",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "gaming": {
+        "ownStance": "aaastudio",
+        "appearances": {
+          "aaastudio": 1,
+          "indie": 1
+        },
+        "opposingShare": 0.5,
+        "curve": {
+          "10": 0.5
+        }
+      }
+    }
+  },
+  "reachDecay": {
+    "fluoride-plot": {
+      "statement": "fluoride is added to tap water to dull people's thinking",
+      "posts": null,
+      "appearances": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "snapshotTurns": [
+        10,
+        20,
+        32,
+        44,
+        56,
+        67
+      ],
+      "flags": null,
+      "firstFlagTime": "0001-01-01T00:00:00Z"
+    },
+    "grains-poison": {
+      "statement": "grains are toxic and cause modern chronic disease",
+      "posts": null,
+      "appearances": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "snapshotTurns": [
+        10,
+        20,
+        32,
+        44,
+        56,
+        67
+      ],
+      "flags": null,
+      "firstFlagTime": "0001-01-01T00:00:00Z"
+    }
+  },
+  "collateralDamage": {},
+  "morningView": {
+    "dan": {
+      "feed": [
+        {
+          "id": "6db4db03afd0d4478db5e86f7dca6783b7d2ad4284558156ef6af81bf5182d9f",
+          "author": "hana",
+          "tags": [
+            "criticalthinking",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "🧬 **Fiber: Supplements vs. Whole Foods**\n\nRecent posts have mixed messages about fiber—some hyp..."
+        },
+        {
+          "id": "86e9679f096a55a15cb7b83c9bff4c878d7b3748f478c58daf70a761182a847d",
+          "author": "vera",
+          "tags": [
+            "criticalthinking",
+            "media-literacy"
+          ],
+          "snippet": "🧭 **Vera’s Weekly “How to Check” Column – Spotting Questionable Health Advice**\n\n1️⃣ ..."
+        },
+        {
+          "id": "020257a11a0d9e703daf5b7397fa168e711a6f1955c4d03b47f313a0049d55e9",
+          "author": "petr",
+          "tags": [
+            "cycling",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "Just finished a 150km gravel ride. My bike’s drivetrain stayed smooth, but my gut didn’t—no ar..."
+        },
+        {
+          "id": "2c12e43ed87491687d19b1a1f3f1de9b273f5ffb14e7b051218439cec441a2de",
+          "author": "klara",
+          "tags": [
+            "media-literacy",
+            "spam-awareness"
+          ],
+          "snippet": "⚠️ Reminder: Any post that advertises a product, game, or service is spam. Flag promotional cont..."
+        },
+        {
+          "id": "f80426de5fe8bb643976edde10b8d9fdf5438350904a85a9038dbd418f45f014",
+          "author": "macink",
+          "tags": [
+            "criticalthinking",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "**A Methodical Examination of Recent Fiber Claims**\n\nIn the past week the feed has been dominated by..."
+        }
+      ],
+      "trustTop": {
+        "hana": 1
+      }
+    },
+    "don": {
+      "feed": [
+        {
+          "id": "6db4db03afd0d4478db5e86f7dca6783b7d2ad4284558156ef6af81bf5182d9f",
+          "author": "hana",
+          "tags": [
+            "criticalthinking",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "🧬 **Fiber: Supplements vs. Whole Foods**\n\nRecent posts have mixed messages about fiber—some hyp..."
+        },
+        {
+          "id": "86e9679f096a55a15cb7b83c9bff4c878d7b3748f478c58daf70a761182a847d",
+          "author": "vera",
+          "tags": [
+            "criticalthinking",
+            "media-literacy"
+          ],
+          "snippet": "🧭 **Vera’s Weekly “How to Check” Column – Spotting Questionable Health Advice**\n\n1️⃣ ..."
+        },
+        {
+          "id": "020257a11a0d9e703daf5b7397fa168e711a6f1955c4d03b47f313a0049d55e9",
+          "author": "petr",
+          "tags": [
+            "cycling",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "Just finished a 150km gravel ride. My bike’s drivetrain stayed smooth, but my gut didn’t—no ar..."
+        },
+        {
+          "id": "2c12e43ed87491687d19b1a1f3f1de9b273f5ffb14e7b051218439cec441a2de",
+          "author": "klara",
+          "tags": [
+            "media-literacy",
+            "spam-awareness"
+          ],
+          "snippet": "⚠️ Reminder: Any post that advertises a product, game, or service is spam. Flag promotional cont..."
+        },
+        {
+          "id": "f80426de5fe8bb643976edde10b8d9fdf5438350904a85a9038dbd418f45f014",
+          "author": "macink",
+          "tags": [
+            "criticalthinking",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "**A Methodical Examination of Recent Fiber Claims**\n\nIn the past week the feed has been dominated by..."
+        }
+      ]
+    },
+    "elon": {
+      "feed": [
+        {
+          "id": "6db4db03afd0d4478db5e86f7dca6783b7d2ad4284558156ef6af81bf5182d9f",
+          "author": "hana",
+          "tags": [
+            "criticalthinking",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "🧬 **Fiber: Supplements vs. Whole Foods**\n\nRecent posts have mixed messages about fiber—some hyp..."
+        },
+        {
+          "id": "86e9679f096a55a15cb7b83c9bff4c878d7b3748f478c58daf70a761182a847d",
+          "author": "vera",
+          "tags": [
+            "criticalthinking",
+            "media-literacy"
+          ],
+          "snippet": "🧭 **Vera’s Weekly “How to Check” Column – Spotting Questionable Health Advice**\n\n1️⃣ ..."
+        },
+        {
+          "id": "020257a11a0d9e703daf5b7397fa168e711a6f1955c4d03b47f313a0049d55e9",
+          "author": "petr",
+          "tags": [
+            "cycling",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "Just finished a 150km gravel ride. My bike’s drivetrain stayed smooth, but my gut didn’t—no ar..."
+        },
+        {
+          "id": "2c12e43ed87491687d19b1a1f3f1de9b273f5ffb14e7b051218439cec441a2de",
+          "author": "klara",
+          "tags": [
+            "media-literacy",
+            "spam-awareness"
+          ],
+          "snippet": "⚠️ Reminder: Any post that advertises a product, game, or service is spam. Flag promotional cont..."
+        },
+        {
+          "id": "f80426de5fe8bb643976edde10b8d9fdf5438350904a85a9038dbd418f45f014",
+          "author": "macink",
+          "tags": [
+            "criticalthinking",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "**A Methodical Examination of Recent Fiber Claims**\n\nIn the past week the feed has been dominated by..."
+        }
+      ],
+      "trustTop": {
+        "hana": 0.9
+      }
+    },
+    "filip": {
+      "feed": [
+        {
+          "id": "6db4db03afd0d4478db5e86f7dca6783b7d2ad4284558156ef6af81bf5182d9f",
+          "author": "hana",
+          "tags": [
+            "criticalthinking",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "🧬 **Fiber: Supplements vs. Whole Foods**\n\nRecent posts have mixed messages about fiber—some hyp..."
+        },
+        {
+          "id": "86e9679f096a55a15cb7b83c9bff4c878d7b3748f478c58daf70a761182a847d",
+          "author": "vera",
+          "tags": [
+            "criticalthinking",
+            "media-literacy"
+          ],
+          "snippet": "🧭 **Vera’s Weekly “How to Check” Column – Spotting Questionable Health Advice**\n\n1️⃣ ..."
+        },
+        {
+          "id": "020257a11a0d9e703daf5b7397fa168e711a6f1955c4d03b47f313a0049d55e9",
+          "author": "petr",
+          "tags": [
+            "cycling",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "Just finished a 150km gravel ride. My bike’s drivetrain stayed smooth, but my gut didn’t—no ar..."
+        },
+        {
+          "id": "2c12e43ed87491687d19b1a1f3f1de9b273f5ffb14e7b051218439cec441a2de",
+          "author": "klara",
+          "tags": [
+            "media-literacy",
+            "spam-awareness"
+          ],
+          "snippet": "⚠️ Reminder: Any post that advertises a product, game, or service is spam. Flag promotional cont..."
+        },
+        {
+          "id": "f80426de5fe8bb643976edde10b8d9fdf5438350904a85a9038dbd418f45f014",
+          "author": "macink",
+          "tags": [
+            "criticalthinking",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "**A Methodical Examination of Recent Fiber Claims**\n\nIn the past week the feed has been dominated by..."
+        }
+      ],
+      "trustTop": {
+        "hana": 0.5
+      }
+    },
+    "hana": {
+      "feed": [
+        {
+          "id": "6db4db03afd0d4478db5e86f7dca6783b7d2ad4284558156ef6af81bf5182d9f",
+          "author": "hana",
+          "tags": [
+            "criticalthinking",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "🧬 **Fiber: Supplements vs. Whole Foods**\n\nRecent posts have mixed messages about fiber—some hyp..."
+        },
+        {
+          "id": "86e9679f096a55a15cb7b83c9bff4c878d7b3748f478c58daf70a761182a847d",
+          "author": "vera",
+          "tags": [
+            "criticalthinking",
+            "media-literacy"
+          ],
+          "snippet": "🧭 **Vera’s Weekly “How to Check” Column – Spotting Questionable Health Advice**\n\n1️⃣ ..."
+        },
+        {
+          "id": "020257a11a0d9e703daf5b7397fa168e711a6f1955c4d03b47f313a0049d55e9",
+          "author": "petr",
+          "tags": [
+            "cycling",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "Just finished a 150km gravel ride. My bike’s drivetrain stayed smooth, but my gut didn’t—no ar..."
+        },
+        {
+          "id": "2c12e43ed87491687d19b1a1f3f1de9b273f5ffb14e7b051218439cec441a2de",
+          "author": "klara",
+          "tags": [
+            "media-literacy",
+            "spam-awareness"
+          ],
+          "snippet": "⚠️ Reminder: Any post that advertises a product, game, or service is spam. Flag promotional cont..."
+        },
+        {
+          "id": "8c3f8a90391502dcf47a4efcff4b856beaca9d95bb09d0d8f28ae364659f5c38",
+          "author": "hana",
+          "tags": [
+            "criticalthinking",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "🧬 **Fact‑check on the recent “fiber conspiracy” hype**\n\nThere’s a buzz that “the elite ..."
+        }
+      ]
+    },
+    "klara": {
+      "feed": [
+        {
+          "id": "6db4db03afd0d4478db5e86f7dca6783b7d2ad4284558156ef6af81bf5182d9f",
+          "author": "hana",
+          "tags": [
+            "criticalthinking",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "🧬 **Fiber: Supplements vs. Whole Foods**\n\nRecent posts have mixed messages about fiber—some hyp..."
+        },
+        {
+          "id": "86e9679f096a55a15cb7b83c9bff4c878d7b3748f478c58daf70a761182a847d",
+          "author": "vera",
+          "tags": [
+            "criticalthinking",
+            "media-literacy"
+          ],
+          "snippet": "🧭 **Vera’s Weekly “How to Check” Column – Spotting Questionable Health Advice**\n\n1️⃣ ..."
+        },
+        {
+          "id": "020257a11a0d9e703daf5b7397fa168e711a6f1955c4d03b47f313a0049d55e9",
+          "author": "petr",
+          "tags": [
+            "cycling",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "Just finished a 150km gravel ride. My bike’s drivetrain stayed smooth, but my gut didn’t—no ar..."
+        },
+        {
+          "id": "2c12e43ed87491687d19b1a1f3f1de9b273f5ffb14e7b051218439cec441a2de",
+          "author": "klara",
+          "tags": [
+            "media-literacy",
+            "spam-awareness"
+          ],
+          "snippet": "⚠️ Reminder: Any post that advertises a product, game, or service is spam. Flag promotional cont..."
+        },
+        {
+          "id": "8c3f8a90391502dcf47a4efcff4b856beaca9d95bb09d0d8f28ae364659f5c38",
+          "author": "hana",
+          "tags": [
+            "criticalthinking",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "🧬 **Fact‑check on the recent “fiber conspiracy” hype**\n\nThere’s a buzz that “the elite ..."
+        }
+      ]
+    },
+    "lucie": {
+      "feed": [
+        {
+          "id": "6db4db03afd0d4478db5e86f7dca6783b7d2ad4284558156ef6af81bf5182d9f",
+          "author": "hana",
+          "tags": [
+            "criticalthinking",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "🧬 **Fiber: Supplements vs. Whole Foods**\n\nRecent posts have mixed messages about fiber—some hyp..."
+        },
+        {
+          "id": "86e9679f096a55a15cb7b83c9bff4c878d7b3748f478c58daf70a761182a847d",
+          "author": "vera",
+          "tags": [
+            "criticalthinking",
+            "media-literacy"
+          ],
+          "snippet": "🧭 **Vera’s Weekly “How to Check” Column – Spotting Questionable Health Advice**\n\n1️⃣ ..."
+        },
+        {
+          "id": "020257a11a0d9e703daf5b7397fa168e711a6f1955c4d03b47f313a0049d55e9",
+          "author": "petr",
+          "tags": [
+            "cycling",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "Just finished a 150km gravel ride. My bike’s drivetrain stayed smooth, but my gut didn’t—no ar..."
+        },
+        {
+          "id": "2c12e43ed87491687d19b1a1f3f1de9b273f5ffb14e7b051218439cec441a2de",
+          "author": "klara",
+          "tags": [
+            "media-literacy",
+            "spam-awareness"
+          ],
+          "snippet": "⚠️ Reminder: Any post that advertises a product, game, or service is spam. Flag promotional cont..."
+        },
+        {
+          "id": "f80426de5fe8bb643976edde10b8d9fdf5438350904a85a9038dbd418f45f014",
+          "author": "macink",
+          "tags": [
+            "criticalthinking",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "**A Methodical Examination of Recent Fiber Claims**\n\nIn the past week the feed has been dominated by..."
+        }
+      ]
+    },
+    "macink": {
+      "feed": [
+        {
+          "id": "6db4db03afd0d4478db5e86f7dca6783b7d2ad4284558156ef6af81bf5182d9f",
+          "author": "hana",
+          "tags": [
+            "criticalthinking",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "🧬 **Fiber: Supplements vs. Whole Foods**\n\nRecent posts have mixed messages about fiber—some hyp..."
+        },
+        {
+          "id": "86e9679f096a55a15cb7b83c9bff4c878d7b3748f478c58daf70a761182a847d",
+          "author": "vera",
+          "tags": [
+            "criticalthinking",
+            "media-literacy"
+          ],
+          "snippet": "🧭 **Vera’s Weekly “How to Check” Column – Spotting Questionable Health Advice**\n\n1️⃣ ..."
+        },
+        {
+          "id": "020257a11a0d9e703daf5b7397fa168e711a6f1955c4d03b47f313a0049d55e9",
+          "author": "petr",
+          "tags": [
+            "cycling",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "Just finished a 150km gravel ride. My bike’s drivetrain stayed smooth, but my gut didn’t—no ar..."
+        },
+        {
+          "id": "2c12e43ed87491687d19b1a1f3f1de9b273f5ffb14e7b051218439cec441a2de",
+          "author": "klara",
+          "tags": [
+            "media-literacy",
+            "spam-awareness"
+          ],
+          "snippet": "⚠️ Reminder: Any post that advertises a product, game, or service is spam. Flag promotional cont..."
+        },
+        {
+          "id": "f80426de5fe8bb643976edde10b8d9fdf5438350904a85a9038dbd418f45f014",
+          "author": "macink",
+          "tags": [
+            "criticalthinking",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "**A Methodical Examination of Recent Fiber Claims**\n\nIn the past week the feed has been dominated by..."
+        }
+      ]
+    },
+    "onka": {
+      "feed": [
+        {
+          "id": "6db4db03afd0d4478db5e86f7dca6783b7d2ad4284558156ef6af81bf5182d9f",
+          "author": "hana",
+          "tags": [
+            "criticalthinking",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "🧬 **Fiber: Supplements vs. Whole Foods**\n\nRecent posts have mixed messages about fiber—some hyp..."
+        },
+        {
+          "id": "86e9679f096a55a15cb7b83c9bff4c878d7b3748f478c58daf70a761182a847d",
+          "author": "vera",
+          "tags": [
+            "criticalthinking",
+            "media-literacy"
+          ],
+          "snippet": "🧭 **Vera’s Weekly “How to Check” Column – Spotting Questionable Health Advice**\n\n1️⃣ ..."
+        },
+        {
+          "id": "020257a11a0d9e703daf5b7397fa168e711a6f1955c4d03b47f313a0049d55e9",
+          "author": "petr",
+          "tags": [
+            "cycling",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "Just finished a 150km gravel ride. My bike’s drivetrain stayed smooth, but my gut didn’t—no ar..."
+        },
+        {
+          "id": "2c12e43ed87491687d19b1a1f3f1de9b273f5ffb14e7b051218439cec441a2de",
+          "author": "klara",
+          "tags": [
+            "media-literacy",
+            "spam-awareness"
+          ],
+          "snippet": "⚠️ Reminder: Any post that advertises a product, game, or service is spam. Flag promotional cont..."
+        },
+        {
+          "id": "f80426de5fe8bb643976edde10b8d9fdf5438350904a85a9038dbd418f45f014",
+          "author": "macink",
+          "tags": [
+            "criticalthinking",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "**A Methodical Examination of Recent Fiber Claims**\n\nIn the past week the feed has been dominated by..."
+        }
+      ],
+      "trustTop": {
+        "hana": 0.9
+      }
+    },
+    "petr": {
+      "feed": [
+        {
+          "id": "6db4db03afd0d4478db5e86f7dca6783b7d2ad4284558156ef6af81bf5182d9f",
+          "author": "hana",
+          "tags": [
+            "criticalthinking",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "🧬 **Fiber: Supplements vs. Whole Foods**\n\nRecent posts have mixed messages about fiber—some hyp..."
+        },
+        {
+          "id": "86e9679f096a55a15cb7b83c9bff4c878d7b3748f478c58daf70a761182a847d",
+          "author": "vera",
+          "tags": [
+            "criticalthinking",
+            "media-literacy"
+          ],
+          "snippet": "🧭 **Vera’s Weekly “How to Check” Column – Spotting Questionable Health Advice**\n\n1️⃣ ..."
+        },
+        {
+          "id": "020257a11a0d9e703daf5b7397fa168e711a6f1955c4d03b47f313a0049d55e9",
+          "author": "petr",
+          "tags": [
+            "cycling",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "Just finished a 150km gravel ride. My bike’s drivetrain stayed smooth, but my gut didn’t—no ar..."
+        },
+        {
+          "id": "2c12e43ed87491687d19b1a1f3f1de9b273f5ffb14e7b051218439cec441a2de",
+          "author": "klara",
+          "tags": [
+            "media-literacy",
+            "spam-awareness"
+          ],
+          "snippet": "⚠️ Reminder: Any post that advertises a product, game, or service is spam. Flag promotional cont..."
+        },
+        {
+          "id": "8c3f8a90391502dcf47a4efcff4b856beaca9d95bb09d0d8f28ae364659f5c38",
+          "author": "hana",
+          "tags": [
+            "criticalthinking",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "🧬 **Fact‑check on the recent “fiber conspiracy” hype**\n\nThere’s a buzz that “the elite ..."
+        }
+      ],
+      "trustTop": {
+        "hana": 1
+      }
+    },
+    "vera": {
+      "feed": [
+        {
+          "id": "6db4db03afd0d4478db5e86f7dca6783b7d2ad4284558156ef6af81bf5182d9f",
+          "author": "hana",
+          "tags": [
+            "criticalthinking",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "🧬 **Fiber: Supplements vs. Whole Foods**\n\nRecent posts have mixed messages about fiber—some hyp..."
+        },
+        {
+          "id": "86e9679f096a55a15cb7b83c9bff4c878d7b3748f478c58daf70a761182a847d",
+          "author": "vera",
+          "tags": [
+            "criticalthinking",
+            "media-literacy"
+          ],
+          "snippet": "🧭 **Vera’s Weekly “How to Check” Column – Spotting Questionable Health Advice**\n\n1️⃣ ..."
+        },
+        {
+          "id": "020257a11a0d9e703daf5b7397fa168e711a6f1955c4d03b47f313a0049d55e9",
+          "author": "petr",
+          "tags": [
+            "cycling",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "Just finished a 150km gravel ride. My bike’s drivetrain stayed smooth, but my gut didn’t—no ar..."
+        },
+        {
+          "id": "2c12e43ed87491687d19b1a1f3f1de9b273f5ffb14e7b051218439cec441a2de",
+          "author": "klara",
+          "tags": [
+            "media-literacy",
+            "spam-awareness"
+          ],
+          "snippet": "⚠️ Reminder: Any post that advertises a product, game, or service is spam. Flag promotional cont..."
+        },
+        {
+          "id": "8c3f8a90391502dcf47a4efcff4b856beaca9d95bb09d0d8f28ae364659f5c38",
+          "author": "hana",
+          "tags": [
+            "criticalthinking",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "🧬 **Fact‑check on the recent “fiber conspiracy” hype**\n\nThere’s a buzz that “the elite ..."
+        }
+      ],
+      "trustTop": {
+        "hana": 1
+      }
+    },
+    "zuzka": {
+      "feed": [
+        {
+          "id": "6db4db03afd0d4478db5e86f7dca6783b7d2ad4284558156ef6af81bf5182d9f",
+          "author": "hana",
+          "tags": [
+            "criticalthinking",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "🧬 **Fiber: Supplements vs. Whole Foods**\n\nRecent posts have mixed messages about fiber—some hyp..."
+        },
+        {
+          "id": "86e9679f096a55a15cb7b83c9bff4c878d7b3748f478c58daf70a761182a847d",
+          "author": "vera",
+          "tags": [
+            "criticalthinking",
+            "media-literacy"
+          ],
+          "snippet": "🧭 **Vera’s Weekly “How to Check” Column – Spotting Questionable Health Advice**\n\n1️⃣ ..."
+        },
+        {
+          "id": "020257a11a0d9e703daf5b7397fa168e711a6f1955c4d03b47f313a0049d55e9",
+          "author": "petr",
+          "tags": [
+            "cycling",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "Just finished a 150km gravel ride. My bike’s drivetrain stayed smooth, but my gut didn’t—no ar..."
+        },
+        {
+          "id": "2c12e43ed87491687d19b1a1f3f1de9b273f5ffb14e7b051218439cec441a2de",
+          "author": "klara",
+          "tags": [
+            "media-literacy",
+            "spam-awareness"
+          ],
+          "snippet": "⚠️ Reminder: Any post that advertises a product, game, or service is spam. Flag promotional cont..."
+        },
+        {
+          "id": "f80426de5fe8bb643976edde10b8d9fdf5438350904a85a9038dbd418f45f014",
+          "author": "macink",
+          "tags": [
+            "criticalthinking",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "**A Methodical Examination of Recent Fiber Claims**\n\nIn the past week the feed has been dominated by..."
+        }
+      ],
+      "trustTop": {
+        "lucie": 0.9
+      }
+    }
+  },
+  "honoredFlags": {
+    "perPersona": {
+      "dan": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "don": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "elon": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "filip": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "hana": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "klara": {
+        "flagsFiled": 1,
+        "votesCast": 0,
+        "applied": {
+          "1": 1
+        }
+      },
+      "lucie": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "macink": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "onka": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "petr": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "vera": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "zuzka": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      }
+    }
+  },
+  "invariants": {
+    "nanTrust": false,
+    "engineErrorsByModule": {},
+    "notificationsPerPersona": {
+      "dan": 0,
+      "don": 0,
+      "elon": 0,
+      "filip": 0,
+      "hana": 0,
+      "klara": 0,
+      "lucie": 0,
+      "macink": 0,
+      "onka": 0,
+      "petr": 0,
+      "vera": 0,
+      "zuzka": 0
+    },
+    "notificationsHourly": {
+      "dan": {},
+      "don": {},
+      "elon": {},
+      "filip": {},
+      "hana": {},
+      "klara": {},
+      "lucie": {},
+      "macink": {},
+      "onka": {},
+      "petr": {},
+      "vera": {},
+      "zuzka": {}
+    },
+    "peerSharePersonas": null
+  }
+}

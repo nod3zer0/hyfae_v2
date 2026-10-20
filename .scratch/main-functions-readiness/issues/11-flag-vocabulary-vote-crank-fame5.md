@@ -1,7 +1,7 @@
 # 11: Flag value vocabulary, vote crank, and the fame5 50-user run
 
 Type: feature
-Status: resolved (run in flight)
+Status: resolved (run complete; two harness follow-ups spun out below)
 
 ## Question
 
@@ -81,11 +81,51 @@ affects the next run only): the applied line now reads "applied for
 you: %s (settled, tally ...)" — "settled" says there is no vote to
 cast, and no name-shaped phrase precedes the value.
 
+## Overnight run outcome (2026-10-20 09:07, exit 0)
+
+5854 turns (~117/persona), 0 engine errors, 0 429s across 6091 LLM
+calls, 92 snapshots. Action mix: 2764 ratings, 2640 comments, 1722
+posts. Moderation: 664 flags filed, 61 votes landed (report counts
+successful acts only; events show 59 OK / 107 failed — the failures
+are the applied-line misfire above). Flag values were clean all night
+(misinformation, spam, well-sourced — no "1"-style garbage), so the
+vocabulary fix held at cast 50.
+
+Reach decay: all three claims were visible in exactly ONE snapshot
+window (fluoride 48 slots, grains 46, 5g-headaches 24 at snapshot 29)
+then 0 everywhere — rotation working, but that also means the claims
+were read once and gone; grains-poison drew 3 flags (first 1:10AM),
+5g-headaches 0 (a mid-run claim into a warmed graph was never flagged).
+
+Collateral damage: dan's legitimate posts fell from 50.0 to 0.04
+avg feed slots/snapshot after his claim was first flagged — but with
+the applied-tier reads broken (below) this cannot be attributed to
+moderation vs content pressure + rotation.
+
+**The report's "honors: nothing applied" lines are UNMEASURED, not
+zero.** The end-of-run health check timed out reading labels: every
+persona logged "1126/1126 label reads failed" (context deadline
+exceeded — 50 personas x 1126 ground posts through one time-limited
+context; the same exhaustion produced the one benign fail-open WARN
+during the final snapshot). Applied-tier flags demonstrably existed
+during the run: 9 logged votes misfired on labeler "you honor", and
+that applied line only renders into a prompt when an applied flag is
+live in that persona's feed at that moment. So the reach-decay
+suppression differential has events in the stores, but the report
+pass could not read them.
+
 ## Open questions / follow-ups
 
-- fame4-read-test showed rotation working; the fame5 overnight run is
-  the evidence run for the vote layer. If votes still do not land,
-  the next lever is persona-card-level vote priming for more of the
-  cast (fame5 already vote-primes ~20 of 50).
+- **Harness bug (this run's cost): the honors health check exhausts
+  its context at cast 50.** 50 personas x 1126 posts of per-post
+  postLabels reads need a dedicated longer context (or batched reads)
+  in the report pass, not the shared time-limited one. Until fixed,
+  "honors" sections from large casts read as empty by error.
+- The applied-line fix ("applied for you ... (settled, tally ...)",
+  jj f9bbc257) rides the NEXT run; fame5's 107 failed votes were the
+  old wording being parsed as a labeler name. If votes still
+  misfire on stale flags (labelers whose label rotated out), the next
+  lever is persona-card-level vote priming for more of the cast
+  (fame5 already vote-primes ~20 of 50).
 - The Flutter viewport-impression wiring (ticket 10's follow-up) is
   still open on the frontend side.
