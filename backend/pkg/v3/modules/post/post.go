@@ -164,6 +164,9 @@ type feedEffectsProvider interface {
 type postReadStore interface {
 	MarkRead(ctx context.Context, noteIDs []string) (int, error)
 	ReadSet(ctx context.Context, noteIDs []string) (map[string]bool, error)
+	// ActivitySinceRead is ADR 0032's resurfacing input: the read posts
+	// whose comments are newer than the viewer's last attention.
+	ActivitySinceRead(ctx context.Context) ([]repository.ReadActivity, error)
 }
 
 // followsHost is the optional widening of relay.Host the related rail
@@ -507,6 +510,11 @@ type PostWithEngagement struct {
 	// repost the post. A post nobody reposted is 0, not absent.
 	RepostCount    int  `json:"repostCount"`
 	RepostedBySelf bool `json:"repostedBySelf"`
+	// CommentCount is how many comments this node has seen on the post
+	// (ADR 0032): the discussion size a feed card surfaces next to the
+	// compass. A post with no comments (or a store whose batched count
+	// failed — a fail-open read) is 0.
+	CommentCount int `json:"commentCount"`
 	// Compass aggregates over every rating this node has actually seen for
 	// the post. NumRaters == 0 means "no ratings yet" — with no
 	// distinction between zero-raters and "raters exist but this node
@@ -541,8 +549,16 @@ type PostWithEngagement struct {
 	// the unread pool could not fill the requested page, so the UI can
 	// render it as a seen post rather than new content. A false is a
 	// real "unread", not a shrug: an engine whose feed ran with
-	// IncludeRead stamps nothing.
+	// IncludeRead stamps nothing. ADR 0032 adds one more way back in:
+	// the resurfaced slot below.
 	Read bool `json:"read"`
+	// Resurfaced marks a read post that came back because its
+	// discussion moved on (ADR 0032): comments newer than the viewer's
+	// last attention crossed the resurfacing threshold. NewComments is
+	// how many arrived. Read is true on the same card — it IS a
+	// re-run, one with something new to show.
+	Resurfaced  bool `json:"resurfaced"`
+	NewComments int  `json:"newComments"`
 }
 
 // MarkReadRequest reports full-view impressions (ADR 0031): the ids of
@@ -1296,6 +1312,23 @@ func feedLimit(limit int) int {
 	return limit
 }
 
+// ADR 0032's traction knobs. hotWindow is how long engagement keeps
+// earning a post slots (a discussion older than the window is settled,
+// not hot); hotFloor is the traction a post needs before the weave ever
+// moves it (one rating alone never makes a post hot — that is also what
+// keeps the pre-0032 order-pinning tests pinned); hotLimit bounds the
+// hot lists the repository returns. resurfacedPerPage caps how many
+// read posts a single page may give slots to, and
+// minLimitForResurfacing is the page size below which no slot is ever
+// given away (a page of five or less is a glance, not a browse).
+const (
+	hotWindow              = 72 * time.Hour
+	hotFloor               = 2
+	hotLimit               = 50
+	resurfacedPerPage      = 2
+	minLimitForResurfacing = 6
+)
+
 // capFeed applies req.Limit after sorting, not in SQL: every feed path
 // already sorts newest-first in Go, and the limit is a payload bound
 // (FFI JSON size), not a query semantic — the same reasoning wiki's
@@ -1308,18 +1341,131 @@ func capFeed(notes []network.Note, limit int) []network.Note {
 	return notes[:limit]
 }
 
-// dropRead is the feed's ADR 0031 pass, the same pre-cap seam the
-// per-viewer moderation drops use: already-read posts leave the pool
-// while unread posts can fill the requested page, and come back —
-// after the unread ones, in their existing ranking order — when they
-// cannot. A read post never spends a visible slot ahead of an unread
-// one, and a quiet network never starves the feed empty. Fail-open on
-// a store error (a feed read degrades to the unfiltered feed, never a
-// failed feed, the isMuted precedent); the returned read set is the
-// response-stamping input, nil whenever nothing was filtered.
-func (p *Post) dropRead(ctx context.Context, notes []network.Note, limit int, includeRead bool) ([]network.Note, map[string]bool) {
+// traction is ADR 0032's engagement census: comments + ratings +
+// reposts per post inside the hot window, via three grouped queries —
+// one per axis, never a per-id loop (an overnight sim store holds a
+// thousand posts; a feed call must not become a thousand COUNTs). Each
+// axis fails open: a broken engagement read degrades the feed to pure
+// newest-first, never a failed feed.
+func (p *Post) traction(ctx context.Context) map[string]int {
+	out := map[string]int{}
+	since := time.Now().Add(-hotWindow).Unix()
+	add := func(counts []repository.EngagementCount, err error) {
+		if err != nil {
+			if p.log != nil {
+				p.log.Warn("post: hot-list read failed, axis skipped", "err", err)
+			}
+			return
+		}
+		for _, c := range counts {
+			out[c.PostID] += c.Count
+		}
+	}
+	if p.notes != nil {
+		add(p.notes.HotCommented(ctx, since, hotFloor, hotLimit))
+	}
+	if p.ratings != nil {
+		add(p.ratings.HotRated(ctx, since, hotFloor, hotLimit))
+	}
+	if p.reposts != nil {
+		add(p.reposts.HotReposted(ctx, since, hotFloor, hotLimit))
+	}
+	return out
+}
+
+// orderFeed is ADR 0032's blend: the newest-first pool interleaved with
+// the hot list, two fresh posts then one hot one, so a reader can be
+// early (fresh posts keep the head slots) AND see the discussion
+// (active posts earn slots past their recency moment). The hot list is
+// intersected with THIS branch's pool in Go, so tag filters, Exclude,
+// mutes, the moderation verdicts, and discovery exclusion all hold
+// with zero extra query work. Nothing hot — or a pool too small to
+// weave — degrades to the exact input order.
+func (p *Post) orderFeed(ctx context.Context, notes []network.Note) []network.Note {
+	tr := p.traction(ctx)
+	if len(tr) == 0 || len(notes) < 3 {
+		return notes
+	}
+	type hotCand struct {
+		n     network.Note
+		count int
+	}
+	var hot []hotCand
+	for _, n := range notes {
+		if c := tr[n.ID]; c >= hotFloor {
+			hot = append(hot, hotCand{n, c})
+		}
+	}
+	if len(hot) == 0 {
+		return notes
+	}
+	// Hottest first, newest as the tiebreak.
+	sort.Slice(hot, func(i, j int) bool {
+		if hot[i].count != hot[j].count {
+			return hot[i].count > hot[j].count
+		}
+		return hot[i].n.Timestamp.After(hot[j].n.Timestamp)
+	})
+	used := make(map[string]bool, len(notes))
+	out := make([]network.Note, 0, len(notes))
+	take := func(n network.Note) {
+		used[n.ID] = true
+		out = append(out, n)
+	}
+	fi, hi := 0, 0
+	for len(out) < len(notes) {
+		progress := false
+		// Two fresh posts... (a hot-injected post the cursor walks over
+		// does not consume a fresh slot)
+		taken := 0
+		for taken < 2 && fi < len(notes) {
+			if used[notes[fi].ID] {
+				fi++
+				continue
+			}
+			take(notes[fi])
+			fi++
+			taken++
+			progress = true
+		}
+		// ...then one hot one, if any remain.
+		if hi < len(hot) {
+			if !used[hot[hi].n.ID] {
+				take(hot[hi].n)
+				progress = true
+			}
+			hi++
+		}
+		if !progress {
+			break
+		}
+	}
+	// Safety remainder: whatever the weave left behind keeps the input
+	// order (unreachable in practice — the fresh cursor walks the whole
+	// pool — but a weave bug must never drop posts).
+	for _, n := range notes {
+		if !used[n.ID] {
+			take(n)
+		}
+	}
+	return out
+}
+
+// readPass is the feed's read-state pass (ADR 0031, extended by 0032),
+// still at the same pre-cap seam as the per-viewer moderation drops:
+// unread posts fill the page first, read posts come back behind them
+// when the unread pool cannot fill it (0031's fallback), and a read
+// post whose discussion moved on RESURFACES (0032) — it re-enters the
+// page behind the unread block and ahead of the plain fallback when
+// comments newer than its read_at crossed the threshold. Returns the
+// filtered pool, the read set (the response-stamping input, nil
+// whenever nothing was filtered), and the resurfaced map (postID to
+// new comment count, nil whenever nothing resurfaced). Fail-open on
+// every store error — a feed read degrades to the unfiltered feed,
+// never a failed feed (the isMuted precedent).
+func (p *Post) readPass(ctx context.Context, notes []network.Note, limit int, includeRead bool) ([]network.Note, map[string]bool, map[string]int) {
 	if includeRead || p.reads == nil || len(notes) == 0 {
-		return notes, nil
+		return notes, nil, nil
 	}
 	ids := make([]string, len(notes))
 	for i, n := range notes {
@@ -1330,10 +1476,10 @@ func (p *Post) dropRead(ctx context.Context, notes []network.Note, limit int, in
 		if p.log != nil {
 			p.log.Warn("post: read-set lookup failed, feed left unfiltered", "err", err)
 		}
-		return notes, nil
+		return notes, nil, nil
 	}
 	if len(readSet) == 0 {
-		return notes, nil
+		return notes, nil, nil
 	}
 	unread := make([]network.Note, 0, len(notes))
 	var read []network.Note
@@ -1344,13 +1490,118 @@ func (p *Post) dropRead(ctx context.Context, notes []network.Note, limit int, in
 			unread = append(unread, n)
 		}
 	}
-	if len(unread) >= feedLimit(limit) {
-		return unread, readSet
+	lim := feedLimit(limit)
+	resurfaced, back := p.resurfacing(ctx, notes, read, readSet, lim)
+	if len(back) == 0 {
+		if len(unread) >= lim {
+			return unread, readSet, nil
+		}
+		// The 0031 fallback: not enough unread posts to fill the page,
+		// so the read ones return behind them — a full page of mixed
+		// read state beats an empty feed, and the Read flag tells the
+		// two apart.
+		return append(unread, read...), readSet, nil
 	}
-	// The fallback: not enough unread posts to fill the page, so the
-	// read ones return behind them — a full page of mixed read state
-	// beats an empty feed, and the Read flag tells the two apart.
-	return append(unread, read...), readSet
+	if len(unread) >= lim {
+		// The unread block fills the page on its own: up to
+		// resurfacedPerPage tail slots are reserved for the posts whose
+		// discussion moved on (ADR 0032's bounded relaxation of "a read
+		// post never spends a visible slot ahead of an unread one").
+		keep := lim - len(back)
+		return append(unread[:keep], back...), readSet, resurfaced
+	}
+	// Unread short of the page: resurfaced posts sit between them and
+	// the plain read fallback, and the cap decides the final cut.
+	return append(append(append([]network.Note{}, unread...), back...), read...), readSet, resurfaced
+}
+
+// resurfacing picks ADR 0032's shortlist: read posts of this branch's
+// pool whose comments-since-read crossed the threshold — one new
+// comment if this viewer interacted with the post, two otherwise —
+// most new discussion first, at most resurfacedPerPage. Returns the
+// counts map (nil when nothing qualifies) and the posts themselves in
+// shortlist order. Interaction checks are point lookups on the
+// shortlist walk only, never a sweep.
+func (p *Post) resurfacing(ctx context.Context, pool, read []network.Note, readSet map[string]bool, lim int) (map[string]int, []network.Note) {
+	if lim < minLimitForResurfacing {
+		return nil, nil
+	}
+	acts, err := p.reads.ActivitySinceRead(ctx)
+	if err != nil {
+		if p.log != nil {
+			p.log.Warn("post: activity-since-read failed, no resurfacing this read", "err", err)
+		}
+		return nil, nil
+	}
+	if len(acts) == 0 {
+		return nil, nil
+	}
+	// Most new comments first, then the newest discussion, then a
+	// stable id order so two equal posts never swap between reads.
+	sort.Slice(acts, func(i, j int) bool {
+		if acts[i].NewComments != acts[j].NewComments {
+			return acts[i].NewComments > acts[j].NewComments
+		}
+		if acts[i].LastCommentAt != acts[j].LastCommentAt {
+			return acts[i].LastCommentAt > acts[j].LastCommentAt
+		}
+		return acts[i].PostID < acts[j].PostID
+	})
+	poolSet := make(map[string]bool, len(pool))
+	for _, n := range pool {
+		poolSet[n.ID] = true
+	}
+	byID := make(map[string]network.Note, len(read))
+	for _, n := range read {
+		byID[n.ID] = n
+	}
+	counts := map[string]int{}
+	var out []network.Note
+	for _, a := range acts {
+		if len(out) >= resurfacedPerPage {
+			break
+		}
+		// Only read posts of this branch's pool resurface: a followed
+		// feed resurfaces what it serves, not the whole store.
+		if !readSet[a.PostID] || !poolSet[a.PostID] {
+			continue
+		}
+		need := 2
+		if p.interacted(ctx, a.PostID) {
+			need = 1
+		}
+		if a.NewComments < need {
+			continue
+		}
+		counts[a.PostID] = a.NewComments
+		out = append(out, byID[a.PostID])
+	}
+	if len(out) == 0 {
+		return nil, nil
+	}
+	return counts, out
+}
+
+// interacted reports whether this viewer ever rated or commented on the
+// post — the bias that lowers a post's resurfacing threshold (ADR
+// 0032): a post you took part in needs less new activity to earn your
+// attention again than one you only glanced at. Point lookups,
+// fail-open false (a broken check never resurfaces MORE posts).
+func (p *Post) interacted(ctx context.Context, postID string) bool {
+	if p.self == "" {
+		return false
+	}
+	if p.ratings != nil {
+		if _, err := p.ratings.Get(ctx, postID, p.self); err == nil {
+			return true
+		}
+	}
+	if p.notes != nil {
+		if n, err := p.notes.CountCommentsByRootAuthor(ctx, postID, p.self); err == nil && n > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // isMuted reports whether the follow feed should skip this author
@@ -1454,10 +1705,13 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 			sort.Slice(notes, func(i, j int) bool { return notes[i].Timestamp.After(notes[j].Timestamp) })
 		}
 		notes, blurred := p.detachOffTopic(ctx, notes, tag)
-		// The read filter (ADR 0031) rides the same pre-cap seam: an
-		// already-read post never spends a visible slot ahead of an
-		// unread one in the follow feed either.
-		notes, readSet := p.dropRead(ctx, notes, req.Limit, req.IncludeRead)
+		// ADR 0032's blend, then the read filter (ADR 0031) — both at
+		// the same pre-cap seam: hot posts earn slots past their
+		// recency moment, and an already-read post never spends a
+		// visible slot ahead of an unread one in the follow feed
+		// either.
+		notes = p.orderFeed(ctx, notes)
+		notes, readSet, resurfaced := p.readPass(ctx, notes, req.Limit, req.IncludeRead)
 		notes = capFeed(notes, req.Limit)
 		engaged, err := p.attachEngagement(ctx, notes)
 		if err != nil {
@@ -1465,6 +1719,7 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 		}
 		markBlurred(engaged, blurred)
 		stampRead(engaged, readSet)
+		stampResurfaced(engaged, resurfaced)
 		return FeedResponse{Posts: engaged, ConsultedRelays: consulted}, nil
 	}
 
@@ -1486,10 +1741,13 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 			return FeedResponse{}, err
 		}
 		notes, blurred := p.moderateUntagged(ctx, notes)
-		// And the read filter (ADR 0031), same seam: the "All" list is
-		// what the sim's personas and the home timeline re-read — this
-		// is the pass that makes the second read a different page.
-		notes, readSet := p.dropRead(ctx, notes, req.Limit, req.IncludeRead)
+		// ADR 0032's blend, then the read filter (ADR 0031), same seam:
+		// the "All" list is what the sim's personas and the home
+		// timeline re-read — this is the pass that makes the second
+		// read a different page, and the blend that keeps an active
+		// discussion in it.
+		notes = p.orderFeed(ctx, notes)
+		notes, readSet, resurfaced := p.readPass(ctx, notes, req.Limit, req.IncludeRead)
 		notes = capFeed(notes, req.Limit)
 		engaged, err := p.attachEngagement(ctx, notes)
 		if err != nil {
@@ -1497,6 +1755,7 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 		}
 		markBlurred(engaged, blurred)
 		stampRead(engaged, readSet)
+		stampResurfaced(engaged, resurfaced)
 		return FeedResponse{Posts: engaged, ConsultedRelays: []string{}}, nil
 	}
 	exclude := make(map[string]struct{}, len(req.Exclude))
@@ -1564,11 +1823,18 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 	// any-of keeps the note as long as one member it matched still
 	// stands (detaching #a must not evict the note from #b's slice too).
 	notes, blurred := p.detachOffTopicSet(ctx, notes, tagSet, req.MatchAll)
-	// The read filter (ADR 0031), one call covering both the composed
-	// and the recency tag paths: the pool the builder composes over is
-	// already read-filtered, and the fallback's re-admitted posts carry
-	// the Read flag through either cap.
-	notes, readSet := p.dropRead(ctx, notes, req.Limit, req.IncludeRead)
+	// ADR 0032's blend rides the same seam, but only on the default
+	// (recency) path: a Rank request asks the builder for the composed
+	// experience, whose own window/pool/quota ordering is the point —
+	// the two rankings never stack. Then the read filter (ADR 0031),
+	// one call covering both the composed and the recency tag paths:
+	// the pool the builder composes over is already read-filtered, and
+	// the fallback's re-admitted posts carry the Read flag through
+	// either cap.
+	if req.Rank == nil {
+		notes = p.orderFeed(ctx, notes)
+	}
+	notes, readSet, resurfaced := p.readPass(ctx, notes, req.Limit, req.IncludeRead)
 	if req.Rank != nil {
 		// The feed builder (main-functions ticket 04): the tag feed's
 		// composed default experience. Window + rank + pools, per the
@@ -1580,6 +1846,7 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 		}
 		markBlurred(engaged, blurred)
 		stampRead(engaged, readSet)
+		stampResurfaced(engaged, resurfaced)
 		if consulted == nil {
 			consulted = []string{} // wire shape: always a JSON array
 		}
@@ -1592,6 +1859,7 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 	}
 	markBlurred(engaged, blurred)
 	stampRead(engaged, readSet)
+	stampResurfaced(engaged, resurfaced)
 	if consulted == nil {
 		consulted = []string{} // wire shape: always a JSON array
 	}
@@ -1654,6 +1922,22 @@ func stampRead(posts []PostWithEngagement, readSet map[string]bool) {
 	for i := range posts {
 		if readSet[posts[i].Note.ID] {
 			posts[i].Read = true
+		}
+	}
+}
+
+// stampResurfaced marks the cards of posts that came back because
+// their discussion moved on (ADR 0032) — a re-run WITH something new
+// to show, how many new comments on the card so the UI (and the sim's
+// viewport) can say so.
+func stampResurfaced(posts []PostWithEngagement, resurfaced map[string]int) {
+	if resurfaced == nil {
+		return
+	}
+	for i := range posts {
+		if n, ok := resurfaced[posts[i].Note.ID]; ok {
+			posts[i].Resurfaced = true
+			posts[i].NewComments = n
 		}
 	}
 }
@@ -2158,6 +2442,19 @@ func (p *Post) attachEngagement(ctx context.Context, notes []network.Note) ([]Po
 	if err != nil {
 		return nil, fmt.Errorf("post: load rating summaries: %w", err)
 	}
+	// Comment counts (ADR 0032) are fail-open, unlike the counts above:
+	// the batched read runs raw json_each over the pool, so it is
+	// feed-path-only by construction, and a broken count renders as
+	// absent (0) rather than failing a feed that was fine without it.
+	comments := map[string]int{}
+	if p.notes != nil {
+		if comments, err = p.notes.CommentCounts(ctx, ids); err != nil {
+			if p.log != nil {
+				p.log.Warn("post: comment counts failed, rendered as zero", "err", err)
+			}
+			comments = map[string]int{}
+		}
+	}
 
 	// The author-trust walk (trust-surfacing ticket 01): one engine
 	// rehydrate for the whole batch, then one GetScore per distinct
@@ -2221,8 +2518,9 @@ func (p *Post) attachEngagement(ctx context.Context, notes []network.Note) ([]Po
 		}
 		eng := PostWithEngagement{
 			Note:           n,
-			RepostCount:    counts[n.ID], // missing key reads as 0
-			RepostedBySelf: self[n.ID],   // same
+			RepostCount:    counts[n.ID],   // missing key reads as 0
+			RepostedBySelf: self[n.ID],     // same
+			CommentCount:   comments[n.ID], // and the same for comments
 		}
 		if s, ok := summaries[n.ID]; ok {
 			eng.NumRaters = s.NumRaters
