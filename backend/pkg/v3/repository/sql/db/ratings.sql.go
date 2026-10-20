@@ -108,6 +108,55 @@ func (q *Queries) GetRating(ctx context.Context, arg GetRatingParams) (Rating, e
 	return i, err
 }
 
+const hotRatedPosts = `-- name: HotRatedPosts :many
+SELECT post_id, COUNT(*) AS n
+FROM ratings
+WHERE created_at >= ?
+GROUP BY post_id
+HAVING COUNT(*) >= ?
+ORDER BY n DESC
+LIMIT ?
+`
+
+type HotRatedPostsParams struct {
+	CreatedAt int64
+	Column2   interface{}
+	Limit     int64
+}
+
+type HotRatedPostsRow struct {
+	PostID string
+	N      int64
+}
+
+// ADR 0032's hot list, ratings axis: posts that gathered at least
+// minCount ratings since the window opened, hottest first, bounded.
+// Derived rows (source repost/reaction) count too - an endorsement is
+// engagement whether stated or implied. One grouped query per feed
+// call, never a per-id loop.
+func (q *Queries) HotRatedPosts(ctx context.Context, arg HotRatedPostsParams) ([]HotRatedPostsRow, error) {
+	rows, err := q.db.QueryContext(ctx, hotRatedPosts, arg.CreatedAt, arg.Column2, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []HotRatedPostsRow{}
+	for rows.Next() {
+		var i HotRatedPostsRow
+		if err := rows.Scan(&i.PostID, &i.N); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listRatingsByRater = `-- name: ListRatingsByRater :many
 SELECT
     r.post_id,

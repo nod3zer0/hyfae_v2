@@ -18,6 +18,20 @@ ON CONFLICT(post_id, rater_pubkey) DO UPDATE SET
 SELECT post_id, rater_pubkey, author_pubkey, agreement, quality, created_at, source, source_event_id
 FROM ratings WHERE post_id = ? AND rater_pubkey = ?;
 
+-- name: HotRatedPosts :many
+-- ADR 0032's hot list, ratings axis: posts that gathered at least
+-- minCount ratings since the window opened, hottest first, bounded.
+-- Derived rows (source repost/reaction) count too - an endorsement is
+-- engagement whether stated or implied. One grouped query per feed
+-- call, never a per-id loop.
+SELECT post_id, COUNT(*) AS n
+FROM ratings
+WHERE created_at >= ?
+GROUP BY post_id
+HAVING COUNT(*) >= ?
+ORDER BY n DESC
+LIMIT ?;
+
 -- name: AverageQualityForAuthorTag :one
 -- Filters on ratings' own rater_pubkey/author_pubkey (denormalized onto the
 -- row already) rather than joining notes for author; notes is only

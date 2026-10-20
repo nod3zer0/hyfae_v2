@@ -42,6 +42,53 @@ func (q *Queries) GetRepost(ctx context.Context, arg GetRepostParams) (PostRepos
 	return i, err
 }
 
+const hotRepostedPosts = `-- name: HotRepostedPosts :many
+SELECT post_id, COUNT(*) AS n
+FROM post_reposts
+WHERE created_at >= ?
+GROUP BY post_id
+HAVING COUNT(*) >= ?
+ORDER BY n DESC
+LIMIT ?
+`
+
+type HotRepostedPostsParams struct {
+	CreatedAt int64
+	Column2   interface{}
+	Limit     int64
+}
+
+type HotRepostedPostsRow struct {
+	PostID string
+	N      int64
+}
+
+// ADR 0032's hot list, reposts axis: posts that gathered at least
+// minCount reposts since the window opened, hottest first, bounded.
+// One grouped query per feed call, never a per-id loop.
+func (q *Queries) HotRepostedPosts(ctx context.Context, arg HotRepostedPostsParams) ([]HotRepostedPostsRow, error) {
+	rows, err := q.db.QueryContext(ctx, hotRepostedPosts, arg.CreatedAt, arg.Column2, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []HotRepostedPostsRow{}
+	for rows.Next() {
+		var i HotRepostedPostsRow
+		if err := rows.Scan(&i.PostID, &i.N); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const saveRepost = `-- name: SaveRepost :exec
 INSERT INTO post_reposts (post_id, reposter_pubkey, repost_event_id, created_at)
 VALUES (?, ?, ?, ?)

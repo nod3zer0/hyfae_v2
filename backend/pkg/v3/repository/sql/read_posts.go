@@ -24,7 +24,11 @@ type sqlPostReadRepo struct {
 // note ids are accepted without validation — the table deliberately
 // carries no FK (attention history outlives the note), and the caller
 // is the feed-rendering client, whose id list is by construction the
-// ids the feed just served.
+// ids the feed just served. ADR 0032 amends the timestamp half: an id
+// whose insert returned 0 (already read) has its read_at touched, so
+// the row records LAST attention, not first — that is what lets a
+// resurfaced post stop resurfacing once actually re-seen, while the
+// Marked count still counts first impressions only.
 func (r *sqlPostReadRepo) MarkRead(ctx context.Context, noteIDs []string) (int, error) {
 	marked := 0
 	for _, id := range noteIDs {
@@ -35,9 +39,35 @@ func (r *sqlPostReadRepo) MarkRead(ctx context.Context, noteIDs []string) (int, 
 		if err != nil {
 			return marked, err
 		}
+		if n == 0 {
+			if err := r.q.TouchPostRead(ctx, id); err != nil {
+				return marked, err
+			}
+		}
 		marked += int(n)
 	}
 	return marked, nil
+}
+
+// ActivitySinceRead is the resurfacing signal (ADR 0032): every read
+// post that has comments newer than its read_at, with the count and
+// the newest one's timestamp. One join query, tx-safe (it runs through
+// the generated Queries); post_reads is viewer-local (one user per
+// store), which is what makes the join legitimate.
+func (r *sqlPostReadRepo) ActivitySinceRead(ctx context.Context) ([]repository.ReadActivity, error) {
+	rows, err := r.q.NewCommentsSinceRead(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]repository.ReadActivity, 0, len(rows))
+	for _, row := range rows {
+		a := repository.ReadActivity{PostID: row.PostID, NewComments: int(row.NewComments)}
+		if t, ok := row.LastCommentAt.(int64); ok {
+			a.LastCommentAt = t
+		}
+		out = append(out, a)
+	}
+	return out, nil
 }
 
 // readSetSQL is the batch membership read, run raw rather than through

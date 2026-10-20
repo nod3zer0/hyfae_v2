@@ -230,6 +230,30 @@ WHERE discovered = 1 AND id NOT IN (
 -- name: ClearDiscoveryForAuthor :execrows
 UPDATE notes SET discovered = 0 WHERE author_pubkey = ? AND discovered = 1;
 
+-- name: HotCommentedPosts :many
+-- ADR 0032's hot list, comments axis: kind:1 posts that gathered at
+-- least minCount comments since the window opened, hottest first,
+-- bounded. The join back to the root note keeps wiki-revision and
+-- wiki-merge-request threads out (their roots are not kind:1 posts,
+-- so they never enter a post feed). One grouped query per feed call,
+-- never a per-id loop.
+SELECT p.id AS post_id, COUNT(*) AS n
+FROM notes c
+JOIN notes p ON p.id = c.root_id
+WHERE c.kind = 1111 AND c.timestamp >= ? AND p.kind = 1
+GROUP BY p.id
+HAVING COUNT(*) >= ?
+ORDER BY n DESC
+LIMIT ?;
+
+-- name: CountCommentsByRootAuthor :one
+-- The resurfacing interaction check (ADR 0032): has THIS viewer ever
+-- commented on the post? A point lookup run only on the resurfacing
+-- shortlist, never as a sweep.
+SELECT COUNT(*) AS n
+FROM notes
+WHERE root_id = ? AND author_pubkey = ? AND kind = 1111;
+
 
 -- name: DeleteFirehosePostsByOthers :execrows
 -- One-time purge of firehose-ingested kind:1 notes whose author is

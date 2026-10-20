@@ -74,3 +74,21 @@ func (r *sqlRepostRepo) RepostedBy(ctx context.Context, postIDs []string, repost
 	}
 	return out, nil
 }
+
+// HotReposted is the reposts axis of ADR 0032's hot list: posts with at
+// least minCount reposts since the window opened, hottest first.
+func (r *sqlRepostRepo) HotReposted(ctx context.Context, since int64, minCount, limit int) ([]repository.EngagementCount, error) {
+	rows, err := r.q.HotRepostedPosts(ctx, db.HotRepostedPostsParams{
+		CreatedAt: since,
+		Column2:   int64(minCount),
+		Limit:     int64(limit),
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]repository.EngagementCount, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, repository.EngagementCount{PostID: row.PostID, Count: int(row.N)})
+	}
+	return out, nil
+}

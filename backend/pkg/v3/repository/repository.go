@@ -189,6 +189,24 @@ type NoteRepository interface {
 	// rows referencing a deleted note. Returns the number of rows removed.
 	DeleteByKindOutsideAuthors(ctx context.Context, kind int, authors []string) (int64, error)
 
+	// --- Feed traction (ADR 0032) ---
+
+	// HotCommented returns kind:1 posts that gathered at least minCount
+	// comments since (unix seconds), hottest first, bounded by limit —
+	// the comments axis of the hot list the default feed weaves in.
+	// One grouped query per feed call, never a per-id loop.
+	HotCommented(ctx context.Context, since int64, minCount, limit int) ([]EngagementCount, error)
+	// CommentCounts returns how many comments each root carries, for
+	// the feed's per-card counts. Roots with no comments are absent from
+	// the map, not zero-valued (the CountForPosts convention). Feed-path
+	// only: the batched read runs raw json_each over the pool, so it is
+	// not transaction-safe (the ReadSet discipline).
+	CommentCounts(ctx context.Context, rootIDs []string) (map[string]int, error)
+	// CountCommentsByRootAuthor answers how many comments authorPubkey
+	// wrote on rootID — the resurfacing interaction check, a point
+	// lookup run on the shortlist only, never as a sweep.
+	CountCommentsByRootAuthor(ctx context.Context, rootID, authorPubkey string) (int, error)
+
 	// --- Discovery ring (implicit-endorsement ticket 05) ---
 
 	// SaveDiscoveryNote upserts a note into the discovery ring: like
@@ -762,6 +780,31 @@ type PostReadRepository interface {
 	// ReadSet answers which of the given note ids this user has already
 	// read, the feed's pre-cap partition input. Empty in, empty out.
 	ReadSet(ctx context.Context, noteIDs []string) (map[string]bool, error)
+	// ActivitySinceRead is the resurfacing signal (ADR 0032): for every
+	// read post that has comments newer than its read_at, how many and
+	// when the newest landed. Runs as one join query — post_reads is
+	// viewer-local (one user per store), so the join is legitimate;
+	// returns only read posts with new comments, the shortlist input.
+	// Do NOT "optimize" this into a per-id loop: the per-post since
+	// thresholds differ, which is exactly why it is a join.
+	ActivitySinceRead(ctx context.Context) ([]ReadActivity, error)
+}
+
+// ReadActivity is one read post's new discussion: how many comments
+// arrived after the viewer last attended it, and the newest one's
+// unix-seconds timestamp — the resurfacing rule's two inputs.
+type ReadActivity struct {
+	PostID        string `json:"postId"`
+	NewComments   int    `json:"newComments"`
+	LastCommentAt int64  `json:"lastCommentAt"`
+}
+
+// EngagementCount is one post's engagement tally on a single axis
+// (comments, ratings, or reposts) — the raw material of ADR 0032's
+// hot list, summed per post by the caller.
+type EngagementCount struct {
+	PostID string `json:"postId"`
+	Count  int    `json:"count"`
 }
 
 // MediaBlob is one content-addressed media file this node holds (ticket
@@ -907,6 +950,12 @@ type RatingRepository interface {
 	// every endorser who also judged it needs their derived trust
 	// recomputed.
 	ListRatersOfPost(ctx context.Context, postID, exclude string) ([]string, error)
+	// HotRated returns posts that gathered at least minCount ratings
+	// since (unix seconds), hottest first, bounded by limit — the
+	// ratings axis of ADR 0032's hot list. Derived rows (source
+	// repost/reaction) count too: an endorsement is engagement whether
+	// stated or implied.
+	HotRated(ctx context.Context, since int64, minCount, limit int) ([]EngagementCount, error)
 
 	// --- Tag aliases (shelf-mentions) ---
 
@@ -1003,6 +1052,11 @@ type RepostRepository interface {
 	// count, batched across a whole feed like CountForPosts. Post ids not
 	// reposted by reposter are absent from the result set.
 	RepostedBy(ctx context.Context, postIDs []string, reposter string) (map[string]bool, error)
+	// HotReposted returns posts that gathered at least minCount reposts
+	// since (unix seconds), hottest first, bounded by limit — the
+	// reposts axis of ADR 0032's hot list. One grouped query per feed
+	// call, never a per-id loop.
+	HotReposted(ctx context.Context, since int64, minCount, limit int) ([]EngagementCount, error)
 }
 
 // DisputeStatus is where a tag-repair dispute stands.

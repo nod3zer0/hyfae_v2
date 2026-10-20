@@ -1160,3 +1160,76 @@ func (r *sqlNoteRepo) ListPostContext(ctx context.Context, postID string) ([]rep
 	}
 	return out, nil
 }
+
+// --- Feed traction (ADR 0032) ---
+
+// HotCommented is the comments axis of the hot list: kind:1 posts with
+// at least minCount comments since the window opened, hottest first.
+func (r *sqlNoteRepo) HotCommented(ctx context.Context, since int64, minCount, limit int) ([]repository.EngagementCount, error) {
+	rows, err := r.q.HotCommentedPosts(ctx, db.HotCommentedPostsParams{
+		Timestamp: since,
+		Column2:   int64(minCount),
+		Limit:     int64(limit),
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]repository.EngagementCount, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, repository.EngagementCount{PostID: row.PostID, Count: int(row.N)})
+	}
+	return out, nil
+}
+
+// commentCountsSQL is the batched per-root comment count, run raw rather
+// than through sqlc: the analyzer does not resolve a bind parameter
+// inside json_each() (the notesReferencingSQL shape). Feed-path only -
+// it needs the pool, so it is not transaction-safe (the ReadSet
+// discipline). The caller guards the empty-list edge case.
+const commentCountsSQL = `SELECT root_id, COUNT(*) AS n FROM notes
+WHERE kind = 1111 AND root_id IN (SELECT value FROM json_each(?))
+GROUP BY root_id`
+
+// CommentCounts returns how many comments each root carries. Roots
+// with no comments are absent from the map (the CountForPosts
+// convention: a missing key reads as zero). Empty in, empty out.
+func (r *sqlNoteRepo) CommentCounts(ctx context.Context, rootIDs []string) (map[string]int, error) {
+	out := make(map[string]int, len(rootIDs))
+	ids := make([]string, 0, len(rootIDs))
+	for _, id := range rootIDs {
+		if id != "" {
+			ids = append(ids, id)
+		}
+	}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	idsJSON, err := json.Marshal(ids)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := r.pool.QueryContext(ctx, commentCountsSQL, string(idsJSON))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var n int
+		if err := rows.Scan(&id, &n); err != nil {
+			return nil, err
+		}
+		out[id] = n
+	}
+	return out, rows.Err()
+}
+
+// CountCommentsByRootAuthor is the resurfacing interaction check: how
+// many comments this author wrote on this root. A point lookup.
+func (r *sqlNoteRepo) CountCommentsByRootAuthor(ctx context.Context, rootID, authorPubkey string) (int, error) {
+	n, err := r.q.CountCommentsByRootAuthor(ctx, db.CountCommentsByRootAuthorParams{
+		RootID:       sql.NullString{String: rootID, Valid: true},
+		AuthorPubkey: authorPubkey,
+	})
+	return int(n), err
+}

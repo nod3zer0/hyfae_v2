@@ -240,3 +240,23 @@ func (r *sqlRatingRepo) ListAliases(ctx context.Context, tag string) ([]reposito
 	}
 	return out, nil
 }
+
+// HotRated is the ratings axis of ADR 0032's hot list: posts with at
+// least minCount ratings since the window opened, hottest first.
+// Derived rows (source repost/reaction) count too - an endorsement is
+// engagement whether stated or implied.
+func (r *sqlRatingRepo) HotRated(ctx context.Context, since int64, minCount, limit int) ([]repository.EngagementCount, error) {
+	rows, err := r.q.HotRatedPosts(ctx, db.HotRatedPostsParams{
+		CreatedAt: since,
+		Column2:   int64(minCount),
+		Limit:     int64(limit),
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]repository.EngagementCount, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, repository.EngagementCount{PostID: row.PostID, Count: int(row.N)})
+	}
+	return out, nil
+}

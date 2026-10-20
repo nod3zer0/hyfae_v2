@@ -40,6 +40,27 @@ func (q *Queries) ClearDiscoveryForAuthor(ctx context.Context, authorPubkey stri
 	return result.RowsAffected()
 }
 
+const countCommentsByRootAuthor = `-- name: CountCommentsByRootAuthor :one
+SELECT COUNT(*) AS n
+FROM notes
+WHERE root_id = ? AND author_pubkey = ? AND kind = 1111
+`
+
+type CountCommentsByRootAuthorParams struct {
+	RootID       sql.NullString
+	AuthorPubkey string
+}
+
+// The resurfacing interaction check (ADR 0032): has THIS viewer ever
+// commented on the post? A point lookup run only on the resurfacing
+// shortlist, never as a sweep.
+func (q *Queries) CountCommentsByRootAuthor(ctx context.Context, arg CountCommentsByRootAuthorParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countCommentsByRootAuthor, arg.RootID, arg.AuthorPubkey)
+	var n int64
+	err := row.Scan(&n)
+	return n, err
+}
+
 const countPostsPerTag = `-- name: CountPostsPerTag :many
 SELECT t.tag AS tag, COUNT(*) AS n
 FROM note_tags t
@@ -129,6 +150,57 @@ func (q *Queries) GetNote(ctx context.Context, id string) (Note, error) {
 		&i.Discovered,
 	)
 	return i, err
+}
+
+const hotCommentedPosts = `-- name: HotCommentedPosts :many
+SELECT p.id AS post_id, COUNT(*) AS n
+FROM notes c
+JOIN notes p ON p.id = c.root_id
+WHERE c.kind = 1111 AND c.timestamp >= ? AND p.kind = 1
+GROUP BY p.id
+HAVING COUNT(*) >= ?
+ORDER BY n DESC
+LIMIT ?
+`
+
+type HotCommentedPostsParams struct {
+	Timestamp int64
+	Column2   interface{}
+	Limit     int64
+}
+
+type HotCommentedPostsRow struct {
+	PostID string
+	N      int64
+}
+
+// ADR 0032's hot list, comments axis: kind:1 posts that gathered at
+// least minCount comments since the window opened, hottest first,
+// bounded. The join back to the root note keeps wiki-revision and
+// wiki-merge-request threads out (their roots are not kind:1 posts,
+// so they never enter a post feed). One grouped query per feed call,
+// never a per-id loop.
+func (q *Queries) HotCommentedPosts(ctx context.Context, arg HotCommentedPostsParams) ([]HotCommentedPostsRow, error) {
+	rows, err := q.db.QueryContext(ctx, hotCommentedPosts, arg.Timestamp, arg.Column2, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []HotCommentedPostsRow{}
+	for rows.Next() {
+		var i HotCommentedPostsRow
+		if err := rows.Scan(&i.PostID, &i.N); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listCommunityNotesForPost = `-- name: ListCommunityNotesForPost :many

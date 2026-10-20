@@ -9,6 +9,51 @@ import (
 	"context"
 )
 
+const newCommentsSinceRead = `-- name: NewCommentsSinceRead :many
+SELECT r.note_id    AS post_id,
+       COUNT(*)     AS new_comments,
+       MAX(c.timestamp) AS last_comment_at
+FROM post_reads r
+JOIN notes c ON c.root_id = r.note_id
+WHERE c.kind = 1111 AND c.timestamp > r.read_at
+GROUP BY r.note_id
+`
+
+type NewCommentsSinceReadRow struct {
+	PostID        string
+	NewComments   int64
+	LastCommentAt interface{}
+}
+
+// The resurfacing signal (ADR 0032): for every read post, how many
+// comments arrived after the viewer last attended it, and when the
+// newest of those landed. post_reads is per-viewer-local (one user
+// per store), so joining it to comments here is legitimate; there
+// are no bind parameters, so sqlc resolves the join cleanly. Returns
+// only read posts that have newer comments - the shortlist input.
+func (q *Queries) NewCommentsSinceRead(ctx context.Context) ([]NewCommentsSinceReadRow, error) {
+	rows, err := q.db.QueryContext(ctx, newCommentsSinceRead)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NewCommentsSinceReadRow{}
+	for rows.Next() {
+		var i NewCommentsSinceReadRow
+		if err := rows.Scan(&i.PostID, &i.NewComments, &i.LastCommentAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const savePostRead = `-- name: SavePostRead :execrows
 
 INSERT INTO post_reads (note_id) VALUES (?)
@@ -30,4 +75,17 @@ func (q *Queries) SavePostRead(ctx context.Context, noteID string) (int64, error
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const touchPostRead = `-- name: TouchPostRead :exec
+UPDATE post_reads SET read_at = unixepoch() WHERE note_id = ?
+`
+
+// The ADR 0032 half of a re-report: when SavePostRead's insert
+// returns 0 (already read), the adapter touches read_at so it records
+// LAST attention, not first. Marked's count still comes from the
+// insert, so the two disciplines never tangle.
+func (q *Queries) TouchPostRead(ctx context.Context, noteID string) error {
+	_, err := q.db.ExecContext(ctx, touchPostRead, noteID)
+	return err
 }
