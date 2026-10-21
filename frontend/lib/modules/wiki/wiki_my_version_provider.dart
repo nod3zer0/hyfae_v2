@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -20,9 +19,16 @@ import 'wiki_providers.dart';
 class WikiMyVersionController extends Notifier<Map<String, String>> {
   static const String _storageKey = 'wiki_my_version_pins';
 
+  /// The startup load, awaited by every mutation — a pin issued before
+  /// SharedPreferences finishes loading would otherwise be clobbered by
+  /// the load's own state write (a real race at app start, surfaced by
+  /// the resolveCurrent tests: the second pin in one process lifetime
+  /// lost to the first's still-pending load).
+  Future<void>? _loadFuture;
+
   @override
   Map<String, String> build() {
-    unawaited(_load());
+    _loadFuture = _load();
     return <String, String>{};
   }
 
@@ -55,6 +61,7 @@ class WikiMyVersionController extends Notifier<Map<String, String>> {
   /// Pins [revisionId] as the reader's current version of the article —
   /// the explicit choice recorded by "set as my version".
   Future<void> pin(WikiArticleRef article, String revisionId) async {
+    await _loadFuture;
     state = <String, String>{...state, _key(article): revisionId};
     await _persist();
   }
@@ -62,6 +69,7 @@ class WikiMyVersionController extends Notifier<Map<String, String>> {
   /// Clears the reader's pin — latest-by-default (the automerge order)
   /// takes over again.
   Future<void> unpin(WikiArticleRef article) async {
+    await _loadFuture;
     if (state.remove(_key(article)) != null) {
       state = <String, String>{...state};
       await _persist();

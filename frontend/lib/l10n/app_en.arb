@@ -3605,5 +3605,139 @@
   "wikiAutocompleteEmpty": "No local articles match — keep typing, or close the brackets for a title link.",
   "@wikiAutocompleteEmpty": {
     "description": "The [[ autocomplete overlay when the search found no local articles."
+  },
+  "checkTierProminent": "well supported",
+  "@checkTierProminent": {
+    "description": "The chip on a community note or attached check whose tally this viewer's trust graph strongly supports (fact-checks ticket 09)."
+  },
+  "checkTierPlain": "noted",
+  "@checkTierPlain": {
+    "description": "The chip on a check with a middling tally in this viewer's graph (fact-checks ticket 09)."
+  },
+  "checkTierHidden": "low support",
+  "@checkTierHidden": {
+    "description": "The chip on a check this viewer's trust graph does not support (fact-checks ticket 09)."
+  },
+  "checkVoteQuestion": "Is this a valid check of this post?",
+  "@checkVoteQuestion": {
+    "description": "The question above the agree/disagree buttons on a fact check (fact-checks tickets 06/09)."
+  },
+  "checkVoteValid": "Valid",
+  "@checkVoteValid": {
+    "description": "The agree button on a fact check: the check is valid (fact-checks ticket 09)."
+  },
+  "checkVoteInvalid": "Invalid",
+  "@checkVoteInvalid": {
+    "description": "The disagree button on a fact check: the check is invalid (fact-checks ticket 09)."
+  },
+  "checkVoteRecordedValid": "Your verdict was recorded — valid check",
+  "@checkVoteRecordedValid": {
+    "description": "Confirmation shown after the reader voted a fact check valid (fact-checks ticket 09)."
+  },
+  "checkVoteRecordedInvalid": "Your verdict was recorded — invalid check",
+  "@checkVoteRecordedInvalid": {
+    "description": "Confirmation shown after the reader voted a fact check invalid (fact-checks ticket 09)."
+  },
+  "checkVoteFailed": "Could not record your verdict: {error}",
+  "@checkVoteFailed": {
+    "description": "Snackbar when the check vote was rejected by the engine (fact-checks ticket 09).",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "postAttachedCheckLabel": "checked by “{dTag}”",
+  "@postAttachedCheckLabel": {
+    "description": "The feed card's attached-check marker: the d-tag of the wiki article attached to the post as a fact check (fact-checks ticket 09).",
+    "placeholders": {
+      "dTag": {
+        "type": "String"
+      }
+    }
+  },
+  "postAttachedCheckUpdated": "updated {ago}",
+  "@postAttachedCheckUpdated": {
+    "description": "The attached-check marker's revision time note on the feed card (fact-checks ticket 09).",
+    "placeholders": {
+      "ago": {
+        "type": "String"
+      }
+    }
+  },
+  "wikiChangedSinceRead": "This article changed since you last read it",
+  "@wikiChangedSinceRead": {
+    "description": "The changed-since-last-read badge on the article reader (fact-checks ticket 09)."
+  },
+  "wikiChangedSinceReadAction": "See changes",
+  "@wikiChangedSinceReadAction": {
+    "description": "The action on the changed-since-last-read badge, opening the diff against the revision last read (fact-checks ticket 09)."
+  },
+  "wikiLastReadLabel": "what you last read",
+  "@wikiLastReadLabel": {
+    "description": "The diff screen's label for the revision the reader last read (fact-checks ticket 09)."
+  },
+  "wikiResolveBasisTrusted": "current revision by trusted endorsement",
+  "@wikiResolveBasisTrusted": {
+    "description": "Caption on the article reader when the viewer-trust resolution picked the revision via an endorser the reader trusts (fact-checks ticket 09)."
+  },
+  "wikiResolveBasisGlobal": "current revision by strongest endorsement",
+  "@wikiResolveBasisGlobal": {
+    "description": "Caption on the article reader when the resolution fell back to the globally most-endorsed revision (fact-checks ticket 09)."
+  },
+  "wikiResolveBasisNewest": "current revision is the newest",
+  "@wikiResolveBasisNewest": {
+    "description": "Caption on the article reader when the resolution fell back to the newest revision, nobody having endorsed anything (fact-checks ticket 09)."
+  },
+  "wikiMuteTooltip": "Mute this article",
+  "@wikiMuteTooltip": {
+    "description": "Tooltip of the article reader's mute button, opening the two-switch sheet (fact-checks ticket 09)."
+  },
+  "wikiMuteTitle": "Article settings",
+  "@wikiMuteTitle": {
+    "description": "Title of the article's mute sheet (fact-checks ticket 09)."
+  },
+  "wikiMuteRevisions": "Mute revision notifications",
+  "@wikiMuteRevisions": {
+    "description": "The revision-notification mute switch in the article's mute sheet (fact-checks ticket 09)."
+  },
+  "wikiMuteHideAttachments": "Hide attachments of this article on posts",
+  "@wikiMuteHideAttachments": {
+    "description": "The hide-attachments switch in the article's mute sheet (fact-checks ticket 09)."
+  },
+  "wikiMuteFailed": "Could not save the setting: {error}",
+  "@wikiMuteFailed": {
+    "description": "Snackbar when a mute switch write was rejected by the engine (fact-checks ticket 09).",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "wikiDagLegendResolutions": "check badge: your current; count below a node: readers honoring it",
+  "@wikiDagLegendResolutions": {
+    "description": "The resolutions line in the DAG screen's legend (fact-checks ticket 09)."
+  },
+  "wikiDagHonoredBy": "{count, plural, =1{honored by 1 reader} other{honored by {count} readers}}",
+  "@wikiDagHonoredBy": {
+    "description": "The node action sheet's line for how many readers honor the revision (fact-checks ticket 09).",
+    "placeholders": {
+      "count": {
+        "type": "num"
+      }
+    }
+  },
+  "wikiDagHonoredByCount": "{count, plural, =1{1 honors} other{{count} honor}}",
+  "@wikiDagHonoredByCount": {
+    "description": "The compact count under a DAG node: how many readers honor that revision (fact-checks ticket 09).",
+    "placeholders": {
+      "count": {
+        "type": "num"
+      }
+    }
+  },
+  "notificationsWikiRevised": "an article you follow was revised",
+  "@notificationsWikiRevised": {
+    "description": "Title of a wiki.revised notification row: a foreign revision of an article this reader has stake in (fact-checks ticket 09)."
   }
 }

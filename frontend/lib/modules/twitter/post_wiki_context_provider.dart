@@ -38,6 +38,12 @@ final postWikiContextProvider =
       // score is a 0 (the card renders the badge's floor), not the
       // summary rows' "unrated".
       wotScore: wotScoreFromWire(m['wotScore']) ?? 0,
+      // The check-vote coordinates (fact-checks ticket 09): the
+      // article's d-tag plus the attacher's pubkey, with [author] the
+      // article author — the triple community.vote's attachment target
+      // names.
+      dTag: ctx['dTag']?.toString(),
+      attacher: ctx['attacherPubkey']?.toString(),
     );
   }).toList(growable: false);
 });

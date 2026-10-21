@@ -7,6 +7,7 @@ import '../../shared/engine_provider.dart';
 import '../../shared/providers/backfill_status_provider.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../src/core/ffi/hyfae_engine.dart';
+import '../../src/core/identity/identity_provider.dart';
 import 'wiki_dag_style.dart';
 import 'wiki_diff_screen.dart';
 import 'wiki_edit_screen.dart';
@@ -36,6 +37,11 @@ class WikiRevisionScreen extends ConsumerWidget {
     final AppLocalizations l10n = AppLocalizations.of(context);
     final WikiDagState dag = ref.watch(wikiDagProvider(article));
     final WikiArticleState articleState = ref.watch(wikiArticleProvider(article));
+    // The resolutions overlay (fact-checks ticket 09, kind 8822): who
+    // honors which revision. The reader's own row, when present, rings
+    // their honored node so "my current" is visible in the graph.
+    final String? selfPubkey =
+        (ref.read(identityProvider).value?['pubkey']) as String?;
 
     final graph = Graph()..isTree = false;
     final builder = SugiyamaConfiguration()
@@ -103,8 +109,18 @@ class WikiRevisionScreen extends ConsumerWidget {
                       }
                       return _RevisionNodeWidget(
                         node: data,
+                        // The resolutions overlay (fact-checks ticket
+                        // 09): how many viewers honor this revision,
+                        // and whether this reader is one of them.
+                        resolverCount:
+                            dag.resolversOf(data.eventId).length,
+                        honoredBySelf: selfPubkey != null &&
+                            dag.resolutions.any((WikiDagResolution r) =>
+                                r.resolverPubkey == selfPubkey &&
+                                r.revisionId == data.eventId),
                         onTap: () => _showNodeActions(context, ref, article,
-                            data, articleState.selected, dag.nodes),
+                            data, articleState.selected, dag.nodes,
+                            dag.resolversOf(data.eventId)),
                       );
                     },
                   ),
@@ -117,6 +133,8 @@ class WikiRevisionScreen extends ConsumerWidget {
         Text(l10n.wikiDagLegendSize,
             style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 10)),
         Text(l10n.wikiDagLegendDebunked,
+            style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 10)),
+        Text(l10n.wikiDagLegendResolutions,
             style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 10)),
       ],
     );
@@ -136,6 +154,7 @@ Future<void> _showNodeActions(
   WikiDagNode data,
   WikiRevision? selected,
   List<WikiDagNode> allNodes,
+  List<WikiDagResolution> resolvers,
 ) async {
   // Captured before the awaits: the sheet rows and every post-await
   // snackbar below read the same frame's strings.
@@ -158,6 +177,22 @@ Future<void> _showNodeActions(
               ),
             ),
           ),
+          // The resolutions overlay's detail half (fact-checks ticket
+          // 09): the world-readable "who honors this revision" list,
+          // short pubkeys, most recently resolved first.
+          if (resolvers.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  '${l10n.wikiDagHonoredBy(resolvers.length)}: '
+                  '${resolvers.map((WikiDagResolution r) => r.resolverPubkey.length > 8 ? r.resolverPubkey.substring(0, 8) : r.resolverPubkey).join(', ')}',
+                  style: const TextStyle(
+                      color: HyfaeColors.textMuted, fontSize: 11),
+                ),
+              ),
+            ),
           ListTile(
             leading: const Icon(Icons.compare_arrows, color: HyfaeColors.textDim),
             title: Text(l10n.wikiCompareWithAnyRevision, style: const TextStyle(color: HyfaeColors.text)),
@@ -322,13 +357,27 @@ Future<WikiRevision?> _pickRevision(
 }
 
 class _RevisionNodeWidget extends StatelessWidget {
-  const _RevisionNodeWidget({required this.node, required this.onTap});
+  const _RevisionNodeWidget({
+    required this.node,
+    required this.onTap,
+    this.resolverCount = 0,
+    this.honoredBySelf = false,
+  });
 
   final WikiDagNode node;
   final VoidCallback onTap;
 
+  /// How many viewers' kind:8822 resolutions honor this revision (the
+  /// resolutions overlay, fact-checks ticket 09).
+  final int resolverCount;
+
+  /// Whether this reader's own resolution honors this revision —
+  /// their current, ringed in the graph.
+  final bool honoredBySelf;
+
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final double radius = radiusForEndorsements(node.endorseCount, node.debunkCount);
     final Color color = colorForWotScore(node.wotScore);
     // The ADR 0026 visibility half: debunks currently outweighing
@@ -342,23 +391,47 @@ class _RevisionNodeWidget extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          Container(
-            width: radius * 2,
-            height: radius * 2,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: color.withValues(alpha: 0.18),
-              border: Border.all(
-                color: disputed ? HyfaeColors.red : color,
-                width: disputed ? 3 : 2,
+          Stack(
+            children: <Widget>[
+              Container(
+                width: radius * 2,
+                height: radius * 2,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: color.withValues(alpha: 0.18),
+                  border: Border.all(
+                    color: disputed ? HyfaeColors.red : color,
+                    width: disputed ? 3 : 2,
+                  ),
+                ),
+                child: Center(
+                  child: Text(
+                    node.authorNickname.isEmpty ? '?' : node.authorNickname.substring(0, 1).toUpperCase(),
+                    style: TextStyle(color: color, fontWeight: FontWeight.bold),
+                  ),
+                ),
               ),
-            ),
-            child: Center(
-              child: Text(
-                node.authorNickname.isEmpty ? '?' : node.authorNickname.substring(0, 1).toUpperCase(),
-                style: TextStyle(color: color, fontWeight: FontWeight.bold),
-              ),
-            ),
+              // The reader's own resolution: an accent check pinned to
+              // the honored node's corner, so "my current" is visible
+              // without reading anyone's pubkey.
+              if (honoredBySelf)
+                Positioned(
+                  right: -2,
+                  top: -2,
+                  child: Container(
+                    padding: const EdgeInsets.all(2),
+                    decoration: const BoxDecoration(
+                      color: HyfaeColors.surface,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.check_circle,
+                      size: 12,
+                      color: HyfaeColors.accent,
+                    ),
+                  ),
+                ),
+            ],
           ),
           const SizedBox(height: 4),
           SizedBox(
@@ -371,6 +444,19 @@ class _RevisionNodeWidget extends StatelessWidget {
               style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 10),
             ),
           ),
+          // The resolutions count (fact-checks ticket 09): how many
+          // readers honor this revision — tap the node for who.
+          if (resolverCount > 0)
+            SizedBox(
+              width: 72,
+              child: Text(
+                l10n.wikiDagHonoredByCount(resolverCount),
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: HyfaeColors.textDim, fontSize: 9),
+              ),
+            ),
         ],
       ),
     );

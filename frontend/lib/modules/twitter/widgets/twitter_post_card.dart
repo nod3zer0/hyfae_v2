@@ -34,6 +34,8 @@ import '../../community/community_note_provider.dart';
 import '../../community/widgets/community_note_card.dart';
 import '../../community/widgets/community_note_composer.dart';
 import '../../profile/profile_screen.dart';
+import '../../wiki/wiki_article_screen.dart';
+import '../../wiki/wiki_providers.dart';
 import '../../../src/core/identity/identity_provider.dart';
 import '../../wiki/models/wiki_block.dart';
 import '../../wiki/wiki_anchors.dart';
@@ -842,6 +844,17 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
               ),
             ],
 
+            // The attached-check marker (fact-checks tickets 07/09):
+            // the strongest-supported wiki article attached to this
+            // post on this node, with this viewer's own verdict. A
+            // hidden-tier check renders nothing — hiding the check
+            // from this viewer is exactly what that tier means; the
+            // article is still reachable through the context list.
+            if (!showCompass &&
+                widget.post.attachedCheck != null &&
+                widget.post.attachedCheck!.tier != 'hidden')
+              _AttachedCheckMarker(check: widget.post.attachedCheck!),
+
             // Inline rating compass
             if (showCompass) ...<Widget>[
               const SizedBox(height: 12),
@@ -875,7 +888,10 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                     postWikiContextProvider(widget.post.id),
                   );
                   return ctx.maybeWhen(
-                    data: (blocks) => ContextListWidget(blocks: blocks),
+                    data: (blocks) => ContextListWidget(
+                      blocks: blocks,
+                      postId: widget.post.id,
+                    ),
                     orElse: () => const SizedBox.shrink(),
                   );
                 },
@@ -1741,6 +1757,93 @@ class _AuthorTrustSheet extends StatelessWidget {
               label: Text(l10n.authorTrustViewProfile),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The attached-check marker row (fact-checks tickets 07/09): the
+/// strongest-supported wiki article attached to this post on this
+/// node, named by its d-tag with this viewer's verdict tier. Tapping
+/// opens the article reader at that article. The tier is the viewer's
+/// own graph's verdict — prominent renders accented with the tier
+/// chip; plain and unknown tiers render muted without one (a check
+/// with no tally yet is still a check).
+class _AttachedCheckMarker extends StatelessWidget {
+  const _AttachedCheckMarker({required this.check});
+
+  final AttachedCheck check;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final bool prominent = check.tier == 'prominent';
+    final Color color =
+        prominent ? HyfaeColors.accent : HyfaeColors.textMuted;
+    final String? revisedAgo = check.revisedAt > 0
+        ? DateTimeUtils.timeAgo(DateTime.fromMillisecondsSinceEpoch(
+            check.revisedAt * 1000))
+        : null;
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: InkWell(
+        // The marker's tap must not fall through to the card's own
+        // open gesture — the reader asked for the check, not the
+        // thread.
+        borderRadius: BorderRadius.circular(6),
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => WikiArticleScreen(
+              article: WikiArticleRef(
+                authorPubkey: check.authorPubkey,
+                dTag: check.dTag,
+              ),
+            ),
+          ),
+        ),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+          decoration: BoxDecoration(
+            color: prominent
+                ? HyfaeColors.accentGlow
+                : HyfaeTokens.surface,
+            borderRadius: BorderRadius.circular(6),
+            border: Border.all(
+              color: prominent ? HyfaeColors.accent : HyfaeTokens.outline,
+              width: 0.5,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Icon(Icons.fact_check_outlined, size: 12, color: color),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  l10n.postAttachedCheckLabel(check.dTag),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: color, fontSize: 11),
+                ),
+              ),
+              if (revisedAgo != null) ...<Widget>[
+                const SizedBox(width: 6),
+                Text(
+                  l10n.postAttachedCheckUpdated(revisedAgo),
+                  style: const TextStyle(
+                      color: HyfaeColors.textMuted, fontSize: 9),
+                ),
+              ],
+              if (prominent) ...<Widget>[
+                const SizedBox(width: 6),
+                Text(
+                  l10n.checkTierProminent,
+                  style: const TextStyle(color: HyfaeColors.accent, fontSize: 9),
+                ),
+              ],
+            ],
+          ),
         ),
       ),
     );

@@ -11,6 +11,12 @@ import '../wiki/wiki_anchors.dart';
 /// card renders it: the author's current note, anchored to a span of
 /// the post's prose when the author selected one. Mirrors
 /// repository.CommunityNote on the wire.
+///
+/// Fact-checks ticket 06 wrapped the wire rows: community.list now
+/// answers community.NoteVerdict — the note plus this viewer's tally
+/// and tier ("hidden", "plain", or "prominent" — the reader's own
+/// graph's verdict, never a global one). fromWire accepts both the
+/// wrapped and the bare note shape.
 class CommunityNoteView {
   const CommunityNoteView({
     required this.postId,
@@ -18,19 +24,26 @@ class CommunityNoteView {
     required this.content,
     required this.anchor,
     required this.createdAt,
+    this.tally = 0,
+    this.tier = '',
   });
 
   factory CommunityNoteView.fromWire(Map<String, Object?> m) {
-    final Object? anchor = m['anchor'];
+    // The NoteVerdict wrapper: {note, tally, tier}.
+    final Map<String, Object?> verdict =
+        (m['note'] as Map?)?.cast<String, Object?>() ?? m;
+    final Object? anchor = verdict['anchor'];
     return CommunityNoteView(
-      postId: m['postId']?.toString() ?? '',
-      authorPubkey: m['authorPubkey']?.toString() ?? '',
-      content: m['content']?.toString() ?? '',
+      postId: verdict['postId']?.toString() ?? '',
+      authorPubkey: verdict['authorPubkey']?.toString() ?? '',
+      content: verdict['content']?.toString() ?? '',
       anchor: anchor is Map
           ? WikiAnchor.fromWire(anchor.cast<String, Object?>())
           : null,
-      createdAt:
-          DateTime.fromMillisecondsSinceEpoch(1000 * (m['createdAt'] as int? ?? 0)),
+      createdAt: DateTime.fromMillisecondsSinceEpoch(
+          1000 * (verdict['createdAt'] as int? ?? 0)),
+      tally: (m['tally'] as num?)?.toDouble() ?? 0,
+      tier: m['tier']?.toString() ?? '',
     );
   }
 
@@ -43,6 +56,14 @@ class CommunityNoteView {
   final WikiAnchor? anchor;
 
   final DateTime createdAt;
+
+  /// This viewer's WoT-weighted support tally for the note — the
+  /// number behind the tier, kept for detail surfaces that want it.
+  final double tally;
+
+  /// The viewer's verdict tier: "prominent", "plain", or "hidden".
+  /// Empty when the list path carried no verdict (a bare note row).
+  final String tier;
 }
 
 /// The community notes shown inline on one post (sketch-gaps ticket
@@ -126,6 +147,26 @@ class CommunityNotesController extends Notifier<CommunityNotesState> {
           'prefix': anchor.prefix,
           'suffix': anchor.suffix,
         },
+      },
+    );
+    await refresh();
+  }
+
+  /// Casts this viewer's verdict on one note as a check of the post
+  /// (fact-checks ticket 06, kind:8823): the vote federates, so every
+  /// node's tally — including this one's, which counts the voter's
+  /// own vote at full weight — can move the note's tier. Refreshes so
+  /// the caller's tiers re-render from the new tally.
+  Future<void> vote(CommunityNoteView note, bool agree) async {
+    await EngineHelper.sendCommand(
+      engine: ref.read(engineProvider),
+      module: BackendEndpoints.communityModule,
+      operation: BackendEndpoints.communityVote,
+      payload: <String, Object?>{
+        'postId': postId,
+        'target': 'note',
+        'checkAuthor': note.authorPubkey,
+        'agree': agree,
       },
     );
     await refresh();

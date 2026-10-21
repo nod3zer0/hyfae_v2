@@ -123,6 +123,17 @@ abstract final class BackendEndpoints {
   static const String wikiBacklinks = 'backlinks';
   static const String wikiDag = 'dag';
 
+  /// The viewer-trust resolution (ADR 0034): which revision of an
+  /// article this reader's graph honors, plus the changed-since-read
+  /// badge inputs. The article reader's default selection.
+  static const String wikiResolveCurrent = 'resolveCurrent';
+
+  /// The two node-local article mute switches (fact-checks ticket 05):
+  /// revision-notification mute and hide-attachments. wiki.mute replaces
+  /// the whole row, wiki.mutes is the read that knows the current one.
+  static const String wikiMute = 'mute';
+  static const String wikiMutes = 'mutes';
+
   // ── comment ─────────────────────────────────────────────────────────────
 
   static const String commentList = 'list';
@@ -298,6 +309,11 @@ abstract final class BackendEndpoints {
   static const String communityCreate = 'create';
   static const String communityList = 'list';
 
+  /// The viewer's verdict on one fact check of a post (kind:8823,
+  /// fact-checks ticket 06): agree/disagree on a community note or an
+  /// attached article, federated so every node's tally can count it.
+  static const String communityVote = 'vote';
+
   // ── bazaar ─────────────────────────────────────────────────────────────
 
   static const String bazaarItemsList = 'items.list';
@@ -370,6 +386,9 @@ abstract final class BackendEndpoints {
       wikiEndorse,
       wikiBacklinks,
       wikiDag,
+      wikiResolveCurrent,
+      wikiMute,
+      wikiMutes,
     ],
     commentModule: [commentList, commentCreate],
     ratingModule: [
@@ -438,6 +457,6 @@ abstract final class BackendEndpoints {
     // tag pin/unpin (a scope change) with the pinned-tag list, which
     // lives frontend-side.
     retentionModule: [retentionGet, retentionSet, retentionRun],
-    communityModule: [communityCreate, communityList],
+    communityModule: [communityCreate, communityList, communityVote],
   };
 }

@@ -7,6 +7,8 @@ import '../../shared/providers/notification_provider.dart';
 import '../../shared/providers/relay_list_provider.dart';
 import '../../shared/theme/app_theme.dart';
 import '../twitter/twitter_post_screen.dart';
+import '../wiki/wiki_article_screen.dart';
+import '../wiki/wiki_providers.dart';
 
 /// The notification center (lvp-finishing ticket 01): every module
 /// notification this node ingested while connected, newest first,
@@ -77,14 +79,19 @@ class NotificationCenterScreen extends ConsumerWidget {
                             // notification navigates to the post it names —
                             // the target named in the payload (`postId` on
                             // `post.mentioned`/`post.commented`/`post.rated`).
-                            onTap: _targetPostId(n) == null
+                            // A wiki.revised row opens the revised article.
+                            onTap: _tapTarget(n) == null
                                 ? null
                                 : () {
+                                    final Object target = _tapTarget(n)!;
                                     Navigator.of(context).push(
                                       MaterialPageRoute<void>(
-                                        builder: (_) => TwitterPostScreen(
-                                          postId: _targetPostId(n)!,
-                                        ),
+                                        builder: (_) => target is String
+                                            ? TwitterPostScreen(postId: target)
+                                            : WikiArticleScreen(
+                                                article:
+                                                    target as WikiArticleRef,
+                                              ),
                                       ),
                                     );
                                   },
@@ -345,6 +352,22 @@ String? _targetPostId(AppNotification n) {
   }
 }
 
+/// One row's tap destination: a post id (String, opens the post
+/// screen) or an article ref (opens the article reader — the
+/// wiki.revised row's target). Null when the row is not navigable.
+Object? _tapTarget(AppNotification n) {
+  final String? postId = _targetPostId(n);
+  if (postId != null) return postId;
+  if (n.type == 'wiki.revised') {
+    final String author = n.payload['authorPubkey']?.toString() ?? '';
+    final String dTag = n.payload['dTag']?.toString() ?? '';
+    if (author.isNotEmpty && dTag.isNotEmpty) {
+      return WikiArticleRef(authorPubkey: author, dTag: dTag);
+    }
+  }
+  return null;
+}
+
 _NotificationSpec _specFor(AppNotification n, AppLocalizations l10n) {
   final p = n.payload;
   switch (n.type) {
@@ -390,6 +413,17 @@ _NotificationSpec _specFor(AppNotification n, AppLocalizations l10n) {
     case 'merge.request.received':
       return _NotificationSpec(
           Icons.call_merge, l10n.notificationsWikiMergeRequest, null);
+    case 'wiki.revised':
+      // Fact-checks ticket 04: a foreign revision of an article this
+      // reader has stake in (saved, attached, proposed, commented). The
+      // payload names the article and the revision's title.
+      return _NotificationSpec(
+        Icons.update,
+        l10n.notificationsWikiRevised,
+        (p['title'] as String?)?.isNotEmpty == true
+            ? p['title'] as String?
+            : p['dTag'] as String?,
+      );
     case 'action.failed':
       // Filed by the optimistic follow/unfollow rollback path
       // (ActionFailureNotifier): an engine command failed, the UI state

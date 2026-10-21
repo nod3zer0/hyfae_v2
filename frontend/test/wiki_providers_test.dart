@@ -10,6 +10,7 @@ import 'package:frontend/modules/wiki/wiki_providers.dart';
 import 'package:frontend/shared/engine_provider.dart';
 import 'package:frontend/shared/models/wiki_version.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
+import 'package:frontend/src/core/contracts/backend_endpoints.dart';
 import 'package:frontend/src/core/ffi/mock_hyfae_engine.dart';
 
 final String _author = 'a' * 64;
@@ -366,6 +367,266 @@ void main() {
       await loaded.future.timeout(const Duration(seconds: 2));
 
       expect(container.read(wikiArticleProvider(article)).selected?.id, 'rev-new');
+    });
+
+    test('resolveCurrent picks the trusted default and carries the badge fields',
+        () async {
+      // ADR 0034's un-pinned default: wiki.resolveCurrent, not
+      // newest-by-createdAt. The badge half of the same response rides
+      // along — basis caption, changed-since-read, last-read revision.
+      final engine = MockHyfaeEngine(responses: {
+        'wiki.listRevisions': {
+          'revisions': <Object?>[
+            _revisionJson('rev-1', createdAt: 1770000000),
+            _revisionJson('rev-2', createdAt: 1770000100),
+            _revisionJson('rev-3', createdAt: 1770000200),
+          ],
+        },
+        'wiki.resolveCurrent': {
+          'revision': _revisionJson('rev-2', createdAt: 1770000100),
+          'basis': 'trusted-endorsement',
+          'changedSinceRead': true,
+          'lastReadRevisionId': 'rev-1',
+        },
+      });
+      final container =
+          ProviderContainer(overrides: [engineProvider.overrideWithValue(engine)]);
+      addTearDown(container.dispose);
+
+      final loaded = Completer<void>();
+      container.listen<WikiArticleState>(wikiArticleProvider(article), (prev, next) {
+        if (!loaded.isCompleted && !next.loading) loaded.complete();
+      });
+      container.read(wikiArticleProvider(article));
+      await loaded.future.timeout(const Duration(seconds: 2));
+
+      final WikiArticleState state = container.read(wikiArticleProvider(article));
+      // The trusted resolution (not the newest) is the default view.
+      expect(state.selected?.id, 'rev-2');
+      expect(state.resolveBasis, 'trusted-endorsement');
+      expect(state.changedSinceRead, isTrue);
+      // The badge's "see changes" diff anchors on the last-read
+      // revision, resolved from the id through the revision list.
+      expect(state.lastReadRevision?.id, 'rev-1');
+    });
+
+    test('a failed resolveCurrent degrades honestly to newest', () async {
+      // resolveCurrent is unmapped on the mock engine, so the query
+      // throws — the fail-open contract: newest as the view, and the
+      // badge fields empty (an unresolved article has no honest
+      // changed-since-read claim).
+      final engine = MockHyfaeEngine(responses: {
+        'wiki.listRevisions': {
+          'revisions': <Object?>[
+            _revisionJson('rev-old', createdAt: 1770000000),
+            _revisionJson('rev-new', createdAt: 1770000100),
+          ],
+        },
+      });
+      final container =
+          ProviderContainer(overrides: [engineProvider.overrideWithValue(engine)]);
+      addTearDown(container.dispose);
+
+      final loaded = Completer<void>();
+      container.listen<WikiArticleState>(wikiArticleProvider(article), (prev, next) {
+        if (!loaded.isCompleted && !next.loading) loaded.complete();
+      });
+      container.read(wikiArticleProvider(article));
+      await loaded.future.timeout(const Duration(seconds: 2));
+
+      final WikiArticleState state = container.read(wikiArticleProvider(article));
+      expect(state.selected?.id, 'rev-new');
+      expect(state.resolveBasis, isEmpty);
+      expect(state.changedSinceRead, isFalse);
+      expect(state.lastReadRevision, isNull);
+    });
+
+    test('a pinned my-version revision wins over the resolution', () async {
+      // The pin is the reader's own statement; resolveCurrent is only
+      // consulted for readers who never chose — and never even sent.
+      final engine = MockHyfaeEngine(responses: {
+        'wiki.listRevisions': {
+          'revisions': <Object?>[
+            _revisionJson('rev-1', createdAt: 1770000000),
+            _revisionJson('rev-2', createdAt: 1770000100),
+          ],
+        },
+      }, onSend: (EngineRequest request) {
+        if (request.operation == 'resolveCurrent') {
+          fail('a pinned reader must not consult wiki.resolveCurrent');
+        }
+      });
+      final container =
+          ProviderContainer(overrides: [engineProvider.overrideWithValue(engine)]);
+      addTearDown(container.dispose);
+
+      await container
+          .read(wikiMyVersionProvider.notifier)
+          .pin(article, 'rev-1');
+
+      final loaded = Completer<void>();
+      container.listen<WikiArticleState>(wikiArticleProvider(article), (prev, next) {
+        if (!loaded.isCompleted && !next.loading) loaded.complete();
+      });
+      container.read(wikiArticleProvider(article));
+      await loaded.future.timeout(const Duration(seconds: 2));
+
+      expect(container.read(wikiArticleProvider(article)).selected?.id, 'rev-1');
+      expect(
+          container.read(wikiArticleProvider(article)).resolveBasis, isEmpty);
+    });
+  });
+
+  group('WikiMuteController', () {
+    test('refresh finds this article row among all mutes', () async {
+      // wiki.mutes lists every muted article; the controller keeps
+      // only the row its family key names. A failed read (unmapped op)
+      // degrades to both-off — a separate assertion below.
+      final engine = MockHyfaeEngine(responses: {
+        'wiki.mutes': {
+          'mutes': <Object?>[
+            <String, Object?>{
+              'authorPubkey': _otherAuthor,
+              'dTag': 'something-else',
+              'muteRevisions': true,
+              'hideAttachments': false,
+            },
+            <String, Object?>{
+              'authorPubkey': _author,
+              'dTag': 'mycology-101',
+              'muteRevisions': true,
+              'hideAttachments': true,
+            },
+          ],
+        },
+      });
+      final container =
+          ProviderContainer(overrides: [engineProvider.overrideWithValue(engine)]);
+      addTearDown(container.dispose);
+
+      final article =
+          WikiArticleRef(authorPubkey: _author, dTag: 'mycology-101');
+      final loaded = Completer<void>();
+      container.listen<WikiMuteState>(wikiMuteProvider(article), (prev, next) {
+        if (!loaded.isCompleted && !next.loading) loaded.complete();
+      });
+      container.read(wikiMuteProvider(article));
+      await loaded.future.timeout(const Duration(seconds: 2));
+
+      final WikiMuteState state = container.read(wikiMuteProvider(article));
+      expect(state.loading, isFalse);
+      expect(state.muteRevisions, isTrue);
+      expect(state.hideAttachments, isTrue);
+    });
+
+    test('refresh with no matching row leaves both switches off', () async {
+      final engine = MockHyfaeEngine(responses: {
+        'wiki.mutes': {
+          'mutes': <Object?>[
+            <String, Object?>{
+              'authorPubkey': _otherAuthor,
+              'dTag': 'something-else',
+              'muteRevisions': true,
+              'hideAttachments': true,
+            },
+          ],
+        },
+      });
+      final container =
+          ProviderContainer(overrides: [engineProvider.overrideWithValue(engine)]);
+      addTearDown(container.dispose);
+
+      final article =
+          WikiArticleRef(authorPubkey: _author, dTag: 'mycology-101');
+      final loaded = Completer<void>();
+      container.listen<WikiMuteState>(wikiMuteProvider(article), (prev, next) {
+        if (!loaded.isCompleted && !next.loading) loaded.complete();
+      });
+      container.read(wikiMuteProvider(article));
+      await loaded.future.timeout(const Duration(seconds: 2));
+
+      final WikiMuteState state = container.read(wikiMuteProvider(article));
+      expect(state.loading, isFalse);
+      expect(state.muteRevisions, isFalse);
+      expect(state.hideAttachments, isFalse);
+    });
+
+    test('set writes the whole row, both switches, in one wiki.mute', () async {
+      // wiki.mute replaces the whole row — a caller toggling one switch
+      // re-sends the other's current value, so the wire always carries
+      // both.
+      EngineRequest? sent;
+      final engine = MockHyfaeEngine(
+        responses: {
+          'wiki.mutes': {'mutes': <Object?>[]},
+        },
+        onSend: (EngineRequest request) {
+          if (request.operation == 'mute') sent = request;
+        },
+      );
+      final container =
+          ProviderContainer(overrides: [engineProvider.overrideWithValue(engine)]);
+      addTearDown(container.dispose);
+
+      final article =
+          WikiArticleRef(authorPubkey: _author, dTag: 'mycology-101');
+      final loaded = Completer<void>();
+      container.listen<WikiMuteState>(wikiMuteProvider(article), (prev, next) {
+        if (!loaded.isCompleted && !next.loading) loaded.complete();
+      });
+      container.read(wikiMuteProvider(article));
+      await loaded.future.timeout(const Duration(seconds: 2));
+
+      await container.read(wikiMuteProvider(article).notifier).set(
+            muteRevisions: true,
+            hideAttachments: false,
+          );
+
+      expect(sent, isNotNull, reason: 'wiki.mute was never sent');
+      expect(sent!.module, BackendEndpoints.wikiModule);
+      expect(sent!.payload['authorPubkey'], _author);
+      expect(sent!.payload['dTag'], 'mycology-101');
+      expect(sent!.payload['muteRevisions'], isTrue);
+      expect(sent!.payload['hideAttachments'], isFalse);
+      // The optimistic write sticks after the ack.
+      final WikiMuteState state = container.read(wikiMuteProvider(article));
+      expect(state.muteRevisions, isTrue);
+      expect(state.hideAttachments, isFalse);
+    });
+
+    test('a rejected wiki.mute reverts the optimistic switch', () async {
+      final engine = MockHyfaeEngine(
+        responses: {
+          'wiki.mutes': {'mutes': <Object?>[]},
+        },
+        failures: {
+          'wiki.mute': {'message': 'storage closed'},
+        },
+      );
+      final container =
+          ProviderContainer(overrides: [engineProvider.overrideWithValue(engine)]);
+      addTearDown(container.dispose);
+
+      final article =
+          WikiArticleRef(authorPubkey: _author, dTag: 'mycology-101');
+      final loaded = Completer<void>();
+      container.listen<WikiMuteState>(wikiMuteProvider(article), (prev, next) {
+        if (!loaded.isCompleted && !next.loading) loaded.complete();
+      });
+      container.read(wikiMuteProvider(article));
+      await loaded.future.timeout(const Duration(seconds: 2));
+
+      final WikiMuteState before = container.read(wikiMuteProvider(article));
+      await expectLater(
+        container.read(wikiMuteProvider(article).notifier).set(
+              muteRevisions: true,
+              hideAttachments: false,
+            ),
+        throwsA(isA<Exception>()),
+      );
+      final WikiMuteState after = container.read(wikiMuteProvider(article));
+      expect(after.muteRevisions, before.muteRevisions);
+      expect(after.hideAttachments, before.hideAttachments);
     });
   });
 
@@ -799,6 +1060,26 @@ void main() {
             <String, Object?>{'from': 'rev-1', 'to': 'fork-1', 'kind': 'fork'},
             <String, Object?>{'from': 'rev-ghost', 'to': 'rev-1', 'kind': 'fork'},
           ],
+          // The resolutions overlay (fact-checks ticket 09, kind 8822):
+          // who honors which revision, most recently resolved first on
+          // the wire.
+          'resolutions': <Object?>[
+            <String, Object?>{
+              'resolverPubkey': _author,
+              'revisionId': 'rev-1',
+              'resolvedAt': '2026-01-02T00:00:00Z',
+            },
+            <String, Object?>{
+              'resolverPubkey': _otherAuthor,
+              'revisionId': 'rev-1',
+              'resolvedAt': '2026-01-01T00:00:00Z',
+            },
+            <String, Object?>{
+              'resolverPubkey': _otherAuthor,
+              'revisionId': 'rev-unfetched',
+              'resolvedAt': '2026-01-01T00:00:00Z',
+            },
+          ],
         },
       });
       final container =
@@ -822,6 +1103,16 @@ void main() {
       expect(state.edges, hasLength(2));
       // Ghost nodes: an edge endpoint this node has no revision for.
       expect(state.ghostEventIds, <String>{'rev-ghost'});
+      // The resolutions overlay: two viewers honor rev-1 (the wire's
+      // most-recent-first order preserved), and a resolution for a
+      // revision this node doesn't hold still lists — the ghost-node
+      // contract.
+      expect(state.resolutions, hasLength(3));
+      expect(state.resolversOf('rev-1'), hasLength(2));
+      expect(state.resolversOf('rev-1').first.resolverPubkey, _author,
+          reason: 'most recently resolved first, the wire order');
+      expect(state.resolversOf('fork-1'), isEmpty);
+      expect(state.resolutions.last.revisionId, 'rev-unfetched');
     });
   });
 

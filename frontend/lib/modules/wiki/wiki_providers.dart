@@ -442,13 +442,18 @@ class WikiEditController extends Notifier<bool> {
 
 /// The article reader's state: every revision of one article this node holds,
 /// with the currently selected one. ADR 0016: no server-synthesized primary —
-/// the reader picks a revision explicitly (latest by default).
+/// the reader picks a revision explicitly, and the un-pinned default is the
+/// viewer-trust resolution (ADR 0034, wiki.resolveCurrent), latest only as
+/// the backend's own last fallback.
 class WikiArticleState {
   const WikiArticleState({
     this.revisions = const <WikiRevision>[],
     this.selectedIndex = 0,
     this.loading = true,
     this.error,
+    this.resolveBasis = '',
+    this.changedSinceRead = false,
+    this.lastReadRevisionId = '',
   });
 
   final List<WikiRevision> revisions;
@@ -456,11 +461,36 @@ class WikiArticleState {
   final bool loading;
   final String? error;
 
+  /// Why the resolved revision is the viewer's current: "trusted-
+  /// endorsement", "global-endorsement", or "newest" (ADR 0034). Empty
+  /// when a pin chose the selection, no revision resolved, or the
+  /// resolve op failed — never a fabricated basis.
+  final String resolveBasis;
+
+  /// True when the resolved revision differs from the one this reader
+  /// last read — the changed-since-last-read badge. False when never
+  /// read: nothing has changed since a check that never happened.
+  final bool changedSinceRead;
+
+  /// The revision the reader last read ("" when never) — the badge's
+  /// "from" end of the diff.
+  final String lastReadRevisionId;
+
   /// The revision the reader is currently viewing — their own explicit choice,
   /// latest by default. Null only while the article has no local revisions.
   WikiRevision? get selected {
     if (revisions.isEmpty) return null;
     return revisions[selectedIndex.clamp(0, revisions.length - 1)];
+  }
+
+  /// The last-read revision's row, when this node still holds it — the
+  /// diff screen's "from" content. Null when never read or not held.
+  WikiRevision? get lastReadRevision {
+    if (lastReadRevisionId.isEmpty) return null;
+    for (final WikiRevision r in revisions) {
+      if (r.id == lastReadRevisionId) return r;
+    }
+    return null;
   }
 
   int get authorCount => revisions.map((r) => r.authorPubkey).toSet().length;
@@ -470,12 +500,18 @@ class WikiArticleState {
     int? selectedIndex,
     bool? loading,
     String? error,
+    String? resolveBasis,
+    bool? changedSinceRead,
+    String? lastReadRevisionId,
   }) {
     return WikiArticleState(
       revisions: revisions ?? this.revisions,
       selectedIndex: selectedIndex ?? this.selectedIndex,
       loading: loading ?? this.loading,
       error: error,
+      resolveBasis: resolveBasis ?? this.resolveBasis,
+      changedSinceRead: changedSinceRead ?? this.changedSinceRead,
+      lastReadRevisionId: lastReadRevisionId ?? this.lastReadRevisionId,
     );
   }
 }
@@ -497,7 +533,10 @@ class WikiArticleController extends Notifier<WikiArticleState> {
   }
 
   /// listRevisions returns oldest-first on the wire; the state list is stored
-  /// reversed so index 0 (the default current view) is the latest revision.
+  /// reversed so index 0 is the latest revision. The un-pinned default
+  /// selection is the viewer-trust resolution (ADR 0034): wiki.resolveCurrent
+  /// picks the revision this reader's graph honors, newest only as the
+  /// backend's own last fallback.
   Future<void> refresh() async {
     final Future<Map<String, Object?>> pending = EngineHelper.sendQuery(
       engine: ref.read(engineProvider),
@@ -513,8 +552,8 @@ class WikiArticleController extends Notifier<WikiArticleState> {
       final Map<String, Object?> payload = await pending;
       final Object? raw = payload['revisions'];
       // The wire order is oldest-first (the SQL is ORDER BY created_at ASC);
-      // the reader's default view is the latest revision, so store the list
-      // reversed — index 0 is the newest, matching selectedIndex's default.
+      // index 0 (the newest) remains the resolution's failure fallback, so
+      // store the list reversed.
       final List<WikiRevision> revisions = raw is List
           ? raw
               .whereType<Map>()
@@ -526,20 +565,62 @@ class WikiArticleController extends Notifier<WikiArticleState> {
           : const <WikiRevision>[];
       // The reader's my-version pin (ADR 0026 per-reader current version)
       // survives the autoDispose provider and the app restart: a pinned
-      // revision wins over latest-by-default. A pin for a revision this
-      // node no longer has falls back to latest — an honest degrade, not
-      // a crash on a stale local preference.
+      // revision wins over the resolution. A pin for a revision this
+      // node no longer has falls back to the resolution — an honest
+      // degrade, not a crash on a stale local preference.
       final String? pinned =
           ref.read(wikiMyVersionProvider.notifier).pinnedRevisionId(article);
       int index = 0;
+      bool pinnedWon = false;
       if (pinned != null) {
         final int pinnedIndex =
             revisions.indexWhere((WikiRevision r) => r.id == pinned);
-        if (pinnedIndex >= 0) index = pinnedIndex;
+        if (pinnedIndex >= 0) {
+          index = pinnedIndex;
+          pinnedWon = true;
+        }
+      }
+      String basis = '';
+      bool changedSinceRead = false;
+      String lastReadRevisionId = '';
+      if (!pinnedWon && revisions.isNotEmpty) {
+        // The un-pinned default (ADR 0034): ask the backend which
+        // revision this reader's trust graph honors. Fail-open to the
+        // newest (index 0) — a resolution failure must not blank the
+        // article. The badge fields stay empty in that case too: an
+        // unresolved article has no honest changed-since-read claim.
+        try {
+          final Map<String, Object?> resolved = await EngineHelper.sendQuery(
+            engine: ref.read(engineProvider),
+            module: BackendEndpoints.wikiModule,
+            operation: BackendEndpoints.wikiResolveCurrent,
+            payload: <String, Object?>{
+              'authorPubkey': article.authorPubkey,
+              'dTag': article.dTag,
+            },
+          );
+          final Map<String, Object?>? revision =
+              (resolved['revision'] as Map?)?.cast<String, Object?>();
+          final String resolvedId = revision?['id']?.toString() ?? '';
+          final int resolvedIndex = revisions
+              .indexWhere((WikiRevision r) => r.id == resolvedId);
+          if (resolvedIndex >= 0) index = resolvedIndex;
+          basis = resolved['basis']?.toString() ?? '';
+          changedSinceRead = resolved['changedSinceRead'] as bool? ?? false;
+          lastReadRevisionId =
+              resolved['lastReadRevisionId']?.toString() ?? '';
+        } on Exception {
+          // Fail-open — see the comment above.
+        }
       }
       if (!ref.mounted) return;
       state = state.copyWith(
-          revisions: revisions, selectedIndex: index, loading: false);
+          revisions: revisions,
+          selectedIndex: index,
+          loading: false,
+          resolveBasis: basis,
+          changedSinceRead: changedSinceRead,
+          lastReadRevisionId: lastReadRevisionId);
     } on Exception catch (e) {
       if (ref.mounted) {
         state = state.copyWith(loading: false, error: e.toString());
@@ -685,18 +766,49 @@ class WikiDagEdge {
   final String kind; // "fork" | "revision"
 }
 
+/// One viewer's currently honored revision of the article (kind:8822,
+/// ADR 0034): the public graph of what everyone trusts. A resolution
+/// for a revision this node doesn't hold still lists — exactly why the
+/// DAG renders ghost nodes.
+class WikiDagResolution {
+  const WikiDagResolution({
+    required this.resolverPubkey,
+    required this.revisionId,
+    required this.resolvedAt,
+  });
+
+  factory WikiDagResolution.fromWire(Map<String, Object?> m) =>
+      WikiDagResolution(
+        resolverPubkey: m['resolverPubkey']?.toString() ?? '',
+        revisionId: m['revisionId']?.toString() ?? '',
+        resolvedAt: m['resolvedAt']?.toString() ?? '',
+      );
+
+  final String resolverPubkey;
+  final String revisionId;
+  final String resolvedAt;
+}
+
 class WikiDagState {
   const WikiDagState({
     this.nodes = const [],
     this.edges = const [],
+    this.resolutions = const [],
     this.loading = true,
     this.error,
   });
 
   final List<WikiDagNode> nodes;
   final List<WikiDagEdge> edges;
+  final List<WikiDagResolution> resolutions;
   final bool loading;
   final String? error;
+
+  /// The resolutions honoring one revision, most recently resolved
+  /// first (the wire order).
+  List<WikiDagResolution> resolversOf(String revisionId) => resolutions
+      .where((WikiDagResolution r) => r.revisionId == revisionId)
+      .toList(growable: false);
 
   /// Edge endpoints that reference a revision not present in [nodes] — we know
   /// it exists somewhere but haven't fetched it locally yet.
@@ -709,12 +821,14 @@ class WikiDagState {
   WikiDagState copyWith({
     List<WikiDagNode>? nodes,
     List<WikiDagEdge>? edges,
+    List<WikiDagResolution>? resolutions,
     bool? loading,
     String? error,
   }) {
     return WikiDagState(
       nodes: nodes ?? this.nodes,
       edges: edges ?? this.edges,
+      resolutions: resolutions ?? this.resolutions,
       loading: loading ?? this.loading,
       error: error,
     );
@@ -752,6 +866,7 @@ class WikiDagController extends Notifier<WikiDagState> {
       final Map<String, Object?> payload = await pending;
       final Object? rawNodes = payload['nodes'];
       final Object? rawEdges = payload['edges'];
+      final Object? rawResolutions = payload['resolutions'];
       if (rawNodes is! List || rawEdges is! List) {
         if (ref.mounted) state = state.copyWith(loading: false);
         return;
@@ -764,6 +879,12 @@ class WikiDagController extends Notifier<WikiDagState> {
         edges: rawEdges.whereType<Map>().map((Map raw) {
           return WikiDagEdge.fromWire(raw.cast<String, Object?>());
         }).toList(growable: false),
+        resolutions: rawResolutions is List
+            ? rawResolutions.whereType<Map>().map((Map raw) {
+                return WikiDagResolution.fromWire(
+                    raw.cast<String, Object?>());
+              }).toList(growable: false)
+            : const <WikiDagResolution>[],
         loading: false,
       );
     } on Exception catch (e) {
@@ -1106,6 +1227,114 @@ class WikiBacklinksController extends Notifier<List<WikiBacklink>> {
       // by reopening the article.
       if (ref.mounted) state = <WikiBacklink>[];
       debugPrint('wiki.backlinks failed: $e');
+    }
+  }
+}
+
+/// One article's two node-local mute switches (fact-checks ticket 05,
+/// ADR 0034): mute revision notifications, hide the article's
+/// attachments on posts. Independent — either, neither, or both.
+class WikiMuteState {
+  const WikiMuteState({
+    this.muteRevisions = false,
+    this.hideAttachments = false,
+    this.loading = true,
+  });
+
+  final bool muteRevisions;
+  final bool hideAttachments;
+  final bool loading;
+
+  WikiMuteState copyWith({
+    bool? muteRevisions,
+    bool? hideAttachments,
+    bool? loading,
+  }) {
+    return WikiMuteState(
+      muteRevisions: muteRevisions ?? this.muteRevisions,
+      hideAttachments: hideAttachments ?? this.hideAttachments,
+      loading: loading ?? this.loading,
+    );
+  }
+}
+
+final wikiMuteProvider = NotifierProvider.autoDispose
+    .family<WikiMuteController, WikiMuteState, WikiArticleRef>(
+  (WikiArticleRef article) => WikiMuteController(article),
+);
+
+class WikiMuteController extends Notifier<WikiMuteState> {
+  WikiMuteController(this.article);
+
+  final WikiArticleRef article;
+
+  @override
+  WikiMuteState build() {
+    unawaited(refresh());
+    return const WikiMuteState();
+  }
+
+  /// wiki.mutes lists every muted article; this controller keeps the
+  /// one row its family key names. A failed read degrades to both-off
+  /// — the sheet's switches start unset rather than stuck spinning.
+  Future<void> refresh() async {
+    try {
+      final Map<String, Object?> payload = await EngineHelper.sendQuery(
+        engine: ref.read(engineProvider),
+        module: BackendEndpoints.wikiModule,
+        operation: BackendEndpoints.wikiMutes,
+        payload: const <String, Object?>{},
+      );
+      if (!ref.mounted) return;
+      final Object? raw = payload['mutes'];
+      if (raw is List) {
+        for (final Object? item in raw) {
+          if (item is! Map) continue;
+          final Map<String, Object?> m = item.cast<String, Object?>();
+          if (m['authorPubkey']?.toString() == article.authorPubkey &&
+              m['dTag']?.toString() == article.dTag) {
+            state = WikiMuteState(
+              muteRevisions: m['muteRevisions'] as bool? ?? false,
+              hideAttachments: m['hideAttachments'] as bool? ?? false,
+              loading: false,
+            );
+            return;
+          }
+        }
+      }
+      state = state.copyWith(loading: false);
+    } on Exception {
+      if (ref.mounted) state = state.copyWith(loading: false);
+    }
+  }
+
+  /// Sets both switches in one wiki.mute call — the op replaces the
+  /// whole row, so a caller toggling one switch re-sends the other's
+  /// current value (why the refresh read exists).
+  Future<void> set({
+    required bool muteRevisions,
+    required bool hideAttachments,
+  }) async {
+    // Optimistic: the switch flips immediately and reverts on a
+    // rejected write (the toggle is the feedback, no spinner needed).
+    final WikiMuteState before = state;
+    state = state.copyWith(
+        muteRevisions: muteRevisions, hideAttachments: hideAttachments);
+    try {
+      await EngineHelper.sendCommand(
+        engine: ref.read(engineProvider),
+        module: BackendEndpoints.wikiModule,
+        operation: BackendEndpoints.wikiMute,
+        payload: <String, Object?>{
+          'authorPubkey': article.authorPubkey,
+          'dTag': article.dTag,
+          'muteRevisions': muteRevisions,
+          'hideAttachments': hideAttachments,
+        },
+      );
+    } on Exception {
+      if (ref.mounted) state = before;
+      rethrow;
     }
   }
 }

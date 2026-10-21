@@ -77,14 +77,18 @@ class CommunityNoteCard extends ConsumerWidget {
               note: note,
               range: range,
               stale: note.anchor != null && range == null,
-              onOpenDetail: () => _openDetail(context, note),
+              onOpenDetail: () => _openDetail(context, ref, note),
             ),
         ],
       ),
     );
   }
 
-  void _openDetail(BuildContext context, CommunityNoteView note) {
+  void _openDetail(
+    BuildContext context,
+    WidgetRef ref,
+    CommunityNoteView note,
+  ) {
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
@@ -113,6 +117,7 @@ class CommunityNoteCard extends ConsumerWidget {
                     style: HyfaeText.label,
                   ),
                 ),
+                _TierChip(tier: note.tier),
                 IconButton(
                   onPressed: () => Navigator.of(context).pop(),
                   icon: const Icon(
@@ -144,6 +149,12 @@ class CommunityNoteCard extends ConsumerWidget {
             ],
             SizedBox(height: HyfaeTokens.space3),
             Text(note.content, style: HyfaeText.body),
+            SizedBox(height: HyfaeTokens.space3),
+            // The check vote (fact-checks ticket 06): one verdict on
+            // whether this note is a valid check of the post. Voting
+            // refreshes the provider, so the card's tiers re-render
+            // under the open sheet.
+            _NoteVoteSection(postId: postId, note: note),
           ],
         ),
       ),
@@ -153,7 +164,10 @@ class CommunityNoteCard extends ConsumerWidget {
 
 /// One author's note row: the note's excerpt (full text in the detail
 /// sheet), a stale marker when the anchored quote no longer exists in
-/// the post, and the tap that opens the detail.
+/// the post, the viewer's tier chip, and the tap that opens the detail.
+/// A hidden-tier note renders dimmed — the reader's own graph does not
+/// support it, but the row stays reachable (the vote in the detail
+/// sheet is exactly how that verdict changes).
 class _NoteRow extends StatelessWidget {
   const _NoteRow({
     required this.note,
@@ -169,42 +183,152 @@ class _NoteRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onOpenDetail,
-      borderRadius: BorderRadius.circular(HyfaeTokens.radiusSm),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: HyfaeTokens.space1),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Icon(
-              stale ? Icons.link_off : Icons.format_quote,
-              size: 12,
-              color: stale ? HyfaeTokens.red : HyfaeTokens.textSecondary,
-            ),
-            SizedBox(width: HyfaeTokens.space2),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text(
-                    note.content,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: HyfaeText.bodySmall,
-                  ),
-                  if (stale)
-                    Text(
-                      AppLocalizations.of(context).communityStaleAnchor,
-                      style: HyfaeText.caption
-                          .copyWith(color: HyfaeTokens.red),
-                    ),
-                ],
+    final bool hidden = note.tier == 'hidden';
+    return Opacity(
+      opacity: hidden ? 0.55 : 1.0,
+      child: InkWell(
+        onTap: onOpenDetail,
+        borderRadius: BorderRadius.circular(HyfaeTokens.radiusSm),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: HyfaeTokens.space1),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Icon(
+                stale ? Icons.link_off : Icons.format_quote,
+                size: 12,
+                color: stale ? HyfaeTokens.red : HyfaeTokens.textSecondary,
               ),
-            ),
-          ],
+              SizedBox(width: HyfaeTokens.space2),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      note.content,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: HyfaeText.bodySmall,
+                    ),
+                    if (stale)
+                      Text(
+                        AppLocalizations.of(context).communityStaleAnchor,
+                        style: HyfaeText.caption
+                            .copyWith(color: HyfaeTokens.red),
+                      ),
+                  ],
+                ),
+              ),
+              if (note.tier.isNotEmpty) ...<Widget>[
+                SizedBox(width: HyfaeTokens.space2),
+                _TierChip(tier: note.tier),
+              ],
+            ],
+          ),
         ),
       ),
+    );
+  }
+}
+
+/// The tier chip (fact-checks ticket 09): this viewer's own verdict on
+/// the check, colored by how much their graph supports it. Empty tiers
+/// never render — an unrated check shows no verdict, not a lying one.
+class _TierChip extends StatelessWidget {
+  const _TierChip({required this.tier});
+
+  final String tier;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final (String label, Color color) = switch (tier) {
+      'prominent' => (l10n.checkTierProminent, HyfaeTokens.accent),
+      'plain' => (l10n.checkTierPlain, HyfaeTokens.textSecondary),
+      _ => (l10n.checkTierHidden, HyfaeColors.textMuted),
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(
+          horizontal: HyfaeTokens.space2, vertical: 1),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(HyfaeTokens.radiusFull),
+        border: Border.all(color: color.withValues(alpha: 0.4), width: 0.5),
+      ),
+      child: Text(
+        label,
+        style: HyfaeText.caption.copyWith(color: color, fontSize: 9),
+      ),
+    );
+  }
+}
+
+/// The note-vote row in the detail sheet (fact-checks ticket 06): the
+/// viewer's agree/disagree verdict on the note as a check of the post.
+/// After the vote lands the row shows the recorded state — the
+/// provider refresh re-renders the card's tiers underneath.
+class _NoteVoteSection extends ConsumerStatefulWidget {
+  const _NoteVoteSection({required this.postId, required this.note});
+
+  final String postId;
+  final CommunityNoteView note;
+
+  @override
+  ConsumerState<_NoteVoteSection> createState() => _NoteVoteSectionState();
+}
+
+class _NoteVoteSectionState extends ConsumerState<_NoteVoteSection> {
+  bool? _voted;
+  bool _sending = false;
+
+  Future<void> _vote(bool agree) async {
+    if (_sending || _voted != null) return;
+    setState(() => _sending = true);
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    try {
+      await ref
+          .read(communityNotesProvider(widget.postId).notifier)
+          .vote(widget.note, agree);
+    } on Exception catch (e) {
+      // A failed vote leaves the row armed — the question stays
+      // unanswered, the flag-prompt row's own rule.
+      if (mounted) {
+        setState(() => _sending = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(l10n.checkVoteFailed('$e')),
+            backgroundColor: HyfaeTokens.red,
+          ),
+        );
+      }
+      return;
+    }
+    if (mounted) setState(() => _voted = agree);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    if (_voted != null) {
+      return Text(
+        _voted! ? l10n.checkVoteRecordedValid : l10n.checkVoteRecordedInvalid,
+        style: HyfaeText.caption.copyWith(color: HyfaeTokens.textSecondary),
+      );
+    }
+    return Row(
+      children: <Widget>[
+        Expanded(
+          child: Text(l10n.checkVoteQuestion, style: HyfaeText.caption),
+        ),
+        TextButton(
+          onPressed: _sending ? null : () => _vote(true),
+          child: Text(l10n.checkVoteValid),
+        ),
+        TextButton(
+          onPressed: _sending ? null : () => _vote(false),
+          child: Text(l10n.checkVoteInvalid),
+        ),
+      ],
     );
   }
 }

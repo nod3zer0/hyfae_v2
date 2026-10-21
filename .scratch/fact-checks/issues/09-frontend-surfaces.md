@@ -1,7 +1,7 @@
 # 09: frontend surfaces
 
 Type: task
-Status: todo
+Status: done
 Blocked by: 02, 03, 05, 06, 07
 
 Flutter wiring on wire fields that all already exist by this point:

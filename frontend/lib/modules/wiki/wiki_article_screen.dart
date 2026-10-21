@@ -134,6 +134,13 @@ class WikiArticleScreen extends ConsumerWidget {
             },
             icon: const Icon(Icons.call_merge),
           ),
+          // The two node-local mute switches (fact-checks ticket 05):
+          // revision-notification mute and hide-attachments.
+          IconButton(
+            tooltip: l10n.wikiMuteTooltip,
+            onPressed: () => _showMuteSheet(context, article),
+            icon: const Icon(Icons.volume_off_outlined),
+          ),
           IconButton(
             tooltip: l10n.wikiEditArticleTooltip,
             onPressed: selected == null
@@ -226,6 +233,22 @@ class WikiArticleScreen extends ConsumerWidget {
 
                       // Stats row + version picker + rating entry.
                       _ArticleStatsRow(article: article, selected: selected),
+                      SizedBox(height: HyfaeTokens.space2),
+
+                      // The changed-since-last-read badge (fact-checks
+                      // ticket 09): the resolved revision differs from
+                      // the one this reader last read — resolveCurrent
+                      // computed it, only a read erases it. Tapping
+                      // opens the diff against what was last read;
+                      // when that revision is no longer held locally
+                      // the badge stays informative but inert (there
+                      // is no honest "from" content to diff against).
+                      if (selected != null && articleState.changedSinceRead)
+                        _ChangedSinceReadBadge(
+                          article: article,
+                          selected: selected,
+                          lastRead: articleState.lastReadRevision,
+                        ),
                       SizedBox(height: HyfaeTokens.space4),
 
                       if (selected == null)
@@ -287,6 +310,10 @@ class _ArticleStatsRow extends ConsumerWidget {
     // — the gap ticket 04 recorded when it hardcoded these to 0. Falls
     // back to 0/0 while the DAG loads or the revision isn't in it yet.
     final WikiDagState dag = ref.watch(wikiDagProvider(article));
+    final String? basisCaption = selected == null
+        ? null
+        : basisCaptionFor(
+            l10n, ref.watch(wikiArticleProvider(article)).resolveBasis);
     final WikiDagNode? node = selected == null
         ? null
         : dag.nodes
@@ -355,9 +382,31 @@ class _ArticleStatsRow extends ConsumerWidget {
                     endorseCount, debunkCount, _shortId(selected!.id)),
             style: HyfaeText.caption,
           ),
+          // Why the rendered revision is the reader's current (ADR
+          // 0034, fact-checks ticket 09): the resolve basis, shown only
+          // when the resolution itself chose the view — a pinned
+          // choice is the reader's own statement, not the graph's.
+          if (basisCaption != null)
+            Text(basisCaption, style: HyfaeText.caption),
         ],
       ),
     );
+  }
+
+  /// The resolve-basis caption, or null when the selection was pinned,
+  /// unresolved, or the basis unrecognized — never a fabricated
+  /// reason.
+  String? basisCaptionFor(AppLocalizations l10n, String basis) {
+    switch (basis) {
+      case 'trusted-endorsement':
+        return l10n.wikiResolveBasisTrusted;
+      case 'global-endorsement':
+        return l10n.wikiResolveBasisGlobal;
+      case 'newest':
+        return l10n.wikiResolveBasisNewest;
+      default:
+        return null;
+    }
   }
 
   String _shortId(String id) => id.length > 8 ? id.substring(0, 8) : id;
@@ -869,6 +918,164 @@ class _VerdictButton extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// The changed-since-last-read badge (fact-checks ticket 09): an amber
+/// row between the stats and the prose. Tapping opens the diff
+/// against the revision the reader last read; a last-read revision no
+/// longer held locally renders the badge inert — an honest "it
+/// changed" with no fabricated "from".
+class _ChangedSinceReadBadge extends StatelessWidget {
+  const _ChangedSinceReadBadge({
+    required this.article,
+    required this.selected,
+    required this.lastRead,
+  });
+
+  final WikiArticleRef article;
+  final WikiRevision selected;
+  final WikiRevision? lastRead;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final bool canDiff = lastRead != null && lastRead!.id != selected.id;
+    return Padding(
+      padding: const EdgeInsets.only(top: 2),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(HyfaeTokens.radiusSm),
+        onTap: canDiff
+            ? () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => WikiDiffScreen(
+                      primaryLabel: l10n.wikiLastReadLabel,
+                      primaryContent: lastRead!.content,
+                      alternateLabel:
+                          l10n.wikiCurrentLabel(selected.authorNickname),
+                      alternateContent: selected.content,
+                    ),
+                  ),
+                )
+            : null,
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(
+              horizontal: HyfaeTokens.space3, vertical: HyfaeTokens.space2),
+          decoration: BoxDecoration(
+            color: HyfaeTokens.amberDim,
+            borderRadius: BorderRadius.circular(HyfaeTokens.radiusSm),
+            border: Border.all(color: HyfaeTokens.amber, width: 0.5),
+          ),
+          child: Row(
+            children: <Widget>[
+              const Icon(Icons.update, size: 14, color: HyfaeTokens.amber),
+              SizedBox(width: HyfaeTokens.space2),
+              Expanded(
+                child: Text(
+                  l10n.wikiChangedSinceRead,
+                  style: HyfaeText.caption
+                      .copyWith(color: HyfaeTokens.textSecondary),
+                ),
+              ),
+              if (canDiff)
+                Text(
+                  l10n.wikiChangedSinceReadAction,
+                  style: HyfaeText.caption
+                      .copyWith(color: HyfaeTokens.accent),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Opens the article's two node-local mute switches (fact-checks
+/// ticket 05) in a sheet — see [_WikiMuteSheet].
+Future<void> _showMuteSheet(BuildContext context, WikiArticleRef article) {
+  return showModalBottomSheet<void>(
+    context: context,
+    backgroundColor: HyfaeColors.card,
+    builder: (_) => _WikiMuteSheet(article: article),
+  );
+}
+
+/// The article's mute switches (fact-checks ticket 05, ADR 0034):
+/// muting revision notifications (no wiki.revised rows for this
+/// article) and hiding its attachments on posts are two independent
+/// node-local toggles — either, neither, or both. A failed write
+/// reverts the switch (the optimistic provider's rollback) and says
+/// so.
+class _WikiMuteSheet extends ConsumerWidget {
+  const _WikiMuteSheet({required this.article});
+
+  final WikiArticleRef article;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final WikiMuteState mute = ref.watch(wikiMuteProvider(article));
+    return SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Padding(
+            padding: const EdgeInsets.all(HyfaeTokens.space4),
+            child: Text(l10n.wikiMuteTitle, style: HyfaeText.title),
+          ),
+          SwitchListTile(
+            value: mute.muteRevisions,
+            title: Text(l10n.wikiMuteRevisions,
+                style: const TextStyle(color: HyfaeColors.text, fontSize: 13)),
+            onChanged: mute.loading
+                ? null
+                : (bool value) =>
+                    _set(context, ref, muteRevisions: value),
+          ),
+          SwitchListTile(
+            value: mute.hideAttachments,
+            title: Text(l10n.wikiMuteHideAttachments,
+                style: const TextStyle(color: HyfaeColors.text, fontSize: 13)),
+            onChanged: mute.loading
+                ? null
+                : (bool value) =>
+                    _set(context, ref, hideAttachments: value),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Toggles one switch, re-sending the other's current value —
+  /// wiki.mute replaces the whole row.
+  Future<void> _set(
+    BuildContext context,
+    WidgetRef ref, {
+    bool? muteRevisions,
+    bool? hideAttachments,
+  }) async {
+    final WikiMuteController controller =
+        ref.read(wikiMuteProvider(article).notifier);
+    final WikiMuteState current = ref.read(wikiMuteProvider(article));
+    try {
+      await controller.set(
+        muteRevisions: muteRevisions ?? current.muteRevisions,
+        hideAttachments: hideAttachments ?? current.hideAttachments,
+      );
+    } on Exception catch (e) {
+      if (context.mounted) {
+        final AppLocalizations l10n = AppLocalizations.of(context);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(l10n.wikiMuteFailed('$e')),
+            backgroundColor: HyfaeColors.red,
+          ),
+        );
+      }
+    }
   }
 }
 

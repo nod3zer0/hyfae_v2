@@ -22,6 +22,8 @@ class WikiBlock {
     required this.content,
     required this.wotScore,
     this.hasForks = false,
+    this.dTag,
+    this.attacher,
   });
 
   final String id;
@@ -30,12 +32,22 @@ class WikiBlock {
   final double wotScore;
   final bool hasForks;
 
+  /// The attached article's d-tag and the attacher's pubkey, present
+  /// only on blocks parsed from post.getContext rows (fact-checks
+  /// ticket 09): together with [author] they name the check-vote
+  /// target (community.vote target "attachment"). Null on blocks from
+  /// the other WikiBlock sources, which render unchanged.
+  final String? dTag;
+  final String? attacher;
+
   WikiBlock copyWith({
     String? id,
     String? author,
     String? content,
     double? wotScore,
     bool? hasForks,
+    String? dTag,
+    String? attacher,
   }) {
     return WikiBlock(
       id: id ?? this.id,
@@ -43,6 +55,8 @@ class WikiBlock {
       content: content ?? this.content,
       wotScore: wotScore ?? this.wotScore,
       hasForks: hasForks ?? this.hasForks,
+      dTag: dTag ?? this.dTag,
+      attacher: attacher ?? this.attacher,
     );
   }
 }

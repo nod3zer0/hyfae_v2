@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/modules/notifications/notification_center_screen.dart';
 import 'package:frontend/modules/twitter/twitter_post_screen.dart';
+import 'package:frontend/modules/wiki/wiki_article_screen.dart';
 
 import 'localized_app_harness.dart';
 
@@ -99,5 +100,60 @@ void main() {
     expect(find.byType(TwitterPostScreen), findsOneWidget);
     expect(postGetRequests, hasLength(2));
     expect(postGetRequests.last['postId'], 'rated-post-1');
+  });
+
+  testWidgets('tapping a wiki.revised notification opens the article',
+      (WidgetTester tester) async {
+    // Fact-checks tickets 04+09: a foreign revision of an article the
+    // reader has stake in. The row renders the revision's title and
+    // taps through to the article reader at the payload's article —
+    // not a post screen (there is no post on this row).
+    final List<Map<String, Object?>> listRevisionsRequests =
+        <Map<String, Object?>>[];
+    await pumpLocalizedApp(
+      tester,
+      const NotificationCenterScreen(),
+      responses: <String, Map<String, Object?>>{
+        'notification.list': <String, Object?>{
+          'items': <Object>[
+            <String, Object?>{
+              'id': 'n1',
+              'module': 'wiki',
+              'type': 'wiki.revised',
+              'payload': <String, Object?>{
+                'authorPubkey': 'article-author',
+                'dTag': 'mycology-101',
+                'title': 'A revised title',
+              },
+              'createdAt': 200,
+              'read': false,
+            },
+          ],
+          'unreadCount': 1,
+        },
+        'wiki.listRevisions': <String, Object?>{
+          'revisions': <Object>[],
+        },
+      },
+      onSend: (request) {
+        if (request.module == 'wiki' && request.operation == 'listRevisions') {
+          listRevisionsRequests.add(request.payload);
+        }
+      },
+    );
+    await tester.pumpAndSettle();
+
+    // The row renders its spec title and the revision's title preview.
+    expect(find.text('an article you follow was revised'), findsOneWidget);
+    expect(find.text('A revised title'), findsOneWidget);
+
+    await tester.tap(find.text('an article you follow was revised'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(WikiArticleScreen), findsOneWidget);
+    expect(find.byType(TwitterPostScreen), findsNothing);
+    expect(listRevisionsRequests, hasLength(1));
+    expect(listRevisionsRequests.single['authorPubkey'], 'article-author');
+    expect(listRevisionsRequests.single['dTag'], 'mycology-101');
   });
 }
