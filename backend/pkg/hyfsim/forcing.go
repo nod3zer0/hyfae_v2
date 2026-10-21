@@ -384,11 +384,15 @@ func (d *Driver) resolveVoteLabeler(module, op string, req json.RawMessage) json
 // the name the check markers render, so the model can only ever say a
 // name; an attachment vote's attacher is always the voter's own node
 // (attachment rows are node-local), so a missing or "self" attacher
-// fills with the voter's own pubkey. The resolveVoteLabeler shape:
-// runs before dedup and dispatch so both see the exact bytes that
-// will be recorded; anything unresolvable passes through untouched
-// and fails honestly at the engine.
-func (d *Driver) resolveCheckFields(p *Persona, module, op string, req json.RawMessage) json.RawMessage {
+// fills with the voter's own pubkey. An attachment vote whose dTag
+// the model left out is backfilled from the voter's own post.getContext
+// rows — the same rows the engine's existence check matches against,
+// so a backfilled vote never names an article the engine would
+// reject. The resolveVoteLabeler shape: runs before dedup and dispatch
+// so both see the exact bytes that will be recorded; anything
+// unresolvable passes through untouched and fails honestly at the
+// engine.
+func (d *Driver) resolveCheckFields(ctx context.Context, p *Persona, module, op string, req json.RawMessage) json.RawMessage {
 	if module != "community" || op != "vote" {
 		return req
 	}
@@ -409,6 +413,14 @@ func (d *Driver) resolveCheckFields(p *Persona, module, op string, req json.RawM
 			m["attacher"] = p.Pubkey()
 			changed = true
 		}
+		if dTag, _ := m["dTag"].(string); dTag == "" {
+			postID, _ := m["postId"].(string)
+			author, _ := m["checkAuthor"].(string)
+			if backfilled := d.voteArticleDTag(ctx, p, postID, author); backfilled != "" {
+				m["dTag"] = backfilled
+				changed = true
+			}
+		}
 	}
 	if !changed {
 		return req
@@ -418,6 +430,114 @@ func (d *Driver) resolveCheckFields(p *Persona, module, op string, req json.RawM
 		return req
 	}
 	return out
+}
+
+// voteArticleDTag looks up the article an attachment vote names, on
+// the voter's own node: post.getContext rows are node-local, so the
+// persona's own node is the only honest source of the dTag the model
+// left out — the engine's existence check matches (checkAuthor, dTag)
+// against exactly these rows. The first row whose author is the
+// resolved checkAuthor wins; a failed read (store-less personas
+// cannot act at all) or no match returns "" and the request fails
+// honestly at the engine.
+func (d *Driver) voteArticleDTag(ctx context.Context, p *Persona, postID, checkAuthor string) string {
+	if postID == "" || checkAuthor == "" {
+		return ""
+	}
+	var got struct {
+		Contexts []struct {
+			Context struct {
+				AuthorPubkey string `json:"authorPubkey"`
+				DTag         string `json:"dTag"`
+			} `json:"context"`
+		} `json:"contexts"`
+	}
+	if err := p.ActJSON(ctx, "post", "getContext", map[string]any{"postId": postID}, &got); err != nil {
+		return ""
+	}
+	for _, c := range got.Contexts {
+		if c.Context.AuthorPubkey == checkAuthor && c.Context.DTag != "" {
+			return c.Context.DTag
+		}
+	}
+	return ""
+}
+
+// resolveEndorseVerdict repairs a wiki.endorse verdict the engine will
+// accept: the prompt says "endorse" or "debunk", the model answers
+// true, "valid", "support" — the same value confusion the coerced
+// string fields see, one layer down (a bool cannot be stringified
+// into a verdict; its polarity IS the verdict). Synonyms map by
+// meaning, canonical verdicts pass through untouched, and an
+// unrecognized word is left alone to fail honestly at the engine,
+// where it is logged like any other schema lapse.
+func resolveEndorseVerdict(module, op string, req json.RawMessage) json.RawMessage {
+	if module != "wiki" || op != "endorse" {
+		return req
+	}
+	var m map[string]any
+	if json.Unmarshal(req, &m) != nil {
+		return req
+	}
+	var verdict string
+	switch v := m["verdict"].(type) {
+	case bool:
+		if v {
+			verdict = "endorse"
+		} else {
+			verdict = "debunk"
+		}
+	case string:
+		verdict = endorseSynonym(v)
+	default:
+		return req
+	}
+	if verdict == "" {
+		return req
+	}
+	m["verdict"] = verdict
+	out, err := json.Marshal(m)
+	if err != nil {
+		return req
+	}
+	return out
+}
+
+// endorseSynonym maps the words a model actually writes for a wiki
+// endorsement onto the two the engine accepts. Canonical verdicts and
+// unknown words return "" (pass through untouched).
+func endorseSynonym(s string) string {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "true", "valid", "validate", "support", "supports", "agree", "agrees",
+		"confirm", "confirmed", "accurate", "correct", "uphold", "yes":
+		return "endorse"
+	case "false", "invalid", "dispute", "disputes", "disagree", "disagrees",
+		"inaccurate", "incorrect", "wrong", "reject", "contested", "no":
+		return "debunk"
+	}
+	return ""
+}
+
+// votesOwnCheck reports whether a community.vote targets a check the
+// voter wrote — the engine refuses it (the axes the verdict moves
+// would be the voter's own), and the 2026-10-21 run showed 19 such
+// refusals: the model endorses its own article reflexively. The
+// harness drops the attempt before dispatch (marked in the think
+// log) and the turn stays spent — the vote's failure is a behavior
+// lapse, not a schema one, so there is nothing to reshape. Runs after
+// resolveCheckFields so checkAuthor is a pubkey; a name that never
+// resolved compares unequal and fails honestly at the engine instead.
+func (d *Driver) votesOwnCheck(p *Persona, module, op string, req json.RawMessage) bool {
+	if module != "community" || op != "vote" {
+		return false
+	}
+	var m struct {
+		CheckAuthor string `json:"checkAuthor"`
+	}
+	if json.Unmarshal(req, &m) != nil {
+		return false
+	}
+	return m.CheckAuthor != "" && m.CheckAuthor == p.Pubkey()
 }
 
 // resolveForkFields reshapes a wiki.fork before dispatch: the model

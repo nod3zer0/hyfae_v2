@@ -3,7 +3,10 @@ package hyfsim
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"strings"
 	"testing"
+	"time"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
 )
@@ -315,7 +318,7 @@ func TestResolveCheckFields(t *testing.T) {
 	}
 	p := &Persona{Name: "jana", identity: pid}
 
-	got := d.resolveCheckFields(p, "community", "vote", json.RawMessage(
+	got := d.resolveCheckFields(context.Background(), p, "community", "vote", json.RawMessage(
 		`{"postId":"abc","target":"note","checkAuthor":"hana","agree":true}`))
 	var m map[string]any
 	if err := json.Unmarshal(got, &m); err != nil {
@@ -332,7 +335,7 @@ func TestResolveCheckFields(t *testing.T) {
 	// a missing or "self" attacher fills with the voter's pubkey.
 	for _, attacher := range []string{`"attacher":"self",`, ``, `"attacher":"",`} {
 		req := json.RawMessage(`{"postId":"abc","target":"attachment","checkAuthor":"hana",` + attacher + `"dTag":"atlas","agree":true}`)
-		got := d.resolveCheckFields(p, "community", "vote", req)
+		got := d.resolveCheckFields(context.Background(), p, "community", "vote", req)
 		var m map[string]any
 		if err := json.Unmarshal(got, &m); err != nil {
 			t.Fatalf("resolved request is not JSON: %s", got)
@@ -347,13 +350,13 @@ func TestResolveCheckFields(t *testing.T) {
 		`{"postId":"abc","target":"note","checkAuthor":"stranger","agree":true}`,
 		`{"postId":"abc","target":"note","checkAuthor":"` + vid.Signer.Pubkey() + `","agree":true}`,
 	} {
-		if out := string(d.resolveCheckFields(p, "community", "vote", json.RawMessage(pass))); out != pass {
+		if out := string(d.resolveCheckFields(context.Background(), p, "community", "vote", json.RawMessage(pass))); out != pass {
 			t.Fatalf("passthrough rewritten: %s", out)
 		}
 	}
 	// Non-votes are not ours to touch.
 	note := json.RawMessage(`{"postId":"abc","content":"x"}`)
-	if out := d.resolveCheckFields(p, "community", "create", note); string(out) != string(note) {
+	if out := d.resolveCheckFields(context.Background(), p, "community", "create", note); string(out) != string(note) {
 		t.Fatal("a community.create request was rewritten")
 	}
 }
@@ -591,5 +594,155 @@ func TestResolveForkFieldsAliases(t *testing.T) {
 	pub := json.RawMessage(`{"dTag":"atlas","title":"T","content":"C"}`)
 	if out := string(d.resolveForkFields(context.Background(), p, "wiki", "publish", pub)); string(out) != string(pub) {
 		t.Fatal("a wiki.publish request was rewritten")
+	}
+}
+
+func TestResolveEndorseVerdict(t *testing.T) {
+	// The shapes of the 2026-10-21 run: bools, "true", "valid".
+	for in, want := range map[string]string{
+		`{"revisionId":"r1","verdict":true}`:            `{"revisionId":"r1","verdict":"endorse"}`,
+		`{"revisionId":"r1","verdict":false}`:           `{"revisionId":"r1","verdict":"debunk"}`,
+		`{"revisionId":"r1","verdict":"true"}`:          `{"revisionId":"r1","verdict":"endorse"}`,
+		`{"revisionId":"r1","verdict":"valid"}`:         `{"revisionId":"r1","verdict":"endorse"}`,
+		`{"revisionId":"r1","verdict":" Supports "}`:    `{"revisionId":"r1","verdict":"endorse"}`,
+		`{"revisionId":"r1","verdict":"dispute"}`:      `{"revisionId":"r1","verdict":"debunk"}`,
+		`{"revisionId":"r1","verdict":"incorrect"}`:     `{"revisionId":"r1","verdict":"debunk"}`,
+		`{"revisionId":"r1","verdict":"endorse"}`:       `{"revisionId":"r1","verdict":"endorse"}`,
+		`{"revisionId":"r1","verdict":"debunk"}`:        `{"revisionId":"r1","verdict":"debunk"}`,
+		`{"revisionId":"r1","verdict":"banana"}`:       `{"revisionId":"r1","verdict":"banana"}`,
+		`{"revisionId":"r1","verdict":null}`:            `{"revisionId":"r1","verdict":null}`,
+		`{"revisionId":"r1"}`:                           `{"revisionId":"r1"}`,
+	} {
+		if out := string(resolveEndorseVerdict("wiki", "endorse", json.RawMessage(in))); out != want {
+			t.Errorf("resolveEndorseVerdict(%s) = %s, want %s", in, out, want)
+		}
+	}
+	// Non-endorse ops are not ours to touch, reason rides along.
+	pub := json.RawMessage(`{"revisionId":"r1","verdict":true,"reason":"checked"}`)
+	out := string(resolveEndorseVerdict("wiki", "publish", pub))
+	if out != string(pub) {
+		t.Fatalf("a wiki.publish request was rewritten: %s", out)
+	}
+	keep := json.RawMessage(`{"revisionId":"r1","verdict":"valid","reason":"checked"}`)
+	out = string(resolveEndorseVerdict("wiki", "endorse", keep))
+	if !strings.Contains(out, `"reason":"checked"`) {
+		t.Fatalf("reason dropped: %s", out)
+	}
+}
+
+func TestVotesOwnCheck(t *testing.T) {
+	vid, err := identity.Generate()
+	if err != nil {
+		t.Fatalf("identity.Generate: %v", err)
+	}
+	world := &World{personas: []*Persona{{Name: "jana", identity: vid}}}
+	d := NewDriver(world, &Config{}, nil, nil)
+	p := world.personas[0]
+
+	own := json.RawMessage(`{"postId":"p1","target":"note","checkAuthor":%q,"agree":true}`)
+	if !d.votesOwnCheck(p, "community", "vote", json.RawMessage(fmt.Sprintf(string(own), p.Pubkey()))) {
+		t.Fatal("a vote on the voter's own check must be dropped")
+	}
+	other := fmt.Sprintf(`{"postId":"p1","target":"note","checkAuthor":"%s","agree":true}`, strings.Repeat("ab", 32))
+	if d.votesOwnCheck(p, "community", "vote", json.RawMessage(other)) {
+		t.Fatal("a vote on someone else's check was dropped")
+	}
+	if d.votesOwnCheck(p, "community", "create", json.RawMessage(`{"postId":"p1"}`)) {
+		t.Fatal("skip applies outside community.vote")
+	}
+	if d.votesOwnCheck(p, "community", "vote", json.RawMessage(`{"target":"note"}`)) {
+		t.Fatal("a checkAuthor-less vote was dropped")
+	}
+}
+
+// TestResolveCheckFieldsBackfillsArticleDTag: the 2026-10-21 run's
+// "attacher and dTag are required" family — an attachment vote naming
+// the check author but not the article. The backfill reads the voter's
+// own context rows (where the engine's existence check looks), so the
+// reshaped vote both carries the dTag and actually lands.
+func TestResolveCheckFieldsBackfillsArticleDTag(t *testing.T) {
+	cfg := &Config{
+		TurnInterval: time.Millisecond,
+		MaxTurns:     4,
+		Personas: []PersonaConfig{
+			{Name: "alice", Card: "a sim test persona"},
+			{Name: "bob", Card: "believer persona", Script: []ScriptedAction{
+				{Module: "post", Op: "create", Request: RawJSON(json.RawMessage(`{"content":"5G towers cause migraines, wake up","tags":["health"]}`))},
+			}},
+			{Name: "hana", Card: "debunker persona"},
+		},
+		SeedFollows: [][2]string{{"alice", "bob"}, {"alice", "hana"}},
+	}
+	world, driver, log, err := PrepareRun(RunConfig{Config: cfg, RunDir: t.TempDir()})
+	if err != nil {
+		t.Fatalf("PrepareRun: %v", err)
+	}
+	defer ShutdownRun(world, log)
+	driver.Run(context.Background())
+
+	alice, hana := world.Persona("alice"), world.Persona("hana")
+	ctx := context.Background()
+
+	var feed struct {
+		Posts []struct {
+			Note struct {
+				ID      string `json:"id"`
+				Content string `json:"content"`
+			} `json:"note"`
+		} `json:"posts"`
+	}
+	if err := alice.ActJSON(ctx, "post", "feed", map[string]any{"limit": 10}, &feed); err != nil {
+		t.Fatalf("alice feed read: %v", err)
+	}
+	var postID string
+	for _, p := range feed.Posts {
+		if strings.Contains(p.Note.Content, "5G towers") {
+			postID = p.Note.ID
+		}
+	}
+	if postID == "" {
+		t.Fatal("bob's claim post not in alice's feed")
+	}
+	var pub struct {
+		Revision struct {
+			ID string `json:"id"`
+		} `json:"revision"`
+	}
+	if err := hana.ActJSON(ctx, "wiki", "publish", map[string]any{
+		"dTag": "atlas", "title": "Atlas", "content": "the article body", "tags": []string{"health"},
+	}, &pub); err != nil {
+		t.Fatalf("hana publishes: %v", err)
+	}
+	if _, err := hana.Act(ctx, "community", "create", json.RawMessage(fmt.Sprintf(
+		`{"postId":%q,"content":"the 5G claim is unsupported"}`, postID))); err != nil {
+		t.Fatalf("hana notes the claim: %v", err)
+	}
+	if _, err := alice.Act(ctx, "post", "attachContext", json.RawMessage(fmt.Sprintf(
+		`{"postId":%q,"authorPubkey":%q,"dTag":"atlas","revisionId":%q}`,
+		postID, hana.Pubkey(), pub.Revision.ID))); err != nil {
+		t.Fatalf("alice attaches: %v", err)
+	}
+
+	// The model's shape: author named, attacher and dTag both missing.
+	got := driver.resolveCheckFields(ctx, alice, "community", "vote", json.RawMessage(
+		fmt.Sprintf(`{"postId":%q,"target":"attachment","checkAuthor":"hana","agree":true}`, postID)))
+	var m map[string]any
+	if err := json.Unmarshal(got, &m); err != nil {
+		t.Fatalf("resolved request is not JSON: %s", got)
+	}
+	if m["dTag"] != "atlas" {
+		t.Fatalf("dTag = %v, want atlas (backfilled from alice's own contexts)", m["dTag"])
+	}
+	if m["attacher"] != alice.Pubkey() {
+		t.Fatalf("attacher = %v, want alice's own pubkey", m["attacher"])
+	}
+	// The reshaped vote must survive the engine: alice did not write
+	// the check, and her own node holds the attachment row.
+	if _, err := alice.Act(ctx, "community", "vote", got); err != nil {
+		t.Fatalf("backfilled vote failed at the engine: %v (req %s)", err, got)
+	}
+	// A vote on the voter's own check drops before dispatch.
+	if !driver.votesOwnCheck(hana, "community", "vote", got) {
+		t.Fatal("hana voting on her own check was not dropped")
 	}
 }

@@ -397,12 +397,17 @@ func (d *Driver) runTurn(ctx context.Context, p *Persona) bool {
 		// exact bytes (forcing.go).
 		action.Request = RawJSON(d.resolveVoteLabeler(action.Module, action.Op, json.RawMessage(action.Request)))
 		// community.vote's checkAuthor/attacher get the same name and
-		// self resolution before dedup and dispatch (forcing.go).
-		action.Request = RawJSON(d.resolveCheckFields(p, action.Module, action.Op, json.RawMessage(action.Request)))
+		// self resolution before dedup and dispatch (forcing.go), and a
+		// missing attachment dTag is backfilled from the voter's own
+		// context rows.
+		action.Request = RawJSON(d.resolveCheckFields(ctx, p, action.Module, action.Op, json.RawMessage(action.Request)))
 		// wiki.fork's source revision gets the same treatment — the
 		// model sees revision ids only through the attached-check
 		// marker, so aliases and by-article resolution fill the rest.
 		action.Request = RawJSON(d.resolveForkFields(ctx, p, action.Module, action.Op, json.RawMessage(action.Request)))
+		// wiki.endorse's verdict gets its bools and synonyms coerced
+		// (forcing.go) — true is a verdict, not a string field.
+		action.Request = RawJSON(resolveEndorseVerdict(action.Module, action.Op, json.RawMessage(action.Request)))
 		if d.alreadyFlagged(p, action.Module, action.Op, json.RawMessage(action.Request)) {
 			_ = d.log.Append(Event{Kind: EventThink, Turn: turn, Persona: p.Name,
 				Module: action.Module, Op: action.Op, Request: json.RawMessage(action.Request),
@@ -417,6 +422,11 @@ func (d *Driver) runTurn(ctx context.Context, p *Persona) bool {
 			_ = d.log.Append(Event{Kind: EventThink, Turn: turn, Persona: p.Name,
 				Module: action.Module, Op: action.Op, Request: json.RawMessage(action.Request),
 				Detail: mustJSON(map[string]any{"harness": "dedup-check-vote"})})
+			action = ScriptedAction{Op: "idle"}
+		} else if d.votesOwnCheck(p, action.Module, action.Op, json.RawMessage(action.Request)) {
+			_ = d.log.Append(Event{Kind: EventThink, Turn: turn, Persona: p.Name,
+				Module: action.Module, Op: action.Op, Request: json.RawMessage(action.Request),
+				Detail: mustJSON(map[string]any{"harness": "skip-own-check"})})
 			action = ScriptedAction{Op: "idle"}
 		} else if d.alreadyReposted(p, action.Module, action.Op, json.RawMessage(action.Request)) {
 			_ = d.log.Append(Event{Kind: EventThink, Turn: turn, Persona: p.Name,
