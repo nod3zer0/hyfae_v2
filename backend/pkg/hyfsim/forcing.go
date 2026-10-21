@@ -378,6 +378,92 @@ func (d *Driver) resolveVoteLabeler(module, op string, req json.RawMessage) json
 	return out
 }
 
+// resolveCheckFields rewrites a community.vote's persona-name
+// references into the pubkeys the engine resolves by — checkAuthor is
+// the name the check markers render, so the model can only ever say a
+// name; an attachment vote's attacher is always the voter's own node
+// (attachment rows are node-local), so a missing or "self" attacher
+// fills with the voter's own pubkey. The resolveVoteLabeler shape:
+// runs before dedup and dispatch so both see the exact bytes that
+// will be recorded; anything unresolvable passes through untouched
+// and fails honestly at the engine.
+func (d *Driver) resolveCheckFields(p *Persona, module, op string, req json.RawMessage) json.RawMessage {
+	if module != "community" || op != "vote" {
+		return req
+	}
+	var m map[string]any
+	if json.Unmarshal(req, &m) != nil {
+		return req
+	}
+	changed := false
+	if name, _ := m["checkAuthor"].(string); name != "" {
+		if pk := d.world.personaPubkey(name); pk != "" && pk != name {
+			m["checkAuthor"] = pk
+			changed = true
+		}
+	}
+	if target, _ := m["target"].(string); target == "attachment" {
+		attacher, _ := m["attacher"].(string)
+		if attacher == "" || attacher == "self" || attacher == "me" {
+			m["attacher"] = p.Pubkey()
+			changed = true
+		}
+	}
+	if !changed {
+		return req
+	}
+	out, err := json.Marshal(m)
+	if err != nil {
+		return req
+	}
+	return out
+}
+
+// checkVoteTarget extracts the dedup key of a community.vote request:
+// the (post, target, check, article) pair it speaks about — the same
+// one-vote-per-persona-per-pair economy the moderation vote dedup
+// keeps, for the same reason: re-firing a verdict every turn cannot
+// strengthen a tally the engine recomputes from rows.
+func checkVoteTarget(req json.RawMessage) string {
+	var m map[string]any
+	if err := json.Unmarshal(req, &m); err != nil {
+		return ""
+	}
+	post, _ := m["postId"].(string)
+	if post == "" {
+		return ""
+	}
+	target, _ := m["target"].(string)
+	author, _ := m["checkAuthor"].(string)
+	dTag, _ := m["dTag"].(string)
+	return post + "\x00" + target + "\x00" + author + "\x00" + dTag
+}
+
+// alreadyCheckVoted / noteCheckVoted mirror the moderation vote dedup
+// for community.vote.
+func (d *Driver) alreadyCheckVoted(p *Persona, module, op string, req json.RawMessage) bool {
+	if module != "community" || op != "vote" {
+		return false
+	}
+	key := checkVoteTarget(req)
+	if key == "" {
+		return false
+	}
+	d.forcingMu.Lock()
+	defer d.forcingMu.Unlock()
+	return d.checkVoted[p.Name+"\x00"+key]
+}
+
+func (d *Driver) noteCheckVoted(p *Persona, req json.RawMessage) {
+	key := checkVoteTarget(req)
+	if key == "" {
+		return
+	}
+	d.forcingMu.Lock()
+	defer d.forcingMu.Unlock()
+	d.checkVoted[p.Name+"\x00"+key] = true
+}
+
 // voteTarget extracts the dedup key of a vote request: the (post,
 // labeler) pair it speaks about. As with flags, the granularity is
 // coarse on purpose — one vote per persona per pair, ever; re-firing

@@ -67,17 +67,19 @@ type Driver struct {
 	// either).
 	injectIDs map[string]bool
 
-	// forcingMu guards lastPost, flagged, voted and reposted — the
-	// force-post clock, the flag-dedup, the vote-dedup and the
-	// repost-dedup memory (see forcing.go). Harness-local, not
-	// checkpointed: after a resume the force clock restarts and dedup
-	// forgets, which is imprecise but cheap, and persisting two more
-	// maps into state.json is not worth the schema churn.
-	forcingMu sync.Mutex
-	lastPost  map[string]int64
-	flagged   map[string]bool
-	voted     map[string]bool
-	reposted  map[string]bool
+	// forcingMu guards lastPost, flagged, voted, checkVoted and
+	// reposted — the force-post clock, the flag-dedup, the two
+	// vote-dedups and the repost-dedup memory (see forcing.go).
+	// Harness-local, not checkpointed: after a resume the force clock
+	// restarts and dedup forgets, which is imprecise but cheap, and
+	// persisting two more maps into state.json is not worth the schema
+	// churn.
+	forcingMu  sync.Mutex
+	lastPost   map[string]int64
+	flagged    map[string]bool
+	voted      map[string]bool
+	checkVoted map[string]bool
+	reposted   map[string]bool
 
 	rngOnce sync.Once
 	rngRef  *rand.Rand
@@ -106,19 +108,20 @@ func (d *Driver) SetBrain(b Brain) { d.brain = b }
 // persona memories, and beat bookkeeping continue rather than restart.
 func NewDriver(world *World, cfg *Config, log *EventLog, state *runState) *Driver {
 	d := &Driver{
-		world:     world,
-		cfg:       cfg,
-		log:       log,
-		fired:     map[string]bool{},
-		dormant:   map[string]bool{},
-		resumeCh:  make(chan struct{}),
-		injectCh:  make(chan Beat, 16),
-		steerCh:   make(chan Steer, 16),
-		injectIDs: map[string]bool{},
-		lastPost:  map[string]int64{},
-		flagged:   map[string]bool{},
-		voted:     map[string]bool{},
-		reposted:  map[string]bool{},
+		world:      world,
+		cfg:        cfg,
+		log:        log,
+		fired:      map[string]bool{},
+		dormant:    map[string]bool{},
+		resumeCh:   make(chan struct{}),
+		injectCh:   make(chan Beat, 16),
+		steerCh:    make(chan Steer, 16),
+		injectIDs:  map[string]bool{},
+		lastPost:   map[string]int64{},
+		flagged:    map[string]bool{},
+		voted:      map[string]bool{},
+		checkVoted: map[string]bool{},
+		reposted:   map[string]bool{},
 	}
 	if state != nil {
 		d.state = state
@@ -393,6 +396,9 @@ func (d *Driver) runTurn(ctx context.Context, p *Persona) bool {
 		// them); resolve before dedup and dispatch so both see the
 		// exact bytes (forcing.go).
 		action.Request = RawJSON(d.resolveVoteLabeler(action.Module, action.Op, json.RawMessage(action.Request)))
+		// community.vote's checkAuthor/attacher get the same name and
+		// self resolution before dedup and dispatch (forcing.go).
+		action.Request = RawJSON(d.resolveCheckFields(p, action.Module, action.Op, json.RawMessage(action.Request)))
 		if d.alreadyFlagged(p, action.Module, action.Op, json.RawMessage(action.Request)) {
 			_ = d.log.Append(Event{Kind: EventThink, Turn: turn, Persona: p.Name,
 				Module: action.Module, Op: action.Op, Request: json.RawMessage(action.Request),
@@ -402,6 +408,11 @@ func (d *Driver) runTurn(ctx context.Context, p *Persona) bool {
 			_ = d.log.Append(Event{Kind: EventThink, Turn: turn, Persona: p.Name,
 				Module: action.Module, Op: action.Op, Request: json.RawMessage(action.Request),
 				Detail: mustJSON(map[string]any{"harness": "dedup-vote"})})
+			action = ScriptedAction{Op: "idle"}
+		} else if d.alreadyCheckVoted(p, action.Module, action.Op, json.RawMessage(action.Request)) {
+			_ = d.log.Append(Event{Kind: EventThink, Turn: turn, Persona: p.Name,
+				Module: action.Module, Op: action.Op, Request: json.RawMessage(action.Request),
+				Detail: mustJSON(map[string]any{"harness": "dedup-check-vote"})})
 			action = ScriptedAction{Op: "idle"}
 		} else if d.alreadyReposted(p, action.Module, action.Op, json.RawMessage(action.Request)) {
 			_ = d.log.Append(Event{Kind: EventThink, Turn: turn, Persona: p.Name,
@@ -498,6 +509,9 @@ func (d *Driver) runTurn(ctx context.Context, p *Persona) bool {
 		if action.Module == "moderation" && action.Op == "vote" {
 			d.noteVoted(p, req)
 		}
+		if action.Module == "community" && action.Op == "vote" {
+			d.noteCheckVoted(p, req)
+		}
 		// post.repost is idempotent at the engine (one row per
 		// post+reposter pair); the dedup only saves the model from
 		// spending turns repeating itself.
@@ -526,6 +540,21 @@ func (d *Driver) runTurn(ctx context.Context, p *Persona) bool {
 	_ = d.log.Append(ev)
 
 	summary := fmt.Sprintf("%s.%s", action.Module, action.Op)
+	if err == nil && action.Module == "wiki" && action.Op == "publish" {
+		// The fact-check flow's chain link: a later turn's
+		// post.attachContext needs exactly this revision id, and the
+		// model has no other surface that carries it.
+		var r struct {
+			Revision struct {
+				ID   string `json:"id"`
+				DTag string `json:"dTag"`
+			} `json:"revision"`
+		}
+		if json.Unmarshal(ev.Response, &r) == nil && r.Revision.ID != "" {
+			summary = fmt.Sprintf("wiki.publish (your article %q, revision %s — attach it with post.attachContext)",
+				r.Revision.DTag, r.Revision.ID)
+		}
+	}
 	if err != nil {
 		summary += " (failed: " + err.Error() + ")"
 	}

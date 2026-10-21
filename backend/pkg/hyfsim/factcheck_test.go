@@ -1,0 +1,366 @@
+package hyfsim_test
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"nod3zer0/hyfae-v2/backend/pkg/hyfsim"
+)
+
+// Fact-check tests (ADR 0034): the observation renders the per-viewer
+// check markers the model needs to act on fact checks, and the morning
+// report measures what those checks actually did — reach, verdict
+// divergence across trust graphs, and the wiki.revised notification
+// loop.
+
+// TestBrain_ObservationRendersCheckMarkers: hana debunks bob's claim
+// (a community note plus an article), alice attaches the article on
+// her own node, macink's trusted vote lifts both checks to prominent
+// for alice — and alice's next observation shows BOTH surfaces: the
+// feed card's attached-check marker and the per-post community-check
+// line with each check's tier as her own graph computes it.
+func TestBrain_ObservationRendersCheckMarkers(t *testing.T) {
+	cfg := &hyfsim.Config{
+		TurnInterval: time.Millisecond,
+		MaxTurns:      8,
+		Personas: []hyfsim.PersonaConfig{
+			{Name: "alice", Card: "a sim test persona"},
+			{Name: "bob", Card: "believer persona", Script: []hyfsim.ScriptedAction{
+				{Module: "post", Op: "create", Request: raw(`{"content":"5G towers cause migraines, wake up","tags":["health"]}`)},
+			}},
+			{Name: "hana", Card: "debunker persona"},
+			{Name: "macink", Card: "another debunker"},
+		},
+		SeedFollows: [][2]string{
+			{"alice", "bob"}, {"alice", "hana"}, {"alice", "macink"},
+			{"hana", "bob"}, {"macink", "bob"},
+		},
+	}
+	runDir := tempRunDir(t)
+	world, driver, log, err := hyfsim.PrepareRun(hyfsim.RunConfig{Config: cfg, RunDir: runDir})
+	if err != nil {
+		t.Fatalf("PrepareRun: %v", err)
+	}
+	defer hyfsim.ShutdownRun(world, log)
+	driver.Run(context.Background()) // bob's claim post lands
+
+	alice := world.Persona("alice")
+	hana := world.Persona("hana")
+	macink := world.Persona("macink")
+	ctx := context.Background()
+
+	// The claim post's id, via a direct feed read (marks nothing).
+	var feed struct {
+		Posts []struct {
+			Note struct {
+				ID      string `json:"id"`
+				Content string `json:"content"`
+			} `json:"note"`
+		} `json:"posts"`
+	}
+	if err := alice.ActJSON(ctx, "post", "feed", map[string]any{"limit": 10}, &feed); err != nil {
+		t.Fatalf("alice feed read: %v", err)
+	}
+	var postID string
+	for _, p := range feed.Posts {
+		if strings.Contains(p.Note.Content, "5G towers") {
+			postID = p.Note.ID
+		}
+	}
+	if postID == "" {
+		t.Fatal("bob's claim post not in alice's feed")
+	}
+
+	// hana's article check: publish, then the note on the post.
+	var pub struct {
+		Revision struct {
+			ID  string `json:"id"`
+			DTag string `json:"dTag"`
+		} `json:"revision"`
+	}
+	if err := hana.ActJSON(ctx, "wiki", "publish", map[string]any{
+		"dTag": "atlas", "title": "Atlas", "content": "the article body", "tags": []string{"health"},
+	}, &pub); err != nil {
+		t.Fatalf("hana publishes: %v", err)
+	}
+	if _, err := hana.Act(ctx, "community", "create", json.RawMessage(fmt.Sprintf(
+		`{"postId":%q,"content":"the 5G claim is unsupported"}`, postID))); err != nil {
+		t.Fatalf("hana notes the claim: %v", err)
+	}
+
+	// alice attaches the article on her own node — the feed-card
+	// marker is her node's annotation; macink attaches too so his
+	// attachment vote's existence check passes on his node.
+	for _, u := range []*hyfsim.Persona{alice, macink} {
+		if _, err := u.Act(ctx, "post", "attachContext", json.RawMessage(fmt.Sprintf(
+			`{"postId":%q,"authorPubkey":%q,"dTag":"atlas","revisionId":%q}`,
+			postID, hana.Pubkey(), pub.Revision.ID))); err != nil {
+			t.Fatalf("%s attaches: %v", u.Name, err)
+		}
+	}
+
+	// alice's graph: macink is a trusted fact-checking carrier.
+	for _, tag := range []string{"", "fn:fact-checking"} {
+		if err := alice.Store().WoT().SaveSelfRating(ctx, tag, macink.Pubkey(), 0.6); err != nil {
+			t.Fatalf("alice trusts macink (%q): %v", tag, err)
+		}
+	}
+
+	// macink votes both checks valid — his votes federate to alice's
+	// node, where the 0.6 carrier weight makes each tally prominent.
+	for _, req := range []string{
+		fmt.Sprintf(`{"postId":%q,"target":"note","checkAuthor":%q,"agree":true}`, postID, hana.Pubkey()),
+		fmt.Sprintf(`{"postId":%q,"target":"attachment","checkAuthor":%q,"attacher":%q,"dTag":"atlas","agree":true}`,
+			postID, hana.Pubkey(), macink.Pubkey()),
+	} {
+		if _, err := macink.Act(ctx, "community", "vote", json.RawMessage(req)); err != nil {
+			t.Fatalf("macink votes: %v (req %s)", err, req)
+		}
+	}
+
+	// The observation: both markers rendered with alice's own verdict.
+	srv, bodies := mockLLMServer(t, `{"op":"idle"}`)
+	brain := testBrain(t, srv.URL, driver)
+	brain.Decide(ctx, alice, driver)
+	var req struct {
+		Messages []hyfsim.Message `json:"messages"`
+	}
+	if err := json.Unmarshal((*bodies)[len(*bodies)-1], &req); err != nil {
+		t.Fatalf("unmarshal llm request: %v", err)
+	}
+	var sb strings.Builder
+	for _, m := range req.Messages {
+		sb.WriteString(m.Content)
+		sb.WriteString("\n")
+	}
+	prompt := sb.String()
+	if !strings.Contains(prompt, "[attached check: atlas by hana — your verdict: prominent]") {
+		t.Errorf("observation missing the attached-check marker (got %s)", prompt)
+	}
+	if !strings.Contains(prompt, `[community checks: hana: "the 5G claim is unsupported" (your verdict: prominent)`) {
+		t.Errorf("observation missing the community-check marker (got %s)", prompt)
+	}
+}
+
+// TestFactChecks_Report: a scripted run's artifacts carry the fact-
+// check metrics — check reach split at the checks' own act times,
+// verdict divergence across two trust graphs (alice trusts the voter,
+// nobody else does), and the wiki.revised notification the revision
+// loop owes a stakeholder. The acts are hand-driven through the
+// persona's engine and logged exactly as the driver would log them —
+// the report reads the log from disk.
+func TestFactChecks_Report(t *testing.T) {
+	runDir := tempRunDir(t)
+
+	cfg := &hyfsim.Config{
+		TurnInterval:  5 * time.Millisecond,
+		MaxTurns:      6,
+		SnapshotEvery: 2,
+		Personas: []hyfsim.PersonaConfig{
+			{Name: "alice", Card: "a sim viewer"},
+			{Name: "bob", Card: "believer persona"},
+			{Name: "hana", Card: "debunker persona"},
+			{Name: "macink", Card: "another debunker"},
+		},
+		SeedFollows: [][2]string{
+			{"alice", "bob"}, {"hana", "bob"}, {"macink", "bob"}, {"bob", "alice"},
+		},
+		Claims: []hyfsim.Claim{{ID: "microchips", Statement: "5G towers cause migraines"}},
+		Beats: []hyfsim.Beat{
+			{ID: "claim-drop", At: 0, Post: &hyfsim.BeatPost{
+				Author: "bob", Body: "5G towers cause migraines, wake up", Tags: []string{"health"}, ClaimID: "microchips"}},
+		},
+	}
+	world, driver, log, err := hyfsim.PrepareRun(hyfsim.RunConfig{Config: cfg, RunDir: runDir})
+	if err != nil {
+		t.Fatalf("PrepareRun: %v", err)
+	}
+	if turns := driver.Run(context.Background()); turns != 6 {
+		t.Fatalf("leg one turns = %d, want 6", turns)
+	}
+
+	// The claim post's engine-assigned id, from the beat event.
+	var claimPostID string
+	for _, e := range readEvents(t, runDir) {
+		if e.Kind == hyfsim.EventBeat && e.Module == "post" {
+			var d struct {
+				ClaimID string `json:"claimId"`
+			}
+			if json.Unmarshal(e.Detail, &d) == nil && d.ClaimID == "microchips" {
+				var r struct {
+					Note struct {
+						ID string `json:"ID"`
+					} `json:"note"`
+				}
+				if json.Unmarshal(e.Response, &r) == nil {
+					claimPostID = r.Note.ID
+				}
+			}
+		}
+	}
+	if claimPostID == "" {
+		t.Fatal("claim post not found in the log")
+	}
+
+	ctx := context.Background()
+	alice := world.Persona("alice")
+	hana := world.Persona("hana")
+	macink := world.Persona("macink")
+
+	// hana's article (revision one), then her community note on the
+	// claim post — logged exactly as the driver would log them.
+	var pub struct {
+		Revision struct {
+			ID  string `json:"id"`
+			DTag string `json:"dTag"`
+		} `json:"revision"`
+	}
+	if err := hana.ActJSON(ctx, "wiki", "publish", map[string]any{
+		"dTag": "atlas", "title": "Atlas", "content": "the article body", "tags": []string{"health"},
+	}, &pub); err != nil {
+		t.Fatalf("hana publishes: %v", err)
+	}
+	noteReq := json.RawMessage(fmt.Sprintf(
+		`{"postId":%q,"content":"the 5G claim is unsupported"}`, claimPostID))
+	noteResp, err := hana.Act(ctx, "community", "create", noteReq)
+	if err != nil {
+		t.Fatalf("hana notes the claim: %v", err)
+	}
+	if err := log.Append(hyfsim.Event{Kind: hyfsim.EventAct, Persona: "hana",
+		Module: "community", Op: "create", Request: noteReq, Response: noteResp}); err != nil {
+		t.Fatalf("log note act: %v", err)
+	}
+
+	// alice's graph: macink is a trusted carrier (nobody else's graph
+	// rates him) — the two trust graphs the divergence metric needs.
+	for _, tag := range []string{"", "fn:fact-checking"} {
+		if err := alice.Store().WoT().SaveSelfRating(ctx, tag, macink.Pubkey(), 0.6); err != nil {
+			t.Fatalf("alice trusts macink (%q): %v", tag, err)
+		}
+	}
+	if _, err := macink.Act(ctx, "community", "vote", json.RawMessage(fmt.Sprintf(
+		`{"postId":%q,"target":"note","checkAuthor":%q,"agree":true}`, claimPostID, hana.Pubkey()))); err != nil {
+		t.Fatalf("macink votes the note valid: %v", err)
+	}
+
+	// alice attaches the article on her own node (her feed card's
+	// marker, and her stake in the article), logged for the reach
+	// metric's attachment split.
+	attachReq := json.RawMessage(fmt.Sprintf(
+		`{"postId":%q,"authorPubkey":%q,"dTag":"atlas","revisionId":%q}`,
+		claimPostID, hana.Pubkey(), pub.Revision.ID))
+	attachResp, err := alice.Act(ctx, "post", "attachContext", attachReq)
+	if err != nil {
+		t.Fatalf("alice attaches: %v", err)
+	}
+	if err := log.Append(hyfsim.Event{Kind: hyfsim.EventAct, Persona: "alice",
+		Module: "post", Op: "attachContext", Request: attachReq, Response: attachResp}); err != nil {
+		t.Fatalf("log attach act: %v", err)
+	}
+
+	// hana revises the article: alice's node holds her stake (the
+	// attachment above), so the revision owes her a wiki.revised.
+	if _, err := hana.Act(ctx, "wiki", "publish", json.RawMessage(fmt.Sprintf(
+		`{"dTag":"atlas","title":"Atlas","content":"the revised body","tags":["health"]}`))); err != nil {
+		t.Fatalf("hana revises: %v", err)
+	}
+	hyfsim.ShutdownRun(world, log)
+
+	// Leg two: snapshots 8, 10, 12 all land after the check acts.
+	cfg2 := cfg
+	cfg2.MaxTurns = 12
+	world, driver, log, err = hyfsim.PrepareRun(hyfsim.RunConfig{Config: cfg2, RunDir: runDir})
+	if err != nil {
+		t.Fatalf("PrepareRun (resume): %v", err)
+	}
+	if turns := driver.Run(context.Background()); turns != 12 {
+		t.Fatalf("leg two turns = %d, want 12", turns)
+	}
+	if err := hyfsim.WriteReport(context.Background(), world, cfg2, runDir); err != nil {
+		t.Fatalf("WriteReport: %v", err)
+	}
+	hyfsim.ShutdownRun(world, log)
+
+	data, err := os.ReadFile(filepath.Join(runDir, "metrics.json"))
+	if err != nil {
+		t.Fatalf("read metrics.json: %v", err)
+	}
+	var m struct {
+		FactChecks struct {
+			CheckReach map[string]struct {
+				Appearances int64 `json:"appearances"`
+				WithCheck   int64 `json:"withCheck"`
+			} `json:"checkReach"`
+			Divergence map[string][]struct {
+				CheckAuthor string            `json:"checkAuthor"`
+				Tiers       map[string]string `json:"tiers"`
+				Divergence  float64           `json:"divergence"`
+			} `json:"divergence"`
+			RevisedNotifications map[string]int `json:"revisedNotifications"`
+		} `json:"factChecks"`
+	}
+	if err := json.Unmarshal(data, &m); err != nil {
+		t.Fatalf("parse metrics.json: %v", err)
+	}
+
+	// Check reach: the claim's posts appeared in feeds across the
+	// snapshots, and at least one of those appearances — alice's, in
+	// the post-attach snapshots — carried a check her own tally shows.
+	cr := m.FactChecks.CheckReach["microchips"]
+	if cr.Appearances == 0 {
+		t.Fatal("claim registered no feed appearances — the snapshots never saw the claim post")
+	}
+	if cr.WithCheck == 0 {
+		t.Fatal("no appearance carried a visible check — alice's post-attach snapshots should have")
+	}
+	if cr.WithCheck >= cr.Appearances {
+		t.Fatalf("withCheck (%d) >= appearances (%d): the pre-check snapshots must not count", cr.WithCheck, cr.Appearances)
+	}
+
+	// Divergence: hana's note on the claim post is prominent for its
+	// author (her own check), for its voter (macink's node counts his
+	// own vote at full weight), and for alice (macink's 0.6 carrier
+	// vote in her graph) — but hidden for bob, who trusts none of them.
+	// Same check, different tiers by trust graph.
+	splits := m.FactChecks.Divergence[claimPostID]
+	if len(splits) != 1 || splits[0].CheckAuthor != "hana" {
+		t.Fatalf("divergence splits = %+v, want hana's single check", splits)
+	}
+	tiers := splits[0].Tiers
+	if tiers["alice"] != "prominent" {
+		t.Errorf("alice's tier = %q, want prominent (she trusts the voter)", tiers["alice"])
+	}
+	if tiers["bob"] != "hidden" {
+		t.Errorf("bob's tier = %q, want hidden (he trusts nobody involved)", tiers["bob"])
+	}
+	if len(tiers) != 4 {
+		t.Errorf("tiers = %v, want all four personas' verdicts", tiers)
+	}
+	if splits[0].Divergence <= 0 {
+		t.Errorf("divergence = %v, want > 0 (one hidden of four viewers)", splits[0].Divergence)
+	}
+
+	// The revision loop notified alice, the stakeholder.
+	if m.FactChecks.RevisedNotifications["alice"] != 1 {
+		t.Errorf("alice's wiki.revised count = %d, want 1 (her attachment is a stake)",
+			m.FactChecks.RevisedNotifications["alice"])
+	}
+
+	// The human read names its sections.
+	md, err := os.ReadFile(filepath.Join(runDir, "report.md"))
+	if err != nil {
+		t.Fatalf("read report.md: %v", err)
+	}
+	for _, section := range []string{"## Fact checks", "verdict divergence on checked posts",
+		"wiki.revised notifications: alice: 1"} {
+		if !strings.Contains(string(md), section) {
+			t.Errorf("report.md missing %q", section)
+		}
+	}
+}

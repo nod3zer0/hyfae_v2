@@ -263,6 +263,101 @@ func TestResolveVoteLabeler(t *testing.T) {
 	}
 }
 
+func TestCheckVoteDedup(t *testing.T) {
+	d := NewDriver(nil, &Config{}, nil, nil)
+	p := &Persona{Name: "jana"}
+	req := json.RawMessage(`{"postId":"abc","target":"note","checkAuthor":"vvv","agree":true}`)
+	elsewhere := json.RawMessage(`{"postId":"def","target":"note","checkAuthor":"vvv","agree":true}`)
+	otherCheck := json.RawMessage(`{"postId":"abc","target":"attachment","checkAuthor":"www","dTag":"atlas","attacher":"xxx","agree":false}`)
+
+	if d.alreadyCheckVoted(p, "community", "vote", req) {
+		t.Fatal("fresh driver remembers a check vote that never happened")
+	}
+	d.noteCheckVoted(p, req)
+	if !d.alreadyCheckVoted(p, "community", "vote", req) {
+		t.Fatal("repeat vote on the same check not deduped")
+	}
+	if d.alreadyCheckVoted(p, "community", "vote", elsewhere) {
+		t.Fatal("dedup bled across posts")
+	}
+	if d.alreadyCheckVoted(p, "community", "vote", otherCheck) {
+		t.Fatal("voting on a different check is a distinct judgment — no dedup")
+	}
+	otherPerson := &Persona{Name: "macink"}
+	if d.alreadyCheckVoted(otherPerson, "community", "vote", req) {
+		t.Fatal("one persona's vote silenced another's")
+	}
+	if d.alreadyCheckVoted(p, "moderation", "vote", req) {
+		t.Fatal("dedup applies outside community.vote")
+	}
+	if d.alreadyCheckVoted(p, "community", "vote", json.RawMessage(`{"target":"note"}`)) {
+		t.Fatal("postless vote must pass through un-deduped")
+	}
+}
+
+func TestResolveCheckFields(t *testing.T) {
+	vid, err := identity.Generate()
+	if err != nil {
+		t.Fatalf("identity.Generate: %v", err)
+	}
+	voter, err := identity.Generate()
+	if err != nil {
+		t.Fatalf("identity.Generate: %v", err)
+	}
+	world := &World{personas: []*Persona{
+		{Name: "hana", identity: vid},
+		{Name: "macink", identity: voter},
+	}}
+	d := NewDriver(world, &Config{}, nil, nil)
+	pid, err := identity.Generate()
+	if err != nil {
+		t.Fatalf("identity.Generate: %v", err)
+	}
+	p := &Persona{Name: "jana", identity: pid}
+
+	got := d.resolveCheckFields(p, "community", "vote", json.RawMessage(
+		`{"postId":"abc","target":"note","checkAuthor":"hana","agree":true}`))
+	var m map[string]any
+	if err := json.Unmarshal(got, &m); err != nil {
+		t.Fatalf("resolved request is not JSON: %s", got)
+	}
+	if m["checkAuthor"] != vid.Signer.Pubkey() {
+		t.Fatalf("checkAuthor = %v, want hana's pubkey", m["checkAuthor"])
+	}
+	if m["postId"] != "abc" || m["agree"] != true {
+		t.Fatalf("resolution clobbered the request: %s", got)
+	}
+
+	// An attachment vote's attacher is always the voter's own node —
+	// a missing or "self" attacher fills with the voter's pubkey.
+	for _, attacher := range []string{`"attacher":"self",`, ``, `"attacher":"",`} {
+		req := json.RawMessage(`{"postId":"abc","target":"attachment","checkAuthor":"hana",` + attacher + `"dTag":"atlas","agree":true}`)
+		got := d.resolveCheckFields(p, "community", "vote", req)
+		var m map[string]any
+		if err := json.Unmarshal(got, &m); err != nil {
+			t.Fatalf("resolved request is not JSON: %s", got)
+		}
+		if m["attacher"] != p.Pubkey() {
+			t.Fatalf("attacher = %v, want the voter's own pubkey", m["attacher"])
+		}
+	}
+
+	// Unknown names and pubkey-shaped authors pass through untouched.
+	for _, pass := range []string{
+		`{"postId":"abc","target":"note","checkAuthor":"stranger","agree":true}`,
+		`{"postId":"abc","target":"note","checkAuthor":"` + vid.Signer.Pubkey() + `","agree":true}`,
+	} {
+		if out := string(d.resolveCheckFields(p, "community", "vote", json.RawMessage(pass))); out != pass {
+			t.Fatalf("passthrough rewritten: %s", out)
+		}
+	}
+	// Non-votes are not ours to touch.
+	note := json.RawMessage(`{"postId":"abc","content":"x"}`)
+	if out := d.resolveCheckFields(p, "community", "create", note); string(out) != string(note) {
+		t.Fatal("a community.create request was rewritten")
+	}
+}
+
 func TestDropRequestField(t *testing.T) {
 	got, ok := dropRequestField(json.RawMessage(`{"rootId":"a","parentId":"b","content":"c"}`), "parentId")
 	if !ok {

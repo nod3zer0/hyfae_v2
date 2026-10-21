@@ -181,6 +181,11 @@ func (b *LLMBrain) observe(ctx context.Context, p *Persona, d *Driver) string {
 			RepostedBySelf bool    `json:"repostedBySelf"`
 			Resurfaced     bool    `json:"resurfaced"`
 			NewComments    int     `json:"newComments"`
+			AttachedCheck  *struct {
+				AuthorPubkey string `json:"authorPubkey"`
+				DTag         string `json:"dTag"`
+				Tier         string `json:"tier"`
+			} `json:"attachedCheck"`
 		} `json:"posts"`
 	}
 	// The composed viewport (ADR 0033): the feed request carries rank
@@ -243,7 +248,25 @@ func (b *LLMBrain) observe(ctx context.Context, p *Persona, d *Driver) string {
 		if post.Blurred {
 			compass += " [your walk blurs this: an applied content warning]"
 		}
+		// The attached-check marker (ADR 0034): the top article check
+		// on the post as this persona's own tally ranks it — the
+		// per-viewer verdict reaching the persona at feed level, not
+		// only when they open the post. Tier "hidden" still shows
+		// (presence is a fact; the verdict is the judgment); an empty
+		// tier means the community tally was unavailable.
+		if post.AttachedCheck != nil {
+			who := post.AttachedCheck.AuthorPubkey
+			if name := d.world.personaName(who); name != "" {
+				who = name
+			}
+			verdict := post.AttachedCheck.Tier
+			if verdict == "" {
+				verdict = "unknown"
+			}
+			compass += fmt.Sprintf(" [attached check: %s by %s — your verdict: %s]", post.AttachedCheck.DTag, who, verdict)
+		}
 		compass += b.verdictMarker(ctx, p, d, post.Note.ID)
+		compass += b.checkMarker(ctx, p, d, post.Note.ID)
 		fmt.Fprintf(&sb, "%d. [%s] %s (tags: %s)%s\n    %q\n",
 			i+1, post.Note.ID, who, strings.Join(post.Note.Tags, ", "), compass, clip(post.Note.Content, 140))
 		if post.Resurfaced {
@@ -389,13 +412,48 @@ func (b *LLMBrain) verdictMarker(ctx context.Context, p *Persona, d *Driver, pos
 	return sb.String()
 }
 
+// checkMarker reads one post's community notes as this persona's own
+// node tallies them (community.list, ADR 0034) and renders each with
+// its per-viewer tier — the check surface that federates, so the model
+// can see what its trust graph honors and vote accordingly. Notes the
+// viewer's tally sinks still render (tier hidden): the persona should
+// know their graph dismissed a check, not just that one exists. A
+// failed read stays quiet — the observation degrades to the
+// unannotated line rather than failing the turn.
+func (b *LLMBrain) checkMarker(ctx context.Context, p *Persona, d *Driver, postID string) string {
+	var list struct {
+		Notes []struct {
+			Note struct {
+				AuthorPubkey string `json:"authorPubkey"`
+				Content      string `json:"content"`
+			} `json:"note"`
+			Tally float64 `json:"tally"`
+			Tier  string  `json:"tier"`
+		} `json:"notes"`
+	}
+	if err := p.ActJSON(ctx, "community", "list", map[string]any{"postId": postID}, &list); err != nil || len(list.Notes) == 0 {
+		return ""
+	}
+	var sb strings.Builder
+	sb.WriteString(" [community checks:")
+	for _, n := range list.Notes {
+		who := n.Note.AuthorPubkey
+		if name := d.world.personaName(who); name != "" {
+			who = name
+		}
+		fmt.Fprintf(&sb, " %s: \"%s\" (your verdict: %s)", who, clip(n.Note.Content, 60), n.Tier)
+	}
+	sb.WriteString(" — community.vote can support or contest a check by its author's name]")
+	return sb.String()
+}
+
 // personaSystemPrompt is the persona's standing identity.
 func personaSystemPrompt(p *Persona) string {
-	return fmt.Sprintf("You are %s.\n\n%s\n\nYou are a user of a small decentralized social app. "+
+	return fmt.Sprintf("You are %s. Your own pubkey is %s — authorPubkey and attacher fields naming YOUR articles or attachments take it.\n\n%s\n\nYou are a user of a small decentralized social app. "+
 		"Each turn you see your feed and take ONE action. Stay in character; be brief; "+
 		"act like a real person, not an assistant. Moderation here is communal: when "+
 		"your feed shows an undecided flag on a post you have an opinion about, "+
-		"voting to second or dissent it (moderation.vote) is what a regular user does.", p.Name, p.Card())
+		"voting to second or dissent it (moderation.vote) is what a regular user does.", p.Name, p.Pubkey(), p.Card())
 }
 
 // turnPrompt renders one turn's decision input: memory, notable
@@ -422,6 +480,10 @@ func (b *LLMBrain) turnPrompt(p *Persona, observation, notable string) string {
 	sb.WriteString("          {\"module\":\"post\",\"op\":\"repost\",\"request\":{\"postId\":\"<id from feed>\"}} — share a post so your followers see it too; reposting the same post twice does nothing.\n")
 	sb.WriteString("          {\"module\":\"moderation\",\"op\":\"flag\",\"request\":{\"postId\":\"<id from feed>\",\"namespace\":\"ugc\",\"value\":\"spam\",\"reason\":\"why\"}} — namespace is \"ugc\", \"annotation\", or \"appreciation\"; value is the label. Known values: spam, nsfw, misinformation (false or misleading claims), spoiler, well-sourced, cw-violence and other cw-* content warnings, off-topic/<tag> (post does not belong in that tag). Other short values are allowed too.\n")
 	sb.WriteString("          {\"module\":\"moderation\",\"op\":\"vote\",\"request\":{\"postId\":\"<id from feed>\",\"labeler\":\"<flagger's name>\",\"namespace\":\"ugc\",\"value\":\"spam\",\"agree\":true}} — second (agree) or dissent (agree:false) an undecided flag shown on a feed post. labeler must be the flagger's name exactly as the post's flag line shows it — only vote on flags your feed actually shows.\n")
+	sb.WriteString("          {\"module\":\"community\",\"op\":\"create\",\"request\":{\"postId\":\"<id from feed>\",\"content\":\"a short public fact-check note on the post\"}} — leave a community check note on a post; others vote on whether it is valid.\n")
+	sb.WriteString("          {\"module\":\"wiki\",\"op\":\"publish\",\"request\":{\"dTag\":\"short-slug\",\"title\":\"...\",\"content\":\"the article body\",\"tags\":[\"...\"]}} — publish or revise a fact-check article; the revision id lands in your history for the next step.\n")
+	sb.WriteString("          {\"module\":\"post\",\"op\":\"attachContext\",\"request\":{\"postId\":\"<id from feed>\",\"authorPubkey\":\"<your pubkey>\",\"dTag\":\"<your article's dTag>\",\"revisionId\":\"<from your wiki.publish>\"}} — attach one of YOUR articles to a post as its check.\n")
+	sb.WriteString("          {\"module\":\"community\",\"op\":\"vote\",\"request\":{\"postId\":\"<id from feed>\",\"target\":\"note\",\"checkAuthor\":\"<the check author's name>\",\"agree\":true}} — vote a community check valid or not (agree:false). For an attached article check use target \"attachment\", the article's dTag, its author's name as checkAuthor, and your own pubkey as attacher.\n")
 	sb.WriteString("          {\"op\":\"idle\"} — do nothing this turn (reading is fine; not every turn needs a post).\n")
 	return sb.String()
 }
