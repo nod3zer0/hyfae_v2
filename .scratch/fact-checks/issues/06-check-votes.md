@@ -1,7 +1,7 @@
 # 06: check votes — notes and attachments voteable per-viewer
 
 Type: task
-Status: todo
+Status: done
 
 Both kinds of fact check become voteable on one question: should this
 check be connected to this post (ADR 0034, owner's Q13/Q16). Never any

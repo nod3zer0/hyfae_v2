@@ -179,6 +179,27 @@ FROM community_notes
 WHERE post_id = ?
 ORDER BY created_at ASC;
 
+-- Check votes (ADR 0034): one voter's current verdict on one check
+-- of one post. Latest-per-(post, voter, check), the community-notes
+-- guard shape: a newer vote replaces, a stale replay cannot flip a
+-- newer verdict back.
+-- name: UpsertCheckVote :exec
+INSERT INTO check_votes (post_id, voter_pubkey, target, check_author, attacher, d_tag, agree, created_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(post_id, voter_pubkey, target, check_author, attacher, d_tag) DO UPDATE SET
+    agree = excluded.agree,
+    created_at = excluded.created_at
+WHERE excluded.created_at > check_votes.created_at;
+
+-- Every voter's current verdict on every check of one post, oldest
+-- first - the tally read. Grouping and weighting happen in the
+-- module; this stays one plain keyed list.
+-- name: ListCheckVotesForPost :many
+SELECT post_id, voter_pubkey, target, check_author, attacher, d_tag, agree, created_at
+FROM check_votes
+WHERE post_id = ?
+ORDER BY created_at ASC;
+
 
 -- Discovery ring (implicit-endorsement ticket 05): stranger posts
 -- sampled by the bounded cold-start sub, flagged so the ordinary feeds

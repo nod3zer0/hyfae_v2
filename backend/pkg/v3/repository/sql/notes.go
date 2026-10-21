@@ -611,6 +611,49 @@ func (r *sqlNoteRepo) ListCommunityNotes(ctx context.Context, postID string) ([]
 	return out, nil
 }
 
+// SaveCheckVote upserts the voter's current verdict on one check. The
+// agree flag travels as a Go bool and lands as SQLite's 0/1 — the
+// no-boolean-type rule every flag-ish column follows.
+func (r *sqlNoteRepo) SaveCheckVote(ctx context.Context, v repository.CheckVote) error {
+	agree := int64(0)
+	if v.Agree {
+		agree = 1
+	}
+	return r.q.UpsertCheckVote(ctx, db.UpsertCheckVoteParams{
+		PostID:      v.PostID,
+		VoterPubkey: v.VoterPubkey,
+		Target:      v.Target,
+		CheckAuthor: v.CheckAuthor,
+		Attacher:    v.Attacher,
+		DTag:        v.DTag,
+		Agree:       agree,
+		CreatedAt:   v.CreatedAt,
+	})
+}
+
+// ListCheckVotes returns every voter's current verdict on every check
+// of one post, oldest first — the tally read's raw material.
+func (r *sqlNoteRepo) ListCheckVotes(ctx context.Context, postID string) ([]repository.CheckVote, error) {
+	rows, err := r.q.ListCheckVotesForPost(ctx, postID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]repository.CheckVote, len(rows))
+	for i, row := range rows {
+		out[i] = repository.CheckVote{
+			PostID:      row.PostID,
+			VoterPubkey: row.VoterPubkey,
+			Target:      row.Target,
+			CheckAuthor: row.CheckAuthor,
+			Attacher:    row.Attacher,
+			DTag:        row.DTag,
+			Agree:       row.Agree != 0,
+			CreatedAt:   row.CreatedAt,
+		}
+	}
+	return out, nil
+}
+
 // ─── mentions (shelf-mentions) ────────────────────────────────────────────────
 
 // ListMentionsOf returns the mentioning side as fully-loaded notes (tags

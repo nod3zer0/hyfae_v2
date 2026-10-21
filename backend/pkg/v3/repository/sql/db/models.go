@@ -18,6 +18,17 @@ type BlockedTag struct {
 	BlockedAt int64
 }
 
+type CheckVote struct {
+	PostID      string
+	VoterPubkey string
+	Target      string
+	CheckAuthor string
+	Attacher    string
+	DTag        string
+	Agree       int64
+	CreatedAt   int64
+}
+
 type CommunityNote struct {
 	PostID       string
 	AuthorPubkey string

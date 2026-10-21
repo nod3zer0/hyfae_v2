@@ -16,6 +16,7 @@ import (
 	post "nod3zer0/hyfae-v2/backend/pkg/v3/modules/post"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
 )
 
 // user bundles one identity's engine — post and community modules both
@@ -128,8 +129,8 @@ func TestCommunity_CanNoteOnAPostWithASpanAnchor(t *testing.T) {
 	if len(list.Notes) != 1 {
 		t.Fatalf("list = %+v, want exactly one note", list.Notes)
 	}
-	if list.Notes[0].Anchor == nil || list.Notes[0].Anchor.Quote != "quoted span" {
-		t.Fatalf("listed Anchor = %+v, want the anchor re-derived from the raw event", list.Notes[0].Anchor)
+	if list.Notes[0].Note.Anchor == nil || list.Notes[0].Note.Anchor.Quote != "quoted span" {
+		t.Fatalf("listed Anchor = %+v, want the anchor re-derived from the raw event", list.Notes[0].Note.Anchor)
 	}
 }
 
@@ -163,8 +164,8 @@ func TestCommunity_ReNotingReplacesThePreviousNote(t *testing.T) {
 	if len(list.Notes) != 1 {
 		t.Fatalf("list = %+v, want exactly one note after re-noting", list.Notes)
 	}
-	if list.Notes[0].Content != "second note" {
-		t.Fatalf("content = %q, want the replacing note", list.Notes[0].Content)
+	if list.Notes[0].Note.Content != "second note" {
+		t.Fatalf("content = %q, want the replacing note", list.Notes[0].Note.Content)
 	}
 }
 
@@ -188,7 +189,7 @@ func TestCommunity_TwoAuthorsEachKeepOneNote(t *testing.T) {
 	}
 	contents := map[string]bool{}
 	for _, n := range list.Notes {
-		contents[n.Content] = true
+		contents[n.Note.Content] = true
 	}
 	if !contents["bob's note"] || !contents["carol's note"] {
 		t.Fatalf("list contents = %v, want both authors' notes", contents)
@@ -221,7 +222,7 @@ func TestCommunity_StaleReplayCannotFlipANewerNoteBack(t *testing.T) {
 
 	var list community.ListResponse
 	bob.handle(t, "community", "list", community.ListRequest{PostID: postID}, &list)
-	if len(list.Notes) != 1 || list.Notes[0].Content != "current note" {
+	if len(list.Notes) != 1 || list.Notes[0].Note.Content != "current note" {
 		t.Fatalf("list = %+v, want the newer note to survive the stale replay", list.Notes)
 	}
 }
@@ -262,5 +263,206 @@ func TestCommunity_IngestDropsADTaglessEvent(t *testing.T) {
 	alice.handle(t, "community", "list", community.ListRequest{PostID: postID}, &list)
 	if len(list.Notes) != 0 {
 		t.Fatalf("list = %+v, want the d-tag-less event dropped on ingest", list.Notes)
+	}
+}
+
+// TestCommunity_CheckVotesTierNotesPerViewer pins ADR 0034's note
+// votes: a below-threshold voter leaves the note plain, a trusted
+// voter lifts it prominent, a no-trust viewer sees it hidden — the
+// same votes, different verdicts per viewer. Agree votes accrue
+// fn:fact-checking on the voter's node (check author up a full step,
+// voter's own skill a skill step) and, gated and scaled by overall
+// trust, on the viewing node too. The post itself never changes.
+func TestCommunity_CheckVotesTierNotesPerViewer(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)  // post author
+	bob := newUser(t, net)    // note author: the check
+	carol := newUser(t, net)  // voter dave trusts
+	eve := newUser(t, net)    // voter dave's weight for is pruned away
+	dave := newUser(t, net)   // the viewer
+	frank := newUser(t, net)  // a viewer with no trust at all
+
+	postID := publishPost(t, alice, "a claim that needs checking")
+	bob.handle(t, "community", "create", community.CreateRequest{
+		PostID: postID, Content: "the claim misstates the study",
+	}, nil)
+
+	// dave's OVERALL trust opens the foreign-accrual gate at INGEST
+	// time — it must exist before the vote arrives. The carrier
+	// weight (fn:fact-checking) is read at tally time instead.
+	ctx := context.Background()
+	if err := dave.store.WoT().SaveSelfRating(ctx, "", carol.pubkey(), 0.6); err != nil {
+		t.Fatalf("save overall trust: %v", err)
+	}
+
+	carol.handle(t, "community", "vote", community.VoteRequest{
+		PostID: postID, Target: "note", CheckAuthor: bob.pubkey(), Agree: true,
+	}, nil)
+	eve.handle(t, "community", "vote", community.VoteRequest{
+		PostID: postID, Target: "note", CheckAuthor: bob.pubkey(), Agree: true,
+	}, nil)
+
+	// dave's fn:fact-checking weight for eve (0.05) sits below the
+	// engine's own pruning floor: it reads as nothing, so eve's vote
+	// does not move the note — a below-threshold voter is not
+	// evidence.
+	var list community.ListResponse
+	dave.handle(t, "community", "list", community.ListRequest{PostID: postID}, &list)
+	if len(list.Notes) != 1 {
+		t.Fatalf("dave's list = %+v, want the one note", list.Notes)
+	}
+	if list.Notes[0].Tier != "hidden" || list.Notes[0].Tally != 0 {
+		t.Fatalf("dave's verdict = %+v, want hidden at 0 (eve's weight pruned)", list.Notes[0])
+	}
+
+	// dave trusts carol's fact-checking (0.5, a trusted carrier): the
+	// note lifts from hidden to prominent.
+	if err := dave.store.WoT().SaveSelfRating(ctx, "fn:fact-checking", carol.pubkey(), 0.5); err != nil {
+		t.Fatalf("save carol's carrier weight: %v", err)
+	}
+	dave.handle(t, "community", "list", community.ListRequest{PostID: postID}, &list)
+	if list.Notes[0].Tier != "prominent" || list.Notes[0].Tally != 0.5 {
+		t.Fatalf("dave's verdict = %+v, want prominent at 0.5", list.Notes[0])
+	}
+
+	// frank trusts nobody: the same votes leave the note hidden for
+	// him — the verdict is per-viewer, never a global one.
+	frank.handle(t, "community", "list", community.ListRequest{PostID: postID}, &list)
+	if list.Notes[0].Tier != "hidden" || list.Notes[0].Tally != 0 {
+		t.Fatalf("frank's verdict = %+v, want hidden at 0 (no trust, no weight)", list.Notes[0])
+	}
+
+	// eve's own vote counts at weight 1 for eve herself.
+	eve.handle(t, "community", "list", community.ListRequest{PostID: postID}, &list)
+	if list.Notes[0].Tier != "prominent" || list.Notes[0].Tally != 1 {
+		t.Fatalf("eve's verdict = %+v, want prominent at 1 (own vote, weight 1)", list.Notes[0])
+	}
+
+	// Accrual on carol's node: her agree moved bob's fn:fact-checking
+	// standing a full step (global and per-tag), and her own skill a
+	// skill step.
+	engineC, err := wot.Rehydrate(ctx, carol.store.WoT())
+	if err != nil {
+		t.Fatalf("rehydrate carol's graph: %v", err)
+	}
+	if s, _ := engineC.GetScore("fn:fact-checking", bob.pubkey()); s != 0.2 {
+		t.Fatalf("bob's global axis on carol's node = %v, want 0.2", s)
+	}
+	if s, _ := engineC.GetScore("fn:fact-checking:golang", bob.pubkey()); s != 0.2 {
+		t.Fatalf("bob's per-tag axis on carol's node = %v, want 0.2", s)
+	}
+	if s, _ := engineC.GetScore("fn:fact-checking", carol.pubkey()); s != 0.1 {
+		t.Fatalf("carol's own skill axis = %v, want 0.1", s)
+	}
+	// On dave's node the same vote moved bob a SCALED step: overall
+	// trust 0.6 scales to 0.8, so 0.2*0.8 = 0.16. eve's vote applied
+	// nothing (no overall trust to open the gate).
+	engineD, err := wot.Rehydrate(ctx, dave.store.WoT())
+	if err != nil {
+		t.Fatalf("rehydrate dave's graph: %v", err)
+	}
+	if s, _ := engineD.GetScore("fn:fact-checking", bob.pubkey()); s < 0.1599 || s > 0.1601 {
+		t.Fatalf("bob's global axis on dave's node = %v, want 0.16 (scaled by foreign trust)", s)
+	}
+
+	// The post itself is untouched (ADR 0034's hard rule): it still
+	// feeds for dave, votes and all.
+	var feed post.FeedResponse
+	dave.handle(t, "post", "feed", post.FeedRequest{Tag: "golang"}, &feed)
+	found := false
+	for _, p := range feed.Posts {
+		if p.Note.ID == postID {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("the voted-on post left dave's feed - a check vote must never touch the post")
+	}
+}
+
+// TestCommunity_DisagreeSinksAnAttachment pins ADR 0034's attachment
+// votes through post.getContext: an agreed attachment shows, a net
+// disagreement sinks it below the gate for that viewer — the
+// connection being judged is the fit between the ARTICLE and the
+// post, whichever node attached it.
+func TestCommunity_DisagreeSinksAnAttachment(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net) // post author
+	carol := newUser(t, net) // article author
+	dave := newUser(t, net)  // the viewer
+	frank := newUser(t, net) // agrees
+	gina := newUser(t, net)  // disagrees
+
+	postID := publishPost(t, alice, "a post needing context")
+
+	// The article, attached on the viewer's node and on each voter's
+	// node — attachment rows are node-local (each node its own
+	// attacher pubkey), which is exactly why the tally keys on the
+	// article coordinates, not the attacher.
+	ctx := context.Background()
+	for _, u := range []*user{dave, frank, gina} {
+		rev := repository.WikiRevision{
+			ID: "rev-atlas", DTag: "atlas", Title: "Atlas",
+			Content: "the article body", AuthorPubkey: carol.pubkey(), CreatedAt: 1000,
+		}
+		if err := u.store.Wiki().SaveRevision(ctx, rev); err != nil {
+			t.Fatalf("save revision: %v", err)
+		}
+		u.handle(t, "post", "attachContext", post.AttachContextRequest{
+			PostID: postID, AuthorPubkey: carol.pubkey(), DTag: "atlas", RevisionID: "rev-atlas",
+		}, nil)
+	}
+
+	// dave's trust: overall opens both voters' ingest gates,
+	// fn:fact-checking sets their carrier weights (frank 0.6, gina
+	// 0.7 — her disagreement outweighs his agreement).
+	for _, tv := range []struct {
+		voter  *user
+		weight float64
+	}{
+		{frank, 0.6},
+		{gina, 0.7},
+	} {
+		if err := dave.store.WoT().SaveSelfRating(ctx, "", tv.voter.pubkey(), tv.weight); err != nil {
+			t.Fatalf("save overall trust: %v", err)
+		}
+		if err := dave.store.WoT().SaveSelfRating(ctx, "fn:fact-checking", tv.voter.pubkey(), tv.weight); err != nil {
+			t.Fatalf("save carrier weight: %v", err)
+		}
+	}
+
+	frank.handle(t, "community", "vote", community.VoteRequest{
+		PostID: postID, Target: "attachment", CheckAuthor: carol.pubkey(),
+		Attacher: frank.pubkey(), DTag: "atlas", Agree: true,
+	}, nil)
+
+	var got post.GetContextResponse
+	dave.handle(t, "post", "getContext", post.GetContextRequest{PostID: postID}, &got)
+	if len(got.Contexts) != 1 {
+		t.Fatalf("contexts after the agree = %d, want the attachment shown", len(got.Contexts))
+	}
+
+	gina.handle(t, "community", "vote", community.VoteRequest{
+		PostID: postID, Target: "attachment", CheckAuthor: carol.pubkey(),
+		Attacher: gina.pubkey(), DTag: "atlas", Agree: false,
+	}, nil)
+
+	// Net tally 0.6 - 0.7 = -0.1: hidden, the teaser drops — for
+	// dave. The article itself, and the post, are untouched.
+	dave.handle(t, "post", "getContext", post.GetContextRequest{PostID: postID}, &got)
+	if len(got.Contexts) != 0 {
+		t.Fatalf("contexts after the disagree = %d, want the sunk attachment dropped", len(got.Contexts))
+	}
+
+	var feed post.FeedResponse
+	dave.handle(t, "post", "feed", post.FeedRequest{Tag: "golang"}, &feed)
+	found := false
+	for _, p := range feed.Posts {
+		if p.Note.ID == postID {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("the post left dave's feed - a check vote must never touch the post")
 	}
 }

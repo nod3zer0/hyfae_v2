@@ -102,7 +102,27 @@ _None._
 
 | Field | Type |
 |---|---|
-| `notes` | `[]repository.CommunityNote` |
+| `notes` | `[]community.NoteVerdict` |
+
+### community.vote
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `postId` | `string` |
+| `target` | `string` |
+| `checkAuthor` | `string` |
+| `attacher` | `string` |
+| `dTag` | `string` |
+| `agree` | `bool` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `vote` | `repository.CheckVote` |
+| `published` | `bool` |
 
 ## dm
 

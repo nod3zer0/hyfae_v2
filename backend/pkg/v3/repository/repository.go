@@ -349,6 +349,17 @@ type NoteRepository interface {
 	// ListMentionsOf applies to orphaned references).
 	ListCommunityNotes(ctx context.Context, postID string) ([]CommunityNote, error)
 
+	// --- Check votes (ADR 0034) ---
+
+	// SaveCheckVote upserts one voter's current verdict on one check
+	// of one post. Latest-per-(post, voter, check): a re-vote replaces,
+	// a stale replay of an older one is ignored.
+	SaveCheckVote(ctx context.Context, v CheckVote) error
+	// ListCheckVotes returns every voter's current verdict on every
+	// check of one post, oldest first. Grouping, per-viewer weighting,
+	// and tiering happen in the module — this is the plain keyed list.
+	ListCheckVotes(ctx context.Context, postID string) ([]CheckVote, error)
+
 	// --- Static embeddings (tag-suggestion ticket 01) ---
 
 	// SaveEmbedding records noteID's embedding vector, replacing any
@@ -425,6 +436,27 @@ type CommunityNote struct {
 	// verbatim so a peer backfilling this node's community notes serves
 	// it self-verifying (the same rule wiki revisions carry).
 	RawEvent []byte `json:"rawEvent"`
+}
+
+// CheckVote is one voter's current verdict on whether one fact check
+// belongs to one post (ADR 0034). The check is either a community
+// note (Target "note", CheckAuthor = the note's author) or an attached
+// article (Target "attachment", CheckAuthor = the article's author,
+// Attacher and DTag completing the coordinates). The vote answers
+// exactly one question — does this check belong here? — and never has
+// any post-level effect: flags stay the one post-moderation concept.
+type CheckVote struct {
+	PostID      string `json:"postId"`
+	VoterPubkey string `json:"voterPubkey"`
+	// Target is "note" or "attachment".
+	Target      string `json:"target"`
+	CheckAuthor string `json:"checkAuthor"`
+	// Attacher and DTag carry the attachment coordinates; empty on a
+	// note vote.
+	Attacher  string `json:"attacher"`
+	DTag      string `json:"dTag"`
+	Agree     bool   `json:"agree"`
+	CreatedAt int64  `json:"createdAt"`
 }
 
 // PostLabel is one labeler's current kind:1985 NIP-32 label on one post

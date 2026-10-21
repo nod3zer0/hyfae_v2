@@ -116,6 +116,14 @@ type Post struct {
 	// package); nil in an engine without moderation, where tag feeds
 	// render exactly as before.
 	detacher labelDetacher
+	// checks is the community seam behind ADR 0034's check votes: the
+	// per-viewer tally and tier of each attached-article check on a
+	// post, so getContext can drop hidden-tier attachments and order
+	// the rest by support. All basic types in the interface — the
+	// labelDetacher rule: post never imports the community package.
+	// Nil in an engine without community; attachments then render
+	// exactly as before.
+	checks checkTallier
 	// effects is the moderation seam's full per-viewer verdict (hide,
 	// blur, detach in one weighted pass — ADR 0030's honored flags):
 	// resolved from the same moderation sibling as detacher, nil in an
@@ -143,6 +151,15 @@ type Post struct {
 // TrustApplier pattern).
 type labelDetacher interface {
 	DetachedTags(ctx context.Context, postID string) map[string]bool
+}
+
+// checkTallier is the community module's per-viewer check-verdict
+// surface (ADR 0034): per-article tallies and tiers for one post's
+// attached-article checks, keyed by the article coordinates.
+// repository types, not community ones, so no feature-module import —
+// the labelDetacher rule.
+type checkTallier interface {
+	AttachmentVerdicts(ctx context.Context, postID string) (map[repository.ArticleRef]float64, map[repository.ArticleRef]string, error)
 }
 
 // feedEffectsProvider is the widened moderation seam (ADR 0030): the
@@ -255,6 +272,17 @@ func (p *Post) Provision(ctx module.Context) error {
 		}
 		if e, ok := anyMod.(feedEffectsProvider); ok {
 			p.effects = e
+		}
+	}
+	// The check-vote seam (ADR 0034): community's per-viewer verdicts
+	// on attached-article checks, so getContext can drop hidden-tier
+	// attachments and order the rest by support. Nil in an engine
+	// without community — the attachments then render exactly as
+	// before, the same optional-by-design degrade.
+	p.checks = nil
+	if anyMod, err := ctx.Module("community"); err == nil {
+		if ck, ok := anyMod.(checkTallier); ok {
+			p.checks = ck
 		}
 	}
 	// The tag-suggestion embedding seam (tag-suggestion ticket 01),
@@ -1105,6 +1133,29 @@ func (p *Post) handleGetContext(ctx context.Context, req GetContextRequest) (Get
 					kept = append(kept, c)
 				}
 			}
+			contexts = kept
+		}
+	}
+
+	// The check-vote half (ADR 0034): this viewer's verdict on each
+	// attached-article check. Hidden-tier attachments drop (FOR THIS
+	// VIEWER — the vote is never a global judgment), and the survivors
+	// order by the viewer's tally, most supported first; equal tallies
+	// keep the store's order. Fail-open on a seam error (the isMuted
+	// precedent): a read must not break over the verdict table.
+	if p.checks != nil && len(contexts) > 0 {
+		tallies, tiers, err := p.checks.AttachmentVerdicts(ctx, req.PostID)
+		if err == nil && len(tallies) > 0 {
+			kept := make([]repository.PostWikiContext, 0, len(contexts))
+			for _, c := range contexts {
+				if tiers[repository.ArticleRef{AuthorPubkey: c.AuthorPubkey, DTag: c.DTag}] != "hidden" {
+					kept = append(kept, c)
+				}
+			}
+			sort.SliceStable(kept, func(i, j int) bool {
+				return tallies[repository.ArticleRef{AuthorPubkey: kept[i].AuthorPubkey, DTag: kept[i].DTag}] >
+					tallies[repository.ArticleRef{AuthorPubkey: kept[j].AuthorPubkey, DTag: kept[j].DTag}]
+			})
 			contexts = kept
 		}
 	}

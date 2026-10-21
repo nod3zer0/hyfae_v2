@@ -429,6 +429,26 @@ CREATE TABLE IF NOT EXISTS community_notes (
     PRIMARY KEY (post_id, author_pubkey)
 );
 
+-- Check votes (ADR 0034): one voter's current verdict on whether ONE
+-- fact check belongs to ONE post. The check is either a community
+-- note (target 'note', check_author = the note's author) or an
+-- attached article (target 'attachment', check_author = the article's
+-- author, attacher + d_tag completing the coordinates). One row per
+-- (post, voter, check): a re-vote replaces, guarded on created_at so
+-- a stale replay cannot flip a newer verdict back. FK-less like
+-- community_notes - a vote can arrive before its post or check.
+CREATE TABLE IF NOT EXISTS check_votes (
+    post_id      TEXT NOT NULL,
+    voter_pubkey TEXT NOT NULL,
+    target       TEXT NOT NULL,
+    check_author TEXT NOT NULL,
+    attacher     TEXT NOT NULL DEFAULT '',
+    d_tag        TEXT NOT NULL DEFAULT '',
+    agree        INTEGER NOT NULL,
+    created_at   INTEGER NOT NULL,
+    PRIMARY KEY (post_id, voter_pubkey, target, check_author, attacher, d_tag)
+);
+
 -- A node's personal wiki library: articles the local user has saved for
 -- later (ticket 19 group A). Article identity is the pair
 -- (author_pubkey, d_tag), matching ADR 0016 - the article, not any single

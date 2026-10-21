@@ -203,6 +203,48 @@ func (q *Queries) HotCommentedPosts(ctx context.Context, arg HotCommentedPostsPa
 	return items, nil
 }
 
+const listCheckVotesForPost = `-- name: ListCheckVotesForPost :many
+SELECT post_id, voter_pubkey, target, check_author, attacher, d_tag, agree, created_at
+FROM check_votes
+WHERE post_id = ?
+ORDER BY created_at ASC
+`
+
+// Every voter's current verdict on every check of one post, oldest
+// first - the tally read. Grouping and weighting happen in the
+// module; this stays one plain keyed list.
+func (q *Queries) ListCheckVotesForPost(ctx context.Context, postID string) ([]CheckVote, error) {
+	rows, err := q.db.QueryContext(ctx, listCheckVotesForPost, postID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CheckVote{}
+	for rows.Next() {
+		var i CheckVote
+		if err := rows.Scan(
+			&i.PostID,
+			&i.VoterPubkey,
+			&i.Target,
+			&i.CheckAuthor,
+			&i.Attacher,
+			&i.DTag,
+			&i.Agree,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listCommunityNotesForPost = `-- name: ListCommunityNotesForPost :many
 SELECT post_id, author_pubkey, content, raw_event, created_at
 FROM community_notes
@@ -874,6 +916,44 @@ func (q *Queries) TrimDiscoveryRing(ctx context.Context, limit int64) (int64, er
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const upsertCheckVote = `-- name: UpsertCheckVote :exec
+INSERT INTO check_votes (post_id, voter_pubkey, target, check_author, attacher, d_tag, agree, created_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(post_id, voter_pubkey, target, check_author, attacher, d_tag) DO UPDATE SET
+    agree = excluded.agree,
+    created_at = excluded.created_at
+WHERE excluded.created_at > check_votes.created_at
+`
+
+type UpsertCheckVoteParams struct {
+	PostID      string
+	VoterPubkey string
+	Target      string
+	CheckAuthor string
+	Attacher    string
+	DTag        string
+	Agree       int64
+	CreatedAt   int64
+}
+
+// Check votes (ADR 0034): one voter's current verdict on one check
+// of one post. Latest-per-(post, voter, check), the community-notes
+// guard shape: a newer vote replaces, a stale replay cannot flip a
+// newer verdict back.
+func (q *Queries) UpsertCheckVote(ctx context.Context, arg UpsertCheckVoteParams) error {
+	_, err := q.db.ExecContext(ctx, upsertCheckVote,
+		arg.PostID,
+		arg.VoterPubkey,
+		arg.Target,
+		arg.CheckAuthor,
+		arg.Attacher,
+		arg.DTag,
+		arg.Agree,
+		arg.CreatedAt,
+	)
+	return err
 }
 
 const upsertCommunityNote = `-- name: UpsertCommunityNote :exec
