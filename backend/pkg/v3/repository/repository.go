@@ -1286,6 +1286,13 @@ type WikiRepository interface {
 	// GetRead returns the viewer's last read of the article, ErrNotFound
 	// when they never read it — resolveCurrent's changed-since check.
 	GetRead(ctx context.Context, viewer, authorPubkey, dTag string) (WikiRead, error)
+	// HasArticleStake reports whether selfPubkey holds a stake in the
+	// article: saved it, is its author or proposed a merge into it,
+	// commented on one of its revisions, or attached it to a post —
+	// the wiki.revised notification trigger (ADR 0034). One query over
+	// the four stake tables; endorsement is deliberately not a stake
+	// (an upvote is not a subscription).
+	HasArticleStake(ctx context.Context, selfPubkey, authorPubkey, dTag string) (bool, error)
 	// Backlinks returns the articles referencing the article
 	// (authorPubkey, dTag): forks of any of its revisions by other
 	// authors, plus other articles whose content wikilinks [[dTag]]

@@ -1,7 +1,7 @@
 # 04: wiki.revised notifications to stakeholders
 
 Type: task
-Status: todo
+Status: done
 
 On ingesting a revision (the subscription path that already saves
 foreign revisions), the wiki module notifies the local user when they

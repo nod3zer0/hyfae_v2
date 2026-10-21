@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"strings"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
@@ -610,6 +611,32 @@ func (r *sqlWikiRepo) GetRead(ctx context.Context, viewer, authorPubkey, dTag st
 		RevisionID:   row.RevisionID,
 		ReadAt:       row.ReadAt,
 	}, nil
+}
+
+// HasArticleStake is the wiki.revised trigger: saved, authored or
+// proposed on, commented on, or attached — one query over the four
+// stake tables, endorsement deliberately absent.
+func (r *sqlWikiRepo) HasArticleStake(ctx context.Context, selfPubkey, authorPubkey, dTag string) (bool, error) {
+	// sqlc names both author-binding parameters after the column: ?1
+	// (self) is AuthorPubkey, ?2 (the article's author) AuthorPubkey_2.
+	v, err := r.q.HasWikiArticleStake(ctx, db.HasWikiArticleStakeParams{
+		AuthorPubkey:   selfPubkey,
+		AuthorPubkey_2: authorPubkey,
+		DTag:           dTag,
+	})
+	if err != nil {
+		return false, err
+	}
+	// SQLite has no boolean column type: the driver hands back the
+	// EXISTS result as 0/1 (int64 on most drivers, bool on some).
+	switch val := v.(type) {
+	case bool:
+		return val, nil
+	case int64:
+		return val != 0, nil
+	default:
+		return false, fmt.Errorf("wiki: stake query returned %T, want bool or int64", v)
+	}
 }
 
 // Backlinks lists the articles referencing (authorPubkey, dTag): forks

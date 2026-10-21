@@ -13,6 +13,7 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/engine/enginetest"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/comment"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/rating"
 	wiki "nod3zer0/hyfae-v2/backend/pkg/v3/modules/wiki"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
@@ -1843,5 +1844,130 @@ func TestWiki_ResolveCurrentReportsChangedSinceRead(t *testing.T) {
 	carol.handle(t, "resolveCurrent", wiki.ResolveCurrentRequest{AuthorPubkey: author.pubkey(), DTag: rev1.Revision.DTag}, &res)
 	if res.ChangedSinceRead || res.LastReadRevisionID != rev2.Revision.ID {
 		t.Fatalf("after reading rev2: changed=%v lastRead=%q, want false/rev2", res.ChangedSinceRead, res.LastReadRevisionID)
+	}
+}
+
+// ─── wiki.revised stake notifications (ADR 0034) ──────────────────────────────
+
+// newWikiCommentUser builds an engine with wiki and comment, for the
+// stake tests' commenter — comments on wiki revisions are kind 1111
+// notes rooted at the revision (ADR 0019), and the stake query reads
+// exactly those.
+func newWikiCommentUser(t *testing.T, net testNet) *user {
+	t.Helper()
+	id, err := identity.Generate()
+	if err != nil {
+		t.Fatalf("identity.Generate: %v", err)
+	}
+	store, err := sqlstore.NewStore(":memory:")
+	if err != nil {
+		t.Fatalf("sqlstore.NewStore: %v", err)
+	}
+	t.Cleanup(func() { store.Close() })
+
+	notifier := &module.MemoryNotifier{}
+	e, err := engine.New(map[string]module.ModuleInfo{
+		"wiki":    (&wiki.Wiki{}).HyfaeModule(),
+		"comment": (&comment.Comment{}).HyfaeModule(),
+	},
+		engine.WithSigner(id.Signer),
+		engine.WithPublisher(net),
+		engine.WithStore(store),
+		engine.WithNotifier(notifier),
+	)
+	if err != nil {
+		t.Fatalf("engine.New: %v", err)
+	}
+	t.Cleanup(func() { e.Shutdown(context.Background()) })
+	net.Register(e)
+
+	return &user{id: id, store: store, notifier: notifier, engine: e}
+}
+
+// notifiedRevised counts wiki.revised rows in a user's notifier.
+func notifiedRevised(u *user) int {
+	n := 0
+	for _, note := range u.notifier.All() {
+		if note.Type == "wiki.revised" {
+			n++
+		}
+	}
+	return n
+}
+
+// TestWiki_RevisedNotifiesStakeholders pins ADR 0034's trigger: a
+// foreign revision of an article notifies the local user exactly when
+// they hold a stake — saved, commented, authored/proposed, or
+// attached. Endorsement is not a stake, strangers hear nothing, and
+// the author's own publish never notifies the author.
+func TestWiki_RevisedNotifiesStakeholders(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)          // the author
+	bob := newWikiCommentUser(t, net) // commenter: stake
+	carol := newUser(t, net)          // saver: stake
+	dave := newUser(t, net)           // endorser: no stake
+	eve := newUser(t, net)            // stranger: no stake
+
+	var rev1, rev2 wiki.PublishResponse
+	alice.handle(t, "publish", wiki.PublishRequest{Title: "Atlas", Content: "v1"}, &rev1)
+	time.Sleep(1100 * time.Millisecond)
+	alice.handle(t, "publish", wiki.PublishRequest{DTag: rev1.Revision.DTag, Title: "Atlas", Content: "v2"}, &rev2)
+
+	// bob comments on the revision (ADR 0019: a comment attaches to any
+	// object, a wiki revision included).
+	bob.handleOther(t, "comment", "create", comment.CreateRequest{RootID: rev1.Revision.ID, Content: "solid"}, nil)
+
+	// carol saves the article; dave endorses the revision.
+	carol.handle(t, "save", wiki.SaveRequest{AuthorPubkey: alice.pubkey(), DTag: rev1.Revision.DTag}, nil)
+	var end wiki.EndorseResponse
+	dave.handle(t, "endorse", wiki.EndorseRequest{RevisionID: rev1.Revision.ID, Verdict: "endorse"}, &end)
+
+	// Everyone's notifier is empty so far: rev1 and rev2 were published
+	// before any stake existed (alice's own publishes are self-skipped,
+	// and stakes taken after the fact do not retro-notify).
+	for name, u := range map[string]*user{"alice": alice, "bob": bob, "carol": carol, "dave": dave, "eve": eve} {
+		if n := notifiedRevised(u); n != 0 {
+			t.Fatalf("%s already holds %d wiki.revised before the stake revision", name, n)
+		}
+	}
+
+	var rev3 wiki.PublishResponse
+	time.Sleep(1100 * time.Millisecond)
+	alice.handle(t, "publish", wiki.PublishRequest{DTag: rev1.Revision.DTag, Title: "Atlas", Content: "v3"}, &rev3)
+
+	if n := notifiedRevised(bob); n != 1 {
+		t.Fatalf("commenter holds %d wiki.revised, want 1", n)
+	}
+	if n := notifiedRevised(carol); n != 1 {
+		t.Fatalf("saver holds %d wiki.revised, want 1", n)
+	}
+	if n := notifiedRevised(dave); n != 0 {
+		t.Fatalf("endorser holds %d wiki.revised, want 0 (an upvote is not a subscription)", n)
+	}
+	if n := notifiedRevised(eve); n != 0 {
+		t.Fatalf("stranger holds %d wiki.revised, want 0", n)
+	}
+	if n := notifiedRevised(alice); n != 0 {
+		t.Fatalf("author holds %d wiki.revised from their own publish, want 0", n)
+	}
+
+	// The payload names the revision that landed.
+	for _, note := range bob.notifier.All() {
+		if note.Type != "wiki.revised" {
+			continue
+		}
+		payload, err := json.Marshal(note.Payload)
+		if err != nil {
+			t.Fatalf("marshal payload: %v", err)
+		}
+		var p struct {
+			RevisionID string `json:"revisionId"`
+		}
+		if err := json.Unmarshal(payload, &p); err != nil {
+			t.Fatalf("unmarshal payload: %v", err)
+		}
+		if p.RevisionID != rev3.Revision.ID {
+			t.Fatalf("payload revisionId = %q, want rev3", p.RevisionID)
+		}
 	}
 }

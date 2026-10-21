@@ -209,6 +209,47 @@ func (q *Queries) GetWikiRevision(ctx context.Context, id string) (WikiRevision,
 	return i, err
 }
 
+const hasWikiArticleStake = `-- name: HasWikiArticleStake :one
+SELECT (
+    EXISTS(SELECT 1 FROM wiki_library WHERE wiki_library.author_pubkey = ?2 AND wiki_library.d_tag = ?3)
+    OR EXISTS(SELECT 1 FROM wiki_revisions
+              WHERE wiki_revisions.author_pubkey = ?1 AND wiki_revisions.author_pubkey = ?2
+                AND wiki_revisions.d_tag = ?3)
+    OR EXISTS(SELECT 1 FROM wiki_merge_requests
+              WHERE wiki_merge_requests.proposer_pubkey = ?1
+                AND wiki_merge_requests.target_author_pubkey = ?2
+                AND wiki_merge_requests.target_d_tag = ?3)
+    OR EXISTS(SELECT 1 FROM post_wiki_context
+              WHERE post_wiki_context.attacher_pubkey = ?1
+                AND post_wiki_context.author_pubkey = ?2
+                AND post_wiki_context.d_tag = ?3)
+    OR EXISTS(SELECT 1 FROM notes n
+              JOIN wiki_revisions r ON r.id = n.root_id
+              WHERE n.author_pubkey = ?1 AND n.kind = 1111
+                AND r.author_pubkey = ?2 AND r.d_tag = ?3)
+) AS has_stake
+`
+
+type HasWikiArticleStakeParams struct {
+	AuthorPubkey   string
+	AuthorPubkey_2 string
+	DTag           string
+}
+
+// Does the local user (selfPubkey) hold a stake in the article
+// (authorPubkey, dTag)? ADR 0034's wiki.revised trigger: saved it
+// (wiki_library), is its author or proposed a merge into it
+// (wiki_merge_requests), commented on any of its revisions (a kind
+// 1111 note rooted at one), or attached it to a post
+// (post_wiki_context). Endorsement is deliberately NOT a stake - an
+// upvote is not a subscription. One query, no per-role loops.
+func (q *Queries) HasWikiArticleStake(ctx context.Context, arg HasWikiArticleStakeParams) (interface{}, error) {
+	row := q.db.QueryRowContext(ctx, hasWikiArticleStake, arg.AuthorPubkey, arg.AuthorPubkey_2, arg.DTag)
+	var has_stake interface{}
+	err := row.Scan(&has_stake)
+	return has_stake, err
+}
+
 const listForkBacklinks = `-- name: ListForkBacklinks :many
 SELECT DISTINCT wa.d_tag, wa.author_pubkey, wa.title
 FROM wiki_revisions wa

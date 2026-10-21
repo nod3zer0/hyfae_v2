@@ -1716,7 +1716,35 @@ func ingestRevision(ctx module.Context, evt *nostr.Event) error {
 	if rev.DTag == "" {
 		return nil // no article identity, nothing usable to record
 	}
-	return ctx.Store.Wiki().SaveRevision(ctx, rev)
+	if err := ctx.Store.Wiki().SaveRevision(ctx, rev); err != nil {
+		return err
+	}
+	// wiki.revised (ADR 0034): the local user hears about a revision of
+	// an article they hold a stake in — saved it, authored or proposed
+	// on it, commented on it, or attached it to a post. Endorsement
+	// deliberately does not subscribe (an upvote is not a
+	// relationship). Our own publish echoes back with us as the
+	// signer, and the author already knows their own revision.
+	if evt.PubKey == ctx.Identity.Pubkey() {
+		return nil
+	}
+	stake, err := ctx.Store.Wiki().HasArticleStake(ctx, ctx.Identity.Pubkey(), rev.AuthorPubkey, rev.DTag)
+	if err != nil {
+		return err
+	}
+	if !stake {
+		return nil
+	}
+	return ctx.Notify.Notify(ctx, module.Notification{
+		Type: "wiki.revised",
+		For:  ctx.Identity.Pubkey(),
+		Payload: struct {
+			AuthorPubkey string `json:"authorPubkey"`
+			DTag         string `json:"dTag"`
+			RevisionID   string `json:"revisionId"`
+			Title        string `json:"title"`
+		}{AuthorPubkey: rev.AuthorPubkey, DTag: rev.DTag, RevisionID: rev.ID, Title: rev.Title},
+	})
 }
 
 // ingestMergeRequest applies the exact same lineage validation

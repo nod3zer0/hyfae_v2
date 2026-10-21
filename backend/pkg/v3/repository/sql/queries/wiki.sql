@@ -230,6 +230,33 @@ ON CONFLICT(viewer_pubkey, author_pubkey, d_tag) DO UPDATE SET
 SELECT revision_id, read_at FROM wiki_reads
 WHERE viewer_pubkey = ? AND author_pubkey = ? AND d_tag = ?;
 
+-- Does the local user (selfPubkey) hold a stake in the article
+-- (authorPubkey, dTag)? ADR 0034's wiki.revised trigger: saved it
+-- (wiki_library), is its author or proposed a merge into it
+-- (wiki_merge_requests), commented on any of its revisions (a kind
+-- 1111 note rooted at one), or attached it to a post
+-- (post_wiki_context). Endorsement is deliberately NOT a stake - an
+-- upvote is not a subscription. One query, no per-role loops.
+-- name: HasWikiArticleStake :one
+SELECT (
+    EXISTS(SELECT 1 FROM wiki_library WHERE wiki_library.author_pubkey = ?2 AND wiki_library.d_tag = ?3)
+    OR EXISTS(SELECT 1 FROM wiki_revisions
+              WHERE wiki_revisions.author_pubkey = ?1 AND wiki_revisions.author_pubkey = ?2
+                AND wiki_revisions.d_tag = ?3)
+    OR EXISTS(SELECT 1 FROM wiki_merge_requests
+              WHERE wiki_merge_requests.proposer_pubkey = ?1
+                AND wiki_merge_requests.target_author_pubkey = ?2
+                AND wiki_merge_requests.target_d_tag = ?3)
+    OR EXISTS(SELECT 1 FROM post_wiki_context
+              WHERE post_wiki_context.attacher_pubkey = ?1
+                AND post_wiki_context.author_pubkey = ?2
+                AND post_wiki_context.d_tag = ?3)
+    OR EXISTS(SELECT 1 FROM notes n
+              JOIN wiki_revisions r ON r.id = n.root_id
+              WHERE n.author_pubkey = ?1 AND n.kind = 1111
+                AND r.author_pubkey = ?2 AND r.d_tag = ?3)
+) AS has_stake;
+
 -- name: ListForkBacklinks :many
 -- Revisions whose fork_of points at any revision of the target article
 -- (ticket 19 group B). v3 fork lineage is a bare revision ID, not a
