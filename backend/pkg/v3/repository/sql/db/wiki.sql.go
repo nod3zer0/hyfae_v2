@@ -142,6 +142,29 @@ func (q *Queries) GetWikiMergeResponse(ctx context.Context, arg GetWikiMergeResp
 	return i, err
 }
 
+const getWikiRead = `-- name: GetWikiRead :one
+SELECT revision_id, read_at FROM wiki_reads
+WHERE viewer_pubkey = ? AND author_pubkey = ? AND d_tag = ?
+`
+
+type GetWikiReadParams struct {
+	ViewerPubkey string
+	AuthorPubkey string
+	DTag         string
+}
+
+type GetWikiReadRow struct {
+	RevisionID string
+	ReadAt     int64
+}
+
+func (q *Queries) GetWikiRead(ctx context.Context, arg GetWikiReadParams) (GetWikiReadRow, error) {
+	row := q.db.QueryRowContext(ctx, getWikiRead, arg.ViewerPubkey, arg.AuthorPubkey, arg.DTag)
+	var i GetWikiReadRow
+	err := row.Scan(&i.RevisionID, &i.ReadAt)
+	return i, err
+}
+
 const getWikiResolution = `-- name: GetWikiResolution :one
 SELECT revision_id, resolved_at FROM wiki_resolutions
 WHERE resolver_pubkey = ? AND author_pubkey = ? AND d_tag = ?
@@ -1079,6 +1102,36 @@ func (q *Queries) UpsertWikiMergeResponse(ctx context.Context, arg UpsertWikiMer
 		arg.ResponderPubkey,
 		arg.Verdict,
 		arg.CreatedAt,
+	)
+	return err
+}
+
+const upsertWikiRead = `-- name: UpsertWikiRead :exec
+INSERT INTO wiki_reads (viewer_pubkey, author_pubkey, d_tag, revision_id, read_at)
+VALUES (?, ?, ?, ?, ?)
+ON CONFLICT(viewer_pubkey, author_pubkey, d_tag) DO UPDATE SET
+    revision_id = excluded.revision_id,
+    read_at = excluded.read_at
+`
+
+type UpsertWikiReadParams struct {
+	ViewerPubkey string
+	AuthorPubkey string
+	DTag         string
+	RevisionID   string
+	ReadAt       int64
+}
+
+// The viewer's last read of an article (ADR 0034, the post_reads
+// precedent). Latest wins unconditionally: re-reading is what clears
+// the changed-since-last-read badge, so there is nothing to guard.
+func (q *Queries) UpsertWikiRead(ctx context.Context, arg UpsertWikiReadParams) error {
+	_, err := q.db.ExecContext(ctx, upsertWikiRead,
+		arg.ViewerPubkey,
+		arg.AuthorPubkey,
+		arg.DTag,
+		arg.RevisionID,
+		arg.ReadAt,
 	)
 	return err
 }

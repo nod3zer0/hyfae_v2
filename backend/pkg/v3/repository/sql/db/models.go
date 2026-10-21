@@ -256,6 +256,14 @@ type WikiMergeResponse struct {
 	CreatedAt       int64
 }
 
+type WikiRead struct {
+	ViewerPubkey string
+	AuthorPubkey string
+	DTag         string
+	RevisionID   string
+	ReadAt       int64
+}
+
 type WikiResolution struct {
 	ResolverPubkey string
 	AuthorPubkey   string

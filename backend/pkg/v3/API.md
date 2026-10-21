@@ -1810,6 +1810,8 @@ _None._
 | `revision` | `repository.WikiRevision` |
 | `basis` | `string` |
 | `published` | `bool` |
+| `changedSinceRead` | `bool` |
+| `lastReadRevisionId` | `string` |
 
 ### wiki.respondMerge
 

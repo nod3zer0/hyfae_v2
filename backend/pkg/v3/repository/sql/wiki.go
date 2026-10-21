@@ -576,6 +576,42 @@ func (r *sqlWikiRepo) ListResolutionsByArticle(ctx context.Context, authorPubkey
 	return out, nil
 }
 
+// SaveRead records the viewer's last read of the article — latest wins
+// unconditionally (re-reading clears the changed-since badge, so a
+// guard would be exactly backwards).
+func (r *sqlWikiRepo) SaveRead(ctx context.Context, read repository.WikiRead) error {
+	return r.q.UpsertWikiRead(ctx, db.UpsertWikiReadParams{
+		ViewerPubkey: read.ViewerPubkey,
+		AuthorPubkey: read.AuthorPubkey,
+		DTag:         read.DTag,
+		RevisionID:   read.RevisionID,
+		ReadAt:       read.ReadAt,
+	})
+}
+
+// GetRead is the keyed last-read lookup — ErrNotFound when the viewer
+// never read the article.
+func (r *sqlWikiRepo) GetRead(ctx context.Context, viewer, authorPubkey, dTag string) (repository.WikiRead, error) {
+	row, err := r.q.GetWikiRead(ctx, db.GetWikiReadParams{
+		ViewerPubkey: viewer,
+		AuthorPubkey: authorPubkey,
+		DTag:         dTag,
+	})
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return repository.WikiRead{}, repository.ErrNotFound
+		}
+		return repository.WikiRead{}, err
+	}
+	return repository.WikiRead{
+		ViewerPubkey: viewer,
+		AuthorPubkey: authorPubkey,
+		DTag:         dTag,
+		RevisionID:   row.RevisionID,
+		ReadAt:       row.ReadAt,
+	}, nil
+}
+
 // Backlinks lists the articles referencing (authorPubkey, dTag): forks
 // of any of its revisions (by other authors) and other articles whose
 // content carries an Obsidian-style [[dTag]] wikilink. One entry per

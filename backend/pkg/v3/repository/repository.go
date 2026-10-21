@@ -1277,6 +1277,15 @@ type WikiRepository interface {
 	// revision for the article, most recently resolved first — the DAG's
 	// "graph of what others trust" read.
 	ListResolutionsByArticle(ctx context.Context, authorPubkey, dTag string) ([]WikiResolution, error)
+	// SaveRead records the viewer's last read of the article as this
+	// revision — the post_reads precedent applied to articles (ADR 0031's
+	// shape: viewer-local attention, never federated). Latest wins
+	// unconditionally: re-reading is what clears the changed-since
+	// badge, so there is nothing to guard (ADR 0034).
+	SaveRead(ctx context.Context, r WikiRead) error
+	// GetRead returns the viewer's last read of the article, ErrNotFound
+	// when they never read it — resolveCurrent's changed-since check.
+	GetRead(ctx context.Context, viewer, authorPubkey, dTag string) (WikiRead, error)
 	// Backlinks returns the articles referencing the article
 	// (authorPubkey, dTag): forks of any of its revisions by other
 	// authors, plus other articles whose content wikilinks [[dTag]]
@@ -1323,6 +1332,18 @@ type WikiResolution struct {
 	DTag           string `json:"dTag"`
 	RevisionID     string `json:"revisionId"`
 	ResolvedAt     int64  `json:"resolvedAt"`
+}
+
+// WikiRead is one viewer's last read of one article (ADR 0034): the
+// post_reads precedent applied to articles. The changed-since badge
+// is resolved-vs-read; a re-read updates the row, which is what
+// clears the badge.
+type WikiRead struct {
+	ViewerPubkey string `json:"viewerPubkey"`
+	AuthorPubkey string `json:"authorPubkey"`
+	DTag         string `json:"dTag"`
+	RevisionID   string `json:"revisionId"`
+	ReadAt       int64  `json:"readAt"`
 }
 
 // WikiMergeResponse is one responder's current accept/reject verdict on

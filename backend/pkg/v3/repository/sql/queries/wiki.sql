@@ -216,6 +216,20 @@ SELECT resolver_pubkey, revision_id, resolved_at FROM wiki_resolutions
 WHERE author_pubkey = ? AND d_tag = ?
 ORDER BY resolved_at DESC;
 
+-- The viewer's last read of an article (ADR 0034, the post_reads
+-- precedent). Latest wins unconditionally: re-reading is what clears
+-- the changed-since-last-read badge, so there is nothing to guard.
+-- name: UpsertWikiRead :exec
+INSERT INTO wiki_reads (viewer_pubkey, author_pubkey, d_tag, revision_id, read_at)
+VALUES (?, ?, ?, ?, ?)
+ON CONFLICT(viewer_pubkey, author_pubkey, d_tag) DO UPDATE SET
+    revision_id = excluded.revision_id,
+    read_at = excluded.read_at;
+
+-- name: GetWikiRead :one
+SELECT revision_id, read_at FROM wiki_reads
+WHERE viewer_pubkey = ? AND author_pubkey = ? AND d_tag = ?;
+
 -- name: ListForkBacklinks :many
 -- Revisions whose fork_of points at any revision of the target article
 -- (ticket 19 group B). v3 fork lineage is a bare revision ID, not a

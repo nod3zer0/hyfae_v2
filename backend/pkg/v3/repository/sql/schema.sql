@@ -305,6 +305,20 @@ CREATE TABLE IF NOT EXISTS wiki_resolutions (
     PRIMARY KEY (resolver_pubkey, author_pubkey, d_tag)
 );
 
+-- One viewer's last-read revision of one article (ADR 0034): the
+-- post_reads precedent applied to articles (ADR 0031's shape -
+-- viewer-local attention, never federated). Latest read wins, no
+-- guard: a read is a read, and re-reading is what clears the
+-- changed-since badge.
+CREATE TABLE IF NOT EXISTS wiki_reads (
+    viewer_pubkey TEXT    NOT NULL,
+    author_pubkey TEXT    NOT NULL,
+    d_tag         TEXT    NOT NULL,
+    revision_id   TEXT    NOT NULL,
+    read_at       INTEGER NOT NULL,
+    PRIMARY KEY (viewer_pubkey, author_pubkey, d_tag)
+);
+
 -- Moderation labels (ticket 14): one flagging mechanism on kind:1985
 -- (NIP-32), not a separate illegal-content track - a flag's namespace
 -- (ugc warning / annotation neutral / appreciation positive) is the

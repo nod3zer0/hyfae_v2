@@ -608,6 +608,16 @@ type ResolveCurrentResponse struct {
 	// nothing changed or the network send failed (the stored row and
 	// the resolve itself still stand).
 	Published bool `json:"published"`
+	// ChangedSinceRead is true when the resolved revision differs from
+	// the one the viewer last read (a get on a revision): the
+	// changed-since-last-read badge. False when never read — nothing
+	// has changed since a check that never happened. A resolve never
+	// marks read; only reading does, or the badge would erase itself
+	// before anyone saw it.
+	ChangedSinceRead bool `json:"changedSinceRead"`
+	// LastReadRevisionID is the revision the viewer last read, "" when
+	// they never read the article — the badge's "from" end of the diff.
+	LastReadRevisionID string `json:"lastReadRevisionId"`
 }
 
 func (w *Wiki) Operations() []module.Operation {
@@ -712,6 +722,18 @@ func (w *Wiki) handleGet(ctx context.Context, req GetRequest) (GetResponse, erro
 	if err != nil {
 		return GetResponse{}, err
 	}
+	// Reading a revision is the viewer's attention moment (ADR 0034,
+	// the post_reads precedent): record it so resolveCurrent's
+	// changed-since badge knows what "last time you checked" means. A
+	// failed badge row must not fail the read itself (the sinkNotifier
+	// contract), so the mark is best-effort and silent.
+	_ = w.wiki.SaveRead(ctx, repository.WikiRead{
+		ViewerPubkey: w.self,
+		AuthorPubkey: rev.AuthorPubkey,
+		DTag:         rev.DTag,
+		RevisionID:   rev.ID,
+		ReadAt:       time.Now().Unix(),
+	})
 	return GetResponse{Revision: rev}, nil
 }
 
@@ -1333,7 +1355,24 @@ func (w *Wiki) handleResolveCurrent(ctx context.Context, req ResolveCurrentReque
 		}
 		published = w.publish.Publish(ctx, evt) == nil
 	}
-	return ResolveCurrentResponse{Revision: chosen, Basis: basis, Published: published}, nil
+
+	// The changed-since badge, resolved-vs-read. A resolve never marks
+	// read — only a get does — so the badge survives until the viewer
+	// actually opens the new revision.
+	changedSinceRead, lastRead := false, ""
+	if read, err := w.wiki.GetRead(ctx, w.self, req.AuthorPubkey, req.DTag); err == nil {
+		lastRead = read.RevisionID
+		changedSinceRead = read.RevisionID != chosen.ID
+	} else if !errors.Is(err, repository.ErrNotFound) {
+		return ResolveCurrentResponse{}, fmt.Errorf("wiki: look up own read: %w", err)
+	}
+	return ResolveCurrentResponse{
+		Revision:           chosen,
+		Basis:              basis,
+		Published:          published,
+		ChangedSinceRead:   changedSinceRead,
+		LastReadRevisionID: lastRead,
+	}, nil
 }
 
 // handleRespondMerge signs and publishes the target author's verdict on

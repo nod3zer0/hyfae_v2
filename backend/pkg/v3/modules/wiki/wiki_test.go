@@ -1800,3 +1800,48 @@ func TestWiki_DagListsResolutions(t *testing.T) {
 		t.Fatalf("dag resolutions = %+v, want carol's resolution listed", dag.Resolutions)
 	}
 }
+
+// TestWiki_ResolveCurrentReportsChangedSinceRead pins the badge: a
+// resolve never marks read (only a get does), so the changed-since
+// flag survives re-resolves and clears exactly when the viewer reads
+// the new revision (ADR 0034, the post_reads precedent).
+func TestWiki_ResolveCurrentReportsChangedSinceRead(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	author := newUser(t, net)
+	carol := newUser(t, net)
+
+	var rev1, rev2 wiki.PublishResponse
+	author.handle(t, "publish", wiki.PublishRequest{Title: "Atlas", Content: "v1"}, &rev1)
+	time.Sleep(1100 * time.Millisecond)
+	author.handle(t, "publish", wiki.PublishRequest{DTag: rev1.Revision.DTag, Title: "Atlas", Content: "v2"}, &rev2)
+
+	// carol trusts nobody: she resolves to newest, which is also what
+	// she reads first.
+	var res wiki.ResolveCurrentResponse
+	carol.handle(t, "resolveCurrent", wiki.ResolveCurrentRequest{AuthorPubkey: author.pubkey(), DTag: rev1.Revision.DTag}, &res)
+	if res.ChangedSinceRead || res.LastReadRevisionID != "" {
+		t.Fatalf("never-read resolve reports changed=%v lastRead=%q, want false/empty", res.ChangedSinceRead, res.LastReadRevisionID)
+	}
+
+	// carol reads rev1 (the get marks); her honored revision is the
+	// newer rev2, so the badge is the resolved-vs-read difference.
+	var got wiki.GetResponse
+	carol.handle(t, "get", wiki.GetRequest{RevisionID: rev1.Revision.ID}, &got)
+	carol.handle(t, "resolveCurrent", wiki.ResolveCurrentRequest{AuthorPubkey: author.pubkey(), DTag: rev1.Revision.DTag}, &res)
+	if !res.ChangedSinceRead || res.LastReadRevisionID != rev1.Revision.ID || res.Revision.ID != rev2.Revision.ID {
+		t.Fatalf("after reading rev1: changed=%v lastRead=%q resolved=%q, want true/rev1/rev2", res.ChangedSinceRead, res.LastReadRevisionID, res.Revision.ID)
+	}
+
+	// A re-resolve does not clear the badge - only reading does.
+	carol.handle(t, "resolveCurrent", wiki.ResolveCurrentRequest{AuthorPubkey: author.pubkey(), DTag: rev1.Revision.DTag}, &res)
+	if !res.ChangedSinceRead {
+		t.Fatal("re-resolve cleared the changed badge without a read")
+	}
+
+	// carol finally reads rev2: the badge clears.
+	carol.handle(t, "get", wiki.GetRequest{RevisionID: rev2.Revision.ID}, &got)
+	carol.handle(t, "resolveCurrent", wiki.ResolveCurrentRequest{AuthorPubkey: author.pubkey(), DTag: rev1.Revision.DTag}, &res)
+	if res.ChangedSinceRead || res.LastReadRevisionID != rev2.Revision.ID {
+		t.Fatalf("after reading rev2: changed=%v lastRead=%q, want false/rev2", res.ChangedSinceRead, res.LastReadRevisionID)
+	}
+}

@@ -1,7 +1,7 @@
 # 03: wiki read state and the changed-since-last-read signal
 
 Type: task
-Status: todo
+Status: done
 Blocked by: 01
 
 A `wiki_reads` row per (viewer, article) records the last-read
