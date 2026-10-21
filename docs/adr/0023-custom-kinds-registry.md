@@ -11,6 +11,8 @@ One indexed answer to "which event kinds are Hyfae's own?" The reuse-NIP-by-defa
 | 8818  | `pkg/v3/wiki`   | `KindRevision`     | One immutable revision of a wiki article (ADR 0016). |
 | 8819  | `pkg/v3/wiki`   | `KindMergeRequest` | One merge proposal against a target article (0016).  |
 | 8820  | `pkg/v3/wiki`   | `KindEndorsement`  | One user's endorsement of a wiki revision (ticket 19 Group B). |
+| 8822  | `pkg/v3/wiki`   | `KindResolution`   | One user's currently honored revision of one article (ADR 0034). |
+| 8823  | `community`     | `KindCheckVote`   | One user's vote on whether a fact check belongs to a post (ADR 0034). |
 
 **Sealed-message kinds** — only ever seen gift-wrapped, so they need to be unique only across this node's own rumor kinds (the same reasoning post gives for its own kind); collision with another Hyfae sealed kind is what matters, not with the public space.
 
