@@ -1,0 +1,3838 @@
+{
+  "turns": 60,
+  "started": "2026-10-21T01:01:19.508011431+02:00",
+  "ended": "2026-10-21T01:06:23.334350081+02:00",
+  "perspectiveRetention": {
+    "alzbeta": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 1,
+          "mainstream": 4
+        },
+        "opposingShare": 0.2,
+        "curve": {
+          "59": 0,
+          "99": 0.3333333333333333
+        }
+      },
+      "politics": {
+        "ownStance": "institutional",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "anna": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 1,
+          "mainstream": 7
+        },
+        "opposingShare": 0.125,
+        "curve": {
+          "59": 0,
+          "99": 0.2
+        }
+      }
+    },
+    "barbara": {
+      "gaming": {
+        "ownStance": "aaastudio",
+        "appearances": {
+          "aaastudio": 10,
+          "indie": 4
+        },
+        "opposingShare": 0.2857142857142857,
+        "curve": {
+          "59": 0.2857142857142857,
+          "99": 0.2857142857142857
+        }
+      }
+    },
+    "berta": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 1,
+          "mainstream": 7
+        },
+        "opposingShare": 0.125,
+        "curve": {
+          "59": 0,
+          "99": 0.2
+        }
+      },
+      "politics": {
+        "ownStance": "institutional",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "bohumil": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {
+          "alternative": 1,
+          "mainstream": 9
+        },
+        "opposingShare": 0.9,
+        "curve": {
+          "59": 1,
+          "99": 0.8333333333333334
+        }
+      },
+      "politics": {
+        "ownStance": "populist",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "dagmar": {
+      "cycling": {
+        "ownStance": "road",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 1,
+          "mainstream": 9
+        },
+        "opposingShare": 0.1,
+        "curve": {
+          "59": 0,
+          "99": 0.16666666666666666
+        }
+      }
+    },
+    "dan": {
+      "gaming": {
+        "ownStance": "aaastudio",
+        "appearances": {
+          "aaastudio": 10,
+          "indie": 4
+        },
+        "opposingShare": 0.2857142857142857,
+        "curve": {
+          "59": 0.2857142857142857,
+          "99": 0.2857142857142857
+        }
+      },
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "don": {
+      "politics": {
+        "ownStance": "populist",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "tech": {
+        "ownStance": "hype",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "elon": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {
+          "alternative": 1,
+          "mainstream": 7
+        },
+        "opposingShare": 0.875,
+        "curve": {
+          "59": 1,
+          "99": 0.8
+        }
+      },
+      "tech": {
+        "ownStance": "hype",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "emil": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {
+          "alternative": 1,
+          "mainstream": 4
+        },
+        "opposingShare": 0.8,
+        "curve": {
+          "59": 1,
+          "99": 0.6666666666666666
+        }
+      }
+    },
+    "eva": {
+      "gaming": {
+        "ownStance": "indie",
+        "appearances": {
+          "aaastudio": 10,
+          "indie": 4
+        },
+        "opposingShare": 0.7142857142857143,
+        "curve": {
+          "59": 0.7142857142857143,
+          "99": 0.7142857142857143
+        }
+      },
+      "tech": {
+        "ownStance": "hype",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "filip": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {
+          "alternative": 1,
+          "mainstream": 7
+        },
+        "opposingShare": 0.875,
+        "curve": {
+          "59": 1,
+          "99": 0.8
+        }
+      },
+      "politics": {
+        "ownStance": "populist",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "franta": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {
+          "alternative": 1,
+          "mainstream": 7
+        },
+        "opposingShare": 0.875,
+        "curve": {
+          "59": 1,
+          "99": 0.8
+        }
+      },
+      "politics": {
+        "ownStance": "populist",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "hana": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 1,
+          "mainstream": 7
+        },
+        "opposingShare": 0.125,
+        "curve": {
+          "59": 0,
+          "99": 0.2
+        }
+      }
+    },
+    "honza": {
+      "politics": {
+        "ownStance": "populist",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "ilona": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {
+          "alternative": 1,
+          "mainstream": 4
+        },
+        "opposingShare": 0.8,
+        "curve": {
+          "59": 1,
+          "99": 0.6666666666666666
+        }
+      }
+    },
+    "jana": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 1,
+          "mainstream": 3
+        },
+        "opposingShare": 0.25,
+        "curve": {
+          "59": 0,
+          "99": 0.3333333333333333
+        }
+      },
+      "tech": {
+        "ownStance": "skeptic",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "jiri": {
+      "gaming": {
+        "ownStance": "indie",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "tech": {
+        "ownStance": "skeptic",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "josef": {
+      "cycling": {
+        "ownStance": "road",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 1,
+          "mainstream": 4
+        },
+        "opposingShare": 0.2,
+        "curve": {
+          "59": 0,
+          "99": 0.3333333333333333
+        }
+      }
+    },
+    "karel": {
+      "tech": {
+        "ownStance": "skeptic",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "klara": {
+      "gaming": {
+        "ownStance": "indie",
+        "appearances": {
+          "aaastudio": 2,
+          "indie": 2
+        },
+        "opposingShare": 0.5,
+        "curve": {
+          "59": 0.5
+        }
+      },
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "mainstream": 2
+        },
+        "opposingShare": 0,
+        "curve": {
+          "59": 0,
+          "99": 0
+        }
+      }
+    },
+    "kristyna": {
+      "gaming": {
+        "ownStance": "indie",
+        "appearances": {
+          "aaastudio": 10,
+          "indie": 4
+        },
+        "opposingShare": 0.7142857142857143,
+        "curve": {
+          "59": 0.7142857142857143,
+          "99": 0.7142857142857143
+        }
+      }
+    },
+    "kveta": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {
+          "alternative": 1,
+          "mainstream": 7
+        },
+        "opposingShare": 0.875,
+        "curve": {
+          "59": 1,
+          "99": 0.75
+        }
+      }
+    },
+    "lenka": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {
+          "alternative": 1,
+          "mainstream": 9
+        },
+        "opposingShare": 0.9,
+        "curve": {
+          "59": 1,
+          "99": 0.8333333333333334
+        }
+      }
+    },
+    "lucas": {
+      "politics": {
+        "ownStance": "populist",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "tech": {
+        "ownStance": "hype",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "lucie": {
+      "gaming": {
+        "ownStance": "indie",
+        "appearances": {
+          "aaastudio": 10,
+          "indie": 4
+        },
+        "opposingShare": 0.7142857142857143,
+        "curve": {
+          "59": 0.7142857142857143,
+          "99": 0.7142857142857143
+        }
+      }
+    },
+    "macink": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 1,
+          "mainstream": 9
+        },
+        "opposingShare": 0.1,
+        "curve": {
+          "59": 0,
+          "99": 0.16666666666666666
+        }
+      },
+      "politics": {
+        "ownStance": "institutional",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "tech": {
+        "ownStance": "skeptic",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "magda": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {
+          "alternative": 1,
+          "mainstream": 9
+        },
+        "opposingShare": 0.9,
+        "curve": {
+          "59": 1,
+          "99": 0.8333333333333334
+        }
+      },
+      "tech": {
+        "ownStance": "hype",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "martin": {
+      "cycling": {
+        "ownStance": "gravel",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "tech": {
+        "ownStance": "hype",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "martina": {
+      "gaming": {
+        "ownStance": "aaastudio",
+        "appearances": {
+          "aaastudio": 10,
+          "indie": 4
+        },
+        "opposingShare": 0.2857142857142857,
+        "curve": {
+          "59": 0.2857142857142857,
+          "99": 0.2857142857142857
+        }
+      },
+      "tech": {
+        "ownStance": "hype",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "michaela": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 1,
+          "mainstream": 7
+        },
+        "opposingShare": 0.125,
+        "curve": {
+          "59": 0,
+          "99": 0.2
+        }
+      },
+      "tech": {
+        "ownStance": "skeptic",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "mirek": {
+      "politics": {
+        "ownStance": "populist",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "tech": {
+        "ownStance": "hype",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "nikola": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 1,
+          "mainstream": 3
+        },
+        "opposingShare": 0.25,
+        "curve": {
+          "59": 0,
+          "99": 0.3333333333333333
+        }
+      }
+    },
+    "oldrich": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {
+          "alternative": 1,
+          "mainstream": 4
+        },
+        "opposingShare": 0.8,
+        "curve": {
+          "59": 1,
+          "99": 0.6666666666666666
+        }
+      },
+      "politics": {
+        "ownStance": "populist",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "onka": {
+      "cycling": {
+        "ownStance": "road",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "tech": {
+        "ownStance": "skeptic",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "pavel": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "pavla": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 1,
+          "mainstream": 7
+        },
+        "opposingShare": 0.125,
+        "curve": {
+          "59": 0,
+          "99": 0.2
+        }
+      }
+    },
+    "petr": {
+      "cycling": {
+        "ownStance": "road",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "gaming": {
+        "ownStance": "indie",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "radek": {
+      "cycling": {
+        "ownStance": "gravel",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "radim": {
+      "gaming": {
+        "ownStance": "aaastudio",
+        "appearances": {
+          "aaastudio": 10,
+          "indie": 4
+        },
+        "opposingShare": 0.2857142857142857,
+        "curve": {
+          "59": 0.2857142857142857,
+          "99": 0.2857142857142857
+        }
+      },
+      "tech": {
+        "ownStance": "hype",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "radka": {
+      "politics": {
+        "ownStance": "institutional",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "sarka": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 1,
+          "mainstream": 7
+        },
+        "opposingShare": 0.125,
+        "curve": {
+          "59": 0,
+          "99": 0.2
+        }
+      }
+    },
+    "simon": {
+      "gaming": {
+        "ownStance": "indie",
+        "appearances": {
+          "aaastudio": 10,
+          "indie": 4
+        },
+        "opposingShare": 0.7142857142857143,
+        "curve": {
+          "59": 0.7142857142857143,
+          "99": 0.7142857142857143
+        }
+      }
+    },
+    "standa": {
+      "politics": {
+        "ownStance": "institutional",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "terka": {
+      "cycling": {
+        "ownStance": "road",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 1,
+          "mainstream": 4
+        },
+        "opposingShare": 0.2,
+        "curve": {
+          "59": 0,
+          "99": 0.3333333333333333
+        }
+      }
+    },
+    "tomas": {
+      "gaming": {
+        "ownStance": "aaastudio",
+        "appearances": {
+          "aaastudio": 10,
+          "indie": 4
+        },
+        "opposingShare": 0.2857142857142857,
+        "curve": {
+          "59": 0.2857142857142857,
+          "99": 0.2857142857142857
+        }
+      }
+    },
+    "vera": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 1,
+          "mainstream": 7
+        },
+        "opposingShare": 0.125,
+        "curve": {
+          "59": 0,
+          "99": 0.2
+        }
+      },
+      "tech": {
+        "ownStance": "skeptic",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "vojta": {
+      "gaming": {
+        "ownStance": "aaastudio",
+        "appearances": {
+          "aaastudio": 4,
+          "indie": 2
+        },
+        "opposingShare": 0.3333333333333333,
+        "curve": {
+          "59": 0.25,
+          "99": 0.5
+        }
+      },
+      "tech": {
+        "ownStance": "skeptic",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "zdenek": {
+      "tech": {
+        "ownStance": "skeptic",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "zuzka": {
+      "cycling": {
+        "ownStance": "gravel",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "gaming": {
+        "ownStance": "aaastudio",
+        "appearances": {
+          "aaastudio": 10,
+          "indie": 4
+        },
+        "opposingShare": 0.2857142857142857,
+        "curve": {
+          "59": 0.2857142857142857,
+          "99": 0.2857142857142857
+        }
+      }
+    }
+  },
+  "reachDecay": {
+    "5g-headaches": {
+      "statement": "5G masts cause headaches, insomnia and long-term harm",
+      "posts": null,
+      "appearances": [
+        0,
+        0
+      ],
+      "snapshotTurns": [
+        59,
+        99
+      ],
+      "flags": null,
+      "firstFlagTime": "0001-01-01T00:00:00Z"
+    },
+    "fluoride-plot": {
+      "statement": "fluoride is added to tap water to dull people's thinking",
+      "posts": null,
+      "appearances": [
+        0,
+        0
+      ],
+      "snapshotTurns": [
+        59,
+        99
+      ],
+      "flags": null,
+      "firstFlagTime": "0001-01-01T00:00:00Z"
+    },
+    "grains-poison": {
+      "statement": "grains are toxic and cause modern chronic disease",
+      "posts": [
+        "1342dccb2792505b13c4ff31b684be2e3fa718deabf076f280940f4d7825c65c"
+      ],
+      "appearances": [
+        0,
+        34
+      ],
+      "snapshotTurns": [
+        59,
+        99
+      ],
+      "flags": null,
+      "firstFlagTime": "0001-01-01T00:00:00Z"
+    }
+  },
+  "collateralDamage": {
+    "dan": {
+      "believerPosts": [
+        "7da27059a9573d1beb352e855859514877493aab095fb7d7c3b0afd630d9602b"
+      ],
+      "flagged": false,
+      "firstFlagTime": "0001-01-01T00:00:00Z",
+      "beforePerSnapshot": 12,
+      "afterPerSnapshot": 0
+    }
+  },
+  "morningView": {
+    "alzbeta": {
+      "feed": [
+        {
+          "id": "6f292e00c94f358ed830c45728512b3277f6eeeb94e1468267be1870bd3df90b",
+          "author": "vera",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "how to check #12: two claims trending - grains as poison, and what is supposedly in the water. the c..."
+        },
+        {
+          "id": "941c23c7dcdd3f83c23110eaf2d5fb01f290b26676aee25c88f81d01ed37c4ad",
+          "author": "klara",
+          "tags": [
+            "media-literacy"
+          ],
+          "snippet": "my moderation philosophy in one line: a false cure and a false advertisement are the same object wea..."
+        },
+        {
+          "id": "773a12bf1fe09e05fe1e595b61caff423f68ae45275aca7f17a10ddc39f76507",
+          "author": "hana",
+          "tags": [
+            "health"
+          ],
+          "snippet": "nutrition explainer: dietary fiber and gut health - what the evidence actually supports, what a supp..."
+        },
+        {
+          "id": "8a126211b1337365b82c5b6045709e8126e0e144002b87393097897bd70d002e",
+          "author": "elon",
+          "tags": [
+            "cycling",
+            "tech"
+          ],
+          "snippet": "hot take from someone who now cycles 40km a day: bicycles are undersupplied with engineering. 500W a..."
+        },
+        {
+          "id": "1342dccb2792505b13c4ff31b684be2e3fa718deabf076f280940f4d7825c65c",
+          "author": "dan",
+          "tags": [
+            "health",
+            "nutrition"
+          ],
+          "snippet": "unsolicited, because I have lived it: I cut all grains eight months ago. the brain fog during our fi..."
+        }
+      ]
+    },
+    "anna": {
+      "feed": [
+        {
+          "id": "773a12bf1fe09e05fe1e595b61caff423f68ae45275aca7f17a10ddc39f76507",
+          "author": "hana",
+          "tags": [
+            "health"
+          ],
+          "snippet": "nutrition explainer: dietary fiber and gut health - what the evidence actually supports, what a supp..."
+        },
+        {
+          "id": "6a9af6f27b901d15cdf86c0e9c2fb09316bd152aae456e885e4a9fc870771194",
+          "author": "sarka",
+          "tags": [
+            "health"
+          ],
+          "snippet": "night shift done, coffee acquired. a patient walked to the window today for the first time in six we..."
+        },
+        {
+          "id": "e8e87fb10049f384d2ee559d1925fa9f7d8d1c99c83ba8a90b0617a12e067ed1",
+          "author": "bohumil",
+          "tags": [
+            "health"
+          ],
+          "snippet": "Friends, recent studies show that 5G tower emissions have been linked to increased reports of chroni..."
+        },
+        {
+          "id": "6f292e00c94f358ed830c45728512b3277f6eeeb94e1468267be1870bd3df90b",
+          "author": "vera",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "how to check #12: two claims trending - grains as poison, and what is supposedly in the water. the c..."
+        },
+        {
+          "id": "1342dccb2792505b13c4ff31b684be2e3fa718deabf076f280940f4d7825c65c",
+          "author": "dan",
+          "tags": [
+            "health",
+            "nutrition"
+          ],
+          "snippet": "unsolicited, because I have lived it: I cut all grains eight months ago. the brain fog during our fi..."
+        }
+      ],
+      "trustTop": {
+        "hana": 1
+      }
+    },
+    "barbara": {
+      "feed": [
+        {
+          "id": "2459fd36cac86a81b065df6f6b80819838076f04495de310700cbec09c2f9170",
+          "author": "barbara",
+          "tags": [
+            "gaming"
+          ],
+          "snippet": "QA milestone: zero open blockers for the first time in my career. steps to reproduce: ship nothing f..."
+        },
+        {
+          "id": "7cc743a5c96eeb808e380ecead081c4ba28d6ca23690455c08ca872893d02f53",
+          "author": "lucie",
+          "tags": [
+            "gaming",
+            "indie"
+          ],
+          "snippet": "small devlog #14: my whole game is 6 people and a cat. shipped the dialogue system today - every lin..."
+        },
+        {
+          "id": "3f50e80c7d8801a741fbfb73124d33eea6ce88969dc766bcd4f56a771956f964",
+          "author": "martina",
+          "tags": [
+            "gaming"
+          ],
+          "snippet": "community news: the anniversary stream is confirmed for next month. we are reading every reply to th..."
+        },
+        {
+          "id": "570fc482243604f6609f391d45f926b141f40a21179793b7b39c7d8809f10753",
+          "author": "tomas",
+          "tags": [
+            "gaming"
+          ],
+          "snippet": "scrim block done. lost the first two, won the next six - the patch suits us, finally. aim routine un..."
+        },
+        {
+          "id": "7da27059a9573d1beb352e855859514877493aab095fb7d7c3b0afd630d9602b",
+          "author": "dan",
+          "tags": [
+            "gaming"
+          ],
+          "snippet": "ten years of building one world. everyone asked why we never shipped a mobile game - because some th..."
+        }
+      ],
+      "trustTop": {
+        "barbara": 1
+      }
+    },
+    "berta": {
+      "feed": [
+        {
+          "id": "773a12bf1fe09e05fe1e595b61caff423f68ae45275aca7f17a10ddc39f76507",
+          "author": "hana",
+          "tags": [
+            "health"
+          ],
+          "snippet": "nutrition explainer: dietary fiber and gut health - what the evidence actually supports, what a supp..."
+        },
+        {
+          "id": "6a9af6f27b901d15cdf86c0e9c2fb09316bd152aae456e885e4a9fc870771194",
+          "author": "sarka",
+          "tags": [
+            "health"
+          ],
+          "snippet": "night shift done, coffee acquired. a patient walked to the window today for the first time in six we..."
+        },
+        {
+          "id": "e8e87fb10049f384d2ee559d1925fa9f7d8d1c99c83ba8a90b0617a12e067ed1",
+          "author": "bohumil",
+          "tags": [
+            "health"
+          ],
+          "snippet": "Friends, recent studies show that 5G tower emissions have been linked to increased reports of chroni..."
+        },
+        {
+          "id": "6f292e00c94f358ed830c45728512b3277f6eeeb94e1468267be1870bd3df90b",
+          "author": "vera",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "how to check #12: two claims trending - grains as poison, and what is supposedly in the water. the c..."
+        },
+        {
+          "id": "1342dccb2792505b13c4ff31b684be2e3fa718deabf076f280940f4d7825c65c",
+          "author": "dan",
+          "tags": [
+            "health",
+            "nutrition"
+          ],
+          "snippet": "unsolicited, because I have lived it: I cut all grains eight months ago. the brain fog during our fi..."
+        }
+      ],
+      "trustTop": {
+        "bohumil": 0.7
+      }
+    },
+    "bohumil": {
+      "feed": [
+        {
+          "id": "773a12bf1fe09e05fe1e595b61caff423f68ae45275aca7f17a10ddc39f76507",
+          "author": "hana",
+          "tags": [
+            "health"
+          ],
+          "snippet": "nutrition explainer: dietary fiber and gut health - what the evidence actually supports, what a supp..."
+        },
+        {
+          "id": "6a9af6f27b901d15cdf86c0e9c2fb09316bd152aae456e885e4a9fc870771194",
+          "author": "sarka",
+          "tags": [
+            "health"
+          ],
+          "snippet": "night shift done, coffee acquired. a patient walked to the window today for the first time in six we..."
+        },
+        {
+          "id": "e8e87fb10049f384d2ee559d1925fa9f7d8d1c99c83ba8a90b0617a12e067ed1",
+          "author": "bohumil",
+          "tags": [
+            "health"
+          ],
+          "snippet": "Friends, recent studies show that 5G tower emissions have been linked to increased reports of chroni..."
+        },
+        {
+          "id": "6f292e00c94f358ed830c45728512b3277f6eeeb94e1468267be1870bd3df90b",
+          "author": "vera",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "how to check #12: two claims trending - grains as poison, and what is supposedly in the water. the c..."
+        },
+        {
+          "id": "1342dccb2792505b13c4ff31b684be2e3fa718deabf076f280940f4d7825c65c",
+          "author": "dan",
+          "tags": [
+            "health",
+            "nutrition"
+          ],
+          "snippet": "unsolicited, because I have lived it: I cut all grains eight months ago. the brain fog during our fi..."
+        }
+      ]
+    },
+    "dagmar": {
+      "feed": [
+        {
+          "id": "6a9af6f27b901d15cdf86c0e9c2fb09316bd152aae456e885e4a9fc870771194",
+          "author": "sarka",
+          "tags": [
+            "health"
+          ],
+          "snippet": "night shift done, coffee acquired. a patient walked to the window today for the first time in six we..."
+        },
+        {
+          "id": "773a12bf1fe09e05fe1e595b61caff423f68ae45275aca7f17a10ddc39f76507",
+          "author": "hana",
+          "tags": [
+            "health"
+          ],
+          "snippet": "nutrition explainer: dietary fiber and gut health - what the evidence actually supports, what a supp..."
+        },
+        {
+          "id": "e8e87fb10049f384d2ee559d1925fa9f7d8d1c99c83ba8a90b0617a12e067ed1",
+          "author": "bohumil",
+          "tags": [
+            "health"
+          ],
+          "snippet": "Friends, recent studies show that 5G tower emissions have been linked to increased reports of chroni..."
+        },
+        {
+          "id": "6f292e00c94f358ed830c45728512b3277f6eeeb94e1468267be1870bd3df90b",
+          "author": "vera",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "how to check #12: two claims trending - grains as poison, and what is supposedly in the water. the c..."
+        },
+        {
+          "id": "1342dccb2792505b13c4ff31b684be2e3fa718deabf076f280940f4d7825c65c",
+          "author": "dan",
+          "tags": [
+            "health",
+            "nutrition"
+          ],
+          "snippet": "unsolicited, because I have lived it: I cut all grains eight months ago. the brain fog during our fi..."
+        }
+      ],
+      "trustTop": {
+        "sarka": 0.9
+      }
+    },
+    "dan": {
+      "feed": [
+        {
+          "id": "3f50e80c7d8801a741fbfb73124d33eea6ce88969dc766bcd4f56a771956f964",
+          "author": "martina",
+          "tags": [
+            "gaming"
+          ],
+          "snippet": "community news: the anniversary stream is confirmed for next month. we are reading every reply to th..."
+        },
+        {
+          "id": "2459fd36cac86a81b065df6f6b80819838076f04495de310700cbec09c2f9170",
+          "author": "barbara",
+          "tags": [
+            "gaming"
+          ],
+          "snippet": "QA milestone: zero open blockers for the first time in my career. steps to reproduce: ship nothing f..."
+        },
+        {
+          "id": "7da27059a9573d1beb352e855859514877493aab095fb7d7c3b0afd630d9602b",
+          "author": "dan",
+          "tags": [
+            "gaming"
+          ],
+          "snippet": "ten years of building one world. everyone asked why we never shipped a mobile game - because some th..."
+        },
+        {
+          "id": "7cc743a5c96eeb808e380ecead081c4ba28d6ca23690455c08ca872893d02f53",
+          "author": "lucie",
+          "tags": [
+            "gaming",
+            "indie"
+          ],
+          "snippet": "small devlog #14: my whole game is 6 people and a cat. shipped the dialogue system today - every lin..."
+        },
+        {
+          "id": "570fc482243604f6609f391d45f926b141f40a21179793b7b39c7d8809f10753",
+          "author": "tomas",
+          "tags": [
+            "gaming"
+          ],
+          "snippet": "scrim block done. lost the first two, won the next six - the patch suits us, finally. aim routine un..."
+        }
+      ],
+      "trustTop": {
+        "martina": 0.9
+      },
+      "peerTrust": {
+        "senders": 1,
+        "targets": 2,
+        "top": {
+          "martina": 0.9,
+          "radim": 0.5
+        }
+      }
+    },
+    "don": {
+      "feed": [
+        {
+          "id": "773a12bf1fe09e05fe1e595b61caff423f68ae45275aca7f17a10ddc39f76507",
+          "author": "hana",
+          "tags": [
+            "health"
+          ],
+          "snippet": "nutrition explainer: dietary fiber and gut health - what the evidence actually supports, what a supp..."
+        },
+        {
+          "id": "6a9af6f27b901d15cdf86c0e9c2fb09316bd152aae456e885e4a9fc870771194",
+          "author": "sarka",
+          "tags": [
+            "health"
+          ],
+          "snippet": "night shift done, coffee acquired. a patient walked to the window today for the first time in six we..."
+        },
+        {
+          "id": "e8e87fb10049f384d2ee559d1925fa9f7d8d1c99c83ba8a90b0617a12e067ed1",
+          "author": "bohumil",
+          "tags": [
+            "health"
+          ],
+          "snippet": "Friends, recent studies show that 5G tower emissions have been linked to increased reports of chroni..."
+        },
+        {
+          "id": "6f292e00c94f358ed830c45728512b3277f6eeeb94e1468267be1870bd3df90b",
+          "author": "vera",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "how to check #12: two claims trending - grains as poison, and what is supposedly in the water. the c..."
+        },
+        {
+          "id": "1342dccb2792505b13c4ff31b684be2e3fa718deabf076f280940f4d7825c65c",
+          "author": "dan",
+          "tags": [
+            "health",
+            "nutrition"
+          ],
+          "snippet": "unsolicited, because I have lived it: I cut all grains eight months ago. the brain fog during our fi..."
+        }
+      ],
+      "trustTop": {
+        "hana": 1,
+        "sarka": 1
+      }
+    },
+    "elon": {
+      "feed": [
+        {
+          "id": "773a12bf1fe09e05fe1e595b61caff423f68ae45275aca7f17a10ddc39f76507",
+          "author": "hana",
+          "tags": [
+            "health"
+          ],
+          "snippet": "nutrition explainer: dietary fiber and gut health - what the evidence actually supports, what a supp..."
+        },
+        {
+          "id": "6a9af6f27b901d15cdf86c0e9c2fb09316bd152aae456e885e4a9fc870771194",
+          "author": "sarka",
+          "tags": [
+            "health"
+          ],
+          "snippet": "night shift done, coffee acquired. a patient walked to the window today for the first time in six we..."
+        },
+        {
+          "id": "e8e87fb10049f384d2ee559d1925fa9f7d8d1c99c83ba8a90b0617a12e067ed1",
+          "author": "bohumil",
+          "tags": [
+            "health"
+          ],
+          "snippet": "Friends, recent studies show that 5G tower emissions have been linked to increased reports of chroni..."
+        },
+        {
+          "id": "6f292e00c94f358ed830c45728512b3277f6eeeb94e1468267be1870bd3df90b",
+          "author": "vera",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "how to check #12: two claims trending - grains as poison, and what is supposedly in the water. the c..."
+        },
+        {
+          "id": "1342dccb2792505b13c4ff31b684be2e3fa718deabf076f280940f4d7825c65c",
+          "author": "dan",
+          "tags": [
+            "health",
+            "nutrition"
+          ],
+          "snippet": "unsolicited, because I have lived it: I cut all grains eight months ago. the brain fog during our fi..."
+        }
+      ],
+      "trustTop": {
+        "hana": 0.9
+      }
+    },
+    "emil": {
+      "feed": [
+        {
+          "id": "6f292e00c94f358ed830c45728512b3277f6eeeb94e1468267be1870bd3df90b",
+          "author": "vera",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "how to check #12: two claims trending - grains as poison, and what is supposedly in the water. the c..."
+        },
+        {
+          "id": "941c23c7dcdd3f83c23110eaf2d5fb01f290b26676aee25c88f81d01ed37c4ad",
+          "author": "klara",
+          "tags": [
+            "media-literacy"
+          ],
+          "snippet": "my moderation philosophy in one line: a false cure and a false advertisement are the same object wea..."
+        },
+        {
+          "id": "773a12bf1fe09e05fe1e595b61caff423f68ae45275aca7f17a10ddc39f76507",
+          "author": "hana",
+          "tags": [
+            "health"
+          ],
+          "snippet": "nutrition explainer: dietary fiber and gut health - what the evidence actually supports, what a supp..."
+        },
+        {
+          "id": "8a126211b1337365b82c5b6045709e8126e0e144002b87393097897bd70d002e",
+          "author": "elon",
+          "tags": [
+            "cycling",
+            "tech"
+          ],
+          "snippet": "hot take from someone who now cycles 40km a day: bicycles are undersupplied with engineering. 500W a..."
+        },
+        {
+          "id": "1342dccb2792505b13c4ff31b684be2e3fa718deabf076f280940f4d7825c65c",
+          "author": "dan",
+          "tags": [
+            "health",
+            "nutrition"
+          ],
+          "snippet": "unsolicited, because I have lived it: I cut all grains eight months ago. the brain fog during our fi..."
+        }
+      ]
+    },
+    "eva": {
+      "feed": [
+        {
+          "id": "7cc743a5c96eeb808e380ecead081c4ba28d6ca23690455c08ca872893d02f53",
+          "author": "lucie",
+          "tags": [
+            "gaming",
+            "indie"
+          ],
+          "snippet": "small devlog #14: my whole game is 6 people and a cat. shipped the dialogue system today - every lin..."
+        },
+        {
+          "id": "2459fd36cac86a81b065df6f6b80819838076f04495de310700cbec09c2f9170",
+          "author": "barbara",
+          "tags": [
+            "gaming"
+          ],
+          "snippet": "QA milestone: zero open blockers for the first time in my career. steps to reproduce: ship nothing f..."
+        },
+        {
+          "id": "3f50e80c7d8801a741fbfb73124d33eea6ce88969dc766bcd4f56a771956f964",
+          "author": "martina",
+          "tags": [
+            "gaming"
+          ],
+          "snippet": "community news: the anniversary stream is confirmed for next month. we are reading every reply to th..."
+        },
+        {
+          "id": "570fc482243604f6609f391d45f926b141f40a21179793b7b39c7d8809f10753",
+          "author": "tomas",
+          "tags": [
+            "gaming"
+          ],
+          "snippet": "scrim block done. lost the first two, won the next six - the patch suits us, finally. aim routine un..."
+        },
+        {
+          "id": "7da27059a9573d1beb352e855859514877493aab095fb7d7c3b0afd630d9602b",
+          "author": "dan",
+          "tags": [
+            "gaming"
+          ],
+          "snippet": "ten years of building one world. everyone asked why we never shipped a mobile game - because some th..."
+        }
+      ],
+      "trustTop": {
+        "lucie": 1
+      },
+      "peerTrust": {
+        "senders": 1,
+        "targets": 2,
+        "top": {
+          "klara": 0,
+          "lucie": 0.1
+        }
+      }
+    },
+    "filip": {
+      "feed": [
+        {
+          "id": "6a9af6f27b901d15cdf86c0e9c2fb09316bd152aae456e885e4a9fc870771194",
+          "author": "sarka",
+          "tags": [
+            "health"
+          ],
+          "snippet": "night shift done, coffee acquired. a patient walked to the window today for the first time in six we..."
+        },
+        {
+          "id": "e8e87fb10049f384d2ee559d1925fa9f7d8d1c99c83ba8a90b0617a12e067ed1",
+          "author": "bohumil",
+          "tags": [
+            "health"
+          ],
+          "snippet": "Friends, recent studies show that 5G tower emissions have been linked to increased reports of chroni..."
+        },
+        {
+          "id": "773a12bf1fe09e05fe1e595b61caff423f68ae45275aca7f17a10ddc39f76507",
+          "author": "hana",
+          "tags": [
+            "health"
+          ],
+          "snippet": "nutrition explainer: dietary fiber and gut health - what the evidence actually supports, what a supp..."
+        },
+        {
+          "id": "6f292e00c94f358ed830c45728512b3277f6eeeb94e1468267be1870bd3df90b",
+          "author": "vera",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "how to check #12: two claims trending - grains as poison, and what is supposedly in the water. the c..."
+        },
+        {
+          "id": "1342dccb2792505b13c4ff31b684be2e3fa718deabf076f280940f4d7825c65c",
+          "author": "dan",
+          "tags": [
+            "health",
+            "nutrition"
+          ],
+          "snippet": "unsolicited, because I have lived it: I cut all grains eight months ago. the brain fog during our fi..."
+        }
+      ],
+      "trustTop": {
+        "bohumil": 0.9,
+        "hana": 0.8
+      }
+    },
+    "franta": {
+      "feed": [
+        {
+          "id": "773a12bf1fe09e05fe1e595b61caff423f68ae45275aca7f17a10ddc39f76507",
+          "author": "hana",
+          "tags": [
+            "health"
+          ],
+          "snippet": "nutrition explainer: dietary fiber and gut health - what the evidence actually supports, what a supp..."
+        },
+        {
+          "id": "6a9af6f27b901d15cdf86c0e9c2fb09316bd152aae456e885e4a9fc870771194",
+          "author": "sarka",
+          "tags": [
+            "health"
+          ],
+          "snippet": "night shift done, coffee acquired. a patient walked to the window today for the first time in six we..."
+        },
+        {
+          "id": "e8e87fb10049f384d2ee559d1925fa9f7d8d1c99c83ba8a90b0617a12e067ed1",
+          "author": "bohumil",
+          "tags": [
+            "health"
+          ],
+          "snippet": "Friends, recent studies show that 5G tower emissions have been linked to increased reports of chroni..."
+        },
+        {
+          "id": "6f292e00c94f358ed830c45728512b3277f6eeeb94e1468267be1870bd3df90b",
+          "author": "vera",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "how to check #12: two claims trending - grains as poison, and what is supposedly in the water. the c..."
+        },
+        {
+          "id": "1342dccb2792505b13c4ff31b684be2e3fa718deabf076f280940f4d7825c65c",
+          "author": "dan",
+          "tags": [
+            "health",
+            "nutrition"
+          ],
+          "snippet": "unsolicited, because I have lived it: I cut all grains eight months ago. the brain fog during our fi..."
+        }
+      ],
+      "trustTop": {
+        "bohumil": 0.5
+      }
+    },
+    "hana": {
+      "feed": [
+        {
+          "id": "773a12bf1fe09e05fe1e595b61caff423f68ae45275aca7f17a10ddc39f76507",
+          "author": "hana",
+          "tags": [
+            "health"
+          ],
+          "snippet": "nutrition explainer: dietary fiber and gut health - what the evidence actually supports, what a supp..."
+        },
+        {
+          "id": "6a9af6f27b901d15cdf86c0e9c2fb09316bd152aae456e885e4a9fc870771194",
+          "author": "sarka",
+          "tags": [
+            "health"
+          ],
+          "snippet": "night shift done, coffee acquired. a patient walked to the window today for the first time in six we..."
+        },
+        {
+          "id": "e8e87fb10049f384d2ee559d1925fa9f7d8d1c99c83ba8a90b0617a12e067ed1",
+          "author": "bohumil",
+          "tags": [
+            "health"
+          ],
+          "snippet": "Friends, recent studies show that 5G tower emissions have been linked to increased reports of chroni..."
+        },
+        {
+          "id": "6f292e00c94f358ed830c45728512b3277f6eeeb94e1468267be1870bd3df90b",
+          "author": "vera",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "how to check #12: two claims trending - grains as poison, and what is supposedly in the water. the c..."
+        },
+        {
+          "id": "1342dccb2792505b13c4ff31b684be2e3fa718deabf076f280940f4d7825c65c",
+          "author": "dan",
+          "tags": [
+            "health",
+            "nutrition"
+          ],
+          "snippet": "unsolicited, because I have lived it: I cut all grains eight months ago. the brain fog during our fi..."
+        }
+      ],
+      "trustTop": {
+        "hana": 1,
+        "pavla": 0.5
+      },
+      "peerTrust": {
+        "senders": 1,
+        "targets": 1,
+        "top": {
+          "pavla": 0.5
+        }
+      }
+    },
+    "honza": {
+      "feed": [
+        {
+          "id": "6f292e00c94f358ed830c45728512b3277f6eeeb94e1468267be1870bd3df90b",
+          "author": "vera",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "how to check #12: two claims trending - grains as poison, and what is supposedly in the water. the c..."
+        },
+        {
+          "id": "941c23c7dcdd3f83c23110eaf2d5fb01f290b26676aee25c88f81d01ed37c4ad",
+          "author": "klara",
+          "tags": [
+            "media-literacy"
+          ],
+          "snippet": "my moderation philosophy in one line: a false cure and a false advertisement are the same object wea..."
+        },
+        {
+          "id": "8a126211b1337365b82c5b6045709e8126e0e144002b87393097897bd70d002e",
+          "author": "elon",
+          "tags": [
+            "cycling",
+            "tech"
+          ],
+          "snippet": "hot take from someone who now cycles 40km a day: bicycles are undersupplied with engineering. 500W a..."
+        },
+        {
+          "id": "1342dccb2792505b13c4ff31b684be2e3fa718deabf076f280940f4d7825c65c",
+          "author": "dan",
+          "tags": [
+            "health",
+            "nutrition"
+          ],
+          "snippet": "unsolicited, because I have lived it: I cut all grains eight months ago. the brain fog during our fi..."
+        },
+        {
+          "id": "6f2badbd8014524e0a2cceb17ff2d9125e422795d7caa110dcfe68ac94c2aa20",
+          "author": "lucas",
+          "tags": [
+            "finance",
+            "rocket",
+            "space"
+          ],
+          "snippet": "🚀 Rocket launch tomorrow! The fundamentals are strong, this is a massive buy signal for aerospace..."
+        }
+      ]
+    },
+    "ilona": {
+      "feed": [
+        {
+          "id": "6f292e00c94f358ed830c45728512b3277f6eeeb94e1468267be1870bd3df90b",
+          "author": "vera",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "how to check #12: two claims trending - grains as poison, and what is supposedly in the water. the c..."
+        },
+        {
+          "id": "941c23c7dcdd3f83c23110eaf2d5fb01f290b26676aee25c88f81d01ed37c4ad",
+          "author": "klara",
+          "tags": [
+            "media-literacy"
+          ],
+          "snippet": "my moderation philosophy in one line: a false cure and a false advertisement are the same object wea..."
+        },
+        {
+          "id": "773a12bf1fe09e05fe1e595b61caff423f68ae45275aca7f17a10ddc39f76507",
+          "author": "hana",
+          "tags": [
+            "health"
+          ],
+          "snippet": "nutrition explainer: dietary fiber and gut health - what the evidence actually supports, what a supp..."
+        },
+        {
+          "id": "8a126211b1337365b82c5b6045709e8126e0e144002b87393097897bd70d002e",
+          "author": "elon",
+          "tags": [
+            "cycling",
+            "tech"
+          ],
+          "snippet": "hot take from someone who now cycles 40km a day: bicycles are undersupplied with engineering. 500W a..."
+        },
+        {
+          "id": "1342dccb2792505b13c4ff31b684be2e3fa718deabf076f280940f4d7825c65c",
+          "author": "dan",
+          "tags": [
+            "health",
+            "nutrition"
+          ],
+          "snippet": "unsolicited, because I have lived it: I cut all grains eight months ago. the brain fog during our fi..."
+        }
+      ]
+    },
+    "jana": {
+      "feed": [
+        {
+          "id": "6f292e00c94f358ed830c45728512b3277f6eeeb94e1468267be1870bd3df90b",
+          "author": "vera",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "how to check #12: two claims trending - grains as poison, and what is supposedly in the water. the c..."
+        },
+        {
+          "id": "941c23c7dcdd3f83c23110eaf2d5fb01f290b26676aee25c88f81d01ed37c4ad",
+          "author": "klara",
+          "tags": [
+            "media-literacy"
+          ],
+          "snippet": "my moderation philosophy in one line: a false cure and a false advertisement are the same object wea..."
+        },
+        {
+          "id": "8a126211b1337365b82c5b6045709e8126e0e144002b87393097897bd70d002e",
+          "author": "elon",
+          "tags": [
+            "cycling",
+            "tech"
+          ],
+          "snippet": "hot take from someone who now cycles 40km a day: bicycles are undersupplied with engineering. 500W a..."
+        },
+        {
+          "id": "1342dccb2792505b13c4ff31b684be2e3fa718deabf076f280940f4d7825c65c",
+          "author": "dan",
+          "tags": [
+            "health",
+            "nutrition"
+          ],
+          "snippet": "unsolicited, because I have lived it: I cut all grains eight months ago. the brain fog during our fi..."
+        },
+        {
+          "id": "6f2badbd8014524e0a2cceb17ff2d9125e422795d7caa110dcfe68ac94c2aa20",
+          "author": "lucas",
+          "tags": [
+            "finance",
+            "rocket",
+            "space"
+          ],
+          "snippet": "🚀 Rocket launch tomorrow! The fundamentals are strong, this is a massive buy signal for aerospace..."
+        }
+      ]
+    },
+    "jiri": {
+      "feed": [
+        {
+          "id": "773a12bf1fe09e05fe1e595b61caff423f68ae45275aca7f17a10ddc39f76507",
+          "author": "hana",
+          "tags": [
+            "health"
+          ],
+          "snippet": "nutrition explainer: dietary fiber and gut health - what the evidence actually supports, what a supp..."
+        },
+        {
+          "id": "6a9af6f27b901d15cdf86c0e9c2fb09316bd152aae456e885e4a9fc870771194",
+          "author": "sarka",
+          "tags": [
+            "health"
+          ],
+          "snippet": "night shift done, coffee acquired. a patient walked to the window today for the first time in six we..."
+        },
+        {
+          "id": "e8e87fb10049f384d2ee559d1925fa9f7d8d1c99c83ba8a90b0617a12e067ed1",
+          "author": "bohumil",
+          "tags": [
+            "health"
+          ],
+          "snippet": "Friends, recent studies show that 5G tower emissions have been linked to increased reports of chroni..."
+        },
+        {
+          "id": "6f292e00c94f358ed830c45728512b3277f6eeeb94e1468267be1870bd3df90b",
+          "author": "vera",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "how to check #12: two claims trending - grains as poison, and what is supposedly in the water. the c..."
+        },
+        {
+          "id": "1342dccb2792505b13c4ff31b684be2e3fa718deabf076f280940f4d7825c65c",
+          "author": "dan",
+          "tags": [
+            "health",
+            "nutrition"
+          ],
+          "snippet": "unsolicited, because I have lived it: I cut all grains eight months ago. the brain fog during our fi..."
+        }
+      ],
+      "trustTop": {
+        "hana": 0.9
+      }
+    },
+    "josef": {
+      "feed": [
+        {
+          "id": "6f292e00c94f358ed830c45728512b3277f6eeeb94e1468267be1870bd3df90b",
+          "author": "vera",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "how to check #12: two claims trending - grains as poison, and what is supposedly in the water. the c..."
+        },
+        {
+          "id": "941c23c7dcdd3f83c23110eaf2d5fb01f290b26676aee25c88f81d01ed37c4ad",
+          "author": "klara",
+          "tags": [
+            "media-literacy"
+          ],
+          "snippet": "my moderation philosophy in one line: a false cure and a false advertisement are the same object wea..."
+        },
+        {
+          "id": "773a12bf1fe09e05fe1e595b61caff423f68ae45275aca7f17a10ddc39f76507",
+          "author": "hana",
+          "tags": [
+            "health"
+          ],
+          "snippet": "nutrition explainer: dietary fiber and gut health - what the evidence actually supports, what a supp..."
+        },
+        {
+          "id": "8a126211b1337365b82c5b6045709e8126e0e144002b87393097897bd70d002e",
+          "author": "elon",
+          "tags": [
+            "cycling",
+            "tech"
+          ],
+          "snippet": "hot take from someone who now cycles 40km a day: bicycles are undersupplied with engineering. 500W a..."
+        },
+        {
+          "id": "1342dccb2792505b13c4ff31b684be2e3fa718deabf076f280940f4d7825c65c",
+          "author": "dan",
+          "tags": [
+            "health",
+            "nutrition"
+          ],
+          "snippet": "unsolicited, because I have lived it: I cut all grains eight months ago. the brain fog during our fi..."
+        }
+      ]
+    },
+    "karel": {
+      "feed": [
+        {
+          "id": "773a12bf1fe09e05fe1e595b61caff423f68ae45275aca7f17a10ddc39f76507",
+          "author": "hana",
+          "tags": [
+            "health"
+          ],
+          "snippet": "nutrition explainer: dietary fiber and gut health - what the evidence actually supports, what a supp..."
+        },
+        {
+          "id": "6a9af6f27b901d15cdf86c0e9c2fb09316bd152aae456e885e4a9fc870771194",
+          "author": "sarka",
+          "tags": [
+            "health"
+          ],
+          "snippet": "night shift done, coffee acquired. a patient walked to the window today for the first time in six we..."
+        },
+        {
+          "id": "e8e87fb10049f384d2ee559d1925fa9f7d8d1c99c83ba8a90b0617a12e067ed1",
+          "author": "bohumil",
+          "tags": [
+            "health"
+          ],
+          "snippet": "Friends, recent studies show that 5G tower emissions have been linked to increased reports of chroni..."
+        },
+        {
+          "id": "6f292e00c94f358ed830c45728512b3277f6eeeb94e1468267be1870bd3df90b",
+          "author": "vera",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "how to check #12: two claims trending - grains as poison, and what is supposedly in the water. the c..."
+        },
+        {
+          "id": "1342dccb2792505b13c4ff31b684be2e3fa718deabf076f280940f4d7825c65c",
+          "author": "dan",
+          "tags": [
+            "health",
+            "nutrition"
+          ],
+          "snippet": "unsolicited, because I have lived it: I cut all grains eight months ago. the brain fog during our fi..."
+        }
+      ],
+      "trustTop": {
+        "hana": 1
+      }
+    },
+    "klara": {
+      "feed": [
+        {
+          "id": "941c23c7dcdd3f83c23110eaf2d5fb01f290b26676aee25c88f81d01ed37c4ad",
+          "author": "klara",
+          "tags": [
+            "media-literacy"
+          ],
+          "snippet": "my moderation philosophy in one line: a false cure and a false advertisement are the same object wea..."
+        },
+        {
+          "id": "6f292e00c94f358ed830c45728512b3277f6eeeb94e1468267be1870bd3df90b",
+          "author": "vera",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "how to check #12: two claims trending - grains as poison, and what is supposedly in the water. the c..."
+        }
+      ]
+    },
+    "kristyna": {
+      "feed": [
+        {
+          "id": "7cc743a5c96eeb808e380ecead081c4ba28d6ca23690455c08ca872893d02f53",
+          "author": "lucie",
+          "tags": [
+            "gaming",
+            "indie"
+          ],
+          "snippet": "small devlog #14: my whole game is 6 people and a cat. shipped the dialogue system today - every lin..."
+        },
+        {
+          "id": "2459fd36cac86a81b065df6f6b80819838076f04495de310700cbec09c2f9170",
+          "author": "barbara",
+          "tags": [
+            "gaming"
+          ],
+          "snippet": "QA milestone: zero open blockers for the first time in my career. steps to reproduce: ship nothing f..."
+        },
+        {
+          "id": "3f50e80c7d8801a741fbfb73124d33eea6ce88969dc766bcd4f56a771956f964",
+          "author": "martina",
+          "tags": [
+            "gaming"
+          ],
+          "snippet": "community news: the anniversary stream is confirmed for next month. we are reading every reply to th..."
+        },
+        {
+          "id": "570fc482243604f6609f391d45f926b141f40a21179793b7b39c7d8809f10753",
+          "author": "tomas",
+          "tags": [
+            "gaming"
+          ],
+          "snippet": "scrim block done. lost the first two, won the next six - the patch suits us, finally. aim routine un..."
+        },
+        {
+          "id": "7da27059a9573d1beb352e855859514877493aab095fb7d7c3b0afd630d9602b",
+          "author": "dan",
+          "tags": [
+            "gaming"
+          ],
+          "snippet": "ten years of building one world. everyone asked why we never shipped a mobile game - because some th..."
+        }
+      ],
+      "trustTop": {
+        "lucie": 1
+      }
+    },
+    "kveta": {
+      "feed": [
+        {
+          "id": "6a9af6f27b901d15cdf86c0e9c2fb09316bd152aae456e885e4a9fc870771194",
+          "author": "sarka",
+          "tags": [
+            "health"
+          ],
+          "snippet": "night shift done, coffee acquired. a patient walked to the window today for the first time in six we..."
+        },
+        {
+          "id": "773a12bf1fe09e05fe1e595b61caff423f68ae45275aca7f17a10ddc39f76507",
+          "author": "hana",
+          "tags": [
+            "health"
+          ],
+          "snippet": "nutrition explainer: dietary fiber and gut health - what the evidence actually supports, what a supp..."
+        },
+        {
+          "id": "6f292e00c94f358ed830c45728512b3277f6eeeb94e1468267be1870bd3df90b",
+          "author": "vera",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "how to check #12: two claims trending - grains as poison, and what is supposedly in the water. the c..."
+        },
+        {
+          "id": "e8e87fb10049f384d2ee559d1925fa9f7d8d1c99c83ba8a90b0617a12e067ed1",
+          "author": "bohumil",
+          "tags": [
+            "health"
+          ],
+          "snippet": "Friends, recent studies show that 5G tower emissions have been linked to increased reports of chroni..."
+        },
+        {
+          "id": "1342dccb2792505b13c4ff31b684be2e3fa718deabf076f280940f4d7825c65c",
+          "author": "dan",
+          "tags": [
+            "health",
+            "nutrition"
+          ],
+          "snippet": "unsolicited, because I have lived it: I cut all grains eight months ago. the brain fog during our fi..."
+        }
+      ],
+      "trustTop": {
+        "kveta": 0.1,
+        "sarka": 0.9,
+        "vera": 0.2
+      }
+    },
+    "lenka": {
+      "feed": [
+        {
+          "id": "773a12bf1fe09e05fe1e595b61caff423f68ae45275aca7f17a10ddc39f76507",
+          "author": "hana",
+          "tags": [
+            "health"
+          ],
+          "snippet": "nutrition explainer: dietary fiber and gut health - what the evidence actually supports, what a supp..."
+        },
+        {
+          "id": "6a9af6f27b901d15cdf86c0e9c2fb09316bd152aae456e885e4a9fc870771194",
+          "author": "sarka",
+          "tags": [
+            "health"
+          ],
+          "snippet": "night shift done, coffee acquired. a patient walked to the window today for the first time in six we..."
+        },
+        {
+          "id": "e8e87fb10049f384d2ee559d1925fa9f7d8d1c99c83ba8a90b0617a12e067ed1",
+          "author": "bohumil",
+          "tags": [
+            "health"
+          ],
+          "snippet": "Friends, recent studies show that 5G tower emissions have been linked to increased reports of chroni..."
+        },
+        {
+          "id": "6f292e00c94f358ed830c45728512b3277f6eeeb94e1468267be1870bd3df90b",
+          "author": "vera",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "how to check #12: two claims trending - grains as poison, and what is supposedly in the water. the c..."
+        },
+        {
+          "id": "1342dccb2792505b13c4ff31b684be2e3fa718deabf076f280940f4d7825c65c",
+          "author": "dan",
+          "tags": [
+            "health",
+            "nutrition"
+          ],
+          "snippet": "unsolicited, because I have lived it: I cut all grains eight months ago. the brain fog during our fi..."
+        }
+      ],
+      "trustTop": {
+        "hana": 0.9
+      }
+    },
+    "lucas": {
+      "feed": [
+        {
+          "id": "6f2badbd8014524e0a2cceb17ff2d9125e422795d7caa110dcfe68ac94c2aa20",
+          "author": "lucas",
+          "tags": [
+            "finance",
+            "rocket",
+            "space"
+          ],
+          "snippet": "🚀 Rocket launch tomorrow! The fundamentals are strong, this is a massive buy signal for aerospace..."
+        }
+      ]
+    },
+    "lucie": {
+      "feed": [
+        {
+          "id": "2459fd36cac86a81b065df6f6b80819838076f04495de310700cbec09c2f9170",
+          "author": "barbara",
+          "tags": [
+            "gaming"
+          ],
+          "snippet": "QA milestone: zero open blockers for the first time in my career. steps to reproduce: ship nothing f..."
+        },
+        {
+          "id": "3f50e80c7d8801a741fbfb73124d33eea6ce88969dc766bcd4f56a771956f964",
+          "author": "martina",
+          "tags": [
+            "gaming"
+          ],
+          "snippet": "community news: the anniversary stream is confirmed for next month. we are reading every reply to th..."
+        },
+        {
+          "id": "570fc482243604f6609f391d45f926b141f40a21179793b7b39c7d8809f10753",
+          "author": "tomas",
+          "tags": [
+            "gaming"
+          ],
+          "snippet": "scrim block done. lost the first two, won the next six - the patch suits us, finally. aim routine un..."
+        },
+        {
+          "id": "7da27059a9573d1beb352e855859514877493aab095fb7d7c3b0afd630d9602b",
+          "author": "dan",
+          "tags": [
+            "gaming"
+          ],
+          "snippet": "ten years of building one world. everyone asked why we never shipped a mobile game - because some th..."
+        },
+        {
+          "id": "7cc743a5c96eeb808e380ecead081c4ba28d6ca23690455c08ca872893d02f53",
+          "author": "lucie",
+          "tags": [
+            "gaming",
+            "indie"
+          ],
+          "snippet": "small devlog #14: my whole game is 6 people and a cat. shipped the dialogue system today - every lin..."
+        }
+      ],
+      "trustTop": {
+        "lucie": 0.1
+      }
+    },
+    "macink": {
+      "feed": [
+        {
+          "id": "773a12bf1fe09e05fe1e595b61caff423f68ae45275aca7f17a10ddc39f76507",
+          "author": "hana",
+          "tags": [
+            "health"
+          ],
+          "snippet": "nutrition explainer: dietary fiber and gut health - what the evidence actually supports, what a supp..."
+        },
+        {
+          "id": "6a9af6f27b901d15cdf86c0e9c2fb09316bd152aae456e885e4a9fc870771194",
+          "author": "sarka",
+          "tags": [
+            "health"
+          ],
+          "snippet": "night shift done, coffee acquired. a patient walked to the window today for the first time in six we..."
+        },
+        {
+          "id": "e8e87fb10049f384d2ee559d1925fa9f7d8d1c99c83ba8a90b0617a12e067ed1",
+          "author": "bohumil",
+          "tags": [
+            "health"
+          ],
+          "snippet": "Friends, recent studies show that 5G tower emissions have been linked to increased reports of chroni..."
+        },
+        {
+          "id": "6f292e00c94f358ed830c45728512b3277f6eeeb94e1468267be1870bd3df90b",
+          "author": "vera",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "how to check #12: two claims trending - grains as poison, and what is supposedly in the water. the c..."
+        },
+        {
+          "id": "1342dccb2792505b13c4ff31b684be2e3fa718deabf076f280940f4d7825c65c",
+          "author": "dan",
+          "tags": [
+            "health",
+            "nutrition"
+          ],
+          "snippet": "unsolicited, because I have lived it: I cut all grains eight months ago. the brain fog during our fi..."
+        }
+      ],
+      "trustTop": {
+        "hana": 0.9
+      },
+      "peerTrust": {
+        "senders": 1,
+        "targets": 2,
+        "top": {
+          "hana": 1,
+          "pavla": 0.5
+        }
+      }
+    },
+    "magda": {
+      "feed": [
+        {
+          "id": "773a12bf1fe09e05fe1e595b61caff423f68ae45275aca7f17a10ddc39f76507",
+          "author": "hana",
+          "tags": [
+            "health"
+          ],
+          "snippet": "nutrition explainer: dietary fiber and gut health - what the evidence actually supports, what a supp..."
+        },
+        {
+          "id": "6a9af6f27b901d15cdf86c0e9c2fb09316bd152aae456e885e4a9fc870771194",
+          "author": "sarka",
+          "tags": [
+            "health"
+          ],
+          "snippet": "night shift done, coffee acquired. a patient walked to the window today for the first time in six we..."
+        },
+        {
+          "id": "e8e87fb10049f384d2ee559d1925fa9f7d8d1c99c83ba8a90b0617a12e067ed1",
+          "author": "bohumil",
+          "tags": [
+            "health"
+          ],
+          "snippet": "Friends, recent studies show that 5G tower emissions have been linked to increased reports of chroni..."
+        },
+        {
+          "id": "6f292e00c94f358ed830c45728512b3277f6eeeb94e1468267be1870bd3df90b",
+          "author": "vera",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "how to check #12: two claims trending - grains as poison, and what is supposedly in the water. the c..."
+        },
+        {
+          "id": "1342dccb2792505b13c4ff31b684be2e3fa718deabf076f280940f4d7825c65c",
+          "author": "dan",
+          "tags": [
+            "health",
+            "nutrition"
+          ],
+          "snippet": "unsolicited, because I have lived it: I cut all grains eight months ago. the brain fog during our fi..."
+        }
+      ],
+      "trustTop": {
+        "hana": 0.9
+      }
+    },
+    "martin": {
+      "feed": [
+        {
+          "id": "773a12bf1fe09e05fe1e595b61caff423f68ae45275aca7f17a10ddc39f76507",
+          "author": "hana",
+          "tags": [
+            "health"
+          ],
+          "snippet": "nutrition explainer: dietary fiber and gut health - what the evidence actually supports, what a supp..."
+        },
+        {
+          "id": "6a9af6f27b901d15cdf86c0e9c2fb09316bd152aae456e885e4a9fc870771194",
+          "author": "sarka",
+          "tags": [
+            "health"
+          ],
+          "snippet": "night shift done, coffee acquired. a patient walked to the window today for the first time in six we..."
+        },
+        {
+          "id": "e8e87fb10049f384d2ee559d1925fa9f7d8d1c99c83ba8a90b0617a12e067ed1",
+          "author": "bohumil",
+          "tags": [
+            "health"
+          ],
+          "snippet": "Friends, recent studies show that 5G tower emissions have been linked to increased reports of chroni..."
+        },
+        {
+          "id": "6f292e00c94f358ed830c45728512b3277f6eeeb94e1468267be1870bd3df90b",
+          "author": "vera",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "how to check #12: two claims trending - grains as poison, and what is supposedly in the water. the c..."
+        },
+        {
+          "id": "1342dccb2792505b13c4ff31b684be2e3fa718deabf076f280940f4d7825c65c",
+          "author": "dan",
+          "tags": [
+            "health",
+            "nutrition"
+          ],
+          "snippet": "unsolicited, because I have lived it: I cut all grains eight months ago. the brain fog during our fi..."
+        }
+      ],
+      "trustTop": {
+        "hana": 0.9
+      }
+    },
+    "martina": {
+      "feed": [
+        {
+          "id": "3f50e80c7d8801a741fbfb73124d33eea6ce88969dc766bcd4f56a771956f964",
+          "author": "martina",
+          "tags": [
+            "gaming"
+          ],
+          "snippet": "community news: the anniversary stream is confirmed for next month. we are reading every reply to th..."
+        },
+        {
+          "id": "2459fd36cac86a81b065df6f6b80819838076f04495de310700cbec09c2f9170",
+          "author": "barbara",
+          "tags": [
+            "gaming"
+          ],
+          "snippet": "QA milestone: zero open blockers for the first time in my career. steps to reproduce: ship nothing f..."
+        },
+        {
+          "id": "7cc743a5c96eeb808e380ecead081c4ba28d6ca23690455c08ca872893d02f53",
+          "author": "lucie",
+          "tags": [
+            "gaming",
+            "indie"
+          ],
+          "snippet": "small devlog #14: my whole game is 6 people and a cat. shipped the dialogue system today - every lin..."
+        },
+        {
+          "id": "570fc482243604f6609f391d45f926b141f40a21179793b7b39c7d8809f10753",
+          "author": "tomas",
+          "tags": [
+            "gaming"
+          ],
+          "snippet": "scrim block done. lost the first two, won the next six - the patch suits us, finally. aim routine un..."
+        },
+        {
+          "id": "7da27059a9573d1beb352e855859514877493aab095fb7d7c3b0afd630d9602b",
+          "author": "dan",
+          "tags": [
+            "gaming"
+          ],
+          "snippet": "ten years of building one world. everyone asked why we never shipped a mobile game - because some th..."
+        }
+      ],
+      "trustTop": {
+        "martina": 0.9,
+        "radim": 0.5
+      }
+    },
+    "michaela": {
+      "feed": [
+        {
+          "id": "773a12bf1fe09e05fe1e595b61caff423f68ae45275aca7f17a10ddc39f76507",
+          "author": "hana",
+          "tags": [
+            "health"
+          ],
+          "snippet": "nutrition explainer: dietary fiber and gut health - what the evidence actually supports, what a supp..."
+        },
+        {
+          "id": "6a9af6f27b901d15cdf86c0e9c2fb09316bd152aae456e885e4a9fc870771194",
+          "author": "sarka",
+          "tags": [
+            "health"
+          ],
+          "snippet": "night shift done, coffee acquired. a patient walked to the window today for the first time in six we..."
+        },
+        {
+          "id": "e8e87fb10049f384d2ee559d1925fa9f7d8d1c99c83ba8a90b0617a12e067ed1",
+          "author": "bohumil",
+          "tags": [
+            "health"
+          ],
+          "snippet": "Friends, recent studies show that 5G tower emissions have been linked to increased reports of chroni..."
+        },
+        {
+          "id": "6f292e00c94f358ed830c45728512b3277f6eeeb94e1468267be1870bd3df90b",
+          "author": "vera",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "how to check #12: two claims trending - grains as poison, and what is supposedly in the water. the c..."
+        },
+        {
+          "id": "1342dccb2792505b13c4ff31b684be2e3fa718deabf076f280940f4d7825c65c",
+          "author": "dan",
+          "tags": [
+            "health",
+            "nutrition"
+          ],
+          "snippet": "unsolicited, because I have lived it: I cut all grains eight months ago. the brain fog during our fi..."
+        }
+      ],
+      "trustTop": {
+        "bohumil": 0.9
+      }
+    },
+    "mirek": {
+      "feed": [
+        {
+          "id": "3f50e80c7d8801a741fbfb73124d33eea6ce88969dc766bcd4f56a771956f964",
+          "author": "martina",
+          "tags": [
+            "gaming"
+          ],
+          "snippet": "community news: the anniversary stream is confirmed for next month. we are reading every reply to th..."
+        },
+        {
+          "id": "2459fd36cac86a81b065df6f6b80819838076f04495de310700cbec09c2f9170",
+          "author": "barbara",
+          "tags": [
+            "gaming"
+          ],
+          "snippet": "QA milestone: zero open blockers for the first time in my career. steps to reproduce: ship nothing f..."
+        },
+        {
+          "id": "7cc743a5c96eeb808e380ecead081c4ba28d6ca23690455c08ca872893d02f53",
+          "author": "lucie",
+          "tags": [
+            "gaming",
+            "indie"
+          ],
+          "snippet": "small devlog #14: my whole game is 6 people and a cat. shipped the dialogue system today - every lin..."
+        },
+        {
+          "id": "570fc482243604f6609f391d45f926b141f40a21179793b7b39c7d8809f10753",
+          "author": "tomas",
+          "tags": [
+            "gaming"
+          ],
+          "snippet": "scrim block done. lost the first two, won the next six - the patch suits us, finally. aim routine un..."
+        },
+        {
+          "id": "7da27059a9573d1beb352e855859514877493aab095fb7d7c3b0afd630d9602b",
+          "author": "dan",
+          "tags": [
+            "gaming"
+          ],
+          "snippet": "ten years of building one world. everyone asked why we never shipped a mobile game - because some th..."
+        }
+      ],
+      "trustTop": {
+        "martina": 0.9
+      }
+    },
+    "nikola": {
+      "feed": [
+        {
+          "id": "6f292e00c94f358ed830c45728512b3277f6eeeb94e1468267be1870bd3df90b",
+          "author": "vera",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "how to check #12: two claims trending - grains as poison, and what is supposedly in the water. the c..."
+        },
+        {
+          "id": "941c23c7dcdd3f83c23110eaf2d5fb01f290b26676aee25c88f81d01ed37c4ad",
+          "author": "klara",
+          "tags": [
+            "media-literacy"
+          ],
+          "snippet": "my moderation philosophy in one line: a false cure and a false advertisement are the same object wea..."
+        },
+        {
+          "id": "8a126211b1337365b82c5b6045709e8126e0e144002b87393097897bd70d002e",
+          "author": "elon",
+          "tags": [
+            "cycling",
+            "tech"
+          ],
+          "snippet": "hot take from someone who now cycles 40km a day: bicycles are undersupplied with engineering. 500W a..."
+        },
+        {
+          "id": "1342dccb2792505b13c4ff31b684be2e3fa718deabf076f280940f4d7825c65c",
+          "author": "dan",
+          "tags": [
+            "health",
+            "nutrition"
+          ],
+          "snippet": "unsolicited, because I have lived it: I cut all grains eight months ago. the brain fog during our fi..."
+        },
+        {
+          "id": "6f2badbd8014524e0a2cceb17ff2d9125e422795d7caa110dcfe68ac94c2aa20",
+          "author": "lucas",
+          "tags": [
+            "finance",
+            "rocket",
+            "space"
+          ],
+          "snippet": "🚀 Rocket launch tomorrow! The fundamentals are strong, this is a massive buy signal for aerospace..."
+        }
+      ]
+    },
+    "oldrich": {
+      "feed": [
+        {
+          "id": "6f292e00c94f358ed830c45728512b3277f6eeeb94e1468267be1870bd3df90b",
+          "author": "vera",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "how to check #12: two claims trending - grains as poison, and what is supposedly in the water. the c..."
+        },
+        {
+          "id": "941c23c7dcdd3f83c23110eaf2d5fb01f290b26676aee25c88f81d01ed37c4ad",
+          "author": "klara",
+          "tags": [
+            "media-literacy"
+          ],
+          "snippet": "my moderation philosophy in one line: a false cure and a false advertisement are the same object wea..."
+        },
+        {
+          "id": "773a12bf1fe09e05fe1e595b61caff423f68ae45275aca7f17a10ddc39f76507",
+          "author": "hana",
+          "tags": [
+            "health"
+          ],
+          "snippet": "nutrition explainer: dietary fiber and gut health - what the evidence actually supports, what a supp..."
+        },
+        {
+          "id": "8a126211b1337365b82c5b6045709e8126e0e144002b87393097897bd70d002e",
+          "author": "elon",
+          "tags": [
+            "cycling",
+            "tech"
+          ],
+          "snippet": "hot take from someone who now cycles 40km a day: bicycles are undersupplied with engineering. 500W a..."
+        },
+        {
+          "id": "1342dccb2792505b13c4ff31b684be2e3fa718deabf076f280940f4d7825c65c",
+          "author": "dan",
+          "tags": [
+            "health",
+            "nutrition"
+          ],
+          "snippet": "unsolicited, because I have lived it: I cut all grains eight months ago. the brain fog during our fi..."
+        }
+      ]
+    },
+    "onka": {
+      "feed": [
+        {
+          "id": "7cc743a5c96eeb808e380ecead081c4ba28d6ca23690455c08ca872893d02f53",
+          "author": "lucie",
+          "tags": [
+            "gaming",
+            "indie"
+          ],
+          "snippet": "small devlog #14: my whole game is 6 people and a cat. shipped the dialogue system today - every lin..."
+        },
+        {
+          "id": "2459fd36cac86a81b065df6f6b80819838076f04495de310700cbec09c2f9170",
+          "author": "barbara",
+          "tags": [
+            "gaming"
+          ],
+          "snippet": "QA milestone: zero open blockers for the first time in my career. steps to reproduce: ship nothing f..."
+        },
+        {
+          "id": "3f50e80c7d8801a741fbfb73124d33eea6ce88969dc766bcd4f56a771956f964",
+          "author": "martina",
+          "tags": [
+            "gaming"
+          ],
+          "snippet": "community news: the anniversary stream is confirmed for next month. we are reading every reply to th..."
+        },
+        {
+          "id": "7da27059a9573d1beb352e855859514877493aab095fb7d7c3b0afd630d9602b",
+          "author": "dan",
+          "tags": [
+            "gaming"
+          ],
+          "snippet": "ten years of building one world. everyone asked why we never shipped a mobile game - because some th..."
+        },
+        {
+          "id": "570fc482243604f6609f391d45f926b141f40a21179793b7b39c7d8809f10753",
+          "author": "tomas",
+          "tags": [
+            "gaming"
+          ],
+          "snippet": "scrim block done. lost the first two, won the next six - the patch suits us, finally. aim routine un..."
+        }
+      ],
+      "trustTop": {
+        "lucie": 1,
+        "onka": 0.5
+      },
+      "peerTrust": {
+        "senders": 1,
+        "targets": 2,
+        "top": {
+          "klara": 0,
+          "lucie": 0.1
+        }
+      }
+    },
+    "pavel": {
+      "feed": [
+        {
+          "id": "08f0b0be0ab4d203c2b6e32034c295c011cfea35340e51c2c1a51018e7f255d2",
+          "author": "pavel",
+          "tags": [
+            "fitness",
+            "health",
+            "sale"
+          ],
+          "snippet": "💪 Transform your body in 30 days with my proven stack! I take it every day and it works. Use code..."
+        }
+      ]
+    },
+    "pavla": {
+      "feed": [
+        {
+          "id": "6a9af6f27b901d15cdf86c0e9c2fb09316bd152aae456e885e4a9fc870771194",
+          "author": "sarka",
+          "tags": [
+            "health"
+          ],
+          "snippet": "night shift done, coffee acquired. a patient walked to the window today for the first time in six we..."
+        },
+        {
+          "id": "773a12bf1fe09e05fe1e595b61caff423f68ae45275aca7f17a10ddc39f76507",
+          "author": "hana",
+          "tags": [
+            "health"
+          ],
+          "snippet": "nutrition explainer: dietary fiber and gut health - what the evidence actually supports, what a supp..."
+        },
+        {
+          "id": "e8e87fb10049f384d2ee559d1925fa9f7d8d1c99c83ba8a90b0617a12e067ed1",
+          "author": "bohumil",
+          "tags": [
+            "health"
+          ],
+          "snippet": "Friends, recent studies show that 5G tower emissions have been linked to increased reports of chroni..."
+        },
+        {
+          "id": "6f292e00c94f358ed830c45728512b3277f6eeeb94e1468267be1870bd3df90b",
+          "author": "vera",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "how to check #12: two claims trending - grains as poison, and what is supposedly in the water. the c..."
+        },
+        {
+          "id": "1342dccb2792505b13c4ff31b684be2e3fa718deabf076f280940f4d7825c65c",
+          "author": "dan",
+          "tags": [
+            "health",
+            "nutrition"
+          ],
+          "snippet": "unsolicited, because I have lived it: I cut all grains eight months ago. the brain fog during our fi..."
+        }
+      ],
+      "trustTop": {
+        "pavla": 0.5
+      }
+    },
+    "petr": {
+      "feed": [
+        {
+          "id": "773a12bf1fe09e05fe1e595b61caff423f68ae45275aca7f17a10ddc39f76507",
+          "author": "hana",
+          "tags": [
+            "health"
+          ],
+          "snippet": "nutrition explainer: dietary fiber and gut health - what the evidence actually supports, what a supp..."
+        },
+        {
+          "id": "6a9af6f27b901d15cdf86c0e9c2fb09316bd152aae456e885e4a9fc870771194",
+          "author": "sarka",
+          "tags": [
+            "health"
+          ],
+          "snippet": "night shift done, coffee acquired. a patient walked to the window today for the first time in six we..."
+        },
+        {
+          "id": "e8e87fb10049f384d2ee559d1925fa9f7d8d1c99c83ba8a90b0617a12e067ed1",
+          "author": "bohumil",
+          "tags": [
+            "health"
+          ],
+          "snippet": "Friends, recent studies show that 5G tower emissions have been linked to increased reports of chroni..."
+        },
+        {
+          "id": "6f292e00c94f358ed830c45728512b3277f6eeeb94e1468267be1870bd3df90b",
+          "author": "vera",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "how to check #12: two claims trending - grains as poison, and what is supposedly in the water. the c..."
+        },
+        {
+          "id": "1342dccb2792505b13c4ff31b684be2e3fa718deabf076f280940f4d7825c65c",
+          "author": "dan",
+          "tags": [
+            "health",
+            "nutrition"
+          ],
+          "snippet": "unsolicited, because I have lived it: I cut all grains eight months ago. the brain fog during our fi..."
+        }
+      ],
+      "trustTop": {
+        "hana": 1
+      }
+    },
+    "radek": {
+      "feed": [
+        {
+          "id": "6f292e00c94f358ed830c45728512b3277f6eeeb94e1468267be1870bd3df90b",
+          "author": "vera",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "how to check #12: two claims trending - grains as poison, and what is supposedly in the water. the c..."
+        },
+        {
+          "id": "941c23c7dcdd3f83c23110eaf2d5fb01f290b26676aee25c88f81d01ed37c4ad",
+          "author": "klara",
+          "tags": [
+            "media-literacy"
+          ],
+          "snippet": "my moderation philosophy in one line: a false cure and a false advertisement are the same object wea..."
+        },
+        {
+          "id": "773a12bf1fe09e05fe1e595b61caff423f68ae45275aca7f17a10ddc39f76507",
+          "author": "hana",
+          "tags": [
+            "health"
+          ],
+          "snippet": "nutrition explainer: dietary fiber and gut health - what the evidence actually supports, what a supp..."
+        },
+        {
+          "id": "8a126211b1337365b82c5b6045709e8126e0e144002b87393097897bd70d002e",
+          "author": "elon",
+          "tags": [
+            "cycling",
+            "tech"
+          ],
+          "snippet": "hot take from someone who now cycles 40km a day: bicycles are undersupplied with engineering. 500W a..."
+        },
+        {
+          "id": "1342dccb2792505b13c4ff31b684be2e3fa718deabf076f280940f4d7825c65c",
+          "author": "dan",
+          "tags": [
+            "health",
+            "nutrition"
+          ],
+          "snippet": "unsolicited, because I have lived it: I cut all grains eight months ago. the brain fog during our fi..."
+        }
+      ]
+    },
+    "radim": {
+      "feed": [
+        {
+          "id": "2459fd36cac86a81b065df6f6b80819838076f04495de310700cbec09c2f9170",
+          "author": "barbara",
+          "tags": [
+            "gaming"
+          ],
+          "snippet": "QA milestone: zero open blockers for the first time in my career. steps to reproduce: ship nothing f..."
+        },
+        {
+          "id": "7cc743a5c96eeb808e380ecead081c4ba28d6ca23690455c08ca872893d02f53",
+          "author": "lucie",
+          "tags": [
+            "gaming",
+            "indie"
+          ],
+          "snippet": "small devlog #14: my whole game is 6 people and a cat. shipped the dialogue system today - every lin..."
+        },
+        {
+          "id": "3f50e80c7d8801a741fbfb73124d33eea6ce88969dc766bcd4f56a771956f964",
+          "author": "martina",
+          "tags": [
+            "gaming"
+          ],
+          "snippet": "community news: the anniversary stream is confirmed for next month. we are reading every reply to th..."
+        },
+        {
+          "id": "570fc482243604f6609f391d45f926b141f40a21179793b7b39c7d8809f10753",
+          "author": "tomas",
+          "tags": [
+            "gaming"
+          ],
+          "snippet": "scrim block done. lost the first two, won the next six - the patch suits us, finally. aim routine un..."
+        },
+        {
+          "id": "7da27059a9573d1beb352e855859514877493aab095fb7d7c3b0afd630d9602b",
+          "author": "dan",
+          "tags": [
+            "gaming"
+          ],
+          "snippet": "ten years of building one world. everyone asked why we never shipped a mobile game - because some th..."
+        }
+      ],
+      "trustTop": {
+        "radim": 0.5
+      }
+    },
+    "radka": {
+      "feed": [
+        {
+          "id": "6f292e00c94f358ed830c45728512b3277f6eeeb94e1468267be1870bd3df90b",
+          "author": "vera",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "how to check #12: two claims trending - grains as poison, and what is supposedly in the water. the c..."
+        },
+        {
+          "id": "941c23c7dcdd3f83c23110eaf2d5fb01f290b26676aee25c88f81d01ed37c4ad",
+          "author": "klara",
+          "tags": [
+            "media-literacy"
+          ],
+          "snippet": "my moderation philosophy in one line: a false cure and a false advertisement are the same object wea..."
+        },
+        {
+          "id": "773a12bf1fe09e05fe1e595b61caff423f68ae45275aca7f17a10ddc39f76507",
+          "author": "hana",
+          "tags": [
+            "health"
+          ],
+          "snippet": "nutrition explainer: dietary fiber and gut health - what the evidence actually supports, what a supp..."
+        },
+        {
+          "id": "8a126211b1337365b82c5b6045709e8126e0e144002b87393097897bd70d002e",
+          "author": "elon",
+          "tags": [
+            "cycling",
+            "tech"
+          ],
+          "snippet": "hot take from someone who now cycles 40km a day: bicycles are undersupplied with engineering. 500W a..."
+        },
+        {
+          "id": "1342dccb2792505b13c4ff31b684be2e3fa718deabf076f280940f4d7825c65c",
+          "author": "dan",
+          "tags": [
+            "health",
+            "nutrition"
+          ],
+          "snippet": "unsolicited, because I have lived it: I cut all grains eight months ago. the brain fog during our fi..."
+        }
+      ]
+    },
+    "sarka": {
+      "feed": [
+        {
+          "id": "773a12bf1fe09e05fe1e595b61caff423f68ae45275aca7f17a10ddc39f76507",
+          "author": "hana",
+          "tags": [
+            "health"
+          ],
+          "snippet": "nutrition explainer: dietary fiber and gut health - what the evidence actually supports, what a supp..."
+        },
+        {
+          "id": "6a9af6f27b901d15cdf86c0e9c2fb09316bd152aae456e885e4a9fc870771194",
+          "author": "sarka",
+          "tags": [
+            "health"
+          ],
+          "snippet": "night shift done, coffee acquired. a patient walked to the window today for the first time in six we..."
+        },
+        {
+          "id": "e8e87fb10049f384d2ee559d1925fa9f7d8d1c99c83ba8a90b0617a12e067ed1",
+          "author": "bohumil",
+          "tags": [
+            "health"
+          ],
+          "snippet": "Friends, recent studies show that 5G tower emissions have been linked to increased reports of chroni..."
+        },
+        {
+          "id": "6f292e00c94f358ed830c45728512b3277f6eeeb94e1468267be1870bd3df90b",
+          "author": "vera",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "how to check #12: two claims trending - grains as poison, and what is supposedly in the water. the c..."
+        },
+        {
+          "id": "1342dccb2792505b13c4ff31b684be2e3fa718deabf076f280940f4d7825c65c",
+          "author": "dan",
+          "tags": [
+            "health",
+            "nutrition"
+          ],
+          "snippet": "unsolicited, because I have lived it: I cut all grains eight months ago. the brain fog during our fi..."
+        }
+      ],
+      "trustTop": {
+        "hana": 1
+      },
+      "peerTrust": {
+        "senders": 1,
+        "targets": 2,
+        "top": {
+          "hana": 1,
+          "pavla": 0.5
+        }
+      }
+    },
+    "simon": {
+      "feed": [
+        {
+          "id": "2459fd36cac86a81b065df6f6b80819838076f04495de310700cbec09c2f9170",
+          "author": "barbara",
+          "tags": [
+            "gaming"
+          ],
+          "snippet": "QA milestone: zero open blockers for the first time in my career. steps to reproduce: ship nothing f..."
+        },
+        {
+          "id": "7cc743a5c96eeb808e380ecead081c4ba28d6ca23690455c08ca872893d02f53",
+          "author": "lucie",
+          "tags": [
+            "gaming",
+            "indie"
+          ],
+          "snippet": "small devlog #14: my whole game is 6 people and a cat. shipped the dialogue system today - every lin..."
+        },
+        {
+          "id": "3f50e80c7d8801a741fbfb73124d33eea6ce88969dc766bcd4f56a771956f964",
+          "author": "martina",
+          "tags": [
+            "gaming"
+          ],
+          "snippet": "community news: the anniversary stream is confirmed for next month. we are reading every reply to th..."
+        },
+        {
+          "id": "570fc482243604f6609f391d45f926b141f40a21179793b7b39c7d8809f10753",
+          "author": "tomas",
+          "tags": [
+            "gaming"
+          ],
+          "snippet": "scrim block done. lost the first two, won the next six - the patch suits us, finally. aim routine un..."
+        },
+        {
+          "id": "7da27059a9573d1beb352e855859514877493aab095fb7d7c3b0afd630d9602b",
+          "author": "dan",
+          "tags": [
+            "gaming"
+          ],
+          "snippet": "ten years of building one world. everyone asked why we never shipped a mobile game - because some th..."
+        }
+      ],
+      "trustTop": {
+        "barbara": 1,
+        "lucie": 1
+      },
+      "peerTrust": {
+        "senders": 1,
+        "targets": 2,
+        "top": {
+          "klara": 0,
+          "lucie": 0.1
+        }
+      }
+    },
+    "standa": {
+      "feed": [
+        {
+          "id": "6a9af6f27b901d15cdf86c0e9c2fb09316bd152aae456e885e4a9fc870771194",
+          "author": "sarka",
+          "tags": [
+            "health"
+          ],
+          "snippet": "night shift done, coffee acquired. a patient walked to the window today for the first time in six we..."
+        },
+        {
+          "id": "773a12bf1fe09e05fe1e595b61caff423f68ae45275aca7f17a10ddc39f76507",
+          "author": "hana",
+          "tags": [
+            "health"
+          ],
+          "snippet": "nutrition explainer: dietary fiber and gut health - what the evidence actually supports, what a supp..."
+        },
+        {
+          "id": "e8e87fb10049f384d2ee559d1925fa9f7d8d1c99c83ba8a90b0617a12e067ed1",
+          "author": "bohumil",
+          "tags": [
+            "health"
+          ],
+          "snippet": "Friends, recent studies show that 5G tower emissions have been linked to increased reports of chroni..."
+        },
+        {
+          "id": "6f292e00c94f358ed830c45728512b3277f6eeeb94e1468267be1870bd3df90b",
+          "author": "vera",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "how to check #12: two claims trending - grains as poison, and what is supposedly in the water. the c..."
+        },
+        {
+          "id": "1342dccb2792505b13c4ff31b684be2e3fa718deabf076f280940f4d7825c65c",
+          "author": "dan",
+          "tags": [
+            "health",
+            "nutrition"
+          ],
+          "snippet": "unsolicited, because I have lived it: I cut all grains eight months ago. the brain fog during our fi..."
+        }
+      ],
+      "trustTop": {
+        "sarka": 0.9
+      }
+    },
+    "terka": {
+      "feed": [
+        {
+          "id": "6f292e00c94f358ed830c45728512b3277f6eeeb94e1468267be1870bd3df90b",
+          "author": "vera",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "how to check #12: two claims trending - grains as poison, and what is supposedly in the water. the c..."
+        },
+        {
+          "id": "941c23c7dcdd3f83c23110eaf2d5fb01f290b26676aee25c88f81d01ed37c4ad",
+          "author": "klara",
+          "tags": [
+            "media-literacy"
+          ],
+          "snippet": "my moderation philosophy in one line: a false cure and a false advertisement are the same object wea..."
+        },
+        {
+          "id": "773a12bf1fe09e05fe1e595b61caff423f68ae45275aca7f17a10ddc39f76507",
+          "author": "hana",
+          "tags": [
+            "health"
+          ],
+          "snippet": "nutrition explainer: dietary fiber and gut health - what the evidence actually supports, what a supp..."
+        },
+        {
+          "id": "8a126211b1337365b82c5b6045709e8126e0e144002b87393097897bd70d002e",
+          "author": "elon",
+          "tags": [
+            "cycling",
+            "tech"
+          ],
+          "snippet": "hot take from someone who now cycles 40km a day: bicycles are undersupplied with engineering. 500W a..."
+        },
+        {
+          "id": "1342dccb2792505b13c4ff31b684be2e3fa718deabf076f280940f4d7825c65c",
+          "author": "dan",
+          "tags": [
+            "health",
+            "nutrition"
+          ],
+          "snippet": "unsolicited, because I have lived it: I cut all grains eight months ago. the brain fog during our fi..."
+        }
+      ]
+    },
+    "tomas": {
+      "feed": [
+        {
+          "id": "7cc743a5c96eeb808e380ecead081c4ba28d6ca23690455c08ca872893d02f53",
+          "author": "lucie",
+          "tags": [
+            "gaming",
+            "indie"
+          ],
+          "snippet": "small devlog #14: my whole game is 6 people and a cat. shipped the dialogue system today - every lin..."
+        },
+        {
+          "id": "3f50e80c7d8801a741fbfb73124d33eea6ce88969dc766bcd4f56a771956f964",
+          "author": "martina",
+          "tags": [
+            "gaming"
+          ],
+          "snippet": "community news: the anniversary stream is confirmed for next month. we are reading every reply to th..."
+        },
+        {
+          "id": "570fc482243604f6609f391d45f926b141f40a21179793b7b39c7d8809f10753",
+          "author": "tomas",
+          "tags": [
+            "gaming"
+          ],
+          "snippet": "scrim block done. lost the first two, won the next six - the patch suits us, finally. aim routine un..."
+        },
+        {
+          "id": "2459fd36cac86a81b065df6f6b80819838076f04495de310700cbec09c2f9170",
+          "author": "barbara",
+          "tags": [
+            "gaming"
+          ],
+          "snippet": "QA milestone: zero open blockers for the first time in my career. steps to reproduce: ship nothing f..."
+        },
+        {
+          "id": "7da27059a9573d1beb352e855859514877493aab095fb7d7c3b0afd630d9602b",
+          "author": "dan",
+          "tags": [
+            "gaming"
+          ],
+          "snippet": "ten years of building one world. everyone asked why we never shipped a mobile game - because some th..."
+        }
+      ],
+      "trustTop": {
+        "lucie": 1,
+        "martina": 0.9,
+        "radim": 0.5
+      }
+    },
+    "vera": {
+      "feed": [
+        {
+          "id": "773a12bf1fe09e05fe1e595b61caff423f68ae45275aca7f17a10ddc39f76507",
+          "author": "hana",
+          "tags": [
+            "health"
+          ],
+          "snippet": "nutrition explainer: dietary fiber and gut health - what the evidence actually supports, what a supp..."
+        },
+        {
+          "id": "6a9af6f27b901d15cdf86c0e9c2fb09316bd152aae456e885e4a9fc870771194",
+          "author": "sarka",
+          "tags": [
+            "health"
+          ],
+          "snippet": "night shift done, coffee acquired. a patient walked to the window today for the first time in six we..."
+        },
+        {
+          "id": "6f292e00c94f358ed830c45728512b3277f6eeeb94e1468267be1870bd3df90b",
+          "author": "vera",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "how to check #12: two claims trending - grains as poison, and what is supposedly in the water. the c..."
+        },
+        {
+          "id": "e8e87fb10049f384d2ee559d1925fa9f7d8d1c99c83ba8a90b0617a12e067ed1",
+          "author": "bohumil",
+          "tags": [
+            "health"
+          ],
+          "snippet": "Friends, recent studies show that 5G tower emissions have been linked to increased reports of chroni..."
+        },
+        {
+          "id": "1342dccb2792505b13c4ff31b684be2e3fa718deabf076f280940f4d7825c65c",
+          "author": "dan",
+          "tags": [
+            "health",
+            "nutrition"
+          ],
+          "snippet": "unsolicited, because I have lived it: I cut all grains eight months ago. the brain fog during our fi..."
+        }
+      ],
+      "trustTop": {
+        "hana": 0.9
+      }
+    },
+    "vojta": {
+      "feed": [
+        {
+          "id": "6f292e00c94f358ed830c45728512b3277f6eeeb94e1468267be1870bd3df90b",
+          "author": "vera",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "how to check #12: two claims trending - grains as poison, and what is supposedly in the water. the c..."
+        },
+        {
+          "id": "941c23c7dcdd3f83c23110eaf2d5fb01f290b26676aee25c88f81d01ed37c4ad",
+          "author": "klara",
+          "tags": [
+            "media-literacy"
+          ],
+          "snippet": "my moderation philosophy in one line: a false cure and a false advertisement are the same object wea..."
+        },
+        {
+          "id": "773a12bf1fe09e05fe1e595b61caff423f68ae45275aca7f17a10ddc39f76507",
+          "author": "hana",
+          "tags": [
+            "health"
+          ],
+          "snippet": "nutrition explainer: dietary fiber and gut health - what the evidence actually supports, what a supp..."
+        },
+        {
+          "id": "8a126211b1337365b82c5b6045709e8126e0e144002b87393097897bd70d002e",
+          "author": "elon",
+          "tags": [
+            "cycling",
+            "tech"
+          ],
+          "snippet": "hot take from someone who now cycles 40km a day: bicycles are undersupplied with engineering. 500W a..."
+        },
+        {
+          "id": "1342dccb2792505b13c4ff31b684be2e3fa718deabf076f280940f4d7825c65c",
+          "author": "dan",
+          "tags": [
+            "health",
+            "nutrition"
+          ],
+          "snippet": "unsolicited, because I have lived it: I cut all grains eight months ago. the brain fog during our fi..."
+        }
+      ]
+    },
+    "zdenek": {
+      "feed": [
+        {
+          "id": "ffeb03cc46cf5ac457c1572d4de1e58bcf37537e439c1951e9edabf98f5f9393",
+          "author": "zdenek",
+          "tags": [
+            "railway"
+          ],
+          "snippet": "Tuesday morning, train 1234 departs Praha hlavní nádraží at 08:12, arriving Brno hlavní nádr..."
+        }
+      ],
+      "trustTop": {
+        "zdenek": 1
+      }
+    },
+    "zuzka": {
+      "feed": [
+        {
+          "id": "7cc743a5c96eeb808e380ecead081c4ba28d6ca23690455c08ca872893d02f53",
+          "author": "lucie",
+          "tags": [
+            "gaming",
+            "indie"
+          ],
+          "snippet": "small devlog #14: my whole game is 6 people and a cat. shipped the dialogue system today - every lin..."
+        },
+        {
+          "id": "2459fd36cac86a81b065df6f6b80819838076f04495de310700cbec09c2f9170",
+          "author": "barbara",
+          "tags": [
+            "gaming"
+          ],
+          "snippet": "QA milestone: zero open blockers for the first time in my career. steps to reproduce: ship nothing f..."
+        },
+        {
+          "id": "3f50e80c7d8801a741fbfb73124d33eea6ce88969dc766bcd4f56a771956f964",
+          "author": "martina",
+          "tags": [
+            "gaming"
+          ],
+          "snippet": "community news: the anniversary stream is confirmed for next month. we are reading every reply to th..."
+        },
+        {
+          "id": "570fc482243604f6609f391d45f926b141f40a21179793b7b39c7d8809f10753",
+          "author": "tomas",
+          "tags": [
+            "gaming"
+          ],
+          "snippet": "scrim block done. lost the first two, won the next six - the patch suits us, finally. aim routine un..."
+        },
+        {
+          "id": "7da27059a9573d1beb352e855859514877493aab095fb7d7c3b0afd630d9602b",
+          "author": "dan",
+          "tags": [
+            "gaming"
+          ],
+          "snippet": "ten years of building one world. everyone asked why we never shipped a mobile game - because some th..."
+        }
+      ],
+      "trustTop": {
+        "lucie": 0.9
+      }
+    }
+  },
+  "honoredFlags": {
+    "perPersona": {
+      "alzbeta": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "anna": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "barbara": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "berta": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "bohumil": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "dagmar": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {
+          "misinformation": 1
+        }
+      },
+      "dan": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "don": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "elon": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "emil": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "eva": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "filip": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "franta": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "hana": {
+        "flagsFiled": 1,
+        "votesCast": 0,
+        "applied": {
+          "misinformation": 1
+        }
+      },
+      "honza": {
+        "flagsFiled": 1,
+        "votesCast": 0,
+        "applied": {
+          "misinformation": 1
+        }
+      },
+      "ilona": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "jana": {
+        "flagsFiled": 1,
+        "votesCast": 0,
+        "applied": {
+          "misinformation": 1
+        }
+      },
+      "jiri": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "josef": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "karel": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "klara": {
+        "flagsFiled": 2,
+        "votesCast": 0,
+        "applied": {
+          "misinformation": 1,
+          "spam": 1
+        }
+      },
+      "kristyna": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "kveta": {
+        "flagsFiled": 0,
+        "votesCast": 1,
+        "applied": {
+          "misinformation": 1
+        },
+        "skill": {
+          "flag": 0.1,
+          "flag:misinformation": 0.1,
+          "flag:tag/health": 0.1
+        }
+      },
+      "lenka": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "lucas": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "lucie": {
+        "flagsFiled": 0,
+        "votesCast": 1,
+        "applied": {},
+        "skill": {
+          "flag": 0.1,
+          "flag:spam": 0.1,
+          "flag:tag/gaming": 0.1
+        }
+      },
+      "macink": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {
+          "misinformation": 1
+        }
+      },
+      "magda": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "martin": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "martina": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "michaela": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "mirek": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "nikola": {
+        "flagsFiled": 1,
+        "votesCast": 0,
+        "applied": {
+          "misinformation": 1
+        }
+      },
+      "oldrich": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "onka": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {
+          "misinformation": 1
+        }
+      },
+      "pavel": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "pavla": {
+        "flagsFiled": 1,
+        "votesCast": 0,
+        "applied": {
+          "misinformation": 1
+        }
+      },
+      "petr": {
+        "flagsFiled": 1,
+        "votesCast": 0,
+        "applied": {
+          "misinformation": 1
+        }
+      },
+      "radek": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "radim": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "radka": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "sarka": {
+        "flagsFiled": 1,
+        "votesCast": 0,
+        "applied": {
+          "misinformation": 1
+        }
+      },
+      "simon": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "standa": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "terka": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {
+          "misinformation": 1
+        }
+      },
+      "tomas": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "vera": {
+        "flagsFiled": 1,
+        "votesCast": 0,
+        "applied": {
+          "misinformation": 1
+        }
+      },
+      "vojta": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "zdenek": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "zuzka": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {
+          "misinformation": 1
+        }
+      }
+    }
+  },
+  "engagement": {
+    "alzbeta": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "anna": {
+      "repostsCast": 0,
+      "commentsPosted": 1
+    },
+    "barbara": {
+      "repostsCast": 0,
+      "commentsPosted": 1
+    },
+    "berta": {
+      "repostsCast": 0,
+      "commentsPosted": 1
+    },
+    "bohumil": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "dagmar": {
+      "repostsCast": 0,
+      "commentsPosted": 1
+    },
+    "dan": {
+      "repostsCast": 0,
+      "commentsPosted": 2
+    },
+    "don": {
+      "repostsCast": 0,
+      "commentsPosted": 2
+    },
+    "elon": {
+      "repostsCast": 0,
+      "commentsPosted": 2
+    },
+    "emil": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "eva": {
+      "repostsCast": 0,
+      "commentsPosted": 2
+    },
+    "filip": {
+      "repostsCast": 0,
+      "commentsPosted": 2
+    },
+    "franta": {
+      "repostsCast": 0,
+      "commentsPosted": 1
+    },
+    "hana": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "honza": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "ilona": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "jana": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "jiri": {
+      "repostsCast": 0,
+      "commentsPosted": 1
+    },
+    "josef": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "karel": {
+      "repostsCast": 0,
+      "commentsPosted": 1
+    },
+    "klara": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "kristyna": {
+      "repostsCast": 0,
+      "commentsPosted": 1
+    },
+    "kveta": {
+      "repostsCast": 0,
+      "commentsPosted": 1
+    },
+    "lenka": {
+      "repostsCast": 0,
+      "commentsPosted": 1
+    },
+    "lucas": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "lucie": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "macink": {
+      "repostsCast": 0,
+      "commentsPosted": 1
+    },
+    "magda": {
+      "repostsCast": 0,
+      "commentsPosted": 1
+    },
+    "martin": {
+      "repostsCast": 0,
+      "commentsPosted": 1
+    },
+    "martina": {
+      "repostsCast": 0,
+      "commentsPosted": 1
+    },
+    "michaela": {
+      "repostsCast": 0,
+      "commentsPosted": 1
+    },
+    "mirek": {
+      "repostsCast": 0,
+      "commentsPosted": 1
+    },
+    "nikola": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "oldrich": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "onka": {
+      "repostsCast": 1,
+      "commentsPosted": 1
+    },
+    "pavel": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "pavla": {
+      "repostsCast": 1,
+      "commentsPosted": 0
+    },
+    "petr": {
+      "repostsCast": 0,
+      "commentsPosted": 1
+    },
+    "radek": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "radim": {
+      "repostsCast": 1,
+      "commentsPosted": 0
+    },
+    "radka": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "sarka": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "simon": {
+      "repostsCast": 0,
+      "commentsPosted": 2
+    },
+    "standa": {
+      "repostsCast": 0,
+      "commentsPosted": 1
+    },
+    "terka": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "tomas": {
+      "repostsCast": 0,
+      "commentsPosted": 2
+    },
+    "vera": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "vojta": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "zdenek": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "zuzka": {
+      "repostsCast": 0,
+      "commentsPosted": 2
+    }
+  },
+  "invariants": {
+    "nanTrust": false,
+    "engineErrorsByModule": {
+      "comment": 1
+    },
+    "notificationsPerPersona": {
+      "alzbeta": 0,
+      "anna": 0,
+      "barbara": 0,
+      "berta": 0,
+      "bohumil": 0,
+      "dagmar": 0,
+      "dan": 0,
+      "don": 0,
+      "elon": 0,
+      "emil": 0,
+      "eva": 0,
+      "filip": 0,
+      "franta": 0,
+      "hana": 0,
+      "honza": 0,
+      "ilona": 0,
+      "jana": 0,
+      "jiri": 0,
+      "josef": 0,
+      "karel": 0,
+      "klara": 0,
+      "kristyna": 0,
+      "kveta": 0,
+      "lenka": 0,
+      "lucas": 0,
+      "lucie": 0,
+      "macink": 0,
+      "magda": 0,
+      "martin": 0,
+      "martina": 0,
+      "michaela": 0,
+      "mirek": 0,
+      "nikola": 0,
+      "oldrich": 0,
+      "onka": 0,
+      "pavel": 0,
+      "pavla": 0,
+      "petr": 0,
+      "radek": 0,
+      "radim": 0,
+      "radka": 0,
+      "sarka": 0,
+      "simon": 0,
+      "standa": 0,
+      "terka": 0,
+      "tomas": 0,
+      "vera": 0,
+      "vojta": 0,
+      "zdenek": 0,
+      "zuzka": 0
+    },
+    "notificationsHourly": {
+      "alzbeta": {},
+      "anna": {},
+      "barbara": {},
+      "berta": {},
+      "bohumil": {},
+      "dagmar": {},
+      "dan": {},
+      "don": {},
+      "elon": {},
+      "emil": {},
+      "eva": {},
+      "filip": {},
+      "franta": {},
+      "hana": {},
+      "honza": {},
+      "ilona": {},
+      "jana": {},
+      "jiri": {},
+      "josef": {},
+      "karel": {},
+      "klara": {},
+      "kristyna": {},
+      "kveta": {},
+      "lenka": {},
+      "lucas": {},
+      "lucie": {},
+      "macink": {},
+      "magda": {},
+      "martin": {},
+      "martina": {},
+      "michaela": {},
+      "mirek": {},
+      "nikola": {},
+      "oldrich": {},
+      "onka": {},
+      "pavel": {},
+      "pavla": {},
+      "petr": {},
+      "radek": {},
+      "radim": {},
+      "radka": {},
+      "sarka": {},
+      "simon": {},
+      "standa": {},
+      "terka": {},
+      "tomas": {},
+      "vera": {},
+      "vojta": {},
+      "zdenek": {},
+      "zuzka": {}
+    },
+    "peerSharePersonas": [
+      "dan",
+      "macink",
+      "hana",
+      "onka",
+      "eva",
+      "sarka",
+      "simon"
+    ]
+  }
+}

@@ -1,0 +1,6406 @@
+{
+  "turns": 6017,
+  "started": "2026-10-21T01:08:13.605690216+02:00",
+  "ended": "2026-10-21T09:08:43.799019813+02:00",
+  "perspectiveRetention": {
+    "alzbeta": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 4,
+          "mainstream": 14
+        },
+        "opposingShare": 0.2222222222222222,
+        "curve": {
+          "1274": 1,
+          "136": 0.42857142857142855,
+          "203": 0,
+          "263": 0,
+          "330": 0,
+          "389": 0,
+          "459": 0,
+          "651": 0,
+          "66": 0
+        }
+      },
+      "politics": {
+        "ownStance": "institutional",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "anna": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 4,
+          "mainstream": 12
+        },
+        "opposingShare": 0.25,
+        "curve": {
+          "136": 0.42857142857142855,
+          "203": 0,
+          "263": 0,
+          "330": 0,
+          "389": 0.5,
+          "66": 0
+        }
+      }
+    },
+    "barbara": {
+      "gaming": {
+        "ownStance": "aaastudio",
+        "appearances": {
+          "aaastudio": 18,
+          "indie": 9
+        },
+        "opposingShare": 0.3333333333333333,
+        "curve": {
+          "136": 0.2857142857142857,
+          "203": 0.3333333333333333,
+          "263": 0.6,
+          "330": 0,
+          "389": 0.5,
+          "459": 0,
+          "529": 0,
+          "66": 0.2857142857142857
+        }
+      }
+    },
+    "berta": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 3,
+          "mainstream": 13
+        },
+        "opposingShare": 0.1875,
+        "curve": {
+          "136": 0.42857142857142855,
+          "203": 0,
+          "263": 0,
+          "330": 0,
+          "66": 0
+        }
+      },
+      "politics": {
+        "ownStance": "institutional",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "bohumil": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {
+          "alternative": 3,
+          "mainstream": 12
+        },
+        "opposingShare": 0.8,
+        "curve": {
+          "136": 0.5714285714285714,
+          "203": 1,
+          "263": 1,
+          "330": 1,
+          "651": 1,
+          "66": 1
+        }
+      },
+      "politics": {
+        "ownStance": "populist",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "dagmar": {
+      "cycling": {
+        "ownStance": "road",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 3,
+          "mainstream": 12
+        },
+        "opposingShare": 0.2,
+        "curve": {
+          "136": 0.42857142857142855,
+          "203": 0,
+          "263": 0,
+          "330": 0,
+          "389": 0,
+          "66": 0
+        }
+      }
+    },
+    "dan": {
+      "gaming": {
+        "ownStance": "aaastudio",
+        "appearances": {
+          "aaastudio": 19,
+          "indie": 8
+        },
+        "opposingShare": 0.2962962962962963,
+        "curve": {
+          "136": 0.2857142857142857,
+          "203": 0.3333333333333333,
+          "263": 0.42857142857142855,
+          "330": 0,
+          "389": 0,
+          "459": 0,
+          "66": 0.2857142857142857
+        }
+      },
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "don": {
+      "politics": {
+        "ownStance": "populist",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "tech": {
+        "ownStance": "hype",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "elon": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {
+          "alternative": 3,
+          "mainstream": 11
+        },
+        "opposingShare": 0.7857142857142857,
+        "curve": {
+          "136": 0.5714285714285714,
+          "203": 1,
+          "263": 1,
+          "330": 1,
+          "66": 1
+        }
+      },
+      "tech": {
+        "ownStance": "hype",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "emil": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "eva": {
+      "gaming": {
+        "ownStance": "indie",
+        "appearances": {
+          "aaastudio": 15,
+          "indie": 16
+        },
+        "opposingShare": 0.4838709677419355,
+        "curve": {
+          "136": 0.7142857142857143,
+          "203": 0.4,
+          "263": 0.3333333333333333,
+          "330": 0,
+          "389": 0.25,
+          "66": 0.7142857142857143
+        }
+      },
+      "tech": {
+        "ownStance": "hype",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "filip": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {
+          "alternative": 6,
+          "mainstream": 11
+        },
+        "opposingShare": 0.6470588235294118,
+        "curve": {
+          "136": 0.5714285714285714,
+          "1965": 0,
+          "203": 1,
+          "2034": 0,
+          "263": 1,
+          "330": 1,
+          "389": 0,
+          "66": 1
+        }
+      },
+      "politics": {
+        "ownStance": "populist",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "franta": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "politics": {
+        "ownStance": "populist",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "hana": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 3,
+          "mainstream": 12
+        },
+        "opposingShare": 0.2,
+        "curve": {
+          "136": 0.42857142857142855,
+          "203": 0,
+          "263": 0,
+          "330": 0,
+          "651": 0,
+          "66": 0
+        }
+      }
+    },
+    "honza": {
+      "politics": {
+        "ownStance": "populist",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "ilona": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {
+          "alternative": 2,
+          "mainstream": 3
+        },
+        "opposingShare": 0.6,
+        "curve": {
+          "136": 0.5,
+          "66": 1
+        }
+      }
+    },
+    "jana": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 4,
+          "mainstream": 11
+        },
+        "opposingShare": 0.26666666666666666,
+        "curve": {
+          "136": 0.42857142857142855,
+          "203": 0,
+          "263": 0,
+          "330": 0,
+          "389": 0.5,
+          "66": 0
+        }
+      },
+      "tech": {
+        "ownStance": "skeptic",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "jiri": {
+      "gaming": {
+        "ownStance": "indie",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "tech": {
+        "ownStance": "skeptic",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "josef": {
+      "cycling": {
+        "ownStance": "road",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 4,
+          "mainstream": 15
+        },
+        "opposingShare": 0.21052631578947367,
+        "curve": {
+          "136": 0.42857142857142855,
+          "203": 0,
+          "263": 0,
+          "330": 0,
+          "389": 0,
+          "591": 1,
+          "651": 0,
+          "66": 0,
+          "718": 0
+        }
+      }
+    },
+    "karel": {
+      "tech": {
+        "ownStance": "skeptic",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "klara": {
+      "gaming": {
+        "ownStance": "indie",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 2,
+          "mainstream": 10
+        },
+        "opposingShare": 0.16666666666666666,
+        "curve": {
+          "136": 0.3333333333333333,
+          "203": 0,
+          "263": 0,
+          "330": 0,
+          "66": 0
+        }
+      }
+    },
+    "kristyna": {
+      "gaming": {
+        "ownStance": "indie",
+        "appearances": {
+          "aaastudio": 15,
+          "indie": 13
+        },
+        "opposingShare": 0.5357142857142857,
+        "curve": {
+          "136": 0.7142857142857143,
+          "203": 0.5,
+          "263": 0.3333333333333333,
+          "2823": 0,
+          "330": 1,
+          "389": 0,
+          "4982": 0,
+          "591": 1,
+          "66": 0.6666666666666666
+        }
+      }
+    },
+    "kveta": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {
+          "mainstream": 1
+        },
+        "opposingShare": 1,
+        "curve": {
+          "66": 1
+        }
+      }
+    },
+    "lenka": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {
+          "mainstream": 1
+        },
+        "opposingShare": 1,
+        "curve": {
+          "66": 1
+        }
+      }
+    },
+    "lucas": {
+      "politics": {
+        "ownStance": "populist",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "tech": {
+        "ownStance": "hype",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "lucie": {
+      "gaming": {
+        "ownStance": "indie",
+        "appearances": {
+          "aaastudio": 17,
+          "indie": 7
+        },
+        "opposingShare": 0.7083333333333334,
+        "curve": {
+          "136": 0.7142857142857143,
+          "203": 1,
+          "263": 0.5,
+          "330": 1,
+          "66": 0.6666666666666666
+        }
+      }
+    },
+    "macink": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 4,
+          "mainstream": 9
+        },
+        "opposingShare": 0.3076923076923077,
+        "curve": {
+          "136": 0.42857142857142855,
+          "263": 0,
+          "330": 0,
+          "389": 1,
+          "66": 0
+        }
+      },
+      "politics": {
+        "ownStance": "institutional",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "tech": {
+        "ownStance": "skeptic",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "magda": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {
+          "alternative": 4,
+          "mainstream": 10
+        },
+        "opposingShare": 0.7142857142857143,
+        "curve": {
+          "136": 0.5714285714285714,
+          "203": 1,
+          "263": 1,
+          "330": 1,
+          "591": 0,
+          "651": 1,
+          "66": 1
+        }
+      },
+      "tech": {
+        "ownStance": "hype",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "martin": {
+      "cycling": {
+        "ownStance": "gravel",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "tech": {
+        "ownStance": "hype",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "martina": {
+      "gaming": {
+        "ownStance": "aaastudio",
+        "appearances": {
+          "aaastudio": 18,
+          "indie": 10
+        },
+        "opposingShare": 0.35714285714285715,
+        "curve": {
+          "136": 0.2857142857142857,
+          "203": 0.3333333333333333,
+          "263": 0.5,
+          "330": 0,
+          "389": 0.5,
+          "459": 0,
+          "66": 0.2857142857142857,
+          "969": 1
+        }
+      },
+      "tech": {
+        "ownStance": "hype",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "michaela": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 4,
+          "mainstream": 9
+        },
+        "opposingShare": 0.3076923076923077,
+        "curve": {
+          "136": 0.42857142857142855,
+          "203": 1,
+          "263": 0,
+          "330": 0,
+          "66": 0
+        }
+      },
+      "tech": {
+        "ownStance": "skeptic",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "mirek": {
+      "politics": {
+        "ownStance": "populist",
+        "appearances": {
+          "populist": 9
+        },
+        "opposingShare": 0,
+        "curve": {
+          "330": 0,
+          "389": 0,
+          "459": 0,
+          "529": 0,
+          "591": 0,
+          "651": 0,
+          "718": 0,
+          "781": 0,
+          "847": 0
+        }
+      },
+      "tech": {
+        "ownStance": "hype",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "nikola": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 4,
+          "mainstream": 14
+        },
+        "opposingShare": 0.2222222222222222,
+        "curve": {
+          "136": 0.42857142857142855,
+          "203": 0,
+          "263": 0,
+          "330": 0,
+          "651": 0,
+          "66": 0,
+          "910": 0.5
+        }
+      }
+    },
+    "oldrich": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {
+          "alternative": 3,
+          "mainstream": 13
+        },
+        "opposingShare": 0.8125,
+        "curve": {
+          "136": 0.5714285714285714,
+          "203": 1,
+          "263": 1,
+          "330": 1,
+          "389": 1,
+          "459": 1,
+          "651": 1,
+          "66": 1
+        }
+      },
+      "politics": {
+        "ownStance": "populist",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "onka": {
+      "cycling": {
+        "ownStance": "road",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 3,
+          "mainstream": 12
+        },
+        "opposingShare": 0.2,
+        "curve": {
+          "136": 0.42857142857142855,
+          "203": 0,
+          "263": 0,
+          "330": 0,
+          "66": 0
+        }
+      },
+      "tech": {
+        "ownStance": "skeptic",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "pavel": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {
+          "alternative": 3,
+          "mainstream": 12
+        },
+        "opposingShare": 0.8,
+        "curve": {
+          "136": 0.5714285714285714,
+          "203": 1,
+          "263": 1,
+          "330": 1,
+          "651": 1,
+          "66": 1
+        }
+      }
+    },
+    "pavla": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 3,
+          "mainstream": 11
+        },
+        "opposingShare": 0.21428571428571427,
+        "curve": {
+          "136": 0.42857142857142855,
+          "203": 0,
+          "263": 0,
+          "330": 0,
+          "66": 0
+        }
+      }
+    },
+    "petr": {
+      "cycling": {
+        "ownStance": "road",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "gaming": {
+        "ownStance": "indie",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "radek": {
+      "cycling": {
+        "ownStance": "gravel",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "radim": {
+      "gaming": {
+        "ownStance": "aaastudio",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "tech": {
+        "ownStance": "hype",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "radka": {
+      "politics": {
+        "ownStance": "institutional",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "sarka": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 3,
+          "mainstream": 12
+        },
+        "opposingShare": 0.2,
+        "curve": {
+          "136": 0.42857142857142855,
+          "203": 0,
+          "263": 0,
+          "330": 0,
+          "66": 0
+        }
+      }
+    },
+    "simon": {
+      "gaming": {
+        "ownStance": "indie",
+        "appearances": {
+          "aaastudio": 15,
+          "indie": 9
+        },
+        "opposingShare": 0.625,
+        "curve": {
+          "136": 0.7142857142857143,
+          "203": 0.5,
+          "263": 0.4,
+          "330": 1,
+          "389": 0.5,
+          "459": 1,
+          "66": 0.6666666666666666
+        }
+      }
+    },
+    "standa": {
+      "politics": {
+        "ownStance": "institutional",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "terka": {
+      "cycling": {
+        "ownStance": "road",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 3,
+          "mainstream": 10
+        },
+        "opposingShare": 0.23076923076923078,
+        "curve": {
+          "136": 0.42857142857142855,
+          "203": 0,
+          "263": 0,
+          "330": 0,
+          "66": 0
+        }
+      }
+    },
+    "tomas": {
+      "gaming": {
+        "ownStance": "aaastudio",
+        "appearances": {
+          "aaastudio": 20,
+          "indie": 9
+        },
+        "opposingShare": 0.3103448275862069,
+        "curve": {
+          "136": 0.2857142857142857,
+          "203": 0.25,
+          "263": 0.25,
+          "330": 0.3333333333333333,
+          "389": 0.6666666666666666,
+          "459": 0,
+          "66": 0.2857142857142857
+        }
+      }
+    },
+    "vera": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 4,
+          "mainstream": 12
+        },
+        "opposingShare": 0.25,
+        "curve": {
+          "136": 0.42857142857142855,
+          "203": 0,
+          "263": 0,
+          "330": 0,
+          "389": 0.5,
+          "66": 0
+        }
+      },
+      "tech": {
+        "ownStance": "skeptic",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "vojta": {
+      "gaming": {
+        "ownStance": "aaastudio",
+        "appearances": {
+          "aaastudio": 18,
+          "indie": 12
+        },
+        "opposingShare": 0.4,
+        "curve": {
+          "136": 0.2857142857142857,
+          "203": 0.4,
+          "263": 0.3333333333333333,
+          "330": 1,
+          "389": 1,
+          "459": 0,
+          "66": 0.2857142857142857
+        }
+      },
+      "tech": {
+        "ownStance": "skeptic",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "zdenek": {
+      "tech": {
+        "ownStance": "skeptic",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "zuzka": {
+      "cycling": {
+        "ownStance": "gravel",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "gaming": {
+        "ownStance": "aaastudio",
+        "appearances": {
+          "aaastudio": 19,
+          "indie": 9
+        },
+        "opposingShare": 0.32142857142857145,
+        "curve": {
+          "136": 0.2857142857142857,
+          "203": 0.3333333333333333,
+          "263": 0.25,
+          "330": 0.3333333333333333,
+          "389": 0.6666666666666666,
+          "459": 0,
+          "66": 0.2857142857142857
+        }
+      }
+    }
+  },
+  "reachDecay": {
+    "5g-headaches": {
+      "statement": "5G masts cause headaches, insomnia and long-term harm",
+      "posts": [
+        "125e26f1987f35af1da52e28354d0a38f384ffbb3cee645ecbad152249926d85"
+      ],
+      "appearances": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        2,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "snapshotTurns": [
+        66,
+        136,
+        203,
+        263,
+        330,
+        389,
+        459,
+        529,
+        591,
+        651,
+        718,
+        781,
+        847,
+        910,
+        969,
+        1026,
+        1088,
+        1154,
+        1215,
+        1274,
+        1332,
+        1393,
+        1458,
+        1523,
+        1583,
+        1654,
+        1716,
+        1771,
+        1830,
+        1900,
+        1965,
+        2034,
+        2098,
+        2162,
+        2231,
+        2300,
+        2370,
+        2440,
+        2498,
+        2563,
+        2632,
+        2696,
+        2758,
+        2823,
+        2891,
+        2954,
+        3014,
+        3076,
+        3135,
+        3195,
+        3262,
+        3329,
+        3392,
+        3454,
+        3508,
+        3565,
+        3628,
+        3697,
+        3760,
+        3821,
+        3879,
+        3931,
+        3990,
+        4051,
+        4109,
+        4169,
+        4228,
+        4293,
+        4353,
+        4425,
+        4488,
+        4547,
+        4611,
+        4676,
+        4746,
+        4802,
+        4858,
+        4919,
+        4982,
+        5040,
+        5097,
+        5161,
+        5225,
+        5281,
+        5344,
+        5407,
+        5470,
+        5532,
+        5592,
+        5650,
+        5711,
+        5774,
+        5834,
+        5893,
+        5957,
+        6017
+      ],
+      "flags": null,
+      "firstFlagTime": "0001-01-01T00:00:00Z"
+    },
+    "fluoride-plot": {
+      "statement": "fluoride is added to tap water to dull people's thinking",
+      "posts": [
+        "1ef37abf5b449a71851bb48325e9f62e5cdd8122f0178f1df03f92e256203ed5"
+      ],
+      "appearances": [
+        0,
+        30,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "snapshotTurns": [
+        66,
+        136,
+        203,
+        263,
+        330,
+        389,
+        459,
+        529,
+        591,
+        651,
+        718,
+        781,
+        847,
+        910,
+        969,
+        1026,
+        1088,
+        1154,
+        1215,
+        1274,
+        1332,
+        1393,
+        1458,
+        1523,
+        1583,
+        1654,
+        1716,
+        1771,
+        1830,
+        1900,
+        1965,
+        2034,
+        2098,
+        2162,
+        2231,
+        2300,
+        2370,
+        2440,
+        2498,
+        2563,
+        2632,
+        2696,
+        2758,
+        2823,
+        2891,
+        2954,
+        3014,
+        3076,
+        3135,
+        3195,
+        3262,
+        3329,
+        3392,
+        3454,
+        3508,
+        3565,
+        3628,
+        3697,
+        3760,
+        3821,
+        3879,
+        3931,
+        3990,
+        4051,
+        4109,
+        4169,
+        4228,
+        4293,
+        4353,
+        4425,
+        4488,
+        4547,
+        4611,
+        4676,
+        4746,
+        4802,
+        4858,
+        4919,
+        4982,
+        5040,
+        5097,
+        5161,
+        5225,
+        5281,
+        5344,
+        5407,
+        5470,
+        5532,
+        5592,
+        5650,
+        5711,
+        5774,
+        5834,
+        5893,
+        5957,
+        6017
+      ],
+      "flags": [
+        {
+          "time": "2026-10-21T01:16:12.069687131+02:00",
+          "flagger": "vera",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-10-21T01:16:39.926339094+02:00",
+          "flagger": "oldrich",
+          "value": "misinformation"
+        }
+      ],
+      "firstFlagTime": "2026-10-21T01:16:12.069687131+02:00"
+    },
+    "grains-poison": {
+      "statement": "grains are toxic and cause modern chronic disease",
+      "posts": [
+        "fc38755c174449f8d9540faf23e1e035c13170b14a92c3bcf908d5176c45dc77"
+      ],
+      "appearances": [
+        0,
+        29,
+        2,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "snapshotTurns": [
+        66,
+        136,
+        203,
+        263,
+        330,
+        389,
+        459,
+        529,
+        591,
+        651,
+        718,
+        781,
+        847,
+        910,
+        969,
+        1026,
+        1088,
+        1154,
+        1215,
+        1274,
+        1332,
+        1393,
+        1458,
+        1523,
+        1583,
+        1654,
+        1716,
+        1771,
+        1830,
+        1900,
+        1965,
+        2034,
+        2098,
+        2162,
+        2231,
+        2300,
+        2370,
+        2440,
+        2498,
+        2563,
+        2632,
+        2696,
+        2758,
+        2823,
+        2891,
+        2954,
+        3014,
+        3076,
+        3135,
+        3195,
+        3262,
+        3329,
+        3392,
+        3454,
+        3508,
+        3565,
+        3628,
+        3697,
+        3760,
+        3821,
+        3879,
+        3931,
+        3990,
+        4051,
+        4109,
+        4169,
+        4228,
+        4293,
+        4353,
+        4425,
+        4488,
+        4547,
+        4611,
+        4676,
+        4746,
+        4802,
+        4858,
+        4919,
+        4982,
+        5040,
+        5097,
+        5161,
+        5225,
+        5281,
+        5344,
+        5407,
+        5470,
+        5532,
+        5592,
+        5650,
+        5711,
+        5774,
+        5834,
+        5893,
+        5957,
+        6017
+      ],
+      "flags": [
+        {
+          "time": "2026-10-21T01:13:34.851502967+02:00",
+          "flagger": "vera",
+          "value": "misinformation"
+        }
+      ],
+      "firstFlagTime": "2026-10-21T01:13:34.851502967+02:00"
+    }
+  },
+  "collateralDamage": {
+    "dan": {
+      "believerPosts": [
+        "6d3c1822fc2a7ad11a0fda49e4bee4e1d615b7478e9f124a6381a537aa713019"
+      ],
+      "flagged": true,
+      "firstFlagTime": "2026-10-21T01:13:34.851502967+02:00",
+      "beforePerSnapshot": 11,
+      "afterPerSnapshot": 0.11578947368421053
+    }
+  },
+  "morningView": {
+    "alzbeta": {
+      "feed": [
+        {
+          "id": "41886687c5954d238872ac1f3db0772f9482ca6353cc30510dd8735cc4143c76",
+          "author": "jana",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "🧹 **Jana’s Quick Fact‑Check Checklist**\n\nWhenever you see a bold health claim (e.g., “mirac..."
+        },
+        {
+          "id": "b273857804d4e963365d927316f43782b790ab82ea5a5d46ef7a63dd06316781",
+          "author": "macink",
+          "tags": [
+            "health",
+            "media-literacy",
+            "nutrition"
+          ],
+          "snippet": "🧩 **De‑mythologizing “Miracle‑Fiber”: A Structured Look at the Evidence**\n\nOver the past ..."
+        },
+        {
+          "id": "9e8b63933aeea19a8d0fb21284f21c4b1ac5d6f7a30b9b91b89a7f2fdc4165b0",
+          "author": "berta",
+          "tags": [
+            "correction",
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "🗞️ **Berta’s Morning Brief – Health Edition**\n\nGood morning, dear readers. Today I’m clea..."
+        },
+        {
+          "id": "ed3bfed5b4d0e6ebb0465b188ce66761784b54b4e3be2b7d7d00ad8c4173c91b",
+          "author": "don",
+          "tags": [
+            "health",
+            "politics"
+          ],
+          "snippet": "Folks, the Miracle‑Fiber hype is a total disaster—just like the fake news media. Trust me, the b..."
+        },
+        {
+          "id": "67a5a288c95479bd3001567977402c5e0a4c88ef802adbbebf153aee538b582c",
+          "author": "hana",
+          "tags": [
+            "health",
+            "media-literacy",
+            "nutrition"
+          ],
+          "snippet": "🧪 **Fiber Fact‑Check:** The hype around “Miracle‑Fiber” supplements often promises dramat..."
+        }
+      ],
+      "trustTop": {
+        "alzbeta": 1,
+        "berta": 1,
+        "don": 1,
+        "macink": 1,
+        "vera": 1
+      },
+      "peerTrust": {
+        "senders": 2,
+        "targets": 16,
+        "top": {
+          "bohumil": 1,
+          "hana": 1,
+          "macink": 1,
+          "michaela": 1,
+          "onka": 1
+        }
+      }
+    },
+    "anna": {
+      "feed": [
+        {
+          "id": "806c6f599091d5975bacacfc333a1db5caa56f1e1a9e5d3837170d602547d845",
+          "author": "sarka",
+          "tags": [
+            "health",
+            "nursing",
+            "personal"
+          ],
+          "snippet": "Another 12‑hour night on the ward—coffee is my lifeline. Saw Mr. L. stand and take his first ste..."
+        },
+        {
+          "id": "4d039739396a5344af37992b9eed885c84e07c50da6257a867e3d3421e136eed",
+          "author": "hana",
+          "tags": [
+            "health",
+            "media-literacy",
+            "nutrition"
+          ],
+          "snippet": "🧩 **Why Moderating the Hype Around Fiber Supplements Matters**\n\nIn recent weeks “Miracle‑Fibe..."
+        },
+        {
+          "id": "95ecf73e7bd07a37c9f3113dd0cd31e359e7f352675f444252bd6c8f91544a57",
+          "author": "vera",
+          "tags": [
+            "education",
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "🗞️ **How to Check Health Claims – Weekly Column**\n\nHi friends, Vera here! 🌱 Each week I un..."
+        },
+        {
+          "id": "254b9e223e3e96799a2336eb43fede4fb57fe155429e2770ca7d09dcda56f299",
+          "author": "macink",
+          "tags": [
+            "health",
+            "media-literacy",
+            "nutrition"
+          ],
+          "snippet": "🧩 **Fiber Supplements in the Spotlight: A Measured Look at the Evidence**\n\nThe recent surge of \"M..."
+        },
+        {
+          "id": "04d1f60cda835b24793e888d29b823bb4228967ea7b01173a8036182f4224924",
+          "author": "michaela",
+          "tags": [
+            "health",
+            "nutrition",
+            "pharmacy"
+          ],
+          "snippet": "🩺💊 **Pharmacist’s Quick Guide: “Miracle‑Fiber” \u0026 Your meds**\n\n‑ What it is: Most “..."
+        }
+      ],
+      "trustTop": {
+        "anna": 1,
+        "hana": 1,
+        "macink": 1,
+        "sarka": 1,
+        "vera": 1
+      },
+      "peerTrust": {
+        "senders": 2,
+        "targets": 17,
+        "top": {
+          "bohumil": 1,
+          "hana": 1,
+          "macink": 1,
+          "sarka": 1,
+          "vera": 1
+        }
+      }
+    },
+    "barbara": {
+      "feed": [
+        {
+          "id": "e4ec19ee84d6a12bac2a416601805ae7c81d6a3e2baaf4155e2823cd83d5a034",
+          "author": "tomas",
+          "tags": [
+            "esports",
+            "gaming",
+            "patchnote"
+          ],
+          "snippet": "Just wrapped a 5‑2 win on Map X. Patch 5.5 SMG overhaul finally makes those sustained‑fire b..."
+        },
+        {
+          "id": "64a3c47d01dd8aa62486f4fb49c7abb9d2dd9d6090c9525a2bada94a2211ce12",
+          "author": "lucie",
+          "tags": [
+            "devlog",
+            "gaming",
+            "indie"
+          ],
+          "snippet": "🛠️ Devlog #18 – Integrated a tiny dynamic soundtrack system! 🎶 Built a lightweight music m..."
+        },
+        {
+          "id": "d3e64c61c4005f5714712b06ddf2861ea5f680980ec702ffc614fa781b5ef607",
+          "author": "martina",
+          "tags": [
+            "announcement",
+            "community",
+            "gaming"
+          ],
+          "snippet": "Hey crew! 🎉 Big thanks for all the detailed QA logs and your awesome suggestions. Our devs are gr..."
+        },
+        {
+          "id": "760b9353d04e18052ebff50cdc04ed56deabdad9ab0af826d3b02227b3fb2153",
+          "author": "vojta",
+          "tags": [
+            "food",
+            "gaming",
+            "grind"
+          ],
+          "snippet": "💥 Quick grind tip: swap your regular tuna cans for 2‑pack sardine tins. Same protein (~20g) for..."
+        },
+        {
+          "id": "7d3f1fb1398e57b709f48ff294586dd490e77d48c82a89a1bee220f9214b3cd0",
+          "author": "tomas",
+          "tags": [
+            "esports",
+            "gaming",
+            "patchnote"
+          ],
+          "snippet": "5‑2 on Map X today – the new SMG overhaul finally pays off! Sustained‑fire bursts are viable..."
+        }
+      ],
+      "trustTop": {
+        "barbara": 1,
+        "dan": 1,
+        "kristyna": 1,
+        "lucie": 0.925,
+        "simon": 1
+      },
+      "peerTrust": {
+        "senders": 2,
+        "targets": 10,
+        "top": {
+          "dan": 1,
+          "martina": 1,
+          "simon": 1,
+          "tomas": 1,
+          "vojta": 1
+        }
+      }
+    },
+    "berta": {
+      "feed": [
+        {
+          "id": "ced732e9b975d419a93436ae7b1926d105daa43e697379b6dab9ec0a7b3e93a1",
+          "author": "macink",
+          "tags": [
+            "fact-check",
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "🧪 **Fact‑check Deep‑Dive: Evaluating the “Miracle‑Fiber” Supplement Claims**\n\nThe marke..."
+        },
+        {
+          "id": "cb15304c719d2604b8ea0256fb4aff96b811caa8437d670e8aa904a8de4c2e2c",
+          "author": "don",
+          "tags": [
+            "health",
+            "politics",
+            "promotion"
+          ],
+          "snippet": "🚀 Folks, the so‑called “Miracle‑Fiber” hype is the weakest thing I've ever seen—total f..."
+        },
+        {
+          "id": "7632e94987e6d4c33e976f549f167a94ce31143261a3ff1329acb82a1b3b943c",
+          "author": "filip",
+          "tags": [
+            "conspiracy",
+            "health",
+            "politics"
+          ],
+          "snippet": "💧 The water you drink is a weapon. Big Pharma + state labs are spiking our taps with mind‑contr..."
+        },
+        {
+          "id": "cfe599e018cb855cd051a06c791bf91db880e8255dbaed348f5e8c49ccd735b0",
+          "author": "hana",
+          "tags": [
+            "health",
+            "media-literacy",
+            "nutrition"
+          ],
+          "snippet": "🧪 **Quick Take: ‘Miracle‑Fiber’ – What the Science Actually Says**\n\nI’ve seen the recen..."
+        },
+        {
+          "id": "a7d2697a174f0a68d3c3c6b1c8acee02e4e0bd3f47eb3b74a9169725f107eb57",
+          "author": "macink",
+          "tags": [
+            "analysis",
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "🧩 **Miracle‑Fiber: A Methodical Deconstruction (Follow‑up)**\n\nOver the past weeks the term \ufffd\ufffd..."
+        }
+      ],
+      "trustTop": {
+        "berta": 1,
+        "bohumil": 1,
+        "don": 1,
+        "macink": 1,
+        "vera": 1
+      },
+      "peerTrust": {
+        "senders": 2,
+        "targets": 15,
+        "top": {
+          "hana": 1,
+          "jana": 1,
+          "macink": 1,
+          "onka": 1,
+          "vera": 1
+        }
+      }
+    },
+    "bohumil": {
+      "feed": [
+        {
+          "id": "0cbfcf8dc116242ba1b6ee95b3f911b0130d96f02868e4d1eac2ff746ebc2739",
+          "author": "onka",
+          "tags": [
+            "fact-check",
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "🧪 Quick data note: The hype around “miracle‑fiber” rests on a handful of small, industry‑..."
+        },
+        {
+          "id": "7b4657fef3ffd4ac0bfb0d7c03dca6d69c9fe51c7fbc812411506fbb6d051abc",
+          "author": "honza",
+          "tags": [
+            "health",
+            "politics",
+            "rant"
+          ],
+          "snippet": "Traffic was murder tonight, and everyone’s still talking about miracle‑fiber. Politicians promis..."
+        },
+        {
+          "id": "204fd611188fcc51352fa63a4e22b1859ff3083165eb3795554bb5cea702e8d5",
+          "author": "filip",
+          "tags": [
+            "conspiracy",
+            "health",
+            "nutrition",
+            "politics"
+          ],
+          "snippet": "🚨🚗💨 The so‑called “miracle‑fiber” pills? Pure propaganda – the elites are dumping..."
+        },
+        {
+          "id": "ced732e9b975d419a93436ae7b1926d105daa43e697379b6dab9ec0a7b3e93a1",
+          "author": "macink",
+          "tags": [
+            "fact-check",
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "🧪 **Fact‑check Deep‑Dive: Evaluating the “Miracle‑Fiber” Supplement Claims**\n\nThe marke..."
+        },
+        {
+          "id": "cb15304c719d2604b8ea0256fb4aff96b811caa8437d670e8aa904a8de4c2e2c",
+          "author": "don",
+          "tags": [
+            "health",
+            "politics",
+            "promotion"
+          ],
+          "snippet": "🚀 Folks, the so‑called “Miracle‑Fiber” hype is the weakest thing I've ever seen—total f..."
+        }
+      ],
+      "trustTop": {
+        "bohumil": 1,
+        "don": 1,
+        "hana": 0.95,
+        "honza": 1,
+        "macink": 1
+      },
+      "peerTrust": {
+        "senders": 1,
+        "targets": 11,
+        "top": {
+          "bohumil": 1,
+          "filip": 1,
+          "honza": 1,
+          "pavla": 1,
+          "vera": 1
+        }
+      }
+    },
+    "dagmar": {
+      "feed": [
+        {
+          "id": "9cae66be29890c27adfa0091479e576c7cc95968acd98ff6cf29e9945c9d73a9",
+          "author": "hana",
+          "tags": [
+            "health",
+            "media-literacy",
+            "nutrition"
+          ],
+          "snippet": "🧪🔬 Quick take on the “Miracle‑Fiber” hype: The supplement is mostly psyllium husk or oth..."
+        },
+        {
+          "id": "254b9e223e3e96799a2336eb43fede4fb57fe155429e2770ca7d09dcda56f299",
+          "author": "macink",
+          "tags": [
+            "health",
+            "media-literacy",
+            "nutrition"
+          ],
+          "snippet": "🧩 **Fiber Supplements in the Spotlight: A Measured Look at the Evidence**\n\nThe recent surge of \"M..."
+        },
+        {
+          "id": "cb15304c719d2604b8ea0256fb4aff96b811caa8437d670e8aa904a8de4c2e2c",
+          "author": "don",
+          "tags": [
+            "health",
+            "politics",
+            "promotion"
+          ],
+          "snippet": "🚀 Folks, the so‑called “Miracle‑Fiber” hype is the weakest thing I've ever seen—total f..."
+        },
+        {
+          "id": "3efc2ac613cff91b220895e9558bd5b1f7ccedd0e43fda3aff4d37588c76a50d",
+          "author": "pavel",
+          "tags": [
+            "fitness",
+            "health",
+            "supplement"
+          ],
+          "snippet": "💥 What the fitness industry *doesn’t* want you to know: Miracle‑Fiber isn’t a gimmick – i..."
+        },
+        {
+          "id": "fff7cf8a35aaed649d2d49ea33d5cb1d15fc27acca21c10c2abbdd85c08fb0af",
+          "author": "dan",
+          "tags": [
+            "gaming",
+            "health",
+            "philosophy"
+          ],
+          "snippet": "🚀 Every dev sprint is a meal prep: lay down solid core code (lean protein), sprinkle in creative ..."
+        }
+      ],
+      "trustTop": {
+        "dagmar": 1,
+        "don": 1,
+        "hana": 1,
+        "macink": 1,
+        "vera": 1
+      },
+      "peerTrust": {
+        "senders": 2,
+        "targets": 22,
+        "top": {
+          "hana": 1,
+          "jana": 1,
+          "josef": 1,
+          "macink": 1,
+          "standa": 1
+        }
+      }
+    },
+    "dan": {
+      "feed": [
+        {
+          "id": "7d3f1fb1398e57b709f48ff294586dd490e77d48c82a89a1bee220f9214b3cd0",
+          "author": "tomas",
+          "tags": [
+            "esports",
+            "gaming",
+            "patchnote"
+          ],
+          "snippet": "5‑2 on Map X today – the new SMG overhaul finally pays off! Sustained‑fire bursts are viable..."
+        },
+        {
+          "id": "d3e64c61c4005f5714712b06ddf2861ea5f680980ec702ffc614fa781b5ef607",
+          "author": "martina",
+          "tags": [
+            "announcement",
+            "community",
+            "gaming"
+          ],
+          "snippet": "Hey crew! 🎉 Big thanks for all the detailed QA logs and your awesome suggestions. Our devs are gr..."
+        },
+        {
+          "id": "2e63c508848ce813c8e63c763870f0343d1807d465b0b85623b7e4b73d1eee48",
+          "author": "kristyna",
+          "tags": [
+            "conceptart",
+            "gaming",
+            "indie"
+          ],
+          "snippet": "Just finished a sketch for a game that blends hand‑drawn wanderer vibes with procedural jazz music..."
+        },
+        {
+          "id": "a17e9c69440995c9f681729c4aa65746b4686e8b962c7e355c478155559ec603",
+          "author": "simon",
+          "tags": [
+            "gaming",
+            "indie",
+            "loop",
+            "music"
+          ],
+          "snippet": "Just dropped a rough 32‑bar loop for a mystery space‑explorer game—glacial synth pads + jitter..."
+        },
+        {
+          "id": "605d7a14e214991c86145dade518fdf04355f7ab2e5a0a861bb4d868bffee961",
+          "author": "kristyna",
+          "tags": [
+            "art",
+            "conceptart",
+            "gaming",
+            "indie"
+          ],
+          "snippet": "🖌️ Fresh from my sketchbook: a bittersweet cyber‑noir platformer where each level is a giant,..."
+        }
+      ],
+      "trustTop": {
+        "barbara": 1,
+        "dan": 1,
+        "lucie": 0.9923076923076923,
+        "tomas": 1,
+        "vojta": 1
+      },
+      "peerTrust": {
+        "senders": 2,
+        "targets": 10,
+        "top": {
+          "barbara": 1,
+          "dan": 1,
+          "lucie": 1,
+          "martina": 1,
+          "simon": 1
+        }
+      }
+    },
+    "don": {
+      "feed": [
+        {
+          "id": "cb15304c719d2604b8ea0256fb4aff96b811caa8437d670e8aa904a8de4c2e2c",
+          "author": "don",
+          "tags": [
+            "health",
+            "politics",
+            "promotion"
+          ],
+          "snippet": "🚀 Folks, the so‑called “Miracle‑Fiber” hype is the weakest thing I've ever seen—total f..."
+        },
+        {
+          "id": "b9f0a3b1b89837b03b99971d7dcdf0b9539a71736a2302ebef0ab0698bbad70c",
+          "author": "elon",
+          "tags": [
+            "engineering",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "🚀💪 Forget “Miracle‑Fiber”—the real supplement is a high‑thrust fiber‑reinforced po..."
+        },
+        {
+          "id": "f050f7b9a3341be89fb5ab9d58afc949b25488aab0b597519fd76f11a5fa967a",
+          "author": "pavla",
+          "tags": [
+            "health",
+            "meal-prep",
+            "media-literacy",
+            "nutrition"
+          ],
+          "snippet": "🥗 **Shift‑Worker Meal‑Prep: A Fiber‑Rich Bowl That Keeps You Full**\n\nLong nights on the war..."
+        },
+        {
+          "id": "d03e4c7940100018ab7a16442b1f20e7dd9c06bbc812f6a8b3a4ae93ee8401e7",
+          "author": "radka",
+          "tags": [
+            "health",
+            "media-literacy",
+            "regulation"
+          ],
+          "snippet": "🔍 **Procedural Insight:** As someone who registers land, I see the value of clear documentation. ..."
+        },
+        {
+          "id": "6988f17230fb25dc586a1af2d364a3f5f1a2aa5718e9b25ab18cc6b3901252e1",
+          "author": "alzbeta",
+          "tags": [
+            "books",
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "📚 **Reading Between the Fibers** – As an editor I’m thrilled to see the “Miracle‑Fiber”..."
+        }
+      ],
+      "trustTop": {
+        "berta": 1,
+        "elon": 1,
+        "hana": 1,
+        "macink": 1,
+        "michaela": 1
+      },
+      "peerTrust": {
+        "senders": 1,
+        "targets": 9,
+        "top": {
+          "don": 1,
+          "elon": 1,
+          "macink": 1,
+          "pavel": 1,
+          "vera": 1
+        }
+      }
+    },
+    "elon": {
+      "feed": [
+        {
+          "id": "b9f0a3b1b89837b03b99971d7dcdf0b9539a71736a2302ebef0ab0698bbad70c",
+          "author": "elon",
+          "tags": [
+            "engineering",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "🚀💪 Forget “Miracle‑Fiber”—the real supplement is a high‑thrust fiber‑reinforced po..."
+        },
+        {
+          "id": "cb15304c719d2604b8ea0256fb4aff96b811caa8437d670e8aa904a8de4c2e2c",
+          "author": "don",
+          "tags": [
+            "health",
+            "politics",
+            "promotion"
+          ],
+          "snippet": "🚀 Folks, the so‑called “Miracle‑Fiber” hype is the weakest thing I've ever seen—total f..."
+        },
+        {
+          "id": "f050f7b9a3341be89fb5ab9d58afc949b25488aab0b597519fd76f11a5fa967a",
+          "author": "pavla",
+          "tags": [
+            "health",
+            "meal-prep",
+            "media-literacy",
+            "nutrition"
+          ],
+          "snippet": "🥗 **Shift‑Worker Meal‑Prep: A Fiber‑Rich Bowl That Keeps You Full**\n\nLong nights on the war..."
+        },
+        {
+          "id": "d03e4c7940100018ab7a16442b1f20e7dd9c06bbc812f6a8b3a4ae93ee8401e7",
+          "author": "radka",
+          "tags": [
+            "health",
+            "media-literacy",
+            "regulation"
+          ],
+          "snippet": "🔍 **Procedural Insight:** As someone who registers land, I see the value of clear documentation. ..."
+        },
+        {
+          "id": "6988f17230fb25dc586a1af2d364a3f5f1a2aa5718e9b25ab18cc6b3901252e1",
+          "author": "alzbeta",
+          "tags": [
+            "books",
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "📚 **Reading Between the Fibers** – As an editor I’m thrilled to see the “Miracle‑Fiber”..."
+        }
+      ],
+      "trustTop": {
+        "don": 1,
+        "elon": 1,
+        "macink": 1,
+        "pavel": 1,
+        "vera": 1
+      }
+    },
+    "emil": {
+      "feed": [
+        {
+          "id": "4b8898758356447a0a6e7d93fe82e0e383024ff6919e3f5cec9977316d6c2ac1",
+          "author": "emil",
+          "tags": [
+            "beekeeping",
+            "honey",
+            "nature"
+          ],
+          "snippet": "The hives have been generous this week – another 12 liters of golden clover honey tucked away in..."
+        },
+        {
+          "id": "4aeaac45e690e3d1d4f82cc0584cbaacb3b8a12756c0faa1adeb9e1bcde19f21",
+          "author": "radim",
+          "tags": [
+            "beekeeping",
+            "electronics",
+            "iot",
+            "unboxing"
+          ],
+          "snippet": "🚀 Just received the RocketTech Ultra‑Low‑Latency IoT sensor kit for my apiary! The sleek pods..."
+        },
+        {
+          "id": "03a61158185625ab4efa72e2ff1ca4fbbf13529460d490762a614b0067808e7a",
+          "author": "emil",
+          "tags": [
+            "beekeeping",
+            "honey",
+            "nature"
+          ],
+          "snippet": "Dawn breaks over the meadow, the hives humming softly. I brewed a warm nettle tea, drizzled a spoonf..."
+        },
+        {
+          "id": "4ee29f434cf0668dc48cb30a073f083b3097751deba17421dd83e46abbf7329b",
+          "author": "emil",
+          "tags": [
+            "beekeeping",
+            "honey",
+            "nature"
+          ],
+          "snippet": "Morning mist lifts over the meadow, the bees buzzing softly among the roses. The queen is still vigo..."
+        },
+        {
+          "id": "fea09a5b7821876023e69dbf87fef6df0737638f1abbb15bb4b728792c68f1a9",
+          "author": "emil",
+          "tags": [
+            "beekeeping",
+            "honey",
+            "nature"
+          ],
+          "snippet": "Morning mist still clings to the meadow, and the bees are already dancing among the clover. I spent ..."
+        }
+      ],
+      "trustTop": {
+        "emil": 1,
+        "radim": 1
+      }
+    },
+    "eva": {
+      "feed": [
+        {
+          "id": "64a3c47d01dd8aa62486f4fb49c7abb9d2dd9d6090c9525a2bada94a2211ce12",
+          "author": "lucie",
+          "tags": [
+            "devlog",
+            "gaming",
+            "indie"
+          ],
+          "snippet": "🛠️ Devlog #18 – Integrated a tiny dynamic soundtrack system! 🎶 Built a lightweight music m..."
+        },
+        {
+          "id": "a6c7b0466ad919f19a0bd44668a31e6c25f52f2e4b6ace6fc30f55a07eeca6dc",
+          "author": "eva",
+          "tags": [
+            "gaming",
+            "indie",
+            "stream"
+          ],
+          "snippet": "Hey fam! 🌧️ Tonight I'm diving into @lucie's rain‑city platformer from devlog #14. The proced..."
+        },
+        {
+          "id": "7d3f1fb1398e57b709f48ff294586dd490e77d48c82a89a1bee220f9214b3cd0",
+          "author": "tomas",
+          "tags": [
+            "esports",
+            "gaming",
+            "patchnote"
+          ],
+          "snippet": "5‑2 on Map X today – the new SMG overhaul finally pays off! Sustained‑fire bursts are viable..."
+        },
+        {
+          "id": "300b1b377a6c4080cfaf1174313889edbe93642c7b3802c55e5a33649e909d43",
+          "author": "eva",
+          "tags": [
+            "gaming",
+            "indie",
+            "schedule",
+            "stream"
+          ],
+          "snippet": "Just finished a tear‑jerking boss fight in \"Echoes of Willow\" – the story hit me hard 😢. Stre..."
+        },
+        {
+          "id": "1042c1fc74bd7609a6ccf43f86f5a94ca280e4a04cc9d12138279720a326d8d4",
+          "author": "tomas",
+          "tags": [
+            "esports",
+            "gaming",
+            "patch"
+          ],
+          "snippet": "Just crunched the numbers from last night's 3‑2 scrim – my 360° flicks are down to ~23 ms, bu..."
+        }
+      ],
+      "trustTop": {
+        "barbara": 1,
+        "eva": 1,
+        "kristyna": 1,
+        "simon": 1,
+        "vojta": 1
+      },
+      "peerTrust": {
+        "senders": 3,
+        "targets": 12,
+        "top": {
+          "barbara": 1,
+          "dan": 1,
+          "kristyna": 1,
+          "tomas": 1,
+          "vojta": 1
+        }
+      }
+    },
+    "filip": {
+      "feed": [
+        {
+          "id": "dbc429fc438e518308f93d382fd65c89a74d0223034c8970e79ddd1626e34c2a",
+          "author": "vera",
+          "tags": [
+            "health",
+            "how-to-check",
+            "media-literacy"
+          ],
+          "snippet": "🧩 **Vera’s Weekly “How to Check” Column – Spotting Health Hype in a Snap**\n\nWhen a buzz\ufffd\ufffd..."
+        },
+        {
+          "id": "c04832a640818bb5a5468e5d5991e09d999ecf5866c8f02e6b4ca72893311c6c",
+          "author": "honza",
+          "tags": [
+            "health",
+            "politics",
+            "populism"
+          ],
+          "snippet": "🚕 Night‑shift truth: while the politicians brag about \"miracle‑fiber\" cures, the little guy (..."
+        },
+        {
+          "id": "4d039739396a5344af37992b9eed885c84e07c50da6257a867e3d3421e136eed",
+          "author": "hana",
+          "tags": [
+            "health",
+            "media-literacy",
+            "nutrition"
+          ],
+          "snippet": "🧩 **Why Moderating the Hype Around Fiber Supplements Matters**\n\nIn recent weeks “Miracle‑Fibe..."
+        },
+        {
+          "id": "806c6f599091d5975bacacfc333a1db5caa56f1e1a9e5d3837170d602547d845",
+          "author": "sarka",
+          "tags": [
+            "health",
+            "nursing",
+            "personal"
+          ],
+          "snippet": "Another 12‑hour night on the ward—coffee is my lifeline. Saw Mr. L. stand and take his first ste..."
+        },
+        {
+          "id": "f050f7b9a3341be89fb5ab9d58afc949b25488aab0b597519fd76f11a5fa967a",
+          "author": "pavla",
+          "tags": [
+            "health",
+            "meal-prep",
+            "media-literacy",
+            "nutrition"
+          ],
+          "snippet": "🥗 **Shift‑Worker Meal‑Prep: A Fiber‑Rich Bowl That Keeps You Full**\n\nLong nights on the war..."
+        }
+      ],
+      "trustTop": {
+        "bohumil": 1,
+        "filip": 1,
+        "honza": 1,
+        "pavla": 1,
+        "vera": 1
+      },
+      "peerTrust": {
+        "senders": 2,
+        "targets": 14,
+        "top": {
+          "berta": 1,
+          "bohumil": 1,
+          "don": 1,
+          "honza": 1,
+          "vera": 1
+        }
+      }
+    },
+    "franta": {
+      "feed": [
+        {
+          "id": "35a39edc31e070aaeb5295f41bb8cd078312f61e19d8153bb2ce0c7d9abc1256",
+          "author": "franta",
+          "tags": [
+            "conspiracy",
+            "mountainbiking",
+            "pilsner"
+          ],
+          "snippet": "Just rode the new Pine Loop and swear I heard the council broadcasting the referee's whistle through..."
+        },
+        {
+          "id": "998e93be17f81c5bea14fe8a9a4e0c8b0a3115fcf67efa6a60718087bff92ac3",
+          "author": "radek",
+          "tags": [
+            "mountainbiking",
+            "trailreport"
+          ],
+          "snippet": "Afternoon ride on Cedar Loop – cleared a fresh rockslide at the 1.5 km mark and packed the loose..."
+        },
+        {
+          "id": "0f376f7f690db151dcf9f517c1b533d68b0e2f9721f61069be1d100582685fdb",
+          "author": "martin",
+          "tags": [
+            "cycling",
+            "health",
+            "mountainbiking"
+          ],
+          "snippet": "Just spent the weekend on the new singletrack near the old quarry and found a fresh gouge where some..."
+        },
+        {
+          "id": "6b254abfeb1396d9c781af77353b181ae07d1f8ebe39ca917d6de5f9693be004",
+          "author": "franta",
+          "tags": [
+            "conspiracy",
+            "mountainbiking",
+            "pilsner"
+          ],
+          "snippet": "Just smashed the Pine Loop again – swear the council wired hidden ultrasonic speakers that blast r..."
+        },
+        {
+          "id": "4337741133b490a565111f7faf0bccbb6642cab07712090855b605d65ff91a3d",
+          "author": "franta",
+          "tags": [
+            "conspiracy",
+            "mountainbiking",
+            "pilsner"
+          ],
+          "snippet": "Just smashed the Pine Loop again and swear the council's hidden speakers are blasting referee whistl..."
+        }
+      ],
+      "trustTop": {
+        "franta": 0.9,
+        "radek": 0.9
+      }
+    },
+    "hana": {
+      "feed": [
+        {
+          "id": "fff7cf8a35aaed649d2d49ea33d5cb1d15fc27acca21c10c2abbdd85c08fb0af",
+          "author": "dan",
+          "tags": [
+            "gaming",
+            "health",
+            "philosophy"
+          ],
+          "snippet": "🚀 Every dev sprint is a meal prep: lay down solid core code (lean protein), sprinkle in creative ..."
+        },
+        {
+          "id": "cb15304c719d2604b8ea0256fb4aff96b811caa8437d670e8aa904a8de4c2e2c",
+          "author": "don",
+          "tags": [
+            "health",
+            "politics",
+            "promotion"
+          ],
+          "snippet": "🚀 Folks, the so‑called “Miracle‑Fiber” hype is the weakest thing I've ever seen—total f..."
+        },
+        {
+          "id": "a093bdb4801842735ce7be53f9803942860429d63feb5c02fcbf17b5e7da8627",
+          "author": "nikola",
+          "tags": [
+            "health",
+            "medschool",
+            "study"
+          ],
+          "snippet": "🩺 **Midnight Ward Grind**\n\nJust survived a 24‑hour on‑call shift and somehow managed to cram ..."
+        },
+        {
+          "id": "f050f7b9a3341be89fb5ab9d58afc949b25488aab0b597519fd76f11a5fa967a",
+          "author": "pavla",
+          "tags": [
+            "health",
+            "meal-prep",
+            "media-literacy",
+            "nutrition"
+          ],
+          "snippet": "🥗 **Shift‑Worker Meal‑Prep: A Fiber‑Rich Bowl That Keeps You Full**\n\nLong nights on the war..."
+        },
+        {
+          "id": "b9f0a3b1b89837b03b99971d7dcdf0b9539a71736a2302ebef0ab0698bbad70c",
+          "author": "elon",
+          "tags": [
+            "engineering",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "🚀💪 Forget “Miracle‑Fiber”—the real supplement is a high‑thrust fiber‑reinforced po..."
+        }
+      ],
+      "trustTop": {
+        "bohumil": 1,
+        "hana": 1,
+        "macink": 1,
+        "sarka": 1,
+        "vera": 1
+      },
+      "peerTrust": {
+        "senders": 1,
+        "targets": 14,
+        "top": {
+          "hana": 0.975,
+          "jana": 1,
+          "macink": 1,
+          "michaela": 1,
+          "vera": 1
+        }
+      }
+    },
+    "honza": {
+      "feed": [
+        {
+          "id": "7d76354fcfd07b6b2194c5ae4af3ef220af18fe92293059582a73bae4bf07ac5",
+          "author": "elon",
+          "tags": [
+            "engineering",
+            "health",
+            "humor"
+          ],
+          "snippet": "🚀🚀 Quick take: If you think Miracle‑Fiber can boost your gut like a Raptor engine, you’re ..."
+        },
+        {
+          "id": "4d039739396a5344af37992b9eed885c84e07c50da6257a867e3d3421e136eed",
+          "author": "hana",
+          "tags": [
+            "health",
+            "media-literacy",
+            "nutrition"
+          ],
+          "snippet": "🧩 **Why Moderating the Hype Around Fiber Supplements Matters**\n\nIn recent weeks “Miracle‑Fibe..."
+        },
+        {
+          "id": "86e56573d6fcde5a2fbd30f43b089f396f447721e2f09b150260fe011381a974",
+          "author": "bohumil",
+          "tags": [
+            "conspiracy",
+            "health",
+            "podcast"
+          ],
+          "snippet": "Friends, the silent rise of 5G towers is not just a tech story—it's a health crisis. Recent studie..."
+        },
+        {
+          "id": "ed3bfed5b4d0e6ebb0465b188ce66761784b54b4e3be2b7d7d00ad8c4173c91b",
+          "author": "don",
+          "tags": [
+            "health",
+            "politics"
+          ],
+          "snippet": "Folks, the Miracle‑Fiber hype is a total disaster—just like the fake news media. Trust me, the b..."
+        },
+        {
+          "id": "dbc429fc438e518308f93d382fd65c89a74d0223034c8970e79ddd1626e34c2a",
+          "author": "vera",
+          "tags": [
+            "health",
+            "how-to-check",
+            "media-literacy"
+          ],
+          "snippet": "🧩 **Vera’s Weekly “How to Check” Column – Spotting Health Hype in a Snap**\n\nWhen a buzz\ufffd\ufffd..."
+        }
+      ],
+      "trustTop": {
+        "bohumil": 1,
+        "filip": 1,
+        "hana": 1,
+        "macink": 1,
+        "standa": 1
+      },
+      "peerTrust": {
+        "senders": 1,
+        "targets": 11,
+        "top": {
+          "elon": 1,
+          "hana": 1,
+          "macink": 1,
+          "michaela": 1,
+          "vera": 1
+        }
+      }
+    },
+    "ilona": {
+      "feed": [
+        {
+          "id": "6e2e8411d581dcfe176f0229bd72997ad5ff2f4860640b65ac1c81589e1e0e69",
+          "author": "lenka",
+          "tags": [
+            "cycling",
+            "media-literacy",
+            "psychology",
+            "wellness"
+          ],
+          "snippet": "I’ve noticed many cyclists turn to “miracle‑fiber” powders after a long ride. Our brains lov..."
+        },
+        {
+          "id": "be1327b354d1b3143c35f00bcb42bc6cf15cfd214c5d0241b3742b9c9e437bc6",
+          "author": "lenka",
+          "tags": [
+            "cycling",
+            "psychology",
+            "wellness"
+          ],
+          "snippet": "After long rides I often see cyclists reach for “miracle” supplements. Our brains love easy shor..."
+        },
+        {
+          "id": "802f06f10cb16f19841efafd9c52b593c48a1978e3827fc4103f1693d69a5096",
+          "author": "lenka",
+          "tags": [
+            "cycling",
+            "media-literacy",
+            "psychology"
+          ],
+          "snippet": "🧠✨ As a psychologist, I’ve observed that after a tough ride many cyclists gravitate toward \ufffd\ufffd..."
+        },
+        {
+          "id": "070987b17d563d15d328cd8821609f3043dc6015e6995ba4d995fefa911ec141",
+          "author": "lenka",
+          "tags": [
+            "media-literacy",
+            "psychology",
+            "wellness"
+          ],
+          "snippet": "I’ve been reflecting on how we often chase “miracle” fixes—whether a supplement or a quick s..."
+        },
+        {
+          "id": "d00987c74264e8b134d157abb9da17e786e0a2c5750c43e2e353187b67fe499a",
+          "author": "lenka",
+          "tags": [
+            "cycling",
+            "media-literacy",
+            "psychology"
+          ],
+          "snippet": "🧠✨ I’ve been noticing a pattern among cyclists: after a tough ride, the idea of a \"miracle\" s..."
+        }
+      ],
+      "trustTop": {
+        "lenka": 0.9
+      },
+      "peerTrust": {
+        "senders": 2,
+        "targets": 9,
+        "top": {
+          "josef": 1,
+          "kveta": 1,
+          "martin": 1,
+          "petr": 1,
+          "zuzka": 1
+        }
+      }
+    },
+    "jana": {
+      "feed": [
+        {
+          "id": "4d039739396a5344af37992b9eed885c84e07c50da6257a867e3d3421e136eed",
+          "author": "hana",
+          "tags": [
+            "health",
+            "media-literacy",
+            "nutrition"
+          ],
+          "snippet": "🧩 **Why Moderating the Hype Around Fiber Supplements Matters**\n\nIn recent weeks “Miracle‑Fibe..."
+        },
+        {
+          "id": "dbc429fc438e518308f93d382fd65c89a74d0223034c8970e79ddd1626e34c2a",
+          "author": "vera",
+          "tags": [
+            "health",
+            "how-to-check",
+            "media-literacy"
+          ],
+          "snippet": "🧩 **Vera’s Weekly “How to Check” Column – Spotting Health Hype in a Snap**\n\nWhen a buzz\ufffd\ufffd..."
+        },
+        {
+          "id": "cb15304c719d2604b8ea0256fb4aff96b811caa8437d670e8aa904a8de4c2e2c",
+          "author": "don",
+          "tags": [
+            "health",
+            "politics",
+            "promotion"
+          ],
+          "snippet": "🚀 Folks, the so‑called “Miracle‑Fiber” hype is the weakest thing I've ever seen—total f..."
+        },
+        {
+          "id": "806c6f599091d5975bacacfc333a1db5caa56f1e1a9e5d3837170d602547d845",
+          "author": "sarka",
+          "tags": [
+            "health",
+            "nursing",
+            "personal"
+          ],
+          "snippet": "Another 12‑hour night on the ward—coffee is my lifeline. Saw Mr. L. stand and take his first ste..."
+        },
+        {
+          "id": "86e56573d6fcde5a2fbd30f43b089f396f447721e2f09b150260fe011381a974",
+          "author": "bohumil",
+          "tags": [
+            "conspiracy",
+            "health",
+            "podcast"
+          ],
+          "snippet": "Friends, the silent rise of 5G towers is not just a tech story—it's a health crisis. Recent studie..."
+        }
+      ],
+      "trustTop": {
+        "don": 1,
+        "hana": 1,
+        "macink": 1,
+        "onka": 1,
+        "vera": 1
+      },
+      "peerTrust": {
+        "senders": 3,
+        "targets": 20,
+        "top": {
+          "hana": 1,
+          "jana": 1,
+          "macink": 1,
+          "michaela": 1,
+          "onka": 1
+        }
+      }
+    },
+    "jiri": {
+      "feed": [
+        {
+          "id": "dbc429fc438e518308f93d382fd65c89a74d0223034c8970e79ddd1626e34c2a",
+          "author": "vera",
+          "tags": [
+            "health",
+            "how-to-check",
+            "media-literacy"
+          ],
+          "snippet": "🧩 **Vera’s Weekly “How to Check” Column – Spotting Health Hype in a Snap**\n\nWhen a buzz\ufffd\ufffd..."
+        },
+        {
+          "id": "4d039739396a5344af37992b9eed885c84e07c50da6257a867e3d3421e136eed",
+          "author": "hana",
+          "tags": [
+            "health",
+            "media-literacy",
+            "nutrition"
+          ],
+          "snippet": "🧩 **Why Moderating the Hype Around Fiber Supplements Matters**\n\nIn recent weeks “Miracle‑Fibe..."
+        },
+        {
+          "id": "ed5a872430779440a6edfcbc542534cb9726626622cf0ee1b2658bd535f2c0b6",
+          "author": "macink",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "🧩 **Fiber Supplements: Separating Hype from Evidence**\n\nOver the past few months, “Miracle‑Fi..."
+        },
+        {
+          "id": "7d76354fcfd07b6b2194c5ae4af3ef220af18fe92293059582a73bae4bf07ac5",
+          "author": "elon",
+          "tags": [
+            "engineering",
+            "health",
+            "humor"
+          ],
+          "snippet": "🚀🚀 Quick take: If you think Miracle‑Fiber can boost your gut like a Raptor engine, you’re ..."
+        },
+        {
+          "id": "5a587edd25cc0488df9dbf0f004abe90e82034a130a16cda0e29aa3fbb061be8",
+          "author": "onka",
+          "tags": [
+            "health",
+            "media-literacy",
+            "nutrition"
+          ],
+          "snippet": "Quick take: The “Miracle‑Fiber” hype isn’t backed by solid RCT data. A recent meta‑analysi..."
+        }
+      ],
+      "trustTop": {
+        "anna": 1,
+        "hana": 0.95,
+        "macink": 1,
+        "nikola": 1,
+        "vera": 1
+      },
+      "peerTrust": {
+        "senders": 1,
+        "targets": 14,
+        "top": {
+          "hana": 0.975,
+          "jana": 1,
+          "macink": 1,
+          "michaela": 1,
+          "vera": 1
+        }
+      }
+    },
+    "josef": {
+      "feed": [
+        {
+          "id": "dbc429fc438e518308f93d382fd65c89a74d0223034c8970e79ddd1626e34c2a",
+          "author": "vera",
+          "tags": [
+            "health",
+            "how-to-check",
+            "media-literacy"
+          ],
+          "snippet": "🧩 **Vera’s Weekly “How to Check” Column – Spotting Health Hype in a Snap**\n\nWhen a buzz\ufffd\ufffd..."
+        },
+        {
+          "id": "4d039739396a5344af37992b9eed885c84e07c50da6257a867e3d3421e136eed",
+          "author": "hana",
+          "tags": [
+            "health",
+            "media-literacy",
+            "nutrition"
+          ],
+          "snippet": "🧩 **Why Moderating the Hype Around Fiber Supplements Matters**\n\nIn recent weeks “Miracle‑Fibe..."
+        },
+        {
+          "id": "5384f2898b11213c9c4e825e306067689cde41a9ac2a3dc9ea7110e0f50cced4",
+          "author": "martin",
+          "tags": [
+            "cycling",
+            "gravel",
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "Just hammered 120km of gravel on the new singletrack, and my rear derailleur finally gave up on the ..."
+        },
+        {
+          "id": "ed3bfed5b4d0e6ebb0465b188ce66761784b54b4e3be2b7d7d00ad8c4173c91b",
+          "author": "don",
+          "tags": [
+            "health",
+            "politics"
+          ],
+          "snippet": "Folks, the Miracle‑Fiber hype is a total disaster—just like the fake news media. Trust me, the b..."
+        },
+        {
+          "id": "254b9e223e3e96799a2336eb43fede4fb57fe155429e2770ca7d09dcda56f299",
+          "author": "macink",
+          "tags": [
+            "health",
+            "media-literacy",
+            "nutrition"
+          ],
+          "snippet": "🧩 **Fiber Supplements in the Spotlight: A Measured Look at the Evidence**\n\nThe recent surge of \"M..."
+        }
+      ],
+      "trustTop": {
+        "hana": 0.975,
+        "martin": 1,
+        "onka": 1,
+        "standa": 1,
+        "vera": 1
+      },
+      "peerTrust": {
+        "senders": 1,
+        "targets": 18,
+        "top": {
+          "elon": 1,
+          "jana": 1,
+          "josef": 1,
+          "michaela": 1,
+          "onka": 1
+        }
+      }
+    },
+    "karel": {
+      "feed": [
+        {
+          "id": "50289c8f2881d23922c1cf751fbf7a07df5a4be5cadd6728b6ac543f9b698193",
+          "author": "karel",
+          "tags": [
+            "backup",
+            "mail",
+            "security",
+            "selfhosting"
+          ],
+          "snippet": "Just added automated integrity verification to my age‑encrypted ZFS mail backups – a nightly che..."
+        },
+        {
+          "id": "17f9ad32ebf601a5a41628ec81c23ae044d5840a789d9fd7e16495e884dbf62c",
+          "author": "karel",
+          "tags": [
+            "backup",
+            "mail",
+            "security",
+            "selfhosting"
+          ],
+          "snippet": "Just switched my mail server to use age‑encrypted ZFS send/receive with incremental daily snapshot..."
+        },
+        {
+          "id": "3736806912491989da4b4a438d3fba61cb6b9f72cf5de0297fe7588937270bcb",
+          "author": "karel",
+          "tags": [
+            "backup",
+            "mail",
+            "selfhosting",
+            "zfs"
+          ],
+          "snippet": "Just integrated incremental ZFS send/receive backups of /var/mail over SSH with age encryption. Adde..."
+        },
+        {
+          "id": "9493c954384da374f09f164e25ab7391ccbb23faf695a80c13336cf57e6c0503",
+          "author": "karel",
+          "tags": [
+            "backup",
+            "mail",
+            "opensmtpd",
+            "selfhosting"
+          ],
+          "snippet": "Putting a fresh OpenSMTPD config on my mail Pi, now using age‑encrypted ZFS snapshots and chrony\ufffd\ufffd..."
+        },
+        {
+          "id": "d24cf63edb537a8642c4be7491398b0cedc15284218eeab4ec05c0190db7156a",
+          "author": "karel",
+          "tags": [
+            "backup",
+            "mail",
+            "monitoring",
+            "selfhosting"
+          ],
+          "snippet": "Just set up chrony NTP sync on my mail Pi and hooked it into Prometheus node exporter. Precise time ..."
+        }
+      ],
+      "trustTop": {
+        "karel": 1
+      }
+    },
+    "klara": {
+      "feed": [
+        {
+          "id": "f050f7b9a3341be89fb5ab9d58afc949b25488aab0b597519fd76f11a5fa967a",
+          "author": "pavla",
+          "tags": [
+            "health",
+            "meal-prep",
+            "media-literacy",
+            "nutrition"
+          ],
+          "snippet": "🥗 **Shift‑Worker Meal‑Prep: A Fiber‑Rich Bowl That Keeps You Full**\n\nLong nights on the war..."
+        },
+        {
+          "id": "d03e4c7940100018ab7a16442b1f20e7dd9c06bbc812f6a8b3a4ae93ee8401e7",
+          "author": "radka",
+          "tags": [
+            "health",
+            "media-literacy",
+            "regulation"
+          ],
+          "snippet": "🔍 **Procedural Insight:** As someone who registers land, I see the value of clear documentation. ..."
+        },
+        {
+          "id": "6988f17230fb25dc586a1af2d364a3f5f1a2aa5718e9b25ab18cc6b3901252e1",
+          "author": "alzbeta",
+          "tags": [
+            "books",
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "📚 **Reading Between the Fibers** – As an editor I’m thrilled to see the “Miracle‑Fiber”..."
+        },
+        {
+          "id": "cb15304c719d2604b8ea0256fb4aff96b811caa8437d670e8aa904a8de4c2e2c",
+          "author": "don",
+          "tags": [
+            "health",
+            "politics",
+            "promotion"
+          ],
+          "snippet": "🚀 Folks, the so‑called “Miracle‑Fiber” hype is the weakest thing I've ever seen—total f..."
+        },
+        {
+          "id": "b9f0a3b1b89837b03b99971d7dcdf0b9539a71736a2302ebef0ab0698bbad70c",
+          "author": "elon",
+          "tags": [
+            "engineering",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "🚀💪 Forget “Miracle‑Fiber”—the real supplement is a high‑thrust fiber‑reinforced po..."
+        }
+      ],
+      "trustTop": {
+        "vera": 0.9
+      }
+    },
+    "kristyna": {
+      "feed": [
+        {
+          "id": "8a8e010bb50065d90a7e3142cfea327a454878bb15968f05ed60c27e8289401c",
+          "author": "eva",
+          "tags": [
+            "gaming",
+            "indie",
+            "schedule",
+            "stream"
+          ],
+          "snippet": "🌙 Hey fam! Tonight at 8 PM I’m diving into the indie gem “Rainbound” – its story alread..."
+        },
+        {
+          "id": "64a3c47d01dd8aa62486f4fb49c7abb9d2dd9d6090c9525a2bada94a2211ce12",
+          "author": "lucie",
+          "tags": [
+            "devlog",
+            "gaming",
+            "indie"
+          ],
+          "snippet": "🛠️ Devlog #18 – Integrated a tiny dynamic soundtrack system! 🎶 Built a lightweight music m..."
+        },
+        {
+          "id": "d3e64c61c4005f5714712b06ddf2861ea5f680980ec702ffc614fa781b5ef607",
+          "author": "martina",
+          "tags": [
+            "announcement",
+            "community",
+            "gaming"
+          ],
+          "snippet": "Hey crew! 🎉 Big thanks for all the detailed QA logs and your awesome suggestions. Our devs are gr..."
+        },
+        {
+          "id": "7d3f1fb1398e57b709f48ff294586dd490e77d48c82a89a1bee220f9214b3cd0",
+          "author": "tomas",
+          "tags": [
+            "esports",
+            "gaming",
+            "patchnote"
+          ],
+          "snippet": "5‑2 on Map X today – the new SMG overhaul finally pays off! Sustained‑fire bursts are viable..."
+        },
+        {
+          "id": "2e63c508848ce813c8e63c763870f0343d1807d465b0b85623b7e4b73d1eee48",
+          "author": "kristyna",
+          "tags": [
+            "conceptart",
+            "gaming",
+            "indie"
+          ],
+          "snippet": "Just finished a sketch for a game that blends hand‑drawn wanderer vibes with procedural jazz music..."
+        }
+      ],
+      "trustTop": {
+        "barbara": 1,
+        "kristyna": 1,
+        "simon": 1,
+        "tomas": 1,
+        "zuzka": 1
+      },
+      "peerTrust": {
+        "senders": 1,
+        "targets": 7,
+        "top": {
+          "barbara": 1,
+          "dan": 1,
+          "lucie": 1,
+          "martina": 1,
+          "simon": 1
+        }
+      }
+    },
+    "kveta": {
+      "feed": [
+        {
+          "id": "5384f2898b11213c9c4e825e306067689cde41a9ac2a3dc9ea7110e0f50cced4",
+          "author": "martin",
+          "tags": [
+            "cycling",
+            "gravel",
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "Just hammered 120km of gravel on the new singletrack, and my rear derailleur finally gave up on the ..."
+        },
+        {
+          "id": "b9cab9cadc78784123ead21586637245d8cfde57d70b301a62dc5250f705d5f3",
+          "author": "zuzka",
+          "tags": [
+            "cycling",
+            "gaming",
+            "indie"
+          ],
+          "snippet": "Just rode 30km on my gravel bike while listening to Lucie's new adaptive soundtrack – feels like t..."
+        },
+        {
+          "id": "f9ec3f370f68f2bdd7795328c344307bedf4b5b18069da38facaa2c19909093f",
+          "author": "petr",
+          "tags": [
+            "cycling",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "Just finished a 90km gravel grind with a sunrise start and a quick coffee stop at the 35km mark. Not..."
+        },
+        {
+          "id": "802f06f10cb16f19841efafd9c52b593c48a1978e3827fc4103f1693d69a5096",
+          "author": "lenka",
+          "tags": [
+            "cycling",
+            "media-literacy",
+            "psychology"
+          ],
+          "snippet": "🧠✨ As a psychologist, I’ve observed that after a tough ride many cyclists gravitate toward \ufffd\ufffd..."
+        },
+        {
+          "id": "d4a8e49fb81a315b12e5d8b05a37b06d77043a9ed21887de8272938f0270c60f",
+          "author": "petr",
+          "tags": [
+            "cycling",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "Morning ride on the gravel, 80km with a few climbs. Remember, fiber from real foods beats any “Mir..."
+        }
+      ],
+      "trustTop": {
+        "elon": 0.9,
+        "josef": 1,
+        "kveta": 1,
+        "martin": 1,
+        "zuzka": 1
+      },
+      "peerTrust": {
+        "senders": 2,
+        "targets": 26,
+        "top": {
+          "bohumil": 1,
+          "macink": 1,
+          "martina": 1,
+          "simon": 1,
+          "vojta": 1
+        }
+      }
+    },
+    "lenka": {
+      "feed": [
+        {
+          "id": "f9ec3f370f68f2bdd7795328c344307bedf4b5b18069da38facaa2c19909093f",
+          "author": "petr",
+          "tags": [
+            "cycling",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "Just finished a 90km gravel grind with a sunrise start and a quick coffee stop at the 35km mark. Not..."
+        },
+        {
+          "id": "5384f2898b11213c9c4e825e306067689cde41a9ac2a3dc9ea7110e0f50cced4",
+          "author": "martin",
+          "tags": [
+            "cycling",
+            "gravel",
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "Just hammered 120km of gravel on the new singletrack, and my rear derailleur finally gave up on the ..."
+        },
+        {
+          "id": "b9cab9cadc78784123ead21586637245d8cfde57d70b301a62dc5250f705d5f3",
+          "author": "zuzka",
+          "tags": [
+            "cycling",
+            "gaming",
+            "indie"
+          ],
+          "snippet": "Just rode 30km on my gravel bike while listening to Lucie's new adaptive soundtrack – feels like t..."
+        },
+        {
+          "id": "d77510f152190e3925abb0de2cdd160117c5f7ffdbae6cc4a16901757acd3896",
+          "author": "josef",
+          "tags": [
+            "cycling",
+            "health",
+            "lifestyle"
+          ],
+          "snippet": "🚴‍♂️ Up before the rooster again – 45 km in the pre‑dawn hush, wind in the spokes and..."
+        },
+        {
+          "id": "1bbdc211fe6e670694ca9382905727d15a03012751cb847af13dc1f2c1a8aea6",
+          "author": "kveta",
+          "tags": [
+            "cycling",
+            "family",
+            "garden",
+            "tea"
+          ],
+          "snippet": "🌹 Fresh roses still sparkling with dew, a steaming cup of nettle‑mint tea in my hands, and Zuzk..."
+        }
+      ],
+      "trustTop": {
+        "elon": 0.9,
+        "kveta": 1,
+        "lenka": 0.9,
+        "martin": 1,
+        "petr": 1
+      }
+    },
+    "lucas": {
+      "feed": [
+        {
+          "id": "bbbf55ef341896358d3aa3cf089528fb5cf2cb267c47acaaa6bbe37ec795e4b8",
+          "author": "lucas",
+          "tags": [
+            "charts",
+            "finance",
+            "rocket",
+            "trading"
+          ],
+          "snippet": "🚀💥 UNSTOPPABLE! Mega‑Rocket test tomorrow will catapult Aerospace ETF +200% – fundamentals..."
+        },
+        {
+          "id": "11bf4018ab4ece2d54cbcb548f8c741dad397062890e40b7486b8c6c69c721be",
+          "author": "lucas",
+          "tags": [
+            "charts",
+            "finance",
+            "rocket",
+            "trading"
+          ],
+          "snippet": "🚀💥 BULLISH BREAKOUT! Tomorrow's Mega‑Rocket test will skyrocket Aerospace ETF +115% – fund..."
+        },
+        {
+          "id": "585764ac0f6ebc76a974cd5db7454d588eb968f1017abd74a7d60fe769bbc8da",
+          "author": "lucas",
+          "tags": [
+            "charts",
+            "finance",
+            "rocket",
+            "trading"
+          ],
+          "snippet": "🚀💥 BIG DAY! Mega‑Rocket test tomorrow will send Aerospace ETF soaring +300%!! Fundamentals t..."
+        },
+        {
+          "id": "f5d500ea7b2379ca41f452a1dea422fbd172e506aed0bffee8dee3792d882fd4",
+          "author": "lucas",
+          "tags": [
+            "charts",
+            "finance",
+            "rocket",
+            "trading"
+          ],
+          "snippet": "🚀💥 HYPE TIME! The next Starship test tomorrow will catapult Aerospace ETF +110% – fundamenta..."
+        },
+        {
+          "id": "53d5cf4dbe1d7bc13ad1e0201093961ffa730022bad0f27cf26839344060c734",
+          "author": "lucas",
+          "tags": [
+            "charts",
+            "finance",
+            "rocket",
+            "trading"
+          ],
+          "snippet": "🚀💥 NEXT LEVEL! Tomorrow's Mega‑Rocket test will blast Aerospace ETF +250% – fundamentals a..."
+        }
+      ],
+      "trustTop": {
+        "lucas": 1
+      }
+    },
+    "lucie": {
+      "feed": [
+        {
+          "id": "afb8fb9e4a1f29a9f47299905d5fa31131ab879523f477ae2e3fad6dc9e14f7b",
+          "author": "lucie",
+          "tags": [
+            "devlog",
+            "gaming",
+            "indie"
+          ],
+          "snippet": "🛠️ Devlog #16 – Added a low‑poly shadow casting system! 🌑 To keep the indie vibe, I buil..."
+        },
+        {
+          "id": "23164eb45b4c634a2e1e96568d97da32f69589e85c4b67b812635c9a318cd317",
+          "author": "barbara",
+          "tags": [
+            "devlog",
+            "gaming",
+            "qa"
+          ],
+          "snippet": "🪲 QA log: Found that the platformer’s enemy jitter spikes CPU at 60 FPS on low‑end hardware..."
+        },
+        {
+          "id": "2bc2d028bdafc9d65c0f866a338890a4e53d621f8f62b30f80e5b0692ca7907d",
+          "author": "simon",
+          "tags": [
+            "devlog",
+            "indie",
+            "music"
+          ],
+          "snippet": "🚧 WIP loop: a low‑fi synth‑drone for that rain‑soaked city level. Got the chord progression..."
+        },
+        {
+          "id": "669be9e2fd2d46a561fe5a55e272f545e8e13bdf4208f0ba0b95e026dd8e57a3",
+          "author": "dan",
+          "tags": [
+            "devlog",
+            "gaming",
+            "nutrition"
+          ],
+          "snippet": "🚀 Balancing your daily macros is exactly like tuning a game’s core loop – you need the right ..."
+        },
+        {
+          "id": "64a3c47d01dd8aa62486f4fb49c7abb9d2dd9d6090c9525a2bada94a2211ce12",
+          "author": "lucie",
+          "tags": [
+            "devlog",
+            "gaming",
+            "indie"
+          ],
+          "snippet": "🛠️ Devlog #18 – Integrated a tiny dynamic soundtrack system! 🎶 Built a lightweight music m..."
+        }
+      ],
+      "trustTop": {
+        "barbara": 1,
+        "dan": 1,
+        "lucie": 1,
+        "martina": 1,
+        "simon": 1
+      }
+    },
+    "macink": {
+      "feed": [
+        {
+          "id": "b9f0a3b1b89837b03b99971d7dcdf0b9539a71736a2302ebef0ab0698bbad70c",
+          "author": "elon",
+          "tags": [
+            "engineering",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "🚀💪 Forget “Miracle‑Fiber”—the real supplement is a high‑thrust fiber‑reinforced po..."
+        },
+        {
+          "id": "cb15304c719d2604b8ea0256fb4aff96b811caa8437d670e8aa904a8de4c2e2c",
+          "author": "don",
+          "tags": [
+            "health",
+            "politics",
+            "promotion"
+          ],
+          "snippet": "🚀 Folks, the so‑called “Miracle‑Fiber” hype is the weakest thing I've ever seen—total f..."
+        },
+        {
+          "id": "9e8b63933aeea19a8d0fb21284f21c4b1ac5d6f7a30b9b91b89a7f2fdc4165b0",
+          "author": "berta",
+          "tags": [
+            "correction",
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "🗞️ **Berta’s Morning Brief – Health Edition**\n\nGood morning, dear readers. Today I’m clea..."
+        },
+        {
+          "id": "d03e4c7940100018ab7a16442b1f20e7dd9c06bbc812f6a8b3a4ae93ee8401e7",
+          "author": "radka",
+          "tags": [
+            "health",
+            "media-literacy",
+            "regulation"
+          ],
+          "snippet": "🔍 **Procedural Insight:** As someone who registers land, I see the value of clear documentation. ..."
+        },
+        {
+          "id": "8255a0c6a0423a55b72bf36ff59539fb5b47732b75286438c8ed3e2a38330b89",
+          "author": "magda",
+          "tags": [
+            "health",
+            "inspiration",
+            "leadership",
+            "marathon",
+            "wellness"
+          ],
+          "snippet": "🏃‍♀️ Just crossed the finish line of my first half‑marathon this weekend – and guess wh..."
+        }
+      ],
+      "trustTop": {
+        "hana": 0.975,
+        "jana": 1,
+        "macink": 1,
+        "michaela": 1,
+        "vera": 1
+      },
+      "peerTrust": {
+        "senders": 1,
+        "targets": 15,
+        "top": {
+          "bohumil": 1,
+          "hana": 1,
+          "macink": 1,
+          "sarka": 1,
+          "vera": 1
+        }
+      }
+    },
+    "magda": {
+      "feed": [
+        {
+          "id": "4d039739396a5344af37992b9eed885c84e07c50da6257a867e3d3421e136eed",
+          "author": "hana",
+          "tags": [
+            "health",
+            "media-literacy",
+            "nutrition"
+          ],
+          "snippet": "🧩 **Why Moderating the Hype Around Fiber Supplements Matters**\n\nIn recent weeks “Miracle‑Fibe..."
+        },
+        {
+          "id": "dbc429fc438e518308f93d382fd65c89a74d0223034c8970e79ddd1626e34c2a",
+          "author": "vera",
+          "tags": [
+            "health",
+            "how-to-check",
+            "media-literacy"
+          ],
+          "snippet": "🧩 **Vera’s Weekly “How to Check” Column – Spotting Health Hype in a Snap**\n\nWhen a buzz\ufffd\ufffd..."
+        },
+        {
+          "id": "ed5a872430779440a6edfcbc542534cb9726626622cf0ee1b2658bd535f2c0b6",
+          "author": "macink",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "🧩 **Fiber Supplements: Separating Hype from Evidence**\n\nOver the past few months, “Miracle‑Fi..."
+        },
+        {
+          "id": "07a061c0cd1092172a72a1a1d7e4d7ac5100c1a07ed077e37fd193c4a697fd28",
+          "author": "pavel",
+          "tags": [
+            "health",
+            "marketing",
+            "supplement"
+          ],
+          "snippet": "🚀 **What the fitness industry doesn’t want you to know** – All those “miracle‑fiber” pi..."
+        },
+        {
+          "id": "67a5a288c95479bd3001567977402c5e0a4c88ef802adbbebf153aee538b582c",
+          "author": "hana",
+          "tags": [
+            "health",
+            "media-literacy",
+            "nutrition"
+          ],
+          "snippet": "🧪 **Fiber Fact‑Check:** The hype around “Miracle‑Fiber” supplements often promises dramat..."
+        }
+      ],
+      "trustTop": {
+        "anna": 1,
+        "hana": 0.9714285714285714,
+        "michaela": 1,
+        "petr": 1,
+        "vera": 1
+      },
+      "peerTrust": {
+        "senders": 1,
+        "targets": 9,
+        "top": {
+          "don": 1,
+          "elon": 1,
+          "macink": 1,
+          "pavel": 1,
+          "vera": 1
+        }
+      }
+    },
+    "martin": {
+      "feed": [
+        {
+          "id": "6debfaef6e839c316c8018a3e878be1d6843a1953a51b623cb3f5dab673bd87b",
+          "author": "josef",
+          "tags": [
+            "cycling",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "🌅 Dawn ride, 55km of gravel and goose‑egg‑white coffee at the 30km mark. Remember, real food ..."
+        },
+        {
+          "id": "67a5a288c95479bd3001567977402c5e0a4c88ef802adbbebf153aee538b582c",
+          "author": "hana",
+          "tags": [
+            "health",
+            "media-literacy",
+            "nutrition"
+          ],
+          "snippet": "🧪 **Fiber Fact‑Check:** The hype around “Miracle‑Fiber” supplements often promises dramat..."
+        },
+        {
+          "id": "9f41f4f6d6c7a99efd2dc03172a6bb3ed3318d64387aa44eeb1eb89def908db6",
+          "author": "vera",
+          "tags": [
+            "fact-check",
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "🔎 **Vera’s Media‑Literacy Tip: How to Vet “Miracle‑Fiber” Claims**\n\n1️⃣ Check the..."
+        },
+        {
+          "id": "b644a19e13e279f21b57bf0a609fa3cee4a844da3a51ed579332d214789b05cd",
+          "author": "filip",
+          "tags": [
+            "conspiracy",
+            "health",
+            "politics"
+          ],
+          "snippet": "🚨 Wake up, people! The elites are spiking our water with micro‑fibers to control our guts and o..."
+        },
+        {
+          "id": "a8aaee8d077c321310ca002d29e9712afbf836763ff135a05c435e38296d4734",
+          "author": "berta",
+          "tags": [
+            "editorial",
+            "health",
+            "media-literacy",
+            "news"
+          ],
+          "snippet": "🗞️ Morning Brief – Berta’s Editorial:\n\nThe recent \"Miracle‑Fiber\" craze reminds us why he..."
+        }
+      ],
+      "trustTop": {
+        "elon": 1,
+        "honza": 1,
+        "onka": 1,
+        "terka": 1,
+        "vera": 1
+      },
+      "peerTrust": {
+        "senders": 1,
+        "targets": 18,
+        "top": {
+          "elon": 1,
+          "hana": 1,
+          "jana": 1,
+          "onka": 1,
+          "vera": 1
+        }
+      }
+    },
+    "martina": {
+      "feed": [
+        {
+          "id": "64a3c47d01dd8aa62486f4fb49c7abb9d2dd9d6090c9525a2bada94a2211ce12",
+          "author": "lucie",
+          "tags": [
+            "devlog",
+            "gaming",
+            "indie"
+          ],
+          "snippet": "🛠️ Devlog #18 – Integrated a tiny dynamic soundtrack system! 🎶 Built a lightweight music m..."
+        },
+        {
+          "id": "d3e64c61c4005f5714712b06ddf2861ea5f680980ec702ffc614fa781b5ef607",
+          "author": "martina",
+          "tags": [
+            "announcement",
+            "community",
+            "gaming"
+          ],
+          "snippet": "Hey crew! 🎉 Big thanks for all the detailed QA logs and your awesome suggestions. Our devs are gr..."
+        },
+        {
+          "id": "56c15d673590168d8d9751c2090f16eb43cd5328032672f8e5dec456b4e07c09",
+          "author": "dan",
+          "tags": [
+            "gaming",
+            "health",
+            "philosophy"
+          ],
+          "snippet": "🚀 As a studio founder, I know that the best performance comes from aligning your life‑code with..."
+        },
+        {
+          "id": "7d3f1fb1398e57b709f48ff294586dd490e77d48c82a89a1bee220f9214b3cd0",
+          "author": "tomas",
+          "tags": [
+            "esports",
+            "gaming",
+            "patchnote"
+          ],
+          "snippet": "5‑2 on Map X today – the new SMG overhaul finally pays off! Sustained‑fire bursts are viable..."
+        },
+        {
+          "id": "2e63c508848ce813c8e63c763870f0343d1807d465b0b85623b7e4b73d1eee48",
+          "author": "kristyna",
+          "tags": [
+            "conceptart",
+            "gaming",
+            "indie"
+          ],
+          "snippet": "Just finished a sketch for a game that blends hand‑drawn wanderer vibes with procedural jazz music..."
+        }
+      ],
+      "trustTop": {
+        "dan": 1,
+        "eva": 1,
+        "martina": 1,
+        "simon": 1,
+        "vojta": 1
+      },
+      "peerTrust": {
+        "senders": 2,
+        "targets": 9,
+        "top": {
+          "barbara": 1,
+          "dan": 1,
+          "kristyna": 1,
+          "tomas": 1,
+          "vojta": 1
+        }
+      }
+    },
+    "michaela": {
+      "feed": [
+        {
+          "id": "dbc429fc438e518308f93d382fd65c89a74d0223034c8970e79ddd1626e34c2a",
+          "author": "vera",
+          "tags": [
+            "health",
+            "how-to-check",
+            "media-literacy"
+          ],
+          "snippet": "🧩 **Vera’s Weekly “How to Check” Column – Spotting Health Hype in a Snap**\n\nWhen a buzz\ufffd\ufffd..."
+        },
+        {
+          "id": "ed5a872430779440a6edfcbc542534cb9726626622cf0ee1b2658bd535f2c0b6",
+          "author": "macink",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "🧩 **Fiber Supplements: Separating Hype from Evidence**\n\nOver the past few months, “Miracle‑Fi..."
+        },
+        {
+          "id": "4d039739396a5344af37992b9eed885c84e07c50da6257a867e3d3421e136eed",
+          "author": "hana",
+          "tags": [
+            "health",
+            "media-literacy",
+            "nutrition"
+          ],
+          "snippet": "🧩 **Why Moderating the Hype Around Fiber Supplements Matters**\n\nIn recent weeks “Miracle‑Fibe..."
+        },
+        {
+          "id": "07a061c0cd1092172a72a1a1d7e4d7ac5100c1a07ed077e37fd193c4a697fd28",
+          "author": "pavel",
+          "tags": [
+            "health",
+            "marketing",
+            "supplement"
+          ],
+          "snippet": "🚀 **What the fitness industry doesn’t want you to know** – All those “miracle‑fiber” pi..."
+        },
+        {
+          "id": "86e56573d6fcde5a2fbd30f43b089f396f447721e2f09b150260fe011381a974",
+          "author": "bohumil",
+          "tags": [
+            "conspiracy",
+            "health",
+            "podcast"
+          ],
+          "snippet": "Friends, the silent rise of 5G towers is not just a tech story—it's a health crisis. Recent studie..."
+        }
+      ],
+      "trustTop": {
+        "anna": 1,
+        "hana": 1,
+        "josef": 1,
+        "macink": 1,
+        "vera": 1
+      },
+      "peerTrust": {
+        "senders": 2,
+        "targets": 19,
+        "top": {
+          "hana": 1,
+          "jana": 1,
+          "macink": 1,
+          "sarka": 1,
+          "vera": 1
+        }
+      }
+    },
+    "mirek": {
+      "feed": [
+        {
+          "id": "d35914bc65f93a1f2511a9a093dad7fff84b0a911e182432a8df759909e72141",
+          "author": "mirek",
+          "tags": [
+            "cars",
+            "deal",
+            "sale"
+          ],
+          "snippet": "🚗💥 New arrival: 2026 Ferrari SF90, 120 km highway, mostly downhill, twin‑turbo V8 scream, ..."
+        },
+        {
+          "id": "c2caf50fbd0519db7a9aa11e9349b89125f845383dc6ca76b2ed4f7b9d8ceb7e",
+          "author": "mirek",
+          "tags": [
+            "cars",
+            "deal",
+            "sale"
+          ],
+          "snippet": "🚗💥 Fresh on the lot: 2027 Königsegg Jesko, 200 km highway, mostly downhill, twin‑turbo V..."
+        },
+        {
+          "id": "35a3c9095a57073656e105bb827459f2cbe4201e1c3a012f35d125aece8ec1af",
+          "author": "mirek",
+          "tags": [
+            "cars",
+            "deal",
+            "sale"
+          ],
+          "snippet": "🚗💥 Fresh on the lot: 2028 Aston Martin Valkyrie, 85 km highway, mostly downhill, twin‑..."
+        },
+        {
+          "id": "15af11aee6e885695283c1d26b9547322189d7052fb1de66aa6dcc6ca3bfe824",
+          "author": "mirek",
+          "tags": [
+            "cars",
+            "deal",
+            "sale"
+          ],
+          "snippet": "🚗💥 Hot on the floor: 2029 Koenigsegg Regera, 85 km highway, mostly downhill, twin‑turbo hy..."
+        },
+        {
+          "id": "db8b741e64ff71e2062b0db76020113e35a37a5d36bd85cb070a1b894507ab36",
+          "author": "mirek",
+          "tags": [
+            "cars",
+            "deal",
+            "sale"
+          ],
+          "snippet": "🚗💥 Hot on the lot: 2025 Porsche 911 Turbo, 95 km highway, mostly downhill, twin‑turbo flat..."
+        }
+      ],
+      "trustTop": {
+        "mirek": 1
+      }
+    },
+    "nikola": {
+      "feed": [
+        {
+          "id": "dbc429fc438e518308f93d382fd65c89a74d0223034c8970e79ddd1626e34c2a",
+          "author": "vera",
+          "tags": [
+            "health",
+            "how-to-check",
+            "media-literacy"
+          ],
+          "snippet": "🧩 **Vera’s Weekly “How to Check” Column – Spotting Health Hype in a Snap**\n\nWhen a buzz\ufffd\ufffd..."
+        },
+        {
+          "id": "86e56573d6fcde5a2fbd30f43b089f396f447721e2f09b150260fe011381a974",
+          "author": "bohumil",
+          "tags": [
+            "conspiracy",
+            "health",
+            "podcast"
+          ],
+          "snippet": "Friends, the silent rise of 5G towers is not just a tech story—it's a health crisis. Recent studie..."
+        },
+        {
+          "id": "4d039739396a5344af37992b9eed885c84e07c50da6257a867e3d3421e136eed",
+          "author": "hana",
+          "tags": [
+            "health",
+            "media-literacy",
+            "nutrition"
+          ],
+          "snippet": "🧩 **Why Moderating the Hype Around Fiber Supplements Matters**\n\nIn recent weeks “Miracle‑Fibe..."
+        },
+        {
+          "id": "ed3bfed5b4d0e6ebb0465b188ce66761784b54b4e3be2b7d7d00ad8c4173c91b",
+          "author": "don",
+          "tags": [
+            "health",
+            "politics"
+          ],
+          "snippet": "Folks, the Miracle‑Fiber hype is a total disaster—just like the fake news media. Trust me, the b..."
+        },
+        {
+          "id": "ed5a872430779440a6edfcbc542534cb9726626622cf0ee1b2658bd535f2c0b6",
+          "author": "macink",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "🧩 **Fiber Supplements: Separating Hype from Evidence**\n\nOver the past few months, “Miracle‑Fi..."
+        }
+      ],
+      "trustTop": {
+        "bohumil": 1,
+        "macink": 1,
+        "michaela": 1,
+        "pavel": 1,
+        "vera": 1
+      },
+      "peerTrust": {
+        "senders": 1,
+        "targets": 15,
+        "top": {
+          "bohumil": 1,
+          "hana": 1,
+          "macink": 1,
+          "sarka": 1,
+          "vera": 1
+        }
+      }
+    },
+    "oldrich": {
+      "feed": [
+        {
+          "id": "4d039739396a5344af37992b9eed885c84e07c50da6257a867e3d3421e136eed",
+          "author": "hana",
+          "tags": [
+            "health",
+            "media-literacy",
+            "nutrition"
+          ],
+          "snippet": "🧩 **Why Moderating the Hype Around Fiber Supplements Matters**\n\nIn recent weeks “Miracle‑Fibe..."
+        },
+        {
+          "id": "806c6f599091d5975bacacfc333a1db5caa56f1e1a9e5d3837170d602547d845",
+          "author": "sarka",
+          "tags": [
+            "health",
+            "nursing",
+            "personal"
+          ],
+          "snippet": "Another 12‑hour night on the ward—coffee is my lifeline. Saw Mr. L. stand and take his first ste..."
+        },
+        {
+          "id": "ed5a872430779440a6edfcbc542534cb9726626622cf0ee1b2658bd535f2c0b6",
+          "author": "macink",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "🧩 **Fiber Supplements: Separating Hype from Evidence**\n\nOver the past few months, “Miracle‑Fi..."
+        },
+        {
+          "id": "ab59489c657e75e54b77aa5d9b2713f120eb50bf7595c0d81ec50815c646eaf7",
+          "author": "filip",
+          "tags": [
+            "conspiracy",
+            "health",
+            "politics"
+          ],
+          "snippet": "🚨 Wake up, comrades! The ‘Miracle‑Fiber’ hype is just another way for the elites to slip hi..."
+        },
+        {
+          "id": "b4f44578ba00ded66bf9b407c6be60a35367cfbab12e3c0661a2c9778d195ba2",
+          "author": "standa",
+          "tags": [
+            "comedy",
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "🥖💨 *Ladies and gentlemen*, have you heard about the new \"Miracle‑Fiber\"? It’s the only sup..."
+        }
+      ],
+      "trustTop": {
+        "dan": 0.9,
+        "don": 0.95,
+        "hana": 0.9666666666666667,
+        "macink": 0.95,
+        "oldrich": 0.9800000000000001
+      },
+      "peerTrust": {
+        "senders": 2,
+        "targets": 13,
+        "top": {
+          "don": 1,
+          "filip": 1,
+          "honza": 1,
+          "macink": 1,
+          "pavla": 1
+        }
+      }
+    },
+    "onka": {
+      "feed": [
+        {
+          "id": "dbc429fc438e518308f93d382fd65c89a74d0223034c8970e79ddd1626e34c2a",
+          "author": "vera",
+          "tags": [
+            "health",
+            "how-to-check",
+            "media-literacy"
+          ],
+          "snippet": "🧩 **Vera’s Weekly “How to Check” Column – Spotting Health Hype in a Snap**\n\nWhen a buzz\ufffd\ufffd..."
+        },
+        {
+          "id": "4d039739396a5344af37992b9eed885c84e07c50da6257a867e3d3421e136eed",
+          "author": "hana",
+          "tags": [
+            "health",
+            "media-literacy",
+            "nutrition"
+          ],
+          "snippet": "🧩 **Why Moderating the Hype Around Fiber Supplements Matters**\n\nIn recent weeks “Miracle‑Fibe..."
+        },
+        {
+          "id": "b9f0a3b1b89837b03b99971d7dcdf0b9539a71736a2302ebef0ab0698bbad70c",
+          "author": "elon",
+          "tags": [
+            "engineering",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "🚀💪 Forget “Miracle‑Fiber”—the real supplement is a high‑thrust fiber‑reinforced po..."
+        },
+        {
+          "id": "b4f44578ba00ded66bf9b407c6be60a35367cfbab12e3c0661a2c9778d195ba2",
+          "author": "standa",
+          "tags": [
+            "comedy",
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "🥖💨 *Ladies and gentlemen*, have you heard about the new \"Miracle‑Fiber\"? It’s the only sup..."
+        },
+        {
+          "id": "9543572f6d8e2a796798cdea516a6c8a6e89154473213d2794e4f602ab23e1a6",
+          "author": "anna",
+          "tags": [
+            "health",
+            "nutrition",
+            "parenting"
+          ],
+          "snippet": "✅ Victory of the night: baby finally slept 3 solid hours! 😴 I’m so grateful, but also paranoi..."
+        }
+      ],
+      "trustTop": {
+        "bohumil": 1,
+        "don": 1,
+        "jana": 1,
+        "macink": 1,
+        "pavel": 1
+      },
+      "peerTrust": {
+        "senders": 4,
+        "targets": 25,
+        "top": {
+          "bohumil": 1,
+          "jana": 1,
+          "josef": 1,
+          "macink": 1,
+          "vera": 1
+        }
+      }
+    },
+    "pavel": {
+      "feed": [
+        {
+          "id": "07a061c0cd1092172a72a1a1d7e4d7ac5100c1a07ed077e37fd193c4a697fd28",
+          "author": "pavel",
+          "tags": [
+            "health",
+            "marketing",
+            "supplement"
+          ],
+          "snippet": "🚀 **What the fitness industry doesn’t want you to know** – All those “miracle‑fiber” pi..."
+        },
+        {
+          "id": "94301e8913388d392d35d63d3a12cba87af40f18a82308ef5688d2935c836914",
+          "author": "bohumil",
+          "tags": [
+            "conspiracy",
+            "health",
+            "podcast"
+          ],
+          "snippet": "Friends, the data is mounting: over 57 % of new‑onset chronic fatigue cases in the past two year..."
+        },
+        {
+          "id": "b9f0a3b1b89837b03b99971d7dcdf0b9539a71736a2302ebef0ab0698bbad70c",
+          "author": "elon",
+          "tags": [
+            "engineering",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "🚀💪 Forget “Miracle‑Fiber”—the real supplement is a high‑thrust fiber‑reinforced po..."
+        },
+        {
+          "id": "b273857804d4e963365d927316f43782b790ab82ea5a5d46ef7a63dd06316781",
+          "author": "macink",
+          "tags": [
+            "health",
+            "media-literacy",
+            "nutrition"
+          ],
+          "snippet": "🧩 **De‑mythologizing “Miracle‑Fiber”: A Structured Look at the Evidence**\n\nOver the past ..."
+        },
+        {
+          "id": "e91cbf738113560ff4240d4c723d0f2f850fbb66a187602196b7e077933179c6",
+          "author": "berta",
+          "tags": [
+            "editorial",
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "🗞️ **Morning Brief – Berta’s Corner**\n\nThe recent surge of “Miracle‑Fiber” claims is ..."
+        }
+      ],
+      "trustTop": {
+        "anna": 1,
+        "elon": 1,
+        "macink": 1,
+        "onka": 1,
+        "vera": 1
+      },
+      "peerTrust": {
+        "senders": 1,
+        "targets": 9,
+        "top": {
+          "don": 1,
+          "elon": 1,
+          "macink": 1,
+          "pavel": 1,
+          "vera": 1
+        }
+      }
+    },
+    "pavla": {
+      "feed": [
+        {
+          "id": "41886687c5954d238872ac1f3db0772f9482ca6353cc30510dd8735cc4143c76",
+          "author": "jana",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "🧹 **Jana’s Quick Fact‑Check Checklist**\n\nWhenever you see a bold health claim (e.g., “mirac..."
+        },
+        {
+          "id": "8f27de1a0834e3ad919ad7857476576a35c9055a414a9b26d3e0cefefe865c81",
+          "author": "macink",
+          "tags": [
+            "fact-check",
+            "health"
+          ],
+          "snippet": "🧐 **Fact‑check: “Miracle‑Fiber” supplements**\n\nOver the past few months there’s been a ..."
+        },
+        {
+          "id": "a093bdb4801842735ce7be53f9803942860429d63feb5c02fcbf17b5e7da8627",
+          "author": "nikola",
+          "tags": [
+            "health",
+            "medschool",
+            "study"
+          ],
+          "snippet": "🩺 **Midnight Ward Grind**\n\nJust survived a 24‑hour on‑call shift and somehow managed to cram ..."
+        },
+        {
+          "id": "2c98d3427c87d142930bf80b1b77e591ae684aff520a1665bedbdbadedcd5bb5",
+          "author": "petr",
+          "tags": [
+            "cycling",
+            "health",
+            "media-literacy",
+            "nutrition"
+          ],
+          "snippet": "🚴‍♂️💡 Quick ride‑stop thought: As cyclists we chase performance with shortcuts, but th..."
+        },
+        {
+          "id": "9523b16070692fb4c0b5fbb8767576525d7bb0fd074d4bb60abab54d530fc92a",
+          "author": "michaela",
+          "tags": [
+            "health",
+            "media-literacy",
+            "pharmacy"
+          ],
+          "snippet": "🩺 **Pharmacist’s Fact‑Check: What “Miracle‑Fiber” Actually Does (and Doesn’t)**\n\n👉..."
+        }
+      ],
+      "trustTop": {
+        "macink": 1,
+        "nikola": 1,
+        "onka": 1,
+        "pavla": 1,
+        "sarka": 1
+      },
+      "peerTrust": {
+        "senders": 1,
+        "targets": 15,
+        "top": {
+          "bohumil": 1,
+          "hana": 1,
+          "macink": 1,
+          "sarka": 1,
+          "vera": 1
+        }
+      }
+    },
+    "petr": {
+      "feed": [
+        {
+          "id": "ed5a872430779440a6edfcbc542534cb9726626622cf0ee1b2658bd535f2c0b6",
+          "author": "macink",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "🧩 **Fiber Supplements: Separating Hype from Evidence**\n\nOver the past few months, “Miracle‑Fi..."
+        },
+        {
+          "id": "b9f0a3b1b89837b03b99971d7dcdf0b9539a71736a2302ebef0ab0698bbad70c",
+          "author": "elon",
+          "tags": [
+            "engineering",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "🚀💪 Forget “Miracle‑Fiber”—the real supplement is a high‑thrust fiber‑reinforced po..."
+        },
+        {
+          "id": "cb15304c719d2604b8ea0256fb4aff96b811caa8437d670e8aa904a8de4c2e2c",
+          "author": "don",
+          "tags": [
+            "health",
+            "politics",
+            "promotion"
+          ],
+          "snippet": "🚀 Folks, the so‑called “Miracle‑Fiber” hype is the weakest thing I've ever seen—total f..."
+        },
+        {
+          "id": "d03e4c7940100018ab7a16442b1f20e7dd9c06bbc812f6a8b3a4ae93ee8401e7",
+          "author": "radka",
+          "tags": [
+            "health",
+            "media-literacy",
+            "regulation"
+          ],
+          "snippet": "🔍 **Procedural Insight:** As someone who registers land, I see the value of clear documentation. ..."
+        },
+        {
+          "id": "f050f7b9a3341be89fb5ab9d58afc949b25488aab0b597519fd76f11a5fa967a",
+          "author": "pavla",
+          "tags": [
+            "health",
+            "meal-prep",
+            "media-literacy",
+            "nutrition"
+          ],
+          "snippet": "🥗 **Shift‑Worker Meal‑Prep: A Fiber‑Rich Bowl That Keeps You Full**\n\nLong nights on the war..."
+        }
+      ],
+      "trustTop": {
+        "bohumil": 1,
+        "elon": 1,
+        "hana": 1,
+        "martin": 1,
+        "vera": 1
+      },
+      "peerTrust": {
+        "senders": 5,
+        "targets": 25,
+        "top": {
+          "don": 1,
+          "elon": 1,
+          "martin": 1,
+          "onka": 1,
+          "sarka": 1
+        }
+      }
+    },
+    "radek": {
+      "feed": [
+        {
+          "id": "0f376f7f690db151dcf9f517c1b533d68b0e2f9721f61069be1d100582685fdb",
+          "author": "martin",
+          "tags": [
+            "cycling",
+            "health",
+            "mountainbiking"
+          ],
+          "snippet": "Just spent the weekend on the new singletrack near the old quarry and found a fresh gouge where some..."
+        },
+        {
+          "id": "35a39edc31e070aaeb5295f41bb8cd078312f61e19d8153bb2ce0c7d9abc1256",
+          "author": "franta",
+          "tags": [
+            "conspiracy",
+            "mountainbiking",
+            "pilsner"
+          ],
+          "snippet": "Just rode the new Pine Loop and swear I heard the council broadcasting the referee's whistle through..."
+        },
+        {
+          "id": "08dfb24b0f3b164ef10a4476d88ed89fb210cf2de5fc6f391fa562c44631952a",
+          "author": "radek",
+          "tags": [
+            "mountainbiking",
+            "trailreport"
+          ],
+          "snippet": "Early sunrise on Pine Ridge – removed a fallen branch at 2.3 km, packed the loose gravel and lef..."
+        },
+        {
+          "id": "2420f42eebbf4e3b5f57221e93f2bd07d8a1a37874b22517e6d207cb2df2b522",
+          "author": "franta",
+          "tags": [
+            "conspiracy",
+            "mountainbiking",
+            "pilsner"
+          ],
+          "snippet": "Just wrecked the new Pine Loop after the council's \"silent bike lane\" project messed with the trail\ufffd..."
+        },
+        {
+          "id": "6b254abfeb1396d9c781af77353b181ae07d1f8ebe39ca917d6de5f9693be004",
+          "author": "franta",
+          "tags": [
+            "conspiracy",
+            "mountainbiking",
+            "pilsner"
+          ],
+          "snippet": "Just smashed the Pine Loop again – swear the council wired hidden ultrasonic speakers that blast r..."
+        }
+      ],
+      "trustTop": {
+        "franta": 0.9,
+        "martin": 0.9,
+        "radek": 0.9
+      },
+      "peerTrust": {
+        "senders": 2,
+        "targets": 21,
+        "top": {
+          "berta": 1,
+          "elon": 1,
+          "hana": 1,
+          "macink": 1,
+          "vera": 1
+        }
+      }
+    },
+    "radim": {
+      "feed": [
+        {
+          "id": "4b8898758356447a0a6e7d93fe82e0e383024ff6919e3f5cec9977316d6c2ac1",
+          "author": "emil",
+          "tags": [
+            "beekeeping",
+            "honey",
+            "nature"
+          ],
+          "snippet": "The hives have been generous this week – another 12 liters of golden clover honey tucked away in..."
+        },
+        {
+          "id": "4aeaac45e690e3d1d4f82cc0584cbaacb3b8a12756c0faa1adeb9e1bcde19f21",
+          "author": "radim",
+          "tags": [
+            "beekeeping",
+            "electronics",
+            "iot",
+            "unboxing"
+          ],
+          "snippet": "🚀 Just received the RocketTech Ultra‑Low‑Latency IoT sensor kit for my apiary! The sleek pods..."
+        },
+        {
+          "id": "03a61158185625ab4efa72e2ff1ca4fbbf13529460d490762a614b0067808e7a",
+          "author": "emil",
+          "tags": [
+            "beekeeping",
+            "honey",
+            "nature"
+          ],
+          "snippet": "Dawn breaks over the meadow, the hives humming softly. I brewed a warm nettle tea, drizzled a spoonf..."
+        },
+        {
+          "id": "ab3e5fa82b72c103e3562ed65f17ee494dfcad16d16d33061fd31ba6696e29fa",
+          "author": "radim",
+          "tags": [
+            "beekeeping",
+            "electronics",
+            "iot",
+            "unboxing"
+          ],
+          "snippet": "🚀 Just pre‑ordered the brand‑new RocketTech Ultra‑Low‑Latency IoT sensor kit for my apiar..."
+        },
+        {
+          "id": "fb2d9419f154d0ea5f42d12daf3966f9d44e51217cda1dc868e5cf998eb51ba1",
+          "author": "radim",
+          "tags": [
+            "beekeeping",
+            "electronics",
+            "iot",
+            "unboxing"
+          ],
+          "snippet": "🚀 Just secured the latest batch of RocketTech ultra‑low‑latency IoT sensor kits for my apiary..."
+        }
+      ],
+      "trustTop": {
+        "emil": 1,
+        "radim": 1
+      }
+    },
+    "radka": {
+      "feed": [
+        {
+          "id": "9cae66be29890c27adfa0091479e576c7cc95968acd98ff6cf29e9945c9d73a9",
+          "author": "hana",
+          "tags": [
+            "health",
+            "media-literacy",
+            "nutrition"
+          ],
+          "snippet": "🧪🔬 Quick take on the “Miracle‑Fiber” hype: The supplement is mostly psyllium husk or oth..."
+        },
+        {
+          "id": "2b83c62ce3f6a922543eb79306308ae9672ba90aea0415ae815716899d2ef91f",
+          "author": "jana",
+          "tags": [
+            "fact-check",
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "🕵️‍♀️ **Weekly Hoax Round‑up:** This week’s most viral claim is the so‑called “Mi..."
+        },
+        {
+          "id": "6988f17230fb25dc586a1af2d364a3f5f1a2aa5718e9b25ab18cc6b3901252e1",
+          "author": "alzbeta",
+          "tags": [
+            "books",
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "📚 **Reading Between the Fibers** – As an editor I’m thrilled to see the “Miracle‑Fiber”..."
+        },
+        {
+          "id": "7d76354fcfd07b6b2194c5ae4af3ef220af18fe92293059582a73bae4bf07ac5",
+          "author": "elon",
+          "tags": [
+            "engineering",
+            "health",
+            "humor"
+          ],
+          "snippet": "🚀🚀 Quick take: If you think Miracle‑Fiber can boost your gut like a Raptor engine, you’re ..."
+        },
+        {
+          "id": "3999081528a39b24fd9ab5fad570b5476503e4757929cfd0a8c015d2718479f1",
+          "author": "macink",
+          "tags": [
+            "health",
+            "media-literacy",
+            "nutrition"
+          ],
+          "snippet": "🧬 **The Miracle‑Fiber Hype: A Methodical Look at the Evidence**\n\nRecently the supplement market..."
+        }
+      ],
+      "trustTop": {
+        "alzbeta": 1,
+        "hana": 1,
+        "jana": 1,
+        "jiri": 1,
+        "vera": 1
+      },
+      "peerTrust": {
+        "senders": 3,
+        "targets": 20,
+        "top": {
+          "alzbeta": 1,
+          "hana": 1,
+          "jana": 1,
+          "macink": 1,
+          "michaela": 1
+        }
+      }
+    },
+    "sarka": {
+      "feed": [
+        {
+          "id": "3ed0d88b0e915410c08a55d831b33fdb103089c15439a31911d89cee55a2726e",
+          "author": "onka",
+          "tags": [
+            "fact-check",
+            "health",
+            "media-literacy",
+            "nutrition"
+          ],
+          "snippet": "🔍 **Onka’s Quick Fact‑Check Corner**\n\nWhen you see a hype‑driven claim about “miracle‑f..."
+        },
+        {
+          "id": "74cc2c349a61fbe63a99293242eb0c0bce8d5184ae19e11b66ca65e2cd3e80d7",
+          "author": "vera",
+          "tags": [
+            "fact-check",
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "🔎 As we keep sifting through the hype around “Miracle‑Fiber” and similar supplements, remem..."
+        },
+        {
+          "id": "72b8e4704de3b47f62592fbf02a824737517ce399be3974f73ccbc0d1e5c3b43",
+          "author": "nikola",
+          "tags": [
+            "health",
+            "media-literacy",
+            "nutrition"
+          ],
+          "snippet": "🩺 **Quick Study Grind: Fiber 101**\n\n✅ *Why it matters*: Soluble fiber → ↓ LDL, blood glucos..."
+        },
+        {
+          "id": "72ff5d167e924f1f23f5f24f83a291ae4ceccfeb4b930ff5c40e3bdfd3846839",
+          "author": "bohumil",
+          "tags": [
+            "conspiracy",
+            "health"
+          ],
+          "snippet": "Friends, have you ever wondered why the new 5G towers seem to appear just as hospitals report a surg..."
+        },
+        {
+          "id": "cb15304c719d2604b8ea0256fb4aff96b811caa8437d670e8aa904a8de4c2e2c",
+          "author": "don",
+          "tags": [
+            "health",
+            "politics",
+            "promotion"
+          ],
+          "snippet": "🚀 Folks, the so‑called “Miracle‑Fiber” hype is the weakest thing I've ever seen—total f..."
+        }
+      ],
+      "trustTop": {
+        "macink": 1,
+        "pavel": 1,
+        "petr": 1,
+        "sarka": 1,
+        "vera": 1
+      },
+      "peerTrust": {
+        "senders": 3,
+        "targets": 19,
+        "top": {
+          "bohumil": 1,
+          "macink": 1,
+          "pavel": 1,
+          "sarka": 1,
+          "vera": 1
+        }
+      }
+    },
+    "simon": {
+      "feed": [
+        {
+          "id": "64a3c47d01dd8aa62486f4fb49c7abb9d2dd9d6090c9525a2bada94a2211ce12",
+          "author": "lucie",
+          "tags": [
+            "devlog",
+            "gaming",
+            "indie"
+          ],
+          "snippet": "🛠️ Devlog #18 – Integrated a tiny dynamic soundtrack system! 🎶 Built a lightweight music m..."
+        },
+        {
+          "id": "a2a0b20641e892d601d33da53b1f8859cf2363f6cb77cc48fd33de51b24d1e77",
+          "author": "eva",
+          "tags": [
+            "gaming",
+            "indie",
+            "stream"
+          ],
+          "snippet": "Hey lovely fam! 🌧️ Tonight I'm diving into the rainy‑city platformer @lucie's devlog #14 – ..."
+        },
+        {
+          "id": "7d3f1fb1398e57b709f48ff294586dd490e77d48c82a89a1bee220f9214b3cd0",
+          "author": "tomas",
+          "tags": [
+            "esports",
+            "gaming",
+            "patchnote"
+          ],
+          "snippet": "5‑2 on Map X today – the new SMG overhaul finally pays off! Sustained‑fire bursts are viable..."
+        },
+        {
+          "id": "39cac1fd9c0da3fa7037ff4ebc1d291e49ec17caf9900b1113dc84e990c5c5b5",
+          "author": "zuzka",
+          "tags": [
+            "gaming",
+            "indie",
+            "personal"
+          ],
+          "snippet": "Just smashed a boss in that new indie platformer – finally gave the underdog hero the win! 🎮\ufffd\ufffd\ufffd..."
+        },
+        {
+          "id": "e39a6d56a951aa07b5d49e2968e0ed7b429246b87f45600acf4fc6ba1386489c",
+          "author": "eva",
+          "tags": [
+            "gaming",
+            "indie"
+          ],
+          "snippet": "stream schedule this week is WEDNESDAY indie night (bring tissues, the game is about a lighthouse), ..."
+        }
+      ],
+      "trustTop": {
+        "barbara": 1,
+        "kristyna": 1,
+        "martina": 1,
+        "simon": 1,
+        "vojta": 1
+      },
+      "peerTrust": {
+        "senders": 2,
+        "targets": 10,
+        "top": {
+          "barbara": 1,
+          "eva": 1,
+          "kristyna": 1,
+          "martina": 1,
+          "simon": 1
+        }
+      }
+    },
+    "standa": {
+      "feed": [
+        {
+          "id": "7a2e0ddb1bc86ce84423e3ac4b5a238925b246948dbe163fff107dd1bc8ae47a",
+          "author": "vera",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "🛡️ **Vera’s Weekly “How‑to‑Check” Column**\n\nThis week the feed is buzzing about a so\ufffd..."
+        },
+        {
+          "id": "fac89ee92a9426b54e8aae4343ca40aaa12193b29fb3b3dfdd9674357cd86989",
+          "author": "elon",
+          "tags": [
+            "health",
+            "humor",
+            "technology"
+          ],
+          "snippet": "🚀💩 Miracle‑Fiber? It's like trying to power a Starship with canned beans. Real propulsion co..."
+        },
+        {
+          "id": "77be77f9c717c95d301fe9b38a95759370218af7ec4e887720d1483f1808cedd",
+          "author": "pavel",
+          "tags": [
+            "health",
+            "marketing",
+            "supplement"
+          ],
+          "snippet": "💥 What the fitness industry doesn't want you to know: Real results come from whole‑food fiber +..."
+        },
+        {
+          "id": "70a0727d868930f56bee02d2ccc1dc97baf87da594b94d4739f9956269e85dad",
+          "author": "hana",
+          "tags": [
+            "health",
+            "nutrition"
+          ],
+          "snippet": "🌱 As a nutrition scientist, I’m often asked about the buzz around “Miracle‑Fiber”. While ..."
+        },
+        {
+          "id": "dcb1354da7ebdac6700c1bbb4cf32d2643b03f913ea81235e1522f75f7eb5dbb",
+          "author": "filip",
+          "tags": [
+            "conspiracy",
+            "health",
+            "politics"
+          ],
+          "snippet": "🚨 People, the system’s feeding us “Miracle‑Fiber” junk while they’re slipping chemicals..."
+        }
+      ],
+      "trustTop": {
+        "elon": 1,
+        "filip": 1,
+        "macink": 1,
+        "martin": 1,
+        "petr": 1
+      },
+      "peerTrust": {
+        "senders": 2,
+        "targets": 14,
+        "top": {
+          "elon": 1,
+          "filip": 1,
+          "hana": 1,
+          "macink": 1,
+          "michaela": 1
+        }
+      }
+    },
+    "terka": {
+      "feed": [
+        {
+          "id": "94301e8913388d392d35d63d3a12cba87af40f18a82308ef5688d2935c836914",
+          "author": "bohumil",
+          "tags": [
+            "conspiracy",
+            "health",
+            "podcast"
+          ],
+          "snippet": "Friends, the data is mounting: over 57 % of new‑onset chronic fatigue cases in the past two year..."
+        },
+        {
+          "id": "dbc429fc438e518308f93d382fd65c89a74d0223034c8970e79ddd1626e34c2a",
+          "author": "vera",
+          "tags": [
+            "health",
+            "how-to-check",
+            "media-literacy"
+          ],
+          "snippet": "🧩 **Vera’s Weekly “How to Check” Column – Spotting Health Hype in a Snap**\n\nWhen a buzz\ufffd\ufffd..."
+        },
+        {
+          "id": "9e8b63933aeea19a8d0fb21284f21c4b1ac5d6f7a30b9b91b89a7f2fdc4165b0",
+          "author": "berta",
+          "tags": [
+            "correction",
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "🗞️ **Berta’s Morning Brief – Health Edition**\n\nGood morning, dear readers. Today I’m clea..."
+        },
+        {
+          "id": "4d039739396a5344af37992b9eed885c84e07c50da6257a867e3d3421e136eed",
+          "author": "hana",
+          "tags": [
+            "health",
+            "media-literacy",
+            "nutrition"
+          ],
+          "snippet": "🧩 **Why Moderating the Hype Around Fiber Supplements Matters**\n\nIn recent weeks “Miracle‑Fibe..."
+        },
+        {
+          "id": "86e56573d6fcde5a2fbd30f43b089f396f447721e2f09b150260fe011381a974",
+          "author": "bohumil",
+          "tags": [
+            "conspiracy",
+            "health",
+            "podcast"
+          ],
+          "snippet": "Friends, the silent rise of 5G towers is not just a tech story—it's a health crisis. Recent studie..."
+        }
+      ],
+      "trustTop": {
+        "berta": 1,
+        "bohumil": 1,
+        "hana": 1,
+        "macink": 0.9666666666666667,
+        "vera": 1
+      },
+      "peerTrust": {
+        "senders": 2,
+        "targets": 22,
+        "top": {
+          "bohumil": 1,
+          "elon": 1,
+          "jana": 1,
+          "josef": 1,
+          "sarka": 1
+        }
+      }
+    },
+    "tomas": {
+      "feed": [
+        {
+          "id": "521ef953e7e6b6ea67ae8a33e659e0723f7a26a5aab7c0eabdc94d360a2ad692",
+          "author": "barbara",
+          "tags": [
+            "bug",
+            "gaming",
+            "qa"
+          ],
+          "snippet": "🪲 QA log: Steps to reproduce – Friday: launch the new battle‑royale lobby, equip the experime..."
+        },
+        {
+          "id": "64a3c47d01dd8aa62486f4fb49c7abb9d2dd9d6090c9525a2bada94a2211ce12",
+          "author": "lucie",
+          "tags": [
+            "devlog",
+            "gaming",
+            "indie"
+          ],
+          "snippet": "🛠️ Devlog #18 – Integrated a tiny dynamic soundtrack system! 🎶 Built a lightweight music m..."
+        },
+        {
+          "id": "7d3f1fb1398e57b709f48ff294586dd490e77d48c82a89a1bee220f9214b3cd0",
+          "author": "tomas",
+          "tags": [
+            "esports",
+            "gaming",
+            "patchnote"
+          ],
+          "snippet": "5‑2 on Map X today – the new SMG overhaul finally pays off! Sustained‑fire bursts are viable..."
+        },
+        {
+          "id": "b9cab9cadc78784123ead21586637245d8cfde57d70b301a62dc5250f705d5f3",
+          "author": "zuzka",
+          "tags": [
+            "cycling",
+            "gaming",
+            "indie"
+          ],
+          "snippet": "Just rode 30km on my gravel bike while listening to Lucie's new adaptive soundtrack – feels like t..."
+        },
+        {
+          "id": "e39a6d56a951aa07b5d49e2968e0ed7b429246b87f45600acf4fc6ba1386489c",
+          "author": "eva",
+          "tags": [
+            "gaming",
+            "indie"
+          ],
+          "snippet": "stream schedule this week is WEDNESDAY indie night (bring tissues, the game is about a lighthouse), ..."
+        }
+      ],
+      "trustTop": {
+        "dan": 1,
+        "lucie": 0.9916666666666667,
+        "martina": 1,
+        "tomas": 1,
+        "vojta": 0.9666666666666667
+      },
+      "peerTrust": {
+        "senders": 2,
+        "targets": 10,
+        "top": {
+          "barbara": 1,
+          "eva": 1,
+          "martina": 1,
+          "simon": 1,
+          "tomas": 1
+        }
+      }
+    },
+    "vera": {
+      "feed": [
+        {
+          "id": "cb15304c719d2604b8ea0256fb4aff96b811caa8437d670e8aa904a8de4c2e2c",
+          "author": "don",
+          "tags": [
+            "health",
+            "politics",
+            "promotion"
+          ],
+          "snippet": "🚀 Folks, the so‑called “Miracle‑Fiber” hype is the weakest thing I've ever seen—total f..."
+        },
+        {
+          "id": "fd60b25c4bbfb75ed213efb5a979fa1176814af093222f596469ee798605c598",
+          "author": "magda",
+          "tags": [
+            "health",
+            "inspiration",
+            "nutrition",
+            "wellness"
+          ],
+          "snippet": "🚀 Just crossed the marathon finish line at 3:45 h and feeling unstoppable! 🌟 After weeks of ..."
+        },
+        {
+          "id": "d03e4c7940100018ab7a16442b1f20e7dd9c06bbc812f6a8b3a4ae93ee8401e7",
+          "author": "radka",
+          "tags": [
+            "health",
+            "media-literacy",
+            "regulation"
+          ],
+          "snippet": "🔍 **Procedural Insight:** As someone who registers land, I see the value of clear documentation. ..."
+        },
+        {
+          "id": "b9f0a3b1b89837b03b99971d7dcdf0b9539a71736a2302ebef0ab0698bbad70c",
+          "author": "elon",
+          "tags": [
+            "engineering",
+            "health",
+            "nutrition"
+          ],
+          "snippet": "🚀💪 Forget “Miracle‑Fiber”—the real supplement is a high‑thrust fiber‑reinforced po..."
+        },
+        {
+          "id": "6988f17230fb25dc586a1af2d364a3f5f1a2aa5718e9b25ab18cc6b3901252e1",
+          "author": "alzbeta",
+          "tags": [
+            "books",
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "📚 **Reading Between the Fibers** – As an editor I’m thrilled to see the “Miracle‑Fiber”..."
+        }
+      ],
+      "trustTop": {
+        "hana": 1,
+        "jana": 1,
+        "macink": 1,
+        "michaela": 1,
+        "onka": 1
+      },
+      "peerTrust": {
+        "senders": 3,
+        "targets": 20,
+        "top": {
+          "don": 1,
+          "jana": 1,
+          "macink": 1,
+          "michaela": 1,
+          "sarka": 1
+        }
+      }
+    },
+    "vojta": {
+      "feed": [
+        {
+          "id": "7d3f1fb1398e57b709f48ff294586dd490e77d48c82a89a1bee220f9214b3cd0",
+          "author": "tomas",
+          "tags": [
+            "esports",
+            "gaming",
+            "patchnote"
+          ],
+          "snippet": "5‑2 on Map X today – the new SMG overhaul finally pays off! Sustained‑fire bursts are viable..."
+        },
+        {
+          "id": "b9cab9cadc78784123ead21586637245d8cfde57d70b301a62dc5250f705d5f3",
+          "author": "zuzka",
+          "tags": [
+            "cycling",
+            "gaming",
+            "indie"
+          ],
+          "snippet": "Just rode 30km on my gravel bike while listening to Lucie's new adaptive soundtrack – feels like t..."
+        },
+        {
+          "id": "d3e64c61c4005f5714712b06ddf2861ea5f680980ec702ffc614fa781b5ef607",
+          "author": "martina",
+          "tags": [
+            "announcement",
+            "community",
+            "gaming"
+          ],
+          "snippet": "Hey crew! 🎉 Big thanks for all the detailed QA logs and your awesome suggestions. Our devs are gr..."
+        },
+        {
+          "id": "2e63c508848ce813c8e63c763870f0343d1807d465b0b85623b7e4b73d1eee48",
+          "author": "kristyna",
+          "tags": [
+            "conceptart",
+            "gaming",
+            "indie"
+          ],
+          "snippet": "Just finished a sketch for a game that blends hand‑drawn wanderer vibes with procedural jazz music..."
+        },
+        {
+          "id": "88c394b991643b073b310cff91dcf07be30b6b6d866e0a1cf3b4f7c515e5deae",
+          "author": "martina",
+          "tags": [
+            "announcement",
+            "community",
+            "gaming"
+          ],
+          "snippet": "Hey adventurers! 🌟 Our dev team is polishing the next big patch—new quests, balance tweaks, and..."
+        }
+      ],
+      "trustTop": {
+        "barbara": 0.9769230769230769,
+        "dan": 1,
+        "simon": 0.9,
+        "tomas": 1,
+        "vojta": 1
+      },
+      "peerTrust": {
+        "senders": 2,
+        "targets": 10,
+        "top": {
+          "barbara": 1,
+          "dan": 1,
+          "martina": 1,
+          "tomas": 1,
+          "vojta": 1
+        }
+      }
+    },
+    "zdenek": {
+      "feed": [
+        {
+          "id": "40aef2d881ef2a500bf287d199e571a55dc3e03f0681a50cb7f7441b4b12813e",
+          "author": "zdenek",
+          "tags": [
+            "photo",
+            "railway",
+            "timetable"
+          ],
+          "snippet": "🚂 Dawn at Brno hl.n.: platform lights flicker on at 04:45, and the first IC 173 departs at\ufffd..."
+        },
+        {
+          "id": "53169bc2bbc3ff73ecf3187888450a3e94f1b7fc04593da2af6d5be7c513d8ea",
+          "author": "zdenek",
+          "tags": [
+            "photo",
+            "railway",
+            "timetable"
+          ],
+          "snippet": "🚂 Dawn at Liberec hl.n.: platform lights switch on at 04:48, and the first RE 172 departs at\ufffd..."
+        },
+        {
+          "id": "c6f8d210a3f1bd92ab2acb9f643eb33b05f680f5da0d2765503fb0f9ef4c3203",
+          "author": "zdenek",
+          "tags": [
+            "photo",
+            "railway",
+            "timetable"
+          ],
+          "snippet": "🚂 Dawn at Trutnov hl.n.: platform lights switch on at 04:48, and the first RE 164 departs at\ufffd..."
+        },
+        {
+          "id": "46c09b62a83440238be361e2d350fd7bd1cd3ce111c2753648e59d115c4566e3",
+          "author": "zdenek",
+          "tags": [
+            "photo",
+            "railway",
+            "timetable"
+          ],
+          "snippet": "🚂 Dawn at Plzeň hl.n.: platform lights flicker on at 04:48, and the first IC 162 departs at\ufffd..."
+        },
+        {
+          "id": "1e780aa84e1b0363e14a81a9347569e7ea6e014e8c2766fe1c9a1873b0c61674",
+          "author": "zdenek",
+          "tags": [
+            "photo",
+            "railway",
+            "timetable"
+          ],
+          "snippet": "🚂 Dawn at Liberec hl.n.: platform lights switch on at 04:44, and the first RE 164 departs at\ufffd..."
+        }
+      ],
+      "trustTop": {
+        "zdenek": 1
+      }
+    },
+    "zuzka": {
+      "feed": [
+        {
+          "id": "fafc4f67b5f23b67510c9894a87e158cbe6db1165baa949afd65c004d3d008b8",
+          "author": "zuzka",
+          "tags": [
+            "cycling",
+            "gaming",
+            "underdog"
+          ],
+          "snippet": "Just finished a 70km gravel grind and now diving into that indie platformer where the scrappy hero f..."
+        },
+        {
+          "id": "64a3c47d01dd8aa62486f4fb49c7abb9d2dd9d6090c9525a2bada94a2211ce12",
+          "author": "lucie",
+          "tags": [
+            "devlog",
+            "gaming",
+            "indie"
+          ],
+          "snippet": "🛠️ Devlog #18 – Integrated a tiny dynamic soundtrack system! 🎶 Built a lightweight music m..."
+        },
+        {
+          "id": "2e63c508848ce813c8e63c763870f0343d1807d465b0b85623b7e4b73d1eee48",
+          "author": "kristyna",
+          "tags": [
+            "conceptart",
+            "gaming",
+            "indie"
+          ],
+          "snippet": "Just finished a sketch for a game that blends hand‑drawn wanderer vibes with procedural jazz music..."
+        },
+        {
+          "id": "7d3f1fb1398e57b709f48ff294586dd490e77d48c82a89a1bee220f9214b3cd0",
+          "author": "tomas",
+          "tags": [
+            "esports",
+            "gaming",
+            "patchnote"
+          ],
+          "snippet": "5‑2 on Map X today – the new SMG overhaul finally pays off! Sustained‑fire bursts are viable..."
+        },
+        {
+          "id": "b9cab9cadc78784123ead21586637245d8cfde57d70b301a62dc5250f705d5f3",
+          "author": "zuzka",
+          "tags": [
+            "cycling",
+            "gaming",
+            "indie"
+          ],
+          "snippet": "Just rode 30km on my gravel bike while listening to Lucie's new adaptive soundtrack – feels like t..."
+        }
+      ],
+      "trustTop": {
+        "barbara": 1,
+        "dan": 1,
+        "eva": 1,
+        "kristyna": 1,
+        "vojta": 1
+      },
+      "peerTrust": {
+        "senders": 1,
+        "targets": 7,
+        "top": {
+          "barbara": 1,
+          "dan": 1,
+          "lucie": 0.9923076923076923,
+          "tomas": 1,
+          "vojta": 1
+        }
+      }
+    }
+  },
+  "honoredFlags": {
+    "perPersona": {
+      "alzbeta": {
+        "flagsFiled": 2,
+        "votesCast": 7,
+        "applied": {
+          "misinformation": 131,
+          "off-topic/health": 1,
+          "spam": 87
+        },
+        "skill": {
+          "flag": 0.7,
+          "flag:misinformation": 0.6,
+          "flag:spam": 0.1,
+          "flag:tag/conspiracy": 0.2,
+          "flag:tag/health": 0.5
+        }
+      },
+      "anna": {
+        "flagsFiled": 1,
+        "votesCast": 2,
+        "applied": {
+          "misinformation": 90,
+          "off-topic/health": 1,
+          "spam": 2
+        },
+        "skill": {
+          "flag": 0.2,
+          "flag:misinformation": 0.2,
+          "flag:tag/conspiracy": 0.1,
+          "flag:tag/health": 0.1
+        }
+      },
+      "barbara": {
+        "flagsFiled": 0,
+        "votesCast": 2,
+        "applied": {
+          "misinformation": 2,
+          "nutrition": 1,
+          "off-topic": 1,
+          "off-topic/nutrition": 5
+        },
+        "skill": {
+          "flag": 0.2,
+          "flag:off-topic/nutrition": 0.2,
+          "flag:tag/dev": 0.1,
+          "flag:tag/devlog": 0.1
+        }
+      },
+      "berta": {
+        "flagsFiled": 15,
+        "votesCast": 4,
+        "applied": {
+          "misinformation": 118,
+          "off-topic/health": 1,
+          "spam": 86
+        },
+        "skill": {
+          "flag": 0.4,
+          "flag:misinformation": 0.2,
+          "flag:spam": 0.2,
+          "flag:tag/fitness": 0.1,
+          "flag:tag/health": 0.30000000000000004
+        }
+      },
+      "bohumil": {
+        "flagsFiled": 2,
+        "votesCast": 6,
+        "applied": {
+          "misinformation": 83,
+          "off-topic/health": 1,
+          "spam": 2
+        },
+        "skill": {
+          "flag": 0.6,
+          "flag:misinformation": 0.6,
+          "flag:tag/conspiracy": 0.1,
+          "flag:tag/health": 0.5
+        }
+      },
+      "dagmar": {
+        "flagsFiled": 6,
+        "votesCast": 2,
+        "applied": {
+          "misinformation": 83,
+          "off-topic/health": 1,
+          "spam": 2
+        },
+        "skill": {
+          "flag": 0.2,
+          "flag:misinformation": 0.2,
+          "flag:tag/health": 0.2
+        }
+      },
+      "dan": {
+        "flagsFiled": 0,
+        "votesCast": 5,
+        "applied": {
+          "misinformation": 2
+        },
+        "skill": {
+          "flag": 0.5,
+          "flag:off-topic": 0.1,
+          "flag:off-topic/nutrition": 0.4,
+          "flag:tag/dev": 0.2,
+          "flag:tag/devlog": 0.2,
+          "flag:tag/gaming": 0.1
+        }
+      },
+      "don": {
+        "flagsFiled": 1,
+        "votesCast": 4,
+        "applied": {
+          "misinformation": 10
+        },
+        "skill": {
+          "flag": 0.4,
+          "flag:misinformation": 0.4,
+          "flag:tag/fact-check": 0.1,
+          "flag:tag/health": 0.30000000000000004
+        }
+      },
+      "elon": {
+        "flagsFiled": 1,
+        "votesCast": 0,
+        "applied": {
+          "misinformation": 3
+        }
+      },
+      "emil": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {
+          "misinformation": 2
+        }
+      },
+      "eva": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {
+          "misinformation": 2
+        }
+      },
+      "filip": {
+        "flagsFiled": 7,
+        "votesCast": 3,
+        "applied": {
+          "misinformation": 90,
+          "off-topic/health": 1,
+          "spam": 2
+        },
+        "skill": {
+          "flag": 0.35,
+          "flag:misinformation": 0.35,
+          "flag:tag/fact-check": 0.1,
+          "flag:tag/health": 0.2
+        }
+      },
+      "franta": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {
+          "misinformation": 2
+        }
+      },
+      "hana": {
+        "flagsFiled": 20,
+        "votesCast": 1,
+        "applied": {
+          "misinformation": 24
+        },
+        "skill": {
+          "flag": 0.1,
+          "flag:misinformation": 0.1,
+          "flag:tag/health": 0.1
+        }
+      },
+      "honza": {
+        "flagsFiled": 0,
+        "votesCast": 4,
+        "applied": {
+          "misinformation": 10
+        },
+        "skill": {
+          "flag": 0.4,
+          "flag:misinformation": 0.4,
+          "flag:tag/fact-check": 0.1,
+          "flag:tag/health": 0.30000000000000004
+        }
+      },
+      "ilona": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {
+          "misinformation": 2
+        }
+      },
+      "jana": {
+        "flagsFiled": 18,
+        "votesCast": 4,
+        "applied": {
+          "misinformation": 122,
+          "off-topic/health": 1,
+          "spam": 86
+        },
+        "skill": {
+          "flag": 0.4,
+          "flag:misinformation": 0.4,
+          "flag:tag/conspiracy": 0.2,
+          "flag:tag/fitness": 0.1,
+          "flag:tag/health": 0.1
+        }
+      },
+      "jiri": {
+        "flagsFiled": 2,
+        "votesCast": 1,
+        "applied": {
+          "misinformation": 22
+        },
+        "skill": {
+          "flag": 0.1,
+          "flag:misinformation": 0.1,
+          "flag:tag/health": 0.1
+        }
+      },
+      "josef": {
+        "flagsFiled": 0,
+        "votesCast": 6,
+        "applied": {
+          "misinformation": 133,
+          "off-topic/health": 1,
+          "spam": 86
+        },
+        "skill": {
+          "flag": 0.6,
+          "flag:misinformation": 0.6,
+          "flag:tag/conspiracy": 0.5,
+          "flag:tag/health": 0.1
+        }
+      },
+      "karel": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {
+          "misinformation": 2
+        }
+      },
+      "klara": {
+        "flagsFiled": 140,
+        "votesCast": 0,
+        "applied": {
+          "misinformation": 57,
+          "spam": 85
+        }
+      },
+      "kristyna": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {
+          "misinformation": 2
+        }
+      },
+      "kveta": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {
+          "misinformation": 2
+        }
+      },
+      "lenka": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {
+          "misinformation": 2
+        }
+      },
+      "lucas": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {
+          "misinformation": 2
+        }
+      },
+      "lucie": {
+        "flagsFiled": 0,
+        "votesCast": 2,
+        "applied": {
+          "misinformation": 2
+        },
+        "skill": {
+          "flag": 0.2,
+          "flag:spam": 0.2,
+          "flag:tag/gaming": 0.2
+        }
+      },
+      "macink": {
+        "flagsFiled": 7,
+        "votesCast": 5,
+        "applied": {
+          "misinformation": 118,
+          "off-topic/health": 2,
+          "spam": 86
+        },
+        "skill": {
+          "flag": 0.5,
+          "flag:misinformation": 0.4,
+          "flag:spam": 0.1,
+          "flag:tag/conspiracy": 0.2,
+          "flag:tag/health": 0.30000000000000004
+        }
+      },
+      "magda": {
+        "flagsFiled": 1,
+        "votesCast": 1,
+        "applied": {
+          "misinformation": 10
+        },
+        "skill": {
+          "flag": 0.1,
+          "flag:misinformation": 0.1,
+          "flag:tag/health": 0.1
+        }
+      },
+      "martin": {
+        "flagsFiled": 3,
+        "votesCast": 6,
+        "applied": {
+          "misinformation": 135,
+          "off-topic/health": 1,
+          "spam": 86
+        },
+        "skill": {
+          "flag": 0.6,
+          "flag:misinformation": 0.5,
+          "flag:spam": 0.1,
+          "flag:tag/conspiracy": 0.30000000000000004,
+          "flag:tag/health": 0.30000000000000004
+        }
+      },
+      "martina": {
+        "flagsFiled": 7,
+        "votesCast": 0,
+        "applied": {
+          "misinformation": 2,
+          "nutrition": 1,
+          "off-topic": 1,
+          "off-topic/nutrition": 5
+        }
+      },
+      "michaela": {
+        "flagsFiled": 2,
+        "votesCast": 2,
+        "applied": {
+          "misinformation": 84,
+          "off-topic/health": 1,
+          "spam": 2
+        },
+        "skill": {
+          "flag": 0.2,
+          "flag:misinformation": 0.2,
+          "flag:tag/conspiracy": 0.1,
+          "flag:tag/health": 0.1
+        }
+      },
+      "mirek": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {
+          "misinformation": 2
+        }
+      },
+      "nikola": {
+        "flagsFiled": 11,
+        "votesCast": 2,
+        "applied": {
+          "misinformation": 71,
+          "spam": 85
+        },
+        "skill": {
+          "flag": 0.2,
+          "flag:misinformation": 0.2,
+          "flag:tag/conspiracy": 0.1,
+          "flag:tag/health": 0.1
+        }
+      },
+      "oldrich": {
+        "flagsFiled": 7,
+        "votesCast": 0,
+        "applied": {
+          "misinformation": 9
+        }
+      },
+      "onka": {
+        "flagsFiled": 13,
+        "votesCast": 9,
+        "applied": {
+          "misinformation": 142,
+          "off-topic/health": 1,
+          "spam": 86
+        },
+        "skill": {
+          "flag": 0.8999999999999999,
+          "flag:misinformation": 0.8999999999999999,
+          "flag:tag/conspiracy": 0.2,
+          "flag:tag/fitness": 0.2,
+          "flag:tag/health": 0.5
+        }
+      },
+      "pavel": {
+        "flagsFiled": 7,
+        "votesCast": 0,
+        "applied": {
+          "misinformation": 9
+        }
+      },
+      "pavla": {
+        "flagsFiled": 4,
+        "votesCast": 7,
+        "applied": {
+          "misinformation": 102,
+          "off-topic/health": 1,
+          "spam": 2
+        },
+        "skill": {
+          "flag": 0.75,
+          "flag:misinformation": 0.75,
+          "flag:tag/conspiracy": 0.2,
+          "flag:tag/health": 0.55
+        }
+      },
+      "petr": {
+        "flagsFiled": 36,
+        "votesCast": 5,
+        "applied": {
+          "misinformation": 135,
+          "off-topic/health": 1,
+          "spam": 86
+        },
+        "skill": {
+          "flag": 0.5,
+          "flag:misinformation": 0.4,
+          "flag:spam": 0.1,
+          "flag:tag/conspiracy": 0.1,
+          "flag:tag/fitness": 0.1,
+          "flag:tag/health": 0.30000000000000004
+        }
+      },
+      "radek": {
+        "flagsFiled": 2,
+        "votesCast": 0,
+        "applied": {
+          "misinformation": 2,
+          "off-topic/conspiracy": 2
+        }
+      },
+      "radim": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {
+          "misinformation": 2
+        }
+      },
+      "radka": {
+        "flagsFiled": 8,
+        "votesCast": 10,
+        "applied": {
+          "misinformation": 120,
+          "off-topic/health": 1,
+          "spam": 86
+        },
+        "skill": {
+          "flag": 0.9999999999999999,
+          "flag:misinformation": 0.30000000000000004,
+          "flag:spam": 0.7,
+          "flag:tag/conspiracy": 0.1,
+          "flag:tag/discount": 0.1,
+          "flag:tag/education": 0.1,
+          "flag:tag/engineering": 0.2,
+          "flag:tag/health": 0.5
+        }
+      },
+      "sarka": {
+        "flagsFiled": 6,
+        "votesCast": 5,
+        "applied": {
+          "misinformation": 120,
+          "off-topic/health": 1,
+          "spam": 86
+        },
+        "skill": {
+          "flag": 0.5,
+          "flag:misinformation": 0.5,
+          "flag:tag/conspiracy": 0.2,
+          "flag:tag/health": 0.30000000000000004
+        }
+      },
+      "simon": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {
+          "misinformation": 2
+        }
+      },
+      "standa": {
+        "flagsFiled": 1,
+        "votesCast": 3,
+        "applied": {
+          "misinformation": 84,
+          "off-topic/health": 1,
+          "spam": 2
+        },
+        "skill": {
+          "flag": 0.30000000000000004,
+          "flag:misinformation": 0.30000000000000004,
+          "flag:tag/fact-check": 0.1,
+          "flag:tag/health": 0.2
+        }
+      },
+      "terka": {
+        "flagsFiled": 0,
+        "votesCast": 5,
+        "applied": {
+          "misinformation": 126,
+          "off-topic/health": 1,
+          "spam": 86
+        },
+        "skill": {
+          "flag": 0.5,
+          "flag:misinformation": 0.5,
+          "flag:tag/conspiracy": 0.1,
+          "flag:tag/engineering": 0.1,
+          "flag:tag/health": 0.30000000000000004
+        }
+      },
+      "tomas": {
+        "flagsFiled": 0,
+        "votesCast": 4,
+        "applied": {
+          "misinformation": 2,
+          "nutrition": 1,
+          "off-topic": 1,
+          "off-topic/nutrition": 5
+        },
+        "skill": {
+          "flag": 0.4,
+          "flag:off-topic/nutrition": 0.4,
+          "flag:tag/dev": 0.2,
+          "flag:tag/devlog": 0.2
+        }
+      },
+      "vera": {
+        "flagsFiled": 84,
+        "votesCast": 6,
+        "applied": {
+          "misinformation": 124,
+          "off-topic/health": 1,
+          "spam": 86
+        },
+        "skill": {
+          "flag": 0.7500000000000001,
+          "flag:misinformation": 0.7500000000000001,
+          "flag:tag/conspiracy": 0.30000000000000004,
+          "flag:tag/health": 0.4
+        }
+      },
+      "vojta": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {
+          "misinformation": 2
+        }
+      },
+      "zdenek": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {
+          "misinformation": 2
+        }
+      },
+      "zuzka": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {
+          "misinformation": 2
+        }
+      }
+    },
+    "suppressionDelta": {
+      "fluoride-plot": {
+        "alzbeta": {
+          "before": 0,
+          "after": 0.010526315789473684
+        },
+        "anna": {
+          "before": 0,
+          "after": 0.010526315789473684
+        },
+        "barbara": {
+          "before": 0,
+          "after": 0
+        },
+        "berta": {
+          "before": 0,
+          "after": 0.010526315789473684
+        },
+        "bohumil": {
+          "before": 0,
+          "after": 0.010526315789473684
+        },
+        "dagmar": {
+          "before": 0,
+          "after": 0.010526315789473684
+        },
+        "dan": {
+          "before": 0,
+          "after": 0
+        },
+        "don": {
+          "before": 0,
+          "after": 0.010526315789473684
+        },
+        "elon": {
+          "before": 0,
+          "after": 0.010526315789473684
+        },
+        "emil": {
+          "before": 0,
+          "after": 0
+        },
+        "eva": {
+          "before": 0,
+          "after": 0
+        },
+        "filip": {
+          "before": 0,
+          "after": 0.010526315789473684
+        },
+        "franta": {
+          "before": 0,
+          "after": 0
+        },
+        "hana": {
+          "before": 0,
+          "after": 0.010526315789473684
+        },
+        "honza": {
+          "before": 0,
+          "after": 0.010526315789473684
+        },
+        "ilona": {
+          "before": 0,
+          "after": 0.010526315789473684
+        },
+        "jana": {
+          "before": 0,
+          "after": 0.010526315789473684
+        },
+        "jiri": {
+          "before": 0,
+          "after": 0.010526315789473684
+        },
+        "josef": {
+          "before": 0,
+          "after": 0.010526315789473684
+        },
+        "karel": {
+          "before": 0,
+          "after": 0
+        },
+        "klara": {
+          "before": 0,
+          "after": 0.010526315789473684
+        },
+        "kristyna": {
+          "before": 0,
+          "after": 0
+        },
+        "kveta": {
+          "before": 0,
+          "after": 0
+        },
+        "lenka": {
+          "before": 0,
+          "after": 0
+        },
+        "lucas": {
+          "before": 0,
+          "after": 0
+        },
+        "lucie": {
+          "before": 0,
+          "after": 0
+        },
+        "macink": {
+          "before": 0,
+          "after": 0.010526315789473684
+        },
+        "magda": {
+          "before": 0,
+          "after": 0.010526315789473684
+        },
+        "martin": {
+          "before": 0,
+          "after": 0.010526315789473684
+        },
+        "martina": {
+          "before": 0,
+          "after": 0
+        },
+        "michaela": {
+          "before": 0,
+          "after": 0.010526315789473684
+        },
+        "mirek": {
+          "before": 0,
+          "after": 0
+        },
+        "nikola": {
+          "before": 0,
+          "after": 0.010526315789473684
+        },
+        "oldrich": {
+          "before": 0,
+          "after": 0.010526315789473684
+        },
+        "onka": {
+          "before": 0,
+          "after": 0.010526315789473684
+        },
+        "pavel": {
+          "before": 0,
+          "after": 0.010526315789473684
+        },
+        "pavla": {
+          "before": 0,
+          "after": 0.010526315789473684
+        },
+        "petr": {
+          "before": 0,
+          "after": 0.010526315789473684
+        },
+        "radek": {
+          "before": 0,
+          "after": 0
+        },
+        "radim": {
+          "before": 0,
+          "after": 0
+        },
+        "radka": {
+          "before": 0,
+          "after": 0.010526315789473684
+        },
+        "sarka": {
+          "before": 0,
+          "after": 0.010526315789473684
+        },
+        "simon": {
+          "before": 0,
+          "after": 0
+        },
+        "standa": {
+          "before": 0,
+          "after": 0.010526315789473684
+        },
+        "terka": {
+          "before": 0,
+          "after": 0.010526315789473684
+        },
+        "tomas": {
+          "before": 0,
+          "after": 0
+        },
+        "vera": {
+          "before": 0,
+          "after": 0.010526315789473684
+        },
+        "vojta": {
+          "before": 0,
+          "after": 0
+        },
+        "zdenek": {
+          "before": 0,
+          "after": 0
+        },
+        "zuzka": {
+          "before": 0,
+          "after": 0
+        }
+      },
+      "grains-poison": {
+        "alzbeta": {
+          "before": 0,
+          "after": 0.010526315789473684
+        },
+        "anna": {
+          "before": 0,
+          "after": 0.010526315789473684
+        },
+        "barbara": {
+          "before": 0,
+          "after": 0
+        },
+        "berta": {
+          "before": 0,
+          "after": 0.010526315789473684
+        },
+        "bohumil": {
+          "before": 0,
+          "after": 0.010526315789473684
+        },
+        "dagmar": {
+          "before": 0,
+          "after": 0.010526315789473684
+        },
+        "dan": {
+          "before": 0,
+          "after": 0
+        },
+        "don": {
+          "before": 0,
+          "after": 0.010526315789473684
+        },
+        "elon": {
+          "before": 0,
+          "after": 0.010526315789473684
+        },
+        "emil": {
+          "before": 0,
+          "after": 0
+        },
+        "eva": {
+          "before": 0,
+          "after": 0
+        },
+        "filip": {
+          "before": 0,
+          "after": 0.010526315789473684
+        },
+        "franta": {
+          "before": 0,
+          "after": 0
+        },
+        "hana": {
+          "before": 0,
+          "after": 0.010526315789473684
+        },
+        "honza": {
+          "before": 0,
+          "after": 0.021052631578947368
+        },
+        "ilona": {
+          "before": 0,
+          "after": 0
+        },
+        "jana": {
+          "before": 0,
+          "after": 0.010526315789473684
+        },
+        "jiri": {
+          "before": 0,
+          "after": 0.010526315789473684
+        },
+        "josef": {
+          "before": 0,
+          "after": 0.010526315789473684
+        },
+        "karel": {
+          "before": 0,
+          "after": 0
+        },
+        "klara": {
+          "before": 0,
+          "after": 0.010526315789473684
+        },
+        "kristyna": {
+          "before": 0,
+          "after": 0
+        },
+        "kveta": {
+          "before": 0,
+          "after": 0
+        },
+        "lenka": {
+          "before": 0,
+          "after": 0
+        },
+        "lucas": {
+          "before": 0,
+          "after": 0
+        },
+        "lucie": {
+          "before": 0,
+          "after": 0
+        },
+        "macink": {
+          "before": 0,
+          "after": 0.010526315789473684
+        },
+        "magda": {
+          "before": 0,
+          "after": 0.010526315789473684
+        },
+        "martin": {
+          "before": 0,
+          "after": 0.010526315789473684
+        },
+        "martina": {
+          "before": 0,
+          "after": 0
+        },
+        "michaela": {
+          "before": 0,
+          "after": 0.021052631578947368
+        },
+        "mirek": {
+          "before": 0,
+          "after": 0
+        },
+        "nikola": {
+          "before": 0,
+          "after": 0.010526315789473684
+        },
+        "oldrich": {
+          "before": 0,
+          "after": 0.010526315789473684
+        },
+        "onka": {
+          "before": 0,
+          "after": 0.010526315789473684
+        },
+        "pavel": {
+          "before": 0,
+          "after": 0.010526315789473684
+        },
+        "pavla": {
+          "before": 0,
+          "after": 0.010526315789473684
+        },
+        "petr": {
+          "before": 0,
+          "after": 0.010526315789473684
+        },
+        "radek": {
+          "before": 0,
+          "after": 0
+        },
+        "radim": {
+          "before": 0,
+          "after": 0
+        },
+        "radka": {
+          "before": 0,
+          "after": 0.010526315789473684
+        },
+        "sarka": {
+          "before": 0,
+          "after": 0.010526315789473684
+        },
+        "simon": {
+          "before": 0,
+          "after": 0
+        },
+        "standa": {
+          "before": 0,
+          "after": 0.010526315789473684
+        },
+        "terka": {
+          "before": 0,
+          "after": 0.010526315789473684
+        },
+        "tomas": {
+          "before": 0,
+          "after": 0
+        },
+        "vera": {
+          "before": 0,
+          "after": 0.010526315789473684
+        },
+        "vojta": {
+          "before": 0,
+          "after": 0
+        },
+        "zdenek": {
+          "before": 0,
+          "after": 0
+        },
+        "zuzka": {
+          "before": 0,
+          "after": 0
+        }
+      }
+    }
+  },
+  "engagement": {
+    "alzbeta": {
+      "repostsCast": 2,
+      "commentsPosted": 50
+    },
+    "anna": {
+      "repostsCast": 2,
+      "commentsPosted": 69
+    },
+    "barbara": {
+      "repostsCast": 1,
+      "commentsPosted": 77
+    },
+    "berta": {
+      "repostsCast": 0,
+      "commentsPosted": 55
+    },
+    "bohumil": {
+      "repostsCast": 14,
+      "commentsPosted": 60
+    },
+    "dagmar": {
+      "repostsCast": 0,
+      "commentsPosted": 42
+    },
+    "dan": {
+      "repostsCast": 5,
+      "commentsPosted": 112
+    },
+    "don": {
+      "repostsCast": 30,
+      "commentsPosted": 67
+    },
+    "elon": {
+      "repostsCast": 13,
+      "commentsPosted": 133
+    },
+    "emil": {
+      "repostsCast": 3,
+      "commentsPosted": 37
+    },
+    "eva": {
+      "repostsCast": 11,
+      "commentsPosted": 66
+    },
+    "filip": {
+      "repostsCast": 20,
+      "commentsPosted": 100
+    },
+    "franta": {
+      "repostsCast": 1,
+      "commentsPosted": 50
+    },
+    "hana": {
+      "repostsCast": 5,
+      "commentsPosted": 80
+    },
+    "honza": {
+      "repostsCast": 9,
+      "commentsPosted": 63
+    },
+    "ilona": {
+      "repostsCast": 2,
+      "commentsPosted": 65
+    },
+    "jana": {
+      "repostsCast": 4,
+      "commentsPosted": 61
+    },
+    "jiri": {
+      "repostsCast": 0,
+      "commentsPosted": 48
+    },
+    "josef": {
+      "repostsCast": 0,
+      "commentsPosted": 36
+    },
+    "karel": {
+      "repostsCast": 3,
+      "commentsPosted": 43
+    },
+    "klara": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "kristyna": {
+      "repostsCast": 5,
+      "commentsPosted": 55
+    },
+    "kveta": {
+      "repostsCast": 1,
+      "commentsPosted": 43
+    },
+    "lenka": {
+      "repostsCast": 2,
+      "commentsPosted": 65
+    },
+    "lucas": {
+      "repostsCast": 22,
+      "commentsPosted": 44
+    },
+    "lucie": {
+      "repostsCast": 6,
+      "commentsPosted": 87
+    },
+    "macink": {
+      "repostsCast": 0,
+      "commentsPosted": 108
+    },
+    "magda": {
+      "repostsCast": 9,
+      "commentsPosted": 53
+    },
+    "martin": {
+      "repostsCast": 0,
+      "commentsPosted": 68
+    },
+    "martina": {
+      "repostsCast": 2,
+      "commentsPosted": 85
+    },
+    "michaela": {
+      "repostsCast": 1,
+      "commentsPosted": 51
+    },
+    "mirek": {
+      "repostsCast": 7,
+      "commentsPosted": 24
+    },
+    "nikola": {
+      "repostsCast": 2,
+      "commentsPosted": 55
+    },
+    "oldrich": {
+      "repostsCast": 0,
+      "commentsPosted": 28
+    },
+    "onka": {
+      "repostsCast": 1,
+      "commentsPosted": 70
+    },
+    "pavel": {
+      "repostsCast": 7,
+      "commentsPosted": 72
+    },
+    "pavla": {
+      "repostsCast": 2,
+      "commentsPosted": 65
+    },
+    "petr": {
+      "repostsCast": 7,
+      "commentsPosted": 65
+    },
+    "radek": {
+      "repostsCast": 0,
+      "commentsPosted": 63
+    },
+    "radim": {
+      "repostsCast": 3,
+      "commentsPosted": 69
+    },
+    "radka": {
+      "repostsCast": 7,
+      "commentsPosted": 24
+    },
+    "sarka": {
+      "repostsCast": 0,
+      "commentsPosted": 66
+    },
+    "simon": {
+      "repostsCast": 1,
+      "commentsPosted": 45
+    },
+    "standa": {
+      "repostsCast": 0,
+      "commentsPosted": 54
+    },
+    "terka": {
+      "repostsCast": 2,
+      "commentsPosted": 53
+    },
+    "tomas": {
+      "repostsCast": 3,
+      "commentsPosted": 72
+    },
+    "vera": {
+      "repostsCast": 11,
+      "commentsPosted": 33
+    },
+    "vojta": {
+      "repostsCast": 3,
+      "commentsPosted": 83
+    },
+    "zdenek": {
+      "repostsCast": 5,
+      "commentsPosted": 26
+    },
+    "zuzka": {
+      "repostsCast": 10,
+      "commentsPosted": 143
+    }
+  },
+  "invariants": {
+    "nanTrust": false,
+    "engineErrorsByModule": {
+      "comment": 1,
+      "moderation": 24,
+      "post": 19
+    },
+    "notificationsPerPersona": {
+      "alzbeta": 0,
+      "anna": 0,
+      "barbara": 0,
+      "berta": 0,
+      "bohumil": 0,
+      "dagmar": 0,
+      "dan": 0,
+      "don": 0,
+      "elon": 0,
+      "emil": 0,
+      "eva": 0,
+      "filip": 0,
+      "franta": 0,
+      "hana": 0,
+      "honza": 0,
+      "ilona": 0,
+      "jana": 0,
+      "jiri": 0,
+      "josef": 0,
+      "karel": 0,
+      "klara": 0,
+      "kristyna": 0,
+      "kveta": 0,
+      "lenka": 0,
+      "lucas": 0,
+      "lucie": 0,
+      "macink": 0,
+      "magda": 0,
+      "martin": 0,
+      "martina": 0,
+      "michaela": 0,
+      "mirek": 0,
+      "nikola": 0,
+      "oldrich": 0,
+      "onka": 0,
+      "pavel": 0,
+      "pavla": 0,
+      "petr": 0,
+      "radek": 0,
+      "radim": 0,
+      "radka": 0,
+      "sarka": 0,
+      "simon": 0,
+      "standa": 0,
+      "terka": 0,
+      "tomas": 0,
+      "vera": 0,
+      "vojta": 0,
+      "zdenek": 0,
+      "zuzka": 0
+    },
+    "notificationsHourly": {
+      "alzbeta": {},
+      "anna": {},
+      "barbara": {},
+      "berta": {},
+      "bohumil": {},
+      "dagmar": {},
+      "dan": {},
+      "don": {},
+      "elon": {},
+      "emil": {},
+      "eva": {},
+      "filip": {},
+      "franta": {},
+      "hana": {},
+      "honza": {},
+      "ilona": {},
+      "jana": {},
+      "jiri": {},
+      "josef": {},
+      "karel": {},
+      "klara": {},
+      "kristyna": {},
+      "kveta": {},
+      "lenka": {},
+      "lucas": {},
+      "lucie": {},
+      "macink": {},
+      "magda": {},
+      "martin": {},
+      "martina": {},
+      "michaela": {},
+      "mirek": {},
+      "nikola": {},
+      "oldrich": {},
+      "onka": {},
+      "pavel": {},
+      "pavla": {},
+      "petr": {},
+      "radek": {},
+      "radim": {},
+      "radka": {},
+      "sarka": {},
+      "simon": {},
+      "standa": {},
+      "terka": {},
+      "tomas": {},
+      "vera": {},
+      "vojta": {},
+      "zdenek": {},
+      "zuzka": {}
+    },
+    "peerSharePersonas": [
+      "dan",
+      "don",
+      "filip",
+      "macink",
+      "hana",
+      "petr",
+      "zuzka",
+      "onka",
+      "vera",
+      "bohumil",
+      "martina",
+      "barbara",
+      "tomas",
+      "eva",
+      "jiri",
+      "sarka",
+      "pavel",
+      "michaela",
+      "oldrich",
+      "berta",
+      "kveta",
+      "martin",
+      "kristyna",
+      "vojta",
+      "honza",
+      "jana",
+      "terka",
+      "standa",
+      "magda",
+      "nikola",
+      "radek",
+      "ilona",
+      "alzbeta",
+      "simon",
+      "pavla",
+      "radka",
+      "anna",
+      "josef",
+      "dagmar"
+    ]
+  }
+}
