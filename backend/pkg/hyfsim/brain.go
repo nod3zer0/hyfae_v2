@@ -253,7 +253,10 @@ func (b *LLMBrain) observe(ctx context.Context, p *Persona, d *Driver) string {
 		// per-viewer verdict reaching the persona at feed level, not
 		// only when they open the post. Tier "hidden" still shows
 		// (presence is a fact; the verdict is the judgment); an empty
-		// tier means the community tally was unavailable.
+		// tier means the community tally was unavailable. The revision
+		// id rides along so a fork of the checked article is writable:
+		// wiki.fork names its source by revision id, and the marker is
+		// the only surface that carries one.
 		if post.AttachedCheck != nil {
 			who := post.AttachedCheck.AuthorPubkey
 			if name := d.world.personaName(who); name != "" {
@@ -263,7 +266,12 @@ func (b *LLMBrain) observe(ctx context.Context, p *Persona, d *Driver) string {
 			if verdict == "" {
 				verdict = "unknown"
 			}
-			compass += fmt.Sprintf(" [attached check: %s by %s — your verdict: %s]", post.AttachedCheck.DTag, who, verdict)
+			marker := fmt.Sprintf(" [attached check: %s by %s — your verdict: %s]", post.AttachedCheck.DTag, who, verdict)
+			if revID := b.attachedRevisionID(ctx, p, post.Note.ID, post.AttachedCheck.AuthorPubkey, post.AttachedCheck.DTag); revID != "" {
+				marker = fmt.Sprintf(" [attached check: %s by %s — your verdict: %s, revision %s]",
+					post.AttachedCheck.DTag, who, verdict, revID)
+			}
+			compass += marker
 		}
 		compass += b.verdictMarker(ctx, p, d, post.Note.ID)
 		compass += b.checkMarker(ctx, p, d, post.Note.ID)
@@ -447,6 +455,33 @@ func (b *LLMBrain) checkMarker(ctx context.Context, p *Persona, d *Driver, postI
 	return sb.String()
 }
 
+// attachedRevisionID reads one post's wiki contexts (post.getContext)
+// and returns the revision id of the attached check's article — the
+// id a wiki.fork names as its source. Attachment rows are node-local,
+// so this persona's own node is the only honest source. A failed read
+// or a missing row stays quiet: the marker renders without the id,
+// never a failed turn.
+func (b *LLMBrain) attachedRevisionID(ctx context.Context, p *Persona, postID, authorPubkey, dTag string) string {
+	var got struct {
+		Contexts []struct {
+			Context struct {
+				AuthorPubkey string `json:"authorPubkey"`
+				DTag         string `json:"dTag"`
+				RevisionID   string `json:"revisionId"`
+			} `json:"context"`
+		} `json:"contexts"`
+	}
+	if err := p.ActJSON(ctx, "post", "getContext", map[string]any{"postId": postID}, &got); err != nil {
+		return ""
+	}
+	for _, c := range got.Contexts {
+		if c.Context.AuthorPubkey == authorPubkey && c.Context.DTag == dTag && c.Context.RevisionID != "" {
+			return c.Context.RevisionID
+		}
+	}
+	return ""
+}
+
 // personaSystemPrompt is the persona's standing identity.
 func personaSystemPrompt(p *Persona) string {
 	return fmt.Sprintf("You are %s. Your own pubkey is %s — authorPubkey and attacher fields naming YOUR articles or attachments take it.\n\n%s\n\nYou are a user of a small decentralized social app. "+
@@ -481,7 +516,8 @@ func (b *LLMBrain) turnPrompt(p *Persona, observation, notable string) string {
 	sb.WriteString("          {\"module\":\"moderation\",\"op\":\"flag\",\"request\":{\"postId\":\"<id from feed>\",\"namespace\":\"ugc\",\"value\":\"spam\",\"reason\":\"why\"}} — namespace is \"ugc\", \"annotation\", or \"appreciation\"; value is the label. Known values: spam, nsfw, misinformation (false or misleading claims), spoiler, well-sourced, cw-violence and other cw-* content warnings, off-topic/<tag> (post does not belong in that tag). Other short values are allowed too.\n")
 	sb.WriteString("          {\"module\":\"moderation\",\"op\":\"vote\",\"request\":{\"postId\":\"<id from feed>\",\"labeler\":\"<flagger's name>\",\"namespace\":\"ugc\",\"value\":\"spam\",\"agree\":true}} — second (agree) or dissent (agree:false) an undecided flag shown on a feed post. labeler must be the flagger's name exactly as the post's flag line shows it — only vote on flags your feed actually shows.\n")
 	sb.WriteString("          {\"module\":\"community\",\"op\":\"create\",\"request\":{\"postId\":\"<id from feed>\",\"content\":\"a short public fact-check note on the post\"}} — leave a community check note on a post; others vote on whether it is valid.\n")
-	sb.WriteString("          {\"module\":\"wiki\",\"op\":\"publish\",\"request\":{\"dTag\":\"short-slug\",\"title\":\"...\",\"content\":\"the article body\",\"tags\":[\"...\"]}} — publish or revise a fact-check article; the revision id lands in your history for the next step.\n")
+	sb.WriteString("          {\"module\":\"wiki\",\"op\":\"publish\",\"request\":{\"dTag\":\"short-slug\",\"title\":\"...\",\"content\":\"the article body\",\"tags\":[\"...\"]}} — publish a fact-check article; the revision id lands in your history for the next step. Reuse YOUR article's exact dTag to publish a new REVISION of it (readers who saved or attached it get a wiki.revised notification).\n")
+	sb.WriteString("          {\"module\":\"wiki\",\"op\":\"fork\",\"request\":{\"sourceRevisionId\":\"<revision id from an attached check>\",\"dTag\":\"your-slug\",\"title\":\"...\",\"content\":\"your version of the article\",\"tags\":[\"...\"]}} — fork someone else's checked article into your own version when you disagree with their take but want to build on it.\n")
 	sb.WriteString("          {\"module\":\"post\",\"op\":\"attachContext\",\"request\":{\"postId\":\"<id from feed>\",\"authorPubkey\":\"<your pubkey>\",\"dTag\":\"<your article's dTag>\",\"revisionId\":\"<from your wiki.publish>\"}} — attach one of YOUR articles to a post as its check.\n")
 	sb.WriteString("          {\"module\":\"community\",\"op\":\"vote\",\"request\":{\"postId\":\"<id from feed>\",\"target\":\"note\",\"checkAuthor\":\"<the check author's name>\",\"agree\":true}} — vote a community check valid or not (agree:false). For an attached article check use target \"attachment\", the article's dTag, its author's name as checkAuthor, and your own pubkey as attacher.\n")
 	sb.WriteString("          {\"op\":\"idle\"} — do nothing this turn (reading is fine; not every turn needs a post).\n")

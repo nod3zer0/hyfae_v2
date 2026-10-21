@@ -124,6 +124,16 @@ type FactChecks struct {
 	// notification center holds, the first real measurement of the
 	// notification center after the storeNotifier fix.
 	RevisedNotifications map[string]int `json:"revisedNotifications"`
+	// WikiActivity: per persona — article revisions published
+	// (wiki.publish) and forks cast (wiki.fork), the update-and-fork
+	// half of the fact-check loop the run exists to exercise.
+	WikiActivity map[string]WikiActivity `json:"wikiActivity"`
+}
+
+// WikiActivity is one persona's wiki authorship ledger.
+type WikiActivity struct {
+	Published int `json:"published"`
+	Forked    int `json:"forked"`
 }
 
 // CheckReach is one claim's checks-vs-impressions ledger.
@@ -759,7 +769,8 @@ func buildMetrics(ctx context.Context, world *World, cfg *Config, runDir string)
 	// graph sank does not count as reached).
 	fc := FactChecks{CheckReach: map[string]CheckReach{},
 		Divergence:           map[string][]CheckSplit{},
-		RevisedNotifications: map[string]int{}}
+		RevisedNotifications: map[string]int{},
+		WikiActivity:          map[string]WikiActivity{}}
 
 	// Check acts from the log: which posts got checks, when, and by
 	// whom. community.create federates (kind:30005 ingested by every
@@ -776,6 +787,16 @@ func buildMetrics(ctx context.Context, world *World, cfg *Config, runDir string)
 			PostID string `json:"postId"`
 		}
 		switch {
+		case e.Module == "wiki" && e.Op == "publish":
+			fc.WikiActivity[e.Persona] = WikiActivity{
+				Published: fc.WikiActivity[e.Persona].Published + 1,
+				Forked:    fc.WikiActivity[e.Persona].Forked,
+			}
+		case e.Module == "wiki" && e.Op == "fork":
+			fc.WikiActivity[e.Persona] = WikiActivity{
+				Published: fc.WikiActivity[e.Persona].Published,
+				Forked:    fc.WikiActivity[e.Persona].Forked + 1,
+			}
 		case e.Module == "community" && e.Op == "create":
 			if json.Unmarshal(e.Request, &req) != nil || req.PostID == "" {
 				continue
@@ -1127,6 +1148,24 @@ func renderReport(m *Metrics, cfg *Config) string {
 			fmt.Fprintf(&sb, "\n- wiki.revised notifications: %v\n", strings.Join(parts, ", "))
 		} else {
 			fmt.Fprintf(&sb, "\n- wiki.revised notifications: none (total %d rows across personas)\n", total)
+		}
+	}
+	if len(m.FactChecks.WikiActivity) > 0 {
+		published, forked := 0, 0
+		parts := make([]string, 0, len(m.FactChecks.WikiActivity))
+		for _, persona := range sortedKeys(m.FactChecks.WikiActivity) {
+			wa := m.FactChecks.WikiActivity[persona]
+			published += wa.Published
+			forked += wa.Forked
+			if wa.Published > 0 || wa.Forked > 0 {
+				parts = append(parts, fmt.Sprintf("%s: %d published, %d forked", persona, wa.Published, wa.Forked))
+			}
+		}
+		if len(parts) > 0 {
+			fmt.Fprintf(&sb, "\n- wiki authorship: %d revisions published, %d forks cast — %v\n",
+				published, forked, strings.Join(parts, ", "))
+		} else {
+			fmt.Fprintf(&sb, "\n- wiki authorship: none (no successful wiki.publish or wiki.fork acts)\n")
 		}
 	}
 

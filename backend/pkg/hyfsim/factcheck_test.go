@@ -140,8 +140,13 @@ func TestBrain_ObservationRendersCheckMarkers(t *testing.T) {
 		sb.WriteString("\n")
 	}
 	prompt := sb.String()
-	if !strings.Contains(prompt, "[attached check: atlas by hana — your verdict: prominent]") {
-		t.Errorf("observation missing the attached-check marker (got %s)", prompt)
+	if !strings.Contains(prompt, fmt.Sprintf("[attached check: atlas by hana — your verdict: prominent, revision %s]", pub.Revision.ID)) {
+		t.Errorf("observation missing the attached-check marker with its revision id (got %s)", prompt)
+	}
+	// The prompt teaches the fork flow: the marker's revision id is
+	// what a wiki.fork names as its source.
+	if !strings.Contains(prompt, `{"module":"wiki","op":"fork"`) {
+		t.Errorf("prompt missing the wiki.fork example")
 	}
 	if !strings.Contains(prompt, `[community checks: hana: "the 5G claim is unsupported" (your verdict: prominent)`) {
 		t.Errorf("observation missing the community-check marker (got %s)", prompt)
@@ -270,6 +275,19 @@ func TestFactChecks_Report(t *testing.T) {
 		`{"dTag":"atlas","title":"Atlas","content":"the revised body","tags":["health"]}`))); err != nil {
 		t.Fatalf("hana revises: %v", err)
 	}
+	// macink forks hana's atlas — the update-and-fork half of the
+	// loop, logged for the authorship ledger.
+	forkReq := json.RawMessage(fmt.Sprintf(
+		`{"sourceRevisionId":%q,"dTag":"atlas","title":"Counter-atlas","content":"my version","tags":["health"]}`,
+		pub.Revision.ID))
+	forkResp, err := macink.Act(ctx, "wiki", "fork", forkReq)
+	if err != nil {
+		t.Fatalf("macink forks: %v", err)
+	}
+	if err := log.Append(hyfsim.Event{Kind: hyfsim.EventAct, Persona: "macink",
+		Module: "wiki", Op: "fork", Request: forkReq, Response: forkResp}); err != nil {
+		t.Fatalf("log fork act: %v", err)
+	}
 	hyfsim.ShutdownRun(world, log)
 
 	// Leg two: snapshots 8, 10, 12 all land after the check acts.
@@ -303,6 +321,10 @@ func TestFactChecks_Report(t *testing.T) {
 				Divergence  float64           `json:"divergence"`
 			} `json:"divergence"`
 			RevisedNotifications map[string]int `json:"revisedNotifications"`
+			WikiActivity         map[string]struct {
+				Published int `json:"published"`
+				Forked    int `json:"forked"`
+			} `json:"wikiActivity"`
 		} `json:"factChecks"`
 	}
 	if err := json.Unmarshal(data, &m); err != nil {
@@ -362,5 +384,101 @@ func TestFactChecks_Report(t *testing.T) {
 		if !strings.Contains(string(md), section) {
 			t.Errorf("report.md missing %q", section)
 		}
+	}
+
+	// The authorship ledger: macink's logged fork is the run's wiki
+	// activity — hana's publishes were driven directly (unlogged), so
+	// only the fork counts, exactly as the event log records it.
+	if wa := m.FactChecks.WikiActivity["macink"]; wa.Forked != 1 {
+		t.Errorf("macink's forked count = %d, want 1", wa.Forked)
+	}
+	if !strings.Contains(string(md), "1 forks cast") {
+		t.Errorf("report.md missing the wiki authorship line")
+	}
+}
+
+// TestDriver_ForkResolvesByName: the model never sees a raw revision
+// id it did not copy from a marker, so a fork naming only the article
+// (the check author's NAME plus the dTag) must still dispatch —
+// resolveForkFields resolves the source through the persona's own
+// store before the engine sees it, and the fork lands with its ForkOf
+// lineage pointing at the source revision.
+func TestDriver_ForkResolvesByName(t *testing.T) {
+	cfg := &hyfsim.Config{
+		TurnInterval: time.Millisecond,
+		MaxTurns:     6,
+		Personas: []hyfsim.PersonaConfig{
+			{Name: "hana", Card: "debunker persona", Script: []hyfsim.ScriptedAction{
+				{Module: "wiki", Op: "publish", Request: raw(`{"dTag":"atlas","title":"Atlas","content":"the article body","tags":["health"]}`)},
+			}},
+			{Name: "jana", Card: "a second debunker", Script: []hyfsim.ScriptedAction{
+				// Two filler turns so hana's publish propagates to
+				// jana's node before the fork needs it (a bare
+				// ScriptedAction{Op:"idle"} marshals an empty raw
+				// request the config encoder rejects).
+				{Op: "idle", Request: raw(`{}`)},
+				{Op: "idle", Request: raw(`{}`)},
+				// Names the source only as the model would: the check
+				// author's name and the article's dTag, no revision id.
+				{Module: "wiki", Op: "fork", Request: raw(`{"checkAuthor":"hana","dTag":"atlas","title":"Counter-atlas","content":"my version","tags":["health"]}`)},
+			}},
+		},
+		SeedFollows: [][2]string{{"jana", "hana"}},
+	}
+	runDir := tempRunDir(t)
+	world, driver, log, err := hyfsim.PrepareRun(hyfsim.RunConfig{Config: cfg, RunDir: runDir})
+	if err != nil {
+		t.Fatalf("PrepareRun: %v", err)
+	}
+	defer hyfsim.ShutdownRun(world, log)
+	if turns := driver.Run(context.Background()); turns != 6 {
+		t.Fatalf("turns = %d, want 6", turns)
+	}
+
+	hana := world.Persona("hana")
+	ctx := context.Background()
+	var revs struct {
+		Revisions []struct {
+			ID string `json:"id"`
+		} `json:"revisions"`
+	}
+	if err := hana.ActJSON(ctx, "wiki", "listRevisions", map[string]any{
+		"authorPubkey": hana.Pubkey(), "dTag": "atlas"}, &revs); err != nil || len(revs.Revisions) == 0 {
+		t.Fatalf("hana's atlas revisions unread (%v): %v", len(revs.Revisions), err)
+	}
+	sourceID := revs.Revisions[len(revs.Revisions)-1].ID
+
+	var forkResp map[string]any
+	found := false
+	for _, e := range readEvents(t, runDir) {
+		if e.Kind == hyfsim.EventAct && e.Persona == "jana" && e.Module == "wiki" && e.Op == "fork" {
+			found = true
+			if e.Err != "" {
+				t.Fatalf("jana's fork failed: %s", e.Err)
+			}
+			var req map[string]any
+			if err := json.Unmarshal(e.Request, &req); err != nil {
+				t.Fatalf("fork request unparseable: %v", err)
+			}
+			if req["sourceRevisionId"] != sourceID {
+				t.Fatalf("resolved sourceRevisionId = %v, want hana's newest %s", req["sourceRevisionId"], sourceID)
+			}
+			if err := json.Unmarshal(e.Response, &forkResp); err != nil {
+				t.Fatalf("fork response unparseable: %v", err)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("jana's fork act never ran")
+	}
+	rev, _ := forkResp["revision"].(map[string]any)
+	if rev == nil {
+		t.Fatalf("fork response carries no revision: %v", forkResp)
+	}
+	if rev["forkOf"] != sourceID {
+		t.Fatalf("forked revision forkOf = %v, want %s (the lineage the DAG renders)", rev["forkOf"], sourceID)
+	}
+	if rev["authorPubkey"] != world.Persona("jana").Pubkey() {
+		t.Fatalf("forked revision author = %v, want jana", rev["authorPubkey"])
 	}
 }

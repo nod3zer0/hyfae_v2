@@ -1,6 +1,7 @@
 package hyfsim
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strconv"
@@ -406,6 +407,85 @@ func (d *Driver) resolveCheckFields(p *Persona, module, op string, req json.RawM
 		attacher, _ := m["attacher"].(string)
 		if attacher == "" || attacher == "self" || attacher == "me" {
 			m["attacher"] = p.Pubkey()
+			changed = true
+		}
+	}
+	if !changed {
+		return req
+	}
+	out, err := json.Marshal(m)
+	if err != nil {
+		return req
+	}
+	return out
+}
+
+// resolveForkFields reshapes a wiki.fork before dispatch: the model
+// only ever sees revision ids through the attached-check marker, so a
+// fork that names its source by a different field or not at all must
+// still be dispatchable — sourceRevisionId accepts the revisionId and
+// sourceRevision aliases, and when absent resolves through the
+// persona's own store: a checkAuthor/author naming the article's
+// writer (persona name or pubkey) plus the dTag names the article,
+// whose newest held revision is the fork source. A still-empty dTag
+// defaults to the source revision's — a fork keeps the article's name
+// under a new author. Anything unresolvable passes through untouched
+// and fails honestly at the engine.
+func (d *Driver) resolveForkFields(ctx context.Context, p *Persona, module, op string, req json.RawMessage) json.RawMessage {
+	if module != "wiki" || op != "fork" {
+		return req
+	}
+	var m map[string]any
+	if json.Unmarshal(req, &m) != nil {
+		return req
+	}
+	changed := false
+	source, _ := m["sourceRevisionId"].(string)
+	if source == "" {
+		if alias, _ := m["revisionId"].(string); alias != "" {
+			source, changed = alias, true
+			m["sourceRevisionId"] = source
+		} else if alias, _ := m["sourceRevision"].(string); alias != "" {
+			source, changed = alias, true
+			m["sourceRevisionId"] = source
+		}
+	}
+	if source == "" {
+		// Resolve by article: the writer's name → pubkey, then the
+		// persona's own store names the newest held revision. A
+		// store-less persona (unit-built) skips the lookup — the
+		// unresolvable request fails honestly at the engine instead.
+		author, _ := m["checkAuthor"].(string)
+		if author == "" {
+			author, _ = m["author"].(string)
+		}
+		if st := p.Store(); author != "" && st != nil {
+			if pk := d.world.personaPubkey(author); pk != "" && pk != author {
+				author = pk
+			}
+			dTag, _ := m["dTag"].(string)
+			if revs, err := st.Wiki().ListRevisions(ctx, author, dTag); err == nil && len(revs) > 0 {
+				source = revs[len(revs)-1].ID
+				m["sourceRevisionId"] = source
+				changed = true
+			}
+		}
+	}
+	if source == "" {
+		if changed { // aliases moved but nothing resolved — keep them
+			out, err := json.Marshal(m)
+			if err != nil {
+				return req
+			}
+			return out
+		}
+		return req
+	}
+	// The source resolves: backfill the dTag from the revision when
+	// the model left it empty (a fork keeps the article's name).
+	if dTag, _ := m["dTag"].(string); dTag == "" && p.Store() != nil {
+		if rev, err := p.Store().Wiki().GetRevision(ctx, source); err == nil && rev.DTag != "" {
+			m["dTag"] = rev.DTag
 			changed = true
 		}
 	}

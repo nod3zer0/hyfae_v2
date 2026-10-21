@@ -550,3 +550,46 @@ func TestRepostDedup(t *testing.T) {
 		t.Fatal("targetless repost must pass through un-deduped")
 	}
 }
+
+func TestResolveForkFieldsAliases(t *testing.T) {
+	pid, err := identity.Generate()
+	if err != nil {
+		t.Fatalf("identity.Generate: %v", err)
+	}
+	world := &World{}
+	d := NewDriver(world, &Config{}, nil, nil)
+	p := &Persona{Name: "jana", identity: pid} // store-less: the unit build
+
+	// The revisionId and sourceRevision aliases name the source.
+	for _, alias := range []string{"revisionId", "sourceRevision"} {
+		req := json.RawMessage(`{"` + alias + `":"abc","dTag":"atlas","title":"T","content":"C"}`)
+		got := d.resolveForkFields(context.Background(), p, "wiki", "fork", req)
+		var m map[string]any
+		if err := json.Unmarshal(got, &m); err != nil {
+			t.Fatalf("resolved request is not JSON: %s", got)
+		}
+		if m["sourceRevisionId"] != "abc" {
+			t.Fatalf("%s alias: sourceRevisionId = %v, want abc", alias, m["sourceRevisionId"])
+		}
+		if m["dTag"] != "atlas" {
+			t.Fatalf("%s alias clobbered the dTag: %s", alias, got)
+		}
+	}
+
+	// A complete request passes through untouched; so does an
+	// unresolvable one (no store, no aliases) — it fails honestly at
+	// the engine. Non-wiki ops are not ours to touch.
+	for _, pass := range []string{
+		`{"sourceRevisionId":"abc","dTag":"atlas","title":"T","content":"C"}`,
+		`{"title":"T","content":"C"}`,
+		`{"dTag":"atlas","title":"T","content":"C"}`,
+	} {
+		if out := string(d.resolveForkFields(context.Background(), p, "wiki", "fork", json.RawMessage(pass))); out != pass {
+			t.Fatalf("passthrough rewritten: %s", out)
+		}
+	}
+	pub := json.RawMessage(`{"dTag":"atlas","title":"T","content":"C"}`)
+	if out := string(d.resolveForkFields(context.Background(), p, "wiki", "publish", pub)); string(out) != string(pub) {
+		t.Fatal("a wiki.publish request was rewritten")
+	}
+}
