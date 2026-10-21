@@ -264,6 +264,14 @@ type NoteRepository interface {
 	// one post, most recently attached first, each carrying the joined
 	// revision when this node has it (Revision nil otherwise).
 	ListPostContext(ctx context.Context, postID string) ([]PostWikiContext, error)
+	// PostContextsForPosts returns every current wiki-context reference
+	// on any of the posts, keyed by post id — the feed-card marker's
+	// one grouped read (ADR 0034). No joined revision: the marker wants
+	// the article's LATEST revision, not the attach-time pin, so it
+	// consults the wiki repo itself. Feed-path only like CommentCounts
+	// (raw json_each over the pool, not transaction-safe); a post with
+	// no attachments is absent from the map.
+	PostContextsForPosts(ctx context.Context, postIDs []string) (map[string][]PostWikiContext, error)
 
 	// --- Mentions (shelf-mentions) ---
 
@@ -1202,6 +1210,12 @@ type WikiRepository interface {
 	// by CreatedAt, or by whatever other rule a client chooses — is
 	// deliberately the caller's job, not this method's (ADR 0016).
 	ListRevisions(ctx context.Context, authorPubkey, dTag string) ([]WikiRevision, error)
+	// LatestRevision returns the article's newest revision this node
+	// holds, ErrNotFound when it holds none — the feed-card marker's
+	// revised-recency read (ADR 0034). Deliberately NOT a "current
+	// version" claim: newest is a store fact; honored is ADR 0034's
+	// resolveCurrent.
+	LatestRevision(ctx context.Context, authorPubkey, dTag string) (WikiRevision, error)
 	// ListByDTag returns one row per article published under dTag, any
 	// author — each article's newest revision, newest article first. The
 	// wikilink resolution read: a wikilink names only the target's d-tag

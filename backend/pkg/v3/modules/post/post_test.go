@@ -2082,6 +2082,62 @@ func TestPost_IngestedKind5FromTheAuthorDeletes(t *testing.T) {
 // (muteRevisions alone) hides nothing, and unmuting restores the
 // teaser. The wiki module is deliberately absent from this engine —
 // the mute rides the shared store, the post module's own seam.
+// TestPost_FeedCardAttachedCheckDegradesWithoutCommunity pins ticket
+// 07's marker on this suite's engine, which registers no community
+// module: an attached post still carries the marker (presence is a
+// store fact), but the tier stays empty — the verdict needs the
+// community seam. A post with no attachment omits the field entirely.
+func TestPost_FeedCardAttachedCheckDegradesWithoutCommunity(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+
+	var withCheck post.CreateResponse
+	alice.handle(t, "create", post.CreateRequest{Content: "a post with an attached check", Tags: []string{"golang"}}, &withCheck)
+	var bare post.CreateResponse
+	alice.handle(t, "create", post.CreateRequest{Content: "a post with no check", Tags: []string{"golang"}}, &bare)
+
+	// Seeded straight into the viewer's store: context rows are
+	// node-local, and the attach op itself is pinned elsewhere — this
+	// test targets the feed-card marker, not the write path.
+	rev := repository.WikiRevision{
+		ID: "rev-atlas", DTag: "atlas", Title: "Atlas",
+		Content: "the article body", AuthorPubkey: bob.pubkey(), CreatedAt: 1700000000,
+	}
+	if err := alice.store.Wiki().SaveRevision(context.Background(), rev); err != nil {
+		t.Fatalf("save revision: %v", err)
+	}
+	if err := alice.store.Notes().SavePostContext(context.Background(), repository.PostWikiContext{
+		PostID: withCheck.Note.ID, AttacherPubkey: alice.pubkey(),
+		AuthorPubkey: bob.pubkey(), DTag: rev.DTag, RevisionID: rev.ID, AttachedAt: 1700000000,
+	}); err != nil {
+		t.Fatalf("save context: %v", err)
+	}
+
+	var feed post.FeedResponse
+	alice.handle(t, "feed", post.FeedRequest{Tag: "golang"}, &feed)
+	markers := map[string]*post.AttachedCheckSummary{}
+	for _, p := range feed.Posts {
+		markers[p.Note.ID] = p.AttachedCheck
+	}
+	if m := markers[withCheck.Note.ID]; m == nil {
+		t.Fatal("feed card omits the marker on an attached post even without the community tally")
+	} else {
+		if m.AuthorPubkey != bob.pubkey() || m.DTag != "atlas" {
+			t.Fatalf("marker names (%s, %s), want bob's atlas", m.AuthorPubkey, m.DTag)
+		}
+		if m.Tier != "" {
+			t.Fatalf("tier = %q, want empty - no community module means no verdict", m.Tier)
+		}
+		if m.RevisedAt != 1700000000 {
+			t.Fatalf("revisedAt = %d, want the article's revision time", m.RevisedAt)
+		}
+	}
+	if m := markers[bare.Note.ID]; m != nil {
+		t.Fatalf("unattached post carries a marker: %+v", m)
+	}
+}
+
 func TestPost_GetContextHidesMutedAttachments(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
 	alice := newUser(t, net)

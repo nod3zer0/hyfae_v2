@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"math"
 	"sort"
 	"strings"
 	"time"
@@ -160,6 +161,9 @@ type labelDetacher interface {
 // the labelDetacher rule.
 type checkTallier interface {
 	AttachmentVerdicts(ctx context.Context, postID string) (map[repository.ArticleRef]float64, map[repository.ArticleRef]string, error)
+	// AttachmentVerdictsForPosts is the batched form the feed-card
+	// marker reads — one trust-graph rehydrate for the whole page.
+	AttachmentVerdictsForPosts(ctx context.Context, postIDs []string) (map[string]map[repository.ArticleRef]float64, map[string]map[repository.ArticleRef]string, error)
 }
 
 // feedEffectsProvider is the widened moderation seam (ADR 0030): the
@@ -606,6 +610,29 @@ type PostWithEngagement struct {
 	// re-run, one with something new to show.
 	Resurfaced  bool `json:"resurfaced"`
 	NewComments int  `json:"newComments"`
+	// AttachedCheck is the compact attached-check marker (ADR 0034):
+	// the top attachment's article coordinates, this viewer's verdict
+	// tier for it, and the article's latest known revision time — the
+	// shape behind a card line like "atlas - revised 2h ago", so the
+	// verdict reaches people who never open the post and the
+	// composition engine gains a ranking signal. Nil when the post
+	// carries no attachment. Tier is empty when no community tally is
+	// available: attachment presence is a store fact, the verdict is
+	// not, and the marker degrades rather than disappears.
+	AttachedCheck *AttachedCheckSummary `json:"attachedCheck,omitempty"`
+}
+
+// AttachedCheckSummary is one feed card's attached-check marker: the
+// top check (highest viewer tally) among the post's attachments.
+type AttachedCheckSummary struct {
+	AuthorPubkey string `json:"authorPubkey"`
+	DTag         string `json:"dTag"`
+	// Tier is one of "hidden", "plain", "prominent" — this viewer's
+	// verdict (ADR 0034), empty when no tally was available.
+	Tier string `json:"tier,omitempty"`
+	// RevisedAt is the article's latest known revision time, unix
+	// seconds; 0 when this node holds no revision of the article.
+	RevisedAt int64 `json:"revisedAt,omitempty"`
 }
 
 // MarkReadRequest reports full-view impressions (ADR 0031): the ids of
@@ -2595,6 +2622,35 @@ func (p *Post) attachEngagement(ctx context.Context, notes []network.Note) ([]Po
 		}
 	}
 
+	// The attached-check marker (ADR 0034), the same fail-open
+	// contract the comment counts carry: one grouped attachment read
+	// for the page, tiers from the community seam when it is present,
+	// and a per-article revision memo. Every failure here renders as
+	// an absent marker or a degraded tier, never a failed feed.
+	attachments := map[string][]repository.PostWikiContext{}
+	if p.notes != nil {
+		if cs, err := p.notes.PostContextsForPosts(ctx, ids); err != nil {
+			if p.log != nil {
+				p.log.Warn("post: attachment contexts failed, markers omitted", "err", err)
+			}
+		} else {
+			attachments = cs
+		}
+	}
+	talliesByPost := map[string]map[repository.ArticleRef]float64{}
+	tiersByPost := map[string]map[repository.ArticleRef]string{}
+	if p.checks != nil && len(attachments) > 0 {
+		talliesByPost, tiersByPost, err = p.checks.AttachmentVerdictsForPosts(ctx, ids)
+		if err != nil {
+			if p.log != nil {
+				p.log.Warn("post: attachment verdicts failed, markers degrade to tierless", "err", err)
+			}
+			talliesByPost = map[string]map[repository.ArticleRef]float64{}
+			tiersByPost = map[string]map[repository.ArticleRef]string{}
+		}
+	}
+	revisedMemo := map[repository.ArticleRef]int64{}
+
 	out := make([]PostWithEngagement, len(notes))
 	for i, n := range notes {
 		// The profile enrichment's per-post copy: the note's own author
@@ -2661,9 +2717,62 @@ func (p *Post) attachEngagement(ctx context.Context, notes []network.Note) ([]Po
 			}
 		}
 		eng.EditionRoot = rootMemo[n.ID]
+		if cs, ok := attachments[n.ID]; ok && len(cs) > 0 {
+			// The marker shows regardless of mute or tier: attachment
+			// presence is a store fact, only the verdict is a
+			// per-viewer judgement (ADR 0034).
+			eng.AttachedCheck = p.attachedCheckSummary(ctx, cs,
+				talliesByPost[n.ID], tiersByPost[n.ID], revisedMemo)
+		}
 		out[i] = eng
 	}
 	return out, nil
+}
+
+// attachedCheckSummary folds one post's attachment rows into the
+// feed-card marker: the top check is the highest-tally article (ties
+// fall to the first attached row, the read's own order), RevisedAt
+// comes from a memoized latest-revision lookup so a page with several
+// posts on one article walks it once, and a tier-less call renders
+// the marker degraded (presence without a verdict) rather than
+// dropping it.
+func (p *Post) attachedCheckSummary(ctx context.Context, contexts []repository.PostWikiContext,
+	tallies map[repository.ArticleRef]float64, tiers map[repository.ArticleRef]string,
+	revisedMemo map[repository.ArticleRef]int64) *AttachedCheckSummary {
+	var top repository.PostWikiContext
+	best := math.Inf(-1) // below any real tally, including a zero one
+	for _, c := range contexts {
+		ref := repository.ArticleRef{AuthorPubkey: c.AuthorPubkey, DTag: c.DTag}
+		tally, ok := tallies[ref]
+		if !ok {
+			tally = 0
+		}
+		// Strict >: an absent tally ties with a real zero tally and
+		// the earlier attached row wins both.
+		if tally > best {
+			best = tally
+			top = c
+		}
+	}
+	ref := repository.ArticleRef{AuthorPubkey: top.AuthorPubkey, DTag: top.DTag}
+	revised, memoed := revisedMemo[ref]
+	if !memoed {
+		if p.wiki != nil {
+			rev, err := p.wiki.LatestRevision(ctx, ref.AuthorPubkey, ref.DTag)
+			if err == nil {
+				revised = rev.CreatedAt
+			} else if err != repository.ErrNotFound && p.log != nil {
+				p.log.Warn("post: latest revision lookup failed, marker omits revisedAt", "err", err)
+			}
+		}
+		revisedMemo[ref] = revised
+	}
+	return &AttachedCheckSummary{
+		AuthorPubkey: top.AuthorPubkey,
+		DTag:         top.DTag,
+		Tier:         tiers[ref],
+		RevisedAt:    revised,
+	}
 }
 
 // Subscriptions ingests kind:1 posts this node's engine sees — its own

@@ -470,16 +470,25 @@ type checkTally struct {
 // below. Never any post-level effect — the verdict describes the
 // check's fit, not the post.
 func (c *Community) checkVerdicts(ctx context.Context, postID string) (map[checkKey]checkTally, error) {
-	votes, err := c.notes.ListCheckVotes(ctx, postID)
-	if err != nil {
-		return nil, err
-	}
 	var engine *wot.WoTEngine
 	if c.wotStore != nil {
+		var err error
 		engine, err = wot.Rehydrate(ctx, c.wotStore)
 		if err != nil {
 			return nil, fmt.Errorf("community: rehydrate trust graph: %w", err)
 		}
+	}
+	return c.checkVerdictsWith(ctx, engine, postID)
+}
+
+// checkVerdictsWith is checkVerdicts against a caller-supplied engine —
+// the moderation module's tallyLabelsWith shape, so a batch read (the
+// feed-card marker's) rehydrates the trust graph once for every post
+// instead of once per post.
+func (c *Community) checkVerdictsWith(ctx context.Context, engine *wot.WoTEngine, postID string) (map[checkKey]checkTally, error) {
+	votes, err := c.notes.ListCheckVotes(ctx, postID)
+	if err != nil {
+		return nil, err
 	}
 	postTag := c.postPrimaryTag(ctx, postID)
 
@@ -650,6 +659,12 @@ func (c *Community) AttachmentVerdicts(ctx context.Context, postID string) (map[
 	if err != nil {
 		return nil, nil, err
 	}
+	return attachmentVerdictMaps(verdicts)
+}
+
+// attachmentVerdictMaps reshapes one post's check verdicts into the
+// per-article maps both attachment reads serve.
+func attachmentVerdictMaps(verdicts map[checkKey]checkTally) (map[repository.ArticleRef]float64, map[repository.ArticleRef]string, error) {
 	tallies := make(map[repository.ArticleRef]float64, len(verdicts))
 	tiers := make(map[repository.ArticleRef]string, len(verdicts))
 	for key, v := range verdicts {
@@ -658,6 +673,41 @@ func (c *Community) AttachmentVerdicts(ctx context.Context, postID string) (map[
 		}
 		tallies[repository.ArticleRef{AuthorPubkey: key.checkAuthor, DTag: key.dTag}] = v.tally
 		tiers[repository.ArticleRef{AuthorPubkey: key.checkAuthor, DTag: key.dTag}] = v.tier
+	}
+	return tallies, tiers, nil
+}
+
+// AttachmentVerdictsForPosts is AttachmentVerdicts over a page of posts
+// — the feed-card marker's batch read (ADR 0034): ONE trust-graph
+// rehydrate serves every post, the moderation tallyLabelsWith shape.
+// Posts with no attachment votes are absent from the maps.
+func (c *Community) AttachmentVerdictsForPosts(ctx context.Context, postIDs []string) (map[string]map[repository.ArticleRef]float64, map[string]map[repository.ArticleRef]string, error) {
+	var engine *wot.WoTEngine
+	if c.wotStore != nil {
+		var err error
+		engine, err = wot.Rehydrate(ctx, c.wotStore)
+		if err != nil {
+			return nil, nil, fmt.Errorf("community: rehydrate trust graph: %w", err)
+		}
+	}
+	tallies := make(map[string]map[repository.ArticleRef]float64, len(postIDs))
+	tiers := make(map[string]map[repository.ArticleRef]string, len(postIDs))
+	for _, postID := range postIDs {
+		if postID == "" {
+			continue
+		}
+		verdicts, err := c.checkVerdictsWith(ctx, engine, postID)
+		if err != nil {
+			return nil, nil, err
+		}
+		t, tr, err := attachmentVerdictMaps(verdicts)
+		if err != nil {
+			return nil, nil, err
+		}
+		if len(t) > 0 {
+			tallies[postID] = t
+			tiers[postID] = tr
+		}
 	}
 	return tallies, tiers, nil
 }

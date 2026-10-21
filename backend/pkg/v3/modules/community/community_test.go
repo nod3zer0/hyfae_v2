@@ -380,6 +380,94 @@ func TestCommunity_CheckVotesTierNotesPerViewer(t *testing.T) {
 	}
 }
 
+// TestCommunity_FeedCardCarriesAttachedCheck pins ticket 07's marker on
+// the post module's feed card: the top attachment's article coordinates,
+// this viewer's verdict tier, and the latest known revision time. The
+// marker survives a hidden tier — attachment presence is a store fact;
+// only the verdict is per-viewer.
+func TestCommunity_FeedCardCarriesAttachedCheck(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net) // post author
+	carol := newUser(t, net) // article author
+	dave := newUser(t, net)  // the viewer
+	frank := newUser(t, net) // agrees
+	gina := newUser(t, net)  // disagrees
+
+	postID := publishPost(t, alice, "a post with an attached check")
+
+	ctx := context.Background()
+	for _, u := range []*user{dave, frank, gina} {
+		rev := repository.WikiRevision{
+			ID: "rev-atlas", DTag: "atlas", Title: "Atlas",
+			Content: "the article body", AuthorPubkey: carol.pubkey(), CreatedAt: 1700000000,
+		}
+		if err := u.store.Wiki().SaveRevision(ctx, rev); err != nil {
+			t.Fatalf("save revision: %v", err)
+		}
+		u.handle(t, "post", "attachContext", post.AttachContextRequest{
+			PostID: postID, AuthorPubkey: carol.pubkey(), DTag: "atlas", RevisionID: "rev-atlas",
+		}, nil)
+	}
+	for _, tv := range []struct {
+		voter  *user
+		weight float64
+	}{
+		{frank, 0.6},
+		{gina, 0.7},
+	} {
+		if err := dave.store.WoT().SaveSelfRating(ctx, "", tv.voter.pubkey(), tv.weight); err != nil {
+			t.Fatalf("save overall trust: %v", err)
+		}
+		if err := dave.store.WoT().SaveSelfRating(ctx, "fn:fact-checking", tv.voter.pubkey(), tv.weight); err != nil {
+			t.Fatalf("save carrier weight: %v", err)
+		}
+	}
+
+	card := func() *post.AttachedCheckSummary {
+		var feed post.FeedResponse
+		dave.handle(t, "post", "feed", post.FeedRequest{Tag: "golang"}, &feed)
+		for _, p := range feed.Posts {
+			if p.Note.ID == postID {
+				return p.AttachedCheck
+			}
+		}
+		t.Fatal("the post never appeared in dave's feed")
+		return nil
+	}
+
+	frank.handle(t, "community", "vote", community.VoteRequest{
+		PostID: postID, Target: "attachment", CheckAuthor: carol.pubkey(),
+		Attacher: frank.pubkey(), DTag: "atlas", Agree: true,
+	}, nil)
+	marker := card()
+	if marker == nil {
+		t.Fatal("feed card omits the attached-check marker on an attached post")
+	}
+	if marker.AuthorPubkey != carol.pubkey() || marker.DTag != "atlas" {
+		t.Fatalf("marker names (%s, %s), want carol's atlas", marker.AuthorPubkey, marker.DTag)
+	}
+	if marker.Tier != "prominent" {
+		t.Fatalf("tier = %q, want prominent (frank is a trusted carrier agreeing at 0.6)", marker.Tier)
+	}
+	if marker.RevisedAt != 1700000000 {
+		t.Fatalf("revisedAt = %d, want the article's revision time", marker.RevisedAt)
+	}
+
+	gina.handle(t, "community", "vote", community.VoteRequest{
+		PostID: postID, Target: "attachment", CheckAuthor: carol.pubkey(),
+		Attacher: gina.pubkey(), DTag: "atlas", Agree: false,
+	}, nil)
+	// Net -0.1: the verdict sinks to hidden, but the marker stays —
+	// presence is a store fact, only the tier is the judgement.
+	marker = card()
+	if marker == nil {
+		t.Fatal("feed card dropped the marker when the tier sank to hidden")
+	}
+	if marker.Tier != "hidden" {
+		t.Fatalf("tier after the disagree = %q, want hidden", marker.Tier)
+	}
+}
+
 // TestCommunity_DisagreeSinksAnAttachment pins ADR 0034's attachment
 // votes through post.getContext: an agreed attachment shows, a net
 // disagreement sinks it below the gate for that viewer — the

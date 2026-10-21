@@ -1,7 +1,7 @@
 # 07: feed cards carry an attached-check marker
 
 Type: task
-Status: todo
+Status: done
 Blocked by: 06
 
 The post card's wire shape gains a compact attached-check summary

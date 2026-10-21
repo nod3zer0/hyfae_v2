@@ -802,3 +802,20 @@ func asInt(v interface{}) int {
 		return 0
 	}
 }
+
+// LatestRevision returns the article's newest revision this node holds,
+// ErrNotFound when it holds none. The marker's revised-recency read: a
+// store fact, never a "current version" claim (ADR 0034's resolveCurrent
+// owns that).
+func (r *sqlWikiRepo) LatestRevision(ctx context.Context, authorPubkey, dTag string) (repository.WikiRevision, error) {
+	row, err := r.q.GetWikiLatestRevisionForArticle(ctx, db.GetWikiLatestRevisionForArticleParams{
+		AuthorPubkey: authorPubkey, DTag: dTag,
+	})
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return repository.WikiRevision{}, repository.ErrNotFound
+		}
+		return repository.WikiRevision{}, err
+	}
+	return wikiRevisionFromRow(row), nil
+}

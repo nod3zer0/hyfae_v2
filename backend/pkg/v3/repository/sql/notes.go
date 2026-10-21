@@ -1276,3 +1276,52 @@ func (r *sqlNoteRepo) CountCommentsByRootAuthor(ctx context.Context, rootID, aut
 	})
 	return int(n), err
 }
+
+
+// postContextsForPostsSQL is the feed-card marker's batched context read,
+// run raw rather than through sqlc for the same reason commentCountsSQL
+// is: the analyzer does not resolve a bind parameter inside json_each().
+// Feed-path only - it needs the pool, so it is not transaction-safe (the
+// ReadSet discipline). The caller guards the empty-list edge case.
+const postContextsForPostsSQL = `SELECT post_id, attacher_pubkey, author_pubkey, d_tag, revision_id, attached_at
+FROM post_wiki_context
+WHERE post_id IN (SELECT value FROM json_each(?))
+ORDER BY post_id, attached_at DESC`
+
+// PostContextsForPosts returns every current wiki-context reference on
+// any of the posts, keyed by post id. No joined revision: the marker
+// wants the article's LATEST revision, not the attach-time pin, so it
+// consults the wiki repo itself. Posts with no attachments are absent
+// from the map. Empty in, empty out.
+func (r *sqlNoteRepo) PostContextsForPosts(ctx context.Context, postIDs []string) (map[string][]repository.PostWikiContext, error) {
+	out := make(map[string][]repository.PostWikiContext, len(postIDs))
+	ids := make([]string, 0, len(postIDs))
+	for _, id := range postIDs {
+		if id != "" {
+			ids = append(ids, id)
+		}
+	}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	idsJSON, err := json.Marshal(ids)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := r.pool.QueryContext(ctx, postContextsForPostsSQL, string(idsJSON))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var c repository.PostWikiContext
+		if err := rows.Scan(&c.PostID, &c.AttacherPubkey, &c.AuthorPubkey, &c.DTag, &c.RevisionID, &c.AttachedAt); err != nil {
+			return nil, err
+		}
+		out[c.PostID] = append(out[c.PostID], c)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
