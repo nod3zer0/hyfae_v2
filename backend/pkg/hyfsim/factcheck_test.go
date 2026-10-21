@@ -148,6 +148,11 @@ func TestBrain_ObservationRendersCheckMarkers(t *testing.T) {
 	if !strings.Contains(prompt, `{"module":"wiki","op":"fork"`) {
 		t.Errorf("prompt missing the wiki.fork example")
 	}
+	// The standing identity frames the two layers: the wiki is the
+	// shared source of truth, the feed the opinionated personal layer.
+	if !strings.Contains(prompt, "aim at a common source of truth") {
+		t.Errorf("system prompt missing the wiki-as-shared-layer framing")
+	}
 	if !strings.Contains(prompt, `[community checks: hana: "the 5G claim is unsupported" (your verdict: prominent)`) {
 		t.Errorf("observation missing the community-check marker (got %s)", prompt)
 	}

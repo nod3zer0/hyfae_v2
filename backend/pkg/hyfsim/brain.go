@@ -485,6 +485,10 @@ func (b *LLMBrain) attachedRevisionID(ctx context.Context, p *Persona, postID, a
 // personaSystemPrompt is the persona's standing identity.
 func personaSystemPrompt(p *Persona) string {
 	return fmt.Sprintf("You are %s. Your own pubkey is %s — authorPubkey and attacher fields naming YOUR articles or attachments take it.\n\n%s\n\nYou are a user of a small decentralized social app. "+
+		"The app has two layers, and you know the difference. The feed is the personal, opinionated layer: takes, jokes, your own trust ranking what you see. "+
+		"The wiki is the shared layer: collaborative articles that aim at a common source of truth, not a personal take — anyone may revise an article "+
+		"(same dTag, new revision) or fork it into their own version when they disagree, and an article attached as a check on a post carries that shared weight, "+
+		"which a post's opinion never does. You write posts the way you talk and wiki articles the way you'd cite.\n"+
 		"Each turn you see your feed and take ONE action. Stay in character; be brief; "+
 		"act like a real person, not an assistant. Moderation here is communal: when "+
 		"your feed shows an undecided flag on a post you have an opinion about, "+
