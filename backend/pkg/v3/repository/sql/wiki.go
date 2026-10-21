@@ -639,6 +639,88 @@ func (r *sqlWikiRepo) HasArticleStake(ctx context.Context, selfPubkey, authorPub
 	}
 }
 
+// SaveMute sets the article's mute switches. The flags travel as Go
+// bools and land as SQLite 0/1 integers, the same no-boolean-type
+// conversion HasArticleStake handles from the read side.
+func (r *sqlWikiRepo) SaveMute(ctx context.Context, m repository.WikiMute) error {
+	return r.q.UpsertWikiMute(ctx, db.UpsertWikiMuteParams{
+		AuthorPubkey:    m.AuthorPubkey,
+		DTag:            m.DTag,
+		MuteRevisions:   boolToInt(m.MuteRevisions),
+		HideAttachments: boolToInt(m.HideAttachments),
+	})
+}
+
+// DeleteMute removes the mute row outright — the wiki.unmute op's
+// "both switches off" is a delete, not an all-false upsert, so the
+// mutes list stays only articles with some switch still set.
+func (r *sqlWikiRepo) DeleteMute(ctx context.Context, authorPubkey, dTag string) error {
+	return r.q.DeleteWikiMute(ctx, db.DeleteWikiMuteParams{AuthorPubkey: authorPubkey, DTag: dTag})
+}
+
+// GetMute returns the article's current switches, ErrNotFound when
+// never muted — the errors.Is mapping every :one getter here carries.
+func (r *sqlWikiRepo) GetMute(ctx context.Context, authorPubkey, dTag string) (repository.WikiMute, error) {
+	row, err := r.q.GetWikiMute(ctx, db.GetWikiMuteParams{AuthorPubkey: authorPubkey, DTag: dTag})
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return repository.WikiMute{}, repository.ErrNotFound
+		}
+		return repository.WikiMute{}, err
+	}
+	return repository.WikiMute{
+		AuthorPubkey:    authorPubkey,
+		DTag:            dTag,
+		MuteRevisions:   row.MuteRevisions != 0,
+		HideAttachments: row.HideAttachments != 0,
+	}, nil
+}
+
+// ListMutes returns every muted article with both switches.
+func (r *sqlWikiRepo) ListMutes(ctx context.Context) ([]repository.WikiMute, error) {
+	rows, err := r.q.ListWikiMutes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]repository.WikiMute, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, repository.WikiMute{
+			AuthorPubkey:    row.AuthorPubkey,
+			DTag:            row.DTag,
+			MuteRevisions:   row.MuteRevisions != 0,
+			HideAttachments: row.HideAttachments != 0,
+		})
+	}
+	return out, nil
+}
+
+// ListHiddenAttachmentMutes returns just the hide-attachments
+// coordinates — only the hidden half, so the post module's set stays
+// as small as the preference allows.
+func (r *sqlWikiRepo) ListHiddenAttachmentMutes(ctx context.Context) ([]repository.WikiMute, error) {
+	rows, err := r.q.ListWikiHiddenAttachmentMutes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]repository.WikiMute, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, repository.WikiMute{
+			AuthorPubkey:    row.AuthorPubkey,
+			DTag:            row.DTag,
+			HideAttachments: true,
+		})
+	}
+	return out, nil
+}
+
+// boolToInt is the 0/1 land-half of the SQLite has-no-boolean rule.
+func boolToInt(b bool) int64 {
+	if b {
+		return 1
+	}
+	return 0
+}
+
 // Backlinks lists the articles referencing (authorPubkey, dTag): forks
 // of any of its revisions (by other authors) and other articles whose
 // content carries an Obsidian-style [[dTag]] wikilink. One entry per

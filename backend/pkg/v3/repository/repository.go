@@ -1293,6 +1293,28 @@ type WikiRepository interface {
 	// the four stake tables; endorsement is deliberately not a stake
 	// (an upvote is not a subscription).
 	HasArticleStake(ctx context.Context, selfPubkey, authorPubkey, dTag string) (bool, error)
+	// SaveMute sets the article's two-node-local mute switches (ADR
+	// 0034): MuteRevisions suppresses wiki.revised notifications for
+	// it, HideAttachments stops this node rendering its teaser in
+	// post context lists. Latest write wins — a preference toggle —
+	// and it never federates.
+	SaveMute(ctx context.Context, m WikiMute) error
+	// DeleteMute removes the article's mute row entirely (both
+	// switches off); unmuting an article that was never muted is a
+	// no-op.
+	DeleteMute(ctx context.Context, authorPubkey, dTag string) error
+	// GetMute returns the article's current mute switches, ErrNotFound
+	// when the article was never muted — the wiki.revised emission's
+	// per-article check.
+	GetMute(ctx context.Context, authorPubkey, dTag string) (WikiMute, error)
+	// ListMutes returns every muted article, both switches — the
+	// wiki.mutes op's own read.
+	ListMutes(ctx context.Context) ([]WikiMute, error)
+	// ListHiddenAttachmentMutes returns the coordinates of every
+	// article whose hide-attachments switch is on — post.getContext
+	// loads these into a set and drops the matching teasers before
+	// any ordering or trust work runs.
+	ListHiddenAttachmentMutes(ctx context.Context) ([]WikiMute, error)
 	// Backlinks returns the articles referencing the article
 	// (authorPubkey, dTag): forks of any of its revisions by other
 	// authors, plus other articles whose content wikilinks [[dTag]]
@@ -1351,6 +1373,25 @@ type WikiRead struct {
 	DTag         string `json:"dTag"`
 	RevisionID   string `json:"revisionId"`
 	ReadAt       int64  `json:"readAt"`
+}
+
+// WikiMute is one article's node-local mute state (ADR 0034): two
+// INDEPENDENT switches, because quieting notifications and hiding
+// teasers answer different annoyances. Never federated, never a
+// social signal — the same privacy rule the personal mute set carries.
+type WikiMute struct {
+	AuthorPubkey    string `json:"authorPubkey"`
+	DTag            string `json:"dTag"`
+	MuteRevisions   bool   `json:"muteRevisions"`
+	HideAttachments bool   `json:"hideAttachments"`
+}
+
+// ArticleRef is the bare (author, dTag) coordinate of one article —
+// comparable, so it works as a set key for the read-side filters that
+// match articles by coordinate (the hide-attachments mute).
+type ArticleRef struct {
+	AuthorPubkey string `json:"authorPubkey"`
+	DTag         string `json:"dTag"`
 }
 
 // WikiMergeResponse is one responder's current accept/reject verdict on

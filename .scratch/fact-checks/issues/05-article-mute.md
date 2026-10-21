@@ -1,7 +1,7 @@
 # 05: article mute — two independent switches
 
 Type: task
-Status: todo
+Status: done
 Blocked by: 04
 
 Per-article, node-local mute with two independent options (owner's

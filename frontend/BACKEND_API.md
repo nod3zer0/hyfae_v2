@@ -1757,6 +1757,35 @@ _None._
 | `incoming` | `[]wiki.MergeInboxEntry` |
 | `outgoing` | `[]wiki.MergeInboxEntry` |
 
+### wiki.mute
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `authorPubkey` | `string` |
+| `dTag` | `string` |
+| `muteRevisions` | `bool` |
+| `hideAttachments` | `bool` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `mute` | `repository.WikiMute` |
+
+### wiki.mutes
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `mutes` | `[]repository.WikiMute` |
+
 ### wiki.proposeMerge
 
 **Request**
@@ -1896,6 +1925,21 @@ _None._
 |---|---|
 | `articles` | `[]repository.WikiArticleSummary` |
 | `consultedRelays` | `[]string` |
+
+### wiki.unmute
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `authorPubkey` | `string` |
+| `dTag` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `muted` | `bool` |
 
 ### wiki.unsave
 

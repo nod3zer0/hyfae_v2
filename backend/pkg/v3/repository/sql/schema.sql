@@ -319,6 +319,22 @@ CREATE TABLE IF NOT EXISTS wiki_reads (
     PRIMARY KEY (viewer_pubkey, author_pubkey, d_tag)
 );
 
+-- Per-article mute, node-local only (ADR 0034): two INDEPENDENT
+-- switches, because the two annoyances are different - mute_revisions
+-- stops wiki.revised notifications for this article, hide_attachments
+-- stops this node rendering the article's teaser in post context
+-- lists. Like wiki_reads: attention state, never federated, never a
+-- social signal. No viewer column - same single-user-node assumption
+-- wiki_library makes (the saved set is also implicitly the local
+-- user's).
+CREATE TABLE IF NOT EXISTS wiki_mutes (
+    author_pubkey     TEXT    NOT NULL,
+    d_tag             TEXT    NOT NULL,
+    mute_revisions    INTEGER NOT NULL DEFAULT 0,
+    hide_attachments  INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (author_pubkey, d_tag)
+);
+
 -- Moderation labels (ticket 14): one flagging mechanism on kind:1985
 -- (NIP-32), not a separate illegal-content track - a flag's namespace
 -- (ugc warning / annotation neutral / appreciation positive) is the

@@ -62,6 +62,20 @@ func (q *Queries) DeleteWikiLibraryEntry(ctx context.Context, arg DeleteWikiLibr
 	return err
 }
 
+const deleteWikiMute = `-- name: DeleteWikiMute :exec
+DELETE FROM wiki_mutes WHERE author_pubkey = ? AND d_tag = ?
+`
+
+type DeleteWikiMuteParams struct {
+	AuthorPubkey string
+	DTag         string
+}
+
+func (q *Queries) DeleteWikiMute(ctx context.Context, arg DeleteWikiMuteParams) error {
+	_, err := q.db.ExecContext(ctx, deleteWikiMute, arg.AuthorPubkey, arg.DTag)
+	return err
+}
+
 const deleteWikiRevisionTags = `-- name: DeleteWikiRevisionTags :exec
 DELETE FROM wiki_revision_tags WHERE revision_id = ?
 `
@@ -139,6 +153,28 @@ func (q *Queries) GetWikiMergeResponse(ctx context.Context, arg GetWikiMergeResp
 	row := q.db.QueryRowContext(ctx, getWikiMergeResponse, arg.MergeRequestID, arg.ResponderPubkey)
 	var i GetWikiMergeResponseRow
 	err := row.Scan(&i.Verdict, &i.CreatedAt)
+	return i, err
+}
+
+const getWikiMute = `-- name: GetWikiMute :one
+SELECT mute_revisions, hide_attachments FROM wiki_mutes
+WHERE author_pubkey = ? AND d_tag = ?
+`
+
+type GetWikiMuteParams struct {
+	AuthorPubkey string
+	DTag         string
+}
+
+type GetWikiMuteRow struct {
+	MuteRevisions   int64
+	HideAttachments int64
+}
+
+func (q *Queries) GetWikiMute(ctx context.Context, arg GetWikiMuteParams) (GetWikiMuteRow, error) {
+	row := q.db.QueryRowContext(ctx, getWikiMute, arg.AuthorPubkey, arg.DTag)
+	var i GetWikiMuteRow
+	err := row.Scan(&i.MuteRevisions, &i.HideAttachments)
 	return i, err
 }
 
@@ -523,6 +559,45 @@ func (q *Queries) ListWikiForkDescendants(ctx context.Context, arg ListWikiForkD
 	return items, nil
 }
 
+const listWikiHiddenAttachmentMutes = `-- name: ListWikiHiddenAttachmentMutes :many
+SELECT author_pubkey, d_tag FROM wiki_mutes
+WHERE hide_attachments = 1
+ORDER BY d_tag ASC, author_pubkey ASC
+`
+
+type ListWikiHiddenAttachmentMutesRow struct {
+	AuthorPubkey string
+	DTag         string
+}
+
+// The hide-attachments half of the mute, as a coordinate list: the
+// post module's getContext loads these into a set and drops the
+// matching teasers before any ordering or trust work runs. Only the
+// hidden rows - the notification half is checked per-article by
+// GetWikiMute, so this list stays the read side's one shape.
+func (q *Queries) ListWikiHiddenAttachmentMutes(ctx context.Context) ([]ListWikiHiddenAttachmentMutesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listWikiHiddenAttachmentMutes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListWikiHiddenAttachmentMutesRow{}
+	for rows.Next() {
+		var i ListWikiHiddenAttachmentMutesRow
+		if err := rows.Scan(&i.AuthorPubkey, &i.DTag); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listWikiLibrarySaved = `-- name: ListWikiLibrarySaved :many
 SELECT l.author_pubkey, l.d_tag, l.saved_at,
        r.id, r.title, r.content, r.created_at, r.fork_of, r.raw_event
@@ -698,6 +773,39 @@ func (q *Queries) ListWikiMergeRequestsTargetingAuthor(ctx context.Context, targ
 			&i.Message,
 			&i.ProposerPubkey,
 			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listWikiMutes = `-- name: ListWikiMutes :many
+SELECT author_pubkey, d_tag, mute_revisions, hide_attachments FROM wiki_mutes
+ORDER BY d_tag ASC, author_pubkey ASC
+`
+
+func (q *Queries) ListWikiMutes(ctx context.Context) ([]WikiMute, error) {
+	rows, err := q.db.QueryContext(ctx, listWikiMutes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []WikiMute{}
+	for rows.Next() {
+		var i WikiMute
+		if err := rows.Scan(
+			&i.AuthorPubkey,
+			&i.DTag,
+			&i.MuteRevisions,
+			&i.HideAttachments,
 		); err != nil {
 			return nil, err
 		}
@@ -1143,6 +1251,34 @@ func (q *Queries) UpsertWikiMergeResponse(ctx context.Context, arg UpsertWikiMer
 		arg.ResponderPubkey,
 		arg.Verdict,
 		arg.CreatedAt,
+	)
+	return err
+}
+
+const upsertWikiMute = `-- name: UpsertWikiMute :exec
+INSERT INTO wiki_mutes (author_pubkey, d_tag, mute_revisions, hide_attachments)
+VALUES (?, ?, ?, ?)
+ON CONFLICT(author_pubkey, d_tag) DO UPDATE SET
+    mute_revisions = excluded.mute_revisions,
+    hide_attachments = excluded.hide_attachments
+`
+
+type UpsertWikiMuteParams struct {
+	AuthorPubkey    string
+	DTag            string
+	MuteRevisions   int64
+	HideAttachments int64
+}
+
+// Per-article mute, two independent switches (ADR 0034). Latest
+// write wins unconditionally: a preference toggle has no ordering
+// semantics worth guarding, and the row IS the current preference.
+func (q *Queries) UpsertWikiMute(ctx context.Context, arg UpsertWikiMuteParams) error {
+	_, err := q.db.ExecContext(ctx, upsertWikiMute,
+		arg.AuthorPubkey,
+		arg.DTag,
+		arg.MuteRevisions,
+		arg.HideAttachments,
 	)
 	return err
 }

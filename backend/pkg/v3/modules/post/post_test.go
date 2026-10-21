@@ -162,7 +162,7 @@ func TestPost_CreateRequiresAtLeastOneTag(t *testing.T) {
 func TestPost_CreatedNoteCarriesTheOriginalSignedEventBytes(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
 	alice := newUser(t, net)
-	bob := newUser(t, net)
+	bob := newUser(t, net) // the second attacher's identity, a plain pubkey
 
 	var created post.CreateResponse
 	alice.handle(t, "create", post.CreateRequest{Content: "hi", Tags: []string{"golang"}}, &created)
@@ -547,7 +547,7 @@ func TestPost_CreateWithoutMediaKeepsMediaEmpty(t *testing.T) {
 func TestPost_RepostPublishesWrappedKind6AndUpdatesCount(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
 	alice := newUser(t, net)
-	bob := newUser(t, net)
+	bob := newUser(t, net) // the second attacher's identity, a plain pubkey
 
 	var created post.CreateResponse
 	alice.handle(t, "create", post.CreateRequest{Content: "boost me", Tags: []string{"golang"}}, &created)
@@ -602,7 +602,7 @@ func TestPost_RepostPublishesWrappedKind6AndUpdatesCount(t *testing.T) {
 func TestPost_RepostIsIdempotentPerPostActorPair(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
 	alice := newUser(t, net)
-	bob := newUser(t, net)
+	bob := newUser(t, net) // the second attacher's identity, a plain pubkey
 
 	var created post.CreateResponse
 	alice.handle(t, "create", post.CreateRequest{Content: "boost me", Tags: []string{"golang"}}, &created)
@@ -735,7 +735,7 @@ func TestPost_FeedDistinguishesZeroRatersFromZeroAverage(t *testing.T) {
 func TestPost_GetReturnsThePostWithEngagement(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
 	alice := newUser(t, net)
-	bob := newUser(t, net)
+	bob := newUser(t, net) // the second attacher's identity, a plain pubkey
 
 	var created post.CreateResponse
 	alice.handle(t, "create", post.CreateRequest{Content: "fetch me", Tags: []string{"golang"}}, &created)
@@ -1313,7 +1313,7 @@ func TestPost_AttachContextThenReadItBack(t *testing.T) {
 func TestPost_AttachContextRejectsAnUnknownPost(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
 	alice := newUser(t, net)
-	bob := newUser(t, net)
+	bob := newUser(t, net) // the second attacher's identity, a plain pubkey
 
 	var created post.CreateResponse
 	alice.handle(t, "create", post.CreateRequest{Content: "alice's post", Tags: []string{"golang"}}, &created)
@@ -1836,7 +1836,7 @@ func TestPost_DeletePublishesKind5AndRemovesTheTree(t *testing.T) {
 	// replay for late joiners, so bob must already be registered to
 	// receive the post and be able to comment on it.
 	alice := newUser(t, net)
-	bob := newUser(t, net)
+	bob := newUser(t, net) // the second attacher's identity, a plain pubkey
 
 	var created post.CreateResponse
 	alice.handle(t, "create", post.CreateRequest{Content: "to be deleted", Tags: []string{"golang"}}, &created)
@@ -1931,7 +1931,7 @@ func TestPost_DeletePublishesKind5AndRemovesTheTree(t *testing.T) {
 func TestPost_DeleteRejectsForeignAndUnknownTargets(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
 	alice := newUser(t, net)
-	bob := newUser(t, net)
+	bob := newUser(t, net) // the second attacher's identity, a plain pubkey
 
 	var created post.CreateResponse
 	bob.handle(t, "create", post.CreateRequest{Content: "bob's words", Tags: []string{"misc"}}, &created)
@@ -1997,7 +1997,7 @@ func TestPost_DeleteAppliesLocallyWhenPublishFails(t *testing.T) {
 func TestPost_IngestedKind5FromTheAuthorDeletes(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
 	alice := newUser(t, net)
-	bob := newUser(t, net)
+	bob := newUser(t, net) // the second attacher's identity, a plain pubkey
 
 	var created post.CreateResponse
 	alice.handle(t, "create", post.CreateRequest{Content: "alice's post", Tags: []string{"golang"}}, &created)
@@ -2073,5 +2073,84 @@ func TestPost_IngestedKind5FromTheAuthorDeletes(t *testing.T) {
 	}
 	if err := net.Publish(context.Background(), ghostEvt); err != nil {
 		t.Fatalf("publish ghost kind:5: %v", err)
+	}
+}
+
+// TestPost_GetContextHidesMutedAttachments pins ADR 0034's
+// hideAttachments switch: the muted article's teaser leaves the
+// context list while an unmuted article's stays, the OTHER switch
+// (muteRevisions alone) hides nothing, and unmuting restores the
+// teaser. The wiki module is deliberately absent from this engine —
+// the mute rides the shared store, the post module's own seam.
+func TestPost_GetContextHidesMutedAttachments(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net) // the second attacher's identity, a plain pubkey
+
+	var created post.CreateResponse
+	alice.handle(t, "create", post.CreateRequest{Content: "a post with two contexts", Tags: []string{"myco"}}, &created)
+
+	// Two attachments need two attachers - post_wiki_context is keyed
+	// (post, attacher), so one attacher's second attach replaces the
+	// first. The rows are seeded straight into alice's store (context
+	// rows are per-node, and the attach op itself is pinned by
+	// TestPost_AttachContextThenReadItBack); this test targets
+	// getContext's mute filter, not the write path.
+	mine := repository.WikiRevision{
+		ID: "rev-mine", DTag: "my-guide", Title: "My Guide",
+		Content: "my article body", AuthorPubkey: alice.pubkey(), CreatedAt: 1000,
+	}
+	theirs := repository.WikiRevision{
+		ID: "rev-theirs", DTag: "their-guide", Title: "Their Guide",
+		Content: "their article body", AuthorPubkey: bob.pubkey(), CreatedAt: 1000,
+	}
+	for _, rev := range []repository.WikiRevision{mine, theirs} {
+		if err := alice.store.Wiki().SaveRevision(context.Background(), rev); err != nil {
+			t.Fatalf("save revision: %v", err)
+		}
+		if err := alice.store.Notes().SavePostContext(context.Background(), repository.PostWikiContext{
+			PostID: created.Note.ID, AttacherPubkey: rev.AuthorPubkey,
+			AuthorPubkey: rev.AuthorPubkey, DTag: rev.DTag, RevisionID: rev.ID, AttachedAt: 1000,
+		}); err != nil {
+			t.Fatalf("save context: %v", err)
+		}
+	}
+
+	var got post.GetContextResponse
+	alice.handle(t, "getContext", post.GetContextRequest{PostID: created.Note.ID}, &got)
+	if len(got.Contexts) != 2 {
+		t.Fatalf("contexts = %d, want both attachments before any mute", len(got.Contexts))
+	}
+
+	// Hide only THEIR article: mine stays.
+	if err := alice.store.Wiki().SaveMute(context.Background(), repository.WikiMute{
+		AuthorPubkey: theirs.AuthorPubkey, DTag: theirs.DTag, HideAttachments: true,
+	}); err != nil {
+		t.Fatalf("save mute: %v", err)
+	}
+	alice.handle(t, "getContext", post.GetContextRequest{PostID: created.Note.ID}, &got)
+	if len(got.Contexts) != 1 || got.Contexts[0].Context.DTag != mine.DTag {
+		t.Fatalf("contexts after hide = %+v, want only the unmuted article", got.Contexts)
+	}
+
+	// The other switch alone hides nothing: a revisions-only mute keeps
+	// the teaser visible.
+	if err := alice.store.Wiki().SaveMute(context.Background(), repository.WikiMute{
+		AuthorPubkey: theirs.AuthorPubkey, DTag: theirs.DTag, MuteRevisions: true,
+	}); err != nil {
+		t.Fatalf("save mute: %v", err)
+	}
+	alice.handle(t, "getContext", post.GetContextRequest{PostID: created.Note.ID}, &got)
+	if len(got.Contexts) != 2 {
+		t.Fatalf("contexts after revisions-only mute = %d, want both (the switches are independent)", len(got.Contexts))
+	}
+
+	// Unmuting restores the teaser.
+	if err := alice.store.Wiki().DeleteMute(context.Background(), theirs.AuthorPubkey, theirs.DTag); err != nil {
+		t.Fatalf("delete mute: %v", err)
+	}
+	alice.handle(t, "getContext", post.GetContextRequest{PostID: created.Note.ID}, &got)
+	if len(got.Contexts) != 2 {
+		t.Fatalf("contexts after unmute = %d, want both", len(got.Contexts))
 	}
 }

@@ -1971,3 +1971,66 @@ func TestWiki_RevisedNotifiesStakeholders(t *testing.T) {
 		}
 	}
 }
+
+// TestWiki_MuteRevisionsQuietsNotifications pins ADR 0034's
+// muteRevisions switch: a stakeholder who asked not to hear about an
+// article stays a stakeholder — the switch quiets the notification
+// without unmaking the stake, and the OTHER switch (hideAttachments)
+// leaves notifications alone. Unmuting restores delivery.
+func TestWiki_MuteRevisionsQuietsNotifications(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)          // the author
+	bob := newWikiCommentUser(t, net) // commenter: stake, mutes revisions
+	carol := newUser(t, net)          // saver: stake, mutes only attachments
+
+	var rev1 wiki.PublishResponse
+	alice.handle(t, "publish", wiki.PublishRequest{Title: "Atlas", Content: "v1"}, &rev1)
+
+	bob.handleOther(t, "comment", "create", comment.CreateRequest{RootID: rev1.Revision.ID, Content: "solid"}, nil)
+	carol.handle(t, "save", wiki.SaveRequest{AuthorPubkey: alice.pubkey(), DTag: rev1.Revision.DTag}, nil)
+
+	// bob quiets notifications; carol only hides teasers — the two
+	// switches are independent, so carol must still be notified.
+	bob.handle(t, "mute", wiki.MuteRequest{
+		AuthorPubkey: alice.pubkey(), DTag: rev1.Revision.DTag, MuteRevisions: true,
+	}, nil)
+	carol.handle(t, "mute", wiki.MuteRequest{
+		AuthorPubkey: alice.pubkey(), DTag: rev1.Revision.DTag, HideAttachments: true,
+	}, nil)
+
+	// The mutes read reflects both rows with their own switches.
+	var mutes wiki.MutesResponse
+	carol.handle(t, "mutes", wiki.MutesRequest{}, &mutes)
+	if len(mutes.Mutes) != 1 {
+		t.Fatalf("carol holds %d mutes, want 1 (the article)", len(mutes.Mutes))
+	}
+	if mutes.Mutes[0].MuteRevisions || !mutes.Mutes[0].HideAttachments {
+		t.Fatalf("carol's mute = %+v, want hideAttachments only", mutes.Mutes[0])
+	}
+
+	time.Sleep(1100 * time.Millisecond)
+	var rev2 wiki.PublishResponse
+	alice.handle(t, "publish", wiki.PublishRequest{DTag: rev1.Revision.DTag, Title: "Atlas", Content: "v2"}, &rev2)
+
+	if n := notifiedRevised(bob); n != 0 {
+		t.Fatalf("muted commenter holds %d wiki.revised, want 0", n)
+	}
+	if n := notifiedRevised(carol); n != 1 {
+		t.Fatalf("attachment-hidden saver holds %d wiki.revised, want 1 (the switches are independent)", n)
+	}
+
+	// Unmuting restores delivery: the stake survived the mute.
+	bob.handle(t, "unmute", wiki.UnmuteRequest{AuthorPubkey: alice.pubkey(), DTag: rev1.Revision.DTag}, nil)
+	bob.handle(t, "mutes", wiki.MutesRequest{}, &mutes)
+	if len(mutes.Mutes) != 0 {
+		t.Fatalf("bob holds %d mutes after unmute, want 0", len(mutes.Mutes))
+	}
+
+	time.Sleep(1100 * time.Millisecond)
+	var rev3 wiki.PublishResponse
+	alice.handle(t, "publish", wiki.PublishRequest{DTag: rev1.Revision.DTag, Title: "Atlas", Content: "v3"}, &rev3)
+
+	if n := notifiedRevised(bob); n != 1 {
+		t.Fatalf("unmuted commenter holds %d wiki.revised, want 1 (a mute never unmakes the stake)", n)
+	}
+}

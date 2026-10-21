@@ -256,6 +256,13 @@ type WikiMergeResponse struct {
 	CreatedAt       int64
 }
 
+type WikiMute struct {
+	AuthorPubkey    string
+	DTag            string
+	MuteRevisions   int64
+	HideAttachments int64
+}
+
 type WikiRead struct {
 	ViewerPubkey string
 	AuthorPubkey string

@@ -1087,6 +1087,28 @@ func (p *Post) handleGetContext(ctx context.Context, req GetContextRequest) (Get
 		return GetContextResponse{}, err
 	}
 
+	// The hide-attachments half of the article mute (ADR 0034): drop
+	// the muted teasers BEFORE any ordering or trust work runs — the
+	// WotScore rescale below then sees only the surviving set, exactly
+	// as it did pre-mute. Fail-open on a store error (the isMuted
+	// precedent): a read must not break over a preference table.
+	if p.wiki != nil && len(contexts) > 0 {
+		hidden, err := p.wiki.ListHiddenAttachmentMutes(ctx)
+		if err == nil && len(hidden) > 0 {
+			hide := make(map[repository.ArticleRef]struct{}, len(hidden))
+			for _, m := range hidden {
+				hide[repository.ArticleRef{AuthorPubkey: m.AuthorPubkey, DTag: m.DTag}] = struct{}{}
+			}
+			kept := contexts[:0]
+			for _, c := range contexts {
+				if _, muted := hide[repository.ArticleRef{AuthorPubkey: c.AuthorPubkey, DTag: c.DTag}]; !muted {
+					kept = append(kept, c)
+				}
+			}
+			contexts = kept
+		}
+	}
+
 	var engine *wot.WoTEngine
 	if p.wotStore != nil {
 		engine, err = wot.Rehydrate(ctx, p.wotStore)

@@ -490,6 +490,41 @@ type LibraryResponse struct {
 	Authored []repository.WikiLibraryEntry `json:"authored"`
 }
 
+// MuteRequest sets the article's two node-local mute switches (ADR
+// 0034). Both are independent: either, neither, or both may be set in
+// one call, and a later call replaces the whole row — toggling one
+// switch means re-sending the other's current value too (the wiki.mutes
+// read exists so a caller knows what that value is).
+type MuteRequest struct {
+	AuthorPubkey    string `json:"authorPubkey"`
+	DTag            string `json:"dTag"`
+	MuteRevisions   bool   `json:"muteRevisions"`
+	HideAttachments bool   `json:"hideAttachments"`
+}
+
+// MuteResponse echoes the persisted mute row.
+type MuteResponse struct {
+	Mute repository.WikiMute `json:"mute"`
+}
+
+// UnmuteRequest clears an article's mute entirely — both switches off.
+type UnmuteRequest struct {
+	AuthorPubkey string `json:"authorPubkey"`
+	DTag         string `json:"dTag"`
+}
+
+// UnmuteResponse confirms the article is no longer muted.
+type UnmuteResponse struct {
+	Muted bool `json:"muted"`
+}
+
+// MutesRequest asks for every muted article with both switches.
+type MutesRequest struct{}
+
+type MutesResponse struct {
+	Mutes []repository.WikiMute `json:"mutes"`
+}
+
 // EndorseRequest labels one revision endorse or debunk (ticket 19
 // group B). Verdict is "endorse" or "debunk"; Reason is optional. A
 // labeler's latest verdict is the only one that counts — re-endorsement
@@ -643,6 +678,9 @@ func (w *Wiki) Operations() []module.Operation {
 		module.Op("respondMerge", w.handleRespondMerge),
 		module.Op("mergeInbox", w.handleMergeInbox),
 		module.Op("seedFromPost", w.handleSeedFromPost),
+		module.Op("mute", w.handleMute),
+		module.Op("unmute", w.handleUnmute),
+		module.Op("mutes", w.handleMutes),
 	}
 }
 
@@ -1587,6 +1625,50 @@ func (w *Wiki) handleSeedFromPost(ctx context.Context, req SeedFromPostRequest) 
 	}, nil
 }
 
+// handleMute sets the article's two node-local switches (ADR 0034):
+// muteRevisions suppresses wiki.revised for it, hideAttachments drops
+// its teaser from post context lists this node renders. Never
+// federated, never a social signal — the same privacy rule the
+// personal mute set carries. A pure preference write: no event is
+// signed, nothing is published, and the row is the whole state.
+func (w *Wiki) handleMute(ctx context.Context, req MuteRequest) (MuteResponse, error) {
+	if req.AuthorPubkey == "" || req.DTag == "" {
+		return MuteResponse{}, fmt.Errorf("wiki: authorPubkey and dTag are both required")
+	}
+	mute := repository.WikiMute{
+		AuthorPubkey:    req.AuthorPubkey,
+		DTag:            req.DTag,
+		MuteRevisions:   req.MuteRevisions,
+		HideAttachments: req.HideAttachments,
+	}
+	if err := w.wiki.SaveMute(ctx, mute); err != nil {
+		return MuteResponse{}, err
+	}
+	return MuteResponse{Mute: mute}, nil
+}
+
+// handleUnmute clears both switches at once — the delete, not the
+// all-false upsert, so the mutes list keeps only articles with some
+// switch still set.
+func (w *Wiki) handleUnmute(ctx context.Context, req UnmuteRequest) (UnmuteResponse, error) {
+	if req.AuthorPubkey == "" || req.DTag == "" {
+		return UnmuteResponse{}, fmt.Errorf("wiki: authorPubkey and dTag are both required")
+	}
+	if err := w.wiki.DeleteMute(ctx, req.AuthorPubkey, req.DTag); err != nil {
+		return UnmuteResponse{}, err
+	}
+	return UnmuteResponse{Muted: false}, nil
+}
+
+// handleMutes lists every muted article with both switches.
+func (w *Wiki) handleMutes(ctx context.Context, _ MutesRequest) (MutesResponse, error) {
+	mutes, err := w.wiki.ListMutes(ctx)
+	if err != nil {
+		return MutesResponse{}, err
+	}
+	return MutesResponse{Mutes: mutes}, nil
+}
+
 // Subscriptions ingests every kind:8818 revision and kind:8819 merge
 // request this node's engine sees — its own (echoed back, redundantly
 // with the handlers' own save, which SaveRevision/SaveMergeRequest's
@@ -1733,6 +1815,16 @@ func ingestRevision(ctx module.Context, evt *nostr.Event) error {
 		return err
 	}
 	if !stake {
+		return nil
+	}
+	// The muteRevisions switch (ADR 0034): a stakeholder who asked not
+	// to hear about this article anymore stays a stakeholder — the
+	// switch only quiets the notification, it never unmakes the stake.
+	if mute, err := ctx.Store.Wiki().GetMute(ctx, rev.AuthorPubkey, rev.DTag); err != nil {
+		if !errors.Is(err, repository.ErrNotFound) {
+			return err
+		}
+	} else if mute.MuteRevisions {
 		return nil
 	}
 	return ctx.Notify.Notify(ctx, module.Notification{

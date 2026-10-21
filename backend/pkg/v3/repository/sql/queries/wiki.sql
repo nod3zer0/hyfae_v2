@@ -257,6 +257,37 @@ SELECT (
                 AND r.author_pubkey = ?2 AND r.d_tag = ?3)
 ) AS has_stake;
 
+-- Per-article mute, two independent switches (ADR 0034). Latest
+-- write wins unconditionally: a preference toggle has no ordering
+-- semantics worth guarding, and the row IS the current preference.
+-- name: UpsertWikiMute :exec
+INSERT INTO wiki_mutes (author_pubkey, d_tag, mute_revisions, hide_attachments)
+VALUES (?, ?, ?, ?)
+ON CONFLICT(author_pubkey, d_tag) DO UPDATE SET
+    mute_revisions = excluded.mute_revisions,
+    hide_attachments = excluded.hide_attachments;
+
+-- name: DeleteWikiMute :exec
+DELETE FROM wiki_mutes WHERE author_pubkey = ? AND d_tag = ?;
+
+-- name: GetWikiMute :one
+SELECT mute_revisions, hide_attachments FROM wiki_mutes
+WHERE author_pubkey = ? AND d_tag = ?;
+
+-- name: ListWikiMutes :many
+SELECT author_pubkey, d_tag, mute_revisions, hide_attachments FROM wiki_mutes
+ORDER BY d_tag ASC, author_pubkey ASC;
+
+-- The hide-attachments half of the mute, as a coordinate list: the
+-- post module's getContext loads these into a set and drops the
+-- matching teasers before any ordering or trust work runs. Only the
+-- hidden rows - the notification half is checked per-article by
+-- GetWikiMute, so this list stays the read side's one shape.
+-- name: ListWikiHiddenAttachmentMutes :many
+SELECT author_pubkey, d_tag FROM wiki_mutes
+WHERE hide_attachments = 1
+ORDER BY d_tag ASC, author_pubkey ASC;
+
 -- name: ListForkBacklinks :many
 -- Revisions whose fork_of points at any revision of the target article
 -- (ticket 19 group B). v3 fork lineage is a bare revision ID, not a
