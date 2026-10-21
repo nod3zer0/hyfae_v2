@@ -59,6 +59,14 @@ const (
 	// post like — the custom kind removes that ambiguity (see
 	// ParseWikiMergeResponse's v2 doc comment for the confusion it caused).
 	KindMergeResponse = 8821
+	// KindResolution is a viewer's currently honored revision of one
+	// article (ADR 0034): a signed, world-readable "this is the revision
+	// my client resolves for this article" — the public graph of what
+	// everyone trusts, published only when the honored revision changes
+	// (never per render). e-tag the revision, p-tag the article's
+	// author, d-tag the article. Same custom-range reasoning as
+	// KindRevision above.
+	KindResolution = 8822
 )
 
 // maxConsultedRelays caps how many discovered relays ticket 20's routing
@@ -540,9 +548,23 @@ type DagEdge struct {
 	Kind string `json:"kind"`
 }
 
+// DagResolution is one viewer's current honored revision, as carried
+// by their latest kind:8822 event — the "graph of what others trust"
+// half of a DAG page (ADR 0034).
+type DagResolution struct {
+	ResolverPubkey string `json:"resolverPubkey"`
+	RevisionID     string `json:"revisionId"`
+	ResolvedAt     int64  `json:"resolvedAt"`
+}
+
 type DagResponse struct {
 	Nodes []DagNode `json:"nodes"`
 	Edges []DagEdge `json:"edges"`
+	// Resolutions lists every resolver's currently honored revision for
+	// the article, most recently resolved first. A resolution for a
+	// revision this node doesn't hold still lists — the row is stored
+	// on ingest for exactly that reason.
+	Resolutions []DagResolution `json:"resolutions"`
 }
 
 // AcceptVersionRequest records the reader's explicit preference for
@@ -580,6 +602,12 @@ type ResolveCurrentRequest struct {
 type ResolveCurrentResponse struct {
 	Revision repository.WikiRevision `json:"revision"`
 	Basis    string                  `json:"basis"`
+	// Published reports whether this resolve emitted a kind:8822
+	// resolution event: only a change of honored revision publishes, so
+	// re-resolving the same revision is silent (ADR 0034). False when
+	// nothing changed or the network send failed (the stored row and
+	// the resolve itself still stand).
+	Published bool `json:"published"`
 }
 
 func (w *Wiki) Operations() []module.Operation {
@@ -1140,7 +1168,19 @@ func (w *Wiki) handleDag(ctx context.Context, req DagRequest) (DagResponse, erro
 			return DagResponse{}, err
 		}
 	}
-	return DagResponse{Nodes: nodes, Edges: edges}, nil
+	resolutions, err := w.wiki.ListResolutionsByArticle(ctx, req.AuthorPubkey, req.DTag)
+	if err != nil {
+		return DagResponse{}, err
+	}
+	dagRes := make([]DagResolution, 0, len(resolutions))
+	for _, res := range resolutions {
+		dagRes = append(dagRes, DagResolution{
+			ResolverPubkey: res.ResolverPubkey,
+			RevisionID:      res.RevisionID,
+			ResolvedAt:      res.ResolvedAt,
+		})
+	}
+	return DagResponse{Nodes: nodes, Edges: edges, Resolutions: dagRes}, nil
 }
 
 // handleAcceptVersion records the reader's own preference for one
@@ -1228,34 +1268,72 @@ func (w *Wiki) handleResolveCurrent(ctx context.Context, req ResolveCurrentReque
 	}
 
 	// ListRevisions is oldest-first; walking backwards makes "newest
-	// among the candidates" a first-match return.
+	// among the candidates" a first match.
+	var chosen repository.WikiRevision
+	var basis string
 	for i := len(revisions) - 1; i >= 0; i-- {
 		if trustedEndorsed[revisions[i].ID] {
-			return ResolveCurrentResponse{Revision: revisions[i], Basis: "trusted-endorsement"}, nil
+			chosen, basis = revisions[i], "trusted-endorsement"
+			break
 		}
 	}
-	// Global fallback: most net endorsement wins, newest breaks ties
-	// (strict > keeps the later-walked, i.e. newer, revision on a tie).
-	bestNet, bestIdx := 0, -1
-	for i := len(revisions) - 1; i >= 0; i-- {
-		if netByRevision[revisions[i].ID] > bestNet {
-			bestNet, bestIdx = netByRevision[revisions[i].ID], i
+	if basis == "" {
+		// Global fallback: most net endorsement wins, newest breaks
+		// ties (strict > keeps the later-walked, i.e. newer, revision
+		// on a tie).
+		bestNet, bestIdx := 0, -1
+		for i := len(revisions) - 1; i >= 0; i-- {
+			if netByRevision[revisions[i].ID] > bestNet {
+				bestNet, bestIdx = netByRevision[revisions[i].ID], i
+			}
+		}
+		if bestIdx >= 0 {
+			chosen, basis = revisions[bestIdx], "global-endorsement"
 		}
 	}
-	if bestIdx >= 0 {
-		return ResolveCurrentResponse{Revision: revisions[bestIdx], Basis: "global-endorsement"}, nil
-	}
-	// Newest fallback (no net-positive endorsement anywhere): the old
-	// caller default, minus net-debunked revisions — a debunk-only
-	// newest revision is never the viewer's current while an older
-	// non-debunked one exists. If every revision is net-debunked,
-	// something must still render: newest overall.
-	for i := len(revisions) - 1; i >= 0; i-- {
-		if netByRevision[revisions[i].ID] >= 0 {
-			return ResolveCurrentResponse{Revision: revisions[i], Basis: "newest"}, nil
+	if basis == "" {
+		// Newest fallback (no net-positive endorsement anywhere): the
+		// old caller default, minus net-debunked revisions — a
+		// debunk-only newest revision is never the viewer's current
+		// while an older non-debunked one exists. If every revision is
+		// net-debunked, something must still render: newest overall.
+		for i := len(revisions) - 1; i >= 0; i-- {
+			if netByRevision[revisions[i].ID] >= 0 {
+				chosen, basis = revisions[i], "newest"
+				break
+			}
+		}
+		if basis == "" {
+			chosen, basis = revisions[len(revisions)-1], "newest"
 		}
 	}
-	return ResolveCurrentResponse{Revision: revisions[len(revisions)-1], Basis: "newest"}, nil
+
+	// Publish-on-change (ADR 0034): the honored version is public, but
+	// only a change publishes — re-resolving the same revision is
+	// silent. The row goes through the same guarded upsert the
+	// subscription uses, so the event's own echo back through ingest
+	// is a no-op rather than a second write.
+	published := false
+	last, err := w.wiki.GetResolution(ctx, w.self, req.AuthorPubkey, req.DTag)
+	if err != nil && !errors.Is(err, repository.ErrNotFound) {
+		return ResolveCurrentResponse{}, fmt.Errorf("wiki: look up own resolution: %w", err)
+	}
+	if errors.Is(err, repository.ErrNotFound) || last.RevisionID != chosen.ID {
+		evt := nostr.Event{
+			PubKey:    w.self,
+			Kind:      KindResolution,
+			CreatedAt: nostr.Now(),
+			Tags:      nostr.Tags{{"e", chosen.ID}, {"p", req.AuthorPubkey}, {"d", req.DTag}},
+		}
+		if err := w.identity.Sign(&evt); err != nil {
+			return ResolveCurrentResponse{}, fmt.Errorf("wiki: sign resolution: %w", err)
+		}
+		if err := w.wiki.SaveResolution(ctx, resolutionFromEvent(evt)); err != nil {
+			return ResolveCurrentResponse{}, fmt.Errorf("wiki: save resolution: %w", err)
+		}
+		published = w.publish.Publish(ctx, evt) == nil
+	}
+	return ResolveCurrentResponse{Revision: chosen, Basis: basis, Published: published}, nil
 }
 
 // handleRespondMerge signs and publishes the target author's verdict on
@@ -1571,6 +1649,26 @@ func (w *Wiki) Subscriptions() []module.Subscription {
 				return ctx.Store.Wiki().SaveEndorsement(ctx, e)
 			},
 		},
+		{
+			// Resolutions are latest-per-(resolver, article) with the
+			// change guard on the write: a stale replay — same revision,
+			// or older than what is stored — is a no-op, so ingestion
+			// needs no ordering of its own. A resolution naming a
+			// revision this node doesn't hold yet is still stored (the
+			// same backfill ordering as endorsements); the DAG renders
+			// only what it holds revisions for.
+			Name: "wiki-resolutions",
+			Filter: func(module.Context) nostr.Filter {
+				return nostr.Filter{Kinds: []int{KindResolution}}
+			},
+			Handle: func(ctx module.Context, evt *nostr.Event) error {
+				res := resolutionFromEvent(*evt)
+				if res.RevisionID == "" || res.AuthorPubkey == "" || res.DTag == "" {
+					return nil // no revision or no article, nothing usable
+				}
+				return ctx.Store.Wiki().SaveResolution(ctx, res)
+			},
+		},
 	}
 }
 
@@ -1708,6 +1806,32 @@ func endorsementFromEvent(evt nostr.Event) repository.WikiEndorsement {
 	}
 	e.RevisionID, e.Verdict, e.Reason = target, wire.Verdict, wire.Reason
 	return e
+}
+
+// resolutionFromEvent builds the local storage representation of a signed
+// kind:8822 event. Last-occurrence-wins on every tag, revisionFromEvent's
+// rule. A record missing its revision, author, or article is treated by
+// the subscription's Handle as nothing-to-record; the handler never
+// produces one.
+func resolutionFromEvent(evt nostr.Event) repository.WikiResolution {
+	res := repository.WikiResolution{
+		ResolverPubkey: evt.PubKey,
+		ResolvedAt:     int64(evt.CreatedAt),
+	}
+	for _, tag := range evt.Tags {
+		if len(tag) < 2 {
+			continue
+		}
+		switch tag[0] {
+		case "e":
+			res.RevisionID = tag[1]
+		case "p":
+			res.AuthorPubkey = tag[1]
+		case "d":
+			res.DTag = tag[1]
+		}
+	}
+	return res
 }
 
 // revisionFromEvent builds the local storage representation of a signed

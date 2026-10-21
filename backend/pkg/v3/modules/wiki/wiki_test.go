@@ -1708,3 +1708,95 @@ func TestWiki_ResolveCurrentSkipsDebunkedNewest(t *testing.T) {
 		t.Fatalf("resolved %+v (%s), want rev2 newest after rev3's debunk", res.Revision.ID, res.Basis)
 	}
 }
+
+// TestWiki_ResolveCurrentPublishesResolutionOnChange pins the public
+// half of ADR 0034: the first resolve of an article publishes exactly
+// one kind:8822 event naming the honored revision; re-resolving the
+// same revision publishes nothing; a change of honored revision
+// publishes again.
+func TestWiki_ResolveCurrentPublishesResolutionOnChange(t *testing.T) {
+	net := enginetest.NewRecordingNet()
+	author := newUser(t, net)
+	bob := newUser(t, net)
+	carol := newUser(t, net)
+
+	var rev1, rev2 wiki.PublishResponse
+	author.handle(t, "publish", wiki.PublishRequest{Title: "Atlas", Content: "v1"}, &rev1)
+	time.Sleep(1100 * time.Millisecond)
+	author.handle(t, "publish", wiki.PublishRequest{DTag: rev1.Revision.DTag, Title: "Atlas", Content: "v2"}, &rev2)
+
+	var end wiki.EndorseResponse
+	bob.handle(t, "endorse", wiki.EndorseRequest{RevisionID: rev1.Revision.ID, Verdict: "endorse"}, &end)
+	trustFrom(t, carol, bob.pubkey(), 0.9)
+
+	resolutions := func() int { return len(net.OfKind(wiki.KindResolution)) }
+	resolve := func() wiki.ResolveCurrentResponse {
+		var res wiki.ResolveCurrentResponse
+		carol.handle(t, "resolveCurrent", wiki.ResolveCurrentRequest{AuthorPubkey: author.pubkey(), DTag: rev1.Revision.DTag}, &res)
+		return res
+	}
+
+	if res := resolve(); !res.Published || res.Revision.ID != rev1.Revision.ID {
+		t.Fatalf("first resolve = %+v, want rev1 published", res)
+	}
+	if n := resolutions(); n != 1 {
+		t.Fatalf("kind:%d on wire = %d, want 1", wiki.KindResolution, n)
+	}
+	// The echo of carol's own event comes back through the
+	// subscription as a no-op; the stored row is already current.
+	if res := resolve(); res.Published {
+		t.Fatalf("re-resolve of the same revision published again: %+v", res)
+	}
+	if n := resolutions(); n != 1 {
+		t.Fatalf("kind:%d on wire = %d after silent re-resolve, want 1", wiki.KindResolution, n)
+	}
+
+	// Bob moves his endorsement to the newer revision: carol's honored
+	// version changes, and the change publishes.
+	bob.handle(t, "endorse", wiki.EndorseRequest{RevisionID: rev2.Revision.ID, Verdict: "endorse"}, &end)
+	if res := resolve(); !res.Published || res.Revision.ID != rev2.Revision.ID {
+		t.Fatalf("resolve after endorsement move = %+v, want rev2 published", res)
+	}
+	if n := resolutions(); n != 2 {
+		t.Fatalf("kind:%d on wire = %d, want 2", wiki.KindResolution, n)
+	}
+}
+
+// TestWiki_DagListsResolutions pins the ingest half: a foreign
+// kind:8822 lands in the local store through the subscription, and the
+// DAG page carries each resolver's currently honored revision — the
+// graph of what others trust (ADR 0034).
+func TestWiki_DagListsResolutions(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	author := newUser(t, net)
+	bob := newUser(t, net)
+	carol := newUser(t, net) // resolves; alice reads the graph
+
+	var pub wiki.PublishResponse
+	author.handle(t, "publish", wiki.PublishRequest{Title: "Atlas", Content: "v1"}, &pub)
+
+	var end wiki.EndorseResponse
+	bob.handle(t, "endorse", wiki.EndorseRequest{RevisionID: pub.Revision.ID, Verdict: "endorse"}, &end)
+	trustFrom(t, carol, bob.pubkey(), 0.9)
+
+	var res wiki.ResolveCurrentResponse
+	carol.handle(t, "resolveCurrent", wiki.ResolveCurrentRequest{AuthorPubkey: author.pubkey(), DTag: pub.Revision.DTag}, &res)
+	if !res.Published {
+		t.Fatalf("carol's resolve did not publish: %+v", res)
+	}
+
+	var dag wiki.DagResponse
+	carol.handle(t, "dag", wiki.DagRequest{AuthorPubkey: author.pubkey(), DTag: pub.Revision.DTag}, &dag)
+	found := false
+	for _, r := range dag.Resolutions {
+		if r.ResolverPubkey == carol.pubkey() {
+			if r.RevisionID != pub.Revision.ID {
+				t.Fatalf("carol's dag resolution = %s, want the resolved revision", r.RevisionID)
+			}
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("dag resolutions = %+v, want carol's resolution listed", dag.Resolutions)
+	}
+}

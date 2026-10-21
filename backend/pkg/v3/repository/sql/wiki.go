@@ -515,6 +515,67 @@ func (r *sqlWikiRepo) ListEndorsementsByArticle(ctx context.Context, authorPubke
 	return out, nil
 }
 
+// SaveResolution records the resolver's currently honored revision,
+// guarded so only a change (and a newer event) writes — the
+// publish-on-change rule's storage half. Callers compare
+// GetResolution first to decide whether a kind 8822 event is due.
+func (r *sqlWikiRepo) SaveResolution(ctx context.Context, res repository.WikiResolution) error {
+	return r.q.UpsertWikiResolution(ctx, db.UpsertWikiResolutionParams{
+		ResolverPubkey: res.ResolverPubkey,
+		AuthorPubkey:   res.AuthorPubkey,
+		DTag:           res.DTag,
+		RevisionID:     res.RevisionID,
+		ResolvedAt:     res.ResolvedAt,
+	})
+}
+
+// GetResolution is the keyed "what does this viewer currently honor"
+// read — ErrNotFound when they never resolved the article.
+func (r *sqlWikiRepo) GetResolution(ctx context.Context, resolver, authorPubkey, dTag string) (repository.WikiResolution, error) {
+	row, err := r.q.GetWikiResolution(ctx, db.GetWikiResolutionParams{
+		ResolverPubkey: resolver,
+		AuthorPubkey:   authorPubkey,
+		DTag:           dTag,
+	})
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return repository.WikiResolution{}, repository.ErrNotFound
+		}
+		return repository.WikiResolution{}, err
+	}
+	return repository.WikiResolution{
+		ResolverPubkey: resolver,
+		AuthorPubkey:   authorPubkey,
+		DTag:           dTag,
+		RevisionID:     row.RevisionID,
+		ResolvedAt:     row.ResolvedAt,
+	}, nil
+}
+
+// ListResolutionsByArticle is the DAG's "graph of what others trust"
+// read: every resolver's current honored revision for the article,
+// most recently resolved first.
+func (r *sqlWikiRepo) ListResolutionsByArticle(ctx context.Context, authorPubkey, dTag string) ([]repository.WikiResolution, error) {
+	rows, err := r.q.ListWikiResolutionsByArticle(ctx, db.ListWikiResolutionsByArticleParams{
+		AuthorPubkey: authorPubkey,
+		DTag:         dTag,
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]repository.WikiResolution, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, repository.WikiResolution{
+			ResolverPubkey: row.ResolverPubkey,
+			AuthorPubkey:   authorPubkey,
+			DTag:           dTag,
+			RevisionID:     row.RevisionID,
+			ResolvedAt:     row.ResolvedAt,
+		})
+	}
+	return out, nil
+}
+
 // Backlinks lists the articles referencing (authorPubkey, dTag): forks
 // of any of its revisions (by other authors) and other articles whose
 // content carries an Obsidian-style [[dTag]] wikilink. One entry per

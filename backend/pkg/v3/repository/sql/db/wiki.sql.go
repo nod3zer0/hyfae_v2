@@ -142,6 +142,29 @@ func (q *Queries) GetWikiMergeResponse(ctx context.Context, arg GetWikiMergeResp
 	return i, err
 }
 
+const getWikiResolution = `-- name: GetWikiResolution :one
+SELECT revision_id, resolved_at FROM wiki_resolutions
+WHERE resolver_pubkey = ? AND author_pubkey = ? AND d_tag = ?
+`
+
+type GetWikiResolutionParams struct {
+	ResolverPubkey string
+	AuthorPubkey   string
+	DTag           string
+}
+
+type GetWikiResolutionRow struct {
+	RevisionID string
+	ResolvedAt int64
+}
+
+func (q *Queries) GetWikiResolution(ctx context.Context, arg GetWikiResolutionParams) (GetWikiResolutionRow, error) {
+	row := q.db.QueryRowContext(ctx, getWikiResolution, arg.ResolverPubkey, arg.AuthorPubkey, arg.DTag)
+	var i GetWikiResolutionRow
+	err := row.Scan(&i.RevisionID, &i.ResolvedAt)
+	return i, err
+}
+
 const getWikiRevision = `-- name: GetWikiRevision :one
 SELECT id, d_tag, title, content, author_pubkey, created_at, fork_of, raw_event
 FROM wiki_revisions WHERE id = ?
@@ -625,6 +648,46 @@ func (q *Queries) ListWikiMergeRequestsTargetingAuthor(ctx context.Context, targ
 	return items, nil
 }
 
+const listWikiResolutionsByArticle = `-- name: ListWikiResolutionsByArticle :many
+SELECT resolver_pubkey, revision_id, resolved_at FROM wiki_resolutions
+WHERE author_pubkey = ? AND d_tag = ?
+ORDER BY resolved_at DESC
+`
+
+type ListWikiResolutionsByArticleParams struct {
+	AuthorPubkey string
+	DTag         string
+}
+
+type ListWikiResolutionsByArticleRow struct {
+	ResolverPubkey string
+	RevisionID     string
+	ResolvedAt     int64
+}
+
+func (q *Queries) ListWikiResolutionsByArticle(ctx context.Context, arg ListWikiResolutionsByArticleParams) ([]ListWikiResolutionsByArticleRow, error) {
+	rows, err := q.db.QueryContext(ctx, listWikiResolutionsByArticle, arg.AuthorPubkey, arg.DTag)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListWikiResolutionsByArticleRow{}
+	for rows.Next() {
+		var i ListWikiResolutionsByArticleRow
+		if err := rows.Scan(&i.ResolverPubkey, &i.RevisionID, &i.ResolvedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listWikiRevisionsByArticle = `-- name: ListWikiRevisionsByArticle :many
 SELECT id, d_tag, title, content, author_pubkey, created_at, fork_of, raw_event
 FROM wiki_revisions WHERE author_pubkey = ? AND d_tag = ?
@@ -1016,6 +1079,39 @@ func (q *Queries) UpsertWikiMergeResponse(ctx context.Context, arg UpsertWikiMer
 		arg.ResponderPubkey,
 		arg.Verdict,
 		arg.CreatedAt,
+	)
+	return err
+}
+
+const upsertWikiResolution = `-- name: UpsertWikiResolution :exec
+INSERT INTO wiki_resolutions (resolver_pubkey, author_pubkey, d_tag, revision_id, resolved_at)
+VALUES (?, ?, ?, ?, ?)
+ON CONFLICT(resolver_pubkey, author_pubkey, d_tag) DO UPDATE SET
+    revision_id = excluded.revision_id,
+    resolved_at = excluded.resolved_at
+WHERE excluded.revision_id != wiki_resolutions.revision_id
+  AND excluded.resolved_at > wiki_resolutions.resolved_at
+`
+
+type UpsertWikiResolutionParams struct {
+	ResolverPubkey string
+	AuthorPubkey   string
+	DTag           string
+	RevisionID     string
+	ResolvedAt     int64
+}
+
+// One viewer's current resolution of one article (ADR 0034). The
+// upsert only fires when the honored revision CHANGES (and the event
+// is newer), so a stale replay of the current or an older resolution
+// is a no-op - the publish-on-change rule lives in the write path.
+func (q *Queries) UpsertWikiResolution(ctx context.Context, arg UpsertWikiResolutionParams) error {
+	_, err := q.db.ExecContext(ctx, upsertWikiResolution,
+		arg.ResolverPubkey,
+		arg.AuthorPubkey,
+		arg.DTag,
+		arg.RevisionID,
+		arg.ResolvedAt,
 	)
 	return err
 }

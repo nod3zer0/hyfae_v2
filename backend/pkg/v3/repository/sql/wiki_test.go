@@ -883,3 +883,58 @@ func TestWiki_SearchTieBreaksDeterministicallyOnID(t *testing.T) {
 		t.Fatalf("Search ids = %v, want the other article too", ids)
 	}
 }
+
+// TestWiki_ResolutionChangeOnlyWrites pins the kind 8822 storage guard
+// (ADR 0034): only a change of honored revision writes, and only when
+// the event is newer — a stale replay cannot flip a resolution back.
+func TestWiki_ResolutionChangeOnlyWrites(t *testing.T) {
+	store := openTestStore(t)
+	ctx := context.Background()
+
+	save := func(revisionID string, at int64) {
+		t.Helper()
+		if err := store.Wiki().SaveResolution(ctx, repository.WikiResolution{
+			ResolverPubkey: "carol", AuthorPubkey: "alice", DTag: "atlas",
+			RevisionID: revisionID, ResolvedAt: at,
+		}); err != nil {
+			t.Fatalf("SaveResolution(%s, %d): %v", revisionID, at, err)
+		}
+	}
+	get := func() repository.WikiResolution {
+		t.Helper()
+		res, err := store.Wiki().GetResolution(ctx, "carol", "alice", "atlas")
+		if err != nil {
+			t.Fatalf("GetResolution: %v", err)
+		}
+		return res
+	}
+
+	save("r1", 100)
+	if res := get(); res.RevisionID != "r1" || res.ResolvedAt != 100 {
+		t.Fatalf("resolution = %+v, want r1@100", res)
+	}
+	// Same revision replayed: no write, the timestamp stands.
+	save("r1", 200)
+	if res := get(); res.ResolvedAt != 100 {
+		t.Fatalf("same-revision replay rewrote resolved_at: %+v", res)
+	}
+	// A change to a new revision, newer event: writes.
+	save("r2", 200)
+	if res := get(); res.RevisionID != "r2" || res.ResolvedAt != 200 {
+		t.Fatalf("resolution = %+v, want r2@200", res)
+	}
+	// A stale replay of the older resolution cannot flip it back.
+	save("r1", 150)
+	if res := get(); res.RevisionID != "r2" {
+		t.Fatalf("stale replay flipped resolution back: %+v", res)
+	}
+
+	// The DAG read lists the resolver's current row only.
+	rows, err := store.Wiki().ListResolutionsByArticle(ctx, "alice", "atlas")
+	if err != nil {
+		t.Fatalf("ListResolutionsByArticle: %v", err)
+	}
+	if len(rows) != 1 || rows[0].RevisionID != "r2" || rows[0].ResolverPubkey != "carol" {
+		t.Fatalf("resolutions = %+v, want one row: carol -> r2", rows)
+	}
+}

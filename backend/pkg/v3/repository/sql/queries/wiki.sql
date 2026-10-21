@@ -194,6 +194,28 @@ SELECT
 FROM wiki_endorsements
 WHERE revision_id = ?;
 
+-- One viewer's current resolution of one article (ADR 0034). The
+-- upsert only fires when the honored revision CHANGES (and the event
+-- is newer), so a stale replay of the current or an older resolution
+-- is a no-op - the publish-on-change rule lives in the write path.
+-- name: UpsertWikiResolution :exec
+INSERT INTO wiki_resolutions (resolver_pubkey, author_pubkey, d_tag, revision_id, resolved_at)
+VALUES (?, ?, ?, ?, ?)
+ON CONFLICT(resolver_pubkey, author_pubkey, d_tag) DO UPDATE SET
+    revision_id = excluded.revision_id,
+    resolved_at = excluded.resolved_at
+WHERE excluded.revision_id != wiki_resolutions.revision_id
+  AND excluded.resolved_at > wiki_resolutions.resolved_at;
+
+-- name: GetWikiResolution :one
+SELECT revision_id, resolved_at FROM wiki_resolutions
+WHERE resolver_pubkey = ? AND author_pubkey = ? AND d_tag = ?;
+
+-- name: ListWikiResolutionsByArticle :many
+SELECT resolver_pubkey, revision_id, resolved_at FROM wiki_resolutions
+WHERE author_pubkey = ? AND d_tag = ?
+ORDER BY resolved_at DESC;
+
 -- name: ListForkBacklinks :many
 -- Revisions whose fork_of points at any revision of the target article
 -- (ticket 19 group B). v3 fork lineage is a bare revision ID, not a

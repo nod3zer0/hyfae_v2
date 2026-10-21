@@ -287,6 +287,24 @@ CREATE TABLE IF NOT EXISTS wiki_endorsements (
 
 CREATE INDEX IF NOT EXISTS idx_wiki_endorsements_revision ON wiki_endorsements(revision_id);
 
+-- One viewer's currently honored revision of one article (ADR 0034):
+-- the kind 8822 resolution event's stored form. Latest per (resolver,
+-- article) - a resolution naming a new revision replaces, a stale
+-- replay (same revision, or older than what is stored) cannot flip it
+-- back. Deliberately NOT REFERENCES wiki_revisions(id): a resolution
+-- can arrive over the wire before the revision it honors (the same
+-- backfill ordering as wiki_endorsements), and an orphaned row is
+-- harmless - the DAG only renders resolutions against revisions this
+-- node holds.
+CREATE TABLE IF NOT EXISTS wiki_resolutions (
+    resolver_pubkey TEXT    NOT NULL,
+    author_pubkey   TEXT    NOT NULL,
+    d_tag           TEXT    NOT NULL,
+    revision_id     TEXT    NOT NULL,
+    resolved_at     INTEGER NOT NULL,
+    PRIMARY KEY (resolver_pubkey, author_pubkey, d_tag)
+);
+
 -- Moderation labels (ticket 14): one flagging mechanism on kind:1985
 -- (NIP-32), not a separate illegal-content track - a flag's namespace
 -- (ugc warning / annotation neutral / appreciation positive) is the

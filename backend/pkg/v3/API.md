@@ -1635,6 +1635,7 @@ _Unknown — this operation was not built via module.Op, so no request/response 
 |---|---|
 | `nodes` | `[]wiki.DagNode` |
 | `edges` | `[]wiki.DagEdge` |
+| `resolutions` | `[]wiki.DagResolution` |
 
 ### wiki.endorse
 
@@ -1808,6 +1809,7 @@ _None._
 |---|---|
 | `revision` | `repository.WikiRevision` |
 | `basis` | `string` |
+| `published` | `bool` |
 
 ### wiki.respondMerge
 

@@ -1262,6 +1262,21 @@ type WikiRepository interface {
 	// (revision, labeler) is enforced by the write path, so one row per
 	// verdict is already the current one.
 	ListEndorsementsByArticle(ctx context.Context, authorPubkey, dTag string) ([]WikiEndorsement, error)
+	// SaveResolution records resolver's currently honored revision of the
+	// article (authorPubkey, dTag) — the kind 8822 event's stored form
+	// (ADR 0034). Publish-on-change: the write only fires when the honored
+	// revision differs from the stored one and the event is newer, so a
+	// stale replay is a no-op and callers decide publication by comparing
+	// GetResolution first.
+	SaveResolution(ctx context.Context, r WikiResolution) error
+	// GetResolution returns resolver's current resolution of the article,
+	// ErrNotFound when they have never resolved one — resolveCurrent's
+	// "did my honored version change" check.
+	GetResolution(ctx context.Context, resolver, authorPubkey, dTag string) (WikiResolution, error)
+	// ListResolutionsByArticle returns every resolver's current honored
+	// revision for the article, most recently resolved first — the DAG's
+	// "graph of what others trust" read.
+	ListResolutionsByArticle(ctx context.Context, authorPubkey, dTag string) ([]WikiResolution, error)
 	// Backlinks returns the articles referencing the article
 	// (authorPubkey, dTag): forks of any of its revisions by other
 	// authors, plus other articles whose content wikilinks [[dTag]]
@@ -1296,6 +1311,18 @@ type WikiEndorsement struct {
 type WikiEndorsementCounts struct {
 	Endorse int `json:"endorse"`
 	Debunk  int `json:"debunk"`
+}
+
+// WikiResolution is one viewer's currently honored revision of one
+// article (ADR 0034): the stored form of a kind 8822 event. Latest per
+// (resolver, article) — a resolution naming a new revision replaces,
+// a stale replay cannot flip it back.
+type WikiResolution struct {
+	ResolverPubkey string `json:"resolverPubkey"`
+	AuthorPubkey   string `json:"authorPubkey"`
+	DTag           string `json:"dTag"`
+	RevisionID     string `json:"revisionId"`
+	ResolvedAt     int64  `json:"resolvedAt"`
 }
 
 // WikiMergeResponse is one responder's current accept/reject verdict on

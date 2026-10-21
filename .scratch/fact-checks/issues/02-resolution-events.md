@@ -1,7 +1,7 @@
 # 02: kind 8822 resolution events make the honored version public
 
 Type: task
-Status: todo
+Status: done
 Blocked by: 01
 
 When `resolveCurrent` lands on a different revision than the viewer's
