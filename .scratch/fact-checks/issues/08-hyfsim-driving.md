@@ -1,7 +1,7 @@
 # 08: hyfsim drives fact checks and measures them
 
 Type: task
-Status: todo
+Status: done
 Blocked by: 01, 02, 04, 06
 
 The sim's debunker personas (macink, hana, jana) gain real machinery:
