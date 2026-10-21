@@ -1,7 +1,7 @@
 # 01: wiki.resolveCurrent — per-viewer revision selection
 
 Type: task
-Status: todo
+Status: done
 
 The wiki module gains a `resolveCurrent` op: given an article
 (author pubkey + dTag), return the revision this viewer should see.

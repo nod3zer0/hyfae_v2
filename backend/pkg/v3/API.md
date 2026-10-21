@@ -1793,6 +1793,22 @@ _None._
 | `revision` | `repository.WikiRevision` |
 | `published` | `bool` |
 
+### wiki.resolveCurrent
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `authorPubkey` | `string` |
+| `dTag` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `revision` | `repository.WikiRevision` |
+| `basis` | `string` |
+
 ### wiki.respondMerge
 
 **Request**

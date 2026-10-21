@@ -490,6 +490,31 @@ func (r *sqlWikiRepo) EndorsementCounts(ctx context.Context, revisionID string) 
 	}, nil
 }
 
+// ListEndorsementsByArticle returns every current verdict on every
+// revision of one article, oldest first — the resolveCurrent read: the
+// resolver needs each labeler's pubkey to weigh them in the viewer's
+// trust graph, not just the per-revision tallies.
+func (r *sqlWikiRepo) ListEndorsementsByArticle(ctx context.Context, authorPubkey, dTag string) ([]repository.WikiEndorsement, error) {
+	rows, err := r.q.ListWikiEndorsementsByArticle(ctx, db.ListWikiEndorsementsByArticleParams{
+		AuthorPubkey: authorPubkey,
+		DTag:         dTag,
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]repository.WikiEndorsement, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, repository.WikiEndorsement{
+			RevisionID:    row.RevisionID,
+			LabelerPubkey: row.LabelerPubkey,
+			Verdict:       row.Verdict,
+			Reason:        row.Reason,
+			CreatedAt:     row.CreatedAt,
+		})
+	}
+	return out, nil
+}
+
 // Backlinks lists the articles referencing (authorPubkey, dTag): forks
 // of any of its revisions (by other authors) and other articles whose
 // content carries an Obsidian-style [[dTag]] wikilink. One entry per

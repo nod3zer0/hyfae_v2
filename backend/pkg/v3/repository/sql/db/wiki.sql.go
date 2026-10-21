@@ -337,6 +337,54 @@ func (q *Queries) ListWikiArticlesAuthored(ctx context.Context, authorPubkey str
 	return items, nil
 }
 
+const listWikiEndorsementsByArticle = `-- name: ListWikiEndorsementsByArticle :many
+SELECT e.revision_id, e.labeler_pubkey, e.verdict, e.reason, e.created_at
+FROM wiki_endorsements e
+JOIN wiki_revisions r ON r.id = e.revision_id
+WHERE r.author_pubkey = ? AND r.d_tag = ?
+ORDER BY e.created_at ASC
+`
+
+type ListWikiEndorsementsByArticleParams struct {
+	AuthorPubkey string
+	DTag         string
+}
+
+// Current endorsement verdicts for every revision of one article -
+// resolveCurrent's read (ADR 0034): the resolver needs WHO endorsed,
+// not just how many, to weigh each labeler in the viewer's trust
+// graph. UpsertWikiEndorsement's guard keeps the table at one current
+// verdict per (revision, labeler), so no latest-per-labeler reduction
+// is needed here.
+func (q *Queries) ListWikiEndorsementsByArticle(ctx context.Context, arg ListWikiEndorsementsByArticleParams) ([]WikiEndorsement, error) {
+	rows, err := q.db.QueryContext(ctx, listWikiEndorsementsByArticle, arg.AuthorPubkey, arg.DTag)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []WikiEndorsement{}
+	for rows.Next() {
+		var i WikiEndorsement
+		if err := rows.Scan(
+			&i.RevisionID,
+			&i.LabelerPubkey,
+			&i.Verdict,
+			&i.Reason,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listWikiForkDescendants = `-- name: ListWikiForkDescendants :many
 SELECT child.id, child.d_tag, child.title, child.content, child.author_pubkey, child.created_at, child.fork_of, child.raw_event
 FROM wiki_revisions child

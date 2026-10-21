@@ -1584,3 +1584,127 @@ func TestWiki_ListRevisionsWidensThinByDTag(t *testing.T) {
 		t.Fatal("listRevisions on a thin article never asked the network")
 	}
 }
+
+// ─── resolveCurrent (ADR 0034) ───────────────────────────────────────────────
+
+// trustFrom writes a direct, overall wot_self row for target into the
+// viewer's own store — the same row acceptVersion's no-rating fallback
+// writes, so the per-call Rehydrate inside resolveCurrent picks it up
+// with no engine wiring.
+func trustFrom(t *testing.T, u *user, target string, score float64) {
+	t.Helper()
+	if err := u.store.WoT().SaveSelfRating(context.Background(), "", target, score); err != nil {
+		t.Fatalf("SaveSelfRating: %v", err)
+	}
+}
+
+// TestWiki_ResolveCurrentHonorsTrustedEndorser pins the whole point of
+// ADR 0034: two viewers, same article, same endorsements, different
+// revisions — each gets the newest revision endorsed by someone their
+// own trust graph holds above the floor. A viewer with no trust rows
+// at all falls to the global branch (one net endorsement each, tie
+// broken to the newest).
+func TestWiki_ResolveCurrentHonorsTrustedEndorser(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	author := newUser(t, net)
+	bob := newUser(t, net)
+	eve := newUser(t, net)
+	carol := newUser(t, net) // will trust bob
+	dave := newUser(t, net)  // will trust eve
+	frank := newUser(t, net) // trusts nobody
+
+	var rev1, rev2 wiki.PublishResponse
+	author.handle(t, "publish", wiki.PublishRequest{Title: "Atlas", Content: "v1"}, &rev1)
+	time.Sleep(1100 * time.Millisecond) // strictly newer created_at, the flip test's own rule
+	author.handle(t, "publish", wiki.PublishRequest{DTag: rev1.Revision.DTag, Title: "Atlas", Content: "v2"}, &rev2)
+
+	var end wiki.EndorseResponse
+	bob.handle(t, "endorse", wiki.EndorseRequest{RevisionID: rev1.Revision.ID, Verdict: "endorse"}, &end)
+	eve.handle(t, "endorse", wiki.EndorseRequest{RevisionID: rev2.Revision.ID, Verdict: "endorse"}, &end)
+
+	trustFrom(t, carol, bob.pubkey(), 0.9)
+	trustFrom(t, dave, eve.pubkey(), 0.9)
+
+	resolve := func(u *user) wiki.ResolveCurrentResponse {
+		var res wiki.ResolveCurrentResponse
+		u.handle(t, "resolveCurrent", wiki.ResolveCurrentRequest{AuthorPubkey: author.pubkey(), DTag: rev1.Revision.DTag}, &res)
+		return res
+	}
+
+	if res := resolve(carol); res.Revision.ID != rev1.Revision.ID || res.Basis != "trusted-endorsement" {
+		t.Fatalf("carol resolved %+v (%s), want rev1 trusted-endorsement", res.Revision.ID, res.Basis)
+	}
+	if res := resolve(dave); res.Revision.ID != rev2.Revision.ID || res.Basis != "trusted-endorsement" {
+		t.Fatalf("dave resolved %+v (%s), want rev2 trusted-endorsement", res.Revision.ID, res.Basis)
+	}
+	// No trust rows: neither endorsement is trusted, both revisions sit
+	// at one net endorsement, and the tie breaks to the newest.
+	if res := resolve(frank); res.Revision.ID != rev2.Revision.ID || res.Basis != "global-endorsement" {
+		t.Fatalf("frank resolved %+v (%s), want rev2 global-endorsement", res.Revision.ID, res.Basis)
+	}
+}
+
+// TestWiki_ResolveCurrentGlobalFallbackPrefersMostEndorsed pins the
+// cold-start branch: with no trusted endorser, the globally most
+// net-endorsed revision wins over a newer one — and a below-floor
+// trust row is the same as no trust at all (the endorser does not
+// count for that viewer).
+func TestWiki_ResolveCurrentGlobalFallbackPrefersMostEndorsed(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	author := newUser(t, net)
+	bob := newUser(t, net)
+	eve := newUser(t, net)
+	dave := newUser(t, net)
+
+	var rev1, rev2 wiki.PublishResponse
+	author.handle(t, "publish", wiki.PublishRequest{Title: "Atlas", Content: "v1"}, &rev1)
+	time.Sleep(1100 * time.Millisecond)
+	author.handle(t, "publish", wiki.PublishRequest{DTag: rev1.Revision.DTag, Title: "Atlas", Content: "v2"}, &rev2)
+
+	var end wiki.EndorseResponse
+	bob.handle(t, "endorse", wiki.EndorseRequest{RevisionID: rev1.Revision.ID, Verdict: "endorse"}, &end)
+	eve.handle(t, "endorse", wiki.EndorseRequest{RevisionID: rev1.Revision.ID, Verdict: "endorse"}, &end)
+	dave.handle(t, "endorse", wiki.EndorseRequest{RevisionID: rev2.Revision.ID, Verdict: "endorse"}, &end)
+
+	// dave trusts bob at 0.2 — below the floor, so bob's endorsement is
+	// not trusted and the global branch runs.
+	trustFrom(t, dave, bob.pubkey(), 0.2)
+
+	var res wiki.ResolveCurrentResponse
+	dave.handle(t, "resolveCurrent", wiki.ResolveCurrentRequest{AuthorPubkey: author.pubkey(), DTag: rev1.Revision.DTag}, &res)
+	if res.Revision.ID != rev1.Revision.ID || res.Basis != "global-endorsement" {
+		t.Fatalf("resolved %+v (%s), want rev1 global-endorsement (2 net vs 1)", res.Revision.ID, res.Basis)
+	}
+}
+
+// TestWiki_ResolveCurrentSkipsDebunkedNewest pins the newest branch:
+// with no endorsements at all the newest revision is the viewer's
+// current (the old caller default, now server-side) — but a debunked
+// newest revision never is, while an older non-debunked one exists.
+func TestWiki_ResolveCurrentSkipsDebunkedNewest(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	author := newUser(t, net)
+	bob := newUser(t, net)
+	viewer := newUser(t, net)
+
+	var rev1, rev2, rev3 wiki.PublishResponse
+	author.handle(t, "publish", wiki.PublishRequest{Title: "Atlas", Content: "v1"}, &rev1)
+	time.Sleep(1100 * time.Millisecond)
+	author.handle(t, "publish", wiki.PublishRequest{DTag: rev1.Revision.DTag, Title: "Atlas", Content: "v2"}, &rev2)
+	time.Sleep(1100 * time.Millisecond)
+	author.handle(t, "publish", wiki.PublishRequest{DTag: rev1.Revision.DTag, Title: "Atlas", Content: "v3"}, &rev3)
+
+	var res wiki.ResolveCurrentResponse
+	viewer.handle(t, "resolveCurrent", wiki.ResolveCurrentRequest{AuthorPubkey: author.pubkey(), DTag: rev1.Revision.DTag}, &res)
+	if res.Revision.ID != rev3.Revision.ID || res.Basis != "newest" {
+		t.Fatalf("resolved %+v (%s), want rev3 newest before any verdicts", res.Revision.ID, res.Basis)
+	}
+
+	var end wiki.EndorseResponse
+	bob.handle(t, "endorse", wiki.EndorseRequest{RevisionID: rev3.Revision.ID, Verdict: "debunk"}, &end)
+
+	viewer.handle(t, "resolveCurrent", wiki.ResolveCurrentRequest{AuthorPubkey: author.pubkey(), DTag: rev1.Revision.DTag}, &res)
+	if res.Revision.ID != rev2.Revision.ID || res.Basis != "newest" {
+		t.Fatalf("resolved %+v (%s), want rev2 newest after rev3's debunk", res.Revision.ID, res.Basis)
+	}
+}

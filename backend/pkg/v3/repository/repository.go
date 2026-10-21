@@ -1254,6 +1254,14 @@ type WikiRepository interface {
 	// EndorsementCounts returns how many distinct labelers currently
 	// endorse vs debunk revision — 0/0 for a revision nobody has labeled.
 	EndorsementCounts(ctx context.Context, revisionID string) (WikiEndorsementCounts, error)
+	// ListEndorsementsByArticle returns every current endorsement verdict
+	// on every revision of the article (authorPubkey, dTag) — the
+	// resolveCurrent read (ADR 0034). Unlike EndorsementCounts it carries
+	// the labeler, because the resolver weighs each endorser in the
+	// viewer's trust graph rather than counting heads. Latest-per-
+	// (revision, labeler) is enforced by the write path, so one row per
+	// verdict is already the current one.
+	ListEndorsementsByArticle(ctx context.Context, authorPubkey, dTag string) ([]WikiEndorsement, error)
 	// Backlinks returns the articles referencing the article
 	// (authorPubkey, dTag): forks of any of its revisions by other
 	// authors, plus other articles whose content wikilinks [[dTag]]

@@ -171,6 +171,19 @@ ON CONFLICT(revision_id, labeler_pubkey) DO UPDATE SET
     created_at = excluded.created_at
 WHERE excluded.created_at > wiki_endorsements.created_at;
 
+-- Current endorsement verdicts for every revision of one article -
+-- resolveCurrent's read (ADR 0034): the resolver needs WHO endorsed,
+-- not just how many, to weigh each labeler in the viewer's trust
+-- graph. UpsertWikiEndorsement's guard keeps the table at one current
+-- verdict per (revision, labeler), so no latest-per-labeler reduction
+-- is needed here.
+-- name: ListWikiEndorsementsByArticle :many
+SELECT e.revision_id, e.labeler_pubkey, e.verdict, e.reason, e.created_at
+FROM wiki_endorsements e
+JOIN wiki_revisions r ON r.id = e.revision_id
+WHERE r.author_pubkey = ? AND r.d_tag = ?
+ORDER BY e.created_at ASC;
+
 -- name: CountWikiEndorsements :one
 -- Per-revision counts, one query per revision: the house no-IN-list idiom
 -- (see CountForPosts in queries/notes.sql). A DAG page is bounded, so

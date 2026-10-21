@@ -67,6 +67,13 @@ const (
 // so the reported set and the dialed set can never disagree.
 const maxConsultedRelays = 2
 
+// trustEndorseFloor is the minimum overall trust an endorser must hold
+// in the viewer's WoT graph for their endorsement to count toward
+// resolveCurrent's trusted-endorsement rule (ADR 0034). 0.5 — the
+// midpoint of [0,1], above the benefit-of-the-doubt a stranger's
+// unknown score resolves to, so "someone you trust" means it.
+const trustEndorseFloor = 0.5
+
 // Wiki is the module. All state is captured once, at Provision, from
 // module.Context — nothing here is constructed or resolved on its own.
 type Wiki struct {
@@ -554,6 +561,27 @@ type AcceptVersionResponse struct {
 	Trust    float64 `json:"trust"`
 }
 
+// ResolveCurrentRequest asks which revision of the article
+// (authorPubkey, dTag) the viewer should see — the module-offered
+// default ADR 0016 always left to callers (every one of which
+// defaulted to newest). The rule is the viewer's own trust graph, per
+// ADR 0034.
+type ResolveCurrentRequest struct {
+	AuthorPubkey string `json:"authorPubkey"`
+	DTag         string `json:"dTag"`
+}
+
+// ResolveCurrentResponse carries the resolved revision and the basis
+// it was chosen on: "trusted-endorsement" (the newest revision at
+// least one trusted endorser endorses), "global-endorsement" (no
+// endorser passes the viewer's floor; the globally most net-endorsed
+// revision), or "newest" (no endorsements exist at all — the old
+// caller default, now server-side).
+type ResolveCurrentResponse struct {
+	Revision repository.WikiRevision `json:"revision"`
+	Basis    string                  `json:"basis"`
+}
+
 func (w *Wiki) Operations() []module.Operation {
 	return []module.Operation{
 		module.Op("publish", w.handlePublish),
@@ -573,6 +601,7 @@ func (w *Wiki) Operations() []module.Operation {
 		module.Op("backlinks", w.handleBacklinks),
 		module.Op("dag", w.handleDag),
 		module.Op("acceptVersion", w.handleAcceptVersion),
+		module.Op("resolveCurrent", w.handleResolveCurrent),
 		module.Op("respondMerge", w.handleRespondMerge),
 		module.Op("mergeInbox", w.handleMergeInbox),
 		module.Op("seedFromPost", w.handleSeedFromPost),
@@ -1147,6 +1176,86 @@ func (w *Wiki) handleAcceptVersion(ctx context.Context, req AcceptVersionRequest
 		}
 	}
 	return AcceptVersionResponse{Accepted: true, Trust: trust}, nil
+}
+
+// handleResolveCurrent answers "which revision of this article should
+// I see" with the viewer's own trust graph (ADR 0034): the newest
+// revision at least one currently-trusted endorser endorses; falling
+// back to the globally most net-endorsed revision when no endorser
+// passes the viewer's floor; falling back to newest when nobody has
+// endorsed anything. A debunk never resolves a revision in any branch —
+// the trusted path requires an endorse verdict, and the global
+// fallback requires positive net endorsement.
+//
+// The trust engine is rehydrated per call — handleDag's own per-read
+// rule — so a trust change takes effect on the next resolve without
+// any invalidation plumbing. Debunked-by-trusted-endorser is not a
+// demotion signal here: a revision without trusted endorsement simply
+// isn't the viewer's current, which is the rule's whole content.
+func (w *Wiki) handleResolveCurrent(ctx context.Context, req ResolveCurrentRequest) (ResolveCurrentResponse, error) {
+	if req.AuthorPubkey == "" || req.DTag == "" {
+		return ResolveCurrentResponse{}, fmt.Errorf("wiki: authorPubkey and dTag are both required")
+	}
+	revisions, err := w.wiki.ListRevisions(ctx, req.AuthorPubkey, req.DTag)
+	if err != nil {
+		return ResolveCurrentResponse{}, err
+	}
+	if len(revisions) == 0 {
+		return ResolveCurrentResponse{}, fmt.Errorf("wiki: no revisions held for article %s/%s", req.AuthorPubkey, req.DTag)
+	}
+	endorsements, err := w.wiki.ListEndorsementsByArticle(ctx, req.AuthorPubkey, req.DTag)
+	if err != nil {
+		return ResolveCurrentResponse{}, err
+	}
+	engine, err := wot.Rehydrate(ctx, w.wotStore)
+	if err != nil {
+		return ResolveCurrentResponse{}, fmt.Errorf("wiki: rehydrate trust graph: %w", err)
+	}
+
+	trustedEndorsed := map[string]bool{}
+	netByRevision := map[string]int{}
+	for _, e := range endorsements {
+		switch e.Verdict {
+		case "endorse":
+			netByRevision[e.RevisionID]++
+			score, _ := engine.GetScore("", e.LabelerPubkey)
+			if score >= trustEndorseFloor {
+				trustedEndorsed[e.RevisionID] = true
+			}
+		case "debunk":
+			netByRevision[e.RevisionID]--
+		}
+	}
+
+	// ListRevisions is oldest-first; walking backwards makes "newest
+	// among the candidates" a first-match return.
+	for i := len(revisions) - 1; i >= 0; i-- {
+		if trustedEndorsed[revisions[i].ID] {
+			return ResolveCurrentResponse{Revision: revisions[i], Basis: "trusted-endorsement"}, nil
+		}
+	}
+	// Global fallback: most net endorsement wins, newest breaks ties
+	// (strict > keeps the later-walked, i.e. newer, revision on a tie).
+	bestNet, bestIdx := 0, -1
+	for i := len(revisions) - 1; i >= 0; i-- {
+		if netByRevision[revisions[i].ID] > bestNet {
+			bestNet, bestIdx = netByRevision[revisions[i].ID], i
+		}
+	}
+	if bestIdx >= 0 {
+		return ResolveCurrentResponse{Revision: revisions[bestIdx], Basis: "global-endorsement"}, nil
+	}
+	// Newest fallback (no net-positive endorsement anywhere): the old
+	// caller default, minus net-debunked revisions — a debunk-only
+	// newest revision is never the viewer's current while an older
+	// non-debunked one exists. If every revision is net-debunked,
+	// something must still render: newest overall.
+	for i := len(revisions) - 1; i >= 0; i-- {
+		if netByRevision[revisions[i].ID] >= 0 {
+			return ResolveCurrentResponse{Revision: revisions[i], Basis: "newest"}, nil
+		}
+	}
+	return ResolveCurrentResponse{Revision: revisions[len(revisions)-1], Basis: "newest"}, nil
 }
 
 // handleRespondMerge signs and publishes the target author's verdict on
