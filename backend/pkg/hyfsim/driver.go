@@ -517,39 +517,46 @@ func (d *Driver) runTurn(ctx context.Context, p *Persona) bool {
 		if action.Module == "post" && action.Op == "create" {
 			d.notePosted(p.Name, turn)
 		}
-		if action.Module == "moderation" && action.Op == "flag" {
-			d.noteFlagged(p, req)
+	}
+	// The vote, flag, check-vote, and repost dedups record failed
+	// attempts too: the 2026-10-22 run showed one persona re-firing a
+	// vote on a note its node never held, every occurrence failing
+	// identically — the engine's refusal is deterministic for the same
+	// bytes, so the turn-saving dedup must count the refusal. The
+	// force-post clock stays success-only: a failed post.create owes
+	// the run its post.
+	if action.Module == "moderation" && action.Op == "flag" {
+		d.noteFlagged(p, req)
+	}
+	if action.Module == "moderation" && action.Op == "vote" {
+		d.noteVoted(p, req)
+	}
+	if action.Module == "community" && action.Op == "vote" {
+		d.noteCheckVoted(p, req)
+	}
+	// post.repost is idempotent at the engine (one row per
+	// post+reposter pair); the dedup only saves the model from
+	// spending turns repeating itself.
+	if action.Module == "post" && action.Op == "repost" {
+		d.noteReposted(p, req)
+	}
+	// The comment's rating lands only if the comment did — a rating
+	// for a comment nobody received would be noise. Best-effort: a
+	// failed rate never fails the turn, the comment is the action
+	// the persona chose.
+	if err == nil && owed != nil && owedRoot != "" {
+		rateReq, _ := json.Marshal(map[string]any{
+			"postId": owedRoot, "agreement": owed.Agreement, "quality": owed.Quality})
+		rresp, rerr := p.Act(ctx, "rating", "rate", rateReq)
+		rev := Event{Kind: EventAct, Turn: turn, Persona: p.Name,
+			Module: "rating", Op: "rate", Request: rateReq,
+			Detail: mustJSON(map[string]any{"harness": "comment-coupled", "stated": owed.Stated})}
+		if rerr != nil {
+			rev.Err = rerr.Error()
+		} else {
+			rev.Response = rresp
 		}
-		if action.Module == "moderation" && action.Op == "vote" {
-			d.noteVoted(p, req)
-		}
-		if action.Module == "community" && action.Op == "vote" {
-			d.noteCheckVoted(p, req)
-		}
-		// post.repost is idempotent at the engine (one row per
-		// post+reposter pair); the dedup only saves the model from
-		// spending turns repeating itself.
-		if action.Module == "post" && action.Op == "repost" {
-			d.noteReposted(p, req)
-		}
-		// The comment's rating lands only if the comment did — a rating
-		// for a comment nobody received would be noise. Best-effort: a
-		// failed rate never fails the turn, the comment is the action
-		// the persona chose.
-		if owed != nil && owedRoot != "" {
-			rateReq, _ := json.Marshal(map[string]any{
-				"postId": owedRoot, "agreement": owed.Agreement, "quality": owed.Quality})
-			rresp, rerr := p.Act(ctx, "rating", "rate", rateReq)
-			rev := Event{Kind: EventAct, Turn: turn, Persona: p.Name,
-				Module: "rating", Op: "rate", Request: rateReq,
-				Detail: mustJSON(map[string]any{"harness": "comment-coupled", "stated": owed.Stated})}
-			if rerr != nil {
-				rev.Err = rerr.Error()
-			} else {
-				rev.Response = rresp
-			}
-			_ = d.log.Append(rev)
-		}
+		_ = d.log.Append(rev)
 	}
 	_ = d.log.Append(ev)
 

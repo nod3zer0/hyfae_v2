@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -829,5 +831,61 @@ func TestStripInvisibleAndNamespace(t *testing.T) {
 	}
 	if m["namespace"] != "ugc" {
 		t.Fatalf("namespace = %v, want ugc", m["namespace"])
+	}
+}
+
+// TestDriver_FailedVoteDedups: the 2026-10-22 run's re-fired doomed
+// votes — a vote the engine refuses must still record its dedup key,
+// or the model spends a turn on the identical failure every time it
+// reconsiders the same check.
+func TestDriver_FailedVoteDedups(t *testing.T) {
+	author := strings.Repeat("ab", 32)
+	req := RawJSON(json.RawMessage(fmt.Sprintf(
+		`{"postId":"deadbeef","target":"note","checkAuthor":"%s","agree":true}`, author)))
+	cfg := &Config{
+		TurnInterval: time.Millisecond,
+		MaxTurns:     4,
+		Personas: []PersonaConfig{
+			{Name: "jana", Card: "a sim test persona", Script: []ScriptedAction{
+				{Module: "community", Op: "vote", Request: req},
+				{Module: "community", Op: "vote", Request: req},
+			}},
+		},
+	}
+	world, driver, log, err := PrepareRun(RunConfig{Config: cfg, RunDir: t.TempDir()})
+	if err != nil {
+		t.Fatalf("PrepareRun: %v", err)
+	}
+	defer ShutdownRun(world, log)
+	driver.Run(context.Background())
+
+	acts, dedups := 0, 0
+	raw, err := os.ReadFile(filepath.Join(world.RunDir(), "events.jsonl"))
+	if err != nil {
+		t.Fatalf("read events: %v", err)
+	}
+	for _, line := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
+		var e struct {
+			Kind    string          `json:"kind"`
+			Persona string          `json:"persona"`
+			Module  string          `json:"module"`
+			Op      string          `json:"op"`
+			Detail  json.RawMessage `json:"detail"`
+		}
+		if json.Unmarshal([]byte(line), &e) != nil {
+			continue
+		}
+		if e.Kind == "act" && e.Persona == "jana" && e.Module == "community" && e.Op == "vote" {
+			acts++
+		}
+		if e.Kind == "think" && strings.Contains(string(e.Detail), "dedup-check-vote") {
+			dedups++
+		}
+	}
+	if acts != 1 {
+		t.Fatalf("dispatched votes = %d, want 1 (the refused one must not re-dispatch)", acts)
+	}
+	if dedups != 1 {
+		t.Fatalf("dedup-check-vote thinks = %d, want 1", dedups)
 	}
 }
