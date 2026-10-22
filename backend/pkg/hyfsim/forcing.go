@@ -509,7 +509,8 @@ func resolveEndorseVerdict(module, op string, req json.RawMessage) json.RawMessa
 func endorseSynonym(s string) string {
 	switch strings.ToLower(strings.TrimSpace(s)) {
 	case "true", "valid", "validate", "support", "supports", "agree", "agrees",
-		"confirm", "confirmed", "accurate", "correct", "uphold", "yes":
+		"confirm", "confirmed", "accurate", "correct", "uphold", "yes",
+		"accept", "accepted":
 		return "endorse"
 	case "false", "invalid", "dispute", "disputes", "disagree", "disagrees",
 		"inaccurate", "incorrect", "wrong", "reject", "contested", "no":
