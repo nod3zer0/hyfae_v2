@@ -780,3 +780,16 @@ func TestCoerceRequestModerationVoteNamespace(t *testing.T) {
 		t.Fatalf("valid vote rewritten: %s", out)
 	}
 }
+
+// The 2026-10-22 pre-dawn segment added the checker register's
+// "unsupported" (and its antonym).
+func TestEndorseSynonymUnsupported(t *testing.T) {
+	for in, want := range map[string]string{
+		`{"revisionId":"r1","verdict":"unsupported"}`: `{"revisionId":"r1","verdict":"debunk"}`,
+		`{"revisionId":"r1","verdict":"supported"}`:  `{"revisionId":"r1","verdict":"endorse"}`,
+	} {
+		if out := string(resolveEndorseVerdict("wiki", "endorse", json.RawMessage(in))); out != want {
+			t.Errorf("resolveEndorseVerdict(%s) = %s, want %s", in, out, want)
+		}
+	}
+}
