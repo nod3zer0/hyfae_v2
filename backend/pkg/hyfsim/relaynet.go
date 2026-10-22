@@ -64,8 +64,12 @@ func startRelayFabric(n int) (*relayFabric, error) {
 	return f, nil
 }
 
-// relayFor is persona idx's home hub (round-robin over the fabric).
-func (f *relayFabric) relayFor(idx int) network.Relay {
+// homeFor is persona (name, idx)'s hub: the config's deliberate pin
+// when it has one, round-robin over the fabric otherwise.
+func (f *relayFabric) homeFor(cfg *Config, name string, idx int) network.Relay {
+	if hub, ok := cfg.RelayPins[name]; ok {
+		return f.relays[hub%len(f.relays)]
+	}
 	return f.relays[idx%len(f.relays)]
 }
 

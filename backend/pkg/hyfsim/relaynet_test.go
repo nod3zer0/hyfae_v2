@@ -3,6 +3,8 @@ package hyfsim
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -90,6 +92,16 @@ func TestConfigNetValidation(t *testing.T) {
 	if err := bad.Validate(); err == nil || !strings.Contains(err.Error(), "net") {
 		t.Fatalf("net: real: Validate error = %v, want it to name net", err)
 	}
+	ghost := &Config{Personas: []PersonaConfig{{Name: "a"}}, Net: "relay",
+		RelayPins: map[string]int{"nobody": 0}}
+	if err := ghost.Validate(); err == nil || !strings.Contains(err.Error(), "relayPin") {
+		t.Fatalf("relayPin on unknown persona: Validate error = %v, want it to name relayPin", err)
+	}
+	oob := &Config{Personas: []PersonaConfig{{Name: "a"}}, Net: "relay",
+		RelayPins: map[string]int{"a": 5}}
+	if err := oob.Validate(); err == nil || !strings.Contains(err.Error(), "outside") {
+		t.Fatalf("relayPin hub out of range: Validate error = %v, want it to name the fabric bound", err)
+	}
 	ok := &Config{Personas: []PersonaConfig{{Name: "a"}}, Net: "relay", Relays: 3}
 	if err := ok.Validate(); err != nil {
 		t.Fatalf("net: relay config rejected: %v", err)
@@ -99,6 +111,155 @@ func TestConfigNetValidation(t *testing.T) {
 	}
 	if got := (&Config{}).relayCount(); got != 2 {
 		t.Fatalf("default relayCount = %d, want 2", got)
+	}
+}
+
+// TestRelayDefaultTopologyTemplate parses the shipped default topology
+// (cmd/hyfsim/relaydefault.yaml) through the real loader: it must be a
+// valid 3-hub relay config over the factcheck cast, and the bridge
+// pins must actually make some seed follow edge cross hubs — a
+// topology where everyone follows their own hub measures nothing.
+func TestRelayDefaultTopologyTemplate(t *testing.T) {
+	cfg, err := LoadConfig(filepath.Join("..", "..", "cmd", "hyfsim", "relaydefault.yaml"))
+	if err != nil {
+		t.Fatalf("relaydefault.yaml: %v", err)
+	}
+	if !cfg.relayMode() || cfg.relayCount() != 3 {
+		t.Fatalf("template is not a 3-hub relay config (net=%q relays=%d)", cfg.Net, cfg.Relays)
+	}
+	if len(cfg.Personas) != 50 {
+		t.Fatalf("template cast = %d personas, want the factcheck cast's 50", len(cfg.Personas))
+	}
+	hubOf := func(name string) int {
+		for i := range cfg.Personas {
+			if personaName(cfg, i) == name {
+				if h, ok := cfg.RelayPins[name]; ok {
+					return h
+				}
+				return i % cfg.relayCount()
+			}
+		}
+		t.Fatalf("seedFollow references persona %q absent from the cast", name)
+		return -1
+	}
+	if h := hubOf("petr"); h != 2 {
+		t.Fatalf("bridge persona petr pinned to hub %d, want 2", h)
+	}
+	crossing := 0
+	for _, edge := range cfg.SeedFollows {
+		if hubOf(edge[0]) != hubOf(edge[1]) {
+			crossing++
+		}
+	}
+	if crossing == 0 {
+		t.Fatal("no seed follow edge crosses hubs: the default topology never exercises cross-relay delivery")
+	}
+}
+
+// TestFabricHomeForPins pins the ticket-02 topology rule: a named pin
+// places that persona on its hub, everyone else round-robins.
+func TestFabricHomeForPins(t *testing.T) {
+	f, err := startRelayFabric(3)
+	if err != nil {
+		t.Fatalf("startRelayFabric: %v", err)
+	}
+	defer f.Close()
+	cfg := &Config{Net: "relay", Relays: 3, RelayPins: map[string]int{"bridgey": 2}}
+	if got := f.homeFor(cfg, "bridgey", 0); got.ID != f.relays[2].ID {
+		t.Fatalf("pinned persona home = %s, want hub 2 (%s)", got.ID, f.relays[2].ID)
+	}
+	if got := f.homeFor(cfg, "unpinned", 1); got.ID != f.relays[1].ID {
+		t.Fatalf("unpinned persona home = %s, want round-robin hub 1 (%s)", got.ID, f.relays[1].ID)
+	}
+}
+
+// TestRelayFabric_ReportSection is ticket 02's second test: a scripted
+// run over the fabric renders the relay section with populated hub
+// ledgers, follow-driven coverage, and lag numbers that are sane
+// (never-sighted reads -1, sighted reads non-negative).
+func TestRelayFabric_ReportSection(t *testing.T) {
+	cfg := &Config{
+		Net:          "relay",
+		Relays:       2,
+		MaxTurns:     4,
+		TurnInterval: 5 * time.Millisecond,
+		// Snapshot on every boundary so the crossings section has
+		// sightings to measure lag against even in a four-turn run.
+		SnapshotEvery: 1,
+		Personas: []PersonaConfig{
+			{Name: "alice", Card: "relay report test", Script: []ScriptedAction{
+				{Module: "post", Op: "create", Request: jsonBytes(t,
+					map[string]any{"content": "alice hub-side post", "tags": []string{"sim"}})},
+			}},
+			{Name: "bob", Card: "relay report test", Script: []ScriptedAction{
+				{Module: "post", Op: "create", Request: jsonBytes(t,
+					map[string]any{"content": "bob hub-side post", "tags": []string{"sim"}})},
+			}},
+		},
+		SeedFollows: [][2]string{{"alice", "bob"}, {"bob", "alice"}},
+	}
+	runDir := t.TempDir()
+	world, driver, log, err := PrepareRun(RunConfig{Config: cfg, RunDir: runDir})
+	if err != nil {
+		t.Fatalf("PrepareRun: %v", err)
+	}
+	driver.Run(context.Background())
+	// The report reads live stores — write it before the shutdown.
+	if err := WriteReport(context.Background(), world, cfg, runDir); err != nil {
+		t.Fatalf("WriteReport: %v", err)
+	}
+	ShutdownRun(world, log)
+
+	b, err := os.ReadFile(filepath.Join(runDir, "metrics.json"))
+	if err != nil {
+		t.Fatalf("read metrics: %v", err)
+	}
+	var m Metrics
+	if err := json.Unmarshal(b, &m); err != nil {
+		t.Fatalf("unmarshal metrics: %v", err)
+	}
+	if m.Relay == nil {
+		t.Fatal("metrics.relay nil on a net: relay run")
+	}
+	if len(m.Relay.Hubs) != 2 {
+		t.Fatalf("relay hubs = %d, want the configured 2", len(m.Relay.Hubs))
+	}
+	// Each persona posted on its own hub (round-robin: alice hub 0,
+	// bob hub 1), so every hub's ledger shows at least one post.
+	for _, h := range m.Relay.Hubs {
+		if h.Posts < 1 {
+			t.Fatalf("hub %s ledger shows %d posts, want at least 1 — a persona's own publish never reached its pinned hub", h.URL, h.Posts)
+		}
+	}
+	// Follow-driven coverage: alice follows bob, whose seeded outbox
+	// fact the view still holds at report time — her full audience is
+	// addressable.
+	cov, ok := m.Relay.Coverage["alice"]
+	if !ok {
+		t.Fatal("no coverage entry for alice")
+	}
+	if cov.TotalFollows != 1 || cov.ReachableFollows != 1 {
+		t.Fatalf("alice coverage = %d/%d, want 1/1 — the seeded outbox fact did not reach the coverage read",
+			cov.ReachableFollows, cov.TotalFollows)
+	}
+	// Cross-hub lag sanity: -1 (never sighted) or >= 0 (sighting turn
+	// minus authoring turn). The scripted run may or may not snapshot
+	// between publish and sighting — both readings are honest, a
+	// negative lag is not.
+	for _, cr := range m.Relay.Crossings {
+		for viewer, lag := range cr.LagByViewer {
+			if lag < -1 {
+				t.Fatalf("post %s viewer %s lag = %d, want -1 or >= 0", cr.Post[:8], viewer, lag)
+			}
+		}
+	}
+
+	md, err := os.ReadFile(filepath.Join(runDir, "report.md"))
+	if err != nil {
+		t.Fatalf("read report: %v", err)
+	}
+	if !strings.Contains(string(md), "## Relay fabric") {
+		t.Fatal("report.md missing the relay section")
 	}
 }
 

@@ -196,7 +196,7 @@ func newPersona(cfg *Config, idx int, runDir string, net *enginetest.FakeNetwork
 	)
 	follows := social.NewFollowGraph()
 	if fabric != nil {
-		home = fabric.relayFor(idx)
+		home = fabric.homeFor(cfg, name, idx)
 		stack, err = newRelayStack(id.Signer.Pubkey(), home)
 		if err != nil {
 			store.Close()

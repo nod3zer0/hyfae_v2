@@ -76,6 +76,11 @@ type Metrics struct {
 	// whether the wiki revision loop actually notified anyone.
 	FactChecks FactChecks `json:"factChecks"`
 
+	// Relay: the net: relay fabric section (hub stores, per-persona
+	// coverage, cross-hub lag, cross-hub attachments). nil on the
+	// FakeNetwork wire — no fabric exists to measure there.
+	Relay *RelayFabric `json:"relay,omitempty"`
+
 	Invariants Invariants `json:"invariants"`
 }
 
@@ -955,6 +960,8 @@ func buildMetrics(ctx context.Context, world *World, cfg *Config, runDir string)
 	fc.RevisedNotifications = revisedNots
 	m.FactChecks = fc
 
+	m.Relay = buildRelayMetrics(ctx, world, events, snaps)
+
 	// Run bookends: first and last logged timestamps.
 	if len(events) > 0 {
 		m.Started = events[0].Time
@@ -1214,6 +1221,8 @@ func renderReport(m *Metrics, cfg *Config) string {
 			sb.WriteString("\n")
 		}
 	}
+
+	sb.WriteString(renderRelay(m))
 
 	sb.WriteString("\n## Invariants\n\n")
 	if m.Invariants.NanTrust {

@@ -87,9 +87,16 @@ type Config struct {
 	Net string `yaml:"net,omitempty" json:"net,omitempty"`
 
 	// Relays is how many localrelay hubs the "relay" fabric starts
-	// (0 means the default, 2); personas pin round-robin by index.
-	// Ignored on the fake wire.
+	// (0 means the default, 2); personas pin round-robin by index
+	// unless RelayPins says otherwise. Ignored on the fake wire.
 	Relays int `yaml:"relays,omitempty" json:"relays,omitempty"`
+
+	// RelayPins places the cast on the fabric deliberately: persona
+	// name → hub index (0-based, must be < relays). The default
+	// topology (two community relays plus a bridge) is a RelayPins map
+	// over the factcheck cast — cmd/hyfsim/relaydefault.yaml — not a
+	// code path. Unpinned personas round-robin.
+	RelayPins map[string]int `yaml:"relayPins,omitempty" json:"relayPins,omitempty"`
 }
 
 // Topic is one contested topic with its named stances — a subject
@@ -348,6 +355,14 @@ func (c *Config) Validate() error {
 			if !seen[name] {
 				return fmt.Errorf("hyfsim: seedFollow references unknown persona %q", name)
 			}
+		}
+	}
+	for name, hub := range c.RelayPins {
+		if !seen[name] {
+			return fmt.Errorf("hyfsim: relayPin references unknown persona %q", name)
+		}
+		if hub < 0 || hub >= c.relayCount() {
+			return fmt.Errorf("hyfsim: relayPin %q -> hub %d is outside the %d-hub fabric", name, hub, c.relayCount())
 		}
 	}
 	reg := c.beatRegistries()

@@ -17,6 +17,16 @@ type LocalRelay struct {
 	relay  *khatru.Relay
 	server *http.Server
 	URL    string
+	store  *slicestore.SliceStore
+}
+
+// Count reports how many events the relay's store currently holds for
+// filter — the hyfsim relay-fabric report's per-hub stored-event
+// numbers (relay-topology ticket 02): a hub holding zero of some kind is
+// direct evidence that kind never crossed to this hub, which no client
+// view alone can distinguish from "the client never looked".
+func (lr *LocalRelay) Count(ctx context.Context, filter nostr.Filter) (int64, error) {
+	return lr.store.CountEvents(ctx, filter)
 }
 
 func Start(addr string) (*LocalRelay, error) {
@@ -67,6 +77,7 @@ func Start(addr string) (*LocalRelay, error) {
 		relay:  rl,
 		server: srv,
 		URL:    wsURL,
+		store:  store,
 	}, nil
 }
 
