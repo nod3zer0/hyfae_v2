@@ -1030,3 +1030,105 @@ func TestRepairPubkey(t *testing.T) {
 		t.Fatalf("short prefix must not resolve, got %q", got)
 	}
 }
+
+// TestResolveMergeFieldsByForkLineage: factcheck2 cast seven forks and
+// proposed zero merges — proposeMerge demands four ids (target author,
+// dTag, base revision, proposed revision), and a persona that forked an
+// article turns ago cannot name the revision it forked from. The
+// resolver rebuilds what the fork lineage already records: the oldest
+// held revision under the dTag is the fork, its ForkOf is the base, the
+// newest is what is on offer.
+func TestResolveMergeFieldsByForkLineage(t *testing.T) {
+	cfg := &Config{
+		TurnInterval: time.Millisecond,
+		MaxTurns:     4,
+		Personas: []PersonaConfig{
+			{Name: "alice", Card: "a sim test persona"},
+			{Name: "hana", Card: "debunker persona"},
+		},
+		SeedFollows: [][2]string{{"alice", "hana"}},
+	}
+	world, driver, log, err := PrepareRun(RunConfig{Config: cfg, RunDir: t.TempDir()})
+	if err != nil {
+		t.Fatalf("PrepareRun: %v", err)
+	}
+	defer ShutdownRun(world, log)
+	driver.Run(context.Background())
+
+	alice, hana := world.Persona("alice"), world.Persona("hana")
+	ctx := context.Background()
+
+	var pub struct {
+		Revision struct {
+			ID string `json:"id"`
+		} `json:"revision"`
+	}
+	if err := hana.ActJSON(ctx, "wiki", "publish", map[string]any{
+		"dTag": "atlas", "title": "Atlas", "content": "the article body", "tags": []string{"health"},
+	}, &pub); err != nil {
+		t.Fatalf("hana publishes: %v", err)
+	}
+	var fork struct {
+		Revision struct {
+			ID string `json:"id"`
+		} `json:"revision"`
+	}
+	if err := alice.ActJSON(ctx, "wiki", "fork", map[string]any{
+		"sourceRevisionId": pub.Revision.ID, "dTag": "atlas", "title": "Atlas",
+		"content": "the article body, copied",
+	}, &fork); err != nil {
+		t.Fatalf("alice forks: %v", err)
+	}
+	// Lineage is created_at-ordered and event timestamps are seconds,
+	// so the revision must land a second after the fork to be newest.
+	time.Sleep(1100 * time.Millisecond)
+	var rev struct {
+		Revision struct {
+			ID string `json:"id"`
+		} `json:"revision"`
+	}
+	if err := alice.ActJSON(ctx, "wiki", "publish", map[string]any{
+		"dTag": "atlas", "title": "Atlas", "content": "the article body, improved with sources",
+	}, &rev); err != nil {
+		t.Fatalf("alice revises her copy: %v", err)
+	}
+
+	// The model's shape: the target's name, the dTag, a message - the
+	// two revision ids rebuilt from the lineage, not carried.
+	got := driver.resolveMergeFields(ctx, alice, "wiki", "proposeMerge", json.RawMessage(
+		`{"author":"hana","dTag":"atlas","message":"added the cited sources"}`))
+	var m map[string]any
+	if err := json.Unmarshal(got, &m); err != nil {
+		t.Fatalf("resolved request is not JSON: %s", got)
+	}
+	if m["targetAuthorPubkey"] != hana.Pubkey() {
+		t.Fatalf("targetAuthorPubkey = %v, want hana's pubkey", m["targetAuthorPubkey"])
+	}
+	if m["baseRevisionId"] != pub.Revision.ID {
+		t.Fatalf("baseRevisionId = %v, want the forked-from %s", m["baseRevisionId"], pub.Revision.ID)
+	}
+	if m["proposedRevisionId"] != rev.Revision.ID {
+		t.Fatalf("proposedRevisionId = %v, want alice's newest %s", m["proposedRevisionId"], rev.Revision.ID)
+	}
+
+	// The reshaped proposal must survive the engine's lineage check and
+	// surface as pending in the target's inbox.
+	if _, err := alice.Act(ctx, "wiki", "proposeMerge", got); err != nil {
+		t.Fatalf("by-lineage proposeMerge failed at the engine: %v (req %s)", err, got)
+	}
+	var inbox struct {
+		Incoming []struct {
+			Verdict      string `json:"verdict"`
+			MergeRequest struct {
+				ProposerPubkey string `json:"proposerPubkey"`
+			} `json:"mergeRequest"`
+		} `json:"incoming"`
+	}
+	if err := hana.ActJSON(ctx, "wiki", "mergeInbox", map[string]any{}, &inbox); err != nil {
+		t.Fatalf("hana mergeInbox: %v", err)
+	}
+	if len(inbox.Incoming) != 1 || inbox.Incoming[0].MergeRequest.ProposerPubkey != alice.Pubkey() ||
+		inbox.Incoming[0].Verdict != "pending" {
+		t.Fatalf("merge request not in hana's inbox as pending from alice: %+v", inbox.Incoming)
+	}
+}

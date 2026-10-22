@@ -410,6 +410,7 @@ func (d *Driver) runTurn(ctx context.Context, p *Persona) bool {
 		// dTag, and a carried revision id is ground truth over
 		// mismatched names.
 		action.Request = RawJSON(d.resolveAttachFields(ctx, p, action.Module, action.Op, json.RawMessage(action.Request)))
+		action.Request = RawJSON(d.resolveMergeFields(ctx, p, action.Module, action.Op, json.RawMessage(action.Request)))
 		// wiki.endorse's verdict gets its bools and synonyms coerced
 		// (forcing.go) — true is a verdict, not a string field.
 		action.Request = RawJSON(resolveEndorseVerdict(action.Module, action.Op, json.RawMessage(action.Request)))

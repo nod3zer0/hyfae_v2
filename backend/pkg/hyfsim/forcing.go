@@ -561,6 +561,77 @@ func (d *Driver) resolveAttachFields(ctx context.Context, p *Persona, module, op
 	return out
 }
 
+// resolveMergeFields fills a wiki.proposeMerge from what a persona can
+// actually name: the target article's author and dTag. The engine's
+// lineage rule (validateMergeLineage) wants two revision ids — the base
+// in the target article and the proposer's own revision descending from
+// it — and the persona's own fork carries exactly that shape: the
+// oldest revision of their copy is a fork whose ForkOf names the source
+// revision, so base and proposed resolve deterministically from
+// ListRevisions(self, dTag). No fork of that dTag, nothing to resolve:
+// the proposal passes through and fails honestly, and the prompt says
+// fork-first. factcheck2 cast zero merge proposals in 6190 turns — the
+// ids were the whole barrier, as they were for forks before their fix.
+func (d *Driver) resolveMergeFields(ctx context.Context, p *Persona, module, op string, req json.RawMessage) json.RawMessage {
+	if module != "wiki" || op != "proposeMerge" {
+		return req
+	}
+	var m map[string]any
+	if json.Unmarshal(req, &m) != nil {
+		return req
+	}
+	changed := false
+	// Name aliases: models write "author"/"dTag" the way the fork
+	// example teaches, not the engine's targetAuthorPubkey/targetDTag.
+	if s, _ := m["targetAuthorPubkey"].(string); s == "" {
+		if a, _ := m["author"].(string); a != "" {
+			m["targetAuthorPubkey"] = a
+			changed = true
+		}
+	}
+	if s, _ := m["targetDTag"].(string); s == "" {
+		if a, _ := m["dTag"].(string); a != "" {
+			m["targetDTag"] = a
+			changed = true
+		}
+	}
+	if name, _ := m["targetAuthorPubkey"].(string); name != "" {
+		pk := d.world.personaPubkey(name)
+		if pk == "" {
+			pk = d.world.repairPubkey(name)
+		}
+		if pk != "" && pk != name {
+			m["targetAuthorPubkey"] = pk
+			changed = true
+		}
+	}
+	st := p.Store()
+	target, _ := m["targetAuthorPubkey"].(string)
+	dTag, _ := m["targetDTag"].(string)
+	base, _ := m["baseRevisionId"].(string)
+	proposed, _ := m["proposedRevisionId"].(string)
+	if st != nil && target != "" && dTag != "" && (base == "" || proposed == "") {
+		if own, err := st.Wiki().ListRevisions(ctx, p.Pubkey(), dTag); err == nil && len(own) > 0 && own[0].ForkOf != "" {
+			if base == "" {
+				m["baseRevisionId"] = own[0].ForkOf
+				changed = true
+			}
+			if proposed == "" {
+				m["proposedRevisionId"] = own[len(own)-1].ID
+				changed = true
+			}
+		}
+	}
+	if !changed {
+		return req
+	}
+	out, err := json.Marshal(m)
+	if err != nil {
+		return req
+	}
+	return out
+}
+
 // resolveEndorseVerdict repairs a wiki.endorse verdict the engine will
 // accept: the prompt says "endorse" or "debunk", the model answers
 // true, "valid", "support" — the same value confusion the coerced
