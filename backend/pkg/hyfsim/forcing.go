@@ -608,7 +608,8 @@ func endorseSynonym(s string) string {
 	switch strings.ToLower(strings.TrimSpace(s)) {
 	case "true", "valid", "validate", "support", "supports", "agree", "agrees",
 		"confirm", "confirmed", "accurate", "correct", "uphold", "yes",
-		"accept", "accepted", "supported", "well-sourced", "sourced":
+		"accept", "accepted", "supported", "well-sourced", "sourced",
+		"prominent", "verified":
 		return "endorse"
 	case "false", "invalid", "dispute", "disputes", "disagree", "disagrees",
 		"inaccurate", "incorrect", "wrong", "reject", "contested", "no",

@@ -752,8 +752,10 @@ func TestResolveCheckFieldsBackfillsArticleDTag(t *testing.T) {
 // The 2026-10-22 run added "accept" to the observed synonyms.
 func TestEndorseSynonymAccept(t *testing.T) {
 	for in, want := range map[string]string{
-		`{"revisionId":"r1","verdict":"accept"}`:   `{"revisionId":"r1","verdict":"endorse"}`,
-		`{"revisionId":"r1","verdict":"Accepted"}`: `{"revisionId":"r1","verdict":"endorse"}`,
+		`{"revisionId":"r1","verdict":"accept"}`:    `{"revisionId":"r1","verdict":"endorse"}`,
+		`{"revisionId":"r1","verdict":"Accepted"}`:  `{"revisionId":"r1","verdict":"endorse"}`,
+		`{"revisionId":"r1","verdict":"prominent"}`: `{"revisionId":"r1","verdict":"endorse"}`,
+		`{"revisionId":"r1","verdict":"verified"}`:  `{"revisionId":"r1","verdict":"endorse"}`,
 	} {
 		if out := string(resolveEndorseVerdict("wiki", "endorse", json.RawMessage(in))); out != want {
 			t.Errorf("resolveEndorseVerdict(%s) = %s, want %s", in, out, want)
