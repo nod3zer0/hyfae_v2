@@ -483,10 +483,11 @@ func TestCommunity_DisagreeSinksAnAttachment(t *testing.T) {
 
 	postID := publishPost(t, alice, "a post needing context")
 
-	// The article, attached on the viewer's node and on each voter's
-	// node — attachment rows are node-local (each node its own
-	// attacher pubkey), which is exactly why the tally keys on the
-	// article coordinates, not the attacher.
+	// The article, attached from three nodes: federation (ADR 0035)
+	// delivers all three attacher rows to every node, which is exactly
+	// why the tally keys on the article coordinates rather than the
+	// attacher — and why the read collapses same-article rows into the
+	// one card this test counts.
 	ctx := context.Background()
 	for _, u := range []*user{dave, frank, gina} {
 		rev := repository.WikiRevision{

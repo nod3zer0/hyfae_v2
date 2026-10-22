@@ -1340,6 +1340,153 @@ func TestPost_AttachContextRejectsAnUnknownPost(t *testing.T) {
 	}
 }
 
+// TestPost_AttachedContextFederates (ADR 0035): an attachment is a
+// signed kind:30007 event, so a post's readers meet the checks other
+// people attached. Before federation the row never left the attacher's
+// node — factcheck2 measured a claim post with 22 exposures and zero
+// visible attachments for exactly this reason.
+func TestPost_AttachedContextFederates(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+
+	var created post.CreateResponse
+	alice.handle(t, "create", post.CreateRequest{Content: "grains are modern poison", Tags: []string{"health"}}, &created)
+
+	// bob's own article, held on bob's node; alice's post reached bob's
+	// node with the kind:1 federation the posts subscription already
+	// does, so bob can attach to it.
+	rev := repository.WikiRevision{
+		ID: "rev-1", DTag: "grains", Title: "Grains", Content: "the evidence",
+		AuthorPubkey: bob.pubkey(), CreatedAt: 1000,
+	}
+	if err := bob.store.Wiki().SaveRevision(context.Background(), rev); err != nil {
+		t.Fatalf("save revision: %v", err)
+	}
+
+	var attached post.AttachContextResponse
+	bob.handle(t, "attachContext", post.AttachContextRequest{
+		PostID: created.Note.ID, AuthorPubkey: bob.pubkey(), DTag: rev.DTag, RevisionID: rev.ID,
+	}, &attached)
+	if !attached.Attached || !attached.Published {
+		t.Fatalf("attachContext = %+v, want attached and published", attached)
+	}
+
+	// The post author's node ingested the event: alice's read shows
+	// bob's attachment, attributed to bob.
+	var got post.GetContextResponse
+	alice.handle(t, "getContext", post.GetContextRequest{PostID: created.Note.ID}, &got)
+	if len(got.Contexts) != 1 || got.Contexts[0].Context.AttacherPubkey != bob.pubkey() {
+		t.Fatalf("alice's contexts = %+v, want bob's one federated attachment", got.Contexts)
+	}
+
+	// And on bob's own node exactly one row stands: his own echo meets
+	// the attached_at guard and changes nothing, the community-note
+	// echo shape.
+	var bobGot post.GetContextResponse
+	bob.handle(t, "getContext", post.GetContextRequest{PostID: created.Note.ID}, &bobGot)
+	if len(bobGot.Contexts) != 1 {
+		t.Fatalf("attacher's own contexts = %+v, want exactly one", bobGot.Contexts)
+	}
+}
+
+// TestPost_AttachedContextCollapsesToOneCardPerArticle: the same
+// article attached from two nodes reaches the reader as two attacher
+// rows (federation, ADR 0035) and renders as one card — through the
+// attacher this reader trusts more.
+func TestPost_AttachedContextCollapsesToOneCardPerArticle(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net) // post author
+	bob := newUser(t, net)   // article author and first attacher
+	carol := newUser(t, net) // second attacher
+	dave := newUser(t, net)  // the scored viewer
+
+	var created post.CreateResponse
+	alice.handle(t, "create", post.CreateRequest{Content: "a crowded claim", Tags: []string{"health"}}, &created)
+
+	rev := repository.WikiRevision{
+		ID: "rev-1", DTag: "grains", Title: "Grains", Content: "the evidence",
+		AuthorPubkey: bob.pubkey(), CreatedAt: 1000,
+	}
+	for _, u := range []*user{bob, carol, dave} {
+		if err := u.store.Wiki().SaveRevision(context.Background(), rev); err != nil {
+			t.Fatalf("save revision: %v", err)
+		}
+	}
+	for _, u := range []*user{bob, carol} {
+		var attached post.AttachContextResponse
+		u.handle(t, "attachContext", post.AttachContextRequest{
+			PostID: created.Note.ID, AuthorPubkey: bob.pubkey(), DTag: rev.DTag, RevisionID: rev.ID,
+		}, &attached)
+		if !attached.Attached || !attached.Published {
+			t.Fatalf("attachContext = %+v, want attached and published", attached)
+		}
+	}
+
+	ctx := context.Background()
+	if err := dave.store.WoT().SaveSelfRating(ctx, "", carol.pubkey(), 0.8); err != nil {
+		t.Fatalf("save trust carol: %v", err)
+	}
+	if err := dave.store.WoT().SaveSelfRating(ctx, "", bob.pubkey(), 0.2); err != nil {
+		t.Fatalf("save trust bob: %v", err)
+	}
+
+	var got post.GetContextResponse
+	dave.handle(t, "getContext", post.GetContextRequest{PostID: created.Note.ID}, &got)
+	if len(got.Contexts) != 1 {
+		t.Fatalf("contexts = %+v, want the same-article rows collapsed into one", got.Contexts)
+	}
+	if got.Contexts[0].Context.AttacherPubkey != carol.pubkey() {
+		t.Fatalf("attacher = %s, want carol (the more trusted recommendation)", got.Contexts[0].Context.AttacherPubkey)
+	}
+}
+
+// TestPost_AttachedContextIngestDropsForgedTriple: an attachment event
+// naming a revision the ingesting node holds, but under an article
+// that revision does not belong to, is a forged card label and never
+// becomes a row. (A naming of a not-yet-held revision stays storable —
+// backfill ordering — and degrades to the cardless reference the read
+// join already renders.)
+func TestPost_AttachedContextIngestDropsForgedTriple(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+	carol := newUser(t, net)
+
+	var created post.CreateResponse
+	alice.handle(t, "create", post.CreateRequest{Content: "a post worth mislabeling", Tags: []string{"health"}}, &created)
+
+	rev := repository.WikiRevision{
+		ID: "rev-1", DTag: "grains", Title: "Grains", Content: "the evidence",
+		AuthorPubkey: bob.pubkey(), CreatedAt: 1000,
+	}
+	if err := alice.store.Wiki().SaveRevision(context.Background(), rev); err != nil {
+		t.Fatalf("save revision: %v", err)
+	}
+
+	forged := nostr.Event{
+		PubKey: carol.pubkey(), Kind: post.KindContextAttach, CreatedAt: nostr.Now(),
+		Tags: nostr.Tags{
+			{"d", created.Note.ID},
+			{"e", created.Note.ID},
+			{"context", "rev-1", alice.pubkey(), "stolen-identity"},
+			{"p", alice.pubkey()},
+		},
+	}
+	if err := carol.id.Signer.Sign(&forged); err != nil {
+		t.Fatalf("sign forged attachment: %v", err)
+	}
+	if err := net.Publish(context.Background(), forged); err != nil {
+		t.Fatalf("publish forged attachment: %v", err)
+	}
+
+	var got post.GetContextResponse
+	alice.handle(t, "getContext", post.GetContextRequest{PostID: created.Note.ID}, &got)
+	if len(got.Contexts) != 0 {
+		t.Fatalf("contexts = %+v, want the forged attachment dropped at ingestion", got.Contexts)
+	}
+}
+
 // TestPost_TagCountsCensusAndPrefixFilter proves the tag census
 // (ui-rework ticket 10): most-used-first ordering, kind scoping (a
 // comment carrying its root's tags does not inflate the count), and

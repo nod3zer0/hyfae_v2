@@ -694,6 +694,7 @@ SELECT c.attacher_pubkey, c.author_pubkey, c.d_tag, c.revision_id, c.attached_at
        r.title, r.content, r.created_at AS revision_created_at, r.raw_event
 FROM post_wiki_context c
 LEFT JOIN wiki_revisions r ON r.id = c.revision_id
+    AND r.author_pubkey = c.author_pubkey AND r.d_tag = c.d_tag
 WHERE c.post_id = ?
 ORDER BY c.attached_at DESC
 `
@@ -710,6 +711,12 @@ type ListPostWikiContextRow struct {
 	RawEvent          []byte
 }
 
+// The join demands the pinned revision actually belong to the article
+// the attacher named (author and d-tag agreeing): a card never renders
+// one article's title beside another article's identity. A forged
+// triple from the wire is usually dropped at ingestion; this is the
+// read-side half, holding the line for triples that arrived before the
+// revision did (backfill ordering stored them unchecked).
 func (q *Queries) ListPostWikiContext(ctx context.Context, postID string) ([]ListPostWikiContextRow, error) {
 	rows, err := q.db.QueryContext(ctx, listPostWikiContext, postID)
 	if err != nil {
@@ -872,6 +879,7 @@ ON CONFLICT(post_id, attacher_pubkey) DO UPDATE SET
     d_tag = excluded.d_tag,
     revision_id = excluded.revision_id,
     attached_at = excluded.attached_at
+WHERE excluded.attached_at >= post_wiki_context.attached_at
 `
 
 type SavePostWikiContextParams struct {
@@ -884,7 +892,17 @@ type SavePostWikiContextParams struct {
 }
 
 // A post's attached wiki context (ticket 27). Latest-per-(post,
-// attacher): a re-attach replaces, never double-counts.
+// attacher): a re-attach replaces, never double-counts. The
+// attached_at guard (ADR 0035, the community note's shape) stops a
+// stale wire replay from resurrecting a replaced attachment. It is
+// >= and not the community note's strict > because the attacher's own
+// handler save and the echo of the very event that saved it carry the
+// same second: a strict guard would make the local row depend on
+// whether the echo arrived at all, and a same-second re-attach would
+// silently not replace locally while replacing everywhere else. Only
+// the attacher's own signed events can ever touch their own row (the
+// PK includes the attacher), so last-arrival-wins on ties gives a
+// self-inflicted rewind at worst.
 func (q *Queries) SavePostWikiContext(ctx context.Context, arg SavePostWikiContextParams) error {
 	_, err := q.db.ExecContext(ctx, savePostWikiContext,
 		arg.PostID,

@@ -44,6 +44,17 @@ const Kind = 1
 // to kind:1 targets, which is exactly this module's own Kind.
 const KindRepost = 6
 
+// KindContextAttach is the parameterized replaceable kind one attached
+// wiki context rides (NIP-33, ADR 0023's registry, ADR 0035): the d tag
+// is the annotated post's id, so (kind, attacher, post) addresses one
+// attacher's current context on one post — which is exactly the store's
+// latest-per-(post, attacher) PK, put on the wire. An attacher
+// re-attaching a different article replaces their previous attachment by
+// address, the same shape kind:30005 community notes use. It is not the
+// same kind because a community note argues in prose on the post itself,
+// while an attachment names an article elsewhere.
+const KindContextAttach = 30007
+
 // maxConsultedRelays caps how many discovered relays ticket 20's
 // thin-feed routing reports as consulted per tag — the same budget the
 // Rendezvous planner uses per tag when selecting them (maxTagRelays),
@@ -682,6 +693,11 @@ type AttachContextRequest struct {
 
 type AttachContextResponse struct {
 	Attached bool `json:"attached"`
+	// Published is false when the row was saved locally but the event
+	// could not be published — the attachment exists here, and will
+	// reach other nodes on a later publish, exactly the kind:1 create
+	// shape.
+	Published bool `json:"published"`
 }
 
 // GetContextRequest asks for a post's attached wiki articles (ticket
@@ -1085,16 +1101,25 @@ func (p *Post) handleDelete(ctx context.Context, req DeleteRequest) (DeleteRespo
 // now a first-class tag-credit target"), which would otherwise also
 // surface every comment on every tagged post here alongside the posts
 // themselves.
-// handleAttachContext records the caller's wiki-context reference on a
-// post — a local, read-side annotation (the v2 op's own reasoning
-// carried over: not federated, no new event kind; a context card is
-// the attacher's own view of what supports the post, weightable by
-// each reader's WoT, not a broadcast claim — anyone may attach context
-// to anyone's post, which is exactly what makes weighting necessary).
+// handleAttachContext signs and publishes a kind:30007 attachment of a
+// wiki article to a post (ADR 0035), then persists the
+// latest-per-(post, attacher) row — the wire event and the local row
+// carry the same created_at, so the attacher's own echo meets the
+// upsert's attached_at guard and changes nothing.
+//
+// The v2 op's reasoning survives federation intact: a context card is
+// the attacher's own view of what supports the post, weightable by each
+// reader's WoT, not a broadcast claim — anyone may attach context to
+// anyone's post, which is exactly what makes weighting necessary. What
+// the local-only era quietly broke is the "each reader" half: a row
+// that never left the attacher's node renders for no one else, so the
+// annotation now rides the wire like every other claim the protocol
+// makes about a post.
+//
 // Both endpoints of the reference must exist locally: the post (a note
 // this node holds) and the article's revision, so a bogus revision id
-// can't mint an orphan reference from local input — orphans only ever
-// come from backfill ordering, never from a fresh attach.
+// can't mint an orphan reference from local input — orphans on other
+// nodes only ever come from backfill ordering, never from a fresh attach.
 func (p *Post) handleAttachContext(ctx context.Context, req AttachContextRequest) (AttachContextResponse, error) {
 	if req.PostID == "" || req.AuthorPubkey == "" || req.DTag == "" || req.RevisionID == "" {
 		return AttachContextResponse{}, fmt.Errorf("post: postId, authorPubkey, dTag, and revisionId are all required")
@@ -1116,17 +1141,66 @@ func (p *Post) handleAttachContext(ctx context.Context, req AttachContextRequest
 				req.RevisionID, rev.AuthorPubkey, rev.DTag, req.AuthorPubkey, req.DTag)
 		}
 	}
+	evt := nostr.Event{
+		PubKey:    p.self,
+		Kind:      KindContextAttach,
+		CreatedAt: nostr.Now(),
+		Tags: nostr.Tags{
+			// The NIP-33 address: d = post id, so one attachment per
+			// person per post is the wire's own semantics — the store's
+			// PK, put on the wire.
+			{"d", req.PostID},
+			{"e", req.PostID},
+			// The pinned article reference as one triple: revision id,
+			// article author, d-tag. Revision id alone would be the
+			// NIP-10 shape, but the card renders the (author, dTag)
+			// identity even on a node that does not (yet) hold the
+			// revision, and the check-vote tier addresses the article
+			// by that pair — so the pair rides the wire, not just the
+			// local row.
+			{"context", req.RevisionID, req.AuthorPubkey, req.DTag},
+			{"p", req.AuthorPubkey},
+		},
+	}
+	if err := p.identity.Sign(&evt); err != nil {
+		return AttachContextResponse{}, fmt.Errorf("post: sign: %w", err)
+	}
 	if err := p.notes.SavePostContext(ctx, repository.PostWikiContext{
 		PostID:         req.PostID,
 		AttacherPubkey: p.self,
 		AuthorPubkey:   req.AuthorPubkey,
 		DTag:           req.DTag,
 		RevisionID:     req.RevisionID,
-		AttachedAt:     int64(nostr.Now()),
+		AttachedAt:     int64(evt.CreatedAt),
 	}); err != nil {
 		return AttachContextResponse{}, fmt.Errorf("post: save context: %w", err)
 	}
-	return AttachContextResponse{Attached: true}, nil
+	if err := p.publish.Publish(ctx, evt); err != nil {
+		return AttachContextResponse{Attached: true, Published: false}, nil
+	}
+	return AttachContextResponse{Attached: true, Published: true}, nil
+}
+
+// attachContextFromEvent is the one place a kind:30007 event becomes a
+// PostWikiContext row — the attacher is the event's author by
+// construction, so a stored attachment can never claim to be someone
+// else's recommendation. ok is false on a malformed event (missing
+// address or article triple), which both the subscription and any
+// future reader treat as "nothing to record".
+func attachContextFromEvent(evt nostr.Event) (repository.PostWikiContext, bool) {
+	c := repository.PostWikiContext{
+		AttacherPubkey: evt.PubKey,
+		AttachedAt:     int64(evt.CreatedAt),
+	}
+	for _, tag := range evt.Tags {
+		switch {
+		case len(tag) == 2 && tag[0] == "d":
+			c.PostID = tag[1]
+		case len(tag) >= 4 && tag[0] == "context":
+			c.RevisionID, c.AuthorPubkey, c.DTag = tag[1], tag[2], tag[3]
+		}
+	}
+	return c, c.PostID != "" && c.RevisionID != "" && c.AuthorPubkey != "" && c.DTag != ""
 }
 
 // handleGetContext is the cheap read behind post cards: the post's
@@ -1203,6 +1277,31 @@ func (p *Post) handleGetContext(ctx context.Context, req GetContextRequest) (Get
 		}
 		attacherScores[c.AttacherPubkey] = score
 		out = append(out, ContextEntry{Context: c, WotScore: score})
+	}
+
+	// One card per article (ADR 0035): federation means several people
+	// can attach the same article to the same post, and the viewer
+	// meets it once — recommended by whichever attacher they trust
+	// most, kept at that article's position in the tally-ordered page.
+	// The per-attacher rows all survive in the store; what collapses is
+	// the rendering, because the same teaser three times reads as a
+	// bug, not as three endorsements.
+	best := make(map[repository.ArticleRef]int, len(out))
+	for i, e := range out {
+		ref := repository.ArticleRef{AuthorPubkey: e.Context.AuthorPubkey, DTag: e.Context.DTag}
+		j, seen := best[ref]
+		if !seen || e.WotScore > out[j].WotScore {
+			best[ref] = i
+		}
+	}
+	if len(best) < len(out) {
+		kept := make([]ContextEntry, 0, len(best))
+		for i, e := range out {
+			if best[repository.ArticleRef{AuthorPubkey: e.Context.AuthorPubkey, DTag: e.Context.DTag}] == i {
+				kept = append(kept, e)
+			}
+		}
+		out = kept
 	}
 	return GetContextResponse{Contexts: out}, nil
 }
@@ -2959,6 +3058,42 @@ func (p *Post) Subscriptions() []module.Subscription {
 					}
 				}
 				return nil
+			},
+		},
+		{
+			// Attached wiki context (ADR 0035): every kind:30007 this
+			// node sees becomes a local attachment row, so a reader
+			// finally meets the checks other people attached — the read
+			// side is unchanged, it just now has rows to read, weighted
+			// by this node's WoT over the attacher exactly as before.
+			// The attacher's own echo meets the upsert's attached_at
+			// guard and changes nothing, the community-note shape. An
+			// attachment naming a revision this node holds but not the
+			// article that revision belongs to is a forged triple and
+			// drops; naming a revision not (yet) held is the usual
+			// backfill ordering and stores — the read's join renders no
+			// card without a consistent revision.
+			//
+			// Known, deliberately deferred limitation, the same one
+			// carried by every broad-kind ingestion in this substrate
+			// (post's kind:1, community's kind:30005): no trust/volume
+			// gate exists yet.
+			Name: "attached-context",
+			Filter: func(module.Context) nostr.Filter {
+				return nostr.Filter{Kinds: []int{KindContextAttach}}
+			},
+			Handle: func(ctx module.Context, evt *nostr.Event) error {
+				c, ok := attachContextFromEvent(*evt)
+				if !ok {
+					return nil // malformed, nothing to record
+				}
+				if p.wiki != nil {
+					if rev, err := p.wiki.GetRevision(ctx, c.RevisionID); err == nil &&
+						(rev.AuthorPubkey != c.AuthorPubkey || rev.DTag != c.DTag) {
+						return nil // triple does not match the held revision
+					}
+				}
+				return ctx.Store.Notes().SavePostContext(ctx, c)
 			},
 		},
 	}

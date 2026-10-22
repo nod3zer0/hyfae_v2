@@ -826,6 +826,49 @@ func TestWiki_PostContextRoundTripAndReattach(t *testing.T) {
 	if len(contexts) != 1 || contexts[0].Revision != nil {
 		t.Fatalf("orphaned reference = %+v, want one entry with nil Revision", contexts)
 	}
+
+	// (ADR 0035.) A stale wire replay must not resurrect a replaced
+	// attachment: r1's old row, replayed after r2 took the address, is
+	// ignored by the attached_at guard.
+	if err := store.Notes().SavePostContext(ctx, repository.PostWikiContext{
+		PostID: "p1", AttacherPubkey: "alice", AuthorPubkey: "alice",
+		DTag: "go-basics", RevisionID: "r1", AttachedAt: 100,
+	}); err != nil {
+		t.Fatalf("SavePostContext (stale replay): %v", err)
+	}
+	if contexts, err := store.Notes().ListPostContext(ctx, "p1"); err != nil ||
+		len(contexts) != 1 || contexts[0].RevisionID != "r2" {
+		t.Fatalf("after stale replay contexts = %+v (err %v), want r2 still", contexts, err)
+	}
+
+	// The guard is >=, not the community note's strict >: on a
+	// same-second tie last arrival wins, so the attacher's own echo (the
+	// same timestamp as the handler's save) and a same-second re-attach
+	// both land instead of silently diverging from the other nodes.
+	if err := store.Notes().SavePostContext(ctx, repository.PostWikiContext{
+		PostID: "p1", AttacherPubkey: "alice", AuthorPubkey: "alice",
+		DTag: "go-basics", RevisionID: "r1", AttachedAt: 101,
+	}); err != nil {
+		t.Fatalf("SavePostContext (same-second tie): %v", err)
+	}
+	if contexts, err := store.Notes().ListPostContext(ctx, "p1"); err != nil ||
+		len(contexts) != 1 || contexts[0].RevisionID != "r1" {
+		t.Fatalf("after same-second re-attach contexts = %+v (err %v), want r1", contexts, err)
+	}
+
+	// (ADR 0035.) A pinned revision that belongs to a different article
+	// than the attacher named renders no card: the join demands the
+	// revision be owned by exactly the (author, dTag) claimed.
+	if err := store.Notes().SavePostContext(ctx, repository.PostWikiContext{
+		PostID: "p3", AttacherPubkey: "mallory", AuthorPubkey: "carol",
+		DTag: "someone-elses", RevisionID: "r1", AttachedAt: 100,
+	}); err != nil {
+		t.Fatalf("SavePostContext (forged triple): %v", err)
+	}
+	if contexts, err := store.Notes().ListPostContext(ctx, "p3"); err != nil ||
+		len(contexts) != 1 || contexts[0].Revision != nil {
+		t.Fatalf("forged triple = %+v (err %v), want one entry with nil Revision", contexts, err)
+	}
 }
 
 // TestWiki_SearchTieBreaksDeterministicallyOnID pins the by-construction

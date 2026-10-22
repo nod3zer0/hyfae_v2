@@ -611,6 +611,7 @@ _None._
 | Field | Type |
 |---|---|
 | `attached` | `bool` |
+| `published` | `bool` |
 
 ### post.blockTag
 

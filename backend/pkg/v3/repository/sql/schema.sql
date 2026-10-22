@@ -393,10 +393,14 @@ CREATE INDEX IF NOT EXISTS idx_person_labels_labeler ON person_labels(labeler_pu
 -- attacher endorsed as context (an article's later revisions do not
 -- silently change what a post's context card shows). Latest-per-
 -- (post, attacher): a re-attach replaces, and a stale replay can't
--- resurrect a retracted reference. Deliberately NOT REFERENCES
--- wiki_revisions(id) or notes(id): backfill ordering (same reasoning as
--- post_labels), and an orphaned row is harmless since it only surfaces
--- joined against a post and a revision this node holds.
+-- resurrect a retracted reference (the upsert's attached_at guard).
+-- Rows arrive both from the local attachContext op and from ingesting
+-- the kind:30007 event the op publishes (ADR 0035), so a node holds
+-- every attachment anyone made to any post it holds. Deliberately NOT
+-- REFERENCES wiki_revisions(id) or notes(id): backfill ordering (same
+-- reasoning as post_labels), and an orphaned row is harmless since it
+-- only surfaces joined against a post and a consistently-owned revision
+-- this node holds.
 CREATE TABLE IF NOT EXISTS post_wiki_context (
     post_id        TEXT    NOT NULL,
     attacher_pubkey TEXT    NOT NULL,

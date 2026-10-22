@@ -39,6 +39,7 @@ Reused-but-loaded kinds that belong on the same map even though a NIP owns them:
 | ----- | ----------- | ------------------ | ---------------------------------------------------------- |
 | 30005 | `community` | `KindCommunityNote` | One user's current community note on one post (sketch-gaps 01). |
 | 30006 | `pkg/v3/network` | `KindWatermark` | One author's per-kind publication counters for one ISO week (relay-robustness 06); the d-tag is the ISO week (`2026-W41`). |
+| 30007 | `pkg/v3/post` | `KindContextAttach` | One user's current wiki attachment on one post (ADR 0035); the d-tag is the post id. |
 
 Renumbering note: `KindMergeResponse` shipped as 8821 without a row here and silently collided with `dm.Kind` until 2026-10-22, when it moved to 8824 (the row above). That is what "add a row here, don't write a new ADR per module" is for — the collision was invisible precisely because the table was the only place either module's kind was written down.
 
