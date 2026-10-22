@@ -889,3 +889,95 @@ func TestDriver_FailedVoteDedups(t *testing.T) {
 		t.Fatalf("dedup-check-vote thinks = %d, want 1", dedups)
 	}
 }
+
+// TestResolveAttachFieldsByArticle: the run's 811 attaches were all
+// self-attaches — the model was never told it could attach someone
+// else's article, and even naming one needed the revision id it
+// cannot see. The reshaper resolves an attach carried by author name
+// and dTag alone (the newest held revision), and trusts a carried
+// revision id over mismatched names.
+func TestResolveAttachFieldsByArticle(t *testing.T) {
+	cfg := &Config{
+		TurnInterval: time.Millisecond,
+		MaxTurns:     4,
+		Personas: []PersonaConfig{
+			{Name: "alice", Card: "a sim test persona"},
+			{Name: "bob", Card: "believer persona", Script: []ScriptedAction{
+				{Module: "post", Op: "create", Request: RawJSON(json.RawMessage(`{"content":"5G towers cause migraines, wake up","tags":["health"]}`))},
+			}},
+			{Name: "hana", Card: "debunker persona"},
+		},
+		SeedFollows: [][2]string{{"alice", "bob"}, {"alice", "hana"}},
+	}
+	world, driver, log, err := PrepareRun(RunConfig{Config: cfg, RunDir: t.TempDir()})
+	if err != nil {
+		t.Fatalf("PrepareRun: %v", err)
+	}
+	defer ShutdownRun(world, log)
+	driver.Run(context.Background())
+
+	alice, hana := world.Persona("alice"), world.Persona("hana")
+	ctx := context.Background()
+
+	var feed struct {
+		Posts []struct {
+			Note struct {
+				ID      string `json:"id"`
+				Content string `json:"content"`
+			} `json:"note"`
+		} `json:"posts"`
+	}
+	if err := alice.ActJSON(ctx, "post", "feed", map[string]any{"limit": 10}, &feed); err != nil {
+		t.Fatalf("alice feed read: %v", err)
+	}
+	var postID string
+	for _, p := range feed.Posts {
+		if strings.Contains(p.Note.Content, "5G towers") {
+			postID = p.Note.ID
+		}
+	}
+	if postID == "" {
+		t.Fatal("bob's claim post not in alice's feed")
+	}
+	var pub struct {
+		Revision struct {
+			ID string `json:"id"`
+		} `json:"revision"`
+	}
+	if err := hana.ActJSON(ctx, "wiki", "publish", map[string]any{
+		"dTag": "atlas", "title": "Atlas", "content": "the article body", "tags": []string{"health"},
+	}, &pub); err != nil {
+		t.Fatalf("hana publishes: %v", err)
+	}
+
+	// The model's shape: hana's name, the dTag, no revision id.
+	got := driver.resolveAttachFields(ctx, alice, "post", "attachContext", json.RawMessage(
+		fmt.Sprintf(`{"postId":%q,"authorPubkey":"hana","dTag":"atlas"}`, postID)))
+	var m map[string]any
+	if err := json.Unmarshal(got, &m); err != nil {
+		t.Fatalf("resolved request is not JSON: %s", got)
+	}
+	if m["revisionId"] != pub.Revision.ID {
+		t.Fatalf("revisionId = %v, want hana's newest %s", m["revisionId"], pub.Revision.ID)
+	}
+	if m["authorPubkey"] != hana.Pubkey() {
+		t.Fatalf("authorPubkey = %v, want hana's pubkey", m["authorPubkey"])
+	}
+	// The reshaped attach must survive the engine: alice attaching
+	// hana's article is a foreign attach — the stake wiki.revised needs.
+	if _, err := alice.Act(ctx, "post", "attachContext", got); err != nil {
+		t.Fatalf("by-name attach failed at the engine: %v (req %s)", err, got)
+	}
+
+	// A carried revision id wins over mismatched names.
+	mixed := driver.resolveAttachFields(ctx, alice, "post", "attachContext", json.RawMessage(
+		fmt.Sprintf(`{"postId":%q,"authorPubkey":"alice","dTag":"wrong-slug","revisionId":%q}`,
+			postID, pub.Revision.ID)))
+	var mm map[string]any
+	if err := json.Unmarshal(mixed, &mm); err != nil {
+		t.Fatalf("mixed request is not JSON: %s", mixed)
+	}
+	if mm["authorPubkey"] != hana.Pubkey() || mm["dTag"] != "atlas" {
+		t.Fatalf("revision identity lost: %s", mixed)
+	}
+}

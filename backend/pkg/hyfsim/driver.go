@@ -405,6 +405,11 @@ func (d *Driver) runTurn(ctx context.Context, p *Persona) bool {
 		// model sees revision ids only through the attached-check
 		// marker, so aliases and by-article resolution fill the rest.
 		action.Request = RawJSON(d.resolveForkFields(ctx, p, action.Module, action.Op, json.RawMessage(action.Request)))
+		// post.attachContext gets the same by-name resolution: the
+		// model may attach another checker's article by author and
+		// dTag, and a carried revision id is ground truth over
+		// mismatched names.
+		action.Request = RawJSON(d.resolveAttachFields(ctx, p, action.Module, action.Op, json.RawMessage(action.Request)))
 		// wiki.endorse's verdict gets its bools and synonyms coerced
 		// (forcing.go) — true is a verdict, not a string field.
 		action.Request = RawJSON(resolveEndorseVerdict(action.Module, action.Op, json.RawMessage(action.Request)))

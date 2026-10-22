@@ -488,6 +488,68 @@ func (d *Driver) voteArticleDTag(ctx context.Context, p *Persona, postID, checkA
 	return ""
 }
 
+// resolveAttachFields reshapes a post.attachContext before dispatch.
+// The model attaches by what it can see — an author's name from the
+// feed markers, an article's dTag — while the engine keys the row on
+// pubkeys and a revision id. Names resolve to pubkeys; a carried
+// revisionId is ground truth for the article's identity and wins over
+// mismatched names (the 2026-10-22 run's revision-wrong-author family:
+// the model held the right revision and the wrong author); a missing
+// revisionId fills from the persona's own store — the newest held
+// revision of the named author and dTag, the same resolution rule
+// wiki.resolveCurrent applies. This is also what lets a persona
+// attach SOMEONE ELSE's article (the run's 811 attaches were all
+// self-attaches, so no stake, so no wiki.revised anywhere): naming the
+// author and dTag is enough. Anything unresolvable passes through
+// untouched and fails honestly at the engine.
+func (d *Driver) resolveAttachFields(ctx context.Context, p *Persona, module, op string, req json.RawMessage) json.RawMessage {
+	if module != "post" || op != "attachContext" {
+		return req
+	}
+	var m map[string]any
+	if json.Unmarshal(req, &m) != nil {
+		return req
+	}
+	changed := false
+	if name, _ := m["authorPubkey"].(string); name != "" {
+		if pk := d.world.personaPubkey(name); pk != "" && pk != name {
+			m["authorPubkey"] = pk
+			changed = true
+		}
+	}
+	st := p.Store()
+	revID, _ := m["revisionId"].(string)
+	author, _ := m["authorPubkey"].(string)
+	dTag, _ := m["dTag"].(string)
+	resolved := false
+	if revID != "" && st != nil {
+		if rev, err := st.Wiki().GetRevision(ctx, revID); err == nil {
+			resolved = true
+			if author == "" || author != rev.AuthorPubkey || dTag == "" {
+				m["authorPubkey"], m["dTag"] = rev.AuthorPubkey, rev.DTag
+				changed = true
+			}
+		}
+	}
+	// A revisionId the store does not know (empty or hallucinated)
+	// resolves by article instead: the newest held revision of the
+	// named author and dTag.
+	if !resolved && st != nil && author != "" && dTag != "" {
+		if revs, err := st.Wiki().ListRevisions(ctx, author, dTag); err == nil && len(revs) > 0 {
+			m["revisionId"] = revs[len(revs)-1].ID
+			changed = true
+		}
+	}
+	if !changed {
+		return req
+	}
+	out, err := json.Marshal(m)
+	if err != nil {
+		return req
+	}
+	return out
+}
+
 // resolveEndorseVerdict repairs a wiki.endorse verdict the engine will
 // accept: the prompt says "endorse" or "debunk", the model answers
 // true, "valid", "support" — the same value confusion the coerced
