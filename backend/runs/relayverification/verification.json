@@ -1,0 +1,103 @@
+{
+  "generated": "2026-10-22T23:57:10+02:00",
+  "steps": [
+    {
+      "step": "coverage_before_any_follow",
+      "detail": {
+        "ratio": 0,
+        "reachable": 0,
+        "total": 0
+      }
+    },
+    {
+      "step": "coverage_after_follow_no_outbox_fact",
+      "detail": {
+        "ratio": 0,
+        "reachable": 0,
+        "total": 1
+      }
+    },
+    {
+      "step": "coverage_after_outbox_fact",
+      "detail": {
+        "ratio": 1,
+        "reachable": 1,
+        "total": 1
+      }
+    },
+    {
+      "step": "cross_hub_delivery",
+      "detail": {
+        "author": "lena",
+        "authorHub": 0,
+        "lagMs": 53,
+        "post": "6063fcc86705534e11c8e4f6abf46941e7f665e3313403d6ee7389cd57936918",
+        "reader": "eva",
+        "readerHub": 2
+      }
+    },
+    {
+      "step": "non_delivery_controls",
+      "detail": {
+        "foreignHubUnfollowed_absent": true,
+        "sameHubUnfollowed_absent": true
+      }
+    },
+    {
+      "step": "nonpost_kinds_cross_hub",
+      "detail": {
+        "eva_visible_contexts": 0,
+        "hub0_30007_events": 1,
+        "hub2_30005_events": 1,
+        "lena_visible_notes": 0,
+        "reader_knows_author_hub": true
+      }
+    },
+    {
+      "step": "thin_tag_feed_routing",
+      "detail": {
+        "bootstrap_neutered": true,
+        "consulted_relays": [],
+        "feed_posts": 1
+      }
+    },
+    {
+      "step": "wantlist_broadcast",
+      "detail": {
+        "error": "rendezvous: unknown wantlist type \"\"",
+        "response": null
+      }
+    },
+    {
+      "step": "hub_ledgers_end",
+      "detail": [
+        {
+          "index": 0,
+          "stored": 4,
+          "url": "ws://127.0.0.1:33805"
+        },
+        {
+          "index": 1,
+          "stored": 1,
+          "url": "ws://127.0.0.1:37917"
+        },
+        {
+          "index": 2,
+          "stored": 2,
+          "url": "ws://127.0.0.1:43991"
+        }
+      ]
+    }
+  ],
+  "topology": {
+    "hubs": 3,
+    "note": "two community hubs + bridge; eva follows lena (hub 0) and david (own hub); tomas shares lena's hub unfollowed; kaya is on a foreign hub unfollowed",
+    "pins": {
+      "david": 2,
+      "eva": 2,
+      "kaya": 1,
+      "lena": 0,
+      "tomas": 0
+    }
+  }
+}
