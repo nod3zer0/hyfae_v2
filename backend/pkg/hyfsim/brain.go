@@ -282,8 +282,14 @@ func (b *LLMBrain) observe(ctx context.Context, p *Persona, d *Driver) string {
 		}
 		seen = append(seen, post.Note.ID)
 	}
+	digest := b.wikiDigest(ctx, p, d)
 	if sb.Len() == 0 {
-		return "(your feed is empty)"
+		if digest == "" {
+			return "(your feed is empty)"
+		}
+		sb.WriteString("(your feed is empty)\n")
+		sb.WriteString(digest)
+		return sb.String()
 	}
 	// The observation IS the viewport (ADR 0031): the posts rendered
 	// into this prompt are the ones the persona has now actually seen,
@@ -300,6 +306,49 @@ func (b *LLMBrain) observe(ctx context.Context, p *Persona, d *Driver) string {
 			_ = d.log.Append(Event{Kind: EventObserve, Persona: p.Name, Turn: d.turns.load(),
 				Module: "post", Op: "markRead", Err: err.Error()})
 		}
+	}
+	sb.WriteString(digest)
+	return sb.String()
+}
+
+// wikiDigest renders the shared-wiki surface beneath the feed: every
+// article this node holds (synced revisions arrive from anywhere),
+// newest pages first, others' and own alike. This is the only honest
+// supply line for foreign attaches and forks: attachContext is a
+// node-local annotation that never federates, so the attached-check
+// marker shows only what THIS node attached — without this digest a
+// persona never lays eyes on another checker's dTag at all and can
+// only ever attach its own articles, which leaves wiki.revised
+// stake-holders zero by construction (ADR 0034, factcheck1: 811
+// attaches, all self).
+func (b *LLMBrain) wikiDigest(ctx context.Context, p *Persona, d *Driver) string {
+	var got struct {
+		Articles []struct {
+			AuthorPubkey string `json:"authorPubkey"`
+			DTag         string `json:"dTag"`
+			Revision     struct {
+				Title string `json:"title"`
+			} `json:"revision"`
+		} `json:"articles"`
+	}
+	if err := p.ActJSON(ctx, "wiki", "trending", map[string]any{"limit": 8}, &got); err != nil {
+		return ""
+	}
+	if len(got.Articles) == 0 {
+		return ""
+	}
+	var sb strings.Builder
+	sb.WriteString("\nThe shared wiki holds, newest first — attach one to a post it fits (attachContext) or fork it (wiki.fork):\n")
+	for _, a := range got.Articles {
+		who := a.AuthorPubkey
+		if name := d.world.personaName(who); name != "" {
+			who = name
+		}
+		mine := ""
+		if a.AuthorPubkey == p.Pubkey() {
+			mine = " [yours]"
+		}
+		fmt.Fprintf(&sb, "  - \"%s\" by %s%s: %q\n", a.DTag, who, mine, clip(a.Revision.Title, 60))
 	}
 	return sb.String()
 }
@@ -521,8 +570,8 @@ func (b *LLMBrain) turnPrompt(p *Persona, observation, notable string) string {
 	sb.WriteString("          {\"module\":\"moderation\",\"op\":\"vote\",\"request\":{\"postId\":\"<id from feed>\",\"labeler\":\"<flagger's name>\",\"namespace\":\"ugc\",\"value\":\"spam\",\"agree\":true}} — second (agree) or dissent (agree:false) an undecided flag shown on a feed post. labeler must be the flagger's name exactly as the post's flag line shows it — only vote on flags your feed actually shows.\n")
 	sb.WriteString("          {\"module\":\"community\",\"op\":\"create\",\"request\":{\"postId\":\"<id from feed>\",\"content\":\"a short public fact-check note on the post\"}} — leave a community check note on a post; others vote on whether it is valid.\n")
 	sb.WriteString("          {\"module\":\"wiki\",\"op\":\"publish\",\"request\":{\"dTag\":\"short-slug\",\"title\":\"...\",\"content\":\"the article body\",\"tags\":[\"...\"]}} — publish a fact-check article; the revision id lands in your history for the next step. Reuse YOUR article's exact dTag to publish a new REVISION of it (readers who saved or attached it get a wiki.revised notification).\n")
-	sb.WriteString("          {\"module\":\"wiki\",\"op\":\"fork\",\"request\":{\"author\":\"<article author's name>\",\"dTag\":\"<article's dTag>\",\"title\":\"...\",\"content\":\"your version of the article\",\"tags\":[\"...\"]}} — fork someone else's article into your own version when you disagree with their take but want to build on it: name the author and the dTag you saw on the attached-check marker (or pass sourceRevisionId if you have one) and the source revision is resolved for you. Your fork keeps the article's name under your own pubkey and carries the lineage.\n")
-	sb.WriteString("          {\"module\":\"post\",\"op\":\"attachContext\",\"request\":{\"postId\":\"<id from feed>\",\"authorPubkey\":\"<article author's name>\",\"dTag\":\"<article's dTag>\"}} — attach a wiki article to a post as its check: one of yours, or another checker's article you saw attached or read (name its author; the right revision is resolved for you). Attaching someone else's article is how a good check reaches posts it fits.\n")
+	sb.WriteString("          {\"module\":\"wiki\",\"op\":\"fork\",\"request\":{\"author\":\"<article author's name>\",\"dTag\":\"<article's dTag>\",\"title\":\"...\",\"content\":\"your version of the article\",\"tags\":[\"...\"]}} — fork someone else's article into your own version when you disagree with their take but want to build on it: name the author and the dTag you saw in the wiki digest (or on the attached-check marker, or pass sourceRevisionId if you have one) and the source revision is resolved for you. Your fork keeps the article's name under your own pubkey and carries the lineage.\n")
+	sb.WriteString("          {\"module\":\"post\",\"op\":\"attachContext\",\"request\":{\"postId\":\"<id from feed>\",\"authorPubkey\":\"<article author's name>\",\"dTag\":\"<article's dTag>\"}} — attach a wiki article to a post as its check: one of yours, or another checker's article from the wiki digest below your feed (name its author; the right revision is resolved for you). Attaching someone else's article is how a good check reaches posts it fits.\n")
 	sb.WriteString("          {\"module\":\"community\",\"op\":\"vote\",\"request\":{\"postId\":\"<id from feed>\",\"target\":\"note\",\"checkAuthor\":\"<the check author's name>\",\"agree\":true}} — vote a community check valid or not (agree:false). For an attached article check use target \"attachment\", the article's dTag, its author's name as checkAuthor, and your own pubkey as attacher.\n")
 	sb.WriteString("          {\"op\":\"idle\"} — do nothing this turn (reading is fine; not every turn needs a post).\n")
 	return sb.String()

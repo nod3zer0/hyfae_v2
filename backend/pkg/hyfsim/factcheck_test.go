@@ -487,3 +487,62 @@ func TestDriver_ForkResolvesByName(t *testing.T) {
 		t.Fatalf("forked revision author = %v, want jana", rev["authorPubkey"])
 	}
 }
+
+// TestBrain_ObservationRendersWikiDigest: the shared-wiki digest is the
+// only surface through which a persona sees articles it did not attach
+// itself (attachContext never federates), so the foreign-attach supply
+// line depends on it. hana publishes, alice publishes her own, and
+// alice's observation lists BOTH under the shared-wiki header - the
+// other's by name, alice's flagged [yours].
+func TestBrain_ObservationRendersWikiDigest(t *testing.T) {
+	cfg := &hyfsim.Config{
+		TurnInterval: time.Millisecond,
+		MaxTurns:     4,
+		Personas: []hyfsim.PersonaConfig{
+			{Name: "alice", Card: "a sim test persona"},
+			{Name: "hana", Card: "debunker persona"},
+		},
+		SeedFollows: [][2]string{{"alice", "hana"}},
+	}
+	runDir := tempRunDir(t)
+	world, driver, log, err := hyfsim.PrepareRun(hyfsim.RunConfig{Config: cfg, RunDir: runDir})
+	if err != nil {
+		t.Fatalf("PrepareRun: %v", err)
+	}
+	defer hyfsim.ShutdownRun(world, log)
+	ctx := context.Background()
+
+	if _, err := world.Persona("hana").Act(ctx, "wiki", "publish", json.RawMessage(
+		`{"dTag":"atlas","title":"Atlas of Claims","content":"the article body","tags":["health"]}`)); err != nil {
+		t.Fatalf("hana publishes: %v", err)
+	}
+	if _, err := world.Persona("alice").Act(ctx, "wiki", "publish", json.RawMessage(
+		`{"dTag":"my-thing","title":"My Thing","content":"mine","tags":["health"]}`)); err != nil {
+		t.Fatalf("alice publishes: %v", err)
+	}
+
+	srv, bodies := mockLLMServer(t, `{"op":"idle"}`)
+	brain := testBrain(t, srv.URL, driver)
+	brain.Decide(ctx, world.Persona("alice"), driver)
+	var req struct {
+		Messages []hyfsim.Message `json:"messages"`
+	}
+	if err := json.Unmarshal((*bodies)[len(*bodies)-1], &req); err != nil {
+		t.Fatalf("unmarshal llm request: %v", err)
+	}
+	var prompt strings.Builder
+	for _, m := range req.Messages {
+		prompt.WriteString(m.Content)
+		prompt.WriteString("\n")
+	}
+	text := prompt.String()
+	if !strings.Contains(text, "The shared wiki holds") {
+		t.Fatalf("observation carries no wiki digest:\n%s", text)
+	}
+	if !strings.Contains(text, `"atlas" by hana: "Atlas of Claims"`) {
+		t.Fatalf("digest misses hana's article by name:\n%s", text)
+	}
+	if !strings.Contains(text, `"my-thing" by alice [yours]`) {
+		t.Fatalf("digest does not flag alice's own article:\n%s", text)
+	}
+}
