@@ -758,3 +758,25 @@ func TestEndorseSynonymAccept(t *testing.T) {
 		}
 	}
 }
+
+// The 2026-10-22 run showed moderation.votes carrying label names
+// ("off-topic") where the namespace goes — the flag family again.
+func TestCoerceRequestModerationVoteNamespace(t *testing.T) {
+	in := json.RawMessage(`{"postId":"abc","namespace":"off-topic","labeler":"hana","verdict":"second"}`)
+	out := string(coerceRequest("moderation", "vote", in))
+	var m map[string]any
+	if err := json.Unmarshal([]byte(out), &m); err != nil {
+		t.Fatalf("coerced vote is not JSON: %s", out)
+	}
+	if m["namespace"] != "ugc" {
+		t.Fatalf("namespace = %v, want ugc", m["namespace"])
+	}
+	if m["verdict"] != "second" {
+		t.Fatalf("verdict clobbered: %s", out)
+	}
+	// A valid vote namespace passes through untouched.
+	ok := `{"postId":"abc","namespace":"annotation","labeler":"hana","verdict":"second"}`
+	if out := string(coerceRequest("moderation", "vote", json.RawMessage(ok))); out != ok {
+		t.Fatalf("valid vote rewritten: %s", out)
+	}
+}

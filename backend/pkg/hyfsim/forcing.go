@@ -149,9 +149,10 @@ var coercedToStringed = map[string]bool{
 
 // coerceRequest repairs the two schema families observed in the wild:
 // scalars in string fields (stringified, never dropped — the model's
-// intent survives) and off-list moderation namespaces (mapped to "ugc",
-// the only namespace a flag on a post can sensibly claim). Requests
-// that already validate come back byte-identical.
+// intent survives) and off-list moderation namespaces on flags and
+// votes (mapped to "ugc", the only namespace a post-label claim can
+// sensibly carry). Requests that already validate come back
+// byte-identical.
 func coerceRequest(module, op string, req json.RawMessage) json.RawMessage {
 	if len(req) == 0 || string(req) == "null" {
 		return req
@@ -170,7 +171,11 @@ func coerceRequest(module, op string, req json.RawMessage) json.RawMessage {
 			}
 		}
 	}
-	if module == "moderation" && op == "flag" {
+	if module == "moderation" && (op == "flag" || op == "vote") {
+		// The 2026-10-22 run added votes to the observed family: the
+		// model writes a community-verdict label name ("off-topic")
+		// where the namespace goes. Same repair as flags: ugc is the
+		// only namespace a post-label vote can sensibly claim.
 		if ns, _ := m["namespace"].(string); ns != "ugc" && ns != "annotation" && ns != "appreciation" {
 			m["namespace"] = "ugc"
 			changed = true
