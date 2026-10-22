@@ -163,6 +163,11 @@ func seedFollows(world *World, cfg *Config, log *EventLog) error {
 		if fp == nil || tp == nil {
 			return fmt.Errorf("hyfsim: seed follow %s -> %s: persona missing", follower, followed)
 		}
+		// On the relay fabric the follower's view learns the followed
+		// author's home hub first (the stand-in for the NIP-65
+		// introduction a real client would have received), so the pump
+		// replan the follow.add fires plans onto it.
+		fp.seedOutbox(tp)
 		req := map[string]any{"pubkey": tp.Pubkey()}
 		resp, err := fp.Act(context.Background(), "follow", "add", mustJSON(req))
 		ev := Event{Kind: EventSeed, Persona: follower, Module: "follow", Op: "add",

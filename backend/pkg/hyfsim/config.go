@@ -74,6 +74,22 @@ type Config struct {
 	// claim actually says, for the morning report's reach-decay
 	// metric. Beats reference claims by ID on their posts.
 	Claims []Claim `yaml:"claims,omitempty" json:"claims,omitempty"`
+
+	// Net picks the wire. "" or "fake" is the single in-process
+	// FakeNetwork bus — synchronous delivery to every engine, what the
+	// whole suite and every run so far relied on. "relay" boots the
+	// real substrate instead (relay-topology spec D1-D3): N localrelay
+	// hubs on loopback and, per persona, the FFI root's own production
+	// network stack (ConnectionManager with the WSS dialer, DeliveryQueue,
+	// Convergence, EnginePublisher, an event pump with the FFI pump's
+	// subscription split). Delivery becomes asynchronous and
+	// relay-scoped — that change of physics is the point of the mode.
+	Net string `yaml:"net,omitempty" json:"net,omitempty"`
+
+	// Relays is how many localrelay hubs the "relay" fabric starts
+	// (0 means the default, 2); personas pin round-robin by index.
+	// Ignored on the fake wire.
+	Relays int `yaml:"relays,omitempty" json:"relays,omitempty"`
 }
 
 // Topic is one contested topic with its named stances — a subject
@@ -344,7 +360,29 @@ func (c *Config) Validate() error {
 	if err := checkDuration("duration", c.Duration); err != nil {
 		return err
 	}
+	switch c.Net {
+	case "", "fake", "relay":
+	default:
+		return fmt.Errorf("hyfsim: net %q is not one of fake, relay", c.Net)
+	}
+	if c.Relays < 0 {
+		return fmt.Errorf("hyfsim: relays must be positive, got %d", c.Relays)
+	}
 	return nil
+}
+
+// relayMode reports whether this config asks for the real relay fabric
+// (net: relay) rather than the default FakeNetwork bus.
+func (c *Config) relayMode() bool { return c.Net == "relay" }
+
+// relayCount is the fabric size for relay mode, defaulting to two hubs —
+// enough for the cross-relay shape (author on one, reader on the other)
+// the mode exists to test.
+func (c *Config) relayCount() int {
+	if c.Relays > 0 {
+		return c.Relays
+	}
+	return 2
 }
 
 // beatRegistries is the cross-reference set beats are validated

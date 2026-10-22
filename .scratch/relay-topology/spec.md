@@ -1,0 +1,69 @@
+# hyfsim on a real relay fabric — testing rendezvous at scale
+
+Status: open
+
+## Problem
+
+The network substrate — rendezvous/convergence, topic→relay signaling
+(kind:30002, ADR 0013), wantlist backfill (ADR 0015/0017), watermarks —
+has unit tests and an in-memory multi-relay hub inside
+`pkg/v3/network/e2e_test.go`, but **no run has ever exercised it with
+real traffic**. hyfsim runs 50 real engines over one `enginetest.FakeNetwork`
+single bus; `world.go` builds each persona's `NetworkView`/`ConnectionManager`
+only to satisfy the relay-host interfaces, pinning them to "a permanently
+unreachable relay" and routing every actual byte through the FakeNetwork
+publisher. Everything the thesis claims about relay self-organization is
+currently evidenced by unit tests of parts, never by a whole running at
+scale.
+
+## Verified starting point (2026-10-22)
+
+- Production composition root: `cmd/hyfae_ffi/engine.go` —
+  `newNetworkPublisher(pubkey)` owns `NetworkView`, `ConnectionManager`,
+  `social.FollowGraph`, `DeliveryQueue`, `Convergence`; registers the real
+  `network.WSSDialer` through the injectable `peerDialer`; publishes via
+  the resulting `EnginePublisher`.
+- `pkg/testbench/localrelay.Start("127.0.0.1:0")` runs a real khatru
+  relay (slicestore) on an ephemeral port; the testbench e2e harness
+  already dials one.
+- `network.DefaultBootstrapRelays` points at three internet relays — a
+  sim run must never touch them; views must be seeded with localrelay
+  URLs only.
+- The rendezvous module exposes `coverage.get` (following × relay-lists
+  coverage ratio, perRelay[]) and `wantlist.broadcast`.
+- hyfsim's `PrepareRun` is used by the whole test suite and relies on
+  FakeNetwork's synchronous delivery.
+
+## Design decisions
+
+- **D1 — Real relays, local sockets.** The fabric is N in-process
+  `localrelay` hubs on 127.0.0.1 ephemeral ports: real websocket wire,
+  no external network, restartable determinism.
+- **D2 — Opt-in, config-gated.** `net: relay` in the run config switches
+  the publisher path; the default stays FakeNetwork so every existing
+  test and run keeps synchronous delivery. No global rewrite.
+- **D3 — Per-persona production composition.** In relay mode each
+  persona gets the FFI root's shape: own Rendezvous/NetworkView/
+  ConnectionManager (WSSDialer registered), FollowGraph, DeliveryQueue,
+  Convergence, EnginePublisher — seeded with its pinned localrelay URLs,
+  no bootstrap relays.
+- **D4 — Topology in config.** relay count + persona→relay pin map, with
+  one default topology: two community relays plus one bridge relay, seed
+  follows crossing them (the factcheck3 cast reused).
+- **D5 — The measurements are the point.** Report section: per-persona
+  `rendezvous.coverage.get`, per-relay stored-event counts, cross-relay
+  delivery lag (publisher's act turn vs the reader's first feed
+  sighting), wantlist/backfill traffic, and — the ADR 0035 loop closing —
+  whether kind:30007 attachments reach non-attacher readers across
+  relays.
+- **D6 — Partition/chaos is fog.** Killing a relay mid-run needs sim
+  lifecycle hooks that don't exist; recorded as an open question, not
+  scheduled.
+
+## Success
+
+A scripted (no-LLM) smoke proving cross-relay delivery through real
+sockets; a rendezvous verification run whose numbers (coverage ratio,
+lag, backfill volume) enter the thesis as the substrate chapter's
+evidence; check-attachment federation (ADR 0035) demonstrated over the
+real wire, not the FakeNetwork.

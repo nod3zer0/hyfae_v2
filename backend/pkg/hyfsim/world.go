@@ -29,6 +29,7 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/engine/enginetest"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/follow"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/media"
 	v3relay "nod3zer0/hyfae-v2/backend/pkg/v3/modules/relay"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
@@ -54,6 +55,14 @@ type World struct {
 	personas []*Persona
 	net      *enginetest.FakeNetwork
 	runDir   string
+
+	// Relay-fabric state (net: relay); all zero on the default
+	// FakeNetwork wire. fabric owns the localrelay hubs,
+	// restoreBootstrap re-arms the internet relay defaults the world
+	// disabled at boot (see neuterBootstrap).
+	relayMode        bool
+	fabric           *relayFabric
+	restoreBootstrap func()
 }
 
 // simRelayHost is the relayhost sibling the relay, rendezvous, topic,
@@ -99,13 +108,29 @@ func NewWorld(cfg *Config, runDir string) (*World, error) {
 	net := &enginetest.FakeNetwork{}
 	w := &World{net: net, runDir: runDir}
 
+	if cfg.relayMode() {
+		fabric, err := startRelayFabric(cfg.relayCount())
+		if err != nil {
+			return nil, err
+		}
+		w.relayMode = true
+		w.fabric = fabric
+		w.restoreBootstrap = neuterBootstrap()
+	}
+
 	for i := range cfg.Personas {
-		p, err := newPersona(cfg, i, runDir, net)
+		p, err := newPersona(cfg, i, runDir, net, w.fabric)
 		if err != nil {
 			w.Shutdown()
 			return nil, err
 		}
-		net.Register(p.eng)
+		if !w.relayMode {
+			// On the relay fabric the persona registers nothing here:
+			// FakeNetwork must stay out of the wire entirely, which is
+			// what makes the cross-relay tests measure rendezvous
+			// rather than a broadcast bus.
+			net.Register(p.eng)
+		}
 		w.personas = append(w.personas, p)
 	}
 	return w, nil
@@ -125,7 +150,13 @@ func NewWorld(cfg *Config, runDir string) (*World, error) {
 //   - swarm.enabled=false pre-seeded into the P2P store before the
 //     engine boots, the live e2e suite's own idiom for running many
 //     engines in one process.
-func newPersona(cfg *Config, idx int, runDir string, net *enginetest.FakeNetwork) (*Persona, error) {
+//
+// When fabric is non-nil (net: relay) the persona instead gets the FFI
+// root's real composition — relayStack plus the sim event pump — on its
+// pinned home hub, and the relayhost sibling hands the modules those
+// live handles, so every module plan, publish, and subscription rides
+// actual websockets.
+func newPersona(cfg *Config, idx int, runDir string, net *enginetest.FakeNetwork, fabric *relayFabric) (*Persona, error) {
 	name := personaName(cfg, idx)
 	dir := filepath.Join(runDir, "stores", name)
 
@@ -156,26 +187,56 @@ func newPersona(cfg *Config, idx int, runDir string, net *enginetest.FakeNetwork
 		return nil, fmt.Errorf("hyfsim: persona %s: open store: %w", name, err)
 	}
 
-	view := network.NewNetworkView()
-	view.SetTransportUsable(network.TransportWSS, false)
-	view.PinRelay(network.Relay{
-		ID:        unreachableRelayID,
-		Addresses: []network.Address{{Transport: network.TransportWSS, Addr: unreachableRelayID}},
-	})
+	var (
+		stack *relayStack
+		home  network.Relay
+		view  *network.NetworkView
+		conn  *network.ConnectionManager
+		queue *network.DeliveryQueue
+	)
 	follows := social.NewFollowGraph()
-	conn := network.NewConnectionManager(network.NewRendezvous(view, id.Signer.Pubkey(), follows), view)
-	// The DeliveryQueue rendezvous.Validate demands. Unstarted on
-	// purpose: a Start would arm the retry Loop, and with WSS unusable
-	// nothing this queue enqueues can leave the process anyway — the
-	// FakeNetwork publisher is the actual wire. Enqueued notes simply
-	// accumulate as pending retries, bounded by the run's lifetime.
-	queue := network.NewDeliveryQueue(conn)
-	// No dialer registered: with WSS marked unusable the manager has
-	// nothing to dial with anyway, which is exactly the offline shape
-	// every module's error paths already handle.
+	if fabric != nil {
+		home = fabric.relayFor(idx)
+		stack, err = newRelayStack(id.Signer.Pubkey(), home)
+		if err != nil {
+			store.Close()
+			return nil, fmt.Errorf("hyfsim: persona %s: relay stack: %w", name, err)
+		}
+		view, conn, queue, follows = stack.view, stack.conn, stack.queue, stack.follows
+	} else {
+		view = network.NewNetworkView()
+		view.SetTransportUsable(network.TransportWSS, false)
+		view.PinRelay(network.Relay{
+			ID:        unreachableRelayID,
+			Addresses: []network.Address{{Transport: network.TransportWSS, Addr: unreachableRelayID}},
+		})
+		conn = network.NewConnectionManager(network.NewRendezvous(view, id.Signer.Pubkey(), follows), view)
+		// The DeliveryQueue rendezvous.Validate demands. Unstarted on
+		// purpose: a Start would arm the retry Loop, and with WSS unusable
+		// nothing this queue enqueues can leave the process anyway — the
+		// FakeNetwork publisher is the actual wire. Enqueued notes simply
+		// accumulate as pending retries, bounded by the run's lifetime.
+		queue = network.NewDeliveryQueue(conn)
+		// No dialer registered: with WSS marked unusable the manager has
+		// nothing to dial with anyway, which is exactly the offline shape
+		// every module's error paths already handle.
+	}
 
 	modules := module.Registered()
 	modules[v3relay.HostID] = simRelayHost{view: view, conn: conn, follows: follows, queue: queue}.HyfaeModule()
+
+	// On the relay fabric the sim's pump must rebuild its subscriptions
+	// when self's follow set changes, so the persona needs the follow
+	// module's own instance to hook — the media-module override's trick
+	// (prebuild, hand the registry entry's New the same pointer).
+	// Fake mode keeps the stock registry instance: nothing hooks it.
+	var followMod *follow.Follow
+	if stack != nil {
+		followMod = &follow.Follow{}
+		fInfo := modules["follow"]
+		fInfo.New = func() module.Module { return followMod }
+		modules["follow"] = fInfo
+	}
 
 	mediaMod := &media.Media{}
 	mediaMod.AddSource(media.HTTPSource{})
@@ -183,9 +244,13 @@ func newPersona(cfg *Config, idx int, runDir string, net *enginetest.FakeNetwork
 	mediaInfo.New = func() module.Module { return mediaMod }
 	modules["media"] = mediaInfo
 
+	publisher := engine.WithPublisher(net)
+	if stack != nil {
+		publisher = engine.WithPublisher(stack.publisher)
+	}
 	eng, err := engine.New(modules,
 		engine.WithSigner(id.Signer),
-		engine.WithPublisher(net),
+		publisher,
 		engine.WithStore(store),
 		engine.WithDataDir(dir),
 		// The store-backed notifier (the FFI root's sinkNotifier minus
@@ -201,7 +266,22 @@ func newPersona(cfg *Config, idx int, runDir string, net *enginetest.FakeNetwork
 	)
 	if err != nil {
 		store.Close()
+		if stack != nil {
+			stack.stop()
+		}
 		return nil, fmt.Errorf("hyfsim: persona %s: boot engine: %w", name, err)
+	}
+
+	// The pump last: it delivers into a fully provisioned engine, and
+	// its stop closes the persona's network half (subscriptions first,
+	// then the stack's background services) before engine shutdown.
+	var stopNet func()
+	if stack != nil {
+		pumpStop := startSimPump(eng, stack, followMod, id.Signer.Pubkey())
+		stopNet = func() {
+			pumpStop()
+			stack.stop()
+		}
 	}
 
 	return &Persona{
@@ -211,6 +291,9 @@ func newPersona(cfg *Config, idx int, runDir string, net *enginetest.FakeNetwork
 		store:    store,
 		follows:  follows,
 		card:     cfg.Personas[idx].Card,
+		stack:    stack,
+		home:     home,
+		stopNet:  stopNet,
 	}, nil
 }
 
@@ -399,6 +482,14 @@ func (w *World) Shutdown() {
 		w.personas[i].close()
 	}
 	w.personas = nil
+	if w.fabric != nil {
+		w.fabric.Close()
+		w.fabric = nil
+	}
+	if w.restoreBootstrap != nil {
+		w.restoreBootstrap()
+		w.restoreBootstrap = nil
+	}
 }
 
 // personaName is the persona's stable identifier: the config's Name if

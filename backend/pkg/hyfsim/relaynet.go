@@ -1,0 +1,265 @@
+package hyfsim
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"sync"
+	"time"
+
+	"nod3zer0/hyfae-v2/backend/pkg/testbench/localrelay"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/engine"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/follow"
+	v3post "nod3zer0/hyfae-v2/backend/pkg/v3/modules/post"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
+
+	"github.com/nbd-wtf/go-nostr"
+)
+
+// This file is the relay-topology spec's D1-D3: the `net: relay` wire.
+// Where the default FakeNetwork bus hands every engine every event the
+// moment it is published, the relay fabric gives each persona the same
+// production network stack cmd/hyfae_ffi/engine.go composes for the app
+// — ConnectionManager with the real WSS dialer, DeliveryQueue,
+// Convergence, EnginePublisher, an ingestion pump over SubscriptionFilters
+// — talking to N in-process localrelay hubs on 127.0.0.1. Delivery
+// becomes asynchronous, relay-scoped, and re-plan-driven: exactly the
+// physics no hyfsim run has ever exercised.
+
+// simPostKind and simReactionKind are the pump-split constants the FFI
+// pump defines in package main (postKind=1, KindReaction=7); KindRepost
+// comes from the post module itself. The values mirror the app's split
+// of the REQs, not new kinds.
+const (
+	simPostKind     = 1
+	simReactionKind = 7
+)
+
+// relayFabric is the run's hub set: N real khatru relays
+// (pkg/testbench/localrelay, the same harness the network e2e suite
+// dials) on ephemeral loopback ports. Personas pin them round-robin by
+// index, so with the default two the topology is already the cross-relay
+// shape: half the cast publishes where the other half is not subscribed
+// until rendezvous earns the route.
+type relayFabric struct {
+	live   []*localrelay.LocalRelay
+	relays []network.Relay
+}
+
+func startRelayFabric(n int) (*relayFabric, error) {
+	f := &relayFabric{}
+	for i := 0; i < n; i++ {
+		lr, err := localrelay.Start("127.0.0.1:0")
+		if err != nil {
+			f.Close()
+			return nil, fmt.Errorf("hyfsim: start relay hub %d: %w", i, err)
+		}
+		f.live = append(f.live, lr)
+		f.relays = append(f.relays, network.Relay{
+			ID:        lr.URL,
+			Addresses: []network.Address{{Transport: network.TransportWSS, Addr: lr.URL}},
+		})
+	}
+	return f, nil
+}
+
+// relayFor is persona idx's home hub (round-robin over the fabric).
+func (f *relayFabric) relayFor(idx int) network.Relay {
+	return f.relays[idx%len(f.relays)]
+}
+
+// Close stops every hub. Idempotent — World.Shutdown and the
+// boot-failure path both call it.
+func (f *relayFabric) Close() {
+	for _, lr := range f.live {
+		_ = lr.Stop()
+	}
+	f.live = nil
+}
+
+// neuterBootstrap empties network.DefaultBootstrapRelays for the
+// lifetime of a relay-mode world and returns the restore func. There is
+// no other way to honor the spec's "views must never consult the
+// bootstrap relays": every empty-plan fallback (ConnectionManager's
+// publish, query, and Subscribe paths, and Convergence's target set)
+// appends the three internet relays unconditionally, pin-independent —
+// a pinned localrelay limits the fallback to pinned+bootstrap, never to
+// pinned alone. hyfsim is a standalone binary running one world at a
+// time, so the swap is contained; the restore runs in World.Shutdown.
+func neuterBootstrap() (restore func()) {
+	saved := network.DefaultBootstrapRelays
+	network.DefaultBootstrapRelays = nil
+	return func() { network.DefaultBootstrapRelays = saved }
+}
+
+// relayStack is one persona's production network composition — the sim's
+// mirror of newNetworkPublisher, with the app's bootstrap start replaced
+// by the pinned home hub and the persona's own NIP-65 outbox fact
+// (without a self relay-list, EnginePublisher's relay resolution has no
+// outbox to publish to until a subscription happens to dial home first).
+// The view/conn/queue/follows it owns are the same handles the relayhost
+// sibling hands the modules, so rendezvous, relay, topic, and post all
+// plan over the live fabric.
+type relayStack struct {
+	view        *network.NetworkView
+	conn        *network.ConnectionManager
+	queue       *network.DeliveryQueue
+	follows     *social.FollowGraph
+	convergence *network.Convergence
+	publisher   network.EnginePublisher
+}
+
+func newRelayStack(self string, home network.Relay) (*relayStack, error) {
+	view := network.NewNetworkView()
+	view.SetTransportUsable(network.TransportWSS, true)
+	view.PinRelay(home)
+	view.SetRelayList(self, []network.Relay{withRelayType(home, network.RelayOutbox)})
+
+	follows := social.NewFollowGraph()
+	conn := network.NewConnectionManager(network.NewRendezvous(view, self, follows), view)
+	conn.RegisterDialer(&network.WSSDialer{})
+
+	queue := network.NewDeliveryQueue(conn)
+	if err := queue.Start(); err != nil {
+		return nil, fmt.Errorf("start delivery queue: %w", err)
+	}
+	convergence := network.NewConvergence(conn, view, self, follows)
+	if err := convergence.Start(); err != nil {
+		_ = queue.Stop()
+		return nil, fmt.Errorf("start convergence: %w", err)
+	}
+	return &relayStack{
+		view:        view,
+		conn:        conn,
+		queue:       queue,
+		follows:     follows,
+		convergence: convergence,
+		publisher:   network.EnginePublisher{Conn: conn},
+	}, nil
+}
+
+// stop tears the stack's background services down (the pump has its own
+// stop; persona close sequences them).
+func (s *relayStack) stop() {
+	_ = s.convergence.Stop()
+	_ = s.queue.Stop()
+}
+
+// withRelayType returns a copy of r typed t — Relay is a value struct
+// and SetRelayList keys outbox/inbox selection off the entry's Type.
+func withRelayType(r network.Relay, t network.RelayType) network.Relay {
+	r.Type = t
+	return r
+}
+
+// startSimPump stands the persona's ingestion pump: the sim's mirror of
+// the FFI root's startEventPump. It keeps the parts the substrate
+// measurements depend on — kinds from SubscriptionFilters, the FFI split
+// into an authors-scoped posts REQ (self + following, which is what
+// selects the followed authors' outbox relays in the plan) and a
+// kinds-only control REQ, the one-minute since cutoff separating live
+// tail from history, the shared bounded dedup map, and delivery of the
+// raw signed bytes through DeliverEvent — and drops the app-only parts:
+// the discovery REQ (the sim has no discovery tab) and SeenOn
+// provenance recording (the report never asks which relay served a
+// note).
+//
+// The replan on OnFollowsChanged is not optional: the authors set is
+// fixed at subscribe time, and a raw ConnectionManager.Subscribe handle
+// is never re-established onto relays Convergence later adds (the FFI
+// pump's own documented limitation), so without the rebuild a follower
+// on relay A would never subscribe to followed bob's relay B at all.
+// The listeners arrive on the follow module's own goroutine; replanMu
+// serializes rebuilds the way the FFI root's pumpMu does, and teardown
+// precedes re-stand so two live pumps never share the dedup map.
+func startSimPump(eng *engine.Engine, stack *relayStack, followMod *follow.Follow, self string) (stop func()) {
+	var postKinds, otherKinds []int
+	for _, k := range eng.SubscriptionFilters() {
+		switch k {
+		case simPostKind, v3post.KindRepost, simReactionKind:
+			postKinds = append(postKinds, k)
+		default:
+			otherKinds = append(otherKinds, k)
+		}
+	}
+
+	var seenMu sync.Mutex
+	seen := make(map[string]struct{}, 256)
+
+	var replanMu sync.Mutex
+	var current []*network.Subscription
+
+	stand := func() {
+		since := time.Now().Add(-time.Minute)
+		var subs []*network.Subscription
+		if len(postKinds) > 0 {
+			authors := append([]string{self}, stack.follows.Following(self)...)
+			sub, err := stack.conn.Subscribe(network.Filter{Kinds: postKinds, Authors: authors, Since: since})
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "hyfsim: pump %s: posts subscription not started: %v\n", self[:8], err)
+			} else {
+				subs = append(subs, sub)
+			}
+		}
+		if len(otherKinds) > 0 {
+			sub, err := stack.conn.Subscribe(network.Filter{Kinds: otherKinds, Since: since})
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "hyfsim: pump %s: control subscription not started: %v\n", self[:8], err)
+			} else {
+				subs = append(subs, sub)
+			}
+		}
+		for _, sub := range subs {
+			go func(sub *network.Subscription) {
+				for n := range sub.Notes {
+					if n.ID != "" {
+						seenMu.Lock()
+						_, dup := seen[n.ID]
+						if !dup {
+							seen[n.ID] = struct{}{}
+							if len(seen) > 4096 { // the FFI pump's bound: a re-seen note re-delivers harmlessly
+								seen = make(map[string]struct{}, 256)
+							}
+						}
+						seenMu.Unlock()
+						if dup {
+							continue
+						}
+					}
+					var evt nostr.Event
+					if err := json.Unmarshal(n.Raw, &evt); err != nil {
+						continue // not a signed event this engine could dispatch
+					}
+					eng.DeliverEvent(&evt)
+				}
+			}(sub)
+		}
+		current = subs
+	}
+	teardown := func() {
+		for _, sub := range current {
+			sub.Cancel()
+		}
+		current = nil
+	}
+
+	replan := func() {
+		replanMu.Lock()
+		defer replanMu.Unlock()
+		teardown()
+		stand()
+	}
+	replan()
+	unhook := followMod.OnFollowsChanged(replan)
+
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			unhook()
+			replanMu.Lock()
+			defer replanMu.Unlock()
+			teardown()
+		})
+	}
+}

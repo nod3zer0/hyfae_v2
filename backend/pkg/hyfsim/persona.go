@@ -7,6 +7,7 @@ import (
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/engine"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
 )
@@ -21,6 +22,14 @@ type Persona struct {
 	eng      *engine.Engine
 	store    *sqlstore.SQLStore
 	follows  *social.FollowGraph
+
+	// Relay-fabric fields (net: relay): the persona's production
+	// network stack, its pinned home hub, and the teardown handle that
+	// stops the pump and stack before engine shutdown. All zero on the
+	// FakeNetwork wire.
+	stack   *relayStack
+	home    network.Relay
+	stopNet func()
 
 	// card is the persona's system-prompt material (traits, stances),
 	// fixed at config load.
@@ -120,8 +129,40 @@ func (p *Persona) ActJSON(ctx context.Context, moduleID, operation string, req, 
 // reverse order; idempotent by engine.Shutdown's own contract, and the
 // store close is guarded by the engine being the only concurrent user.
 func (p *Persona) close() {
+	if p.stopNet != nil {
+		// Subscriptions first, then the stack's services: a pump
+		// delivering into a closed store would only log, but a pump
+		// delivering after engine.Shutdown races the engine's own
+		// drain, so the network half dies before the engine's.
+		p.stopNet()
+	}
 	_ = p.eng.Shutdown(context.Background())
 	_ = p.store.Close()
+}
+
+// seedOutbox records on this persona's view the fact a real client
+// would only hold after a NIP-65 introduction: that target publishes on
+// target's home hub (the follow module never fetches relay lists, and
+// the 10002 carrying that fact has no path to this node before it is
+// connected to the target's relay — the chicken-and-egg the relay
+// topology spec leaves to ticket 03 to measure, not to dodge). The
+// harness knows the whole topology because it built it; seeding the
+// fact deterministically keeps every downstream mechanism — coverage
+// selection, the follow-replan's authors-scoped REQ dialing the target
+// hub, convergence's target set — the real thing under test. No-op on
+// the fake wire.
+//
+// Callers seed before the follow.add op so the OnFollowsChanged pump
+// replan the op fires plans with the fact already in the view.
+func (p *Persona) seedOutbox(target *Persona) {
+	if p.stack == nil || target.home.ID == "" {
+		return
+	}
+	p.stack.view.SetRelayList(target.Pubkey(),
+		[]network.Relay{withRelayType(target.home, network.RelayOutbox)})
+	// The live coverage pass, not the five-minute tick: a followed
+	// author's relay should join this node's connection pool now.
+	p.stack.convergence.Kick()
 }
 
 // strongestTag returns the persona's strongest interest tag: the modal
