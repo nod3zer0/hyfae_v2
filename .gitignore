@@ -27,3 +27,7 @@ frontend/lib/l10n/untranslated.json
 # every run and routinely exceeds jj's snapshot size cap (see ticket 04
 # open questions on runs/ artifacts).
 backend/runs/**/events.jsonl
+
+# hyfsim build artifact (go build -o hyfsim ./cmd/hyfsim) - regenerable, 59MB,
+# trips jj's snapshot size cap on every status.
+backend/hyfsim
