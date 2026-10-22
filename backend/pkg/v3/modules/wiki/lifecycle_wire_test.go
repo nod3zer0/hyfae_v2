@@ -286,7 +286,7 @@ func TestWiki_DistributedLifecycleEndToEnd(t *testing.T) {
 	// The wire carried real events: the publishes (x2 alice, fork,
 	// fork evolution, adoption), the proposal, the endorsement, the
 	// verdict. The kinds are the project's own (8818 revision, 8819
-	// merge request, 8820 endorsement, 8821 merge response), not
+	// merge request, 8820 endorsement, 8824 merge response), not
 	// NIP-23's.
 	kinds := map[int]int{}
 	for _, evt := range net.published {
@@ -302,6 +302,6 @@ func TestWiki_DistributedLifecycleEndToEnd(t *testing.T) {
 		t.Fatalf("no kind:8820 endorsement event on the wire")
 	}
 	if kinds[wiki.KindMergeResponse] < 1 {
-		t.Fatalf("no kind:8821 merge response event on the wire")
+		t.Fatalf("no kind:8824 merge response event on the wire")
 	}
 }

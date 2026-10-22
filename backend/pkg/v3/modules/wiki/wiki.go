@@ -58,7 +58,13 @@ const (
 	// e-tag/p-tag/+-content shape is indistinguishable from an ordinary
 	// post like — the custom kind removes that ambiguity (see
 	// ParseWikiMergeResponse's v2 doc comment for the confusion it caused).
-	KindMergeResponse = 8821
+	// The number moved from 8821 to 8824 (2026-10-22): 8821 had been
+	// claimed by dm.Kind (ADR 0025) and this kind was added without a
+	// row in ADR 0023's registry, so both modules silently shared a
+	// kind. Nothing on the wire persists across the move that cannot be
+	// re-derived: merge responses already ingested live in the table,
+	// and a stored old-kind event simply never re-ingests.
+	KindMergeResponse = 8824
 	// KindResolution is a viewer's currently honored revision of one
 	// article (ADR 0034): a signed, world-readable "this is the revision
 	// my client resolves for this article" — the public graph of what
@@ -348,7 +354,7 @@ type RespondMergeResponse struct {
 	// AdoptionError.
 	AcceptedRevision *repository.WikiRevision `json:"acceptedRevision,omitempty"`
 	// Published reports the verdict event's own network fate — false when
-	// the kind:8821 was saved locally but the network send failed.
+	// the kind:8824 was saved locally but the network send failed.
 	Published bool `json:"published"`
 	// AdoptionPublished reports the adopted revision event's network fate;
 	// meaningful only when AcceptedRevision is set.
@@ -1414,7 +1420,7 @@ func (w *Wiki) handleResolveCurrent(ctx context.Context, req ResolveCurrentReque
 }
 
 // handleRespondMerge signs and publishes the target author's verdict on
-// a merge request as a kind:8821 event, then saves it locally — the same
+// a merge request as a kind:8824 event, then saves it locally — the same
 // sign-save-publish shape every write op in this module uses. Only the
 // merge request's target author may respond: the engine's identity is
 // the responder, and a request targeting someone else's article is
@@ -1540,7 +1546,7 @@ func (w *Wiki) publishAdoptedRevision(ctx context.Context, proposed repository.W
 // — backfill ordering, same reasoning as the library's Revision nil) and
 // the current verdict: "pending" when the target author hasn't
 // responded, else their stored verdict. Only the target author's
-// response counts; any other responder's kind:8821 is stored but never
+// response counts; any other responder's kind:8824 is stored but never
 // surfaces here.
 func (w *Wiki) handleMergeInbox(ctx context.Context, _ MergeInboxRequest) (MergeInboxResponse, error) {
 	incomingReqs, err := w.wiki.ListMergeRequestsTargetingAuthor(ctx, w.self)
@@ -1704,7 +1710,7 @@ func (w *Wiki) Subscriptions() []module.Subscription {
 			// Merge responses are latest-per-(merge request, responder):
 			// the UpsertWikiMergeResponse guard ignores a stale replay,
 			// so ingestion needs no ordering of its own. Any responder's
-			// well-formed kind:8821 is stored — the read side (the inbox)
+			// well-formed kind:8824 is stored — the read side (the inbox)
 			// only ever asks for the target author's verdict, so a
 			// third-party response is recorded but never rendered as
 			// authoritative. A response naming a merge request this node
@@ -2045,7 +2051,7 @@ func revisionFromEvent(evt nostr.Event) repository.WikiRevision {
 }
 
 // mergeResponseFromEvent builds the local storage representation of a
-// signed kind:8821 event — shared by handleRespondMerge and Subscriptions'
+// signed kind:8824 event — shared by handleRespondMerge and Subscriptions'
 // Handle, the same reasoning revisionFromEvent carries. A verdict outside
 // {accept, reject} yields a record with an empty MergeRequestID, which the
 // subscription's Handle treats as nothing-to-record and the handler never

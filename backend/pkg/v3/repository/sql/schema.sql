@@ -227,7 +227,7 @@ CREATE INDEX IF NOT EXISTS idx_wiki_merge_requests_proposer ON wiki_merge_reques
 -- verdict, the same guard pattern wiki_endorsements uses. Verdict is
 -- 'accept' or 'reject'. Only the merge request's target author's response
 -- counts as the verdict (enforced at the op level, not by SQL: the
--- subscription ingests any well-formed kind:8821 and the read side
+-- subscription ingests any well-formed kind:8824 and the read side
 -- ignores responders who are not the target author). Deliberately NOT
 -- REFERENCES wiki_merge_requests(id): a response can arrive over the wire
 -- before the merge request it responds to (relay ordering during

@@ -13,6 +13,7 @@ One indexed answer to "which event kinds are Hyfae's own?" The reuse-NIP-by-defa
 | 8820  | `pkg/v3/wiki`   | `KindEndorsement`  | One user's endorsement of a wiki revision (ticket 19 Group B). |
 | 8822  | `pkg/v3/wiki`   | `KindResolution`   | One user's currently honored revision of one article (ADR 0034). |
 | 8823  | `community`     | `KindCheckVote`   | One user's vote on whether a fact check belongs to a post (ADR 0034). |
+| 8824  | `pkg/v3/wiki`   | `KindMergeResponse` | One signed accept/decline of a merge request (ticket 27). |
 
 **Sealed-message kinds** — only ever seen gift-wrapped, so they need to be unique only across this node's own rumor kinds (the same reasoning post gives for its own kind); collision with another Hyfae sealed kind is what matters, not with the public space.
 
@@ -38,5 +39,7 @@ Reused-but-loaded kinds that belong on the same map even though a NIP owns them:
 | ----- | ----------- | ------------------ | ---------------------------------------------------------- |
 | 30005 | `community` | `KindCommunityNote` | One user's current community note on one post (sketch-gaps 01). |
 | 30006 | `pkg/v3/network` | `KindWatermark` | One author's per-kind publication counters for one ISO week (relay-robustness 06); the d-tag is the ISO week (`2026-W41`). |
+
+Renumbering note: `KindMergeResponse` shipped as 8821 without a row here and silently collided with `dm.Kind` until 2026-10-22, when it moved to 8824 (the row above). That is what "add a row here, don't write a new ADR per module" is for — the collision was invisible precisely because the table was the only place either module's kind was written down.
 
 Future custom kinds: add a row here, don't write a new ADR per module. A kind graduates off this table only if a NIP absorbs it, at which point the module's constant points at the NIP and the row moves to the reused-but-loaded list.
