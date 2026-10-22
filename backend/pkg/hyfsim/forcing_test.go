@@ -793,3 +793,41 @@ func TestEndorseSynonymUnsupported(t *testing.T) {
 		}
 	}
 }
+
+// The 2026-10-22 dawn segment: "Vera" for the persona vera, and a
+// zero-width space hiding inside a namespace.
+func TestPersonaPubkeyCaseInsensitive(t *testing.T) {
+	vid, err := identity.Generate()
+	if err != nil {
+		t.Fatalf("identity.Generate: %v", err)
+	}
+	world := &World{personas: []*Persona{{Name: "vera", identity: vid}}}
+	if pk := world.personaPubkey("vera"); pk != vid.Signer.Pubkey() {
+		t.Fatalf("exact match failed: %q", pk)
+	}
+	if pk := world.personaPubkey("Vera"); pk != vid.Signer.Pubkey() {
+		t.Fatalf("case-insensitive fallback failed: %q", pk)
+	}
+	if pk := world.personaPubkey("vera2"); pk != "" {
+		t.Fatalf("unknown name resolved: %q", pk)
+	}
+}
+
+func TestStripInvisibleAndNamespace(t *testing.T) {
+	if got := stripInvisible("ug​c"); got != "ugc" {
+		t.Fatalf("zero-width space survived: %q", got)
+	}
+	if got := stripInvisible("ugc"); got != "ugc" {
+		t.Fatalf("clean string altered: %q", got)
+	}
+	// The namespace carrying it is repaired, not just rejected.
+	in := json.RawMessage(`{"postId":"abc","namespace":"ug​c","verdict":"second"}`) // u g ZWSP c
+	out := coerceRequest("moderation", "vote", in)
+	var m map[string]any
+	if err := json.Unmarshal(out, &m); err != nil {
+		t.Fatalf("coerced vote is not JSON: %s", out)
+	}
+	if m["namespace"] != "ugc" {
+		t.Fatalf("namespace = %v, want ugc", m["namespace"])
+	}
+}

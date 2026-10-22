@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 // forcing.go holds the harness-side reshaping the 2026-10-19 overnight
@@ -174,9 +175,15 @@ func coerceRequest(module, op string, req json.RawMessage) json.RawMessage {
 	if module == "moderation" && (op == "flag" || op == "vote") {
 		// The 2026-10-22 run added votes to the observed family: the
 		// model writes a community-verdict label name ("off-topic")
-		// where the namespace goes. Same repair as flags: ugc is the
-		// only namespace a post-label vote can sensibly claim.
-		if ns, _ := m["namespace"].(string); ns != "ugc" && ns != "annotation" && ns != "appreciation" {
+		// where the namespace goes, and once a namespace carrying a
+		// zero-width space ("ug​c"). The invisible characters are
+		// stripped before the validity check; ugc is the only
+		// namespace a post-label claim can sensibly carry.
+		ns, _ := m["namespace"].(string)
+		if clean := stripInvisible(ns); clean != ns {
+			ns, m["namespace"], changed = clean, clean, true
+		}
+		if ns != "ugc" && ns != "annotation" && ns != "appreciation" {
 			m["namespace"] = "ugc"
 			changed = true
 		}
@@ -189,6 +196,19 @@ func coerceRequest(module, op string, req json.RawMessage) json.RawMessage {
 		return req
 	}
 	return b
+}
+
+// stripInvisible removes the zero-width and bidi control characters
+// weak models scatter into identifiers — the 2026-10-22 run's
+// namespace "ug​c" parsed as nothing the engine recognizes. Only
+// the format controls go (Cf category); every visible rune survives.
+func stripInvisible(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.Is(unicode.Cf, r) {
+			return -1
+		}
+		return r
+	}, s)
 }
 
 func scalarToString(v any) string {

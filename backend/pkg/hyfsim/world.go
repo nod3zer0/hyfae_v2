@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -297,12 +298,20 @@ func (w *World) personaName(pubkey string) string {
 // personaPubkey is personaName's inverse ("" for an unknown name): the
 // repair for actions the engine keys by pubkey but the model can only
 // name — a moderation.vote's labeler, since every surface the model
-// reads renders flaggers by name.
+// reads renders flaggers by name. A case-insensitive fallback catches
+// the model capitalizing a name the feed renders lowercase ("Vera"
+// for vera, the 2026-10-22 run's shape); exact matches keep priority
+// so a deliberately cased name still wins.
 func (w *World) personaPubkey(name string) string {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	for _, p := range w.personas {
 		if p.Name == name {
+			return p.Pubkey()
+		}
+	}
+	for _, p := range w.personas {
+		if strings.EqualFold(p.Name, name) {
 			return p.Pubkey()
 		}
 	}
