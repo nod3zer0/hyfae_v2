@@ -393,6 +393,9 @@ func (d *Driver) resolveVoteLabeler(module, op string, req json.RawMessage) json
 		return req
 	}
 	pk := d.world.personaPubkey(name)
+	if pk == "" {
+		pk = d.world.repairPubkey(name)
+	}
 	if pk == "" || pk == name {
 		return req
 	}
@@ -427,7 +430,11 @@ func (d *Driver) resolveCheckFields(ctx context.Context, p *Persona, module, op 
 	}
 	changed := false
 	if name, _ := m["checkAuthor"].(string); name != "" {
-		if pk := d.world.personaPubkey(name); pk != "" && pk != name {
+		pk := d.world.personaPubkey(name)
+		if pk == "" {
+			pk = d.world.repairPubkey(name)
+		}
+		if pk != "" && pk != name {
 			m["checkAuthor"] = pk
 			changed = true
 		}
@@ -512,7 +519,11 @@ func (d *Driver) resolveAttachFields(ctx context.Context, p *Persona, module, op
 	}
 	changed := false
 	if name, _ := m["authorPubkey"].(string); name != "" {
-		if pk := d.world.personaPubkey(name); pk != "" && pk != name {
+		pk := d.world.personaPubkey(name)
+		if pk == "" {
+			pk = d.world.repairPubkey(name)
+		}
+		if pk != "" && pk != name {
 			m["authorPubkey"] = pk
 			changed = true
 		}
@@ -597,7 +608,7 @@ func endorseSynonym(s string) string {
 	switch strings.ToLower(strings.TrimSpace(s)) {
 	case "true", "valid", "validate", "support", "supports", "agree", "agrees",
 		"confirm", "confirmed", "accurate", "correct", "uphold", "yes",
-		"accept", "accepted", "supported":
+		"accept", "accepted", "supported", "well-sourced", "sourced":
 		return "endorse"
 	case "false", "invalid", "dispute", "disputes", "disagree", "disagrees",
 		"inaccurate", "incorrect", "wrong", "reject", "contested", "no",

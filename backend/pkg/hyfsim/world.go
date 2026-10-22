@@ -318,6 +318,74 @@ func (w *World) personaPubkey(name string) string {
 	return ""
 }
 
+// repairPubkey is personaPubkey's second chance for inputs that are
+// clearly meant to be pubkeys but arrived garbled: models copying a
+// 64-character hex key into JSON drop or flip a character now and then
+// (factcheck2, 2026-10-22 — jana attached by her own key spelled one
+// digit off, lucas's arrived truncated to 40 chars), and the engine
+// then refuses the action because the author resolves to nobody. A
+// candidate recovers when it lies within edit distance 2 of exactly
+// one persona key (one substitution or deletion covers every observed
+// typo, with one spare) or is a prefix of at least 12 characters of
+// exactly one (a truncated copy). A real name, garbage, or a near
+// match on two different keys returns "" — the request fails on
+// through, honest as any other unresolvable reference.
+func (w *World) repairPubkey(s string) string {
+	if len(s) < 12 {
+		return ""
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	var found string
+	for _, p := range w.personas {
+		k := p.Pubkey()
+		if strings.HasPrefix(k, s) || editDistanceUpTo(s, k, 2) {
+			if found != "" && found != k {
+				return ""
+			}
+			found = k
+		}
+	}
+	return found
+}
+
+// editDistanceUpTo reports whether a and b are within Levenshtein
+// distance max. The row-min early bail keeps a hopeless pair from
+// paying the full table on every turn's reshaping pass.
+func editDistanceUpTo(a, b string, max int) bool {
+	d := len(a) - len(b)
+	if d < 0 {
+		d = -d
+	}
+	if d > max {
+		return false
+	}
+	prev := make([]int, len(b)+1)
+	cur := make([]int, len(b)+1)
+	for j := range prev {
+		prev[j] = j
+	}
+	for i := 1; i <= len(a); i++ {
+		cur[0] = i
+		rowMin := cur[0]
+		for j := 1; j <= len(b); j++ {
+			cost := 1
+			if a[i-1] == b[j-1] {
+				cost = 0
+			}
+			cur[j] = min(cur[j-1]+1, prev[j]+1, prev[j-1]+cost)
+			if cur[j] < rowMin {
+				rowMin = cur[j]
+			}
+		}
+		if rowMin > max {
+			return false
+		}
+		prev, cur = cur, prev
+	}
+	return prev[len(b)] <= max
+}
+
 // RunDir is the directory this world's run state lives in.
 func (w *World) RunDir() string { return w.runDir }
 

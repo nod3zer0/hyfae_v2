@@ -981,3 +981,50 @@ func TestResolveAttachFieldsByArticle(t *testing.T) {
 		t.Fatalf("revision identity lost: %s", mixed)
 	}
 }
+
+// TestRepairPubkey: models copying 64-char hex keys mistype them —
+// factcheck2 saw jana's own key arrive one digit off and lucas's
+// truncated to 40 chars, and every attach named by such a key resolves
+// to nobody at the engine. One substitution, one deletion, or a long
+// prefix recover; unrelated garbage and short fragments do not.
+func TestRepairPubkey(t *testing.T) {
+	cfg := &Config{
+		TurnInterval: time.Millisecond,
+		MaxTurns:     1,
+		Personas: []PersonaConfig{
+			{Name: "alice", Card: "x"},
+			{Name: "jana", Card: "x"},
+		},
+	}
+	world, _, log, err := PrepareRun(RunConfig{Config: cfg, RunDir: t.TempDir()})
+	if err != nil {
+		t.Fatalf("PrepareRun: %v", err)
+	}
+	defer ShutdownRun(world, log)
+	jana := world.Persona("jana").Pubkey()
+
+	sub := []byte(jana)
+	sub[10] = 'a'
+	if jana[10] == 'a' {
+		sub[10] = 'b'
+	}
+	if got := world.repairPubkey(string(sub)); got != jana {
+		t.Fatalf("substituted key repaired to %q, want %s", got, jana)
+	}
+	del := jana[:20] + jana[21:]
+	if got := world.repairPubkey(del); got != jana {
+		t.Fatalf("deleted-char key repaired to %q, want %s", got, jana)
+	}
+	if got := world.repairPubkey(jana[:40]); got != jana {
+		t.Fatalf("40-char prefix repaired to %q, want %s", got, jana)
+	}
+	if got := world.repairPubkey(jana); got != jana {
+		t.Fatalf("intact key should stay intact, got %q", got)
+	}
+	if got := world.repairPubkey(strings.Repeat("0", 64)); got != "" {
+		t.Fatalf("garbage must not resolve, got %q", got)
+	}
+	if got := world.repairPubkey(jana[:8]); got != "" {
+		t.Fatalf("short prefix must not resolve, got %q", got)
+	}
+}
