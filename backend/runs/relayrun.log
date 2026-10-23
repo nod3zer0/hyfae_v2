@@ -1,418 +1,278 @@
-2026/10/23 00:06:45 [localrelay] Listening on ws://127.0.0.1:35267
-2026/10/23 00:06:45 [localrelay] Listening on ws://127.0.0.1:38281
-2026/10/23 00:06:45 [localrelay] Listening on ws://127.0.0.1:39343
-2026/10/23 00:06:45 [store] Initializing database schema (version 22)
-2026/10/23 00:06:45 [store] Initializing database schema (version 22)
-2026/10/23 00:06:45 [store] Initializing database schema (version 22)
-2026/10/23 00:06:45 [store] Initializing database schema (version 22)
-2026/10/23 00:06:45 [store] Initializing database schema (version 22)
-2026/10/23 00:06:46 [store] Initializing database schema (version 22)
-2026/10/23 00:06:46 [store] Initializing database schema (version 22)
-2026/10/23 00:06:46 [store] Initializing database schema (version 22)
-2026/10/23 00:06:46 [store] Initializing database schema (version 22)
-2026/10/23 00:06:46 [store] Initializing database schema (version 22)
-2026/10/23 00:06:46 [store] Initializing database schema (version 22)
-2026/10/23 00:06:46 [store] Initializing database schema (version 22)
-2026/10/23 00:06:46 [store] Initializing database schema (version 22)
-2026/10/23 00:06:46 [store] Initializing database schema (version 22)
-2026/10/23 00:06:46 [store] Initializing database schema (version 22)
-2026/10/23 00:06:46 [store] Initializing database schema (version 22)
-2026/10/23 00:06:46 [store] Initializing database schema (version 22)
-2026/10/23 00:06:46 [store] Initializing database schema (version 22)
-2026/10/23 00:06:46 [store] Initializing database schema (version 22)
-2026/10/23 00:06:46 [store] Initializing database schema (version 22)
-2026/10/23 00:06:46 [store] Initializing database schema (version 22)
-2026/10/23 00:06:46 [store] Initializing database schema (version 22)
-2026/10/23 00:06:46 [store] Initializing database schema (version 22)
-2026/10/23 00:06:46 [store] Initializing database schema (version 22)
-2026/10/23 00:06:46 [store] Initializing database schema (version 22)
-2026/10/23 00:06:46 [store] Initializing database schema (version 22)
-2026/10/23 00:06:46 [store] Initializing database schema (version 22)
-2026/10/23 00:06:47 [store] Initializing database schema (version 22)
-2026/10/23 00:06:47 [store] Initializing database schema (version 22)
-2026/10/23 00:06:47 [store] Initializing database schema (version 22)
-2026/10/23 00:06:47 [store] Initializing database schema (version 22)
-2026/10/23 00:06:47 [store] Initializing database schema (version 22)
-2026/10/23 00:06:47 [store] Initializing database schema (version 22)
-2026/10/23 00:06:47 [store] Initializing database schema (version 22)
-2026/10/23 00:06:47 [store] Initializing database schema (version 22)
-2026/10/23 00:06:47 [store] Initializing database schema (version 22)
-2026/10/23 00:06:47 [store] Initializing database schema (version 22)
-2026/10/23 00:06:47 [store] Initializing database schema (version 22)
-2026/10/23 00:06:47 [store] Initializing database schema (version 22)
-2026/10/23 00:06:47 [store] Initializing database schema (version 22)
-2026/10/23 00:06:47 [store] Initializing database schema (version 22)
-2026/10/23 00:06:47 [store] Initializing database schema (version 22)
-2026/10/23 00:06:47 [store] Initializing database schema (version 22)
-2026/10/23 00:06:47 [store] Initializing database schema (version 22)
-2026/10/23 00:06:47 [store] Initializing database schema (version 22)
-2026/10/23 00:06:47 [store] Initializing database schema (version 22)
-2026/10/23 00:06:47 [store] Initializing database schema (version 22)
-2026/10/23 00:06:47 [store] Initializing database schema (version 22)
-2026/10/23 00:06:47 [store] Initializing database schema (version 22)
-2026/10/23 00:06:47 [store] Initializing database schema (version 22)
-2026/10/23 00:06:48 [localrelay] storing event kind=1 id=09343b4e p=
-2026/10/23 00:06:48 [localrelay] storing event kind=1 id=dc0e2728 p=
-2026/10/23 00:06:48 [localrelay] storing event kind=1 id=8f9f4c0e p=
-2026/10/23 00:06:48 [localrelay] storing event kind=1 id=daf31147 p=
-2026/10/23 00:06:48 [localrelay] storing event kind=1 id=9d0f4344 p=
-2026/10/23 00:06:48 [localrelay] storing event kind=1 id=79c74384 p=
-2026/10/23 00:06:48 [localrelay] storing event kind=1 id=594ba709 p=
-2026/10/23 00:06:53 [localrelay] storing event kind=1111 id=2b483e67 p=413718d6
-2026/10/23 00:06:53 [localrelay] storing event kind=8801 id=db70ea49 p=413718d6
-2026/10/23 00:06:53 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:06:53 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:06:53 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:06:53 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:06:53 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:06:53 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:06:53 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:06:53 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:06:53 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:06:53 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:06:53 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:06:53 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:06:53 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:06:53 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:06:53 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:06:53 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:06:53 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:06:53 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:06:55 [localrelay] storing event kind=1111 id=b33d5575 p=413718d6
-2026/10/23 00:06:55 [localrelay] storing event kind=8801 id=5400152f p=413718d6
-2026/10/23 00:06:55 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:06:55 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:06:55 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:06:55 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:06:55 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:06:55 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:06:55 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:06:55 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:06:55 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:06:55 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:06:55 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:06:55 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:06:55 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:06:55 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:06:55 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:06:55 [localrelay] storing event kind=1059 id=c0523767 p=26bc0113
-2026/10/23 00:06:57 [localrelay] storing event kind=1 id=b3402a2c p=
-2026/10/23 00:06:57 [localrelay] storing event kind=8801 id=e3a0425d p=7923bc1c
-2026/10/23 00:06:57 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:06:57 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:06:57 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:06:57 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:06:57 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:06:57 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:06:57 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:06:57 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:06:57 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:06:57 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:06:57 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:06:57 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:06:57 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:06:57 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:06:57 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:06:57 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:06:57 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:06:57 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:06:57 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:06:59 [localrelay] storing event kind=1059 id=f90835eb p=710182a5
-2026/10/23 00:06:59 [localrelay] storing event kind=1059 id=81eb3354 p=98b7c78f
-2026/10/23 00:06:59 [localrelay] storing event kind=1059 id=111106b1 p=de6ba0af
-2026/10/23 00:06:59 [localrelay] storing event kind=1059 id=2930d9f4 p=f36faba1
-2026/10/23 00:06:59 [localrelay] storing event kind=1059 id=df31bf6b p=f85c4761
-2026/10/23 00:07:04 [localrelay] storing event kind=8818 id=04ad17ff p=
-2026/10/23 00:07:04 [localrelay] storing event kind=8818 id=430f4f50 p=
-2026/10/23 00:07:06 [localrelay] storing event kind=1 id=e203c0b8 p=
-2026/10/23 00:07:09 [localrelay] storing event kind=1111 id=a32465f1 p=413718d6
-2026/10/23 00:07:09 [localrelay] storing event kind=8801 id=e78834ee p=413718d6
-2026/10/23 00:07:09 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:09 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:09 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:09 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:09 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:09 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:09 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:09 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:09 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:09 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:09 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:09 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:09 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:09 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:09 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:09 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:09 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:09 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:11 [localrelay] storing event kind=1 id=4831ecbf p=
-2026/10/23 00:07:14 [localrelay] storing event kind=8801 id=5579940d p=364a30e1
-2026/10/23 00:07:14 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:16 [localrelay] storing event kind=1059 id=d48baca5 p=580fc407
-2026/10/23 00:07:16 [localrelay] storing event kind=1 id=2d73268c p=
-2026/10/23 00:07:17 [localrelay] storing event kind=8818 id=f2696443 p=
-2026/10/23 00:07:19 [localrelay] storing event kind=1 id=c1f78960 p=
-2026/10/23 00:07:22 [localrelay] storing event kind=1111 id=0bebf63a p=7923bc1c
-2026/10/23 00:07:22 [localrelay] storing event kind=8801 id=60083f92 p=7923bc1c
-2026/10/23 00:07:22 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:22 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:22 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:22 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:22 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:22 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:22 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:22 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:22 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:22 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:22 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:22 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:22 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:22 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:22 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:22 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:22 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:22 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:22 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:22 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:22 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:22 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:27 [localrelay] storing event kind=1 id=5a0e3715 p=
-2026/10/23 00:07:29 [localrelay] storing event kind=8818 id=0845e24b p=
-2026/10/23 00:07:35 [localrelay] storing event kind=1111 id=aff5af93 p=f85c4761
-2026/10/23 00:07:35 [localrelay] storing event kind=8801 id=692f0a49 p=f85c4761
-2026/10/23 00:07:35 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:35 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:35 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:35 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:35 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:35 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:35 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:35 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:35 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:35 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:35 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:35 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:35 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:35 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:35 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:35 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:35 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:35 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:35 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:35 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:36 [localrelay] storing event kind=1111 id=d24ac1f2 p=7923bc1c
-2026/10/23 00:07:36 [localrelay] storing event kind=8801 id=59f98f50 p=7923bc1c
-2026/10/23 00:07:36 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:36 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:36 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:36 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:36 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:36 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:36 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:36 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:36 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:36 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:36 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:36 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:36 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:36 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:36 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:36 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:36 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:36 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:36 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:37 [localrelay] storing event kind=1059 id=0c6554cd p=364a30e1
-2026/10/23 00:07:37 [localrelay] storing event kind=1059 id=1d8022a4 p=710182a5
-2026/10/23 00:07:38 [localrelay] storing event kind=1059 id=5545f453 p=418ea4f4
-2026/10/23 00:07:40 [localrelay] storing event kind=1111 id=0bd43e94 p=364a30e1
-2026/10/23 00:07:40 [localrelay] storing event kind=8801 id=8ffbfbd2 p=364a30e1
-2026/10/23 00:07:40 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:40 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:40 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:40 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:40 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:40 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:40 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:40 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:40 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:40 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:40 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:40 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:40 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:40 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:40 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:40 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:40 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:40 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:40 [localrelay] storing event kind=8801 id=b06679b4 p=710182a5
-2026/10/23 00:07:40 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:40 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:40 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:40 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:40 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:40 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:40 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:40 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:40 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:40 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:40 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:40 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:40 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:40 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:40 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:40 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:40 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:40 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:40 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:40 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:40 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:40 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:07:42 [localrelay] storing event kind=1059 id=682b4de6 p=364a30e1
-2026/10/23 00:07:42 [localrelay] storing event kind=1059 id=79fe0968 p=e239c867
-2026/10/23 00:07:42 [localrelay] storing event kind=1059 id=1bf6072d p=ff07fc62
-2026/10/23 00:07:47 [localrelay] storing event kind=8818 id=874c42a2 p=
-2026/10/23 00:07:51 [localrelay] storing event kind=1 id=9f361eaa p=
-2026/10/23 00:07:52 [localrelay] storing event kind=8818 id=80e2dcd9 p=
-2026/10/23 00:07:55 [localrelay] storing event kind=1 id=7433352f p=
-2026/10/23 00:08:00 [localrelay] storing event kind=1 id=9353c429 p=
-2026/10/23 00:08:04 [localrelay] storing event kind=1111 id=70d5642f p=364a30e1
-2026/10/23 00:08:04 [localrelay] storing event kind=8801 id=4aa09a19 p=364a30e1
-2026/10/23 00:08:04 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:08:04 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:08:04 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:08:04 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:08:04 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:08:04 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:08:04 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:08:04 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:08:04 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:08:04 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:08:04 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:08:04 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:08:04 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:08:04 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:08:04 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:08:04 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:08:04 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:08:04 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:08:04 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:08:04 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:08:04 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:08:05 [localrelay] storing event kind=1111 id=62461f90 p=364a30e1
-2026/10/23 00:08:05 [localrelay] storing event kind=8801 id=5318c2c2 p=364a30e1
-2026/10/23 00:08:05 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:08:05 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:08:05 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:08:05 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:08:05 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:08:05 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:08:05 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:08:05 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:08:05 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:08:05 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:08:05 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:08:05 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:08:05 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:08:05 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:08:05 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:08:05 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:08:05 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:08:05 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:08:10 [localrelay] storing event kind=8818 id=d66c0f49 p=
-2026/10/23 00:08:10 [localrelay] storing event kind=1111 id=9040f47b p=413718d6
-2026/10/23 00:08:10 [localrelay] storing event kind=8801 id=8e7e8b78 p=413718d6
-2026/10/23 00:08:10 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:08:10 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:08:10 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:08:10 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:08:10 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:08:10 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:08:10 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:08:10 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:08:10 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:08:10 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:08:10 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:08:10 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:08:10 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:08:10 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:08:10 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:08:12 [localrelay] storing event kind=1059 id=a8939c33 p=ff1096d8
-2026/10/23 00:08:19 [localrelay] storing event kind=8818 id=187ca9e8 p=
-2026/10/23 00:09:23 [localrelay] storing event kind=1111 id=2fc7cb8b p=24e1a49c
-2026/10/23 00:09:23 [localrelay] storing event kind=8801 id=5f96942f p=24e1a49c
-2026/10/23 00:09:23 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:09:23 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:09:23 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:09:23 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:09:23 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:09:23 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:09:23 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:09:23 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:09:23 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:09:23 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:09:23 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:09:23 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:09:23 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:09:23 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:09:23 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:09:23 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:09:23 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:09:23 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:09:23 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:09:23 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:09:23 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:09:23 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:09:26 [localrelay] storing event kind=1 id=fca914ec p=
-2026/10/23 00:09:28 [localrelay] storing event kind=1 id=f3f5d730 p=
-2026/10/23 00:09:33 [localrelay] storing event kind=1111 id=5a405f43 p=f89788f1
-2026/10/23 00:09:33 [localrelay] storing event kind=8801 id=77439f13 p=f89788f1
-2026/10/23 00:09:33 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:09:33 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:09:33 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:09:33 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:09:33 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:09:33 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:09:33 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:09:33 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:09:33 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:09:33 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:09:33 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:09:33 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:09:33 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:09:33 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:09:33 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:09:33 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:09:33 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:09:33 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:09:33 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:09:33 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:09:33 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:09:33 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:09:34 [localrelay] storing event kind=8818 id=7f3eedeb p=
-2026/10/23 00:09:35 [localrelay] storing event kind=1059 id=09aa76dc p=d3542873
-2026/10/23 00:09:40 [localrelay] storing event kind=6 id=deaa5132 p=364a30e1
-2026/10/23 00:09:42 [localrelay] storing event kind=1111 id=72db54b5 p=7923bc1c
-2026/10/23 00:09:42 [localrelay] storing event kind=8801 id=62e9150b p=7923bc1c
-2026/10/23 00:09:42 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:09:42 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:09:42 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:09:42 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:09:42 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:09:42 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:09:42 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:09:42 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:09:42 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:09:42 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:09:42 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:09:42 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:09:42 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:09:42 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:09:42 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:09:42 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:09:42 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:09:42 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:09:42 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
-2026/10/23 00:09:44 [localrelay] storing event kind=1059 id=b35b8c0c p=418ea4f4
-2026/10/23 00:09:45 [localrelay] storing event kind=1 id=ee70ab05 p=
-2026/10/23 00:09:51 [localrelay] storing event kind=8818 id=76249309 p=
-hyfsim: run finished after 59 turns; state in runs/relayrun
+2026/10/23 07:50:28 [localrelay] Listening on ws://127.0.0.1:39375
+2026/10/23 07:50:28 [localrelay] Listening on ws://127.0.0.1:45439
+2026/10/23 07:50:28 [localrelay] Listening on ws://127.0.0.1:33905
+2026/10/23 07:50:28 [store] Initializing database schema (version 22)
+2026/10/23 07:50:28 [store] Initializing database schema (version 22)
+2026/10/23 07:50:28 [store] Initializing database schema (version 22)
+2026/10/23 07:50:28 [store] Initializing database schema (version 22)
+2026/10/23 07:50:28 [store] Initializing database schema (version 22)
+2026/10/23 07:50:28 [store] Initializing database schema (version 22)
+2026/10/23 07:50:28 [store] Initializing database schema (version 22)
+2026/10/23 07:50:28 [store] Initializing database schema (version 22)
+2026/10/23 07:50:29 [store] Initializing database schema (version 22)
+2026/10/23 07:50:29 [store] Initializing database schema (version 22)
+2026/10/23 07:50:29 [store] Initializing database schema (version 22)
+2026/10/23 07:50:29 [store] Initializing database schema (version 22)
+2026/10/23 07:50:29 [store] Initializing database schema (version 22)
+2026/10/23 07:50:29 [store] Initializing database schema (version 22)
+2026/10/23 07:50:29 [store] Initializing database schema (version 22)
+2026/10/23 07:50:29 [store] Initializing database schema (version 22)
+2026/10/23 07:50:29 [store] Initializing database schema (version 22)
+2026/10/23 07:50:29 [store] Initializing database schema (version 22)
+2026/10/23 07:50:29 [store] Initializing database schema (version 22)
+2026/10/23 07:50:29 [store] Initializing database schema (version 22)
+2026/10/23 07:50:29 [store] Initializing database schema (version 22)
+2026/10/23 07:50:29 [store] Initializing database schema (version 22)
+2026/10/23 07:50:29 [store] Initializing database schema (version 22)
+2026/10/23 07:50:29 [store] Initializing database schema (version 22)
+2026/10/23 07:50:29 [store] Initializing database schema (version 22)
+2026/10/23 07:50:29 [store] Initializing database schema (version 22)
+2026/10/23 07:50:29 [store] Initializing database schema (version 22)
+2026/10/23 07:50:29 [store] Initializing database schema (version 22)
+2026/10/23 07:50:29 [store] Initializing database schema (version 22)
+2026/10/23 07:50:29 [store] Initializing database schema (version 22)
+2026/10/23 07:50:30 [store] Initializing database schema (version 22)
+2026/10/23 07:50:30 [store] Initializing database schema (version 22)
+2026/10/23 07:50:30 [store] Initializing database schema (version 22)
+2026/10/23 07:50:30 [store] Initializing database schema (version 22)
+2026/10/23 07:50:30 [store] Initializing database schema (version 22)
+2026/10/23 07:50:30 [store] Initializing database schema (version 22)
+2026/10/23 07:50:30 [store] Initializing database schema (version 22)
+2026/10/23 07:50:30 [store] Initializing database schema (version 22)
+2026/10/23 07:50:30 [store] Initializing database schema (version 22)
+2026/10/23 07:50:30 [store] Initializing database schema (version 22)
+2026/10/23 07:50:30 [store] Initializing database schema (version 22)
+2026/10/23 07:50:30 [store] Initializing database schema (version 22)
+2026/10/23 07:50:30 [store] Initializing database schema (version 22)
+2026/10/23 07:50:30 [store] Initializing database schema (version 22)
+2026/10/23 07:50:30 [store] Initializing database schema (version 22)
+2026/10/23 07:50:30 [store] Initializing database schema (version 22)
+2026/10/23 07:50:30 [store] Initializing database schema (version 22)
+2026/10/23 07:50:30 [store] Initializing database schema (version 22)
+2026/10/23 07:50:30 [store] Initializing database schema (version 22)
+2026/10/23 07:50:30 [store] Initializing database schema (version 22)
+2026/10/23 07:50:31 [localrelay] storing event kind=1 id=209cb42d p=
+2026/10/23 07:50:31 [localrelay] storing event kind=1 id=d929fe9c p=
+2026/10/23 07:50:31 [localrelay] storing event kind=1 id=5554a78b p=
+2026/10/23 07:50:31 [localrelay] storing event kind=1 id=a03d184d p=
+2026/10/23 07:50:31 [localrelay] storing event kind=1 id=464e707b p=
+2026/10/23 07:50:31 [localrelay] storing event kind=1 id=a5a96f8f p=
+2026/10/23 07:50:31 [localrelay] storing event kind=1 id=09eda208 p=
+2026/10/23 07:50:32 [localrelay] storing event kind=1 id=3b5fd356 p=
+2026/10/23 07:50:32 [localrelay] storing event kind=1 id=e44dcab6 p=
+2026/10/23 07:50:35 [localrelay] storing event kind=1 id=de737064 p=
+2026/10/23 07:50:36 [localrelay] storing event kind=6 id=892871ed p=de0c0854
+2026/10/23 07:50:38 [localrelay] storing event kind=1 id=50ead14f p=
+2026/10/23 07:50:38 [localrelay] storing event kind=1 id=640abec1 p=
+2026/10/23 07:50:38 [localrelay] storing event kind=1059 id=3f2627e9 p=4972b367
+2026/10/23 07:50:38 [localrelay] storing event kind=1059 id=29e3e795 p=ab25a2b5
+2026/10/23 07:50:38 [localrelay] storing event kind=1059 id=4957dba1 p=de0c0854
+2026/10/23 07:50:40 [localrelay] storing event kind=1 id=ed4d12ee p=
+2026/10/23 07:50:41 [localrelay] storing event kind=1111 id=602614ad p=4972b367
+2026/10/23 07:50:41 [localrelay] storing event kind=8801 id=363e3a45 p=4972b367
+2026/10/23 07:50:41 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:50:41 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:50:41 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:50:41 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:50:41 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:50:41 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:50:41 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:50:41 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:50:41 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:50:41 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:50:41 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:50:41 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:50:41 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:50:41 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:50:41 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:50:41 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:50:41 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:50:41 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:50:43 [localrelay] storing event kind=8801 id=ca57cb3b p=960b2387
+2026/10/23 07:50:43 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:50:43 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:50:43 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:50:43 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:50:43 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:50:43 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:50:43 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:50:43 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:50:43 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:50:43 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:50:43 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:50:43 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:50:43 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:50:43 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:50:43 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:50:43 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:50:43 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:50:43 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:50:43 [localrelay] storing event kind=1 id=7677cd65 p=
+2026/10/23 07:50:43 [localrelay] storing event kind=1059 id=5901276a p=05d5dff6
+2026/10/23 07:50:43 [localrelay] storing event kind=1059 id=304367cb p=4972b367
+2026/10/23 07:50:43 [localrelay] storing event kind=1059 id=4ad1537c p=9b4cb38a
+2026/10/23 07:50:43 [localrelay] storing event kind=1059 id=30e1620e p=e5e9c0d2
+2026/10/23 07:50:45 [localrelay] storing event kind=1059 id=fe3dce0c p=f026f19e
+2026/10/23 07:50:45 [localrelay] storing event kind=1 id=8975a110 p=
+2026/10/23 07:50:47 [localrelay] storing event kind=8818 id=e7c6916e p=
+2026/10/23 07:50:50 [localrelay] storing event kind=1 id=ef788bb1 p=
+2026/10/23 07:50:53 [localrelay] storing event kind=1111 id=42b3c1f3 p=960b2387
+2026/10/23 07:50:53 [localrelay] storing event kind=8801 id=af33ab00 p=960b2387
+2026/10/23 07:50:53 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:50:53 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:50:53 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:50:53 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:50:53 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:50:53 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:50:53 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:50:53 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:50:53 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:50:53 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:50:53 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:50:53 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:50:53 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:50:53 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:50:53 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:50:55 [localrelay] storing event kind=1059 id=ba848bec p=2568840e
+2026/10/23 07:50:57 [localrelay] storing event kind=1111 id=dae31d2c p=4972b367
+2026/10/23 07:50:57 [localrelay] storing event kind=8801 id=bec2cb0e p=4972b367
+2026/10/23 07:50:57 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:50:59 [localrelay] storing event kind=1059 id=536d8962 p=2919e5cb
+2026/10/23 07:51:01 [localrelay] storing event kind=8818 id=e97025a3 p=
+2026/10/23 07:51:01 [localrelay] storing event kind=8818 id=227c61e4 p=
+2026/10/23 07:51:03 [localrelay] storing event kind=1 id=2122feaf p=
+2026/10/23 07:51:04 [localrelay] storing event kind=8801 id=80af13a8 p=960b2387
+2026/10/23 07:51:04 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:04 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:04 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:04 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:04 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:04 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:04 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:04 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:04 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:04 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:04 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:04 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:04 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:04 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:04 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:06 [localrelay] storing event kind=8801 id=2e53aa50 p=ab25a2b5
+2026/10/23 07:51:06 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:06 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:06 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:06 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:06 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:06 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:06 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:06 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:06 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:06 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:06 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:06 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:06 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:06 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:06 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:06 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:06 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:06 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:06 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:06 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:06 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:06 [localrelay] storing event kind=1111 id=1e8ce3a8 p=1fb2c2c7
+2026/10/23 07:51:06 [localrelay] storing event kind=8801 id=27942d1a p=1fb2c2c7
+2026/10/23 07:51:06 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:06 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:06 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:06 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:06 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:06 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:06 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:06 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:06 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:06 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:06 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:06 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:06 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:06 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:06 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:06 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:06 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:06 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:06 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:08 [localrelay] storing event kind=1059 id=1930d505 p=0a85296f
+2026/10/23 07:51:08 [localrelay] storing event kind=1059 id=6ab47edd p=6638dddc
+2026/10/23 07:51:08 [localrelay] storing event kind=1059 id=b0533995 p=ab25a2b5
+2026/10/23 07:51:08 [localrelay] storing event kind=1059 id=abd0f524 p=de0c0854
+2026/10/23 07:51:08 [localrelay] storing event kind=1059 id=6f0c911d p=e5e9c0d2
+2026/10/23 07:51:08 [localrelay] storing event kind=8818 id=0a59dd33 p=
+2026/10/23 07:51:08 [localrelay] storing event kind=1059 id=a068b227 p=4972b367
+2026/10/23 07:51:08 [localrelay] storing event kind=1059 id=7605f5d0 p=59e34809
+2026/10/23 07:51:08 [localrelay] storing event kind=1059 id=894cfb61 p=bc27efa8
+2026/10/23 07:51:12 [localrelay] storing event kind=8801 id=946d2874 p=960b2387
+2026/10/23 07:51:12 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:13 [localrelay] storing event kind=1 id=acbcc0e2 p=
+2026/10/23 07:51:14 [localrelay] storing event kind=1059 id=df092f8d p=72d48e8d
+2026/10/23 07:51:14 [localrelay] storing event kind=1059 id=66d5c0cf p=814a0460
+2026/10/23 07:51:15 [localrelay] storing event kind=8818 id=74c95238 p=
+2026/10/23 07:51:18 [localrelay] storing event kind=1111 id=3ecb30e9 p=960b2387
+2026/10/23 07:51:18 [localrelay] storing event kind=8801 id=5afad45e p=960b2387
+2026/10/23 07:51:18 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:18 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:18 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:18 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:18 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:18 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:18 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:18 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:18 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:18 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:18 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:18 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:18 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:18 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:18 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:18 [localrelay] storing event kind=8801 id=c0522071 p=de0c0854
+2026/10/23 07:51:18 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:18 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:18 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:18 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:18 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:18 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:18 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:18 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:18 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:18 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:18 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:18 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:18 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:18 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:18 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:18 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:18 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:18 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:18 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:18 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:18 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:18 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:24 [localrelay] storing event kind=1111 id=aa548657 p=1fb2c2c7
+2026/10/23 07:51:24 [localrelay] storing event kind=8801 id=749705f7 p=1fb2c2c7
+2026/10/23 07:51:24 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:24 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:24 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:24 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:24 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:24 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:24 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:24 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:24 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:24 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:24 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:24 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:24 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:24 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:24 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:24 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:24 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:24 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
+2026/10/23 07:51:24 ERROR subscription handler error module=rating subscription=ratings error="FOREIGN KEY constraint failed"
