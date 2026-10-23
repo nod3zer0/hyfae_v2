@@ -48,6 +48,19 @@ rather than a new protocol:
   weights by WoT, but a pulled row has the additional property that the
   reader asked for it — worth recording, because it changes what "anyone may
   attach" costs).
+- The pull is also what makes rows the reader *already has* usable. Ticket 05's
+  run measured the shape of that backlog: 85 % of the attached-context rows in
+  the cast's stores reference a post absent from that reader's own `notes` table
+  (15,080 of 17,660 in `runs/relayfanout`; the share is identical in
+  `runs/relayrun`, so it is a property of the ingest paths, not of the new
+  fan-out). `post_wiki_context`, `community_notes` and `post_labels` have no
+  foreign key to `notes` and keep such rows silently; `ratings.post_id` does
+  `REFERENCES notes(id)` and rejects them, which is why the run's hub log carries
+  5.2 `module=rating ... FOREIGN KEY constraint failed` lines per turn against
+  2.8 before. Whatever the pull policy turns out to be, it should decide this
+  asymmetry on purpose: either an annotation for an unknown post is a thing worth
+  buffering (and `ratings` should buffer it too), or it is not (and the other
+  three should drop it instead of accruing rows no render will ever show).
 - Success needs a measurement on the fabric, not just a unit test: the
   relayfanout cast, extended with a stranger attacher on a hub outside the
   reader's graph, whose check must become visible after a pull — while the
@@ -60,3 +73,12 @@ rather than a new protocol:
   ticket 05. ADR 0036's Consequences name this ticket as the home of the
   gap, and `Filter.GraphScoped` should not grow a "when in doubt, read
   everywhere" mode to pre-empt it.
+- 2026-10-23, after ticket 05's re-run (`runs/relayfanout`): ticket 05 landed
+  and moved the in-graph case as designed — cross-hub attachment rows 0 →
+  5,904, check-reach 3/68 → 98/100 — which leaves this ticket's population
+  where its own text put it and adds a second, sharper framing measured in the
+  same run: rows naming a post the reader has never fetched (85 % of stored
+  context rows, in both runs). The post side is also still this ticket's: the
+  re-run sighted 629 off-hub viewer-post pairs against relayrun's 714 with the
+  same 34-turn median, because the posts REQ stayed author-scoped, so a
+  stranger's *post* no more crosses today than it did before.

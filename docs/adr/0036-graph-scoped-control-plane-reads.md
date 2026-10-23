@@ -7,7 +7,7 @@ Status: accepted
 
 ADR 0035 put attached context on the wire, and the relay-fabric run
 (`relayrun`, 50 personas over 3014 turns on three in-process hubs) measured
-what that achieves when the nodes are actually separated by relays: 457
+what that achieves when the nodes are actually separated by relays: 456
 kind:30007 rows were published, and **none of them reached a reader homed on
 another hub**. Each hub's 30007 ledger — 248, 156, 52 rows — was exactly the
 count of rows its own residents had created, and claim check-reach fell from
@@ -125,3 +125,69 @@ verification run, which used to record the cross-hub attachment as invisible,
 now records it visible — the same scenario, the same assertions, one flipped
 number (`eva_visible_contexts` 0 → 1) with the stranger-hub direction still
 closed, as it should be.
+
+## Measured outcome (relayfanout)
+
+The fabric re-run (`runs/relayfanout`, the same `cmd/hyfsim/relaydefault.yaml`
+cast, topology and turn budget as `relayrun`: 50 personas, three in-process
+hubs, last turn 3,017 against 3,014) closed the hole it was aimed at and moved
+nothing else.
+
+| | `relayrun` (kinds-only plan, pinned fallback) | `relayfanout` (graph-scoped plan) |
+| --- | --- | --- |
+| control REQ hubs per node, min/median/max | 1 / 1 / 1 | 1 / 2 / 3, 39 of 50 above 1 |
+| cross-hub attachment rows held by readers | 0 of 6,714 | 5,904 of 12,716 |
+| readers holding at least one | 0 / 50 | 39 / 50 |
+| claim check-reach, three claims | 3 / 68 | 98 / 100 |
+| hub kind:30007 ledgers | 248 / 156 / 52 | 226 / 171 / 43 |
+| cross-hub post sightings | 714 sighted / 26,268 never | 629 / 26,221 |
+| post lag, median / p90 / max turns | 34 / 64 / 531 | 34 / 62 / 593 |
+| rendezvous coverage | 154 / 154 follows reachable | identical |
+| engine rejections returned to personas | 38 of 2,794 acts | 36 of 2,814 acts |
+| llm 429s / 401s | 0 / 0 | 0 / 0 |
+| `rating` ingest FK errors in the log | 2.8 per turn | 5.2 per turn |
+
+Three things about those numbers matter more than the headline.
+
+**The attribution is clean because the inputs were constant.** Rendezvous
+coverage is identical between the runs — both knew the outbox relay of 154 of
+154 follows — so `relayrun` was not ignorant of where the graph publishes, it
+just had no reason to read there. The only difference is the read plan, and the
+movement lands only on kinds that ride the control REQ: attachments went from
+none to 5,904 while post-side crossings stayed inside run-to-run noise (629
+against 714 sighted viewer-post pairs, median 34 turns in both), because the
+posts REQ is untouched by this ADR.
+
+**The widening stopped exactly where the graph stops.** The 11 personas still
+holding no cross-hub attachment are precisely the 11 whose control plan is one
+hub, which is precisely the set whose follows all live on their own hub (one has
+no follows at all; the rest never followed off-hub in 30 follow acts). Plan
+width and cross-hub knowledge agree persona for persona, so the volume
+consequence stated above is a bound that the graph enforces, not a dial someone
+has to watch.
+
+**The traded volume shows up as a pre-existing ingest gap.** The one cost that
+moved is the `module=rating … FOREIGN KEY constraint failed` line in the hub
+log, now 5.2 occurrences per turn against 2.8: `ratings.post_id` references
+`notes(id)`, so a rating arriving from another hub about a post this node never
+fetched cannot be stored — the posts REQ only pulls followed authors' notes, and
+the wider control plane now delivers annotations whose subject is absent
+locally. Rows that can be stored land 43 % more often than before (1,015 ratings
+rows across viewer stores, 336 per 1,000 turns, against 709 and 235), so
+this is not the fan-out failing; it is the fan-out pouring more traffic through
+a gap that already existed. Holding an annotation about a post one does not have
+is not new — 85 % of the attached-context rows in `relayrun`'s stores reference
+a post absent from that reader's `notes` table, exactly the same share as in
+`relayfanout` (8,246 of 9,696 against 15,080 of 17,660), because
+`post_wiki_context`, `community_notes` and `post_labels` carry no foreign key to
+`notes`. `ratings` is the one annotation table that does, so the same situation
+is buffered for three kinds and rejected outright for the fourth. Closing the
+gap for the fourth is ticket 06's pull path — a reader that pulls the post the
+annotation names can store the annotation it already has — and it is the same
+residual this ADR already named, seen from the store instead of from the plan.
+
+What the run does not settle: it is one LLM-driven sample, so it corroborates
+the deterministic scripted test rather than replacing it, and it cannot say
+which replan trigger produced a given node's plan (the simulator hooks both the
+follow/pin changes and `Convergence.OnConverged`, and logs neither), so the
+late-outbox-arrival case rests on `TestRelayControlPlaneFanOut` alone.

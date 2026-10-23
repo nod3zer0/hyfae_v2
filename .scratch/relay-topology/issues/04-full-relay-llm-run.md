@@ -26,7 +26,7 @@ one pass over events.jsonl).
 
 Headline: **the fabric runs the whole fact-check loop and charges for
 it in exactly the two currencies this ticket predicted.** Attachments
-never leave their hub (0 of 457 rows crossed; check-reach 3/68 against
+never leave their hub (0 of 456 published rows crossed; check-reach 3/68 against
 factcheck3's 114/117), and exposure tracks the addressable set instead
 of the whole cast (117 claim appearances → 68). Everything the engine
 does to a claim — attach, check, save, endorse, publish, revise, notify
@@ -42,7 +42,7 @@ free is now a measured quantity with an attributed cause.
 | claim feed appearances (3 claims) | 117 | 68 |
 | attach acts (foreign share) | 633 (51%) | 530 (40%) |
 | attach acts per 1000 turns | 211 | 176 |
-| attachments held cross-hub | every row on every node (bus) | **0 of 457 rows** |
+| attachments held cross-hub | every row on every node (bus) | **0 of 456 rows** |
 | wiki.revised notifications | 18 across 13 (6.0/1000 t) | 30 across 19 (10.0/1000 t) |
 | wiki save / endorse / publish / fork / proposeMerge | 70 / 49 / 46 / 6 / 0 | 100 / 89 / 62 / 4 / 0 |
 | coverage (rendezvous) | not measurable (no fabric) | 154 / 154 addressable, nobody below 100%, klara 0/0 |
@@ -59,9 +59,16 @@ do hold foreign rows — 6,714 persona-rows in total — but every one of
 them was attached by someone homed on the same hub). Store-side: each
 hub's kind:30007 ledger (248/156/52) equals the number of unique
 (attacher, post) rows that hub's own pinned personas created
-(248/156/53 — hub 2 short one, the run's last attach not yet counted at
-report time). So a hub holds its residents' attachments and nothing
-else. The mechanism is ticket 03's Q2b at scale, verbatim:
+(248/156/52, row for row). So a hub holds its residents' attachments
+and nothing else. (Corrected 2026-10-23 while reconciling ticket 05's
+after-figure: an earlier version of this paragraph read "248/156/53 —
+hub 2 short one, the run's last attach not yet counted at report time",
+which is wrong. The client-side count is exactly the ledger count. What
+the table above called 457 was the count of attach *acts* that returned
+no error, one of which named a 63-character post id that resolves
+nowhere - `petr`, post `5c75cbaf...`, turn 2632, retried successfully
+against a well-formed id at turn 2676 - so 456 rows were published and
+457 acts were answered.) The mechanism is ticket 03's Q2b at scale, verbatim:
 `relaynet.go` splits a persona's subscription kinds — post kinds ride
 the authors-scoped REQ, *everything else* rides the kinds-only REQ
 whose plan is empty and therefore falls back to the home hub. With
@@ -138,7 +145,7 @@ tried the wrong verb harder. No fabric content, so no code hunt.
 instrument: the full fact-check loop runs on real sockets with the same
 op mix and a lower error rate; cross-hub post delivery behaves exactly
 as rendezvous promises; and the run prices what FakeNetwork donated —
-457 attachment rows of which 0 crossed a hub, and 117 claim appearances
+456 attachment rows of which 0 crossed a hub, and 117 claim appearances
 of which the real fabric grants 68. It also localizes ADR 0035's win:
 attached context *does* federate on the wire, and how far it gets is a
 question about where the reader's control-plane ears are, not about the
@@ -218,12 +225,18 @@ become behavioral), and get `wiki.proposeMerge` cast at least once.
 
 ## Comments
 
-- 2026-10-23: the headline hole this ticket measured — 0 of 457 attachments
-  crossing a hub — is closed by **ticket 05**
+- 2026-10-23: the headline hole this ticket measured — 0 of 456 published
+  attachments crossing a hub — is closed by **ticket 05**
   (`.scratch/relay-topology/issues/05-control-plane-graph-fanout.md`,
   ADR 0036): the control subscription is now planned onto the graph's hubs
-  instead of defaulting to the pin. The before-figure stays as written; the
-  after-figure belongs to ticket 05's fabric re-run (`runs/relayfanout`),
-  and the scripted version of it is already green
-  (`pkg/hyfsim/relayfanout_test.go`). What ticket 05 deliberately leaves
-  open — a hub outside the reader's graph — is **ticket 06**.
+  instead of defaulting to the pin.
+- 2026-10-23, after ticket 05's re-run: the after-figure landed in
+  `runs/relayfanout` — cross-hub attachment rows **0 → 5,904** of 12,716
+  persona-rows, personas holding at least one **0/50 → 39/50**, claim
+  check-reach **3/68 → 98/100**, control fan-out **1 hub → median 2
+  (max 3)** per node, with post-side crossings unchanged (629 vs 714
+  sighted pairs), which is the point: ticket 05 moved the control plane
+  and nothing else. Full table in ticket 05's `## Answer`; the scripted
+  version is green (`pkg/hyfsim/relayfanout_test.go`). What ticket 05
+  deliberately leaves open — a hub outside the reader's graph, and rows
+  naming a post the reader has never fetched — is **ticket 06**.
