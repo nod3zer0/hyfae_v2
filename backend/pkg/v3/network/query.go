@@ -95,6 +95,15 @@ type Subscription struct {
 	Filter Filter
 	Notes  <-chan Note
 
+	// Relays names the relays the stream is actually live on — the
+	// subset of the plan whose dial and REQ handshake succeeded. It is
+	// read-only bookkeeping for whoever owns the subscription: a standing
+	// pump cannot otherwise report how wide its ears ended up, which is
+	// the number ADR 0036's fan-out claim is measured by (and the fact
+	// that a graph-scoped plan and a pinned fallback are distinguishable
+	// from the outside rather than only from the log).
+	Relays []string
+
 	cancel func()
 }
 

@@ -38,6 +38,14 @@ type RelayFabric struct {
 	// absence, the same rule CheckReach follows.
 	Crossings []RelayCrossing `json:"crossings"`
 
+	// ControlPlan: each persona's standing control subscription, as the
+	// hub URLs it is live on at report time. This is ADR 0036's fan-out —
+	// the volume side of the claim, counted from the subscriptions
+	// themselves rather than asserted: without the graph directive every
+	// entry is the persona's own pin (one hub), and with it the entry
+	// grows to the hubs the persona's followed authors publish to.
+	ControlPlan map[string][]string `json:"controlPlan"`
+
 	// ForeignAttachments: per viewing persona — context rows (ADR 0035
 	// kind:30007) they hold that someone else attached, split by
 	// whether the attacher shares their hub. CrossHub > 0 is the
@@ -84,6 +92,7 @@ func buildRelayMetrics(ctx context.Context, world *World, events []Event, snaps 
 	}
 	rf := &RelayFabric{
 		Coverage:           map[string]rendezvous.CoverageResponse{},
+		ControlPlan:        map[string][]string{},
 		ForeignAttachments: map[string]ForeignAttach{},
 	}
 
@@ -109,6 +118,13 @@ func buildRelayMetrics(ctx context.Context, world *World, events []Event, snaps 
 		var cov rendezvous.CoverageResponse
 		if err := p.ActJSON(ctx, "rendezvous", "coverage.get", nil, &cov); err == nil {
 			rf.Coverage[p.Name] = cov
+		}
+		if p.stack != nil {
+			// The relays the pump's control sub is actually on, from the
+			// pump itself: an empty entry would mean the sub never stood,
+			// which the stderr log already says loudly.
+			control, _ := p.stack.plan()
+			rf.ControlPlan[p.Name] = control
 		}
 	}
 
@@ -244,6 +260,19 @@ func renderRelay(m *Metrics) string {
 			fmt.Fprintf(&sb, " — %s", strings.Join(parts, "; "))
 		}
 		sb.WriteString("\n")
+	}
+
+	sb.WriteString("control-plane fan-out (hubs each persona's control REQ reads):\n")
+	counts := make([]int, 0, len(m.Relay.ControlPlan))
+	for _, name := range sortedKeys(m.Relay.ControlPlan) {
+		plan := m.Relay.ControlPlan[name]
+		counts = append(counts, len(plan))
+		fmt.Fprintf(&sb, "  %s: %d %v\n", name, len(plan), plan)
+	}
+	if len(counts) > 0 {
+		sort.Ints(counts)
+		fmt.Fprintf(&sb, "  hubs per node: min %d, median %d, max %d — a kinds-only plan without the graph directive is 1 (the pin)\n",
+			counts[0], counts[len(counts)/2], counts[len(counts)-1])
 	}
 
 	crossed, unseen := 0, 0

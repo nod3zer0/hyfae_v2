@@ -112,6 +112,32 @@ type relayStack struct {
 	follows     *social.FollowGraph
 	convergence *network.Convergence
 	publisher   network.EnginePublisher
+
+	// planMu guards the read shape the pump last stood, which the report
+	// reads at report time: how many hubs each persona's control
+	// subscription actually sits on (ADR 0036's fan-out number, and the
+	// volume side of its claim) rather than how many its pin implies.
+	planMu        sync.Mutex
+	controlRelays []string
+	postRelays    []string
+}
+
+// setPlan records the relays the pump's two standing subscriptions ended up
+// on. The Subscription handle carries them (they are the plan's successes,
+// not its attempts); the stack keeps the latest generation so the report can
+// read it without reaching into the pump.
+func (s *relayStack) setPlan(control, posts []string) {
+	s.planMu.Lock()
+	defer s.planMu.Unlock()
+	s.controlRelays = control
+	s.postRelays = posts
+}
+
+// plan returns the relays the control and posts subscriptions are live on.
+func (s *relayStack) plan() (control, posts []string) {
+	s.planMu.Lock()
+	defer s.planMu.Unlock()
+	return s.controlRelays, s.postRelays
 }
 
 func newRelayStack(self string, home network.Relay) (*relayStack, error) {
@@ -162,21 +188,31 @@ func withRelayType(r network.Relay, t network.RelayType) network.Relay {
 // measurements depend on — kinds from SubscriptionFilters, the FFI split
 // into an authors-scoped posts REQ (self + following, which is what
 // selects the followed authors' outbox relays in the plan) and a
-// kinds-only control REQ, the one-minute since cutoff separating live
-// tail from history, the shared bounded dedup map, and delivery of the
+// kinds-only-but-graph-planned control REQ (Filter.GraphScoped, ADR 0036:
+// the plan widens to the graph's hubs, the REQ itself stays author-free so
+// strangers' checks still arrive), the one-minute since cutoff separating
+// live tail from history, the shared bounded dedup map, and delivery of the
 // raw signed bytes through DeliverEvent — and drops the app-only parts:
 // the discovery REQ (the sim has no discovery tab) and SeenOn
 // provenance recording (the report never asks which relay served a
 // note).
 //
-// The replan on OnFollowsChanged is not optional: the authors set is
-// fixed at subscribe time, and a raw ConnectionManager.Subscribe handle
-// is never re-established onto relays Convergence later adds (the FFI
-// pump's own documented limitation), so without the rebuild a follower
-// on relay A would never subscribe to followed bob's relay B at all.
-// The listeners arrive on the follow module's own goroutine; replanMu
-// serializes rebuilds the way the FFI root's pumpMu does, and teardown
-// precedes re-stand so two live pumps never share the dedup map.
+// Two replan triggers, both load-bearing for what the fabric runs measure.
+// OnFollowsChanged, because the authors set is fixed at subscribe time, so
+// without a rebuild a follower on relay A would never subscribe to followed
+// bob's relay B at all. And OnConverged, because a followed author's
+// kind:10002 can arrive long after the last follow change: the graph's hub
+// set grows with no follow event to announce it, and a control subscription
+// planned before that moment reads hubs it no longer needs to read and
+// misses the one it just learned about. (relayrun, before this hook existed,
+// measured the consequence: 457 attached checks published across three hubs,
+// none reaching a viewer homed elsewhere.)
+//
+// The listeners arrive on their own goroutines — the follow module's and
+// convergence's; replanMu serializes rebuilds the way the FFI root's pumpMu
+// does, and teardown precedes re-stand so two live pumps never share the
+// dedup map. Every relay here is an in-process loopback hub, so a rebuild
+// costs milliseconds and the sim rebuilds per signal where the app debounces.
 func startSimPump(eng *engine.Engine, stack *relayStack, followMod *follow.Follow, self string) (stop func()) {
 	var postKinds, otherKinds []int
 	for _, k := range eng.SubscriptionFilters() {
@@ -197,6 +233,7 @@ func startSimPump(eng *engine.Engine, stack *relayStack, followMod *follow.Follo
 	stand := func() {
 		since := time.Now().Add(-time.Minute)
 		var subs []*network.Subscription
+		var controlRelays, postRelays []string
 		if len(postKinds) > 0 {
 			authors := append([]string{self}, stack.follows.Following(self)...)
 			sub, err := stack.conn.Subscribe(network.Filter{Kinds: postKinds, Authors: authors, Since: since})
@@ -204,14 +241,20 @@ func startSimPump(eng *engine.Engine, stack *relayStack, followMod *follow.Follo
 				fmt.Fprintf(os.Stderr, "hyfsim: pump %s: posts subscription not started: %v\n", self[:8], err)
 			} else {
 				subs = append(subs, sub)
+				postRelays = sub.Relays
 			}
 		}
 		if len(otherKinds) > 0 {
-			sub, err := stack.conn.Subscribe(network.Filter{Kinds: otherKinds, Since: since})
+			// GraphScoped, exactly as the app's control REQ (ADR 0036):
+			// kinds-only on the wire so strangers' checks and labels
+			// still arrive, planned onto the relays the followed authors
+			// publish to so they arrive from further than home.
+			sub, err := stack.conn.Subscribe(network.Filter{Kinds: otherKinds, Since: since, GraphScoped: true})
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "hyfsim: pump %s: control subscription not started: %v\n", self[:8], err)
 			} else {
 				subs = append(subs, sub)
+				controlRelays = sub.Relays
 			}
 		}
 		for _, sub := range subs {
@@ -240,6 +283,7 @@ func startSimPump(eng *engine.Engine, stack *relayStack, followMod *follow.Follo
 			}(sub)
 		}
 		current = subs
+		stack.setPlan(controlRelays, postRelays)
 	}
 	teardown := func() {
 		for _, sub := range current {
@@ -256,11 +300,21 @@ func startSimPump(eng *engine.Engine, stack *relayStack, followMod *follow.Follo
 	}
 	replan()
 	unhook := followMod.OnFollowsChanged(replan)
+	// ADR 0036's second trigger, hooked here as well as in the app: a
+	// followed author's kind:10002 arriving after the last follow change
+	// grows the graph's hub set with no follow-set event at all, and
+	// without this the sim's relay-mode runs — the very runs the fan-out
+	// claim is measured with — would keep measuring the old plan. No
+	// debounce, unlike the FFI root: every hub here is a loopback dial in
+	// the same process, so a rebuild costs milliseconds rather than a
+	// relay timeout, and the run's fan-out record stays exact.
+	unhookConvergence := stack.convergence.OnConverged(replan)
 
 	var once sync.Once
 	return func() {
 		once.Do(func() {
 			unhook()
+			unhookConvergence()
 			replanMu.Lock()
 			defer replanMu.Unlock()
 			teardown()

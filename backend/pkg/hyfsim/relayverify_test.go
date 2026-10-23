@@ -19,8 +19,9 @@ import (
 // taken at the exact boundary its question is about: the coverage
 // scoreboard around a follow, delivery through the authors-scoped REQ,
 // non-delivery by two distinct causes (same-hub unfollowed vs foreign
-// hub), the non-post kinds' cross-hub hole, the thin tag feed's routing
-// report, and the wantlist op. It regenerates runs/relayverification/
+// hub), the non-post kinds' cross-hub asymmetry (delivered to a reader
+// inside the author's graph, absent for one outside it — ticket 05), the
+// thin tag feed's routing report, and the wantlist op. It regenerates runs/relayverification/
 // verification.json on every run — the evidence is reproducible by
 // construction, and the assertions below are what make the day it stops
 // being true a test failure, not a silent report change.
@@ -94,10 +95,12 @@ func TestRelayRendezvousVerificationRun(t *testing.T) {
 		t.Fatalf("coverage reachable = %v after the outbox fact, want 1 — follow-driven addressing never armed", covPost["reachable"])
 	}
 
-	// A follow-set change replans the pump (the only trigger the FFI
-	// root gives it — outbox knowledge arriving later does NOT replan,
-	// which this run sequences around and records as production
-	// behavior, not sim plumbing).
+	// A follow-set change replans the pump. It is no longer the only
+	// trigger — Convergence.OnConverged re-plans when the graph gains a hub
+	// (ticket 05) — but the sequencing stays deliberate: this follow is what
+	// makes the posts REQ carry lena at the moment her post is published, so
+	// the delivery measured below is the follow trigger's, not the
+	// convergence one's (which relayfanout_test.go measures on its own).
 	if _, err := eva.Act(ctx, "follow", "add", jsonBytes(t, map[string]any{"pubkey": w.Persona("david").Pubkey()})); err != nil {
 		t.Fatalf("eva follow david (replan trigger): %v", err)
 	}
@@ -156,13 +159,15 @@ func TestRelayRendezvousVerificationRun(t *testing.T) {
 		"foreignHubUnfollowed_absent": !hasID(heldIDs(t, eva, kaya.Pubkey()), pKaya),
 	})
 
-	// The non-post kinds' hole (Q2 attribution + D5's ADR 0035 read),
-	// measured in both directions: lena's wiki revision + attachment
-	// must land on hub 0's store yet never surface on eva's reads, and
-	// eva's community note must land on hub 2's store yet never surface
-	// on lena's — the kinds-only REQ only ever plans to the pinned
-	// home hub, so control-plane events stay home even when the
-	// reader's view demonstrably knows the author's hub.
+	// The non-post kinds, measured in both directions, which ADR 0036 made
+	// asymmetric rather than symmetric-and-empty: eva FOLLOWS lena, so her
+	// control REQ now plans lena's hub as soon as the outbox fact lands, and
+	// lena's wiki revision + attachment surface on eva's reads (the reading
+	// relayrun could only record as 0 of 457); lena follows nobody, so eva's
+	// community note lands on hub 2's store and stays invisible to her —
+	// graph-scoped by construction, with the stranger hub left to the pull
+	// path (ticket 06). The asymmetry is the claim: the fan-out is the graph,
+	// not the world.
 	var rev struct {
 		Revision struct {
 			ID string `json:"id"`
@@ -212,6 +217,30 @@ func TestRelayRendezvousVerificationRun(t *testing.T) {
 	}
 	if err := lena.ActJSON(ctx, "community", "list", map[string]any{"postId": pLena}, &notes); err != nil {
 		t.Fatalf("lena community.list: %v", err)
+	}
+	// The direction ticket 05 opened, polled rather than snapshot-read:
+	// cross-hub control delivery is a relay's asynchronous stream, not the
+	// fake bus's synchronous handoff.
+	if len(gc.Contexts) == 0 {
+		settled := time.Now().Add(20 * time.Second)
+		for time.Now().Before(settled) {
+			time.Sleep(100 * time.Millisecond)
+			if err := eva.ActJSON(ctx, "post", "getContext", map[string]any{"postId": pLena}, &gc); err != nil {
+				t.Fatalf("eva getContext (cross-hub retry): %v", err)
+			}
+			if len(gc.Contexts) > 0 {
+				break
+			}
+		}
+	}
+	if len(gc.Contexts) == 0 {
+		t.Fatal("eva never read lena's cross-hub attachment — the graph-scoped control read (ADR 0036) never armed")
+	}
+	// And the direction that stays shut, asserted so the widening can never
+	// quietly become global: lena's graph is empty, so hub 2 is not in her
+	// plan and eva's note is not hers to read.
+	if len(notes.Notes) != 0 {
+		t.Fatalf("lena read %d community notes off a hub outside her graph — the fan-out outran the graph", len(notes.Notes))
 	}
 	rec("nonpost_kinds_cross_hub", map[string]any{
 		"hub0_30007_events":       hubAtt,

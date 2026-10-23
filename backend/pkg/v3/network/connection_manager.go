@@ -393,7 +393,7 @@ func (c *ConnectionManager) Subscribe(filter Filter) (*Subscription, error) {
 		})
 	}
 
-	return &Subscription{Filter: filter, Notes: out, cancel: cancelAll}, nil
+	return &Subscription{Filter: filter, Notes: out, Relays: subbed, cancel: cancelAll}, nil
 }
 
 // Fulfill publishes each note verbatim to a specific set of relays (by ID),
