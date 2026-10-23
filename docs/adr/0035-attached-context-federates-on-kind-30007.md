@@ -94,3 +94,43 @@ other nodes — they simply had no rows to read.
   home for more.
 - Wire-additive: `AttachContextResponse` gains `published`, optional
   fields throughout; nothing existing changes shape.
+
+## Measured outcome (factcheck3)
+
+factcheck3 (2026-10-22/23, 3000 turns, `runs/factcheck3`) is the
+after-figure run this ADR promised. The headline: the flagged
+grains-poison post made 64 feed appearances in factcheck3 and every
+single one of them carried an attachment check visible to that viewer —
+against 0 of 22 in factcheck2, where the row never left the attacher's
+node. The gap this ADR was written to close is closed.
+
+| metric | factcheck2 (6190 turns) | factcheck3 (3000 turns) |
+| --- | --- | --- |
+| check-reach, grains-poison | 0 / 22 (0%) | 64 / 64 (100%) |
+| check-reach, fluoride-plot | 27 / 27 (100%) | 32 / 34 (94%) |
+| check-reach, 5g-headaches | 0 / 4 (0%) | 18 / 19 (95%) |
+| attach acts (foreign share) | 1071 (38%) | 633 (51%) |
+| attach acts per 1000 turns | 173 | 211 |
+| wiki.revised notifications | 46 across 22 personas | 18 across 13 |
+| wiki publishes / forks | 117 / 7 | 46 / 6 |
+| engine errors (% of acts) | 74 (1.3%) | 51 (1.7%) |
+
+Notes on the honest remainder and the deltas:
+
+- fluoride-plot and 5g-headaches each left one or two appearances
+  without a check (2 of 34, 1 of 19) — attach volume was still
+  mid-flight relative to those posts' exposure windows; the numbers
+  are per-appearance, and an appearance predating every viewer-side
+  row arrival counts against reach.
+- Foreign-share of attaching rose 38% → 51% at a higher per-turn rate:
+  once foreign attaches reliably land, personas attach other people's
+  articles about half the time.
+- wiki.revised notifications look down (46 → 18) but per 1000 turns
+  the rate only moved 7.4 → 6.0; factcheck3's budget was under half of
+  factcheck2's, so the totals are a budget artifact, not a regression.
+- Error mix: zero LLM-visible act failures in both runs; module error
+  shares are flat-to-noise, two tiny new families (`comment: 3`,
+  `rating: 1`) replaced the wiki family (5 → 0). The run carries 20
+  llm API 429s from a transient token-sharing overlap with a paused
+  relay run — transport retries, not engine behavior, and excluded
+  from the act-error reading above.
