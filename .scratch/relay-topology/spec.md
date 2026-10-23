@@ -74,3 +74,12 @@ sockets; a rendezvous verification run whose numbers (coverage ratio,
 lag, backfill volume) enter the thesis as the substrate chapter's
 evidence; check-attachment federation (ADR 0035) demonstrated over the
 real wire, not the FakeNetwork.
+
+All three were met by tickets 01-05 and are in the repo: the scripted
+fabric tests (`pkg/hyfsim/relayfanout_test.go`, `relayverify_test.go`),
+the verification run (`runs/relayverification`, ticket 03), and the
+fabric runs with their numbers (`runs/relayrun` for the pinned-plan
+before-figure, `runs/relayfanout` for the graph-scoped after-figure -
+cross-hub attachments 0 -> 5,904, check-reach 3/68 -> 98/100). What
+remains open is the half this spec deliberately excluded: content a
+reader can only get by pulling, which is ticket 06.
