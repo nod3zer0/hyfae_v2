@@ -61,6 +61,29 @@ type Filter struct {
 	// signalled a relay for the topic (a freshly pinned tag's first
 	// fetch: "unknown users should have benefit of the doubt").
 	FallbackToBootstrap bool
+
+	// GraphScoped plans the read from the social graph on top of what the
+	// fields above match: the endpoint set gains the relays the followed
+	// authors publish to — NetworkView.SelectByCoverageOutbox's greedy
+	// set-cover, capped at maxCoverageRelays, exactly the set Convergence
+	// keeps connected — plus the pinned relays, which keep their ears
+	// whatever coverage selects. It is a PLANNING directive, not a match
+	// directive: the REQ a relay receives stays whatever Authors/Kinds/
+	// Tags say, because toNostrFilter maps fields explicitly and this one
+	// is deliberately unmapped.
+	//
+	// The two roles are kept apart on purpose. Authors both plans and
+	// filters, and the standing control-plane subscription needs the plan
+	// without the filter: labels, ratings, replies and attached checks
+	// (ADR 0035's kind:30007) about a post a reader can see are typically
+	// authored by someone the reader does not follow, so author-filtering
+	// that REQ would discard the stranger signal the fact-check tiering
+	// is built on — while a filter naming neither author nor tag plans
+	// nothing, and "nothing" degrades to the pinned fallback: home only,
+	// for the whole session. That is the hole ADR 0036 closes; relayrun
+	// measured it as 457 attachment rows published across three hubs with
+	// 0 delivered off their author's hub.
+	GraphScoped bool
 }
 
 // Subscription is a live handle to a Subscribe call. Notes matching the filter

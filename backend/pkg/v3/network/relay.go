@@ -72,6 +72,14 @@ func (r *Rendezvous) SetCoverageWeight(weight func(pubkey string) float64) {
 // exactly what it did before this surface existed: the status quo is a
 // subset of the new behaviour, which is what makes the addition safe to
 // ship behind no flag.
+//
+// A GraphScoped filter (ADR 0036) additionally reads from the relays the
+// social graph publishes to: the same greedy outbox set-cover Convergence
+// uses to choose what to keep CONNECTED, so a standing control-plane
+// subscription listens on the relays the node is already dialled into
+// instead of defaulting to the pin alone. Coverage selects whom to ask;
+// the filter still says what matches — which is why the directive cannot
+// be replaced by Authors.
 func (r *Rendezvous) GetOptimalRelays(filter Filter) []Endpoint {
 	var relays []Relay
 	for _, author := range filter.Authors {
@@ -84,7 +92,30 @@ func (r *Rendezvous) GetOptimalRelays(filter Filter) []Endpoint {
 		// discovered surface), consulted alongside local observation.
 		relays = append(relays, r.view.DiscoveredRelaysByTag(tag, maxTagRelays)...)
 	}
+	if filter.GraphScoped {
+		// Graph reads go where the followed authors publish. self is in
+		// the audience so the node's own outbox is in the plan too —
+		// annotations on its own posts live there.
+		audience := append([]string{r.self}, r.followed()...)
+		relays = append(relays, r.view.SelectByCoverageOutbox(audience, maxCoverageRelays, r.weight)...)
+		// The pin is not a coverage survivor: whatever the set-cover
+		// picks, the user's own relay keeps carrying the subscription.
+		// (An empty graph plan still reaches Subscribe's day-zero
+		// fallback, which this branch deliberately does not replace.)
+		relays = append(relays, r.view.PinnedRelays()...)
+	}
 	return r.rankEndpoints(relays)
+}
+
+// followed is the audience a graph-scoped read covers: everyone self
+// follows, or nobody when the planner was built without a graph — the
+// day-zero case, where a graph-scoped read plans exactly what it did
+// before the directive existed.
+func (r *Rendezvous) followed() []string {
+	if r.follows == nil {
+		return nil
+	}
+	return r.follows.Following(r.self)
 }
 
 // GetHistoricalRelays returns the read-side endpoints best suited to reconstruct
