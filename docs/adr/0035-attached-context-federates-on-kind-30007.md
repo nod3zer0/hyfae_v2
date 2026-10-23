@@ -102,7 +102,9 @@ after-figure run this ADR promised. The headline: the flagged
 grains-poison post made 64 feed appearances in factcheck3 and every
 single one of them carried an attachment check visible to that viewer —
 against 0 of 22 in factcheck2, where the row never left the attacher's
-node. The gap this ADR was written to close is closed.
+node. The gap this ADR was written to close is closed — on the wire this run
+simulated; the last bullet below records how far that holds once the
+attachments have to cross a real relay.
 
 | metric | factcheck2 (6190 turns) | factcheck3 (3000 turns) |
 | --- | --- | --- |
@@ -128,9 +130,19 @@ Notes on the honest remainder and the deltas:
 - wiki.revised notifications look down (46 → 18) but per 1000 turns
   the rate only moved 7.4 → 6.0; factcheck3's budget was under half of
   factcheck2's, so the totals are a budget artifact, not a regression.
-- Error mix: zero LLM-visible act failures in both runs; module error
-  shares are flat-to-noise, two tiny new families (`comment: 3`,
-  `rating: 1`) replaced the wiki family (5 → 0). The run carries 20
-  llm API 429s from a transient token-sharing overlap with a paused
-  relay run — transport retries, not engine behavior, and excluded
-  from the act-error reading above.
+- Error mix: every counted error in both runs is an *engine rejection*
+  whose message the driver hands back to the persona (driver.go folds
+  it into the turn summary), not a crash or a protocol fault; neither
+  run needed a steer-and-retry for a malformed reply. Module shares
+  are flat-to-noise, two tiny new families (`comment: 3`, `rating: 1`)
+  replaced the wiki family (5 → 0). The run carries 20 llm API 429s
+  from a transient token-sharing overlap with a paused relay run —
+  transport retries (19 recovered on attempt 2, one needed both), not
+  engine behavior, and excluded from the act-error reading above.
+- Read this table's check-reach as a *fake-network* figure: the ticket-04
+  relay-fabric run (`.scratch/relay-topology/issues/04-full-relay-llm-run.md`)
+  shows 30007 events do publish and store over real sockets but do not
+  fan out past their hub, so off-hub readers still see no check (3 of 68
+  claim appearances carried one, against 114 of 117 here). The mechanism
+  this ADR changed is confirmed; its reach is bounded by where a reader's
+  control-plane subscription lives.

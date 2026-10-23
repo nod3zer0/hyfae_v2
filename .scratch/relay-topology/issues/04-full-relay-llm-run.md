@@ -1,6 +1,6 @@
 # 04 — The full LLM run on the relay fabric
 
-Status: open
+Status: done
 
 Blocked by: 02, 03
 
@@ -14,7 +14,141 @@ it always reported trivially, attachments it always delivered.
 
 ## Answer
 
-(to be filled with the comparison table)
+Evidence: `runs/relayrun/` (metrics.json, report.md, events.jsonl),
+2026-10-23 07:50–11:51, **3014 turns** against the 3000 cap, three hubs
+(24/23/3 personas pinned), **one process throughout** — the log opens at
+seq 1 with the 154 seed edges, carries no `resume at turn` line, and its
+seq runs to 18,097 without a reset, which is what makes the cross-hub
+numbers below quotable (the 03:48 run's were not). Baseline:
+`runs/factcheck3` — same cast, same config minus `net: relay`, 3000
+turns — extracted by the identical method (metrics.json sections plus
+one pass over events.jsonl).
+
+Headline: **the fabric runs the whole fact-check loop and charges for
+it in exactly the two currencies this ticket predicted.** Attachments
+never leave their hub (0 of 457 rows crossed; check-reach 3/68 against
+factcheck3's 114/117), and exposure tracks the addressable set instead
+of the whole cast (117 claim appearances → 68). Everything the engine
+does to a claim — attach, check, save, endorse, publish, revise, notify
+— still happens, at equal or higher volume, and the model never once
+lost a turn to a malformed reply. What FakeNetwork was donating for
+free is now a measured quantity with an attributed cause.
+
+| metric | factcheck3 (fake wire, 3000 t) | relayrun (relay fabric, 3014 t) |
+| --- | --- | --- |
+| check-reach, grains-poison | 64 / 64 (100%) | 0 / 6 (0%) |
+| check-reach, fluoride-plot | 32 / 34 (94%) | 3 / 46 (7%) |
+| check-reach, 5g-headaches | 18 / 19 (95%) | 0 / 16 (0%) |
+| claim feed appearances (3 claims) | 117 | 68 |
+| attach acts (foreign share) | 633 (51%) | 530 (40%) |
+| attach acts per 1000 turns | 211 | 176 |
+| attachments held cross-hub | every row on every node (bus) | **0 of 457 rows** |
+| wiki.revised notifications | 18 across 13 (6.0/1000 t) | 30 across 19 (10.0/1000 t) |
+| wiki save / endorse / publish / fork / proposeMerge | 70 / 49 / 46 / 6 / 0 | 100 / 89 / 62 / 4 / 0 |
+| coverage (rendezvous) | not measurable (no fabric) | 154 / 154 addressable, nobody below 100%, klara 0/0 |
+| cross-hub post delivery | everything, always, at zero lag | 714 sighted / 26,268 never pairs over 975 crossing posts (2.6%); 441 posts crossed at least once |
+| cross-hub lag | never observed (artifact: 0) | median +34 turns, p90 +64, max +531 (snapshot spacing ≈ 61 turns) |
+| hub ledgers | n/a | 1951 / 1260 / 242 stored; 483 / 435 / 57 kind:1; 248 / 156 / 52 kind:30007 |
+| engine rejections returned to the persona (% of acts+beats) | 51 (1.6%) | 38 (1.3%) |
+| invalid LLM replies needing a steer | 0 | 0 |
+| llm 429s (retried) | 20 (19 recovered on attempt 2, 1 on both) | 0 |
+
+**Attachments are the hole, and it is proven twice over.** Client-side:
+`relay.foreignAttachments` gives crossHub = 0 for all 50 personas (they
+do hold foreign rows — 6,714 persona-rows in total — but every one of
+them was attached by someone homed on the same hub). Store-side: each
+hub's kind:30007 ledger (248/156/52) equals the number of unique
+(attacher, post) rows that hub's own pinned personas created
+(248/156/53 — hub 2 short one, the run's last attach not yet counted at
+report time). So a hub holds its residents' attachments and nothing
+else. The mechanism is ticket 03's Q2b at scale, verbatim:
+`relaynet.go` splits a persona's subscription kinds — post kinds ride
+the authors-scoped REQ, *everything else* rides the kinds-only REQ
+whose plan is empty and therefore falls back to the home hub. With
+crossHub = 0 the check-reach collapse follows arithmetically: an
+appearance can carry a check only when the viewer shares a hub with one
+of that claim's attachers, and most appearances are served to viewers
+who do not. ADR 0035's outcome reads correctly now: **attachment
+publication works over real sockets (the events reach the wire and the
+hub store), their reach is hub-local, and the federation win factcheck3
+measured was partly the bus delivering what the fabric keeps home.**
+
+**Exposure became a quantity the fabric owns.** 117 claim appearances
+→ 68, and grains-poison 64 → 6: a post now reaches the feeds that can
+address its author, not every feed. That is not a regression — it is
+the measurement the ticket existed to make — but it cuts both ways in
+the ADR 0035 reading: factcheck3's 64-appearance denominator was itself
+a fake-wire artifact, since the same claim earned 6 exposures once
+addressing was real. Foreign attach share also settled lower (51% →
+40%): personas still attach other people's articles four times in ten,
+which the earlier collided run's 16% had wrongly implied the fabric
+suppresses.
+
+**Coverage is substrate in this run, not behavior.** 154/154 at exit —
+exactly the seeded edges, because **zero `follow.add` acts happened in
+either run.** The drag the 59-turn preview predicted (LLM-originated
+follows arriving without outbox facts) never materialized, and replan
+was armed once at seed time and never again by a follow-set change. The
+comparison stays clean because both runs share the gap, but coverage as
+a *behavioral* measure needs a cast that actually follows people — a
+prompting matter, recorded below.
+
+**Wiki uptake went up on the fabric; `proposeMerge` stayed at zero in
+both runs.** Saves 70 → 100, endorses 49 → 89, publishes 46 → 62,
+wiki.revised notifications 18 → 30 per run (6.0 → 10.0 per 1000 turns),
+forks 6 → 4. `wiki.proposeMerge` is a real op that no persona in either
+3000-turn cast cast: a prompting gap, not a fabric effect. The higher
+wiki volume is a behavior reading, not a propagation one — wiki kinds
+are non-post kinds, so wiki events are as hub-local as attachments.
+Broadcast-flavored engagement cooled slightly while authorship warmed:
+ratings 498 → 443, community votes 275 → 182, comments 396 → 339, flags
+71 → 23, reposts 13 → 17.
+
+**Lag's honest floor is the snapshot cadence, not the transport.** 49
+snapshots over 3014 turns ≈ 61 turns apart, and the delivered pairs
+cluster inside one window (median +34, p90 +64) — consistent with
+ticket 03's directly measured 3 ms cross-hub delivery, and nothing like
+slow transport. The 2.6% sighted share is dominated by construction:
+the 26,268 never-pairs are overwhelmingly viewer–author pairs with no
+follow edge, where absence is the correct behavior. Separating
+"not addressed" from "addressed and slow" would need a finer snapshot
+cadence, not a different fabric.
+
+**The fabric added no failure modes.** What both runs call errors are
+*engine rejections*: every one carries a message the engine returns to
+the persona (driver.go folds it into the turn summary as
+`(failed: …)`, so the model sees it and moves on), and neither run
+needed a single steer-and-retry for a malformed reply — the schema
+families that troubled the earlier runs are absent here. Counts: 51 →
+38 rejections (1.6% → 1.3% of acts+beats), and 429s 20 → 0
+(factcheck3's were the token overlap; 19 recovered on the retry, one
+needed both attempts). Family by family:
+community:vote 33 → 20, post:attachContext 9 → 2, moderation:vote 2 →
+3, rating:rate 1 → 1, comment:create 3 → 0, wiki:endorse 0 → 2 (new,
+absolute 2). The one that grew is moderation:flag 3 → 10 while flags
+themselves fell 71 → 23, so the flag *failure share* tripled — read
+the messages and it is one family in both runs, the model reaching for
+a community verdict as a self-label (`"spam" is a community verdict,
+not an own-content warning…`, plus one `off-topic is not a self-label`
+in relayrun): the engine rejecting a vocabulary error with an
+explanation, more often per attempt because this cast flagged less and
+tried the wrong verb harder. No fabric content, so no code hunt.
+
+**Net for the thesis.** The relay fabric works as a measurement
+instrument: the full fact-check loop runs on real sockets with the same
+op mix and a lower error rate; cross-hub post delivery behaves exactly
+as rendezvous promises; and the run prices what FakeNetwork donated —
+457 attachment rows of which 0 crossed a hub, and 117 claim appearances
+of which the real fabric grants 68. It also localizes ADR 0035's win:
+attached context *does* federate on the wire, and how far it gets is a
+question about where the reader's control-plane ears are, not about the
+attachment mechanism. The fix is the client-side one ticket 03 already
+named — subscribe the control-plane kinds on the hubs of the authors
+you follow (the job the wantlist exists for) — which is pump/production
+work rather than a relay change, and is the follow-up this ticket
+leaves open. Two further open questions, both prompting rather than
+substrate: get the cast to follow people (so coverage and replanning
+become behavioral), and get `wiki.proposeMerge` cast at least once.
 
 ## Run log
 
@@ -72,3 +206,12 @@ it always reported trivially, attachments it always delivered.
   hub connections, no 429s. `## Answer` measures THIS run.
   Relaunch lesson recorded in personal memory (retry-replay of launch
   commands: guard with pgrep-as-gate, not pgrep-as-printout).
+- 2026-10-23 11:51 exit: 3014 turns (cap 3000), zero 429s,
+  report.md/metrics.json written; single-process freshness re-verified
+  at exit (seq 1 = seed block, 18,097 events, no resets, no resume
+  line) before any cross-hub number entered `## Answer`. Two wording
+  corrections came out of the write-up and were applied here and to
+  ADR 0035: the counted errors in both runs are engine rejections the
+  persona is told about (not invisible failures), and every moderation
+  rejection in both runs is one family — a community verdict used as a
+  self-label.
