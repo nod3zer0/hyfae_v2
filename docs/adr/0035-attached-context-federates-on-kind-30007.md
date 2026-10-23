@@ -145,4 +145,9 @@ Notes on the honest remainder and the deltas:
   fan out past their hub, so off-hub readers still see no check (3 of 68
   claim appearances carried one, against 114 of 117 here). The mechanism
   this ADR changed is confirmed; its reach is bounded by where a reader's
-  control-plane subscription lives.
+  control-plane subscription lives. **That bound is what ADR 0036 removes**
+  (relay-topology ticket 05): the control subscription is now planned onto
+  the relays the reader's graph publishes to, so an attachment published on
+  a followed author's hub reaches a reader homed elsewhere. The scripted
+  evidence is ticket 03's verification run, whose cross-hub attachment read
+  flipped from invisible to visible with no change to this ADR's mechanism.

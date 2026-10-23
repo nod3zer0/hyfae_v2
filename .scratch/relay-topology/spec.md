@@ -59,6 +59,13 @@ scale.
 - **D6 — Partition/chaos is fog.** Killing a relay mid-run needs sim
   lifecycle hooks that don't exist; recorded as an open question, not
   scheduled.
+- **D7 — The fabric must be able to *fail* a subscription.** Ticket 04's
+  run turned the sim's most valuable output into a negative result: the
+  control-plane REQ planned nothing, so every node read only its own hub.
+  The sim therefore mirrors the app's pump shape exactly — same directive,
+  same replan trigger — and reports each node's control fan-out
+  (`hubs per node`), so a future narrowing shows up as a number in the
+  report rather than as a run whose results look fine. See ADR 0036.
 
 ## Success
 

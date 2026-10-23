@@ -215,3 +215,15 @@ become behavioral), and get `wiki.proposeMerge` cast at least once.
   persona is told about (not invisible failures), and every moderation
   rejection in both runs is one family — a community verdict used as a
   self-label.
+
+## Comments
+
+- 2026-10-23: the headline hole this ticket measured — 0 of 457 attachments
+  crossing a hub — is closed by **ticket 05**
+  (`.scratch/relay-topology/issues/05-control-plane-graph-fanout.md`,
+  ADR 0036): the control subscription is now planned onto the graph's hubs
+  instead of defaulting to the pin. The before-figure stays as written; the
+  after-figure belongs to ticket 05's fabric re-run (`runs/relayfanout`),
+  and the scripted version of it is already green
+  (`pkg/hyfsim/relayfanout_test.go`). What ticket 05 deliberately leaves
+  open — a hub outside the reader's graph — is **ticket 06**.
