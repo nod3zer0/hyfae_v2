@@ -317,3 +317,78 @@ func TestConvergence_KickRunsAnOutOfBandPass(t *testing.T) {
 	conv.Kick()
 	conv.Kick()
 }
+
+// TestConvergence_OnConvergedFiresWhenTargetSetGrows covers the ADR 0036
+// replan trigger: a standing subscription plans its endpoints at subscribe
+// time, so the tick on which coverage selects a NEW relay is the only moment
+// it can learn about it — the follow set may already have been settled for
+// hours (ticket 03's third gap: outbox knowledge arriving after the last
+// follow-set change fired no replan at all).
+func TestConvergence_OnConvergedFiresWhenTargetSetGrows(t *testing.T) {
+	follows := social.NewFollowGraph()
+	follows.Follow("self", "alice")
+
+	conv, mgr, view := newConvergenceSetup(t, follows, "self")
+	view.SetRelayList("alice", []Relay{relayA("r-alice", RelayOutbox)})
+
+	fires := 0
+	unregister := conv.OnConverged(func() { fires++ })
+
+	conv.converge()
+	require.Contains(t, mgr.ConnectedRelayIDs(), "r-alice")
+	assert.Zero(t, fires, "the first pass records a baseline; a service that just started gained nothing")
+
+	conv.converge()
+	assert.Zero(t, fires, "a tick that selects the same relays must not churn the listeners")
+
+	// A newly followed author publishes elsewhere: the target set grows.
+	follows.Follow("self", "bob")
+	view.SetRelayList("bob", []Relay{relayA("r-bob", RelayOutbox)})
+	conv.converge()
+	assert.Equal(t, 1, fires, "gaining a relay is exactly what a standing subscription must hear about")
+
+	// Shrinking is not gaining: nothing to plan onto.
+	view.SetRelayList("bob", []Relay{relayA("r-alice", RelayOutbox)})
+	conv.converge()
+	assert.Equal(t, 1, fires, "a relay leaving the target set is not a relay to replan onto")
+
+	unregister()
+	follows.Follow("self", "carol")
+	view.SetRelayList("carol", []Relay{relayA("r-carol", RelayOutbox)})
+	conv.converge()
+	assert.Equal(t, 1, fires, "the unregister func must actually detach the listener")
+}
+
+// TestConvergence_OnConvergedFiresOnlyOnceTheNewRelayIsReachable pins the
+// other half of the contract: a pass that could not dial its whole target set
+// bails before pruning, and it must not spend the growth either — otherwise
+// the pump would be told about a relay it cannot reach and never hear again.
+func TestConvergence_OnConvergedFiresOnlyOnceTheNewRelayIsReachable(t *testing.T) {
+	follows := social.NewFollowGraph()
+	follows.Follow("self", "alice")
+
+	view := NewNetworkView()
+	view.SetTransportUsable(TransportWSS, true)
+	failing := map[string]bool{"wss://r-alice-v2": true}
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	mgr.RegisterDialer(&selectiveFailDialer{transport: TransportWSS, failAddr: failing})
+
+	conv := NewConvergence(mgr, view, "self", follows)
+	view.SetRelayList("alice", []Relay{relayA("r-alice", RelayOutbox)})
+
+	fires := 0
+	conv.OnConverged(func() { fires++ })
+	conv.converge() // baseline
+	require.Contains(t, mgr.ConnectedRelayIDs(), "r-alice")
+
+	view.SetRelayList("alice", []Relay{relayA("r-alice-v2", RelayOutbox)})
+	conv.converge()
+	assert.Zero(t, fires, "an undialable relay is not yet a relay a replan could use")
+
+	delete(failing, "wss://r-alice-v2")
+	conv.converge()
+	assert.Equal(t, 1, fires, "the pending growth lands on the tick that reaches the relay")
+
+	conv.converge()
+	assert.Equal(t, 1, fires, "and it is consumed, not repeated on every later tick")
+}

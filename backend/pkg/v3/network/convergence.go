@@ -49,6 +49,14 @@ type Convergence struct {
 	// Buffered to one so a kicker never blocks on a busy Loop.
 	kick chan struct{}
 
+	// gainMu guards the OnConverged listeners (ADR 0036) and the previous
+	// pass's target set, which is what "gained a relay" is measured
+	// against. Listeners are fired outside the lock.
+	gainMu      sync.Mutex
+	listeners   map[int]func()
+	listenerSeq int
+	baseline    map[string]struct{}
+
 	tick     <-chan time.Time
 	ticker   *time.Ticker // the handle behind tick, so Stop can release it
 	done     chan struct{}
@@ -90,6 +98,56 @@ func (c *Convergence) Kick() {
 	select {
 	case c.kick <- struct{}{}:
 	default: // a kick is already pending; one pass covers both
+	}
+}
+
+// OnConverged registers a listener fired when a pass finds the target relay
+// set LARGER than the set the previous pass converged on — the moment the
+// node gains a relay it did not have before, typically because a followed
+// author's kind:10002 arrived and coverage now selects a different hub. It
+// returns the listener's unregister func.
+//
+// The standing ingestion pump uses it (ADR 0036) to re-establish its
+// graph-scoped control subscription onto relays convergence added after the
+// subscription was stood. Without this trigger, outbox knowledge arriving
+// after the last follow-set change fires no replan at all, and the pump keeps
+// reading its original plan for the rest of the session — the limitation ADR
+// 0024 records for subscriptions of its own.
+//
+// Two deliberate quiet cases. The first pass only records a baseline: a
+// service that just started has not gained anything, and its host stands its
+// subscriptions with whatever the view knows by then anyway. And a pass that
+// could not connect its whole target set does not consume the growth, so the
+// signal lands on the later tick where the relay is actually reachable — the
+// only tick from which a replan can use it.
+func (c *Convergence) OnConverged(fn func()) (unregister func()) {
+	c.gainMu.Lock()
+	defer c.gainMu.Unlock()
+	if c.listeners == nil {
+		c.listeners = make(map[int]func())
+	}
+	c.listenerSeq++
+	id := c.listenerSeq
+	c.listeners[id] = fn
+	return func() {
+		c.gainMu.Lock()
+		defer c.gainMu.Unlock()
+		delete(c.listeners, id)
+	}
+}
+
+// fireGained notifies every OnConverged listener outside gainMu, so a
+// listener that re-enters the view or the connection manager (the pump's
+// replan does both) cannot deadlock against a concurrent pass.
+func (c *Convergence) fireGained() {
+	c.gainMu.Lock()
+	listeners := make([]func(), 0, len(c.listeners))
+	for _, fn := range c.listeners {
+		listeners = append(listeners, fn)
+	}
+	c.gainMu.Unlock()
+	for _, fn := range listeners {
+		fn()
 	}
 }
 
@@ -191,6 +249,10 @@ func (c *Convergence) converge() {
 	if !allConnected {
 		return
 	}
+	// Only a pass that reached its whole target set may claim the node has
+	// these relays: a growth swallowed by a failed dial stays pending and
+	// fires on the tick that succeeds instead (see OnConverged).
+	c.noteGained(target)
 
 	targetIDs := make(map[string]struct{}, len(target))
 	for _, r := range target {
@@ -212,6 +274,33 @@ func (c *Convergence) converge() {
 			continue // a standing subscription is relying on this relay
 		}
 		_ = c.conn.Disconnect(id)
+	}
+}
+
+// noteGained compares the target set this pass connected against the set the
+// last pass connected, and fires the OnConverged listeners if it gained a
+// relay. The first call establishes the baseline silently.
+func (c *Convergence) noteGained(target []Relay) {
+	now := make(map[string]struct{}, len(target))
+	for _, r := range target {
+		now[r.ID] = struct{}{}
+	}
+
+	c.gainMu.Lock()
+	grew := false
+	if c.baseline != nil { // the first pass has nothing to have grown from
+		for id := range now {
+			if _, had := c.baseline[id]; !had {
+				grew = true
+				break
+			}
+		}
+	}
+	c.baseline = now
+	c.gainMu.Unlock()
+
+	if grew {
+		c.fireGained()
 	}
 }
 
