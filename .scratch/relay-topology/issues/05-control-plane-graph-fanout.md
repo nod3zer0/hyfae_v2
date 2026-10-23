@@ -126,8 +126,11 @@ one changed read plan.
 **39/50 is the graph's ceiling, not a shortfall.** The 11 personas holding no
 cross-hub attachment are exactly the 11 whose control plan is still one hub,
 which is exactly the set whose follows all live on their own hub (klara has no
-follows at all; the other ten are hub-0 residents, and across 30 follow acts
-over the whole run not one of them followed off-hub).
+follows at all; the other ten are hub-0 residents seeded with hub-0 follows).
+The cast never changed that graph - not one persona-initiated `follow.add` in
+either run, only the 154 seeded edges - so plan width here is a property of the
+seeded topology, and a run whose personas actually followed would exercise
+replanning harder than this one did.
 Plan-width and cross-hub-knowledge agree persona for persona, which is the
 graph-scoping claim holding at scale rather than a fan-out that quietly turned
 into a firehose.

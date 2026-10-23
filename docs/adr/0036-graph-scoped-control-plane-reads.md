@@ -161,7 +161,9 @@ posts REQ is untouched by this ADR.
 **The widening stopped exactly where the graph stops.** The 11 personas still
 holding no cross-hub attachment are precisely the 11 whose control plan is one
 hub, which is precisely the set whose follows all live on their own hub (one has
-no follows at all; the rest never followed off-hub in 30 follow acts). Plan
+no follows at all; the rest are seeded that way, since no persona in either run
+followed anyone voluntarily - the graph each node planned from is exactly the
+154 seeded edges). Plan
 width and cross-hub knowledge agree persona for persona, so the volume
 consequence stated above is a bound that the graph enforces, not a dial someone
 has to watch.
