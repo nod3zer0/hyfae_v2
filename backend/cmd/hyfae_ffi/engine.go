@@ -404,6 +404,17 @@ func InitEngine(configJSON string) {
 	// replan, the same reasons (a listener body that only ever fires
 	// while this Init cycle is live; shutdownLocked nils its guards).
 	followMod.OnFollowsChanged(func() { replanNetPump() })
+	// ADR 0036's third trigger: the graph's relay set grows as followed
+	// authors' kind:10002s arrive, and a control REQ planned against an
+	// older set silently keeps reading the relays it first found. This is
+	// the trigger ticket 03 had to fake — outbox knowledge arriving with
+	// no follow-set change behind it — so a node that learns a new hub
+	// re-stands the pump onto it within a session instead of at the next
+	// init. Debounced, unlike the two hooks above: convergence can gain
+	// relays on consecutive passes (a kick after a canary verdict, a
+	// batch of relay lists landing at once), and each replan tears down
+	// three subscriptions and re-dials their whole plan.
+	convergence.OnConverged((&pumpReplanDebouncer{done: done}).schedule)
 	// ... and a follow change is also a retention scope change: the
 	// newly followed author's cache is unbudgeted until a pass runs.
 	// The startup pass below carries no subscribed tags (the pinned-tag
@@ -747,14 +758,28 @@ func runRetentionPass(e *v3engine.Engine, tags []string) {
 // authors-scoped REQ that a public relay answers with only followed
 // authors' posts instead of the whole world's.
 //
-// Known limitations, deliberate (see the ticket 32 ADR): the raw
-// ConnectionManager.Subscribe handle is not re-established onto relays
-// Convergence later adds (a relay it holds is protected from disconnect
-// by its live sub count, but newly-converged relays are not subscribed
-// until the next init), and the authors set is fixed at subscribe time
-// — a follow.add/remove fires OnFollowsChanged, which replans the
-// pump, so it stays current within a session, but a follow acquired by
-// another client between replans is invisible until the next replan.
+// The control REQ plans from that same graph WITHOUT filtering on it
+// (Filter.GraphScoped, ADR 0036): the endpoint set gains the relays
+// covering the followed authors' outboxes — the ≤ maxCoverageRelays set
+// Convergence already keeps connected — plus the pins, while the REQ a
+// relay receives stays kinds-only, because the annotations worth having
+// are authored by strangers. Keeping the two roles apart is the design:
+// Authors would plan the same relays AND throw away every stranger's
+// check, which is the entire input the fact-check tiering reads.
+//
+// Known limitations, deliberate (see the ticket 32 ADR): the authors set
+// is fixed at subscribe time — a follow.add/remove fires
+// OnFollowsChanged, which replans the pump, so it stays current within a
+// session, but a follow acquired by another client between replans is
+// invisible until the next replan. What is NOT a limitation any more: the
+// pump is now re-established onto relays Convergence later adds, because
+// Convergence.OnConverged fires the same debounced replan — the graph plan
+// above is only true as long as it is re-planned as outbox knowledge
+// arrives. Still out of reach, recorded rather than hidden: a hub where
+// nobody the reader publishes-with lives delivers nothing to that reader,
+// so a stranger's check sitting on an unrelated relay stays invisible.
+// Closing that is the pull path (wantlist broadcast, backfill), not a
+// wider push.
 func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds []int, self string, follows *social.FollowGraph, pumpDone chan struct{}, sink discoverySink) (stop func()) {
 	// The startup cutoff: everything older than this is history the
 	// backfill owns, not the live tail.
@@ -796,7 +821,19 @@ func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds [
 		}
 	}
 	if len(otherKinds) > 0 {
-		sub, err := conn.Subscribe(network.Filter{Kinds: otherKinds, Since: since})
+		// GraphScoped, not Authors: the control plane is stranger-
+		// legitimate by design (ADR 0035's checks and labels, wiki
+		// revisions, ratings, replies about a post the reader can
+		// already see — usually authored by someone the reader does not
+		// follow), so the REQ must stay kinds-only on the wire. What the
+		// graph decides is where to ask (ADR 0036): the relays followed
+		// authors publish to, which is exactly the set Convergence keeps
+		// connected, plus the pins. Without the directive this filter
+		// plans nothing and lands on the pinned+bootstrap fallback — home
+		// hub only, for the whole session, which relayrun measured as 457
+		// attached checks published across three hubs and none of them
+		// reaching a reader homed elsewhere.
+		sub, err := conn.Subscribe(network.Filter{Kinds: otherKinds, Since: since, GraphScoped: true})
 		if err != nil {
 			log.Printf("Push ingestion not started (relay subscription failed: %v) — module pushes stay poll-only this session\n", err)
 		} else {
@@ -1070,6 +1107,96 @@ func replanNetPump() {
 	}
 
 	standPump(gen, doneRef, engRef, connRef, kinds, selfRef, followsRef, storeRef)
+}
+
+// replanQuietPeriod is the minimum spacing between convergence-triggered
+// pump rebuilds. Convergence reports once per pass that added a relay, and
+// the passes that gain relays tend to come in runs — a batch of followed
+// authors' kind:10002s arriving on the live tail, a canary verdict kicking a
+// pass that reroutes onto a replacement hub. Every rebuild cancels the three
+// standing subscriptions and re-dials their whole plan, so a run of gains
+// costs one rebuild instead of one per hub.
+const replanQuietPeriod = 30 * time.Second
+
+// pumpReplanDebouncer coalesces Convergence.OnConverged signals into the
+// single rebuild ADR 0036's graph-scoped plan needs: the first gain of a run
+// replans immediately (that is the moment the new hub becomes readable), and
+// any further gain inside the quiet period is folded into one trailing
+// rebuild at the end of it.
+//
+// The debouncer is per Init cycle, retained by the listener registry inside
+// that cycle's Convergence and holding that cycle's done channel: a trailing
+// timer that outlives its cycle fires into a closed done and does nothing,
+// rather than spending a rebuild on whichever cycle happens to be live. That
+// is also why it needs no cancellation from shutdownLocked.
+type pumpReplanDebouncer struct {
+	done chan struct{}
+
+	// quiet and replan are the test seams: zero values are the production
+	// ones (replanQuietPeriod, replanNetPump). A timing gate nobody can
+	// wait half a minute for is a gate nobody has tested.
+	quiet  time.Duration
+	replan func()
+
+	mu       sync.Mutex
+	last     time.Time   // when this cycle last rebuilt the pump on a gain
+	trailing *time.Timer // rebuild armed for a signal inside the quiet period
+}
+
+func (d *pumpReplanDebouncer) period() time.Duration {
+	if d.quiet > 0 {
+		return d.quiet
+	}
+	return replanQuietPeriod
+}
+
+// rebuild is the debouncer's one effect on the world.
+func (d *pumpReplanDebouncer) rebuild() {
+	if d.replan != nil {
+		d.replan()
+		return
+	}
+	replanNetPump()
+}
+
+// schedule is the Convergence.OnConverged listener. The teardown half of a
+// rebuild runs on the caller's goroutine exactly as the pin and follow hooks
+// already do (it involves no wire round trips); the dial half is standPump's
+// own goroutine, so a convergence pass is never parked behind a dial
+// marathon.
+func (d *pumpReplanDebouncer) schedule() {
+	d.mu.Lock()
+	if wait := d.period() - time.Since(d.last); wait > 0 {
+		if d.trailing == nil {
+			d.trailing = time.AfterFunc(wait, d.fire)
+		}
+		d.mu.Unlock()
+		return
+	}
+	d.last = time.Now() // claimed before releasing mu, so a signal arriving mid-rebuild becomes the trailing one
+	d.mu.Unlock()
+
+	select {
+	case <-d.done:
+		return // cycle already shut down; replanning would churn its successor
+	default:
+	}
+	d.rebuild()
+}
+
+// fire is the trailing rebuild's timer callback.
+func (d *pumpReplanDebouncer) fire() {
+	d.mu.Lock()
+	d.trailing = nil
+	d.last = time.Now()
+	d.mu.Unlock()
+
+	select {
+	case <-d.done:
+		return
+	default:
+	}
+	d.rebuild()
 }
 
 // standPump starts an ingestion pump for the given plan on its own goroutine
