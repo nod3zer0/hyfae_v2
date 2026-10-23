@@ -43,3 +43,32 @@ it always reported trivially, attachments it always delivered.
     crossing posts — sightings follow the seed follow graph; lag reads
     are snapshot-artifact (+56/+59) until the full run's snapshot
     cadence smooths them.
+- 2026-10-23 03:48 launch: **compromised run, discarded.** The launch
+  command was replayed (harness retry) while the first copy was alive —
+  the in-chain pgrep printed a count but never gated — so a second
+  copy booted on the same rundir and took the resume path (surviving
+  log: seq 1 = "resume at turn 59" with a *re-fired* dan-home beat,
+  i.e. it read the state checkpoint but not the first copy's unflushed
+  event log). Two processes on one store set collided; the survivor
+  ran to 3000 turns with an EMPTY follow graph — coverage 0/0 for all
+  50 at exit, zero follow ops, 0/26,554 cross-hub sightings,
+  grains-poison 0 appearances.
+  - Still-valid numbers from it (they don't depend on follows):
+    foreign attach rate 26/1000 turns vs factcheck3's 107/1000 (~4×
+    suppression; own-hub attaching unaffected — 140 vs 103/1000, even
+    higher); check-reach on posts that did spread 47/48 fluoride and
+    24/25 5g; hub ledgers 1180/979/162 stored; zero act-level errors.
+  - Cross-hub delivery/coverage/lag numbers from this run are
+    **invalid** — follow-graphless by accident, not by fabric.
+  - Repro test `TestRelayResumeKeepsFollowGraph` (pkg/hyfsim): a clean
+    relay-mode resume KEEPS the follow set (total 1/1 → 1) and only
+    loses the seeded outbox fact (reachable 0 — addressing
+    re-converges on the next follow-set change). So 0/0 totals were
+    collision damage, not resume behavior; factcheck3's numbers are
+    unaffected (its 23:19 restart was fresh — its log opens with the
+    seed block, never a resume line).
+- 2026-10-23 07:50 relaunch: clean and guarded (`if pgrep; then REFUSE`),
+  rundir wiped first; verified seed block at seq 1 (154 seeds), 200
+  hub connections, no 429s. `## Answer` measures THIS run.
+  Relaunch lesson recorded in personal memory (retry-replay of launch
+  commands: guard with pgrep-as-gate, not pgrep-as-printout).
