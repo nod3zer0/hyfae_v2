@@ -778,9 +778,15 @@ func TestLiveE2E_SwarmMediaBlobCrossNode(t *testing.T) {
 		t.Fatalf("put size = %d, want %d", put.Size, len(data))
 	}
 
-	// The upload fan-out is still deferred (ticket 05's known list), so
-	// the test seeds alice's swarm blockstore directly — the same
-	// PutFileChunked the old engine's media upload performed.
+	// The swarm hosts come up after the put — media's put fan-out hook is
+	// installed by the host-changed callback, so it was not yet wired when
+	// media.put ran and this test seeds alice's blockstore by hand. That is
+	// exactly the call the hook makes (cmd/hyfae_ffi/wire_swarm.go), over the
+	// same blockstore, so what it returns is what the hook would have checked
+	// against the announcement: one name for these bytes, on both sides of the
+	// wire (media ticket 04). The sub-threshold blob here roots at a lone raw
+	// leaf, which is the case where the module's hash-derived CID and the
+	// chunker's root are the same block.
 	aliceHost := startLiveSwarm(t, alice)
 	bobHost := startLiveSwarm(t, bob)
 
@@ -790,6 +796,9 @@ func TestLiveE2E_SwarmMediaBlobCrossNode(t *testing.T) {
 	}
 	if chunkedSHA != put.SHA256 {
 		t.Fatalf("chunked sha %s != media.put sha %s", chunkedSHA, put.SHA256)
+	}
+	if root.String() != put.CID {
+		t.Fatalf("blockstore rooted these bytes at %s, but media.put announced %s — peers would be asked for the wrong block", root, put.CID)
 	}
 
 	maddr, err := yggMultiaddr(aliceHost)
@@ -802,9 +811,10 @@ func TestLiveE2E_SwarmMediaBlobCrossNode(t *testing.T) {
 	_ = bobHost // started for its Bitswap exchange; connected via the op above
 
 	// Bob's store is empty: the only way media.get can answer is the
-	// Bitswap tier pulling the leaf from alice's host.
+	// Bitswap tier pulling the leaf from alice's host — and what he asks by
+	// is the CID alice's post would carry, not a value this test computed.
 	get := liveCall[media.GetResponse](t, bob, "media", "get", media.GetRequest{
-		CID:    root.String(),
+		CID:    put.CID,
 		SHA256: put.SHA256,
 	})
 	if get.Source != "bitswap" {
@@ -820,7 +830,7 @@ func TestLiveE2E_SwarmMediaBlobCrossNode(t *testing.T) {
 
 	// The fetch cached it: a second get is served locally.
 	second := liveCall[media.GetResponse](t, bob, "media", "get", media.GetRequest{
-		CID:    root.String(),
+		CID:    put.CID,
 		SHA256: put.SHA256,
 	})
 	if second.Source != media.SourceLocal {

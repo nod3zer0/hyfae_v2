@@ -4,24 +4,19 @@ package swarm
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 
 	"github.com/ipfs/boxo/blockservice"
-	chunker "github.com/ipfs/boxo/chunker"
 	"github.com/ipfs/boxo/exchange"
 	dag "github.com/ipfs/boxo/ipld/merkledag"
 	unixfsio "github.com/ipfs/boxo/ipld/unixfs/io"
-	"github.com/ipfs/boxo/ipld/unixfs/importer/balanced"
-	unixfsHelpers "github.com/ipfs/boxo/ipld/unixfs/importer/helpers"
 	blocks "github.com/ipfs/go-block-format"
 	"github.com/ipfs/go-cid"
 	ipld "github.com/ipfs/go-ipld-format"
 
+	"nod3zer0/hyfae-v2/backend/pkg/chunking"
 	"nod3zer0/hyfae-v2/backend/pkg/store"
 	"nod3zer0/hyfae-v2/backend/pkg/store/dbgen"
 )
@@ -202,9 +197,14 @@ func (bs *SQLiteBlockstore) dagService(exch exchange.Interface) ipld.DAGService 
 // PutFileChunked splits a file into a UnixFS-style DAG of fixed-size blocks
 // (small files collapse to a single raw leaf — same CID a plain
 // SHA256ToCID(sha256) would produce, so this is a drop-in replacement for
-// PutFile with no format break for anything already stored). Returns the
-// root CID and the file's SHA-256 (computed in the same pass, so callers no
-// longer need to read the whole file into memory themselves just to hash it).
+// PutFile with no format break for anything already stored). Returns the root
+// CID and the file's SHA-256, both obtained in the one streaming pass the
+// chunks need; the recipe itself is pkg/chunking's, shared with the v3 media
+// module so the CID a peer is told and the CID the blocks live under cannot
+// drift apart (media ticket 04).
+//
+// The size recorded on the root row is the byte count that pass read — the
+// file as chunked, rather than as it happened to measure at Stat time.
 func (bs *SQLiteBlockstore) PutFileChunked(ctx context.Context, filePath string) (cid.Cid, string, error) {
 	f, err := os.Open(filePath)
 	if err != nil {
@@ -212,30 +212,9 @@ func (bs *SQLiteBlockstore) PutFileChunked(ctx context.Context, filePath string)
 	}
 	defer f.Close()
 
-	hasher := sha256.New()
-	spl := chunker.DefaultSplitter(io.TeeReader(f, hasher))
-
-	dbp := unixfsHelpers.DagBuilderParams{
-		Dagserv:   bs.dagService(nil),
-		Maxlinks:  unixfsHelpers.DefaultLinksPerBlock,
-		RawLeaves: true,
-	}
-	db, err := dbp.New(spl)
+	root, sha256Hex, size, err := chunking.Layout(bs.dagService(nil), f)
 	if err != nil {
-		return cid.Undef, "", fmt.Errorf("dag builder: %w", err)
-	}
-	root, err := balanced.Layout(db)
-	if err != nil {
-		return cid.Undef, "", fmt.Errorf("build dag: %w", err)
-	}
-
-	// balanced.Layout fully drains spl (and so f, via the tee) before
-	// returning, so the hash is complete here.
-	sha256Hex := hex.EncodeToString(hasher.Sum(nil))
-
-	st, err := f.Stat()
-	if err != nil {
-		return cid.Undef, "", fmt.Errorf("stat source file: %w", err)
+		return cid.Undef, "", err
 	}
 
 	// The generic Put() called during DAG construction already wrote a
@@ -243,11 +222,11 @@ func (bs *SQLiteBlockstore) PutFileChunked(ctx context.Context, filePath string)
 	// row's sha256_hash/size_bytes describe the root node's own serialized
 	// bytes, not the file — overwrite with the real file-level values so
 	// GetP2PBlockBySHA256 (used by imeta's "x" tag / ResolveBlock) finds it.
-	if err := bs.SetFileMetadata(ctx, root.Cid(), sha256Hex, st.Size()); err != nil {
+	if err := bs.SetFileMetadata(ctx, root, sha256Hex, size); err != nil {
 		return cid.Undef, "", err
 	}
 
-	return root.Cid(), sha256Hex, nil
+	return root, sha256Hex, nil
 }
 
 // SetFileMetadata overwrites a root block's indexed sha256/size with the

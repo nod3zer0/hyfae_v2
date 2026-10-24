@@ -25,7 +25,7 @@ below.)
 
 **Deliberate deferrals, recorded:**
 - **Blossom upload leg of put fan-out.** No v3 Blossom *client* exists (v1 `pkg/media`'s dead one is not coming over). The `OnPut` seam is where a configured-Blossom policy would add the upload; until one exists, "configured Blossom" and "desktop swarm-seed" policies produce the same observable outcome (seed-or-nothing). Building the client is its own ticket if Blossom upload is wanted.
-- **DAG chunking for >256KiB attachments.** `handlePut` reads the whole file and derives the raw-leaf CID; `PutFileChunked` multi-block roots only exist inside the swarm blockstore, not the v3 store/imeta. On the fetch side this already works (the source walk sha256-verifies the *whole* reconstructed file, and the v1 blockstore indexes multi-block roots by file sha256). The gap is only that a v3-put large file announced by cid in imeta won't resolve cross-node — bounded in practice because photos/clips this client attaches are well under 256KiB... they aren't. Recorded honestly: the wire-up is `handlePut` → stream through the chunker instead of ReadFile when size > 256KiB, and is deferred to a follow-up.
+- **DAG chunking for >256KiB attachments.** ~~Deferred~~ **CLOSED** by `user-testing-readiness/issues/04-media-above-one-chunk-is-addressable.md`: `handlePut` now streams above the chunker's block size and names the blob by the UnixFS DAG root that `PutFileChunked` seeds it under, so the store row, the imeta announcement and the swarm blocks carry one CID. The original note's "bounded in practice because photos/clips this client attaches are well under 256KiB… they aren't" is exactly why it stopped being a deferral. Both sides now share one recipe (`pkg/chunking`) rather than two that must agree.
 - **Named device-class policy surface.** No config object exists anywhere yet; today's behavior equals "desktop policy" (seed when swarm up, no-op when not) and "metered mobile" is start-the-app-with-swarm-off. Whether policy becomes a first-class settings surface or stays an engine-construction choice is a grilling question, not a gap the module can close alone.
 - **Encryption-at-rest** (already recorded below).
 
@@ -74,9 +74,10 @@ below.)
 - [x] A node can store a media file through the module and receive its CID
       (CIDv1/SHA2-256/multihash, UnixFS-DAG for large files — content
       addressing per ADR 0012). (Media.put derives the raw-leaf CIDv1/SHA2-256
-      — the identity a UnixFS-DAG put of the same bytes collapses to for
-      small files. **DAG chunking for large files is the recorded deferral in
-      the status**: put reads the whole file.)
+      for files up to one chunker block — the identity a UnixFS-DAG put of the
+      same bytes collapses to — and the UnixFS DAG root above it, which is what
+      makes this bullet's "UnixFS-DAG for large files" literally true as of
+      `user-testing-readiness` ticket 04; see `pkg/chunking`.)
 - [x] Given a `cid` from a post's `imeta` tag, a node resolves it through the
       fixed priority (local → bitswap → hinted mirror → blossom), verifies
       the sha256, and serves the bytes; every source kind is exercised by a

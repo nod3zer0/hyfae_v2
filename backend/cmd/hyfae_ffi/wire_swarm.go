@@ -75,15 +75,32 @@ func wireSwarm(modules map[string]module.ModuleInfo, bitswapSource *media.Bitswa
 
 		// Put-side fan-out (lvp-impl ticket 21): whenever a user attaches
 		// media, seed the file's blocks into the swarm blockstore so the
-		// node's own Bitswap session answers peer wants for it. Peer fetches
-		// come in CID-addressed, and PutFileChunked roots the dag-pb tree at
-		// the same raw-sha256 CID the module derives on small files, so the
-		// imeta cid on the post resolves against this seeding path. A bind-
-		// error or a duplicate seed is not the media module's problem — the
-		// hook's error degrades availability, never the local put.
-		mediaMod.SetOnPut(func(ctx context.Context, rootCID, _ /* sha256Hex */, dataPath string) error {
-			if _, _, err := host.BS.PutFileChunked(ctx, dataPath); err != nil {
+		// node's own Bitswap session answers peer wants for it.
+		//
+		// Peer wants arrive by CID, so the seed has to land under the CID the
+		// post announced. For a file over one chunk that is the dag-pb root, not
+		// the raw leaf — which is why the module derives its announcement through
+		// pkg/chunking rather than hashing alone (media ticket 04), and why this
+		// hook compares the two instead of discarding what it seeded. A module
+		// that announced one name while its bytes were seeded under another was
+		// indistinguishable from a working one: the uploader's own view reads the
+		// disk, not the name, and every other node just got a miss. Both sides
+		// share the recipe now, so a mismatch here means the recipe has come
+		// apart — and the log line this error becomes is the only place that
+		// would ever show it.
+		//
+		// A bind error or a duplicate seed is still not the media module's
+		// problem: the hook's error degrades availability, never the local put.
+		mediaMod.SetOnPut(func(ctx context.Context, rootCID, sha256Hex, dataPath string) error {
+			root, seededSHA, err := host.BS.PutFileChunked(ctx, dataPath)
+			if err != nil {
 				return fmt.Errorf("seed %s to swarm blockstore: %w", rootCID, err)
+			}
+			if root.String() != rootCID {
+				return fmt.Errorf("seed %s to swarm blockstore: bytes rooted at %s", rootCID, root)
+			}
+			if seededSHA != sha256Hex {
+				return fmt.Errorf("seed %s to swarm blockstore: bytes hashed to %s", rootCID, seededSHA)
 			}
 			return nil
 		})

@@ -13,6 +13,15 @@
 // eviction rule (pinned = keep, cache = evictable least-recently-
 // accessed first), and exposes resolution, upload fan-out, pin
 // management, and a minimal stats surface over exactly that.
+//
+// One rule runs through all of it: the CID a blob is named by must be the
+// CID its bytes are actually retrievable by elsewhere in the app — the raw
+// leaf of the file's own sha256 below one chunk, and above it the UnixFS
+// DAG root pkg/swarm chunks those bytes into (pkg/chunking owns that
+// recipe, so both sides of the name derive it the same way). Two stores
+// hold these bytes and peers resolve them by CID: announce a CID only this
+// module agrees with and every other node is handed an address nothing was
+// ever stored under (ticket 04).
 package media
 
 import (
@@ -32,6 +41,7 @@ import (
 	"github.com/multiformats/go-multihash"
 	"github.com/nbd-wtf/go-nostr"
 
+	"nod3zer0/hyfae-v2/backend/pkg/chunking"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
@@ -359,40 +369,64 @@ func (m *Media) Operations() []module.Operation {
 	}
 }
 
-// handlePut blockstores a file: hash it, derive the CID, copy the bytes
-// into the content-addressed store, and index it pinned — my uploads
-// are mine to keep. Fan-out (seeding to the swarm, uploading to a
-// configured Blossom server) is a policy decision layered above this op
-// by the composition root; this op guarantees local storage.
+// handlePut blockstores a file: derive its identity (sha256 plus the CID the
+// bytes are retrievable by), copy the bytes into the content-addressed store,
+// and index it pinned — my uploads are mine to keep. Fan-out (seeding to the
+// swarm, uploading to a configured Blossom server) is a policy decision layered
+// above this op by the composition root; this op guarantees local storage.
+//
+// Two properties this op had not had before ticket 04, both of them about
+// attachments the size of a camera photo rather than a text snippet:
+//
+//   - The identity is decided before anything is announced. The CID returned
+//     here is what the composer folds into the post's imeta tag, so it has to
+//     be the CID the fan-out seeds the bytes under — see addressContent for the
+//     rule. Getting it wrong is invisible to the uploader (their own view reads
+//     the disk, not the name) and total for everybody else.
+//   - Nothing buffers the attachment. Hashing, chunking and the store copy are
+//     each a streaming pass over the file, so a screen recording costs a
+//     chunk-sized buffer rather than its own size in RAM.
 func (m *Media) handlePut(ctx context.Context, req PutRequest) (PutResponse, error) {
 	if req.FilePath == "" {
 		return PutResponse{}, fmt.Errorf("media: filePath is required")
 	}
-	data, err := os.ReadFile(req.FilePath)
+	src, err := os.Open(req.FilePath)
 	if err != nil {
 		return PutResponse{}, fmt.Errorf("media: read file: %w", err)
 	}
-	sum := sha256.Sum256(data)
-	sha256Hex := hex.EncodeToString(sum[:])
-	root, err := SHA256ToCID(sha256Hex)
+	defer src.Close()
+	info, err := src.Stat()
 	if err != nil {
-		return PutResponse{}, fmt.Errorf("media: derive cid: %w", err)
+		return PutResponse{}, fmt.Errorf("media: read file: %w", err)
 	}
 
-	path, err := m.storeBlob(root.String(), data)
+	rootCID, sha256Hex, size, err := addressContent(src, info.Size())
+	if err != nil {
+		return PutResponse{}, err
+	}
+
+	// addressContent consumed the file to learn what it is; the store copy reads
+	// it again. (If the file changed between the two passes, the bytes stored
+	// here will fail their own sha256 on the next read and handleGet drops the
+	// row like any other corrupt blob — the hash is the backstop, so this does
+	// not need a lock on the user's attachment.)
+	if _, err := src.Seek(0, io.SeekStart); err != nil {
+		return PutResponse{}, fmt.Errorf("media: rewind for store: %w", err)
+	}
+	path, err := m.storeBlob(rootCID, src)
 	if err != nil {
 		return PutResponse{}, err
 	}
 	if err := m.store.Put(ctx, repository.MediaBlob{
-		CID:      root.String(),
+		CID:      rootCID,
 		SHA256:   sha256Hex,
 		DataPath: path,
-		Size:     int64(len(data)),
+		Size:     size,
 		Pinned:   true,
 	}); err != nil {
 		return PutResponse{}, fmt.Errorf("media: index blob: %w", err)
 	}
-	if err := m.store.Touch(ctx, root.String(), m.nowUnix()); err != nil {
+	if err := m.store.Touch(ctx, rootCID, m.nowUnix()); err != nil {
 		return PutResponse{}, err
 	}
 	m.evictOverBudget(ctx)
@@ -403,11 +437,11 @@ func (m *Media) handlePut(ctx context.Context, req PutRequest) (PutResponse, err
 		// Fan-out is an availability boost layered on top of local
 		// storage, which has already happened — a seeding failure never
 		// fails the put.
-		if err := onPut(ctx, root.String(), sha256Hex, path); err != nil {
-			slog.Default().Warn("media: put fan-out failed", "cid", root.String(), "err", err)
+		if err := onPut(ctx, rootCID, sha256Hex, path); err != nil {
+			slog.Default().Warn("media: put fan-out failed", "cid", rootCID, "err", err)
 		}
 	}
-	return PutResponse{CID: root.String(), SHA256: sha256Hex, Size: int64(len(data))}, nil
+	return PutResponse{CID: rootCID, SHA256: sha256Hex, Size: size}, nil
 }
 
 // handleGet resolves a blob through the fixed priority: the local
@@ -477,29 +511,17 @@ func (m *Media) handleGet(ctx context.Context, req GetRequest) (GetResponse, err
 			os.Remove(path) // wrong bytes; not even the temp copy stays
 			continue        // try the next source
 		}
-		data, err := os.ReadFile(path)
-		// The source's copy is dead weight the moment the bytes are read
-		// — successful or not, the temp file never outlives this
-		// iteration (a day of feed browsing otherwise strands a full
-		// copy of every fetched blob in the temp dir forever).
+		stored, blobCID, size, err := m.adoptBlob(path, requestedCID)
+		// The source's copy is dead weight the moment the bytes are stored
+		// — successful or not, the temp file never outlives this iteration (a
+		// day of feed browsing otherwise strands a full copy of every fetched
+		// blob in the temp dir forever).
 		os.Remove(path)
 		if err != nil {
 			continue
 		}
-		blobCID := requestedCID
-		if blobCID == "" {
-			root, err := SHA256ToCID(req.SHA256)
-			if err != nil {
-				continue
-			}
-			blobCID = root.String()
-		}
-		stored, err := m.storeBlob(blobCID, data)
-		if err != nil {
-			continue
-		}
 		if err := m.store.Put(ctx, repository.MediaBlob{
-			CID: blobCID, SHA256: req.SHA256, DataPath: stored, Size: int64(len(data)),
+			CID: blobCID, SHA256: req.SHA256, DataPath: stored, Size: size,
 		}); err != nil {
 			continue
 		}
@@ -508,6 +530,45 @@ func (m *Media) handleGet(ctx context.Context, req GetRequest) (GetResponse, err
 		return GetResponse{Source: src.Kind(), Path: stored, SHA256: req.SHA256, CID: blobCID}, nil
 	}
 	return GetResponse{}, fmt.Errorf("media: no source could supply %s", req.CID)
+}
+
+// adoptBlob moves a source's verified temp file into this node's store and
+// reports where it landed, the CID it is indexed under, and its size.
+//
+// The CID is the caller's when the imeta tag carried one — that is the address
+// the network is already using — and otherwise whatever the bytes themselves
+// produce, through the same rule handlePut applies. The second half matters
+// more than it looks: an attachment named only by url and sha256 (NIP-92 allows
+// it, other clients emit it) would otherwise be indexed under the raw leaf for
+// a file whose blocks live under a DAG root, so this node's own later lookup by
+// the announced CID would miss and re-fetch a blob it already holds — the same
+// two-names-for-one-blob defect as ticket 04, one layer down.
+func (m *Media) adoptBlob(srcPath, requestedCID string) (storedPath, blobCID string, size int64, err error) {
+	f, err := os.Open(srcPath)
+	if err != nil {
+		return "", "", 0, err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return "", "", 0, err
+	}
+
+	blobCID = requestedCID
+	if blobCID == "" {
+		if blobCID, _, _, err = addressContent(f, info.Size()); err != nil {
+			return "", "", 0, err
+		}
+		if _, err := f.Seek(0, io.SeekStart); err != nil {
+			return "", "", 0, err
+		}
+	}
+
+	storedPath, err = m.storeBlob(blobCID, f)
+	if err != nil {
+		return "", "", 0, err
+	}
+	return storedPath, blobCID, info.Size(), nil
 }
 
 // PinResponse acknowledges a pin or unpin.
@@ -599,18 +660,33 @@ func (m *Media) verifyPath(path, wantSHA256 string) error {
 	return nil
 }
 
-// storeBlob writes bytes into the content-addressed store directory and
-// returns their path. CID-keyed, matching the repository index.
-// storeBlob writes bytes into the content-addressed store directory and
-// returns their path. cidStr must already have passed cid.Decode (the
-// handleGet gate) — that check is what makes it safe as a filename.
-func (m *Media) storeBlob(cidStr string, data []byte) (string, error) {
+// storeBlob writes the bytes read from src into the content-addressed store
+// directory under cidStr and returns their path, copying rather than taking a
+// buffer so a large blob never has to exist in memory to be stored.
+//
+// cidStr must already have passed cid.Decode (the handleGet gate) — that check
+// is what makes it safe as a filename. A partial write (a full disk, a killed
+// process) is removed rather than left behind: eviction walks store rows, not
+// the filesystem, so an orphan here would be an orphan forever — and a
+// half-written blob at the right path would be handed to the next reader, whose
+// sha256 check would drop the row anyway.
+func (m *Media) storeBlob(cidStr string, src io.Reader) (string, error) {
 	dir := filepath.Join(m.dataDir, "media")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", fmt.Errorf("media: create store dir: %w", err)
 	}
 	path := filepath.Join(dir, cidStr)
-	if err := os.WriteFile(path, data, 0o644); err != nil {
+	f, err := os.Create(path)
+	if err != nil {
+		return "", fmt.Errorf("media: write blob: %w", err)
+	}
+	if _, err := io.Copy(f, src); err != nil {
+		f.Close()
+		os.Remove(path)
+		return "", fmt.Errorf("media: write blob: %w", err)
+	}
+	if err := f.Close(); err != nil {
+		os.Remove(path)
 		return "", fmt.Errorf("media: write blob: %w", err)
 	}
 	return path, nil
@@ -646,11 +722,19 @@ func (m *Media) evictOverBudget(ctx context.Context) {
 	}
 }
 
-// SHA256ToCID derives the raw-leaf CIDv1 for a sha256 hex digest — the
-// same content addressing pkg/swarm established (ADR 0012): CIDv1,
-// SHA2-256 multihash, raw codec. A single raw leaf is what a
-// small-file UnixFS DAG collapses to, so this identity matches what a
-// chunked put of the same bytes would root at.
+// SHA256ToCID derives the raw-leaf CIDv1 for a sha256 hex digest — the same
+// content addressing pkg/swarm established (ADR 0012): CIDv1, SHA2-256
+// multihash, raw codec.
+//
+// That is the whole file's address exactly when the file is one block: a
+// single-chunk UnixFS DAG collapses to a lone raw leaf, so for those sizes this
+// and a chunked put agree by construction. It is NOT the address of anything
+// larger — a multi-chunk file roots at a dag-pb node over its chunks, which no
+// hash of the whole file produces. Ticket 04 was exactly that mistake, made
+// here and believed because the sentence this comment used to carry ended at
+// "matches what a chunked put of the same bytes would root at" without saying
+// how small "small-file" had to be. Anything that has to cope with a real
+// camera roll names its blobs through addressContent instead.
 func SHA256ToCID(hexHash string) (cid.Cid, error) {
 	hashBytes, err := hex.DecodeString(hexHash)
 	if err != nil {
@@ -664,6 +748,48 @@ func SHA256ToCID(hexHash string) (cid.Cid, error) {
 		return cid.Undef, fmt.Errorf("multihash encode: %w", err)
 	}
 	return cid.NewCidV1(cid.Raw, mh), nil
+}
+
+// addressContent is the module's naming rule, in one place: it consumes r and
+// reports the sha256 of the whole file, the CID a peer can retrieve those bytes
+// by, and how many bytes were read.
+//
+// Below one chunk the answer is the raw leaf, hashed directly. Above it the
+// bytes go through pkg/chunking — the same splitter, link cap, raw-leaf setting
+// and balanced layout pkg/swarm's PutFileChunked uses when it seeds this file to
+// the swarm — and the DAG root is the name. The DAG is built over a service that
+// discards the blocks because this store keeps whole files: the chunks are worth
+// computing and not worth keeping.
+//
+// sizeHint is not a convenience: the branch has to be chosen before the bytes
+// are read, and a file's recorded size is what a Stat costs. The returned size
+// is what this pass actually read, so the identity, the row and the blob on disk
+// all describe the same bytes.
+//
+// pkg/chunking holds the recipe so that this and the swarm's seeding cannot
+// drift. That drift is what ticket 04 was: the module announcing a raw-leaf CID
+// while the bytes were seeded under a DAG root, which reads to the uploader as a
+// successful upload and to every other node as a blob that does not exist.
+func addressContent(r io.Reader, sizeHint int64) (rootCID, sha256Hex string, size int64, err error) {
+	if !chunking.Chunked(sizeHint) {
+		h := sha256.New()
+		size, err = io.Copy(h, r)
+		if err != nil {
+			return "", "", 0, fmt.Errorf("media: hash file: %w", err)
+		}
+		sha256Hex = hex.EncodeToString(h.Sum(nil))
+		root, err := SHA256ToCID(sha256Hex)
+		if err != nil {
+			return "", "", 0, fmt.Errorf("media: derive cid: %w", err)
+		}
+		return root.String(), sha256Hex, size, nil
+	}
+
+	root, gotSHA, gotSize, err := chunking.Layout(chunking.DiscardDAGService(), r)
+	if err != nil {
+		return "", "", 0, fmt.Errorf("media: chunk file: %w", err)
+	}
+	return root.String(), gotSHA, gotSize, nil
 }
 
 // Fixture is the test-visible twin of the put path's hashing: known

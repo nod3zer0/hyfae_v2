@@ -13,8 +13,10 @@ import (
 	"path/filepath"
 	"testing"
 
+	chunker "github.com/ipfs/boxo/chunker"
 	"github.com/ipfs/go-cid"
 
+	"nod3zer0/hyfae-v2/backend/pkg/chunking"
 	"nod3zer0/hyfae-v2/backend/pkg/store"
 )
 
@@ -152,6 +154,35 @@ func TestPutFileChunked_SmallFileIsSingleRawBlock(t *testing.T) {
 
 	if n := countBlocks(t, ctx, bs); n != 1 {
 		t.Fatalf("expected exactly one block for a small file, got %d", n)
+	}
+}
+
+// TestPutFileChunked_RootIsWhatTheMediaModuleAnnounces is media ticket 04's
+// structural half. The v3 media module derives the CID a post's imeta tag will
+// carry by running the same bytes through pkg/chunking over a DAG service that
+// discards the blocks; this node seeds the same bytes through PutFileChunked
+// over a real one. Peers ask for blocks by CID, so those two strings have to be
+// equal — asserted at the three sizes where a second, hand-written recipe would
+// most plausibly have drifted: one partial chunk, one exactly full chunk, and a
+// multi-block tree.
+func TestPutFileChunked_RootIsWhatTheMediaModuleAnnounces(t *testing.T) {
+	ctx := context.Background()
+	bs := newBlockstoreTest(t)
+
+	for _, size := range []int{1024, int(chunker.DefaultBlockSize), 600 * 1024} {
+		path, data, _ := writeRandomFile(t, size)
+
+		seeded, _, err := bs.PutFileChunked(ctx, path)
+		if err != nil {
+			t.Fatalf("PutFileChunked(%d bytes): %v", size, err)
+		}
+		announced, _, _, err := chunking.Layout(chunking.DiscardDAGService(), bytes.NewReader(data))
+		if err != nil {
+			t.Fatalf("chunking.Layout(%d bytes): %v", size, err)
+		}
+		if announced != seeded {
+			t.Fatalf("size %d: media would announce %s, the swarm seeded the bytes under %s", size, announced, seeded)
+		}
 	}
 }
 
