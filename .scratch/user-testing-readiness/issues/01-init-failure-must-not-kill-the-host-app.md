@@ -119,8 +119,27 @@ Two things to hand on rather than bury:
   recovery path belongs with ticket 05's key custody, where the thing worth
   saving is the mnemonic rather than the folder.
 
-Observed once, recorded not chased: `TestMultipleRequestsGetCorrectResponses`
-failed on the first cold run of the package after these edits (5.2 s package,
-vs 2.2 s warm) and passed the nine runs after it, alone and paired with the new
-tests. Its 5-second `collectEvents` deadline is what a cold first run presses
-against; unrelated to this ticket's code, but it is a flake with a known shape.
+One pre-existing test flaked in the runs around these edits, and the note first
+written here about it was **wrong**, so it is replaced rather than left standing.
+`TestMultipleRequestsGetCorrectResponses` failed twice inside full-package runs
+(in 0.04 s and 0.12 s) while passing alone; the first diagnosis blamed the 5-second
+deadline being pressed by a cold first run. Retrying it a dozen times could not
+confirm that, and rewriting the test to wait per request id turned the rare failure
+into a **reliable** five-second timeout — which is how the real shape became
+legible: `eventLoop` dispatches every request with `go handleRequest(req)`
+(`engine.go:1826`), so the sink answers in *completion* order, not submission
+order. The original test read the first three events off the sink and compared
+their request ids as a set, so any other event in that window (module
+notifications share the stream, `engine.go:702`) pushed one answer out and the set
+mismatched — the fast failure; a helper that waited for id 1, then 2, then 3 threw
+away whichever answer arrived first, which is why my rewrite failed every time.
+The deadline was never the cause, and neither was this ticket's code.
+
+Fixed in the change after this one, in `cmd/hyfae_ffi/engine_test.go`:
+`collectResponses` drains the sink keyed by request id until every requested id is
+answered (order-insensitive, notification-tolerant) and the test then asserts per
+id that the answer came from the module and operation that id asked for — stronger
+than the set comparison it replaces — and `TestQueueOverflowNoPanic` moved to its
+own id range, since a request still in flight when a test shuts its engine down
+answers into the *next* test's channel. Three consecutive full-package runs and a
+`-count=2` run are green.

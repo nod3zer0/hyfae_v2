@@ -100,10 +100,7 @@ func TestInitEngineClearsThePreviousFailureOnSuccess(t *testing.T) {
 	}
 
 	// And the recovered boot ANSWERS, which is the difference between this
-	// test and a call that merely returned nil. Looped rather than a single
-	// wait: the standing pump may surface an unrelated event first, and a
-	// fixed one-event wait would fail on ordering rather than on the thing
-	// under test.
+	// test and a call that merely returned nil.
 	req, err := json.Marshal(EngineRequest{
 		RequestID: 7,
 		Module:    "identity",
@@ -116,12 +113,9 @@ func TestInitEngineClearsThePreviousFailureOnSuccess(t *testing.T) {
 	if !EnqueueRequest(string(req)) {
 		t.Fatal("the engine after a recovered boot refused a request")
 	}
-	for attempts := 0; attempts < 10; attempts++ {
-		if evt := waitForEvent(t, ch, 5*time.Second); evt.RequestID == 7 {
-			return
-		}
-	}
-	t.Fatal("no answer to the identity query after a recovered boot")
+	// waitForRequest fails the test itself if requestId 7 never comes back, so
+	// there is nothing to assert after it beyond reaching this line.
+	waitForRequest(t, ch, 7, 5*time.Second)
 }
 
 // decodeLastInitError reads the ABI payload hy_last_error_json hands Dart.

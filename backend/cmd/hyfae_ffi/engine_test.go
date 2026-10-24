@@ -4,8 +4,10 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -59,23 +61,83 @@ func init() {
 	peerDialer = func() network.Dialer { return noopDialer{} }
 }
 
-func collectEvents(ch chan []byte, count int, timeout time.Duration) []EngineEvent {
-	var events []EngineEvent
+// collectResponses drains the sink until every one of ids has been answered, and
+// hands back the answer carrying each request id.
+//
+// Two properties of the sink shape this, and both are easy to get wrong from the
+// test side.
+//
+// The sink is ONE stream shared by every request, and it also carries module
+// notifications (engine.go's forwarder emits Type "notification" with no request
+// id), so "take the next event and assert on it" asserts about whatever the
+// engine had to say in the meantime rather than about the request under test.
+//
+// And the stream is not in submission order: eventLoop dispatches each request
+// with `go handleRequest(req)` (engine.go), so answers arrive in the order the
+// modules finish. A helper that waits for request 1, then request 2, then request
+// 3 therefore DISCARDS whichever answer came back first and times out on it —
+// which is not a hypothetical: written that way, this file's multi-request test
+// failed in five seconds on every run, deterministically, while the
+// first-N-events version it replaced passed by comparing ids as a set.
+//
+// So: drain, key by request id, keep draining until all are in. What is asserted
+// afterwards is per-request (this id answered with this module and operation),
+// which is more than the set comparison could say, and the ordering assumption
+// the set comparison implicitly tolerated is gone rather than merely untested.
+//
+// A request answered twice is not failed: a request still in flight when the
+// PREVIOUS test shut its engine down emits into this test's channel (setupTestEngine
+// swaps the package-level eventSink before InitEngine), so duplicates across tests
+// are expected and benign. Unique request ids per test, below, keep that noise from
+// being mistaken for an answer.
+func collectResponses(t *testing.T, ch chan []byte, timeout time.Duration, ids ...int) map[int]EngineEvent {
+	t.Helper()
+	waiting := make(map[int]bool, len(ids))
+	for _, id := range ids {
+		waiting[id] = true
+	}
+	answers := make(map[int]EngineEvent, len(ids))
+	var other []string
 	deadline := time.After(timeout)
-	for {
+
+	for len(waiting) > 0 {
 		select {
 		case raw := <-ch:
 			var evt EngineEvent
-			if err := json.Unmarshal(raw, &evt); err == nil {
-				events = append(events, evt)
-				if len(events) >= count {
-					return events
-				}
+			if err := json.Unmarshal(raw, &evt); err != nil {
+				t.Fatalf("failed to unmarshal event: %v", err)
 			}
+			if waiting[evt.RequestID] {
+				answers[evt.RequestID] = evt
+				delete(waiting, evt.RequestID)
+				continue
+			}
+			other = append(other, fmt.Sprintf("%d/%s %s/%s", evt.RequestID, evt.Type, evt.Module, evt.Operation))
 		case <-deadline:
-			return events
+			// Named rather than counted: "requestId 2 never came back" sends the
+			// next reader hunting through the engine, when the answer is usually
+			// already in the events drained here.
+			missing, got := make([]int, 0, len(waiting)), make([]int, 0, len(answers))
+			for id := range waiting {
+				missing = append(missing, id)
+			}
+			for id := range answers {
+				got = append(got, id)
+			}
+			sort.Ints(missing)
+			sort.Ints(got)
+			t.Fatalf("no answer within %s for requestId(s) %d; answered %d; drained instead: %s",
+				timeout, missing, got, strings.Join(other, ", "))
+			return nil
 		}
 	}
+	return answers
+}
+
+// waitForRequest is the single-request case of collectResponses.
+func waitForRequest(t *testing.T, ch chan []byte, id int, timeout time.Duration) EngineEvent {
+	t.Helper()
+	return collectResponses(t, ch, timeout, id)[id]
 }
 
 func waitForEvent(t *testing.T, ch chan []byte, timeout time.Duration) EngineEvent {
@@ -140,11 +202,11 @@ func TestRequestResponseRoundtrip(t *testing.T) {
 	reqJSON, _ := json.Marshal(req)
 	EnqueueRequest(string(reqJSON))
 
-	evt := waitForEvent(t, ch, 5*time.Second)
+	// The request id is what the helper matched on, so it is not re-asserted
+	// here: an assertion the helper already guarantees reads as coverage while
+	// testing nothing.
+	evt := waitForRequest(t, ch, 42, 5*time.Second)
 
-	if evt.RequestID != 42 {
-		t.Errorf("expected requestId 42, got %d", evt.RequestID)
-	}
 	if evt.Module != "bazaar" {
 		t.Errorf("expected module bazaar, got %s", evt.Module)
 	}
@@ -169,13 +231,10 @@ func TestUnknownModuleReturnsError(t *testing.T) {
 	reqJSON, _ := json.Marshal(req)
 	EnqueueRequest(string(reqJSON))
 
-	evt := waitForEvent(t, ch, 5*time.Second)
+	evt := waitForRequest(t, ch, 99, 5*time.Second)
 
 	if evt.Type != "error" {
 		t.Errorf("expected error event for unknown module, got %s", evt.Type)
-	}
-	if evt.RequestID != 99 {
-		t.Errorf("expected requestId 99, got %d", evt.RequestID)
 	}
 }
 
@@ -183,8 +242,14 @@ func TestQueueOverflowNoPanic(t *testing.T) {
 	_, _ = setupTestEngine(t)
 	defer ShutdownEngine()
 
+	// An id range of its own, because the sink is a package-level stream that
+	// setupTestEngine hands to the NEXT test before this engine's in-flight
+	// requests have finished: a request still being handled at
+	// ShutdownEngine answers into whoever reads next. Flooding 150 of them makes
+	// that likelier than anywhere else in the file, so these ids must not be ids
+	// another test is waiting on.
 	req := EngineRequest{
-		RequestID: 1,
+		RequestID: 900,
 		Module:    "bazaar",
 		Operation: "items.list",
 		Type:      "query",
@@ -211,18 +276,19 @@ func TestMultipleRequestsGetCorrectResponses(t *testing.T) {
 		EnqueueRequest(string(reqJSON))
 	}
 
-	events := collectEvents(ch, 3, 5*time.Second)
-	if len(events) < 3 {
-		t.Fatalf("expected at least 3 events, got %d", len(events))
-	}
-
-	seen := make(map[int]bool)
-	for _, evt := range events {
-		seen[evt.RequestID] = true
-	}
+	// Collected by id and asserted per request, rather than by taking the first
+	// three events off the sink (see collectResponses for why the order cannot be
+	// assumed). This says something the old id-set could not: that the answer to
+	// request 2 came FROM the module and operation request 2 asked for, not merely
+	// that some event carrying a 2 appeared somewhere in the window.
+	answers := collectResponses(t, ch, 5*time.Second, 1, 2, 3)
 	for i := 1; i <= 3; i++ {
-		if !seen[i] {
-			t.Errorf("missing response for requestId %d", i)
+		evt := answers[i]
+		if evt.Module != "bazaar" || evt.Operation != "items.list" {
+			t.Errorf("requestId %d answered by %s/%s, want bazaar/items.list", i, evt.Module, evt.Operation)
+		}
+		if evt.Type != "result" && evt.Type != "ack" {
+			t.Errorf("requestId %d answered with type %s, want result or ack", i, evt.Type)
 		}
 	}
 }
