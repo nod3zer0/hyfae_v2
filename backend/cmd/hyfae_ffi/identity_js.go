@@ -5,7 +5,6 @@ package main
 import (
 	"syscall/js"
 
-	"nod3zer0/hyfae-v2/backend/pkg/sealedkey"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
 )
 
@@ -108,20 +107,22 @@ func accountFor(config engineConfigSpec) (accountAnswer, error) {
 	}, newBrowserKeyStore(config.SealedKey, legacy))
 }
 
-// resealAccount is the js twin of the password change: seal under the new
-// passphrase, publish the envelope, and hand it back as well — unlike native,
-// this tier cannot write its own storage from in here, so the caller has to
-// carry the blob out to the host that can.
-func resealAccount(_, mnemonic, newPassword string) (string, error) {
-	if err := sealedkey.ValidatePassword(newPassword); err != nil {
-		return "", accountFail(ReasonWeakPassphrase, "hyfae: %v", err)
-	}
-	sealed, err := sealedkey.Seal(mnemonic, newPassword)
-	if err != nil {
-		return "", accountFail(ReasonStorage, "hyfae: cannot re-seal the key: %v", err)
-	}
-	if err := newBrowserKeyStore("", "").Persist(sealed); err != nil {
-		return "", accountFail(ReasonStorage, "hyfae: cannot hand the sealed key to the host: %v", err)
-	}
+// installSealedKey is the js twin of a passphrase change's last step, and it
+// installs nothing: this tier cannot write its own storage from inside a
+// synchronous Go call, so the envelope goes back to the caller instead and the
+// worker host — the half that can await IndexedDB — writes it.
+//
+// It deliberately does not also publish sealedKeyGlobal the way a create's
+// keyStore.Persist does. That global works for a create because the host reads it
+// at exactly one known moment, immediately after hy_init returns; a change happens
+// an hour later, on a thread that asked for it, and a second delivery channel for
+// the same bytes would mean either the host reading a global at an unpredictable
+// time or two places that could disagree about which envelope is current. The
+// response is the channel: the caller learns the new envelope from the same call
+// that asked for it, and learns whether the write carried it.
+//
+// The dataDir parameter is this file's share of the shared call signature: the
+// browser tier has no directory, and its envelope's destination is whoever asked.
+func installSealedKey(_, sealed string) (hostBlob string, err error) {
 	return sealed, nil
 }

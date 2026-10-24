@@ -17,6 +17,7 @@ import (
 	v3engine "nod3zer0/hyfae-v2/backend/pkg/v3/engine"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 	v3follow "nod3zer0/hyfae-v2/backend/pkg/v3/modules/follow"
+	v3identity "nod3zer0/hyfae-v2/backend/pkg/v3/modules/identity"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/media"
 	v3post "nod3zer0/hyfae-v2/backend/pkg/v3/modules/post"
 	v3profile "nod3zer0/hyfae-v2/backend/pkg/v3/modules/profile"
@@ -287,6 +288,21 @@ func InitEngine(configJSON string) error {
 	// itself (its "/opfs" DataDir is nominal). The ID literal is the
 	// post module's suggestHostID — documented there.
 	modules["suggesthost"] = newSuggestHost(config.DataDir).HyfaeModule()
+
+	// The identity module gets a custody handle (user-testing ticket 05): a
+	// pre-made instance so this root can attach the opened account's key half
+	// before the engine is built, the same override-the-manifest pattern the
+	// relay, follow and media modules below use for their own host handles.
+	// Nothing else about the module changes — whoami still answers from
+	// module.Context's Signer, per ADR 0027 — and an instance built from the
+	// plain registry instead (hyfsim's scripted personas, a unit test) keeps an
+	// identity while answering state with custody "unavailable" and refusing
+	// reveal, which is the honest answer about a key nobody sealed.
+	identityMod := &v3identity.Identity{}
+	identityMod.AttachCustody(accountCustody{dataDir: config.DataDir})
+	identityInfo := identityMod.HyfaeModule()
+	identityInfo.New = func() module.Module { return identityMod }
+	modules["identity"] = identityInfo
 
 	// The pump replan hook (ticket 35): a pre-made relay module instance
 	// so this composition root can register an OnPinsChanged listener
@@ -608,6 +624,33 @@ var (
 // nothing holds the object that knows it.
 func forgetAccount() {
 	currentAccount = accountAnswer{}
+}
+
+// accountSnapshot copies this cycle's opened account, taking lifecycleMu itself.
+//
+// That is the opposite convention from forgetAccount, which callers reach with the
+// lock already held, and the split is deliberate: these two are reached from module
+// operations (identity.reveal, identity.changePassword) dispatched on request
+// threads, which have no business knowing the lifecycle lock exists — and because
+// they release before returning, a caller can safely keep using the copy while an
+// unrelated shutdown happens, which is what a module operation should do (it either
+// saw an open account or it did not). Never call these while holding lifecycleMu:
+// it is not reentrant.
+func accountSnapshot() accountAnswer {
+	lifecycleMu.Lock()
+	defer lifecycleMu.Unlock()
+	return currentAccount
+}
+
+// recordSealedKey points the live account at the envelope it now lives in, after
+// a passphrase change installed a new one. Leaving the old blob here would mean
+// the next change verified its "current passphrase" against an envelope that is no
+// longer this device's key — which fails, and fails as "wrong passphrase", for a
+// user who just typed correctly.
+func recordSealedKey(blob string) {
+	lifecycleMu.Lock()
+	defer lifecycleMu.Unlock()
+	currentAccount.Blob = blob
 }
 
 // initFailed records a boot failure for hy_last_error_json and returns it for

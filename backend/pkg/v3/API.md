@@ -268,6 +268,51 @@ _None._
 
 ## identity
 
+### identity.changePassword
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `current` | `string` |
+| `next` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `changed` | `bool` |
+| `reason` | `string` |
+| `sealedKey` | `string` |
+
+### identity.reveal
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `mnemonic` | `string` |
+
+### identity.state
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `pubkey` | `string` |
+| `npub` | `string` |
+| `custody` | `string` |
+| `revealable` | `bool` |
+| `legacyPlaintext` | `string` |
+
 ### identity.whoami
 
 **Request**

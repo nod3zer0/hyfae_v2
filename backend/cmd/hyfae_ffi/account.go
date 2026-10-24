@@ -26,6 +26,7 @@ import (
 	"fmt"
 
 	"nod3zer0/hyfae-v2/backend/pkg/sealedkey"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/account"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
 )
 
@@ -36,46 +37,37 @@ import (
 // passphrase, or offer to create/restore), while ReasonWrongPassphrase is the
 // same screen re-asking rather than a dead end, and ReasonLegacyPlaintext names
 // a file this version will not read.
+//
+// The values live in pkg/v3/account, not here, because the identity module
+// answers identity.changePassword with the same words and must not be able to
+// spell them differently. These are aliases so the policy below reads in one
+// vocabulary without a second copy of it.
 const (
-	ReasonNoAccount       = "no-account"
-	ReasonLocked          = "locked"
-	ReasonWrongPassphrase = "wrong-passphrase"
-	ReasonLegacyPlaintext = "legacy-plaintext"
-	ReasonAccountExists   = "account-exists"
-	ReasonWeakPassphrase  = "weak-passphrase"
-	ReasonBadMnemonic     = "bad-mnemonic"
-	ReasonCorruptKey      = "corrupt-key"
-	ReasonStorage         = "storage"
+	ReasonNoAccount       = account.ReasonNoAccount
+	ReasonLocked          = account.ReasonLocked
+	ReasonWrongPassphrase = account.ReasonWrongPassphrase
+	ReasonLegacyPlaintext = account.ReasonLegacyPlaintext
+	ReasonAccountExists   = account.ReasonAccountExists
+	ReasonWeakPassphrase  = account.ReasonWeakPassphrase
+	ReasonBadMnemonic     = account.ReasonBadMnemonic
+	ReasonCorruptKey      = account.ReasonCorruptKey
+	ReasonStorage         = account.ReasonStorage
 )
 
-// accountError is a refusal with a machine-readable reason attached. It exists
-// because a boot failure is reported as one string today, and the string is
-// written for a bug report (verbatim engine text) while the screen a user sees
-// needs the other half — which is why InitFailure already ships the stage
-// separately (user-testing ticket 01) and now ships the reason the same way.
-type accountError struct {
-	Reason string
-	Err    error
-}
-
-func (e *accountError) Error() string { return e.Err.Error() }
-func (e *accountError) Unwrap() error { return e.Err }
+// accountError is the refusal type, named as it reads here; the type itself (and
+// therefore InitFailure's split between a bug-report message and a screen-facing
+// reason) is pkg/v3/account's.
+type accountError = account.Error
 
 func accountFail(reason, format string, args ...any) error {
-	return &accountError{Reason: reason, Err: fmt.Errorf(format, args...)}
+	return account.Fail(reason, format, args...)
 }
 
 // AccountReason extracts the reason from any error, defaulting to ReasonStorage:
-// an error that did not come from the policy above is a failure the user cannot
+// an error that did not come from the policy below is a failure the user cannot
 // act on except by reporting it, which is what "storage" means to the screen
 // (it names the data directory, not the passphrase).
-func AccountReason(err error) string {
-	var ae *accountError
-	if errors.As(err, &ae) {
-		return ae.Reason
-	}
-	return ReasonStorage
-}
+func AccountReason(err error) string { return account.ReasonOf(err) }
 
 // keyStore is the persistence the policy needs, and nothing else. Load returns
 // the stored sealed blob ("" when there is none), Persist writes a new one, and
@@ -123,6 +115,13 @@ type accountAnswer struct {
 	// LegacyPlaintext is the unsealed key that is still sitting where it was,
 	// named for the UI to keep naming. Opening an account never deletes it.
 	LegacyPlaintext string
+	// Blob is the envelope this account was opened from (or, on the boot that
+	// created it, the envelope written). It is kept because a passphrase change
+	// has to verify the passphrase the user just typed against the bytes the
+	// account actually came from — not against a copy the caller produced, and
+	// not against nothing. installSealedKey replaces it after a change, so it
+	// always names the current envelope.
+	Blob string
 }
 
 // resolveAccount is the whole policy, shared by both tiers.
@@ -163,7 +162,7 @@ func resolveAccount(req accountRequest, store keyStore) (accountAnswer, error) {
 		if err := store.Persist(sealed); err != nil {
 			return accountAnswer{}, accountFail(ReasonStorage, "hyfae: cannot store the sealed key: %v", err)
 		}
-		return accountAnswer{Identity: id, Mnemonic: id.Mnemonic, LegacyPlaintext: legacy}, nil
+		return accountAnswer{Identity: id, Mnemonic: id.Mnemonic, LegacyPlaintext: legacy, Blob: sealed}, nil
 	}
 
 	if blob == "" {
@@ -195,7 +194,7 @@ func resolveAccount(req accountRequest, store keyStore) (accountAnswer, error) {
 		// replaced with another valid blob's).
 		return accountAnswer{}, accountFail(ReasonCorruptKey, "hyfae: %v", err)
 	}
-	return accountAnswer{Identity: id, Mnemonic: mnemonic, LegacyPlaintext: legacy}, nil
+	return accountAnswer{Identity: id, Mnemonic: mnemonic, LegacyPlaintext: legacy, Blob: blob}, nil
 }
 
 // newOrRestore is the generate-or-adopt choice, kept apart so the policy above
@@ -205,4 +204,59 @@ func newOrRestore(mnemonic string) (*identity.Identity, error) {
 		return identity.RestoreMnemonic(mnemonic)
 	}
 	return identity.Generate()
+}
+
+// changeAccountPassphrase re-seals an already-open account under a new
+// passphrase — identity.changePassword's whole job, and deliberately the same
+// shape as resolveAccount: one policy, both tiers, the difference being only
+// where the new envelope lands (installSealedKey).
+//
+// `current` is verified against acc.Blob, the envelope this account was opened
+// from, rather than against the phrase in memory: the phrase is what a wrong
+// passphrase would have to be checked against eventually, but comparing it
+// directly would mean holding a second copy of the secret around for the sake of
+// a string equality, and it would let a bug pass the check by passing the phrase.
+// Opening the envelope is the check that actually means something — it is the
+// same test the boot ran, so "wrong passphrase" here and "wrong passphrase" at
+// the lock screen cannot come apart.
+//
+// A refusal leaves the stored envelope untouched, which is the property that
+// makes a mistyped new passphrase survivable.
+func changeAccountPassphrase(dataDir string, acc accountAnswer, current, next string) (hostBlob string, err error) {
+	if acc.Mnemonic == "" || acc.Blob == "" {
+		// Not a refusal the form can act on: an account with no envelope (an
+		// extension identity, whose key lives in window.nostr) never had a
+		// passphrase, and a screen offering to change one on it is a wiring bug
+		// rather than a user error. Reported as an error, so it cannot be
+		// mistaken for "type it again".
+		return "", fmt.Errorf("hyfae: this account was not opened from a sealed key, so it has no passphrase to change")
+	}
+	if _, err := sealedkey.Open(acc.Blob, current); err != nil {
+		if errors.Is(err, sealedkey.ErrWrongPassword) {
+			return "", accountFail(ReasonWrongPassphrase, "hyfae: wrong passphrase")
+		}
+		return "", accountFail(ReasonCorruptKey, "hyfae: the stored key cannot be read: %v", err)
+	}
+	// The current passphrase is asked for first, before the new one is judged:
+	// the field that gates the operation is the one worth failing on, and a form
+	// that reported "too weak" while the confirmation field was wrong would send
+	// the user back to the wrong box.
+	if err := sealedkey.ValidatePassword(next); err != nil {
+		return "", accountFail(ReasonWeakPassphrase, "hyfae: %v", err)
+	}
+	sealed, err := sealedkey.Seal(acc.Mnemonic, next)
+	if err != nil {
+		return "", accountFail(ReasonStorage, "hyfae: cannot re-seal the key: %v", err)
+	}
+	hostBlob, err = installSealedKey(dataDir, sealed)
+	if err != nil {
+		return "", err
+	}
+	// The in-memory answer follows the install rather than preceding it: a
+	// change that was refused on the way to storage must leave this process
+	// holding the envelope it can still be unlocked with, or a retry of the same
+	// (correct) current passphrase would report wrong-passphrase against a key
+	// the user never changed.
+	recordSealedKey(sealed)
+	return hostBlob, nil
 }

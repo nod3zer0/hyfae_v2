@@ -243,25 +243,43 @@ func TestAccountFor_AKeyFileThatWillNotReadIsAStorageFailure(t *testing.T) {
 	}
 }
 
-// TestResealAccount_ChangesThePassphraseAndNothingElse is the password change:
-// the account must survive it, the old passphrase must stop working, and the
-// native tier must hand nothing back (there is no host that needs the blob -
-// the file is the storage, and it was just rewritten).
-func TestResealAccount_ChangesThePassphraseAndNothingElse(t *testing.T) {
+// openAccountForTest puts the process into the state a passphrase change happens
+// in: an account opened by the boot and installed as this cycle's account, which
+// is what the custody handle reads. Returns the answer the boot produced.
+func openAccountForTest(t *testing.T, dir string, create bool, passphrase string) accountAnswer {
+	t.Helper()
+
+	answer, err := accountFor(engineConfigSpec{DataDir: dir, CreateAccount: create, Password: passphrase})
+	if err != nil {
+		t.Fatalf("accountFor: %v", err)
+	}
+	lifecycleMu.Lock()
+	currentAccount = answer
+	lifecycleMu.Unlock()
+	// forgetAccount is the production logout path, so the cleanup leaves the
+	// package as the next test expects to find it rather than holding a phrase
+	// across test boundaries.
+	t.Cleanup(forgetAccount)
+	return answer
+}
+
+// TestCustody_ChangePassphraseChangesThePassphraseAndNothingElse is the password
+// change reached the way identity.changePassword reaches it: the account must
+// survive it, the old passphrase must stop working, and the native tier must hand
+// nothing back (there is no host that needs the blob — the file is the storage,
+// and it was just rewritten).
+func TestCustody_ChangePassphraseChangesThePassphraseAndNothingElse(t *testing.T) {
 	dir := t.TempDir()
 	const newPassphrase = "an entirely different set of words"
 
-	first, err := accountFor(engineConfigSpec{DataDir: dir, CreateAccount: true, Password: testPassphrase})
-	if err != nil {
-		t.Fatalf("create: %v", err)
-	}
+	first := openAccountForTest(t, dir, true, testPassphrase)
 
-	handBack, err := resealAccount(dir, first.Mnemonic, newPassphrase)
+	handBack, err := accountCustody{dataDir: dir}.ChangePassphrase(testPassphrase, newPassphrase)
 	if err != nil {
-		t.Fatalf("re-seal: %v", err)
+		t.Fatalf("change: %v", err)
 	}
 	if handBack != "" {
-		t.Errorf("native re-seal handed back %q, want \"\": this tier stores its own key", handBack)
+		t.Errorf("native change handed back %q, want \"\": this tier stores its own key", handBack)
 	}
 
 	after, err := accountFor(engineConfigSpec{DataDir: dir, Password: newPassphrase})
@@ -288,18 +306,78 @@ func TestResealAccount_ChangesThePassphraseAndNothingElse(t *testing.T) {
 	}
 }
 
-func TestResealAccount_RefusesAWeakPassphraseWithoutTouchingTheFile(t *testing.T) {
+// TestCustody_ChangePassphraseVerifiesTheCurrentPassphrase is the reason the form
+// asks for the current passphrase at all: an unlocked app on an unlocked phone must
+// not be able to re-key the account on one tap. Nothing may change on the refusal,
+// and the account must still open with the phrase the user did not type.
+func TestCustody_ChangePassphraseVerifiesTheCurrentPassphrase(t *testing.T) {
 	dir := t.TempDir()
-	answer, err := accountFor(engineConfigSpec{DataDir: dir, CreateAccount: true, Password: testPassphrase})
-	if err != nil {
-		t.Fatalf("create: %v", err)
-	}
+	const newPassphrase = "a passphrase typed over a wrong one"
+
+	openAccountForTest(t, dir, true, testPassphrase)
 	before, err := os.ReadFile(filepath.Join(dir, sealedKeyFileName))
 	if err != nil {
 		t.Fatalf("read key file: %v", err)
 	}
 
-	if _, err := resealAccount(dir, answer.Mnemonic, "short"); AccountReason(err) != ReasonWeakPassphrase {
+	custody := accountCustody{dataDir: dir}
+	if _, err := custody.ChangePassphrase("not the passphrase", newPassphrase); AccountReason(err) != ReasonWrongPassphrase {
+		t.Fatalf("reason = %q, want %q", AccountReason(err), ReasonWrongPassphrase)
+	}
+
+	after, err := os.ReadFile(filepath.Join(dir, sealedKeyFileName))
+	if err != nil {
+		t.Fatalf("read key file after the refusal: %v", err)
+	}
+	if string(after) != string(before) {
+		t.Fatal("a refused change rewrote the key")
+	}
+	if _, err := accountFor(engineConfigSpec{DataDir: dir, Password: testPassphrase}); err != nil {
+		t.Fatalf("the account stopped opening with its real passphrase: %v", err)
+	}
+	// The new passphrase must not have been installed by the failed attempt
+	// either — a half-applied change is worse than either outcome.
+	if _, err := accountFor(engineConfigSpec{DataDir: dir, Password: newPassphrase}); AccountReason(err) != ReasonWrongPassphrase {
+		t.Fatalf("the unapplied new passphrase opens the account: %v", err)
+	}
+}
+
+// TestCustody_ChangePassphraseVerifiesAgainstTheInstalledEnvelope pins what
+// recordSealedKey is for. A second change checks its current passphrase against the
+// envelope that is now on disk, not the one this process booted from; if the
+// in-memory blob were left behind, the user typing the right words would be told
+// they were wrong, by a program that had just written the file it was comparing
+// against.
+func TestCustody_ChangePassphraseVerifiesAgainstTheInstalledEnvelope(t *testing.T) {
+	dir := t.TempDir()
+	const second, third = "the first replacement passphrase", "and then a third set of words"
+
+	openAccountForTest(t, dir, true, testPassphrase)
+	custody := accountCustody{dataDir: dir}
+
+	if _, err := custody.ChangePassphrase(testPassphrase, second); err != nil {
+		t.Fatalf("first change: %v", err)
+	}
+	if _, err := custody.ChangePassphrase(testPassphrase, third); AccountReason(err) != ReasonWrongPassphrase {
+		t.Fatalf("the superseded passphrase was accepted: %v", err)
+	}
+	if _, err := custody.ChangePassphrase(second, third); err != nil {
+		t.Fatalf("second change: %v", err)
+	}
+	if _, err := accountFor(engineConfigSpec{DataDir: dir, Password: third}); err != nil {
+		t.Fatalf("the account does not open with the last passphrase: %v", err)
+	}
+}
+
+func TestCustody_ChangePassphraseRefusesAWeakPassphraseWithoutTouchingTheFile(t *testing.T) {
+	dir := t.TempDir()
+	answer := openAccountForTest(t, dir, true, testPassphrase)
+	before, err := os.ReadFile(filepath.Join(dir, sealedKeyFileName))
+	if err != nil {
+		t.Fatalf("read key file: %v", err)
+	}
+
+	if _, err := (accountCustody{dataDir: dir}).ChangePassphrase(testPassphrase, "short"); AccountReason(err) != ReasonWeakPassphrase {
 		t.Fatalf("reason = %q, want %q", AccountReason(err), ReasonWeakPassphrase)
 	}
 	after, err := os.ReadFile(filepath.Join(dir, sealedKeyFileName))
@@ -311,6 +389,36 @@ func TestResealAccount_RefusesAWeakPassphraseWithoutTouchingTheFile(t *testing.T
 	}
 	if _, err := accountFor(engineConfigSpec{DataDir: dir, Password: testPassphrase}); err != nil {
 		t.Fatalf("the account stopped opening with its real passphrase: %v", err)
+	}
+	// And the account this process holds is still the one it opened: a refusal
+	// that re-sealed in memory would break the next reveal.
+	if got := accountSnapshot().Mnemonic; got != answer.Mnemonic {
+		t.Fatal("a refused change altered the opened account")
+	}
+}
+
+// TestCustody_PhraseAnswersForTheOpenAccountOnly is the reveal gate at the level
+// below the module: logged out (forgetAccount, which is what ShutdownEngine does)
+// there is no phrase to reveal, and an extension-style answer with an identity but
+// no mnemonic is reported as "none" rather than as the empty phrase it holds.
+func TestCustody_PhraseAnswersForTheOpenAccountOnly(t *testing.T) {
+	dir := t.TempDir()
+	answer := openAccountForTest(t, dir, true, testPassphrase)
+
+	custody := accountCustody{dataDir: dir}
+	if phrase, ok := custody.Phrase(); !ok || phrase != answer.Mnemonic {
+		t.Fatalf("Phrase() = (%q, %v) for an open account, want the phrase it opened with", phrase, ok)
+	}
+	if got := custody.LegacyPlaintext(); got != "" {
+		t.Fatalf("LegacyPlaintext() = %q for a device with no legacy key", got)
+	}
+
+	forgetAccount()
+	if phrase, ok := custody.Phrase(); ok || phrase != "" {
+		t.Fatalf("Phrase() = (%q, %v) after logout, want (\"\", false) — a logged-out process must not be able to show the phrase", phrase, ok)
+	}
+	if _, err := custody.ChangePassphrase(testPassphrase, "a passphrase with no account to change"); err == nil {
+		t.Fatal("a passphrase change was accepted with no account open")
 	}
 }
 

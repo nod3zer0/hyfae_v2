@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-
-	"nod3zer0/hyfae-v2/backend/pkg/sealedkey"
 )
 
 // sealedKeyFileName is where the native tiers keep the account: the sealed
@@ -124,18 +122,15 @@ func accountFor(config engineConfigSpec) (accountAnswer, error) {
 	}, newFileKeyStore(config.DataDir))
 }
 
-// resealAccount re-wraps the account's mnemonic under a new passphrase and
-// installs the result as this device's key. Native persists it itself — the
-// file is right here, and it is the file the next boot reads — so it hands
-// nothing back: the empty string means "the host has nothing to store".
-func resealAccount(dataDir, mnemonic, newPassword string) (hostBlob string, err error) {
-	if err := sealedkey.ValidatePassword(newPassword); err != nil {
-		return "", accountFail(ReasonWeakPassphrase, "hyfae: %v", err)
-	}
-	sealed, err := sealedkey.Seal(mnemonic, newPassword)
-	if err != nil {
-		return "", accountFail(ReasonStorage, "hyfae: cannot re-seal the key: %v", err)
-	}
+// installSealedKey writes an already-sealed envelope as this device's key. The
+// sealing itself happened in the shared policy (changeAccountPassphrase), so this
+// twin is only "where do the bytes go" — which is the whole seam account.go claims
+// exists, and the reason a passphrase change cannot behave differently across the
+// tiers in any respect a user can notice.
+//
+// Native returns the empty string: the file written here is the storage the next
+// boot reads, so the host has nothing left to carry.
+func installSealedKey(dataDir, sealed string) (hostBlob string, err error) {
 	if err := newFileKeyStore(dataDir).Persist(sealed); err != nil {
 		return "", accountFail(ReasonStorage, "hyfae: cannot store the sealed key: %v", err)
 	}

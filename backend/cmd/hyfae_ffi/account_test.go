@@ -94,6 +94,13 @@ func TestResolveAccount_CreatesAnAccountAndSealsIt(t *testing.T) {
 	if opened != answer.Mnemonic {
 		t.Fatal("the stored blob holds a different phrase than the account answer")
 	}
+	// The answer carries the envelope it came from, because that is what a later
+	// passphrase change verifies the current passphrase against. A create that
+	// left it empty would make changePassword refuse with an error the user cannot
+	// act on, on a device that plainly has an account.
+	if answer.Blob != store.blob {
+		t.Fatal("the account answer does not carry the envelope it was just written into")
+	}
 }
 
 func TestResolveAccount_UnlockReturnsTheSameIdentityAcrossBoots(t *testing.T) {
@@ -123,6 +130,12 @@ func TestResolveAccount_UnlockReturnsTheSameIdentityAcrossBoots(t *testing.T) {
 	// path the user did not ask for.
 	if second.Mnemonic != first.Mnemonic {
 		t.Fatalf("an unlock produced a different phrase than the create did")
+	}
+	// And the envelope it was read out of, which is the half a passphrase change
+	// needs: an unlock that forgot where the key came from would leave the change
+	// form unable to check anything.
+	if second.Blob != store.blob || first.Blob != store.blob {
+		t.Fatal("an unlock did not carry the stored envelope into the answer")
 	}
 }
 
@@ -354,23 +367,6 @@ func TestAccountReasonDefaultsToStrayErrors(t *testing.T) {
 	}
 }
 
-// TestReasonValuesAreStableStrings pins the wire vocabulary. Dart branches on
-// these exact strings, so renaming one is a cross-language change, and a typo
-// here would look like a screen that never appears.
-func TestReasonValuesAreStableStrings(t *testing.T) {
-	for reason, want := range map[string]string{
-		ReasonNoAccount:       "no-account",
-		ReasonLocked:          "locked",
-		ReasonWrongPassphrase: "wrong-passphrase",
-		ReasonLegacyPlaintext: "legacy-plaintext",
-		ReasonAccountExists:   "account-exists",
-		ReasonWeakPassphrase:  "weak-passphrase",
-		ReasonBadMnemonic:     "bad-mnemonic",
-		ReasonCorruptKey:      "corrupt-key",
-		ReasonStorage:         "storage",
-	} {
-		if reason != want {
-			t.Errorf("reason constant = %q, want %q", reason, want)
-		}
-	}
-}
+// The reason strings themselves are pinned in pkg/v3/account, where they are
+// written: the constants above are aliases, so pinning them here would only prove
+// that an alias equals itself.
