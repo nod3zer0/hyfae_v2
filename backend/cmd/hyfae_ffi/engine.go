@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"path/filepath"
 	"sync"
@@ -172,9 +173,24 @@ const (
 // package overrides it before calling InitEngine.
 var peerDialer func() network.Dialer = func() network.Dialer { return &network.WSSDialer{} }
 
-func InitEngine(configJSON string) {
+// InitEngine builds the live engine from a JSON config. It reports failure
+// instead of exiting: this package is compiled into a `c-shared` library that a
+// live Flutter isolate has already loaded, so a log.Fatalf here used to take the
+// whole app down — no screen, no message, just a window that closes. Callers on
+// the C ABI surface the error as a nonzero hy_init plus hy_last_error_json; the
+// batch tools (hyfsim) are free to treat a returned error as fatal, which is the
+// right answer for a run.
+//
+// A failure leaves no half-built engine behind: the three stages it can fail at
+// (identity, store, engine construction) are exactly the ones where continuing
+// would mean dereferencing a nil store or a nil engine further down.
+func InitEngine(configJSON string) error {
 	lifecycleMu.Lock()
 	defer lifecycleMu.Unlock()
+
+	// Cleared before anything can fail, so hy_last_error_json never reports a
+	// stale failure after a successful re-init.
+	lastInitErr = nil
 
 	if eng != nil {
 		// A second hy_init before hy_shutdown must not silently orphan
@@ -188,7 +204,10 @@ func InitEngine(configJSON string) {
 
 	id, err := identityFor(config)
 	if err != nil {
-		log.Fatalf("Failed to load or generate identity: %v\n", err)
+		// Named "identity" because it calls for a different user action than
+		// the store failure below: this one is a key that cannot be read or
+		// generated, and the answer is account recovery, not freeing disk.
+		return initFailed("identity", err)
 	}
 	selfPubkey = id.Signer.Pubkey()
 
@@ -204,7 +223,7 @@ func InitEngine(configJSON string) {
 		sqlstore.WithLocalPubkey(id.Signer.Pubkey()),
 	)
 	if err != nil {
-		log.Fatalf("Failed to open store: %v\n", err)
+		return initFailed("store", err)
 	}
 	store = s
 
@@ -339,7 +358,7 @@ func InitEngine(configJSON string) {
 		v3engine.WithNotifier(sinkNotifier{localPubkey: id.Signer.Pubkey(), store: store.Notifications()}),
 	)
 	if err != nil {
-		log.Fatalf("Failed to initialize engine: %v\n", err)
+		return initFailed("engine", err)
 	}
 	eng = e
 
@@ -537,6 +556,59 @@ func InitEngine(configJSON string) {
 	// was launched with, immune to whatever the package-level vars are
 	// reassigned to afterward (by a Shutdown, or a subsequent Init).
 	startEventLoop(reqQueue, done)
+	return nil
+}
+
+// lastInitErr/lastInitStage are why the most recent InitEngine failed, or nil.
+// They exist because the C ABI has no way to carry a string back in an int:
+// hy_init reports the status, hy_last_error_json the reason. Guarded by
+// lifecycleMu, the lock InitEngine already holds, so a reader cannot interleave
+// with an init in progress and see a half-written failure.
+var (
+	lastInitErr   error
+	lastInitStage string
+)
+
+// initFailed records a boot failure for hy_last_error_json and returns it for
+// the Go callers. The stage name leads the message because that is the half the
+// user can act on: "identity" points at the key, "store" at the data directory,
+// "engine" at a wiring bug worth reporting.
+func initFailed(stage string, err error) error {
+	wrapped := fmt.Errorf("hyfae: %s: %w", stage, err)
+	lastInitErr = wrapped
+	lastInitStage = stage
+	log.Printf("hyfae: engine init failed: %v", wrapped)
+	return wrapped
+}
+
+// InitFailure is the last boot failure in the shape the ABI carries: the stage
+// that failed and the full message. The stage travels separately because the
+// two halves serve different readers — the UI branches on the stage to pick the
+// explanation it shows (and localizes it), while the message is the verbatim
+// text to paste into a bug report.
+type InitFailure struct {
+	Stage   string `json:"stage,omitempty"`
+	Message string `json:"message,omitempty"`
+}
+
+// LastInitErrorJSON is the payload hy_last_error_json returns on both tiers:
+// the encoding of LastInitFailure, or "{}" when the last boot succeeded (or
+// never ran). Marshaling a two-string struct cannot fail; the fallback is there
+// so the call a caller uses to find out what went wrong can never be the thing
+// that goes wrong.
+func LastInitErrorJSON() string {
+	lifecycleMu.Lock()
+	failure := InitFailure{}
+	if lastInitErr != nil {
+		failure = InitFailure{Stage: lastInitStage, Message: lastInitErr.Error()}
+	}
+	lifecycleMu.Unlock()
+
+	encoded, err := json.Marshal(failure)
+	if err != nil {
+		return "{}"
+	}
+	return string(encoded)
 }
 
 // sinkNotifier is the FFI root's Notifier: it persists each module

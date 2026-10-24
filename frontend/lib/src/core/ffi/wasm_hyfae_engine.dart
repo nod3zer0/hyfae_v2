@@ -46,7 +46,12 @@ class WasmHyfaeEngine implements HyfaeEngine {
     // business on native.
     final result = await bridge.init().toDart;
     if (result.status != 0) {
-      throw StateError('hyfae wasm init failed with status: ${result.status}');
+      // Same contract as FfiHyfaeEngine: the status is the fact, the
+      // engine's own message the reason, and both reach the UI as one typed
+      // failure (user-testing ticket 01). Thrown BEFORE `onEvent` is wired
+      // and before `_initialized` flips, so a node that never booted never
+      // looks live to the rest of the app.
+      throw EngineInitException.fromJson(result.error);
     }
 
     bridge.onEvent = ((JSString json) {
@@ -81,8 +86,8 @@ class WasmHyfaeEngine implements HyfaeEngine {
   void _deliver(String rawJson) {
     if (_controller.isClosed) return;
     try {
-      final Map<String, Object?> decoded =
-          (jsonDecode(rawJson) as Map).cast<String, Object?>();
+      final Map<String, Object?> decoded = (jsonDecode(rawJson) as Map)
+          .cast<String, Object?>();
       _controller.add(EngineEvent.fromJson(decoded));
     } on Object catch (error, stackTrace) {
       _controller.add(

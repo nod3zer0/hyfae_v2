@@ -3935,5 +3935,53 @@
   "tagBrowserPickInterests": "Pick interests",
   "@tagBrowserPickInterests": {
     "description": "Row in the tag browser that reopens the interest picker sheet; the standing door after first run."
+  },
+  "engineFailedTitle": "Hyphae could not start",
+  "@engineFailedTitle": {
+    "description": "Title of the blocking screen shown when the engine library loaded but hy_init returned a nonzero status (user-testing ticket 01). The one display-size line on that screen."
+  },
+  "engineFailedStore": "The data this node keeps on this device could not be opened. That is usually a storage folder that is full, read-only, or already holding another hyphae window.",
+  "@engineFailedStore": {
+    "description": "Explanation for the engine boot stage named store: sqlstore.NewStore could not open the database. Says what to change, because the user can."
+  },
+  "engineFailedIdentity": "hyphae could not read the key it signs as you, and it did not create a new one. Nothing was published, and the key you already have is untouched.",
+  "@engineFailedIdentity": {
+    "description": "Explanation for the engine boot stage named identity. The second sentence is a promise the backend keeps: a failed identityFor writes nothing, so this must not imply a lost key."
+  },
+  "engineFailedEngine": "The node did not finish setting itself up. That looks like a bug in this build; the details below are exactly what a report needs.",
+  "@engineFailedEngine": {
+    "description": "Explanation for the engine boot stage named engine (v3engine.New refused). Nothing here is for the user to fix, so the screen points at reporting rather than at advice."
+  },
+  "engineFailedUnknown": "The engine stopped before it finished starting and gave no reason. In a build straight from a developer this is usually an engine library older than the app; rebuilding it makes room for the real reason here.",
+  "@engineFailedUnknown": {
+    "description": "Fallback when hy_last_error_json named no stage, including a loaded library that predates the symbol. Guessing a cause is not allowed here."
+  },
+  "engineFailedNonDestructive": "Trying again never deletes your data or your key.",
+  "@engineFailedNonDestructive": {
+    "description": "Sits under the explanation on the boot-failure screen. A user weighing a retry against a reinstall needs this said out loud; InitEngine deletes nothing, so it is a promise the code keeps."
+  },
+  "engineFailedRetry": "Try again",
+  "@engineFailedRetry": {
+    "description": "Primary action on the boot-failure screen. It re-runs the whole boot (bootstrapApp), so the label must stay a promise the button keeps."
+  },
+  "engineFailedRetrying": "Starting again",
+  "@engineFailedRetrying": {
+    "description": "The same button's label while a re-boot is in flight; the button is disabled then, so the label carries the state."
+  },
+  "engineFailedCopy": "Copy details",
+  "@engineFailedCopy": {
+    "description": "Secondary action on the boot-failure screen; puts the engine's verbatim message on the clipboard."
+  },
+  "engineFailedDetails": "Technical details",
+  "@engineFailedDetails": {
+    "description": "Overline on the box holding the engine's untranslated message on the boot-failure screen."
+  },
+  "engineFailedRestartHint": "If it keeps failing, close the app and open it again.",
+  "@engineFailedRestartHint": {
+    "description": "Below the actions on the boot-failure screen, native tiers only (kIsWeb false)."
+  },
+  "engineFailedReloadHint": "If it keeps failing, reload this page.",
+  "@engineFailedReloadHint": {
+    "description": "The same hint on the browser tier, where a reload is what actually restarts the worker and the wasm module."
   }
 }

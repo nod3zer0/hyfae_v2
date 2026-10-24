@@ -1,11 +1,16 @@
 import 'package:flutter/foundation.dart';
 
-import 'package:frontend/src/core/ffi/engine_factory_stub.dart' as engine_factory;
+import 'package:frontend/src/core/ffi/engine_factory_stub.dart'
+    as engine_factory;
 import 'package:frontend/src/core/ffi/hyfae_engine.dart';
 import 'package:frontend/src/core/ffi/mock_hyfae_engine.dart';
 
 class AppBootstrap {
-  const AppBootstrap({required this.engine, required this.usingMockEngine});
+  const AppBootstrap({
+    required this.engine,
+    required this.usingMockEngine,
+    this.initFailure,
+  });
 
   final HyfaeEngine engine;
 
@@ -15,12 +20,37 @@ class AppBootstrap {
   /// app crashed on a null identity instead of reporting the missing
   /// .so).
   final bool usingMockEngine;
+
+  /// Set when the engine LOADED and refused to BOOT (`hy_init` nonzero) —
+  /// user-testing ticket 01. Non-null is a blocking state: [engine] is the
+  /// inert mock only so nothing downstream dereferences a null, and the shell
+  /// shows the failure screen instead of a feed.
+  ///
+  /// The distinction is the whole point. A missing library leaves nothing to
+  /// ask, so the mock fallback plus a banner is the honest answer; a node that
+  /// exists and could not start has a reason the user can act on (a data
+  /// directory it cannot open, a key it cannot read), and running on mocks
+  /// behind a 12px strip is how that reason gets lost.
+  final EngineInitException? initFailure;
 }
 
 Future<AppBootstrap> bootstrapApp() async {
   try {
     final engine = await engine_factory.createEngine();
     return AppBootstrap(engine: engine, usingMockEngine: false);
+  } on EngineInitException catch (err) {
+    // Boot failure: keep an engine object alive for the providers, but hand
+    // the shell the failure so it can block on it. Logged loudly for the same
+    // reason the load failure is - this message is what a developer reads,
+    // while the screen is what the user does.
+    debugPrint('hyfae: engine loaded but failed to boot: $err');
+    final MockHyfaeEngine mockEngine = MockHyfaeEngine();
+    await mockEngine.initialize();
+    return AppBootstrap(
+      engine: mockEngine,
+      usingMockEngine: true,
+      initFailure: err,
+    );
   } catch (err) {
     // Loud, not silent: the mock engine answers every unknown request
     // with an empty ack, which downstream turns into null-cast crashes

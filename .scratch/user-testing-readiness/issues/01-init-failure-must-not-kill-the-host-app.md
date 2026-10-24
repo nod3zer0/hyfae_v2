@@ -1,7 +1,7 @@
 # 01: An engine init failure must not kill the host app
 
 Type: task
-Status: open
+Status: resolved
 
 `cmd/hyfae_ffi/main.go:24-30` is
 
@@ -44,3 +44,83 @@ from a test build.
 - A unit test that an unopenable store returns an error rather than exiting
   (assert on the error, not on a log line).
 - The live e2e guard suite still compiles and its guarded cases pass.
+
+## Answer
+
+`log.Fatalf` is gone from the boot path and a failed boot is now a screen. The
+chain, end to end:
+
+- `engine.go`: `InitEngine` returns `error`. The three exit sites became
+  `initFailed("identity"|"store"|"engine", err)`, which wraps with the stage
+  word, records the failure in `lastInitErr`/`lastInitStage` under
+  `lifecycleMu`, logs it (a developer still reads logcat) and returns it.
+  `InitEngine` clears the record *first*, so a boot that succeeds cannot be
+  reported against an older failure.
+- `LastInitErrorJSON()` encodes `{"stage":…,"message":…}` (both `omitempty`, so
+  a clean boot is `{}` — the value Dart sees after a recovered retry).
+- `hy_init` returns 1 on error, 0 otherwise. The message crosses the ABI on a
+  new symbol, `hy_last_error_json`, which returns a `C.CString` freed by the
+  existing `hy_free_string`; `main_js.go` exports the same-named global so the
+  browser tier has the identical contract. The FFI surface is now seven
+  symbols, and the two tiers were changed in the same commit for that reason.
+- `hyfae_worker.js` reads that guarded global into the `ready` message's new
+  `error` field; `hyfae_bridge.js` passes it through **and stops memoizing a
+  failure** — it clears `initPromise`, drops the worker handle, drains queued
+  events and terminates the dead worker. Without that last part "Try again"
+  would re-display one error forever, because `initPromise` caches whatever the
+  first boot returned.
+- Dart: `EngineInitException{stage, message}` on the transport seam, thrown by
+  `FfiHyfaeEngine.initialize()` (which does not start the event bridge — nothing
+  pumps events on a node that never booted) and by `WasmHyfaeEngine` before
+  `onEvent` is wired and before `_initialized` flips.
+  `HyfaeBindings.lastErrorJson()` looks the symbol up defensively: this Dart
+  tree and the native library are separate build artifacts, and a hard lookup
+  would turn "init failed, and here is why" into "the library is missing".
+- `bootstrap.dart` splits the two cases the old code conflated. A library that
+  will not **load** keeps the mock engine plus its banner — there is nothing
+  left to ask. A library that loaded and refused to **boot** keeps an inert mock
+  only so no provider dereferences a null, and hands the shell the failure; the
+  banner is suppressed in that case because "native library failed to load" is
+  a different, wrong story.
+- `app.dart` is stateful now, and `EngineInitFailedScreen` replaces `home` while
+  a failure is set: stage-specific sentence, the non-destructive reassurance,
+  **Try again** (a real `bootstrapApp()` re-run; the `ProviderScope` is keyed on
+  the engine instance because it reads `overrides` once and would otherwise keep
+  talking to the node that died), **Copy details** (the verbatim engine line —
+  a translated diagnostic matches nothing in the backend), and the restart hint
+  for the tier you are on. Red sits on the icon, never on the words.
+
+Tests: `cmd/hyfae_ffi/engine_init_failure_test.go` — unopenable store,
+unreadable identity, and a recovered boot that clears the record and then
+*answers* a query; `frontend/test/engine_init_failed_screen_test.dart` (6) —
+stage picks the sentence and no other stage's, unknown stage hides the empty
+details box, retry fires once and disables-and-renames while in flight, copy
+puts the raw line on the clipboard, the gate blocks the app with no mock banner,
+and the payload parser tolerates `{}`/null/''/a bare string. Full frontend suite
+480 green; `go build ./...`, `go vet ./cmd/hyfae_ffi`, the
+`GOOS=js GOARCH=wasm -tags nop2p` compile and the whole `cmd/hyfae_ffi` package
+green. `hyfsim` and the simulator are untouched: they still exit on a dead node,
+which is right for a batch run.
+
+Two things to hand on rather than bury:
+
+- **A stale build artifact silently reverts this fix.** `frontend/web/hyfae.wasm`
+  is gitignored and was last built before this change; an old `.so` or `.wasm`
+  exports an `hy_init` that always returned 0 and no `hy_last_error_json`, so
+  the app goes back to booting "successfully" into a half-dead node. Ticket 09
+  (build identity per tier) should carry the version handshake, and ticket 10's
+  checklist needs "rebuild the engine artifact, do not trust the one in the
+  tree".
+- The ticket's suggested user action "pick another data dir" is **not**
+  implemented, deliberately: `ffi_hyfae_engine.dart:28` takes
+  `getApplicationDocumentsDirectory()`, so there is no second directory to pick
+  on any tier, and on web there is no directory at all. The store-stage sentence
+  names what to change instead (space and permissions on the device). A real
+  recovery path belongs with ticket 05's key custody, where the thing worth
+  saving is the mnemonic rather than the folder.
+
+Observed once, recorded not chased: `TestMultipleRequestsGetCorrectResponses`
+failed on the first cold run of the package after these edits (5.2 s package,
+vs 2.2 s warm) and passed the nine runs after it, alone and paired with the new
+tests. Its 5-second `collectEvents` deadline is what a cold first run presses
+against; unrelated to this ticket's code, but it is a flake with a known shape.

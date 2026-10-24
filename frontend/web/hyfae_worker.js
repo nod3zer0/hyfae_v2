@@ -19,7 +19,7 @@
 //   main -> worker: {t:"init", mnemonic, base} | {t:"send", json} |
 //                   {t:"writeModel", bytes} | {t:"modelStatus"} |
 //                   {t:"shutdown"}
-//   worker -> main: {t:"ready", status, newMnemonic} | {t:"sent", status} |
+//   worker -> main: {t:"ready", status, newMnemonic, error} | {t:"sent", status} |
 //                 {t:"event", json} | {t:"error", message} | {t:"shutdownDone"} |
 //                 {t:"modelWritten"} | {t:"modelStatus", present}
 "use strict";
@@ -185,7 +185,25 @@ self.onmessage = async (e) => {
         };
         const status = self.hy_init(JSON.stringify(config));
         const newMnemonic = self.hyfaeNewIdentityMnemonic || null;
-        postMessage({ t: "ready", status: status, newMnemonic: newMnemonic });
+        // A nonzero status is all the wasm ABI can carry in a number; the
+        // reason rides beside it, read straight off the module. Guarded
+        // because a stale hyfae.wasm (built before hy_last_error_json
+        // existed) throws TypeError on a missing function, and losing the
+        // ready message entirely would hang init() forever.
+        let initError = null;
+        if (status !== 0) {
+          try {
+            initError = self.hy_last_error_json();
+          } catch (err) {
+            console.warn("[hyfae] hy_last_error_json unavailable:", err);
+          }
+        }
+        postMessage({
+          t: "ready",
+          status: status,
+          newMnemonic: newMnemonic,
+          error: initError,
+        });
         if (status === 0) {
           startEventPump();
           // The model artifact, when the user downloaded it once, is

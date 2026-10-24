@@ -298,7 +298,39 @@ function stringifyNip07(result) {
             );
           }
         }
-        return { status: ready.status, newMnemonic: ready.newMnemonic };
+        if (ready.status !== 0) {
+          // A failed boot must not be memoized. initPromise exists so two
+          // concurrent initialize() calls cannot boot two engines, and a
+          // SUCCESS worth caching is exactly what it caches; caching a
+          // failure instead would freeze it, and user-testing ticket 01's
+          // "Try again" would re-display one error forever. Tear this
+          // Worker down so the next init() starts a clean one (the wasm
+          // instance, its OPFS handles and its event pump all die with it).
+          // `worker` holds the promise that resolves to the Worker - that is
+          // what makes ensureWorker idempotent - so terminating is itself
+          // async, and a rejected boot promise has no Worker to terminate.
+          initPromise = null;
+          const dying = worker;
+          worker = null;
+          pendingEvents = [];
+          if (dying !== null) {
+            dying.then(
+              (w) => {
+                w.terminate();
+              },
+              () => null,
+            );
+          }
+        }
+        // `error` is the engine's own JSON for why a nonzero status happened
+        // (hy_last_error_json), passed through untouched: this glue owns the
+        // transport, not the interpretation, and WasmHyfaeEngine turns it
+        // into the screen the user sees.
+        return {
+          status: ready.status,
+          newMnemonic: ready.newMnemonic,
+          error: ready.error,
+        };
       })();
       return initPromise;
     },

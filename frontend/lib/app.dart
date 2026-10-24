@@ -11,12 +11,19 @@ import 'modules/wiki/wiki_home_screen.dart';
 import 'shared/engine_provider.dart';
 import 'shared/l10n/locale_provider.dart';
 import 'shared/theme/app_theme.dart';
+import 'src/app/bootstrap.dart';
+import 'src/app/engine_init_failed_screen.dart';
 import 'src/app/onboarding_screen.dart';
 import 'src/core/ffi/hyfae_engine.dart';
 import 'src/core/identity/identity_provider.dart';
 
-class HyfaeApp extends ConsumerWidget {
-  const HyfaeApp({super.key, required this.engine, this.usingMockEngine = false});
+class HyfaeApp extends ConsumerStatefulWidget {
+  const HyfaeApp({
+    super.key,
+    required this.engine,
+    this.usingMockEngine = false,
+    this.initFailure,
+  });
 
   final HyfaeEngine engine;
 
@@ -25,19 +32,94 @@ class HyfaeApp extends ConsumerWidget {
   /// a confusing stream of failed module calls (ticket 35).
   final bool usingMockEngine;
 
+  /// The engine loaded but refused to boot (user-testing ticket 01): a
+  /// blocking screen rather than a banner, retried through the state below
+  /// because a fresh boot yields a NEW engine object that the ProviderScope
+  /// has to be rebuilt around.
+  final EngineInitException? initFailure;
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<HyfaeApp> createState() => _HyfaeAppState();
+}
+
+class _HyfaeAppState extends ConsumerState<HyfaeApp> {
+  // Copied out of the widget in initState rather than in the field
+  // initializers, which cannot read `widget` at all: main() hands these in
+  // once, and a retry then replaces the copy, not the widget.
+  late HyfaeEngine _engine;
+  late bool _usingMockEngine;
+  EngineInitException? _initFailure;
+  bool _retrying = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _engine = widget.engine;
+    _usingMockEngine = widget.usingMockEngine;
+    _initFailure = widget.initFailure;
+  }
+
+  /// The failure screen's "Try again": a whole fresh boot, not a second tap
+  /// at `initialize()`. It goes through here because the engine object is
+  /// this widget's state, and it REPLACES it: the browser glue tears a failed
+  /// Worker down (hyfae_bridge.js) so the next boot is a clean one, and a
+  /// reused handle would re-display one error forever.
+  Future<void> _retry() async {
+    if (_retrying) return;
+    setState(() => _retrying = true);
+    final AppBootstrap next;
+    try {
+      next = await bootstrapApp();
+    } on Object catch (err) {
+      // bootstrapApp swallows every engine failure inside itself, so anything
+      // escaping it is a bug in the retry path. The honest surface is the
+      // failure already on screen, not a button stuck on "trying".
+      debugPrint('hyfae: engine re-boot threw unexpectedly: $err');
+      if (mounted) setState(() => _retrying = false);
+      return;
+    }
+    if (!mounted) return;
+    setState(() {
+      _engine = next.engine;
+      _usingMockEngine = next.usingMockEngine;
+      _initFailure = next.initFailure;
+      _retrying = false;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return ProviderScope(
-      overrides: [engineProvider.overrideWithValue(engine)],
-      child: _HyfaeMaterialApp(usingMockEngine: usingMockEngine),
+      // Keyed by the engine instance: ProviderScope reads `overrides` when it
+      // first builds and ignores a changed one on rebuild (the locale probe's
+      // lesson), so a retry that swapped the engine must rebuild the scope -
+      // otherwise every provider keeps talking to the node that died.
+      key: ValueKey<HyfaeEngine>(_engine),
+      overrides: [engineProvider.overrideWithValue(_engine)],
+      child: _HyfaeMaterialApp(
+        usingMockEngine: _usingMockEngine,
+        initFailure: _initFailure,
+        retrying: _retrying,
+        onRetry: _retry,
+      ),
     );
   }
 }
 
 class _HyfaeMaterialApp extends ConsumerWidget {
-  const _HyfaeMaterialApp({this.usingMockEngine = false});
+  const _HyfaeMaterialApp({
+    this.usingMockEngine = false,
+    this.initFailure,
+    this.retrying = false,
+    required this.onRetry,
+  });
 
   final bool usingMockEngine;
+
+  /// Non-null blocks the app: nothing under it is a working node.
+  final EngineInitException? initFailure;
+  final bool retrying;
+  final Future<void> Function() onRetry;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -69,7 +151,11 @@ class _HyfaeMaterialApp extends ConsumerWidget {
       darkTheme: AppTheme.darkTheme,
       themeMode: ThemeMode.dark,
       builder: (BuildContext context, Widget? child) {
-        if (!usingMockEngine) {
+        // The init-failure case is exempt from the banner on purpose: the
+        // screen filling the app already names the real cause, and a strip
+        // over it saying "mock engine" would replace that cause with a
+        // different, wrong one.
+        if (!usingMockEngine || initFailure != null) {
           return child ?? const SizedBox.shrink();
         }
         // MaterialApp builds `builder` below its Localizations widget, so the
@@ -80,15 +166,25 @@ class _HyfaeMaterialApp extends ConsumerWidget {
             Material(
               color: Colors.deepOrange.shade900,
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
                 child: Row(
                   children: <Widget>[
-                    const Icon(Icons.warning_amber_rounded, color: Colors.white, size: 18),
+                    const Icon(
+                      Icons.warning_amber_rounded,
+                      color: Colors.white,
+                      size: 18,
+                    ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         l10n.mockEngineBanner,
-                        style: const TextStyle(color: Colors.white, fontSize: 12),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 12,
+                        ),
                       ),
                     ),
                   ],
@@ -99,37 +195,51 @@ class _HyfaeMaterialApp extends ConsumerWidget {
           ],
         );
       },
-      home: identityState.when(
-        data: (identity) => const _NavigationShell(),
-        loading: () => const OnboardingScreen(),
-        error: (err, st) => Builder(
-          builder: (BuildContext context) {
-            // Captured before the identity retry callback runs; the error
-            // builder context is below MaterialApp so the lookup is valid.
-            final AppLocalizations l10n = AppLocalizations.of(context);
-            return Scaffold(
-              backgroundColor: Colors.black,
-              body: Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      l10n.identityLoadError('$err'),
-                      style: const TextStyle(color: Colors.redAccent),
-                      textAlign: TextAlign.center,
+      // The blocking gate (user-testing ticket 01): a node that loaded and
+      // refused to boot has no feed to render and no identity to load, and
+      // its one real affordance (re-boot) lives above this widget - so the
+      // failure screen replaces the app instead of a shell that would look,
+      // for a moment, like a working node.
+      home: initFailure != null
+          ? EngineInitFailedScreen(
+              failure: initFailure!,
+              onRetry: onRetry,
+              retrying: retrying,
+            )
+          : identityState.when(
+              data: (identity) => const _NavigationShell(),
+              loading: () => const OnboardingScreen(),
+              error: (err, st) => Builder(
+                builder: (BuildContext context) {
+                  // Captured before the identity retry callback runs; the error
+                  // builder context is below MaterialApp so the lookup is valid.
+                  final AppLocalizations l10n = AppLocalizations.of(context);
+                  return Scaffold(
+                    backgroundColor: Colors.black,
+                    body: Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            l10n.identityLoadError('$err'),
+                            style: const TextStyle(color: Colors.redAccent),
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 16),
+                          OutlinedButton(
+                            onPressed: () => ref.invalidate(identityProvider),
+                            child: Text(
+                              l10n.commonRetry,
+                              style: const TextStyle(color: Colors.white),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                    const SizedBox(height: 16),
-                    OutlinedButton(
-                      onPressed: () => ref.invalidate(identityProvider),
-                      child: Text(l10n.commonRetry, style: const TextStyle(color: Colors.white)),
-                    ),
-                  ],
-                ),
+                  );
+                },
               ),
-            );
-          },
-        ),
-      ),
+            ),
     );
   }
 }
@@ -189,8 +299,9 @@ class _NavigationShellState extends State<_NavigationShell> {
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
         final bool desktop = constraints.maxWidth >= 900;
-        final List<NavigationDestination> destinations =
-            _destinations(AppLocalizations.of(context));
+        final List<NavigationDestination> destinations = _destinations(
+          AppLocalizations.of(context),
+        );
         if (!desktop) {
           return Scaffold(
             body: IndexedStack(index: _currentIndex, children: _screens),

@@ -860,5 +860,17 @@
   "tagBrowserActiveNowHeader": "Aktivní teď",
   "tagBrowserActiveNowSubtitle": "Nedávné příspěvky z toho, co toto zařízení drží",
   "tagBrowserMostPostsHeader": "Nejvíce příspěvků",
-  "tagBrowserPickInterests": "Vybrat zájmy"
+  "tagBrowserPickInterests": "Vybrat zájmy",
+  "engineFailedTitle": "Hyphae se nepodařilo spustit",
+  "engineFailedStore": "Data uzlu na tomto zařízení se nepodařilo otevřít. Většinou je to plné úložiště, složka jen pro čtení, nebo už otevřené druhé okno hyphae.",
+  "engineFailedIdentity": "hyphae nedokázalo přečíst klíč, pod kterým za tebe podepisuje, a nový nevytvořilo. Nic se nezveřejnilo a ten tvůj zůstal nedotčený.",
+  "engineFailedEngine": "Uzel nedokončil své nastavení. Vypadá to na chybu v tomhle sestavení; detaily níž přesně potřebuje hlášení chyby.",
+  "engineFailedUnknown": "Engine se zastavil dřív, než dokončil start, a nic nepopsal. U sestavení přímo od vývojáře bývá příčinou starší knihovna enginu - po jejím znovu sestavení sem dopíše skutečnou příčinu.",
+  "engineFailedNonDestructive": "Opakování nic nemaže - ani tvoje data, ani klíč.",
+  "engineFailedRetry": "Zkusit znovu",
+  "engineFailedRetrying": "Spouštím znovu",
+  "engineFailedCopy": "Kopírovat detaily",
+  "engineFailedDetails": "Technické detaily",
+  "engineFailedRestartHint": "Když to přetrvává, aplikaci zavři a znovu otevři.",
+  "engineFailedReloadHint": "Když to přetrvává, načti tuto stránku znovu."
 }

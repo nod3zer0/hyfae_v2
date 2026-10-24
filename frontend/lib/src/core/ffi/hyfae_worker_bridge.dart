@@ -55,6 +55,12 @@ extension type InitResult._(JSObject _) implements JSObject {
   /// hy_init's return code (0 = success).
   external int get status;
 
+  /// The engine's own `hy_last_error_json` payload when [status] is nonzero
+  /// (`{"stage":"store","message":"…"}`), null on success or when the loaded
+  /// wasm predates the symbol. The glue forwards it without reading it -
+  /// interpreting it is WasmHyfaeEngine's job, not the transport's.
+  external String? get error;
+
   /// A freshly generated identity's mnemonic when the engine created
   /// one (ticket 03's hyfaeNewIdentityMnemonic global) — the bridge
   /// persists it to IndexedDB itself, and exposes it for tests.

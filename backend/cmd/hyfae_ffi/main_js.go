@@ -1,7 +1,7 @@
 //go:build js
 
 // This file is the browser tier's transport twin of main.go (the cgo
-// build's C-ABI exports): the same six hy_* operations exposed as JS
+// build's C-ABI exports): the same seven hy_* operations exposed as JS
 // globals via syscall/js, over the same package's InitEngine/
 // EnqueueRequest/ShutdownEngine composition root. The wire contract is
 // byte-identical — same EngineRequest/EngineEvent JSON envelopes — so
@@ -96,8 +96,18 @@ func init() {
 			configStr = args[0].String()
 		}
 		log.Printf("Hyfae engine initializing with config: %s", redactedConfigJSON(configStr))
-		InitEngine(configStr)
+		// Nonzero + hy_last_error_json, the cgo export's contract: the
+		// worker's {t:"ready"} message carries both to the bridge, so a
+		// failed boot reaches Dart as a message instead of a dead Worker.
+		if err := InitEngine(configStr); err != nil {
+			return 1
+		}
 		return 0
+	}))
+	global.Set("hy_last_error_json", js.FuncOf(func(_ js.Value, _ []js.Value) any {
+		// A JS string, not a malloc'd pointer: GC owns it, which is why
+		// hy_free_string below is a no-op on this build.
+		return LastInitErrorJSON()
 	}))
 	global.Set("hy_send_json", js.FuncOf(func(_ js.Value, args []js.Value) any {
 		if len(args) == 0 {

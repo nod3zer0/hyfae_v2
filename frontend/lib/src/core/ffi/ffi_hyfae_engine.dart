@@ -9,7 +9,7 @@ import 'package:frontend/src/core/ffi/hyfae_event_bridge.dart';
 
 /// The native tier's HyfaeEngine implementation: the cgo library loaded
 /// through dart:ffi (HyfaeLibraryLoader picks the file per platform)
-/// and driven with the six hy_* symbols. Web builds never see this
+/// and driven with the seven hy_* symbols. Web builds never see this
 /// file — engine_factory_stub.dart's conditional import keeps
 /// dart:ffi out of the web compile entirely.
 class FfiHyfaeEngine implements HyfaeEngine {
@@ -33,7 +33,15 @@ class FfiHyfaeEngine implements HyfaeEngine {
     final config = jsonEncode({'dataDir': dir.path});
     final int status = _bindings.init(config);
     if (status != 0) {
-      throw StateError('hy_init failed with status: $status');
+      // The status says a boot failed; the engine's own message says why.
+      // A nonzero hy_init used to mean a process that closed (InitEngine
+      // called log.Fatalf), so this throw is what turns that into a screen
+      // (user-testing ticket 01).
+      //
+      // The event bridge is NOT started: nothing is pumping events on a node
+      // that never booted, and a callback registered against it would be a
+      // subscription that never resolves.
+      throw EngineInitException.fromJson(_bindings.lastErrorJson());
     }
     _eventBridge.start();
   }

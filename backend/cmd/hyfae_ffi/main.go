@@ -25,8 +25,21 @@ var globalCb C.EventCallback
 func hy_init(config_json *C.char) C.int {
 	configStr := C.GoString(config_json)
 	log.Printf("Hyfae engine initializing with config: %s", configStr)
-	InitEngine(configStr)
+	if err := InitEngine(configStr); err != nil {
+		// Nonzero says a boot failed; hy_last_error_json says why. Getting
+		// here at all is the point — InitEngine used to log.Fatalf, which
+		// killed the process that merely called into this library, so a bad
+		// data directory closed the window instead of showing a screen.
+		return 1
+	}
 	return 0
+}
+
+//export hy_last_error_json
+func hy_last_error_json() *C.char {
+	// C.CString allocates with malloc, which is exactly what hy_free_string
+	// releases; every other string this ABI hands out follows that pairing.
+	return C.CString(LastInitErrorJSON())
 }
 
 //export hy_send_json
