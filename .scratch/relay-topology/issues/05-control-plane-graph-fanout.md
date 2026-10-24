@@ -179,3 +179,27 @@ field at all, so the before-column of the first row is documented behaviour
 - Rows that name an entity the reader does not have are dropped at ingest
   rather than deferred. Recorded on ticket 06, which is where the pull path
   would make them storeable.
+
+## Comments
+
+- 2026-10-24, from the graph export: `cmd/hyfgraph` re-reads both runs'
+  `events.jsonl` into persona-to-persona graphs
+  (`runs/relayrun/gephi/`, `runs/relayfanout/gephi/`, counts in each
+  directory's generated `README.md`), and the interaction graph independently
+  reproduces this ticket's boundary. Every act that only makes sense if the
+  actor already holds another node's *annotation* crossed a hub 0 times in
+  `relayrun` - 0 of 210 `check`, 0 of 162 `checkVote`, 0 of 96 `wikiRead`, 0 of
+  15 `wikiEndorse`, 0 of 4 `wikiFork` - and 273 times in `relayfanout` (120, 86,
+  53, 13, 1 respectively). Every act that only needs the *post*, which rode the
+  posts REQ this ticket left alone, crossed at the same rate in both: comments 99
+  then 87, ratings 130 then 127, and the same 84 cross-hub seeded follows in
+  each. Ordered cross-hub pairs went 85 to 122. So the pinned plan did not just
+  hide rows from a reader who could have queried them; it removed the
+  preconditions for the act, which is a stronger claim than the ledger counts
+  carry on their own and the reason the ADR now states it too.
+- 2026-10-24, caveat on the same export: `check` and `wikiEndorse` are heavily
+  self-directed - 370 of relayfanout's 593 attaches cite the poster's own
+  article, 70 of its 86 endorsements vouch for the endorser's own revision - so
+  those acts are counted in each family's `answered` column but produce no edge.
+  Anyone reading the graph as "who challenges whom" has to keep that split in
+  view; the behaviour is real, it just is not a relation between two personas.

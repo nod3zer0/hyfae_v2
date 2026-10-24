@@ -188,6 +188,24 @@ gap for the fourth is ticket 06's pull path — a reader that pulls the post the
 annotation names can store the annotation it already has — and it is the same
 residual this ADR already named, seen from the store instead of from the plan.
 
+**The same boundary shows up in what the cast *did*, not only in what their
+stores held.** `cmd/hyfgraph` re-exports each run's answered acts as a
+persona-to-persona graph (`runs/relayrun/gephi/`, `runs/relayfanout/gephi/`, with
+the per-action counts in each directory's `README.md`), and the two runs separate
+along exactly one seam. Every act that presupposes *having* another node's
+annotation - attaching their article to a post, voting on their check, reading,
+endorsing or forking their article - crossed a hub **0 times** in `relayrun` (0
+of 210 checks, 0 of 162 check votes, 0 of 96 article reads, 0 of 15 endorsements,
+0 of 4 forks) and 273 times in `relayfanout` (120 checks, 86 check votes, 53
+reads, 13 endorsements, 1 fork). Every act that presupposes only the post, which
+rode the untouched posts REQ, crossed at the same rate in both: comments 99 then
+87, ratings 130 then 127, and the 84 cross-hub seeded follows in both. Distinct
+cross-hub ordered pairs in the interaction graph went 85 to 122 (70 to 105
+counting a pair once regardless of direction). So the fan-out
+did not merely park more rows where a reader could have found them; it made the
+cross-hub fact-checker someone the cast could act on at all, which is the
+behavioural half of what the ledger figures state.
+
 What the run does not settle: it is one LLM-driven sample, so it corroborates
 the deterministic scripted test rather than replacing it, and it cannot say
 which replan trigger produced a given node's plan (the simulator hooks both the

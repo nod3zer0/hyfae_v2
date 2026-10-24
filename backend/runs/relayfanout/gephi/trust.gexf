@@ -1,0 +1,1842 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gexf xmlns="http://gexf.net/1.3" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" version="1.3">
+	<meta>
+		<creator>hyfgraph</creator>
+		<description>hyfsim run runs/relayfanout - trust graph, 50 personas, last turn 3017</description>
+	</meta>
+	<graph mode="dynamic" defaultedgetype="directed" timeformat="long">
+		<attributes class="node">
+			<attribute id="class" title="Class" type="string"/>
+			<attribute id="hub" title="Home hub" type="integer"/>
+			<attribute id="hub_url" title="Home hub endpoint" type="string"/>
+			<attribute id="trust_senders_max" title="Trust senders (max)" type="integer"/>
+			<attribute id="trust_targets_max" title="Trust targets (max)" type="integer"/>
+			<attribute id="trust_in" title="Trusted by (personas)" type="integer"/>
+		</attributes>
+		<attributes class="edge">
+			<attribute id="action" title="Action" type="string"/>
+			<attribute id="crosshub" title="Crosses a hub" type="integer"/>
+			<attribute id="score" title="Trust score" type="float"/>
+		</attributes>
+		<nodes>
+			<node id="dan" label="dan">
+				<attvalue for="class" value="persona"/>
+				<attvalue for="hub" value="0"/>
+				<attvalue for="hub_url" value="ws://127.0.0.1:35899"/>
+				<attvalue for="trust_senders_max" value="3"/>
+				<attvalue for="trust_targets_max" value="8"/>
+				<attvalue for="trust_in" value="9"/>
+			</node>
+			<node id="elon" label="elon">
+				<attvalue for="class" value="persona"/>
+				<attvalue for="hub" value="0"/>
+				<attvalue for="hub_url" value="ws://127.0.0.1:35899"/>
+				<attvalue for="trust_senders_max" value="1"/>
+				<attvalue for="trust_targets_max" value="4"/>
+				<attvalue for="trust_in" value="11"/>
+			</node>
+			<node id="don" label="don">
+				<attvalue for="class" value="persona"/>
+				<attvalue for="hub" value="0"/>
+				<attvalue for="hub_url" value="ws://127.0.0.1:35899"/>
+				<attvalue for="trust_senders_max" value="1"/>
+				<attvalue for="trust_targets_max" value="3"/>
+				<attvalue for="trust_in" value="2"/>
+			</node>
+			<node id="filip" label="filip">
+				<attvalue for="class" value="persona"/>
+				<attvalue for="hub" value="0"/>
+				<attvalue for="hub_url" value="ws://127.0.0.1:35899"/>
+				<attvalue for="trust_in" value="8"/>
+			</node>
+			<node id="macink" label="macink">
+				<attvalue for="class" value="persona"/>
+				<attvalue for="hub" value="0"/>
+				<attvalue for="hub_url" value="ws://127.0.0.1:35899"/>
+				<attvalue for="trust_senders_max" value="1"/>
+				<attvalue for="trust_targets_max" value="4"/>
+				<attvalue for="trust_in" value="15"/>
+			</node>
+			<node id="hana" label="hana">
+				<attvalue for="class" value="persona"/>
+				<attvalue for="hub" value="0"/>
+				<attvalue for="hub_url" value="ws://127.0.0.1:35899"/>
+				<attvalue for="trust_in" value="12"/>
+			</node>
+			<node id="lucie" label="lucie">
+				<attvalue for="class" value="persona"/>
+				<attvalue for="hub" value="0"/>
+				<attvalue for="hub_url" value="ws://127.0.0.1:35899"/>
+				<attvalue for="trust_in" value="9"/>
+			</node>
+			<node id="petr" label="petr">
+				<attvalue for="class" value="persona"/>
+				<attvalue for="hub" value="2"/>
+				<attvalue for="hub_url" value="ws://127.0.0.1:45523"/>
+				<attvalue for="trust_senders_max" value="1"/>
+				<attvalue for="trust_targets_max" value="7"/>
+				<attvalue for="trust_in" value="3"/>
+			</node>
+			<node id="zuzka" label="zuzka">
+				<attvalue for="class" value="persona"/>
+				<attvalue for="hub" value="2"/>
+				<attvalue for="hub_url" value="ws://127.0.0.1:45523"/>
+				<attvalue for="trust_in" value="2"/>
+			</node>
+			<node id="onka" label="onka">
+				<attvalue for="class" value="persona"/>
+				<attvalue for="hub" value="2"/>
+				<attvalue for="hub_url" value="ws://127.0.0.1:45523"/>
+				<attvalue for="trust_senders_max" value="1"/>
+				<attvalue for="trust_targets_max" value="10"/>
+				<attvalue for="trust_in" value="2"/>
+			</node>
+			<node id="vera" label="vera">
+				<attvalue for="class" value="persona"/>
+				<attvalue for="hub" value="0"/>
+				<attvalue for="hub_url" value="ws://127.0.0.1:35899"/>
+				<attvalue for="trust_senders_max" value="1"/>
+				<attvalue for="trust_targets_max" value="4"/>
+				<attvalue for="trust_in" value="16"/>
+			</node>
+			<node id="klara" label="klara">
+				<attvalue for="class" value="persona"/>
+				<attvalue for="hub" value="0"/>
+				<attvalue for="hub_url" value="ws://127.0.0.1:35899"/>
+			</node>
+			<node id="bohumil" label="bohumil">
+				<attvalue for="class" value="persona"/>
+				<attvalue for="hub" value="0"/>
+				<attvalue for="hub_url" value="ws://127.0.0.1:35899"/>
+				<attvalue for="trust_in" value="3"/>
+			</node>
+			<node id="martina" label="martina">
+				<attvalue for="class" value="persona"/>
+				<attvalue for="hub" value="0"/>
+				<attvalue for="hub_url" value="ws://127.0.0.1:35899"/>
+				<attvalue for="trust_senders_max" value="2"/>
+				<attvalue for="trust_targets_max" value="6"/>
+				<attvalue for="trust_in" value="5"/>
+			</node>
+			<node id="barbara" label="barbara">
+				<attvalue for="class" value="persona"/>
+				<attvalue for="hub" value="0"/>
+				<attvalue for="hub_url" value="ws://127.0.0.1:35899"/>
+				<attvalue for="trust_senders_max" value="1"/>
+				<attvalue for="trust_targets_max" value="2"/>
+				<attvalue for="trust_in" value="5"/>
+			</node>
+			<node id="tomas" label="tomas">
+				<attvalue for="class" value="persona"/>
+				<attvalue for="hub" value="0"/>
+				<attvalue for="hub_url" value="ws://127.0.0.1:35899"/>
+				<attvalue for="trust_senders_max" value="1"/>
+				<attvalue for="trust_targets_max" value="5"/>
+				<attvalue for="trust_in" value="4"/>
+			</node>
+			<node id="eva" label="eva">
+				<attvalue for="class" value="persona"/>
+				<attvalue for="hub" value="0"/>
+				<attvalue for="hub_url" value="ws://127.0.0.1:35899"/>
+				<attvalue for="trust_senders_max" value="1"/>
+				<attvalue for="trust_targets_max" value="2"/>
+				<attvalue for="trust_in" value="1"/>
+			</node>
+			<node id="jiri" label="jiri">
+				<attvalue for="class" value="persona"/>
+				<attvalue for="hub" value="0"/>
+				<attvalue for="hub_url" value="ws://127.0.0.1:35899"/>
+			</node>
+			<node id="radim" label="radim">
+				<attvalue for="class" value="persona"/>
+				<attvalue for="hub" value="0"/>
+				<attvalue for="hub_url" value="ws://127.0.0.1:35899"/>
+				<attvalue for="trust_senders_max" value="1"/>
+				<attvalue for="trust_targets_max" value="5"/>
+				<attvalue for="trust_in" value="3"/>
+			</node>
+			<node id="sarka" label="sarka">
+				<attvalue for="class" value="persona"/>
+				<attvalue for="hub" value="0"/>
+				<attvalue for="hub_url" value="ws://127.0.0.1:35899"/>
+				<attvalue for="trust_senders_max" value="1"/>
+				<attvalue for="trust_targets_max" value="4"/>
+				<attvalue for="trust_in" value="1"/>
+			</node>
+			<node id="pavel" label="pavel">
+				<attvalue for="class" value="persona"/>
+				<attvalue for="hub" value="0"/>
+				<attvalue for="hub_url" value="ws://127.0.0.1:35899"/>
+				<attvalue for="trust_in" value="7"/>
+			</node>
+			<node id="michaela" label="michaela">
+				<attvalue for="class" value="persona"/>
+				<attvalue for="hub" value="0"/>
+				<attvalue for="hub_url" value="ws://127.0.0.1:35899"/>
+				<attvalue for="trust_senders_max" value="2"/>
+				<attvalue for="trust_targets_max" value="4"/>
+				<attvalue for="trust_in" value="11"/>
+			</node>
+			<node id="oldrich" label="oldrich">
+				<attvalue for="class" value="persona"/>
+				<attvalue for="hub" value="0"/>
+				<attvalue for="hub_url" value="ws://127.0.0.1:35899"/>
+				<attvalue for="trust_senders_max" value="1"/>
+				<attvalue for="trust_targets_max" value="2"/>
+				<attvalue for="trust_in" value="6"/>
+			</node>
+			<node id="berta" label="berta">
+				<attvalue for="class" value="persona"/>
+				<attvalue for="hub" value="0"/>
+				<attvalue for="hub_url" value="ws://127.0.0.1:35899"/>
+				<attvalue for="trust_senders_max" value="2"/>
+				<attvalue for="trust_targets_max" value="6"/>
+				<attvalue for="trust_in" value="1"/>
+			</node>
+			<node id="kveta" label="kveta">
+				<attvalue for="class" value="persona"/>
+				<attvalue for="hub" value="0"/>
+				<attvalue for="hub_url" value="ws://127.0.0.1:35899"/>
+				<attvalue for="trust_in" value="4"/>
+			</node>
+			<node id="martin" label="martin">
+				<attvalue for="class" value="persona"/>
+				<attvalue for="hub" value="0"/>
+				<attvalue for="hub_url" value="ws://127.0.0.1:35899"/>
+				<attvalue for="trust_senders_max" value="1"/>
+				<attvalue for="trust_targets_max" value="2"/>
+				<attvalue for="trust_in" value="3"/>
+			</node>
+			<node id="kristyna" label="kristyna">
+				<attvalue for="class" value="persona"/>
+				<attvalue for="hub" value="0"/>
+				<attvalue for="hub_url" value="ws://127.0.0.1:35899"/>
+				<attvalue for="trust_senders_max" value="2"/>
+				<attvalue for="trust_targets_max" value="4"/>
+			</node>
+			<node id="vojta" label="vojta">
+				<attvalue for="class" value="persona"/>
+				<attvalue for="hub" value="1"/>
+				<attvalue for="hub_url" value="ws://127.0.0.1:40577"/>
+			</node>
+			<node id="lenka" label="lenka">
+				<attvalue for="class" value="persona"/>
+				<attvalue for="hub" value="1"/>
+				<attvalue for="hub_url" value="ws://127.0.0.1:40577"/>
+				<attvalue for="trust_in" value="7"/>
+			</node>
+			<node id="honza" label="honza">
+				<attvalue for="class" value="persona"/>
+				<attvalue for="hub" value="1"/>
+				<attvalue for="hub_url" value="ws://127.0.0.1:40577"/>
+				<attvalue for="trust_in" value="1"/>
+			</node>
+			<node id="jana" label="jana">
+				<attvalue for="class" value="persona"/>
+				<attvalue for="hub" value="1"/>
+				<attvalue for="hub_url" value="ws://127.0.0.1:40577"/>
+				<attvalue for="trust_in" value="5"/>
+			</node>
+			<node id="karel" label="karel">
+				<attvalue for="class" value="persona"/>
+				<attvalue for="hub" value="1"/>
+				<attvalue for="hub_url" value="ws://127.0.0.1:40577"/>
+			</node>
+			<node id="terka" label="terka">
+				<attvalue for="class" value="persona"/>
+				<attvalue for="hub" value="1"/>
+				<attvalue for="hub_url" value="ws://127.0.0.1:40577"/>
+			</node>
+			<node id="standa" label="standa">
+				<attvalue for="class" value="persona"/>
+				<attvalue for="hub" value="1"/>
+				<attvalue for="hub_url" value="ws://127.0.0.1:40577"/>
+			</node>
+			<node id="magda" label="magda">
+				<attvalue for="class" value="persona"/>
+				<attvalue for="hub" value="1"/>
+				<attvalue for="hub_url" value="ws://127.0.0.1:40577"/>
+				<attvalue for="trust_senders_max" value="1"/>
+				<attvalue for="trust_targets_max" value="3"/>
+				<attvalue for="trust_in" value="1"/>
+			</node>
+			<node id="franta" label="franta">
+				<attvalue for="class" value="persona"/>
+				<attvalue for="hub" value="1"/>
+				<attvalue for="hub_url" value="ws://127.0.0.1:40577"/>
+			</node>
+			<node id="nikola" label="nikola">
+				<attvalue for="class" value="persona"/>
+				<attvalue for="hub" value="1"/>
+				<attvalue for="hub_url" value="ws://127.0.0.1:40577"/>
+				<attvalue for="trust_in" value="1"/>
+			</node>
+			<node id="radek" label="radek">
+				<attvalue for="class" value="persona"/>
+				<attvalue for="hub" value="1"/>
+				<attvalue for="hub_url" value="ws://127.0.0.1:40577"/>
+				<attvalue for="trust_senders_max" value="1"/>
+				<attvalue for="trust_targets_max" value="2"/>
+				<attvalue for="trust_in" value="1"/>
+			</node>
+			<node id="ilona" label="ilona">
+				<attvalue for="class" value="persona"/>
+				<attvalue for="hub" value="1"/>
+				<attvalue for="hub_url" value="ws://127.0.0.1:40577"/>
+				<attvalue for="trust_senders_max" value="2"/>
+				<attvalue for="trust_targets_max" value="3"/>
+			</node>
+			<node id="zdenek" label="zdenek">
+				<attvalue for="class" value="persona"/>
+				<attvalue for="hub" value="1"/>
+				<attvalue for="hub_url" value="ws://127.0.0.1:40577"/>
+			</node>
+			<node id="alzbeta" label="alzbeta">
+				<attvalue for="class" value="persona"/>
+				<attvalue for="hub" value="1"/>
+				<attvalue for="hub_url" value="ws://127.0.0.1:40577"/>
+			</node>
+			<node id="simon" label="simon">
+				<attvalue for="class" value="persona"/>
+				<attvalue for="hub" value="1"/>
+				<attvalue for="hub_url" value="ws://127.0.0.1:40577"/>
+				<attvalue for="trust_in" value="2"/>
+			</node>
+			<node id="lucas" label="lucas">
+				<attvalue for="class" value="persona"/>
+				<attvalue for="hub" value="1"/>
+				<attvalue for="hub_url" value="ws://127.0.0.1:40577"/>
+				<attvalue for="trust_senders_max" value="1"/>
+				<attvalue for="trust_targets_max" value="3"/>
+				<attvalue for="trust_in" value="1"/>
+			</node>
+			<node id="pavla" label="pavla">
+				<attvalue for="class" value="persona"/>
+				<attvalue for="hub" value="1"/>
+				<attvalue for="hub_url" value="ws://127.0.0.1:40577"/>
+				<attvalue for="trust_senders_max" value="1"/>
+				<attvalue for="trust_targets_max" value="4"/>
+			</node>
+			<node id="emil" label="emil">
+				<attvalue for="class" value="persona"/>
+				<attvalue for="hub" value="1"/>
+				<attvalue for="hub_url" value="ws://127.0.0.1:40577"/>
+				<attvalue for="trust_senders_max" value="1"/>
+				<attvalue for="trust_targets_max" value="1"/>
+			</node>
+			<node id="radka" label="radka">
+				<attvalue for="class" value="persona"/>
+				<attvalue for="hub" value="1"/>
+				<attvalue for="hub_url" value="ws://127.0.0.1:40577"/>
+				<attvalue for="trust_in" value="1"/>
+			</node>
+			<node id="mirek" label="mirek">
+				<attvalue for="class" value="persona"/>
+				<attvalue for="hub" value="1"/>
+				<attvalue for="hub_url" value="ws://127.0.0.1:40577"/>
+				<attvalue for="trust_senders_max" value="1"/>
+				<attvalue for="trust_targets_max" value="1"/>
+			</node>
+			<node id="anna" label="anna">
+				<attvalue for="class" value="persona"/>
+				<attvalue for="hub" value="1"/>
+				<attvalue for="hub_url" value="ws://127.0.0.1:40577"/>
+			</node>
+			<node id="josef" label="josef">
+				<attvalue for="class" value="persona"/>
+				<attvalue for="hub" value="1"/>
+				<attvalue for="hub_url" value="ws://127.0.0.1:40577"/>
+				<attvalue for="trust_senders_max" value="1"/>
+				<attvalue for="trust_targets_max" value="8"/>
+				<attvalue for="trust_in" value="2"/>
+			</node>
+			<node id="dagmar" label="dagmar">
+				<attvalue for="class" value="persona"/>
+				<attvalue for="hub" value="1"/>
+				<attvalue for="hub_url" value="ws://127.0.0.1:40577"/>
+			</node>
+		</nodes>
+		<edges>
+			<edge id="t1" source="elon" target="dan" kind="directed" weight="0.9" start="62" end="245">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.9"/>
+			</edge>
+			<edge id="t2" source="don" target="filip" kind="directed" weight="1" start="62" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="1"/>
+			</edge>
+			<edge id="t3" source="hana" target="vera" kind="directed" weight="0.2" start="62" end="1312">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t4" source="zuzka" target="dan" kind="directed" weight="0.9" start="62" end="245">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.9"/>
+			</edge>
+			<edge id="t5" source="martina" target="dan" kind="directed" weight="0.9" start="62" end="624">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.9"/>
+			</edge>
+			<edge id="t6" source="barbara" target="lucie" kind="directed" weight="1" start="62" end="2200">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="1"/>
+			</edge>
+			<edge id="t7" source="eva" target="lucie" kind="directed" weight="1" start="62" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="1"/>
+			</edge>
+			<edge id="t8" source="radim" target="dan" kind="directed" weight="0.9" start="62" end="2200">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.9"/>
+			</edge>
+			<edge id="t9" source="berta" target="vera" kind="directed" weight="0.2" start="62" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t10" source="kristyna" target="lucie" kind="directed" weight="0.9" start="62" end="128">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.9"/>
+			</edge>
+			<edge id="t11" source="vojta" target="dan" kind="directed" weight="0.5" start="62" end="432">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.5"/>
+			</edge>
+			<edge id="t12" source="vojta" target="tomas" kind="directed" weight="0.7" start="62" end="128">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.7"/>
+			</edge>
+			<edge id="t13" source="lenka" target="vera" kind="directed" weight="0.2" start="62" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t14" source="magda" target="dan" kind="directed" weight="0.8" start="62" end="245">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.8"/>
+			</edge>
+			<edge id="t15" source="nikola" target="vera" kind="directed" weight="0.2" start="62" end="1312">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t16" source="simon" target="lucie" kind="directed" weight="0.8" start="62" end="309">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.8"/>
+			</edge>
+			<edge id="t17" source="anna" target="vera" kind="directed" weight="0.2" start="62" end="1684">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t18" source="anna" target="hana" kind="directed" weight="0.9" start="62" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.9"/>
+			</edge>
+			<edge id="t19" source="dan" target="lucie" kind="directed" weight="1" start="128" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="1"/>
+			</edge>
+			<edge id="t20" source="macink" target="vera" kind="directed" weight="0.2" start="128" end="2754">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t21" source="petr" target="onka" kind="directed" weight="0.2" start="128" end="1803">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t22" source="petr" target="filip" kind="directed" weight="0.2" start="128" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t23" source="onka" target="petr" kind="directed" weight="0.2" start="128" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t24" source="martina" target="barbara" kind="directed" weight="0.9" start="128" end="2324">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.9"/>
+			</edge>
+			<edge id="t25" source="tomas" target="dan" kind="directed" weight="0.8" start="128" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.8"/>
+			</edge>
+			<edge id="t26" source="sarka" target="vera" kind="directed" weight="0.2" start="128" end="1312">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t27" source="michaela" target="vera" kind="directed" weight="0.2" start="128" end="2200">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t28" source="kristyna" target="lucie" kind="directed" weight="1" start="128" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="1"/>
+			</edge>
+			<edge id="t29" source="vojta" target="tomas" kind="directed" weight="0.8" start="128" end="624">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.8"/>
+			</edge>
+			<edge id="t30" source="honza" target="filip" kind="directed" weight="1" start="128" end="1109">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="1"/>
+			</edge>
+			<edge id="t31" source="terka" target="petr" kind="directed" weight="0.2" start="128" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t32" source="standa" target="filip" kind="directed" weight="1" start="128" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="1"/>
+			</edge>
+			<edge id="t33" source="radek" target="martin" kind="directed" weight="0.9" start="128" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.9"/>
+			</edge>
+			<edge id="t34" source="lucas" target="elon" kind="directed" weight="1" start="128" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="1"/>
+			</edge>
+			<edge id="t35" source="pavla" target="macink" kind="directed" weight="0.2" start="128" end="815">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t36" source="pavla" target="sarka" kind="directed" weight="0.8" start="128" end="2324">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.8"/>
+			</edge>
+			<edge id="t37" source="radka" target="berta" kind="directed" weight="0.9" start="128" end="245">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.9"/>
+			</edge>
+			<edge id="t38" source="petr" target="jana" kind="directed" weight="0.2" start="189" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t39" source="pavla" target="vera" kind="directed" weight="0.2" start="189" end="624">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t40" source="elon" target="dan" kind="directed" weight="0.75" start="245" end="366">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.75"/>
+			</edge>
+			<edge id="t41" source="petr" target="lenka" kind="directed" weight="0.2" start="245" end="432">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t42" source="zuzka" target="dan" kind="directed" weight="0.8" start="245" end="309">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.8"/>
+			</edge>
+			<edge id="t43" source="vera" target="filip" kind="directed" weight="0.2" start="245" end="309">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t44" source="standa" target="oldrich" kind="directed" weight="0.2" start="245" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t45" source="magda" target="dan" kind="directed" weight="0.9" start="245" end="1109">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.9"/>
+			</edge>
+			<edge id="t46" source="pavla" target="lenka" kind="directed" weight="0.2" start="245" end="563">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t47" source="radka" target="berta" kind="directed" weight="0.6" start="245" end="2559">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.6"/>
+			</edge>
+			<edge id="t48" source="josef" target="petr" kind="directed" weight="0.9" start="245" end="815">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.9"/>
+			</edge>
+			<edge id="t49" source="josef" target="jana" kind="directed" weight="0.2" start="245" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t50" source="josef" target="onka" kind="directed" weight="0.2" start="245" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t51" source="josef" target="filip" kind="directed" weight="0.2" start="245" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t52" source="josef" target="lenka" kind="directed" weight="0.2" start="245" end="2622">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t53" source="zuzka" target="dan" kind="directed" weight="0.75" start="309" end="366">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.75"/>
+			</edge>
+			<edge id="t54" source="vera" target="filip" kind="directed" weight="0.4" start="309" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.4"/>
+			</edge>
+			<edge id="t55" source="martina" target="lenka" kind="directed" weight="0.2" start="309" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t56" source="barbara" target="macink" kind="directed" weight="0.2" start="309" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t57" source="sarka" target="macink" kind="directed" weight="0.2" start="309" end="815">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t58" source="honza" target="oldrich" kind="directed" weight="0.2" start="309" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t59" source="simon" target="lucie" kind="directed" weight="0.9" start="309" end="681">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.9"/>
+			</edge>
+			<edge id="t60" source="dan" target="pavel" kind="directed" weight="0.2" start="366" end="432">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t61" source="elon" target="dan" kind="directed" weight="0.6" start="366" end="432">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.6"/>
+			</edge>
+			<edge id="t62" source="zuzka" target="dan" kind="directed" weight="0.7" start="366" end="563">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.7"/>
+			</edge>
+			<edge id="t63" source="vera" target="jana" kind="directed" weight="0.2" start="366" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t64" source="sarka" target="hana" kind="directed" weight="0.9" start="366" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.9"/>
+			</edge>
+			<edge id="t65" source="kristyna" target="eva" kind="directed" weight="1" start="366" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="1"/>
+			</edge>
+			<edge id="t66" source="terka" target="hana" kind="directed" weight="0.2" start="366" end="1246">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t67" source="dan" target="pavel" kind="directed" weight="0.4" start="432" end="1180">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.4"/>
+			</edge>
+			<edge id="t68" source="elon" target="dan" kind="directed" weight="0.9" start="432" end="497">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.9"/>
+			</edge>
+			<edge id="t69" source="petr" target="lenka" kind="directed" weight="0.4" start="432" end="624">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.4"/>
+			</edge>
+			<edge id="t70" source="zuzka" target="kveta" kind="directed" weight="0.2" start="432" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t71" source="vojta" target="pavel" kind="directed" weight="0.2" start="432" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t72" source="vojta" target="dan" kind="directed" weight="0.8" start="432" end="1997">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.8"/>
+			</edge>
+			<edge id="t73" source="magda" target="michaela" kind="directed" weight="0.2" start="432" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t74" source="elon" target="dan" kind="directed" weight="1" start="497" end="1312">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="1"/>
+			</edge>
+			<edge id="t75" source="eva" target="simon" kind="directed" weight="0.2" start="497" end="1742">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t76" source="sarka" target="nikola" kind="directed" weight="0.2" start="497" end="2443">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t77" source="zuzka" target="dan" kind="directed" weight="0.9" start="563" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.9"/>
+			</edge>
+			<edge id="t78" source="tomas" target="pavel" kind="directed" weight="0.4" start="563" end="1246">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.4"/>
+			</edge>
+			<edge id="t79" source="tomas" target="lucie" kind="directed" weight="1" start="563" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="1"/>
+			</edge>
+			<edge id="t80" source="radim" target="elon" kind="directed" weight="1" start="563" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="1"/>
+			</edge>
+			<edge id="t81" source="radim" target="michaela" kind="directed" weight="0.2" start="563" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t82" source="michaela" target="hana" kind="directed" weight="0.2" start="563" end="1803">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t83" source="pavla" target="lenka" kind="directed" weight="0.4" start="563" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.4"/>
+			</edge>
+			<edge id="t84" source="dan" target="elon" kind="directed" weight="0.2" start="624" end="681">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t85" source="petr" target="lenka" kind="directed" weight="0.6" start="624" end="1180">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.6"/>
+			</edge>
+			<edge id="t86" source="zuzka" target="vera" kind="directed" weight="0.2" start="624" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t87" source="onka" target="lenka" kind="directed" weight="0.6" start="624" end="1931">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.6"/>
+			</edge>
+			<edge id="t88" source="onka" target="jana" kind="directed" weight="0.2" start="624" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t89" source="onka" target="filip" kind="directed" weight="0.2" start="624" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t90" source="vera" target="hana" kind="directed" weight="0.9" start="624" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.9"/>
+			</edge>
+			<edge id="t91" source="martina" target="dan" kind="directed" weight="0.85" start="624" end="988">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.85"/>
+			</edge>
+			<edge id="t92" source="tomas" target="vera" kind="directed" weight="0.2" start="624" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t93" source="vojta" target="tomas" kind="directed" weight="0.85" start="624" end="1502">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.85"/>
+			</edge>
+			<edge id="t94" source="pavla" target="vera" kind="directed" weight="0.4" start="624" end="1742">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.4"/>
+			</edge>
+			<edge id="t95" source="dan" target="elon" kind="directed" weight="0.4" start="681" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.4"/>
+			</edge>
+			<edge id="t96" source="elon" target="lucie" kind="directed" weight="1" start="681" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="1"/>
+			</edge>
+			<edge id="t97" source="elon" target="pavel" kind="directed" weight="0.4" start="681" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.4"/>
+			</edge>
+			<edge id="t98" source="tomas" target="elon" kind="directed" weight="0.2" start="681" end="1246">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t99" source="nikola" target="macink" kind="directed" weight="0.2" start="681" end="747">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t100" source="simon" target="lucie" kind="directed" weight="0.95" start="681" end="1554">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.95"/>
+			</edge>
+			<edge id="t101" source="emil" target="kveta" kind="directed" weight="0.2" start="681" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t102" source="zuzka" target="martin" kind="directed" weight="0.2" start="747" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t103" source="vera" target="macink" kind="directed" weight="0.2" start="747" end="1684">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t104" source="martin" target="radek" kind="directed" weight="0.9" start="747" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.9"/>
+			</edge>
+			<edge id="t105" source="nikola" target="macink" kind="directed" weight="0.4" start="747" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.4"/>
+			</edge>
+			<edge id="t106" source="pavla" target="hana" kind="directed" weight="0.9" start="747" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.9"/>
+			</edge>
+			<edge id="t107" source="sarka" target="macink" kind="directed" weight="0.4" start="815" end="1502">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.4"/>
+			</edge>
+			<edge id="t108" source="standa" target="honza" kind="directed" weight="0.2" start="815" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t109" source="pavla" target="macink" kind="directed" weight="0.4" start="815" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.4"/>
+			</edge>
+			<edge id="t110" source="josef" target="petr" kind="directed" weight="1" start="815" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="1"/>
+			</edge>
+			<edge id="t111" source="mirek" target="radka" kind="directed" weight="0.2" start="881" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t112" source="onka" target="macink" kind="directed" weight="0.2" start="934" end="1109">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t113" source="martina" target="elon" kind="directed" weight="0.2" start="934" end="1109">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t114" source="magda" target="vera" kind="directed" weight="0.2" start="934" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t115" source="martina" target="dan" kind="directed" weight="0.9" start="988" end="2683">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.9"/>
+			</edge>
+			<edge id="t116" source="radim" target="pavel" kind="directed" weight="0.4" start="988" end="1246">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.4"/>
+			</edge>
+			<edge id="t117" source="radim" target="lucie" kind="directed" weight="1" start="988" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="1"/>
+			</edge>
+			<edge id="t118" source="michaela" target="macink" kind="directed" weight="0.2" start="988" end="2134">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t119" source="hana" target="macink" kind="directed" weight="0.2" start="1047" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t120" source="anna" target="macink" kind="directed" weight="0.2" start="1047" end="2134">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t121" source="lucie" target="barbara" kind="directed" weight="0.2" start="1109" end="1246">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t122" source="onka" target="macink" kind="directed" weight="0.4" start="1109" end="2815">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.4"/>
+			</edge>
+			<edge id="t123" source="martina" target="elon" kind="directed" weight="0.4" start="1109" end="1312">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.4"/>
+			</edge>
+			<edge id="t124" source="martina" target="radim" kind="directed" weight="0.5" start="1109" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.5"/>
+			</edge>
+			<edge id="t125" source="tomas" target="radim" kind="directed" weight="0.5" start="1109" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.5"/>
+			</edge>
+			<edge id="t126" source="berta" target="hana" kind="directed" weight="0.9" start="1109" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.9"/>
+			</edge>
+			<edge id="t127" source="berta" target="filip" kind="directed" weight="0.4" start="1109" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.4"/>
+			</edge>
+			<edge id="t128" source="berta" target="macink" kind="directed" weight="0.2" start="1109" end="2881">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t129" source="berta" target="jana" kind="directed" weight="0.2" start="1109" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t130" source="honza" target="filip" kind="directed" weight="0.7" start="1109" end="1312">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.7"/>
+			</edge>
+			<edge id="t131" source="magda" target="dan" kind="directed" weight="0.85" start="1109" end="2071">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.85"/>
+			</edge>
+			<edge id="t132" source="dan" target="pavel" kind="directed" weight="0.6" start="1180" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.6"/>
+			</edge>
+			<edge id="t133" source="petr" target="lenka" kind="directed" weight="0.8" start="1180" end="2200">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.8"/>
+			</edge>
+			<edge id="t134" source="nikola" target="michaela" kind="directed" weight="0.2" start="1180" end="1502">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t135" source="ilona" target="lenka" kind="directed" weight="0.2" start="1180" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t136" source="anna" target="michaela" kind="directed" weight="0.2" start="1180" end="2324">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t137" source="macink" target="michaela" kind="directed" weight="0.2" start="1246" end="2134">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t138" source="lucie" target="barbara" kind="directed" weight="0.4" start="1246" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.4"/>
+			</edge>
+			<edge id="t139" source="martina" target="lucie" kind="directed" weight="1" start="1246" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="1"/>
+			</edge>
+			<edge id="t140" source="martina" target="macink" kind="directed" weight="0.2" start="1246" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t141" source="tomas" target="elon" kind="directed" weight="0.4" start="1246" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.4"/>
+			</edge>
+			<edge id="t142" source="tomas" target="pavel" kind="directed" weight="0.6" start="1246" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.6"/>
+			</edge>
+			<edge id="t143" source="eva" target="barbara" kind="directed" weight="0.2" start="1246" end="2683">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t144" source="radim" target="pavel" kind="directed" weight="0.6" start="1246" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.6"/>
+			</edge>
+			<edge id="t145" source="kristyna" target="barbara" kind="directed" weight="0.2" start="1246" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t146" source="terka" target="hana" kind="directed" weight="0.4" start="1246" end="1803">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.4"/>
+			</edge>
+			<edge id="t147" source="elon" target="dan" kind="directed" weight="0.8" start="1312" end="2200">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.8"/>
+			</edge>
+			<edge id="t148" source="macink" target="hana" kind="directed" weight="0.2" start="1312" end="1375">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t149" source="hana" target="vera" kind="directed" weight="0.4" start="1312" end="2683">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.4"/>
+			</edge>
+			<edge id="t150" source="martina" target="pavel" kind="directed" weight="0.6" start="1312" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.6"/>
+			</edge>
+			<edge id="t151" source="martina" target="elon" kind="directed" weight="0.2" start="1312" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t152" source="sarka" target="vera" kind="directed" weight="0.4" start="1312" end="2683">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.4"/>
+			</edge>
+			<edge id="t153" source="honza" target="filip" kind="directed" weight="0.8" start="1312" end="1442">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.8"/>
+			</edge>
+			<edge id="t154" source="nikola" target="vera" kind="directed" weight="0.4" start="1312" end="2754">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.4"/>
+			</edge>
+			<edge id="t155" source="nikola" target="hana" kind="directed" weight="0.2" start="1312" end="1442">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t156" source="macink" target="hana" kind="directed" weight="0.4" start="1375" end="2683">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.4"/>
+			</edge>
+			<edge id="t157" source="petr" target="elon" kind="directed" weight="1" start="1375" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="1"/>
+			</edge>
+			<edge id="t158" source="vera" target="michaela" kind="directed" weight="0.2" start="1375" end="2071">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t159" source="mirek" target="lucas" kind="directed" weight="0.2" start="1375" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t160" source="petr" target="josef" kind="directed" weight="1" start="1442" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="1"/>
+			</edge>
+			<edge id="t161" source="honza" target="filip" kind="directed" weight="0.6" start="1442" end="2559">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.6"/>
+			</edge>
+			<edge id="t162" source="nikola" target="hana" kind="directed" weight="0.4" start="1442" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.4"/>
+			</edge>
+			<edge id="t163" source="elon" target="martina" kind="directed" weight="0.2" start="1502" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t164" source="radim" target="martina" kind="directed" weight="0.2" start="1502" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t165" source="sarka" target="macink" kind="directed" weight="0.6" start="1502" end="2815">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.6"/>
+			</edge>
+			<edge id="t166" source="vojta" target="tomas" kind="directed" weight="0.83" start="1502" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.83"/>
+			</edge>
+			<edge id="t167" source="honza" target="don" kind="directed" weight="0.2" start="1502" end="1931">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t168" source="nikola" target="michaela" kind="directed" weight="1" start="1502" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="1"/>
+			</edge>
+			<edge id="t169" source="ilona" target="kveta" kind="directed" weight="0.2" start="1502" end="2881">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t170" source="onka" target="vera" kind="directed" weight="0.2" start="1554" end="2134">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t171" source="simon" target="lucie" kind="directed" weight="0.97" start="1554" end="1931">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.97"/>
+			</edge>
+			<edge id="t172" source="mirek" target="elon" kind="directed" weight="1" start="1554" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="1"/>
+			</edge>
+			<edge id="t173" source="onka" target="hana" kind="directed" weight="0.2" start="1618" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t174" source="kristyna" target="simon" kind="directed" weight="0.2" start="1618" end="1997">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t175" source="magda" target="pavel" kind="directed" weight="0.2" start="1618" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t176" source="dan" target="barbara" kind="directed" weight="0.4" start="1684" end="2443">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.4"/>
+			</edge>
+			<edge id="t177" source="vera" target="macink" kind="directed" weight="0.5" start="1684" end="2881">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.5"/>
+			</edge>
+			<edge id="t178" source="vojta" target="elon" kind="directed" weight="0.5" start="1684" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.5"/>
+			</edge>
+			<edge id="t179" source="jana" target="macink" kind="directed" weight="0.2" start="1684" end="2559">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t180" source="anna" target="vera" kind="directed" weight="0.4" start="1684" end="2815">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.4"/>
+			</edge>
+			<edge id="t181" source="eva" target="simon" kind="directed" weight="1" start="1742" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="1"/>
+			</edge>
+			<edge id="t182" source="oldrich" target="bohumil" kind="directed" weight="0.8" start="1742" end="2071">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.8"/>
+			</edge>
+			<edge id="t183" source="pavla" target="vera" kind="directed" weight="0.6" start="1742" end="2683">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.6"/>
+			</edge>
+			<edge id="t184" source="petr" target="onka" kind="directed" weight="0.4" start="1803" end="1931">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.4"/>
+			</edge>
+			<edge id="t185" source="pavel" target="magda" kind="directed" weight="1" start="1803" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="1"/>
+			</edge>
+			<edge id="t186" source="michaela" target="hana" kind="directed" weight="0.5" start="1803" end="2265">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.5"/>
+			</edge>
+			<edge id="t187" source="terka" target="hana" kind="directed" weight="0.6" start="1803" end="2559">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.6"/>
+			</edge>
+			<edge id="t188" source="dan" target="macink" kind="directed" weight="0.2" start="1863" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t189" source="martina" target="tomas" kind="directed" weight="0.2" start="1863" end="1997">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t190" source="magda" target="martina" kind="directed" weight="0.2" start="1863" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t191" source="petr" target="onka" kind="directed" weight="0.6" start="1931" end="2754">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.6"/>
+			</edge>
+			<edge id="t192" source="onka" target="lenka" kind="directed" weight="0.8" start="1931" end="2622">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.8"/>
+			</edge>
+			<edge id="t193" source="onka" target="josef" kind="directed" weight="1" start="1931" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="1"/>
+			</edge>
+			<edge id="t194" source="onka" target="elon" kind="directed" weight="1" start="1931" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="1"/>
+			</edge>
+			<edge id="t195" source="honza" target="don" kind="directed" weight="0.4" start="1931" end="2071">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.4"/>
+			</edge>
+			<edge id="t196" source="standa" target="don" kind="directed" weight="0.9" start="1931" end="2134">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.9"/>
+			</edge>
+			<edge id="t197" source="simon" target="lucie" kind="directed" weight="0.98" start="1931" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.98"/>
+			</edge>
+			<edge id="t198" source="martina" target="tomas" kind="directed" weight="0.4" start="1997" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.4"/>
+			</edge>
+			<edge id="t199" source="kristyna" target="simon" kind="directed" weight="1" start="1997" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="1"/>
+			</edge>
+			<edge id="t200" source="vojta" target="dan" kind="directed" weight="0.75" start="1997" end="2946">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.75"/>
+			</edge>
+			<edge id="t201" source="vera" target="michaela" kind="directed" weight="0.25" start="2071" end="2380">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.25"/>
+			</edge>
+			<edge id="t202" source="oldrich" target="bohumil" kind="directed" weight="0.6" start="2071" end="2200">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.6"/>
+			</edge>
+			<edge id="t203" source="honza" target="don" kind="directed" weight="0.5" start="2071" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.5"/>
+			</edge>
+			<edge id="t204" source="magda" target="dan" kind="directed" weight="0.9" start="2071" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.9"/>
+			</edge>
+			<edge id="t205" source="macink" target="michaela" kind="directed" weight="0.4" start="2134" end="2380">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.4"/>
+			</edge>
+			<edge id="t206" source="onka" target="vera" kind="directed" weight="0.4" start="2134" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.4"/>
+			</edge>
+			<edge id="t207" source="michaela" target="macink" kind="directed" weight="0.5" start="2134" end="2380">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.5"/>
+			</edge>
+			<edge id="t208" source="standa" target="don" kind="directed" weight="0.4" start="2134" end="2200">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.4"/>
+			</edge>
+			<edge id="t209" source="anna" target="macink" kind="directed" weight="0.4" start="2134" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.4"/>
+			</edge>
+			<edge id="t210" source="elon" target="dan" kind="directed" weight="0.83" start="2200" end="2881">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.83"/>
+			</edge>
+			<edge id="t211" source="petr" target="lenka" kind="directed" weight="1" start="2200" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="1"/>
+			</edge>
+			<edge id="t212" source="barbara" target="lucie" kind="directed" weight="0.93" start="2200" end="2265">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.93"/>
+			</edge>
+			<edge id="t213" source="radim" target="dan" kind="directed" weight="0.95" start="2200" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.95"/>
+			</edge>
+			<edge id="t214" source="michaela" target="vera" kind="directed" weight="0.45" start="2200" end="2265">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.45"/>
+			</edge>
+			<edge id="t215" source="oldrich" target="bohumil" kind="directed" weight="0.7" start="2200" end="2683">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.7"/>
+			</edge>
+			<edge id="t216" source="standa" target="don" kind="directed" weight="1" start="2200" end="2380">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="1"/>
+			</edge>
+			<edge id="t217" source="dan" target="martina" kind="directed" weight="0.2" start="2265" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t218" source="barbara" target="lucie" kind="directed" weight="0.95" start="2265" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.95"/>
+			</edge>
+			<edge id="t219" source="tomas" target="macink" kind="directed" weight="0.2" start="2265" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t220" source="radim" target="macink" kind="directed" weight="0.2" start="2265" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t221" source="michaela" target="vera" kind="directed" weight="0.7" start="2265" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.7"/>
+			</edge>
+			<edge id="t222" source="michaela" target="hana" kind="directed" weight="0.8" start="2265" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.8"/>
+			</edge>
+			<edge id="t223" source="hana" target="michaela" kind="directed" weight="0.2" start="2324" end="2622">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t224" source="martina" target="barbara" kind="directed" weight="1" start="2324" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="1"/>
+			</edge>
+			<edge id="t225" source="jana" target="vera" kind="directed" weight="0.2" start="2324" end="2443">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t226" source="magda" target="elon" kind="directed" weight="0.8" start="2324" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.8"/>
+			</edge>
+			<edge id="t227" source="pavla" target="sarka" kind="directed" weight="0.9" start="2324" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.9"/>
+			</edge>
+			<edge id="t228" source="anna" target="michaela" kind="directed" weight="0.4" start="2324" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.4"/>
+			</edge>
+			<edge id="t229" source="don" target="oldrich" kind="directed" weight="0" start="2380" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0"/>
+			</edge>
+			<edge id="t230" source="macink" target="michaela" kind="directed" weight="0.65" start="2380" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.65"/>
+			</edge>
+			<edge id="t231" source="vera" target="michaela" kind="directed" weight="0.61" start="2380" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.61"/>
+			</edge>
+			<edge id="t232" source="michaela" target="macink" kind="directed" weight="0.79" start="2380" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.79"/>
+			</edge>
+			<edge id="t233" source="standa" target="don" kind="directed" weight="0.8" start="2380" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.8"/>
+			</edge>
+			<edge id="t234" source="dan" target="tomas" kind="directed" weight="0.4" start="2443" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.4"/>
+			</edge>
+			<edge id="t235" source="dan" target="lenka" kind="directed" weight="0.2" start="2443" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t236" source="dan" target="barbara" kind="directed" weight="1" start="2443" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="1"/>
+			</edge>
+			<edge id="t237" source="dan" target="radim" kind="directed" weight="0.5" start="2443" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.5"/>
+			</edge>
+			<edge id="t238" source="onka" target="michaela" kind="directed" weight="0.2" start="2443" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t239" source="sarka" target="nikola" kind="directed" weight="0.4" start="2443" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.4"/>
+			</edge>
+			<edge id="t240" source="jana" target="vera" kind="directed" weight="0.4" start="2443" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.4"/>
+			</edge>
+			<edge id="t241" source="honza" target="filip" kind="directed" weight="0.8" start="2559" end="2683">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.8"/>
+			</edge>
+			<edge id="t242" source="jana" target="macink" kind="directed" weight="0.4" start="2559" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.4"/>
+			</edge>
+			<edge id="t243" source="terka" target="hana" kind="directed" weight="0.8" start="2559" end="2622">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.8"/>
+			</edge>
+			<edge id="t244" source="radka" target="berta" kind="directed" weight="0.5" start="2559" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.5"/>
+			</edge>
+			<edge id="t245" source="hana" target="michaela" kind="directed" weight="0.4" start="2622" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.4"/>
+			</edge>
+			<edge id="t246" source="petr" target="hana" kind="directed" weight="0.2" start="2622" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t247" source="onka" target="lenka" kind="directed" weight="1" start="2622" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="1"/>
+			</edge>
+			<edge id="t248" source="sarka" target="michaela" kind="directed" weight="0.4" start="2622" end="2946">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.4"/>
+			</edge>
+			<edge id="t249" source="terka" target="hana" kind="directed" weight="1" start="2622" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="1"/>
+			</edge>
+			<edge id="t250" source="josef" target="hana" kind="directed" weight="0.2" start="2622" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t251" source="josef" target="elon" kind="directed" weight="1" start="2622" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="1"/>
+			</edge>
+			<edge id="t252" source="josef" target="lenka" kind="directed" weight="1" start="2622" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="1"/>
+			</edge>
+			<edge id="t253" source="macink" target="hana" kind="directed" weight="0.7" start="2683" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.7"/>
+			</edge>
+			<edge id="t254" source="hana" target="vera" kind="directed" weight="0.6" start="2683" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.6"/>
+			</edge>
+			<edge id="t255" source="zuzka" target="bohumil" kind="directed" weight="0.2" start="2683" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t256" source="martina" target="dan" kind="directed" weight="1" start="2683" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="1"/>
+			</edge>
+			<edge id="t257" source="eva" target="barbara" kind="directed" weight="0.4" start="2683" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.4"/>
+			</edge>
+			<edge id="t258" source="sarka" target="vera" kind="directed" weight="0.6" start="2683" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.6"/>
+			</edge>
+			<edge id="t259" source="oldrich" target="bohumil" kind="directed" weight="0.6" start="2683" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.6"/>
+			</edge>
+			<edge id="t260" source="honza" target="filip" kind="directed" weight="0.9" start="2683" end="2754">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.9"/>
+			</edge>
+			<edge id="t261" source="ilona" target="vera" kind="directed" weight="0.2" start="2683" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t262" source="pavla" target="vera" kind="directed" weight="0.95" start="2683" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.95"/>
+			</edge>
+			<edge id="t263" source="pavla" target="michaela" kind="directed" weight="0.4" start="2683" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.4"/>
+			</edge>
+			<edge id="t264" source="macink" target="vera" kind="directed" weight="0.5" start="2754" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.5"/>
+			</edge>
+			<edge id="t265" source="petr" target="onka" kind="directed" weight="0.8" start="2754" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.8"/>
+			</edge>
+			<edge id="t266" source="zuzka" target="oldrich" kind="directed" weight="0.2" start="2754" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t267" source="honza" target="filip" kind="directed" weight="0.8" start="2754" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.8"/>
+			</edge>
+			<edge id="t268" source="nikola" target="vera" kind="directed" weight="0.6" start="2754" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.6"/>
+			</edge>
+			<edge id="t269" source="petr" target="zuzka" kind="directed" weight="1" start="2815" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="1"/>
+			</edge>
+			<edge id="t270" source="onka" target="tomas" kind="directed" weight="0" start="2815" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0"/>
+			</edge>
+			<edge id="t271" source="onka" target="macink" kind="directed" weight="0.7" start="2815" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.7"/>
+			</edge>
+			<edge id="t272" source="onka" target="zuzka" kind="directed" weight="1" start="2815" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="1"/>
+			</edge>
+			<edge id="t273" source="bohumil" target="oldrich" kind="directed" weight="0.9" start="2815" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.9"/>
+			</edge>
+			<edge id="t274" source="sarka" target="macink" kind="directed" weight="0.8" start="2815" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.8"/>
+			</edge>
+			<edge id="t275" source="anna" target="vera" kind="directed" weight="0.6" start="2815" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.6"/>
+			</edge>
+			<edge id="t276" source="elon" target="dan" kind="directed" weight="0.88" start="2881" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.88"/>
+			</edge>
+			<edge id="t277" source="vera" target="macink" kind="directed" weight="0.94" start="2881" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.94"/>
+			</edge>
+			<edge id="t278" source="berta" target="macink" kind="directed" weight="0.94" start="2881" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.94"/>
+			</edge>
+			<edge id="t279" source="berta" target="michaela" kind="directed" weight="0.61" start="2881" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.61"/>
+			</edge>
+			<edge id="t280" source="ilona" target="kveta" kind="directed" weight="0.4" start="2881" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.4"/>
+			</edge>
+			<edge id="t281" source="lucas" target="martina" kind="directed" weight="0.2" start="2881" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t282" source="lucas" target="dan" kind="directed" weight="0.88" start="2881" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.88"/>
+			</edge>
+			<edge id="t283" source="sarka" target="michaela" kind="directed" weight="0.2" start="2946" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t284" source="vojta" target="dan" kind="directed" weight="0.77" start="2946" end="3017">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.77"/>
+			</edge>
+			<edge id="t285" source="petr" target="martin" kind="directed" weight="0.2" start="3017" end="3018">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t286" source="petr" target="kveta" kind="directed" weight="0.2" start="3017" end="3018">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t287" source="petr" target="bohumil" kind="directed" weight="0.2" start="3017" end="3018">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t288" source="petr" target="dan" kind="directed" weight="0.9" start="3017" end="3018">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.9"/>
+			</edge>
+			<edge id="t289" source="petr" target="vera" kind="directed" weight="0.2" start="3017" end="3018">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t290" source="petr" target="oldrich" kind="directed" weight="0.2" start="3017" end="3018">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.2"/>
+			</edge>
+			<edge id="t291" source="vera" target="jana" kind="directed" weight="0.4" start="3017" end="3018">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.4"/>
+			</edge>
+			<edge id="t292" source="berta" target="macink" kind="directed" weight="0.95" start="3017" end="3018">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.95"/>
+			</edge>
+			<edge id="t293" source="berta" target="michaela" kind="directed" weight="0.65" start="3017" end="3018">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="0"/>
+				<attvalue for="score" value="0.65"/>
+			</edge>
+			<edge id="t294" source="berta" target="jana" kind="directed" weight="0.4" start="3017" end="3018">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.4"/>
+			</edge>
+			<edge id="t295" source="martin" target="radek" kind="directed" weight="0.85" start="3017" end="3018">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.85"/>
+			</edge>
+			<edge id="t296" source="anna" target="macink" kind="directed" weight="0.6" start="3017" end="3018">
+				<attvalue for="action" value="trust"/>
+				<attvalue for="crosshub" value="1"/>
+				<attvalue for="score" value="0.6"/>
+			</edge>
+		</edges>
+	</graph>
+</gexf>
