@@ -93,6 +93,13 @@ var (
 	// run outside InitEngine's own scope (replanNetPump building the
 	// follow-scoped posts sub) but still inside the cycle.
 	selfPubkey string
+	// netPumpMarks is this cycle's pump cursors: where each watermarked
+	// stream last read to, shared by every stand of the cycle's pump
+	// (the first one and each replan) so a replan resumes where the
+	// subscription it replaces left off. Built once per InitEngine, not
+	// once per stand: rebuilt per stand, the in-memory half would reset
+	// at exactly the moment it is needed.
+	netPumpMarks *pumpWatermarkSet
 	// stopNetPump cancels the ingestion subscription started by this
 	// init cycle's startEventPump. It is the only way the pump's Notes
 	// channel ever closes — the pump's own deferred sub.Cancel runs only
@@ -404,11 +411,12 @@ func InitEngine(configJSON string) error {
 	// land — or self-cancels, without ever installing, if this cycle is gone
 	// by then. Pre-making it here would hand shutdown a channel nothing ever
 	// closes.
+	netPumpMarks = newPumpWatermarkSet(store)
 	pumpMu.Lock()
 	pumpGen++
 	pumpGenClaimed := pumpGen
 	pumpMu.Unlock()
-	standPump(pumpGenClaimed, done, e, netConn, e.SubscriptionFilters(), id.Signer.Pubkey(), netFollows, store)
+	standPump(pumpGenClaimed, done, e, netConn, e.SubscriptionFilters(), id.Signer.Pubkey(), netFollows, store, netPumpMarks)
 
 	// Ticket 35's live-replan half: when a user pin lands (relay.add) or
 	// dies (relay.remove), tear this cycle's pump down and stand it up
@@ -849,6 +857,21 @@ func runRetentionPass(e *v3engine.Engine, tags []string) {
 // Authors would plan the same relays AND throw away every stranger's
 // check, which is the entire input the fact-check tiering reads.
 //
+// Continuity has three shapes and each has its own owner, because they are three
+// different failures and not one: a socket dying inside a live session (the
+// ConnectionManager re-dials and re-stands that leg from its own watermark,
+// subscription_liveness.go — the pump cannot detect a dropped leg and never could,
+// so it cannot be the one to heal it); the pump being torn down and stood again
+// inside one session, which is what a pin, a follow or a convergence gain does
+// (pumpWatermarks, read straight back from memory); and the process coming back
+// after a restart, a crash, or a browser tab the OS reclaimed (the same cursor,
+// persisted in the settings kv). None of them is a licence to pull history: the
+// look-back is capped at network.DefaultSubscriptionCatchUpCap, shared with the
+// network layer so the two cannot drift, and past that cap the missing span belongs
+// to the pull path (want-list broadcast, backfill, ADR 0015) rather than to a
+// standing REQ. Before this, all three cases asked for "the last minute" and lost
+// everything in between — including DMs, whose only push path is this pump.
+//
 // Known limitations, deliberate (see the ticket 32 ADR): the authors set
 // is fixed at subscribe time — a follow.add/remove fires
 // OnFollowsChanged, which replans the pump, so it stays current within a
@@ -860,12 +883,28 @@ func runRetentionPass(e *v3engine.Engine, tags []string) {
 // arrives. Still out of reach, recorded rather than hidden: a hub where
 // nobody the reader publishes-with lives delivers nothing to that reader,
 // so a stranger's check sitting on an unrelated relay stays invisible.
-// Closing that is the pull path (wantlist broadcast, backfill), not a
-// wider push.
-func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds []int, self string, follows *social.FollowGraph, pumpDone chan struct{}, sink discoverySink) (stop func()) {
-	// The startup cutoff: everything older than this is history the
-	// backfill owns, not the live tail.
-	since := time.Now().Add(-time.Minute)
+// Closing that is the pull path (wantlist broadcast, backfill — relay-topology
+// ticket 06), not a wider push.
+// pumpSub pairs a stood subscription with the stream cursor it advances, so the
+// reader loop that already knows which sub a note came from is also what records
+// how far that stream has read.
+type pumpSub struct {
+	sub   *network.Subscription
+	marks *pumpWatermarks
+}
+
+func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds []int, self string, follows *social.FollowGraph, pumpDone chan struct{}, sink discoverySink, marks *pumpWatermarkSet) (stop func()) {
+	// Every stand starts from the streams' own watermarks: the last event that
+	// stream delivered, floored by the ordinary one-minute overlap and capped by
+	// the catch-up bound (see pump_watermarks.go). A first-ever run has no
+	// watermark and so asks for exactly what this pump always asked for.
+	//
+	// This is also what closes the gap a replan used to open. A pin, a follow, or a
+	// convergence gain tears the pump down and stands it again, and until the
+	// watermark existed each of those restarts the clock at "one minute ago" and
+	// silently loses whatever arrived in between.
+	now := time.Now()
+	since := now.Add(-pumpStandOverlap)
 
 	var postKinds, otherKinds []int
 	for _, k := range kinds {
@@ -876,18 +915,24 @@ func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds [
 		}
 	}
 
-	var subs []*network.Subscription
+	var subs []pumpSub
 	// The discovery sub (spec Q20): a third REQ, global and kind:1
 	// only, with the same since discipline as the others. Its notes go
 	// to the ring, not DeliverEvent — see the doc comment above. A nil
 	// discovery sink (the pump harness tests that assert wire shape
 	// only) still stands the sub so the wire split stays observable,
 	// but drops the events.
+	//
+	// It is also the one sub with no watermark, and not by omission: the ring
+	// holds the newest discoveryRingSize strangers' posts precisely so a cold
+	// graph is not silence, so resuming it from a week-old cursor would fill the
+	// ring with the samples the reader has already forgotten and re-dial the
+	// firehose the posts sub's authors filter exists to avoid.
 	if sink.enabled() {
 		if sub, err := conn.Subscribe(network.Filter{Kinds: []int{postKind}, Since: since}); err != nil {
 			log.Printf("Discovery sampling not started (relay subscription failed: %v) — the discovery tab stays empty this session\n", err)
 		} else {
-			subs = append(subs, sub)
+			subs = append(subs, pumpSub{sub: sub})
 		}
 	}
 	if len(postKinds) > 0 {
@@ -895,11 +940,11 @@ func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds [
 		if follows != nil {
 			authors = append(authors, follows.Following(self)...)
 		}
-		sub, err := conn.Subscribe(network.Filter{Kinds: postKinds, Authors: authors, Since: since})
+		sub, err := conn.Subscribe(network.Filter{Kinds: postKinds, Authors: authors, Since: marks.posts().since(now)})
 		if err != nil {
 			log.Printf("Push ingestion of posts not started (relay subscription failed: %v) — post pushes stay poll-only this session\n", err)
 		} else {
-			subs = append(subs, sub)
+			subs = append(subs, pumpSub{sub: sub, marks: marks.posts()})
 		}
 	}
 	if len(otherKinds) > 0 {
@@ -915,11 +960,11 @@ func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds [
 		// hub only, for the whole session, which relayrun measured as 457
 		// attached checks published across three hubs and none of them
 		// reaching a reader homed elsewhere.
-		sub, err := conn.Subscribe(network.Filter{Kinds: otherKinds, Since: since, GraphScoped: true})
+		sub, err := conn.Subscribe(network.Filter{Kinds: otherKinds, Since: marks.control().since(now), GraphScoped: true})
 		if err != nil {
 			log.Printf("Push ingestion not started (relay subscription failed: %v) — module pushes stay poll-only this session\n", err)
 		} else {
-			subs = append(subs, sub)
+			subs = append(subs, pumpSub{sub: sub, marks: marks.control()})
 		}
 	}
 	if len(subs) == 0 {
@@ -927,9 +972,12 @@ func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds [
 		return func() {}
 	}
 	stopAll := func() {
-		for _, sub := range subs {
-			sub.Cancel()
+		for _, ps := range subs {
+			ps.sub.Cancel()
 		}
+		// A clean stop checkpoints both streams, so the write throttle below
+		// cannot cost the next start more than pumpWatermarkWriteEvery of progress.
+		marks.flush()
 	}
 
 	go func() {
@@ -938,13 +986,13 @@ func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds [
 		seen := make(map[string]struct{}, 256)
 		var mu sync.Mutex
 		var wg sync.WaitGroup
-		for _, sub := range subs {
+		for _, ps := range subs {
 			// One reader per subscription, all sharing one dedup map:
 			// both REQs overlap in nothing today, but the same note
 			// arriving on two subs (or two relays under one sub)
 			// delivers once.
 			wg.Add(1)
-			go func(sub *network.Subscription) {
+			go func(sub *network.Subscription, marks *pumpWatermarks) {
 				defer wg.Done()
 				// The discovery sub's identity: kinds == [1] with no
 				// authors set (the authors-scoped posts sub carries a
@@ -1001,8 +1049,16 @@ func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds [
 						continue // not a signed event this engine could ever dispatch
 					}
 					e.DeliverEvent(&evt)
+					// This stream has now read as far as this event, so the
+					// next stand of THIS subscription asks from here instead of
+					// from a minute ago. Recorded after delivery, not after
+					// receipt: a note the engine never saw has not been read,
+					// and moving the cursor past it would make the loss
+					// permanent. (The discovery reader's cursor is nil by
+					// design; pumpWatermarks.record answers nil.)
+					marks.record(n.Timestamp)
 				}
-			}(sub)
+			}(ps.sub, ps.marks)
 		}
 		wg.Wait()
 	}()
@@ -1182,13 +1238,13 @@ func replanNetPump() {
 	if engRef != nil {
 		kinds = engRef.SubscriptionFilters()
 	}
-	selfRef, followsRef, storeRef, doneRef := selfPubkey, netFollows, store, done
+	selfRef, followsRef, storeRef, marksRef, doneRef := selfPubkey, netFollows, store, netPumpMarks, done
 	lifecycleMu.Unlock()
 	if engRef == nil || connRef == nil || doneRef == nil {
 		return // torn down (or never started); nothing to replan
 	}
 
-	standPump(gen, doneRef, engRef, connRef, kinds, selfRef, followsRef, storeRef)
+	standPump(gen, doneRef, engRef, connRef, kinds, selfRef, followsRef, storeRef, marksRef)
 }
 
 // replanQuietPeriod is the minimum spacing between convergence-triggered
@@ -1304,6 +1360,7 @@ func standPump(
 	selfRef string,
 	followsRef *social.FollowGraph,
 	storeRef *sqlstore.SQLStore,
+	marksRef *pumpWatermarkSet,
 ) {
 	go func() {
 		startMu.Lock()
@@ -1327,7 +1384,7 @@ func standPump(
 		pumpDone := make(chan struct{})
 		var stop func()
 		if len(kinds) > 0 {
-			stop = startEventPump(connRef, engRef, kinds, selfRef, followsRef, pumpDone, discoverySink{store: storeRef})
+			stop = startEventPump(connRef, engRef, kinds, selfRef, followsRef, pumpDone, discoverySink{store: storeRef}, marksRef)
 		} else {
 			close(pumpDone)
 		}
@@ -1756,6 +1813,13 @@ func shutdownLocked() {
 		<-netPumpDone
 		netPumpDone = nil
 	}
+	// Checkpoint the cursors and drop them. The pump's own stop handle
+	// flushed on its way out when a pump was installed; this also covers the
+	// cycle that was torn down while its pump was still dialing, whose cursors
+	// were advanced by a stand nobody installed. They belong to the store and
+	// the next cycle from here on.
+	netPumpMarks.flush()
+	netPumpMarks = nil
 	if netSub != nil {
 		netSub.Stop()
 		netSub = nil

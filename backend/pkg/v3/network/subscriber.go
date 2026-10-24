@@ -2,10 +2,24 @@ package network
 
 import "sync"
 
-// Subscriber is a BackgroundService that maintains a caller's standing
-// subscriptions — "these tags", "this user" — as live streams, re-establishing
-// them on the ConnectionManager whenever relays drop or rotate. It is the
-// managed counterpart to the raw ConnectionManager.Subscribe.
+// Subscriber is a BackgroundService that holds a caller's standing subscriptions
+// — "these tags", "this user" — as live streams, and folds what arrives on them
+// back into the network's own bookkeeping. It is the managed counterpart to the
+// raw ConnectionManager.Subscribe, where "managed" means everything it does to the
+// events, not that it keeps the sockets up.
+//
+// What it adds above a raw Subscribe: one fan-in queue with a Drain() pull API
+// across several subscriptions, dedup, the mirror and fulfiller routing, and — the
+// part nothing else does — the ingest below, which is why the pump does not simply
+// replace it.
+//
+// What it has never done, for the record: re-establish anything when a relay drops
+// or rotates. This comment said it did for a long time; nothing did. A dropped
+// socket is now answered one layer down, where the drop is actually visible
+// (streamFromRelay, subscription_liveness.go), and a plan that has gone stale is
+// still answered by the caller subscribing again — the ingestion pump has
+// pin/follow/convergence triggers for exactly that, and a Subscriber caller has
+// whatever trigger it uses to change its tags.
 //
 // Every note it observes is folded back into NetworkView: its tags are recorded
 // against the relay it arrived on (building the tag-activity map that drives

@@ -162,7 +162,7 @@ func newPumpHarness(t *testing.T, modsFor func(localPubkey string) map[string]mo
 	t.Cleanup(func() { eng.Shutdown(context.Background()) })
 
 	pumpDone := make(chan struct{})
-	stop := startEventPump(mgr, eng, eng.SubscriptionFilters(), id.Signer.Pubkey(), nil, pumpDone, discoverySink{})
+	stop := startEventPump(mgr, eng, eng.SubscriptionFilters(), id.Signer.Pubkey(), nil, pumpDone, discoverySink{}, nil)
 	t.Cleanup(func() {
 		stop()
 		<-pumpDone
@@ -432,7 +432,7 @@ func TestStartEventPump_FollowScopesPostKinds(t *testing.T) {
 	graph.Follow(id.Signer.Pubkey(), followed.Signer.Pubkey())
 
 	pumpDone := make(chan struct{})
-	stop := startEventPump(mgr, nil /* engine unused by the wire assertion */, []int{1, 7}, id.Signer.Pubkey(), graph, pumpDone, discoverySink{})
+	stop := startEventPump(mgr, nil /* engine unused by the wire assertion */, []int{1, 7}, id.Signer.Pubkey(), graph, pumpDone, discoverySink{}, nil)
 	t.Cleanup(func() {
 		stop()
 		<-pumpDone
@@ -441,7 +441,7 @@ func TestStartEventPump_FollowScopesPostKinds(t *testing.T) {
 	// The endorsement kinds are given to the pump alongside the post
 	// kind, so the author-scoped sub records all three and the kinds-only
 	// sub (with any non-post kind like 3) records none of them.
-	stop2 := startEventPump(mgr, nil, []int{1, 6, 7, 3}, id.Signer.Pubkey(), graph, pumpDone, discoverySink{})
+	stop2 := startEventPump(mgr, nil, []int{1, 6, 7, 3}, id.Signer.Pubkey(), graph, pumpDone, discoverySink{}, nil)
 	_ = stop2
 
 	if len(conn.subFm.Kinds) != 1 {
@@ -458,7 +458,7 @@ func TestStartEventPump_FollowScopesPostKinds(t *testing.T) {
 	stop()
 	<-pumpDone
 	pumpDone = make(chan struct{})
-	stop = startEventPump(mgr, nil, []int{1, 6, 7}, id.Signer.Pubkey(), graph, pumpDone, discoverySink{})
+	stop = startEventPump(mgr, nil, []int{1, 6, 7}, id.Signer.Pubkey(), graph, pumpDone, discoverySink{}, nil)
 	t.Cleanup(func() {
 		stop()
 		<-pumpDone
@@ -535,7 +535,7 @@ func TestStartEventPump_DiscoverySubSeparateRingStorage(t *testing.T) {
 	t.Cleanup(func() { e.Shutdown(context.Background()) })
 
 	pumpDone := make(chan struct{})
-	stop := startEventPump(mgr, e, []int{1}, id.Signer.Pubkey(), graph, pumpDone, discoverySink{store: store})
+	stop := startEventPump(mgr, e, []int{1}, id.Signer.Pubkey(), graph, pumpDone, discoverySink{store: store}, nil)
 	t.Cleanup(func() {
 		stop()
 		<-pumpDone
@@ -647,7 +647,7 @@ func TestStartEventPump_DiscoverySubDropsFollowedAuthorCopy(t *testing.T) {
 	t.Cleanup(func() { e.Shutdown(context.Background()) })
 
 	pumpDone := make(chan struct{})
-	stop := startEventPump(mgr, e, []int{1}, id.Signer.Pubkey(), graph, pumpDone, discoverySink{store: store})
+	stop := startEventPump(mgr, e, []int{1}, id.Signer.Pubkey(), graph, pumpDone, discoverySink{store: store}, nil)
 	t.Cleanup(func() {
 		stop()
 		<-pumpDone
@@ -734,7 +734,7 @@ func TestStartEventPump_RecordsNoteOrigins(t *testing.T) {
 	// simplest observable path is a note authored by this identity —
 	// it reaches DeliverEvent (not the discovery ring) and the pump
 	// records its origins on the way in.
-	stop := startEventPump(mgr, e, []int{1}, id.Signer.Pubkey(), nil, pumpDone, discoverySink{store: store})
+	stop := startEventPump(mgr, e, []int{1}, id.Signer.Pubkey(), nil, pumpDone, discoverySink{store: store}, nil)
 	t.Cleanup(func() {
 		stop()
 		<-pumpDone

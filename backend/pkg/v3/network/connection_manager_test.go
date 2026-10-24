@@ -28,7 +28,15 @@ type fakeConn struct {
 }
 
 func (c *fakeConn) Endpoint() Endpoint { return c.ep }
-func (c *fakeConn) Close() error       { c.closeCount++; return nil }
+
+// Close counts under mu: a fake conn can stand for the connection several
+// concurrent dials raced for, and `dial` closes every loser.
+func (c *fakeConn) Close() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.closeCount++
+	return nil
+}
 func (c *fakeConn) Publish(note Note) error {
 	if c.publishErr != nil {
 		return c.publishErr
@@ -51,10 +59,17 @@ func (c *fakeConn) Query(_ Filter) ([]Note, error) {
 	return c.queryNotes, c.queryErr
 }
 
+// Subscribe's lazy channel is created under mu: one fakeConn stands in for the
+// connection every endpoint of a plan reaches, and Subscribe runs concurrently
+// across those endpoints (fanOutEndpoints), so an unsynchronised first-write
+// would let two of them build separate channels and quietly strand one leg's
+// notes.
 func (c *fakeConn) Subscribe(_ Filter) (<-chan Note, func(), error) {
 	if c.subErr != nil {
 		return nil, nil, c.subErr
 	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	if c.subCh == nil {
 		c.subCh = make(chan Note, 8)
 	}
@@ -556,7 +571,11 @@ func TestDial_ConcurrentDialsToTheSameRelayCollapseToOnePooledConnection(t *test
 	view := NewNetworkView()
 	view.SetTransportUsable(TransportWSS, true)
 
-	dialer := &fakeDialer{transport: TransportWSS}
+	// A real conn, not the zero value: this test exists to make dials to one relay
+	// race, and the loser of that race is closed (`dial` closes the connection it
+	// did not pool) — which segfaults on a nil *fakeConn receiver and took the
+	// whole package down whenever the race actually went the interesting way.
+	dialer := &fakeDialer{transport: TransportWSS, conn: &fakeConn{}}
 	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
 	mgr.RegisterDialer(dialer)
 
@@ -651,21 +670,32 @@ func TestFulfillOn_DeliversOverPreferredTransport(t *testing.T) {
 
 // multiConnDialer is a Dialer that returns successive conns from its list,
 // optionally simulating dial errors per slot.
+//
+// mu is not ceremony: Dial runs concurrently across a plan's endpoints
+// (fanOutEndpoints), so the slot counter and the onDial callback both need
+// serialising. Without it a test recording its addresses through onDial loses
+// appends to the race — which is how TestSubscribe_EmptyPlanIncludesPinnedRelays
+// failed intermittently, reporting a fallback set with the pinned relay missing
+// rather than a slot out of order.
 type multiConnDialer struct {
 	transport Transport
 	conns     []*fakeConn
 	dialErrs  []error
 	onDial    func(addr string)
 	idx       int
+	mu        sync.Mutex
 }
 
 func (m *multiConnDialer) Transport() Transport { return m.transport }
 func (m *multiConnDialer) Dial(addr Address) (Conn, error) {
+	m.mu.Lock()
 	if m.onDial != nil {
 		m.onDial(addr.Addr)
 	}
 	i := m.idx
 	m.idx++
+	m.mu.Unlock()
+
 	if i < len(m.dialErrs) && m.dialErrs[i] != nil {
 		return nil, m.dialErrs[i]
 	}

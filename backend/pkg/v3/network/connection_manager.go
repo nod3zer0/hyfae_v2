@@ -34,6 +34,19 @@ type ConnectionManager struct {
 	// read wants rather than a second code path.
 	SeedAnswerBudget time.Duration
 
+	// SubscriptionCatchUpCap overrides DefaultSubscriptionCatchUpCap for this
+	// manager: how far back the re-stand of a dropped subscription may ask for,
+	// counted from the moment of the re-stand. Zero is the default; a negative
+	// value removes the floor, which is what a test asserting the uncapped
+	// watermark wants rather than a second code path.
+	SubscriptionCatchUpCap time.Duration
+
+	// SubscriptionRetryBackoff overrides subRetryBackoff for this manager: how
+	// long to wait before each consecutive re-stand of a dropped subscription.
+	// nil is the production ladder; a test that has to watch more than one retry
+	// replaces it rather than sleeping through a minute of real backoff.
+	SubscriptionRetryBackoff []time.Duration
+
 	mu sync.Mutex
 	// conns is the live relay connection pool, keyed by relay ID. It is the only
 	// place raw relay connections live.
@@ -384,8 +397,20 @@ func (c *ConnectionManager) Query(filter Filter) ([]Note, error) {
 // Subscribe opens a long-lived subscription across the endpoints Rendezvous
 // selects: matching notes from every relay are multiplexed onto one channel,
 // each stamped with its origin relay (SeenOn), until the subscription is
-// cancelled. Callers that want the stream kept alive across relay churn should
-// use Subscriber instead of calling this raw.
+// cancelled.
+//
+// Each endpoint's leg is held open for the subscription's whole life: when a
+// relay's push stream dies — a backgrounded tab, a network handoff, a relay
+// restart — this method's per-endpoint goroutine re-dials and re-stands the REQ
+// from its own watermark rather than quietly ending that relay's contribution
+// (streamFromRelay, subscription_liveness.go). What that does NOT cover is a plan
+// that has gone stale rather than a socket that has gone down: relays this
+// subscription never asked, or should no longer ask, are a replan, and replanning
+// is each owner's own trigger — the ingestion pump's pins/follows/convergence
+// hooks, a Subscriber caller's own re-subscribe. Subscriber, layered above this
+// method, is about ingest, dedup, mirroring and the pull API — not about
+// liveness, which it never provided; its streams now inherit the re-standing from
+// here.
 //
 // A plan that selects nothing falls back to DefaultBootstrapRelays (mirroring
 // Convergence's own targetRelaysFor fallback): unlike a one-shot Query — where
@@ -422,6 +447,7 @@ func (c *ConnectionManager) Subscribe(filter Filter) (*Subscription, error) {
 	}
 
 	type subAttempt struct {
+		conn   Conn
 		ch     <-chan Note
 		cancel func()
 		err    error
@@ -439,7 +465,7 @@ func (c *ConnectionManager) Subscribe(filter Filter) (*Subscription, error) {
 			attempts[i].err = err
 			return
 		}
-		attempts[i].ch, attempts[i].cancel = ch, cancel
+		attempts[i].conn, attempts[i].ch, attempts[i].cancel = conn, ch, cancel
 	})
 
 	out := make(chan Note)
@@ -459,26 +485,19 @@ func (c *ConnectionManager) Subscribe(filter Filter) (*Subscription, error) {
 		cancels = append(cancels, attempts[i].cancel)
 		subbed = append(subbed, relayID)
 
+		// The leg's lifetime is the subscription's, not the socket's: see
+		// streamFromRelay. Handing it the Conn it read from is what lets a drop be
+		// answered by a fresh dial rather than by `dial` handing back the same dead
+		// pooled connection.
 		wg.Add(1)
-		go func(ch <-chan Note, relayID string) {
+		go func() {
 			defer wg.Done()
-			for {
-				select {
-				case n, alive := <-ch:
-					if !alive {
-						return
-					}
-					n.SeenOn = appendUnique(n.SeenOn, relayID)
-					select {
-					case out <- n:
-					case <-done:
-						return
-					}
-				case <-done:
-					return
-				}
-			}
-		}(attempts[i].ch, relayID)
+			c.streamFromRelay(ep, filter, subLeg{
+				conn:   attempts[i].conn,
+				notes:  attempts[i].ch,
+				cancel: attempts[i].cancel,
+			}, out, done)
+		}()
 	}
 
 	if len(subbed) == 0 {

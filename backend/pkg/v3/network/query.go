@@ -87,9 +87,19 @@ type Filter struct {
 }
 
 // Subscription is a live handle to a Subscribe call. Notes matching the filter
-// arrive on Notes until the subscription is cancelled. It is returned both by
-// ConnectionManager.Subscribe (raw, one call) and Subscriber.Subscribe
-// (managed, kept alive across relay churn).
+// arrive on Notes until the subscription is cancelled — and only until then: a
+// relay whose push stream dies mid-subscription is re-dialled and re-stood by the
+// ConnectionManager itself (streamFromRelay), which is why this channel's contract
+// can be "cancelled, not dropped" at all. It is returned both by
+// ConnectionManager.Subscribe and by Subscriber.Subscribe, whose addition is the
+// ingest, dedup and pull-queue handling above the stream, not a different lifetime.
+//
+// Cancel is in fact the ONLY thing that ever closes Notes. A filter describing a
+// finite result (`Until` set, or historical mode) stops being re-stood once its
+// stream ends — the relay finished the job rather than dropping us — but the
+// channel stays open until its owner cancels it, so a caller reading a bounded
+// subscription should Cancel it rather than ranging over the channel and waiting
+// for a close that represents intent, not exhaustion.
 type Subscription struct {
 	ID     string
 	Filter Filter
