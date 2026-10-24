@@ -1,0 +1,376 @@
+package main
+
+// The account policy, tested against a key store made of a struct.
+//
+// Everything the ticket demands — a wrong passphrase reveals nothing, a legacy
+// plaintext key is named and refused rather than adopted, an existing account is
+// never replaced silently — is decided in resolveAccount, and deciding it once
+// for both tiers is the point of that function living in a build-tag-free file.
+// So it is tested here, once, tier-free, rather than twice against two
+// storages that would each drift from the other. What is tier-specific — the
+// file's mode, the atomic replace, the config plumbing — is tested next door in
+// identity_other_test.go.
+//
+// These tests pay real Argon2 derivations (~137 ms seal, ~108 ms open on this
+// machine, measured in pkg/sealedkey). That is deliberate: a suite that stubbed
+// the KDF to stay fast would also stop noticing a blob that opens under the
+// wrong key.
+
+import (
+	"errors"
+	"strings"
+	"testing"
+
+	"nod3zer0/hyfae-v2/backend/pkg/sealedkey"
+)
+
+// testPassphrase is the passphrase every engine-under-test boots with. Long
+// enough for sealedkey's rule, fixed so a failure prints something predictable,
+// and secret to nobody: it seals a key that exists for the length of a test.
+const testPassphrase = "four score and seven tests ago"
+
+// fixtureMnemonic is a valid BIP-39 phrase (the standard all-abandon vector),
+// so restore tests exercise the real derivation. fixturePubkey is what
+// pkg/v3/identity derives from it through the NIP-06 path — a public value,
+// pinned here so "the phrase we restored is the key we got" is an assertion
+// rather than a hope.
+const (
+	fixtureMnemonic = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+	fixturePubkey   = "e8bcf3823669444d0b49ad45d65088635d9fd8500a75b5f20b59abefa56a144f"
+)
+
+// memKeyStore is the storage half of the policy's world: one blob, one
+// legacy name, and a record of every write, because several of the properties
+// below are "and nothing was overwritten".
+type memKeyStore struct {
+	blob      string
+	legacy    string
+	loadErr   error
+	persisted []string
+}
+
+func (s *memKeyStore) Load() (string, error) { return s.blob, s.loadErr }
+
+func (s *memKeyStore) Persist(blob string) error {
+	s.persisted = append(s.persisted, blob)
+	s.blob = blob
+	return nil
+}
+
+func (s *memKeyStore) Legacy() string { return s.legacy }
+
+func (s *memKeyStore) writes() int { return len(s.persisted) }
+
+func TestResolveAccount_CreatesAnAccountAndSealsIt(t *testing.T) {
+	store := &memKeyStore{}
+
+	answer, err := resolveAccount(accountRequest{Password: testPassphrase, CreateAccount: true}, store)
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	if answer.Identity == nil || answer.Identity.Signer == nil {
+		t.Fatal("create produced no signer")
+	}
+	if answer.Mnemonic == "" {
+		t.Fatal("a freshly created account must hand back its phrase once, for the recovery screen")
+	}
+	if store.writes() != 1 {
+		t.Fatalf("writes = %d, want exactly one (the sealed blob)", store.writes())
+	}
+
+	// The property the ticket exists for, in the smallest possible form: what
+	// went to storage is not the account, and it is not openable without the
+	// phrase's partner.
+	if strings.Contains(store.blob, answer.Mnemonic) {
+		t.Fatal("the stored blob contains the mnemonic")
+	}
+	if _, err := sealedkey.Open(store.blob, "the wrong passphrase entirely"); !errors.Is(err, sealedkey.ErrWrongPassword) {
+		t.Fatalf("the stored blob opened under a wrong passphrase: %v", err)
+	}
+	opened, err := sealedkey.Open(store.blob, testPassphrase)
+	if err != nil {
+		t.Fatalf("reopen with the real passphrase: %v", err)
+	}
+	if opened != answer.Mnemonic {
+		t.Fatal("the stored blob holds a different phrase than the account answer")
+	}
+}
+
+func TestResolveAccount_UnlockReturnsTheSameIdentityAcrossBoots(t *testing.T) {
+	store := &memKeyStore{}
+
+	first, err := resolveAccount(accountRequest{Password: testPassphrase, CreateAccount: true}, store)
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	// A restart: nothing in the request but the passphrase.
+	second, err := resolveAccount(accountRequest{Password: testPassphrase}, store)
+	if err != nil {
+		t.Fatalf("unlock: %v", err)
+	}
+
+	if first.Identity.Signer.Pubkey() != second.Identity.Signer.Pubkey() {
+		t.Fatalf("a restart produced a different identity (%s vs %s) — the sealed key is not the account's home",
+			first.Identity.Signer.Pubkey(), second.Identity.Signer.Pubkey())
+	}
+	if store.writes() != 1 {
+		t.Fatalf("writes = %d, want 1: an unlock must not rewrite the key", store.writes())
+	}
+	// The phrase comes back on an unlock as well, and that is deliberate rather
+	// than sloppy: identity.reveal shows it on a device that was unlocked hours
+	// ago, so the opened account has to be able to produce it. What is *not*
+	// allowed is a second copy in storage, or a phrase reaching the host on any
+	// path the user did not ask for.
+	if second.Mnemonic != first.Mnemonic {
+		t.Fatalf("an unlock produced a different phrase than the create did")
+	}
+}
+
+func TestResolveAccount_NoKeyIsNoAccount(t *testing.T) {
+	store := &memKeyStore{}
+
+	_, err := resolveAccount(accountRequest{}, store)
+	if reason := AccountReason(err); reason != ReasonNoAccount {
+		t.Fatalf("reason = %q, want %q (an empty device is not a locked one)", reason, ReasonNoAccount)
+	}
+	if store.writes() != 0 {
+		t.Fatal("a refused boot wrote a key")
+	}
+}
+
+func TestResolveAccount_AKeyWithoutAPassphraseIsLocked(t *testing.T) {
+	store := &memKeyStore{}
+	if _, err := resolveAccount(accountRequest{Password: testPassphrase, CreateAccount: true}, store); err != nil {
+		t.Fatalf("setup: %v", err)
+	}
+	before := store.blob
+
+	_, err := resolveAccount(accountRequest{}, store)
+	if reason := AccountReason(err); reason != ReasonLocked {
+		t.Fatalf("reason = %q, want %q", reason, ReasonLocked)
+	}
+	if store.blob != before || store.writes() != 1 {
+		t.Fatal("a locked boot modified the stored key")
+	}
+}
+
+// TestResolveAccount_WrongPassphraseIsTheSameRefusalTwice is the lock screen's
+// contract: a wrong guess is repeatable, changes nothing, and is distinguishable
+// from "this device has no account" (which is the create screen, not a re-ask).
+func TestResolveAccount_WrongPassphraseIsTheSameRefusalTwice(t *testing.T) {
+	store := &memKeyStore{}
+	if _, err := resolveAccount(accountRequest{Password: testPassphrase, CreateAccount: true}, store); err != nil {
+		t.Fatalf("setup: %v", err)
+	}
+	before := store.blob
+
+	for attempt := 1; attempt <= 2; attempt++ {
+		answer, err := resolveAccount(accountRequest{Password: "not the passphrase, but close-ish"}, store)
+		if reason := AccountReason(err); reason != ReasonWrongPassphrase {
+			t.Fatalf("attempt %d: reason = %q, want %q", attempt, reason, ReasonWrongPassphrase)
+		}
+		if answer.Identity != nil || answer.Mnemonic != "" {
+			t.Fatalf("attempt %d: a wrong passphrase produced an identity anyway", attempt)
+		}
+	}
+	if store.blob != before || store.writes() != 1 {
+		t.Fatal("failed unlocks changed the stored key")
+	}
+	// And the key still works for the right passphrase — a wrong guess must not
+	// be self-destructing, however tempting that is to promise a user.
+	if _, err := resolveAccount(accountRequest{Password: testPassphrase}, store); err != nil {
+		t.Fatalf("the key stopped working for its real passphrase: %v", err)
+	}
+}
+
+// TestResolveAccount_LegacyPlaintextIsNamedAndRefused is the demand in the
+// ticket's own words: "refused with a clear message naming the file, never
+// silently overwritten or ignored".
+func TestResolveAccount_LegacyPlaintextIsNamedAndRefused(t *testing.T) {
+	const legacyPath = "/var/lib/hyfae/identity.mnemonic"
+	store := &memKeyStore{legacy: legacyPath}
+
+	_, err := resolveAccount(accountRequest{}, store)
+	if reason := AccountReason(err); reason != ReasonLegacyPlaintext {
+		t.Fatalf("reason = %q, want %q", reason, ReasonLegacyPlaintext)
+	}
+	if !strings.Contains(err.Error(), legacyPath) {
+		t.Errorf("the refusal does not name the file: %v", err)
+	}
+	// "Never silently overwritten": the refusal is the whole of what the policy
+	// does with the plaintext key. It does not read it (there is no code path
+	// that can), and it does not delete it either — deleting a user's only copy
+	// of a key, on a boot they did not ask to be destructive, is worse than
+	// leaving a file they can remove once they have sealed the words.
+	if store.writes() != 0 {
+		t.Fatal("a legacy refusal wrote to the key store")
+	}
+}
+
+// TestResolveAccount_LegacyFileSurvivesACreate: choosing "create" while an
+// unsealed key is on disk is allowed (the device may hold a new account), but
+// the answer keeps naming the old file so the UI can go on telling the user it
+// is there and unprotected. Ignored is the failure mode, not inconvenient.
+func TestResolveAccount_LegacyFileSurvivesACreate(t *testing.T) {
+	const legacyPath = "/var/lib/hyfae/identity.mnemonic"
+	store := &memKeyStore{legacy: legacyPath}
+
+	answer, err := resolveAccount(accountRequest{Password: testPassphrase, CreateAccount: true}, store)
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	if answer.LegacyPlaintext != legacyPath {
+		t.Fatalf("LegacyPlaintext = %q, want the unsealed file kept visible to the UI", answer.LegacyPlaintext)
+	}
+}
+
+func TestResolveAccount_CreateNeverReplacesAnExistingAccount(t *testing.T) {
+	store := &memKeyStore{}
+	first, err := resolveAccount(accountRequest{Password: testPassphrase, CreateAccount: true}, store)
+	if err != nil {
+		t.Fatalf("setup: %v", err)
+	}
+	before := store.blob
+
+	_, err = resolveAccount(accountRequest{Password: testPassphrase, CreateAccount: true}, store)
+	if reason := AccountReason(err); reason != ReasonAccountExists {
+		t.Fatalf("reason = %q, want %q", reason, ReasonAccountExists)
+	}
+	if store.blob != before || store.writes() != 1 {
+		t.Fatal("a second create replaced (or rewrote) the device's identity — the most destructive thing this code can do")
+	}
+	// Including when the second attempt brings a phrase to restore: "restore"
+	// onto a device that already has an account is the same collision.
+	if _, err := resolveAccount(accountRequest{Password: testPassphrase, Restore: fixtureMnemonic}, store); AccountReason(err) != ReasonAccountExists {
+		t.Fatalf("restore onto an occupied device: reason = %q, want %q", AccountReason(err), ReasonAccountExists)
+	}
+	if first.Identity == nil {
+		t.Fatal("setup produced no identity")
+	}
+}
+
+func TestResolveAccount_RestoreAdoptsTheTypedPhrase(t *testing.T) {
+	store := &memKeyStore{}
+
+	answer, err := resolveAccount(accountRequest{Password: testPassphrase, Restore: fixtureMnemonic}, store)
+	if err != nil {
+		t.Fatalf("restore: %v", err)
+	}
+	if got := answer.Identity.Signer.Pubkey(); got != fixturePubkey {
+		t.Fatalf("restored %s, want the key this phrase derives (%s)", got, fixturePubkey)
+	}
+	if store.writes() != 1 {
+		t.Fatalf("writes = %d, want 1: a restored phrase must be sealed, not kept in the clear", store.writes())
+	}
+	if strings.Contains(store.blob, fixtureMnemonic) {
+		t.Fatal("the restore path stored the phrase unsealed")
+	}
+
+	// And the next boot unlocks to the same key, which is the whole promise that
+	// typing words into a device was worth it.
+	again, err := resolveAccount(accountRequest{Password: testPassphrase}, store)
+	if err != nil {
+		t.Fatalf("unlock after restore: %v", err)
+	}
+	if again.Identity.Signer.Pubkey() != fixturePubkey {
+		t.Fatalf("unlock after restore gave %s", again.Identity.Signer.Pubkey())
+	}
+}
+
+// TestResolveAccount_RestoreRejectsGarbageWithoutEchoingIt covers both halves
+// of a mistyped phrase: the reason the screen needs, and not leaking the typed
+// words into a log line that a bug report will carry. (A half-typed phrase is
+// still somebody's key material in progress.)
+func TestResolveAccount_RestoreRejectsGarbageWithoutEchoingIt(t *testing.T) {
+	store := &memKeyStore{}
+
+	typed := "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon banana"
+	_, err := resolveAccount(accountRequest{Password: testPassphrase, Restore: typed}, store)
+	if reason := AccountReason(err); reason != ReasonBadMnemonic {
+		t.Fatalf("reason = %q, want %q", reason, ReasonBadMnemonic)
+	}
+	if strings.Contains(err.Error(), "banana") {
+		t.Errorf("the refusal echoed the typed phrase: %v", err)
+	}
+	if store.writes() != 0 {
+		t.Fatal("a rejected phrase was stored anyway")
+	}
+}
+
+func TestResolveAccount_CreateRefusesAWeakPassphrase(t *testing.T) {
+	store := &memKeyStore{}
+
+	_, err := resolveAccount(accountRequest{Password: "shorty", CreateAccount: true}, store)
+	if reason := AccountReason(err); reason != ReasonWeakPassphrase {
+		t.Fatalf("reason = %q, want %q", reason, ReasonWeakPassphrase)
+	}
+	if store.writes() != 0 {
+		t.Fatal("an account was created behind a passphrase the UI should never have accepted")
+	}
+}
+
+// TestResolveAccount_ABlobThatIsNotABlobIsNotAWrongPassphrase separates "you
+// typed the wrong thing" (re-ask) from "the file is not a key" (report it,
+// recover from the phrase). Collapsing the two would send a user with a corrupt
+// file back to a passphrase field forever.
+func TestResolveAccount_ABlobThatIsNotABlobIsNotAWrongPassphrase(t *testing.T) {
+	for name, blob := range map[string]string{
+		"plaintext":      "not a sealed key at all",
+		"wrong kdf":      `{"v":1,"kdf":"scrypt","t":2,"m":65536,"p":1,"keyLen":32,"salt":"AA==","nonce":"AA==","ct":"AA=="}`,
+		"hostile cost":   `{"v":1,"kdf":"argon2id","t":2,"m":99999999,"p":1,"keyLen":32,"salt":"AA==","nonce":"AA==","ct":"AA=="}`,
+		"empty object":   `{}`,
+		"truncated json": `{"v":1,"kd`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := resolveAccount(accountRequest{Password: testPassphrase}, &memKeyStore{blob: blob})
+			if reason := AccountReason(err); reason != ReasonCorruptKey {
+				t.Fatalf("reason = %q, want %q (err %v)", reason, ReasonCorruptKey, err)
+			}
+		})
+	}
+}
+
+func TestResolveAccount_AStoreThatWillNotReadIsNotTheUsersFault(t *testing.T) {
+	_, err := resolveAccount(accountRequest{Password: testPassphrase}, &memKeyStore{loadErr: errors.New("i/o error")})
+	if reason := AccountReason(err); reason != ReasonStorage {
+		t.Fatalf("reason = %q, want %q", reason, ReasonStorage)
+	}
+}
+
+// TestAccountReasonDefaultsToStrayErrors is the contract the ABI's Reason field
+// depends on: every boot failure carries a reason, including the ones that
+// predate this ticket, so a screen never branches on an empty string.
+func TestAccountReasonDefaultsToStrayErrors(t *testing.T) {
+	if got := AccountReason(errors.New("something else entirely")); got != ReasonStorage {
+		t.Fatalf("AccountReason(stray) = %q, want %q", got, ReasonStorage)
+	}
+	if got := AccountReason(nil); got != ReasonStorage {
+		t.Fatalf("AccountReason(nil) = %q, want %q", got, ReasonStorage)
+	}
+	// Wrapped, too: initFailed wraps before the ABI reads it.
+	wrapped := errors.Join(errors.New("context"), accountFail(ReasonLocked, "hyfae: sealed"))
+	if got := AccountReason(wrapped); got != ReasonLocked {
+		t.Fatalf("AccountReason(wrapped accountError) = %q, want %q", got, ReasonLocked)
+	}
+}
+
+// TestReasonValuesAreStableStrings pins the wire vocabulary. Dart branches on
+// these exact strings, so renaming one is a cross-language change, and a typo
+// here would look like a screen that never appears.
+func TestReasonValuesAreStableStrings(t *testing.T) {
+	for reason, want := range map[string]string{
+		ReasonNoAccount:       "no-account",
+		ReasonLocked:          "locked",
+		ReasonWrongPassphrase: "wrong-passphrase",
+		ReasonLegacyPlaintext: "legacy-plaintext",
+		ReasonAccountExists:   "account-exists",
+		ReasonWeakPassphrase:  "weak-passphrase",
+		ReasonBadMnemonic:     "bad-mnemonic",
+		ReasonCorruptKey:      "corrupt-key",
+		ReasonStorage:         "storage",
+	} {
+		if reason != want {
+			t.Errorf("reason constant = %q, want %q", reason, want)
+		}
+	}
+}

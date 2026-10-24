@@ -13,7 +13,6 @@ package main
 
 import (
 	"encoding/json"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -26,9 +25,19 @@ func TestInitEngineReportsAStoreThatWillNotOpen(t *testing.T) {
 	// device. dataDir stays writable so the identity stage succeeds and the
 	// failure lands where the assertion says it lands.
 	dir := t.TempDir()
-	config, err := json.Marshal(map[string]string{
-		"dataDir": dir,
-		"dbDsn":   filepath.Join(dir, "no-such-directory", "hyfae_v3.db"),
+	// The account first, and deliberately outside the config under test: since
+	// user-testing ticket 05 boot resolves the key before it opens the store, so
+	// without an account here this test would fail one stage earlier and assert
+	// nothing about the store. (On the js build this pre-step cannot persist,
+	// which is why this file's assertions run on the tiers that own a data
+	// directory — the js build only has to keep compiling it.)
+	if _, err := accountFor(engineConfigSpec{DataDir: dir, CreateAccount: true, Password: testPassphrase}); err != nil {
+		t.Fatalf("setup: create the account: %v", err)
+	}
+	config, err := json.Marshal(map[string]any{
+		"dataDir":  dir,
+		"dbDsn":    filepath.Join(dir, "no-such-directory", "hyfae_v3.db"),
+		"password": testPassphrase,
 	})
 	if err != nil {
 		t.Fatalf("marshal config: %v", err)
@@ -46,6 +55,12 @@ func TestInitEngineReportsAStoreThatWillNotOpen(t *testing.T) {
 	if failure.Stage != "store" {
 		t.Errorf("stage = %q, want %q", failure.Stage, "store")
 	}
+	// The reason, which ticket 05 added: a store failure must not read to the
+	// screen as anything about the passphrase. This is the case AccountReason's
+	// default exists for — a failure with no account error inside it.
+	if failure.Reason != ReasonStorage {
+		t.Errorf("reason = %q, want %q", failure.Reason, ReasonStorage)
+	}
 	// The message is the verbatim engine text: what a report pastes, and the
 	// reason it travels at all is that no screen can reconstruct it locally.
 	if !strings.Contains(failure.Message, "store") {
@@ -53,16 +68,17 @@ func TestInitEngineReportsAStoreThatWillNotOpen(t *testing.T) {
 	}
 }
 
-func TestInitEngineReportsAnIdentityItCannotRead(t *testing.T) {
-	// The user-facing half of ticket 05's custody work starts here: a key
-	// that cannot be read has to be distinguishable from a store that cannot
-	// be opened, because the two call for different actions (recover the key
-	// versus free up the device), and the stage word is what distinguishes
-	// them on the screen.
+// TestInitEngineReportsTheAccountStageSeparately covers the half of ticket 05
+// that the ABI carries: a boot that could not produce a key says so with stage
+// "identity" AND a reason, because "identity" alone cannot tell a screen whether
+// to ask for a passphrase, offer to create an account, or name a legacy file it
+// will not read. The reason values themselves are exercised against the policy
+// in account_test.go and against a real key file in identity_other_test.go; what
+// is pinned here is that the field survives the trip through
+// hy_last_error_json, which is where a renamed or dropped field would silently
+// turn every lock screen into a generic error screen.
+func TestInitEngineReportsTheAccountStageSeparately(t *testing.T) {
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "identity.mnemonic"), []byte("this is not a mnemonic"), 0o600); err != nil {
-		t.Fatalf("seed identity file: %v", err)
-	}
 	config, err := json.Marshal(map[string]string{"dataDir": dir})
 	if err != nil {
 		t.Fatalf("marshal config: %v", err)
@@ -70,13 +86,17 @@ func TestInitEngineReportsAnIdentityItCannotRead(t *testing.T) {
 
 	initErr := InitEngine(string(config))
 	if initErr == nil {
-		t.Fatal("InitEngine accepted an identity it cannot parse")
+		t.Fatal("InitEngine booted a device that has no account")
 	}
-	if !strings.Contains(initErr.Error(), "identity") {
-		t.Errorf("returned error %q does not name the failing stage", initErr)
-	}
-	if failure := decodeLastInitError(t); failure.Stage != "identity" {
+	failure := decodeLastInitError(t)
+	if failure.Stage != "identity" {
 		t.Errorf("stage = %q, want %q", failure.Stage, "identity")
+	}
+	if failure.Reason != ReasonNoAccount {
+		t.Errorf("reason = %q, want %q", failure.Reason, ReasonNoAccount)
+	}
+	if !strings.Contains(failure.Message, "no account") {
+		t.Errorf("message %q does not say what went wrong in words a report can carry", failure.Message)
 	}
 }
 
@@ -85,12 +105,26 @@ func TestInitEngineClearsThePreviousFailureOnSuccess(t *testing.T) {
 	// retries, and the retry succeeds. A screen reading the LAST failure
 	// would then tell them about a problem they no longer have, so
 	// InitEngine clears the record before anything in it can fail.
-	failed := filepath.Join(t.TempDir(), "missing", "hyfae_v3.db")
-	if err := InitEngine(`{"dbDsn":` + jsonQuote(failed) + `}`); err == nil {
+	// A data directory that exists and holds an account, and a DSN inside it
+	// that cannot be created: the failure has to land on the store stage, which
+	// it only can since ticket 05 if the key stage passed first. An empty config
+	// (the version of this test before accounts) now fails at "identity"
+	// instead, which would leave this test asserting the wrong stage on a green
+	// run.
+	dir := t.TempDir()
+	if _, err := accountFor(engineConfigSpec{DataDir: dir, CreateAccount: true, Password: testPassphrase}); err != nil {
+		t.Fatalf("setup: create the account: %v", err)
+	}
+	failed := filepath.Join(dir, "missing", "hyfae_v3.db")
+	bad, err := json.Marshal(map[string]any{"dataDir": dir, "dbDsn": failed, "password": testPassphrase})
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	if err := InitEngine(string(bad)); err == nil {
 		t.Fatal("setup: expected the unopenable store to fail")
 	}
-	if decodeLastInitError(t).Stage == "" {
-		t.Fatal("setup: expected a recorded failure before the good boot")
+	if failure := decodeLastInitError(t); failure.Stage != "store" {
+		t.Fatalf("setup: stage = %q, want the failure to land on the store", failure.Stage)
 	}
 
 	ch, _ := setupTestEngine(t)

@@ -1,0 +1,394 @@
+//go:build !js
+
+package main
+
+// The native half of user-testing ticket 05: what a sealed key looks like on a
+// filesystem, and what the composition root does when the filesystem also holds
+// an older, unsealed one.
+//
+// Tagged, because the browser twin has no filesystem to inspect — its half is
+// the config in and the global out, exercised by the policy tests in
+// account_test.go and, at the tier boundary, by the wasm widget tests.
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"nod3zer0/hyfae-v2/backend/pkg/sealedkey"
+)
+
+// TestAccountFor_PersistsTheSameIdentityAcrossBoots is what
+// TestLoadOrGenerateIdentity_PersistsAcrossCalls asserted before keys were
+// sealed; the property did not change, the path to it did — the second boot
+// brings a passphrase and no create flag, which is what an app launch looks
+// like.
+func TestAccountFor_PersistsTheSameIdentityAcrossBoots(t *testing.T) {
+	dir := t.TempDir()
+
+	first, err := accountFor(engineConfigSpec{DataDir: dir, CreateAccount: true, Password: testPassphrase})
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	second, err := accountFor(engineConfigSpec{DataDir: dir, Password: testPassphrase})
+	if err != nil {
+		t.Fatalf("unlock: %v", err)
+	}
+
+	if first.Identity.Signer.Pubkey() != second.Identity.Signer.Pubkey() {
+		t.Fatalf("pubkeys differ across boots (%s vs %s), want the sealed key reloaded rather than a fresh identity generated each launch",
+			first.Identity.Signer.Pubkey(), second.Identity.Signer.Pubkey())
+	}
+
+	// And a second device — read as a second data directory, which is the only
+	// isolation this tier has — gets its own key.
+	other, err := accountFor(engineConfigSpec{DataDir: t.TempDir(), CreateAccount: true, Password: testPassphrase})
+	if err != nil {
+		t.Fatalf("create (other dir): %v", err)
+	}
+	if other.Identity.Signer.Pubkey() == first.Identity.Signer.Pubkey() {
+		t.Fatal("two separate, empty data directories produced the same identity — mnemonics are not random, or a fixture leaked")
+	}
+}
+
+// TestSealedKeyFileIsOwnerReadableAndCarriesNoPhrase checks the two things a
+// file can actually get wrong here: who can read it, and what is in it.
+func TestSealedKeyFileIsOwnerReadableAndCarriesNoPhrase(t *testing.T) {
+	dir := t.TempDir()
+
+	answer, err := accountFor(engineConfigSpec{DataDir: dir, CreateAccount: true, Password: testPassphrase})
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+
+	path := filepath.Join(dir, sealedKeyFileName)
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatalf("the account was not written where this build says it writes it (%s): %v", path, err)
+	}
+	if mode := info.Mode().Perm(); mode != 0o600 {
+		t.Errorf("mode = %o, want 0600 — this file is the account, once sealed by a passphrase that can be guessed", mode)
+	}
+	if info.Mode().Perm()&0o077 != 0 {
+		t.Errorf("mode %o grants group or other access", info.Mode().Perm())
+	}
+
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read back: %v", err)
+	}
+	if strings.Contains(string(raw), answer.Mnemonic) {
+		t.Fatal("the file on disk contains the recovery phrase")
+	}
+	if _, err := sealedkey.Open(string(raw), testPassphrase); err != nil {
+		t.Fatalf("what was written does not open with the passphrase it was sealed under: %v", err)
+	}
+}
+
+// TestPersistCreatesTheDirectoryOwnerOnly covers the half the test above cannot:
+// t.TempDir() exists before the store runs, so only a store that has to build
+// its own directory can be caught choosing 0755 for it.
+func TestPersistCreatesTheDirectoryOwnerOnly(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "nested", "hyfae-data")
+
+	if err := newFileKeyStore(dir).Persist(`{"v":1}`); err != nil {
+		t.Fatalf("Persist into a missing directory: %v", err)
+	}
+	info, err := os.Stat(dir)
+	if err != nil {
+		t.Fatalf("stat: %v", err)
+	}
+	if mode := info.Mode().Perm(); mode != 0o700 {
+		t.Errorf("created data directory with mode %o, want 0700", mode)
+	}
+}
+
+// TestFileKeyStore_WriteLeavesNoTempFile is the cheap half of atomicity — the
+// half a test can see. The other half (a crash between write and rename never
+// installs a truncated key) is the reason for the temp+rename at all and is
+// argued in Persist's comment rather than simulated here: nothing in a unit test
+// can kill the process mid-call.
+func TestFileKeyStore_WriteLeavesNoTempFile(t *testing.T) {
+	dir := t.TempDir()
+	store := newFileKeyStore(dir)
+
+	for i := 0; i < 3; i++ {
+		if err := store.Persist(`{"v":1,"note":"revision"}`); err != nil {
+			t.Fatalf("Persist %d: %v", i, err)
+		}
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("read dir: %v", err)
+	}
+	if len(entries) != 1 {
+		names := make([]string, 0, len(entries))
+		for _, e := range entries {
+			names = append(names, e.Name())
+		}
+		t.Fatalf("data directory holds %v, want exactly the sealed key: a leftover .tmp is a key write that did not finish", names)
+	}
+	if got, _ := store.Load(); got != `{"v":1,"note":"revision"}` {
+		t.Fatalf("Load = %q after three writes, want the last one", got)
+	}
+}
+
+// TestFileKeyStore_LegacyNamesTheFileWithoutReadingIt pins the refusal's
+// precondition: the path is reported because a file is there and non-empty, and
+// the bytes are never consulted — so a refusal cannot depend on being able to
+// parse (or survive) the very key it declines to use.
+func TestFileKeyStore_LegacyNamesTheFileWithoutReadingIt(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, legacyMnemonicFileName)
+	const contents = "this is not a mnemonic, and this build must never find out"
+	if err := os.WriteFile(path, []byte(contents), 0o600); err != nil {
+		t.Fatalf("seed legacy file: %v", err)
+	}
+
+	store := newFileKeyStore(dir)
+	if got := store.Legacy(); got != path {
+		t.Fatalf("Legacy() = %q, want %q", got, path)
+	}
+
+	// An empty leftover is not a key. Without this, a file created by an
+	// interrupted first boot would lock a fresh device out of its own setup
+	// screen with a message about a key that holds nothing.
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatalf("truncate legacy file: %v", err)
+	}
+	if got := newFileKeyStore(dir).Legacy(); got != "" {
+		t.Fatalf("Legacy() = %q for an empty file, want \"\" — a zero-length leftover is not an account", got)
+	}
+}
+
+// TestAccountFor_RefusesALegacyKeyAndLeavesItAlone is the ticket's demand
+// exercised against the real file rather than the fake store: booting a device
+// that still holds the pre-ticket-05 plaintext key must stop, name the path, and
+// change nothing.
+func TestAccountFor_RefusesALegacyKeyAndLeavesItAlone(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, legacyMnemonicFileName)
+	if err := os.WriteFile(path, []byte(fixtureMnemonic), 0o600); err != nil {
+		t.Fatalf("seed legacy file: %v", err)
+	}
+
+	_, err := accountFor(engineConfigSpec{DataDir: dir})
+	if reason := AccountReason(err); reason != ReasonLegacyPlaintext {
+		t.Fatalf("reason = %q, want %q", reason, ReasonLegacyPlaintext)
+	}
+	if !strings.Contains(err.Error(), path) {
+		t.Errorf("the refusal does not name the file a user has to act on: %v", err)
+	}
+
+	raw, readErr := os.ReadFile(path)
+	if readErr != nil {
+		t.Fatalf("the legacy file disappeared: %v", readErr)
+	}
+	if string(raw) != fixtureMnemonic {
+		t.Error("the legacy file was modified")
+	}
+	if _, statErr := os.Stat(filepath.Join(dir, sealedKeyFileName)); statErr == nil {
+		t.Error("a refused boot created a sealed key next to the one it refused to adopt")
+	}
+}
+
+// TestAccountFor_IgnoresKeyMaterialInTheConfigOnNative is the reason
+// identity_other.go has always given for ignoring the config, kept honest now
+// that the config carries three kinds of key material instead of one: the file
+// under DataDir is the only source of this device's account, so a caller cannot
+// smuggle in a different one — and, more usefully, a bug in the browser-tier
+// plumbing cannot make a native build adopt a key it was never given authority
+// over.
+func TestAccountFor_IgnoresKeyMaterialInTheConfigOnNative(t *testing.T) {
+	dir := t.TempDir()
+
+	// A perfectly usable sealed blob, offered through the config to an empty
+	// device. Native must say "no account here", not "welcome back".
+	sealed, err := sealedkey.Seal(fixtureMnemonic, testPassphrase)
+	if err != nil {
+		t.Fatalf("seal fixture: %v", err)
+	}
+	_, err = accountFor(engineConfigSpec{DataDir: dir, Password: testPassphrase, SealedKey: sealed})
+	if reason := AccountReason(err); reason != ReasonNoAccount {
+		t.Fatalf("reason = %q, want %q (the config is not this tier's storage)", reason, ReasonNoAccount)
+	}
+
+	// Same for a phrase in the mnemonic field, including on the create path:
+	// create means "generate", never "adopt whatever the host was holding".
+	answer, err := accountFor(engineConfigSpec{DataDir: dir, CreateAccount: true, Password: testPassphrase, Mnemonic: fixtureMnemonic})
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	if answer.Identity.Signer.Pubkey() == fixturePubkey {
+		t.Fatal("a native create adopted the config's mnemonic — the second source of truth this file exists to prevent")
+	}
+}
+
+// TestAccountFor_AKeyFileThatWillNotReadIsAStorageFailure keeps a filesystem
+// problem out of the passphrase vocabulary: a key that cannot be read must not
+// send the user to a field they will type correctly forever.
+func TestAccountFor_AKeyFileThatWillNotReadIsAStorageFailure(t *testing.T) {
+	dir := t.TempDir()
+	// A directory where a file belongs: ReadFile fails with EISDIR, which is
+	// not "not found" and so must not be reported as an empty device.
+	if err := os.Mkdir(filepath.Join(dir, sealedKeyFileName), 0o700); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+
+	_, err := accountFor(engineConfigSpec{DataDir: dir, Password: testPassphrase})
+	if reason := AccountReason(err); reason != ReasonStorage {
+		t.Fatalf("reason = %q, want %q", reason, ReasonStorage)
+	}
+}
+
+// TestResealAccount_ChangesThePassphraseAndNothingElse is the password change:
+// the account must survive it, the old passphrase must stop working, and the
+// native tier must hand nothing back (there is no host that needs the blob -
+// the file is the storage, and it was just rewritten).
+func TestResealAccount_ChangesThePassphraseAndNothingElse(t *testing.T) {
+	dir := t.TempDir()
+	const newPassphrase = "an entirely different set of words"
+
+	first, err := accountFor(engineConfigSpec{DataDir: dir, CreateAccount: true, Password: testPassphrase})
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+
+	handBack, err := resealAccount(dir, first.Mnemonic, newPassphrase)
+	if err != nil {
+		t.Fatalf("re-seal: %v", err)
+	}
+	if handBack != "" {
+		t.Errorf("native re-seal handed back %q, want \"\": this tier stores its own key", handBack)
+	}
+
+	after, err := accountFor(engineConfigSpec{DataDir: dir, Password: newPassphrase})
+	if err != nil {
+		t.Fatalf("unlock with the new passphrase: %v", err)
+	}
+	if after.Identity.Signer.Pubkey() != first.Identity.Signer.Pubkey() {
+		t.Fatalf("a password change changed the identity (%s -> %s) — it re-seals a key, it does not replace it",
+			first.Identity.Signer.Pubkey(), after.Identity.Signer.Pubkey())
+	}
+
+	if _, err := accountFor(engineConfigSpec{DataDir: dir, Password: testPassphrase}); AccountReason(err) != ReasonWrongPassphrase {
+		t.Fatalf("the old passphrase still opens the account: %v", err)
+	}
+
+	// The old blob is gone, not appended to: two live envelopes for one account
+	// is how a "changed" password keeps working under the old phrase.
+	raw, err := os.ReadFile(filepath.Join(dir, sealedKeyFileName))
+	if err != nil {
+		t.Fatalf("read key file: %v", err)
+	}
+	if _, _, _, err := sealedkey.Params(string(raw)); err != nil {
+		t.Fatalf("the installed blob is not a sealed key: %v", err)
+	}
+}
+
+func TestResealAccount_RefusesAWeakPassphraseWithoutTouchingTheFile(t *testing.T) {
+	dir := t.TempDir()
+	answer, err := accountFor(engineConfigSpec{DataDir: dir, CreateAccount: true, Password: testPassphrase})
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	before, err := os.ReadFile(filepath.Join(dir, sealedKeyFileName))
+	if err != nil {
+		t.Fatalf("read key file: %v", err)
+	}
+
+	if _, err := resealAccount(dir, answer.Mnemonic, "short"); AccountReason(err) != ReasonWeakPassphrase {
+		t.Fatalf("reason = %q, want %q", AccountReason(err), ReasonWeakPassphrase)
+	}
+	after, err := os.ReadFile(filepath.Join(dir, sealedKeyFileName))
+	if err != nil {
+		t.Fatalf("read key file after the refusal: %v", err)
+	}
+	if string(after) != string(before) {
+		t.Fatal("a refused password change rewrote the key")
+	}
+	if _, err := accountFor(engineConfigSpec{DataDir: dir, Password: testPassphrase}); err != nil {
+		t.Fatalf("the account stopped opening with its real passphrase: %v", err)
+	}
+}
+
+// TestSealedKeyFileNameIsNotTheLegacyOne guards the one collision that would be
+// silent in every test above: if the two names ever became the same string, the
+// refusal to read a plaintext key would be a refusal to read the account.
+func TestSealedKeyFileNameIsNotTheLegacyOne(t *testing.T) {
+	if sealedKeyFileName == legacyMnemonicFileName {
+		t.Fatal("the sealed key and the legacy plaintext key share a file name")
+	}
+	if !strings.HasSuffix(sealedKeyFileName, ".json") {
+		t.Errorf("sealed key file %q does not look like the JSON envelope it holds", sealedKeyFileName)
+	}
+}
+
+// TestLegacyMnemonicFileNameIsWhatAlreadyShips pins the old name to the string
+// existing installs wrote. A rename here would make the refusal stop finding the
+// file it exists to refuse, and the loss would be invisible: the app would just
+// offer a fresh account on a device that has one.
+func TestLegacyMnemonicFileNameIsWhatAlreadyShips(t *testing.T) {
+	if legacyMnemonicFileName != "identity.mnemonic" {
+		t.Fatalf("legacy file name = %q, want \"identity.mnemonic\" — this is what pre-ticket-05 builds wrote", legacyMnemonicFileName)
+	}
+}
+
+// TestInitEngineBootsAnAccountAndDropsItOnShutdown covers the lifecycle claim
+// the ticket makes: an engine comes up behind a passphrase, and logging out
+// (ShutdownEngine) takes the opened phrase with it, so the same data directory
+// needs the passphrase again.
+func TestInitEngineBootsAnAccountAndDropsItOnShutdown(t *testing.T) {
+	dir := t.TempDir()
+	config, err := json.Marshal(map[string]any{
+		"dataDir":       dir,
+		"createAccount": true,
+		"password":      testPassphrase,
+	})
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	if err := InitEngine(string(config)); err != nil {
+		t.Fatalf("InitEngine: %v", err)
+	}
+	opened := currentAccount.Mnemonic
+	if opened == "" {
+		t.Fatal("a booted engine holds no opened account")
+	}
+	t.Cleanup(ShutdownEngine)
+
+	ShutdownEngine()
+	if currentAccount.Mnemonic != "" || currentAccount.Identity != nil {
+		t.Fatal("the opened account survived ShutdownEngine — logout would leave a signer reachable in this process")
+	}
+
+	// And the device is locked again rather than empty: the reason a second boot
+	// without a passphrase gives is "locked", which is what the lock screen
+	// branches on.
+	retry, err := json.Marshal(map[string]any{"dataDir": dir})
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	if err := InitEngine(string(retry)); err == nil {
+		t.Fatal("InitEngine booted a sealed key with no passphrase")
+	} else if reason := AccountReason(err); reason != ReasonLocked {
+		t.Fatalf("reason = %q, want %q", reason, ReasonLocked)
+	}
+
+	// With the passphrase it comes back, as the same identity. Note the config
+	// has to drop createAccount: the device now has an account, and the policy
+	// refuses to create over it (which is the same refusal this test's earlier
+	// boot relied on, seen from the other side).
+	unlocked, err := json.Marshal(map[string]any{"dataDir": dir, "password": testPassphrase})
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	if err := InitEngine(string(unlocked)); err != nil {
+		t.Fatalf("re-init with the passphrase: %v", err)
+	}
+	if currentAccount.Mnemonic != opened {
+		t.Fatal("the reopened account is a different identity than the one that booted first")
+	}
+}

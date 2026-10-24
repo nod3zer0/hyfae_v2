@@ -15,7 +15,6 @@ import (
 	"github.com/nbd-wtf/go-nostr"
 
 	v3engine "nod3zer0/hyfae-v2/backend/pkg/v3/engine"
-	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 	v3follow "nod3zer0/hyfae-v2/backend/pkg/v3/modules/follow"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/media"
@@ -93,6 +92,15 @@ var (
 	// run outside InitEngine's own scope (replanNetPump building the
 	// follow-scoped posts sub) but still inside the cycle.
 	selfPubkey string
+	// currentAccount is this init cycle's opened account: the identity every
+	// module signs with, plus the recovery phrase the identity module reveals
+	// on request and re-seals on a password change (user-testing ticket 05).
+	// It is the decrypted half of the key, so it exists exactly as long as the
+	// engine that needs it — shutdownLocked drops it, which is what makes
+	// "log out" more than a flag: the phrase, and with it the ability to sign,
+	// stops being reachable in this process. Guarded by lifecycleMu like the
+	// rest of this block.
+	currentAccount accountAnswer
 	// netPumpMarks is this cycle's pump cursors: where each watermarked
 	// stream last read to, shared by every stand of the cycle's pump
 	// (the first one and each replan) so a replan resumes where the
@@ -196,8 +204,10 @@ func InitEngine(configJSON string) error {
 	defer lifecycleMu.Unlock()
 
 	// Cleared before anything can fail, so hy_last_error_json never reports a
-	// stale failure after a successful re-init.
+	// stale failure — or a stale reason for one — after a successful re-init.
 	lastInitErr = nil
+	lastInitStage = ""
+	lastInitReason = ""
 
 	if eng != nil {
 		// A second hy_init before hy_shutdown must not silently orphan
@@ -209,13 +219,20 @@ func InitEngine(configJSON string) error {
 	var config engineConfigSpec
 	_ = json.Unmarshal([]byte(configJSON), &config)
 
-	id, err := identityFor(config)
+	account, err := accountFor(config)
 	if err != nil {
 		// Named "identity" because it calls for a different user action than
 		// the store failure below: this one is a key that cannot be read or
 		// generated, and the answer is account recovery, not freeing disk.
+		// InitFailure.Reason carries the half the lock screen branches on
+		// (locked, wrong passphrase, no account, a legacy plaintext key).
 		return initFailed("identity", err)
 	}
+	// The opened account, kept for the identity module's own ops (state,
+	// reveal, change password) and dropped again on every path that does not
+	// end with a running engine — see forgetAccount.
+	currentAccount = account
+	id := account.Identity
 	selfPubkey = id.Signer.Pubkey()
 
 	dbDsn := config.DbDsn
@@ -230,6 +247,8 @@ func InitEngine(configJSON string) error {
 		sqlstore.WithLocalPubkey(id.Signer.Pubkey()),
 	)
 	if err != nil {
+		// A node that never came up has no business holding an open key.
+		forgetAccount()
 		return initFailed("store", err)
 	}
 	store = s
@@ -365,6 +384,7 @@ func InitEngine(configJSON string) error {
 		v3engine.WithNotifier(sinkNotifier{localPubkey: id.Signer.Pubkey(), store: store.Notifications()}),
 	)
 	if err != nil {
+		forgetAccount()
 		return initFailed("engine", err)
 	}
 	eng = e
@@ -573,42 +593,72 @@ func InitEngine(configJSON string) error {
 // lifecycleMu, the lock InitEngine already holds, so a reader cannot interleave
 // with an init in progress and see a half-written failure.
 var (
-	lastInitErr   error
-	lastInitStage string
+	lastInitErr    error
+	lastInitStage  string
+	lastInitReason string
 )
+
+// forgetAccount drops the decrypted account. Called on every path that opened a
+// key and then did not end up with a running engine, and from shutdownLocked.
+//
+// It clears the Go-side reference; it cannot promise the bytes are gone from
+// RAM, which Go gives no way to promise (the same honesty sealedkey.zero
+// states). What it does buy is the property the ticket asks for: after a
+// shutdown nothing in this process can still sign, or show the phrase, because
+// nothing holds the object that knows it.
+func forgetAccount() {
+	currentAccount = accountAnswer{}
+}
 
 // initFailed records a boot failure for hy_last_error_json and returns it for
 // the Go callers. The stage name leads the message because that is the half the
 // user can act on: "identity" points at the key, "store" at the data directory,
 // "engine" at a wiring bug worth reporting.
+//
+// The reason is derived rather than passed: an account failure carries its own
+// (account.go attached it), and everything else is "storage" — the one word that
+// tells a screen "this is not about your passphrase, and the user cannot fix it
+// by typing".
 func initFailed(stage string, err error) error {
 	wrapped := fmt.Errorf("hyfae: %s: %w", stage, err)
 	lastInitErr = wrapped
 	lastInitStage = stage
+	lastInitReason = AccountReason(err)
+	// The verbatim message stays in the log because it is what a bug report
+	// needs; it never contains the passphrase, which no path here prints (the
+	// account errors are written without it, and redactedConfigJSON blanks the
+	// config before the wasm tier logs one).
 	log.Printf("hyfae: engine init failed: %v", wrapped)
 	return wrapped
 }
 
 // InitFailure is the last boot failure in the shape the ABI carries: the stage
-// that failed and the full message. The stage travels separately because the
-// two halves serve different readers — the UI branches on the stage to pick the
-// explanation it shows (and localizes it), while the message is the verbatim
-// text to paste into a bug report.
+// that failed, the reason within it, and the full message. The stage travels
+// separately because the two halves serve different readers — the UI branches on
+// the stage to pick the explanation it shows (and localizes it), while the
+// message is the verbatim text to paste into a bug report.
+//
+// Reason is the same split one level down, added for user-testing ticket 05:
+// "identity" alone cannot tell a lock screen to ask for a passphrase, tell the
+// create screen to appear, or tell a legacy plaintext key to be named and left
+// alone, and those four cases are exactly what a first-run user hits. See the
+// Reason* constants in account.go for the values.
 type InitFailure struct {
 	Stage   string `json:"stage,omitempty"`
+	Reason  string `json:"reason,omitempty"`
 	Message string `json:"message,omitempty"`
 }
 
 // LastInitErrorJSON is the payload hy_last_error_json returns on both tiers:
 // the encoding of LastInitFailure, or "{}" when the last boot succeeded (or
-// never ran). Marshaling a two-string struct cannot fail; the fallback is there
+// never ran). Marshaling three strings cannot fail; the fallback is there
 // so the call a caller uses to find out what went wrong can never be the thing
 // that goes wrong.
 func LastInitErrorJSON() string {
 	lifecycleMu.Lock()
 	failure := InitFailure{}
 	if lastInitErr != nil {
-		failure = InitFailure{Stage: lastInitStage, Message: lastInitErr.Error()}
+		failure = InitFailure{Stage: lastInitStage, Reason: lastInitReason, Message: lastInitErr.Error()}
 	}
 	lifecycleMu.Unlock()
 
@@ -1420,9 +1470,11 @@ func standPump(
 	}()
 }
 
-// engineConfigSpec is InitEngine's configuration wire shape. Mnemonic
+// engineConfigSpec is InitEngine's configuration wire shape. SealedKey
 // and DbDsn exist for hosts with no writable filesystem — see
-// identityFor and NewStore below.
+// accountFor and NewStore below. The four account fields (Password,
+// CreateAccount, Restore, SealedKey) are user-testing ticket 05's, and the
+// secret-bearing ones are blanked before a config is ever logged.
 type engineConfigSpec struct {
 	DataDir string `json:"dataDir"`
 	// MediaCacheBudgetMB overrides the default media cache ceiling
@@ -1443,15 +1495,40 @@ type engineConfigSpec struct {
 	// standing pump stands, so a hermetic test engine dials nothing.
 	// Production never sets it.
 	DisableBootstrapRelays bool `json:"disableBootstrapRelays"`
-	// Mnemonic carries a persisted identity into the engine from
-	// hosts with no writable filesystem — the browser tier's worker
-	// pre-loads it from IndexedDB and passes it here, because
-	// InitEngine is synchronous and cannot await a storage read
-	// itself. A fresh identity generated on the js build is handed
-	// back the same way (see identity_js.go); native builds ignore
-	// this field entirely — their identities live in
-	// DataDir/identity.mnemonic.
+	// Mnemonic is the browser tier's LEGACY plaintext key, and this build
+	// refuses it. It used to carry the identity into the engine — the worker
+	// pre-loaded it from IndexedDB because InitEngine is synchronous and cannot
+	// await a storage read itself. Since user-testing ticket 05 the phrase is
+	// sealed (pkg/sealedkey) and what arrives here instead is SealedKey below.
+	// The field stays, and is still read, for exactly one purpose: a host that
+	// sends it is running older web assets against a newer engine, and naming
+	// that key in a refusal is better than the alternative — generating a fresh
+	// identity and orphaning the account whose posts are already on relays.
+	// Native builds ignore it; their legacy key was a file, which
+	// fileKeyStore.Legacy finds by name.
 	Mnemonic string `json:"mnemonic"`
+	// Password is the passphrase that opens (or creates) this device's sealed
+	// key — user-testing ticket 05. It travels through the config because
+	// InitEngine is synchronous: the tiers that would have to ask a human for
+	// it asynchronously ask before calling hy_init, and the lock screen is the
+	// screen that comes up when this field is empty and a key needs opening.
+	// Never logged: redactedConfigJSON blanks it on the wasm tier, and nothing
+	// else prints a config.
+	Password string `json:"password"`
+	// CreateAccount asks for a brand-new key, sealed under Password. The only
+	// path that generates, and it refuses outright when this device already has
+	// an account (see resolveAccount) rather than replacing it.
+	CreateAccount bool `json:"createAccount"`
+	// Restore is a recovery phrase the user typed, adopted as this device's
+	// account and sealed under Password. It is the only way a legacy plaintext
+	// key — the file, or the IndexedDB entry above — becomes an account.
+	Restore string `json:"restore"`
+	// SealedKey is the js tier's pre-loaded envelope: read out of IndexedDB by
+	// the worker host before init, for the same synchronous reason the plaintext
+	// key was passed that way. A newly sealed key leaves the same way, through
+	// the hyfaeNewSealedKey global (identity_js.go). Native builds ignore it and
+	// read DataDir/identity.sealed.json.
+	SealedKey string `json:"sealedKey"`
 	// IdentityMode selects between the local-key identity ("local",
 	// the default) and the browser extension identity ("extension",
 	// ADR 0027/NIP-07: the engine signs and encrypts through
@@ -1465,17 +1542,17 @@ type engineConfigSpec struct {
 	Pubkey string `json:"pubkey"`
 }
 
-// identityFor is the build-tagged identity seam: the native twin
-// (identity_other.go) loads or generates DataDir/identity.mnemonic; the
-// js twin (identity_js.go) restores the worker-passed mnemonic or
-// generates a fresh one and hands it back through a JS global, or —
-// when the config selects the extension identity (ADR 0027) — returns
-// the extension signer bridging to window.nostr. Both keep
-// pkg/v3/identity storage-free — this composition root is its
-// caller-side persistence, per that package's own contract.
-func identityFor(config engineConfigSpec) (*identity.Identity, error) {
-	return loadOrGenerateIdentity(config.DataDir, config.Mnemonic, config.IdentityMode, config.Pubkey)
-}
+// accountFor (called below, at the one place boot needs an identity) is the
+// build-tagged account seam: the native twin (identity_other.go) opens
+// DataDir/identity.sealed.json with the config's passphrase; the js twin
+// (identity_js.go) opens the envelope the worker pre-loaded from IndexedDB, or —
+// when the config selects the extension identity (ADR 0027) — returns the
+// extension signer bridging to window.nostr. The policy those two share
+// (account.go) is what decides "locked" from "no account" from "wrong
+// passphrase" from "a plaintext key we will not read", so the primary tier and
+// the disk tiers cannot answer those questions differently. Both twins keep
+// pkg/v3/identity storage-free — this composition root is its caller-side
+// persistence, per that package's own contract.
 
 // newNetworkPublisher builds the real relay-connected messaging.Publisher
 // every module's Context.Publish/Seal sends through: a day-zero
@@ -1859,6 +1936,11 @@ func shutdownLocked() {
 	netFollows = nil
 	netNotes = nil
 	selfPubkey = ""
+	// Logging out is this line, not a flag: the engine is gone above, every
+	// module's cached pubkey with it, and now the opened key is unreachable too
+	// (user-testing ticket 05). What remains on disk is the sealed envelope,
+	// which needs the passphrase again to mean anything.
+	forgetAccount()
 	if store != nil {
 		store.Close()
 		store = nil

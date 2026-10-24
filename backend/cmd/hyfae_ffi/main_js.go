@@ -19,7 +19,6 @@
 package main
 
 import (
-	"encoding/json"
 	"log"
 	"sync"
 
@@ -57,28 +56,6 @@ func drainEvents() []string {
 	events := eventQueue
 	eventQueue = nil
 	return events
-}
-
-// redactedConfigJSON renders the init config for logging with
-// Mnemonic blanked — the identity is never logged (see identity_js.go's
-// contract: never logged, never sent over the network), and a raw
-// config print of the worker's init message would break it. Parsed
-// through engineConfigSpec rather than string surgery so a future
-// config field cannot slip through unredacted by accident; an
-// unparseable config logs as "<unparseable>" (InitEngine's own
-// unmarshal ignoring the error makes that a distinct failure, logged
-// separately by the engine).
-func redactedConfigJSON(configStr string) string {
-	var config engineConfigSpec
-	if err := json.Unmarshal([]byte(configStr), &config); err != nil {
-		return "<unparseable>"
-	}
-	config.Mnemonic = ""
-	redacted, err := json.Marshal(config)
-	if err != nil {
-		return "<unrenderable>"
-	}
-	return string(redacted)
 }
 
 func init() {

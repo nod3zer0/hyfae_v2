@@ -24,7 +24,11 @@ var globalCb C.EventCallback
 //export hy_init
 func hy_init(config_json *C.char) C.int {
 	configStr := C.GoString(config_json)
-	log.Printf("Hyfae engine initializing with config: %s", configStr)
+	// Redacted, the way the wasm export has always done it: since user-testing
+	// ticket 05 this config carries the sealing passphrase, and printing it raw
+	// would put the thing that unlocks the account into logcat, into a bug
+	// report, and into whatever the platform keeps of a process's stdout.
+	log.Printf("Hyfae engine initializing with config: %s", redactedConfigJSON(configStr))
 	if err := InitEngine(configStr); err != nil {
 		// Nonzero says a boot failed; hy_last_error_json says why. Getting
 		// here at all is the point — InitEngine used to log.Fatalf, which

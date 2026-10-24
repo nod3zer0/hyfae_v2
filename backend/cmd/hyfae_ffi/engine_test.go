@@ -166,6 +166,22 @@ func ffiContains(list []string, want string) bool {
 	return false
 }
 
+// setupTestEngine boots a throwaway engine in a throwaway data directory — and,
+// since user-testing ticket 05, a throwaway account with it: eighteen modules
+// refuse to run without a key and no key may sit unsealed, so an engine under
+// test now arrives the way a real one does, through createAccount + password.
+// The cost is one Argon2 derivation per boot (measured in pkg/sealedkey: ~137 ms
+// native), which is the honest price of testing the path users take rather than
+// a keyhole around it.
+//
+// Tests that want to argue about the account itself — locked versus absent, a
+// wrong passphrase, a legacy plaintext key — go to account_test.go and call
+// resolveAccount or accountFor directly instead of bending this helper.
+//
+// It also now fails the test when boot fails. Silently ignoring InitEngine's
+// error used to mean a broken boot surfaced as twenty tests each waiting out a
+// five-second event timeout, which reads in CI like slow tests rather than like
+// one broken setup.
 func setupTestEngine(t *testing.T) (chan []byte, string) {
 	t.Helper()
 	dir := t.TempDir()
@@ -173,8 +189,17 @@ func setupTestEngine(t *testing.T) (chan []byte, string) {
 	eventSink = func(b []byte) {
 		ch <- b
 	}
-	config, _ := json.Marshal(map[string]string{"dataDir": dir})
-	InitEngine(string(config))
+	config, err := json.Marshal(map[string]any{
+		"dataDir":       dir,
+		"createAccount": true,
+		"password":      testPassphrase,
+	})
+	if err != nil {
+		t.Fatalf("setup: marshal config: %v", err)
+	}
+	if err := InitEngine(string(config)); err != nil {
+		t.Fatalf("setup: InitEngine: %v", err)
+	}
 	return ch, dir
 }
 
@@ -293,37 +318,11 @@ func TestMultipleRequestsGetCorrectResponses(t *testing.T) {
 	}
 }
 
-func TestLoadOrGenerateIdentity_PersistsAcrossCalls(t *testing.T) {
-	dir := t.TempDir()
-
-	first, err := loadOrGenerateIdentity(dir, "", "", "")
-	if err != nil {
-		t.Fatalf("loadOrGenerateIdentity (first): %v", err)
-	}
-	second, err := loadOrGenerateIdentity(dir, "", "", "")
-	if err != nil {
-		t.Fatalf("loadOrGenerateIdentity (second): %v", err)
-	}
-
-	if first.Signer.Pubkey() != second.Signer.Pubkey() {
-		t.Fatalf("pubkeys differ across calls (%q vs %q), want the same persisted identity reloaded, not a fresh one generated each time",
-			first.Signer.Pubkey(), second.Signer.Pubkey())
-	}
-}
-
-func TestLoadOrGenerateIdentity_DifferentDataDirsGetDifferentIdentities(t *testing.T) {
-	a, err := loadOrGenerateIdentity(t.TempDir(), "", "", "")
-	if err != nil {
-		t.Fatalf("loadOrGenerateIdentity (a): %v", err)
-	}
-	b, err := loadOrGenerateIdentity(t.TempDir(), "", "", "")
-	if err != nil {
-		t.Fatalf("loadOrGenerateIdentity (b): %v", err)
-	}
-	if a.Signer.Pubkey() == b.Signer.Pubkey() {
-		t.Fatal("two separate, empty data directories produced the same identity — mnemonics are not actually random, or a fixture leaked")
-	}
-}
+// The account-side versions of what TestLoadOrGenerateIdentity_* used to assert
+// live in identity_other_test.go, next to the file store they exercise: since
+// user-testing ticket 05 an identity arrives through a passphrase, so "the same
+// identity comes back next boot" is a statement about opening a sealed key, and
+// it belongs with the code that decides whether it may be opened at all.
 
 // ShutdownEngine calling convergence.Stop() (fixing a real leak caught
 // while wiring newNetworkPublisher — nothing originally retained the
@@ -363,8 +362,10 @@ func TestInitEngine_CalledTwiceTearsDownThePreviousInstanceRatherThanLeakingIt(t
 	secondDir := t.TempDir()
 	secondCh := make(chan []byte, 100)
 	eventSink = func(b []byte) { secondCh <- b }
-	config, _ := json.Marshal(map[string]string{"dataDir": secondDir})
-	InitEngine(string(config)) // re-init without an intervening ShutdownEngine
+	config, _ := json.Marshal(map[string]any{"dataDir": secondDir, "createAccount": true, "password": testPassphrase})
+	if err := InitEngine(string(config)); err != nil { // re-init without an intervening ShutdownEngine
+		t.Fatalf("second InitEngine: %v", err)
+	}
 
 	// The second engine must actually be the live one: a request now
 	// reaches secondCh, not the first setup's channel.
@@ -483,12 +484,17 @@ func TestRelayModuleFfiRoundTrip(t *testing.T) {
 // same store across cycles.
 func TestRelayPinsSurviveFfiRestart(t *testing.T) {
 	dir := t.TempDir()
-	config, _ := json.Marshal(map[string]string{"dataDir": dir})
+	// The first boot creates the account, the second one unlocks it: that is
+	// what a restart on a real device looks like since user-testing ticket 05,
+	// and it is the shape this test needs anyway — the same store, and the same
+	// identity, handed to a second engine.
+	config, _ := json.Marshal(map[string]any{"dataDir": dir, "createAccount": true, "password": testPassphrase})
 
 	ch := make(chan []byte, 100)
 	eventSink = func(b []byte) { ch <- b }
-	_ = config
-	InitEngine(string(config))
+	if err := InitEngine(string(config)); err != nil {
+		t.Fatalf("first InitEngine: %v", err)
+	}
 
 	add := EngineRequest{
 		RequestID: 1, Module: "relay", Operation: "add", Type: "command",
@@ -502,7 +508,10 @@ func TestRelayPinsSurviveFfiRestart(t *testing.T) {
 	}
 
 	ShutdownEngine()
-	InitEngine(string(config))
+	config, _ = json.Marshal(map[string]any{"dataDir": dir, "password": testPassphrase})
+	if err := InitEngine(string(config)); err != nil {
+		t.Fatalf("re-init after shutdown: %v", err)
+	}
 
 	list := EngineRequest{RequestID: 2, Module: "relay", Operation: "list", Type: "query"}
 	listJSON, _ := json.Marshal(list)
@@ -1468,10 +1477,12 @@ func TestInitDoesNotBlockOnPumpDials(t *testing.T) {
 
 	dir := t.TempDir()
 	eventSink = func(b []byte) {}
-	config, _ := json.Marshal(map[string]string{"dataDir": dir})
+	config, _ := json.Marshal(map[string]any{"dataDir": dir, "createAccount": true, "password": testPassphrase})
 
 	start := time.Now()
-	InitEngine(string(config))
+	if err := InitEngine(string(config)); err != nil {
+		t.Fatalf("InitEngine: %v", err)
+	}
 	initElapsed := time.Since(start)
 
 	// Generous as a wall-clock bound and hopeless as a dial-marathon bound:
