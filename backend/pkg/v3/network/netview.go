@@ -121,6 +121,13 @@ type RelayHealth struct {
 	WipedForMe bool
 	// WipedAt is when the wiped verdict was set; zero when not wiped.
 	WipedAt time.Time
+	// LastErr is the reason behind Alive: the error the last connection or
+	// round trip failed with, cleared on a success. Alive alone says a relay is
+	// not reachable; this says what "not" was, which is the difference between
+	// a support question ("the feed is empty") and an answer ("dns failure for
+	// the relay, not the app"). User-testing ticket 02's seed report carries it
+	// verbatim for exactly that reason.
+	LastErr string
 }
 
 // NewNetworkView creates an empty view.
@@ -302,6 +309,14 @@ func (v *NetworkView) RecordDial(ep Endpoint, err error) {
 	h := v.liveness[ep.Relay.ID]
 	h.Alive = err == nil
 	h.LastSeen = time.Now()
+	// Cleared on success rather than kept as history: the field answers "why is
+	// this relay not working", and an old reason attached to a live relay is a
+	// worse report than no reason. The error text is stored as the engine
+	// produced it — a report a developer reads, not a string a user is shown.
+	h.LastErr = ""
+	if err != nil {
+		h.LastErr = err.Error()
+	}
 	v.liveness[ep.Relay.ID] = h
 }
 

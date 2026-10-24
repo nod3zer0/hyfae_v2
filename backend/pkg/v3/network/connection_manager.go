@@ -27,6 +27,13 @@ type ConnectionManager struct {
 	// dialers holds one transport adapter per supported transport.
 	dialers map[Transport]Dialer
 
+	// SeedAnswerBudget overrides defaultSeedAnswerBudget for this manager: how
+	// long one bootstrap seed gets to answer a recent read before the read
+	// proceeds without it. Zero is the default; a negative value disables the
+	// bound, which is what a test asserting the unbounded shape of a historical
+	// read wants rather than a second code path.
+	SeedAnswerBudget time.Duration
+
 	mu sync.Mutex
 	// conns is the live relay connection pool, keyed by relay ID. It is the only
 	// place raw relay connections live.
@@ -55,9 +62,14 @@ func (c *ConnectionManager) RegisterDialer(d Dialer) {
 }
 
 // dialConcurrency bounds how many endpoints one fan-out works over at once.
-// High enough for any realistic plan (the bootstrap seeds plus a user's pins
-// fit well under it), low enough that a plan assembled against a wall of
+// High enough for any realistic plan (the five bootstrap seeds plus a user's
+// pins fit inside one wave), low enough that a plan assembled against a wall of
 // stale outbox entries cannot spray unbounded dials across the network.
+//
+// It is also the reason DefaultBootstrapRelays is kept at five rather than
+// twelve: a second wave is still concurrent within itself but serial after the
+// first, so seeds past a wave's worth buy redundancy with exactly the latency
+// the day-zero path exists to avoid.
 const dialConcurrency = 8
 
 // fanOutEndpoints runs fn for every endpoint concurrently, bounded by
@@ -73,6 +85,16 @@ const dialConcurrency = 8
 // one cold Query over the bootstrap set cost ~21s, ~20s of it waiting on
 // relays that were never going to answer. That charge landed inline on the
 // app's first reads. Concurrent, the cost is the slowest single endpoint.
+//
+// The figure to quote now, for the CURRENT seed set rather than the three-host
+// one that number was measured against (cmd/relayprobe, 2026-10-24): dial plus
+// an answered REQ for the app's own kinds is 0.19-0.69s per seed, so a cold
+// read over all five costs about 0.7s, and an unreachable host lifts the floor
+// to the 3s dial bound rather than adding to it. The read round trips joined
+// the dials in being fanned out at the same time (see queryAll), which is what
+// makes the second half of that sentence true: a seed that handshakes and then
+// says nothing used to cost the transport's whole 10s budget serially, and the
+// dials being parallel did not help it.
 //
 // What stays serial is everything observable: callers collect per-index
 // results and assemble them in plan order afterwards, so merged note order,
@@ -110,6 +132,91 @@ func (c *ConnectionManager) dialAll(endpoints []Endpoint) []dialResult {
 		results[i].conn, results[i].err = c.dial(ep)
 	})
 	return results
+}
+
+// defaultSeedAnswerBudget bounds one round trip to a bootstrap seed on a recent
+// read (user-testing ticket 02); ConnectionManager.SeedAnswerBudget overrides it
+// per manager. It is shorter than the transport's own budget
+// because the seeds are interchangeable: measured with cmd/relayprobe on
+// 2026-10-24 the seed set answered a REQ for the app's own kinds in 34-191 ms,
+// so five seconds is twenty-five times the slowest host that answered with an
+// order of magnitude of patience left for a test user on a bad mobile link,
+// while still being half the transport's 10s — i.e. this timer fires only on a
+// host that was going to cost the long one anyway.
+//
+// It is deliberately NOT applied to QueryHistorical reads. Backfill is where a
+// single slow relay may be the only holder of the thing being looked for, and
+// it runs off the pump rather than in front of a first paint, so there
+// completeness outranks the latency this trades away.
+const defaultSeedAnswerBudget = 5 * time.Second
+
+// queryRound is one endpoint's outcome from Query's read phase.
+type queryRound struct {
+	notes []Note
+	err   error
+}
+
+// queryAll runs the read phase concurrently. The case it exists for is the one
+// dialAll cannot catch: a relay that handshakes and then never answers. The
+// read loop used to be serial, so that host cost the transport's whole query
+// budget ADDED to every other relay's — two silent seeds charged a cold read
+// twenty seconds for information nobody was waiting on — and nothing about it
+// looked like a failure, because no error arrives. Concurrent, the set costs
+// its slowest relay; bounded (seedsOnly, recent reads), the slowest relay costs
+// the manager's SeedAnswerBudget and is reported as silent instead of being
+// waited on.
+//
+// rounds[i] corresponds to endpoints[i]; an endpoint whose dial failed gets a
+// zero round, since dialAll's error is the caller's to report. Concurrency is
+// endpoint-keyed exactly as dialAll's is — the pool holds one Conn per relay —
+// so two goroutines never drive one connection.
+func (c *ConnectionManager) queryAll(endpoints []Endpoint, dials []dialResult, filter Filter, seedsOnly bool) []queryRound {
+	rounds := make([]queryRound, len(endpoints))
+	budget := time.Duration(0)
+	if seedsOnly && filter.Mode != QueryHistorical {
+		budget = c.SeedAnswerBudget
+		if budget == 0 {
+			budget = defaultSeedAnswerBudget
+		}
+	}
+	fanOutEndpoints(endpoints, func(i int, ep Endpoint) {
+		if dials[i].err != nil || dials[i].conn == nil {
+			return
+		}
+		rounds[i] = queryOne(ep, dials[i].conn, filter, budget)
+	})
+	return rounds
+}
+
+// queryOne reads from one already-dialled relay, abandoning the read after
+// budget when one is set.
+//
+// The abandoned read's goroutine is the honest price of a bound the transport
+// does not offer itself, and it is bounded rather than leaked: the send is on a
+// buffered channel, so the goroutine exits as soon as its own Query returns,
+// which for the live WSSDialer is its own 10s ceiling (dialer_wss.go). The
+// caller is unblocked at the budget either way; what the extra goroutine costs
+// is one stack for a few seconds on a read that has already been written off.
+func queryOne(ep Endpoint, conn Conn, filter Filter, budget time.Duration) queryRound {
+	if budget <= 0 {
+		notes, err := conn.Query(filter)
+		return queryRound{notes: notes, err: err}
+	}
+	done := make(chan queryRound, 1)
+	go func() {
+		notes, err := conn.Query(filter)
+		done <- queryRound{notes: notes, err: err}
+	}()
+	select {
+	case round := <-done:
+		return round
+	case <-time.After(budget):
+		// Wording matters: this is not a transport error and not a relay
+		// refusing us, it is a relay that said nothing, and a report that says
+		// "no answer" is the one a reader can act on (ticket 02's "reported as
+		// such rather than hanging the first query").
+		return queryRound{err: fmt.Errorf("network: %s gave no answer within %s", ep.Relay.ID, budget)}
+	}
 }
 
 // Publish sends a note to every endpoint Rendezvous selects for it: the author's
@@ -222,6 +329,11 @@ func (c *ConnectionManager) Query(filter Filter) ([]Note, error) {
 	} else {
 		endpoints = c.rendezvous.GetOptimalRelays(filter)
 	}
+	// seedsOnly records WHICH set this read is asking, because the two sets
+	// deserve different patience (see queryAll): the plan a node built from the
+	// people it follows has one relay per author and no substitute, while the
+	// seed set is interchangeable by construction.
+	seedsOnly := false
 	if len(endpoints) == 0 && filter.FallbackToBootstrap {
 		// Publish's own day-zero rule (lvp-finishing ticket 02), applied
 		// to reads whose caller opted in: an empty plan that queries
@@ -229,20 +341,21 @@ func (c *ConnectionManager) Query(filter Filter) ([]Note, error) {
 		// to "the network has nothing", which for a fallback-enabled
 		// read is never the message.
 		endpoints = c.rendezvous.rankEndpoints(DefaultBootstrapRelays)
+		seedsOnly = true
 	}
 	dials := c.dialAll(endpoints)
+	rounds := c.queryAll(endpoints, dials, filter, seedsOnly)
 	var out []Note
 	idx := make(map[string]int) // note ID -> position in out, for merging origins
 	var lastErr error
 	ok := false
 
 	for di, ep := range endpoints {
-		conn, err := dials[di].conn, dials[di].err
-		if err != nil {
-			lastErr = err
+		if dials[di].err != nil {
+			lastErr = dials[di].err
 			continue
 		}
-		notes, err := conn.Query(filter)
+		notes, err := rounds[di].notes, rounds[di].err
 		if err != nil {
 			c.view.RecordDial(ep, err)
 			lastErr = err
@@ -553,6 +666,51 @@ func (c *ConnectionManager) DisconnectAll() {
 	for _, id := range c.ConnectedRelayIDs() {
 		_ = c.Disconnect(id)
 	}
+}
+
+// SeedOutcome is what THIS node knows about one bootstrap seed, as of its last
+// attempt. The JSON tags are there because the intended consumer is not this
+// process: user-testing ticket 08's collector is the reason the per-seed verdict
+// exists at all, so that "half the cohort never reached a relay" arrives as a
+// row rather than being inferred from a cohort that produced no events.
+type SeedOutcome struct {
+	Relay string `json:"relay"`
+	// Attempted is false when this node has never tried the seed at all. It is
+	// a separate field rather than folded into Alive because the two read
+	// identically otherwise, and "we never asked" is a different finding from
+	// "we asked and it did not answer" — one is a wiring bug, the other is the
+	// relay being down.
+	Attempted bool      `json:"attempted"`
+	Alive     bool      `json:"alive"`
+	LastSeen  time.Time `json:"lastSeen,omitempty"`
+	// Reason is the engine's own error text behind a failed attempt, empty on a
+	// success. Verbatim on purpose: it is what a report quotes, and a
+	// paraphrase of it matches nothing in the backend.
+	Reason string `json:"reason,omitempty"`
+}
+
+// SeedReport reads the standing per-seed verdicts, in seed-list order.
+//
+// Nothing in the engine calls this yet, and that is deliberate rather than
+// forgotten: the network layer has no logging and no telemetry of its own (see
+// this package's silence on the subject), and inventing a transport here would
+// duplicate ticket 08's opt-out switch by building a second reporting path that
+// the switch does not know about. The seam is this method — one call, already
+// shaped — so ticket 08's payload gains the seeds without re-deriving them from
+// connection state.
+func (c *ConnectionManager) SeedReport() []SeedOutcome {
+	out := make([]SeedOutcome, 0, len(DefaultBootstrapRelays))
+	for _, seed := range DefaultBootstrapRelays {
+		h := c.view.Health(seed.ID)
+		out = append(out, SeedOutcome{
+			Relay:     seed.ID,
+			Attempted: !h.LastSeen.IsZero(),
+			Alive:     h.Alive,
+			LastSeen:  h.LastSeen,
+			Reason:    h.LastErr,
+		})
+	}
+	return out
 }
 
 // SubscribeReady reports nil once at least one relay connection is
