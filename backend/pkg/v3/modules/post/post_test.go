@@ -973,13 +973,25 @@ func TestPost_ColdTagFallsBackToBootstrapRelays(t *testing.T) {
 	if len(feed.Posts) != 1 || feed.Posts[0].Note.ID != "remote-1" {
 		t.Fatalf("feed = %+v, want the bootstrap-relay post merged in", feed.Posts)
 	}
-	for _, want := range []string{"wss://relay.damus.io", "wss://nos.lol", "wss://relay.nostr.band"} {
-		if !contains(dialer.dialed, want) {
-			t.Fatalf("dialer was asked to dial %v, want the bootstrap seed %s consulted", dialer.dialed, want)
+	// The expected set is the seed list itself, not a copy of it written down
+	// here: membership is measured (cmd/relayprobe, see bootstrap.go) and moves
+	// when a host stops answering, and a host name pasted into a feed test turns
+	// every re-measurement into a false alarm about the feed. This test broke
+	// exactly that way when relay.nostr.band was dropped for not handshaking.
+	seeds := make(map[string]bool, len(network.DefaultBootstrapRelays))
+	for _, seed := range network.DefaultBootstrapRelays {
+		seeds[seed.ID] = true
+		if !contains(dialer.dialed, seed.ID) {
+			t.Fatalf("dialer was asked to dial %v, want the bootstrap seed %s consulted", dialer.dialed, seed.ID)
 		}
 	}
-	if !contains(feed.ConsultedRelays, "wss://relay.damus.io") {
+	if len(feed.ConsultedRelays) == 0 {
 		t.Fatalf("consultedRelays = %v, want the bootstrap seeds reported", feed.ConsultedRelays)
+	}
+	for _, got := range feed.ConsultedRelays {
+		if !seeds[got] {
+			t.Fatalf("consultedRelays = %v names %s, and a cold tag has nothing to consult but the seeds", feed.ConsultedRelays, got)
+		}
 	}
 }
 
