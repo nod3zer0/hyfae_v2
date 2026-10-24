@@ -44,10 +44,11 @@ class CommunityNoteCard extends ConsumerWidget {
 
     // Re-anchor every note's anchor against the post text (the wiki
     // reading surface's own ladder, shared through wiki_anchors).
-    final List<(CommunityNoteView, TextRange?)> anchored = <(CommunityNoteView, TextRange?)>[
-      for (final CommunityNoteView n in state.notes)
-        (n, n.anchor == null ? null : _findAnchor(n.anchor!, postContent)),
-    ];
+    final List<(CommunityNoteView, TextRange?)> anchored =
+        <(CommunityNoteView, TextRange?)>[
+          for (final CommunityNoteView n in state.notes)
+            (n, n.anchor == null ? null : _findAnchor(n.anchor!, postContent)),
+        ];
 
     return Container(
       width: double.infinity,
@@ -62,8 +63,11 @@ class CommunityNoteCard extends ConsumerWidget {
         children: <Widget>[
           Row(
             children: <Widget>[
-              const Icon(Icons.rate_review_outlined,
-                  size: 12, color: HyfaeTokens.accent),
+              const Icon(
+                Icons.rate_review_outlined,
+                size: 12,
+                color: HyfaeTokens.accent,
+              ),
               SizedBox(width: HyfaeTokens.space2),
               Text(
                 l10n.communityNoteCount(state.notes.length),
@@ -106,8 +110,11 @@ class CommunityNoteCard extends ConsumerWidget {
           children: <Widget>[
             Row(
               children: <Widget>[
-                const Icon(Icons.rate_review_outlined,
-                    size: 16, color: HyfaeTokens.accent),
+                const Icon(
+                  Icons.rate_review_outlined,
+                  size: 16,
+                  color: HyfaeTokens.accent,
+                ),
                 SizedBox(width: HyfaeTokens.space2),
                 Expanded(
                   child: Text(
@@ -213,8 +220,9 @@ class _NoteRow extends StatelessWidget {
                     if (stale)
                       Text(
                         AppLocalizations.of(context).communityStaleAnchor,
-                        style: HyfaeText.caption
-                            .copyWith(color: HyfaeTokens.red),
+                        style: HyfaeText.caption.copyWith(
+                          color: HyfaeTokens.red,
+                        ),
                       ),
                   ],
                 ),
@@ -249,16 +257,15 @@ class _TierChip extends StatelessWidget {
     };
     return Container(
       padding: const EdgeInsets.symmetric(
-          horizontal: HyfaeTokens.space2, vertical: 1),
+        horizontal: HyfaeTokens.space2,
+        vertical: 1,
+      ),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(HyfaeTokens.radiusFull),
         border: Border.all(color: color.withValues(alpha: 0.4), width: 0.5),
       ),
-      child: Text(
-        label,
-        style: HyfaeText.caption.copyWith(color: color, fontSize: 9),
-      ),
+      child: Text(label, style: HyfaeText.caption.copyWith(color: color)),
     );
   }
 }
@@ -317,9 +324,7 @@ class _NoteVoteSectionState extends ConsumerState<_NoteVoteSection> {
     }
     return Row(
       children: <Widget>[
-        Expanded(
-          child: Text(l10n.checkVoteQuestion, style: HyfaeText.caption),
-        ),
+        Expanded(child: Text(l10n.checkVoteQuestion, style: HyfaeText.caption)),
         TextButton(
           onPressed: _sending ? null : () => _vote(true),
           child: Text(l10n.checkVoteValid),
@@ -343,8 +348,9 @@ TextRange? _findAnchor(WikiAnchor a, String content) {
     final int i = content.indexOf(window);
     if (i >= 0) {
       return TextRange(
-          start: i + a.prefix.length,
-          end: i + a.prefix.length + a.quote.length);
+        start: i + a.prefix.length,
+        end: i + a.prefix.length + a.quote.length,
+      );
     }
   }
   final int j = content.indexOf(a.quote);

@@ -307,6 +307,33 @@ func (r *sqlNoteRepo) CountPostsPerTag(ctx context.Context, kind int, prefix str
 	return counts, err
 }
 
+// TrendingPostsPerTag is the recency-windowed census (feed tailoring):
+// same GROUP BY over the note_tags junction as CountPostsPerTag, plus
+// a unix-seconds floor on the note's timestamp, busiest-in-window
+// first, capped. Kind-scoped and ring-excluded for the same reasons
+// the census is.
+func (r *sqlNoteRepo) TrendingPostsPerTag(ctx context.Context, kind int, sinceUnix int64, limit int) ([]repository.TagCount, error) {
+	if limit <= 0 {
+		limit = 20
+	}
+	var counts []repository.TagCount
+	err := withTx(ctx, r.pool, r.q, func(q *db.Queries) error {
+		rows, err := q.CountPostsPerTagSince(ctx, db.CountPostsPerTagSinceParams{
+			Kind:      int64(kind),
+			Timestamp: sinceUnix,
+			Limit:     int64(limit),
+		})
+		if err != nil {
+			return err
+		}
+		for _, row := range rows {
+			counts = append(counts, repository.TagCount{Tag: row.Tag, Count: int(row.N)})
+		}
+		return nil
+	})
+	return counts, err
+}
+
 // excludeMuted drops rows whose author is muted (block-and-report
 // ticket 01). The feed-level teeth, Go-side by judgement call: the
 // blocked-tag precedent purges at write time because a topic verdict

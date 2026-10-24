@@ -35,11 +35,36 @@ import 'twitter_multi_tag_feed_provider.dart';
 import 'twitter_post_screen.dart';
 import 'twitter_tag_feed_provider.dart';
 import 'feed_filter_provider.dart';
+import 'feed_interleave.dart';
+import 'feed_tuning_provider.dart';
+import 'interest_profile_provider.dart';
+import 'trending_tags_provider.dart';
 import 'widgets/feed_filter_sheet.dart';
+import 'widgets/feed_tuning_card.dart';
+import 'widgets/interest_picker_sheet.dart';
+import 'widgets/tag_activity_card.dart';
 import 'widgets/tag_subscriptions_sheet.dart';
 import 'wiki_teaser_provider.dart';
 import 'widgets/twitter_post_card.dart';
 import 'widgets/wiki_article_teaser_card.dart';
+
+/// The fill of this screen's modal sheets: [HyfaeTokens.surface], not
+/// [HyfaeTokens.surfaceHigh].
+///
+/// The layering this app draws is page (bg) -> sheet (surface) -> card and
+/// input (surfaceHigh). Both sheets here shipped one level too high, which
+/// flattened the top two layers: the tag browser's search field takes its
+/// fill from the input theme, which IS surfaceHigh, so in the artifact it
+/// was the same color as the sheet it sat in, and only its hairline said a
+/// field was there at all.
+///
+/// The legibility half matters more. The secondary content tier is AA on bg
+/// and on surface - theme_contrast_test.dart asserts both pairs - and 4.30
+/// on surfaceHigh, so a sheet painted surfaceHigh puts every caption-tier
+/// line it holds under AA by construction. That is why the rows below read
+/// as faint rather than as dim-by-hierarchy: they were wearing the right
+/// tier for a page and the wrong one for a sheet.
+const Color _sheetFill = HyfaeTokens.surface;
 
 /// The home feed (ui-rework ticket 03): content-generic cards — posts and
 /// wiki-article teasers — under a search row and tag-chip rail, per the
@@ -127,7 +152,22 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
   final ScrollController _scrollController = ScrollController();
   Timer? _scrollDebounce;
   String? _activeBackfillQueryId;
-  _FeedSlice _slice = const _AllSlice();
+
+  // The tuning prompt currently adopted by this screen (feed
+  // tailoring). The provider's cooldown gates ADOPTION of a new
+  // prompt, not the survival of a rendered one: without this field
+  // the markShown cooldown would eat its own prompt on the next
+  // rebuild, and a question the feed asks then hides before it can be
+  // answered. Dropped the moment its memoryKey lands in the answered
+  // set.
+  FeedTuningPrompt? _currentTuningPrompt;
+
+  // Home is the default slice (feed tailoring): the tailored answer to
+  // "where do I look" — the user's subscribed tags merged and ranked by
+  // their interest profile. All remains one chip away, unpersonalized
+  // chronological; the empty cold start is the interest picker's job,
+  // not a reason to open on All.
+  _FeedSlice _slice = const _HomeSlice();
 
   @override
   void initState() {
@@ -219,6 +259,12 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
   @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
+    // The tag whose slice is open, if any: the pinned title and the
+    // rail's selected chip must read from one source, or the two places
+    // that name the current view can disagree.
+    final String? activeTag = _slice is _TagSlice
+        ? (_slice as _TagSlice).tag
+        : null;
     final pinnedTags = ref.watch(pinnedTagsProvider);
     // The census behind the rail's counts (ticket 10): a count is entry
     // into the idea space, never a moderation statement.
@@ -244,7 +290,9 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
         // not a hidden empty state (the ticket's own rule).
         feedState = subscribed.isEmpty
             ? ref.watch(twitterFeedProvider)
-            : ref.watch(twitterMultiTagFeedProvider(subscribed));
+            : ref.watch(
+                twitterMultiTagFeedProvider(MultiTagFeedKey(subscribed)),
+              );
       case _FriendsSlice():
         feedState = ref.watch(twitterFriendsFeedProvider);
       case _DiscoverySlice():
@@ -252,7 +300,9 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
       case _TagSlice(:final tag):
         feedState = ref.watch(twitterTagFeedProvider(tag));
       case _AggregateSlice(:final tags):
-        feedState = ref.watch(twitterMultiTagFeedProvider(tags));
+        feedState = ref.watch(
+          twitterMultiTagFeedProvider(MultiTagFeedKey(tags)),
+        );
     }
 
     // The understood-languages filter (i18n ticket 07): applied before
@@ -266,11 +316,17 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
       understood,
     );
     final bool loading = feedState.loading && feedState.posts.isEmpty;
-    final bool empty =
-        !loading &&
-        readablePosts.isEmpty &&
-        (!showingAll || !ref.watch(wikiTeaserProvider).loading) &&
-        (!showingAll || ref.watch(wikiTeaserProvider).articles.isEmpty);
+    // No readable posts IS the empty state, wiki teasers or not. The
+    // teasers are content riding above the list, never a substitute for
+    // the state that explains the screen and carries the cold-start
+    // affordances (interest picker, discover people): the gate here
+    // suppressed the WHOLE empty state whenever the node held a wiki
+    // article, so a fresh device whose relay delivered articles before
+    // posts showed one teaser card and a void - no message, no picker,
+    // no door anywhere (the screenshot pass photographed it). The empty
+    // copy names posts ("No posts yet"), so it stays true beside a
+    // wiki card.
+    final bool empty = !loading && readablePosts.isEmpty;
 
     // The tag feed is COMPOSED by the backend now (main-functions
     // ticket 04): the dials ride post.feed's rank params as
@@ -291,6 +347,17 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
     // pass would be copy-pasted four times; this is the single place
     // every slice's posts already flow through).
     final List<Post> rankedPosts = groupEditions(readablePosts);
+
+    // Feed tailoring: the synthetic layer — activity cards for
+    // not-yet-followed active tags, and at most one tuning prompt —
+    // interleaved into Home and All only. Friends and Discovery are
+    // deliberately bounded samples; a tag slice IS a tag already.
+    // The interleave is recomputed per build over the fetched page,
+    // deterministic like everything the builder feeds.
+    final List<FeedEntry> feedItems =
+        (_slice is _HomeSlice || _slice is _AllSlice) && rankedPosts.isNotEmpty
+        ? _interleaveTailoring(rankedPosts, subscribed.toSet())
+        : <FeedEntry>[for (final Post post in rankedPosts) FeedPostEntry(post)];
 
     return Scaffold(
       body: CustomScrollView(
@@ -317,9 +384,13 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
                 // it.
                 case _HomeSlice():
                   ref.read(twitterFeedProvider.notifier).refreshFeed();
-                  ref.invalidate(twitterMultiTagFeedProvider(subscribed));
+                  ref.invalidate(
+                    twitterMultiTagFeedProvider(MultiTagFeedKey(subscribed)),
+                  );
                 case _AggregateSlice(:final tags):
-                  ref.invalidate(twitterMultiTagFeedProvider(tags));
+                  ref.invalidate(
+                    twitterMultiTagFeedProvider(MultiTagFeedKey(tags)),
+                  );
                 case _FriendsSlice():
                   // The friends provider has no public refresh: an
                   // invalidate rebuilds it (build() re-fetches).
@@ -336,7 +407,35 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
           SliverAppBar(
             pinned: true,
             floating: true,
-            title: Text('hyfae', style: HyfaeText.title),
+            // The slice names itself in the one piece of chrome that
+            // cannot scroll away. The rail chip below marks the open tag
+            // as selected; the screenshot pass judged that too quiet —
+            // opening a tag changed only the posts underneath, so the
+            // pinned title states the context outright (Material's own
+            // convention: the title IS the current view). Two lines the
+            // app bar measures itself, so a large system text scale
+            // grows the header instead of overflowing a fixed banner.
+            title: activeTag == null
+                ? Text('hyfae', style: HyfaeText.title)
+                : Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        l10n.feedTagSliceReading,
+                        style: HyfaeText.caption.copyWith(
+                          color: HyfaeTokens.textSecondary,
+                        ),
+                      ),
+                      Text(
+                        '#$activeTag',
+                        style: HyfaeText.title.copyWith(
+                          color: HyfaeTokens.accent,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
             actions: <Widget>[
               IconButton(
                 tooltip: l10n.feedSearchArticlesTooltip,
@@ -366,7 +465,7 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
             child: _TagRail(
               pinnedTags: pinnedTags,
               tagCounts: tagCounts,
-              activeTag: _slice is _TagSlice ? (_slice as _TagSlice).tag : null,
+              activeTag: activeTag,
               friendsActive: _slice is _FriendsSlice,
               discoveryActive: _slice is _DiscoverySlice,
               homeActive: _slice is _HomeSlice,
@@ -403,29 +502,58 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
           if (empty)
             SliverFillRemaining(
               hasScrollBody: false,
-              child: Column(
-                children: <Widget>[
-                  Expanded(
-                    child: EmptyStatePlaceholder(message: _emptyMessage(l10n)),
-                  ),
-                  // Spec Q21's pointer: an empty All feed is a cold-start
-                  // state with a way out, never dead silence. The card is
-                  // All-slice-only — the Friends and tag slices already
-                  // say what to do in their own empty copy.
-                  if (_slice is _AllSlice)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        HyfaeTokens.space4,
-                        0,
-                        HyfaeTokens.space4,
-                        HyfaeTokens.space4,
+              // One centered group: message, picker, discover. The
+              // message used to sit in an Expanded of its own, which
+              // gorged on the remaining height and pinned the cards to
+              // the bottom edge — so the loudest element was the weakest
+              // message while the cold-start affordances hid below the
+              // fold, behind the FABs (the screenshot pass caught the
+              // discover card clipped). The actions are the point of an
+              // empty state; the wayfinding line belongs with them, not
+              // opposite them.
+              child: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    EmptyStatePlaceholder(message: _emptyMessage(l10n)),
+                    // Feed tailoring's cold-start door: the one-time
+                    // questionnaire that fills the slice, above the
+                    // discover card. Once answered (either button) it
+                    // never nags again; the tag browser keeps the
+                    // standing door.
+                    if (_slice is _HomeSlice &&
+                        subscribed.isEmpty &&
+                        !ref.watch(interestPickerDoneProvider))
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(
+                          HyfaeTokens.space4,
+                          HyfaeTokens.space4,
+                          HyfaeTokens.space4,
+                          0,
+                        ),
+                        child: _InterestPickerCard(onTap: _showInterestPicker),
                       ),
-                      child: _DiscoverPeopleCard(
-                        onTap: () =>
-                            setState(() => _slice = const _DiscoverySlice()),
+                    // Spec Q21's pointer: an empty feed is a cold-start
+                    // state with a way out, never dead silence. Home
+                    // with no subscriptions IS All, so it shows All's
+                    // own door too; the Friends and tag slices already
+                    // say what to do in their own empty copy.
+                    if (_slice is _AllSlice ||
+                        (_slice is _HomeSlice && subscribed.isEmpty))
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(
+                          HyfaeTokens.space4,
+                          HyfaeTokens.space2,
+                          HyfaeTokens.space4,
+                          0,
+                        ),
+                        child: _DiscoverPeopleCard(
+                          onTap: () =>
+                              setState(() => _slice = const _DiscoverySlice()),
+                        ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
           if (showingAll) _wikiTeasersSliver(),
@@ -434,38 +562,75 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
               BuildContext context,
               int index,
             ) {
-              final post = rankedPosts[index];
-              return TwitterPostCard(
-                post: post,
-                // A rating changes the post's aggregate; re-run the
-                // feed query so the compass badge re-renders
-                // (lvp-finishing ticket 03, symptom A).
-                onRated: () =>
-                    ref.read(twitterFeedProvider.notifier).refreshFeed(),
-                // The All feed's own provider already optimistically
-                // dropped the deleted post; the refresh reconciles
-                // everything around it (comment trees, engagement).
-                onDeleted: () =>
-                    ref.read(twitterFeedProvider.notifier).refreshFeed(),
-                onOpen: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => TwitterPostScreen(postId: post.id),
-                  ),
-                ),
-                onTapAuthor: (author) {
-                  Navigator.of(context).push(
+              final FeedEntry entry = feedItems[index];
+              return switch (entry) {
+                FeedPostEntry(:final post) => TwitterPostCard(
+                  post: post,
+                  // A rating changes the post's aggregate; re-run the
+                  // feed query so the compass badge re-renders
+                  // (lvp-finishing ticket 03, symptom A).
+                  onRated: () =>
+                      ref.read(twitterFeedProvider.notifier).refreshFeed(),
+                  // The All feed's own provider already optimistically
+                  // dropped the deleted post; the refresh reconciles
+                  // everything around it (comment trees, engagement).
+                  onDeleted: () =>
+                      ref.read(twitterFeedProvider.notifier).refreshFeed(),
+                  onOpen: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(
-                      builder: (_) =>
-                          ProfileScreen(authorPubkey: author.pubkey),
+                      builder: (_) => TwitterPostScreen(postId: post.id),
                     ),
-                  );
-                },
-                onTapTag: (tag) {
-                  setState(() => _slice = _TagSlice(tag));
-                  _recordTagVisit(tag, tagCounts[tag] ?? 0);
-                },
-              );
-            }, childCount: rankedPosts.length),
+                  ),
+                  onTapAuthor: (author) {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) =>
+                            ProfileScreen(authorPubkey: author.pubkey),
+                      ),
+                    );
+                  },
+                  onTapTag: (tag) {
+                    setState(() => _slice = _TagSlice(tag));
+                    _recordTagVisit(tag, tagCounts[tag] ?? 0);
+                  },
+                ),
+                // The activity card opens the slice with the same visit
+                // funnel every other tag entry rides; its own button
+                // pins (one editable list — the card IS the doorway, the
+                // pin IS the follow).
+                FeedActivityEntry(:final active) => TagActivityCard(
+                  tag: active.tag,
+                  count: active.count,
+                  followed: pinnedTags.contains(active.tag),
+                  onOpenTag: (tag) {
+                    setState(() => _slice = _TagSlice(tag));
+                    _recordTagVisit(tag, tagCounts[tag] ?? 0);
+                  },
+                  onFollow: (tag) =>
+                      ref.read(pinnedTagsProvider.notifier).pinTag(tag),
+                ),
+                FeedTuningEntry(:final prompt) => FeedTuningCard(
+                  prompt: prompt,
+                  onAnswer: (FeedTuningPrompt answered, bool positive) =>
+                      unawaited(
+                        ref
+                            .read(feedTuningProvider.notifier)
+                            .answer(answered, positive),
+                      ),
+                ),
+              };
+            }, childCount: feedItems.length),
+          ),
+          // The FAB band. Without trailing air the LAST card cannot
+          // scroll clear of the floating row, so its action bar (rate,
+          // thread, improve, repost - every way to act on a post) sits
+          // under two buttons with no scroll left to free it. The 280dp
+          // capture showed the row over card body text; the tail is the
+          // same overlap with nowhere to go.
+          const SliverToBoxAdapter(
+            child: SizedBox(
+              height: HyfaeTokens.space6 * 2 + HyfaeTokens.space2,
+            ),
           ),
         ],
       ),
@@ -532,6 +697,77 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
     );
   }
 
+  /// Wires the providers into the pure interleave (feed tailoring):
+  /// trending read, blocked/subscribed sets, and the screen-owned
+  /// tuning-prompt adoption. The eligibility and cadence rules
+  /// themselves live in [interleaveFeedItems], pure and pinned by its
+  /// own tests.
+  List<FeedEntry> _interleaveTailoring(
+    List<Post> posts,
+    Set<String> subscribed,
+  ) {
+    final Set<String> blocked = ref.watch(blockedTagsProvider).toSet();
+    final List<TrendingTagView> trending =
+        ref.watch(trendingTagsProvider(20)).value ?? const <TrendingTagView>[];
+
+    // The tuning prompt: watching the data (not just the notifier) so
+    // an answer re-builds and the card leaves the page with its
+    // question answered. Adoption is once; survival is the screen's
+    // own field (see [_currentTuningPrompt]) — the provider's cooldown
+    // gates the NEXT prompt, never eats the rendered one.
+    ref.watch(feedTuningProvider);
+    if (_currentTuningPrompt != null &&
+        ref
+            .read(feedTuningProvider)
+            .answered
+            .contains(_currentTuningPrompt!.memoryKey)) {
+      _currentTuningPrompt = null;
+    }
+    if (_currentTuningPrompt == null) {
+      final FeedTuningPrompt? next = ref
+          .read(feedTuningProvider.notifier)
+          .maybePrompt(subscribed);
+      if (next != null) {
+        _currentTuningPrompt = next;
+        // The cooldown starts when the prompt renders. Post-frame and
+        // outside the build's own read: markShown never writes state,
+        // but keeping side effects out of build is the rule that keeps
+        // this interleave deterministic.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            ref.read(feedTuningProvider.notifier).markShown();
+          }
+        });
+      }
+    }
+
+    return interleaveFeedItems(
+      posts: posts,
+      trending: trending,
+      subscribed: subscribed,
+      blocked: blocked,
+      prompt: _currentTuningPrompt,
+    );
+  }
+
+  /// Opens the first-run interest picker (feed tailoring): the
+  /// cold-start questionnaire over trending + census tags. Reachable
+  /// from the Home empty state before first answer and from the tag
+  /// browser's standing row after it.
+  void _showInterestPicker() {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: _sheetFill,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(HyfaeTokens.radiusLg),
+        ),
+      ),
+      builder: (context) => const InterestPickerSheet(),
+    );
+  }
+
   /// Wiki-article teasers, interleaved above the post list on the All
   /// slice only — the twitter+wiki integration point the map named.
   Widget _wikiTeasersSliver() {
@@ -585,9 +821,13 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
       case _AllSlice():
         return l10n.feedEmptyAll;
       // Home with nothing subscribed IS All (the same provider read)
-      // — its empty copy is All's own.
+      // — its empty copy is All's own. With subscriptions it names
+      // the merge that has not filled yet.
       case _HomeSlice():
-        return l10n.feedEmptyAll;
+        final List<String> homeSubscribed = ref
+            .read(tagAggregatesProvider.notifier)
+            .subscribedUnion(ref.read(pinnedTagsProvider));
+        return homeSubscribed.isEmpty ? l10n.feedEmptyAll : l10n.feedEmptyHome;
       case _FriendsSlice():
         return l10n.feedEmptyFriends;
       case _DiscoverySlice():
@@ -644,29 +884,31 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
 
   /// Records a tag-slice visit (ticket 11, change A): the held-post
   /// count seen on open becomes the dot's baseline — the next census
-  /// differing from it is "something changed since you looked".
+  /// differing from it is "something changed since you looked". The
+  /// same tap feeds the interest profile and the tuning prompts' visit
+  /// counters (feed tailoring): both device-local, both ordering-only
+  /// — a visit means "I looked", never "show me only this".
   void _recordTagVisit(String tag, int heldCount) {
     unawaited(ref.read(tagVisitProvider.notifier).visit(tag, heldCount));
+    ref.read(interestProfileProvider.notifier).notedVisit(tag);
+    ref.read(feedTuningProvider.notifier).notedVisit(tag);
   }
 
   void _showTagBrowser() {
-    // The tag browser's source is the local recent-tags list — flat tags
-    // with no registry (ticket 29); typing any tag still pins it.
-    final recent = ref.read(tagSuggestionsProvider);
-    final pinned = ref.read(pinnedTagsProvider);
-
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: HyfaeTokens.surfaceHigh,
+      backgroundColor: _sheetFill,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(
           top: Radius.circular(HyfaeTokens.radiusLg),
         ),
       ),
+      // The browser watches its own sources (feed tailoring rework):
+      // pinning from the interest picker nested inside must re-render
+      // the rows, and a snapshot taken at open time would go stale the
+      // moment any pin path ran. Recents, pins and blocks are all
+      // providers the sheet can watch itself.
       builder: (context) => _TagBrowserSheet(
-        recentTags: recent,
-        pinned: pinned,
-        blocked: ref.read(blockedTagsProvider),
         onPin: (tag) {
           ref.read(pinnedTagsProvider.notifier).pinTag(tag);
           if (mounted) Navigator.of(context).pop();
@@ -687,6 +929,72 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
           ref.read(blockedTagsProvider.notifier).unblockTag(tag);
           ref.invalidate(tagCountsProvider);
         },
+      ),
+    );
+  }
+}
+
+/// The interest-picker pointer card (feed tailoring): what a cold Home
+/// shows instead of a formless empty state — one tap into the
+/// first-run questionnaire that fills the slice. Same shape as the
+/// discover-people card beside it (one cold-start idiom, not two).
+class _InterestPickerCard extends StatelessWidget {
+  const _InterestPickerCard({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(HyfaeTokens.space4),
+        decoration: BoxDecoration(
+          color: HyfaeTokens.spore,
+          borderRadius: BorderRadius.circular(HyfaeTokens.radiusLg),
+          border: Border.all(color: HyfaeTokens.outline, width: 0.5),
+        ),
+        child: Row(
+          children: <Widget>[
+            const Icon(Icons.interests, size: 20, color: HyfaeTokens.accent),
+            const SizedBox(width: HyfaeTokens.space3),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  // One idiom, used twice (this card and the discover-people
+                  // card beside it), wrong the same way in both halves. The
+                  // TITLE wore `label`, a chip style: 11px, the same size as
+                  // the body under it, so the pair leaned on weight alone.
+                  // And the body - the sentence that says what the card does,
+                  // on a cold-start screen where it is nearly the only text
+                  // there is - wore the secondary tier on this card's spore
+                  // fill, which theme_contrast_test.dart measures at 3.39:1.
+                  // Spore carries exactly one tier that holds (primary, at
+                  // 9.48), so the body takes it and the hierarchy comes from
+                  // the type step instead: 14/w500 over 11.
+                  Text(
+                    l10n.feedInterestPickerCardTitle,
+                    style: HyfaeText.heading,
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    l10n.feedInterestPickerCardBody,
+                    style: HyfaeText.caption.copyWith(
+                      color: HyfaeTokens.textPrimary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: HyfaeTokens.space2),
+            TextButton(
+              onPressed: onTap,
+              child: Text(l10n.feedInterestPickerCardAction),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -724,17 +1032,14 @@ class _DiscoverPeopleCard extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  Text(
-                    l10n.feedDiscoverPeopleTitle,
-                    style: HyfaeText.label.copyWith(
-                      color: HyfaeTokens.textPrimary,
-                    ),
-                  ),
+                  // The companion card: same fix, same reasons, stated once
+                  // at _InterestPickerCard.
+                  Text(l10n.feedDiscoverPeopleTitle, style: HyfaeText.heading),
                   const SizedBox(height: 2),
                   Text(
                     l10n.feedDiscoverPeopleBody,
                     style: HyfaeText.caption.copyWith(
-                      color: HyfaeTokens.textSecondary,
+                      color: HyfaeTokens.textPrimary,
                     ),
                   ),
                 ],
@@ -811,9 +1116,38 @@ class _TagRail extends StatelessWidget {
         vertical: HyfaeTokens.space1,
       ),
       child: SingleChildScrollView(
+        // Keyed by the open slice: a ScrollPosition survives a rebuild,
+        // so a rail the reader scrolled earlier keeps that offset when a
+        // slice inserts its identity chip at the rail's HEAD - and the
+        // chip arrives partly off screen. tag_slice_cs.png showed exactly
+        // that: "cultivation" with its `#` past the left edge, i.e. the
+        // one affordance that answers "which tag am I reading?" arriving
+        // half-erased. A new key starts a new position at zero; scrolling
+        // within one unchanged slice is untouched.
+        key: ValueKey<String>('tag-rail:${activeTag ?? 'slice'}'),
         scrollDirection: Axis.horizontal,
         child: Row(
           children: <Widget>[
+            // "You are here". Tapping a tag chip on a post (or an
+            // activity card) switches the slice without adding anything
+            // to this rail, so the open slice had NO identity: the
+            // tag_slice.png capture showed a page of posts with no chip
+            // selected and no tag named — a reader could not tell which
+            // tag they were reading, nor even that they were in a slice
+            // rather than the feed they came from. Leading position so it
+            // survives the rail's horizontal scroll at 280dp, and the X
+            // is the way out (status by icon + text, not fill colour
+            // alone).
+            if (activeTag != null) ...<Widget>[
+              _railChip(
+                label: '#$activeTag',
+                active: true,
+                onTap: () => onTag(activeTag!),
+                onDelete: onHome,
+                deleteTooltip: l10n.feedRailLeaveTag,
+              ),
+              const SizedBox(width: HyfaeTokens.space2),
+            ],
             // Home (ticket 11, change C): all subscribed tags' posts
             // merged into one feed — the first position, the default
             // answer to "where do I look".
@@ -858,7 +1192,7 @@ class _TagRail extends StatelessWidget {
               icon: const Icon(Icons.add_circle_outline),
               color: HyfaeTokens.textSecondary,
               iconSize: 20,
-              tooltip: l10n.feedJoinUniverseTooltip,
+              tooltip: l10n.feedAddTagTooltip,
             ),
           ],
         ),
@@ -871,7 +1205,36 @@ class _TagRail extends StatelessWidget {
     required bool active,
     required VoidCallback onTap,
     VoidCallback? onLongPress,
+
+    /// Renders the chip's exit: a labelled close target that LEAVES the
+    /// state the chip names, rather than a selection marker that only
+    /// says "you are here" and offers no way back.
+    VoidCallback? onDelete,
+    String? deleteTooltip,
   }) {
+    // The chip's exit, built once so the labelled and unlabelled shapes
+    // cannot drift: an icon-only control without a name is unlabeled to
+    // a screen reader, so it is never rendered bare.
+    final Widget? deleteTarget = onDelete == null
+        ? null
+        : GestureDetector(
+            onTap: onDelete,
+            child: Padding(
+              padding: const EdgeInsets.all(HyfaeTokens.space1),
+              child: Icon(
+                Icons.close,
+                // 16 + 4 padding on each side: a 24dp target, the floor
+                // a tap target gets to be hit by a thumb.
+                size: 16,
+                color: active ? HyfaeTokens.accent : HyfaeTokens.textSecondary,
+              ),
+            ),
+          );
+    final Widget? deleteControl = deleteTarget == null
+        ? null
+        : deleteTooltip == null
+        ? deleteTarget
+        : Tooltip(message: deleteTooltip, child: deleteTarget);
     return GestureDetector(
       onTap: onTap,
       onLongPress: onLongPress,
@@ -888,11 +1251,17 @@ class _TagRail extends StatelessWidget {
             width: 0.5,
           ),
         ),
-        child: Text(
-          label,
-          style: HyfaeText.label.copyWith(
-            color: active ? HyfaeTokens.accent : HyfaeTokens.textSecondary,
-          ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Text(
+              label,
+              style: HyfaeText.label.copyWith(
+                color: active ? HyfaeTokens.accent : HyfaeTokens.textSecondary,
+              ),
+            ),
+            if (deleteControl != null) deleteControl,
+          ],
         ),
       ),
     );
@@ -901,18 +1270,12 @@ class _TagRail extends StatelessWidget {
 
 class _TagBrowserSheet extends ConsumerStatefulWidget {
   const _TagBrowserSheet({
-    required this.recentTags,
-    required this.pinned,
-    required this.blocked,
     required this.onPin,
     required this.onUnpin,
     required this.onBlock,
     required this.onUnblock,
   });
 
-  final List<String> recentTags;
-  final List<String> pinned;
-  final List<String> blocked;
   final void Function(String) onPin;
   final void Function(String) onUnpin;
   final void Function(String) onBlock;
@@ -929,6 +1292,21 @@ class _TagBrowserSheetState extends ConsumerState<_TagBrowserSheet> {
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
     final String normalizedQuery = _query.trim().toLowerCase();
+    // Every source is a watched provider (feed tailoring rework): a pin
+    // made anywhere — this sheet's own rows, the interest picker nested
+    // inside it — re-renders them; a snapshot taken at open time went
+    // stale the moment any pin path ran.
+    final Set<String> pinned = ref.watch(pinnedTagsProvider).toSet();
+    final Set<String> blocked = ref.watch(blockedTagsProvider).toSet();
+    final List<String> recentTags = ref.watch(tagSuggestionsProvider);
+    // "Active now" (feed tailoring): the recent-window read — what is
+    // being talked about among the posts this device holds, leading
+    // the browser because it is the question the census cannot answer.
+    // Local truth by construction; never a global trending claim.
+    final List<TrendingTagView> trending =
+        (ref.watch(trendingTagsProvider(20)).value ?? const <TrendingTagView>[])
+            .where((TrendingTagView t) => !blocked.contains(t.tag))
+            .toList(growable: false);
     // Discovery is the census now (ticket 10): every tag on held posts,
     // most-used first, prefix-filtered by the search box server-side.
     // Recents ride alongside — a tag you used is a tag you may pin,
@@ -941,9 +1319,9 @@ class _TagBrowserSheetState extends ConsumerState<_TagBrowserSheet> {
         c.tag: c.count,
     };
     final List<String> discovered = counts.keys
-        .where((String t) => !widget.blocked.contains(t))
+        .where((String t) => !blocked.contains(t))
         .toList(growable: false);
-    final List<String> recents = widget.recentTags
+    final List<String> recents = recentTags
         .where((String t) => normalizedQuery.isEmpty && !counts.containsKey(t))
         .toList(growable: false);
     // Free-text tags have no registry — the typed query itself is always
@@ -952,7 +1330,13 @@ class _TagBrowserSheetState extends ConsumerState<_TagBrowserSheet> {
         normalizedQuery.isNotEmpty &&
         !counts.containsKey(normalizedQuery) &&
         !recents.contains(normalizedQuery) &&
-        !widget.pinned.contains(normalizedQuery);
+        !pinned.contains(normalizedQuery);
+    final List<TrendingTagView> trendingHits = trending
+        .where(
+          (TrendingTagView t) =>
+              normalizedQuery.isEmpty || t.tag.startsWith(normalizedQuery),
+        )
+        .toList(growable: false);
 
     return Padding(
       padding: const EdgeInsets.all(HyfaeTokens.space4),
@@ -986,10 +1370,14 @@ class _TagBrowserSheetState extends ConsumerState<_TagBrowserSheet> {
                   ),
                 ),
               ),
+              // A failure that whispers is a failure the user attributes to
+              // their own network. The copy carries what happened (not a
+              // color), and the tier is the one this fill supports at AA, so
+              // the sentence is at least readable when it appears.
               error: (Object e, StackTrace _) => Text(
                 l10n.tagBrowserDiscoveryFailed('$e'),
                 style: HyfaeText.caption.copyWith(
-                  color: HyfaeTokens.textTertiary,
+                  color: HyfaeTokens.textPrimary,
                 ),
               ),
               data: (List<TagCountView> rows) => Material(
@@ -997,6 +1385,50 @@ class _TagBrowserSheetState extends ConsumerState<_TagBrowserSheet> {
                 child: ListView(
                   shrinkWrap: true,
                   children: <Widget>[
+                    // The standing door back into the interest picker
+                    // (feed tailoring): first run happens from the Home
+                    // empty state; this row is how it is REACHED after,
+                    // instead of becoming dark-mode-only machinery.
+                    if (normalizedQuery.isEmpty)
+                      ListTile(
+                        dense: true,
+                        visualDensity: VisualDensity.compact,
+                        leading: const Icon(
+                          Icons.interests,
+                          size: 16,
+                          color: HyfaeTokens.accent,
+                        ),
+                        // The body tier, not `label`: the tag rows under
+                        // this one title themselves at body (13), so at 11
+                        // the door into the picker rendered smaller than
+                        // what was behind it (the menu sheet's inversion,
+                        // same cause - `label` is a chip style, and this is
+                        // a row). Trailing chevron because this row OPENS
+                        // something; the pin row below acts in place and so
+                        // wears none.
+                        title: Text(
+                          l10n.tagBrowserPickInterests,
+                          style: HyfaeText.body.copyWith(
+                            color: HyfaeTokens.accent,
+                          ),
+                        ),
+                        trailing: const Icon(
+                          Icons.chevron_right,
+                          size: 16,
+                          color: HyfaeTokens.textSecondary,
+                        ),
+                        onTap: () => showModalBottomSheet<void>(
+                          context: context,
+                          backgroundColor: _sheetFill,
+                          isScrollControlled: true,
+                          shape: const RoundedRectangleBorder(
+                            borderRadius: BorderRadius.vertical(
+                              top: Radius.circular(HyfaeTokens.radiusLg),
+                            ),
+                          ),
+                          builder: (_) => const InterestPickerSheet(),
+                        ),
+                      ),
                     if (queryIsNew)
                       ListTile(
                         dense: true,
@@ -1008,22 +1440,47 @@ class _TagBrowserSheetState extends ConsumerState<_TagBrowserSheet> {
                         ),
                         title: Text(
                           l10n.tagBrowserPinTag(normalizedQuery),
-                          style: HyfaeText.label,
+                          // Body tier for the same reason as the row above:
+                          // it sits among 13px tag rows.
+                          style: HyfaeText.body.copyWith(
+                            color: HyfaeTokens.accent,
+                          ),
                         ),
                         onTap: () => widget.onPin(normalizedQuery),
                       ),
-                    ...discovered.map(
-                      (tag) => _tagTile(l10n, tag, counts[tag]!),
-                    ),
-                    ...recents.map((tag) => _tagTile(l10n, tag, null)),
+                    // Active now leads the browser (feed tailoring):
+                    // recent-window activity answers "what is being
+                    // talked about", the question the all-time census
+                    // below cannot. Empty or cold trending simply
+                    // skips the section — never a stuck placeholder.
+                    if (trendingHits.isNotEmpty) ...<Widget>[
+                      _sectionHeader(
+                        l10n.tagBrowserActiveNowHeader,
+                        l10n.tagBrowserActiveNowSubtitle,
+                        Icons.trending_up,
+                      ),
+                      for (final TrendingTagView t in trendingHits)
+                        _trendingTile(l10n, t, pinned.contains(t.tag)),
+                    ],
+                    if (discovered.isNotEmpty) ...<Widget>[
+                      _sectionHeader(
+                        l10n.tagBrowserMostPostsHeader,
+                        null,
+                        Icons.tag,
+                      ),
+                      ...discovered.map(
+                        (tag) => _tagTile(l10n, tag, counts[tag]!, pinned),
+                      ),
+                    ],
+                    ...recents.map((tag) => _tagTile(l10n, tag, null, pinned)),
                     // The blocked list's home (wayfinder ticket 03):
                     // struck-through rows with an unblock action, shown
                     // only when the verdict list is non-empty and the
                     // search box is not filtering (a blocked tag the user
                     // types is un-blockable through the same rows).
-                    if (widget.blocked.isNotEmpty &&
+                    if (blocked.isNotEmpty &&
                         (normalizedQuery.isEmpty ||
-                            widget.blocked.any(
+                            blocked.any(
                               (String b) => b.startsWith(normalizedQuery),
                             ))) ...<Widget>[
                       const SizedBox(height: HyfaeTokens.space2),
@@ -1036,7 +1493,7 @@ class _TagBrowserSheetState extends ConsumerState<_TagBrowserSheet> {
                           style: HyfaeText.label,
                         ),
                       ),
-                      for (final String tag in widget.blocked)
+                      for (final String tag in blocked)
                         if (normalizedQuery.isEmpty ||
                             tag.startsWith(normalizedQuery))
                           _blockedTile(l10n, tag),
@@ -1057,8 +1514,84 @@ class _TagBrowserSheetState extends ConsumerState<_TagBrowserSheet> {
     );
   }
 
-  Widget _tagTile(AppLocalizations l10n, String tag, int? count) {
-    final bool isPinned = widget.pinned.contains(tag);
+  /// One section header in the browser: icon + label (status is never
+  /// carried by color alone) and an optional honest-scope subtitle.
+  Widget _sectionHeader(String label, String? subtitle, IconData icon) {
+    return Padding(
+      padding: const EdgeInsets.only(
+        top: HyfaeTokens.space2,
+        bottom: HyfaeTokens.space1,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Icon(icon, size: 12, color: HyfaeTokens.textTertiary),
+              const SizedBox(width: HyfaeTokens.space1),
+              Text(label, style: HyfaeText.label),
+            ],
+          ),
+          // The scope sentence is this section's honesty: "Active now"
+          // without "recent posts among what this device holds" is a
+          // trending-worldwide claim the architecture cannot make. Copy
+          // that exists to keep a promise honest is not decoration, so it
+          // wears the tier that holds AA on this sheet rather than the one
+          // that says "dimmer than the header".
+          if (subtitle != null) Text(subtitle, style: HyfaeText.caption),
+        ],
+      ),
+    );
+  }
+
+  /// One "Active now" row: the recent-window count, not the census —
+  /// the same local-truth scoping the feed's activity cards carry.
+  Widget _trendingTile(
+    AppLocalizations l10n,
+    TrendingTagView t,
+    bool isPinned,
+  ) {
+    return ListTile(
+      dense: true,
+      visualDensity: VisualDensity.compact,
+      leading: Icon(
+        isPinned ? Icons.push_pin : Icons.trending_up,
+        size: 16,
+        color: isPinned ? HyfaeTokens.accent : HyfaeTokens.textSecondary,
+      ),
+      title: Text(
+        '#${t.tag}',
+        style: HyfaeText.body.copyWith(
+          color: isPinned ? HyfaeTokens.accent : HyfaeTokens.textPrimary,
+        ),
+      ),
+      // The windowed count, in the caption style's own tier: the number is
+      // the row's whole claim ("7 recent posts in your network"), and a
+      // count the user is meant to act on cannot live in the decoration
+      // tier. The size step (13 over 11) carries the hierarchy instead.
+      subtitle: Text(
+        l10n.feedActivityCardCount(t.count),
+        style: HyfaeText.caption,
+      ),
+      trailing: isPinned
+          ? TextButton(
+              onPressed: () => widget.onUnpin(t.tag),
+              child: Text(l10n.tagBrowserLeave),
+            )
+          : TextButton(
+              onPressed: () => widget.onPin(t.tag),
+              child: Text(l10n.tagBrowserJoin),
+            ),
+    );
+  }
+
+  Widget _tagTile(
+    AppLocalizations l10n,
+    String tag,
+    int? count,
+    Set<String> pinned,
+  ) {
+    final bool isPinned = pinned.contains(tag);
     return ListTile(
       dense: true,
       visualDensity: VisualDensity.compact,
@@ -1077,12 +1610,7 @@ class _TagBrowserSheetState extends ConsumerState<_TagBrowserSheet> {
       // size, never a moderation statement (the map's tags rule).
       subtitle: count == null
           ? null
-          : Text(
-              l10n.tagBrowserPostCount(count),
-              style: HyfaeText.caption.copyWith(
-                color: HyfaeTokens.textTertiary,
-              ),
-            ),
+          : Text(l10n.tagBrowserPostCount(count), style: HyfaeText.caption),
       trailing: isPinned
           ? TextButton(
               onPressed: () => widget.onUnpin(tag),
@@ -1106,20 +1634,25 @@ class _TagBrowserSheetState extends ConsumerState<_TagBrowserSheet> {
       leading: const Icon(
         Icons.block,
         size: 16,
-        color: HyfaeTokens.textTertiary,
+        color: HyfaeTokens.textSecondary,
       ),
+      // Struck through, yes - that is the state marker, and the icon and
+      // the subtitle repeat it, so nothing rides on color alone. What must
+      // NOT ride on it is legibility: the whole row existed in the
+      // decoration tier, which reads as a disabled control, and this row
+      // is the OPPOSITE of disabled - it is the undo path, the one row the
+      // user needs to read carefully enough to un-block the right tag. The
+      // disabled look belongs to disabled controls; a blocked tag is a
+      // live fact with a live action beside it.
       title: Text(
         '#$tag',
         style: HyfaeText.body.copyWith(
-          color: HyfaeTokens.textTertiary,
+          color: HyfaeTokens.textSecondary,
           decoration: TextDecoration.lineThrough,
-          decorationColor: HyfaeTokens.textTertiary,
+          decorationColor: HyfaeTokens.textSecondary,
         ),
       ),
-      subtitle: Text(
-        l10n.tagBrowserBlockedSubtitle,
-        style: HyfaeText.caption.copyWith(color: HyfaeTokens.textTertiary),
-      ),
+      subtitle: Text(l10n.tagBrowserBlockedSubtitle, style: HyfaeText.caption),
       trailing: TextButton(
         onPressed: () => widget.onUnblock(tag),
         child: Text(l10n.tagBrowserUnblock),
@@ -1160,14 +1693,18 @@ class _CandidatesLine extends ConsumerWidget {
                   const Icon(
                     Icons.alt_route,
                     size: 12,
-                    color: HyfaeTokens.textTertiary,
+                    color: HyfaeTokens.textSecondary,
                   ),
                   SizedBox(width: HyfaeTokens.space1),
+                  // Provenance copy: which of the user's own trusted
+                  // signals carried this tag here. It is the answer to
+                  // "why is this being suggested to me", the question a
+                  // centralized discover feed never has to answer - in the
+                  // decoration tier it was unreadable, which is the same
+                  // outcome as not shipping it.
                   Text(
                     l10n.tagBrowserRoutedViaTrustedSignals(rows.length),
-                    style: HyfaeText.caption.copyWith(
-                      color: HyfaeTokens.textTertiary,
-                    ),
+                    style: HyfaeText.caption,
                   ),
                 ],
               ),
@@ -1177,13 +1714,12 @@ class _CandidatesLine extends ConsumerWidget {
                     left: HyfaeTokens.space4,
                     top: HyfaeTokens.space1,
                   ),
+                  // Which relay, how many of the user's signalers agreed:
+                  // the per-item half of the provenance above.
                   child: Text(
                     '${c.relay} · '
                     '${l10n.tagBrowserSignalers(c.signalerCount)}',
-                    style: HyfaeText.caption.copyWith(
-                      color: HyfaeTokens.textTertiary,
-                      fontSize: 10,
-                    ),
+                    style: HyfaeText.caption,
                   ),
                 ),
             ],

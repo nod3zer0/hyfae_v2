@@ -179,6 +179,13 @@ type NoteRepository interface {
 	// never a moderation statement — the rail renders it as entry into
 	// the idea space and nothing more.
 	CountPostsPerTag(ctx context.Context, kind int, prefix string) ([]TagCount, error)
+	// TrendingPostsPerTag is the census's recency-windowed sibling
+	// (feed tailoring): notes of the given kind created at or after
+	// sinceUnix (unix seconds), counted per tag, busiest first, capped
+	// at limit rows. The count answers "what is being talked about
+	// NOW" over the posts this node holds — a local truth that widens
+	// with relay convergence and backfill, never a global claim.
+	TrendingPostsPerTag(ctx context.Context, kind int, sinceUnix int64, limit int) ([]TagCount, error)
 	// ListByRoot returns every note in a thread (a comment at any nesting
 	// depth whose ReplyTo.Root is rootID), oldest first — the storage
 	// behind reading a discussion (ticket 11).

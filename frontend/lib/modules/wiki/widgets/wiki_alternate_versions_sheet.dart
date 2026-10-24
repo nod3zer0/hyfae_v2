@@ -115,10 +115,15 @@ class _VersionTile extends StatelessWidget {
       ),
       child: Row(
         children: [
+          // The derivation moves into the widget. Worth noting what it replaces:
+          // `.substring(0, 1)` throws a RangeError on the empty string, so this
+          // row crashed on an author whose kind-0 name was present but blank —
+          // the failure every hand-rolled initial-killer in this file family
+          // carried.
           AvatarWidget(
             url: version.authorAvatar,
             radius: 16,
-            initials: version.authorNickname.substring(0, 1).toUpperCase(),
+            name: version.authorNickname,
           ),
           const SizedBox(width: 12),
           Expanded(

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../shared/theme/app_theme.dart';
-import '../../../shared/utils/datetime_utils.dart';
+import '../../../shared/widgets/relative_timestamp.dart';
 import '../../wiki/wiki_providers.dart';
 
 /// A wiki-article teaser rendered inline in the home feed (ui-rework
@@ -29,7 +29,9 @@ class WikiArticleTeaserCard extends StatelessWidget {
       onTap: onOpen,
       child: Container(
         margin: const EdgeInsets.symmetric(
-            horizontal: HyfaeTokens.space2, vertical: HyfaeTokens.space1),
+          horizontal: HyfaeTokens.space2,
+          vertical: HyfaeTokens.space1,
+        ),
         padding: const EdgeInsets.all(HyfaeTokens.space3),
         decoration: BoxDecoration(
           color: HyfaeTokens.surfaceHigh,
@@ -41,8 +43,11 @@ class WikiArticleTeaserCard extends StatelessWidget {
           children: <Widget>[
             Row(
               children: <Widget>[
-                Icon(Icons.article_outlined,
-                    size: 14, color: HyfaeTokens.textSecondary),
+                Icon(
+                  Icons.article_outlined,
+                  size: 14,
+                  color: HyfaeTokens.textSecondary,
+                ),
                 const SizedBox(width: HyfaeTokens.space2),
                 Expanded(
                   child: Text(
@@ -52,16 +57,30 @@ class WikiArticleTeaserCard extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
-                Text(
-                  '${DateTimeUtils.timeAgo(rev.createdAt)}',
+                // The gap the narrow widths need: at 280dp the ellipsized
+                // title ran straight into the timestamp - "Substrate
+                // pasteuri…258d ago", an ellipsis fused to a date, which
+                // reads as one garbled string rather than two fields.
+                const SizedBox(width: HyfaeTokens.space3),
+                RelativeTimestamp(
+                  when: rev.createdAt,
                   style: HyfaeText.caption,
+                  compact: true,
                 ),
               ],
             ),
             const SizedBox(height: HyfaeTokens.space1),
             Text(
               _plainExcerpt(rev.content),
-              style: HyfaeText.bodySmall,
+              // The excerpt is the article's own prose, and this card's only
+              // content - the file's header calls the card "an invitation to
+              // read". It was styled as metadata (bodySmall, i.e. the
+              // secondary tier) on the card's surfaceHigh fill, where that
+              // tier measures 4.30:1 (printed by theme_contrast_test.dart),
+              // so the artifact showed the teaser's body copy dimmer than a
+              // post's body copy three cards below it. Reading material on a
+              // card wears the reading tier.
+              style: HyfaeText.body,
               maxLines: 3,
               overflow: TextOverflow.ellipsis,
             ),

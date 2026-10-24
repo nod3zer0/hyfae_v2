@@ -1,6 +1,6 @@
 # 05: Network map — people without names (profile backfill for the graph's people set)
 
-Status: open
+Status: done (2026-10-20, option b)
 
 Blocked by: nothing (independent; feeds off 01's graph read and 04's relayList.fetch leg)
 
@@ -85,4 +85,23 @@ be picked when they ask.
 
 ## Comments
 
-(none yet)
+**Resolution (2026-10-20, sixth screenshot pass).** Option (b), as
+recommended: an empty `profile.fetch` request derives self ∪ follows ∪
+WoT self-vector targets inside the profile module (`fetchPeopleSet`,
+sorted; a nil leg degrades, an erroring leg fails derivation to a
+best-effort no-op), then runs the pre-existing missing-only fetch.
+Fired at boot and on every follow change by a shared
+`fireProfileFetch` in `cmd/hyfae_ffi/engine.go` (the
+`fireRelayListFetch` idiom; two parallel hooks, not one combined —
+each op owns its own request). The profile module now holds the
+follows and WoT handles from `ctx.Store` (its option-b precondition
+passed as predicted). Trust-target-only changes (no follow flip)
+refresh on the next boot or follow change — accepted scope, recorded
+at the hook. Stale names: **not done**, per approach step 3's default
+— missing-only is the contract, refetch-with-guard over kind-0's
+updated_at is new work if it is ever wanted. Acceptance: covered by
+`TestProfile_FetchEmptyDerivesPeopleSet` (trust target never followed
+gets its kind-0 fetched; a follow with a name is not refetched); the
+harness fixture keeps one nameless trust target on stage so the
+honest 8-hex fallback stays photographed until the network has the
+kind-0. Full Go tree green at land time.

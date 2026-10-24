@@ -36,8 +36,18 @@ void _ensureRelativeTimeLocales() {
     switch (code) {
       case 'cs':
         timeago.setLocaleMessages('cs', timeago.CsMessages());
+        // The compact tier is a SEPARATE table under a separate key
+        // (`cs_short`), and the package pre-registers only
+        // `en_short`/`es_short`. Registering `cs` alone would make
+        // [formatRelativeCompact] print a warning and quietly return
+        // English — the exact failure this file exists to prevent, one
+        // register over. Pinned by relative_time_localization_test.
+        timeago.setLocaleMessages('cs_short', timeago.CsShortMessages());
       case 'en':
-        // Pre-registered by the package; nothing to do.
+        // `en_short` is pre-registered by the package; registering it
+        // again is idempotent and keeps the compact claim stated in one
+        // place instead of depending on the package's own defaults.
+        timeago.setLocaleMessages('en_short', timeago.EnShortMessages());
         break;
       default:
         // A new supported language with no table registered here would render
@@ -60,6 +70,31 @@ void _ensureRelativeTimeLocales() {
 /// belt-and-braces path that keeps the warning reserved for real mistakes.
 String relativeTimeLocale(String languageCode) =>
     supportedAppLanguageCodes.contains(languageCode) ? languageCode : 'en';
+
+/// The compact register of [relativeTimeLocale] ("<code>_short").
+String relativeTimeLocaleCompact(String languageCode) =>
+    '${relativeTimeLocale(languageCode)}_short';
+
+/// Formats [when] in the terse register the dense surfaces need: `290d`,
+/// `40m` in English; `290 dní`, `40 min` in Czech (the package's short
+/// tables still carry the locale's own plural rules, which is more
+/// correct than the `290d ago` they replaced, not less).
+///
+/// This exists because the alternative was three private formatters
+/// (`DateTimeUtils.timeAgo`, `cached_media_screen`'s `_formatAge`, the
+/// notification center's deleted `_relativeTime`) each hardcoding English
+/// `m ago` / `hr ago` / `d ago` sentences — the same defect the header
+/// above describes, re-invented per screen because the sanctioned seam
+/// only offered the long form. A post's timestamp is the most-seen string
+/// in the app; on the Czech build it read `290d ago`.
+String formatRelativeCompact(DateTime when, {required String languageCode}) {
+  _ensureRelativeTimeLocales();
+  return timeago.format(
+    when,
+    locale: relativeTimeLocaleCompact(languageCode),
+    allowFromNow: false,
+  );
+}
 
 /// Formats [when] as a relative timestamp in [languageCode].
 String formatRelative(DateTime when, {required String languageCode}) {

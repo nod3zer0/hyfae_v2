@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
 import '../../../shared/l10n/locale_provider.dart';
+import '../../../shared/l10n/relative_time.dart';
 import '../../../shared/models/post.dart';
 import '../../../shared/models/profile.dart';
 import '../../../shared/providers/post_editions_provider.dart';
@@ -18,9 +19,9 @@ import '../../../shared/providers/pinned_tags_provider.dart';
 import '../../../shared/providers/post_labels_provider.dart';
 import '../../../shared/providers/tag_counts_provider.dart';
 import '../../../shared/theme/app_theme.dart';
-import '../../../shared/utils/datetime_utils.dart';
 import '../../../shared/widgets/action_button.dart';
 import '../../../shared/widgets/add_context_sheet.dart';
+import '../../../shared/widgets/relative_timestamp.dart';
 import 'moderation_sheet.dart';
 import 'tag_repair_sheet.dart';
 import '../../../shared/widgets/avatar_widget.dart';
@@ -451,9 +452,6 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
       _selectedEdition = null;
     }
     final Post display = _displayPost;
-    final String initials = (widget.post.author.nickname ?? 'AN').length >= 2
-        ? (widget.post.author.nickname ?? 'AN').substring(0, 2).toUpperCase()
-        : (widget.post.author.nickname ?? 'AN').toUpperCase();
 
     // The labels read (wayfinder ticket 02): one watch for every
     // acting effect — the spam hide over the prose, the nsfw blur, the
@@ -502,7 +500,12 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                   child: AvatarWidget(
                     url: widget.post.author.avatarUrl,
                     radius: 14,
-                    initials: initials,
+                    // No name held → the person glyph. The row used to draw the
+                    // first two CHARACTERS of the nickname ("Marta Vosahlova" →
+                    // "MA": a truncation, not initials) and `?? 'AN'` for an
+                    // author with no kind-0 — placeholder letters with no word
+                    // behind them, in the app's most repeated element.
+                    name: widget.post.author.nickname,
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -522,9 +525,17 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                           widget.post.author.nickname ?? 'anon',
                           style: HyfaeText.heading.copyWith(height: 1.2),
                         ),
-                        Text(
-                          DateTimeUtils.timeAgo(display.timestamp),
+                        // The shared, localized timestamp seam - not
+                        // `DateTimeUtils.timeAgo`, which hardcoded
+                        // `290d ago` in English whatever the UI language
+                        // was (the Czech build's cards said so, and the
+                        // card timestamp is the most-seen string in the
+                        // app). Compact because this row is dense; the
+                        // short tables carry the locale's own plurals.
+                        RelativeTimestamp(
+                          when: display.timestamp,
                           style: HyfaeText.caption,
+                          compact: true,
                         ),
                         // The declared-language chip (i18n ticket 03):
                         // an author-asserted NIP-32 label, uppercase
@@ -552,9 +563,19 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                               ),
                               child: Text(
                                 display.lang!.toUpperCase(),
+                                // Three defects stacked in one style, and
+                                // the artifact showed all three: `fontSize:
+                                // 8` (under the app's own 11px floor, the
+                                // compass legend's mistake again), the
+                                // decoration tier on the chip's spore fill
+                                // (theme_contrast_test.dart prints the pair),
+                                // and both on the one mark whose entire job
+                                // is to be noticed by a reader who does not
+                                // read this language. A "EN"/"cs" flag is
+                                // information, not ornament, so it wears the
+                                // tier that holds AA on the fill it sits on.
                                 style: HyfaeText.caption.copyWith(
-                                  fontSize: 8,
-                                  color: HyfaeColors.textMuted,
+                                  color: HyfaeTokens.textPrimary,
                                   letterSpacing: 0.5,
                                 ),
                               ),
@@ -621,9 +642,16 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                         padding: const EdgeInsets.only(left: 2),
                         child: Text(
                           l10n.postEditionsCount(_editions!.length),
-                          style: const TextStyle(
-                            color: HyfaeColors.textMuted,
-                            fontSize: 10,
+                          // The comment above argues for this line existing
+                          // ("says how many exist without counting chips by
+                          // eye") and the style contradicted it: a raw 10px
+                          // under the 11px floor, in the decoration tier, on
+                          // the card's surfaceHigh. A number the design
+                          // asks the reader to use is content, so it gets
+                          // the token style and a tier that survives the
+                          // card fill.
+                          style: HyfaeText.caption.copyWith(
+                            color: HyfaeTokens.textPrimary,
                           ),
                         ),
                       ),
@@ -878,6 +906,18 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                   },
                 ),
               ),
+              // Releasing the drag IS the submission - there is no
+              // button - so the panel says so. A grid with a dot on it
+              // and no instruction reads as decoration, and the
+              // screenshot pass saw exactly that.
+              const SizedBox(height: HyfaeTokens.space2),
+              Text(
+                l10n.compassDragHint,
+                style: HyfaeText.caption.copyWith(
+                  color: HyfaeTokens.textSecondary,
+                ),
+                textAlign: TextAlign.center,
+              ),
             ],
 
             // Attached wiki article(s), if this post has been escalated to wiki
@@ -906,62 +946,66 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                   top: BorderSide(color: HyfaeTokens.outline, width: 0.5),
                 ),
               ),
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: <Widget>[
-                    // Rate button (opens the compass)
-                    ActionButton(
-                      icon: Icons.tune,
-                      label: l10n.postActionRate,
-                      onPressed: toggleRatingPanel,
+              // A Wrap, not a horizontally scrolling Row. Six labeled
+              // actions never fit a phone, and a scroll viewport of
+              // fixed-width children cuts WHICHEVER button straddles the
+              // card edge - at rest, at every width, with no fade to
+              // explain it. At 280 the screenshot showed "Imp" for
+              // Improve with the three entries behind it (wiki escalation
+              // and tag repair, i.e. the idea-space doors) reachable
+              // only by guessing that the row scrolls. Wrapping costs a
+              // line or two of height on narrow screens and makes every
+              // entry visible on all of them.
+              child: Wrap(
+                spacing: 12,
+                runSpacing: 2,
+                children: <Widget>[
+                  // Rate button (opens the compass)
+                  ActionButton(
+                    icon: Icons.tune,
+                    label: l10n.postActionRate,
+                    onPressed: toggleRatingPanel,
+                  ),
+                  // Thread (was "Reply") — always visible, opens/retargets the thread
+                  ActionButton(
+                    icon: Icons.chat_bubble_outline,
+                    label: l10n.postActionThread(_groupReplyCount),
+                    onPressed: navigateToThread,
+                  ),
+                  // Improve — always visible, jumps straight into the wiki editor
+                  ActionButton(
+                    icon: Icons.auto_fix_high_outlined,
+                    label: l10n.postActionImprove,
+                    onPressed: openWikiEscalation,
+                  ),
+                  // Quote/Repost
+                  ActionButton(
+                    icon: Icons.repeat,
+                    label: '$_groupRepostCount',
+                    onPressed: showQuoteDialog,
+                  ),
+                  // Add Context
+                  ActionButton(
+                    icon: Icons.add_comment_outlined,
+                    label: l10n.postActionContext,
+                    onPressed: () => AddContextSheet.show(
+                      context,
+                      postId: widget.post.id,
+                      targetNickname: widget.post.author.nickname ?? 'anon',
+                      targetContent: widget.post.content,
                     ),
-                    const SizedBox(width: 12),
-                    // Thread (was "Reply") — always visible, opens/retargets the thread
-                    ActionButton(
-                      icon: Icons.chat_bubble_outline,
-                      label: l10n.postActionThread(_groupReplyCount),
-                      onPressed: navigateToThread,
+                  ),
+                  // Tag Repair
+                  ActionButton(
+                    icon: Icons.label_outline,
+                    label: l10n.postActionTags,
+                    onPressed: () => TagRepairSheet.show(
+                      context,
+                      postId: widget.post.id,
+                      currentTags: widget.post.tags,
                     ),
-                    const SizedBox(width: 12),
-                    // Improve — always visible, jumps straight into the wiki editor
-                    ActionButton(
-                      icon: Icons.auto_fix_high_outlined,
-                      label: l10n.postActionImprove,
-                      onPressed: openWikiEscalation,
-                    ),
-                    const SizedBox(width: 12),
-                    // Quote/Repost
-                    ActionButton(
-                      icon: Icons.repeat,
-                      label: '$_groupRepostCount',
-                      onPressed: showQuoteDialog,
-                    ),
-                    const SizedBox(width: 12),
-                    // Add Context
-                    ActionButton(
-                      icon: Icons.add_comment_outlined,
-                      label: l10n.postActionContext,
-                      onPressed: () => AddContextSheet.show(
-                        context,
-                        postId: widget.post.id,
-                        targetNickname: widget.post.author.nickname ?? 'anon',
-                        targetContent: widget.post.content,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    // Tag Repair
-                    ActionButton(
-                      icon: Icons.label_outline,
-                      label: l10n.postActionTags,
-                      onPressed: () => TagRepairSheet.show(
-                        context,
-                        postId: widget.post.id,
-                        currentTags: widget.post.tags,
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           ],
@@ -1665,23 +1709,15 @@ class _AuthorTrustSheet extends StatelessWidget {
           children: [
             Row(
               children: [
-                CircleAvatar(
+                // A raw Material `CircleAvatar` was the ninth avatar in the app
+                // and the only one speaking a different dialect: an `accentGlow`
+                // fill where every other circle is `spore`, no ring, and its own
+                // `?? 'A'` fallback. Same fact about the same person, drawn in a
+                // second dialect on the screen that says the most about them.
+                AvatarWidget(
+                  url: author.avatarUrl,
                   radius: 24,
-                  backgroundColor: HyfaeColors.accentGlow,
-                  // The author's kind-0 avatar when there is one
-                  // (kind-0-profiles ticket 03); the initial
-                  // otherwise, as before.
-                  backgroundImage: author.avatarUrl != null
-                      ? NetworkImage(author.avatarUrl!)
-                      : null,
-                  child: author.avatarUrl != null
-                      ? null
-                      : Text(
-                          (author.nickname ?? 'A')
-                              .substring(0, 1)
-                              .toUpperCase(),
-                          style: const TextStyle(color: HyfaeColors.accent),
-                        ),
+                  name: author.nickname,
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -1779,11 +1815,18 @@ class _AttachedCheckMarker extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
     final bool prominent = check.tier == 'prominent';
-    final Color color =
-        prominent ? HyfaeColors.accent : HyfaeColors.textMuted;
+    final Color color = prominent ? HyfaeColors.accent : HyfaeColors.textMuted;
+    // The revision time reads through the localized seam, not a hand-rolled
+    // `Xh ago`: this marker landed here after the shared formatter replaced
+    // the private helper that used to print English in the Czech build, and
+    // `Localizations.localeOf` is the locale the tree is actually rendering
+    // in (app.dart feeds it from the same preference the seam's provider
+    // resolves), so a widget with no `ref` still cannot drift from it.
     final String? revisedAgo = check.revisedAt > 0
-        ? DateTimeUtils.timeAgo(DateTime.fromMillisecondsSinceEpoch(
-            check.revisedAt * 1000))
+        ? formatRelative(
+            DateTime.fromMillisecondsSinceEpoch(check.revisedAt * 1000),
+            languageCode: Localizations.localeOf(context).languageCode,
+          )
         : null;
     return Padding(
       padding: const EdgeInsets.only(top: 6),
@@ -1805,9 +1848,7 @@ class _AttachedCheckMarker extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
           decoration: BoxDecoration(
-            color: prominent
-                ? HyfaeColors.accentGlow
-                : HyfaeTokens.surface,
+            color: prominent ? HyfaeColors.accentGlow : HyfaeTokens.surface,
             borderRadius: BorderRadius.circular(6),
             border: Border.all(
               color: prominent ? HyfaeColors.accent : HyfaeTokens.outline,
@@ -1824,22 +1865,23 @@ class _AttachedCheckMarker extends StatelessWidget {
                   l10n.postAttachedCheckLabel(check.dTag),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: color, fontSize: 11),
+                  style: HyfaeText.caption.copyWith(color: color),
                 ),
               ),
               if (revisedAgo != null) ...<Widget>[
                 const SizedBox(width: 6),
                 Text(
                   l10n.postAttachedCheckUpdated(revisedAgo),
-                  style: const TextStyle(
-                      color: HyfaeColors.textMuted, fontSize: 9),
+                  style: HyfaeText.caption.copyWith(
+                    color: HyfaeColors.textMuted,
+                  ),
                 ),
               ],
               if (prominent) ...<Widget>[
                 const SizedBox(width: 6),
                 Text(
                   l10n.checkTierProminent,
-                  style: const TextStyle(color: HyfaeColors.accent, fontSize: 9),
+                  style: HyfaeText.label.copyWith(color: HyfaeColors.accent),
                 ),
               ],
             ],
@@ -1883,10 +1925,18 @@ class _EditionChip extends StatelessWidget {
         ),
         child: Text(
           label,
+          // Two defects in one line, both found by measuring rather than
+          // looking. `fontSize: 9` was an off-scale override of a token
+          // style, below the app's own 11px floor, on a TAPPABLE control
+          // that reports which edition you are reading. And the active
+          // state painted `accent` on an `accentDim` fill - 2.17:1, the
+          // selected-chip pairing (theme_contrast_test.dart), on the one
+          // chip whose whole job is to be distinguishable.
           style: HyfaeText.caption.copyWith(
-            fontSize: 9,
             letterSpacing: 0.5,
-            color: active ? HyfaeColors.accent : HyfaeColors.textMuted,
+            color: active
+                ? HyfaeTokens.chipLabelSelected
+                : HyfaeColors.textMuted,
             fontWeight: active ? FontWeight.w600 : FontWeight.w400,
           ),
         ),

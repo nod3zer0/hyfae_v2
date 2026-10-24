@@ -29,7 +29,9 @@ class ContextListWidget extends StatelessWidget {
     // Defensive: each block is keyed by id below, so duplicates (e.g. stale data from
     // before post_wiki_context's uniqueness fix) would crash with a duplicate-key
     // error rather than just rendering the same context twice.
-    final uniqueBlocks = <String, WikiBlock>{for (final b in blocks) b.id: b}.values;
+    final uniqueBlocks = <String, WikiBlock>{
+      for (final b in blocks) b.id: b,
+    }.values;
 
     // Sort by WoT score (highest first)
     final sortedBlocks = List<WikiBlock>.from(uniqueBlocks)
@@ -152,7 +154,7 @@ class _AttachmentVoteRowState extends ConsumerState<_AttachmentVoteRow> {
         padding: const EdgeInsets.only(left: 4, bottom: 8),
         child: Text(
           _voted! ? l10n.checkVoteRecordedValid : l10n.checkVoteRecordedInvalid,
-          style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 10),
+          style: HyfaeText.caption.copyWith(color: HyfaeColors.textMuted),
         ),
       );
     }
@@ -163,18 +165,19 @@ class _AttachmentVoteRowState extends ConsumerState<_AttachmentVoteRow> {
           Expanded(
             child: Text(
               l10n.checkVoteQuestion,
-              style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 10),
+              style: HyfaeText.caption.copyWith(color: HyfaeColors.textMuted),
             ),
           ),
+          // No style on the labels: the TextButton theme owns their ink and
+          // size (design-doctrine guard), and a raw `fontSize: 11` here only
+          // re-declared the button's own scale while stepping outside it.
           TextButton(
             onPressed: _sending ? null : () => _vote(true),
-            child: Text(l10n.checkVoteValid,
-                style: const TextStyle(fontSize: 11)),
+            child: Text(l10n.checkVoteValid),
           ),
           TextButton(
             onPressed: _sending ? null : () => _vote(false),
-            child: Text(l10n.checkVoteInvalid,
-                style: const TextStyle(fontSize: 11)),
+            child: Text(l10n.checkVoteInvalid),
           ),
         ],
       ),

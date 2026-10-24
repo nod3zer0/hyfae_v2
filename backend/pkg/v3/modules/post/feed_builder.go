@@ -51,6 +51,12 @@ const (
 	// authorSpreadSlots is how many of the last slots a repeated
 	// author skips ahead over (the ticket's "~3").
 	authorSpreadSlots = 3
+	// interestBoostScale caps how far a per-tag interest weight (feed
+	// tailoring) may move a post inside its pool: 0.25 of the boost a
+	// full-quality gap is worth. Interest is SIGNAL, not gate — it
+	// reorders within a pool but must never outweigh quality outright
+	// or the ranked pools become an echo chamber ordered by taste.
+	interestBoostScale = 0.25
 )
 
 // Pool names for Quotas — typed, stable wire values. The quota map
@@ -98,6 +104,9 @@ type builderNote struct {
 	// prediction for the author.
 	ownRated bool
 	ownAgree float64
+	// interest is the caller's interest weight for this note's
+	// strongest tag (feed tailoring), 0 when no weight applies.
+	interest float64
 }
 
 // stanceModel is the viewer's own agreement history (ADR 0033): the
@@ -285,6 +294,16 @@ func (p *Post) buildFeed(ctx context.Context, notes []network.Note, req FeedRank
 		if v, ok := stances.predict(tagSet, n.Author.Node.Pubkey); ok {
 			b.pred, b.predKnown = v, true
 		}
+		// The interest weight rides the note's STRONGEST tag: a post
+		// carrying one cared-about tag among three strangers' is still
+		// a post about something the reader cares about. Weights the
+		// map does not carry leave 0 — an unknown tag is unranked, not
+		// disliked.
+		for _, tag := range n.Tags {
+			if w := req.TagWeights[tag]; w > b.interest {
+				b.interest = w
+			}
+		}
 		// in-graph defaults true: with no trust graph configured
 		// (storeless, or nothing ingested yet) the BoD pool is the
 		// default posture — benefit of the doubt over stranger
@@ -348,15 +367,20 @@ func (p *Post) buildFeed(ctx context.Context, notes []network.Note, req FeedRank
 	// Within-pool order (ADR 0033): the rated pools rank by the blended
 	// score — (1-trustShare)*avgQuality + trustShare*trustInAuthor — so
 	// trust in the author and the post's ratings combine; TrustShare 0
-	// is exactly the old quality-only order. The unrated pools rank by
-	// prediction confidence first (abs(pred) desc — the ones the stance
-	// model is most sure about, either way, come first) with author
-	// trust as the tiebreak, so a cold model degrades to pure trust
-	// order and a trust-neutral graph to recency (stable sort).
+	// is exactly the old quality-only order. The caller's per-tag
+	// interest weight (feed tailoring) rides ON TOP of that blend,
+	// capped by interestBoostScale so it reorders near-equals without
+	// outweighing quality or trust: interest stays a signal with teeth,
+	// never a gate, and the pool quotas below it are untouched by it.
+	// The unrated pools rank by prediction confidence first (abs(pred)
+	// desc — the ones the stance model is most sure about, either way,
+	// come first), then interest, then author trust, so a cold model
+	// degrades to the interest-then-trust order the tailoring pass
+	// described, and a trust-neutral graph to recency (stable sort).
 	byScore := func(s []builderNote) {
 		sort.SliceStable(s, func(i, j int) bool {
-			si := (1-trustShare)*s[i].quality + trustShare*s[i].trust
-			sj := (1-trustShare)*s[j].quality + trustShare*s[j].trust
+			si := (1-trustShare)*s[i].quality + trustShare*s[i].trust + interestBoostScale*s[i].interest
+			sj := (1-trustShare)*s[j].quality + trustShare*s[j].trust + interestBoostScale*s[j].interest
 			return si > sj
 		})
 	}
@@ -365,6 +389,9 @@ func (p *Post) buildFeed(ctx context.Context, notes []network.Note, req FeedRank
 			ai, aj := math.Abs(s[i].pred), math.Abs(s[j].pred)
 			if ai != aj {
 				return ai > aj
+			}
+			if s[i].interest != s[j].interest {
+				return s[i].interest > s[j].interest
 			}
 			return s[i].trust > s[j].trust
 		})

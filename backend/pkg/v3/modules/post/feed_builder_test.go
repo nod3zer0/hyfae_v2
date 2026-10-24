@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/nbd-wtf/go-nostr"
 
@@ -131,6 +132,97 @@ func TestPost_FeedBuilderQualityRanksWithinTheWindow(t *testing.T) {
 	}
 	if feed.Posts[0].Note.ID != high {
 		t.Errorf("first post = %q, want the higher-quality %q", feed.Posts[0].Note.ID, high)
+	}
+}
+
+// TestPost_FeedBuilderTagWeightsReorderWithinPools pins the interest
+// half of feed tailoring: a per-tag weight rides a post up inside its
+// pool — quality-ordered rated pools get a bounded boost, recency-only
+// BoD pools get interest-first order — while an empty weight map is an
+// exact no-op (the same request without weights answers the old
+// order).
+func TestPost_FeedBuilderTagWeightsReorderWithinPools(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+
+	// Rated pair: the LOWER-quality post carries the cared-about tag.
+	// Without weights the 0.9 wins; with {"fav": 1.0} the 0.8 + boost
+	// (0.8 + 0.25 = 1.05 > 0.9) rides above it. Explicit timestamps —
+	// nostr's second granularity makes same-second creation order
+	// undefined, and the BoD pair below keys on which post is newer.
+	// All four posts are alice's own (createAtTime delivers straight
+	// to the author's engine, and the local author is always
+	// in-graph, so the unrated pair lands in the BoD pool).
+	base := time.Now().Add(-time.Hour).Unix()
+	boring := createAtTime(t, alice, "high quality, not interesting", base, "golang", "other")
+	rateFor(t, alice, boring, "r1", 0.9, 0.0)
+	fav := createAtTime(t, alice, "lower quality, interesting", base+10, "golang", "fav")
+	rateFor(t, alice, fav, "r1", 0.8, 0.0)
+
+	// BoD pair: the OLDER unrated post carries the cared-about tag.
+	// Without weights recency wins; with weights interest-first
+	// ordering (recency the tiebreak) wins.
+	oldFav := createAtTime(t, alice, "older, interesting", base+20, "golang", "fav")
+	newBoring := createAtTime(t, alice, "newer, not interesting", base+30, "golang", "other")
+
+	// Without weights: quality order puts boring first among the
+	// rated; recency puts newBoring first among the BoD pool.
+	var plain post.FeedResponse
+	alice.handle(t, "feed", post.FeedRequest{Tag: "golang", Rank: &post.FeedRankParams{}}, &plain)
+
+	var weighted post.FeedResponse
+	alice.handle(t, "feed", post.FeedRequest{
+		Tag: "golang",
+		Rank: &post.FeedRankParams{
+			TagWeights: map[string]float64{"fav": 1.0},
+		},
+	}, &weighted)
+
+	if len(weighted.Posts) != 4 || len(plain.Posts) != 4 {
+		t.Fatalf("builder returned %d/%d posts, want 4/4", len(weighted.Posts), len(plain.Posts))
+	}
+
+	// Within the rated pool: fav above boring.
+	pos := func(resp post.FeedResponse, id string) int {
+		for i, p := range resp.Posts {
+			if p.Note.ID == id {
+				return i
+			}
+		}
+		return -1
+	}
+	if pos(weighted, fav) > pos(weighted, boring) {
+		t.Errorf("weighted order put fav (%d) below boring (%d) in the rated pool: interest must ride the cared-about tag up",
+			pos(weighted, fav), pos(weighted, boring))
+	}
+	if pos(plain, boring) > pos(plain, fav) {
+		t.Errorf("plain order put boring (%d) below fav (%d): without weights quality wins",
+			pos(plain, boring), pos(plain, fav))
+	}
+
+	// Within the BoD pool: oldFav above newBoring under weights,
+	// below (recency) without them.
+	if pos(weighted, oldFav) > pos(weighted, newBoring) {
+		t.Errorf("weighted order put oldFav (%d) below newBoring (%d): the BoD pool ranks interest first, recency the tiebreak",
+			pos(weighted, oldFav), pos(weighted, newBoring))
+	}
+	if pos(plain, oldFav) < pos(plain, newBoring) {
+		t.Errorf("plain order put oldFav (%d) above newBoring (%d): without weights the BoD pool keeps recency",
+			pos(plain, oldFav), pos(plain, newBoring))
+	}
+
+	// The bounded-boost guardrail itself: a FULL weight cannot flip a
+	// LARGE quality gap. 0.9 + 0 = 0.9 stays above 0.5 + 0.25 = 0.75.
+	gapLow := mustCreateAt(t, alice, "low quality, interesting", "golang", "fav")
+	rateFor(t, alice, gapLow, "r1", 0.5, 0.0)
+	alice.handle(t, "feed", post.FeedRequest{
+		Tag: "golang",
+		Rank: &post.FeedRankParams{
+			TagWeights: map[string]float64{"fav": 1.0},
+		},
+	}, &weighted)
+	if pos(weighted, gapLow) < pos(weighted, boring) {
+		t.Errorf("a full interest weight flipped a 0.4 quality gap: interest is a tiebreaker with teeth, never a gate")
 	}
 }
 

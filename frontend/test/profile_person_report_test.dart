@@ -65,6 +65,13 @@ void main() {
         responses: baseResponses(),
       );
 
+      // Report lives behind the AppBar kebab now (the body's first
+      // rows are the connect verbs), so the kebab opens first —
+      // finding the row inside the sheet is what proves the entry
+      // still exists.
+      expect(find.text('Report'), findsNothing);
+      await tester.tap(find.byTooltip('Author actions'));
+      await tester.pumpAndSettle(const Duration(seconds: 1));
       expect(find.text('Report'), findsOneWidget);
 
       await tester.tap(find.text('Report'));
@@ -106,6 +113,7 @@ void main() {
     );
     await tester.pumpAndSettle(const Duration(seconds: 1));
 
+    expect(find.byTooltip('Author actions'), findsNothing);
     expect(find.text('Report'), findsNothing);
   });
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -42,14 +43,34 @@ func (d *scriptedDialer) Dial(network.Address) (network.Conn, error) {
 	return d.conn, nil
 }
 
-// scriptedConn answers Query with a fixed note set.
-type scriptedConn struct{ queryNotes []network.Note }
+// scriptedConn answers Query with a fixed note set and records every
+// filter it was asked, the serving-dialer precedent of rendezvous's
+// own relayList.fetch test: a fetch test asserts the queried AUTHORS,
+// not just the count that came back.
+type scriptedConn struct {
+	queryNotes []network.Note
+	mu         sync.Mutex
+	queries    []network.Filter
+}
 
 func (c *scriptedConn) Endpoint() network.Endpoint { return network.Endpoint{} }
 func (c *scriptedConn) Close() error               { return nil }
 func (c *scriptedConn) Publish(network.Note) error { return nil }
-func (c *scriptedConn) Query(network.Filter) ([]network.Note, error) {
+func (c *scriptedConn) Query(f network.Filter) ([]network.Note, error) {
+	c.mu.Lock()
+	c.queries = append(c.queries, f)
+	c.mu.Unlock()
 	return append([]network.Note(nil), c.queryNotes...), nil
+}
+
+// recordedQueries returns the filters asked so far
+// (ConnectionManager may fan one op query out to several conns — the
+// assertion unions over all of them, so the routing detail is not
+// pinned, the author set is).
+func (c *scriptedConn) recordedQueries() []network.Filter {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return append([]network.Filter(nil), c.queries...)
 }
 func (c *scriptedConn) Subscribe(network.Filter) (<-chan network.Note, func(), error) {
 	ch := make(chan network.Note)
@@ -291,6 +312,96 @@ func TestProfile_FetchQueriesNetworkAndIngests(t *testing.T) {
 	}
 	if got := u.get(t, known); got.Name != "known-name" {
 		t.Fatalf("known name = %q, want the stored one (not re-queried)", got.Name)
+	}
+}
+
+// TestProfile_FetchEmptyDerivesPeopleSet pins network-map-v2 ticket
+// 05's empty-request convention: no pubkeys in the request means the
+// module derives self + follows ∪ the self trust vector's targets,
+// then asks the network for the MISSING ones only — a trust target
+// nobody follows (the map's nameless person, the user report the
+// ticket exists for) gets a kind-0 query, and a follow already held
+// is not re-asked. The map's own people set is the same union minus
+// self (rendezvous's peopleSet); the extra self leg refreshes the
+// user's own kind-0 on the same course.
+func TestProfile_FetchEmptyDerivesPeopleSet(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+
+	followed := strings.Repeat("12", 32)
+	trusted := strings.Repeat("56", 32)
+	known := strings.Repeat("34", 32) // followed AND already stored — never re-queried
+	remote := []network.Note{
+		{
+			ID:        "evt-followed",
+			Kind:      profile.KindMetadata,
+			Content:   `{"name":"followed-name","picture":"https://example.com/f.png"}`,
+			Timestamp: timeFromUnix(5000),
+			Author:    socialContact(followed),
+		},
+		{
+			ID:        "evt-trusted",
+			Kind:      profile.KindMetadata,
+			Content:   `{"name":"trusted-name"}`,
+			Timestamp: timeFromUnix(5000),
+			Author:    socialContact(trusted),
+		},
+	}
+
+	view := network.NewNetworkView()
+	view.SetTransportUsable(network.TransportWSS, true)
+	conn := network.NewConnectionManager(network.NewRendezvous(view, "viewer", nil), view)
+	scripted := &scriptedConn{queryNotes: remote}
+	conn.RegisterDialer(&scriptedDialer{conn: scripted})
+
+	u := newTestUser(t, net, map[string]module.ModuleInfo{
+		"relayhost": (&feedHost{view: view, conn: conn}).HyfaeModule(),
+	})
+
+	ctx := context.Background()
+	// The three legs of the derived set: a follow with no stored
+	// profile, a trust target nobody follows, and a follow whose
+	// kind-0 is already held.
+	if err := u.store.Follows().ReplaceAll(ctx, u.pubkey(), []string{followed, known}, 3000); err != nil {
+		t.Fatalf("seed follows: %v", err)
+	}
+	if err := u.store.WoT().SaveSelfRating(ctx, "cultivation", trusted, 0.8); err != nil {
+		t.Fatalf("seed trust rating: %v", err)
+	}
+	if err := u.store.Nodes().Save(ctx, nodeWith(known, "known-name", "", 4000)); err != nil {
+		t.Fatalf("seed known node: %v", err)
+	}
+
+	var resp profile.FetchResponse
+	u.call(t, "fetch", profile.FetchRequest{}, &resp)
+	if resp.Fetched != 2 {
+		t.Fatalf("fetched = %d, want 2 (followed + trusted)", resp.Fetched)
+	}
+	if got := u.get(t, followed); got.Name != "followed-name" {
+		t.Fatalf("followed name = %q, want the fetched one", got.Name)
+	}
+	if got := u.get(t, trusted); got.Name != "trusted-name" {
+		t.Fatalf("trusted name = %q, want the fetched one — the trust target's kind-0 must arrive", got.Name)
+	}
+	if got := u.get(t, known); got.Name != "known-name" {
+		t.Fatalf("known name = %q, want the stored one (not re-queried)", got.Name)
+	}
+
+	// The queried author set is the derived missing set: self (its own
+	// kind-0 is a refresh leg too), the follow, the trust target — and
+	// NOT the already-held follow.
+	asked := make(map[string]bool)
+	for _, f := range scripted.recordedQueries() {
+		for _, author := range f.Authors {
+			asked[author] = true
+		}
+	}
+	for _, want := range []string{u.pubkey(), followed, trusted} {
+		if !asked[want] {
+			t.Fatalf("queried authors %v: %s was never asked for", asked, want)
+		}
+	}
+	if asked[known] {
+		t.Fatalf("queried authors %v: %s was re-asked though already stored", asked, known)
 	}
 }
 

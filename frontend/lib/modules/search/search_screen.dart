@@ -479,9 +479,15 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
   Widget _personTile(PersonHit hit) {
     return ListTile(
-      leading: hit.avatarUrl.isNotEmpty
-          ? AvatarWidget(url: hit.avatarUrl, radius: 20, initials: 'U')
-          : AvatarWidget(radius: 20, initials: 'U'),
+      // The literal 'U' — one letter for every person in the result list —
+      // stood beside a title line that holds the actual name two lines below.
+      // A person with no stored name gets the "no identity here" glyph rather
+      // than the first letter of their public key: a key is not a name.
+      leading: AvatarWidget(
+        url: hit.avatarUrl.isNotEmpty ? hit.avatarUrl : null,
+        radius: 20,
+        name: hit.name.isNotEmpty ? hit.name : null,
+      ),
       title: Text(hit.name.isNotEmpty ? hit.name : npub.shortPubkey(hit.pubkey),
           style: const TextStyle(
               color: HyfaeColors.text, fontWeight: FontWeight.w500)),

@@ -1,9 +1,16 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/modules/notifications/notification_center_screen.dart';
 import 'package:frontend/modules/twitter/twitter_post_screen.dart';
 import 'package:frontend/modules/wiki/wiki_article_screen.dart';
+import 'package:frontend/shared/theme/hyfae_tokens.dart';
+import 'package:frontend/shared/widgets/relative_timestamp.dart';
 
 import 'localized_app_harness.dart';
+
+/// A pubkey the npub encoder accepts (64 hex chars).
+const String _hexPubkey =
+    'a4311d4f0b1b7bd8d3a8a1d1f6a4b0c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f708';
 
 /// The comment-notification tap-through (live-testing audit): a
 /// "comment on your post" row must open the post it names. The comment
@@ -13,11 +20,10 @@ import 'localized_app_harness.dart';
 /// the tap pushes TwitterPostScreen with the ROOT id, and a
 /// post.rated row (which does use postId) still works beside it.
 void main() {
-  testWidgets(
-      'tapping a comment notification opens the commented-on post',
-      (WidgetTester tester) async {
-    final List<Map<String, Object?>> postGetRequests =
-        <Map<String, Object?>>[];
+  testWidgets('tapping a comment notification opens the commented-on post', (
+    WidgetTester tester,
+  ) async {
+    final List<Map<String, Object?>> postGetRequests = <Map<String, Object?>>[];
     await pumpLocalizedApp(
       tester,
       const NotificationCenterScreen(),
@@ -102,8 +108,9 @@ void main() {
     expect(postGetRequests.last['postId'], 'rated-post-1');
   });
 
-  testWidgets('tapping a wiki.revised notification opens the article',
-      (WidgetTester tester) async {
+  testWidgets('tapping a wiki.revised notification opens the article', (
+    WidgetTester tester,
+  ) async {
     // Fact-checks tickets 04+09: a foreign revision of an article the
     // reader has stake in. The row renders the revision's title and
     // taps through to the article reader at the payload's article —
@@ -131,9 +138,7 @@ void main() {
           ],
           'unreadCount': 1,
         },
-        'wiki.listRevisions': <String, Object?>{
-          'revisions': <Object>[],
-        },
+        'wiki.listRevisions': <String, Object?>{'revisions': <Object>[]},
       },
       onSend: (request) {
         if (request.module == 'wiki' && request.operation == 'listRevisions') {
@@ -155,5 +160,75 @@ void main() {
     expect(listRevisionsRequests, hasLength(1));
     expect(listRevisionsRequests.single['authorPubkey'], 'article-author');
     expect(listRevisionsRequests.single['dTag'], 'mycology-101');
+  });
+
+  testWidgets('rows render through the shared display seams, not local ones', (
+    WidgetTester tester,
+  ) async {
+    // Two renderings this screen used to invent for itself, both found
+    // by the screenshot pass: a private `_relativeTime` that printed
+    // `3h` in the Czech build too (exactly the failure
+    // relative_time.dart exists to prevent - text no ARB key covers),
+    // and a `substring(0, 8)` of a pubkey that printed raw hex where
+    // every other surface shows `npub15sc…44pm`. A gate cannot see
+    // either class of bug, so the seam itself gets pinned.
+    final int threeHoursAgo =
+        DateTime.now().millisecondsSinceEpoch ~/ 1000 - 3 * 60 * 60;
+    await pumpLocalizedApp(
+      tester,
+      const NotificationCenterScreen(),
+      responses: <String, Map<String, Object?>>{
+        'notification.list': <String, Object?>{
+          'items': <Object>[
+            <String, Object?>{
+              'id': 'n1',
+              'module': 'post',
+              'type': 'post.mentioned',
+              'payload': <String, Object?>{
+                'postId': 'p1',
+                'by': _hexPubkey,
+                'excerpt': 'the moisture rule matches my blocks',
+              },
+              'createdAt': threeHoursAgo,
+              'read': false,
+            },
+          ],
+          'unreadCount': 1,
+        },
+      },
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byType(RelativeTimestamp),
+      findsOneWidget,
+      reason:
+          'a timestamp must render through the widget that hands the '
+          'formatter the active language; a registered locale that is '
+          'never passed over is as broken as an unregistered one',
+    );
+    // And the old abbreviation must be gone, so a regression cannot
+    // keep the widget while bypassing it.
+    expect(find.text('3h'), findsNothing);
+
+    final Text preview = tester
+        .widgetList<Text>(find.byType(Text))
+        .firstWhere((Text t) => (t.data ?? '').contains('moisture rule'));
+    expect(
+      preview.data,
+      startsWith('npub1'),
+      reason:
+          'the mentioner is named in the identity form every other '
+          'surface renders, not in raw hex',
+    );
+    expect(
+      preview.style?.color,
+      HyfaeTokens.textSecondary,
+      reason:
+          'the preview IS the notification, so it is content, and '
+          'content does not wear the decoration tier (theme_contrast_'
+          'test.dart measures textTertiary at 1.84:1 on the row this '
+          'call site used to add an accentGlow band over)',
+    );
   });
 }

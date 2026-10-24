@@ -50,13 +50,18 @@ class WikiArticleScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final AppLocalizations l10n = AppLocalizations.of(context);
-    final WikiArticleState articleState = ref.watch(wikiArticleProvider(article));
+    final WikiArticleState articleState = ref.watch(
+      wikiArticleProvider(article),
+    );
     final WikiRevision? selected = articleState.selected;
 
     // Anchored context notes, re-anchored against the rendered revision.
-    final RevisionContextState contextState = ref.watch(revisionContextProvider(article));
-    final List<AnchoredNote> reAnchored =
-        selected == null ? const <AnchoredNote>[] : reAnchorNotes(contextState.notes, selected.content);
+    final RevisionContextState contextState = ref.watch(
+      revisionContextProvider(article),
+    );
+    final List<AnchoredNote> reAnchored = selected == null
+        ? const <AnchoredNote>[]
+        : reAnchorNotes(contextState.notes, selected.content);
 
     return Scaffold(
       appBar: AppBar(
@@ -109,15 +114,17 @@ class WikiArticleScreen extends ConsumerWidget {
                 if (!context.mounted) return;
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
-                      content: Text(l10n.wikiSavedToLibrary),
-                      duration: const Duration(seconds: 2)),
+                    content: Text(l10n.wikiSavedToLibrary),
+                    duration: const Duration(seconds: 2),
+                  ),
                 );
               } on Exception catch (e) {
                 if (!context.mounted) return;
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
                     content: Text(l10n.wikiSaveFailed('$e')),
-                    backgroundColor: HyfaeColors.red),
+                    backgroundColor: HyfaeColors.red,
+                  ),
                 );
               }
             },
@@ -166,124 +173,168 @@ class WikiArticleScreen extends ConsumerWidget {
         ],
       ),
       body: articleState.loading && selected == null
-          ? const Center(child: CircularProgressIndicator(color: HyfaeColors.accent))
+          ? const Center(
+              child: CircularProgressIndicator(color: HyfaeColors.accent),
+            )
           : articleState.error != null && selected == null
-              ? Center(
-                  child: Text(
-                    l10n.wikiLoadFailed('${articleState.error}'),
-                    style: const TextStyle(color: HyfaeColors.textMuted),
-                    textAlign: TextAlign.center,
-                  ),
-                )
-              : SingleChildScrollView(
-                  padding: const EdgeInsets.all(HyfaeTokens.space4),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      // Header: title, version picker, author/revision meta.
-                      Text(
-                        selected?.title.isNotEmpty == true
-                            ? selected!.title
-                            : article.dTag,
-                        style: HyfaeText.display,
+          ? Center(
+              // A failed load is a door, not a dead end. The human
+              // line leads; the raw engine error (a machine string
+              // like "wiki.listRevisions returned no data (type:
+              // ack) - is the real engine loaded?") drops to a
+              // secondary caption - worth reading when reporting a
+              // bug, not worth reading first; and Retry re-runs
+              // the load instead of stranding the reader. The
+              // screenshot pass photographed the old version: one
+              // line of exception text centered in a void.
+              child: Padding(
+                padding: const EdgeInsets.all(HyfaeTokens.space5),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Text(
+                      l10n.wikiArticleLoadFailed,
+                      style: HyfaeText.body.copyWith(
+                        color: HyfaeTokens.textPrimary,
                       ),
-                      SizedBox(height: HyfaeTokens.space2),
-                      if (selected != null)
-                        Row(
-                          children: <Widget>[
-                            AvatarWidget(radius: 10, initials: selected.authorNickname),
-                            SizedBox(width: HyfaeTokens.space2),
-                            Expanded(
-                              child: Text(
-                                '${selected.authorPubkey} · '
-                                '${l10n.wikiAuthorCount(articleState.authorCount)} · '
-                                '${l10n.wikiRevisionCount(articleState.revisions.length)}',
-                                style: HyfaeText.caption,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ],
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: HyfaeTokens.space3),
+                    Text(
+                      '${articleState.error}',
+                      style: HyfaeText.caption.copyWith(
+                        color: HyfaeTokens.textSecondary,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: HyfaeTokens.space4),
+                    OutlinedButton.icon(
+                      onPressed: () => ref
+                          .read(wikiArticleProvider(article).notifier)
+                          .refresh(),
+                      icon: const Icon(Icons.refresh, size: 16),
+                      label: Text(l10n.commonRetry),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          : SingleChildScrollView(
+              padding: const EdgeInsets.all(HyfaeTokens.space4),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  // Header: title, version picker, author/revision meta.
+                  Text(
+                    selected?.title.isNotEmpty == true
+                        ? selected!.title
+                        : article.dTag,
+                    style: HyfaeText.display,
+                  ),
+                  SizedBox(height: HyfaeTokens.space2),
+                  if (selected != null)
+                    Row(
+                      children: <Widget>[
+                        // This call site passed the WHOLE nickname as the
+                        // "initials" — a 15-character string in a 20px circle
+                        // paints straight out of it and over the text beside it.
+                        // `name:` is the parameter that cannot be misused that
+                        // way: it takes a name and draws one character.
+                        AvatarWidget(radius: 10, name: selected.authorNickname),
+                        SizedBox(width: HyfaeTokens.space2),
+                        Expanded(
+                          child: Text(
+                            '${selected.authorPubkey} · '
+                            '${l10n.wikiAuthorCount(articleState.authorCount)} · '
+                            '${l10n.wikiRevisionCount(articleState.revisions.length)}',
+                            style: HyfaeText.caption,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
-                      SizedBox(height: HyfaeTokens.space3),
-
-                      // Topic tags on this revision (t-tags on the kind 8818
-                      // event): what the article is about, per its author.
-                      // Tapping opens the local tag feed — articles this
-                      // node holds under the same tag.
-                      if (selected != null && selected.tags.isNotEmpty) ...<Widget>[
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 4,
-                          children: <Widget>[
-                            for (final String tag in selected.tags)
-                              ActionChip(
-                                label: Text('#$tag',
-                                    style: const TextStyle(fontSize: 11)),
-                                visualDensity: VisualDensity.compact,
-                                onPressed: () => Navigator.of(context).push(
-                                  MaterialPageRoute<void>(
-                                    builder: (_) => WikiTagFeedScreen(tag: tag),
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                        SizedBox(height: HyfaeTokens.space3),
                       ],
+                    ),
+                  SizedBox(height: HyfaeTokens.space3),
 
-                      // Stats row + version picker + rating entry.
-                      _ArticleStatsRow(article: article, selected: selected),
-                      SizedBox(height: HyfaeTokens.space2),
-
-                      // The changed-since-last-read badge (fact-checks
-                      // ticket 09): the resolved revision differs from
-                      // the one this reader last read — resolveCurrent
-                      // computed it, only a read erases it. Tapping
-                      // opens the diff against what was last read;
-                      // when that revision is no longer held locally
-                      // the badge stays informative but inert (there
-                      // is no honest "from" content to diff against).
-                      if (selected != null && articleState.changedSinceRead)
-                        _ChangedSinceReadBadge(
-                          article: article,
-                          selected: selected,
-                          lastRead: articleState.lastReadRevision,
-                        ),
-                      SizedBox(height: HyfaeTokens.space4),
-
-                      if (selected == null)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 20),
-                          child: Center(
-                            child: Text(
-                              articleState.error == null
-                                  ? l10n.wikiNoRevisionsYet
-                                  : l10n.wikiTryAgainReachable,
-                              style: const TextStyle(color: HyfaeColors.textMuted),
+                  // Topic tags on this revision (t-tags on the kind 8818
+                  // event): what the article is about, per its author.
+                  // Tapping opens the local tag feed — articles this
+                  // node holds under the same tag.
+                  if (selected != null && selected.tags.isNotEmpty) ...<Widget>[
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: <Widget>[
+                        for (final String tag in selected.tags)
+                          ActionChip(
+                            label: Text(
+                              '#$tag',
+                              style: const TextStyle(fontSize: 11),
+                            ),
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () => Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => WikiTagFeedScreen(tag: tag),
+                              ),
                             ),
                           ),
-                        )
-                      else ...<Widget>[
-                        // Labels on this revision (trusted side only —
-                        // ADR 0022: a stranger's label has no effect on
-                        // what this viewer sees).
-                        WikiLabelBadges(revisionId: selected.id),
-                        SizedBox(height: HyfaeTokens.space3),
-                        // The reading surface: prose with disputed spans
-                        // highlighted, stale notes parked below. Selectable
-                        // so a span can be picked for the attach sheet
-                        // (ticket 09's selection flow).
-                        _SelectableProse(
-                          article: article,
-                          revision: selected,
-                          reAnchored: reAnchored,
-                        ),
-                        SizedBox(height: HyfaeTokens.space4),
-                        WikiBacklinksPanel(article: article),
                       ],
-                    ],
-                  ),
-                ),
+                    ),
+                    SizedBox(height: HyfaeTokens.space3),
+                  ],
+
+                  // Stats row + version picker + rating entry.
+                  _ArticleStatsRow(article: article, selected: selected),
+                  SizedBox(height: HyfaeTokens.space2),
+
+                  // The changed-since-last-read badge (fact-checks
+                  // ticket 09): the resolved revision differs from
+                  // the one this reader last read — resolveCurrent
+                  // computed it, only a read erases it. Tapping
+                  // opens the diff against what was last read;
+                  // when that revision is no longer held locally
+                  // the badge stays informative but inert (there
+                  // is no honest "from" content to diff against).
+                  if (selected != null && articleState.changedSinceRead)
+                    _ChangedSinceReadBadge(
+                      article: article,
+                      selected: selected,
+                      lastRead: articleState.lastReadRevision,
+                    ),
+                  SizedBox(height: HyfaeTokens.space4),
+
+                  if (selected == null)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 20),
+                      child: Center(
+                        child: Text(
+                          articleState.error == null
+                              ? l10n.wikiNoRevisionsYet
+                              : l10n.wikiTryAgainReachable,
+                          style: const TextStyle(color: HyfaeColors.textMuted),
+                        ),
+                      ),
+                    )
+                  else ...<Widget>[
+                    // Labels on this revision (trusted side only —
+                    // ADR 0022: a stranger's label has no effect on
+                    // what this viewer sees).
+                    WikiLabelBadges(revisionId: selected.id),
+                    SizedBox(height: HyfaeTokens.space3),
+                    // The reading surface: prose with disputed spans
+                    // highlighted, stale notes parked below. Selectable
+                    // so a span can be picked for the attach sheet
+                    // (ticket 09's selection flow).
+                    _SelectableProse(
+                      article: article,
+                      revision: selected,
+                      reAnchored: reAnchored,
+                    ),
+                    SizedBox(height: HyfaeTokens.space4),
+                    WikiBacklinksPanel(article: article),
+                  ],
+                ],
+              ),
+            ),
     );
   }
 }
@@ -313,18 +364,22 @@ class _ArticleStatsRow extends ConsumerWidget {
     final String? basisCaption = selected == null
         ? null
         : basisCaptionFor(
-            l10n, ref.watch(wikiArticleProvider(article)).resolveBasis);
+            l10n,
+            ref.watch(wikiArticleProvider(article)).resolveBasis,
+          );
     final WikiDagNode? node = selected == null
         ? null
         : dag.nodes
-            .where((WikiDagNode n) => n.eventId == selected!.id)
-            .firstOrNull;
+              .where((WikiDagNode n) => n.eventId == selected!.id)
+              .firstOrNull;
     final int endorseCount = node?.endorseCount ?? 0;
     final int debunkCount = node?.debunkCount ?? 0;
 
     return Container(
       padding: const EdgeInsets.symmetric(
-          horizontal: HyfaeTokens.space3, vertical: HyfaeTokens.space2),
+        horizontal: HyfaeTokens.space3,
+        vertical: HyfaeTokens.space2,
+      ),
       decoration: BoxDecoration(
         color: HyfaeTokens.surface,
         borderRadius: BorderRadius.circular(HyfaeTokens.radiusMd),
@@ -348,12 +403,17 @@ class _ArticleStatsRow extends ConsumerWidget {
                             await WikiAlternateVersionsSheet.show(context);
                         if (selection == null || !context.mounted) return;
                         await _handleVersionSelection(
-                            context, ref, selection, selected);
+                          context,
+                          ref,
+                          selection,
+                          selected,
+                        );
                       },
                 child: Container(
                   padding: const EdgeInsets.symmetric(
-                      horizontal: HyfaeTokens.space2,
-                      vertical: HyfaeTokens.space1),
+                    horizontal: HyfaeTokens.space2,
+                    vertical: HyfaeTokens.space1,
+                  ),
                   decoration: BoxDecoration(
                     color: HyfaeTokens.accentGlow,
                     borderRadius: BorderRadius.circular(HyfaeTokens.radiusSm),
@@ -362,8 +422,11 @@ class _ArticleStatsRow extends ConsumerWidget {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
-                      const Icon(Icons.visibility_outlined,
-                          size: 12, color: HyfaeTokens.accent),
+                      const Icon(
+                        Icons.visibility_outlined,
+                        size: 12,
+                        color: HyfaeTokens.accent,
+                      ),
                       SizedBox(width: HyfaeTokens.space1),
                       Text(l10n.wikiSubjectiveView, style: HyfaeText.label),
                     ],
@@ -379,7 +442,10 @@ class _ArticleStatsRow extends ConsumerWidget {
             selected == null
                 ? l10n.wikiNoRevisionSelected
                 : l10n.wikiEndorsedBy(
-                    endorseCount, debunkCount, _shortId(selected!.id)),
+                    endorseCount,
+                    debunkCount,
+                    _shortId(selected!.id),
+                  ),
             style: HyfaeText.caption,
           ),
           // Why the rendered revision is the reader's current (ADR
@@ -429,8 +495,9 @@ class _ArticleStatsRow extends ConsumerWidget {
           if (context.mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
-                  content: Text(l10n.wikiSwitchVersionFailed('$e')),
-                  backgroundColor: HyfaeColors.red),
+                content: Text(l10n.wikiSwitchVersionFailed('$e')),
+                backgroundColor: HyfaeColors.red,
+              ),
             );
           }
           return;
@@ -446,8 +513,7 @@ class _ArticleStatsRow extends ConsumerWidget {
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content:
-                  Text(l10n.wikiNowShowingVersion(version.authorNickname)),
+              content: Text(l10n.wikiNowShowingVersion(version.authorNickname)),
               duration: const Duration(seconds: 2),
             ),
           );
@@ -560,12 +626,17 @@ class _SelectableProseState extends ConsumerState<_SelectableProse> {
       _openAttachSheet();
       return;
     }
-    final TextRange? range = findSelectionRange(selection, widget.revision.content);
+    final TextRange? range = findSelectionRange(
+      selection,
+      widget.revision.content,
+    );
     if (range == null) {
       _openAttachSheet();
       return;
     }
-    _openAttachSheet(buildAnchor(widget.revision.content, range.start, range.end));
+    _openAttachSheet(
+      buildAnchor(widget.revision.content, range.start, range.end),
+    );
   }
 
   /// The "suggest a fix" toolbar button: open the editor on this
@@ -590,8 +661,9 @@ class _SelectableProseState extends ConsumerState<_SelectableProse> {
     // stays dumb about authorship.
     String? ownPubkey;
     try {
-      final Map<String, dynamic> identity =
-          await ref.read(identityProvider.future);
+      final Map<String, dynamic> identity = await ref.read(
+        identityProvider.future,
+      );
       ownPubkey = identity['pubkey'] as String?;
     } on Exception {
       ownPubkey = null;
@@ -639,8 +711,8 @@ class _SelectableProseState extends ConsumerState<_SelectableProse> {
         operation: BackendEndpoints.wikiGet,
         payload: <String, Object?>{'revisionId': targetId},
       );
-      final Map<String, Object?>? rev =
-          (payload['revision'] as Map?)?.cast<String, Object?>();
+      final Map<String, Object?>? rev = (payload['revision'] as Map?)
+          ?.cast<String, Object?>();
       if (rev != null) {
         final WikiRevision revision = WikiRevision.fromWire(rev);
         if (revision.authorPubkey.isNotEmpty && revision.dTag.isNotEmpty) {
@@ -690,12 +762,10 @@ class _SelectableProseState extends ConsumerState<_SelectableProse> {
           operation: BackendEndpoints.wikiGet,
           payload: <String, Object?>{'revisionId': targetId},
         );
-        final Map<String, Object?>? rev =
-            (payload['revision'] as Map?)?.cast<String, Object?>();
+        final Map<String, Object?>? rev = (payload['revision'] as Map?)
+            ?.cast<String, Object?>();
         if (rev == null) return null;
-        return WikilinkPreviewData.fromRevision(
-          WikiRevision.fromWire(rev),
-        );
+        return WikilinkPreviewData.fromRevision(WikiRevision.fromWire(rev));
       } on Exception {
         return null;
       }
@@ -710,11 +780,9 @@ class _SelectableProseState extends ConsumerState<_SelectableProse> {
       );
       final Object? raw = payload['revisions'];
       if (raw is! List || raw.isEmpty) return null;
-      final Map<String, Object?> first =
-          (raw.first as Map).cast<String, Object?>();
-      return WikilinkPreviewData.fromRevision(
-        WikiRevision.fromWire(first),
-      );
+      final Map<String, Object?> first = (raw.first as Map)
+          .cast<String, Object?>();
+      return WikilinkPreviewData.fromRevision(WikiRevision.fromWire(first));
     } on Exception {
       return null;
     }
@@ -753,39 +821,39 @@ class _SelectableProseState extends ConsumerState<_SelectableProse> {
         final String? text = content?.plainText;
         _selection = (text == null || text.isEmpty) ? null : text;
       },
-      contextMenuBuilder: (
-        BuildContext context,
-        SelectableRegionState selectableRegionState,
-      ) {
-        final bool canAttach =
-            _selection != null && _selection!.trim().isNotEmpty;
-        return AdaptiveTextSelectionToolbar.buttonItems(
-          anchors: selectableRegionState.contextMenuAnchors,
-          buttonItems: <ContextMenuButtonItem>[
-            ...selectableRegionState.contextMenuButtonItems,
-            ContextMenuButtonItem(
-              label: AppLocalizations.of(context)
-                  .wikiSelectionMenuAttachContext,
-              onPressed: canAttach
-                  ? () {
-                      ContextMenuController.removeAny();
-                      _handleAttach(selectableRegionState);
-                    }
-                  : null,
-            ),
-            ContextMenuButtonItem(
-              label: AppLocalizations.of(context)
-                  .wikiSelectionMenuSuggestFix,
-              onPressed: canAttach
-                  ? () {
-                      ContextMenuController.removeAny();
-                      _handleSuggestFix(selectableRegionState);
-                    }
-                  : null,
-            ),
-          ],
-        );
-      },
+      contextMenuBuilder:
+          (BuildContext context, SelectableRegionState selectableRegionState) {
+            final bool canAttach =
+                _selection != null && _selection!.trim().isNotEmpty;
+            return AdaptiveTextSelectionToolbar.buttonItems(
+              anchors: selectableRegionState.contextMenuAnchors,
+              buttonItems: <ContextMenuButtonItem>[
+                ...selectableRegionState.contextMenuButtonItems,
+                ContextMenuButtonItem(
+                  label: AppLocalizations.of(
+                    context,
+                  ).wikiSelectionMenuAttachContext,
+                  onPressed: canAttach
+                      ? () {
+                          ContextMenuController.removeAny();
+                          _handleAttach(selectableRegionState);
+                        }
+                      : null,
+                ),
+                ContextMenuButtonItem(
+                  label: AppLocalizations.of(
+                    context,
+                  ).wikiSelectionMenuSuggestFix,
+                  onPressed: canAttach
+                      ? () {
+                          ContextMenuController.removeAny();
+                          _handleSuggestFix(selectableRegionState);
+                        }
+                      : null,
+                ),
+              ],
+            );
+          },
       child: WikiHighlightedProse(
         content: _markedContent(widget.revision, widget.reAnchored),
         staleNotes: widget.reAnchored.where((n) => n.isStale).toList(),
@@ -847,7 +915,11 @@ class _VerdictButtons extends ConsumerWidget {
     );
   }
 
-  Future<void> _submit(BuildContext context, WidgetRef ref, String verdict) async {
+  Future<void> _submit(
+    BuildContext context,
+    WidgetRef ref,
+    String verdict,
+  ) async {
     final AppLocalizations l10n = AppLocalizations.of(context);
     try {
       await EngineHelper.sendCommand(
@@ -863,18 +935,22 @@ class _VerdictButtons extends ConsumerWidget {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-              content: Text(verdict == 'endorse'
+            content: Text(
+              verdict == 'endorse'
                   ? l10n.wikiRevisionEndorsed
-                  : l10n.wikiRevisionDebunked),
-              duration: const Duration(seconds: 2)),
+                  : l10n.wikiRevisionDebunked,
+            ),
+            duration: const Duration(seconds: 2),
+          ),
         );
       }
     } on Exception catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-              content: Text(l10n.wikiVerdictFailed('$e')),
-              backgroundColor: HyfaeColors.red),
+            content: Text(l10n.wikiVerdictFailed('$e')),
+            backgroundColor: HyfaeColors.red,
+          ),
         );
       }
     }
@@ -903,7 +979,9 @@ class _VerdictButton extends StatelessWidget {
       borderRadius: BorderRadius.circular(HyfaeTokens.radiusSm),
       child: Container(
         padding: const EdgeInsets.symmetric(
-            horizontal: HyfaeTokens.space2, vertical: HyfaeTokens.space1),
+          horizontal: HyfaeTokens.space2,
+          vertical: HyfaeTokens.space1,
+        ),
         decoration: BoxDecoration(
           color: dim,
           borderRadius: BorderRadius.circular(HyfaeTokens.radiusSm),
@@ -947,21 +1025,24 @@ class _ChangedSinceReadBadge extends StatelessWidget {
         borderRadius: BorderRadius.circular(HyfaeTokens.radiusSm),
         onTap: canDiff
             ? () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => WikiDiffScreen(
-                      primaryLabel: l10n.wikiLastReadLabel,
-                      primaryContent: lastRead!.content,
-                      alternateLabel:
-                          l10n.wikiCurrentLabel(selected.authorNickname),
-                      alternateContent: selected.content,
+                MaterialPageRoute<void>(
+                  builder: (_) => WikiDiffScreen(
+                    primaryLabel: l10n.wikiLastReadLabel,
+                    primaryContent: lastRead!.content,
+                    alternateLabel: l10n.wikiCurrentLabel(
+                      selected.authorNickname,
                     ),
+                    alternateContent: selected.content,
                   ),
-                )
+                ),
+              )
             : null,
         child: Container(
           width: double.infinity,
           padding: const EdgeInsets.symmetric(
-              horizontal: HyfaeTokens.space3, vertical: HyfaeTokens.space2),
+            horizontal: HyfaeTokens.space3,
+            vertical: HyfaeTokens.space2,
+          ),
           decoration: BoxDecoration(
             color: HyfaeTokens.amberDim,
             borderRadius: BorderRadius.circular(HyfaeTokens.radiusSm),
@@ -974,15 +1055,15 @@ class _ChangedSinceReadBadge extends StatelessWidget {
               Expanded(
                 child: Text(
                   l10n.wikiChangedSinceRead,
-                  style: HyfaeText.caption
-                      .copyWith(color: HyfaeTokens.textSecondary),
+                  style: HyfaeText.caption.copyWith(
+                    color: HyfaeTokens.textSecondary,
+                  ),
                 ),
               ),
               if (canDiff)
                 Text(
                   l10n.wikiChangedSinceReadAction,
-                  style: HyfaeText.caption
-                      .copyWith(color: HyfaeTokens.accent),
+                  style: HyfaeText.caption.copyWith(color: HyfaeTokens.accent),
                 ),
             ],
           ),
@@ -1028,21 +1109,23 @@ class _WikiMuteSheet extends ConsumerWidget {
           ),
           SwitchListTile(
             value: mute.muteRevisions,
-            title: Text(l10n.wikiMuteRevisions,
-                style: const TextStyle(color: HyfaeColors.text, fontSize: 13)),
+            title: Text(
+              l10n.wikiMuteRevisions,
+              style: HyfaeText.body.copyWith(color: HyfaeColors.text),
+            ),
             onChanged: mute.loading
                 ? null
-                : (bool value) =>
-                    _set(context, ref, muteRevisions: value),
+                : (bool value) => _set(context, ref, muteRevisions: value),
           ),
           SwitchListTile(
             value: mute.hideAttachments,
-            title: Text(l10n.wikiMuteHideAttachments,
-                style: const TextStyle(color: HyfaeColors.text, fontSize: 13)),
+            title: Text(
+              l10n.wikiMuteHideAttachments,
+              style: HyfaeText.body.copyWith(color: HyfaeColors.text),
+            ),
             onChanged: mute.loading
                 ? null
-                : (bool value) =>
-                    _set(context, ref, hideAttachments: value),
+                : (bool value) => _set(context, ref, hideAttachments: value),
           ),
         ],
       ),
@@ -1057,8 +1140,9 @@ class _WikiMuteSheet extends ConsumerWidget {
     bool? muteRevisions,
     bool? hideAttachments,
   }) async {
-    final WikiMuteController controller =
-        ref.read(wikiMuteProvider(article).notifier);
+    final WikiMuteController controller = ref.read(
+      wikiMuteProvider(article).notifier,
+    );
     final WikiMuteState current = ref.read(wikiMuteProvider(article));
     try {
       await controller.set(
@@ -1090,8 +1174,9 @@ class WikiDTagSearchScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final AppLocalizations l10n = AppLocalizations.of(context);
-    final AsyncValue<List<WikiArticleSummary>> results =
-        ref.watch(wikiDTagSearchProvider(dTag));
+    final AsyncValue<List<WikiArticleSummary>> results = ref.watch(
+      wikiDTagSearchProvider(dTag),
+    );
     return Scaffold(
       appBar: AppBar(title: Text(dTag)),
       body: results.when(
@@ -1119,11 +1204,15 @@ class WikiDTagSearchScreen extends ConsumerWidget {
                 itemBuilder: (BuildContext context, int index) {
                   final WikiArticleSummary a = articles[index];
                   return ListTile(
-                    title: Text(a.revision.title.isEmpty ? a.dTag : a.revision.title),
+                    title: Text(
+                      a.revision.title.isEmpty ? a.dTag : a.revision.title,
+                    ),
                     subtitle: Text(
-                      l10n.wikiByAuthor(a.authorPubkey.length > 12
-                          ? '${a.authorPubkey.substring(0, 12)}…'
-                          : a.authorPubkey),
+                      l10n.wikiByAuthor(
+                        a.authorPubkey.length > 12
+                            ? '${a.authorPubkey.substring(0, 12)}…'
+                            : a.authorPubkey,
+                      ),
                       style: const TextStyle(fontSize: 11),
                     ),
                     onTap: () => Navigator.of(context).pushReplacement(
@@ -1139,6 +1228,4 @@ class WikiDTagSearchScreen extends ConsumerWidget {
       ),
     );
   }
-
 }
-

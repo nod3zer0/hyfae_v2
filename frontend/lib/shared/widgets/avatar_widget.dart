@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
@@ -7,22 +9,91 @@ class AvatarWidget extends StatelessWidget {
     super.key,
     this.url,
     this.radius = 14.0,
-    this.initials,
+    this.name,
   });
 
   final String? url;
   final double radius;
-  final String? initials;
+
+  /// Whom this avatar stands for. The fallback mark is derived from it HERE,
+  /// and nowhere else.
+  ///
+  /// The parameter used to be `initials:` — a pre-formatted string every call
+  /// site composed for itself, so eight call sites invented eight rules and the
+  /// same person wore a different face on every screen:
+  ///
+  /// - post card, post preview: the first two CHARACTERS of the nickname
+  ///   (`?? 'AN'`), so "Marta Vosahlova" became "MA" — a truncation, not
+  ///   initials, and "MA" for Marta, Marie and Marek alike;
+  /// - profile editor, wiki version list: the first character, uppercased;
+  /// - profile header: no widget at all — a hand-rolled `Container` with a
+  ///   72px box, a 2px accent ring and a person icon, i.e. the only avatar in
+  ///   the app drawn at the hero weight;
+  /// - DM list: `_shortPubkey(peer)` — a fragment of a public key inside a
+  ///   circle, in a list whose title row is the whole key in monospace;
+  /// - search results: the literal `'U'`, printed beside a tile titled with the
+  ///   person's actual name;
+  /// - wiki article header: the ENTIRE nickname, into a circle 40px across.
+  ///
+  /// Those last two are the shape of the bug: a parameter that takes a finished
+  /// string cannot tell a caller who wants an initial from one who wants a name
+  /// or a key, so it accepted all three. The glyph and the label beside it are
+  /// one fact about one person; composing them separately is what made the
+  /// follow row print "A  Local node keeper" (fixed by hand at that call site,
+  /// which is the fix this parameter makes unrepresentable).
+  ///
+  /// THE RULE, so it can be argued with: the name's first character, uppercased,
+  /// never smaller than the type scale's own floor. No name at all renders the
+  /// person glyph — the profile header's existing mark for "no identity here" —
+  /// and never a `?`, a `U` or a key fragment, all three of which are a
+  /// placeholder dressed as content.
+  ///
+  /// **A public key is not a name.** Several of these rows fall back to
+  /// `npub.shortPubkey(...)` in their TEXT line, which is the honest thing for a
+  /// text line to do when it has to identify someone by key. Passing that string
+  /// here instead would put "N" in the circle — the letter is technically the
+  /// first character of what is printed, and it is still a key fragment wearing
+  /// an initial's clothes, which is how the DM list started. Those rows show the
+  /// glyph and the key side by side: the key identifies, the glyph says "no name
+  /// here", and neither pretends to be the other.
+  ///
+  /// One character where the feed had two, because of the size, not the style:
+  /// the two most common avatars are radius 11 (post preview) and radius 14
+  /// (post card), where `radius * 0.7` drew the mark at 7.7px and 9.8px — under
+  /// the app's own 11px floor, on its most repeated element. At that diameter a
+  /// second character buys a collision the reader cannot resolve from the
+  /// circle (the full name is always printed beside it) while the first
+  /// character at the floor is at least legible. `test/avatar_fallback_mark_test.dart`
+  /// measures the floor at every radius the app uses.
+  final String? name;
+
+  /// The hero ring. A 1px 45%-alpha hairline is right in a dense list, where a
+  /// ring of solid accent on every row would turn a feed into a field of green
+  /// circles; at hero size the same hairline reads as a rendering artefact, so
+  /// the two largest avatars (profile header, editor preview) take the profile
+  /// header's own ring: 2px, full accent.
+  bool get _isHero => radius >= 28;
 
   @override
   Widget build(BuildContext context) {
+    final String trimmed = (name ?? '').trim();
+    // `runes`, not `substring(0, 1)`: a name beginning with a character outside
+    // the BMP (an emoji is the realistic case) would otherwise take half a
+    // surrogate pair and draw a replacement box.
+    final String? mark = trimmed.isEmpty
+        ? null
+        : String.fromCharCodes(trimmed.runes.take(1)).toUpperCase();
+
     return Container(
       width: radius * 2,
       height: radius * 2,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         color: HyfaeColors.spore,
-        border: Border.all(color: HyfaeColors.borderActive, width: 1),
+        border: Border.all(
+          color: _isHero ? HyfaeColors.accent : HyfaeColors.borderActive,
+          width: _isHero ? 2 : 1,
+        ),
         image: url != null
             ? DecorationImage(
                 image: NetworkImage(url!),
@@ -32,14 +103,25 @@ class AvatarWidget extends StatelessWidget {
       ),
       child: url == null
           ? Center(
-              child: Text(
-                initials ?? '?',
-                style: TextStyle(
-                  color: HyfaeColors.accent,
-                  fontSize: radius * 0.7,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
+              child: mark == null
+                  ? Icon(
+                      Icons.person,
+                      // The profile header's own ratio: a 72px mark carried a
+                      // 36px glyph.
+                      size: radius,
+                      color: HyfaeColors.accent,
+                    )
+                  : Text(
+                      mark,
+                      style: TextStyle(
+                        color: HyfaeColors.accent,
+                        fontSize: math.max(
+                          radius * 0.7,
+                          HyfaeText.label.fontSize!,
+                        ),
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
             )
           : null,
     );

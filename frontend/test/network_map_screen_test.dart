@@ -12,7 +12,8 @@ import 'package:graphview/GraphView.dart';
 
 import 'localized_app_harness.dart';
 
-const String _selfPubkey = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+const String _selfPubkey =
+    'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 
 Map<String, Object?> _graphResponse({
   List<Map<String, Object?>> people = const <Map<String, Object?>>[],
@@ -29,28 +30,27 @@ Map<String, Object?> _graphResponse({
 
 const Map<String, Map<String, Object?>> _baseResponses =
     <String, Map<String, Object?>>{
-  'identity.whoami': <String, Object?>{
-    'success': true,
-    'pubkey': _selfPubkey,
-    'npub': 'npub1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
-  },
-  'follow.list': <String, Object?>{
-    'success': true,
-    'pubkeys': <String>['person-alice-pubkey-0000000000000000000000000'],
-  },
-  'profile.get': <String, Object?>{
-    'success': true,
-    'name': '',
-    'avatarUrl': '',
-  },
-};
+      'identity.whoami': <String, Object?>{
+        'success': true,
+        'pubkey': _selfPubkey,
+        'npub': 'npub1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      },
+      'follow.list': <String, Object?>{
+        'success': true,
+        'pubkeys': <String>['person-alice-pubkey-0000000000000000000000000'],
+      },
+      'profile.get': <String, Object?>{
+        'success': true,
+        'name': '',
+        'avatarUrl': '',
+      },
+    };
 
 void main() {
   testWidgets(
     'the map renders self, people, and relay nodes from the graph read',
     (WidgetTester tester) async {
       await tester.binding.setSurfaceSize(const Size(400, 2000));
-
 
       await pumpLocalizedApp(
         tester,
@@ -88,7 +88,9 @@ void main() {
               <String, Object?>{
                 'url': 'wss://relay.example',
                 'kind': 'outbox',
-                'users': <String>['person-alice-pubkey-0000000000000000000000000'],
+                'users': <String>[
+                  'person-alice-pubkey-0000000000000000000000000',
+                ],
               },
             ],
             selfRelays: <Map<String, Object?>>[
@@ -115,136 +117,193 @@ void main() {
     },
   );
 
-  testWidgets(
-    'tapping a person node opens their profile',
-    (WidgetTester tester) async {
-      await tester.binding.setSurfaceSize(const Size(400, 2000));
+  testWidgets('tapping a person node opens their profile', (
+    WidgetTester tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(400, 2000));
 
+    await pumpLocalizedApp(
+      tester,
+      const NetworkMapScreen(),
+      responses: <String, Map<String, Object?>>{
+        ..._baseResponses,
+        'rendezvous.graph': _graphResponse(
+          people: <Map<String, Object?>>[
+            <String, Object?>{
+              'pubkey': 'person-alice-pubkey-0000000000000000000000000',
+              'name': 'Alice',
+              'followed': true,
+              'follower': false,
+              'friend': '',
+              'trust': 0.7,
+              'trustFound': true,
+              'trustTags': <String, double>{},
+              'agreement': 0,
+              'agreementFound': false,
+            },
+          ],
+        ),
+      },
+    );
+    await tester.pumpAndSettle(const Duration(seconds: 1));
 
-      await pumpLocalizedApp(
-        tester,
-        const NetworkMapScreen(),
-        responses: <String, Map<String, Object?>>{
-          ..._baseResponses,
-          'rendezvous.graph': _graphResponse(
-            people: <Map<String, Object?>>[
-              <String, Object?>{
-                'pubkey': 'person-alice-pubkey-0000000000000000000000000',
-                'name': 'Alice',
-                'followed': true,
-                'follower': false,
-                'friend': '',
-                'trust': 0.7,
-                'trustFound': true,
-                'trustTags': <String, double>{},
-                'agreement': 0,
-                'agreementFound': false,
-              },
-            ],
-          ),
-        },
-      );
-      await tester.pumpAndSettle(const Duration(seconds: 1));
+    await tester.tap(find.text('Alice'));
+    await tester.pumpAndSettle(const Duration(seconds: 1));
 
-      await tester.tap(find.text('Alice'));
-      await tester.pumpAndSettle(const Duration(seconds: 1));
+    expect(find.byType(ProfileScreen), findsOneWidget);
+  });
 
-      expect(find.byType(ProfileScreen), findsOneWidget);
-    },
-  );
+  testWidgets('the map opens centered on self with the people ring in view', (
+    WidgetTester tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(400, 600));
 
-  testWidgets(
-    'dragging the canvas pans the map',
-    (WidgetTester tester) async {
-      await tester.binding.setSurfaceSize(const Size(400, 600));
+    await pumpLocalizedApp(
+      tester,
+      const NetworkMapScreen(),
+      responses: <String, Map<String, Object?>>{
+        ..._baseResponses,
+        'rendezvous.graph': _graphResponse(
+          people: <Map<String, Object?>>[
+            <String, Object?>{
+              'pubkey': 'person-alice-pubkey-0000000000000000000000000',
+              'name': 'Alice',
+              'followed': true,
+              'follower': false,
+              'friend': '',
+              'trust': 0.7,
+              'trustFound': true,
+              'trustTags': <String, double>{},
+              'agreement': 0,
+              'agreementFound': false,
+            },
+          ],
+        ),
+      },
+    );
+    await tester.pumpAndSettle(const Duration(seconds: 1));
 
-      await pumpLocalizedApp(
-        tester,
-        const NetworkMapScreen(),
-        responses: <String, Map<String, Object?>>{
-          ..._baseResponses,
-          'rendezvous.graph': _graphResponse(
-            people: <Map<String, Object?>>[
-              <String, Object?>{
-                'pubkey': 'person-alice-pubkey-0000000000000000000000000',
-                'name': 'Alice',
-                'followed': true,
-                'follower': false,
-                'friend': '',
-                'trust': 0.7,
-                'trustFound': true,
-                'trustTags': <String, double>{},
-                'agreement': 0,
-                'agreementFound': false,
-              },
-            ],
-            relays: <Map<String, Object?>>[
-              <String, Object?>{
-                'url': 'wss://relay.example',
-                'kind': 'outbox',
-                'users': <String>['person-alice-pubkey-0000000000000000000000000'],
-              },
-            ],
-          ),
-        },
-      );
-      await tester.pumpAndSettle(const Duration(seconds: 1));
+    // Self opens at the viewport's center: an InteractiveViewer
+    // with no transformation controller opens the ~900dp canvas
+    // top-left-aligned, which put self at the EDGE with half the
+    // graph off-screen (the harness frame that proved the defect).
+    final Offset you = tester.getCenter(find.text('You'));
+    expect(
+      (you - const Offset(200, 300)).distance,
+      lessThan(80),
+      reason: 'self must open near the viewport center',
+    );
 
-      final Rect before = tester.getRect(find.text('You'));
+    // And the people ring scales INTO view: a flat 1.0 zoom lands
+    // the nearest neighbour 220dp from center — past the right edge
+    // on a 400dp surface.
+    final Rect alice = tester.getRect(find.text('Alice'));
+    expect(
+      alice.center.dx > 0 &&
+          alice.center.dx < 400 &&
+          alice.center.dy > 0 &&
+          alice.center.dy < 600,
+      isTrue,
+      reason: 'the people ring must open inside the viewport',
+    );
+  });
 
-      // A drag on the canvas must pan the map: the self node's screen
-      // position moves with the drag, not stuck at the origin.
-      await tester.drag(
-        find.byType(InteractiveViewer),
-        const Offset(-120, -80),
-      );
-      await tester.pumpAndSettle(const Duration(seconds: 1));
+  testWidgets('dragging the canvas pans the map', (WidgetTester tester) async {
+    await tester.binding.setSurfaceSize(const Size(400, 600));
 
-      final Rect after = tester.getRect(find.text('You'));
-      expect(after.center, isNot(before.center));
-      // The drag direction: dragging left moves the node left. The
-      // vertical axis can clamp (a wide, short graph already fits the
-      // viewport height), so only the x axis is asserted.
-      expect(after.center.dx, lessThan(before.center.dx));
-    },
-  );
+    await pumpLocalizedApp(
+      tester,
+      const NetworkMapScreen(),
+      responses: <String, Map<String, Object?>>{
+        ..._baseResponses,
+        'rendezvous.graph': _graphResponse(
+          people: <Map<String, Object?>>[
+            <String, Object?>{
+              'pubkey': 'person-alice-pubkey-0000000000000000000000000',
+              'name': 'Alice',
+              'followed': true,
+              'follower': false,
+              'friend': '',
+              'trust': 0.7,
+              'trustFound': true,
+              'trustTags': <String, double>{},
+              'agreement': 0,
+              'agreementFound': false,
+            },
+          ],
+          relays: <Map<String, Object?>>[
+            <String, Object?>{
+              'url': 'wss://relay.example',
+              'kind': 'outbox',
+              'users': <String>[
+                'person-alice-pubkey-0000000000000000000000000',
+              ],
+            },
+          ],
+        ),
+      },
+    );
+    await tester.pumpAndSettle(const Duration(seconds: 1));
 
-  testWidgets(
-    'the empty state renders honest copy, no fabricated nodes',
-    (WidgetTester tester) async {
-      await pumpLocalizedApp(
-        tester,
-        const NetworkMapScreen(),
-        responses: <String, Map<String, Object?>>{
-          ..._baseResponses,
-          'rendezvous.graph': _graphResponse(),
-        },
-      );
-      await tester.pumpAndSettle(const Duration(seconds: 1));
+    // Pan is a zoomed-in interaction: the open scale fits the people
+    // ring into the viewport with its margin, which leaves the viewer
+    // ~no pan runway — a drag there clamps to nothing (this test's own
+    // failure proved it). Zoom the controller first, then drag.
+    final InteractiveViewer viewer = tester.widget<InteractiveViewer>(
+      find.byType(InteractiveViewer),
+    );
+    final TransformationController controller =
+        viewer.transformationController!;
+    final Matrix4 zoomed = controller.value.clone();
+    zoomed.setEntry(0, 0, zoomed.entry(0, 0) * 2);
+    zoomed.setEntry(1, 1, zoomed.entry(1, 1) * 2);
+    controller.value = zoomed;
+    await tester.pumpAndSettle(const Duration(seconds: 1));
 
-      expect(find.byType(GraphView), findsNothing);
-      expect(find.byKey(const ValueKey<String>('networkMapEmpty')), findsNothing);
-      // The honest empty copy's first line.
-      expect(
-        find.textContaining('Nobody you know yet'),
-        findsOneWidget,
-      );
-    },
-  );
+    final Rect before = tester.getRect(find.text('You'));
+
+    // A drag on the canvas must pan the map: the self node's screen
+    // position moves with the drag, not stuck at the origin.
+    await tester.drag(find.byType(InteractiveViewer), const Offset(-120, -80));
+    await tester.pumpAndSettle(const Duration(seconds: 1));
+
+    final Rect after = tester.getRect(find.text('You'));
+    expect(after.center, isNot(before.center));
+    // The drag direction: dragging left moves the node left. The
+    // vertical axis can clamp (a wide, short graph already fits the
+    // viewport height), so only the x axis is asserted.
+    expect(after.center.dx, lessThan(before.center.dx));
+  });
+
+  testWidgets('the empty state renders honest copy, no fabricated nodes', (
+    WidgetTester tester,
+  ) async {
+    await pumpLocalizedApp(
+      tester,
+      const NetworkMapScreen(),
+      responses: <String, Map<String, Object?>>{
+        ..._baseResponses,
+        'rendezvous.graph': _graphResponse(),
+      },
+    );
+    await tester.pumpAndSettle(const Duration(seconds: 1));
+
+    expect(find.byType(GraphView), findsNothing);
+    expect(find.byKey(const ValueKey<String>('networkMapEmpty')), findsNothing);
+    // The honest empty copy's first line.
+    expect(find.textContaining('Nobody you know yet'), findsOneWidget);
+  });
 
   testWidgets(
     'the own-profile tile opens the map; other profiles have no tile',
     (WidgetTester tester) async {
       await tester.binding.setSurfaceSize(const Size(400, 2000));
 
-
       // Own profile: the tile is present and opens the map.
       await pumpLocalizedApp(
         tester,
         const ProfileScreen(),
-        responses: <String, Map<String, Object?>>{
-          ..._baseResponses,
-        },
+        responses: <String, Map<String, Object?>>{..._baseResponses},
       );
       await tester.pumpAndSettle(const Duration(seconds: 1));
       expect(find.text('Network map'), findsOneWidget);
@@ -254,28 +313,24 @@ void main() {
     },
   );
 
-  testWidgets(
-    'another user profile shows no network-map tile',
-    (WidgetTester tester) async {
-      await tester.binding.setSurfaceSize(const Size(400, 2000));
+  testWidgets('another user profile shows no network-map tile', (
+    WidgetTester tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(400, 2000));
 
+    await pumpLocalizedApp(
+      tester,
+      const ProfileScreen(
+        authorPubkey: 'person-alice-pubkey-0000000000000000000000000',
+      ),
+      responses: <String, Map<String, Object?>>{..._baseResponses},
+    );
+    await tester.pumpAndSettle(const Duration(seconds: 1));
 
-      await pumpLocalizedApp(
-        tester,
-        const ProfileScreen(
-          authorPubkey: 'person-alice-pubkey-0000000000000000000000000',
-        ),
-        responses: <String, Map<String, Object?>>{
-          ..._baseResponses,
-        },
-      );
-      await tester.pumpAndSettle(const Duration(seconds: 1));
-
-      // The graph read is self-perspective only — no entry on someone
-      // else's profile (and no rendezvous.graph call either).
-      expect(find.text('Network map'), findsNothing);
-    },
-  );
+    // The graph read is self-perspective only — no entry on someone
+    // else's profile (and no rendezvous.graph call either).
+    expect(find.text('Network map'), findsNothing);
+  });
 
   test('the provider parses the op payload into the model', () {
     final Map<String, dynamic> payload = <String, dynamic>{

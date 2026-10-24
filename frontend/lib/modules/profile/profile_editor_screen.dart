@@ -121,11 +121,15 @@ class _ProfileEditorScreenState extends ConsumerState<ProfileEditorScreen> {
                         ? null
                         : _avatarController.text.trim(),
                     radius: 40,
-                    // The editor's live preview initials: what the user
-                    // typed, or the fallback initial while empty.
-                    initials: _nameController.text.trim().isEmpty
-                        ? '?'
-                        : _nameController.text.trim().substring(0, 1).toUpperCase(),
+                    // The editor's live preview: what the user typed, or — while
+                    // the box is empty — the same "no identity here" glyph the
+                    // profile screen shows an identity that has no name, so the
+                    // preview and the screen it previews agree. It used to draw
+                    // a literal `?` in the circle: a punctuation mark standing
+                    // where the answer will go. Radius 40 is the hero ring,
+                    // which is also what the header now draws — the preview was
+                    // previously a thinner ring than its own subject.
+                    name: _nameController.text.trim(),
                   ),
                 ),
                 const SizedBox(height: 24),

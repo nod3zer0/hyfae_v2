@@ -2307,13 +2307,9 @@
       }
     }
   },
-  "feedJoinUniverseTooltip": "Join universe",
-  "@feedJoinUniverseTooltip": {
-    "description": "Tooltip of the add-tag button at the end of the feed's tag rail; opens the tag browser."
-  },
-  "tagBrowserTitle": "Discover Universes",
+  "tagBrowserTitle": "Browse tags",
   "@tagBrowserTitle": {
-    "description": "Title of the tag browser bottom sheet opened from the feed rail."
+    "description": "Title of the tag browser bottom sheet opened from the feed rail. CONTEXT.md names the thing a Tag and bans owned-place words for it, so the title says what the sheet is rather than selling it."
   },
   "tagBrowserSearchHint": "Search tags...",
   "@tagBrowserSearchHint": {
@@ -3211,7 +3207,7 @@
   "@wikiDagLegendTrust": {
     "description": "Legend line on the revision DAG inspector explaining node coloring by WoT trust score."
   },
-  "wikiDagLegendSize": "⬤ size = net endorsements",
+  "wikiDagLegendSize": "Node size = net endorsements",
   "@wikiDagLegendSize": {
     "description": "Legend line on the revision DAG inspector explaining node sizing by net endorsements."
   },
@@ -3739,5 +3735,205 @@
   "notificationsWikiRevised": "an article you follow was revised",
   "@notificationsWikiRevised": {
     "description": "Title of a wiki.revised notification row: a foreign revision of an article this reader has stake in (fact-checks ticket 09)."
+  },
+  "compassDragHint": "Drag the dot to where this post sits for you, then release to submit.",
+  "@compassDragHint": {
+    "description": "Caption under the post card's inline rating compass. The panel has no submit button - releasing the drag IS the submission - so the panel says so, or the grid reads as a decoration with a dot on it."
+  },
+  "networkMapLegendTooltip": "What the marks mean",
+  "@networkMapLegendTooltip": {
+    "description": "Tooltip of the info icon in the network map's app bar, opening the legend sheet."
+  },
+  "networkMapLegendTitle": "Map legend",
+  "@networkMapLegendTitle": {
+    "description": "Title of the network map's legend sheet."
+  },
+  "networkMapLegendYouRow": "You — this node",
+  "@networkMapLegendYouRow": {
+    "description": "Legend row next to the accent self node."
+  },
+  "networkMapLegendTrustedRow": "A person you hold trust about; the tint deepens with it",
+  "@networkMapLegendTrustedRow": {
+    "description": "Legend row next to a trust-tinted person node."
+  },
+  "networkMapLegendFollowRow": "You follow them",
+  "@networkMapLegendFollowRow": {
+    "description": "Legend row next to the outward-arrow badge on a person node."
+  },
+  "networkMapLegendFollowerRow": "They follow you",
+  "@networkMapLegendFollowerRow": {
+    "description": "Legend row next to the inward-arrow badge on a person node."
+  },
+  "networkMapLegendFriendRow": "Friend (accepted request)",
+  "@networkMapLegendFriendRow": {
+    "description": "Legend row next to the handshake badge on a person node."
+  },
+  "networkMapLegendInboxRow": "Inbox relay — they read from it",
+  "@networkMapLegendInboxRow": {
+    "description": "Legend row next to the amber edge sample, a relay someone advertises as their inbox."
+  },
+  "networkMapLegendOutboxRow": "Outbox relay — they write to it",
+  "@networkMapLegendOutboxRow": {
+    "description": "Legend row next to the accent-dim edge sample, a relay someone advertises as their outbox."
+  },
+  "networkMapLegendDisabledRow": "A relay of yours, switched off",
+  "@networkMapLegendDisabledRow": {
+    "description": "Legend row next to the ghosted relay sample."
+  },
+  "radarAxisFriendCount": "{count, plural, =1{{count} friend} other{{count} friends}}",
+  "@radarAxisFriendCount": {
+    "description": "Caption under one axis of the trust radar: how many friends' trust reports back that axis's average. Rendered inside a canvas painter, so it is passed in as text. Says \"friend\", the word the card above it uses, not a second noun for the same people.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "profileAuthorActionsTooltip": "Author actions",
+  "@profileAuthorActionsTooltip": {
+    "description": "Tooltip of the overflow (kebab) icon on another user's profile, opening the sheet with the rare consequential actions: mute/unmute and report."
+  },
+  "profileTagChipCount": "{count, plural, =1{{count} rated} other{{count} rated}}",
+  "@profileTagChipCount": {
+    "description": "The count printed beside a tag in the expertise cloud: how many of this viewer's own ratings fall under that tag — i.e. the number the chip's size ranks by, now also stated. Kept short enough to sit on a chip; the chip's accessibility label carries the same figure in a full sentence.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "feedRailLeaveTag": "Back to Home",
+  "@feedRailLeaveTag": {
+    "description": "Tooltip on the close icon of the open tag's chip in the feed rail. Names the destination, not an unfollow - the chip is a location, not a subscription.",
+    "placeholders": null
+  },
+  "feedTagSliceReading": "Reading tag",
+  "@feedTagSliceReading": {
+    "description": "Overline above the tag name in the app bar while a tag's slice is open. The tag itself renders on the line below, so this names the kind of view, not a specific tag.",
+    "placeholders": null
+  },
+  "feedAddTagTooltip": "Add a tag to follow",
+  "@feedAddTagTooltip": {
+    "description": "Tooltip of the add-tag button at the end of the feed's tag rail; opens the tag browser."
+  },
+  "subscriptionsAggregatesEmptyHint": "None yet. An aggregate groups several tags so you can follow them together.",
+  "@subscriptionsAggregatesEmptyHint": {
+    "description": "Subscriptions sheet: shown under the Aggregates header when no aggregate exists. The tags section has its own hint; without this one the header stood over an empty stretch and read as a broken section."
+  },
+  "subscriptionsNewDot": "Something new here since you last looked",
+  "@subscriptionsNewDot": {
+    "description": "Semantics/tooltip of the accent dot on a subscription row. Phrased as change, not as a post count: the held-post census cannot tell new posts from deleted ones, so the dot claims only that something moved."
+  },
+  "wikiArticleLoadFailed": "The article could not be loaded.",
+  "@wikiArticleLoadFailed": {
+    "description": "Headline of the article reader's error state. The raw engine error renders under it as a secondary caption, and Retry sits under that - the screen must offer a way out, not just name the failure."
+  },
+  "feedActivityCardOverline": "Active tag",
+  "@feedActivityCardOverline": {
+    "description": "Overline of the synthetic activity card interleaved into the feed (feed tailoring): names the card as an active-tag notice, never a post."
+  },
+  "feedActivityCardCount": "{count, plural, =1{1 recent post in your network} other{{count} recent posts in your network}}",
+  "@feedActivityCardCount": {
+    "description": "Count line of the feed's activity card: how many recent posts carrying the tag this device holds. Scoped to the local view on purpose - a node has no global trending truth. ICU plural because Czech needs one/few/many/other.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "feedActivityCardSemanticLabel": "#{tag}: {count, plural, =1{1 recent post} other{{count} recent posts}} in your network. Opens the tag.",
+  "@feedActivityCardSemanticLabel": {
+    "description": "Accessibility label of the feed's activity card: tag, recent held-post count, and what tapping does. The card's Join button announces itself separately.",
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "interestPickerTitle": "What do you care about?",
+  "@interestPickerTitle": {
+    "description": "Title of the first-run interest picker sheet (feed tailoring)."
+  },
+  "interestPickerBody": "Pick a few tags to shape your Home feed. You can change them anytime - the list is yours to edit.",
+  "@interestPickerBody": {
+    "description": "Body of the first-run interest picker: selections become pins, one editable subscription list, no second mechanism."
+  },
+  "interestPickerSkip": "Skip",
+  "@interestPickerSkip": {
+    "description": "Dismisses the first-run interest picker without pinning anything."
+  },
+  "interestPickerSave": "{count, plural, =1{Follow 1 tag} other{Follow {count} tags}}",
+  "@interestPickerSave": {
+    "description": "Confirm button of the first-run interest picker; pins every selected tag. Disabled when nothing is selected, so the zero case never renders.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "feedInterestPickerCardTitle": "Shape your feed",
+  "@feedInterestPickerCardTitle": {
+    "description": "Title of the pointer card in the Home empty state that opens the first-run interest picker."
+  },
+  "feedInterestPickerCardBody": "Pick tags you care about and your Home feed gathers them for you.",
+  "@feedInterestPickerCardBody": {
+    "description": "Body of the pointer card in the Home empty state that opens the first-run interest picker."
+  },
+  "feedInterestPickerCardAction": "Pick interests",
+  "@feedInterestPickerCardAction": {
+    "description": "Button of the pointer card in the Home empty state that opens the first-run interest picker."
+  },
+  "feedEmptyHome": "Nothing here yet. Posts from tags you follow will gather here.",
+  "@feedEmptyHome": {
+    "description": "Empty state of the Home slice (feed tailoring): subscribed-tag union with nothing in it yet."
+  },
+  "feedTuningSubscribeBody": "You keep coming back to #{tag}. Add it to Home?",
+  "@feedTuningSubscribeBody": {
+    "description": "Body of the in-feed subscribe suggestion prompt (feed tailoring): a visited-but-unpinned tag. Keep the # inside the message; the placeholder is the bare tag name.",
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
+  "feedTuningLessBody": "You have rated several posts tagged #{tag} low. Rank it lower in Home? Nothing gets hidden.",
+  "@feedTuningLessBody": {
+    "description": "Body of the in-feed show-less prompt (feed tailoring): a tag the user rated low. The copy must be honest about the mechanism - ordering only, never visibility. Keep the # inside the message.",
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
+  "feedTuningAddToHome": "Add to Home",
+  "@feedTuningAddToHome": {
+    "description": "Affirmative button of the in-feed subscribe suggestion: pins the tag (the one editable subscription list)."
+  },
+  "feedTuningShowLess": "Show less",
+  "@feedTuningShowLess": {
+    "description": "Affirmative button of the in-feed show-less prompt: decays the tag's interest weight. Ordering only."
+  },
+  "feedTuningNotNow": "Not now",
+  "@feedTuningNotNow": {
+    "description": "Dismissal button of every in-feed tuning prompt."
+  },
+  "tagBrowserActiveNowHeader": "Active now",
+  "@tagBrowserActiveNowHeader": {
+    "description": "Header of the trending (recent-window) section at the top of the tag browser (feed tailoring)."
+  },
+  "tagBrowserActiveNowSubtitle": "Recent posts among what this device holds",
+  "@tagBrowserActiveNowSubtitle": {
+    "description": "Subtitle of the trending section in the tag browser: honestly scopes the counts to the local view, never a global trending claim."
+  },
+  "tagBrowserMostPostsHeader": "Most posts",
+  "@tagBrowserMostPostsHeader": {
+    "description": "Header of the all-time census section in the tag browser, demoted below the trending section (feed tailoring)."
+  },
+  "tagBrowserPickInterests": "Pick interests",
+  "@tagBrowserPickInterests": {
+    "description": "Row in the tag browser that reopens the interest picker sheet; the standing door after first run."
   }
 }

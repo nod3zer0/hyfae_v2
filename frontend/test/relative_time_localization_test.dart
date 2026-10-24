@@ -65,6 +65,31 @@ void main() {
       }
     });
 
+    test('the compact register localizes too', () {
+      // Compactness is a SEPARATE timeago table under a separate key
+      // (`cs_short`), and the package pre-registers only
+      // en_short/es_short. An unregistered `cs_short` prints a warning
+      // and quietly returns English — this file's own failure mode, one
+      // register over. It matters more than it looks: the post card and
+      // the wiki teaser render in this register, so it is the most-seen
+      // timestamp in the app, and before it existed both hand-rolled
+      // `290d ago` in English on the Czech build.
+      final DateTime tenDays = ago(const Duration(days: 10));
+      final String cs = formatRelativeCompact(
+        tenDays,
+        languageCode: 'cs',
+      );
+      final String en = formatRelativeCompact(
+        tenDays,
+        languageCode: 'en',
+      );
+      expect(cs, isNot(contains('ago')));
+      expect(cs, isNot(equals(en)), reason: 'cs_short degraded to en_short');
+      // And the key itself: a typo here lands on the silent fallback.
+      expect(relativeTimeLocaleCompact('cs'), 'cs_short');
+      expect(relativeTimeLocaleCompact('de'), 'en_short');
+    });
+
     test('an unsupported code resolves to the registered table', () {
       // An unsupported language code must not reach timeago unregistered —
       // that is the path that prints and silently switches language.
@@ -81,13 +106,18 @@ void main() {
       // Compared against the English rendering rather than a literal, so the
       // claim is "fell back to en" and no English-phrasing change in the
       // package can break it.
-      final String english = formatRelative(ago(const Duration(days: 1)),
-          languageCode: 'en');
+      final String english = formatRelative(
+        ago(const Duration(days: 1)),
+        languageCode: 'en',
+      );
       for (final String code in <String>['de', 'sk', 'pl', '']) {
-        expect(formatRelative(ago(const Duration(days: 1)), languageCode: code),
-            english,
-            reason: '"$code" is not a supported app language, so it must '
-                'resolve to the registered English table');
+        expect(
+          formatRelative(ago(const Duration(days: 1)), languageCode: code),
+          english,
+          reason:
+              '"$code" is not a supported app language, so it must '
+              'resolve to the registered English table',
+        );
       }
     });
   });
@@ -102,6 +132,7 @@ void main() {
     Future<String> renderUnder(
       WidgetTester tester, {
       required AppLocalePreference preference,
+      bool compact = false,
     }) async {
       await tester.pumpWidget(
         ProviderScope(
@@ -110,7 +141,9 @@ void main() {
               () => _FixedPreference(preference),
             ),
           ],
-          child: _LocaleProbeApp(child: RelativeTimestamp(when: fiveMinutesAgo)),
+          child: _LocaleProbeApp(
+            child: RelativeTimestamp(when: fiveMinutesAgo, compact: compact),
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -129,16 +162,59 @@ void main() {
     }
 
     testWidgets('Czech under the cs preference', (WidgetTester tester) async {
-      final String rendered =
-          await renderUnder(tester, preference: AppLocalePreference.cs);
+      final String rendered = await renderUnder(
+        tester,
+        preference: AppLocalePreference.cs,
+      );
       expect(rendered, isNot(contains('ago')));
       expect(rendered, contains('minut'));
     });
 
     testWidgets('English under the en preference', (WidgetTester tester) async {
-      final String rendered =
-          await renderUnder(tester, preference: AppLocalePreference.en);
+      final String rendered = await renderUnder(
+        tester,
+        preference: AppLocalePreference.en,
+      );
       expect(rendered, contains('ago'));
+    });
+
+    // Two tests, not one test pumping twice: `ProviderScope` reads its
+    // `overrides` when it first builds and ignores a changed one on
+    // rebuild, so a second pump in the same test silently re-renders the
+    // FIRST preference. An earlier version of this pair compared a Czech
+    // and an English string this way and both were Czech — a passing
+    // comparison of a value with itself.
+    testWidgets('the compact flag is not a locale bypass', (
+      WidgetTester tester,
+    ) async {
+      // The register is chosen by the call site; the LANGUAGE still
+      // comes from the locale. This is what the post card now depends on
+      // when it asks for `290d` instead of `290 days ago`.
+      final String rendered = await renderUnder(
+        tester,
+        preference: AppLocalePreference.cs,
+        compact: true,
+      );
+      expect(rendered, isNot(contains('ago')));
+      // And compact really is compact: the long cs form is "před 5
+      // minutami", the short one has no past-tense frame at all.
+      expect(rendered, isNot(contains('před')));
+    });
+
+    testWidgets('compact English reaches the short table', (
+      WidgetTester tester,
+    ) async {
+      // "5m", not "5 minutes ago": proof the `en_short` key resolved.
+      // If `en_short` ever stopped being registered, this renders the
+      // long form (timeago's own fallback) and the assertion says so.
+      expect(
+        await renderUnder(
+          tester,
+          preference: AppLocalePreference.en,
+          compact: true,
+        ),
+        '5m',
+      );
     });
   });
 }

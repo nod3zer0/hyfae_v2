@@ -118,3 +118,31 @@ nothing to anyone. The word "derived" in 0009 gains the qualifier
   of this is measured; fame7 on the composed feed is the
   validating run, and perspective retention finally tests the
   mixing machine instead of the shared timeline.
+
+## Addendum (2026-10-24): per-tag interest joins the same blend
+
+Merging the UI-rework track (`frontend-rework@origin`, the feed-tailoring
+cards: interest picker, tuning card, tag-activity rail) put a second
+within-pool ranking on the same lines of code as this ADR's blend. The two
+were composed rather than chosen between, because they answer different
+questions — this ADR asks *whose word carries weight*, tailoring asks *what
+this reader asked to see more of* — and either one alone is a worse feed than
+both.
+
+- The rated pools now order by
+  `score = (1 - trustShare) * avgQuality + trustShare * trustInAuthor + interestBoostScale * interest`,
+  where `interest` is the caller's per-tag weight and `interestBoostScale` is
+  the rework track's own cap of 0.25 of a full-quality gap. With no tag weights
+  sent, `interest` is 0 for every note and the formula is exactly the one above:
+  a client that never opens the tuning card sees this ADR's feed unchanged.
+- The unrated pools order by prediction confidence, then **interest**, then
+  author trust. That middle term is the one deviation from this ADR's own
+  sentence ("order by author trust descending"): tailoring now outranks trust
+  as the first tiebreak once two notes carry equal confidence. It is a
+  decision, recorded here, because the whole purpose of the BoD and stranger
+  pools is to show the reader something they asked for that no rating has
+  graded yet. A cold stance model (all confidences equal) therefore degrades to
+  interest-then-trust rather than to trust alone.
+- Nothing else moved: pool membership, the distrust floor, the derived
+  `AgreeSplit`, and the quotas are untouched by the interest term, which rides
+  inside a pool and cannot move a post between pools or into one.

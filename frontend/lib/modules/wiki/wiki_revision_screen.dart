@@ -36,7 +36,9 @@ class WikiRevisionScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final AppLocalizations l10n = AppLocalizations.of(context);
     final WikiDagState dag = ref.watch(wikiDagProvider(article));
-    final WikiArticleState articleState = ref.watch(wikiArticleProvider(article));
+    final WikiArticleState articleState = ref.watch(
+      wikiArticleProvider(article),
+    );
     // The resolutions overlay (fact-checks ticket 09, kind 8822): who
     // honors which revision. The reader's own row, when present, rings
     // their honored node so "my current" is visible in the graph.
@@ -49,7 +51,9 @@ class WikiRevisionScreen extends ConsumerWidget {
       ..levelSeparation = 40
       ..orientation = SugiyamaConfiguration.ORIENTATION_TOP_BOTTOM;
 
-    final Map<String, WikiDagNode> nodesById = {for (final n in dag.nodes) n.eventId: n};
+    final Map<String, WikiDagNode> nodesById = {
+      for (final n in dag.nodes) n.eventId: n,
+    };
     for (final n in dag.nodes) {
       graph.addNode(Node.Id(n.eventId));
     }
@@ -61,7 +65,9 @@ class WikiRevisionScreen extends ConsumerWidget {
         Node.Id(e.from),
         Node.Id(e.to),
         paint: Paint()
-          ..color = e.kind == 'revision' ? HyfaeColors.textMuted : HyfaeColors.border
+          ..color = e.kind == 'revision'
+              ? HyfaeColors.textMuted
+              : HyfaeColors.border
           ..strokeWidth = e.kind == 'defer' ? 1 : 1.5
           ..style = PaintingStyle.stroke,
       );
@@ -72,70 +78,91 @@ class WikiRevisionScreen extends ConsumerWidget {
         title: Text(l10n.wikiRevisionsFor(dag.nodes.length, article.dTag)),
       ),
       body: dag.loading && dag.nodes.isEmpty
-          ? const Center(child: CircularProgressIndicator(color: HyfaeColors.accent))
+          ? const Center(
+              child: CircularProgressIndicator(color: HyfaeColors.accent),
+            )
           : dag.error != null
-              ? Center(
-                  child: Text(
-                    l10n.wikiDagLoadFailed('${dag.error}'),
-                    style: const TextStyle(color: HyfaeColors.textMuted),
-                    textAlign: TextAlign.center,
-                  ),
-                )
-              : dag.nodes.isEmpty
-              ? Center(
-                  child: Text(l10n.wikiNoRevisionsYetShort, style: const TextStyle(color: HyfaeColors.textMuted)),
-                )
-              : InteractiveViewer(
-                  constrained: false,
-                  boundaryMargin: const EdgeInsets.all(80),
-                  minScale: 0.3,
-                  maxScale: 2.5,
-                  child: GraphView(
-                    graph: graph,
-                    algorithm: SugiyamaAlgorithm(builder),
-                    paint: Paint()
-                      ..color = HyfaeColors.border
-                      ..strokeWidth = 1
-                      ..style = PaintingStyle.stroke,
-                    builder: (Node node) {
-                      final String eventId = node.key!.value as String;
-                      final WikiDagNode? data = nodesById[eventId];
-                      if (data == null) {
-                        return _GhostNodeWidget(
-                          eventId: eventId,
-                          article: article,
-                          engine: ref.read(engineProvider),
-                        );
-                      }
-                      return _RevisionNodeWidget(
-                        node: data,
-                        // The resolutions overlay (fact-checks ticket
-                        // 09): how many viewers honor this revision,
-                        // and whether this reader is one of them.
-                        resolverCount:
-                            dag.resolversOf(data.eventId).length,
-                        honoredBySelf: selfPubkey != null &&
-                            dag.resolutions.any((WikiDagResolution r) =>
-                                r.resolverPubkey == selfPubkey &&
-                                r.revisionId == data.eventId),
-                        onTap: () => _showNodeActions(context, ref, article,
-                            data, articleState.selected, dag.nodes,
-                            dag.resolversOf(data.eventId)),
-                      );
-                    },
-                  ),
-                ),
+          ? Center(
+              child: Text(
+                l10n.wikiDagLoadFailed('${dag.error}'),
+                style: const TextStyle(color: HyfaeColors.textMuted),
+                textAlign: TextAlign.center,
+              ),
+            )
+          : dag.nodes.isEmpty
+          ? Center(
+              child: Text(
+                l10n.wikiNoRevisionsYetShort,
+                style: const TextStyle(color: HyfaeColors.textMuted),
+              ),
+            )
+          : InteractiveViewer(
+              constrained: false,
+              boundaryMargin: const EdgeInsets.all(80),
+              minScale: 0.3,
+              maxScale: 2.5,
+              child: GraphView(
+                graph: graph,
+                algorithm: SugiyamaAlgorithm(builder),
+                paint: Paint()
+                  ..color = HyfaeColors.border
+                  ..strokeWidth = 1
+                  ..style = PaintingStyle.stroke,
+                builder: (Node node) {
+                  final String eventId = node.key!.value as String;
+                  final WikiDagNode? data = nodesById[eventId];
+                  if (data == null) {
+                    return _GhostNodeWidget(
+                      eventId: eventId,
+                      article: article,
+                      engine: ref.read(engineProvider),
+                    );
+                  }
+                  return _RevisionNodeWidget(
+                    node: data,
+                    // The resolutions overlay (fact-checks ticket
+                    // 09): how many viewers honor this revision,
+                    // and whether this reader is one of them.
+                    resolverCount: dag.resolversOf(data.eventId).length,
+                    honoredBySelf:
+                        selfPubkey != null &&
+                        dag.resolutions.any(
+                          (WikiDagResolution r) =>
+                              r.resolverPubkey == selfPubkey &&
+                              r.revisionId == data.eventId,
+                        ),
+                    onTap: () => _showNodeActions(
+                      context,
+                      ref,
+                      article,
+                      data,
+                      articleState.selected,
+                      dag.nodes,
+                      dag.resolversOf(data.eventId),
+                    ),
+                  );
+                },
+              ),
+            ),
       // The visibility legend (ADR 0026): what the color-coding means,
       // visible on the screen that uses it.
       persistentFooterButtons: <Widget>[
-        Text(l10n.wikiDagLegendTrust,
-            style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 10)),
-        Text(l10n.wikiDagLegendSize,
-            style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 10)),
-        Text(l10n.wikiDagLegendDebunked,
-            style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 10)),
-        Text(l10n.wikiDagLegendResolutions,
-            style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 10)),
+        Text(
+          l10n.wikiDagLegendTrust,
+          style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 10),
+        ),
+        Text(
+          l10n.wikiDagLegendSize,
+          style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 10),
+        ),
+        Text(
+          l10n.wikiDagLegendDebunked,
+          style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 10),
+        ),
+        Text(
+          l10n.wikiDagLegendResolutions,
+          style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 10),
+        ),
       ],
     );
   }
@@ -188,24 +215,41 @@ Future<void> _showNodeActions(
                 child: Text(
                   '${l10n.wikiDagHonoredBy(resolvers.length)}: '
                   '${resolvers.map((WikiDagResolution r) => r.resolverPubkey.length > 8 ? r.resolverPubkey.substring(0, 8) : r.resolverPubkey).join(', ')}',
-                  style: const TextStyle(
-                      color: HyfaeColors.textMuted, fontSize: 11),
+                  style: HyfaeText.caption.copyWith(
+                    color: HyfaeColors.textMuted,
+                  ),
                 ),
               ),
             ),
           ListTile(
-            leading: const Icon(Icons.compare_arrows, color: HyfaeColors.textDim),
-            title: Text(l10n.wikiCompareWithAnyRevision, style: const TextStyle(color: HyfaeColors.text)),
-            onTap: () => Navigator.of(sheetContext).pop(WikiVersionAction.compare),
+            leading: const Icon(
+              Icons.compare_arrows,
+              color: HyfaeColors.textDim,
+            ),
+            title: Text(
+              l10n.wikiCompareWithAnyRevision,
+              style: const TextStyle(color: HyfaeColors.text),
+            ),
+            onTap: () =>
+                Navigator.of(sheetContext).pop(WikiVersionAction.compare),
           ),
           ListTile(
-            leading: const Icon(Icons.check_circle_outline, color: HyfaeColors.textDim),
-            title: Text(l10n.wikiUseThisVersion, style: const TextStyle(color: HyfaeColors.text)),
+            leading: const Icon(
+              Icons.check_circle_outline,
+              color: HyfaeColors.textDim,
+            ),
+            title: Text(
+              l10n.wikiUseThisVersion,
+              style: const TextStyle(color: HyfaeColors.text),
+            ),
             onTap: () => Navigator.of(sheetContext).pop(WikiVersionAction.use),
           ),
           ListTile(
             leading: const Icon(Icons.call_split, color: HyfaeColors.textDim),
-            title: Text(l10n.wikiForkFromHere, style: const TextStyle(color: HyfaeColors.text)),
+            title: Text(
+              l10n.wikiForkFromHere,
+              style: const TextStyle(color: HyfaeColors.text),
+            ),
             onTap: () => Navigator.of(sheetContext).pop(WikiVersionAction.fork),
           ),
         ],
@@ -220,7 +264,11 @@ Future<void> _showNodeActions(
       // the currently selected one (the sketch's per-revision diff view).
       // The current selection leads the picker list.
       final WikiRevision? toCompare = await _pickRevision(
-          context, allNodes, selected, exclude: data.revision);
+        context,
+        allNodes,
+        selected,
+        exclude: data.revision,
+      );
       if (toCompare == null || !context.mounted) return;
       final String? resolved = await Navigator.of(context).push<String>(
         MaterialPageRoute<String>(
@@ -253,11 +301,16 @@ Future<void> _showNodeActions(
       // is the strongest possible trust signal) — the interim behavior until
       // ticket 19 group B's WoT-weighted accept lands.
       try {
-        await ref.read(wikiVersionsProvider.notifier).acceptVersion(data.eventId, 5);
+        await ref
+            .read(wikiVersionsProvider.notifier)
+            .acceptVersion(data.eventId, 5);
       } on Exception catch (e) {
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(l10n.wikiSwitchVersionFailed('$e')), backgroundColor: HyfaeColors.red),
+            SnackBar(
+              content: Text(l10n.wikiSwitchVersionFailed('$e')),
+              backgroundColor: HyfaeColors.red,
+            ),
           );
         }
         return;
@@ -265,9 +318,7 @@ Future<void> _showNodeActions(
       // Pin the choice locally too (ADR 0026: the per-reader current
       // version is device-local state, never a network claim) so it
       // survives the provider's autoDispose and the app restart.
-      await ref
-          .read(wikiMyVersionProvider.notifier)
-          .pin(article, data.eventId);
+      await ref.read(wikiMyVersionProvider.notifier).pin(article, data.eventId);
       await ref
           .read(wikiArticleProvider(article).notifier)
           .selectRevision(data.eventId);
@@ -299,8 +350,10 @@ Future<void> _showNodeActions(
 /// current endorse/debunk verdicts that are endorsements, with n —
 /// "unrated" when nobody has verdicted, never a fabricated 0%.
 String _agreementText(AppLocalizations l10n, WikiDagNode node) {
-  final (double, int)? share =
-      agreementShare(node.endorseCount, node.debunkCount);
+  final (double, int)? share = agreementShare(
+    node.endorseCount,
+    node.debunkCount,
+  );
   if (share == null) return l10n.wikiUnrated;
   return l10n.wikiAgreement((share.$1 * 100).round(), share.$2);
 }
@@ -315,12 +368,15 @@ Future<WikiRevision?> _pickRevision(
 }) {
   final AppLocalizations l10n = AppLocalizations.of(context);
   final List<WikiDagNode> ordered = <WikiDagNode>[...allNodes]
-    ..sort((WikiDagNode a, WikiDagNode b) =>
-        b.revision.createdAt.compareTo(a.revision.createdAt));
+    ..sort(
+      (WikiDagNode a, WikiDagNode b) =>
+          b.revision.createdAt.compareTo(a.revision.createdAt),
+    );
   if (selected != null) {
     ordered.removeWhere((WikiDagNode n) => n.eventId == selected.id);
-    final WikiDagNode? selectedNode =
-        allNodes.where((WikiDagNode n) => n.eventId == selected.id).firstOrNull;
+    final WikiDagNode? selectedNode = allNodes
+        .where((WikiDagNode n) => n.eventId == selected.id)
+        .firstOrNull;
     if (selectedNode != null) ordered.insert(0, selectedNode);
   }
   ordered.removeWhere((WikiDagNode n) => n.revision == exclude);
@@ -342,11 +398,19 @@ Future<WikiRevision?> _pickRevision(
               ),
               subtitle: Text(
                 _agreementText(l10n, n),
-                style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 10),
+                style: const TextStyle(
+                  color: HyfaeColors.textMuted,
+                  fontSize: 10,
+                ),
               ),
               trailing: n.eventId == selected?.id
-                  ? Text(l10n.wikiCurrentTrailing,
-                      style: const TextStyle(color: HyfaeColors.accent, fontSize: 10))
+                  ? Text(
+                      l10n.wikiCurrentTrailing,
+                      style: const TextStyle(
+                        color: HyfaeColors.accent,
+                        fontSize: 10,
+                      ),
+                    )
                   : null,
               onTap: () => Navigator.of(sheetContext).pop(n.revision),
             ),
@@ -378,13 +442,19 @@ class _RevisionNodeWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
-    final double radius = radiusForEndorsements(node.endorseCount, node.debunkCount);
+    final double radius = radiusForEndorsements(
+      node.endorseCount,
+      node.debunkCount,
+    );
     final Color color = colorForWotScore(node.wotScore);
     // The ADR 0026 visibility half: debunks currently outweighing
     // endorsements ring the node red regardless of author trust — a
     // trusted author's debunked revision is exactly what the reader most
     // needs to see flagged.
-    final bool disputed = isHighDisagreement(node.endorseCount, node.debunkCount);
+    final bool disputed = isHighDisagreement(
+      node.endorseCount,
+      node.debunkCount,
+    );
 
     return GestureDetector(
       onTap: onTap,
@@ -406,7 +476,9 @@ class _RevisionNodeWidget extends StatelessWidget {
                 ),
                 child: Center(
                   child: Text(
-                    node.authorNickname.isEmpty ? '?' : node.authorNickname.substring(0, 1).toUpperCase(),
+                    node.authorNickname.isEmpty
+                        ? '?'
+                        : node.authorNickname.substring(0, 1).toUpperCase(),
                     style: TextStyle(color: color, fontWeight: FontWeight.bold),
                   ),
                 ),
@@ -441,7 +513,7 @@ class _RevisionNodeWidget extends StatelessWidget {
               textAlign: TextAlign.center,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 10),
+              style: HyfaeText.caption.copyWith(color: HyfaeColors.textMuted),
             ),
           ),
           // The resolutions count (fact-checks ticket 09): how many
@@ -464,7 +536,11 @@ class _RevisionNodeWidget extends StatelessWidget {
 }
 
 class _GhostNodeWidget extends ConsumerWidget {
-  const _GhostNodeWidget({required this.eventId, required this.article, required this.engine});
+  const _GhostNodeWidget({
+    required this.eventId,
+    required this.article,
+    required this.engine,
+  });
 
   final String eventId;
   final WikiArticleRef article;
@@ -477,13 +553,12 @@ class _GhostNodeWidget extends ConsumerWidget {
         // Kind 8818: a wiki revision is a custom non-replaceable kind
         // (ADR 0016), not the broadcaster's default 30818 — a want
         // for the base-article kind never matches a revision.
-        final queryId = await WantlistBroadcaster(engine)
-            .dTag(article.dTag, kind: 8818);
+        final queryId = await WantlistBroadcaster(
+          engine,
+        ).dTag(article.dTag, kind: 8818);
         // Locally-launched: register it so the notification center's
         // "fetching" section sees it (see markStarted's doc for why).
-        ref
-            .read(backfillStatusProvider.notifier)
-            .markStarted(queryId);
+        ref.read(backfillStatusProvider.notifier).markStarted(queryId);
       },
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -494,9 +569,17 @@ class _GhostNodeWidget extends ConsumerWidget {
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               color: Colors.transparent,
-              border: Border.all(color: HyfaeColors.textMuted, width: 1, style: BorderStyle.solid),
+              border: Border.all(
+                color: HyfaeColors.textMuted,
+                width: 1,
+                style: BorderStyle.solid,
+              ),
             ),
-            child: const Icon(Icons.download_outlined, size: 14, color: HyfaeColors.textMuted),
+            child: const Icon(
+              Icons.download_outlined,
+              size: 14,
+              color: HyfaeColors.textMuted,
+            ),
           ),
           const SizedBox(height: 4),
           SizedBox(
@@ -504,7 +587,7 @@ class _GhostNodeWidget extends ConsumerWidget {
             child: Text(
               AppLocalizations.of(context).wikiFetchGhostNode,
               textAlign: TextAlign.center,
-              style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 9),
+              style: HyfaeText.caption.copyWith(color: HyfaeColors.textMuted),
             ),
           ),
         ],

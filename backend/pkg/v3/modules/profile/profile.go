@@ -18,6 +18,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"sort"
 	"strings"
 
 	"github.com/nbd-wtf/go-nostr"
@@ -72,6 +73,12 @@ type Profile struct {
 	// nothing fetched, the same optional-by-design degrade post's
 	// feed routing carries.
 	conn *network.ConnectionManager
+	// follows and wot feed the EMPTY-request derivation of profile.fetch
+	// (network-map-v2 ticket 05). A nil leg degrades the set to the
+	// other half, never a boot failure — Validate asks for an identity
+	// and a nodes store, nothing more.
+	follows repository.FollowRepository
+	wot     repository.WoTRepository
 }
 
 var (
@@ -91,9 +98,13 @@ func (*Profile) HyfaeModule() module.ModuleInfo {
 func (p *Profile) Provision(ctx module.Context) error {
 	p.nodes = nil
 	p.notes = nil
+	p.follows = nil
+	p.wot = nil
 	if ctx.Store != nil {
 		p.nodes = ctx.Store.Nodes()
 		p.notes = ctx.Store.Notes()
+		p.follows = ctx.Store.Follows()
+		p.wot = ctx.Store.WoT()
 	}
 	p.signer = ctx.Identity
 	p.publish = ctx.Publish
@@ -164,7 +175,15 @@ type SetResponse struct {
 
 // FetchRequest names authors whose kind-0 this node lacks; the
 // network is asked for their latest metadata and results land
-// through the same ingest parse the subscription uses.
+// through the same ingest parse the subscription uses. An EMPTY
+// pubkey list is the people-set convention (network-map-v2 ticket
+// 05, the rendezvous relayList.fetch empty-request convention's
+// sibling): self + follows ∪ the self trust vector's targets,
+// derived in the module so callers — the boot backfill, the
+// follow-change hook — never carry a copy of the rule. A trust
+// target nobody follows has no other fetch leg, and the map
+// rendered such people nameless forever (user report: "too much
+// users without name").
 type FetchRequest struct {
 	Pubkeys []string `json:"pubkeys"`
 }
@@ -289,8 +308,19 @@ func (p *Profile) handleFetch(ctx context.Context, req FetchRequest) (FetchRespo
 	if p.conn == nil {
 		return FetchResponse{}, nil
 	}
-	missing := make([]string, 0, len(req.Pubkeys))
-	for _, pk := range req.Pubkeys {
+	pubkeys := req.Pubkeys
+	if len(pubkeys) == 0 {
+		set, err := p.fetchPeopleSet(ctx)
+		if err != nil {
+			// Best-effort by the same design as the nil-conn branch:
+			// a store leg that fails degrades to "nothing fetched",
+			// never a failed op — the next boot or follow flip retries.
+			return FetchResponse{}, nil
+		}
+		pubkeys = set
+	}
+	missing := make([]string, 0, len(pubkeys))
+	for _, pk := range pubkeys {
 		if pk == "" {
 			continue
 		}
@@ -322,6 +352,50 @@ func (p *Profile) handleFetch(ctx context.Context, req FetchRequest) (FetchRespo
 		}
 	}
 	return FetchResponse{Fetched: fetched}, nil
+}
+
+// fetchPeopleSet derives the empty request's author set: self +
+// follows ∪ the WoT self vector's targets. That is rendezvous's own
+// peopleSet rule (rendezvous.go) with ONE deliberate extra entry —
+// self renders as its own node on the map and is excluded there, but
+// self's own kind-0 still wants this refresh. A store leg that is
+// absent (nil) degrades the set silently; a leg that errors fails the
+// whole derivation because a partial set would fetch one half and
+// leave the other nameless with no record of the skip. Sorted for a
+// deterministic request (and assertable tests).
+func (p *Profile) fetchPeopleSet(ctx context.Context) ([]string, error) {
+	set := make(map[string]struct{})
+	if p.self != "" {
+		set[p.self] = struct{}{}
+	}
+	if p.follows != nil {
+		list, err := p.follows.List(ctx, p.self)
+		if err != nil {
+			return nil, fmt.Errorf("profile: list follows: %w", err)
+		}
+		for _, pk := range list {
+			set[pk] = struct{}{}
+		}
+	}
+	if p.wot != nil {
+		vec, err := p.wot.LoadSelfVector(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("profile: load trust vector: %w", err)
+		}
+		for _, targets := range vec {
+			for target := range targets {
+				if target != p.self {
+					set[target] = struct{}{}
+				}
+			}
+		}
+	}
+	out := make([]string, 0, len(set))
+	for pk := range set {
+		out = append(out, pk)
+	}
+	sort.Strings(out)
+	return out, nil
 }
 
 // Subscriptions ingests every kind-0 the pump delivers: the public

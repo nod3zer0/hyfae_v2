@@ -879,6 +879,21 @@ _None._
 | `tag` | `string` |
 | `stillBlocked` | `bool` |
 
+### post.trendingTags
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `windowHours` | `int` |
+| `limit` | `int` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `tags` | `[]repository.TagCount` |
+
 ### post.unblockTag
 
 **Request**

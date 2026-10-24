@@ -29,6 +29,14 @@ class MenuSheet extends StatelessWidget {
     return showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
+      // This menu is a fixed, tall list: ten destinations plus three
+      // settings. At a default bottom sheet's cap (9/16 of the screen)
+      // the Column overflowed by 231px at phone height — the whole
+      // settings section was content no one could see or tap, with the
+      // overflow stripes painted across it (the screenshot pass caught
+      // it). Scroll-controlled + a capped, scrollable body is this
+      // app's sheet idiom (the tag browser's Flexible list).
+      isScrollControlled: true,
       builder: (_) => const MenuSheet(),
     );
   }
@@ -47,6 +55,11 @@ class MenuSheet extends StatelessWidget {
         borderRadius: BorderRadius.vertical(
           top: Radius.circular(HyfaeTokens.radiusLg),
         ),
+      ),
+      // Most of the screen, never all of it: the scrim has to stay
+      // visible so "tap outside to dismiss" reads as possible.
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.8,
       ),
       padding: const EdgeInsets.all(HyfaeTokens.space4),
       child: Column(
@@ -67,79 +80,108 @@ class MenuSheet extends StatelessWidget {
             ],
           ),
           SizedBox(height: HyfaeTokens.space2),
-          Text(l10n.menuSectionDestinations, style: HyfaeText.label.copyWith(
-              color: HyfaeTokens.textTertiary)),
-          SizedBox(height: HyfaeTokens.space2),
-          _MenuTile(
-            icon: Icons.dynamic_feed_outlined,
-            label: l10n.navTabFeed,
-            subtitle: l10n.menuFeedSubtitle,
-            onTap: () => Navigator.of(context).pop(),
-          ),
-          _MenuTile(
-            icon: Icons.menu_book_outlined,
-            label: l10n.navTabWiki,
-            subtitle: l10n.menuWikiSubtitle,
-            onTap: () => _push(context, const WikiHomeScreen()),
-          ),
-          _MenuTile(
-            icon: Icons.handshake_outlined,
-            label: l10n.navTabBazaar,
-            subtitle: l10n.menuBazaarSubtitle,
-            onTap: () => _push(context, const BazaarHomeScreen()),
-          ),
-          _MenuTile(
-            icon: Icons.chat_bubble_outline,
-            label: l10n.navTabChat,
-            subtitle: l10n.menuChatSubtitle,
-            onTap: () => _push(context, const DmHomeScreen()),
-          ),
-          _MenuTile(
-            icon: Icons.notifications_none,
-            label: l10n.menuNotifications,
-            subtitle: l10n.menuNotificationsSubtitle,
-            onTap: () => _push(context, const NotificationCenterScreen()),
-          ),
-          _MenuTile(
-            icon: Icons.person_outline,
-            label: l10n.navTabProfile,
-            subtitle: l10n.menuProfileSubtitle,
-            onTap: () => _push(context, const ProfileScreen()),
-          ),
-          _MenuTile(
-            icon: Icons.timeline_outlined,
-            label: l10n.menuTrustHistory,
-            subtitle: l10n.menuTrustHistorySubtitle,
-            onTap: () => _push(context, const WoTHistoryScreen()),
-          ),
-          SizedBox(height: HyfaeTokens.space3),
-          Text(l10n.menuSectionSettings,
-              style:
-                  HyfaeText.label.copyWith(color: HyfaeTokens.textTertiary)),
-          SizedBox(height: HyfaeTokens.space2),
-          _MenuTile(
-            icon: Icons.settings_outlined,
-            label: l10n.menuSettings,
-            subtitle: l10n.menuSettingsSubtitle,
-            onTap: () => _push(context, const SettingsScreen()),
-          ),
-          _MenuTile(
-            icon: Icons.monitor_heart_outlined,
-            label: l10n.menuNodeStatus,
-            subtitle: l10n.menuNodeStatusSubtitle,
-            onTap: () => _push(context, const NodeStatusScreen()),
-          ),
-          _MenuTile(
-            icon: Icons.hub_outlined,
-            label: l10n.menuSwarm,
-            subtitle: l10n.menuSwarmSubtitle,
-            onTap: () => _push(context, const SwarmSettingsScreen()),
+          // Below the header, the list scrolls; the header (and its
+          // close button) stays put, so dismissal is always one tap
+          // away whatever the scroll position.
+          Flexible(
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    l10n.menuSectionDestinations,
+                    style: HyfaeText.label.copyWith(
+                      color: HyfaeTokens.textTertiary,
+                    ),
+                  ),
+                  SizedBox(height: HyfaeTokens.space2),
+                  _MenuTile(
+                    icon: Icons.dynamic_feed_outlined,
+                    label: l10n.navTabFeed,
+                    subtitle: l10n.menuFeedSubtitle,
+                    onTap: () => Navigator.of(context).pop(),
+                  ),
+                  _MenuTile(
+                    icon: Icons.menu_book_outlined,
+                    label: l10n.navTabWiki,
+                    subtitle: l10n.menuWikiSubtitle,
+                    onTap: () => _push(context, const WikiHomeScreen()),
+                  ),
+                  _MenuTile(
+                    icon: Icons.handshake_outlined,
+                    label: l10n.navTabBazaar,
+                    subtitle: l10n.menuBazaarSubtitle,
+                    onTap: () => _push(context, const BazaarHomeScreen()),
+                  ),
+                  _MenuTile(
+                    icon: Icons.chat_bubble_outline,
+                    label: l10n.navTabChat,
+                    subtitle: l10n.menuChatSubtitle,
+                    onTap: () => _push(context, const DmHomeScreen()),
+                  ),
+                  _MenuTile(
+                    icon: Icons.notifications_none,
+                    label: l10n.menuNotifications,
+                    subtitle: l10n.menuNotificationsSubtitle,
+                    onTap: () =>
+                        _push(context, const NotificationCenterScreen()),
+                  ),
+                  _MenuTile(
+                    icon: Icons.person_outline,
+                    label: l10n.navTabProfile,
+                    subtitle: l10n.menuProfileSubtitle,
+                    onTap: () => _push(context, const ProfileScreen()),
+                  ),
+                  _MenuTile(
+                    icon: Icons.timeline_outlined,
+                    label: l10n.menuTrustHistory,
+                    subtitle: l10n.menuTrustHistorySubtitle,
+                    onTap: () => _push(context, const WoTHistoryScreen()),
+                  ),
+                  SizedBox(height: HyfaeTokens.space3),
+                  Text(
+                    l10n.menuSectionSettings,
+                    style: HyfaeText.label.copyWith(
+                      color: HyfaeTokens.textTertiary,
+                    ),
+                  ),
+                  SizedBox(height: HyfaeTokens.space2),
+                  _MenuTile(
+                    icon: Icons.settings_outlined,
+                    label: l10n.menuSettings,
+                    subtitle: l10n.menuSettingsSubtitle,
+                    onTap: () => _push(context, const SettingsScreen()),
+                  ),
+                  _MenuTile(
+                    icon: Icons.monitor_heart_outlined,
+                    label: l10n.menuNodeStatus,
+                    subtitle: l10n.menuNodeStatusSubtitle,
+                    onTap: () => _push(context, const NodeStatusScreen()),
+                  ),
+                  _MenuTile(
+                    icon: Icons.hub_outlined,
+                    label: l10n.menuSwarm,
+                    subtitle: l10n.menuSwarmSubtitle,
+                    onTap: () => _push(context, const SwarmSettingsScreen()),
+                  ),
+                ],
+              ),
+            ),
           ),
         ],
       ),
     );
   }
 }
+
+/// The menu tile's explanatory line: the caption style (11px) at the tier
+/// that holds AA on the tile's surfaceHigh fill. A top-level `final`, not a
+/// re-declaration per row: `copyWith` is not const, and a raw size literal
+/// here would be the off-scale debt the guard counts.
+final TextStyle _menuTileSubtitle = HyfaeText.caption.copyWith(
+  color: HyfaeTokens.textPrimary,
+);
 
 class _MenuTile extends StatelessWidget {
   const _MenuTile({
@@ -163,7 +205,9 @@ class _MenuTile extends StatelessWidget {
         borderRadius: BorderRadius.circular(HyfaeTokens.radiusSm),
         child: Container(
           padding: const EdgeInsets.symmetric(
-              horizontal: HyfaeTokens.space3, vertical: HyfaeTokens.space2),
+            horizontal: HyfaeTokens.space3,
+            vertical: HyfaeTokens.space2,
+          ),
           decoration: BoxDecoration(
             color: HyfaeTokens.surfaceHigh,
             borderRadius: BorderRadius.circular(HyfaeTokens.radiusSm),
@@ -177,17 +221,39 @@ class _MenuTile extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    Text(label, style: HyfaeText.label),
+                    // A destination name is a card title, and the tile's
+                    // own subtitle is a caption: `HyfaeText.label` is 11px
+                    // and `caption` is 12, so the pair shipped inverted -
+                    // in the artifact "posts and wiki teasers" rendered
+                    // LARGER than "feed", and the eye read the qualifier as
+                    // the heading. The heading tier is the token for this
+                    // slot (its own comment: "card titles, list headers");
+                    // accent stays, because this is a router and the accent
+                    // tier is what says "tappable" (it holds AA on the tile
+                    // fill - asserted in theme_contrast_test.dart).
                     Text(
-                      subtitle,
-                      style: HyfaeText.caption
-                          .copyWith(color: HyfaeTokens.textTertiary),
+                      label,
+                      style: HyfaeText.heading.copyWith(
+                        color: HyfaeTokens.accent,
+                      ),
                     ),
+                    // The subtitle explains an unfamiliar noun ("bazaar: the
+                    // marketplace", "swarm"), so it is copy the user has to
+                    // read to route, not ornament - the notification
+                    // preview's class. It sat in the decoration tier on a
+                    // surfaceHigh tile, where even the secondary tier lands
+                    // under AA (4.30, printed by the contrast test), so this
+                    // fill has exactly one tier that holds; hierarchy is
+                    // carried by 14/w500 over 11 instead of by dimming.
+                    Text(subtitle, style: _menuTileSubtitle),
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_right,
-                  size: 16, color: HyfaeTokens.textTertiary),
+              const Icon(
+                Icons.chevron_right,
+                size: 16,
+                color: HyfaeTokens.textTertiary,
+              ),
             ],
           ),
         ),

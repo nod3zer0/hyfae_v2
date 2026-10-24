@@ -63,16 +63,23 @@ class _TagSubscriptionsSheetState extends ConsumerState<TagSubscriptionsSheet> {
           // Subscribed tags: one row each, count + dot + menu.
           Padding(
             padding: const EdgeInsets.fromLTRB(
-                HyfaeTokens.space4, HyfaeTokens.space3, HyfaeTokens.space4, HyfaeTokens.space1),
+              HyfaeTokens.space4,
+              HyfaeTokens.space3,
+              HyfaeTokens.space4,
+              HyfaeTokens.space1,
+            ),
             child: Text(l10n.subscriptionsTagsHeader, style: HyfaeText.label),
           ),
           if (pinned.isEmpty)
             Padding(
               padding: const EdgeInsets.all(HyfaeTokens.space4),
+              // An empty-state line is the only copy standing between "this
+              // feature is broken" and "nothing here yet", so it is read,
+              // not scanned as ornament - and this screen's own caption
+              // tier (the style's default) is AA on the page it sits on.
               child: Text(
                 l10n.subscriptionsEmptyHint,
-                style: HyfaeText.caption
-                    .copyWith(color: HyfaeTokens.textTertiary),
+                style: HyfaeText.caption,
               ),
             ),
           for (final String tag in pinned)
@@ -81,12 +88,18 @@ class _TagSubscriptionsSheetState extends ConsumerState<TagSubscriptionsSheet> {
           // Aggregates: named multi-tag bundles.
           Padding(
             padding: const EdgeInsets.fromLTRB(
-                HyfaeTokens.space4, HyfaeTokens.space3, HyfaeTokens.space4, HyfaeTokens.space1),
+              HyfaeTokens.space4,
+              HyfaeTokens.space3,
+              HyfaeTokens.space4,
+              HyfaeTokens.space1,
+            ),
             child: Row(
               children: <Widget>[
                 Expanded(
-                  child: Text(l10n.subscriptionsAggregatesHeader,
-                      style: HyfaeText.label),
+                  child: Text(
+                    l10n.subscriptionsAggregatesHeader,
+                    style: HyfaeText.label,
+                  ),
                 ),
                 TextButton.icon(
                   onPressed: () => _editAggregate(l10n, null),
@@ -96,6 +109,23 @@ class _TagSubscriptionsSheetState extends ConsumerState<TagSubscriptionsSheet> {
               ],
             ),
           ),
+          if (aggregates.isEmpty)
+            // The tags section above answers "nothing pinned" in words;
+            // this one used to answer it with a stretch of empty screen
+            // under a heading, which reads as a section that failed to
+            // load rather than a feature not used yet.
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                HyfaeTokens.space4,
+                0,
+                HyfaeTokens.space4,
+                HyfaeTokens.space4,
+              ),
+              child: Text(
+                l10n.subscriptionsAggregatesEmptyHint,
+                style: HyfaeText.caption,
+              ),
+            ),
           for (final TagAggregate aggregate in aggregates)
             _aggregateRow(l10n, aggregate),
         ],
@@ -111,25 +141,33 @@ class _TagSubscriptionsSheetState extends ConsumerState<TagSubscriptionsSheet> {
   }
 
   Widget _tagRow(
-      AppLocalizations l10n, String tag, int? count, int? lastVisited) {
+    AppLocalizations l10n,
+    String tag,
+    int? count,
+    int? lastVisited,
+  ) {
     return ListTile(
       dense: true,
       visualDensity: VisualDensity.compact,
       leading: _hasNew(tag, lastVisited, count)
-          ? const _NewDot()
+          ? _NewDot(label: l10n.subscriptionsNewDot)
           : const Icon(Icons.tag, size: 16, color: HyfaeTokens.textSecondary),
       title: Text('#$tag', style: HyfaeText.body),
+      // The held count is the row's fact - how much of this tag the node
+      // carries, which with the dot is what tells the user whether opening
+      // it is worth a tap. Counts are entry into the idea space (the census
+      // rule), and an entry point has to be readable: the caption style's
+      // own tier, AA on this page, not the decoration tier.
       subtitle: count == null
           ? null
-          : Text(
-              l10n.subscriptionsPostCount(count),
-              style: HyfaeText.caption
-                  .copyWith(color: HyfaeTokens.textTertiary),
-            ),
+          : Text(l10n.subscriptionsPostCount(count), style: HyfaeText.caption),
       trailing: PopupMenuButton<String>(
         tooltip: l10n.subscriptionsTagSettingsTooltip,
-        icon: const Icon(Icons.more_vert,
-            size: 18, color: HyfaeTokens.textSecondary),
+        icon: const Icon(
+          Icons.more_vert,
+          size: 18,
+          color: HyfaeTokens.textSecondary,
+        ),
         onSelected: (String action) {
           switch (action) {
             case 'open':
@@ -163,20 +201,28 @@ class _TagSubscriptionsSheetState extends ConsumerState<TagSubscriptionsSheet> {
     return ListTile(
       dense: true,
       visualDensity: VisualDensity.compact,
-      leading: const Icon(Icons.workspaces_outline,
-          size: 16, color: HyfaeTokens.accent),
+      leading: const Icon(
+        Icons.workspaces_outline,
+        size: 16,
+        color: HyfaeTokens.accent,
+      ),
       title: Text(aggregate.name, style: HyfaeText.body),
+      // The member list is the aggregate's definition - which tags this
+      // name stands for - so it is read, not glanced at, and it is the only
+      // place that answer appears on this screen.
       subtitle: Text(
         aggregate.tags.map((String t) => '#$t').join(' '),
-        style: HyfaeText.caption
-            .copyWith(color: HyfaeTokens.textTertiary),
+        style: HyfaeText.caption,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),
       trailing: PopupMenuButton<String>(
         tooltip: l10n.subscriptionsTagSettingsTooltip,
-        icon: const Icon(Icons.more_vert,
-            size: 18, color: HyfaeTokens.textSecondary),
+        icon: const Icon(
+          Icons.more_vert,
+          size: 18,
+          color: HyfaeTokens.textSecondary,
+        ),
         onSelected: (String action) {
           switch (action) {
             case 'open':
@@ -212,9 +258,12 @@ class _TagSubscriptionsSheetState extends ConsumerState<TagSubscriptionsSheet> {
   /// (a list, an add field, removal), because it is the same
   /// interaction problem.
   Future<void> _editAggregate(
-      AppLocalizations l10n, TagAggregate? existing) async {
-    final TextEditingController nameController =
-        TextEditingController(text: existing?.name ?? '');
+    AppLocalizations l10n,
+    TagAggregate? existing,
+  ) async {
+    final TextEditingController nameController = TextEditingController(
+      text: existing?.name ?? '',
+    );
     final TextEditingController tagController = TextEditingController();
     final List<String> members = <String>[...?existing?.tags];
     bool invalidTag = false;
@@ -222,117 +271,128 @@ class _TagSubscriptionsSheetState extends ConsumerState<TagSubscriptionsSheet> {
     await showDialog<void>(
       context: context,
       builder: (BuildContext dialogContext) => StatefulBuilder(
-        builder: (BuildContext context, void Function(void Function()) setState) {
-          return AlertDialog(
-            title: Text(existing == null
-                ? l10n.subscriptionsNewAggregate
-                : l10n.subscriptionsEditAggregate),
-            content: SizedBox(
-              width: 400,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  TextField(
-                    controller: nameController,
-                    decoration: InputDecoration(
-                      labelText: l10n.subscriptionsAggregateNameHint,
-                      isDense: true,
-                    ),
-                  ),
-                  const SizedBox(height: HyfaeTokens.space2),
-                  if (members.isNotEmpty) ...<Widget>[
-                    Wrap(
-                      spacing: HyfaeTokens.space2,
-                      runSpacing: HyfaeTokens.space1,
-                      children: <Widget>[
-                        for (final String tag in members)
-                          InputChip(
-                            label: Text('#$tag'),
-                            onDeleted: () =>
-                                setState(() => members.remove(tag)),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: HyfaeTokens.space2),
-                  ],
-                  Row(
+        builder:
+            (BuildContext context, void Function(void Function()) setState) {
+              return AlertDialog(
+                title: Text(
+                  existing == null
+                      ? l10n.subscriptionsNewAggregate
+                      : l10n.subscriptionsEditAggregate,
+                ),
+                content: SizedBox(
+                  width: 400,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
-                      Expanded(
-                        child: TextField(
-                          controller: tagController,
-                          decoration: InputDecoration(
-                            hintText: l10n.subscriptionsAddTagHint,
-                            errorText: invalidTag
-                                ? l10n.subscriptionsInvalidTag
-                                : null,
-                            isDense: true,
-                          ),
-                          onSubmitted: (String raw) {
-                            final String normalized =
-                                raw.trim().toLowerCase().replaceAll('#', '');
-                            if (normalized.isEmpty ||
-                                members.contains(normalized)) {
-                              setState(() => invalidTag = true);
-                              return;
-                            }
-                            setState(() {
-                              members.add(normalized);
-                              tagController.clear();
-                              invalidTag = false;
-                            });
-                          },
+                      TextField(
+                        controller: nameController,
+                        decoration: InputDecoration(
+                          labelText: l10n.subscriptionsAggregateNameHint,
+                          isDense: true,
                         ),
                       ),
-                      const SizedBox(width: HyfaeTokens.space2),
-                      OutlinedButton(
-                        onPressed: () {
-                          final String raw = tagController.text;
-                          final String normalized =
-                              raw.trim().toLowerCase().replaceAll('#', '');
-                          if (normalized.isEmpty ||
-                              members.contains(normalized)) {
-                            setState(() => invalidTag = true);
-                            return;
-                          }
-                          setState(() {
-                            members.add(normalized);
-                            tagController.clear();
-                            invalidTag = false;
-                          });
-                        },
-                        child: Text(l10n.filterLanguagesAdd),
+                      const SizedBox(height: HyfaeTokens.space2),
+                      if (members.isNotEmpty) ...<Widget>[
+                        Wrap(
+                          spacing: HyfaeTokens.space2,
+                          runSpacing: HyfaeTokens.space1,
+                          children: <Widget>[
+                            for (final String tag in members)
+                              InputChip(
+                                label: Text('#$tag'),
+                                onDeleted: () =>
+                                    setState(() => members.remove(tag)),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: HyfaeTokens.space2),
+                      ],
+                      Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: TextField(
+                              controller: tagController,
+                              decoration: InputDecoration(
+                                hintText: l10n.subscriptionsAddTagHint,
+                                errorText: invalidTag
+                                    ? l10n.subscriptionsInvalidTag
+                                    : null,
+                                isDense: true,
+                              ),
+                              onSubmitted: (String raw) {
+                                final String normalized = raw
+                                    .trim()
+                                    .toLowerCase()
+                                    .replaceAll('#', '');
+                                if (normalized.isEmpty ||
+                                    members.contains(normalized)) {
+                                  setState(() => invalidTag = true);
+                                  return;
+                                }
+                                setState(() {
+                                  members.add(normalized);
+                                  tagController.clear();
+                                  invalidTag = false;
+                                });
+                              },
+                            ),
+                          ),
+                          const SizedBox(width: HyfaeTokens.space2),
+                          OutlinedButton(
+                            onPressed: () {
+                              final String raw = tagController.text;
+                              final String normalized = raw
+                                  .trim()
+                                  .toLowerCase()
+                                  .replaceAll('#', '');
+                              if (normalized.isEmpty ||
+                                  members.contains(normalized)) {
+                                setState(() => invalidTag = true);
+                                return;
+                              }
+                              setState(() {
+                                members.add(normalized);
+                                tagController.clear();
+                                invalidTag = false;
+                              });
+                            },
+                            child: Text(l10n.filterLanguagesAdd),
+                          ),
+                        ],
                       ),
                     ],
                   ),
+                ),
+                actions: <Widget>[
+                  TextButton(
+                    onPressed: () => Navigator.of(dialogContext).pop(),
+                    child: Text(l10n.subscriptionsCancel),
+                  ),
+                  FilledButton(
+                    onPressed: () async {
+                      if (existing == null) {
+                        await ref
+                            .read(tagAggregatesProvider.notifier)
+                            .create(nameController.text, members);
+                      } else {
+                        await ref
+                            .read(tagAggregatesProvider.notifier)
+                            .update(
+                              existing.id,
+                              name: nameController.text,
+                              tags: members,
+                            );
+                      }
+                      if (dialogContext.mounted) {
+                        Navigator.of(dialogContext).pop();
+                      }
+                    },
+                    child: Text(l10n.subscriptionsSave),
+                  ),
                 ],
-              ),
-            ),
-            actions: <Widget>[
-              TextButton(
-                onPressed: () => Navigator.of(dialogContext).pop(),
-                child: Text(l10n.subscriptionsCancel),
-              ),
-              FilledButton(
-                onPressed: () async {
-                  if (existing == null) {
-                    await ref.read(tagAggregatesProvider.notifier).create(
-                        nameController.text, members);
-                  } else {
-                    await ref.read(tagAggregatesProvider.notifier).update(
-                        existing.id,
-                        name: nameController.text,
-                        tags: members);
-                  }
-                  if (dialogContext.mounted) {
-                    Navigator.of(dialogContext).pop();
-                  }
-                },
-                child: Text(l10n.subscriptionsSave),
-              ),
-            ],
-          );
-        },
+              );
+            },
       ),
     );
 
@@ -359,8 +419,7 @@ class _TagSubscriptionsSheetState extends ConsumerState<TagSubscriptionsSheet> {
       ),
     );
     if (confirmed != true) return;
-    final bool ok =
-        await ref.read(blockedTagsProvider.notifier).blockTag(tag);
+    final bool ok = await ref.read(blockedTagsProvider.notifier).blockTag(tag);
     if (ok) {
       await ref.read(pinnedTagsProvider.notifier).unpinTag(tag);
     }
@@ -382,21 +441,33 @@ class _TagSubscriptionsSheetState extends ConsumerState<TagSubscriptionsSheet> {
 /// claim; a count would promise "new posts" and the census cannot
 /// tell new from deleted.
 class _NewDot extends StatelessWidget {
-  const _NewDot();
+  const _NewDot({required this.label});
+
+  /// The dot in words. Status by color alone is what the doctrine calls
+  /// the color-only tell, and a screen reader reads an undecorated
+  /// circle as nothing at all - so the meaning ships as a semantics
+  /// label and a tooltip alongside the shape.
+  final String label;
 
   @override
   Widget build(BuildContext context) {
-    return const SizedBox(
-      width: 16,
-      height: 16,
-      child: Center(
-        child: SizedBox(
-          width: 8,
-          height: 8,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: HyfaeColors.accent,
-              shape: BoxShape.circle,
+    return Tooltip(
+      message: label,
+      child: Semantics(
+        label: label,
+        child: const SizedBox(
+          width: 16,
+          height: 16,
+          child: Center(
+            child: SizedBox(
+              width: 8,
+              height: 8,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: HyfaeColors.accent,
+                  shape: BoxShape.circle,
+                ),
+              ),
             ),
           ),
         ),

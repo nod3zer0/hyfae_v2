@@ -30,6 +30,11 @@ void main() {
     );
 
     await tester.enterText(find.byType(TextField).first, 'hello world');
+    // The frame the draft needs: submit is disabled until there is
+    // something to send, and `enterText` does not pump, so without this
+    // the tap would land on the still-disabled button from the previous
+    // build (a human's tap always comes after a frame).
+    await tester.pump();
     await tester.tap(find.text('Sprout'));
     await tester.pumpAndSettle(const Duration(seconds: 1));
 

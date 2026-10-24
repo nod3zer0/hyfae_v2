@@ -184,8 +184,11 @@ class _TagRepairSheetState extends ConsumerState<TagRepairSheet> {
                 return Chip(
                   label: Text(
                     '#$tag',
+                    // The chip's own backgroundColor is accentDim below:
+                    // the selected-chip pairing (2.17:1 as shipped,
+                    // theme_contrast_test.dart).
                     style: const TextStyle(
-                      color: HyfaeColors.accent,
+                      color: HyfaeTokens.chipLabelSelected,
                       fontSize: 11,
                     ),
                   ),
