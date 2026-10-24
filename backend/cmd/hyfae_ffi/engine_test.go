@@ -167,9 +167,9 @@ func ffiContains(list []string, want string) bool {
 }
 
 // setupTestEngine boots a throwaway engine in a throwaway data directory — and,
-// since user-testing ticket 05, a throwaway account with it: eighteen modules
-// refuse to run without a key and no key may sit unsealed, so an engine under
-// test now arrives the way a real one does, through createAccount + password.
+// since user-testing ticket 05, a throwaway account with it: eleven of the twenty
+// manifest modules refuse to run without a key and no key may sit unsealed, so an
+// engine under test now arrives the way a real one does, createAccount + password.
 // The cost is one Argon2 derivation per boot (measured in pkg/sealedkey: ~137 ms
 // native), which is the honest price of testing the path users take rather than
 // a keyhole around it.

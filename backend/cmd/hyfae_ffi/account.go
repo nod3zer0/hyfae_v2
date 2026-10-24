@@ -12,14 +12,17 @@ package main
 // the browser tier — the primary one — is the tier where the two would drift.
 //
 // What a "logged out" app means, and why that is not this file's business:
-// eighteen modules refuse to boot without an identity (post, follow, dm, rating,
-// profile and the rest all fail their own Validate), so a node with no key is
-// not a node. Locking is therefore the engine's lifecycle, not a field set to
-// nil: log out by shutting the engine down (ShutdownEngine, and HyfaeEngine.shutdown()
-// on every tier), which drops the decrypted key along with every module's cached
-// copy of the pubkey, and log back in by booting it again with a passphrase. A
-// engine that kept running with the signer set to nil would leave those caches
-// behind, which is the opposite of what the ticket asks for.
+// eleven of the twenty modules the standard manifest registers refuse to boot
+// without an identity — post, comment, follow, dm, rating, profile, wiki,
+// notification, moderation, friendship and community each fail their own
+// Validate, and Engine.Init aborts on the first such refusal — so a node with
+// no key is not a node. Locking is therefore the engine's lifecycle, not a
+// field set to nil: log out by shutting the engine down (ShutdownEngine, and
+// HyfaeEngine.shutdown() on every tier), which drops the decrypted key along
+// with every module's cached copy of the pubkey, and log back in by booting it
+// again with a passphrase. An engine that kept running with the signer set to
+// nil would leave those caches behind, which is the opposite of what the
+// ticket asks for.
 
 import (
 	"errors"

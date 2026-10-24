@@ -14,8 +14,8 @@
 // alive, and it has no way to write one back. Creating, unlocking and locking an
 // account are therefore not operations here at all — they belong to the
 // composition root that owns the key's lifecycle (see cmd/hyfae_ffi/account.go,
-// and that file's comment on why eighteen modules refusing to boot keyless makes
-// "locked" an engine state rather than a field value).
+// and that file's comment on why eleven of the twenty manifest modules refusing
+// to boot keyless makes "locked" an engine state rather than a field value).
 package identity
 
 import (
