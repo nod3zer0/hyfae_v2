@@ -69,22 +69,39 @@ func TestSignedCoordinationEmission(t *testing.T) {
 		"type":    "event",
 		"eventId": strings.Repeat("ab", 32),
 	})
-	if _, err := eva.Act(ctx, "rendezvous", "wantlist.broadcast", payload); err != nil {
-		t.Fatalf("wantlist.broadcast: %v", err)
-	}
 
 	// The queue publishes asynchronously (the enqueue-off-the-request-path
-	// rule), so wait on the subscription rather than assuming a window.
-	select {
-	case ev := <-sub.Events:
-		if ev.Kind != 21000 {
-			t.Fatalf("subscriber saw kind %d on a kinds[21000] REQ", ev.Kind)
+	// rule), so wait on the subscription rather than assuming a window —
+	// and re-broadcast until the watch sees one. The re-issue is not the
+	// test papering over loss: a broadcast the persona enqueues in its
+	// first instants of life can cross the hub before the hub has
+	// registered *this observer's* REQ (Subscribe confirms the client saw
+	// the request, not that the hub finished wiring it), and an ephemeral
+	// missed in the fan-out window is gone — the queue's retry horizon is
+	// minutes. One observation of a delivered, verifying 21000 is the
+	// whole claim; which attempt delivered it is about the hub's
+	// registration order, not about the wire this test exists to prove.
+	var ev *nostr.Event
+	seen := false
+	for attempt := 1; !seen && attempt <= 5; attempt++ {
+		if _, err := eva.Act(ctx, "rendezvous", "wantlist.broadcast", payload); err != nil {
+			t.Fatalf("wantlist.broadcast: %v", err)
 		}
-		if ok, err := ev.CheckSignature(); err != nil || !ok {
-			t.Fatalf("delivered wantlist does not verify: ok=%v err=%v", ok, err)
+		select {
+		case ev = <-sub.Events:
+			seen = ev != nil // a closed subscription answers nil, forever, instantly
+		case <-time.After(2 * time.Second):
+		case <-ctx.Done():
 		}
-	case <-ctx.Done():
-		t.Fatalf("no kind 21000 ever crossed the hub: coordination emission is " +
+	}
+	if !seen {
+		t.Fatalf("no kind 21000 crossed the hub across five broadcasts: coordination emission is " +
 			"unsigned — wssConn.Publish refused it at the dialer")
+	}
+	if ev.Kind != 21000 {
+		t.Fatalf("subscriber saw kind %d on a kinds[21000] REQ", ev.Kind)
+	}
+	if ok, err := ev.CheckSignature(); err != nil || !ok {
+		t.Fatalf("delivered wantlist does not verify: ok=%v err=%v", ok, err)
 	}
 }
