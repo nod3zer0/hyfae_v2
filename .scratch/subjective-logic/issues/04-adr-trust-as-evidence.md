@@ -1,7 +1,7 @@
 # 04 - ADR 0038: trust as evidence, opinion as view
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 01
 
 Write `docs/adr/0038-trust-as-evidence-opinion-as-view.md` **before

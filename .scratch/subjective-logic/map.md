@@ -140,7 +140,8 @@ sections `sec:trust-calculation` / `sec:multi-dimensional-system` in
 - [03-discounting-rewrite](issues/03-discounting-rewrite.md) — Term 2
   discounts toward uncertainty and fuses; the W-constants fall out.
 - [04-adr-trust-as-evidence](issues/04-adr-trust-as-evidence.md) —
-  ADR 0038, written before 02 lands.
+  ADR 0038, written before 02 lands. **Resolved 2026-10-25** —
+  `docs/adr/0038-trust-as-evidence-opinion-as-view.md`.
 - [05-flag-fusion-and-tier-retune](issues/05-flag-fusion-and-tier-retune.md) —
   flags as fused evidence; five constants → P vs two thresholds;
   Dirichlet accrual.
