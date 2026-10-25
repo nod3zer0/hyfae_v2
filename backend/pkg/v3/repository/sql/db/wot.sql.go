@@ -39,7 +39,7 @@ func (q *Queries) DeleteSelfRating(ctx context.Context, arg DeleteSelfRatingPara
 }
 
 const loadPeerMatrix = `-- name: LoadPeerMatrix :many
-SELECT tag, sender_id, target_id, score FROM wot_peers
+SELECT tag, sender_id, target_id, r, w FROM wot_peers
 `
 
 func (q *Queries) LoadPeerMatrix(ctx context.Context) ([]WotPeer, error) {
@@ -55,7 +55,8 @@ func (q *Queries) LoadPeerMatrix(ctx context.Context) ([]WotPeer, error) {
 			&i.Tag,
 			&i.SenderID,
 			&i.TargetID,
-			&i.Score,
+			&i.R,
+			&i.W,
 		); err != nil {
 			return nil, err
 		}
@@ -71,7 +72,7 @@ func (q *Queries) LoadPeerMatrix(ctx context.Context) ([]WotPeer, error) {
 }
 
 const loadSelfVector = `-- name: LoadSelfVector :many
-SELECT tag, target_id, score FROM wot_self
+SELECT tag, target_id, r, w FROM wot_self
 `
 
 func (q *Queries) LoadSelfVector(ctx context.Context) ([]WotSelf, error) {
@@ -83,7 +84,12 @@ func (q *Queries) LoadSelfVector(ctx context.Context) ([]WotSelf, error) {
 	items := []WotSelf{}
 	for rows.Next() {
 		var i WotSelf
-		if err := rows.Scan(&i.Tag, &i.TargetID, &i.Score); err != nil {
+		if err := rows.Scan(
+			&i.Tag,
+			&i.TargetID,
+			&i.R,
+			&i.W,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -98,16 +104,17 @@ func (q *Queries) LoadSelfVector(ctx context.Context) ([]WotSelf, error) {
 }
 
 const savePeerRating = `-- name: SavePeerRating :exec
-INSERT INTO wot_peers (tag, sender_id, target_id, score)
-VALUES (?, ?, ?, ?)
-ON CONFLICT(tag, sender_id, target_id) DO UPDATE SET score = excluded.score
+INSERT INTO wot_peers (tag, sender_id, target_id, r, w)
+VALUES (?, ?, ?, ?, ?)
+ON CONFLICT(tag, sender_id, target_id) DO UPDATE SET r = excluded.r, w = excluded.w
 `
 
 type SavePeerRatingParams struct {
 	Tag      string
 	SenderID string
 	TargetID string
-	Score    float64
+	R        float64
+	W        float64
 }
 
 func (q *Queries) SavePeerRating(ctx context.Context, arg SavePeerRatingParams) error {
@@ -115,24 +122,31 @@ func (q *Queries) SavePeerRating(ctx context.Context, arg SavePeerRatingParams) 
 		arg.Tag,
 		arg.SenderID,
 		arg.TargetID,
-		arg.Score,
+		arg.R,
+		arg.W,
 	)
 	return err
 }
 
 const saveSelfRating = `-- name: SaveSelfRating :exec
-INSERT INTO wot_self (tag, target_id, score)
-VALUES (?, ?, ?)
-ON CONFLICT(tag, target_id) DO UPDATE SET score = excluded.score
+INSERT INTO wot_self (tag, target_id, r, w)
+VALUES (?, ?, ?, ?)
+ON CONFLICT(tag, target_id) DO UPDATE SET r = excluded.r, w = excluded.w
 `
 
 type SaveSelfRatingParams struct {
 	Tag      string
 	TargetID string
-	Score    float64
+	R        float64
+	W        float64
 }
 
 func (q *Queries) SaveSelfRating(ctx context.Context, arg SaveSelfRatingParams) error {
-	_, err := q.db.ExecContext(ctx, saveSelfRating, arg.Tag, arg.TargetID, arg.Score)
+	_, err := q.db.ExecContext(ctx, saveSelfRating,
+		arg.Tag,
+		arg.TargetID,
+		arg.R,
+		arg.W,
+	)
 	return err
 }

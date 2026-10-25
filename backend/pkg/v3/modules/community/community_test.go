@@ -3,6 +3,7 @@ package community_test
 import (
 	"context"
 	"encoding/json"
+	"math"
 	"testing"
 	"time"
 
@@ -291,7 +292,7 @@ func TestCommunity_CheckVotesTierNotesPerViewer(t *testing.T) {
 	// time — it must exist before the vote arrives. The carrier
 	// weight (fn:fact-checking) is read at tally time instead.
 	ctx := context.Background()
-	if err := dave.store.WoT().SaveSelfRating(ctx, "", carol.pubkey(), 0.6); err != nil {
+	if err := dave.store.WoT().SaveSelfRating(ctx, "", carol.pubkey(), wot.FromLean(0.6, wot.OverrideMass)); err != nil {
 		t.Fatalf("save overall trust: %v", err)
 	}
 
@@ -317,7 +318,7 @@ func TestCommunity_CheckVotesTierNotesPerViewer(t *testing.T) {
 
 	// dave trusts carol's fact-checking (0.5, a trusted carrier): the
 	// note lifts from hidden to prominent.
-	if err := dave.store.WoT().SaveSelfRating(ctx, "fn:fact-checking", carol.pubkey(), 0.5); err != nil {
+	if err := dave.store.WoT().SaveSelfRating(ctx, "fn:fact-checking", carol.pubkey(), wot.FromLean(0.5, wot.OverrideMass)); err != nil {
 		t.Fatalf("save carol's carrier weight: %v", err)
 	}
 	dave.handle(t, "community", "list", community.ListRequest{PostID: postID}, &list)
@@ -340,29 +341,35 @@ func TestCommunity_CheckVotesTierNotesPerViewer(t *testing.T) {
 
 	// Accrual on carol's node: her agree moved bob's fn:fact-checking
 	// standing a full step (global and per-tag), and her own skill a
-	// skill step.
+	// skill step. Steps accrue as lean at OverrideMass 4 and GetScore
+	// projects to P, so a lean of 0.2 shows as 1.8/6 and 0.1 as 1.4/6
+	// (ADR 0038 interim semantics — ticket 05 retunes the accrual).
 	engineC, err := wot.Rehydrate(ctx, carol.store.WoT())
 	if err != nil {
 		t.Fatalf("rehydrate carol's graph: %v", err)
 	}
-	if s, _ := engineC.GetScore("fn:fact-checking", bob.pubkey()); s != 0.2 {
-		t.Fatalf("bob's global axis on carol's node = %v, want 0.2", s)
+	if s, _ := engineC.GetScore("fn:fact-checking", bob.pubkey()); math.Abs(s-(0.2*4+1)/6) > 1e-9 {
+		t.Fatalf("bob's global axis on carol's node = %v, want P(lean 0.2) = 1.8/6", s)
 	}
-	if s, _ := engineC.GetScore("fn:fact-checking:golang", bob.pubkey()); s != 0.2 {
-		t.Fatalf("bob's per-tag axis on carol's node = %v, want 0.2", s)
+	if s, _ := engineC.GetScore("fn:fact-checking:golang", bob.pubkey()); math.Abs(s-(0.2*4+1)/6) > 1e-9 {
+		t.Fatalf("bob's per-tag axis on carol's node = %v, want P(lean 0.2) = 1.8/6", s)
 	}
-	if s, _ := engineC.GetScore("fn:fact-checking", carol.pubkey()); s != 0.1 {
-		t.Fatalf("carol's own skill axis = %v, want 0.1", s)
+	if s, _ := engineC.GetScore("fn:fact-checking", carol.pubkey()); math.Abs(s-(0.1*4+1)/6) > 1e-9 {
+		t.Fatalf("carol's own skill axis = %v, want P(lean 0.1) = 1.4/6", s)
 	}
-	// On dave's node the same vote moved bob a SCALED step: overall
-	// trust 0.6 scales to 0.8, so 0.2*0.8 = 0.16. eve's vote applied
-	// nothing (no overall trust to open the gate).
+	// On dave's node the same vote moved bob a SCALED step: dave's
+	// overall standing toward carol (lean 0.6 at OverrideMass 4)
+	// projects to P = 3.4/6, which scales the step — and the accrued
+	// lean reads back as P too. eve's vote applied nothing (no overall
+	// trust to open the gate).
 	engineD, err := wot.Rehydrate(ctx, dave.store.WoT())
 	if err != nil {
 		t.Fatalf("rehydrate dave's graph: %v", err)
 	}
-	if s, _ := engineD.GetScore("fn:fact-checking", bob.pubkey()); s < 0.1599 || s > 0.1601 {
-		t.Fatalf("bob's global axis on dave's node = %v, want 0.16 (scaled by foreign trust)", s)
+	scaledLean := 0.2 * (0.5 + (0.6*4+1)/6/2) // checkVoteTrustStep · foreignVoteScale(trustP)
+	wantScaled := (scaledLean*4 + 1) / 6
+	if s, _ := engineD.GetScore("fn:fact-checking", bob.pubkey()); math.Abs(s-wantScaled) > 1e-9 {
+		t.Fatalf("bob's global axis on dave's node = %v, want %v (scaled by foreign trust, projected)", s, wantScaled)
 	}
 
 	// The post itself is untouched (ADR 0034's hard rule): it still
@@ -415,10 +422,10 @@ func TestCommunity_FeedCardCarriesAttachedCheck(t *testing.T) {
 		{frank, 0.6},
 		{gina, 0.7},
 	} {
-		if err := dave.store.WoT().SaveSelfRating(ctx, "", tv.voter.pubkey(), tv.weight); err != nil {
+		if err := dave.store.WoT().SaveSelfRating(ctx, "", tv.voter.pubkey(), wot.FromLean(tv.weight, wot.OverrideMass)); err != nil {
 			t.Fatalf("save overall trust: %v", err)
 		}
-		if err := dave.store.WoT().SaveSelfRating(ctx, "fn:fact-checking", tv.voter.pubkey(), tv.weight); err != nil {
+		if err := dave.store.WoT().SaveSelfRating(ctx, "fn:fact-checking", tv.voter.pubkey(), wot.FromLean(tv.weight, wot.OverrideMass)); err != nil {
 			t.Fatalf("save carrier weight: %v", err)
 		}
 	}
@@ -512,10 +519,10 @@ func TestCommunity_DisagreeSinksAnAttachment(t *testing.T) {
 		{frank, 0.6},
 		{gina, 0.7},
 	} {
-		if err := dave.store.WoT().SaveSelfRating(ctx, "", tv.voter.pubkey(), tv.weight); err != nil {
+		if err := dave.store.WoT().SaveSelfRating(ctx, "", tv.voter.pubkey(), wot.FromLean(tv.weight, wot.OverrideMass)); err != nil {
 			t.Fatalf("save overall trust: %v", err)
 		}
-		if err := dave.store.WoT().SaveSelfRating(ctx, "fn:fact-checking", tv.voter.pubkey(), tv.weight); err != nil {
+		if err := dave.store.WoT().SaveSelfRating(ctx, "fn:fact-checking", tv.voter.pubkey(), wot.FromLean(tv.weight, wot.OverrideMass)); err != nil {
 			t.Fatalf("save carrier weight: %v", err)
 		}
 	}

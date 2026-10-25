@@ -202,7 +202,9 @@ func TestTopic_TrustedSignalBecomesACandidateAndConnects(t *testing.T) {
 
 	require.Len(t, resp.Candidates, 1)
 	assert.Equal(t, "wss://topic.example", resp.Candidates[0].Relay)
-	assert.InDelta(t, 0.8, resp.Candidates[0].Weight, 1e-9,
+	// trustIn stores lean 0.8 at OverrideMass 4; the weight reads back
+	// the projection P = (0.8·4+1)/6.
+	assert.InDelta(t, (0.8*4+1)/6, resp.Candidates[0].Weight, 1e-9,
 		"the weight is the reader's own trust in the signaler, not a count")
 	assert.Equal(t, []string{alice.pubkey()}, resp.Candidates[0].Signalers)
 
@@ -251,9 +253,9 @@ func TestTopic_ConflictingSignalsResolveByTrust(t *testing.T) {
 
 	require.Len(t, resp.Candidates, 2)
 	assert.Equal(t, "wss://alice-pick.example", resp.Candidates[0].Relay)
-	assert.InDelta(t, 0.9, resp.Candidates[0].Weight, 1e-9)
+	assert.InDelta(t, (0.9*4+1)/6, resp.Candidates[0].Weight, 1e-9) // lean 0.9, projected
 	assert.Equal(t, "wss://carol-pick.example", resp.Candidates[1].Relay)
-	assert.InDelta(t, 0.5, resp.Candidates[1].Weight, 1e-9)
+	assert.InDelta(t, 0.5, resp.Candidates[1].Weight, 1e-9) // the base-rate lean projects to itself
 }
 
 // TestTopic_RevokedTrustRemovesTheCandidate proves the weight is

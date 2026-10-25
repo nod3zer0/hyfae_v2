@@ -66,10 +66,15 @@ CREATE TABLE IF NOT EXISTS note_embeddings (
     PRIMARY KEY (note_id)
 );
 
+-- Trust is stored as Dirichlet evidence counts (r units positive, w
+-- units negative), never as a score — ADR 0038: writers only ever add
+-- testimony; the opinion ⟨b, d, u⟩ and the projected read P are derived
+-- at compute time with prior weight W = 2.
 CREATE TABLE IF NOT EXISTS wot_self (
     tag       TEXT NOT NULL,
     target_id TEXT NOT NULL,
-    score     REAL NOT NULL,
+    r         REAL NOT NULL,
+    w         REAL NOT NULL,
     PRIMARY KEY (tag, target_id)
 );
 
@@ -77,7 +82,8 @@ CREATE TABLE IF NOT EXISTS wot_peers (
     tag       TEXT NOT NULL,
     sender_id TEXT NOT NULL,
     target_id TEXT NOT NULL,
-    score     REAL NOT NULL,
+    r         REAL NOT NULL,
+    w         REAL NOT NULL,
     PRIMARY KEY (tag, sender_id, target_id)
 );
 

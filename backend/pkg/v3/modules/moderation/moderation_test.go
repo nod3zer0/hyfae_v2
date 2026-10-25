@@ -516,8 +516,15 @@ func TestModeration_ForeignVoteGatedOnVoterTrust(t *testing.T) {
 	if applied == nil {
 		t.Fatalf("the trusted voter's endorsement never accrued: %+v", summary)
 	}
-	if want := 0.2 * (0.5 + 0.9/2); math.Abs(applied.Tally-want) > 1e-9 { // voteTrustStep · foreignVoteScale(0.9)
-		t.Fatalf("accrued weight = %v, want one trusted vote's scaled step (%v)", applied.Tally, want)
+	// The voter's 0.9 standing is stored as evidence (FromLean at
+	// OverrideMass 4) and the scale reads its projection P = (0.9·4+1)/6;
+	// the accrued lean step lands at the same override mass and the tally
+	// reads back its P (ADR 0038 interim semantics — ticket 05 retunes
+	// the accrual onto real counts).
+	trustP := (0.9*4 + 1) / 6
+	lean := 0.2 * (0.5 + trustP/2) // voteTrustStep · foreignVoteScale(trustP)
+	if want := (lean*4 + 1) / 6; math.Abs(applied.Tally-want) > 1e-9 {
+		t.Fatalf("accrued weight = %v, want one trusted vote's scaled step projected (%v)", applied.Tally, want)
 	}
 }
 
@@ -942,14 +949,23 @@ func TestModeration_EffectsKillSwitchStopsHiding(t *testing.T) {
 }
 
 // selfVector reads a node's raw persisted self vector (tag → target →
-// score), the same store the flagging-trust axes live in.
+// lean), the same store the flagging-trust axes live in. Since ADR 0038
+// the store holds evidence counts; tests read the projected probability
+// (the scalar the old snapshot asserted), which is P per wot.Evidence.
 func selfVector(t *testing.T, u *user) map[string]map[string]float64 {
 	t.Helper()
 	v, err := u.store.WoT().LoadSelfVector(context.Background())
 	if err != nil {
 		t.Fatalf("load self vector: %v", err)
 	}
-	return v
+	out := make(map[string]map[string]float64, len(v))
+	for tag, targets := range v {
+		out[tag] = make(map[string]float64, len(targets))
+		for target, ev := range targets {
+			out[tag][target] = ev.P()
+		}
+	}
+	return out
 }
 
 // TestModeration_VoterAccruesJudgmentSkill proves the loop the vote
@@ -969,14 +985,17 @@ func TestModeration_VoterAccruesJudgmentSkill(t *testing.T) {
 
 	// One vote already accrues skill on all three axes.
 	alice.handle(t, "moderation", "vote", moderation.VoteRequest{PostID: created.Note.ID, Labeler: bob.pubkey(), Namespace: "ugc", Value: "spam", Agree: true}, nil)
+	// Steps accrue as lean at OverrideMass 4; the vector reads project
+	// to P, so a lean of 0.1 shows as (0.1·4+1)/6 and 0.2 as 1.8/6
+	// (ADR 0038 interim semantics — ticket 05 retunes the accrual).
 	v := selfVector(t, alice)
 	for _, tag := range []string{"flag", "flag:spam", "flag:tag/golang"} {
-		if got := v[tag][alice.pubkey()]; math.Abs(got-0.1) > 1e-9 {
-			t.Fatalf("voter skill on %s = %v, want 0.1 after one vote (vector %+v)", tag, got, v)
+		if got := v[tag][alice.pubkey()]; math.Abs(got-(0.1*4+1)/6) > 1e-9 {
+			t.Fatalf("voter skill on %s = %v, want P(lean 0.1) = (0.1·4+1)/6 after one vote (vector %+v)", tag, got, v)
 		}
 	}
-	if got := v["flag"][bob.pubkey()]; math.Abs(got-0.2) > 1e-9 {
-		t.Fatalf("endorsed flagger trust = %v, want 0.2 (vector %+v)", got, v)
+	if got := v["flag"][bob.pubkey()]; math.Abs(got-(0.2*4+1)/6) > 1e-9 {
+		t.Fatalf("endorsed flagger trust = %v, want P(lean 0.2) = 1.8/6 (vector %+v)", got, v)
 	}
 
 	// Dissenting adds to the voter too and subtracts from the flagger.
@@ -987,8 +1006,8 @@ func TestModeration_VoterAccruesJudgmentSkill(t *testing.T) {
 
 	v = selfVector(t, alice)
 	for _, tag := range []string{"flag", "flag:spam", "flag:tag/golang"} {
-		if got := v[tag][alice.pubkey()]; math.Abs(got-0.2) > 1e-9 {
-			t.Fatalf("voter skill on %s = %v, want 0.2 — a dissent adds practice too (vector %+v)", tag, got, v)
+		if got := v[tag][alice.pubkey()]; math.Abs(got-(0.2*4+1)/6) > 1e-9 {
+			t.Fatalf("voter skill on %s = %v, want P(lean 0.2) = 1.8/6 — a dissent adds practice too (vector %+v)", tag, got, v)
 		}
 	}
 	if got := v["flag"][bob.pubkey()]; got > 1e-9 {
@@ -1026,8 +1045,8 @@ func TestModeration_ForeignVoteAccruesFlaggerNotVoter(t *testing.T) {
 
 	// carol's own node recorded the accrual for the vote she cast.
 	cv := selfVector(t, carol)
-	if got := cv["flag"][carol.pubkey()]; math.Abs(got-0.1) > 1e-9 {
-		t.Fatalf("carol's own skill row = %v, want 0.1 (vector %+v)", got, cv["flag"])
+	if got := cv["flag"][carol.pubkey()]; math.Abs(got-(0.1*4+1)/6) > 1e-9 {
+		t.Fatalf("carol's own skill row = %v, want P(lean 0.1) = (0.1·4+1)/6 (vector %+v)", got, cv["flag"])
 	}
 }
 
@@ -1061,8 +1080,8 @@ func TestModeration_DomainAxisIsolatesJudgment(t *testing.T) {
 	alice.handle(t, "moderation", "vote", moderation.VoteRequest{PostID: rustPost.Note.ID, Labeler: bob.pubkey(), Namespace: "annotation", Value: "hype", Agree: true}, nil)
 
 	v = selfVector(t, alice)
-	if got := v["flag:tag/rust"][bob.pubkey()]; math.Abs(got-0.2) > 1e-9 {
-		t.Fatalf("rust domain axis = %v, want 0.2 (vector %+v)", got, v["flag:tag/rust"])
+	if got := v["flag:tag/rust"][bob.pubkey()]; math.Abs(got-(0.2*4+1)/6) > 1e-9 {
+		t.Fatalf("rust domain axis = %v, want P(lean 0.2) = 1.8/6 (vector %+v)", got, v["flag:tag/rust"])
 	}
 	if got := v["flag:tag/golang"][bob.pubkey()]; got > 1e-9 {
 		t.Fatalf("the rust endorsement leaked into the golang domain: %v", got)
@@ -1109,10 +1128,13 @@ func TestModeration_DomainStandingRepricesTheSameFlagger(t *testing.T) {
 	if g == nil || r == nil {
 		t.Fatalf("neither flag applied: golang %+v, rust %+v", gSummary.Applied, rSummary.Applied)
 	}
-	if want := 0.5*0.1 + 0.5*0.2; math.Abs(g.Tally-want) > 1e-9 {
+	// Both blends read projections: the explicit standing writes
+	// FromLean(s, OverrideMass) so 0.1 reads P = 1.4/6 and 0.9 reads
+	// 4.6/6, and the accrued general weight (lean 0.2) reads 1.8/6.
+	if want := 0.5*(0.1*4+1)/6 + 0.5*(0.2*4+1)/6; math.Abs(g.Tally-want) > 1e-9 {
 		t.Fatalf("golang tally = %v, want the discounted blend (%v)", g.Tally, want)
 	}
-	if want := 0.5*0.9 + 0.5*0.2; math.Abs(r.Tally-want) > 1e-9 {
+	if want := 0.5*(0.9*4+1)/6 + 0.5*(0.2*4+1)/6; math.Abs(r.Tally-want) > 1e-9 {
 		t.Fatalf("rust tally = %v, want the carried blend (%v)", r.Tally, want)
 	}
 }
@@ -1185,10 +1207,10 @@ func TestModeration_FlagTrustAccruesWithoutRatingEngine(t *testing.T) {
 	alice.handle(t, "moderation", "vote", moderation.VoteRequest{PostID: created.Note.ID, Labeler: carol.pubkey(), Namespace: "ugc", Value: "spam", Agree: true}, &vote)
 
 	v := selfVector(t, alice)
-	if got := v["flag"][carol.pubkey()]; math.Abs(got-0.2) > 1e-9 {
-		t.Fatalf("endorsed flagger trust on the fallback path = %v, want 0.2 (vector %+v)", got, v)
+	if got := v["flag"][carol.pubkey()]; math.Abs(got-(0.2*4+1)/6) > 1e-9 {
+		t.Fatalf("endorsed flagger trust on the fallback path = %v, want P(lean 0.2) = 1.8/6 (vector %+v)", got, v)
 	}
-	if got := v["flag"][alice.pubkey()]; math.Abs(got-0.1) > 1e-9 {
-		t.Fatalf("voter skill on the fallback path = %v, want 0.1 (vector %+v)", got, v)
+	if got := v["flag"][alice.pubkey()]; math.Abs(got-(0.1*4+1)/6) > 1e-9 {
+		t.Fatalf("voter skill on the fallback path = %v, want P(lean 0.1) = (0.1·4+1)/6 (vector %+v)", got, v)
 	}
 }

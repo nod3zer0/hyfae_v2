@@ -10,6 +10,7 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
 )
 
 // Implicit endorsement (spec Q1-Q9, mechanism A): a followed author's
@@ -268,22 +269,25 @@ func (r *Rating) recomputeEndorserTrustTags(ctx context.Context, st state, endor
 			// No alignment material left — every derived row the
 			// endorser's tag trust was computed from is gone (NIP-09
 			// retraction, or the only posts were evicted). The derived
-			// trust must not linger as a fossil: zero it (SetSelf prunes
-			// edges below its threshold, so this reads as unknown
-			// again, and the retraction below the compassion threshold
-			// is exactly the "opposed" floor of [0, cap]).
-			if err := r.applyTrust(ctx, st, tag, endorser, 0); err != nil {
+			// trust must not linger as a fossil: zero-mass evidence is
+			// honest absence (SetSelf prunes it, so the endorser reads
+			// as unknown again — and an always-opposed floor is exactly
+			// the cap-limited [0, cap] lean of the live path below).
+			if err := r.applyTrust(ctx, st, tag, endorser, wot.Evidence{}); err != nil {
 				return fmt.Errorf("rating: clear endorser trust for tag %q: %w", tag, err)
 			}
 			continue
 		}
-		score := alignmentScore(pairs)
+		lean := alignmentScore(pairs)
 		// Clamp to the implicit cap (Q3): mechanism A alone can never
-		// push past half the compass range.
-		if score > implicitTrustCap {
-			score = implicitTrustCap
+		// push past half the compass range. (Interim form — ticket 06
+		// retires the clamp once the cap provably falls out of the
+		// evidence machinery.) One alignment pair is one unit of
+		// testimony (sources.md §2: implicit endorsement, same mass).
+		if lean > implicitTrustCap {
+			lean = implicitTrustCap
 		}
-		if err := r.applyTrust(ctx, st, tag, endorser, score); err != nil {
+		if err := r.applyTrust(ctx, st, tag, endorser, wot.FromLean(lean, float64(len(pairs)))); err != nil {
 			return fmt.Errorf("rating: apply endorser trust for tag %q: %w", tag, err)
 		}
 	}

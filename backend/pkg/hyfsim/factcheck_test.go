@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"nod3zer0/hyfae-v2/backend/pkg/hyfsim"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
 )
 
 // Fact-check tests (ADR 0034): the observation renders the per-viewer
@@ -107,7 +108,7 @@ func TestBrain_ObservationRendersCheckMarkers(t *testing.T) {
 
 	// alice's graph: macink is a trusted fact-checking carrier.
 	for _, tag := range []string{"", "fn:fact-checking"} {
-		if err := alice.Store().WoT().SaveSelfRating(ctx, tag, macink.Pubkey(), 0.6); err != nil {
+		if err := alice.Store().WoT().SaveSelfRating(ctx, tag, macink.Pubkey(), wot.FromLean(0.6, wot.OverrideMass)); err != nil {
 			t.Fatalf("alice trusts macink (%q): %v", tag, err)
 		}
 	}
@@ -250,7 +251,7 @@ func TestFactChecks_Report(t *testing.T) {
 	// alice's graph: macink is a trusted carrier (nobody else's graph
 	// rates him) — the two trust graphs the divergence metric needs.
 	for _, tag := range []string{"", "fn:fact-checking"} {
-		if err := alice.Store().WoT().SaveSelfRating(ctx, tag, macink.Pubkey(), 0.6); err != nil {
+		if err := alice.Store().WoT().SaveSelfRating(ctx, tag, macink.Pubkey(), wot.FromLean(0.6, wot.OverrideMass)); err != nil {
 			t.Fatalf("alice trusts macink (%q): %v", tag, err)
 		}
 	}

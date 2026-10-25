@@ -3,6 +3,7 @@ package post_test
 import (
 	"context"
 	"encoding/json"
+	"math"
 	"errors"
 	"fmt"
 	"strings"
@@ -21,6 +22,7 @@ import (
 	rating "nod3zer0/hyfae-v2/backend/pkg/v3/modules/rating"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
 	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
 )
@@ -1436,10 +1438,10 @@ func TestPost_AttachedContextCollapsesToOneCardPerArticle(t *testing.T) {
 	}
 
 	ctx := context.Background()
-	if err := dave.store.WoT().SaveSelfRating(ctx, "", carol.pubkey(), 0.8); err != nil {
+	if err := dave.store.WoT().SaveSelfRating(ctx, "", carol.pubkey(), wot.FromLean(0.8, wot.OverrideMass)); err != nil {
 		t.Fatalf("save trust carol: %v", err)
 	}
-	if err := dave.store.WoT().SaveSelfRating(ctx, "", bob.pubkey(), 0.2); err != nil {
+	if err := dave.store.WoT().SaveSelfRating(ctx, "", bob.pubkey(), wot.FromLean(0.2, wot.OverrideMass)); err != nil {
 		t.Fatalf("save trust bob: %v", err)
 	}
 
@@ -1908,9 +1910,10 @@ func TestPost_FeedCarriesAuthorTrustPerTag(t *testing.T) {
 	alice.handle(t, "create", post.CreateRequest{Content: "go things", Tags: []string{"golang", "nostr"}}, &golangPost)
 	alice.handle(t, "create", post.CreateRequest{Content: "rust things", Tags: []string{"rust"}}, &rustPost)
 
-	// Bob rates the golang post at quality 0.8: his trust in alice
-	// under golang and nostr becomes 0.8 — through the rating module so
-	// the wot store gets the self-vector rows the feed read rehydrates.
+	// Bob rates the golang post at quality 0.8: his evidence for alice
+	// under golang and nostr becomes (0.8, 0.2) — projected P = 1.8/3 —
+	// through the rating module so the wot store gets the self-vector
+	// rows the feed read rehydrates.
 	bob.handleModule(t, "rating", "rate", rating.RateRequest{
 		PostID: golangPost.Note.ID, Quality: 0.8}, nil)
 
@@ -1925,8 +1928,9 @@ func TestPost_FeedCarriesAuthorTrustPerTag(t *testing.T) {
 	for _, p := range feed.Posts {
 		switch p.Note.ID {
 		case golangPost.Note.ID:
-			if len(p.AuthorTrust) != 2 || p.AuthorTrust["golang"] != 0.8 || p.AuthorTrust["nostr"] != 0.8 {
-				t.Fatalf("golang post AuthorTrust = %v, want golang:0.8 nostr:0.8 (every tag the post carries)", p.AuthorTrust)
+			if len(p.AuthorTrust) != 2 ||
+				math.Abs(p.AuthorTrust["golang"]-1.8/3) > 1e-9 || math.Abs(p.AuthorTrust["nostr"]-1.8/3) > 1e-9 {
+				t.Fatalf("golang post AuthorTrust = %v, want golang:0.6 nostr:0.6 (every tag the post carries, P of one 0.8 rating)", p.AuthorTrust)
 			}
 		case rustPost.Note.ID:
 			// The same author's other post: bob never rated alice

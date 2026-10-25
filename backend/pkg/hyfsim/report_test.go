@@ -11,6 +11,7 @@ import (
 
 	"nod3zer0/hyfae-v2/backend/pkg/hyfsim"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/rating"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
 )
 
 // scenarioConfig is the metric fixture: alice (debian) and carol
@@ -381,7 +382,7 @@ func TestReport_PeerTrustPropagation(t *testing.T) {
 	// fired, the sim's fake wire dropped the share, or the ingest
 	// refused it.
 	deadline := time.Now().Add(5 * time.Second)
-	var matrix map[string]map[string]map[string]float64
+	var matrix map[string]map[string]map[string]wot.Evidence
 	for {
 		var err error
 		matrix, err = world.Persona("bob").Store().WoT().LoadPeerMatrix(context.Background())

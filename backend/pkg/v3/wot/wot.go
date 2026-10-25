@@ -7,6 +7,100 @@ import (
 	"sync"
 )
 
+// ─── Evidence and the opinion view (ADR 0038) ─────────────────────────────────
+//
+// Trust is stored as Dirichlet evidence counts (r, w) per position, never
+// as a score: writers only ever add testimony, and every read derives the
+// subjective-logic opinion ⟨b, d, u⟩ at compute time (ticket 02; page
+// references live in .scratch/subjective-logic/sources.md).
+
+const (
+	// PriorWeight is the non-informative prior weight W — forced to 2 for
+	// binary domains so the vacuous opinion maps to the uniform Beta(1,1)
+	// at base rate ½ (book pp.27-28; "value of choice", p.297).
+	PriorWeight = 2.0
+	// OverrideMass is the pseudo-evidence strength E of a manual trust
+	// slider-set: one stated trust is worth four unit ratings — enough to
+	// dominate a thin rating history, drowned by a thick one by
+	// construction (cumulative fusion is count addition, Thm 12.2 p.227).
+	OverrideMass = 4.0
+	// BaseRate is the fixed base rate a for every opinion (map.md
+	// decision 4): per-tag priors are future work, explicitly.
+	BaseRate = 0.5
+)
+
+// Evidence is one position's accumulated testimony: R units positive,
+// W units negative (the wrong-side letter W colliding with the prior
+// weight is the book's own notation — r/s in ch.3, here w for "wrong" to
+// keep the two distinct in prose). Mass is what decays and what fusion
+// adds; the lean is what the projected probability approaches.
+type Evidence struct {
+	R float64 `json:"r"`
+	W float64 `json:"w"`
+}
+
+// FromLean builds mass units of evidence leaning lean ∈ [0,1] positive —
+// one rating of quality q is FromLean(q, 1); a manual override of t is
+// FromLean(t, OverrideMass). Lean is clamped to [0,1].
+func FromLean(lean, mass float64) Evidence {
+	if lean < 0 {
+		lean = 0
+	}
+	if lean > 1 {
+		lean = 1
+	}
+	return Evidence{R: lean * mass, W: (1 - lean) * mass}
+}
+
+// FromQualitySummary converts a ratings table's (average quality, sample
+// count) summary into evidence: each of the n samples contributed q to r
+// and (1−q) to w (sources.md §2: one evidence unit per rating), so the
+// whole history is r = avg·n, w = n−r. Recomputing from the summary —
+// rather than accumulating per rating — keeps a re-rated post honest:
+// the table holds one row per post, so the sum can never double-count.
+func FromQualitySummary(avg float64, n int) Evidence {
+	if n <= 0 {
+		return Evidence{}
+	}
+	r := avg * float64(n)
+	mass := float64(n)
+	if r < 0 {
+		r = 0
+	}
+	if r > mass {
+		r = mass
+	}
+	return Evidence{R: r, W: mass - r}
+}
+
+// Mass is the total testimony behind the position. Mass 0 is honest
+// absence; halving the mass is what forgetting does.
+func (e Evidence) Mass() float64 { return e.R + e.W }
+
+// Opinion derives the binomial opinion ⟨b, d, u⟩ under the fixed prior:
+// b = r/(r+w+W), d = w/(r+w+W), u = W/(r+w+W) — Def 3.3, Eq 3.11, p.28.
+func (e Evidence) Opinion() (b, d, u float64) {
+	den := e.Mass() + PriorWeight
+	return e.R / den, e.W / den, PriorWeight / den
+}
+
+// P is the projected probability b + a·u with the fixed base rate —
+// the single scalar read every ranker and threshold consumes. P of an
+// absent (zero-mass) position is exactly the base rate ½; only u
+// distinguishes it from a genuinely balanced history (the sentence
+// ticket 02 buys).
+func (e Evidence) P() float64 {
+	return (e.R + BaseRate*PriorWeight) / (e.Mass() + PriorWeight)
+}
+
+// Add fuses two independent bodies of testimony: count addition —
+// Theorem 12.2, p.227.
+func (e Evidence) Add(o Evidence) Evidence { return Evidence{R: e.R + o.R, W: e.W + o.W} }
+
+// Scale multiplies both counts — decay (λ < 1) and dependence
+// discounting both act on mass, never on the derived opinion.
+func (e Evidence) Scale(k float64) Evidence { return Evidence{R: e.R * k, W: e.W * k} }
+
 // Config controls the weights, pruning threshold, and ingestion gatekeeping.
 //
 // Formula:  S[a] = W1·t[a]  +  W2·W3· ( Σₙ( t[n]·M[n][a] ) / Σₙ t[n] )
@@ -47,8 +141,21 @@ type ScoredNode struct {
 	Score float64
 }
 
-// BulkUpdate is a sender's assertions for one tag: targetID → score.
-type BulkUpdate = map[string]float64
+// BulkUpdate is a sender's reported evidence for one tag — the wire
+// carries (r, w) counts, never a score (ADR 0038: the receiver must see
+// the sender's certainty, which a projected probability has already
+// collapsed away; ticket 03's discounting reads it).
+type BulkUpdate = map[string]Evidence
+
+// ScoredOpinion is the materialised read of one position: the projected
+// probability P every ranker consumes, plus the uncertainty u of the
+// direct evidence behind it. u is meaningful for direct (term-1)
+// evidence now; a peer-fused u arrives with ticket 03's discounting —
+// positions held only through gossip report u = 1 for the moment.
+type ScoredOpinion struct {
+	P float64
+	U float64
+}
 
 // WoTEngine is a generic, single-axis 2-hop scoring engine.
 //
@@ -63,44 +170,46 @@ type WoTEngine struct {
 	mu     sync.RWMutex
 	config Config
 
-	// selfVector[tag][targetID] = score ∈ [0,1]
+	// selfVector[tag][targetID] = accumulated evidence (r, w).
 	// The local user's direct ratings. Only this node writes here.
-	selfVector map[string]map[string]float64
+	selfVector map[string]map[string]Evidence
 
-	// peerMatrix[tag][senderID][targetID] = score ∈ [0,1]
+	// peerMatrix[tag][senderID][targetID] = sender-reported evidence.
 	// Network gossip written by IngestBulk after passing gatekeeping.
-	peerMatrix map[string]map[string]map[string]float64
+	peerMatrix map[string]map[string]map[string]Evidence
 
-	// scores[tag][nodeID] = materialised score — populated by RecalculateScores.
-	scores map[string]map[string]float64
+	// scores[tag][nodeID] = materialised read — populated by RecalculateScores.
+	scores map[string]map[string]ScoredOpinion
 }
 
 // NewWoTEngine constructs an engine with the given configuration.
 func NewWoTEngine(cfg Config) *WoTEngine {
 	return &WoTEngine{
 		config:     cfg,
-		selfVector: make(map[string]map[string]float64),
-		peerMatrix: make(map[string]map[string]map[string]float64),
-		scores:     make(map[string]map[string]float64),
+		selfVector: make(map[string]map[string]Evidence),
+		peerMatrix: make(map[string]map[string]map[string]Evidence),
+		scores:     make(map[string]map[string]ScoredOpinion),
 	}
 }
 
 // ─── Self vector (local user's own ratings) ───────────────────────────────────
 
-// SetSelf sets the local user's direct score for targetID under tag.
-// Edges below Config.Threshold are pruned. No recalculation is triggered;
-// call RecalculateScores() when ready to materialise.
-func (e *WoTEngine) SetSelf(tag, targetID string, score float64) {
+// SetSelf sets the local user's direct evidence for targetID under tag.
+// Positions with negligible mass (below Config.Threshold testimony units)
+// are pruned — that is honest absence, never a lying zero. Distrust is
+// real data and never prunes: a w-heavy position has full mass. No
+// recalculation is triggered; call RecalculateScores() when ready.
+func (e *WoTEngine) SetSelf(tag, targetID string, ev Evidence) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 
 	if _, ok := e.selfVector[tag]; !ok {
-		e.selfVector[tag] = make(map[string]float64)
+		e.selfVector[tag] = make(map[string]Evidence)
 	}
-	if score < e.config.Threshold {
+	if ev.Mass() < e.config.Threshold {
 		delete(e.selfVector[tag], targetID)
 	} else {
-		e.selfVector[tag][targetID] = score
+		e.selfVector[tag][targetID] = ev
 	}
 }
 
@@ -112,6 +221,18 @@ func (e *WoTEngine) RemoveSelf(tag, targetID string) {
 	if v, ok := e.selfVector[tag]; ok {
 		delete(v, targetID)
 	}
+}
+
+// GetSelfEvidence returns this node's own direct evidence for (tag,
+// targetID) — the write-side read mutation paths need (the dispute
+// penalty scales self testimony, never the fused score, which mixes in
+// peer testimony and must stay read-only).
+func (e *WoTEngine) GetSelfEvidence(tag, targetID string) (Evidence, bool) {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+
+	ev, ok := e.selfVector[tag][targetID]
+	return ev, ok
 }
 
 // ─── Peer matrix (network gossip) ─────────────────────────────────────────────
@@ -136,7 +257,7 @@ func (e *WoTEngine) RemoveSelf(tag, targetID string) {
 // Batching: all accepted updates are written to the peer matrix in one pass
 // without triggering recalculation — call RecalculateScores() separately.
 //
-// updates: tag → targetID → score ∈ [0,1]
+// updates: tag → targetID → reported evidence (r, w)
 func (e *WoTEngine) IngestBulk(senderID string, updates map[string]BulkUpdate) bool {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -147,12 +268,12 @@ func (e *WoTEngine) IngestBulk(senderID string, updates map[string]BulkUpdate) b
 
 	for tag, targets := range updates {
 		if _, ok := e.peerMatrix[tag]; !ok {
-			e.peerMatrix[tag] = make(map[string]map[string]float64)
+			e.peerMatrix[tag] = make(map[string]map[string]Evidence)
 		}
-		row := make(map[string]float64, len(targets))
-		for targetID, score := range targets {
-			if score >= e.config.Threshold {
-				row[targetID] = score
+		row := make(map[string]Evidence, len(targets))
+		for targetID, ev := range targets {
+			if ev.Mass() >= e.config.Threshold {
+				row[targetID] = ev
 			}
 		}
 		e.peerMatrix[tag][senderID] = row
@@ -173,13 +294,13 @@ func (e *WoTEngine) isSenderTrusted(senderID string) bool {
 		return true
 	}
 	for _, tagScores := range e.scores {
-		if score, ok := tagScores[senderID]; ok && score >= e.config.IngestThreshold {
+		if so, ok := tagScores[senderID]; ok && so.P >= e.config.IngestThreshold {
 			return true
 		}
 	}
 	// Fallback: owner explicitly trusts this sender in selfVector.
 	for _, tagVec := range e.selfVector {
-		if score, ok := tagVec[senderID]; ok && score >= e.config.IngestThreshold {
+		if ev, ok := tagVec[senderID]; ok && ev.P() >= e.config.IngestThreshold {
 			return true
 		}
 	}
@@ -210,51 +331,71 @@ func (e *WoTEngine) RecalculateScores() {
 		tags[tag] = struct{}{}
 	}
 
-	newScores := make(map[string]map[string]float64, len(tags))
+	newScores := make(map[string]map[string]ScoredOpinion, len(tags))
 	for tag := range tags {
 		newScores[tag] = e.computeTag(tag)
 	}
 	e.scores = newScores
 }
 
-// computeTag computes the score vector for one tag.
+// computeTag computes the projected-probability vector for one tag.
 // Must be called with e.mu held for writing.
-func (e *WoTEngine) computeTag(tag string) map[string]float64 {
+//
+// Interim state (ticket 02): both terms still derive projected
+// probabilities from their evidence and combine them with the ADR
+// 0009 scalar weights. Ticket 03 replaces Term 2 with probability-
+// sensitive trust discounting + cumulative fusion in evidence space
+// (Def 14.6 + Thm 12.2); the u half of ScoredOpinion is honest for
+// term-1-only positions and reads 1 (unknown) where only peers
+// carried the node, until then.
+func (e *WoTEngine) computeTag(tag string) map[string]ScoredOpinion {
 	t := e.selfVector[tag]
 	M := e.peerMatrix[tag]
 
-	result := make(map[string]float64)
+	result := make(map[string]ScoredOpinion)
 
-	// Term 1: W1·t[a]
+	// Term 1: W1 · P(t[a]) — the direct evidence's own projected
+	// probability; carries its real u.
 	if e.config.W1 != 0 {
-		for nodeID, score := range t {
-			result[nodeID] += e.config.W1 * score
+		for nodeID, ev := range t {
+			so := result[nodeID]
+			_, _, u := ev.Opinion()
+			so.P += e.config.W1 * ev.P()
+			so.U = u
+			result[nodeID] = so
 		}
 	}
 
-	// Term 2: W2·W3 · (Σₙ(t[n]·M[n][a]) / Σₙ t[n])
-	// A trust-weighted AVERAGE of contributing peers' opinions about each
-	// node, not a raw sum — bounded in [0, W2·W3] no matter how many peers
-	// contribute, so a node with many friends reporting on someone doesn't
-	// trivially outscore one with few (ADR 0009). Iterates only the peers
-	// the owner trusts (sparse t), then their outgoing edges (sparse M
-	// row) — never touches the full N×N space.
+	// Term 2 (interim, pre-ticket-03): W2·W3 · (Σₙ(t[n]·M[n][a]) / Σₙ t[n])
+	// A trust-weighted AVERAGE of contributing peers' projected
+	// probabilities, not a raw sum — bounded in [0, W2·W3] no matter how
+	// many peers contribute (ADR 0009). Iterates only the peers the owner
+	// trusts (sparse t), then their outgoing edges (sparse M row) — never
+	// touches the full N×N space.
 	if w2w3 := e.config.W2 * e.config.W3; w2w3 != 0 {
 		weightedSum := make(map[string]float64)
 		weightTotal := make(map[string]float64)
-		for peerID, myScore := range t {
+		for peerID, myEvidence := range t {
+			myP := myEvidence.P()
 			peerRow, ok := M[peerID]
 			if !ok {
 				continue
 			}
-			for nodeID, peerScore := range peerRow {
-				weightedSum[nodeID] += myScore * peerScore
-				weightTotal[nodeID] += myScore
+			for nodeID, peerEvidence := range peerRow {
+				weightedSum[nodeID] += myP * peerEvidence.P()
+				weightTotal[nodeID] += myP
 			}
 		}
 		for nodeID, sum := range weightedSum {
 			if total := weightTotal[nodeID]; total != 0 {
-				result[nodeID] += w2w3 * (sum / total)
+				so, known := result[nodeID]
+				if !known {
+					// Peer-carried only: no fused u until ticket 03 —
+					// report full uncertainty, not a misleading 0.
+					so.U = 1
+				}
+				so.P += w2w3 * (sum / total)
+				result[nodeID] = so
 			}
 		}
 	}
@@ -264,7 +405,8 @@ func (e *WoTEngine) computeTag(tag string) map[string]float64 {
 
 // ─── Read API ─────────────────────────────────────────────────────────────────
 
-// GetFeedScores returns a copy of the materialised scores for tag. O(1) cache read.
+// GetFeedScores returns a copy of the materialised projected probabilities
+// for tag. O(1) cache read.
 // Returns an empty map if RecalculateScores has never been called for this tag.
 func (e *WoTEngine) GetFeedScores(tag string) map[string]float64 {
 	e.mu.RLock()
@@ -275,23 +417,42 @@ func (e *WoTEngine) GetFeedScores(tag string) map[string]float64 {
 		return map[string]float64{}
 	}
 	out := make(map[string]float64, len(src))
-	for id, score := range src {
-		out[id] = score
+	for id, so := range src {
+		out[id] = so.P
 	}
 	return out
 }
 
-// GetScore returns the materialised score for a single node under a tag.
-// The second return value is false if the node has no score for that tag.
+// GetScore returns the materialised projected probability P for a single
+// node under a tag. The second return value is false if the node has no
+// position for that tag.
 func (e *WoTEngine) GetScore(tag, nodeID string) (float64, bool) {
 	e.mu.RLock()
 	defer e.mu.RUnlock()
 
 	if tagScores, ok := e.scores[tag]; ok {
-		score, found := tagScores[nodeID]
-		return score, found
+		so, found := tagScores[nodeID]
+		return so.P, found
 	}
 	return 0, false
+}
+
+// GetOpinion is the full-triple read the confidence displays and
+// u-thresholds need (ticket 02's acceptance): the projected probability,
+// plus the uncertainty of the evidence behind it. u = 1 is full
+// uncertainty — either no direct evidence (a peer-carried position,
+// until ticket 03's fused u) or a single thin data point. Absent means
+// absent: found=false, and only u distinguishes a balanced history from
+// an empty one (both project to the base rate).
+func (e *WoTEngine) GetOpinion(tag, nodeID string) (p, u float64, found bool) {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+
+	if tagScores, ok := e.scores[tag]; ok {
+		so, found := tagScores[nodeID]
+		return so.P, so.U, found
+	}
+	return 0, 0, false
 }
 
 // FeedItem represents a single item in a feed: who posted it and under which tag.
@@ -311,7 +472,7 @@ func (e *WoTEngine) ScoreFeedItems(items []FeedItem) []ScoredNode {
 	for i, item := range items {
 		var s float64
 		if tagScores, ok := e.scores[item.Tag]; ok {
-			s = tagScores[item.NodeID]
+			s = tagScores[item.NodeID].P
 		}
 		scored[i] = ScoredNode{ID: item.NodeID, Score: s}
 	}
@@ -385,8 +546,8 @@ func (e *WoTEngine) PeerTrustIn(tag, targetID string) (float64, int) {
 
 	sum, n := 0.0, 0
 	for _, row := range e.peerMatrix[tag] {
-		if s, ok := row[targetID]; ok {
-			sum += s
+		if ev, ok := row[targetID]; ok {
+			sum += ev.P()
 			n++
 		}
 	}
@@ -493,8 +654,8 @@ func Rehydrate(ctx context.Context, store WoTStore) (*WoTEngine, error) {
 		return nil, fmt.Errorf("wot: load self vector: %w", err)
 	}
 	for tag, targets := range selfVector {
-		for target, score := range targets {
-			e.SetSelf(tag, target, score)
+		for target, ev := range targets {
+			e.SetSelf(tag, target, ev)
 		}
 	}
 	e.RecalculateScores()
@@ -531,8 +692,8 @@ func (e *WoTEngine) OverallScore(nodeID string) float64 {
 	defer e.mu.RUnlock()
 	best := 0.0
 	for _, tagScores := range e.scores {
-		if s := tagScores[nodeID]; s > best {
-			best = s
+		if so := tagScores[nodeID]; so.P > best {
+			best = so.P
 		}
 	}
 	return best
@@ -543,6 +704,6 @@ func (e *WoTEngine) OverallScore(nodeID string) float64 {
 // it). Declared here rather than importing repository so wot stays
 // dependency-free of the storage layer.
 type WoTStore interface {
-	LoadSelfVector(ctx context.Context) (map[string]map[string]float64, error)
-	LoadPeerMatrix(ctx context.Context) (map[string]map[string]map[string]float64, error)
+	LoadSelfVector(ctx context.Context) (map[string]map[string]Evidence, error)
+	LoadPeerMatrix(ctx context.Context) (map[string]map[string]map[string]Evidence, error)
 }

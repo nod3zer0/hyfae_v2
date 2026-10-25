@@ -310,11 +310,13 @@ type WotPeer struct {
 	Tag      string
 	SenderID string
 	TargetID string
-	Score    float64
+	R        float64
+	W        float64
 }
 
 type WotSelf struct {
 	Tag      string
 	TargetID string
-	Score    float64
+	R        float64
+	W        float64
 }

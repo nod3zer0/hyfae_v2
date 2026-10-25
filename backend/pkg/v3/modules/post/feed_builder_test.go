@@ -11,6 +11,7 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/engine/enginetest"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/post"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
 )
 
 // mustCreateAt creates one post carrying tags and returns its id.
@@ -70,7 +71,7 @@ func TestPost_FeedBuilderBoDPoolsForTheRatingSystem(t *testing.T) {
 	carol := newUser(t, net)
 
 	// Alice trusts bob (in-graph author); carol stays a stranger.
-	if err := alice.store.WoT().SaveSelfRating(context.Background(), "golang", bob.pubkey(), 0.8); err != nil {
+	if err := alice.store.WoT().SaveSelfRating(context.Background(), "golang", bob.pubkey(), wot.FromLean(0.8, wot.OverrideMass)); err != nil {
 		t.Fatalf("save self rating: %v", err)
 	}
 
@@ -418,10 +419,10 @@ func TestPost_FeedBuilderTrustRanksWithinThePools(t *testing.T) {
 
 	// Alice trusts bob under the tag; dave trusts carol. Each viewer's
 	// other author is absent from their graph — neutral 0.5.
-	if err := alice.store.WoT().SaveSelfRating(context.Background(), "golang", bob.pubkey(), 0.9); err != nil {
+	if err := alice.store.WoT().SaveSelfRating(context.Background(), "golang", bob.pubkey(), wot.FromLean(0.9, wot.OverrideMass)); err != nil {
 		t.Fatalf("save alice's trust: %v", err)
 	}
-	if err := dave.store.WoT().SaveSelfRating(context.Background(), "golang", carol.pubkey(), 0.9); err != nil {
+	if err := dave.store.WoT().SaveSelfRating(context.Background(), "golang", carol.pubkey(), wot.FromLean(0.9, wot.OverrideMass)); err != nil {
 		t.Fatalf("save dave's trust: %v", err)
 	}
 
@@ -452,10 +453,10 @@ func TestPost_FeedBuilderBoDOrdersByAuthorTrust(t *testing.T) {
 
 	// Both authors are in-graph with different trust; eve posts FIRST
 	// so recency alone would put her ahead — trust must overrule it.
-	if err := alice.store.WoT().SaveSelfRating(context.Background(), "golang", bob.pubkey(), 0.9); err != nil {
+	if err := alice.store.WoT().SaveSelfRating(context.Background(), "golang", bob.pubkey(), wot.FromLean(0.9, wot.OverrideMass)); err != nil {
 		t.Fatalf("save bob trust: %v", err)
 	}
-	if err := alice.store.WoT().SaveSelfRating(context.Background(), "golang", eve.pubkey(), 0.2); err != nil {
+	if err := alice.store.WoT().SaveSelfRating(context.Background(), "golang", eve.pubkey(), wot.FromLean(0.2, wot.OverrideMass)); err != nil {
 		t.Fatalf("save eve trust: %v", err)
 	}
 	eves := mustCreateAt(t, eve, "eve's unrated", "golang")
@@ -511,13 +512,17 @@ func TestPost_FeedBuilderDistrustFloorDemotes(t *testing.T) {
 	bob := newUser(t, net)
 	eve := newUser(t, net)
 
-	// Alice trusts bob (0.9) and holds eve at 0.1 — below the default
-	// floor (0.15). Eve's post is the HIGHER quality one, so without
-	// the floor the blend would rank her first.
-	if err := alice.store.WoT().SaveSelfRating(context.Background(), "golang", bob.pubkey(), 0.9); err != nil {
+	// Alice trusts bob (0.9) and holds eve in real distrust — 8 units of
+	// negative testimony, P = (0 + 1)/(8 + 2) = 0.1, below the default
+	// floor (0.15). (ADR 0038: a low LEAN is no longer a low score —
+	// priors pull every finite mass toward ½ — distrust must be stated
+	// as mass on the w side, which is exactly what this evidence is.)
+	// Eve's post is the HIGHER quality one, so without the floor the
+	// blend would rank her first.
+	if err := alice.store.WoT().SaveSelfRating(context.Background(), "golang", bob.pubkey(), wot.FromLean(0.9, wot.OverrideMass)); err != nil {
 		t.Fatalf("save bob trust: %v", err)
 	}
-	if err := alice.store.WoT().SaveSelfRating(context.Background(), "golang", eve.pubkey(), 0.1); err != nil {
+	if err := alice.store.WoT().SaveSelfRating(context.Background(), "golang", eve.pubkey(), wot.Evidence{W: 8}); err != nil {
 		t.Fatalf("save eve trust: %v", err)
 	}
 	eves := mustCreateAt(t, eve, "eve's excellent post", "golang")
@@ -553,10 +558,10 @@ func TestPost_FeedBuilderDistrustFloorCoversUnrated(t *testing.T) {
 	bob := newUser(t, net)
 	eve := newUser(t, net)
 
-	if err := alice.store.WoT().SaveSelfRating(context.Background(), "golang", bob.pubkey(), 0.9); err != nil {
+	if err := alice.store.WoT().SaveSelfRating(context.Background(), "golang", bob.pubkey(), wot.FromLean(0.9, wot.OverrideMass)); err != nil {
 		t.Fatalf("save bob trust: %v", err)
 	}
-	if err := alice.store.WoT().SaveSelfRating(context.Background(), "golang", eve.pubkey(), 0.1); err != nil {
+	if err := alice.store.WoT().SaveSelfRating(context.Background(), "golang", eve.pubkey(), wot.FromLean(0.1, wot.OverrideMass)); err != nil {
 		t.Fatalf("save eve trust: %v", err)
 	}
 	// Eve posts FIRST: recency and BoD posture would both put her
@@ -640,10 +645,10 @@ func TestPost_FeedBuilderStanceModelSortsUnrated(t *testing.T) {
 	// Equal trust for both authors, so trust cannot be the separator;
 	// alice's rating history is the only signal: she consistently
 	// agreed with bob (+0.9 avg) and mildly disagreed with eve (-0.3).
-	if err := alice.store.WoT().SaveSelfRating(context.Background(), "golang", bob.pubkey(), 0.6); err != nil {
+	if err := alice.store.WoT().SaveSelfRating(context.Background(), "golang", bob.pubkey(), wot.FromLean(0.6, wot.OverrideMass)); err != nil {
 		t.Fatalf("save bob trust: %v", err)
 	}
-	if err := alice.store.WoT().SaveSelfRating(context.Background(), "golang", eve.pubkey(), 0.6); err != nil {
+	if err := alice.store.WoT().SaveSelfRating(context.Background(), "golang", eve.pubkey(), wot.FromLean(0.6, wot.OverrideMass)); err != nil {
 		t.Fatalf("save eve trust: %v", err)
 	}
 	for i, agree := range []float64{0.9, 0.8, 1.0} {

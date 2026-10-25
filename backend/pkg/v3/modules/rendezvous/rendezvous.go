@@ -439,7 +439,11 @@ func (r *Rendezvous) handleContribution(ctx context.Context) (ContributionRespon
 			return ContributionResponse{}, fmt.Errorf("rendezvous: load contribution ratings: %w", err)
 		}
 		for peer, score := range keep {
-			if err := r.wotStore.SaveSelfRating(ctx, tag, peer, score); err != nil {
+			// ADR 0038: the normalised ledger share is a lean, persisted
+			// as pseudo-evidence at the override strength (the axis is
+			// recomputed wholesale each read, so history never accrues
+			// here — a fixed mass keeps the row shape uniform).
+			if err := r.wotStore.SaveSelfRating(ctx, tag, peer, wot.FromLean(score, wot.OverrideMass)); err != nil {
 				return ContributionResponse{}, fmt.Errorf("rendezvous: save contribution rating: %w", err)
 			}
 		}
@@ -1264,12 +1268,12 @@ func (r *Rendezvous) handleGraph(ctx context.Context) (GraphResponse, error) {
 			person.Name = name
 		}
 		for tag, targets := range selfVector {
-			if score, ok := targets[pk]; ok {
+			if ev, ok := targets[pk]; ok {
 				if tag == "" {
-					person.Trust = score
+					person.Trust = ev.P()
 					person.TrustFound = true
 				} else {
-					person.TrustTags[tag] = score
+					person.TrustTags[tag] = ev.P()
 				}
 			}
 		}

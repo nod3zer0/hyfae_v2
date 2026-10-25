@@ -18,6 +18,7 @@ import (
 	wiki "nod3zer0/hyfae-v2/backend/pkg/v3/modules/wiki"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
 	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
 )
@@ -1176,9 +1177,10 @@ func TestWiki_AcceptVersionBumpsAuthorTrust(t *testing.T) {
 		t.Fatal("acceptVersion did not record trust for the revision's author")
 	}
 	// score 4 of 5 maps to (4-1)/4 = 0.75, matching the pre-v3
-	// WotRatingValue slider's semantics.
-	if trust.Score < 0.74 || trust.Score > 0.76 {
-		t.Fatalf("trust score = %v, want 0.75", trust.Score)
+	// WotRatingValue slider's semantics. The write stores that lean at
+	// OverrideMass 4, so the read projects to P = (0.75·4+1)/6 = 4/6.
+	if want := 4.0 / 6.0; trust.Score < want-1e-9 || trust.Score > want+1e-9 {
+		t.Fatalf("trust score = %v, want the projected 4/6 of the 0.75 lean", trust.Score)
 	}
 }
 
@@ -1594,7 +1596,7 @@ func TestWiki_ListRevisionsWidensThinByDTag(t *testing.T) {
 // with no engine wiring.
 func trustFrom(t *testing.T, u *user, target string, score float64) {
 	t.Helper()
-	if err := u.store.WoT().SaveSelfRating(context.Background(), "", target, score); err != nil {
+	if err := u.store.WoT().SaveSelfRating(context.Background(), "", target, wot.FromLean(score, wot.OverrideMass)); err != nil {
 		t.Fatalf("SaveSelfRating: %v", err)
 	}
 }

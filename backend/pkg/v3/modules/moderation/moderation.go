@@ -1218,9 +1218,10 @@ func (m *Moderation) applyVote(ctx context.Context, evt nostr.Event, scale float
 
 // adjustFlagTrust moves one flagging-trust axis by step, clamped to
 // [0, 1] and persisted in the WoT self vector so it survives restarts
-// and rehydrates into every read. Below the engine's own pruning
-// threshold (0.1) the write prunes to nothing — the same rule the whole
-// self vector follows. The write itself routes through rating's live
+// and rehydrates into every read. Since ADR 0038 a positive lean is
+// pseudo-evidence at the override strength; a step that drains the
+// lean to 0 writes zero mass — absence, matching the old engine's
+// own sub-threshold prune. The write itself routes through rating's live
 // seam when the sibling is provisioned (trustSharer): the live engine
 // stays in sync and the debounced trust-share broadcast fires, so a
 // vote's movement reaches friends and followers the way a rating's
@@ -1237,14 +1238,32 @@ func (m *Moderation) adjustFlagTrust(ctx context.Context, flagger, tag string, s
 	if err != nil {
 		return fmt.Errorf("moderation: rehydrate trust graph: %w", err)
 	}
-	if score, ok := engine.GetScore(tag, flagger); ok {
-		current = score
+	// Steps accrue against the stored evidence's LEAN, never the fused
+	// score: a +step followed by −step must land back exactly where it
+	// started, and the projected P is shrunk toward the base rate by the
+	// prior, which would leak into every subsequent step (ticket 05
+	// retunes the whole accrual on real counts).
+	if ev, ok := engine.GetSelfEvidence(tag, flagger); ok && ev.Mass() > 0 {
+		current = ev.R / ev.Mass()
 	}
 	next := math.Max(0, math.Min(1, current+step))
+	if next == 0 {
+		// A step drained the lean entirely: zero evidence, not zero-
+		// lean testimony — clamping a negative lean back to 0 is the
+		// absence of standing, and only zero mass states that honestly
+		// (writing w-only mass here would fabricate distrust the votes
+		// never delivered; see ticket 05 for real accrual on w).
+		if m.trust != nil {
+			return m.trust.ApplyTaggedTrust(ctx, tag, flagger, 0)
+		}
+		return m.wotStore.SaveSelfRating(ctx, tag, flagger, wot.Evidence{})
+	}
 	if m.trust != nil {
 		return m.trust.ApplyTaggedTrust(ctx, tag, flagger, next)
 	}
-	return m.wotStore.SaveSelfRating(ctx, tag, flagger, next)
+	// Same pseudo-evidence convention ApplyTaggedTrust uses (ADR 0038):
+	// the adjusted lean is written at the override strength.
+	return m.wotStore.SaveSelfRating(ctx, tag, flagger, wot.FromLean(next, wot.OverrideMass))
 }
 
 // currentFlagTrust reads the flagger's overall flagging-trust axis.

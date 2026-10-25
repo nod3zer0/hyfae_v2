@@ -17,6 +17,7 @@ import (
 	rating "nod3zer0/hyfae-v2/backend/pkg/v3/modules/rating"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
 	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
 )
@@ -100,12 +101,15 @@ func seedPost(t *testing.T, u *user, id, author string, ts int64, tags ...string
 	}
 }
 
-// seedTrust writes a per-tag trust score directly — the read side
+// seedTrust writes a per-tag trust position directly — the read side
 // (related's ranking) is what these tests prove, not rating's own
-// derivation of it.
+// derivation of it. Since ADR 0038 the store holds evidence, so the
+// lean is expressed as exact-P counts: r = 10·score−1, w = 9−10·score
+// (mass 8) projects to P = score exactly under the W = 2, a = ½ prior.
 func seedTrust(t *testing.T, u *user, tag, target string, score float64) {
 	t.Helper()
-	if err := u.store.WoT().SaveSelfRating(context.Background(), tag, target, score); err != nil {
+	if err := u.store.WoT().SaveSelfRating(context.Background(), tag, target,
+		wot.Evidence{R: 10*score - 1, W: 9 - 10*score}); err != nil {
 		t.Fatalf("seed trust (%s, %s): %v", tag, target, err)
 	}
 }

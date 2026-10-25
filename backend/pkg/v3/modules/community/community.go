@@ -626,14 +626,27 @@ func (c *Community) adjustCheckTrust(ctx context.Context, target, tag string, st
 	if err != nil {
 		return fmt.Errorf("community: rehydrate trust graph: %w", err)
 	}
-	if score, ok := engine.GetScore(tag, target); ok {
-		current = score
+	// Steps accrue against the stored evidence's LEAN, never the fused
+	// score — the projected P is shrunk toward the base rate, so reading
+	// it back would leak the prior into every subsequent step.
+	if ev, ok := engine.GetSelfEvidence(tag, target); ok && ev.Mass() > 0 {
+		current = ev.R / ev.Mass()
 	}
 	next := math.Max(0, math.Min(1, current+step))
+	if next == 0 {
+		// Drained lean = absence, not distrust (same rule the live seam
+		// applies — clamp-to-0 states no standing).
+		if c.trust != nil {
+			return c.trust.ApplyTaggedTrust(ctx, tag, target, 0)
+		}
+		return c.wotStore.SaveSelfRating(ctx, tag, target, wot.Evidence{})
+	}
 	if c.trust != nil {
 		return c.trust.ApplyTaggedTrust(ctx, tag, target, next)
 	}
-	return c.wotStore.SaveSelfRating(ctx, tag, target, next)
+	// Same pseudo-evidence convention ApplyTaggedTrust uses (ADR 0038):
+	// the adjusted lean is written at the override strength.
+	return c.wotStore.SaveSelfRating(ctx, tag, target, wot.FromLean(next, wot.OverrideMass))
 }
 
 // postPrimaryTag resolves the post's primary tag — the per-tag

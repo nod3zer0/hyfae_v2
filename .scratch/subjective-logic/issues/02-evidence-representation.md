@@ -1,7 +1,7 @@
 # 02 - Evidence representation: store (r, w), derive the opinion
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 01
 
 ## The change
@@ -73,3 +73,61 @@ convert together; no dual representation coexists anywhere.
   …") are NOT here — owned by `.scratch/transparency-and-confidence`
   (map.md decision 14). This ticket ships the read; that effort
   ships the pixels.
+
+## Answer
+
+Implemented as decided; every acceptance sentence holds.
+
+- **Schema**: `wot_self` / `wot_peers` carry `(r, w)` (REAL) under
+  `(tag, target[, sender])`. The legacy scalar `score` column is
+  dropped by a deliberate non-preserving migration
+  (`ensureWoTEvidenceTables` in `repository/sql/store.go`): a stored
+  scalar is a lossy projection with no faithful inverse, the app is
+  pre-release, and this ticket's backfill is the rebuild. Nothing
+  reads a stored scalar trust score anywhere (queries, models, schema
+  grep-clean).
+- **Representation**: `wot.Evidence{R, W}` with `Opinion()`
+  (Def 3.3 / Eq 3.11, p.28) and `P()` (Eq 3.2, p.24) derived at read;
+  `Add` is Thm 12.2's evidence addition (p.227); `Scale(k)` is the
+  mass scale-down used by the dispute penalty (Eq 16.5-16.6 shape,
+  p.293). `GetScore` returns P; `GetOpinion` returns `(p, u)` for the
+  surfaces that need certainty (transparency effort reads it).
+- **Accumulation**: `rating.Save` recomputes each affected (author,
+  tag) axis from the ratings table's `(avg, n)` summary via
+  `FromQualitySummary` (r = avg·n, w = n−avg·n — the table IS the
+  running evidence total, so re-ratings stay honest). Endorsement
+  ingest writes its derived lean at the pair-count mass, clamped at
+  `implicitTrustCap` as ticket-06's kesystone lands. Overrides write
+  `FromLean(t, OverrideMass)` with E = 4 (ticket 01 §2).
+- **Semantics pinned in the change (each documented where it lives)**:
+  (a) zero-mass evidence writes delete the row — a stored (0,0) would
+  read P = ½ as if known; (b) accrual steps read the stored
+  evidence's *lean* (R/Mass), never the fused P — P regresses toward
+  ½, so +step/−step must compose exactly (ticket 05 retunes accrual
+  onto real counts); (c) clamp-to-zero lean is absence, not distrust —
+  writing w-only mass from a clamped step would fabricate negative
+  testimony; (d) the engine prunes by mass (`Mass() < Threshold`), so
+  real distrust (w-heavy) is never pruned — pinned by
+  `TestPruning_DistrustNeverPrunes`.
+- **Tests**: `pkg/v3/wot/evidence_test.go` pins the acceptance
+  sentence explicitly — one rating of 0.8 gives u = 2/3, forty give
+  u = 1/21, both with the same lean and the same P = 0.6; vacuous
+  (0,0) and a balanced (10,10) history both read P = 0.5 and are
+  distinguishable only via u. The rest of the suite's expectations
+  were re-derived onto the projection (lean written at OverrideMass
+  reads back P = (lean·4+1)/6) with comments marking the interim
+  accrual semantics ticket 05 replaces.
+- **Backfill**: `cmd/wotbackfill` replays a node's rating history
+  into the self vector and prints derived-vs-stored P per axis. Ran
+  over the dev corpus: 18 ratings → 926 (author, tag) axes, 0
+  mismatches; hand-verified known histories (e.g. dff964…/news: n=3,
+  avg 0.5992 → r = 1.7977, w = 1.2023, u = 0.4, P = 0.5595 — the
+  legacy scalar 0.5992 is reproduced as the lean, the regression is
+  the representation working). One latent repo bug surfaced and fixed
+  on the way: `ListRatingsByRater`'s tag subquery scanned NULL for
+  tagless posts (COALESCE+CAST in the query).
+- **Deferred by design**: computeTag Term 2 stays the trust-weighted
+  P-average with U = 1 until ticket 03's Def-14.6 discounting (the
+  engine stages `(p, u)` reads for exactly that); threshold/known-ness
+  on u belongs to the transparency effort's displays; the
+  hard-override column stays unbuilt (ADR 0038's one-liner).

@@ -232,15 +232,15 @@ func (r *Rating) Validate() error {
 	return nil
 }
 
-// applyTrustLocked writes score to both the live engine and its persisted
-// backing store, without rematerializing the score cache — callers
-// updating several targets in one logical operation (handleRate's
+// applyTrustLocked writes evidence to both the live engine and its
+// persisted backing store, without rematerializing the score cache —
+// callers updating several targets in one logical operation (handleRate's
 // per-tag loop) call RecalculateScores themselves, once, after the last
 // write, instead of paying its full O(self-vector-size) cost per tag.
 // Callers must hold mutateMu.
-func (r *Rating) applyTrustLocked(ctx context.Context, st state, tag, target string, score float64) error {
-	st.engine.SetSelf(tag, target, score)
-	return st.wotStore.SaveSelfRating(ctx, tag, target, score)
+func (r *Rating) applyTrustLocked(ctx context.Context, st state, tag, target string, ev wot.Evidence) error {
+	st.engine.SetSelf(tag, target, ev)
+	return st.wotStore.SaveSelfRating(ctx, tag, target, ev)
 }
 
 // applyTrust is applyTrustLocked for a single-target update, acquiring
@@ -248,10 +248,10 @@ func (r *Rating) applyTrustLocked(ctx context.Context, st state, tag, target str
 // the dispute penalty both want. Schedules a debounced trust-share
 // broadcast: this node's self vector just changed, and friends only ever
 // learn that from us.
-func (r *Rating) applyTrust(ctx context.Context, st state, tag, target string, score float64) error {
+func (r *Rating) applyTrust(ctx context.Context, st state, tag, target string, ev wot.Evidence) error {
 	r.mutateMu.Lock()
 	defer r.mutateMu.Unlock()
-	if err := r.applyTrustLocked(ctx, st, tag, target, score); err != nil {
+	if err := r.applyTrustLocked(ctx, st, tag, target, ev); err != nil {
 		return err
 	}
 	st.engine.RecalculateScores()
@@ -747,14 +747,19 @@ func (r *Rating) handleRate(ctx context.Context, req RateRequest) (RateResponse,
 
 		updated := make(map[string]float64, len(post.Tags))
 		for _, tag := range post.Tags {
-			avg, _, err := st.ratings.AverageQualityForAuthorTag(ctx, st.self, post.Author.Node.Pubkey, tag)
+			avg, n, err := st.ratings.AverageQualityForAuthorTag(ctx, st.self, post.Author.Node.Pubkey, tag)
 			if err != nil {
 				return nil, fmt.Errorf("rating: recompute trust for tag %q: %w", tag, err)
 			}
-			if err := r.applyTrustLocked(ctx, st, tag, post.Author.Node.Pubkey, avg); err != nil {
+			// ADR 0038: trust is stored as evidence, not a score — each
+			// rating of quality q added q to r and (1−q) to w, and the
+			// ratings table's (average, count) summary is exactly the
+			// running total of those additions.
+			ev := wot.FromQualitySummary(avg, n)
+			if err := r.applyTrustLocked(ctx, st, tag, post.Author.Node.Pubkey, ev); err != nil {
 				return nil, fmt.Errorf("rating: apply trust for tag %q: %w", tag, err)
 			}
-			updated[tag] = avg
+			updated[tag] = ev.P()
 		}
 		// One recalculation for the whole rating, not one per tag: each
 		// call is O(self-vector-size), and a multi-tag post would
@@ -833,7 +838,15 @@ func (r *Rating) handleSetTrust(ctx context.Context, req SetTrustRequest) (SetTr
 		return SetTrustResponse{}, fmt.Errorf("rating: score must be in [0,1], got %v", req.Score)
 	}
 	st := r.snapshot()
-	if err := r.applyTrust(ctx, st, req.Tag, req.Person, req.Score); err != nil {
+	// ADR 0038: a manual trust setting is pseudo-evidence at the override
+	// strength E — lean t carried by OverrideMass units of testimony.
+	// t = 0 is stated absence (zero mass prunes), matching the old
+	// scalar model where a sub-threshold score wrote nothing.
+	ev := wot.FromLean(req.Score, wot.OverrideMass)
+	if req.Score <= 0 {
+		ev = wot.Evidence{}
+	}
+	if err := r.applyTrust(ctx, st, req.Tag, req.Person, ev); err != nil {
 		return SetTrustResponse{}, fmt.Errorf("rating: set trust: %w", err)
 	}
 	return SetTrustResponse{Score: req.Score}, nil
@@ -865,7 +878,17 @@ func (r *Rating) ApplyLocalTrust(ctx context.Context, target string, score float
 // writer keeps that promise.
 func (r *Rating) ApplyTaggedTrust(ctx context.Context, tag, target string, score float64) error {
 	st := r.snapshot()
-	return r.applyTrust(ctx, st, tag, target, score)
+	// Same pseudo-evidence convention as the manual trust setter (ADR
+	// 0038): score is a lean, carried at the override strength. A lean
+	// of zero is honest absence (zero mass, pruned), not full-mass
+	// distrust — this seam is a LEAN setter, and the clamp-to-0 of a
+	// step-down is the absence of standing, not negative testimony
+	// (accumulated negative evidence arrives as real w, e.g. the
+	// endorsement path's, and keeps its mass).
+	if score <= 0 {
+		return r.applyTrust(ctx, st, tag, target, wot.Evidence{})
+	}
+	return r.applyTrust(ctx, st, tag, target, wot.FromLean(score, wot.OverrideMass))
 }
 
 func (r *Rating) handleTrust(_ context.Context, req TrustRequest) (TrustResponse, error) {
@@ -924,8 +947,9 @@ func (r *Rating) handleDispute(ctx context.Context, req DisputeRequest) (Dispute
 }
 
 // handleResolveDispute judges a pending dispute. A resolution of invalid
-// halves the disputer's current trust in the disputed tag
-// (disputePenaltyFactor) — "wrongly disputing one costs the disputer trust
+// halves the disputer's evidence mass in the disputed tag
+// (disputePenaltyFactor, scaling their testimony so uncertainty absorbs
+// the removed belief) — "wrongly disputing one costs the disputer trust
 // in that tag" (ADR 0008). Resolve itself rejects a dispute that isn't
 // currently pending (repository.ErrAlreadyResolved), so resolving twice
 // can never compound the penalty or flip an already-applied verdict
@@ -940,9 +964,15 @@ func (r *Rating) handleResolveDispute(ctx context.Context, req ResolveDisputeReq
 	}
 
 	if !req.Valid {
-		current, _ := st.engine.GetScore(req.Tag, req.DisputerPubkey)
-		if err := r.applyTrust(ctx, st, req.Tag, req.DisputerPubkey, current*disputePenaltyFactor); err != nil {
-			return ResolveDisputeResponse{}, fmt.Errorf("rating: apply dispute penalty: %w", err)
+		// ADR 0038: the penalty acts on the disputer's testimony, not a
+		// derived score — scaling the evidence mass by the penalty factor
+		// regresses their opinion toward the base rate (uncertainty
+		// absorbs the removed mass), which is the evidence-honest shape
+		// of "costs the disputer trust in that tag."
+		if current, found := st.engine.GetSelfEvidence(req.Tag, req.DisputerPubkey); found {
+			if err := r.applyTrust(ctx, st, req.Tag, req.DisputerPubkey, current.Scale(disputePenaltyFactor)); err != nil {
+				return ResolveDisputeResponse{}, fmt.Errorf("rating: apply dispute penalty: %w", err)
+			}
 		}
 	}
 

@@ -21,6 +21,7 @@ import (
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
 )
 
 // ErrNotFound is returned by Get operations when the entity does not exist.
@@ -508,33 +509,35 @@ type PersonLabel struct {
 	CreatedAt int64 `json:"createdAt"`
 }
 
-// WoTRepository persists Web-of-Trust ratings.
+// WoTRepository persists Web-of-Trust evidence.
 //
 // Separation of concerns:
-//   - Self vector  (t): the local user's own direct ratings.
-//   - Peer matrix (M): gossip ratings received from the network.
-//   - Computed scores are never stored; they are always derived at runtime.
+//   - Self vector  (t): the local user's own direct testimony.
+//   - Peer matrix (M): gossip testimony received from the network.
+//   - Computed scores are never stored; the opinion is derived at
+//     runtime (ADR 0038: evidence counts (r, w) are the unit of
+//     storage, the projected probability is a read).
 type WoTRepository interface {
 	// --- Self vector ---
 
-	// SaveSelfRating upserts the local user's rating for targetID under tag.
-	SaveSelfRating(ctx context.Context, tag, targetID string, score float64) error
-	// DeleteSelfRating removes the local user's rating for targetID under tag.
+	// SaveSelfRating upserts the local user's evidence for targetID under tag.
+	SaveSelfRating(ctx context.Context, tag, targetID string, ev wot.Evidence) error
+	// DeleteSelfRating removes the local user's evidence for targetID under tag.
 	DeleteSelfRating(ctx context.Context, tag, targetID string) error
-	// LoadSelfVector loads the full self vector: tag → targetID → score.
-	LoadSelfVector(ctx context.Context) (map[string]map[string]float64, error)
+	// LoadSelfVector loads the full self vector: tag → targetID → evidence.
+	LoadSelfVector(ctx context.Context) (map[string]map[string]wot.Evidence, error)
 
 	// --- Peer matrix ---
 
-	// SavePeerRating upserts a single peer rating.
-	SavePeerRating(ctx context.Context, senderID, tag, targetID string, score float64) error
+	// SavePeerRating upserts a single peer's reported evidence.
+	SavePeerRating(ctx context.Context, senderID, tag, targetID string, ev wot.Evidence) error
 	// BatchSavePeerRatings persists a bulk payload atomically (maps to IngestBulk batches).
-	// updates: tag → targetID → score
-	BatchSavePeerRatings(ctx context.Context, senderID string, updates map[string]map[string]float64) error
+	// updates: tag → targetID → reported evidence
+	BatchSavePeerRatings(ctx context.Context, senderID string, updates map[string]map[string]wot.Evidence) error
 	// DeletePeerRating removes a single peer rating.
 	DeletePeerRating(ctx context.Context, senderID, tag, targetID string) error
-	// LoadPeerMatrix loads the full peer matrix: tag → senderID → targetID → score.
-	LoadPeerMatrix(ctx context.Context) (map[string]map[string]map[string]float64, error)
+	// LoadPeerMatrix loads the full peer matrix: tag → senderID → targetID → evidence.
+	LoadPeerMatrix(ctx context.Context) (map[string]map[string]map[string]wot.Evidence, error)
 }
 
 // FriendshipStatus is the state of a friendship record from this node's

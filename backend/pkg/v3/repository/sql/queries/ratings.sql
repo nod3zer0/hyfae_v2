@@ -73,7 +73,9 @@ SELECT
     r.source,
     r.source_event_id,
     substr(n.content, 1, 140) AS excerpt,
-    (SELECT group_concat(nt.tag, ' ') FROM note_tags nt WHERE nt.note_id = r.post_id) AS tags
+    -- COALESCE+CAST: a tagless rated post group_concats to NULL; CAST
+    -- keeps sqlc's inferred Go type a plain string (bare COALESCE is ANY).
+    CAST(COALESCE((SELECT group_concat(nt.tag, ' ') FROM note_tags nt WHERE nt.note_id = r.post_id), '') AS TEXT) AS tags
 FROM ratings r
 JOIN notes n ON n.id = r.post_id
 WHERE r.rater_pubkey = ? AND (? = '' OR r.author_pubkey = ?)

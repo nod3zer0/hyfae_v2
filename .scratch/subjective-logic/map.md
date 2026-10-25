@@ -136,7 +136,13 @@ sections `sec:trust-calculation` / `sec:multi-dimensional-system` in
   verdicts incl. the α-language correction).
 - [02-evidence-representation](issues/02-evidence-representation.md) —
   store (r, w), derive the opinion; wire widened; override as
-  pseudo-evidence; backfill = derivability proof.
+  pseudo-evidence; backfill = derivability proof. **Resolved
+  2026-10-25** — `wot.Evidence{R, W}` everywhere (mass-based pruning,
+  zero mass = absence, lean-accrual — never against the fused P,
+  interim Term 1 = W1·P with real u, Term 3 carries U = 1 until 03);
+  legacy scalar columns dropped, no consumer reads a stored scalar;
+  `cmd/wotbackfill` replays the dev corpus (18 ratings → 926 axes,
+  0 mismatches, known histories hand-verified).
 - [03-discounting-rewrite](issues/03-discounting-rewrite.md) — Term 2
   discounts toward uncertainty and fuses; the W-constants fall out.
 - [04-adr-trust-as-evidence](issues/04-adr-trust-as-evidence.md) —

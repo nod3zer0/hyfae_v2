@@ -96,6 +96,10 @@ func NewStore(dsn string, opts ...StoreOption) (*SQLStore, error) {
 		pool.Close()
 		return nil, fmt.Errorf("ensure nodes columns: %w", err)
 	}
+	if err := ensureWoTEvidenceTables(pool); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("rebuild wot tables as evidence: %w", err)
+	}
 	if _, err = pool.Exec(schema); err != nil {
 		pool.Close()
 		return nil, fmt.Errorf("apply schema: %w", err)
@@ -219,6 +223,35 @@ func ensureNodeColumns(pool *sql.DB) error {
 		columnDef{"avatar_url", "TEXT NOT NULL DEFAULT ''"},
 		columnDef{"updated_at", "INTEGER NOT NULL DEFAULT 0"},
 	)
+}
+
+// ensureWoTEvidenceTables drops legacy wot_self / wot_peers tables that
+// still carry the pre-ADR-0038 scalar `score` column, so the schema below
+// can recreate them with the (r, w) evidence columns. Unlike the
+// data-preserving ensure*Columns migrations, this one throws the old rows
+// away deliberately: a scalar trust score is a lossy projection of an
+// evidence history that was never recorded anywhere else, so no faithful
+// conversion exists — and the app is pre-release, so the honest answer is
+// a rebuild. The evidence backfill (subjective-logic ticket 02) replays
+// the dev corpus's ratings into fresh rows afterwards.
+func ensureWoTEvidenceTables(pool *sql.DB) error {
+	for _, table := range []string{"wot_self", "wot_peers"} {
+		var scoreCol string
+		err := pool.QueryRow(
+			"SELECT name FROM pragma_table_info(?) WHERE name='score'", table).Scan(&scoreCol)
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
+			// No legacy column: either the table is fresh (schema below
+			// creates it) or already migrated — nothing to do.
+		case err != nil:
+			return fmt.Errorf("check %s legacy column: %w", table, err)
+		default:
+			if _, err := pool.Exec("DROP TABLE " + table); err != nil {
+				return fmt.Errorf("drop legacy %s: %w", table, err)
+			}
+		}
+	}
+	return nil
 }
 
 // columnDef is one column ensureColumns can add if missing.
