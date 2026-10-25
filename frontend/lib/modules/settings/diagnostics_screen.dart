@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../../shared/diagnostics/diagnostics_store.dart';
+import '../../shared/telemetry/telemetry_service.dart';
 import '../../shared/theme/app_theme.dart';
 
 /// Settings → Diagnostics (user-testing ticket 07): the readable end of
@@ -16,9 +17,10 @@ import '../../shared/theme/app_theme.dart';
 /// wants to paste it into a report, not decode it.
 ///
 /// The screen COLLECTS nothing new — it reads DiagnosticsStore, a device-local
-/// ring that starts at every launch. Whether an install also ships its buffer
-/// off-device is ticket 08's question, and the switch for it lives here the
-/// day that ticket lands, not in a second screen.
+/// ring that starts at every launch. Ticket 08 landed the one thing that
+/// moves entries off-device, and it lives here in the same card as the list
+/// they belong to: the share switch, its immediate-effect caption, and the
+/// what-we-collect list in the reader's own language.
 class DiagnosticsScreen extends ConsumerWidget {
   const DiagnosticsScreen({super.key});
 
@@ -32,8 +34,9 @@ class DiagnosticsScreen extends ConsumerWidget {
       body: ListenableBuilder(
         listenable: store,
         builder: (BuildContext context, _) {
-          final List<DiagnosticsEntry> entries =
-              store.entries.reversed.toList(growable: false);
+          final List<DiagnosticsEntry> entries = store.entries.reversed.toList(
+            growable: false,
+          );
           return ListView(
             padding: const EdgeInsets.all(HyfaeTokens.space4),
             children: <Widget>[
@@ -42,10 +45,17 @@ class DiagnosticsScreen extends ConsumerWidget {
               // a reader would assume the app phones home, so the opposite
               // has to be stated where they are looking.
               Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: HyfaeTokens.space1),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: HyfaeTokens.space1,
+                ),
                 child: Text(l10n.diagnosticsIntro, style: HyfaeText.bodySmall),
               ),
+              const SizedBox(height: HyfaeTokens.space3),
+              // Ticket 08's opt-out switch, above the buffer it governs and
+              // above the actions: the decision reads before the data does,
+              // and the what-we-collect list sits with it, not behind a
+              // "learn more" a tester would never tap.
+              const _ShareSection(),
               const SizedBox(height: HyfaeTokens.space3),
               Wrap(
                 spacing: HyfaeTokens.space2,
@@ -100,9 +110,9 @@ class DiagnosticsScreen extends ConsumerWidget {
       ClipboardData(text: DiagnosticsStore.instance.exportText()),
     );
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(l10n.diagnosticsCopiedReport)),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(l10n.diagnosticsCopiedReport)));
   }
 
   /// The ticket 07 affordance: copy first (the clipboard is the payload),
@@ -128,9 +138,9 @@ class DiagnosticsScreen extends ConsumerWidget {
       // bundle is already on the clipboard, which is the part that matters.
     }
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(l10n.diagnosticsCopiedReport)),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(l10n.diagnosticsCopiedReport)));
   }
 }
 
@@ -167,11 +177,13 @@ class _DiagnosticsEntryTile extends StatelessWidget {
         children: <Widget>[
           Row(
             children: <Widget>[
-              Icon(_iconFor(entry.kind), size: 16, color: _colorFor(entry.kind)),
-              const SizedBox(width: HyfaeTokens.space2),
-              Expanded(
-                child: Text(kindLabel, style: HyfaeText.bodySmall),
+              Icon(
+                _iconFor(entry.kind),
+                size: 16,
+                color: _colorFor(entry.kind),
               ),
+              const SizedBox(width: HyfaeTokens.space2),
+              Expanded(child: Text(kindLabel, style: HyfaeText.bodySmall)),
               // Absolute to the minute: a report asking "when did it fail"
               // must be readable the next morning, so it is never the
               // relative-time copy the feed uses.
@@ -204,32 +216,97 @@ class _DiagnosticsEntryTile extends StatelessWidget {
   }
 
   static IconData _iconFor(DiagnosticsKind kind) => switch (kind) {
-        DiagnosticsKind.opError => Icons.error_outline,
-        DiagnosticsKind.opTimeout => Icons.timer_off_outlined,
-        DiagnosticsKind.opRefused => Icons.block,
-        DiagnosticsKind.opNoData => Icons.inbox_outlined,
-        DiagnosticsKind.engineLog => Icons.terminal_outlined,
-        DiagnosticsKind.renderError => Icons.broken_image_outlined,
-        DiagnosticsKind.bootError => Icons.power_off_outlined,
-      };
+    DiagnosticsKind.opError => Icons.error_outline,
+    DiagnosticsKind.opTimeout => Icons.timer_off_outlined,
+    DiagnosticsKind.opRefused => Icons.block,
+    DiagnosticsKind.opNoData => Icons.inbox_outlined,
+    DiagnosticsKind.engineLog => Icons.terminal_outlined,
+    DiagnosticsKind.renderError => Icons.broken_image_outlined,
+    DiagnosticsKind.bootError => Icons.power_off_outlined,
+  };
 
   // Red is for the reader's own obstruction (a refusal, an unchecked error);
   // amber for "the engine answered, just not with what was asked" - the
   // glyph is information, never decoration, so it earns the signal colors.
   // Everything else stays in the text tier.
   static Color _colorFor(DiagnosticsKind kind) => switch (kind) {
-        DiagnosticsKind.opError => HyfaeTokens.red,
-        DiagnosticsKind.opRefused => HyfaeTokens.red,
-        DiagnosticsKind.bootError => HyfaeTokens.red,
-        DiagnosticsKind.opTimeout => HyfaeTokens.amber,
-        DiagnosticsKind.opNoData => HyfaeTokens.amber,
-        DiagnosticsKind.engineLog => HyfaeTokens.textSecondary,
-        DiagnosticsKind.renderError => HyfaeTokens.textSecondary,
-      };
+    DiagnosticsKind.opError => HyfaeTokens.red,
+    DiagnosticsKind.opRefused => HyfaeTokens.red,
+    DiagnosticsKind.bootError => HyfaeTokens.red,
+    DiagnosticsKind.opTimeout => HyfaeTokens.amber,
+    DiagnosticsKind.opNoData => HyfaeTokens.amber,
+    DiagnosticsKind.engineLog => HyfaeTokens.textSecondary,
+    DiagnosticsKind.renderError => HyfaeTokens.textSecondary,
+  };
 
   static String _stamp(DateTime at) {
     final DateTime local = at.toLocal();
     String two(int v) => v.toString().padLeft(2, '0');
     return '${two(local.hour)}:${two(local.minute)}:${two(local.second)}';
+  }
+}
+
+/// Ticket 08's half of this screen: the opt-out switch, the caption that
+/// states its immediate effect in both positions, and the what-we-collect
+/// list. On by default is the owner's decision for the closed test (opt-out,
+/// not opt-in) - which is exactly why the list and the effect sentence are
+/// this close to the switch: the default needs to be explainable where it is
+/// being changed.
+class _ShareSection extends StatelessWidget {
+  const _ShareSection();
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final TelemetryService telemetry = TelemetryService.instance;
+    return ListenableBuilder(
+      listenable: telemetry,
+      builder: (BuildContext context, _) {
+        final bool on = telemetry.shareEnabled;
+        return Container(
+          padding: const EdgeInsets.all(HyfaeTokens.space3),
+          decoration: BoxDecoration(
+            color: HyfaeTokens.surfaceHigh,
+            borderRadius: BorderRadius.circular(HyfaeTokens.radiusMd),
+            border: Border.all(color: HyfaeTokens.outline, width: 0.5),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              MergeSemantics(
+                child: Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Text(
+                        l10n.diagnosticsShareTitle,
+                        style: HyfaeText.body,
+                      ),
+                    ),
+                    Switch(
+                      value: on,
+                      // Immediate by contract: the service drops the pending
+                      // batch inside this call, the caption below says so.
+                      onChanged: (bool value) =>
+                          unawaited(telemetry.setShareEnabled(value)),
+                    ),
+                  ],
+                ),
+              ),
+              // The effect line flips with the switch - the ticket asks the
+              // off position to SAY that the held batch is gone, not to be
+              // trusted to remember it.
+              Text(
+                on ? l10n.diagnosticsShareOnNote : l10n.diagnosticsShareOffNote,
+                style: HyfaeText.caption,
+              ),
+              const SizedBox(height: HyfaeTokens.space2),
+              Text(l10n.diagnosticsCollectTitle, style: HyfaeText.bodySmall),
+              const SizedBox(height: HyfaeTokens.space1),
+              Text(l10n.diagnosticsWhatWeCollect, style: HyfaeText.caption),
+            ],
+          ),
+        );
+      },
+    );
   }
 }

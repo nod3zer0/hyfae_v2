@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:media_kit/media_kit.dart';
@@ -6,6 +8,7 @@ import 'package:frontend/app.dart';
 import 'package:frontend/shared/diagnostics/diagnostics_store.dart';
 import 'package:frontend/src/app/bootstrap.dart';
 import 'package:frontend/src/app/hyfae_error_widget.dart';
+import 'package:frontend/shared/telemetry/telemetry_service.dart';
 
 Future<void> main() async {
   // Last-resort visibility: provider-level handling (EngineHelper + explicit
@@ -40,6 +43,11 @@ Future<void> main() async {
   // (feed_video_player.dart) — required once at process startup regardless
   // of platform.
   MediaKit.ensureInitialized();
+  // Ticket 08: the telemetry service (install id, opt-out state, batch
+  // timer). Not awaited: a slow prefs read must not delay first paint for
+  // an analytics buffer, and events recorded before it finishes are held in
+  // a small pre-start queue rather than lost.
+  unawaited(TelemetryService.instance.start());
   final AppBootstrap bootstrap = await bootstrapApp();
   runApp(
     HyfaeApp(

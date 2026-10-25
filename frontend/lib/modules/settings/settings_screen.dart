@@ -52,6 +52,7 @@ class SettingsScreen extends StatelessWidget {
                 onTap: () {
                   Navigator.of(context).push(
                     MaterialPageRoute<void>(
+                      settings: const RouteSettings(name: 'node-status'),
                       builder: (_) => const NodeStatusScreen(),
                     ),
                   );
@@ -76,6 +77,7 @@ class SettingsScreen extends StatelessWidget {
                 onTap: () {
                   Navigator.of(context).push(
                     MaterialPageRoute<void>(
+                      settings: const RouteSettings(name: 'swarm-settings'),
                       builder: (_) => const SwarmSettingsScreen(),
                     ),
                   );
@@ -100,6 +102,7 @@ class SettingsScreen extends StatelessWidget {
                 onTap: () {
                   Navigator.of(context).push(
                     MaterialPageRoute<void>(
+                      settings: const RouteSettings(name: 'swarm-settings'),
                       builder: (_) => const SwarmSettingsScreen(),
                     ),
                   );
@@ -116,6 +119,7 @@ class SettingsScreen extends StatelessWidget {
                 onTap: () {
                   Navigator.of(context).push(
                     MaterialPageRoute<void>(
+                      settings: const RouteSettings(name: 'storage-settings'),
                       builder: (_) => const StorageSettingsScreen(),
                     ),
                   );
@@ -150,6 +154,7 @@ class SettingsScreen extends StatelessWidget {
                 onTap: () {
                   Navigator.of(context).push(
                     MaterialPageRoute<void>(
+                      settings: const RouteSettings(name: 'profile-editor'),
                       builder: (_) => const ProfileEditorScreen(),
                     ),
                   );
@@ -248,7 +253,10 @@ class _FirstRunTourTile extends StatelessWidget {
       trailing: const Icon(Icons.chevron_right),
       onTap: () {
         Navigator.of(context).push(
-          MaterialPageRoute<void>(builder: (_) => const FirstRunTour()),
+          MaterialPageRoute<void>(
+            settings: const RouteSettings(name: 'first-run-tour'),
+            builder: (_) => const FirstRunTour(),
+          ),
         );
       },
     );
@@ -272,7 +280,10 @@ class _DiagnosticsTile extends StatelessWidget {
       trailing: const Icon(Icons.chevron_right),
       onTap: () {
         Navigator.of(context).push(
-          MaterialPageRoute<void>(builder: (_) => const DiagnosticsScreen()),
+          MaterialPageRoute<void>(
+            settings: const RouteSettings(name: 'diagnostics'),
+            builder: (_) => const DiagnosticsScreen(),
+          ),
         );
       },
     );

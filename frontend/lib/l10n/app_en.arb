@@ -4311,9 +4311,9 @@
   "@diagnosticsTitle": {
     "description": "App bar title of the diagnostics screen (Settings - Diagnostics)."
   },
-  "diagnosticsIntro": "When something in this app fails - a request the engine never answered, a warning the engine logged, a screen that failed to draw - it is written down here. This list lives on this device only, carries no post text and no messages, and is never sent anywhere by itself. If you hit a problem, copy these entries into your report: they are the fastest route to a fix.",
+  "diagnosticsIntro": "When something in this app fails - a request the engine never answered, a warning the engine logged, a screen that failed to draw - it is written down here. This list carries no post text and no messages, and whether it is shared with the developers is yours to decide with the switch below. If you hit a problem, copy these entries into your report: they are the fastest route to a fix.",
   "@diagnosticsIntro": {
-    "description": "Intro paragraph at the top of the diagnostics screen. A privacy-focused app's error page is exactly where a reader expects to be told the app phones home, so the opposite must be said plainly, before any data: what is recorded, that it stays on-device, and why copying it helps."
+    "description": "Intro paragraph at the top of the diagnostics screen. Since ticket 08 the entries may also go to the collector - but only under the switch directly below, so the intro states what the list never contains and points at the decision instead of promising on-device-only."
   },
   "diagnosticsEmpty": "Nothing has failed in this session yet.",
   "@diagnosticsEmpty": {
@@ -4370,5 +4370,25 @@
   "errorRenderBody": "The rest of the app keeps working. The failure was written to Settings - Diagnostics.",
   "@errorRenderBody": {
     "description": "Body of the ErrorWidget replacement: reassurance first (one broken frame is not a crashed app), then where the artifact lives."
+  },
+  "diagnosticsShareTitle": "Share diagnostics with the developers",
+  "@diagnosticsShareTitle": {
+    "description": "Switch row on the diagnostics screen (user-testing ticket 08). On by default during the closed user test - the owner's decision, opt-out not opt-in - so the label names exactly who receives the data."
+  },
+  "diagnosticsShareOnNote": "On - entries go out in batches about once a minute.",
+  "@diagnosticsShareOnNote": {
+    "description": "Caption under the share switch while it is on. The cadence is stated because the switch promises immediate effect in the other direction, and a reader who just flipped it off needs the contrast to believe it."
+  },
+  "diagnosticsShareOffNote": "Off - nothing more is sent, and anything held back to send is discarded.",
+  "@diagnosticsShareOffNote": {
+    "description": "Caption under the share switch after turning it off. The ticket requires the immediate effect be said out loud: the pending batch is dropped, not parked, so the sentence says exactly that."
+  },
+  "diagnosticsCollectTitle": "What sharing includes",
+  "@diagnosticsCollectTitle": {
+    "description": "Heading of the what-we-collect list under the share switch, per the ticket: the list belongs on the same screen as the switch, in the user's language."
+  },
+  "diagnosticsWhatWeCollect": "Which screens you opened, which operations failed and how long they took, how large the pages that loaded were, the engine error lines you can read on this screen, and a random per-install identifier that is not your account key. Never: post text, article text, who you follow, what you searched, or anything else you write or read.",
+  "@diagnosticsWhatWeCollect": {
+    "description": "The what-we-collect list in one paragraph. Every clause names a field on the wire (screen, op result and latency, page rows, the capped engine diag text, the random install id) and the closing sentence names the ticket's deliberately-absent list in user words, including the npub rule."
   }
 }

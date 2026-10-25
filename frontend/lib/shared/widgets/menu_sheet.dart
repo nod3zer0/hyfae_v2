@@ -42,9 +42,14 @@ class MenuSheet extends StatelessWidget {
     );
   }
 
-  void _push(BuildContext context, Widget screen) {
+  void _push(BuildContext context, Widget screen, {String? name}) {
     Navigator.of(context).pop();
-    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        settings: name == null ? null : RouteSettings(name: name),
+        builder: (_) => screen,
+      ),
+    );
   }
 
   @override
@@ -107,32 +112,42 @@ class MenuSheet extends StatelessWidget {
                     icon: Icons.menu_book_outlined,
                     label: l10n.navTabWiki,
                     subtitle: l10n.menuWikiSubtitle,
-                    onTap: () => _push(context, const WikiHomeScreen()),
+                    onTap: () =>
+                        _push(context, const WikiHomeScreen(), name: 'wiki'),
                   ),
                   _MenuTile(
                     icon: Icons.handshake_outlined,
                     label: l10n.navTabBazaar,
                     subtitle: l10n.menuBazaarSubtitle,
-                    onTap: () => _push(context, const BazaarHomeScreen()),
+                    onTap: () => _push(
+                      context,
+                      const BazaarHomeScreen(),
+                      name: 'bazaar',
+                    ),
                   ),
                   _MenuTile(
                     icon: Icons.chat_bubble_outline,
                     label: l10n.navTabChat,
                     subtitle: l10n.menuChatSubtitle,
-                    onTap: () => _push(context, const DmHomeScreen()),
+                    onTap: () =>
+                        _push(context, const DmHomeScreen(), name: 'dm-home'),
                   ),
                   _MenuTile(
                     icon: Icons.notifications_none,
                     label: l10n.menuNotifications,
                     subtitle: l10n.menuNotificationsSubtitle,
-                    onTap: () =>
-                        _push(context, const NotificationCenterScreen()),
+                    onTap: () => _push(
+                      context,
+                      const NotificationCenterScreen(),
+                      name: 'notifications',
+                    ),
                   ),
                   _MenuTile(
                     icon: Icons.person_outline,
                     label: l10n.navTabProfile,
                     subtitle: l10n.menuProfileSubtitle,
-                    onTap: () => _push(context, const ProfileScreen()),
+                    onTap: () =>
+                        _push(context, const ProfileScreen(), name: 'profile'),
                   ),
                   // The key, as distinct from the profile: the profile is what
                   // this identity publishes, this is the thing that signs it (and
@@ -143,13 +158,18 @@ class MenuSheet extends StatelessWidget {
                     icon: Icons.shield_outlined,
                     label: l10n.accountTitle,
                     subtitle: l10n.menuAccountSubtitle,
-                    onTap: () => _push(context, const AccountScreen()),
+                    onTap: () =>
+                        _push(context, const AccountScreen(), name: 'account'),
                   ),
                   _MenuTile(
                     icon: Icons.timeline_outlined,
                     label: l10n.menuTrustHistory,
                     subtitle: l10n.menuTrustHistorySubtitle,
-                    onTap: () => _push(context, const WoTHistoryScreen()),
+                    onTap: () => _push(
+                      context,
+                      const WoTHistoryScreen(),
+                      name: 'wot-history',
+                    ),
                   ),
                   SizedBox(height: HyfaeTokens.space3),
                   Text(
@@ -163,19 +183,31 @@ class MenuSheet extends StatelessWidget {
                     icon: Icons.settings_outlined,
                     label: l10n.menuSettings,
                     subtitle: l10n.menuSettingsSubtitle,
-                    onTap: () => _push(context, const SettingsScreen()),
+                    onTap: () => _push(
+                      context,
+                      const SettingsScreen(),
+                      name: 'settings',
+                    ),
                   ),
                   _MenuTile(
                     icon: Icons.monitor_heart_outlined,
                     label: l10n.menuNodeStatus,
                     subtitle: l10n.menuNodeStatusSubtitle,
-                    onTap: () => _push(context, const NodeStatusScreen()),
+                    onTap: () => _push(
+                      context,
+                      const NodeStatusScreen(),
+                      name: 'node-status',
+                    ),
                   ),
                   _MenuTile(
                     icon: Icons.hub_outlined,
                     label: l10n.menuSwarm,
                     subtitle: l10n.menuSwarmSubtitle,
-                    onTap: () => _push(context, const SwarmSettingsScreen()),
+                    onTap: () => _push(
+                      context,
+                      const SwarmSettingsScreen(),
+                      name: 'swarm-settings',
+                    ),
                   ),
                 ],
               ),

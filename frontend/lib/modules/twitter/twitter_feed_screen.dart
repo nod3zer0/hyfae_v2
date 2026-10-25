@@ -578,12 +578,14 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
                       ref.read(twitterFeedProvider.notifier).refreshFeed(),
                   onOpen: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(
+                      settings: const RouteSettings(name: 'post'),
                       builder: (_) => TwitterPostScreen(postId: post.id),
                     ),
                   ),
                   onTapAuthor: (author) {
                     Navigator.of(context).push(
                       MaterialPageRoute<void>(
+                        settings: const RouteSettings(name: 'profile'),
                         builder: (_) =>
                             ProfileScreen(authorPubkey: author.pubkey),
                       ),
@@ -687,6 +689,7 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
             foregroundColor: HyfaeTokens.bg,
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
+                settings: const RouteSettings(name: 'compose'),
                 builder: (_) => const TwitterComposeScreen(),
               ),
             ),
@@ -784,6 +787,7 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
               article: article,
               onOpen: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(
+                  settings: const RouteSettings(name: 'wiki-article'),
                   builder: (_) => WikiArticleScreen(
                     article: WikiArticleRef.fromSummary(article),
                   ),
@@ -800,9 +804,12 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
     // The unified search screen (user-search ticket 01): people, tags
     // and articles over the search module's one op — this was the
     // wiki-only search route before it.
-    Navigator.of(
-      context,
-    ).push(MaterialPageRoute<void>(builder: (_) => const SearchScreen()));
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        settings: const RouteSettings(name: 'search'),
+        builder: (_) => const SearchScreen(),
+      ),
+    );
   }
 
   void _openFilterSheet({required bool showDials}) {

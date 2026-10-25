@@ -949,7 +949,7 @@
   "settingsDiagnosticsTitle": "Diagnostika",
   "settingsDiagnosticsSubtitle": "Když se něco pokazí, zapíše se to sem - připravené ke zkopírování do hlášení.",
   "diagnosticsTitle": "Diagnostika",
-  "diagnosticsIntro": "Když se v aplikaci něco pokazí - dotaz, na který engine neodpověděl, varování, které zapsal, obrazovka, kterou se nepodařilo vykreslit - zapíše se to sem. Tenhle seznam žije jen v tomto zařízení, nenese text příspěvků ani zpráv a nikam se sám neposílá. Když narazíš na problém, zkopíruj tyhle záznamy do hlášení: je to nejrychlejší cesta k opravě.",
+  "diagnosticsIntro": "Když se v aplikaci něco pokazí - dotaz, na který engine neodpověděl, varování, které zapsal, obrazovka, kterou se nepodařilo vykreslit - zapíše se to sem. Tenhle seznam nenese text příspěvků ani zpráv a jestli se sdílí s vývojáři, rozhoduješ přepínačem dole. Když narazíš na problém, zkopíruj tyhle záznamy do hlášení: je to nejrychlejší cesta k opravě.",
   "diagnosticsEmpty": "V této relaci se zatím nic nepokazilo.",
   "diagnosticsCopyAction": "Zkopírovat diagnostiku",
   "diagnosticsCopiedReport": "Diagnostika zkopírována - vlož ji do hlášení.",
@@ -963,5 +963,10 @@
   "diagnosticsKindRenderError": "Obrazovku se nepodařilo vykreslit",
   "diagnosticsKindBootError": "Spuštění selhalo",
   "errorRenderTitle": "Tuhle obrazovku se nepodařilo vykreslit",
-  "errorRenderBody": "Zbytek aplikace běží dál. Chyba je zapsaná v Nastavení - Diagnostika."
+  "errorRenderBody": "Zbytek aplikace běží dál. Chyba je zapsaná v Nastavení - Diagnostika.",
+  "diagnosticsShareTitle": "Sdílet diagnostiku s vývojáři",
+  "diagnosticsShareOnNote": "Zapnuto - záznamy jdou vývojářům zhruba každou minutu.",
+  "diagnosticsShareOffNote": "Vypnuto - nic dalšího se nepošle a nic, co čekalo na odeslání, zahodíme.",
+  "diagnosticsCollectTitle": "Co sdílení obsahuje",
+  "diagnosticsWhatWeCollect": "Které obrazovky jsi otevřel, které operace selhaly a jak dlouho trvaly, jak velký načtený obsah byl, řádky chyb enginu, který tu čteš, a náhodné ID instalace - to tvoje klíče k účtu nejsou. Nikdy: texty příspěvků, texty článků, koho sleduješ, co hledáš, ani nic dalšího, co píšeš nebo čteš."
 }

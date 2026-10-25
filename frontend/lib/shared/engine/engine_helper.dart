@@ -1,7 +1,11 @@
 import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
 import '../../src/core/ffi/hyfae_engine.dart';
 import '../../src/core/contracts/backend_contracts.dart';
 import '../diagnostics/diagnostics_store.dart';
+import '../telemetry/telemetry_service.dart';
 
 /// Helper utilities for engine request/response patterns
 ///
@@ -18,6 +22,13 @@ class EngineHelper {
   /// make same-ms collisions routine, so the id is a counter, never
   /// a clock.
   static int _nextRequestId = 0;
+
+  /// One-shot latch for the cold-start telemetry line; process-lifetime like
+  /// the request counter, with the same test reset the suites need.
+  static bool _firstDataRecorded = false;
+
+  @visibleForTesting
+  static void resetColdStartForTest() => _firstDataRecorded = false;
 
   /// Sends a request and waits for the matching response event
   ///
@@ -115,6 +126,12 @@ class EngineHelper {
           message: 'engine refused request (send status: $sendStatus)',
           latencyMs: stopwatch.elapsedMilliseconds,
         );
+        TelemetryService.instance.recordOp(
+          module: module,
+          op: operation,
+          result: 'opRefused',
+          latencyMs: stopwatch.elapsedMilliseconds,
+        );
         recorded = true;
         throw Exception(
           'engine refused $module.$operation (send status: $sendStatus)',
@@ -129,12 +146,29 @@ class EngineHelper {
           latencyMs: stopwatch.elapsedMilliseconds,
         );
       }
+      // Ticket 08: every round trip gets a telemetry line, ok included —
+      // "op latency, op result" is on that ticket's wanted list, and the
+      // ok-case is the denominator the error families only mean against.
+      // The result word is the DiagnosticsKind name the failure already
+      // used, or 'ok'; one vocabulary across buffer, screen and collector.
+      TelemetryService.instance.recordOp(
+        module: module,
+        op: operation,
+        result: event.type == 'error' ? 'opError' : 'ok',
+        latencyMs: stopwatch.elapsedMilliseconds,
+      );
       return event;
     } on TimeoutException {
       DiagnosticsStore.instance.recordOpTimeout(
         module: module,
         operation: operation,
         message: 'no response within ${timeout.inSeconds}s',
+        latencyMs: stopwatch.elapsedMilliseconds,
+      );
+      TelemetryService.instance.recordOp(
+        module: module,
+        op: operation,
+        result: 'opTimeout',
         latencyMs: stopwatch.elapsedMilliseconds,
       );
       rethrow;
@@ -148,6 +182,12 @@ class EngineHelper {
           module: module,
           operation: operation,
           message: 'request never reached an answer: $e',
+        );
+        TelemetryService.instance.recordOp(
+          module: module,
+          op: operation,
+          result: 'opRefused',
+          latencyMs: stopwatch.elapsedMilliseconds,
         );
       }
       rethrow;
@@ -196,6 +236,11 @@ class EngineHelper {
     // for them to null-cast on downstream (ticket 35: the mobile crash
     // "Null is not a subtype of type String" was exactly this shape).
     if (event.type == 'ack' || event.payload.isEmpty) {
+      TelemetryService.instance.recordOp(
+        module: module,
+        op: operation,
+        result: 'opNoData',
+      );
       DiagnosticsStore.instance.recordOpNoData(
         module: module,
         operation: operation,
@@ -205,6 +250,29 @@ class EngineHelper {
       throw Exception(
         '$module.$operation returned no data (type: ${event.type}) — '
         'is the real engine loaded?',
+      );
+    }
+
+    // Telemetry (ticket 08): page size is the count of the payload's first
+    // list value - the page's extent, the items themselves stay right here.
+    for (final Object? value in event.payload.values) {
+      if (value is List) {
+        TelemetryService.instance.recordQuery(
+          module: module,
+          op: operation,
+          rows: value.length,
+        );
+        break;
+      }
+    }
+    // The first query that answered anything is this app's cold-start
+    // marker: the feed itself arrives through raw events, not here, so the
+    // closest honest figure is "boot until the node answered with data".
+    if (!_firstDataRecorded) {
+      _firstDataRecorded = true;
+      TelemetryService.instance.recordBoot(
+        op: 'firstData',
+        latencyMs: TelemetryService.instance.uptimeMs,
       );
     }
 

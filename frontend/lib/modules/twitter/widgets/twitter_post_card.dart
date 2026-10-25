@@ -363,6 +363,7 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
     // another language.
     Navigator.of(context).push(
       MaterialPageRoute<void>(
+        settings: const RouteSettings(name: 'post'),
         builder: (_) => TwitterPostScreen(
           postId: _displayPost.id,
           autoFocusReply: true,

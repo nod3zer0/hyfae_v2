@@ -9,6 +9,7 @@ import 'modules/profile/profile_screen.dart';
 import 'modules/twitter/twitter_feed_screen.dart';
 import 'modules/wiki/wiki_home_screen.dart';
 import 'shared/diagnostics/diagnostics_store.dart';
+import 'shared/telemetry/telemetry_service.dart';
 import 'shared/engine_provider.dart';
 import 'shared/l10n/locale_provider.dart';
 import 'shared/providers/first_run_tour_provider.dart';
@@ -23,6 +24,10 @@ import 'src/app/recovery_phrase_screen.dart';
 import 'src/core/contracts/account_reasons.dart';
 import 'src/core/ffi/hyfae_engine.dart';
 import 'src/core/identity/identity_provider.dart';
+
+/// The process's one nav observer (ticket 08). It holds no state, so one
+/// instance outliving every Navigator is exactly right.
+final NavigatorObserver _telemetryNavObserver = TelemetryNavObserver();
 
 class HyfaeApp extends ConsumerStatefulWidget {
   const HyfaeApp({
@@ -100,7 +105,8 @@ class _HyfaeAppState extends ConsumerState<HyfaeApp> {
       DiagnosticsStore.instance.recordBootError(
         stage: failure.stage,
         message:
-            failure.message + (failure.reason.isEmpty ? '' : ' (${failure.reason})'),
+            failure.message +
+            (failure.reason.isEmpty ? '' : ' (${failure.reason})'),
       );
     }
   }
@@ -145,8 +151,10 @@ class _HyfaeAppState extends ConsumerState<HyfaeApp> {
     });
     // Which object deserves the buffer's attention mirrors the assignment
     // above: a successful boot's new engine, otherwise the kept placeholder.
-    _followEngine(next.initFailure == null ? next.engine : _engine,
-        next.initFailure);
+    _followEngine(
+      next.initFailure == null ? next.engine : _engine,
+      next.initFailure,
+    );
   }
 
   /// Closes the account and puts the app back in front of the gate.
@@ -271,11 +279,7 @@ class _HyfaeMaterialApp extends ConsumerWidget {
   Widget _blockedScreen() {
     final EngineInitException failure = initFailure!;
     if (AccountReasons.isGateReason(failure.reason)) {
-      return AccountGate(
-        failure: failure,
-        onBoot: onBoot,
-        busy: retrying,
-      );
+      return AccountGate(failure: failure, onBoot: onBoot, busy: retrying);
     }
     return EngineInitFailedScreen(
       failure: failure,
@@ -316,6 +320,9 @@ class _HyfaeMaterialApp extends ConsumerWidget {
     return MaterialApp(
       title: 'hyfae',
       locale: locale,
+      // Ticket 08: records the pushes whose routes carry a name (see
+      // TelemetryNavObserver); unnamed dialogs and sheets stay invisible.
+      navigatorObservers: <NavigatorObserver>[_telemetryNavObserver],
       supportedLocales: AppLocalizations.supportedLocales,
       localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
         AppLocalizations.delegate,
@@ -449,6 +456,32 @@ class _NavigationShellState extends State<_NavigationShell> {
     ProfileScreen(),
   ];
 
+  /// Tab names for telemetry (ticket 08), index-aligned with [_screens].
+  /// The words on the wire; renaming one is renaming analytics vocabulary.
+  static const List<String> _tabNames = <String>[
+    'feed',
+    'wiki',
+    'bazaar',
+    'chat',
+    'profile',
+  ];
+
+  /// The one tab-switch path for bar and rail alike: record the move, then
+  /// rebuild. A same-tab re-tap records nothing - a reader hammering the
+  /// feed tab in the UI is not five screen visits.
+  void _select(int index) {
+    if (index != _currentIndex) {
+      TelemetryService.instance.recordNav(
+        _tabNames[_currentIndex],
+        enter: false,
+      );
+      TelemetryService.instance.recordNav(_tabNames[index], enter: true);
+    }
+    setState(() {
+      _currentIndex = index;
+    });
+  }
+
   /// The bottom-bar/rail destinations with labels for the active locale.
   /// Was a static const list with literal labels; the sweep rebuilt it as a
   /// method taking l10n (spec: labels are built at call time from l10n).
@@ -494,11 +527,7 @@ class _NavigationShellState extends State<_NavigationShell> {
             body: IndexedStack(index: _currentIndex, children: _screens),
             bottomNavigationBar: NavigationBar(
               selectedIndex: _currentIndex,
-              onDestinationSelected: (int index) {
-                setState(() {
-                  _currentIndex = index;
-                });
-              },
+              onDestinationSelected: _select,
               destinations: destinations,
             ),
           );
@@ -509,11 +538,7 @@ class _NavigationShellState extends State<_NavigationShell> {
             children: <Widget>[
               NavigationRail(
                 selectedIndex: _currentIndex,
-                onDestinationSelected: (int index) {
-                  setState(() {
-                    _currentIndex = index;
-                  });
-                },
+                onDestinationSelected: _select,
                 labelType: NavigationRailLabelType.all,
                 destinations: destinations
                     .map(

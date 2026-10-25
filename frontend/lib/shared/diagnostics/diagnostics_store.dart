@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../src/core/contracts/backend_contracts.dart';
 import '../../src/core/ffi/hyfae_engine.dart';
+import '../telemetry/telemetry_service.dart';
 
 /// The client half of user-testing ticket 07 ("nothing fails invisibly"): a
 /// process-wide ring buffer of the failures this app SAW, in one place, so a
@@ -85,14 +86,14 @@ class DiagnosticsEntry {
   final int? latencyMs;
 
   Map<String, Object?> toJson() => <String, Object?>{
-        'at': at.toUtc().toIso8601String(),
-        'kind': kind.name,
-        'message': message,
-        if (module != null) 'module': module,
-        if (operation != null) 'operation': operation,
-        if (detail != null) 'detail': detail,
-        if (latencyMs != null) 'latencyMs': latencyMs,
-      };
+    'at': at.toUtc().toIso8601String(),
+    'kind': kind.name,
+    'message': message,
+    if (module != null) 'module': module,
+    if (operation != null) 'operation': operation,
+    if (detail != null) 'detail': detail,
+    if (latencyMs != null) 'latencyMs': latencyMs,
+  };
 }
 
 class DiagnosticsStore extends ChangeNotifier {
@@ -125,60 +126,59 @@ class DiagnosticsStore extends ChangeNotifier {
     required String operation,
     required String message,
     int? latencyMs,
-  }) =>
-      _add(DiagnosticsKind.opError,
-          module: module,
-          operation: operation,
-          message: message,
-          latencyMs: latencyMs);
+  }) => _add(
+    DiagnosticsKind.opError,
+    module: module,
+    operation: operation,
+    message: message,
+    latencyMs: latencyMs,
+  );
 
   void recordOpTimeout({
     required String module,
     required String operation,
     required String message,
     int? latencyMs,
-  }) =>
-      _add(DiagnosticsKind.opTimeout,
-          module: module,
-          operation: operation,
-          message: message,
-          latencyMs: latencyMs);
+  }) => _add(
+    DiagnosticsKind.opTimeout,
+    module: module,
+    operation: operation,
+    message: message,
+    latencyMs: latencyMs,
+  );
 
   void recordOpRefused({
     required String module,
     required String operation,
     required String message,
     int? latencyMs,
-  }) =>
-      _add(DiagnosticsKind.opRefused,
-          module: module,
-          operation: operation,
-          message: message,
-          latencyMs: latencyMs);
+  }) => _add(
+    DiagnosticsKind.opRefused,
+    module: module,
+    operation: operation,
+    message: message,
+    latencyMs: latencyMs,
+  );
 
   void recordOpNoData({
     required String module,
     required String operation,
     required String message,
-  }) =>
-      _add(DiagnosticsKind.opNoData,
-          module: module, operation: operation, message: message);
+  }) => _add(
+    DiagnosticsKind.opNoData,
+    module: module,
+    operation: operation,
+    message: message,
+  );
 
   /// A thrown render error or escaped async error. Say the TYPE of the
   /// exception in [detail]; [message] must already be the safe first line
   /// only (see hyfae_error_widget.dart).
-  void recordRenderError({
-    required String message,
-    String? detail,
-  }) =>
+  void recordRenderError({required String message, String? detail}) =>
       _add(DiagnosticsKind.renderError, message: message, detail: detail);
 
-  void recordBootError({
-    required String stage,
-    required String message,
-  }) =>
-      _add(DiagnosticsKind.bootError,
-          operation: stage, message: message);
+  void recordBootError({required String stage, required String message}) =>
+      _add(DiagnosticsKind.bootError, operation: stage, message: message);
 
   /// Subscribes to the engine's event stream so backend 'log' events (the
   /// Go half of this ticket, cmd/hyfae_ffi/log_sink.go) land in the same
@@ -215,8 +215,9 @@ class DiagnosticsStore extends ChangeNotifier {
   String exportText() {
     // Newest first: a tester reports what just happened, not what happened
     // an hour ago.
-    final List<DiagnosticsEntry> ordered =
-        _entries.reversed.toList(growable: false);
+    final List<DiagnosticsEntry> ordered = _entries.reversed.toList(
+      growable: false,
+    );
     const JsonEncoder encoder = JsonEncoder.withIndent('  ');
     return encoder.convert(<String, Object?>{
       'app': 'hyfae',
@@ -237,7 +238,7 @@ class DiagnosticsStore extends ChangeNotifier {
     // here would be the failure silencing everything that follows it, so
     // the store protects itself before it protects the reader's data.
     try {
-      _entries.add(DiagnosticsEntry(
+      final DiagnosticsEntry entry = DiagnosticsEntry(
         at: DateTime.now().toUtc(),
         kind: kind,
         module: module,
@@ -245,10 +246,23 @@ class DiagnosticsStore extends ChangeNotifier {
         message: _cap(message),
         detail: detail == null ? null : _cap(detail),
         latencyMs: latencyMs,
-      ));
+      );
+      _entries.add(entry);
       // Drop from the front; the newest capacity entries are the buffer.
       final int overflow = _entries.length - capacity;
       if (overflow > 0) _entries.removeRange(0, overflow);
+      // Ticket 08's second consumer: every entry this buffer keeps is also
+      // mirrored to the telemetry service (which decides, from its own
+      // opt-out state, whether anything leaves the device). The entry
+      // arrives already capped and first-line-safe - ticket 07 vetted it
+      // on the way in; the mirror changes nothing, it only copies.
+      TelemetryService.instance.recordDiag(
+        diagKind: entry.kind.name,
+        module: entry.module,
+        op: entry.operation,
+        message: entry.message,
+        detail: entry.detail,
+      );
       notifyListeners();
     } catch (_) {
       // see the comment above

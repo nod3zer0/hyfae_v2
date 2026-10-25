@@ -5,6 +5,7 @@ import 'package:frontend/modules/settings/diagnostics_screen.dart';
 import 'package:frontend/modules/settings/settings_screen.dart';
 import 'package:frontend/shared/diagnostics/diagnostics_store.dart';
 import 'package:frontend/shared/l10n/locale_provider.dart';
+import 'package:frontend/shared/telemetry/telemetry_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'localized_app_harness.dart';
@@ -17,10 +18,13 @@ DiagnosticsStore get store => DiagnosticsStore.instance;
 void main() {
   final String? Function() realPlatformLanguageCode = platformLanguageCode;
 
-  setUp(() {
+  setUp(() async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     platformLanguageCode = () => 'en';
     DiagnosticsStore.instance.reset();
+    // The screen renders the share switch off this singleton (ticket 08);
+    // reset keeps "on by default" true for each test in file order.
+    await TelemetryService.instance.reset();
   });
 
   tearDown(() => platformLanguageCode = realPlatformLanguageCode);
@@ -30,7 +34,9 @@ void main() {
     await tester.pump();
 
     expect(find.text('Diagnostics'), findsOneWidget);
-    expect(find.textContaining('lives on this device only'), findsOneWidget);
+    // The intro was rewritten for ticket 08: it now says the buffer carries
+    // no content AND that sharing is the user's call. Assert the first half.
+    expect(find.textContaining('carries no post text'), findsOneWidget);
     expect(
       find.text('Nothing has failed in this session yet.'),
       findsOneWidget,
@@ -154,6 +160,49 @@ void main() {
     // the two states shows depends on nothing this test is about.
   });
 
+  testWidgets('the share switch ships on and the screen names what sharing includes',
+      (WidgetTester tester) async {
+    await pumpLocalizedApp(tester, const DiagnosticsScreen());
+    await tester.pump();
+
+    // Opt-out by design (owner's call for the closed test): a fresh install
+    // reads as ON, and the same screen that offers it spells out the list.
+    expect(find.text('Share diagnostics with the developers'), findsOneWidget);
+    expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
+    expect(TelemetryService.instance.shareEnabled, isTrue);
+    expect(
+      find.text('On - entries go out in batches about once a minute.'),
+      findsOneWidget,
+    );
+    expect(find.text('What sharing includes'), findsOneWidget);
+    // The two claims a privacy reader came for, in the tester's own language.
+    expect(find.textContaining('not your account key'), findsOneWidget);
+    expect(find.textContaining('Never: post text'), findsOneWidget);
+  });
+
+  testWidgets('flipping the switch off says so in the same words the test checks',
+      (WidgetTester tester) async {
+    await pumpLocalizedApp(tester, const DiagnosticsScreen());
+    await tester.pump();
+
+    await tester.tap(find.byType(Switch));
+    await tester.pump();
+    await tester.pump();
+
+    // The ticket's promise is that the OFF state is legible, not silent:
+    // the caption states both halves - nothing goes out, nothing is held.
+    expect(
+      find.text(
+        'Off - nothing more is sent, and anything held back to send is '
+        'discarded.',
+      ),
+      findsOneWidget,
+    );
+    expect(TelemetryService.instance.shareEnabled, isFalse);
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    expect(prefs.getBool('telemetry_share_enabled'), isFalse);
+  });
+
   testWidgets('the Czech build speaks Czech on this screen',
       (WidgetTester tester) async {
     platformLanguageCode = () => 'cs';
@@ -164,5 +213,9 @@ void main() {
     expect(find.text('Diagnostika'), findsOneWidget);
     expect(find.text('Spuštění selhalo'), findsOneWidget);
     expect(find.text('Zkopírovat diagnostiku'), findsOneWidget);
+    // Ticket 08's additions are localized too - the switch must not be the
+    // English island on a Czech screen.
+    expect(find.text('Sdílet diagnostiku s vývojáři'), findsOneWidget);
+    expect(find.text('Co sdílení obsahuje'), findsOneWidget);
   });
 }
