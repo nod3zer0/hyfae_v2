@@ -2,17 +2,28 @@
 // reaches this as window.hyfaeWorkerBridge) and the engine Worker
 // (hyfae_worker.js). Loaded by index.html before Flutter boots.
 //
-// Owns the browser-tier identity persistence: the worker hands back a
-// freshly generated identity's mnemonic (the Go side publishes it via
-// the hyfaeNewIdentityMnemonic global, never logging or sending it),
-// and this glue stores it in IndexedDB — unencrypted, per the browser
-// tier's settled design (Q21; a demo-tier tradeoff, not a claim about
-// production custody).
+// Owns the browser-tier key storage (user-testing ticket 05 rewrote what that
+// means): the engine publishes a freshly sealed key via the hyfaeNewSealedKey
+// global and this glue writes it to IndexedDB, then restores it into the next
+// init's config. What is stored is the envelope — Argon2id + AES-256-GCM over
+// the phrase (backend/pkg/sealedkey) — so a wrong passphrase reveals nothing,
+// which is what replaced the older design of storing the mnemonic in the clear
+// here (the Q21 demo-tier tradeoff, now closed). The recovery phrase never
+// reaches this file: it leaves the engine only through identity.reveal, an op
+// the user asks for.
 "use strict";
 
 const IDENTITY_DB = "hyfae-identity";
 const IDENTITY_STORE = "kv";
+// The pre-ticket-05 plaintext mnemonic. Still read — to tell the engine a
+// legacy key exists, which makes it refuse with "legacy-plaintext" and name
+// this store rather than mint a fresh identity — and never written, changed or
+// deleted by this file. Deleting the only copy of somebody's key is not a
+// side effect of booting.
 const MNEMONIC_KEY = "mnemonic";
+// The sealed envelope, ticket 05. A separate key rather than a replacement of
+// MNEMONIC_KEY so an existing plaintext entry survives the upgrade untouched.
+const SEALED_KEY = "sealedKey";
 // ADR 0027: "extension" selects the NIP-07 browser-extension identity
 // (window.nostr); "local" (or absent) keeps the mnemonic identity.
 // Stored beside the mnemonic so switching modes never destroys the
@@ -84,6 +95,10 @@ function stringifyNip07(result) {
 (function installBridge() {
   let worker = null;
   let initPromise = null;
+  // null until a boot seals a key: true once IndexedDB took it, false when the
+  // write failed and a reload will find no account. Exposed as
+  // hyfaeWorkerBridge.keyPersisted for the create screen's warning.
+  let keyPersisted = null;
   let eventSink = null;
   let pendingEvents = [];
   let sendSeq = 0;
@@ -99,12 +114,13 @@ function stringifyNip07(result) {
   // Storage durability: request persistent storage for this origin
   // (navigator.storage.persist). Without it the browser treats OPFS and
   // IndexedDB as best-effort and may evict them all under disk pressure —
-  // including the identity mnemonic, which is not re-derivable. Chrome
-  // grants the request unless the origin exceeds quota. The unit of
-  // persistence is the whole origin: post cache and identity cannot be
-  // marked separately, but the split is survivable by design — the cache
-  // re-fetches from relays, and the identity's real backup is the
-  // exportable mnemonic (the tier design keeps that seam open).
+  // including the sealed key, whose passphrase cannot be re-derived either.
+  // Chrome grants the request unless the origin exceeds quota. The unit of
+  // persistence is the whole origin: post cache and key cannot be marked
+  // separately, but the split is survivable by design — the cache re-fetches
+  // from relays, and the key's real backup is the recovery phrase behind
+  // identity.reveal, which is what ticket 05's create screen makes the user
+  // confirm they have kept.
   // Loud either way (honesty rule): the mode is logged, never silent.
   async function requestPersistence() {
     try {
@@ -214,10 +230,12 @@ function stringifyNip07(result) {
   }
 
   window.hyfaeWorkerBridge = {
-    // WasmHyfaeEngine.initialize() awaits this. The mnemonic is loaded
-    // here (IndexedDB read), not inside the worker, so the worker stays
-    // a pure engine host with no storage policy of its own.
-    init() {
+    // WasmHyfaeEngine.initialize() awaits this, with the passphrase and the
+    // two flags that say what to do with it. The key material is loaded here
+    // (IndexedDB reads), not inside the worker, so the worker stays a pure
+    // engine host with no storage policy of its own — and so the engine, whose
+    // hy_init is synchronous, never has to await anything (ADR 0037).
+    init(password, createAccount, restore) {
       if (initPromise !== null) return initPromise;
       initPromise = (async () => {
         // Before the first read/write: ask the browser to stop treating
@@ -225,11 +243,30 @@ function stringifyNip07(result) {
         // session survives browser storage pressure.
         requestPersistence();
         const w = await ensureWorker();
-        let mnemonic = "";
+        // The envelope this boot will be asked to open, and the pre-ticket-05
+        // plaintext key if one is still lying around. Two reads, one for each
+        // half of the upgrade: a device that has both is a device that was
+        // mid-migration when the engine changed, and it gets a refusal naming
+        // the plaintext key rather than a fresh account.
+        let sealedKey = "";
         try {
-          mnemonic = (await idbGet(MNEMONIC_KEY)) || "";
+          sealedKey = (await idbGet(SEALED_KEY)) || "";
+        } catch (err) {
+          console.warn("[hyfae] key store unreadable:", err);
+        }
+        let legacyMnemonic = "";
+        try {
+          legacyMnemonic = (await idbGet(MNEMONIC_KEY)) || "";
         } catch (err) {
           console.warn("[hyfae] identity store unreadable:", err);
+        }
+        if (legacyMnemonic && !sealedKey) {
+          // Nothing here can adopt that key — the engine refuses it as a key by
+          // design — so the plaintext entry is reported, not touched.
+          console.warn(
+            "[hyfae] a pre-ticket-05 plaintext key is in IndexedDB; the engine " +
+              "will refuse it until the words are restored as a phrase",
+          );
         }
         // Extension-identity mode (ADR 0027): resolve the extension's
         // pubkey BEFORE init — InitEngine is synchronous and cannot
@@ -280,20 +317,34 @@ function stringifyNip07(result) {
           // opaque blob: URL).
           w.postMessage({
             t: "init",
-            mnemonic: mnemonic,
+            password: password || "",
+            createAccount: !!createAccount,
+            restore: restore || "",
+            sealedKey: sealedKey,
+            legacyMnemonic: legacyMnemonic,
             identityMode: identityMode,
             pubkey: extensionPubkey,
             base: location.href,
           });
         });
         const ready = await reply;
-        if (ready.newMnemonic) {
+        if (ready.newSealedKey && ready.status === 0) {
+          // Only a boot that succeeded gets to overwrite the account key: a
+          // create that then failed its boot must leave the previous envelope
+          // where it was, or a failed retry would have locked the user out of
+          // the account they already had.
           try {
-            await idbSet(MNEMONIC_KEY, ready.newMnemonic);
+            await idbSet(SEALED_KEY, ready.newSealedKey);
+            keyPersisted = true;
           } catch (err) {
+            // Loud, and now also reported: the engine booted, so the user is
+            // looking at a working node whose key this browser will forget on
+            // reload. WasmHyfaeEngine surfaces keyPersisted as a warning on the
+            // recovery-phrase screen rather than letting the reload discover it.
+            keyPersisted = false;
             console.error(
-              "[hyfae] identity persistence failed — a reload will "
-                + "generate a NEW identity (mnemonic could not be stored):",
+              "[hyfae] key persistence failed — a reload will find no account "
+                + "on this device (write the recovery phrase down):",
               err,
             );
           }
@@ -328,7 +379,7 @@ function stringifyNip07(result) {
         // into the screen the user sees.
         return {
           status: ready.status,
-          newMnemonic: ready.newMnemonic,
+          newSealedKey: ready.newSealedKey,
           error: ready.error,
         };
       })();
@@ -381,25 +432,72 @@ function stringifyNip07(result) {
       }
     },
 
+    // Tear the engine down — which since ticket 05 is what "log out" means:
+    // there is no locked flag to set on a node that no longer exists, and the
+    // sealed key goes with the process that had it open.
     shutdown() {
-      if (worker === null) return Promise.resolve();
       const w = worker;
+      if (w === null) return Promise.resolve();
+      // The memoized boot goes with the engine. initPromise exists so two
+      // concurrent initialize() calls cannot boot two engines, and the success
+      // worth caching is exactly what it caches; but a log out is followed by a
+      // boot with credentials nobody has typed yet, so leaving a resolved
+      // success here would hand the NEXT WasmHyfaeEngine this promise and let
+      // it believe it had booted against a worker it is about to terminate.
+      initPromise = null;
+      keyPersisted = null;
+      worker = null;
       // The sink and any pre-sink backlog die with the engine — a
       // post-shutdown flush into a stale sink would deliver events
       // from an engine that no longer exists (defense in depth: the
       // Dart side also tears its subscription down at shutdown).
       eventSink = null;
       pendingEvents = [];
-      return new Promise((resolve) => {
-        const onDone = (e) => {
-          if (e.data && e.data.t === "shutdownDone") {
-            w.removeEventListener("message", onDone);
-            resolve();
-          }
-        };
-        w.addEventListener("message", onDone);
-        w.postMessage({ t: "shutdown" });
-      });
+      // `worker` holds the promise that resolves to the Worker (that is what
+      // makes ensureWorker idempotent), so the handshake below has to await it
+      // rather than postMessage to it — and a Worker that never came up leaves
+      // nothing to hand-shake with, which is a completed shutdown, not a failed
+      // one.
+      return Promise.resolve(w).then(
+        (live) =>
+          new Promise((resolve) => {
+            const onDone = (e) => {
+              if (e.data && e.data.t === "shutdownDone") {
+                live.removeEventListener("message", onDone);
+                resolve();
+              }
+            };
+            live.addEventListener("message", onDone);
+            live.postMessage({ t: "shutdown" });
+          }),
+        () => undefined,
+      );
+    },
+
+    // Whether the last boot's sealed key reached IndexedDB (null when no boot
+    // produced one). The recovery-phrase screen's warning input.
+    get keyPersisted() {
+      return keyPersisted;
+    },
+
+    // Stores a new envelope as this browser's account key — the destination for
+    // the envelope an identity.changePassword response carries, since the engine
+    // cannot write its own storage from inside the synchronous Go call that
+    // re-sealed it. Rejects on a refused write so the sheet can say the change
+    // did not land rather than reporting one that did.
+    async setSealedKey(blob) {
+      await idbSet(SEALED_KEY, blob);
+    },
+
+    // The pre-ticket-05 plaintext key, for the one screen that can act on it:
+    // offering the words to the restore path. Read-only — nothing here deletes
+    // the only copy of a key.
+    async readLegacyMnemonic() {
+      try {
+        return (await idbGet(MNEMONIC_KEY)) || null;
+      } catch (_) {
+        return null;
+      }
     },
 
     // The model artifact delivery (tag-suggestion ticket 02): the

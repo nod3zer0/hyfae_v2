@@ -16,6 +16,15 @@ import 'package:frontend/src/core/ffi/hyfae_worker_bridge.dart';
 ///
 /// See hyfae_worker_bridge.dart for the glue's method contract.
 class WasmHyfaeEngine implements HyfaeEngine {
+  WasmHyfaeEngine({this.account = BootRequest.unlockExisting});
+
+  /// What this boot does with the browser's sealed key. The envelope itself is
+  /// NOT passed from here: `hy_init` is synchronous and a worker blocked inside
+  /// a Go call cannot await its own IndexedDB, so the JS host reads the blob
+  /// before init and writes back whatever a create returns (ADR 0037). This
+  /// side supplies the passphrase and the two flags.
+  final BootRequest account;
+
   final StreamController<EngineEvent> _controller =
       StreamController<EngineEvent>.broadcast();
 
@@ -39,12 +48,16 @@ class WasmHyfaeEngine implements HyfaeEngine {
       );
     }
 
-    // Identity restore (ticket 03's seam): the bridge pre-loads the
-    // persisted mnemonic from IndexedDB itself, so init carries no
-    // config here — the OPFS DSN and the mnemonic are the bridge's
-    // business on this tier, the same way DataDir is path_provider's
-    // business on native.
-    final result = await bridge.init().toDart;
+    // Ticket 05's shape: the bridge pre-loads this browser's sealed envelope
+    // from IndexedDB itself and writes back whatever a create returns, so what
+    // crosses here is the passphrase and the two flags — the same division as
+    // native, where DataDir is path_provider's business and the sealed file is
+    // the Go side's.
+    final result = await bridge.init(
+      account.passphrase.toJS,
+      account.createAccount,
+      (account.restoreMnemonic ?? '').toJS,
+    ).toDart;
     if (result.status != 0) {
       // Same contract as FfiHyfaeEngine: the status is the fact, the
       // engine's own message the reason, and both reach the UI as one typed

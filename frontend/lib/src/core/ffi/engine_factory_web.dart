@@ -5,8 +5,8 @@
 import 'package:frontend/src/core/ffi/hyfae_engine.dart';
 import 'package:frontend/src/core/ffi/wasm_hyfae_engine.dart';
 
-Future<HyfaeEngine> createEngine() async {
-  final WasmHyfaeEngine wasmEngine = WasmHyfaeEngine();
+Future<HyfaeEngine> createEngine({BootRequest account = BootRequest.unlockExisting}) async {
+  final WasmHyfaeEngine wasmEngine = WasmHyfaeEngine(account: account);
   await wasmEngine.initialize();
   return wasmEngine;
 }

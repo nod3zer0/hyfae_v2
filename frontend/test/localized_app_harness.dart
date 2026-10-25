@@ -8,6 +8,8 @@ import 'package:frontend/shared/l10n/locale_provider.dart';
 import 'package:frontend/shared/theme/app_theme.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
 import 'package:frontend/src/core/ffi/mock_hyfae_engine.dart';
+// ignore: depend_on_referenced_packages
+import 'package:riverpod/misc.dart' show Override;
 
 /// Pumps [home] under the app's real localization wiring.
 ///
@@ -25,11 +27,17 @@ import 'package:frontend/src/core/ffi/mock_hyfae_engine.dart';
 /// `AppLocalizations.supportedLocales`, and
 /// `...GlobalMaterialLocalizations.delegates`.
 ///
-/// Takes no extra `ProviderScope` overrides on purpose: `Override` is only
-/// exported from `package:riverpod/misc.dart`, and riverpod is a transitive
-/// dependency here — naming its type would need a direct dep and a
-/// `depend_on_referenced_packages` waiver for nobody's current use. A future
-/// caller with a real need can widen this then.
+/// [overrides] go into the SAME scope as the engine, because there is nowhere
+/// else they would work: a nested `ProviderScope` does not apply its own
+/// `overrides` — measured, not assumed, since wrapping this harness's tree in a
+/// second `ProviderScope` is enough to make `engineProvider` throw "must be
+/// overridden" from inside a screen that has always resolved it fine. A caller
+/// that needs an override therefore passes one here instead of building a scope
+/// of its own around the result.
+///
+/// Naming `Override` means importing `riverpod/misc.dart`, which has no entry of
+/// its own in `pubspec.yaml` — it arrives through `flutter_riverpod`, which pins
+/// its version — hence the waiver on that import.
 Future<MockHyfaeEngine> pumpLocalizedApp(
   WidgetTester tester,
   Widget home, {
@@ -38,6 +46,7 @@ Future<MockHyfaeEngine> pumpLocalizedApp(
   void Function(EngineRequest request)? onSend,
   Widget Function(Widget app)? outerWrap,
   bool appTheme = false,
+  List<Override> overrides = const <Override>[],
 }) async {
   final MockHyfaeEngine engine = MockHyfaeEngine(
     responses: responses,
@@ -47,7 +56,12 @@ Future<MockHyfaeEngine> pumpLocalizedApp(
   await engine.initialize();
   addTearDown(engine.shutdown);
   Widget app = ProviderScope(
-    overrides: [engineProvider.overrideWithValue(engine)],
+    overrides: [
+      engineProvider.overrideWithValue(engine),
+      // The caller's, after the engine's: this is the root scope, so it is the
+      // only one whose overrides riverpod reads.
+      ...overrides,
+    ],
     child: Consumer(
       builder: (BuildContext context, WidgetRef ref, _) => MaterialApp(
         locale: ref.watch(effectiveLocaleProvider),

@@ -13,12 +13,20 @@ import 'package:frontend/src/core/ffi/hyfae_event_bridge.dart';
 /// file — engine_factory_stub.dart's conditional import keeps
 /// dart:ffi out of the web compile entirely.
 class FfiHyfaeEngine implements HyfaeEngine {
-  FfiHyfaeEngine({required HyfaeBindings bindings})
-    : _bindings = bindings,
-      _eventBridge = HyfaeEventBridge(bindings);
+  FfiHyfaeEngine({
+    required HyfaeBindings bindings,
+    this.account = BootRequest.unlockExisting,
+  }) : _bindings = bindings,
+       _eventBridge = HyfaeEventBridge(bindings);
 
   final HyfaeBindings _bindings;
   final HyfaeEventBridge _eventBridge;
+
+  /// What this boot does with the device's key. Native reads the sealed file
+  /// itself (`DataDir/identity.sealed.json`, written by the Go side), so
+  /// unlike the browser tier the only thing to hand over is the passphrase and
+  /// the two flags that say what to do with it.
+  final BootRequest account;
 
   @override
   Stream<EngineEvent> get events => _eventBridge.stream;
@@ -30,7 +38,7 @@ class FfiHyfaeEngine implements HyfaeEngine {
     // in DataDir before hy_init, so the engine's suggestHost finds it
     // at registration (tag-suggestion ticket 02's desktop delivery).
     await ensureModelArtifact(dir.path);
-    final config = jsonEncode({'dataDir': dir.path});
+    final config = jsonEncode({'dataDir': dir.path, ...account.toJson()});
     final int status = _bindings.init(config);
     if (status != 0) {
       // The status says a boot failed; the engine's own message says why.

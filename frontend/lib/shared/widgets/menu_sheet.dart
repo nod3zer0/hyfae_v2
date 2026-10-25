@@ -10,6 +10,7 @@ import '../../modules/settings/node_status_screen.dart';
 import '../../modules/settings/swarm_settings_screen.dart';
 import '../../modules/wiki/wiki_home_screen.dart';
 import '../../modules/wot_history/wot_history_screen.dart';
+import '../../src/app/account_screen.dart';
 import '../theme/app_theme.dart';
 
 /// The hamburger sheet (ui-rework ticket 11, the sketch's menu): the
@@ -132,6 +133,17 @@ class MenuSheet extends StatelessWidget {
                     label: l10n.navTabProfile,
                     subtitle: l10n.menuProfileSubtitle,
                     onTap: () => _push(context, const ProfileScreen()),
+                  ),
+                  // The key, as distinct from the profile: the profile is what
+                  // this identity publishes, this is the thing that signs it (and
+                  // the only place a phrase is revealed or an account is closed).
+                  // One row apart from the profile because the two are read
+                  // together, and never for the same reason.
+                  _MenuTile(
+                    icon: Icons.shield_outlined,
+                    label: l10n.accountTitle,
+                    subtitle: l10n.menuAccountSubtitle,
+                    onTap: () => _push(context, const AccountScreen()),
                   ),
                   _MenuTile(
                     icon: Icons.timeline_outlined,

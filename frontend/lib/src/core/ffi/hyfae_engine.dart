@@ -17,11 +17,76 @@ import 'package:frontend/src/core/contracts/backend_contracts.dart';
 abstract class HyfaeEngine {
   Stream<EngineEvent> get events;
 
+  /// Boots this engine. Which account it boots *with* is fixed at
+  /// construction, by the [BootRequest] the platform factory was given, and
+  /// not here: a passphrase is an input to existence, not a command to a
+  /// running node (ADR 0037).
   Future<void> initialize();
 
+  /// Tears the node down. Since ticket 05 this is also what "log out" means:
+  /// there is no locked flag to set on an engine that no longer exists.
   Future<void> shutdown();
 
   Future<int> send(EngineRequest request);
+}
+
+/// What the next boot should do with this device's key (user-testing
+/// ticket 05).
+///
+/// A value handed to `createEngine`, not an operation on an engine: the node
+/// has no create / import / unlock / lock operation, because eleven of the
+/// twenty modules it registers refuse their `Validate()` with no signer and
+/// `Engine.Init` aborts on the first such refusal. There is therefore never a
+/// booted node to ask, and the passphrase arrives before the node does
+/// (ADR 0037). "Logged out" is the gap between one boot and the next, and this
+/// is what the next one carries.
+///
+/// It deliberately says nothing about *where* the key lives: the native tiers
+/// read `DataDir/identity.sealed.json` themselves and the browser tier's
+/// envelope is read and written by its JS host, so storage stays on the tier
+/// that can reach it and this stays platform-agnostic.
+class BootRequest {
+  const BootRequest({
+    this.passphrase = '',
+    this.createAccount = false,
+    this.restoreMnemonic,
+  });
+
+  /// The boot the app attempts on its own initiative: open whatever this
+  /// device already holds and ask for nothing. A device with no key answers
+  /// `no-account` and a sealed one answers `locked` — which is precisely how
+  /// the gate learns which of the two screens to show, since a locked device
+  /// has no engine left to ask (ADR 0037's consequence, and the reason this is
+  /// the app's first move rather than a guess).
+  static const BootRequest unlockExisting = BootRequest();
+
+  /// The passphrase that opens (or seals) the device key. Never logged: the
+  /// engine blanks it in `redactedConfigJSON` before printing a config.
+  final String passphrase;
+
+  /// Asks for a brand-new key. The engine refuses with `account-exists` rather
+  /// than replacing an account it already has, so this is only ever sent from
+  /// the create screen — which the app only reaches after a `no-account` boot.
+  final bool createAccount;
+
+  /// A recovery phrase the user typed, adopted as this device's account.
+  /// It is also the only route a legacy plaintext key has back in: the engine
+  /// will not read that key, so the words have to come from the user.
+  final String? restoreMnemonic;
+
+  /// The `hy_init` config fields this contributes. Keys are omitted when they
+  /// carry nothing, so a plain unlock sends an empty map and the tier's own
+  /// storage fields are all the engine sees.
+  Map<String, Object?> toJson() => <String, Object?>{
+    if (passphrase.isNotEmpty) 'password': passphrase,
+    if (createAccount) 'createAccount': true,
+    if (restoreMnemonic != null && restoreMnemonic!.isNotEmpty)
+      'restore': restoreMnemonic,
+  };
+
+  @override
+  String toString() =>
+      'BootRequest(createAccount: $createAccount, restore: ${restoreMnemonic == null || restoreMnemonic!.isEmpty ? 'none' : 'set'}, passphrase: ${passphrase.isEmpty ? 'empty' : 'set'})';
 }
 
 /// The engine loaded and refused to boot.
@@ -41,8 +106,21 @@ abstract class HyfaeEngine {
 /// copied out verbatim for a bug report. Either can be empty when the loaded
 /// library predates `hy_last_error_json`, which is why the screen has an
 /// unknown-stage branch instead of a guess.
+/// [reason] is the machine-readable half, and since user-testing ticket 05 it
+/// is the half a screen branches on: "locked" and "no-account" are two
+/// different screens and "wrong-passphrase" is the first one re-asked rather
+/// than a dead end. Prose cannot be switched on — [message] is written for a
+/// bug report — so a boot that refused for one of those reasons would otherwise
+/// leave the app guessing from a sentence. The values are
+/// backend/pkg/v3/account's, mirrored in AccountReasons. It is empty for a
+/// library that predates the field, which is why the gate falls through to the
+/// generic failure screen rather than assuming a state.
 class EngineInitException implements Exception {
-  const EngineInitException({required this.stage, required this.message});
+  const EngineInitException({
+    required this.stage,
+    required this.message,
+    this.reason = '',
+  });
 
   /// Parses the `hy_last_error_json` payload. Tolerant by construction: this
   /// runs on the path that reports a failure, so a malformed or absent
@@ -56,6 +134,7 @@ class EngineInitException implements Exception {
           .cast<String, Object?>();
       return EngineInitException(
         stage: decoded['stage'] as String? ?? '',
+        reason: decoded['reason'] as String? ?? '',
         message: decoded['message'] as String? ?? '',
       );
     } on Object {
@@ -66,9 +145,13 @@ class EngineInitException implements Exception {
   }
 
   final String stage;
+
+  /// One of AccountReasons, or '' when the boot failed for a reason outside
+  /// that vocabulary (a store it cannot open) or the engine predates the field.
+  final String reason;
   final String message;
 
   @override
   String toString() =>
-      'EngineInitException(stage: $stage, message: ${message.isEmpty ? '<none>' : message})';
+      'EngineInitException(stage: $stage, reason: ${reason.isEmpty ? '<none>' : reason}, message: ${message.isEmpty ? '<none>' : message})';
 }

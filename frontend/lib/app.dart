@@ -11,9 +11,13 @@ import 'modules/wiki/wiki_home_screen.dart';
 import 'shared/engine_provider.dart';
 import 'shared/l10n/locale_provider.dart';
 import 'shared/theme/app_theme.dart';
+import 'src/app/account_gate.dart';
+import 'src/app/app_control.dart';
 import 'src/app/bootstrap.dart';
 import 'src/app/engine_init_failed_screen.dart';
 import 'src/app/onboarding_screen.dart';
+import 'src/app/recovery_phrase_screen.dart';
+import 'src/core/contracts/account_reasons.dart';
 import 'src/core/ffi/hyfae_engine.dart';
 import 'src/core/identity/identity_provider.dart';
 
@@ -23,9 +27,15 @@ class HyfaeApp extends ConsumerStatefulWidget {
     required this.engine,
     this.usingMockEngine = false,
     this.initFailure,
+    this.createdAccount = false,
   });
 
   final HyfaeEngine engine;
+
+  /// True when the boot that produced [engine] created this device's account
+  /// (ticket 05). Passed through from `main()`, which learns it from
+  /// [AppBootstrap.createdAccount].
+  final bool createdAccount;
 
   /// True when the native library failed to load (bootstrap.dart): the
   /// shell prefixes a banner so the degraded mode is visible instead of
@@ -51,25 +61,36 @@ class _HyfaeAppState extends ConsumerState<HyfaeApp> {
   EngineInitException? _initFailure;
   bool _retrying = false;
 
+  /// Set by a boot that created this device's account, and cleared by any other
+  /// boot. It drives the one-time recovery-phrase screen: the phrase is shown
+  /// unprompted once, at the moment it was created, and never again on its own
+  /// initiative (ticket 05).
+  bool _createdAccount = false;
+
   @override
   void initState() {
     super.initState();
     _engine = widget.engine;
     _usingMockEngine = widget.usingMockEngine;
     _initFailure = widget.initFailure;
+    _createdAccount = widget.createdAccount;
   }
 
-  /// The failure screen's "Try again": a whole fresh boot, not a second tap
-  /// at `initialize()`. It goes through here because the engine object is
-  /// this widget's state, and it REPLACES it: the browser glue tears a failed
-  /// Worker down (hyfae_bridge.js) so the next boot is a clean one, and a
-  /// reused handle would re-display one error forever.
-  Future<void> _retry() async {
+  /// One boot of the app's engine, with or without credentials.
+  ///
+  /// It backs both the failure screen's "Try again" (no arguments: the same
+  /// probe the app started with) and every answer the account gate gives, which
+  /// is the whole of ADR 0037's user-facing lifecycle. It goes through here
+  /// because the engine object is this widget's state and a boot REPLACES it:
+  /// the browser glue tears a failed Worker down (hyfae_bridge.js) so the next
+  /// boot is a clean one, and a reused handle would re-display one error
+  /// forever.
+  Future<void> _boot({BootRequest account = BootRequest.unlockExisting}) async {
     if (_retrying) return;
     setState(() => _retrying = true);
     final AppBootstrap next;
     try {
-      next = await bootstrapApp();
+      next = await bootstrapApp(account: account);
     } on Object catch (err) {
       // bootstrapApp swallows every engine failure inside itself, so anything
       // escaping it is a bug in the retry path. The honest surface is the
@@ -80,11 +101,39 @@ class _HyfaeAppState extends ConsumerState<HyfaeApp> {
     }
     if (!mounted) return;
     setState(() {
-      _engine = next.engine;
+      // A boot that failed AGAIN keeps the inert placeholder already installed
+      // rather than installing a new one. The ProviderScope below is keyed by
+      // the engine object, so a fresh placeholder per refusal would rebuild the
+      // subtree the account gate lives in - and throw away the passphrase that
+      // was just mistyped, which is the one thing that screen must not do. The
+      // placeholder only has to exist while [_initFailure] blocks the app;
+      // nothing downstream reads from a blocked node.
+      _engine = next.initFailure == null ? next.engine : _engine;
       _usingMockEngine = next.usingMockEngine;
       _initFailure = next.initFailure;
+      _createdAccount = next.createdAccount;
       _retrying = false;
     });
+  }
+
+  /// Closes the account and puts the app back in front of the gate.
+  ///
+  /// `hy_shutdown` IS the log out under ADR 0037: there is no session token to
+  /// drop and no server to tell, so ending the run of the node is the whole of
+  /// it. The re-boot that follows is the ordinary credential-less probe, which
+  /// answers `locked` and lands the reader on the unlock screen with their key
+  /// still sealed on this device. Nothing here touches stored data: a log out
+  /// that removed the key would remove the account.
+  Future<void> _logOut() async {
+    try {
+      await _engine.shutdown();
+    } on Object catch (err) {
+      // A node that will not stop is still a node the reader asked to close.
+      // The re-boot below replaces the engine object either way, so refusing to
+      // continue would strand them in an app that looks unlocked.
+      debugPrint('hyfae: engine shutdown during log-out threw: $err');
+    }
+    await _boot();
   }
 
   @override
@@ -95,31 +144,99 @@ class _HyfaeAppState extends ConsumerState<HyfaeApp> {
       // lesson), so a retry that swapped the engine must rebuild the scope -
       // otherwise every provider keeps talking to the node that died.
       key: ValueKey<HyfaeEngine>(_engine),
-      overrides: [engineProvider.overrideWithValue(_engine)],
+      overrides: [
+        engineProvider.overrideWithValue(_engine),
+        // The one scope that owns an engine hands the log-out action to whatever
+        // screen is deep enough not to have it: the account sheet, three levels
+        // below here, is the only caller.
+        appControlProvider.overrideWithValue(_AppControl(this)),
+      ],
       child: _HyfaeMaterialApp(
         usingMockEngine: _usingMockEngine,
         initFailure: _initFailure,
+        createdAccount: _createdAccount,
         retrying: _retrying,
-        onRetry: _retry,
+        // The bug screen's retry is the same probe the app booted with: no
+        // credentials, because that screen speaks about a node that refused for
+        // a reason the reader cannot type an answer to.
+        onRetry: () => _boot(),
+        onBoot: (BootRequest account) => _boot(account: account),
+        onRecoveryAcknowledged: () => setState(() => _createdAccount = false),
       ),
     );
   }
+}
+
+/// The app-level actions, bound to the state that owns the engine.
+///
+/// A class rather than a tear-off so `logOut` reads as the operation it is and
+/// the state stays private to this file.
+class _AppControl implements AppControl {
+  const _AppControl(this._state);
+  final _HyfaeAppState _state;
+
+  @override
+  Future<void> logOut() => _state._logOut();
 }
 
 class _HyfaeMaterialApp extends ConsumerWidget {
   const _HyfaeMaterialApp({
     this.usingMockEngine = false,
     this.initFailure,
+    this.createdAccount = false,
     this.retrying = false,
     required this.onRetry,
+    required this.onBoot,
+    required this.onRecoveryAcknowledged,
   });
 
   final bool usingMockEngine;
 
   /// Non-null blocks the app: nothing under it is a working node.
   final EngineInitException? initFailure;
+
+  /// True when the boot that produced the engine created this device's account;
+  /// see [HyfaeApp.createdAccount].
+  final bool createdAccount;
   final bool retrying;
   final Future<void> Function() onRetry;
+
+  /// The account gate's way out: boot with what the reader typed. Distinct from
+  /// [onRetry] because a gate answer carries credentials, and calling the plain
+  /// probe again would answer the question nobody asked.
+  final Future<void> Function(BootRequest account) onBoot;
+
+  /// Ends the one-time recovery-phrase screen. Called by its "I have it saved"
+  /// action and by nothing else: the phrase is shown unprompted exactly once,
+  /// when it was created, and an acknowledgement the reader never gave is the
+  /// difference between that and a screen that reappears forever (ticket 05).
+  final VoidCallback onRecoveryAcknowledged;
+
+  /// The screen that replaces the app while [initFailure] blocks it.
+  ///
+  /// Two very different refusals arrive here and only one of them is a bug. A
+  /// refusal that names the account (`no-account`, `locked`, and the rest of
+  /// [AccountReasons.gateReasons]) is a state of this device with something the
+  /// reader can do about it, so it gets the form; everything else is a node that
+  /// failed for a reason nobody types an answer to, and gets the bug screen with
+  /// the engine's own message. Sorting them by the reason the engine chose,
+  /// rather than by guessing at a device state of our own, is what keeps the two
+  /// screens from ever disagreeing about the same device.
+  Widget _blockedScreen() {
+    final EngineInitException failure = initFailure!;
+    if (AccountReasons.isGateReason(failure.reason)) {
+      return AccountGate(
+        failure: failure,
+        onBoot: onBoot,
+        busy: retrying,
+      );
+    }
+    return EngineInitFailedScreen(
+      failure: failure,
+      onRetry: onRetry,
+      retrying: retrying,
+    );
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -195,17 +312,21 @@ class _HyfaeMaterialApp extends ConsumerWidget {
           ],
         );
       },
-      // The blocking gate (user-testing ticket 01): a node that loaded and
-      // refused to boot has no feed to render and no identity to load, and
-      // its one real affordance (re-boot) lives above this widget - so the
-      // failure screen replaces the app instead of a shell that would look,
-      // for a moment, like a working node.
+      // The blocking gate (user-testing tickets 01 and 05): a node that loaded
+      // and refused to boot has no feed to render and no identity to load, and
+      // its one real affordance lives above this widget - so whatever screen
+      // speaks for the refusal replaces the app, rather than a shell that would
+      // look, for a moment, like a working node.
       home: initFailure != null
-          ? EngineInitFailedScreen(
-              failure: initFailure!,
-              onRetry: onRetry,
-              retrying: retrying,
-            )
+          ? _blockedScreen()
+          // The one-time recovery phrase (ticket 05), between a working node and
+          // the feed: the account now exists, and the words that would rebuild it
+          // somewhere else have never been shown. It replaces the shell rather
+          // than opening over it, and it ends on "I have it saved" alone - a
+          // back gesture that dismissed it would be the app forgetting on the
+          // reader's behalf.
+          : createdAccount
+          ? RecoveryPhraseScreen(onDone: onRecoveryAcknowledged)
           : identityState.when(
               data: (identity) => const _NavigationShell(),
               loading: () => const OnboardingScreen(),

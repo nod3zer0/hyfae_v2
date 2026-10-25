@@ -11,10 +11,35 @@ external HyfaeWorkerBridge? get hyfaeWorkerBridge;
 
 @JS()
 extension type HyfaeWorkerBridge._(JSObject _) implements JSObject {
-  /// Spawn (or reuse) the worker and run hy_init with the bridge's own
-  /// config (OPFS DSN + persisted mnemonic). Resolves once hy_init
-  /// returned and the worker answered.
-  external JSPromise<InitResult> init();
+  /// Spawn (or reuse) the worker and run hy_init. The bridge supplies the
+  /// config's storage half itself — the OPFS DSN, this browser's sealed
+  /// envelope, and a legacy plaintext key if one is still sitting in
+  /// IndexedDB — because the engine cannot read any of those synchronously.
+  /// What comes from Dart is the account's other half: the passphrase, and
+  /// whether this boot creates a new key or adopts a typed phrase.
+  ///
+  /// Resolves once hy_init returned and the worker answered; a nonzero
+  /// `InitResult.status` is a refused boot, not a rejected promise (a rejected
+  /// promise means the worker or the wasm module itself never got there).
+  external JSPromise<InitResult> init(
+    JSString password,
+    bool createAccount,
+    JSString restore,
+  );
+
+  /// Writes a sealed envelope as this browser's account key, replacing the one
+  /// it unlocks with. Used by a passphrase change, whose new envelope the engine
+  /// hands back in its response rather than through a global (identity_js.go
+  /// explains why). Rejects if IndexedDB refused — a change that did not land
+  /// must be reported, not shown as done.
+  external JSPromise<JSAny?> setSealedKey(JSString blob);
+
+  /// The pre-ticket-05 plaintext mnemonic in IndexedDB, or null when there is
+  /// none. Read-only: the engine refuses to accept that key as a key, so this
+  /// exists for the one screen that can do something about it — offering the
+  /// words to the restore path, which adopts them as a typed phrase and seals
+  /// them. Nothing deletes it behind the user's back.
+  external JSPromise<JSString?> readLegacyMnemonic();
 
   /// One hy_send_json round trip into the worker.
   external JSPromise<JSNumber> send(JSString json);
@@ -48,6 +73,16 @@ extension type HyfaeWorkerBridge._(JSObject _) implements JSObject {
   /// The event sink: called with one JSON string per event. Assignable
   /// from Dart (WasmHyfaeEngine assigns it in initialize()).
   external set onEvent(JSFunction fn);
+
+  /// False when the most recent boot sealed a key and IndexedDB would not take
+  /// it; null when no boot produced a key to persist (the ordinary case). The
+  /// create screen's warning input, via account_store_seam.
+  ///
+  /// A property and not a field of [InitResult] because it outlives that
+  /// promise: the screen that has to say "this browser will not keep your key"
+  /// is built after init resolved, possibly after the user sat reading the
+  /// phrase for a minute.
+  external bool? get keyPersisted;
 }
 
 @JS()
@@ -61,8 +96,12 @@ extension type InitResult._(JSObject _) implements JSObject {
   /// interpreting it is WasmHyfaeEngine's job, not the transport's.
   external String? get error;
 
-  /// A freshly generated identity's mnemonic when the engine created
-  /// one (ticket 03's hyfaeNewIdentityMnemonic global) — the bridge
-  /// persists it to IndexedDB itself, and exposes it for tests.
-  external String? get newMnemonic;
+  /// The envelope the engine sealed during this boot, when it sealed one:
+  /// `hyfaeNewSealedKey` after a create or a restore (identity_js.go). The
+  /// bridge has already written it to IndexedDB by the time this resolves, so
+  /// the field exists for tests and for a bug report, not as the delivery
+  /// channel. It replaces `newMnemonic`, and the phrase it used to carry: what
+  /// comes back from the engine now is the sealed blob, never the words
+  /// (ADR 0037). Null on an unlock, which sealed nothing.
+  external String? get newSealedKey;
 }

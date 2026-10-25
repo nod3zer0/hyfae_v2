@@ -32,8 +32,11 @@ Future<void> main() async {
       engine: bootstrap.engine,
       usingMockEngine: bootstrap.usingMockEngine,
       // Null unless the engine loaded and refused to boot; non-null blocks
-      // the app on the failure screen (user-testing ticket 01).
+      // the app on the failure screen or the account gate (user-testing
+      // tickets 01 and 05). The probe above boots with no credentials, which is
+      // how a locked device's `locked` refusal is learned in the first place.
       initFailure: bootstrap.initFailure,
+      createdAccount: bootstrap.createdAccount,
     ),
   );
 }

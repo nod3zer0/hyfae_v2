@@ -161,6 +161,10 @@
     "description": "Subtitle of the notification-center entry in the menu sheet."
   },
   "menuProfileSubtitle": "your node and ratings",
+  "menuAccountSubtitle": "Your key, the words that rebuild this account, and closing it.",
+  "@menuAccountSubtitle": {
+    "description": "Subtitle of the account row in the hamburger sheet. It names the three consequences the screen holds (custody, recovery, log out) because the sheet is where a reader decides whether they are ready to look at any of them."
+  },
   "@menuProfileSubtitle": {
     "description": "Subtitle of the profile entry in the menu sheet."
   },
@@ -3983,5 +3987,252 @@
   "engineFailedReloadHint": "If it keeps failing, reload this page.",
   "@engineFailedReloadHint": {
     "description": "The same hint on the browser tier, where a reload is what actually restarts the worker and the wasm module."
+  },
+  "accountGateCreateTitle": "Create your account",
+  "@accountGateCreateTitle": {
+    "description": "Title of the account gate's create state, shown when a boot with no credentials was refused with no-account."
+  },
+  "accountGateCreateBody": "This device has no Hyphae account yet. Your key will live here and nowhere else, and the passphrase below is what locks it. Choose one you will still know next year, because nobody can reset it for you.",
+  "@accountGateCreateBody": {
+    "description": "Body of the create state. It carries the two facts a cold device has to learn before it types anything: the key does not leave this device, and there is no reset. Both are promises the backend keeps (ADR 0037), so the sentence must not be softened afterwards."
+  },
+  "accountGatePassphraseLabel": "Passphrase",
+  "@accountGatePassphraseLabel": {
+    "description": "Label of the sealing passphrase field. Deliberately not password: what is being locked is a key on this device, which the surrounding copy says out loud."
+  },
+  "accountGatePassphraseConfirmLabel": "Repeat passphrase",
+  "@accountGatePassphraseConfirmLabel": {
+    "description": "Second field on the create state, which exists only because a mistyped sealing passphrase leaves the account unreadable."
+  },
+  "accountGatePassphraseRule": "{min} characters or more. It locks the key on this device; it is not a name, an email, or a passphrase you use anywhere else.",
+  "@accountGatePassphraseRule": {
+    "description": "Helper text under the create state's first field, stating the length rule the engine also enforces (sealedkey.MinPasswordLength). The count is a placeholder so the sentence cannot drift from the constant.",
+    "placeholders": {
+      "min": {
+        "type": "int"
+      }
+    }
+  },
+  "accountGateActionCreate": "Create account",
+  "@accountGateActionCreate": {
+    "description": "Primary action of the create state. It generates the key and boots the node with it, so the label names the account rather than the passphrase."
+  },
+  "accountGateActionHavePhrase": "I have a recovery phrase instead",
+  "@accountGateActionHavePhrase": {
+    "description": "Link from the create state to the restore form, and the legacy state's action when the browser holds no old key."
+  },
+  "accountGateActionCreateInstead": "Create a new account instead",
+  "@accountGateActionCreateInstead": {
+    "description": "Link back from the restore form, offered only on a device with no account, where the engine would honour it."
+  },
+  "accountGateUnlockTitle": "Unlock your account",
+  "@accountGateUnlockTitle": {
+    "description": "Title of the unlock state, shown when the key is on this device and sealed."
+  },
+  "accountGateUnlockBody": "Your key is on this device, sealed. Type the passphrase that opens it. The app cannot read it back, and nobody can hand you a new one.",
+  "@accountGateUnlockBody": {
+    "description": "Body of the unlock state. It says why the field is not a formality: nothing on the server side could recover this."
+  },
+  "accountGateActionUnlock": "Unlock",
+  "@accountGateActionUnlock": {
+    "description": "Primary action of the unlock state."
+  },
+  "accountGateNoRecovery": "If the passphrase is gone, the key is gone. A recovery phrase is the way back, on a device you set up with it.",
+  "@accountGateNoRecovery": {
+    "description": "Caption under the unlock action: a wrong passphrase is not locked out by design and has no support path, so the screen has to say what the actual way out is. The recovery half matters: a wrong guess is permanent only for the phraseless."
+  },
+  "accountGateRestoreTitle": "Restore from a recovery phrase",
+  "@accountGateRestoreTitle": {
+    "description": "Title of the restore form."
+  },
+  "accountGateRestoreBody": "Type the words in the order you wrote them, then choose a passphrase to seal the key with on this device.",
+  "@accountGateRestoreBody": {
+    "description": "Body of the restore form. The sealing passphrase and the recovery phrase are two different things and this sentence is where a reader learns the difference."
+  },
+  "accountGateRecoveryPhraseLabel": "Recovery phrase",
+  "@accountGateRecoveryPhraseLabel": {
+    "description": "Label of the BIP-39 word field on the restore form."
+  },
+  "accountGateRecoveryPhraseHelper": "Usually 12 words, sometimes 24, separated by spaces and in the original order.",
+  "@accountGateRecoveryPhraseHelper": {
+    "description": "Helper text under the word field. It states the shape without pretending to check it; the engine answers bad-mnemonic if the words are not BIP-39."
+  },
+  "accountGateActionRestore": "Restore account",
+  "@accountGateActionRestore": {
+    "description": "Primary action of the restore form."
+  },
+  "accountGateLegacyTitle": "This browser holds an older key",
+  "@accountGateLegacyTitle": {
+    "description": "Title of the legacy state, shown when the engine found a plaintext key written before accounts were sealed and refused rather than orphan it."
+  },
+  "accountGateLegacyBody": "Before accounts were sealed, this app kept the key in the browser in plain text. That copy cannot be used as it is. Restore the account from its recovery phrase and seal it with a passphrase of your own.",
+  "@accountGateLegacyBody": {
+    "description": "Body of the legacy state. It names what was found and says plainly that the old copy is not read, rather than letting the reader believe the account is lost."
+  },
+  "accountGateActionUseStoredKey": "Use the phrase this browser holds",
+  "@accountGateActionUseStoredKey": {
+    "description": "Legacy state's action when the browser really does still hold a plaintext key: it fills the words into the restore form instead of asking somebody to remember them."
+  },
+  "accountGateErrorWrongPassphrase": "That passphrase does not open this key. Nothing was changed; try again.",
+  "@accountGateErrorWrongPassphrase": {
+    "description": "The engine's wrong-passphrase refusal, shown under the field. The second sentence is load bearing: a sealed key makes people fear what a wrong guess might have done, and the answer is nothing."
+  },
+  "accountGateErrorWeakPassphrase": "Use at least {min} characters.",
+  "@accountGateErrorWeakPassphrase": {
+    "description": "Shown for a passphrase under the minimum length, both when the form checks locally and when the engine answers weak-passphrase.",
+    "placeholders": {
+      "min": {
+        "type": "int"
+      }
+    }
+  },
+  "accountGateErrorBadMnemonic": "Those words are not a recovery phrase. Check the spelling and the order.",
+  "@accountGateErrorBadMnemonic": {
+    "description": "The engine's bad-mnemonic refusal, shown under the word field."
+  },
+  "accountGateErrorAccountExists": "This device already has an account. Unlock it instead.",
+  "@accountGateErrorAccountExists": {
+    "description": "Shown when a create or a restore was attempted onto a device that already holds an account. It names the action that will work rather than only refusing."
+  },
+  "accountGateErrorCorruptKey": "The key stored here cannot be read. Restoring from your recovery phrase can replace it.",
+  "@accountGateErrorCorruptKey": {
+    "description": "The corrupt-key refusal: the envelope is there and does not parse. The way out is a restore, which is exactly what the sentence offers."
+  },
+  "accountGateErrorStorage": "The browser refused to store the key. Check that this site is allowed to keep data, then try again.",
+  "@accountGateErrorStorage": {
+    "description": "The storage refusal. It is the browser tier's most likely failure (private mode, blocked storage) and the reader is the only one who can fix it."
+  },
+  "accountGateErrorPassphrasesDiffer": "The two passphrases do not match.",
+  "@accountGateErrorPassphrasesDiffer": {
+    "description": "Local check on the create state, before any boot is paid for."
+  },
+  "accountGateWorking": "Working",
+  "@accountGateWorking": {
+    "description": "The primary action's label while a boot runs. A boot now includes an Argon2id derivation, so the wait is real and the button should say what it is doing."
+  },
+  "accountGateShowPassphrase": "Show passphrase",
+  "@accountGateShowPassphrase": {
+    "description": "Tooltip on the field's visibility toggle."
+  },
+  "accountGateHidePassphrase": "Hide passphrase",
+  "@accountGateHidePassphrase": {
+    "description": "Tooltip on the field's visibility toggle while the text is shown."
+  },
+  "recoveryTitle": "Your recovery phrase",
+  "@recoveryTitle": {
+    "description": "Title of the screen that shows the account's recovery phrase, both for the one-time visit after a create and for the account sheet's row."
+  },
+  "recoveryBody": "These words are your account. Anyone who reads them can post as you, and if you lose them nobody can send them back. Write them down somewhere that is not this device.",
+  "@recoveryBody": {
+    "description": "Body of the recovery-phrase screen. Both halves are load bearing and both are true of the backend: the words sign, and there is no reset path. It sits above the words, not under them, so the reader meets the sentence before the secret."
+  },
+  "recoveryCopy": "Copy phrase",
+  "@recoveryCopy": {
+    "description": "Puts the words on the clipboard. Offered because writing 24 words down on a phone is genuinely harder than copying them; the caption underneath is what says why copying is not the same as keeping."
+  },
+  "recoveryConfirm": "I have it saved",
+  "@recoveryConfirm": {
+    "description": "The acknowledgement the one-time screen waits for (ticket 05: show once, require an explicit save). First person and present perfect because it is the reader's own statement, not the app's."
+  },
+  "recoveryClipboardNote": "Copying them for right now is fine. A clipboard is not a place to keep these: the next thing you copy takes their place, and anything that reads the clipboard can see them.",
+  "@recoveryClipboardNote": {
+    "description": "Caption under the phrase. The screen offers a copy button, so it also says what a clipboard is; pretending otherwise would be the app talking people out of their own key one tab at a time."
+  },
+  "recoveryNotPersisted": "This browser sealed the key and then would not keep it. This account exists only in this tab, so save the words above before you close it, and do not clear this site''s data.",
+  "@recoveryNotPersisted": {
+    "description": "Browser-tier warning when IndexedDB refused the new envelope (private mode, blocked storage). It names the consequence the reader can still act on rather than the storage failure, because the engine's report of that failure reaches the log, not them."
+  },
+  "accountTitle": "Account",
+  "@accountTitle": {
+    "description": "Title of the account screen, and the label of the row that opens it."
+  },
+  "accountLoading": "Asking this node about its key",
+  "@accountLoading": {
+    "description": "Placeholder while identity.state is in flight. Phrased as what is happening because the wait is an engine round trip, and a spinner with no sentence next it invites a second tap."
+  },
+  "accountStateFailed": "This node would not describe its own key.",
+  "@accountStateFailed": {
+    "description": "Error state of the account screen. The engine's line is shown beneath it verbatim, so this sentence's only job is saying what the line is a message about."
+  },
+  "accountNpubLabel": "Your npub",
+  "@accountNpubLabel": {
+    "description": "Label above the account's own public key, the one thing on this screen that is meant to be shared."
+  },
+  "accountCustodyLocal": "The key lives on this device, sealed behind your passphrase.",
+  "@accountCustodyLocal": {
+    "description": "Custody sentence for a local key. It is the sentence that makes the change-passphrase form below it mean something."
+  },
+  "accountCustodyExtension": "Your browser extension signs for you. This device holds no key, so there is no passphrase here to change and no words here to write down.",
+  "@accountCustodyExtension": {
+    "description": "Custody sentence for the extension identity, which replaces both rows that would fail on it (reveal, change passphrase). Naming what is absent is the point: a screen that simply hides two rows reads as a bug."
+  },
+  "accountRecoveryRow": "Recovery phrase",
+  "@accountRecoveryRow": {
+    "description": "Row that opens the recovery phrase. Shown only when identity.state says revealable, so the row and the op cannot disagree."
+  },
+  "accountRecoveryRowBody": "Show the words that would rebuild this account somewhere else.",
+  "@accountRecoveryRowBody": {
+    "description": "Subtitle of the recovery-phrase row. It says what the words are for rather than calling them a backup, because the sheet is the place a person decides whether to look at a secret."
+  },
+  "accountChangeTitle": "Change passphrase",
+  "@accountChangeTitle": {
+    "description": "Heading of the re-seal form on the account screen."
+  },
+  "accountChangeBody": "This re-seals the key on this device. Your account stays the same, and a wrong current passphrase changes nothing.",
+  "@accountChangeBody": {
+    "description": "Explains the two fears the form answers: that a new passphrase means a new identity (it does not, handleChangePassword says so in its own doc), and that a mistyped current one might damage the key (a refusal leaves the old envelope byte for byte)."
+  },
+  "accountChangeCurrentLabel": "Current passphrase",
+  "@accountChangeCurrentLabel": {
+    "description": "First field of the re-seal form. Asked for even though the app is already open, because the module verifies it instead of trusting an unlocked process."
+  },
+  "accountChangeNewLabel": "New passphrase",
+  "@accountChangeNewLabel": {
+    "description": "Second field of the re-seal form."
+  },
+  "accountChangeRepeatLabel": "Repeat new passphrase",
+  "@accountChangeRepeatLabel": {
+    "description": "Third field, which exists for the same reason it exists at create time: a mistyped new passphrase is an account that will not open tomorrow."
+  },
+  "accountChangeAction": "Save new passphrase",
+  "@accountChangeAction": {
+    "description": "Primary action of the re-seal form. Worded as the action on the fields above rather than repeating the section heading above it."
+  },
+  "accountChangeDone": "The key is sealed with the new passphrase.",
+  "@accountChangeDone": {
+    "description": "Confirmation after a successful re-seal. Stated as the fact that is now true rather than as thanks, because the browser tier has one more step (storing the envelope) that a bare thank-you would hide."
+  },
+  "accountChangeFailed": "The passphrase was not changed.",
+  "@accountChangeFailed": {
+    "description": "Fallback for a refusal whose reason this app has no sentence for. Says only that nothing happened, which is all that is known."
+  },
+  "accountLogOutRow": "Log out",
+  "@accountLogOutRow": {
+    "description": "Closes the account (hy_shutdown plus a credential-less re-boot). The same label is the confirm dialog's action, so the button and the consequence use one word."
+  },
+  "accountLogOutConfirmTitle": "Log out of this account?",
+  "@accountLogOutConfirmTitle": {
+    "description": "Title of the log-out confirm. A question, because the dialog's answer is the reader's decision, not a status."
+  },
+  "accountLogOutConfirmBody": "The node stops and the app goes back to the unlock screen. Your key stays on this device, sealed. Nothing is deleted, and the same passphrase opens it again.",
+  "@accountLogOutConfirmBody": {
+    "description": "The log-out confirm. Its centre of gravity is what log out does NOT do: a reader weighing a log out against a device they may not get back is weighing whether this deletes the account, and it does not."
+  },
+  "accountLoggingOut": "Closing the node",
+  "@accountLoggingOut": {
+    "description": "The log-out action's label while it runs, with the button disabled; a shutdown is a real stop (the worker and the wasm module go with it), not an instant flag."
+  },
+  "accountLegacyRow": "This browser still holds an unsealed key",
+  "@accountLegacyRow": {
+    "description": "Row on the account screen naming the pre-ticket-05 plaintext key that is still on the device. Reported until it is gone, which is the reader's call and never this build's."
+  },
+  "accountLegacyRowBody": "The key in {store} is older than sealed accounts and is still plain text there. This version will not sign with it, and it will not delete it: once you have your recovery phrase saved, removing that entry is yours to do.",
+  "@accountLegacyRowBody": {
+    "description": "Says who refuses the old key (this version, on purpose) and who may delete it (the owner), with the store named by the engine rather than by a path this app would have to guess. {store} is the location identity.state reports.",
+    "placeholders": {
+      "store": {
+        "type": "String"
+      }
+    }
   }
 }

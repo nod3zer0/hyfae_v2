@@ -21,4 +21,12 @@ import 'engine_factory_io.dart'
 /// Creates and initializes the platform's real engine, or throws.
 /// Never returns a mock — the mock fallback is bootstrap.dart's
 /// explicit, loud, flagged decision, not this factory's.
-Future<HyfaeEngine> createEngine() => impl.createEngine();
+///
+/// [account] is what this boot does with the device's key (ticket 05), and it
+/// is a parameter of *creation* rather than of `initialize()`: a passphrase
+/// cannot be handed to a node that has not been built yet, and every refusal
+/// happens inside `hy_init`. Defaults to the ask-for-nothing boot — open
+/// whatever the device already holds, and report `no-account` or `locked`.
+Future<HyfaeEngine> createEngine({
+  BootRequest account = BootRequest.unlockExisting,
+}) => impl.createEngine(account: account);

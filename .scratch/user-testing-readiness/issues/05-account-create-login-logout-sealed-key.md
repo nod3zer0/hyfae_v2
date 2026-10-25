@@ -1,7 +1,8 @@
 # 05: Account: create, log in, log out, sealed key at rest
 
 Type: task
-Status: open
+Status: implemented on all three tiers (2026-10-25); unverified in a browser,
+which has no runtime here - see ticket 10's build checklist
 Absorbs: `next-horizon/issues/07` Q1 (its recommendation was "show the key once
 with write-this-down framing"; this is that, plus a sealing password)
 
@@ -64,3 +65,66 @@ any raw `fontSize:` written here.
 - Create → lock → unlock round trip on both tiers' identity paths.
 - A legacy plaintext file is refused, not overwritten, and the message names it.
 - `identity.reveal` is observable as an act (a test that it is logged).
+
+## Shipped (2026-10-25)
+
+The lifecycle the owner asked for works end to end on all three tiers, with the
+sealing done in Go so the browser tier is not a weaker copy.
+
+- **Engine** (`pkg/v3/account`, `pkg/v3/modules/identity`, `cmd/hyfae_ffi`): the
+  sealing passphrase is a boot-time `hy_init` config input (ADR 0037) -
+  `password`, `createAccount`, `restore`, `sealedKey` - and `hy_shutdown` is the
+  log out. Locked == no engine, so there is no state where the app holds a
+  decrypted signer it has been told to drop. Refusals come back as
+  `EngineInitFailure{stage: "identity", reason, message}` with a nine-string
+  reason vocabulary (`no-account, locked, wrong-passphrase, legacy-plaintext,
+  account-exists, weak-passphrase, bad-mnemonic, corrupt-key, storage`), mirrored
+  in Dart as `AccountReasons`. Argon2id + AES-256-GCM at rest; a legacy plaintext
+  key is named and refused, never read and never deleted.
+- **Measured, not assumed** (also in ADR 0037): of the 20 modules the standard
+  manifest registers, **eleven** refuse a keyless boot with "no identity
+  configured", five check only host handles, and three implement no `Validate`.
+- **Front end** (`frontend/lib/src/app/`): `account_gate.dart` (create / unlock /
+  restore / legacy, each state its own form, wrong-passphrase keeps the typed
+  text because a re-boot must not discard the gate), `recovery_phrase_screen.dart`
+  (shown unprompted once, at the create; phrase held in widget state so it dies
+  with the screen), `account_screen.dart` (npub, custody sentence, reveal row
+  driven by the module's own `revealable`, change-passphrase, log out behind a
+  confirm that says what a log out does *not* delete), `account_form_copy.dart`
+  (one refusal→sentence table shared by the gate and the change form, because
+  `identity.changePassword` deliberately reuses the boot vocabulary), and
+  `app_control.dart` (the log-out seam: overridden by the one scope that owns the
+  engine, and loud rather than silent when it is not wired). Entry point: the
+  menu sheet's shield row, one row below the profile.
+- **Tests**: `frontend/test/account_gate_test.dart` (14) and
+  `frontend/test/account_screen_test.dart` (13); the whole frontend suite is 507
+  green, `flutter analyze lib test` clean apart from the pre-existing generated-
+  bindings lint.
+
+## Not built, on purpose or honestly outstanding
+
+- **No QR / print-safe view** of the phrase. The copy button and a selectable
+  box cover the "get it off this screen" case; a QR of a private key on a screen
+  a screenshot can catch is a worse idea than the ticket assumed.
+- **Username stays where it was** (the profile screen's nickname). The account
+  screen says in words that the passphrase is local and never goes on the wire,
+  which is the confusion the ticket flagged.
+
+## Open questions
+
+- **How long should a failing node be allowed to look like it is thinking?**
+  Riverpod 3 retries a provider whose `build` throws ten times with exponential
+  backoff (200 ms doubling to a 6.4 s cap) and keeps the state at
+  `AsyncLoading(error: …)` - which `AsyncValue.when` reads as *loading* - until
+  the budget is spent. Measured in the account screen's own test: 36 s of "Asking
+  this node about its key", the refusal at 40. That is framework default, it
+  applies to every provider in this app (including `identityProvider`, which
+  fronts the whole shell), and it is not this ticket's call to change - but for a
+  user-testing build, a node that will never answer should probably say so in a
+  couple of seconds. Fix would be a `retry:` policy on the app's `ProviderScope`,
+  or `retry: null` on the boot-time providers.
+- **Log out does not clear cached data**, by design (`hy_shutdown` + a
+  credential-less re-boot → `locked` → gate; nothing deletes the key, because a
+  log out that removed the key would remove the account). If the testers read
+  "log out" as "sign out of this device", that expectation is worth hearing in
+  the sessions before changing the word.

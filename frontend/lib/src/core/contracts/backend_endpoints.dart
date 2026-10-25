@@ -234,8 +234,31 @@ abstract final class BackendEndpoints {
   static const String mediaStats = 'stats';
 
   // ── identity ───────────────────────────────────────────────────────────
+  //
+  // There is deliberately no create / import / unlock / lock op here: a
+  // passphrase is an input to the node existing at all, so those four are
+  // `hy_init` config fields (see BootRequest) and the answers arrive as a boot
+  // failure's reason. ADR 0037 records why, and why the account sheet's
+  // "log out" is engine.shutdown() rather than a call.
 
   static const String identityWhoami = 'whoami';
+
+  /// The account's own report: pubkey, npub, where its key is held
+  /// (`custody`), whether `reveal` can show a phrase, and whether a legacy
+  /// plaintext key is still lying around. Never `locked`/`no-account` — a
+  /// locked device has no engine to answer this.
+  static const String identityState = 'state';
+
+  /// Hands back the recovery phrase of the account that is open. The one
+  /// operation on this list that exports something unrecoverable if stolen,
+  /// which is why it refuses for an extension identity and is logged as an act.
+  static const String identityReveal = 'reveal';
+
+  /// Re-seals the device key under a new passphrase. A refusal travels in the
+  /// payload (`changed`/`reason`), not as a transport error, so the form can
+  /// redden the right field; on the browser tier a success also carries the new
+  /// envelope for the host to store.
+  static const String identityChangePassword = 'changePassword';
 
   // ── dm (direct messages, ticket 31 phase 2 / ADR 0025) ────────────────
 
@@ -435,7 +458,12 @@ abstract final class BackendEndpoints {
       swarmMediaCached,
     ],
     mediaModule: [mediaPut, mediaGet, mediaPin, mediaUnpin, mediaStats],
-    identityModule: [identityWhoami],
+    identityModule: [
+      identityWhoami,
+      identityState,
+      identityReveal,
+      identityChangePassword,
+    ],
     profileModule: [profileGet, profileSet, profileFetch],
     searchModule: [searchQuery],
     bazaarModule: [bazaarItemsList],

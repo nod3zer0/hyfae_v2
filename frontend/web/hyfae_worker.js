@@ -16,10 +16,11 @@
 //
 // Message protocol (JSON with a `t` type tag), mirrored by
 // web/hyfae_bridge.js on the main thread:
-//   main -> worker: {t:"init", mnemonic, base} | {t:"send", json} |
+//   main -> worker: {t:"init", password, createAccount, restore, sealedKey,
+//                    identityMode, pubkey, base} | {t:"send", json} |
 //                   {t:"writeModel", bytes} | {t:"modelStatus"} |
 //                   {t:"shutdown"}
-//   worker -> main: {t:"ready", status, newMnemonic, error} | {t:"sent", status} |
+//   worker -> main: {t:"ready", status, newSealedKey, error} | {t:"sent", status} |
 //                 {t:"event", json} | {t:"error", message} | {t:"shutdownDone"} |
 //                 {t:"modelWritten"} | {t:"modelStatus", present}
 "use strict";
@@ -167,8 +168,12 @@ self.onmessage = async (e) => {
   try {
     switch (msg.t) {
       case "init": {
-        // First message: boot the engine and hy_init it with the
-        // OPFS DSN and the persisted mnemonic (empty = generate).
+        // First message: boot the engine and hy_init it with the OPFS DSN
+        // plus this browser's account half (user-testing ticket 05): the
+        // passphrase, what to do with it, and the sealed envelope the bridge
+        // read out of IndexedDB beforehand — the engine cannot await a storage
+        // read from inside the synchronous hy_init, so its host supplies the
+        // bytes in both directions (ADR 0037).
         // msg.base is the document's URL, for resolving wasm_exec.js
         // and hyfae.wasm when this worker runs from a blob URL.
         // msg.identityMode/pubkey (ADR 0027): the bridge resolved
@@ -179,12 +184,30 @@ self.onmessage = async (e) => {
         const config = {
           dataDir: "/opfs",
           dbDsn: "file:" + DB_NAME + "?vfs=opfs",
-          mnemonic: msg.mnemonic || "",
+          password: msg.password || "",
+          createAccount: !!msg.createAccount,
+          restore: msg.restore || "",
+          sealedKey: msg.sealedKey || "",
+          // The pre-ticket-05 plaintext key, kept in the config for one
+          // purpose: a non-empty value makes the engine refuse with
+          // "legacy-plaintext" and name the browser identity store, instead of
+          // quietly generating a fresh identity and orphaning the account whose
+          // events are already on relays. This worker never reads its contents
+          // beyond passing the field along, and nothing here deletes it.
+          mnemonic: msg.legacyMnemonic || "",
           identityMode: msg.identityMode || "local",
           pubkey: msg.pubkey || "",
         };
         const status = self.hy_init(JSON.stringify(config));
-        const newMnemonic = self.hyfaeNewIdentityMnemonic || null;
+        // The envelope the engine sealed during this boot, if it sealed one
+        // (create/restore). Read-and-clear: a later init in this same worker
+        // must not find yesterday's envelope waiting under the same name.
+        const newSealedKey = self.hyfaeNewSealedKey || null;
+        try {
+          delete self.hyfaeNewSealedKey;
+        } catch (err) {
+          console.warn("[hyfae] could not clear hyfaeNewSealedKey:", err);
+        }
         // A nonzero status is all the wasm ABI can carry in a number; the
         // reason rides beside it, read straight off the module. Guarded
         // because a stale hyfae.wasm (built before hy_last_error_json
@@ -201,7 +224,7 @@ self.onmessage = async (e) => {
         postMessage({
           t: "ready",
           status: status,
-          newMnemonic: newMnemonic,
+          newSealedKey: newSealedKey,
           error: initError,
         });
         if (status === 0) {

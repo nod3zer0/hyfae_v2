@@ -1,0 +1,43 @@
+// The account-store seam (user-testing ticket 05): the platform-agnostic
+// selector for the one piece of the account the app cannot reach through the
+// engine — the browser's own storage.
+//
+// The real bodies live in account_store_web.dart (js_interop calls into
+// hyfaeWorkerBridge, which owns IndexedDB on the main thread) and
+// account_store_none.dart (native/test tier: nothing to do, because the Go
+// side reads and writes `DataDir/identity.sealed.json` itself). Do not import
+// the implementations directly — this file is the conditional import, the
+// engine_factory and identity_mode pattern.
+//
+// Why a seam and not a method on HyfaeEngine: on the native tiers a passphrase
+// change is already durable by the time the response arrives, and there is no
+// legacy plaintext key to find, so a tier-invariant interface would have to
+// carry methods whose only honest body on two of three tiers is "not
+// applicable here". Two files that differ because their storage differs is the
+// same shape ADR 0037 gives the Go side (keyStore, installSealedKey).
+import 'account_store_none.dart'
+    if (dart.library.js_interop) 'account_store_web.dart' as impl;
+
+/// Adopts [hostBlob] — the envelope the engine returned in an
+/// `identity.changePassword` response — as this device's account key, on the
+/// tier where the host owns the storage.
+///
+/// Throws if the write fails: a passphrase change that did not land must not be
+/// reported as one that did, and on this tier the response is the only copy of
+/// the new envelope. Returns immediately on the native tiers, where the change
+/// was durable before the response was built.
+Future<void> adoptSealedKey(String hostBlob) => impl.adoptSealedKey(hostBlob);
+
+/// The pre-ticket-05 plaintext mnemonic this browser holds, or null when there
+/// is none — the legacy-key screen's input, and always null on the native tiers
+/// where the legacy key was a file the engine names in its own refusal.
+///
+/// Read-only by contract: the engine refuses to accept that key as a key, so
+/// the only thing the app does with it is offer it to the restore path, which
+/// adopts the words as a phrase the user typed and seals them.
+Future<String?> readLegacyMnemonic() => impl.readLegacyMnemonic();
+
+/// Whether the last boot's newly sealed key actually reached storage: false
+/// when it did not, null when the boot produced no key at all. The create
+/// screen uses false to warn that a reload will find no account.
+bool? lastBootKeyPersisted() => impl.lastBootKeyPersisted();
