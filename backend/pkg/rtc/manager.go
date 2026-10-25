@@ -8,7 +8,6 @@ import (
 	"log"
 	"math/big"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/pion/webrtc/v4"
@@ -22,6 +21,12 @@ const channelLabel = "hyfae-media/1"
 // un-acked in the SCTP send queue — the same 4 Mi budget the ticket-01
 // spike streamed 5 MiB through without stalling or OOMing.
 const backpressureHighWater = 4 << 20
+
+// maxTotalServe caps this node's whole serve-side footprint — accepted
+// claims plus live sessions, across every fetcher — so one enthusiastic
+// corner of the graph cannot stack a dozen pion engines on us while each
+// individual peer stays under MaxSessions.
+const maxTotalServe = 8
 
 // Manager runs the relay-signaled handshake on both sides: it fetches
 // blobs (Fetch) and serves blobs (reacting to who-has through the
@@ -40,10 +45,10 @@ type Manager struct {
 	out    chan<- Signal
 
 	mu         sync.Mutex
-	fetches    map[string]*fetchSession   // ours, by handle
-	claims     map[string]*serveClaim     // who-has we accepted, by handle
-	sessions   map[string]*serveSession   // served transfers, by handle
-	claimsSeen map[string]map[string]bool // handle -> claimants overheard (anti-herd)
+	fetches    map[string]*fetchSession        // ours, by handle
+	claims     map[string]*serveClaim          // who-has we accepted, by handle
+	sessions   map[string]*serveSession        // served transfers, by handle
+	claimsSeen map[string]map[string]time.Time // handle -> claimant -> last seen (anti-herd)
 }
 
 // New builds a Manager. out is written from many goroutines and must be
@@ -60,7 +65,7 @@ func New(cfg Config, self func() string, opener BlobOpener, out chan<- Signal) *
 		fetches:    map[string]*fetchSession{},
 		claims:     map[string]*serveClaim{},
 		sessions:   map[string]*serveSession{},
-		claimsSeen: map[string]map[string]bool{},
+		claimsSeen: map[string]map[string]time.Time{},
 	}
 }
 
@@ -85,73 +90,146 @@ func (m *Manager) Ingest(s Signal) {
 	if s.From != "" && s.From == m.self() {
 		return // our own fan-out echoed back; khatru does this to subscribers who publish
 	}
+	now := time.Now()
 	m.mu.Lock()
 	fs := m.fetches[s.Handle]
 	ss := m.sessions[s.Handle]
 	cl := m.claims[s.Handle]
 	if s.Op == OpHave && s.Handle != "" {
-		// Every have is overheard wisdom about herd size, whoever it is
-		// for: the server-side claim gate counts these so N peers with
-		// the blob answer a who-has with at most MaxServers of them.
+		// Every have is wisdom about herd size, whoever it is for: the
+		// claim gate counts these so N peers with the blob answer a
+		// who-has with at most MaxServers of them. Honesty note: on
+		// today's wire a have is p-tagged to the fetcher alone, so the
+		// only claimants a node ever overhears are its own — the set
+		// stays keyed by claimant because that is a property of the wire
+		// (MAX_SERVERS is opportunistic, see the NIP), not of the shape.
 		set := m.claimsSeen[s.Handle]
 		if set == nil {
-			set = map[string]bool{}
+			set = map[string]time.Time{}
 			m.claimsSeen[s.Handle] = set
 		}
-		set[s.From] = true
+		for who, at := range set {
+			if now.Sub(at) > m.cfg.ServeTTL {
+				delete(set, who) // an unseen claimant ages out like a claim
+			}
+		}
+		set[s.From] = now
+	}
+	// A fetcher ending a handle whose claim we hold retires the claim
+	// right now: it abandoned the fetch, and the slot must not stay warm
+	// for the rest of the ServeTTL.
+	if s.Op == OpEnd && cl != nil && s.From == cl.fetcher {
+		delete(m.claims, s.Handle)
+		delete(m.claimsSeen, s.Handle)
+		cl = nil
 	}
 	m.mu.Unlock()
 
 	switch s.Op {
 	case OpWhoHas:
-		if m.opener != nil && s.SHA256 != "" && s.Handle != "" && cl == nil && fs == nil {
-			go m.considerClaim(s)
+		if m.opener != nil && s.SHA256 != "" && s.Handle != "" && fs == nil {
+			m.mu.Lock()
+			m.pruneClaimsLocked(now) // lazy reaping happens at the gate
+			cl = m.claims[s.Handle]
+			m.mu.Unlock()
+			if cl == nil {
+				go m.considerClaim(s)
+			}
 		}
 	case OpHave:
 		if fs != nil {
-			tryPush(fs.haves, s, s.Handle, "have")
+			if w := fs.winner.Load(); w != nil && s.From != *w {
+				// A claimant that answered after we chose someone else:
+				// cancel it on arrival rather than parking it in the
+				// drain loop, which the Fetch goroutine may already have
+				// left behind.
+				m.emit(Signal{Op: OpEnd, To: []string{s.From}, Handle: s.Handle,
+					SHA256: s.SHA256, Reason: EndCancelled, SeenOn: s.SeenOn})
+			} else {
+				tryPush(fs.haves, s, s.Handle, "have")
+			}
 		}
 	case OpChoose:
 		if cl != nil && cl.fetcher == s.From {
 			m.mu.Lock()
-			delete(m.claims, s.Handle)
-			delete(m.claimsSeen, s.Handle)
-			ss = &serveSession{
-				claim:  *cl,
-				offer:  make(chan Signal, 1),
-				cands:  make(chan Signal, 32),
-				end:    make(chan Signal, 1),
-				closed: make(chan struct{}),
+			// Re-check the gates at choose, not just at claim: a
+			// claim-time-only gate lets N who-haves with zero sessions
+			// accept N claims and then serve them all. Refuse out loud —
+			// end{failed}, not silence — because the fetcher on the
+			// other end is waiting for an offer, and honesty sends it on
+			// its way instead of making the ladder wait out the cap.
+			over := m.peerServeLoadLocked(s.From) > m.cfg.MaxSessions ||
+				len(m.claims)+len(m.sessions) > maxTotalServe
+			if over {
+				delete(m.claims, s.Handle)
+				delete(m.claimsSeen, s.Handle)
+				m.emit(Signal{Op: OpEnd, To: []string{s.From}, Handle: s.Handle,
+					SHA256: cl.sha256, Reason: EndFailed, SeenOn: s.SeenOn})
+				m.mu.Unlock()
+			} else {
+				delete(m.claims, s.Handle)
+				delete(m.claimsSeen, s.Handle)
+				ss = &serveSession{
+					claim:  *cl,
+					offer:  make(chan Signal, 1),
+					cands:  make(chan Signal, 32),
+					end:    make(chan Signal, 1),
+					closed: make(chan struct{}),
+				}
+				prev := m.sessions[s.Handle]
+				m.sessions[s.Handle] = ss
+				m.mu.Unlock()
+				if prev != nil {
+					// One session per handle: a choose for a reused
+					// handle replaces the live record, and the old pion
+					// session is closed by its own goroutine rather than
+					// streaming alongside the new one. closeSession's
+					// identity guard (cur == ss) keeps the replacement
+					// mapped while the old one drains.
+					go m.closeSession(prev)
+				}
+				go m.serveTransfer(ss)
 			}
-			m.sessions[s.Handle] = ss
-			m.mu.Unlock()
-			go m.serveTransfer(ss)
 		}
 	case OpOffer:
-		if ss != nil {
+		if ss != nil && s.From == ss.claim.fetcher {
 			tryPush(ss.offer, s, s.Handle, "offer")
 		}
 	case OpAnswer:
-		if fs != nil {
+		if fs != nil && fromWinner(fs, s) {
 			tryPush(fs.answer, s, s.Handle, "answer")
 		}
 	case OpIce:
 		switch {
 		case fs != nil:
-			tryPush(fs.cands, s, s.Handle, "ice")
+			if fromWinner(fs, s) {
+				tryPush(fs.cands, s, s.Handle, "ice")
+			}
 		case ss != nil:
-			tryPush(ss.cands, s, s.Handle, "ice")
+			if s.From == ss.claim.fetcher {
+				tryPush(ss.cands, s, s.Handle, "ice")
+			}
 		}
 	case OpEnd:
-		if ss != nil {
+		if ss != nil && s.From == ss.claim.fetcher {
 			tryPush(ss.end, s, s.Handle, "end")
 		}
-		if fs != nil {
+		if fs != nil && fromWinner(fs, s) {
 			// A server's end{failed} mid-transfer is exactly an ERR frame
 			// with extra steps; fold the two paths together.
 			tryPush(fs.frames, Frame{Type: FrameErr, Reason: "peer ended: " + s.Reason}, s.Handle, "end→err")
 		}
 	}
+}
+
+// fromWinner reports whether s may steer the fetch session fs. Before a
+// winner is recorded every answer to our who-has is fair game; after,
+// only the winner's — a handle names a session, not a peer, and every
+// candidate learned it from the same who-has, so handle-alone routing
+// would let any of them abort or steer a transfer it lost.
+func fromWinner(fs *fetchSession, s Signal) bool {
+	w := fs.winner.Load()
+	return w == nil || *w == s.From
 }
 
 // considerClaim answers a who-has — off Ingest's caller goroutine,
@@ -178,19 +256,28 @@ func (m *Manager) considerClaim(sig Signal) {
 		}
 	}
 
+	// The gate counts load, not just sessions: an accepted claim is a
+	// promise to serve, and counting only live sessions at this line is
+	// how N who-haves with zero sessions won N claims.
 	m.mu.Lock()
-	if m.peerSessionsLocked(sig.From) >= m.cfg.MaxSessions {
+	now := time.Now()
+	m.pruneClaimsLocked(now)
+	if len(m.claims)+len(m.sessions) >= maxTotalServe {
 		m.mu.Unlock()
-		return // already serving this peer at capacity; someone else's turn
+		return // whole serve footprint at cap, whoever the fetchers are
 	}
-	if len(m.claimsSeen[sig.Handle]) >= m.cfg.MaxServers {
+	if m.peerServeLoadLocked(sig.From) >= m.cfg.MaxSessions {
+		m.mu.Unlock()
+		return // already carrying this peer at capacity; someone else's turn
+	}
+	if m.freshClaimsLocked(sig.Handle) >= m.cfg.MaxServers {
 		m.mu.Unlock()
 		return // enough peers already claimed; adding ours is pure herd
 	}
 	if m.claimsSeen[sig.Handle] == nil {
-		m.claimsSeen[sig.Handle] = map[string]bool{}
+		m.claimsSeen[sig.Handle] = map[string]time.Time{}
 	}
-	m.claimsSeen[sig.Handle][m.self()] = true
+	m.claimsSeen[sig.Handle][m.self()] = now
 	m.claims[sig.Handle] = &serveClaim{
 		handle:  sig.Handle,
 		fetcher: sig.From,
@@ -198,6 +285,7 @@ func (m *Manager) considerClaim(sig Signal) {
 		cid:     sig.CID,
 		size:    size,
 		seenOn:  append([]string(nil), sig.SeenOn...),
+		at:      now,
 	}
 	m.mu.Unlock()
 
@@ -207,16 +295,58 @@ func (m *Manager) considerClaim(sig Signal) {
 	})
 }
 
-// peerSessionsLocked counts live served sessions for one fetcher.
+// peerServeLoadLocked counts what one fetcher currently costs this node
+// on the serve side: live sessions plus accepted claims not yet chosen.
 // Callers hold m.mu.
-func (m *Manager) peerSessionsLocked(peer string) int {
+func (m *Manager) peerServeLoadLocked(peer string) int {
 	n := 0
 	for _, ss := range m.sessions {
 		if ss.claim.fetcher == peer {
 			n++
 		}
 	}
+	for _, cl := range m.claims {
+		if cl.fetcher == peer {
+			n++
+		}
+	}
 	return n
+}
+
+// freshClaimsLocked counts the claimants seen for handle within ServeTTL
+// — the anti-herd read, counting only claims that still mean something.
+// Callers hold m.mu.
+func (m *Manager) freshClaimsLocked(handle string) int {
+	n := 0
+	for _, at := range m.claimsSeen[handle] {
+		if time.Since(at) <= m.cfg.ServeTTL {
+			n++
+		}
+	}
+	return n
+}
+
+// pruneClaimsLocked reaps expired claims and overheard-claimant entries.
+// Lazy — it runs at the gates, no background goroutine: these maps only
+// matter at the claim gate, so the gate reaps first. This is what makes
+// fetch.go's promise true that a claim nobody chose expires on its own
+// ServeTTL; before this, nothing ever expired. Callers hold m.mu.
+func (m *Manager) pruneClaimsLocked(now time.Time) {
+	for h, cl := range m.claims {
+		if now.Sub(cl.at) > m.cfg.ServeTTL {
+			delete(m.claims, h)
+		}
+	}
+	for h, set := range m.claimsSeen {
+		for who, at := range set {
+			if now.Sub(at) > m.cfg.ServeTTL {
+				delete(set, who)
+			}
+		}
+		if len(set) == 0 {
+			delete(m.claimsSeen, h)
+		}
+	}
 }
 
 // serveTransfer drives the server half of one accepted transfer:
@@ -282,8 +412,7 @@ func (m *Manager) serveTransfer(ss *serveSession) {
 		m.emitEnd(ss.claim, EndFailed)
 		return
 	}
-	ss.remoteReady.Store(true)
-	m.drainServerCandidates(ss) // trickle that beat the SDP: now they count
+	go m.drainServerCandidates(ss, ctx) // trickle that beat the SDP flows now; later trickle flows too
 
 	answer, err := pc.CreateAnswer(nil)
 	if err != nil {
@@ -410,6 +539,7 @@ type serveClaim struct {
 	cid     string
 	size    int64
 	seenOn  []string
+	at      time.Time // accepted at; pruneClaimsLocked ages it out on ServeTTL
 }
 
 type serveSession struct {
@@ -418,22 +548,26 @@ type serveSession struct {
 	cands chan Signal
 	end   chan Signal
 
-	remoteReady atomic.Bool // SetRemoteDescription done: queued candidates may flow
-	pc          *webrtc.PeerConnection
-	closed      chan struct{}
+	pc     *webrtc.PeerConnection
+	closed chan struct{}
 }
 
-// drainServerCandidates feeds the ICE events that arrived before the SDP
-// did — silently dropped by pion if added that early (ticket 01), so
-// they waited in the channel and flow now, in order.
-func (m *Manager) drainServerCandidates(ss *serveSession) {
+// drainServerCandidates feeds ICE candidates into pion for the whole
+// life of the session, from the moment the remote offer lands: pion
+// silently drops AddICECandidate before SetRemoteDescription (ticket 01,
+// fetcher side), so the drainer must not start earlier — and it must not
+// stop there either. A one-shot drain right after the SDP repeats the
+// same lesson inverted: server-side srflx candidates gather after the
+// offer is set, always arrive past a single drain, and were dropped
+// silently ever since. The session's ctx (ServeTTL) ends the goroutine.
+func (m *Manager) drainServerCandidates(ss *serveSession, ctx context.Context) {
 	for {
 		select {
 		case s := <-ss.cands:
 			if s.Ice != nil && ss.pc != nil {
 				_ = ss.pc.AddICECandidate(iceToInit(*s.Ice))
 			}
-		default:
+		case <-ctx.Done():
 			return
 		}
 	}

@@ -91,6 +91,31 @@ adjudicated list — each item states what the source check showed.
   still runs); `shortHash` can collapse a last-hex-char difference inside
   an error message only.
 
+## Tag-matrix truth found while landing this (also NOT ours)
+
+The honest build matrix for this feature is native ×{plain, nowebrtc}
+plus js/wasm ×{nop2p, nop2p+nowebrtc} — four shapes, all green with
+these fixes (js is always `nop2p` by the plan's ship posture; pion's own
+js build rides the wasm gate). Three further shapes fail and were
+proven broken at the pre-webrtc arc base (`3782a167-`, identical
+failures there and at change 7 `vrmylnxx`), so `make ci`'s plain
+`go build ./...` is the only full-tree gate that exists, and these
+three sit outside it:
+
+- `go build -tags nop2p ./...` — `pkg/media` calls
+  `swarm.NewSQLiteBlockstore`, which is gated out under `nop2p`
+  (`pkg/swarm/blockstore.go`). A nop2p-shaped `pkg/media` has not
+  compiled since before this arc.
+- `GOOS=js GOARCH=wasm go build ./cmd/hyfae_ffi/` without `nop2p` —
+  libp2p v0.49's `p2p/transport/webrtc` expects a newer pion
+  `SettingEngine` API than the pinned v4.1.2 and yggdrasil's `link_ws`
+  expects a newer `websocket.DialOptions`; neither dep compiles for js
+  at these pins. This is precisely why the ship posture is js+nop2p.
+
+Not chased here: fixing them is a dependency-bump / gate-widening unit
+of work with nothing to do with the review findings. Worth its own
+ticket after the feature arc closes.
+
 ## Pre-existing flake found while landing this (NOT webrtc, NOT ours)
 
 `TestInitDoesNotBlockOnPumpDials` fails intermittently under CPU load

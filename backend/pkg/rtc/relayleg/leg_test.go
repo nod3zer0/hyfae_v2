@@ -2,6 +2,7 @@ package relayleg
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -86,6 +87,31 @@ func TestFailurePhaseClassification(t *testing.T) {
 	for _, c := range cases {
 		if got := FailurePhase(c.err); got != c.want {
 			t.Errorf("phase(%v) = %q, want %q", c.err, got, c.want)
+		}
+	}
+}
+
+// TestFallbackRelays pins the outbound publish-set rule: a reply
+// answers where its request arrived, and a reply whose provenance is
+// empty drops rather than fanning to the whole subscription — "where
+// does this response go" has no honest answer then, and guessing is
+// exactly the reflection hole SeenOn exists to close. Only the fetcher's
+// own who-has, which saw nothing yet, may fall back to this leg's
+// subscription relays.
+func TestFallbackRelays(t *testing.T) {
+	sub := []string{"wss://hub.example"}
+	for _, tc := range []struct {
+		name string
+		sig  rtc.Signal
+		want []string
+	}{
+		{"who-has falls back to the subscription", rtc.Signal{Op: rtc.OpWhoHas}, sub},
+		{"reply without provenance drops", rtc.Signal{Op: rtc.OpAnswer}, nil},
+		{"provenance wins for who-has", rtc.Signal{Op: rtc.OpWhoHas, SeenOn: []string{"wss/where-it-was-heard"}}, []string{"wss/where-it-was-heard"}},
+		{"provenance wins for replies", rtc.Signal{Op: rtc.OpHave, SeenOn: []string{"wss/request-came-from"}}, []string{"wss/request-came-from"}},
+	} {
+		if got := fallbackRelays(tc.sig, sub); !slices.Equal(got, tc.want) {
+			t.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
 		}
 	}
 }

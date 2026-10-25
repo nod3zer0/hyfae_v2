@@ -205,12 +205,9 @@ func (l *Leg) stand() {
 		for {
 			select {
 			case sig := <-l.out:
-				relays := sig.SeenOn
+				relays := fallbackRelays(sig, sub.Relays)
 				if len(relays) == 0 {
-					relays = sub.Relays
-				}
-				if len(relays) == 0 {
-					log.Printf("Media signal %s dropped: this leg stands on no relay\n", sig.Op)
+					log.Printf("Media signal %s dropped: no relays to publish on (replies ride the request's provenance)\n", sig.Op)
 					continue
 				}
 				note, err := signalTo(sig).SignedNote(l.deps.Signer, l.self, time.Now())
@@ -253,6 +250,23 @@ func (l *Leg) Stop() {
 	if sub != nil {
 		sub.Cancel()
 	}
+}
+
+// fallbackRelays decides where one outbound signal may be published.
+// A reply rides the relays its request arrived on — the anti-reflection
+// rule, and if that provenance is empty there is no honest answer to
+// "where does this response go", so it drops rather than guesses. A
+// who-has is the fetcher's own conversation starter: it saw nothing yet,
+// and this leg's subscription relays are exactly where an answer could
+// come back from, which makes them the right (and only) publish set.
+func fallbackRelays(sig rtc.Signal, subRelays []string) []string {
+	if len(sig.SeenOn) > 0 {
+		return sig.SeenOn
+	}
+	if sig.Op != rtc.OpWhoHas {
+		return nil
+	}
+	return subRelays
 }
 
 // FailurePhase classifies a Fetch error into ADR 0038's four diagnostic

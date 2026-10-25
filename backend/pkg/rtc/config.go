@@ -19,15 +19,21 @@
 //     handleGet.verifyPath stays the only acceptance gate that matters.
 package rtc
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 // Config parameterizes a Manager. Zero values select the defaults from
 // docs/nips/webrtc-signaling.md's parameter table.
 type Config struct {
-	// IceServers is the ICE server list — public STUN URLs only. There
-	// is no TURN field to set: the owner decision behind ADR 0038 is
-	// that pairs needing a relay fall back to HTTP, and pion's js shim
-	// rejects TURN URLs anyway.
+	// IceServers is the ICE server list — public STUN URLs only, and
+	// only stun:/stuns: URLs survive: withDefaults filters the rest out
+	// on every build. The owner decision behind ADR 0038 is that pairs
+	// needing a relay fall back to HTTP, and on native pion a turn: URL
+	// here *is* a TURN client — the posture cannot rest on nobody
+	// typing one. If every entry is filtered away the list is simply
+	// empty (host candidates only), which the HTTP tier absorbs.
 	IceServers []string
 
 	// WhoHasWait is the fetcher's have-collection window (8 s default);
@@ -51,9 +57,16 @@ type Config struct {
 	// evidence of a data path; only the first frame is.
 	FirstByteCap time.Duration
 
-	// MaxServers is the soft cap on concurrent claims per handle (2).
+	// MaxServers is the soft cap on concurrent claims per handle (2) —
+	// soft in word and in fact: a have is p-tagged to the fetcher alone,
+	// so a server only ever sees its own claims for a handle and cannot
+	// count rivals it never heard. Real herd control is JitterMax here
+	// plus the enforced MaxSessions; this field costs nothing and would
+	// start meaning something the day claims fan to the candidate set.
 	MaxServers int
-	// MaxSessions caps served sessions per requesting peer (2).
+	// MaxSessions caps served sessions per requesting peer (2), claims
+	// included at the gate and re-checked at choose — this one is
+	// enforced, and is the load-bearing concurrency bound.
 	MaxSessions int
 	// ChunkSize is the DATA payload size (64 Ki default — below the
 	// SCTP message headroom, above the per-frame tax).
@@ -97,5 +110,16 @@ func (c Config) withDefaults() Config {
 	if c.ChunkSize <= 0 {
 		c.ChunkSize = 64 << 10
 	}
+	// STUN-only enforcement of the no-TURN owner decision: filter into a
+	// fresh slice (never write through the caller's array) and keep only
+	// the STUN schemes — stuns: is the same service over TLS, turn:/
+	// turns: is a relay client and goes.
+	var stun []string
+	for _, u := range c.IceServers {
+		if strings.HasPrefix(u, "stun:") || strings.HasPrefix(u, "stuns:") {
+			stun = append(stun, u)
+		}
+	}
+	c.IceServers = stun
 	return c
 }

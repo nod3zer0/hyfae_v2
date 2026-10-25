@@ -56,12 +56,12 @@ the payload (`From` is stamped, payload `from` is display only).
 JSON in `content` (the established encoding for this kind family):
 
 ```json
-{ "op": "who-has", "from": "<stamped>", "handle": "H", "sha256": "<hex>", "cid": "bafy…", "size": 5242880 }
+{ "op": "who-has", "from": "<stamped>", "handle": "H", "sha256": "<hex>", "cid": "bafy…" }
 ```
 
 | op | sent by | adds | meaning |
 |----|---------|------|---------|
-| `who-has` | fetcher → candidates | `size` | "anyone here hold sha256 X? fetching for handle H" |
+| `who-has` | fetcher → candidates | — | "anyone here hold sha256 X? fetching for handle H" (size is learned at `OK`, the fetcher does not know it yet) |
 | `have` | server → fetcher | `size` | "I hold X and can serve it now" (first-two-claim, then suppress) |
 | `choose` | fetcher → chosen server | | "you serve it" — releases the other claimants |
 | `offer` | fetcher → chosen server | `sdp` | SDP offer (glare-free: the fetcher always offers) |
@@ -105,9 +105,15 @@ receiver can name the blob in its store without re-deriving).
 
 1. On `who-has` matching its `#p` subscription: check the media store for
    `x`. Not held → stay silent.
-2. Jitter `random(0, JITTER_MAX)` (2 s); count `have`s already seen for the
-   handle; answer if fewer than `MAX_SERVERS` (2) have claimed — including
-   this node's own suppressed state — and stay silent otherwise.
+2. Jitter `random(0, JITTER_MAX)` (2 s); count `have` claims already seen
+   for the handle; answer if fewer than `MAX_SERVERS` (2) have claimed —
+   including this node's own — and stay silent otherwise. Honest scope:
+   a `have` is p-tagged to the fetcher alone, so a server overhears no
+   rival claims — "seen" is self-only on today's wire, which makes
+   `MAX_SERVERS` opportunistic suppression rather than an enforced cap.
+   The enforced bounds are `JITTER_MAX` (decorrelation) and per-peer
+   `MAX_SESSIONS`; the claim count earns its meaning the day claims fan
+   to the candidate set.
 3. On `choose`: stand up the session — wait `offer`, answer with `answer`,
    exchange `ice`, accept the data channel. On `OPEN`: **re-check
    possession** (the who-has→OPEN window can outlive a cache eviction) then
@@ -167,7 +173,7 @@ SDP, candidates, or bytes at a third party using this protocol.
 |------|---------|------|
 | `WHO_HAS_WAIT` | 8 s | fetcher's collection window (one re-publish at half) |
 | `JITTER_MAX` | 2 s | server claim decorrelation |
-| `MAX_SERVERS` | 2 | soft cap on concurrent claims per handle |
+| `MAX_SERVERS` | 2 | soft cap on concurrent claims per handle (opportunistic — self-visible only; `MAX_SESSIONS` is the enforced bound) |
 | `SERVE_TTL` | 30 s | max session lifetime, incl. idle wait for `offer`/`OPEN` |
 | `FETCH_CAP` | 25 s | fetcher's whole-attempt budget (ladder-aware) |
 | `EXPIRATION_TTL` | 60 s | NIP-40 tag value on every 21006 |

@@ -8,10 +8,16 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"sync/atomic"
 	"time"
 
 	"github.com/pion/webrtc/v4"
 )
+
+// maxFetchBytes is the fetch-side absolute ceiling: no server may name a
+// bigger size in OK, and no transfer may write past it — the size a
+// fetcher asked for is a request, not a permission to fill the temp dir.
+const maxFetchBytes = 256 << 20
 
 // fetchSession is the fetcher's per-handle state. Ingest drops signals
 // into its channels; the Fetch goroutine is the only consumer, which is
@@ -23,7 +29,11 @@ type fetchSession struct {
 	frames chan Frame
 	opened chan struct{}
 
-	pc *webrtc.PeerConnection // set by the Fetch goroutine before Ingest can care
+	// winner is the chosen server's pubkey, stored before the choose goes
+	// out; from that moment only the winner's signals may steer the
+	// session (a handle names a session, not a peer — every candidate
+	// learned it from the same who-has).
+	winner atomic.Pointer[string]
 }
 
 // ErrNoResponder marks a who-has window that closed with no have from any
@@ -94,10 +104,18 @@ collect:
 		}
 	}
 
-	// choose the first claimant (the NIP's "first, or best" — best-first
-	// is the candidate list's job, arrival order is ours), release the
-	// others we happened to see; unseen claims expire on their own
-	// ServeTTL.
+	// Record the winner BEFORE the choose goes out: from that instant the
+	// winner is the only peer whose answer/ice/end may steer this session
+	// (Ingest enforces it), so a candidate we never chose cannot abort or
+	// hijack it with a junk signal.
+	w := winner.From
+	fs.winner.Store(&w)
+
+	// Choose the first claimant (the NIP's "first, or best" — best-first
+	// is the candidate list's job, arrival order is ours). The others get
+	// end{cancelled} as they arrive below and after (Ingest cancels late
+	// claimants on arrival); claims nobody ever chose age out on their own
+	// ServeTTL via pruneClaimsLocked, so nothing needs a broadcast here.
 	m.emit(Signal{Op: OpChoose, To: []string{winner.From}, Handle: h, SHA256: sha256sum, CID: cid, SeenOn: winner.SeenOn})
 drain:
 	for {
@@ -120,7 +138,6 @@ drain:
 		return "", err
 	}
 	defer pc.Close()
-	fs.pc = pc
 
 	dc, err := pc.CreateDataChannel(channelLabel, nil)
 	if err != nil {
@@ -229,6 +246,12 @@ drain:
 // DATA appends (and marks the first byte the ticket-01 cap measures —
 // ICE-connected meant nothing, this means something), END closes, ERR or
 // unknown frame or timeout ends the attempt.
+//
+// The size discipline is the server's to state and ours to enforce: OK
+// must come first, must come once, must be in range, and DATA past the
+// promise is refused BEFORE the write — a chosen server cannot put a
+// byte more than it promised into our temp dir, let alone restate want
+// upward mid-flight.
 func (m *Manager) drainTransfer(ctx context.Context, fs *fetchSession, sha256sum string) (string, error) {
 	f, err := os.CreateTemp("", "hyfae-rtc-*")
 	if err != nil {
@@ -249,8 +272,20 @@ func (m *Manager) drainTransfer(ctx context.Context, fs *fetchSession, sha256sum
 		case fr := <-fs.frames:
 			switch fr.Type {
 			case FrameOK:
+				if want >= 0 {
+					return path, errors.New("rtc: second OK frame mid-transfer")
+				}
+				if fr.Size < 0 || fr.Size > maxFetchBytes {
+					return path, fmt.Errorf("rtc: OK size %d out of range", fr.Size)
+				}
 				want = fr.Size
 			case FrameData:
+				if want < 0 {
+					return path, errors.New("rtc: DATA before OK — server must state the size first")
+				}
+				if got+int64(len(fr.Data)) > want {
+					return path, fmt.Errorf("rtc: oversized: OK promised %d bytes, DATA runs past %d", want, want)
+				}
 				if first {
 					first = false
 					if !firstByte.Stop() {
