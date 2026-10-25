@@ -27,6 +27,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:frontend/l10n/generated/app_localizations.dart';
 import 'package:frontend/modules/profile/network_map_screen.dart';
 import 'package:frontend/modules/profile/profile_editor_screen.dart';
 import 'package:frontend/modules/profile/profile_screen.dart';
@@ -38,6 +39,7 @@ import 'package:frontend/modules/twitter/widgets/twitter_post_card.dart';
 import 'package:frontend/shared/providers/backfill_status_provider.dart';
 import 'package:frontend/shared/providers/pinned_tags_provider.dart';
 import 'package:frontend/shared/theme/hyfae_tokens.dart';
+import 'package:frontend/src/app/first_run_tour.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -948,6 +950,114 @@ void _expectTabLabelsReadable(WidgetTester tester, {required String where}) {
           'name — mid-word, with no ellipsis to admit it, under a selection '
           'indicator painted into the same clipped space',
     );
+  }
+}
+
+/// The first-run tour (user-testing ticket 06), mounted the way `app.dart`
+/// mounts it on a first run.
+///
+/// This is the one surface whose entire content is a display-size heading plus
+/// one sentence, so it is where the longer locale is BOTH longest and largest —
+/// and it is a claim `test/` cannot make: a widget test draws every glyph as the
+/// 1em Ahem square, so a fit assertion there is arithmetic in a fake font
+/// ([_expectTabLabelsReadable] records what that cost once, on copy that was then
+/// trimmed to fit a face nobody ships).
+Future<void> _pumpTour(
+  WidgetTester tester, {
+  required String locale,
+  Size size = const Size(390, 844),
+}) async {
+  SharedPreferences.setMockInitialValues(<String, Object>{
+    'app_locale_preference': locale,
+  });
+  await tester.binding.setSurfaceSize(size);
+  await pumpLocalizedApp(
+    tester,
+    const FirstRunTour(),
+    // The last page opens the standing interest picker, whose options come from
+    // these two reads. Answered rather than empty: a shot of a blank
+    // questionnaire reviews the fixture, not the page.
+    responses: <String, Map<String, Object?>>{
+      'post.trendingTags': <String, Object?>{
+        'tags': <Object?>[
+          <String, Object?>{'tag': 'mycology', 'count': 4},
+        ],
+      },
+      'post.tagCounts': <String, Object?>{
+        'tags': <Object?>[
+          <String, Object?>{'tag': 'fermentation', 'count': 12},
+          <String, Object?>{'tag': 'mycology', 'count': 30},
+        ],
+      },
+    },
+    appTheme: true,
+    outerWrap: (Widget app) => RepaintBoundary(key: _shotRootKey, child: app),
+  );
+  await _settle(tester);
+}
+
+/// The page's primary action, inside the frame.
+///
+/// On every other surface in this file "nothing overflowed" would be the same
+/// assertion, because a list row that does not fit throws and [_capture] fails on
+/// the pending exception. The tour's body is a `SingleChildScrollView`: it
+/// absorbs an over-tall column into a scrollable one, paints nothing ugly, and
+/// leaves "Continue" below the fold on a phone that does not scroll by itself. So
+/// the button's rect is measured, per page, rather than inferred from the absence
+/// of an error.
+void _expectActionOnScreen(
+  WidgetTester tester,
+  Size frame, {
+  required String where,
+}) {
+  final Rect action = tester.getRect(find.byType(FilledButton));
+  expect(
+    action.bottom,
+    lessThanOrEqualTo(frame.height),
+    reason:
+        'the tour\'s primary action is below the fold at $where — a tour whose '
+        'Continue button needs a scroll nobody asked for is a tour that ends at '
+        'page one for whoever does not scroll',
+  );
+  expect(
+    action.right,
+    lessThanOrEqualTo(frame.width),
+    reason: 'the action is cut off at the right edge at $where',
+  );
+}
+
+/// Captures the tour page by page and stops on the last one.
+///
+/// The `find` before every capture is the part that matters: a shot of the wrong
+/// page is a PNG of something else with a filename claiming this one, which is
+/// the failure this file has already been bitten by once (the action-stack shot
+/// that photographed post cards).
+Future<void> _captureTourPages(
+  WidgetTester tester, {
+  required AppLocalizations l10n,
+  required Size frame,
+  required String suffix,
+}) async {
+  const List<String> names = <String>['key', 'relay', 'feed', 'tags'];
+  final List<String> titles = <String>[
+    l10n.firstRunTourKeyTitle,
+    l10n.firstRunTourRelayTitle,
+    l10n.firstRunTourFeedTitle,
+    l10n.firstRunTourTagsTitle,
+  ];
+  for (int page = 0; page < titles.length; page++) {
+    expect(
+      find.text(titles[page]),
+      findsOneWidget,
+      reason:
+          'tour page ${page + 1} must be the one on screen before it is '
+          'captured',
+    );
+    _expectActionOnScreen(tester, frame, where: '$suffix page ${page + 1}');
+    await _capture(tester, 'tour_${names[page]}$suffix');
+    if (page == titles.length - 1) return;
+    await tester.tap(find.text(l10n.firstRunTourNext));
+    await _settle(tester);
   }
 }
 
@@ -1960,5 +2070,58 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(280, 600));
     await _settle(tester);
     _expectTabLabelsReadable(tester, where: 'profile cs, 280dp');
+  });
+
+  testWidgets('first-run tour: the four pages, and the picker on the last', (
+    tester,
+  ) async {
+    // Four pages of the largest type in the app, and the only pages whose whole
+    // job is one sentence. The widget test over this surface can say the copy is
+    // right and the flag is written; only here can anything say the sentence
+    // arrives in one piece.
+    final AppLocalizations l10n = await AppLocalizations.delegate.load(
+      const Locale('en'),
+    );
+    const Size frame = Size(390, 844);
+    await _pumpTour(tester, locale: 'en', size: frame);
+    await _captureTourPages(tester, l10n: l10n, frame: frame, suffix: '');
+
+    // The act the tour is required to end on, and the seam it opens. The sheet
+    // itself already has an artifact (`interest_picker_sheet.png`); what is
+    // photographed here is the tour's own last page under it, and what is
+    // asserted is that the tour opens THE picker rather than a tour-sized copy of
+    // one — the difference between a pin that reaches Home and a dead end.
+    await tester.tap(find.text(l10n.firstRunTourTagsAction));
+    await _settle(tester);
+    expect(
+      find.byType(InterestPickerSheet),
+      findsOneWidget,
+      reason: 'the last page must open the standing interest picker',
+    );
+    await _capture(tester, 'tour_tags_picker');
+  });
+
+  testWidgets('first-run tour in Czech, and the worst-case pair', (
+    tester,
+  ) async {
+    // Its own mount, not a second half of the English test: the locale is a boot
+    // preference and every locale shot here pumps from a clean binding (see
+    // 'profile in Czech' for what re-pumping after a route costs).
+    final AppLocalizations cs = await AppLocalizations.delegate.load(
+      const Locale('cs'),
+    );
+    const Size frame = Size(390, 844);
+    await _pumpTour(tester, locale: 'cs', size: frame);
+    await _captureTourPages(tester, l10n: cs, frame: frame, suffix: '_cs');
+
+    // The pair no other artifact photographs — the longer locale at the
+    // doctrine's narrowest width — on the surface with the widest copy beside the
+    // largest type, where "Skip" and "Continue" share one row. Numbers and one
+    // artifact: [_capture] fails on the flex overflow this pairing is prone to.
+    const Size narrow = Size(280, 600);
+    await tester.binding.setSurfaceSize(narrow);
+    await _settle(tester);
+    _expectActionOnScreen(tester, narrow, where: 'tour cs, 280dp');
+    await _capture(tester, 'tour_tags_cs_280');
   });
 }

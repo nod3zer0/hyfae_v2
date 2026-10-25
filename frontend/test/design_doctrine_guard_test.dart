@@ -104,10 +104,12 @@ final RegExp _statusHue = RegExp(
 /// `grep -rn --include='*.dart' --exclude=hyfae_tokens.dart \`
 ///  `--exclude=app_theme.dart 'fontSize:' lib | sed 's/^[^:]*:[0-9]*://' \`
 ///  `| grep -vE '^[[:space:]]*(//|\*)' | grep -o 'fontSize:' | wc -l`
-// 287, measured by the command above after the network-map pass moved
-// the map's three raw literals (self 12, relay-host 10, error-copy 13)
-// onto HyfaeText — the first pass to spend the ratchet downward.
-const int _maxFontSizeLiterals = 287;
+// 286, measured by the command above after the first-run tour pass renamed
+// the boot gate (`onboarding_screen.dart` → `boot_waiting_screen.dart`) and
+// moved its heading off `fontSize: 32` onto `HyfaeText.display`. Re-measured
+// rather than computed as 287 - 1, and for the second time the two agree,
+// which is what a healthy instrument looks like.
+const int _maxFontSizeLiterals = 286;
 
 /// The floor, as a ratchet: `fontSize:` literals below 11px outside the token
 /// files. May only shrink.
@@ -169,7 +171,14 @@ const int _maxSubFloorFontSizeSites = 58;
 /// command skip comment lines exactly like the test does, so the
 /// number in the constant and the number the test prints are the
 /// same measurement.
-const int _maxMaterialPaletteUses = 72;
+///
+/// 68, re-measured by that same command after the first-run tour pass renamed
+/// the boot gate (`onboarding_screen.dart` → `boot_waiting_screen.dart`) and put
+/// its four raw hues — black page, greenAccent hub glyph, white wordmark,
+/// greenAccent spinner — onto `HyfaeTokens`. The measurement and the arithmetic
+/// agree here, which is the point: a constant moved by what the tree holds, not
+/// by what the pass remembers deleting.
+const int _maxMaterialPaletteUses = 68;
 
 /// Collects every .dart file under lib/, excluding nothing: generated
 /// files are under lib/l10n/generated/ and are checked too (they are

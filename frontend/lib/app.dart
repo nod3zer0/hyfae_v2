@@ -10,12 +10,14 @@ import 'modules/twitter/twitter_feed_screen.dart';
 import 'modules/wiki/wiki_home_screen.dart';
 import 'shared/engine_provider.dart';
 import 'shared/l10n/locale_provider.dart';
+import 'shared/providers/first_run_tour_provider.dart';
 import 'shared/theme/app_theme.dart';
 import 'src/app/account_gate.dart';
 import 'src/app/app_control.dart';
+import 'src/app/boot_waiting_screen.dart';
 import 'src/app/bootstrap.dart';
 import 'src/app/engine_init_failed_screen.dart';
-import 'src/app/onboarding_screen.dart';
+import 'src/app/first_run_tour.dart';
 import 'src/app/recovery_phrase_screen.dart';
 import 'src/core/contracts/account_reasons.dart';
 import 'src/core/ffi/hyfae_engine.dart';
@@ -66,6 +68,14 @@ class _HyfaeAppState extends ConsumerState<HyfaeApp> {
   /// unprompted once, at the moment it was created, and never again on its own
   /// initiative (ticket 05).
   bool _createdAccount = false;
+
+  /// Set for the rest of this run once the create flow's recovery-phrase screen
+  /// was acknowledged, and it exists for one reason: the first-run tour
+  /// (ticket 06) treats that screen as its own page one, so the tour must not
+  /// open with a second page about the same key. Any other way in - an unlock, a
+  /// restore - leaves this false, and those readers do get the key page, because
+  /// nobody has shown them that sentence yet.
+  bool _phrasePageShown = false;
 
   @override
   void initState() {
@@ -155,13 +165,20 @@ class _HyfaeAppState extends ConsumerState<HyfaeApp> {
         usingMockEngine: _usingMockEngine,
         initFailure: _initFailure,
         createdAccount: _createdAccount,
+        phrasePageShown: _phrasePageShown,
         retrying: _retrying,
         // The bug screen's retry is the same probe the app booted with: no
         // credentials, because that screen speaks about a node that refused for
         // a reason the reader cannot type an answer to.
         onRetry: () => _boot(),
         onBoot: (BootRequest account) => _boot(account: account),
-        onRecoveryAcknowledged: () => setState(() => _createdAccount = false),
+        // The acknowledgement ends the phrase screen and, in the same frame,
+        // hands the reader to the first-run tour - which does not repeat the
+        // phrase page it just followed (ticket 06).
+        onRecoveryAcknowledged: () => setState(() {
+          _createdAccount = false;
+          _phrasePageShown = true;
+        }),
       ),
     );
   }
@@ -184,6 +201,7 @@ class _HyfaeMaterialApp extends ConsumerWidget {
     this.usingMockEngine = false,
     this.initFailure,
     this.createdAccount = false,
+    this.phrasePageShown = false,
     this.retrying = false,
     required this.onRetry,
     required this.onBoot,
@@ -198,6 +216,11 @@ class _HyfaeMaterialApp extends ConsumerWidget {
   /// True when the boot that produced the engine created this device's account;
   /// see [HyfaeApp.createdAccount].
   final bool createdAccount;
+
+  /// True when this run has already shown the create flow's recovery-phrase
+  /// screen, which the first-run tour counts as its own page one; see
+  /// [_HyfaeAppState._phrasePageShown].
+  final bool phrasePageShown;
   final bool retrying;
   final Future<void> Function() onRetry;
 
@@ -236,6 +259,26 @@ class _HyfaeMaterialApp extends ConsumerWidget {
       onRetry: onRetry,
       retrying: retrying,
     );
+  }
+
+  /// What a running node shows: the first-run tour the first time this device
+  /// uses it (user-testing ticket 06), the shell every time after.
+  ///
+  /// The order is not interchangeable, and this line is the whole reason the tour
+  /// is not mounted above the identity read: its last page asks the reader to pin
+  /// two tags, and the picker's options come from a live node. A reader met by
+  /// the tour while the node was still booting would be handed an empty
+  /// questionnaire.
+  ///
+  /// The `null` case is why [firstRunTourProvider] carries three answers rather
+  /// than two: the stored flag lands a frame or two after this builds, and reading
+  /// "the store has not answered" as "never shown" would flash the tour in front
+  /// of every returning reader on the way in.
+  Widget _afterIdentity(WidgetRef ref) {
+    final bool? tourSeen = ref.watch(firstRunTourProvider);
+    if (tourSeen == null) return const BootWaitingScreen();
+    if (tourSeen) return const _NavigationShell();
+    return FirstRunTour(phrasePageShown: phrasePageShown);
   }
 
   @override
@@ -328,8 +371,8 @@ class _HyfaeMaterialApp extends ConsumerWidget {
           : createdAccount
           ? RecoveryPhraseScreen(onDone: onRecoveryAcknowledged)
           : identityState.when(
-              data: (identity) => const _NavigationShell(),
-              loading: () => const OnboardingScreen(),
+              data: (identity) => _afterIdentity(ref),
+              loading: () => const BootWaitingScreen(),
               error: (err, st) => Builder(
                 builder: (BuildContext context) {
                   // Captured before the identity retry callback runs; the error

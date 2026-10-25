@@ -8,6 +8,7 @@ import '../../shared/engine_provider.dart';
 import '../../shared/l10n/locale_provider.dart';
 import '../../shared/l10n/locale_resolver.dart';
 import '../../shared/theme/app_theme.dart';
+import '../../src/app/first_run_tour.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import '../../src/core/ffi/identity_mode_seam.dart';
 import '../profile/profile_editor_screen.dart';
@@ -185,6 +186,10 @@ class SettingsScreen extends StatelessWidget {
           _SettingsSection(
             title: l10n.settingsSectionAbout,
             children: <Widget>[
+              // Ticket 06: the tour is skippable, so the explanation has to be
+              // reachable again by whoever skipped it - and by whoever is handed
+              // the phone mid-tour and cannot ask where the pages went.
+              const _FirstRunTourTile(),
               ListTile(
                 leading: const Icon(Icons.info_outline, color: HyfaeColors.textDim),
                 title: Text(l10n.settingsVersionTitle),
@@ -211,6 +216,37 @@ class SettingsScreen extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// The replay row for the first-run tour (user-testing ticket 06).
+///
+/// A push rather than a write to the tour's stored flag: this screen is a route
+/// ABOVE the app's `home`, so a flag write would render the tour underneath this
+/// one and let the reader discover it only on the way back. Pushed, the row
+/// behaves like every other row here, and the tour's own finish pops it - the
+/// same call that ends a first-run visit by swapping `home` for the shell.
+///
+/// The replayed run keeps its key page (unlike the run that follows a create,
+/// where the recovery-phrase screen was that page a minute earlier): a reader
+/// coming back for this is usually the one asking where their key lives.
+class _FirstRunTourTile extends StatelessWidget {
+  const _FirstRunTourTile();
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    return ListTile(
+      leading: const Icon(Icons.replay_outlined, color: HyfaeColors.accent),
+      title: Text(l10n.settingsFirstRunTitle),
+      subtitle: Text(l10n.settingsFirstRunSubtitle),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () {
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(builder: (_) => const FirstRunTour()),
+        );
+      },
     );
   }
 }

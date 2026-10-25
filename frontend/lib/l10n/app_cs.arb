@@ -931,5 +931,19 @@
   "accountLogOutConfirmBody": "Uzel se zastaví a aplikace se vrátí na obrazovku odemčení. Klíč zůstane na tomhle zařízení zamčený, nic se nemaže a tá heslová fráze ho otevře znovu.",
   "accountLoggingOut": "Zavírám uzel",
   "accountLegacyRow": "Prohlížeč pořád drží nezamčený klíč",
-  "accountLegacyRowBody": "Klíč v {store} je starší než zamčené účty a pořád tam leží jako prostý text. Tahle verze za něj podepisovat nebude a nemaže ho: až budeš mít záchrannou frázi uloženou, smažeš ho jen ty."
+  "accountLegacyRowBody": "Klíč v {store} je starší než zamčené účty a pořád tam leží jako prostý text. Tahle verze za něj podepisovat nebude a nemaže ho: až budeš mít záchrannou frázi uloženou, smažeš ho jen ty.",
+  "firstRunTourSkip": "Přeskočit",
+  "firstRunTourNext": "Pokračovat",
+  "firstRunTourPageIndicator": "Strana {current} ze {total}",
+  "firstRunTourKeyTitle": "Tvůj klíč je tvůj účet",
+  "firstRunTourKeyBody": "Tenhle účet nemá žádný e-mail ani odkaz na obnovení - záchranná fráze na obrazovce Účet je přímo tahle identita, a když ji ztratíš, přijdeš i o příspěvky, hodnocení a historii důvěry.",
+  "firstRunTourRelayTitle": "Relay čte za tebe",
+  "firstRunTourRelayBody": "Tvoje sledování i příspěvky se publikují na relaye a aplikace čte i z několika relayů, které provozují jiní lidé - obsah tedy putuje mezi relayi, ne přes náš server.",
+  "firstRunTourFeedTitle": "Feed, který si řídíš",
+  "firstRunTourFeedBody": "Dva lidé na stejném relayi uvidí záměrně jiné stránky: hodnocení, štítky i úrovně ověření příspěvků se počítají pro každého čtenáře zvlášť, takže nikdo nerozhoduje za všechny, co je pravda a co stojí za to zobrazit.",
+  "firstRunTourTagsTitle": "Vyber si dva štítky na začátek",
+  "firstRunTourTagsBody": "Domov si připne všechno, co vybereš, aby první feed nebyl prázdný - měnit to pak kdykoli můžeš v prohlížeči štítků.",
+  "firstRunTourTagsAction": "Vybrat štítky",
+  "settingsFirstRunTitle": "Spustit úvod znovu",
+  "settingsFirstRunSubtitle": "Stránky, které tahle aplikace ukáže při prvním spuštění: co je to tvůj klíč, jak za tebe čte relay, a proč uvidí každý čtenář něco jiného."
 }
