@@ -11,10 +11,16 @@ import (
 	"github.com/ipfs/go-cid"
 
 	oldswarm "nod3zer0/hyfae-v2/backend/pkg/swarm"
-	v3swarm "nod3zer0/hyfae-v2/backend/pkg/v3/modules/swarm"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/media"
+	v3swarm "nod3zer0/hyfae-v2/backend/pkg/v3/modules/swarm"
 )
+
+// candidateQueryLimit bounds the friend-address read the candidate
+// closure performs. The webrtc leg caps its p-tag set again (16); this
+// is the ceiling on the query, generous so the leg's own ranking
+// (browser-first once the capability column lands) has a pool to rank.
+const candidateQueryLimit = 64
 
 // wireSwarm registers the real swarm module in modules (the pre-made-
 // instance pattern: override the standard manifest's entry so this
@@ -22,7 +28,13 @@ import (
 // wiring that ties the media module's Bitswap source to the live P2P
 // host. A nop2p build gets the announcing stub twin in wire_swarm_stub.go
 // instead — same signature, no P2P anywhere.
-func wireSwarm(modules map[string]module.ModuleInfo, bitswapSource *media.BitswapSource, mediaMod *media.Media) {
+//
+// Its return value is the WebRTC candidate closure (ADR 0038): the
+// who-has candidate set is this module's live friend addresses, read
+// through the module so it answers empty until the module's own
+// database exists — and the nop2p stub returns nil outright, which the
+// ladder reads as the webrtc rung declining before it is asked.
+func wireSwarm(modules map[string]module.ModuleInfo, bitswapSource *media.BitswapSource, mediaMod *media.Media) func(context.Context, string) []string {
 	swarmMod := &v3swarm.Swarm{}
 	swarmInfo := swarmMod.HyfaeModule()
 	swarmInfo.New = func() module.Module { return swarmMod }
@@ -105,4 +117,8 @@ func wireSwarm(modules map[string]module.ModuleInfo, bitswapSource *media.Bitswa
 			return nil
 		})
 	})
+
+	return func(ctx context.Context, _ string) []string {
+		return swarmMod.LivePeerPubs(ctx, candidateQueryLimit)
+	}
 }

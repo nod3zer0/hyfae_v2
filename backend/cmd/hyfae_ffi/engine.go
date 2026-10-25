@@ -365,6 +365,19 @@ func InitEngine(configJSON string) error {
 	bitswapSource := &media.BitswapSource{}
 	mediaMod := &media.Media{}
 	mediaMod.AddSource(bitswapSource)
+	// ADR 0038's direct-peer rung slots between Bitswap and HTTP: the
+	// routed P2P path outranks a fresh ICE negotiation, a peer one STUN
+	// round away outranks a hub round-trip, and HTTP stays where it has
+	// always been — every webrtc decline is that same silent walk on.
+	// Default ON for cohort builds; config.mediaWebrtc.enabled=false, or
+	// a -tags nowebrtc build (whose webrtcTierEnabled answers false
+	// whatever the config says), leaves the chain the pre-feature two
+	// rungs — absent, not disabled.
+	webrtcOn := webrtcTierEnabled(config)
+	webrtcSource := &media.WebRTCSource{}
+	if webrtcOn {
+		mediaMod.AddSource(webrtcSource)
+	}
 	mediaMod.AddSource(media.HTTPSource{})
 	// The eviction budget is a composition decision the module stays
 	// out of (SetCacheBudget exists exactly for this): without a wired
@@ -388,7 +401,7 @@ func InitEngine(configJSON string) error {
 	// and wires nothing. Same pre-made-instance pattern as the relay and
 	// follow modules above either way — this exact instance is what the
 	// engine runs.
-	wireSwarm(modules, bitswapSource, mediaMod)
+	webrtcCandidates := wireSwarm(modules, bitswapSource, mediaMod)
 
 	e, err := v3engine.New(modules,
 		v3engine.WithSigner(id.Signer),
@@ -424,6 +437,16 @@ func InitEngine(configJSON string) error {
 	// the current state events. Best-effort and logged, never
 	// boot-fatal.
 	startRelayRobustness(id.Signer.Pubkey(), store, followMod, profileMod, rendezvousMod, id.Signer)
+
+	// The relay-signaled WebRTC media tier (ADR 0038), standing after
+	// the engine like the responder it also is: its 21006 subscription
+	// dials inside a deferred goroutine (same cold-start reasoning as
+	// the wantlist responder), and its candidate view is the swarm
+	// module's live friend addresses — nil under nop2p, where the rung
+	// then declines unseen and the media walk never notices it exists.
+	if webrtcOn {
+		startWebrtcTier(id.Signer, id.Signer.Pubkey(), mediaMod, webrtcSource, webrtcCandidates, config)
+	}
 
 	purgeFirehose(id.Signer.Pubkey())
 
@@ -1583,6 +1606,16 @@ type engineConfigSpec struct {
 	// standing pump stands, so a hermetic test engine dials nothing.
 	// Production never sets it.
 	DisableBootstrapRelays bool `json:"disableBootstrapRelays"`
+	// MediaWebrtc configures ADR 0038's direct-peer media tier.
+	// An absent section or an absent enabled flag both mean the default:
+	// ON (the cohort ship posture — the runtime off-switch is this field,
+	// not a code change). StunUrls replaces the default public STUN list;
+	// an explicit empty list means host candidates only, a lab posture and
+	// not a shipping one, and TURN is not a field here because TURN does
+	// not exist in this design (no form of it — the ADR says so in
+	// writing). A -tags nowebrtc build excludes the tier outright and says
+	// so once in the boot log rather than obeying the flag.
+	MediaWebrtc *mediaWebrtcSpec `json:"mediaWebrtc"`
 	// Mnemonic is the browser tier's LEGACY plaintext key, and this build
 	// refuses it. It used to carry the identity into the engine — the worker
 	// pre-loaded it from IndexedDB because InitEngine is synchronous and cannot
@@ -1628,6 +1661,14 @@ type engineConfigSpec struct {
 	// Pubkey is the extension identity's public key when
 	// IdentityMode is "extension" (ignored otherwise).
 	Pubkey string `json:"pubkey"`
+}
+
+// mediaWebrtcSpec is the MediaWebrtc config section: three-state on/
+// off (nil = default on) plus a STUN list override. Field docs live on
+// the config struct entry above.
+type mediaWebrtcSpec struct {
+	Enabled  *bool    `json:"enabled"`
+	StunUrls []string `json:"stunUrls"`
 }
 
 // accountFor (called below, at the one place boot needs an identity) is the
@@ -1998,6 +2039,9 @@ func shutdownLocked() {
 		netSub = nil
 	}
 	netFul = nil
+	// The media signaling leg tears with the other subscriptions: it
+	// publishes through netConn, which DisconnectAll drops further down.
+	stopWebrtcTier()
 	if netBackfill != nil {
 		netBackfill.Stop()
 		netBackfill = nil

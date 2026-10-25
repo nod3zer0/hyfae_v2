@@ -74,3 +74,18 @@ channels + public STUN + permanent HTTP fallback, all verified live
   TURN rejected by the shim itself) makes native+browser one Go sourcebase.
   The window-eater risk was presented and accepted; fail-open to HTTP is
   the mitigation carried into ADR 0038.
+- 2026-10-26 (native tier landed, changes 1-7): the composition root now
+  stands the tier default-ON (`config.mediaWebrtc.enabled=false` is the
+  off-switch; `-tags nowebrtc` the build-time absence). Open questions
+  parked here for the browser pass, none blocking:
+  * Candidate view on js: `wireSwarm` stub returns nil, so the rung
+    declines unseen on wasm until 10094 ingestion gets a js path -
+    ticket 02's "peer-addr ingestion runs on js, not just announce"
+    item is exactly this closure's argument, not a nice-to-have.
+  * The capability column (`webrtc_cap` on `p2p_peer_addr`, 10094
+    `["webrtc","1"]` tag) is deliberately a follow-up change, not in
+    change 7: ranking (browser-first) is belt two over the ladder
+    order, and the who-has set is friend-capped at 16 meanwhile.
+  * Serve-path double hash (once per who-has answer, once per OPEN):
+    the ADR posture as written; if the browser tier burns CPU on a
+    pinned gallery, this is the knob to revisit first.
