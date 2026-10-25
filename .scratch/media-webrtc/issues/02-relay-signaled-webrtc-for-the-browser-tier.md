@@ -1,7 +1,10 @@
 # 02: Relay-signaled WebRTC — the browser tier's only direct transport
 
 Type: task
-Status: open — blocked on ticket 01's go and on owner decisions 1-3 in the spec.
+Status: in progress — owner decided 2026-10-25: full browser implementation
+now, not after cohort. Wire contract is docs/nips/webrtc-signaling.md
+(kind 21006), architecture ADR 0038; the signaling-subscription shape and
+the served-browser posture below stand as designed.
 Depends on: 01
 
 The WASM engine builds `-tags nop2p` (backend/Makefile:47-52): its swarm
@@ -65,3 +68,9 @@ channels + public STUN + permanent HTTP fallback, all verified live
 - 2026-10-25: opened from the owner's question; everything cited traces to
   spec.md's sources. Do not start before the cohort ships — this is the
   pre-cohort-window-eater the spec warns about.
+- 2026-10-25 (same day): the owner overrode the deferral - full browser
+  implementation now, default ON, no TURN; the pion js/wasm shim (verified
+  in module cache: RTCPeerConnection wrapper + data channels + iceServers,
+  TURN rejected by the shim itself) makes native+browser one Go sourcebase.
+  The window-eater risk was presented and accepted; fail-open to HTTP is
+  the mitigation carried into ADR 0038.

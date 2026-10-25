@@ -1,6 +1,9 @@
 # Direct P2P media over WebRTC, discovered (and signaled) over the relays
 
-Status: proposed — owner decision pending (see Decisions needed).
+Status: in progress — owner decided 2026-10-25: build now, default ON for
+the cohort, no TURN (public STUN + HTTP/Blossom fallback), full browser tier.
+Design landed as ADR 0038 + docs/nips/webrtc-signaling.md; implementation is
+the jj sequence on tickets 01-02.
 Raised 2026-10-25 by the owner: "we have yggdrasil for direct p2p media —
 can we do the same with WebRTC, using the relays as discovery (faster than
 ipfs)? Peertube does something similar."
@@ -122,6 +125,10 @@ it is "the only direct path possible".
   expected and measured, not an error state.
 
 ## Decisions needed (owner)
+
+**Decided 2026-10-25:** (1) now, full implementation incl. browser tier;
+(2) no TURN - public STUN by default, ICE failure = measured HTTP fallback;
+(3) signaling kind = 21006 (ADR 0023 row added, ADR 0038 accepted design).
 
 1. Now / after the test cohort / thesis-only (analysis without shipping)?
    The spike (ticket 01) is cheap and low-risk on the native tiers; the

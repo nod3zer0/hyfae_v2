@@ -1,7 +1,9 @@
 # 01: Spike — is go-libp2p's WebRTC transport worth a place beside YggTransport?
 
 Type: spike
-Status: open — blocked on owner decision 1 in the spec (now / after cohort / thesis-only).
+Status: unblocked 2026-10-25 (owner: build now; production transport decided
+pion-direct per ADR 0038 — the webrtc-direct column stays in the table as
+evidence, not as architecture). In progress.
 Depends on: nothing (native tiers only; touches no wire vocabulary)
 
 The spec argues feasibility; this spike produces the number the ADR would

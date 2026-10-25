@@ -30,6 +30,10 @@ One indexed answer to "which event kinds are Hyfae's own?" The reuse-NIP-by-defa
 | 21000 | `pkg/v3/network` | `KindWantList`          | A backfill want-list published to a fulfiller.     |
 | 21001 | `pkg/v3/network` | `KindFulfillmentMarker` | Marks a want-list entry as fulfilled.              |
 | 21002 | `pkg/v3/network` | `KindRelayCongestion`   | Congestion signal between relay-facing peers.      |
+| 21003 | `pkg/v3/network` | `KindHave`              | "For request R I hold these event ids" (NIP-HR phase A response). |
+| 21004 | `pkg/v3/network` | `KindFetchRequest`      | "Send me these ids over one of these transports" (NIP-HR phase B request). |
+| 21005 | `pkg/v3/network` | `KindFetchReject`       | A transport-only reject naming the transports the responder can serve. |
+| 21006 | `pkg/v3/network` | `KindMediaSignal`       | One WebRTC signaling message for one blob transfer, `p`-tagged to its recipients (ADR 0038). |
 
 Reused-but-loaded kinds that belong on the same map even though a NIP owns them: `kind:1` (posts), `kind:6` (reposts), `kind:1111` (comments), `kind:30002` (ticket 10's topic→relay signaling, per ADR 0013), and `kind:1985` (ticket 14's three-namespace flag scheme per ADR 0022 as amended — NIP-32 labels on `ugc`/`annotation`/`appreciation`).
 
@@ -41,6 +45,6 @@ Reused-but-loaded kinds that belong on the same map even though a NIP owns them:
 | 30006 | `pkg/v3/network` | `KindWatermark` | One author's per-kind publication counters for one ISO week (relay-robustness 06); the d-tag is the ISO week (`2026-W41`). |
 | 30007 | `pkg/v3/post` | `KindContextAttach` | One user's current wiki attachment on one post (ADR 0035); the d-tag is the post id. |
 
-Renumbering note: `KindMergeResponse` shipped as 8821 without a row here and silently collided with `dm.Kind` until 2026-10-22, when it moved to 8824 (the row above). That is what "add a row here, don't write a new ADR per module" is for — the collision was invisible precisely because the table was the only place either module's kind was written down.
+Renumbering note: `KindMergeResponse` shipped as 8821 without a row here and silently collided with `dm.Kind` until 2026-10-22, when it moved to 8824 (the row above). That is what "add a row here, don't write a new ADR per module" is for — the collision was invisible precisely because the table was the only place either module's kind was written down. The same invisibility, minus the collision, was how 21003/21004/21005 sat unlisted since ADR 0015/0017 while the code shipped them; their rows landed 2026-10-25 alongside 21006, found only because reserving the new number meant reading the table against the constants.
 
 Future custom kinds: add a row here, don't write a new ADR per module. A kind graduates off this table only if a NIP absorbs it, at which point the module's constant points at the NIP and the row moves to the reused-but-loaded list.

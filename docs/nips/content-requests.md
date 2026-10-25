@@ -77,7 +77,9 @@ and (b) a transport-authenticated session to `From`. Both are used; nothing else
 
 All five events are ephemeral and sit in the reserved want-list family (`2100x`).
 On parse the sender pubkey is always taken from the **event author**, never the
-payload.
+payload. The family has a sixth member, `21006`, which is *not* one of these
+five: it signals **blob** transfer over WebRTC rather than event fetch, and is
+specified in `docs/nips/webrtc-signaling.md` (ADR 0038).
 
 | kind | name | role |
 |------|------|------|
@@ -365,9 +367,13 @@ the per-identity token charge, not a count.
 - **Transport preference / tiers** map to the `Transport` enum; relay delivery uses
   `ConnectionManager.Fulfill` (to `SeenOn`), direct delivery would use
   `FulfillOn` / `resolveEndpointsOn` over a transport whose session is authenticated
-  to `From`. Only WSS has a live dialer today; yggdrasil (self-authenticating
-  addresses), libp2p, and WebRTC (bootstrapped via the stubbed `Signaler`, TURN for
-  restrictive NATs) are the follow-ups that unlock the high-budget direct tier.
+  to `From`. Only WSS has a live dialer for *event* delivery today; yggdrasil
+  (self-authenticating addresses) and libp2p remain follow-ups for the high-budget
+  direct tier. WebRTC landed since — but on the **blob** plane (kind `21006`,
+  `docs/nips/webrtc-signaling.md`, ADR 0038), and with public STUN only: TURN is
+  retired by owner decision, the HTTP/Blossom mirror is the restrictive-NAT answer.
+  The event-path `Fulfiller` does not mark `webrtc` servable, so a `21004` naming
+  it correctly degrades to the next transport.
 - The responder (`Fulfiller`: `OnDiscovery`, `OnFetch`, `RecordHave`,
   `RecordMarker`, `RecordReject`) and the requester (`Backfill`: gap detection,
   `RequestReplies`, `RecordHave`, `RecordReject`) are BackgroundServices reusing the
@@ -390,8 +396,10 @@ on the `Fulfiller` today:
   delivery to an authenticated `From` session is unbuilt** — every answer currently
   targets `SeenOn` relays, which is *stricter* than the documented relay/direct split
   (so no security gap), but the transport-tier budget rationale depends on the direct
-  tier landing. **WebRTC/TURN transports and tier budgets** do not exist — the
-  `Transport` enum is WSS/Yggdrasil/P2P/I2P/Tor, with no `TransportWebRTC`.
+  tier landing. **Tier budgets** remain planned-not-coded. Of the transports,
+  `TransportWebRTC` now exists (blob plane, kind `21006`, ADR 0038, public STUN
+  only); **TURN does not exist and none is planned** — for restrictive NATs the
+  fallback is the HTTP/mirror tier, and that posture is a decision, not a gap.
 - **Wire encoding mismatch (unresolved).** This doc specifies Nostr tag-array
   encoding (`tags`), but the code JSON-marshals each event struct into
   `Note.Content` with no `Tags`. These kinds are internal to hyfae v3 today; if they
