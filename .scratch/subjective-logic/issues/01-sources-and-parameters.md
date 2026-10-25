@@ -1,7 +1,7 @@
 # 01 - Sources and parameters (research)
 
 Type: research
-Status: open
+Status: resolved
 
 ## Question
 
@@ -76,3 +76,39 @@ unsourced magic number.
 
 - Decision context lives in `map.md` decisions 1-4 (W, E, λ feed
   them) and decision 10-11 (the dis() form).
+
+## Answer
+
+Resolved 2026-10-25. Full reference with page citations lives in
+`../sources.md`; the load-bearing results:
+
+1. **Definitions sourced**: opinion/mapping (Defs 3.1-3.3,
+   pp.24-28, W=2 forced at pp.27-28), ⊕ = evidence addition
+   (Thm 12.2, p.227 — verbatim confirmed), ABF is the
+   dependence-assuming operator and "a generalisation of the
+   dependent consensus operator" with an acknowledged hybrid
+   possibility (p.231 — this licenses the dis()-weighted blend),
+   ⊗ discounting as P_T-scaling toward u (Def 14.6, p.256),
+   multi-edge product reliability supporting the 2-hop bound
+   (Eq 14.13, p.259; Table 14.2, p.261), trust fusion (Eq 14.17,
+   p.263), ageing as λ-decay with skip form (Eq 16.5-16.6, p.293)
+   and convergence bound R_∞ = e/(1−λ) (Eq 16.8, p.294 — the book
+   citation for ticket 06's mass-side option).
+2. **Parameters**: W=2 (book-forced), E=4 (policy, two W's),
+   half-life 180 days (per-day λ = 2^(−1/180) ≈ 0.996), 1 evidence
+   unit per axis per rating, implicit endorsements same mass
+   different lean, n_min = 5 (mirrors CN's five-rating minimum).
+3. **dis(X,Y) = sign-conflict rate with Laplace smoothing**
+   (c+1)/(n+2) over agreement-axis signs of co-rated posts;
+   symmetric, bounded, leniency-robust; dependence factor 1−dis.
+4. **CN extraction done**: the bridge is 1-D matrix factorization
+   r̂ = μ+i_u+i_n+f_u·f_n with intercepts regularized 5× harder
+   than factors; note score = intercept; Post Selection Similarity
+   coalescing is the production analogue of our dependence
+   discount; the thesis-ready comparison paragraph is written in
+   sources.md §3.
+5. **Audit corrections recorded** (sources.md §4): the
+   "consensus-flavored" claim reworded (ABF = *dependent*
+   consensus); α-operator language purged — the book has no
+   partial-dependence parameter, our 1−dis hybrid must be cited as
+   "hybrid of cumulative and averaging fusion" (p.231, ref 54).

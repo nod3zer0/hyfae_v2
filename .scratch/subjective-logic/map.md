@@ -130,7 +130,10 @@ sections `sec:trust-calculation` / `sec:multi-dimensional-system` in
 
 - [01-sources-and-parameters](issues/01-sources-and-parameters.md) —
   research: page-referenced operators + W, E, λ, dis() form; the
-  verified Community Notes comparison.
+  verified Community Notes comparison. **Resolved 2026-10-25** —
+  results in [sources.md](sources.md) (all page citations, the
+  adopted parameter table, the CN comparison paragraph, audit-claim
+  verdicts incl. the α-language correction).
 - [02-evidence-representation](issues/02-evidence-representation.md) —
   store (r, w), derive the opinion; wire widened; override as
   pseudo-evidence; backfill = derivability proof.
@@ -142,11 +145,13 @@ sections `sec:trust-calculation` / `sec:multi-dimensional-system` in
   flags as fused evidence; five constants → P vs two thresholds;
   Dirichlet accrual.
 - [06-endorsement-cap-retirement](issues/06-endorsement-cap-retirement.md) —
-  `implicitTrustCap` falls out of u.
+  retire `implicitTrustCap`; the "falls out of u" claim is refuted
+  (sources.md §4.4) — decay bounds mass instead (Eq 16.8).
 - [07-wiki-synthesis-fusion](issues/07-wiki-synthesis-fusion.md) —
   discounted endorsements, rank by P, near-tie surfaces both.
 - [08-forgetting-operator](issues/08-forgetting-operator.md) —
-  continuous decay of r, w; fame6 fixed.
+  continuous decay of r, w (lazy decay ≡ per-row decay, cited to
+  Eq 16.5-16.6).
 - [09-friends-split-and-dis-stat](issues/09-friends-split-and-dis-stat.md) —
   the `dis` table; dependence-discounted friend fusion; the split
   badge; the legs table + prohibition.
