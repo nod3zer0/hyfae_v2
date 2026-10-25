@@ -1,0 +1,176 @@
+# Map: subjective logic
+
+## Notes
+
+Origin: an audit of hyfae's trust design against Jøsang's *Subjective
+Logic* (2016), run 2026-10-25 (first pass by another model, every
+claim re-verified against the code afterwards). Verdict: the design
+is *structurally* SL-aligned — bounded damped propagation, referral
+weighting, contextual per-tag trust, prior shrinkage, "absent is not
+zero" — while the opinion calculus itself (⟨b, d, u⟩, discounting,
+fusion, forgetting) is absent: every trust value is a scalar point
+estimate with hand-tuned constants. The six improvements the audit
+ranked are this effort's tickets; the owner chose to build them
+(scope "c": keystone + operator rewrites) before the mid-December
+submission, on the position that a good social network matters more
+than a minimal claim.
+
+Sources (all local, no network needed):
+
+- `~/Skola/Vysoka/muni/diplomka/books/Subjective Logic_ A Formalism
+  for Reasoning Under Uncertainty.pdf` — the book. Ticket 01 mines
+  page-referenced definitions.
+- `~/Skola/Vysoka/muni/diplomka/books/communitynotes/` — X's actual
+  open-source Community Notes repo (production scorer in
+  `scoring/src/scoring/` — `mf_core_scorer` + `mf_*` family — docs in
+  `documentation/`, 2022 paper PDF at the root). The bridge/α
+  comparison is done against these files, not against recall.
+
+One correction the verification pass made to the audit: **event-level
+double-counting is already handled.** `ingestEndorsement`
+(`backend/pkg/v3/modules/rating/endorsements.go:120-184`) keys derived
+ratings by (post, rater) with an event-id collision rule, and reposts
+resolve to the original post's id — the post-hash dedups what the
+hash can dedup. What survives is *opinion-level dependence*: distinct
+raters whose opinions are not independent (echo rings, friends in one
+bubble), which no key can dedup. That reframing is the honest shape
+of the limitation ticket text (12) and the reason the dependence
+correction (09) targets *trusted-correlated* sources, since
+trust-weighting already damps untrusted-correlated ones.
+
+Code anchors as verified this session: `wot.go:12` (the `S[a] =
+W1·t[a] + W2·W3·avg` formula), `computeTag` (`wot.go:222`), `Blend`
+(`wot.go:454`), `averageTrust` (`rating.go:680` — mean over the
+post's tags, used only to *order*), `handleFriendAgreements`
+(`rating.go:598` — individually-attributed stated stances, never
+blended, ADR 0009), moderation vote machinery (`moderation.go:136-168`:
+`voteTrustStep` 0.2, `foreignVoteScale`), implicit endorsement consts
+(`endorsements.go:49-51`: `implicitTrustCap` 0.5), check votes
+(kind 8823, `.scratch/fact-checks/issues/06`, ADR 0034), thesis
+sections `sec:trust-calculation` / `sec:multi-dimensional-system` in
+`diplomka/Fithesis4-diplomka/fi-pdflatex.tex`.
+
+## Decisions (user, grilling 2026-10-25)
+
+1. **Scope (c): build it.** Uncertainty dimension, discounting
+   rewrite, fusion replacements — implemented, not just documented.
+   "Having a good social network is very important."
+2. **Representation: evidence counts (r, w) stored, opinion derived.**
+   r = Σqᵢ, w = Σ(1−qᵢ) per (viewer, target, axis); b, d, u derived
+   at compute time with prior weight W from ticket 01; P = b + a·u is
+   the display/gating value. This is Jøsang's own dual (evidence)
+   space, not a compromise of it. Rejected: storing the triple
+   (invariant maintenance, W baked into rows, decay awkward), deriving
+   on-the-fly per read (perf).
+3. **Manual override = pseudo-evidence.** `SetTrustRequest` trust t
+   writes r = t·E, w = (1−t)·E with fixed strength E (ticket 01 picks
+   it; provisional 4 = "worth four ratings"). One storage path, no
+   consumer special cases; a hard-override column is the named
+   fallback if user testing says people mind dilution.
+4. **Single base rate a = 0.5 everywhere.** Unknown means unknown —
+   the "absent means absent, never a lying zero" principle with a
+   value. Per-tag base rates rejected for this effort (population
+   prior inside a first-person view) and fogged.
+5. **Wire format widened, no backward compatibility.** App unreleased;
+   `SelfVector` entries (one float per axis/target) become (r, w);
+   `IngestBulk` follows. Legacy means carry no counts and are not
+   translated — nodes recompute from local `post_rating` history.
+   Backfill doubles as the derivability proof (thesis claim).
+6. **Flag/wiki/endorsement constants become structure; re-tune by
+   intent.** Old constants were hand-picked, never user-validated, so
+   they are not sacred — but every fixture verdict flip needs a
+   one-line justification, intents (scenario's *should*) must pass,
+   and no expectation edits go silent.
+7. **Cross-tag trust composition: mean of P over the post's tags.**
+   SL models no context, so this is a free modeling choice; mean
+   preserves the friend-list ordering users have seen. Min-of-P is
+   the named pessimistic alternative.
+8. **Friends-split: badge in post view/compass only; the
+   individually-attributed list stays untouched.** ADR 0009 holds:
+   the badge aggregates the *reader's own perception of conflict*
+   among real stated stances, never predicts anyone. Feed-row variant
+   is a deferrable follow-up (fog).
+9. **Forgetting: continuous decay of r, w** (λ from ticket 01),
+   applied at read time; windowed decay rejected (cliff), fogged.
+   Fixes the fame6 finding (claims persist across windows).
+10. **Dependence: pragmatic first-person correction (scope c′), not
+    the formal operator.** α := 1 − mutual-disagreement-rate between
+    two raters, from co-rated history, when co-ratings ≥ a floor
+    ticket 01 picks; below the floor, independence (today's behavior
+    — the correction only bites where data exists). Dependent
+    evidence contributes its mass once (down-weighted second
+    voice). The formal dependent-opinion consensus operator with
+    estimated α-matrices stays thesis-only future work.
+11. **The legs table, and the prohibition.** One shared statistic
+    `dis(X, Y)` — mutual disagreement over co-rated posts — symmetric;
+    consumers differ only by which legs they plug: (rater, rater) →
+    dependence down-weighting in every fusion and the prominent-check
+    cross-camp requirement; (author, rater) → author feedback state;
+    (self, rater) → display flavor ("your usual dissenter approves").
+    **`(self, ·)` never enters evidence weights** — agreement with the
+    viewer is an echo amplifier, disagreement a contrarian amplifier;
+    trust weights testimony, `dis` only counts independent voices.
+12. **Community Notes: tally-side bridge + author feedback (a+c);
+    dissent exposure (b) fogged** — it fights the trust-ranked feed
+    and can't be user-tested before December. X's production
+    mechanism (matrix factorization over millions of anonymous
+    raters) is compared in the thesis as a second, independent answer
+    to the α problem; hyfae's friend graph lets the simple heuristic
+    stand where X needs learned embeddings.
+13. **hyfsim is the validation venue** — personas on the real WoT with
+    the SL operators, astroturf + trusted-dissenter scenarios,
+    before/after figure; testing-first framing, thesis artifact as
+    dividend.
+14. **Ticket home:** this directory, wayfinder map format; display
+    surfaces for confidence/u stay owned by
+    `.scratch/transparency-and-confidence` (cross-linked, not
+    re-litigated).
+
+## Tickets
+
+- [01-sources-and-parameters](issues/01-sources-and-parameters.md) —
+  research: page-referenced operators + W, E, λ, dis() form; the
+  verified Community Notes comparison.
+- [02-evidence-representation](issues/02-evidence-representation.md) —
+  store (r, w), derive the opinion; wire widened; override as
+  pseudo-evidence; backfill = derivability proof.
+- [03-discounting-rewrite](issues/03-discounting-rewrite.md) — Term 2
+  discounts toward uncertainty and fuses; the W-constants fall out.
+- [04-adr-trust-as-evidence](issues/04-adr-trust-as-evidence.md) —
+  ADR 0038, written before 02 lands.
+- [05-flag-fusion-and-tier-retune](issues/05-flag-fusion-and-tier-retune.md) —
+  flags as fused evidence; five constants → P vs two thresholds;
+  Dirichlet accrual.
+- [06-endorsement-cap-retirement](issues/06-endorsement-cap-retirement.md) —
+  `implicitTrustCap` falls out of u.
+- [07-wiki-synthesis-fusion](issues/07-wiki-synthesis-fusion.md) —
+  discounted endorsements, rank by P, near-tie surfaces both.
+- [08-forgetting-operator](issues/08-forgetting-operator.md) —
+  continuous decay of r, w; fame6 fixed.
+- [09-friends-split-and-dis-stat](issues/09-friends-split-and-dis-stat.md) —
+  the `dis` table; dependence-discounted friend fusion; the split
+  badge; the legs table + prohibition.
+- [10-check-votes-across-the-divide](issues/10-check-votes-across-the-divide.md) —
+  bridge-weighted check tallies; cross-camp prominent tier; author
+  feedback state.
+- [11-hyfsim-validation](issues/11-hyfsim-validation.md) — personas on
+  the SL engine; before/after figure.
+- [12-thesis-text-pass](issues/12-thesis-text-pass.md) — positioning,
+  dependence limitation, future work, figure in.
+
+## Fog (deliberately not built here)
+
+- **Dissent exposure**: X's coverage step — feed deliberately surfaces
+  checks your WoT disagrees with, to *generate* bridge data
+  (`documentation/contributing/diversity-of-perspectives.md` describes
+  the incentive). Real design debate with the trust-ranked feed;
+  needs user testing this cycle can't run.
+- **Per-tag base rates** (population prior vs first-person view —
+  thesis paragraph, ticket 12).
+- **Windowed decay** (rejected for the cliff; λ-continuous stands in).
+- **The formal dependent-opinion fusion operator** with estimated
+  α-matrices (multi-hop, sparse-data regime) — future work, cited
+  against ticket 01's sources.
+- **α beyond the heuristic** (embedding-style estimators à la X's
+  matrix factorization).
+- **Feed-row friends-split badge** (rides 09's computation).
