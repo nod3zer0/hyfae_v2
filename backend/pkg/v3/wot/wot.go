@@ -364,7 +364,7 @@ func (e *WoTEngine) computeTag(tag string) map[string]ScoredOpinion {
 			continue
 		}
 		for nodeID, reported := range peerRow {
-			fused[nodeID] = fused[nodeID].Add(discount(trust, reported))
+			fused[nodeID] = fused[nodeID].Add(Discount(trust, reported))
 		}
 	}
 
@@ -376,7 +376,7 @@ func (e *WoTEngine) computeTag(tag string) map[string]ScoredOpinion {
 	return result
 }
 
-// discount is Def 14.6's uncertainty-favouring trust discounting (p.256)
+// Discount is Def 14.6's uncertainty-favouring trust discounting (p.256)
 // in evidence space: a peer the owner holds trust opinion ⟨bT, dT, uT⟩
 // about reports ⟨b, d, u⟩ and contributes
 //
@@ -386,10 +386,21 @@ func (e *WoTEngine) computeTag(tag string) map[string]ScoredOpinion {
 // of Eq 3.11 under the shared prior W = 2) so fusing is count addition.
 // A peer the owner has no trust in (bT = 0) contributes exactly nothing.
 // The u′ = 0 corner is unreachable from finite counts (uT, u > 0
-// always), but guarded for completeness.
-func discount(trust, reported Evidence) Evidence {
-	b, d, u := reported.Opinion()
+// always), but guarded for completeness. Exported: moderation's label
+// tally and both vote modules' foreign-vote accrual discount incoming
+// testimony the same way (ticket 05).
+func Discount(trust, reported Evidence) Evidence {
 	bT, dT, uT := trust.Opinion()
+	return DiscountOpinion(bT, dT, uT, reported)
+}
+
+// DiscountOpinion is Discount for a trust position held as an opinion
+// ⟨bT, dT, uT⟩ rather than stored counts — callers whose trust view is
+// composed in opinion space (the module's fused GetOpinion reads:
+// b = P − a·u recovers b exactly under the engine's base rate) have no
+// unique counts to hand. Same Def 14.6 arithmetic.
+func DiscountOpinion(bT, dT, uT float64, reported Evidence) Evidence {
+	b, d, u := reported.Opinion()
 	bp := bT * b
 	dp := bT * d
 	up := dT + uT + bT*u

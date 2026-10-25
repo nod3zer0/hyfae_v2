@@ -339,37 +339,35 @@ func TestCommunity_CheckVotesTierNotesPerViewer(t *testing.T) {
 		t.Fatalf("eve's verdict = %+v, want prominent at 1 (own vote, weight 1)", list.Notes[0])
 	}
 
-	// Accrual on carol's node: her agree moved bob's fn:fact-checking
-	// standing a full step (global and per-tag), and her own skill a
-	// skill step. Steps accrue as lean at OverrideMass 4 and GetScore
-	// projects to P, so a lean of 0.2 shows as 1.8/6 and 0.1 as 1.4/6
-	// (ADR 0038 interim semantics — ticket 05 retunes the accrual).
+	// Accrual on carol's node (ticket 05's Dirichlet accrual): her agree
+	// adds a full unit on bob's fn:fact-checking standing (global and
+	// per-tag — {r: 1}, P = 2/3) and practice testimony on her own
+	// skill ({r: 0.5}, P = 0.6).
 	engineC, err := wot.Rehydrate(ctx, carol.store.WoT())
 	if err != nil {
 		t.Fatalf("rehydrate carol's graph: %v", err)
 	}
-	if s, _ := engineC.GetScore("fn:fact-checking", bob.pubkey()); math.Abs(s-(0.2*4+1)/6) > 1e-9 {
-		t.Fatalf("bob's global axis on carol's node = %v, want P(lean 0.2) = 1.8/6", s)
+	if s, _ := engineC.GetScore("fn:fact-checking", bob.pubkey()); math.Abs(s-2.0/3.0) > 1e-9 {
+		t.Fatalf("bob's global axis on carol's node = %v, want P({r: 1}) = 2/3", s)
 	}
-	if s, _ := engineC.GetScore("fn:fact-checking:golang", bob.pubkey()); math.Abs(s-(0.2*4+1)/6) > 1e-9 {
-		t.Fatalf("bob's per-tag axis on carol's node = %v, want P(lean 0.2) = 1.8/6", s)
+	if s, _ := engineC.GetScore("fn:fact-checking:golang", bob.pubkey()); math.Abs(s-2.0/3.0) > 1e-9 {
+		t.Fatalf("bob's per-tag axis on carol's node = %v, want P({r: 1}) = 2/3", s)
 	}
-	if s, _ := engineC.GetScore("fn:fact-checking", carol.pubkey()); math.Abs(s-(0.1*4+1)/6) > 1e-9 {
-		t.Fatalf("carol's own skill axis = %v, want P(lean 0.1) = 1.4/6", s)
+	if s, _ := engineC.GetScore("fn:fact-checking", carol.pubkey()); math.Abs(s-0.6) > 1e-9 {
+		t.Fatalf("carol's own skill axis = %v, want P({r: 0.5}) = 0.6", s)
 	}
-	// On dave's node the same vote moved bob a SCALED step: dave's
-	// overall standing toward carol (lean 0.6 at OverrideMass 4)
-	// projects to P = 3.4/6, which scales the step — and the accrued
-	// lean reads back as P too. eve's vote applied nothing (no overall
-	// trust to open the gate).
+	// On dave's node the same vote lands as DISCOUNTED evidence: dave's
+	// overall standing toward carol (FromLean(0.6, 4): ⟨0.4, 4/15, 1/3⟩)
+	// discounts her unit agreement (⟨1/3, 0, 2/3⟩) to b′ = 2/15, u′ =
+	// 13/15 ⇒ r′ = 4/13 → P = 17/30 ≈ 0.5667. eve's vote applied
+	// nothing — no overall trust, the discount zeroes it outright (the
+	// old scaled-step gate retired with ticket 05).
 	engineD, err := wot.Rehydrate(ctx, dave.store.WoT())
 	if err != nil {
 		t.Fatalf("rehydrate dave's graph: %v", err)
 	}
-	scaledLean := 0.2 * (0.5 + (0.6*4+1)/6/2) // checkVoteTrustStep · foreignVoteScale(trustP)
-	wantScaled := (scaledLean*4 + 1) / 6
-	if s, _ := engineD.GetScore("fn:fact-checking", bob.pubkey()); math.Abs(s-wantScaled) > 1e-9 {
-		t.Fatalf("bob's global axis on dave's node = %v, want %v (scaled by foreign trust, projected)", s, wantScaled)
+	if s, _ := engineD.GetScore("fn:fact-checking", bob.pubkey()); math.Abs(s-17.0/30.0) > 1e-9 {
+		t.Fatalf("bob's global axis on dave's node = %v, want the discounted 17/30 (≈0.5667)", s)
 	}
 
 	// The post itself is untouched (ADR 0034's hard rule): it still

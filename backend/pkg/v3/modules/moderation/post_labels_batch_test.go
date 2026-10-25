@@ -24,8 +24,11 @@ func TestModeration_PostLabelsBatchMatchesSingle(t *testing.T) {
 	alice.handle(t, "post", "create", post.CreateRequest{Content: "first", Tags: []string{"golang"}}, &one)
 	alice.handle(t, "post", "create", post.CreateRequest{Content: "second", Tags: []string{"golang"}}, &two)
 
-	// Alice trusts bob; carol stays a stranger.
-	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: bob.pubkey(), Score: 0.8}, nil)
+	// Alice trusts bob; carol stays a stranger. Ticket-05 note: the
+	// lone-flag apply anchor is the 0.9 override under fusion (P = 0.6
+	// at the apply cut — see TestModeration_WeightedTallyTiers); at the
+	// old 0.8 the same history would only prompt.
+	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: bob.pubkey(), Score: 0.9}, nil)
 
 	// Both posts carry a trusted flag; the first also carries a
 	// stranger's, which must not reach the applied tier.

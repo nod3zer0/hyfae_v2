@@ -891,6 +891,18 @@ func (r *Rating) ApplyTaggedTrust(ctx context.Context, tag, target string, score
 	return r.applyTrust(ctx, st, tag, target, wot.FromLean(score, wot.OverrideMass))
 }
 
+// ApplyTaggedEvidence is ApplyTaggedTrust for an evidence-bearing
+// write: moderation's and community's vote-driven accruals carry real
+// (r, w) counts now (ticket 05 — a vote is testimony, so an agree adds
+// r and a disagree adds w instead of stepping a lean), and the
+// lean-styled seam cannot carry them without re-rewriting the history.
+// Same live-write path: engine sync, persistence, recalculation, and
+// the debounced trust-share broadcast keep riding it.
+func (r *Rating) ApplyTaggedEvidence(ctx context.Context, tag, target string, ev wot.Evidence) error {
+	st := r.snapshot()
+	return r.applyTrust(ctx, st, tag, target, ev)
+}
+
 func (r *Rating) handleTrust(_ context.Context, req TrustRequest) (TrustResponse, error) {
 	st := r.snapshot()
 	score, found := st.engine.GetScore(req.Tag, req.Person)

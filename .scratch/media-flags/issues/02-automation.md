@@ -88,3 +88,15 @@ needs to bite the home timeline too; per-tag exclusion is
 deliberately off-topic's lever alone. If the hash automation wants
 tag-scoped spam exclusion, that is a new effect value, not a change
 to hide.
+
+## Cross-reference (2026-10-25, subjective-logic ticket 05)
+
+"Trusted flag" is no longer a 0.1-P trust floor per flagger (the old
+`flagThreshold`): the tally is fused evidence per (post, value) —
+each flag discounted by the reader's trust opinion of the flagger and
+count-fused across flaggers — and the automation fires when the fused
+opinion's P passes the apply cut (0.6), the prompt at 0.55. See
+`.scratch/subjective-logic/issues/05-flag-fusion-and-tier-retune.md`.
+Reader-facing rule this ticket relies on is unchanged: untrusted
+flags never exclude. The trust-aware "one strong trust carries a lone
+flag" anchor is the 0.9 override (exactly the apply cut) now.

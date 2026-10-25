@@ -1,7 +1,7 @@
 # 05 - Flag fusion: tiers on P, Dirichlet accrual, five constants retired
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 02, 03
 
 ## The change
@@ -71,3 +71,62 @@ reverted.**
 - Cross-reference written into `.scratch/media-flags` ticket 02's
   body where it references flag thresholds — it builds on the P
   cut values, not the old constants.
+
+## Answer
+
+Implemented as the change describes; every acceptance sentence has a
+pinned case, and every verdict flip carries a comment with the old
+number next to the new one.
+
+- **The tally is fused evidence per (post, value).**
+  `labelContribution` (moderation.go) computes one flagger's trust
+  opinion — the higher-belief of overall vs accrued flag standing,
+  shrunk with the flag:<value> axis at 0.7 and the flag:tag/<tag>
+  domain axis at 0.5, whole opinions mixed componentwise (the old
+  scalar blend, lifted) — then discounts the flag's one unit of
+  testimony by it (Def 14.6 via the exported `wot.DiscountOpinion`)
+  and the loop count-adds the contributions (Thm 12.2). Self and the
+  author self-label are full undiscounted assertions; a wholly
+  unscored in-graph flagger gets pseudo-evidence `0.3/dist`; outside
+  the graph, nothing. The opinion mixing replaces the shrinkage blend
+  exactly where the ticket said the structure should live.
+- **Two surviving cut values, one config place:** `labelApplyP = 0.6`,
+  `labelPromptP = 0.55`, plus `benefitOfDoubtMass = 0.3` and the
+  unit masses `flagEvidenceMass = 1.0`, `voteEvidenceMass = 1.0`,
+  `voteSkillMass = 0.5` — all named and anchored in the moderation.go
+  constants block. `flagThreshold`, `promptThreshold`,
+  `graphDistanceWeight`, `voteTrustStep`, `foreignVoteScale` retired
+  (community's `checkVoteTrustStep`/`checkVoteSkillStep`/
+  `foreignCheckVoteScale` retired with the same accrual retune; check
+  TIER constants stay — ticket 10's job).
+- **Pinned anchors:** trusted lone flagger applies exactly at the
+  0.9-override (bT = 0.6 ⇒ P = 0.6); one friend-of-friend (0.15 →
+  1.15/2.15 ≈ 0.535) invisible; three (0.45 → 1.45/2.45 ≈ 0.592)
+  prompt; one own endorsement prompts at 5/9, three apply at exactly
+  0.6, and the fourth gains +0.0111 vs the 1→3 span's 0.0222/vote —
+  the sublinear curve replacing the old clamp is the pinned
+  anti-gamification acceptance.
+- **Verdict flips, all commented in the tests with old numbers:** a
+  lone 0.8-trust flag prompts (was: apply at the 0.1 carrier rule) —
+  the honest read of a mostly-prior trust; agree-then-disagree reads
+  honestly contested {r:1, w:1} (P = 0.5) instead of a clamped fake
+  absence; the domain-reprice scene's 0.1-domain flag turns invisible
+  and its 0.9-domain twin prompts at 26/45 (was: both applied at
+  0.2667/0.5333) — corroboration, not standing alone, reaches apply;
+  two trusted foreign votes prompt at exactly 5/9 with the stranger's
+  same-direction vote provably absent (would be 4/7); the
+  trusted/untrusted wire split and friend-flags surface gate on
+  "belief mass carried" (bT > 0 ⟺ the labeler moves the fused
+  opinion), the semantic the 0.1 floor faked.
+- **Foreign votes are discounted testimony, end of gate:** the
+  subscription computes the voter's unit verdict discounted by this
+  node's fused trust opinion of the voter — a stranger contributes
+  exactly zero, a pure-distrust voter is dropped outright (bT = 0 ⇒
+  mass 0, no accrual, no label row), and the engine's own mass prune
+  is the floor. `ApplyTaggedEvidence` is the new rating seam carrying
+  real counts through the live engine + debounced share (the old seam
+  was a lean setter).
+- Cross-reference written into `.scratch/media-flags/issues/02-automation.md`
+  (the "trusted flag" wording now means the fused-P apply cut).
+- Full suite green (66 packages). No hyfsim rerun here — the owner
+  runs the overnight LLM sanity after the remaining tickets land.

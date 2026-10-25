@@ -32,25 +32,6 @@ func TestEffectForBaseSet(t *testing.T) {
 	}
 }
 
-func TestForeignVoteScaleCurve(t *testing.T) {
-	cases := []struct {
-		voterTrust float64
-		want       float64
-	}{
-		{flagThreshold, 0.55}, // the gate's floor lands at half a step plus a hair
-		{0.5, 0.75},
-		{0.9, 0.95},
-		{1, 1},
-		{1.5, 1},    // clamped: a vote never overlands a whole step
-		{-0.5, 0.5}, // clamped: never below half
-	}
-	for _, c := range cases {
-		// Tolerance, not equality: the halves and sums are float math.
-		if got := foreignVoteScale(c.voterTrust); got-c.want > 1e-12 || c.want-got > 1e-12 {
-			t.Errorf("foreignVoteScale(%v) = %v, want %v", c.voterTrust, got, c.want)
-		}
-	}
-}
 
 func TestTagAxisDisjointFromValueAxes(t *testing.T) {
 	// The domain axis must never shadow a value axis: flag:spam scores
@@ -71,25 +52,19 @@ func valueTagFor(value string) string {
 
 func TestAppliesTallyRule(t *testing.T) {
 	// Below every line: invisible.
-	quiet := &tallyRow{applied: AppliedLabel{Tally: 0.02}}
+	quiet := &tallyRow{applied: AppliedLabel{Tally: labelPromptP - 0.01}}
 	if appliesTally(quiet) {
-		t.Fatal("a 0.02 tally must not apply")
+		t.Fatal("a tally below the prompt floor must not apply")
 	}
 	// The middle tier: prompted, never applied.
-	middle := &tallyRow{applied: AppliedLabel{Tally: promptThreshold}}
+	middle := &tallyRow{applied: AppliedLabel{Tally: labelPromptP}}
 	if appliesTally(middle) {
 		t.Fatal("a prompt-tier tally must not apply")
 	}
-	// The weighted vote alone carries it.
-	vote := &tallyRow{applied: AppliedLabel{Tally: flagThreshold}}
+	// Confidence in the value applies.
+	vote := &tallyRow{applied: AppliedLabel{Tally: labelApplyP}}
 	if !appliesTally(vote) {
-		t.Fatal("a tally at flagThreshold must apply")
-	}
-	// One trusted carrier applies outright (the preserved pre-ticket-02
-	// rule), tally irrelevant.
-	carrier := &tallyRow{applied: AppliedLabel{Tally: 0.01}, anyTrustedCarrier: true}
-	if !appliesTally(carrier) {
-		t.Fatal("a trusted carrier must apply outright")
+		t.Fatal("a tally at the apply cut must apply")
 	}
 	// The author's own-content claim applies without trust.
 	self := &tallyRow{applied: AppliedLabel{Tally: 0, SelfLabel: true}}

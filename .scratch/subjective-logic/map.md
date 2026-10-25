@@ -155,7 +155,15 @@ sections `sec:trust-calculation` / `sec:multi-dimensional-system` in
   `docs/adr/0038-trust-as-evidence-opinion-as-view.md`.
 - [05-flag-fusion-and-tier-retune](issues/05-flag-fusion-and-tier-retune.md) —
   flags as fused evidence; five constants → P vs two thresholds;
-  Dirichlet accrual.
+  Dirichlet accrual. **Resolved 2026-10-25** — the label tally is
+  Def-14.6-discounted unit testimony count-fused per (post, value),
+  tiers = P vs apply 0.6 / prompt 0.55 (0.9-override lone flag applies
+  at exactly 0.6; pseudo-evidence 0.3 keeps the FoF prompt anchors);
+  vote accrual is real (r, w) addition (agree+disagree = honestly
+  contested, marginal gain sublinear, old lean steps + clamps +
+  foreignVoteScale gates retired in moderation AND community);
+  `ApplyTaggedEvidence` carries counts through rating's live share.
+
 - [06-endorsement-cap-retirement](issues/06-endorsement-cap-retirement.md) —
   retire `implicitTrustCap`; the "falls out of u" claim is refuted
   (sources.md §4.4) — decay bounds mass instead (Eq 16.8).

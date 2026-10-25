@@ -106,19 +106,19 @@ func TestEvidence_ScaleRegressesTowardBaseRate(t *testing.T) {
 // report ⟨0.6, 0.2, 0.2⟩ to ⟨0.42, 0.14, 0.44⟩ → counts (r′, w′) =
 // (2·0.42/0.44, 2·0.14/0.44) = (21/11, 7/11) under the shared W = 2.
 func TestDiscount_Def14_6Shape(t *testing.T) {
-	got := discount(leanEv(0.8), leanEv(0.7))
+	got := Discount(leanEv(0.8), leanEv(0.7))
 	assert.InDelta(t, 21.0/11.0, got.R, eps)
 	assert.InDelta(t, 7.0/11.0, got.W, eps)
 
 	// No trust in the reporter → nothing contributes.
-	got = discount(Evidence{}, leanEv(0.7))
+	got = Discount(Evidence{}, leanEv(0.7))
 	assert.InDelta(t, 0.0, got.Mass(), eps)
 
 	// Discounting never inflates a count: r′ ≤ r and w′ ≤ w for any
 	// finite trust and report (u′ ≥ bT·u).
 	for _, trust := range []Evidence{leanEv(0.3), leanEv(0.6), leanEv(0.9), {R: 40, W: 2}} {
 		for _, report := range []Evidence{leanEv(0.2), leanEv(0.5), leanEv(0.9), {W: 100}} {
-			got = discount(trust, report)
+			got = Discount(trust, report)
 			assert.LessOrEqual(t, got.R, report.R+eps)
 			assert.LessOrEqual(t, got.W, report.W+eps)
 		}
