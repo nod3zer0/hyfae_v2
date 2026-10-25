@@ -12,6 +12,14 @@ const (
 	TransportP2P                        // libp2p direct
 	TransportI2P                        // i2p
 	TransportTor                        // tor / onion
+	// TransportWebRTC names the relay-signaled blob plane (ADR 0038).
+	// It exists for the 21004/21005 transport vocabulary and the
+	// media tier's own bookkeeping; deliberately it is NOT in
+	// allTransports, so the event-path Fulfiller never advertises it
+	// servable in a FetchReject — a 21004 naming "webrtc" correctly
+	// degrades to the next transport, because event-content delivery
+	// over WebRTC is explicitly future work (ADR 0038).
+	TransportWebRTC // relay-signaled webrtc data channel (blob plane)
 )
 
 // allTransports lists every defined transport, in preference order (WSS first),
@@ -32,6 +40,8 @@ func (t Transport) String() string {
 		return "i2p"
 	case TransportTor:
 		return "tor"
+	case TransportWebRTC:
+		return "webrtc"
 	default:
 		return "unknown"
 	}
