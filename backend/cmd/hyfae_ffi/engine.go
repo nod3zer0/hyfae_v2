@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"log/slog"
 	"path/filepath"
 	"sync"
 	"time"
@@ -398,6 +399,13 @@ func InitEngine(configJSON string) error {
 		// ("notification") carrying no requestId — EngineHelper's
 		// request/response waiters filter by type and never see them.
 		v3engine.WithNotifier(sinkNotifier{localPubkey: id.Signer.Pubkey(), store: store.Notifications()}),
+		// User-testing ticket 07: module Warn/Error lines ALSO ride
+		// eventSink, as a "log" event same shape, so the app's diagnostics
+		// buffer sees the failures stderr hides on every tier. Delivered
+		// logged, not SetDefault'd — see log_sink.go for the deadlock that
+		// rules out touching the global default in a codebase that also
+		// calls log.Printf.
+		v3engine.WithLogger(slog.New(newLogSinkHandler(slog.Default().Handler()))),
 	)
 	if err != nil {
 		forgetAccount()

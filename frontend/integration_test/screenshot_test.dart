@@ -31,15 +31,18 @@ import 'package:frontend/l10n/generated/app_localizations.dart';
 import 'package:frontend/modules/profile/network_map_screen.dart';
 import 'package:frontend/modules/profile/profile_editor_screen.dart';
 import 'package:frontend/modules/profile/profile_screen.dart';
+import 'package:frontend/modules/settings/diagnostics_screen.dart';
 import 'package:frontend/modules/settings/settings_screen.dart';
 import 'package:frontend/modules/twitter/twitter_compose_screen.dart';
 import 'package:frontend/modules/twitter/twitter_feed_screen.dart';
 import 'package:frontend/modules/twitter/widgets/interest_picker_sheet.dart';
 import 'package:frontend/modules/twitter/widgets/twitter_post_card.dart';
+import 'package:frontend/shared/diagnostics/diagnostics_store.dart';
 import 'package:frontend/shared/providers/backfill_status_provider.dart';
 import 'package:frontend/shared/providers/pinned_tags_provider.dart';
 import 'package:frontend/shared/theme/hyfae_tokens.dart';
 import 'package:frontend/src/app/first_run_tour.dart';
+import 'package:frontend/src/app/hyfae_error_widget.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -1059,6 +1062,46 @@ Future<void> _captureTourPages(
     await tester.tap(find.text(l10n.firstRunTourNext));
     await _settle(tester);
   }
+}
+
+/// One session's worth of failures in the diagnostics buffer (ticket 07): a
+/// sample across the kinds the screen can receive from the client side. Both
+/// locale shots seed through this so each photographs the same six entries
+/// (the store is a process-global singleton and every testWidgets here
+/// reuses one process).
+Future<void> _seedDiagnosticsBuffer() async {
+  await DiagnosticsStore.instance.reset();
+  DiagnosticsStore.instance
+    ..recordBootError(
+      stage: 'identity',
+      message: 'no account key on this device',
+    )
+    ..recordOpTimeout(
+      module: 'post',
+      operation: 'getFeed',
+      message: 'no response within 4s',
+      latencyMs: 4005,
+    )
+    ..recordOpError(
+      module: 'wiki',
+      operation: 'getPage',
+      message: 'page fetch failed: relay closed the connection',
+      latencyMs: 2310,
+    )
+    ..recordOpNoData(
+      module: 'profile',
+      operation: 'getOwn',
+      message: 'profile.getOwn answered with no data (type: ack)',
+    )
+    ..recordOpRefused(
+      module: 'dm',
+      operation: 'send',
+      message: 'engine refused request (send status: 1)',
+    )
+    ..recordRenderError(
+      message: 'FormatException: Unexpected character (at offset 12)',
+      detail: 'FormatException',
+    );
 }
 
 void main() {
@@ -2123,5 +2166,99 @@ void main() {
     await _settle(tester);
     _expectActionOnScreen(tester, narrow, where: 'tour cs, 280dp');
     await _capture(tester, 'tour_tags_cs_280');
+  });
+
+  testWidgets('diagnostics: the buffer as a readable page', (tester) async {
+    // User-testing ticket 07. The screen is one intro paragraph (its
+    // longest copy), two buttons, and one card per failure. A seeded
+    // sample across the kinds (the engineLog kind arrives only through an
+    // attached engine, which the widget suite covers), because a render
+    // gate earns its keep on the populated shape: six cards of
+    // caption-size metadata are exactly where an 11px floor violation
+    // would hide.
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'app_locale_preference': 'en',
+    });
+    await _seedDiagnosticsBuffer();
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    await pumpLocalizedApp(
+      tester,
+      const DiagnosticsScreen(),
+      appTheme: true,
+      outerWrap: (Widget app) => RepaintBoundary(key: _shotRootKey, child: app),
+    );
+    await _settle(tester);
+    await _capture(tester, 'diagnostics_en');
+    await DiagnosticsStore.instance.reset();
+  });
+
+  testWidgets('diagnostics in Czech, at the narrow width', (tester) async {
+    // Its own mount, not a second half of the English shot: the locale is a
+    // boot preference and every locale shot here pumps from a clean binding
+    // (the tour's Czech test records what re-pumping after a route costs).
+    // The narrow width carries the same argument as the tour's worst-case
+    // pair - the longer locale at the doctrine's narrowest width - on the
+    // one diagnostics surface whose copy (the intro, the kind labels) runs
+    // long in Czech.
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'app_locale_preference': 'cs',
+    });
+    await _seedDiagnosticsBuffer();
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    await pumpLocalizedApp(
+      tester,
+      const DiagnosticsScreen(),
+      appTheme: true,
+      outerWrap: (Widget app) => RepaintBoundary(key: _shotRootKey, child: app),
+    );
+    await _settle(tester);
+    // The Czech artifact must actually speak Czech: a re-pump that silently
+    // kept the previous locale would otherwise photograph English and pass.
+    expect(
+      find.text('Diagnostika'),
+      findsOneWidget,
+      reason: 'the cs shot must not be English under a Czech file name',
+    );
+    await _capture(tester, 'diagnostics_cs_320');
+    await DiagnosticsStore.instance.reset();
+  });
+
+  testWidgets('render-error surface: the state a thrown widget leaves', (
+    tester,
+  ) async {
+    // The ErrorWidget replacement (ticket 07): what is left on screen at
+    // the spot a widget threw, photographed at a mid size because that is
+    // the shape it has in a failed screen body. The chosen exception is
+    // the known leak shape - its second line in production is unvetted
+    // remote text, which the widget suite asserts never reaches the
+    // buffer; here the artifact shows what the reader SEES of it.
+    await DiagnosticsStore.instance.reset();
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'app_locale_preference': 'en',
+    });
+    await tester.binding.setSurfaceSize(const Size(390, 360));
+    await pumpLocalizedApp(
+      tester,
+      Scaffold(
+        body: hyfaeErrorWidget(
+          FlutterErrorDetails(
+            exception: FormatException(
+              'Unexpected character (at offset 12)',
+              'n{"note":"remote content would sit here"}',
+              12,
+            ),
+            stack: StackTrace.fromString(
+              '#0      _PostCard.build (package:frontend/modules/twitter/'
+              'widgets/post_card.dart:120:7)',
+            ),
+          ),
+        ),
+      ),
+      appTheme: true,
+      outerWrap: (Widget app) => RepaintBoundary(key: _shotRootKey, child: app),
+    );
+    await _settle(tester);
+    await _capture(tester, 'error_surface');
+    await DiagnosticsStore.instance.reset();
   });
 }

@@ -14,6 +14,7 @@ import '../../src/core/ffi/identity_mode_seam.dart';
 import '../profile/profile_editor_screen.dart';
 import '../twitter/understood_languages_provider.dart';
 import '../twitter/widgets/language_picker_section.dart';
+import 'diagnostics_screen.dart';
 import 'node_status_screen.dart';
 import 'storage_settings_screen.dart';
 import 'swarm_settings_screen.dart';
@@ -190,6 +191,9 @@ class SettingsScreen extends StatelessWidget {
               // reachable again by whoever skipped it - and by whoever is handed
               // the phone mid-tour and cannot ask where the pages went.
               const _FirstRunTourTile(),
+              // Ticket 07: the visible end of "nothing fails invisibly" -
+              // the failures this install recorded, ready to copy into a report.
+              const _DiagnosticsTile(),
               ListTile(
                 leading: const Icon(Icons.info_outline, color: HyfaeColors.textDim),
                 title: Text(l10n.settingsVersionTitle),
@@ -245,6 +249,30 @@ class _FirstRunTourTile extends StatelessWidget {
       onTap: () {
         Navigator.of(context).push(
           MaterialPageRoute<void>(builder: (_) => const FirstRunTour()),
+        );
+      },
+    );
+  }
+}
+
+/// The diagnostics row (user-testing ticket 07). Ordered right under the
+/// tour in About: both rows exist for the moment something about this app
+/// needs to be TOLD to somebody - replaying the explanation, or handing
+/// over what this install saw fail.
+class _DiagnosticsTile extends StatelessWidget {
+  const _DiagnosticsTile();
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    return ListTile(
+      leading: const Icon(Icons.monitor_heart_outlined, color: HyfaeColors.accent),
+      title: Text(l10n.settingsDiagnosticsTitle),
+      subtitle: Text(l10n.settingsDiagnosticsSubtitle),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () {
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(builder: (_) => const DiagnosticsScreen()),
         );
       },
     );

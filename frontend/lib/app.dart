@@ -8,6 +8,7 @@ import 'modules/dm/dm_home_screen.dart';
 import 'modules/profile/profile_screen.dart';
 import 'modules/twitter/twitter_feed_screen.dart';
 import 'modules/wiki/wiki_home_screen.dart';
+import 'shared/diagnostics/diagnostics_store.dart';
 import 'shared/engine_provider.dart';
 import 'shared/l10n/locale_provider.dart';
 import 'shared/providers/first_run_tour_provider.dart';
@@ -84,6 +85,24 @@ class _HyfaeAppState extends ConsumerState<HyfaeApp> {
     _usingMockEngine = widget.usingMockEngine;
     _initFailure = widget.initFailure;
     _createdAccount = widget.createdAccount;
+    _followEngine(_engine, _initFailure);
+  }
+
+  /// User-testing ticket 07: once the engine exists, its backend log lines
+  /// (the Go sink's "log" events) are diagnoses too, and a boot that failed
+  /// is the most invisible kind of failure of all — the failure screen shows
+  /// it, but the buffer is what survives the app restart. Re-attaching is
+  /// the subscription swap DiagnosticsStore documents; attaching to the inert
+  /// placeholder of a failed boot costs nothing (it emits no events).
+  static void _followEngine(HyfaeEngine engine, EngineInitException? failure) {
+    DiagnosticsStore.instance.attachEngine(engine);
+    if (failure != null) {
+      DiagnosticsStore.instance.recordBootError(
+        stage: failure.stage,
+        message:
+            failure.message + (failure.reason.isEmpty ? '' : ' (${failure.reason})'),
+      );
+    }
   }
 
   /// One boot of the app's engine, with or without credentials.
@@ -124,6 +143,10 @@ class _HyfaeAppState extends ConsumerState<HyfaeApp> {
       _createdAccount = next.createdAccount;
       _retrying = false;
     });
+    // Which object deserves the buffer's attention mirrors the assignment
+    // above: a successful boot's new engine, otherwise the kept placeholder.
+    _followEngine(next.initFailure == null ? next.engine : _engine,
+        next.initFailure);
   }
 
   /// Closes the account and puts the app back in front of the gate.

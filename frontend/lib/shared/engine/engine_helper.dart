@@ -1,6 +1,7 @@
 import 'dart:async';
 import '../../src/core/ffi/hyfae_engine.dart';
 import '../../src/core/contracts/backend_contracts.dart';
+import '../diagnostics/diagnostics_store.dart';
 
 /// Helper utilities for engine request/response patterns
 ///
@@ -78,6 +79,16 @@ class EngineHelper {
     );
     final futureEvent = completer.future.timeout(timeout);
 
+    // User-testing ticket 07: every way this request can FAIL gets recorded
+    // into the diagnostics buffer from here, because this is the only place
+    // that knows the op name and its round-trip time together. Successful
+    // round trips that carry an error event are recorded just below where
+    // the event lands.
+    final Stopwatch stopwatch = Stopwatch()..start();
+    // The refused path below throws AFTER recording; without this flag the
+    // catch clause would record its own record a second time.
+    bool recorded = false;
+
     try {
       final int sendStatus = await engine.send(
         EngineRequest(
@@ -98,11 +109,48 @@ class EngineHelper {
         // as an unhandled async error. Exception (not StateError) for
         // the same reason as onDone above.
         futureEvent.ignore();
+        DiagnosticsStore.instance.recordOpRefused(
+          module: module,
+          operation: operation,
+          message: 'engine refused request (send status: $sendStatus)',
+          latencyMs: stopwatch.elapsedMilliseconds,
+        );
+        recorded = true;
         throw Exception(
           'engine refused $module.$operation (send status: $sendStatus)',
         );
       }
-      return await futureEvent;
+      final EngineEvent event = await futureEvent;
+      if (event.type == 'error') {
+        DiagnosticsStore.instance.recordOpError(
+          module: module,
+          operation: operation,
+          message: '${event.payload['message'] ?? 'operation failed'}',
+          latencyMs: stopwatch.elapsedMilliseconds,
+        );
+      }
+      return event;
+    } on TimeoutException {
+      DiagnosticsStore.instance.recordOpTimeout(
+        module: module,
+        operation: operation,
+        message: 'no response within ${timeout.inSeconds}s',
+        latencyMs: stopwatch.elapsedMilliseconds,
+      );
+      rethrow;
+    } catch (e) {
+      // The remaining throw paths: the send itself failed (a transport
+      // error on the wasm tier, or a torn-down engine refusing early), or
+      // the event stream closed mid-wait (engine died) — the request never
+      // got an answer, which is refusal by another name.
+      if (!recorded) {
+        DiagnosticsStore.instance.recordOpRefused(
+          module: module,
+          operation: operation,
+          message: 'request never reached an answer: $e',
+        );
+      }
+      rethrow;
     } finally {
       // Detaches the predicate listener whichever way the wait ended —
       // matched, timed out, or errored. A timeout does NOT cancel the
@@ -148,6 +196,12 @@ class EngineHelper {
     // for them to null-cast on downstream (ticket 35: the mobile crash
     // "Null is not a subtype of type String" was exactly this shape).
     if (event.type == 'ack' || event.payload.isEmpty) {
+      DiagnosticsStore.instance.recordOpNoData(
+        module: module,
+        operation: operation,
+        message:
+            '$module.$operation answered with no data (type: ${event.type})',
+      );
       throw Exception(
         '$module.$operation returned no data (type: ${event.type}) — '
         'is the real engine loaded?',

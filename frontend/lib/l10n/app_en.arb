@@ -4298,5 +4298,77 @@
   "settingsFirstRunSubtitle": "The pages this app shows the first time it runs: what your key is, how a relay reads for you, and why two readers see different pages.",
   "@settingsFirstRunSubtitle": {
     "description": "Names what a replay will cost the reader to sit through, in the same three ideas the tour itself is built from - so the row is not an abstract \"show tutorial\" affordance."
+  },
+  "settingsDiagnosticsTitle": "Diagnostics",
+  "@settingsDiagnosticsTitle": {
+    "description": "Settings row (About section) opening the diagnostics screen, per user-testing ticket 07: \"nothing fails invisibly\" - the ring of failures this install recorded, ready to copy into a report."
+  },
+  "settingsDiagnosticsSubtitle": "When something fails, it is written down here - with copy, for a report.",
+  "@settingsDiagnosticsSubtitle": {
+    "description": "Subtitle of the Diagnostics settings row. States the two facts a privacy-minded reader needs before opening it: failures get recorded at all, and the record stays theirs to copy rather than something the app uploads by itself."
+  },
+  "diagnosticsTitle": "Diagnostics",
+  "@diagnosticsTitle": {
+    "description": "App bar title of the diagnostics screen (Settings - Diagnostics)."
+  },
+  "diagnosticsIntro": "When something in this app fails - a request the engine never answered, a warning the engine logged, a screen that failed to draw - it is written down here. This list lives on this device only, carries no post text and no messages, and is never sent anywhere by itself. If you hit a problem, copy these entries into your report: they are the fastest route to a fix.",
+  "@diagnosticsIntro": {
+    "description": "Intro paragraph at the top of the diagnostics screen. A privacy-focused app's error page is exactly where a reader expects to be told the app phones home, so the opposite must be said plainly, before any data: what is recorded, that it stays on-device, and why copying it helps."
+  },
+  "diagnosticsEmpty": "Nothing has failed in this session yet.",
+  "@diagnosticsEmpty": {
+    "description": "Shown below the diagnostics intro when the buffer is empty. Written as good news rather than a missing-data complaint - the check icon beside it reads the same way."
+  },
+  "diagnosticsCopyAction": "Copy diagnostics",
+  "@diagnosticsCopyAction": {
+    "description": "Primary button on the diagnostics screen, and the copy button shown by the failed-to-draw surface: copies the whole diagnostics ring to the clipboard as JSON. Copies everything, never the single entry - a tester cannot know which entry matters."
+  },
+  "diagnosticsCopiedReport": "Diagnostics copied - paste them into your report.",
+  "@diagnosticsCopiedReport": {
+    "description": "Snack-bar after the diagnostics copy (or the report flow) ran. Names the clipboard's destination - the reader's own report, because nothing sends the bundle by itself."
+  },
+  "diagnosticsReportAction": "Report a problem",
+  "@diagnosticsReportAction": {
+    "description": "Secondary button on the diagnostics screen: copies the bundle, then opens a mail composer with only the subject pre-filled. No fixed recipient yet - that is the owner's open question in ticket 07, and ticket 08 may replace this step with an in-app send."
+  },
+  "diagnosticsReportMailSubject": "Hyfae problem report",
+  "@diagnosticsReportMailSubject": {
+    "description": "Subject pre-filled into the mail composer the diagnostics report button opens. No body field: the bundle rides the clipboard, both for mailto URL-length safety and because the tester picks the address."
+  },
+  "diagnosticsKindOpError": "The engine answered with an error",
+  "@diagnosticsKindOpError": {
+    "description": "Diagnostics entry kind label: the request ran and the engine answered with an error message."
+  },
+  "diagnosticsKindOpTimeout": "The engine did not answer in time",
+  "@diagnosticsKindOpTimeout": {
+    "description": "Diagnostics entry kind label: the request received no response inside its timeout."
+  },
+  "diagnosticsKindOpRefused": "The engine refused the request",
+  "@diagnosticsKindOpRefused": {
+    "description": "Diagnostics entry kind label: the engine refused the request before answering (queue full, shutting down, or a send that never reached the engine)."
+  },
+  "diagnosticsKindOpNoData": "The engine answered with no data",
+  "@diagnosticsKindOpNoData": {
+    "description": "Diagnostics entry kind label: a query got an ack with no payload - ticket 35's crash class, usually \"the real engine is not loaded\"."
+  },
+  "diagnosticsKindEngineLog": "Engine warning",
+  "@diagnosticsKindEngineLog": {
+    "description": "Diagnostics entry kind label: a warning or error line the engine logged on its own, forwarded by the backend's log sink (ticket 07's Go half)."
+  },
+  "diagnosticsKindRenderError": "A screen failed to draw",
+  "@diagnosticsKindRenderError": {
+    "description": "Diagnostics entry kind label: a widget threw during build/layout/paint, or an async error escaped to the platform dispatcher."
+  },
+  "diagnosticsKindBootError": "Startup failed",
+  "@diagnosticsKindBootError": {
+    "description": "Diagnostics entry kind label: the engine never came up; the entry's operation names the failed stage (identity, store, network)."
+  },
+  "errorRenderTitle": "This screen failed to draw",
+  "@errorRenderTitle": {
+    "description": "Title of the app's ErrorWidget replacement (user-testing ticket 07). Shown where a widget threw so the reader sees an honest state instead of the release build's blank area."
+  },
+  "errorRenderBody": "The rest of the app keeps working. The failure was written to Settings - Diagnostics.",
+  "@errorRenderBody": {
+    "description": "Body of the ErrorWidget replacement: reassurance first (one broken frame is not a crashed app), then where the artifact lives."
   }
 }

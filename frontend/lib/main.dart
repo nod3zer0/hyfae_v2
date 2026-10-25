@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:media_kit/media_kit.dart';
 
 import 'package:frontend/app.dart';
+import 'package:frontend/shared/diagnostics/diagnostics_store.dart';
 import 'package:frontend/src/app/bootstrap.dart';
+import 'package:frontend/src/app/hyfae_error_widget.dart';
 
 Future<void> main() async {
   // Last-resort visibility: provider-level handling (EngineHelper + explicit
@@ -17,10 +19,22 @@ Future<void> main() async {
     debugPrint('[flutter-error] ${details.exception}\n${details.stack}');
     FlutterError.presentError(details);
   };
+  // Async errors (platform channels, fire-and-forget futures) never reach
+  // FlutterError.onError, so the buffer records them here — safe first
+  // line only, same rule as the render path (user-testing ticket 07).
+  // The return value stays false: unchanged console reporting.
   PlatformDispatcher.instance.onError = (Object error, StackTrace stack) {
     debugPrint('[async-error] $error\n$stack');
+    DiagnosticsStore.instance.recordRenderError(
+      message: safeFirstLine('$error'),
+      detail: '${error.runtimeType}${stackHead(stack)}',
+    );
     return false; // let the default handler report it too
   };
+  // The visible state for a widget that throws in build/layout/paint:
+  // ErrorWidget.builder is process-global, so main installs the app's own
+  // surface once here. Recording happens inside the builder itself.
+  ErrorWidget.builder = hyfaeErrorWidget;
   WidgetsFlutterBinding.ensureInitialized();
   // Registers media_kit's native libraries before any Player is constructed
   // (feed_video_player.dart) — required once at process startup regardless
