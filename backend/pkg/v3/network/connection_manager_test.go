@@ -704,3 +704,43 @@ func (m *multiConnDialer) Dial(addr Address) (Conn, error) {
 	}
 	return &fakeConn{}, nil
 }
+
+// TestForgetIdle_DropsOnlyUnwantedIdleConns pins the outrank order
+// ForgetIdle applies: the pooled connection dies only when nothing rides
+// it, nothing pins it, and it is not a bootstrap fallback — the same order
+// relay.handleRemove applies at removal time, which cmd/hyfae_ffi's
+// superseded-pump cleanup now re-applies after a mid-dial teardown.
+func TestForgetIdle_DropsOnlyUnwantedIdleConns(t *testing.T) {
+	view := NewNetworkView()
+	view.SetTransportUsable(TransportWSS, true)
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	mgr.RegisterDialer(&stubDialer{transport: TransportWSS})
+
+	pool := func(id string) {
+		require.NoError(t, mgr.Connect(Relay{ID: id, Addresses: []Address{{Transport: TransportWSS, Addr: "wss://" + id}}}))
+	}
+	pool("idle")
+	pool("pinned")
+	pool("subbed")
+	seed := DefaultBootstrapRelays[0]
+	pool(seed.ID)
+
+	view.PinRelay(Relay{ID: "pinned", Addresses: []Address{{Transport: TransportWSS, Addr: "wss://pinned"}}})
+	mgr.incSub("subbed")
+
+	for _, id := range []string{"idle", "pinned", "subbed", seed.ID, "never-pooled"} {
+		mgr.ForgetIdle(id)
+	}
+
+	connected := mgr.ConnectedRelayIDs()
+	assert.NotContains(t, connected, "idle", "an idle unpinned dial from a superseded stand is exactly the ghost the cleanup forgets")
+	assert.Contains(t, connected, "pinned", "a pin outranks the cleanup")
+	assert.Contains(t, connected, "subbed", "a live subscription outranks the cleanup")
+	assert.Contains(t, connected, seed.ID, "the fallback fleet stays warm for queries")
+
+	// The outrank is checked at decision time, not remembered: once the
+	// last subscription is gone, the relay is as forgettable as any idle.
+	mgr.decSub("subbed")
+	mgr.ForgetIdle("subbed")
+	assert.NotContains(t, mgr.ConnectedRelayIDs(), "subbed")
+}

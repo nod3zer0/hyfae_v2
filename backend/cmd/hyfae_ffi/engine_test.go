@@ -458,22 +458,43 @@ func TestRelayModuleFfiRoundTrip(t *testing.T) {
 		t.Fatalf("relay.remove expected ack/result, got %s (%v)", evt.Type, evt.Payload)
 	}
 
-	list2 := EngineRequest{RequestID: 5, Module: "relay", Operation: "list", Type: "query"}
-	list2JSON, _ := json.Marshal(list2)
-	EnqueueRequest(string(list2JSON))
-	evt = waitForEvent(t, ch, 5*time.Second)
-	var payload2 struct {
-		Items []struct {
-			URL string `json:"url"`
-		} `json:"items"`
-	}
-	if err := json.Unmarshal(evt.Payload, &payload2); err != nil {
-		t.Fatalf("decode relay.list payload: %v", err)
-	}
-	for _, item := range payload2.Items {
-		if item.URL == "wss://pinned.example" {
-			t.Fatalf("removed relay still visible in relay.list: %s", evt.Payload)
+	// The removed relay must not *linger* in the list — which is not the
+	// same claim as "gone the instant relay.remove returns". relay.add
+	// fired a pump replan whose dial half runs on its own goroutine, and a
+	// stand still mid-dial when the removal landed can re-pool
+	// wss://pinned.example moments before it notices it was superseded;
+	// standPump's cleanup then forgets it (network.ForgetIdle), which
+	// closes the window in scheduling jitter rather than in Convergence's
+	// five-minute tick. Poll with a bound — a single snapshot would read
+	// that jitter as the ghost the product fix actually removes.
+	var ghost string
+	deadline := time.Now().Add(5 * time.Second)
+	for reqID := 5; ; reqID++ {
+		list2 := EngineRequest{RequestID: reqID, Module: "relay", Operation: "list", Type: "query"}
+		list2JSON, _ := json.Marshal(list2)
+		EnqueueRequest(string(list2JSON))
+		evt = waitForEvent(t, ch, 5*time.Second)
+		var payload2 struct {
+			Items []struct {
+				URL string `json:"url"`
+			} `json:"items"`
 		}
+		if err := json.Unmarshal(evt.Payload, &payload2); err != nil {
+			t.Fatalf("decode relay.list payload: %v", err)
+		}
+		ghost = ""
+		for _, item := range payload2.Items {
+			if item.URL == "wss://pinned.example" {
+				ghost = string(evt.Payload)
+			}
+		}
+		if ghost == "" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("removed relay still visible in relay.list after 5s: %s", ghost)
+		}
+		time.Sleep(50 * time.Millisecond)
 	}
 }
 

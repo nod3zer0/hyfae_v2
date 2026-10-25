@@ -676,6 +676,41 @@ func (c *ConnectionManager) ConnectedRelayIDs() []string {
 	return out
 }
 
+// ForgetIdle closes the pooled connection to relayID only when it has become
+// nobody's working connection: no live subscription rides it, the user has
+// not pinned it, and it is not one of the bootstrap fallbacks. The same
+// outrank order relay.handleRemove applies — a live read stream beats the
+// removal, a pin beats it, and the fallback fleet stays warm for queries —
+// just re-checked after the fact instead of at removal time.
+//
+// It exists for the pump's superseded-stand cleanup (cmd/hyfae_ffi
+// standPump): a replan torn down mid-dial cancels its subscriptions, but
+// every relay its dials reached stays pooled, and when one of those is the
+// relay the user just removed, the pool is what answers relay.list —
+// "connected, discovered" — until Convergence's next tick five minutes
+// later. Forgetting is safe from any caller: a wanted relay is re-dialled
+// on demand by Query/Subscribe, and Convergence re-stands its set.
+func (c *ConnectionManager) ForgetIdle(relayID string) {
+	c.mu.Lock()
+	_, pooled := c.conns[relayID]
+	subs := c.subCounts[relayID]
+	c.mu.Unlock()
+	if !pooled || subs > 0 {
+		return
+	}
+	for _, pin := range c.view.PinnedRelays() {
+		if pin.ID == relayID {
+			return // re-pinned since the pump stood: the user's decision wins
+		}
+	}
+	for _, b := range DefaultBootstrapRelays {
+		if b.ID == relayID {
+			return // the fallback fleet stays warm for queries and pulls
+		}
+	}
+	_ = c.Disconnect(relayID)
+}
+
 // DisconnectAll closes and removes every pooled connection — the teardown
 // counterpart to whatever Connect/dial accumulated over the manager's
 // lifetime (e.g. a composition root's own shutdown path). Best-effort:

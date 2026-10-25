@@ -396,7 +396,7 @@ func newLiveNode(name, relayURL string, events chan []byte) (*liveNode, func(), 
 	})
 
 	pumpDone := make(chan struct{})
-	stop := startEventPump(conn, eng, eng.SubscriptionFilters(), id.Signer.Pubkey(), follows, pumpDone, discoverySink{}, nil)
+	stop, _ := startEventPump(conn, eng, eng.SubscriptionFilters(), id.Signer.Pubkey(), follows, pumpDone, discoverySink{}, nil)
 	// The pump degrades silently to poll-only when the subscription
 	// cannot be opened — which for a static two-node suite means every
 	// cross-node assertion would poll against an empty local store until
@@ -429,7 +429,7 @@ func newLiveNode(name, relayURL string, events chan []byte) (*liveNode, func(), 
 		stop()
 		<-pumpDone
 		pumpDone = make(chan struct{})
-		stop = startEventPump(conn, eng, eng.SubscriptionFilters(), id.Signer.Pubkey(), follows, pumpDone, discoverySink{}, nil)
+		stop, _ = startEventPump(conn, eng, eng.SubscriptionFilters(), id.Signer.Pubkey(), follows, pumpDone, discoverySink{}, nil)
 		time.Sleep(time.Second) // the relay needs the breath between refusals
 	}
 

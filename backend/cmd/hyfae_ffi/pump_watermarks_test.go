@@ -354,7 +354,7 @@ func TestStartEventPump_ResumesEachStreamFromWhatItReadTo(t *testing.T) {
 	kinds := []int{1, 30007}
 
 	pumpDone := make(chan struct{})
-	stop := startEventPump(mgr, e, kinds, id.Signer.Pubkey(), graph, pumpDone, discoverySink{}, newPumpWatermarkSet(store))
+	stop, _ := startEventPump(mgr, e, kinds, id.Signer.Pubkey(), graph, pumpDone, discoverySink{}, newPumpWatermarkSet(store))
 	t.Cleanup(func() { stop(); <-pumpDone })
 
 	first := conn.legs()
@@ -396,7 +396,7 @@ func TestStartEventPump_ResumesEachStreamFromWhatItReadTo(t *testing.T) {
 	assertCheckpoint(t, store, "posts", readTo)
 
 	secondDone := make(chan struct{})
-	stop2 := startEventPump(mgr, e, kinds, id.Signer.Pubkey(), graph, secondDone, discoverySink{}, newPumpWatermarkSet(store))
+	stop2, _ := startEventPump(mgr, e, kinds, id.Signer.Pubkey(), graph, secondDone, discoverySink{}, newPumpWatermarkSet(store))
 	t.Cleanup(func() { stop2(); <-secondDone })
 
 	second := conn.legs()

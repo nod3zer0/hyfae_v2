@@ -994,7 +994,7 @@ type pumpSub struct {
 	marks *pumpWatermarks
 }
 
-func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds []int, self string, follows *social.FollowGraph, pumpDone chan struct{}, sink discoverySink, marks *pumpWatermarkSet) (stop func()) {
+func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds []int, self string, follows *social.FollowGraph, pumpDone chan struct{}, sink discoverySink, marks *pumpWatermarkSet) (stop func(), dialed func() []string) {
 	// Every stand starts from the streams' own watermarks: the last event that
 	// stream delivered, floored by the ordinary one-minute overlap and capped by
 	// the catch-up bound (see pump_watermarks.go). A first-ever run has no
@@ -1070,7 +1070,23 @@ func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds [
 	}
 	if len(subs) == 0 {
 		close(pumpDone)
-		return func() {}
+		return func() {}, func() []string { return nil }
+	}
+	// The relays this pump's subs ended up live on — the subset of each
+	// plan whose dial and REQ handshake succeeded, deduplicated across the
+	// REQs. standPump uses it when this stand turns out to be superseded:
+	// cancelling subscriptions releases the sub counts but never the pool,
+	// and a superseded stand's pooled leftovers are how a relay the user
+	// just removed reads back as "connected, discovered".
+	dialedSeen := make(map[string]struct{}, 8)
+	var dialedList []string
+	for _, ps := range subs {
+		for _, id := range ps.sub.Relays {
+			if _, dup := dialedSeen[id]; !dup {
+				dialedSeen[id] = struct{}{}
+				dialedList = append(dialedList, id)
+			}
+		}
 	}
 	stopAll := func() {
 		for _, ps := range subs {
@@ -1167,8 +1183,9 @@ func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds [
 	// The stop handle for shutdown: cancelling the subscriptions is what
 	// closes the Notes channels and ends the pump goroutine — nothing else
 	// ever does, so without returning this, shutdown's wait on pumpDone
-	// would deadlock on a live pump.
-	return stopAll
+	// would deadlock on a live pump. dialed is static bookkeeping — the
+	// union captured at stand time, safe to read any time afterwards.
+	return stopAll, func() []string { return dialedList }
 }
 
 // clearDiscoveryFor unflags every discovery row authored by anyone
@@ -1443,7 +1460,10 @@ func (d *pumpReplanDebouncer) fire() {
 // was planned for. gen is the pumpGen value the caller claimed when it tore the
 // previous pump down, and doneRef is that cycle's shutdown signal; both are
 // re-checked under pumpMu once the dials are done, so a pump stood into a
-// superseded or shutting-down cycle cancels itself rather than leaking.
+// superseded or shutting-down cycle cancels itself rather than leaking — and
+// forgets the pooled connections its own dials left behind via
+// network.ForgetIdle, so a relay the user removed mid-stand does not linger
+// in the connected list until the next Convergence tick.
 //
 // Both callers need exactly this, for the same reason: standing a pump means
 // dialing every planned relay, which is minutes of blocking work whenever a
@@ -1484,8 +1504,9 @@ func standPump(
 		// startMu), never a request or a shutdown.
 		pumpDone := make(chan struct{})
 		var stop func()
+		var dialed func() []string
 		if len(kinds) > 0 {
-			stop = startEventPump(connRef, engRef, kinds, selfRef, followsRef, pumpDone, discoverySink{store: storeRef}, marksRef)
+			stop, dialed = startEventPump(connRef, engRef, kinds, selfRef, followsRef, pumpDone, discoverySink{store: storeRef}, marksRef)
 		} else {
 			close(pumpDone)
 		}
@@ -1517,6 +1538,21 @@ func standPump(
 				stop()
 			}
 			<-pumpDone
+			// Cancelling the subs dropped this stand's subscription
+			// counts but never the pooled connections: every relay the
+			// dials reached is still in the pool, and if one of them is
+			// the relay the user just removed, the pool is what answers
+			// relay.list — "connected, discovered" — until Convergence's
+			// five-minute tick reconciles it. Forget every relay this
+			// stand stood on that is nobody's working connection now:
+			// ForgetIdle keeps live subscriptions (the current stand may
+			// ride the same relays), re-pins, and the fallback fleet;
+			// anything wanted-but-idle is re-dialled on demand.
+			if dialed != nil {
+				for _, id := range dialed() {
+					connRef.ForgetIdle(id)
+				}
+			}
 		}
 	}()
 }
