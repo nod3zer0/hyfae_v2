@@ -87,6 +87,23 @@ it is "the only direct path possible".
    success rate and per-fetch time, three-way (ygg / webrtc / http),
    which is ticket 01.
 
+## Spike verdict (2026-10-25, ticket 01, loopback pass)
+
+Peer-direct WebRTC *is* competitive with ygg native↔native — on this
+ladder it beat it outright (first byte 3 ms vs 124 ms, total p50 105 vs
+293 ms at 5 MiB) — but for a reason worth stating plainly: a whole-object
+stream over one ordered data channel skips bitswap's per-block request
+machinery, so the win belongs to the protocol shape as much as the
+transport. The honest scoreboard stays exactly where delta 4 put it:
+HTTP mirrors still win first-byte (0 ms), ygg stays the privacy-first
+tier by ladder order, and WebRTC's irreplaceable claim remains the
+browser tier — the only direct path a browser has. go-libp2p's
+webrtc-direct added nothing over ygg (both ~bitswap-over-a-pipe), which
+retrospectives ADR 0038's pion-direct choice from prediction into
+measurement. Full table, failure taxonomy, and the two protocol lessons
+(ICE-connected ≠ data-flowing; trickle-before-SDP drops candidates) are
+in ticket 01's `## Answer`.
+
 ## Peertube facts as verified today (not folklore)
 
 - `develop` tree has **zero** files matching "webrtc" — the old core player
