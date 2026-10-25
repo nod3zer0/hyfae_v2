@@ -1,6 +1,7 @@
 package network
 
 import (
+	"log"
 	"sync"
 	"time"
 
@@ -25,6 +26,15 @@ type Healer struct {
 	view  *NetworkView
 	queue *DeliveryQueue // where emitted notices go; nil disables emission
 	self  social.Contact // author of emitted notices; zero pubkey disables emission
+
+	// Signer signs the coordination notes this component emits. nil
+	// leaves them unsigned — a test posture: eventNote-built notes carry
+	// no Raw, and wssConn.Publish refuses Raw-less notes by doctrine
+	// ("carry, don't transcode", ADR 0002), so an unsigned emission dies
+	// at the dialer exactly as it did before this seam existed (the
+	// dead-wire bug pkg/hyfsim/signedcoord_test.go guards). The
+	// production composition root sets it; see SignNote.
+	Signer SignerOfEvents
 
 	// LatencyThresholdMS and SubCountThreshold define "congested": a relay slower
 	// than the latency bound, or carrying more than this many of our subscriptions,
@@ -168,7 +178,9 @@ func (h *Healer) reroute(relay Relay) {
 			From: h.self.Node.Pubkey, OldRelay: relay.ID, NewRelay: alt.ID,
 			Type: relay.Type, Addresses: alt.Addresses,
 		})
-		h.queue.Enqueue(note)
+		if signed, ok := h.signEmit(note); ok {
+			h.queue.Enqueue(signed)
+		}
 	default:
 		// A temp/topical relay is crowded: transient, ephemeral hint.
 		n := CongestionNotice{
@@ -176,8 +188,27 @@ func (h *Healer) reroute(relay Relay) {
 			SuggestedRelay: alt.ID,
 			ExpiresAt:      time.Now().Add(h.NoticeTTL),
 		}
-		h.queue.Enqueue(n.ToNote(h.self))
+		if signed, ok := h.signEmit(n.ToNote(h.self)); ok {
+			h.queue.Enqueue(signed)
+		}
 	}
+}
+
+// signEmit routes one outgoing notice through SignNote; see
+// Fulfiller.signEmit for the ok semantics (nil Signer = unsigned pass-
+// through, failed signature = drop with a log). Our own view-side
+// bookkeeping (ApplyMigration above) never depends on it — the
+// signature gates the wire, not the local verdict.
+func (h *Healer) signEmit(note Note) (Note, bool) {
+	if h.Signer == nil {
+		return note, true
+	}
+	signed, err := SignNote(h.Signer, note)
+	if err != nil {
+		log.Printf("network: healer: %v", err)
+		return Note{}, false
+	}
+	return signed, true
 }
 
 // Stop signals Loop to exit and waits for it to actually return: a heal

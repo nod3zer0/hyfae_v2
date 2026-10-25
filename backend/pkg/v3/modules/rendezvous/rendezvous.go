@@ -567,7 +567,17 @@ func (r *Rendezvous) handleBroadcast(ctx context.Context, req BroadcastRequest) 
 	// signing layer assigns note ids; it is echoed so a future push path
 	// (ticket 32) can key status events on it.
 	w.Handle = newHandle()
-	note := w.ToNote(social.Contact{Node: social.NewNode(r.self, "")})
+	// Signed at the module edge: the relay leg refuses Raw-less notes
+	// ("carry, don't transcode", ADR 0002), and this op's contract is
+	// that the want reaches the relays — an unsigned note would be
+	// queued, retried for 24 h and never delivered, a silent lie this
+	// op must not tell (pkg/hyfsim/signedcoord_test.go). Signing here,
+	// not deeper, is the "signing happens above this layer" split the
+	// dialer's docstring mandates.
+	note, err := network.SignNote(r.signer, w.ToNote(social.Contact{Node: social.NewNode(r.self, "")}))
+	if err != nil {
+		return BroadcastResponse{}, err
+	}
 	// Enqueue off the request path, the rule follow.publishEditionAsync
 	// established (ui-crash-fixes 01): Enqueue's immediate attempt runs on
 	// the caller's goroutine, and an unreachable relay means serial 10s WSS
@@ -877,7 +887,10 @@ func (r *Rendezvous) handleWatermarkCheck(ctx context.Context, req WatermarkChec
 		Since:   monday,
 	}
 	w.Handle = newHandle()
-	note := w.ToNote(social.Contact{Node: social.NewNode(r.self, "")})
+	note, err := network.SignNote(r.signer, w.ToNote(social.Contact{Node: social.NewNode(r.self, "")}))
+	if err != nil {
+		return resp, err
+	}
 	go r.queue.Enqueue(note)
 	return resp, nil
 }

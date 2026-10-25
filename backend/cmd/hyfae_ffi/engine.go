@@ -267,6 +267,7 @@ func InitEngine(configJSON string) error {
 	netBackfill = startBackfill(
 		social.Contact{Node: social.NewNode(id.Signer.Pubkey(), "")},
 		store,
+		id.Signer,
 	)
 
 	if config.DisableBootstrapRelays {
@@ -422,7 +423,7 @@ func InitEngine(configJSON string) error {
 	// and re-seeds the relay with this node's own recent content plus
 	// the current state events. Best-effort and logged, never
 	// boot-fatal.
-	startRelayRobustness(id.Signer.Pubkey(), store, followMod, profileMod, rendezvousMod)
+	startRelayRobustness(id.Signer.Pubkey(), store, followMod, profileMod, rendezvousMod, id.Signer)
 
 	purgeFirehose(id.Signer.Pubkey())
 
@@ -1717,9 +1718,14 @@ func newNetworkPublisher(self string) network.EnginePublisher {
 // the local pubkey), and the Backfill's requester-side hook attributes
 // markers on our fetch handles to the serving peer. Both append to the
 // store's contribution_ledger, the fn:contribution axis's raw material.
-func startBackfill(self social.Contact, store repository.Store) *network.Backfill {
+func startBackfill(self social.Contact, store repository.Store, signer network.SignerOfEvents) *network.Backfill {
 	source := network.NewMultiSource(repobridge.New(store), netNotes)
 	b := network.NewBackfill(netConn, source, netNotes, self, netQueue)
+	// Coordination emission signs at the component (see SignNote): an
+	// unsigned want/Have/fetch is refused by the dialer and never
+	// reaches a relay, so the composition root — the only place holding
+	// the identity — hands the signer down.
+	b.Signer = signer
 	if err := b.Start(); err != nil {
 		log.Printf("Failed to start backfill: %v\n", err)
 	}
@@ -1739,6 +1745,7 @@ func startBackfill(self social.Contact, store repository.Store) *network.Backfil
 	b.SetServedRecorder(recordContribution)
 
 	ful := network.NewFulfiller(netConn, source, self, nil, 0)
+	ful.Signer = signer
 	ful.SetNameSearcher(func(query string, limit int) []string {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
@@ -1876,7 +1883,8 @@ func fireProfileFetch(e *v3engine.Engine, errFormat string) {
 // wiped relay lost. Best-effort and logged throughout, per the
 // module layer's own degradation rule.
 func startRelayRobustness(self string, store repository.Store,
-	followMod *v3follow.Follow, profileMod *v3profile.Profile, rendezvousMod *v3rendezvous.Rendezvous) {
+	followMod *v3follow.Follow, profileMod *v3profile.Profile, rendezvousMod *v3rendezvous.Rendezvous,
+	signer network.SignerOfEvents) {
 	source := network.NewMultiSource(repobridge.New(store), netNotes)
 	redeliverer := network.NewRedeliverer(netConn, source, self, func() []network.Note {
 		var revisions []network.Note
@@ -1897,6 +1905,7 @@ func startRelayRobustness(self string, store repository.Store,
 	})
 
 	healer := network.NewHealer(netConn, social.Contact{Node: social.NewNode(self, "")}, netQueue)
+	healer.Signer = signer // see startBackfill: unsigned heal notices die at the dialer
 	healer.SetWipedCallback(func(relayID string) {
 		convergence.Kick()
 		if err := redeliverer.Redeliver(relayID); err != nil {

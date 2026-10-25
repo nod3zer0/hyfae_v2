@@ -2,8 +2,11 @@ package network
 
 import (
 	"encoding/json"
+	"fmt"
 	"slices"
 	"time"
+
+	"github.com/nbd-wtf/go-nostr"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
 )
@@ -152,7 +155,7 @@ type WantList struct {
 	RefEvents  []string  `json:"ref_events,omitempty"`  // notes referencing these ids (replies/reactions)
 	RefPubkeys []string  `json:"ref_pubkeys,omitempty"` // notes referencing these pubkeys
 	DTag       string    `json:"d_tag,omitempty"`       // wanted d-tag: a revision of a parameterized-replaceable event (kind + d-tag, author optional)
-	Query      string    `json:"query,omitempty"`      // name-search: a free-text query answered by peers running their own local kind-0 search (Kinds carries 0)
+	Query      string    `json:"query,omitempty"`       // name-search: a free-text query answered by peers running their own local kind-0 search (Kinds carries 0)
 	Since      time.Time `json:"since,omitempty"`       // lower time bound
 	Until      time.Time `json:"until,omitempty"`       // upper time bound / pagination cursor
 	Limit      int       `json:"limit,omitempty"`       // soft cap on events to return
@@ -409,6 +412,45 @@ func eventNote(author social.Contact, kind int, payload any) Note {
 		Content:   string(body),
 		Timestamp: time.Now(),
 	}
+}
+
+// SignNote signs a coordination note built by the ToNote/eventNote family
+// and returns the wire-publishable version — the shared signed-emission
+// seam for kinds 21000-21005. eventNote deliberately carries no Raw, and
+// wssConn.Publish refuses such notes by doctrine ("carry, don't
+// transcode", ADR 0002); until this seam existed the whole family queued,
+// retried against the 24 h horizon, and never crossed a single relay
+// (pkg/hyfsim/signedcoord_test.go guards that fact at the hub). The
+// signature covers the structured fields, so re-marshaled Raw verifies
+// identically at the relay — the same sign-then-Raw shape as
+// Watermark.SignedNote, which pioneered it.
+func SignNote(signer SignerOfEvents, note Note) (Note, error) {
+	if signer == nil {
+		return Note{}, fmt.Errorf("network: kind %d note needs a signer", note.Kind)
+	}
+	at := note.Timestamp
+	if at.IsZero() {
+		at = time.Now()
+	}
+	evt := nostr.Event{
+		PubKey:    note.Author.Node.Pubkey,
+		Kind:      note.Kind,
+		Content:   note.Content,
+		CreatedAt: nostr.Timestamp(at.Unix()),
+	}
+	if note.DTag != "" {
+		evt.Tags = nostr.Tags{{"d", note.DTag}}
+	}
+	if err := signer.Sign(&evt); err != nil {
+		return Note{}, fmt.Errorf("network: sign kind %d: %w", note.Kind, err)
+	}
+	raw, err := json.Marshal(evt)
+	if err != nil {
+		return Note{}, fmt.Errorf("network: marshal kind %d: %w", note.Kind, err)
+	}
+	note.ID = evt.ID
+	note.Raw = raw
+	return note, nil
 }
 
 // fromStamper is implemented by every coordination payload so parseEvent can

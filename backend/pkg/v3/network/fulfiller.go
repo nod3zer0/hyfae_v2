@@ -1,6 +1,7 @@
 package network
 
 import (
+	"log"
 	"math/rand"
 	"sync"
 	"time"
@@ -28,6 +29,15 @@ type Fulfiller struct {
 	conn  *ConnectionManager
 	store ContentSource
 	self  social.Contact
+
+	// Signer signs the coordination notes this component emits. nil
+	// leaves them unsigned — a test posture: eventNote-built notes carry
+	// no Raw, and wssConn.Publish refuses Raw-less notes by doctrine
+	// ("carry, don't transcode", ADR 0002), so an unsigned emission dies
+	// at the dialer exactly as it did before this seam existed (the
+	// dead-wire bug pkg/hyfsim/signedcoord_test.go guards). The
+	// production composition root sets it; see SignNote.
+	Signer SignerOfEvents
 
 	// trust gates whom we serve, protecting our own upload: a requester below
 	// minTrust is ignored. nil ⇒ serve everyone (correctness never needs trust —
@@ -266,7 +276,9 @@ func (f *Fulfiller) OnDiscovery(request Note) bool {
 	// what we already claimed.
 	f.recordHave(handle, ids)
 	have := Have{Request: handle, IDs: ids}.ToNote(f.self)
-	_ = f.conn.Fulfill([]Note{have}, request.SeenOn)
+	if signed, ok := f.signEmit(have); ok {
+		_ = f.conn.Fulfill([]Note{signed}, request.SeenOn)
+	}
 	return true
 }
 
@@ -313,7 +325,9 @@ func (f *Fulfiller) OnFetch(request Note) bool {
 	// Publish our marker to the request's home relays so still-waiting peers count
 	// it, then deliver the originals verbatim over the chosen transport.
 	marker := FulfillmentMarker{Request: handle}.ToNote(f.self)
-	_ = f.conn.Fulfill([]Note{marker}, request.SeenOn)
+	if signed, ok := f.signEmit(marker); ok {
+		_ = f.conn.Fulfill([]Note{signed}, request.SeenOn)
+	}
 	if err := f.conn.FulfillOn(held, targets, prefer); err != nil {
 		// Every endpoint's send failed (FulfillOn errors only when
 		// sent == 0; a partial success is a delivered fetch): nothing
@@ -423,7 +437,26 @@ func (f *Fulfiller) rejectFetch(handle string, seenOn []string) {
 		return // a peer already offered an alternative for this handle
 	}
 	reject := FetchReject{Request: handle, Supported: f.usableTransports()}.ToNote(f.self)
-	_ = f.conn.Fulfill([]Note{reject}, seenOn)
+	if signed, ok := f.signEmit(reject); ok {
+		_ = f.conn.Fulfill([]Note{signed}, seenOn)
+	}
+}
+
+// signEmit routes one outgoing coordination note through SignNote. ok
+// reports whether the note may be emitted at all: a set Signer that
+// fails to sign drops the note with a log rather than publishing bytes
+// the dialer will refuse; a nil Signer passes the note through unsigned
+// (the legacy test posture documented on the field).
+func (f *Fulfiller) signEmit(note Note) (Note, bool) {
+	if f.Signer == nil {
+		return note, true
+	}
+	signed, err := SignNote(f.Signer, note)
+	if err != nil {
+		log.Printf("network: fulfiller: %v", err)
+		return Note{}, false
+	}
+	return signed, true
 }
 
 // usableTransports lists the transports this responder can currently deliver over,

@@ -3,6 +3,7 @@ package network
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"log"
 	"maps"
 	"slices"
 	"sync"
@@ -118,6 +119,15 @@ type Backfill struct {
 	self   social.Contact
 	queue  *DeliveryQueue // outbound request publish path
 	direct *DirectFetcher // optional; see SetDirectFetcher
+
+	// Signer signs the coordination notes this component emits. nil
+	// leaves them unsigned — a test posture: eventNote-built notes carry
+	// no Raw, and wssConn.Publish refuses Raw-less notes by doctrine
+	// ("carry, don't transcode", ADR 0002), so an unsigned emission dies
+	// at the dialer exactly as it did before this seam existed (the
+	// dead-wire bug pkg/hyfsim/signedcoord_test.go guards). The
+	// production composition root sets it; see SignNote.
+	Signer SignerOfEvents
 
 	// recordServedBy is the contribution ledger's requester-side
 	// attribution hook: when a fulfillment marker names one of our
@@ -340,7 +350,9 @@ func (b *Backfill) issueFetch(ids []string, transports []Transport, sent map[Tra
 	b.mu.Unlock()
 
 	fr := FetchRequest{Handle: handle, IDs: ids, Transports: transports}
-	b.queue.Enqueue(fr.ToNote(b.self))
+	if signed, ok := b.signEmit(fr.ToNote(b.self)); ok {
+		b.queue.Enqueue(signed)
+	}
 }
 
 // RecordHave folds a peer's discovery response into the wanted set: ids we do not
@@ -494,7 +506,24 @@ func (b *Backfill) RequestReplies(parent Note) {
 		Kinds:     []int{parent.Kind},
 		RefEvents: []string{parent.ID},
 	}
-	b.queue.Enqueue(w.ToNote(b.self))
+	if signed, ok := b.signEmit(w.ToNote(b.self)); ok {
+		b.queue.Enqueue(signed)
+	}
+}
+
+// signEmit routes one outgoing request through SignNote; see
+// Fulfiller.signEmit for the ok semantics (nil Signer = unsigned pass-
+// through, failed signature = drop with a log).
+func (b *Backfill) signEmit(note Note) (Note, bool) {
+	if b.Signer == nil {
+		return note, true
+	}
+	signed, err := SignNote(b.Signer, note)
+	if err != nil {
+		log.Printf("network: backfill: %v", err)
+		return Note{}, false
+	}
+	return signed, true
 }
 
 // SetDirectFetcher wires in the direct-mode fetch path (ticket 16)
