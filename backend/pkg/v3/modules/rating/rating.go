@@ -754,8 +754,21 @@ func (r *Rating) handleRate(ctx context.Context, req RateRequest) (RateResponse,
 			// ADR 0038: trust is stored as evidence, not a score — each
 			// rating of quality q added q to r and (1−q) to w, and the
 			// ratings table's (average, count) summary is exactly the
-			// running total of those additions.
+			// running total of those additions. Ticket 06: the cell
+			// fuses this compass slice with the author's mechanism-A
+			// alignment slice (their prediction record) by count
+			// addition, so neither mechanism's recompute clobbers the
+			// other's evidence. Alignment is gated to graph members
+			// (Q3) — compass trust is self's own judgement of work self
+			// chose to read, legitimate for anyone.
 			ev := wot.FromQualitySummary(avg, n)
+			if st.isGraphMember(ctx, post.Author.Node.Pubkey) {
+				pairs, err := st.ratings.EndorserAlignmentForTag(ctx, post.Author.Node.Pubkey, st.self, tag)
+				if err != nil {
+					return nil, fmt.Errorf("rating: author alignment for tag %q: %w", tag, err)
+				}
+				ev = ev.Add(alignmentEvidence(pairs))
+			}
 			if err := r.applyTrustLocked(ctx, st, tag, post.Author.Node.Pubkey, ev); err != nil {
 				return nil, fmt.Errorf("rating: apply trust for tag %q: %w", tag, err)
 			}
@@ -777,7 +790,7 @@ func (r *Rating) handleRate(ctx context.Context, req RateRequest) (RateResponse,
 	// endorsement-derived trust needs recomputing. Logged-not-failed on
 	// error (see recomputeAfterOwnRating) so maintenance can never fail
 	// the user-facing rating op that triggered it.
-	r.recomputeAfterOwnRating(ctx, req.PostID)
+	r.recomputeAfterOwnRating(ctx, req.PostID, post.Tags)
 
 	if err := st.publish.Publish(ctx, evt); err != nil {
 		return RateResponse{Rating: rt, UpdatedTrust: updated, Published: false}, nil
@@ -1028,9 +1041,7 @@ func (r *Rating) Subscriptions() []module.Subscription {
 			Filter: func(module.Context) nostr.Filter {
 				return nostr.Filter{Kinds: []int{KindRating}}
 			},
-			Handle: func(ctx module.Context, evt *nostr.Event) error {
-				return ingestRating(ctx, evt)
-			},
+			Handle: r.ingestRating,
 		},
 		{
 			Name: "disputes",
@@ -1136,7 +1147,23 @@ func (r *Rating) trustedShareSender(ctx context.Context, st state, sender string
 	return false
 }
 
-func ingestRating(ctx module.Context, evt *nostr.Event) error {
+// ingestRating ingests a foreign rating row from the wire. Beyond the
+// row itself, the rating may complete a mechanism-A (prediction, truth)
+// pair — when the rater is a graph member AND self already judged the
+// same post — so their fused trust is recomputed here exactly as the
+// endorsement path would (ticket 06: an ingested stated judgement is
+// full-mass alignment material the moment it lands). Ratings of posts
+// self never judged skip the recompute: they carry no new alignment
+// material, and an empty-ground-truth recompute would wrongly write an
+// empty cell over rater trust self earned by other means (a manual
+// override, the compass path — the trust-share broadcast test pins
+// exactly that regression). Strangers are gated out (Q3: unconnected
+// accounts earn nothing), and self's own echoing rating events skip
+// the recompute (handleRate already wrote that slice; a "trust in
+// self" prediction record is meaningless). Recompute errors are
+// logged, not returned: the rating row already landed, and maintenance
+// must not fail ingest of it.
+func (r *Rating) ingestRating(ctx module.Context, evt *nostr.Event) error {
 	postTag, authorTag := evt.Tags.Find("e"), evt.Tags.Find("p")
 	if len(postTag) < 2 || len(authorTag) < 2 {
 		return nil // malformed, nothing to record
@@ -1179,6 +1206,24 @@ func ingestRating(ctx module.Context, evt *nostr.Event) error {
 		}); err != nil {
 			return fmt.Errorf("rating: notify post author: %w", err)
 		}
+	}
+
+	st := r.snapshot()
+	if evt.PubKey == st.self || !st.isGraphMember(ctx, evt.PubKey) {
+		return nil
+	}
+	if _, err := st.ratings.Get(ctx, postTag[1], st.self); err != nil {
+		return nil // self never judged this post: no new alignment pair
+	}
+	if st.notes == nil {
+		return nil
+	}
+	note, err := st.notes.Get(ctx, postTag[1])
+	if err != nil {
+		return nil // post unknown here: no tag scope to recompute under
+	}
+	if err := r.recomputeEndorserTrust(ctx, st, evt.PubKey, note.Tags); err != nil {
+		ctx.Log.Error("rating: endorser recompute after ingest", "rater", evt.PubKey, "error", err)
 	}
 	return nil
 }

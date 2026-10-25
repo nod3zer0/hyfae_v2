@@ -999,13 +999,15 @@ type RatingRepository interface {
 	DeleteBySourceEvent(ctx context.Context, sourceEventID string) (int64, error)
 	// EndorserAlignmentForTag is mechanism A's material: for every post
 	// carrying tag that both endorser and self have judged, the
-	// endorser's lean and self's own quality — one (prediction, truth)
-	// pair each.
+	// endorser's lean, self's own quality and the endorser row's source —
+	// one (prediction, truth) pair each, the source deciding the pair's
+	// evidence mass.
 	EndorserAlignmentForTag(ctx context.Context, endorser, self, tag string) ([]EndorserAlignment, error)
 	// ListRatersOfPost returns every rater of a post except exclude —
 	// mechanism A maintenance: when self's own rating of a post changes,
-	// every endorser who also judged it needs their derived trust
-	// recomputed.
+	// every co-rater who also judged it needs their derived trust
+	// recomputed (all sources: a compass judgement is a full-mass
+	// prediction pair since ticket 06).
 	ListRatersOfPost(ctx context.Context, postID, exclude string) ([]string, error)
 	// HotRated returns posts that gathered at least minCount ratings
 	// since (unix seconds), hottest first, bounded by limit — the
@@ -1043,11 +1045,15 @@ type TagAlias struct {
 
 // EndorserAlignment is one doubly-judged post from
 // EndorserAlignmentForAuthorTag: the endorser's lean (their derived-or-
-// compass agreement, signed) and self's own quality judgement of the
-// same post — one (prediction, truth) pair for the mechanism-A average.
+// compass agreement, signed), self's own quality judgement of the same
+// post, and the endorser row's source — one (prediction, truth) pair
+// for the mechanism-A evidence, whose mass the source decides (ticket
+// 06: compass = stated judgement, full unit; repost/reaction = cheap
+// click, scrap mass).
 type EndorserAlignment struct {
 	EndorserAgreement float64 `json:"endorserAgreement"`
 	SelfQuality       float64 `json:"selfQuality"`
+	EndorserSource    string  `json:"endorserSource"`
 }
 
 // RatingHistoryItem is one row of a rater's own history, joined with

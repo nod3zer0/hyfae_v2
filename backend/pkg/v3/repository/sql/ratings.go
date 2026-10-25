@@ -114,9 +114,9 @@ func (r *sqlRatingRepo) DeleteBySourceEvent(ctx context.Context, sourceEventID s
 	return r.q.DeleteRatingBySourceEvent(ctx, sql.NullString{String: sourceEventID, Valid: true})
 }
 
-// EndorserAlignmentForTag returns every (endorser lean, self quality)
-// pair over posts carrying tag that both parties have judged —
-// mechanism A's material.
+// EndorserAlignmentForTag returns every (endorser lean, self quality,
+// endorser source) pair over posts carrying tag that both parties have
+// judged — mechanism A's material.
 func (r *sqlRatingRepo) EndorserAlignmentForTag(ctx context.Context, endorser, self, tag string) ([]repository.EndorserAlignment, error) {
 	rows, err := r.q.EndorserAlignmentForTag(ctx, db.EndorserAlignmentForTagParams{
 		RaterPubkey:   endorser,
@@ -131,12 +131,15 @@ func (r *sqlRatingRepo) EndorserAlignmentForTag(ctx context.Context, endorser, s
 		out[i] = repository.EndorserAlignment{
 			EndorserAgreement: row.EndorserAgreement,
 			SelfQuality:       row.SelfQuality,
+			EndorserSource:    row.EndorserSource,
 		}
 	}
 	return out, nil
 }
 
-// ListRatersOfPost returns every rater of a post except exclude.
+// ListRatersOfPost returns every rater of a post except exclude, all
+// sources — see the interface doc for why the old derived-only filter
+// is gone.
 func (r *sqlRatingRepo) ListRatersOfPost(ctx context.Context, postID, exclude string) ([]string, error) {
 	rows, err := r.q.ListRatersOfPost(ctx, db.ListRatersOfPostParams{
 		PostID:      postID,

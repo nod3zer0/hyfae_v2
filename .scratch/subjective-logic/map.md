@@ -167,6 +167,15 @@ sections `sec:trust-calculation` / `sec:multi-dimensional-system` in
 - [06-endorsement-cap-retirement](issues/06-endorsement-cap-retirement.md) —
   retire `implicitTrustCap`; the "falls out of u" claim is refuted
   (sources.md §4.4) — decay bounds mass instead (Eq 16.8).
+  **Resolved 2026-10-26** — lean-side pick with mass asymmetry:
+  slope-0.2 reward remap (lean ceiling 0.6), per-source mass 0.25
+  derived / 1.0 compass, A⊕B fused cell write fixing the pre-existing
+  last-writer-wins clobber (recompute ⊕ FromQualitySummary, one SET);
+  cap deleted; compass co-raters now full-mass alignment material
+  (ListRatersOfPost filter dropped) under the isGraphMember gate +
+  pair-completion guard; pinned: ring {r:0,w:2} → 0.25 with belief
+  exactly 0, mirror 0.58 asymptoting at 0.6, one compass rating
+  outweighs a whole repost season (+0.0446 vs +0.0429).
 - [07-wiki-synthesis-fusion](issues/07-wiki-synthesis-fusion.md) —
   discounted endorsements, rank by P, near-tie surfaces both.
 - [08-forgetting-operator](issues/08-forgetting-operator.md) —

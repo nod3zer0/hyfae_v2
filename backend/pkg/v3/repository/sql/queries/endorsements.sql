@@ -16,14 +16,17 @@ DELETE FROM ratings WHERE source_event_id = ?;
 -- name: EndorserAlignmentForTag :many
 -- Mechanism A's material: every post carrying tag that BOTH the
 -- endorser and self have judged, with the endorser's lean (agreement
--- axis, signed) and self's own quality judgement. The join to
--- note_tags resolves which posts carry the tag; the two ratings
+-- axis, signed), self's own quality judgement, and the endorser row's
+-- source (ticket 06: a stated compass judgement is a full-mass
+-- prediction pair; a derived repost/reaction pair is scrap mass). The
+-- join to note_tags resolves which posts carry the tag; the two ratings
 -- self-joins pick out the doubly-judged ones. No author filter: the
 -- endorser's alignment in a tag is over everything either of us judged
 -- under it, not one author's posts.
 SELECT
     e.agreement AS endorser_agreement,
-    s.quality  AS self_quality
+    s.quality  AS self_quality,
+    e.source   AS endorser_source
 FROM notes n
 JOIN note_tags nt ON nt.note_id = n.id
 JOIN ratings e ON e.post_id = n.id AND e.rater_pubkey = ?
@@ -32,12 +35,13 @@ WHERE nt.tag = ?;
 
 -- name: ListRatersOfPost :many
 -- Who has rated this post (mechanism A maintenance: self's own rating of
--- a post changes every endorser's alignment on it, so their derived
+-- a post changes every co-rater's alignment on it, so their derived
 -- trust must be recomputed). exclude drops self, whose trust recompute
--- handleRate already did. Derived rows only: a compass rater's trust
--- comes from AverageQualityForAuthorTag aggregation, never the
--- alignment path, so recomputing them here would overwrite
--- compass-built trust with a capped alignment score.
+-- handleRate already did. ALL sources: since ticket 06's slope-damped,
+-- fused recompute replaced the capped formula, a compass co-rater's
+-- stated judgement is exactly the alignment material mechanism A wants
+-- (a full-mass prediction pair) -- the old derived-only filter existed
+-- to keep the cap from clobbering compass-built trust, a clobber the
+-- fused write no longer performs.
 SELECT rater_pubkey FROM ratings
-WHERE post_id = ? AND rater_pubkey != ?
-  AND source IN ('repost', 'reaction');
+WHERE post_id = ? AND rater_pubkey != ?;
