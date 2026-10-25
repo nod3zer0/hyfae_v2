@@ -101,11 +101,34 @@ func TestEvidence_ScaleRegressesTowardBaseRate(t *testing.T) {
 	assert.Greater(t, decayed.P(), BaseRate)
 }
 
+// discount is Def 14.6 (uncertainty-favouring trust discounting, p.256)
+// in evidence space; the shape pin: trust ⟨0.7, 0.1, 0.2⟩ discounts
+// report ⟨0.6, 0.2, 0.2⟩ to ⟨0.42, 0.14, 0.44⟩ → counts (r′, w′) =
+// (2·0.42/0.44, 2·0.14/0.44) = (21/11, 7/11) under the shared W = 2.
+func TestDiscount_Def14_6Shape(t *testing.T) {
+	got := discount(leanEv(0.8), leanEv(0.7))
+	assert.InDelta(t, 21.0/11.0, got.R, eps)
+	assert.InDelta(t, 7.0/11.0, got.W, eps)
+
+	// No trust in the reporter → nothing contributes.
+	got = discount(Evidence{}, leanEv(0.7))
+	assert.InDelta(t, 0.0, got.Mass(), eps)
+
+	// Discounting never inflates a count: r′ ≤ r and w′ ≤ w for any
+	// finite trust and report (u′ ≥ bT·u).
+	for _, trust := range []Evidence{leanEv(0.3), leanEv(0.6), leanEv(0.9), {R: 40, W: 2}} {
+		for _, report := range []Evidence{leanEv(0.2), leanEv(0.5), leanEv(0.9), {W: 100}} {
+			got = discount(trust, report)
+			assert.LessOrEqual(t, got.R, report.R+eps)
+			assert.LessOrEqual(t, got.W, report.W+eps)
+		}
+	}
+}
+
 // The read side exposes u next to every P — and a peer-only position
-// honestly reports full uncertainty until ticket 03's discounting fusion
-// replaces the interim weighted-average term.
+// carries its real discounted uncertainty (ticket 03 fuses).
 func TestEngine_GetOpinionReadSide(t *testing.T) {
-	e := NewWoTEngine(cfg(1, 0.5, 0.5, 0, 0))
+	e := NewWoTEngine(cfg(0, 0))
 	e.SetSelf("go", "bob", FromLean(0.8, 1))
 	e.RecalculateScores()
 
@@ -114,12 +137,15 @@ func TestEngine_GetOpinionReadSide(t *testing.T) {
 	assert.InDelta(t, 0.6, p, eps)
 	assert.InDelta(t, 2.0/3, u, eps)
 
+	// Trust ⟨0.8/3, 0.2/3, 2/3⟩ discounts bob's report ⟨0.6, 0.2, 0.2⟩
+	// to b′ = 0.16, d′ = 0.16/3, u′ = 2.36/3; dave fuses alone →
+	// P = b′+½u′, u = u′. (Ticket 02's interim reported u = 1 here.)
 	e.IngestBulk("bob", map[string]BulkUpdate{"go": {"dave": leanEv(0.7)}})
 	e.RecalculateScores()
 	p, u, found = e.GetOpinion("go", "dave")
 	require.True(t, found)
-	assert.InDelta(t, 1.0, u, eps, "peer-only evidence is honest about its u until ticket 03 fuses")
-	assert.Greater(t, p, 0.0)
+	assert.InDelta(t, 0.16+(2.36/3)/2, p, eps)
+	assert.InDelta(t, 2.36/3, u, eps)
 
 	_, _, found = e.GetOpinion("go", "nobody")
 	assert.False(t, found, "an unknown node has no opinion at all")

@@ -145,6 +145,11 @@ sections `sec:trust-calculation` / `sec:multi-dimensional-system` in
   0 mismatches, known histories hand-verified).
 - [03-discounting-rewrite](issues/03-discounting-rewrite.md) — Term 2
   discounts toward uncertainty and fuses; the W-constants fall out.
+  **Resolved 2026-10-25** — computeTag is Def-14.6 discounting converted
+  to counts, fused by Thm-12.2 addition; W1/W2/W3 retired, boundedness
+  structural (r′ ≤ r, P ∈ [0,1]); concordant witnesses ADD certainty,
+  the trusted dissenter keeps visible d-mass (P = 585/1282 pinned);
+  overnight LLM sanity queued to the user.
 - [04-adr-trust-as-evidence](issues/04-adr-trust-as-evidence.md) —
   ADR 0038, written before 02 lands. **Resolved 2026-10-25** —
   `docs/adr/0038-trust-as-evidence-opinion-as-view.md`.

@@ -1148,11 +1148,10 @@ func TestModeration_DomainStandingRepricesTheSameFlagger(t *testing.T) {
 // reads are kept confound-free on purpose: bob prices alice's flagging
 // judgment under "flag" (which both admits alice's share past
 // IngestBulk and weights it in the average), but alice under no "" —
-// so the foreign-vote gate at bob stays shut and the 0.15 he reports
+// so the foreign-vote gate at bob stays shut and the 0.54 he reports
 // cannot be his own scaling of alice's vote; and every vote alice casts
-// rides a different post, since three agreements at 0.2 each put the
-// propagated row at 0.25·0.6, clear of the 0.1 materialisation prune a
-// single 0.2 would fall under.
+// rides a different post, so the propagated row carries three accruals'
+// mass, comfortably past the 0.1 materialisation prune.
 func TestModeration_VoteBroadcastsFlagTrust(t *testing.T) {
 	defer func(old time.Duration) { rating.TrustShareDebounce = old }(rating.TrustShareDebounce)
 	rating.TrustShareDebounce = 10 * time.Millisecond // read at engine construction: set before any boots
@@ -1182,10 +1181,13 @@ func TestModeration_VoteBroadcastsFlagTrust(t *testing.T) {
 	if !trust.Found || trust.Score <= 0 {
 		t.Fatalf("bob's flagging trust in carol after alice's votes = %+v, want alice's share propagated", trust)
 	}
-	// The weighted average, not a shrug: 0.25 · 0.6 to 1e-9 would ask the
-	// broadcast to land in a precise instant, so bound the shape loosely.
-	if trust.Score < 0.1 || trust.Score > 0.2 {
-		t.Fatalf("propagated flagging trust = %v, want the trust-weighted average of alice's 0.6 near 0.15", trust.Score)
+	// The fused projection, not a shrug: alice's three +0.2 lean accruals
+	// live at OverrideMass 4 (⟨0.4, 4/15, 1/3⟩) and bob's 0.9 trust in
+	// her (⟨0.6, 1/15, 1/3⟩) discounts that to ⟨0.24, 0.16, 0.6⟩ →
+	// P = 0.54 (the old weighted average pinned 0.25·0.6 = 0.15 — the
+	// corroboration now carries mass). Bound loosely for broadcast timing.
+	if trust.Score < 0.5 || trust.Score > 0.58 {
+		t.Fatalf("propagated flagging trust = %v, want the discounted fusion of alice's accrual ≈ 0.54", trust.Score)
 	}
 }
 

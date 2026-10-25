@@ -752,10 +752,13 @@ func TestRating_PropagatedTrustReflectsOnlyQualityNeverAgreement(t *testing.T) {
 	if !trust.Found {
 		t.Fatal("expected a propagated trust score for carol")
 	}
-	// W2*W3 (0.25 by default) * alice's quality (0.9) = 0.225, entirely
-	// unaffected by her agreement=-1.
-	if trust.Score <= 0 {
-		t.Fatalf("propagated trust = %v, want a positive score derived from quality alone", trust.Score)
+	// Bob's trust in alice (lean 0.8 at OverrideMass 4 → ⟨3.2/6, 0.8/6,
+	// 1/3⟩) discounts her quality-only report ⟨0.3, 1/30, 2/3⟩ to
+	// b′ = 0.16, d′ = 0.16/9·... = 0.0178, u′ ≈ 0.8222 → fused P ≈ 0.5711
+	// — derived from quality alone, her agreement=-1 never in it (ADR 0009).
+	want := 0.16 + 0.8222222/2
+	if math.Abs(trust.Score-want) > 1e-6 {
+		t.Fatalf("propagated trust = %v, want the discounted quality-only fusion ≈ %v", trust.Score, want)
 	}
 }
 

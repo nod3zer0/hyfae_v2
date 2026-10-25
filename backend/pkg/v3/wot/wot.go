@@ -101,35 +101,36 @@ func (e Evidence) Add(o Evidence) Evidence { return Evidence{R: e.R + o.R, W: e.
 // discounting both act on mass, never on the derived opinion.
 func (e Evidence) Scale(k float64) Evidence { return Evidence{R: e.R * k, W: e.W * k} }
 
-// Config controls the weights, pruning threshold, and ingestion gatekeeping.
+// Config controls the pruning threshold and ingestion gatekeeping.
 //
-// Formula:  S[a] = W1·t[a]  +  W2·W3· ( Σₙ( t[n]·M[n][a] ) / Σₙ t[n] )
+// Scoring is trust-discounted cumulative fusion (ticket 03):
 //
-//	t       = selfVector  — the local user's direct ratings (1-D sparse)
-//	M       = peerMatrix  — gossip from the network        (2-D sparse)
+//	E[a] = t[a]  +  Σₙ discount(t[n], M[n][a])
 //
-// The transitive term is a trust-weighted AVERAGE of contributing peers'
-// own opinions, not a raw sum: a node's transitive score stays bounded in
-// [0, W2·W3] regardless of how many peers report an opinion about it (ADR
-// 0009 — "damped so it doesn't grow without bound as someone accumulates
-// more friends"). A single contributing peer's own value flows through
-// unchanged (scaled by W2·W3): the weighted average of one term is that
-// term, so trusting a lone source doesn't dilute their opinion, only
-// determines whether it's used at all (see isSenderTrusted).
+//	t       = selfVector  — the local user's direct evidence (1-D sparse)
+//	M       = peerMatrix  — gossip from the network         (2-D sparse)
+//
+// Each reporting peer's evidence is discounted by the owner's trust
+// opinion of that peer (Def 14.6, p.256 — belief and disbelief mass
+// shrink toward uncertainty as trust drops) and the discounted bodies
+// fuse by count addition (Thm 12.2, p.227); the node's own evidence
+// counts at face value alongside. There is deliberately no blend weight:
+// the old W1/W2/W3 constants were the weighted-average formula's
+// scalar patch — with fusion the own-vs-referred split falls out of the
+// evidence masses, and boundedness the old [0, W2·W3] clamp bought is
+// structural: discounting never inflates a count (u′ ≥ bT·u ⇒ r′ ≤ r)
+// and a fused opinion's P is always in [0,1]. More independent trusted
+// witnesses of the same opinion now *raise* its mass — that is the
+// point of fusion, not a sybil backdoor: only owner-trusted peers
+// contribute at all (whose word is in the room is unchanged, ADR 0028).
 type Config struct {
-	W1              float64 // weight applied to direct scores in selfVector
-	W2              float64 // weight applied to the transitive average
-	W3              float64 // per-hop weight multiplied onto the average
-	Threshold       float64 // edges below this are pruned on write (e.g. 0.1)
+	Threshold       float64 // edges below this mass are pruned on write (e.g. 0.1)
 	IngestThreshold float64 // sender score below this → bulk payload rejected
 }
 
-// DefaultConfig returns sensible starting weights.
+// DefaultConfig returns sensible starting values.
 func DefaultConfig() Config {
 	return Config{
-		W1:              1.0,
-		W2:              0.5,
-		W3:              0.5,
 		Threshold:       0.1,
 		IngestThreshold: 0.1,
 	}
@@ -149,9 +150,9 @@ type BulkUpdate = map[string]Evidence
 
 // ScoredOpinion is the materialised read of one position: the projected
 // probability P every ranker consumes, plus the uncertainty u of the
-// direct evidence behind it. u is meaningful for direct (term-1)
-// evidence now; a peer-fused u arrives with ticket 03's discounting —
-// positions held only through gossip report u = 1 for the moment.
+// fused evidence behind it — own testimony and discounted peer testimony
+// alike (ticket 03), so a peer-only position reports its real u, not a
+// placeholder 1.
 type ScoredOpinion struct {
 	P float64
 	U float64
@@ -287,8 +288,9 @@ func (e *WoTEngine) IngestBulk(senderID string, updates map[string]BulkUpdate) b
 // Check order:
 //  1. IngestThreshold == 0 → accept unconditionally (open network mode).
 //  2. Materialised score cache — the primary signal after RecalculateScores.
-//  3. selfVector fallback — covers the case where W1=0 means peers never
-//     appear in the score cache even though the owner explicitly trusts them.
+//  3. selfVector fallback — the owner explicitly trusts this sender,
+//     cache or no cache (a never-recalculated entry must not gate its
+//     owner's word out).
 func (e *WoTEngine) isSenderTrusted(senderID string) bool {
 	if e.config.IngestThreshold <= 0 {
 		return true
@@ -311,7 +313,7 @@ func (e *WoTEngine) isSenderTrusted(senderID string) bool {
 
 // RecalculateScores rematerialises the score cache for every known tag.
 //
-// Uses the formula documented on Config: S[a] = W1·t[a] + W2·W3·(Σₙ(t[n]·M[n][a])/Σₙt[n])
+// Uses the fusion formula documented on Config.
 //
 // Complexity per tag: O(|t| · avg_out_degree_of_peers) — only existing edges
 // are visited; no N×N dense matrix is ever constructed.
@@ -338,69 +340,63 @@ func (e *WoTEngine) RecalculateScores() {
 	e.scores = newScores
 }
 
-// computeTag computes the projected-probability vector for one tag.
-// Must be called with e.mu held for writing.
-//
-// Interim state (ticket 02): both terms still derive projected
-// probabilities from their evidence and combine them with the ADR
-// 0009 scalar weights. Ticket 03 replaces Term 2 with probability-
-// sensitive trust discounting + cumulative fusion in evidence space
-// (Def 14.6 + Thm 12.2); the u half of ScoredOpinion is honest for
-// term-1-only positions and reads 1 (unknown) where only peers
-// carried the node, until then.
+// computeTag computes the fused projected-probability vector for one tag
+// (ticket 03; formula on Config). Must be called with e.mu held for
+// writing.
 func (e *WoTEngine) computeTag(tag string) map[string]ScoredOpinion {
 	t := e.selfVector[tag]
 	M := e.peerMatrix[tag]
 
-	result := make(map[string]ScoredOpinion)
-
-	// Term 1: W1 · P(t[a]) — the direct evidence's own projected
-	// probability; carries its real u.
-	if e.config.W1 != 0 {
-		for nodeID, ev := range t {
-			so := result[nodeID]
-			_, _, u := ev.Opinion()
-			so.P += e.config.W1 * ev.P()
-			so.U = u
-			result[nodeID] = so
+	// Own evidence counts at face value; then every owner-trusted peer's
+	// report, discounted by the owner's trust opinion of that peer, fuses
+	// in by count addition. Iterates only the peers the owner trusts
+	// (sparse t), then their outgoing edges (sparse M rows) — never
+	// touches the full N×N space, and never iterates a second hop: M
+	// rows are the senders' own self vectors, so a node carried only
+	// through a peer's own fused read simply isn't in any row here.
+	fused := make(map[string]Evidence, len(t))
+	for nodeID, ev := range t {
+		fused[nodeID] = ev
+	}
+	for peerID, trust := range t {
+		peerRow, ok := M[peerID]
+		if !ok {
+			continue
+		}
+		for nodeID, reported := range peerRow {
+			fused[nodeID] = fused[nodeID].Add(discount(trust, reported))
 		}
 	}
 
-	// Term 2 (interim, pre-ticket-03): W2·W3 · (Σₙ(t[n]·M[n][a]) / Σₙ t[n])
-	// A trust-weighted AVERAGE of contributing peers' projected
-	// probabilities, not a raw sum — bounded in [0, W2·W3] no matter how
-	// many peers contribute (ADR 0009). Iterates only the peers the owner
-	// trusts (sparse t), then their outgoing edges (sparse M row) — never
-	// touches the full N×N space.
-	if w2w3 := e.config.W2 * e.config.W3; w2w3 != 0 {
-		weightedSum := make(map[string]float64)
-		weightTotal := make(map[string]float64)
-		for peerID, myEvidence := range t {
-			myP := myEvidence.P()
-			peerRow, ok := M[peerID]
-			if !ok {
-				continue
-			}
-			for nodeID, peerEvidence := range peerRow {
-				weightedSum[nodeID] += myP * peerEvidence.P()
-				weightTotal[nodeID] += myP
-			}
-		}
-		for nodeID, sum := range weightedSum {
-			if total := weightTotal[nodeID]; total != 0 {
-				so, known := result[nodeID]
-				if !known {
-					// Peer-carried only: no fused u until ticket 03 —
-					// report full uncertainty, not a misleading 0.
-					so.U = 1
-				}
-				so.P += w2w3 * (sum / total)
-				result[nodeID] = so
-			}
-		}
+	result := make(map[string]ScoredOpinion, len(fused))
+	for nodeID, ev := range fused {
+		_, _, u := ev.Opinion()
+		result[nodeID] = ScoredOpinion{P: ev.P(), U: u}
 	}
-
 	return result
+}
+
+// discount is Def 14.6's uncertainty-favouring trust discounting (p.256)
+// in evidence space: a peer the owner holds trust opinion ⟨bT, dT, uT⟩
+// about reports ⟨b, d, u⟩ and contributes
+//
+//	b′ = bT·b,  d′ = bT·d,  u′ = dT + uT + bT·u
+//
+// which converts back to counts r′ = W·b′/u′, w′ = W·d′/u′ (the inverse
+// of Eq 3.11 under the shared prior W = 2) so fusing is count addition.
+// A peer the owner has no trust in (bT = 0) contributes exactly nothing.
+// The u′ = 0 corner is unreachable from finite counts (uT, u > 0
+// always), but guarded for completeness.
+func discount(trust, reported Evidence) Evidence {
+	b, d, u := reported.Opinion()
+	bT, dT, uT := trust.Opinion()
+	bp := bT * b
+	dp := bT * d
+	up := dT + uT + bT*u
+	if up <= 0 {
+		return Evidence{}
+	}
+	return Evidence{R: PriorWeight * bp / up, W: PriorWeight * dp / up}
 }
 
 // ─── Read API ─────────────────────────────────────────────────────────────────
