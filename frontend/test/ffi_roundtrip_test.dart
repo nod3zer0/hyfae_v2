@@ -48,6 +48,17 @@ void main() {
       // network latency inside 5s timeouts. The engine itself pre-seeds
       // the off-verdicts before the standing pump dials anything.
       'disableBootstrapRelays': true,
+      // Account-provisioned boot (user-testing ticket 05's boot contract,
+      // surfaced by ticket 09 rebuilding libhyfae.so fresh): since the
+      // sealed-key era the engine REFUSES to boot a keyless data dir, so
+      // this suite's every-test-fresh tmpDir asks for a brand-new key
+      // sealed under a fixed test passphrase - the same config the
+      // account gate's create path sends. A stale committed .so used to
+      // hide this contract change; the suite stayed green against the
+      // binary that no longer exists, which is the exact failure mode
+      // ticket 09's stamp exists to end.
+      'createAccount': true,
+      'password': 'roundtrip-test-passphrase',
     }));
     _bridge.start();
   });
@@ -546,7 +557,11 @@ void main() {
       module: BackendEndpoints.postModule,
       operation: BackendEndpoints.twitterPostCreate,
       type: EngineOperationType.command,
-      payload: {'content': 'a post worth escalating'},
+      // ADR 0029: every create carries at least one tag.
+      payload: {
+        'content': 'a post worth escalating',
+        'tags': const <String>['golang'],
+      },
     );
     expect(create.type, equals('result'));
     final String postId = (create.payload['note'] as Map)['ID'] as String;
@@ -837,6 +852,8 @@ void main() {
       type: EngineOperationType.command,
       payload: {
         'content': 'media roundtrip post',
+        // ADR 0029: every create carries at least one tag.
+        'tags': const <String>['media'],
         'media': <Object?>[
           <String, Object?>{
             'cid': cid,

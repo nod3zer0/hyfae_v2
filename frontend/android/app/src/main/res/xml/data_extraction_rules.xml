@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Backup/extraction policy (user-testing ticket 09).
+
+     This app can hold a sealed key file on the device (ticket 05's
+     Argon2id envelope): a backup copy of app data would be a second,
+     unattended copy of the encrypted mnemonic - outside the threat model
+     the sealing passphrase was built for. allowBackup="false" on the
+     <application> tag covers classic cloud/adb backup; Android 12+
+     transfers app data to a new device unless these rules object, so the
+     device-transfer channel is excluded here as well. Both channels
+     exclude the whole data root; when a future feature has data that
+     SHOULD be backed up, it gets an explicit <include> and this comment
+     gets rewritten - not the other way around. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="root" path="."/>
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="root" path="."/>
+    </device-transfer>
+</data-extraction-rules>

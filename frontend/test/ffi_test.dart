@@ -21,6 +21,14 @@ void _initEngine(String dataDir) {
   final config = jsonEncode({
     'dataDir': dataDir,
     'disableBootstrapRelays': true,
+    // Account-provisioned boot (user-testing ticket 05's contract, same
+    // fix ffi_roundtrip_test.dart needed when ticket 09 replaced the
+    // stale libhyfae.so): the sealed-key era refuses a keyless boot, so
+    // each fresh tmpDir asks for a new key sealed under a test
+    // passphrase. Without it every request here waits out its 5 s
+    // timeout behind the engine's "no account on this device yet".
+    'createAccount': true,
+    'password': 'ffi-test-passphrase',
   });
   _bindings.init(config);
   _bridge.start();

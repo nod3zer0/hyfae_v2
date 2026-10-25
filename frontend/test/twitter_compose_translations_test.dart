@@ -133,10 +133,13 @@ void main() {
 
     await tester.enterText(find.byType(TextField).first, 'hello world');
     await tester.pumpAndSettle();
+    // ADR 0029: the chain only starts once a tag rides along.
+    await composerAddTag(tester, 'i18n');
     await tester.tap(find.text('add translation'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, 'ahoj svete');
 
+    await tester.ensureVisible(find.text('Sprout'));
     await tester.tap(find.text('Sprout'));
     await tester.pumpAndSettle();
     await tester.pumpAndSettle(const Duration(seconds: 1));
@@ -164,7 +167,10 @@ void main() {
     // Add a translation tab and leave it empty.
     await tester.tap(find.text('add translation'));
     await tester.pumpAndSettle();
+    // ADR 0029: tag before the submit can reach the engine.
+    await composerAddTag(tester, 'i18n');
 
+    await tester.ensureVisible(find.text('Sprout'));
     await tester.tap(find.text('Sprout'));
     await tester.pumpAndSettle();
     await tester.pumpAndSettle(const Duration(seconds: 1));

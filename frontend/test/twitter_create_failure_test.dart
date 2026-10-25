@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:frontend/src/core/contracts/backend_contracts.dart';
+import 'package:frontend/src/core/contracts/backend_endpoints.dart';
 import 'package:frontend/l10n/generated/app_localizations.dart';
 import 'package:frontend/modules/twitter/twitter_compose_screen.dart';
 
@@ -35,8 +37,20 @@ void main() {
     // the tap would land on the still-disabled button from the previous
     // build (a human's tap always comes after a frame).
     await tester.pump();
+    // ADR 0029's gate refuses an untagged submit, so this test (about
+    // what the engine answers *after* a well-formed create) tags first.
+    await composerAddTag(tester, 'ffi');
+    await tester.ensureVisible(find.text('Sprout'));
     await tester.tap(find.text('Sprout'));
-    await tester.pumpAndSettle(const Duration(seconds: 1));
+    // Small bounded pumps, not pumpAndSettle: a tagged composer keeps
+    // the related rail and the tag-suggest debounce rescheduling work,
+    // and settle's 1-second steps then burn the snack-bar's 4 s display
+    // before the assert below ever runs. Three 300 ms frames cover the
+    // mocked error reply (it rides the first microtask) and the
+    // snack-bar's entrance without outrunning its lifetime.
+    for (var i = 0; i < 3; i++) {
+      await tester.pump(const Duration(milliseconds: 300));
+    }
 
     // The failure snackbar is showing, and the composer did NOT pop —
     // the catch branch's setState(_posting = false) keeps it on screen
@@ -45,4 +59,35 @@ void main() {
     expect(find.textContaining(l10n.composeFailed('')), findsOneWidget);
     expect(find.byType(TwitterComposeScreen), findsOneWidget);
   });
+
+  testWidgets(
+    'an untagged submit asks for a tag and sends nothing (ADR 0029)',
+    (WidgetTester tester) async {
+      final List<EngineRequest> sent = <EngineRequest>[];
+      await pumpLocalizedApp(
+        tester,
+        const TwitterComposeScreen(),
+        onSend: sent.add,
+      );
+
+      await tester.enterText(find.byType(TextField).first, 'hello world');
+      await tester.pump();
+      await tester.ensureVisible(find.text('Sprout'));
+      await tester.tap(find.text('Sprout'));
+      await tester.pump();
+
+      // The warning names the missing piece, nothing goes to the engine,
+      // and the draft stays open to add one.
+      final AppLocalizations l10n = lookupAppLocalizations(const Locale('en'));
+      expect(find.text(l10n.composeTagWarning), findsOneWidget);
+      expect(
+        sent.where(
+          (EngineRequest r) =>
+              r.operation == BackendEndpoints.twitterPostCreate,
+        ),
+        isEmpty,
+      );
+      expect(find.byType(TwitterComposeScreen), findsOneWidget);
+    },
+  );
 }

@@ -1,4 +1,4 @@
-package com.example.frontend
+package app.hyfae
 
 import io.flutter.embedding.android.FlutterActivity
 

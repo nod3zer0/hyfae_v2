@@ -990,6 +990,15 @@
     "description": "Header of the Settings section showing app metadata."
   },
   "settingsVersionTitle": "Hyfae version",
+  "settingsBuildStamp": "Build {stamp}",
+  "@settingsBuildStamp": {
+    "description": "Second line of the About version tile: the jj stamp baked into this binary by the build script (user-testing ticket 09). The stamp value itself is data and renders byte-identically in every locale; only the word Build is translated.",
+    "placeholders": {
+      "stamp": {
+        "type": "String"
+      }
+    }
+  },
   "@settingsVersionTitle": {
     "description": "Title of the row showing the app version. Hyfae is the app's proper name, not translated."
   },
@@ -2557,6 +2566,10 @@
   "composeEmptyWarning": "Write something or attach media",
   "@composeEmptyWarning": {
     "description": "Snack-bar shown when submitting a post with neither text nor media."
+  },
+  "composeTagWarning": "Add at least one tag - tags are how readers find posts",
+  "@composeTagWarning": {
+    "description": "Snack-bar shown when submitting a post with no tag chosen (ADR 0029 makes an untagged create fail engine-side; the composer asks first)."
   },
   "composeFailed": "Failed: {error}",
   "@composeFailed": {

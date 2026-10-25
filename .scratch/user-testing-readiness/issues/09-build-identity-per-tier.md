@@ -1,7 +1,7 @@
 # 09: A release artifact per tier that is not a debug stub
 
 Type: task
-Status: open
+Status: implemented (2026-10-25); `make testbuild` proven end-to-end
 iOS excluded by the owner: the browser tier is what iOS will run, so
 `frontend/ios/` is out of scope.
 
@@ -45,3 +45,63 @@ What a tester would be handed today:
 
 - The stamp test: the built artifact reports the change id it came from
   (this is the check that a stale binary can never be shipped silently again).
+
+## Shipped (2026-10-25)
+
+- Identity: `namespace`/`applicationId` `app.hyfae`, label `hyfae`,
+  `MainActivity` moved `com.example.frontend` -> `app.hyfae` (jj records
+  the rename), `allowBackup=false` + `fullBackupContent=false` +
+  `data_extraction_rules.xml` excluding everything from cloud backup and
+  device transfer - the sealed key file gets no second home.
+- Signing: `signingConfigs.getByName("debug")` deleted. A release task
+  without `frontend/android/key.properties` now throws a GradleException
+  naming the one-time setup; debug builds are unaffected (`isReleaseBuild`
+  keys off the requested task names). Keystore + properties live under
+  `frontend/android/`, both gitignored; the rebuilt release APK verifies
+  as signed by `CN=hyfae, OU=user-testing, O=hyfae, L=Brno` (apksigner).
+- Stamp: `frontend/lib/shared/app_stamp.dart` reads
+  `--dart-define=BUILD_STAMP=<change8>+<commit8>`; Settings -> About
+  shows it under the version line (`settingsBuildStamp`, en+cs);
+  unstamped builds display `dev`. `tool/verify_stamp.sh` greps the stamp
+  inside each artifact's compiled Dart payload (APK's libapp.so via
+  unzip, Linux bundle via find, web's main.dart.wasm direct) - proven on
+  all three tiers.
+- `make testbuild` (root Makefile): engines -> three stamped tier builds
+  -> `dist/testbuild-<stamp>/` + STAMP.txt -> stamp verification.
+  `make ci` runs the backend go trio and the frontend analyze+test; the
+  analyzer carries one pre-existing INFO (FFI callback typedef), so the
+  gate uses `--no-fatal-infos` - errors stay fatal.
+- Tests: `build_stamp_test.dart` (2: dev fallback, About line),
+  composer gate test (+1), 552/552 suite green against the rebuilt
+  engines, render tier re-run for the composer state and the shot read.
+
+## The stale-binary proof (this ticket's premise, demonstrated)
+
+`make engines` replaced `frontend/linux/libhyfae.so` (which, like every
+engine binary, is gitignored - `*.so`, `/web/hyfae.wasm`; it exists only
+as whatever the last build left on disk), and the fresh engine broke
+`ffi_roundtrip_test.dart` (20 failures) and `ffi_test.dart` (3): the
+ticket-05 boot contract refuses a keyless boot, and both suites'
+configs predated it. Both now boot with `createAccount: true` + a test
+passphrase; two `post.create` calls also lacked the ADR 0029 tag and got
+one. The suite had been green against a binary that no longer existed -
+exactly the failure mode the stamp exists to end.
+
+## Ledgered decisions
+
+- `app.hyfae` chosen over keeping `com.example.frontend`: applicationIds
+  are install identity, and "frontend" is a repo directory, not a name.
+- Soft gate over a darkened button for untagged submits (ADR 0029): the
+  engine error was reachable from the app because the composer's submit
+  gate never looked at tags - invisible against the stale .so.
+  `_submitPost` now answers a tagless draft with `composeTagWarning`
+  (en+cs) and sends nothing; a filled draft whose button went dark with
+  no explanation explains nothing. Test-harness note: `pumpAndSettle`
+  with 1 s steps outran the snack-bar's 4 s display once the related
+  rail kept frames scheduled - the failure test pumps bounded 300 ms
+  frames instead.
+- `make testbuild` first e2e run died on the stale GeneratedPluginRegistrant
+  (dev-only integration_test plugin on the release classpath); documented
+  in docs/building.md, regenerates on delete.
+- CI hosting (workflow vs local gate) remains the owner's open call, as
+  the Do section demanded; `make ci` is the agreed content either way.

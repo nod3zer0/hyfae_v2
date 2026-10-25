@@ -59,6 +59,9 @@ void main() {
     await tester.tapAt(center + const Offset(50, -50));
     await tester.pumpAndSettle();
 
+    // ADR 0029: untagged submits are answered by the composer itself,
+    // so this test tags before it can reach the wire.
+    await composerAddTag(tester, 'intent');
     // Submit (scrolled into view first: the compass opened above
     // pushed the submit row below the fold).
     await tester.enterText(

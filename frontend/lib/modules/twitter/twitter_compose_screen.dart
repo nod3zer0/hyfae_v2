@@ -465,6 +465,18 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
       ).showSnackBar(SnackBar(content: Text(l10n.composeEmptyWarning)));
       return;
     }
+    // ADR 0029: an untagged create fails engine-side ("post: at least
+    // one tag is required"), so the composer asks before the wire
+    // does. The submit stays live rather than darkening on a filled
+    // draft: a dead button after the author has written the thought
+    // explains nothing, while the snack-bar names the one thing
+    // missing - the same answer-in-words the empty-draft case uses.
+    if (_selectedTags.isEmpty) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(l10n.composeTagWarning)));
+      return;
+    }
 
     setState(() => _posting = true);
 

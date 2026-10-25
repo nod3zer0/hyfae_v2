@@ -217,6 +217,15 @@
   "settingsTrustedContactsComingSoon": "Správa důvěryhodných kontaktů bude brzy",
   "settingsSectionAbout": "O aplikaci",
   "settingsVersionTitle": "Verze aplikace Hyfae",
+  "settingsBuildStamp": "Sestavení {stamp}",
+  "@settingsBuildStamp": {
+    "description": "Second line of the About version tile: the jj stamp baked into this binary by the build script (user-testing ticket 09). The stamp value itself is data and renders byte-identically in every locale; only the word Build is translated.",
+    "placeholders": {
+      "stamp": {
+        "type": "String"
+      }
+    }
+  },
   "settingsLabelEffectsTitle": "Vliv označení",
   "settingsLabelEffectsSubtitle": "Důvěryhodná označení mohou obsah rozmazat, skrýt nebo odpojit. Vypnuto: jen odznaky",
   "p2pSwarmTitle": "P2P Swarm",
@@ -542,6 +551,7 @@
   "threadReplyButton": "Odpovědět",
   "composeTitle": "napsat",
   "composeEmptyWarning": "Napiš něco nebo přilož médium",
+  "composeTagWarning": "Přidej alespoň jeden štítek - podle štítků tě čtenáři najdou",
   "composeFailed": "Selhalo: {error}",
   "composeContentHint": "Co ti roste?",
   "composeGalleryButton": "Galerie",

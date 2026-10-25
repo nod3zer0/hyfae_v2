@@ -12,3 +12,8 @@ GeneratedPluginRegistrant.java
 key.properties
 **/*.keystore
 **/*.jks
+
+# The release keystore directory (ticket 09): the .keystore glob above
+# already covers the file; the directory line keeps a stray PEM or
+# certificate next to it untracked too.
+/keystore/

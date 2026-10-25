@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../l10n/generated/app_localizations.dart';
+import '../../shared/app_stamp.dart';
 import '../../shared/engine/engine_helper.dart';
 import '../../shared/engine_provider.dart';
 import '../../shared/l10n/locale_provider.dart';
@@ -208,17 +209,30 @@ class SettingsScreen extends StatelessWidget {
                 // PackageInfo reads the build's real version (pubspec's
                 // version + build number) — the hardcoded string went
                 // stale the moment the first build shipped.
-                subtitle: FutureBuilder<PackageInfo>(
-                  future: PackageInfo.fromPlatform(),
-                  builder: (BuildContext context,
-                      AsyncSnapshot<PackageInfo> snapshot) {
-                    final PackageInfo? info = snapshot.data;
-                    return Text(
-                      info == null
-                          ? '...'
-                          : 'v${info.version}+${info.buildNumber}',
-                    );
-                  },
+                subtitle: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    FutureBuilder<PackageInfo>(
+                      future: PackageInfo.fromPlatform(),
+                      builder: (BuildContext context,
+                          AsyncSnapshot<PackageInfo> snapshot) {
+                        final PackageInfo? info = snapshot.data;
+                        return Text(
+                          info == null
+                              ? '...'
+                              : 'v${info.version}+${info.buildNumber}',
+                        );
+                      },
+                    ),
+                    // Ticket 09: the stamp this binary was BUILT FROM, so a
+                    // tester answers "which build are you on?" by reading a
+                    // line off the screen instead of us guessing from a
+                    // file's mtime. Data like the version above - only the
+                    // leading word is translated; `dev` means this build
+                    // did not come from `make testbuild`.
+                    Text(l10n.settingsBuildStamp(AppStamp.display)),
+                  ],
                 ),
               ),
             ],

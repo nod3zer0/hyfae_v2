@@ -5,10 +5,19 @@
          (Blossom/gateway image and video loading included). -->
     <uses-permission android:name="android.permission.INTERNET"/>
     <application
-        android:label="frontend"
+        android:label="hyfae"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
-        android:networkSecurityConfig="@xml/network_security_config">
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:allowBackup="false"
+        android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/data_extraction_rules">
+        <!-- The three backup flags are one decision (ticket 09): this device
+             can hold the sealed key file (ticket 05), and no app data may
+             leave it through a backup channel. allowBackup covers classic
+             cloud/adb backup; Android 12+ moves app data on device-to-device
+             transfer unless the extraction rules say otherwise, so that
+             channel gets its own explicit exclude-everything file. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"

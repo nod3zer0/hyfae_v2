@@ -31,3 +31,6 @@ backend/runs/**/events.jsonl
 # hyfsim build artifact (go build -o hyfsim ./cmd/hyfsim) - regenerable, 59MB,
 # trips jj's snapshot size cap on every status.
 backend/hyfsim
+
+# make testbuild output (ticket 09): stamped artifacts, regenerated per tree.
+/dist/

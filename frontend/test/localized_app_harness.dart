@@ -96,3 +96,29 @@ Future<MockHyfaeEngine> pumpLocalizedApp(
   await tester.pumpWidget(app);
   return engine;
 }
+
+/// Drives the composer's tag flow: opens the tag field ("Add tags"),
+/// types [tag], and commits it with the keyboard action - the field's
+/// onSubmitted is what records the tag. Required by ADR 0029's composer
+/// gate: without a tag the submit answers with the warning snack-bar
+/// and never reaches the engine, so any composer test that wants a
+/// create sent must tag first. The field is found by its autofocus
+/// (the composer's only autofocus TextField), not by its hint, so the
+/// helper survives a copy edit - but it does expect the en labels, as
+/// every caller here runs under the harness's default locale.
+Future<void> composerAddTag(WidgetTester tester, String tag) async {
+  await tester.ensureVisible(find.text('Add tags'));
+  await tester.pump();
+  await tester.tap(find.text('Add tags'));
+  await tester.pump();
+  await tester.enterText(
+    find.byWidgetPredicate((Widget w) => w is TextField && w.autofocus == true),
+    tag,
+  );
+  await tester.pump();
+  // The "Add #tag" row the composer offers for a free-text tag (the
+  // human's own path; the keyboard action would need the field's
+  // textInputAction, which the composer leaves to the platform).
+  await tester.tap(find.text('Add #$tag'));
+  await tester.pump();
+}
