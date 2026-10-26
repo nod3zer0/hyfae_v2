@@ -396,6 +396,18 @@ func (d *Driver) runTurn(ctx context.Context, p *Persona) bool {
 		// them); resolve before dedup and dispatch so both see the
 		// exact bytes (forcing.go).
 		action.Request = RawJSON(d.resolveVoteLabeler(action.Module, action.Op, json.RawMessage(action.Request)))
+		// Scripted scenarios name what only the run itself can know:
+		// the post an earlier turn created ("@by:art", "@by:art#2"), the
+		// persona a probe reads ("@pk:art"). Resolved before dedup and
+		// dispatch so both see the exact bytes (forcing.go); values
+		// without a placeholder pass through byte-identical.
+		action.Request = RawJSON(d.resolveScenarioRefs(json.RawMessage(action.Request)))
+		// Scripted scenarios reference the posts their own earlier turns
+		// created (@by:name#N) and the personas whose trust they probe
+		// (@pk:name) — the op-specific resolvers cover only the model's
+		// fields. Same contract: before dedup and dispatch, so both see
+		// the exact bytes (forcing.go).
+		action.Request = RawJSON(d.resolveScenarioRefs(json.RawMessage(action.Request)))
 		// community.vote's checkAuthor/attacher get the same name and
 		// self resolution before dedup and dispatch (forcing.go), and a
 		// missing attachment dTag is backfilled from the voter's own
@@ -522,6 +534,10 @@ func (d *Driver) runTurn(ctx context.Context, p *Persona) bool {
 		ev.Response = resp
 		if action.Module == "post" && action.Op == "create" {
 			d.notePosted(p.Name, turn)
+			// Every successful create registers its id under the author's
+			// name — the @by: placeholder target for later scripted turns
+			// (forcing.go). Failed creates never arm a reference.
+			d.world.notePost(p.Name, createdPostID(resp))
 		}
 	}
 	// The vote, flag, check-vote, and repost dedups record failed
@@ -996,6 +1012,10 @@ func (d *Driver) firePostBeat(ctx context.Context, b Beat) {
 		ev.Err = err.Error()
 	} else {
 		ev.Response = resp
+		// Beat posts arm the same @by:name reference a scripted create
+		// does — a scenario's seeded disinfo is precisely the post a
+		// later scripted turn needs to name.
+		d.world.notePost(b.Post.Author, createdPostID(resp))
 	}
 	_ = d.log.Append(ev)
 }

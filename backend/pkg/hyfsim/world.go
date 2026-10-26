@@ -56,6 +56,19 @@ type World struct {
 	net      *enginetest.FakeNetwork
 	runDir   string
 
+	// posts, keyed by lowercase persona name, holds this run's created
+	// post ids in creation order — the @by:name scripted-reference
+	// target (resolvePostRef, forcing.go): a script cannot know a post
+	// id ahead of time (it is the event id of a create the script
+	// itself causes), so it names posts by AUTHOR. Every successful
+	// post.create — scripted action, beat, or brain — records here.
+	// In-memory only: on a resume the registry starts empty, so #N
+	// indices refer to posts created since the resume. The scripted
+	// scenario runs this serves never resume (turn-budgeted, minutes
+	// long), and the event log keeps the full create history for any
+	// postmortem that needs the older ids.
+	posts map[string][]string
+
 	// Relay-fabric state (net: relay); all zero on the default
 	// FakeNetwork wire. fabric owns the localrelay hubs,
 	// restoreBootstrap re-arms the internet relay defaults the world
@@ -106,7 +119,7 @@ func NewWorld(cfg *Config, runDir string) (*World, error) {
 	}
 
 	net := &enginetest.FakeNetwork{}
-	w := &World{net: net, runDir: runDir}
+	w := &World{net: net, runDir: runDir, posts: map[string][]string{}}
 
 	if cfg.relayMode() {
 		fabric, err := startRelayFabric(cfg.relayCount())
@@ -399,6 +412,43 @@ func (w *World) personaPubkey(name string) string {
 		}
 	}
 	return ""
+}
+
+// notePost records one created post under its author's persona name.
+// Called from the two posting paths (runTurn's dispatch of post.create,
+// firePostBeat) after a successful create — a failed create never arms
+// a reference, honest as the force-post clock staying success-only.
+func (w *World) notePost(authorName, postID string) {
+	if authorName == "" || postID == "" {
+		return
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.posts == nil {
+		w.posts = map[string][]string{}
+	}
+	w.posts[strings.ToLower(authorName)] = append(w.posts[strings.ToLower(authorName)], postID)
+}
+
+// postBy reports the named persona's recorded post: index -1 (or out of
+// range negative) is the newest, index 0.. is the Nth in creation
+// order. "" for an unknown author or an out-of-range index — the
+// resolver passes a placeholder through untouched, and the request
+// fails honestly at the engine like any other unresolvable reference.
+func (w *World) postBy(authorName string, index int) string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	list := w.posts[strings.ToLower(authorName)]
+	if len(list) == 0 {
+		return ""
+	}
+	if index < 0 {
+		return list[len(list)-1]
+	}
+	if index >= len(list) {
+		return ""
+	}
+	return list[index]
 }
 
 // repairPubkey is personaPubkey's second chance for inputs that are

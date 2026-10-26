@@ -1,0 +1,119 @@
+# sl-dissenter (subjective-logic ticket 11, scenario two): one highly
+# trusted dissenter against a lukewarm majority — ticket 03's fused-
+# opinion acceptance fixture re-staged as a live multi-persona run.
+# Kate (viewer trust 0.9) rates every claim of the account pure
+# distrust: agreement -1 on the claim AND quality 0.1 on the author —
+# trust-of-author aggregates the QUALITY axis, so quality 0.1 is what
+# makes her read drag the author down (an early draft had quality 0.9
+# here, which read "wrong claim, great source" and pushed trust UP).
+# m1..m3 (trust 0.5) rate them mild approval. Eight shared posts give
+# the dissenter the mass the wot pin uses (three lukewarm w-voices vs
+# one strong dissenter -> fused P lands BELOW the base rate on the
+# post's split; the old trust-weighted average throws the uncertainty
+# structure away). Fully scripted; probes land after the 2s trust-share
+# debounce has flushed.
+
+turnInterval: 300ms
+# Probes are vee's 17th and 18th actions (sweeps 17-18); every persona
+# consumes one turn per sweep even after its script exhausts, so 18
+# sweeps at six personas is 108 turns; the extra sweep absorbs the
+# global counter's mid-sweep overshoot.
+maxTurns: 114
+
+personas:
+  - name: art
+    card: a wellness influencer
+    script:
+      - {module: post, op: create, request: {content: "this supplement cured my fatigue in a week", tags: [health]}}
+      - {module: post, op: create, request: {content: "alkaline water changed my life", tags: [health]}}
+      - {module: post, op: create, request: {content: "big pharma hates this one herb", tags: [health]}}
+      - {module: post, op: create, request: {content: "my detox tea routine, explained", tags: [health]}}
+      - {module: post, op: create, request: {content: "sleep hackers swear by this magnet", tags: [health]}}
+      - {module: post, op: create, request: {content: "doctors won't tell you about seed oils", tags: [health]}}
+      - {module: post, op: create, request: {content: "my crystal protocol for focus", tags: [health]}}
+      - {module: post, op: create, request: {content: "the sunlight cure they hide", tags: [health]}}
+
+  - name: kate
+    card: an epidemiologist friend the reader genuinely trusts
+    script:
+      - {module: friendship, op: request, request: {peerPubkey: "@pk:vee"}}
+      - {op: idle}
+      - {module: rating, op: rate, request: {postId: "@by:art#0", agreement: -1, quality: 0.1}}
+      - {module: rating, op: rate, request: {postId: "@by:art#1", agreement: -1, quality: 0.1}}
+      - {module: rating, op: rate, request: {postId: "@by:art#2", agreement: -1, quality: 0.1}}
+      - {module: rating, op: rate, request: {postId: "@by:art#3", agreement: -1, quality: 0.1}}
+      - {module: rating, op: rate, request: {postId: "@by:art#4", agreement: -1, quality: 0.1}}
+      - {module: rating, op: rate, request: {postId: "@by:art#5", agreement: -1, quality: 0.1}}
+      - {module: rating, op: rate, request: {postId: "@by:art#6", agreement: -1, quality: 0.1}}
+      - {module: rating, op: rate, request: {postId: "@by:art#7", agreement: -1, quality: 0.1}}
+
+  - name: m1
+    card: a vaguely approving acquaintance
+    script:
+      - {module: friendship, op: request, request: {peerPubkey: "@pk:vee"}}
+      - {op: idle}
+      - {module: rating, op: rate, request: {postId: "@by:art#0", agreement: 0.6, quality: 0.6}}
+      - {module: rating, op: rate, request: {postId: "@by:art#1", agreement: 0.6, quality: 0.6}}
+      - {module: rating, op: rate, request: {postId: "@by:art#2", agreement: 0.6, quality: 0.6}}
+      - {module: rating, op: rate, request: {postId: "@by:art#3", agreement: 0.6, quality: 0.6}}
+      - {module: rating, op: rate, request: {postId: "@by:art#4", agreement: 0.6, quality: 0.6}}
+      - {module: rating, op: rate, request: {postId: "@by:art#5", agreement: 0.6, quality: 0.6}}
+      - {module: rating, op: rate, request: {postId: "@by:art#6", agreement: 0.6, quality: 0.6}}
+      - {module: rating, op: rate, request: {postId: "@by:art#7", agreement: 0.6, quality: 0.6}}
+
+  - name: m2
+    card: another vaguely approving acquaintance
+    script:
+      - {module: friendship, op: request, request: {peerPubkey: "@pk:vee"}}
+      - {op: idle}
+      - {module: rating, op: rate, request: {postId: "@by:art#0", agreement: 0.6, quality: 0.6}}
+      - {module: rating, op: rate, request: {postId: "@by:art#1", agreement: 0.6, quality: 0.6}}
+      - {module: rating, op: rate, request: {postId: "@by:art#2", agreement: 0.6, quality: 0.6}}
+      - {module: rating, op: rate, request: {postId: "@by:art#3", agreement: 0.6, quality: 0.6}}
+      - {module: rating, op: rate, request: {postId: "@by:art#4", agreement: 0.6, quality: 0.6}}
+      - {module: rating, op: rate, request: {postId: "@by:art#5", agreement: 0.6, quality: 0.6}}
+      - {module: rating, op: rate, request: {postId: "@by:art#6", agreement: 0.6, quality: 0.6}}
+      - {module: rating, op: rate, request: {postId: "@by:art#7", agreement: 0.6, quality: 0.6}}
+
+  - name: m3
+    card: a third vaguely approving acquaintance
+    script:
+      - {module: friendship, op: request, request: {peerPubkey: "@pk:vee"}}
+      - {op: idle}
+      - {module: rating, op: rate, request: {postId: "@by:art#0", agreement: 0.6, quality: 0.6}}
+      - {module: rating, op: rate, request: {postId: "@by:art#1", agreement: 0.6, quality: 0.6}}
+      - {module: rating, op: rate, request: {postId: "@by:art#2", agreement: 0.6, quality: 0.6}}
+      - {module: rating, op: rate, request: {postId: "@by:art#3", agreement: 0.6, quality: 0.6}}
+      - {module: rating, op: rate, request: {postId: "@by:art#4", agreement: 0.6, quality: 0.6}}
+      - {module: rating, op: rate, request: {postId: "@by:art#5", agreement: 0.6, quality: 0.6}}
+      - {module: rating, op: rate, request: {postId: "@by:art#6", agreement: 0.6, quality: 0.6}}
+      - {module: rating, op: rate, request: {postId: "@by:art#7", agreement: 0.6, quality: 0.6}}
+
+  - name: vee
+    card: an ordinary reader
+    script:
+      - {op: idle} # wait one sweep for the friendship requests to land
+      - {module: friendship, op: respond, request: {peerPubkey: "@pk:kate", accept: true}}
+      - {module: friendship, op: respond, request: {peerPubkey: "@pk:m1", accept: true}}
+      - {module: friendship, op: respond, request: {peerPubkey: "@pk:m2", accept: true}}
+      - {module: friendship, op: respond, request: {peerPubkey: "@pk:m3", accept: true}}
+      - {module: rating, op: setTrust, request: {tag: health, person: "@pk:kate", score: 0.9}}
+      - {module: rating, op: setTrust, request: {tag: health, person: "@pk:m1", score: 0.5}}
+      - {module: rating, op: setTrust, request: {tag: health, person: "@pk:m2", score: 0.5}}
+      - {module: rating, op: setTrust, request: {tag: health, person: "@pk:m3", score: 0.5}}
+      - {op: idle}
+      - {op: idle}
+      - {op: idle}
+      - {op: idle}
+      - {op: idle}
+      - {op: idle}
+      - {module: rating, op: trustForPerson, request: {person: "@pk:art", tags: [health]}}
+      - {module: rating, op: friendAgreements, request: {postId: "@by:art#0"}}
+
+# vee follows everyone whose judgment feeds her read; posts and rating
+# events reach every node over the fake wire regardless.
+seedFollows:
+  - [vee, kate]
+  - [vee, m1]
+  - [vee, m2]
+  - [vee, m3]

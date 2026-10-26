@@ -194,8 +194,13 @@ func (r *RawJSON) UnmarshalYAML(node *yaml.Node) error {
 	return nil
 }
 
-// MarshalYAML implements yaml.Marshaler.
+// MarshalYAML implements yaml.Marshaler. A nil request (a bare
+// {op: idle} script entry, the YAML load having nothing to decode)
+// marshals as null — the same shape the JSON marshaler gives it.
 func (r RawJSON) MarshalYAML() (any, error) {
+	if r == nil {
+		return nil, nil
+	}
 	var v any
 	if err := json.Unmarshal(json.RawMessage(r), &v); err != nil {
 		return nil, err

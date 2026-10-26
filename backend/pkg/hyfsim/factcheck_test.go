@@ -114,7 +114,9 @@ func TestBrain_ObservationRendersCheckMarkers(t *testing.T) {
 	}
 
 	// macink votes both checks valid — his votes federate to alice's
-	// node, where the 0.6 carrier weight makes each tally prominent.
+	// node. Ticket 10 (cross-camp prominent): one camp's word tops out
+	// at PLAIN — alice sees the support, but a single trusted carrier's
+	// agree with no cross-camp supporter pair does not promote.
 	for _, req := range []string{
 		fmt.Sprintf(`{"postId":%q,"target":"note","checkAuthor":%q,"agree":true}`, postID, hana.Pubkey()),
 		fmt.Sprintf(`{"postId":%q,"target":"attachment","checkAuthor":%q,"attacher":%q,"dTag":"atlas","agree":true}`,
@@ -141,7 +143,7 @@ func TestBrain_ObservationRendersCheckMarkers(t *testing.T) {
 		sb.WriteString("\n")
 	}
 	prompt := sb.String()
-	if !strings.Contains(prompt, fmt.Sprintf("[attached check: atlas by hana — your verdict: prominent, revision %s]", pub.Revision.ID)) {
+	if !strings.Contains(prompt, fmt.Sprintf("[attached check: atlas by hana — your verdict: plain, revision %s]", pub.Revision.ID)) {
 		t.Errorf("observation missing the attached-check marker with its revision id (got %s)", prompt)
 	}
 	// The prompt teaches the fork flow: the marker's revision id is
@@ -154,7 +156,7 @@ func TestBrain_ObservationRendersCheckMarkers(t *testing.T) {
 	if !strings.Contains(prompt, "aim at a common source of truth") {
 		t.Errorf("system prompt missing the wiki-as-shared-layer framing")
 	}
-	if !strings.Contains(prompt, `[community checks: hana: "the 5G claim is unsupported" (your verdict: prominent)`) {
+	if !strings.Contains(prompt, `[community checks: hana: "the 5G claim is unsupported" (your verdict: plain)`) {
 		t.Errorf("observation missing the community-check marker (got %s)", prompt)
 	}
 }
@@ -352,17 +354,19 @@ func TestFactChecks_Report(t *testing.T) {
 	}
 
 	// Divergence: hana's note on the claim post is prominent for its
-	// author (her own check), for its voter (macink's node counts his
-	// own vote at full weight), and for alice (macink's 0.6 carrier
-	// vote in her graph) — but hidden for bob, who trusts none of them.
+	// author (her own check), plain for its voter (macink's node counts
+	// his own vote at full weight, but ticket 10 gates prominent on a
+	// cross-camp supporter pair — one camp's word tops out at plain),
+	// plain for alice (macink's 0.6 carrier vote in her graph, same
+	// gate) — and hidden for bob, who trusts none of them.
 	// Same check, different tiers by trust graph.
 	splits := m.FactChecks.Divergence[claimPostID]
 	if len(splits) != 1 || splits[0].CheckAuthor != "hana" {
 		t.Fatalf("divergence splits = %+v, want hana's single check", splits)
 	}
 	tiers := splits[0].Tiers
-	if tiers["alice"] != "prominent" {
-		t.Errorf("alice's tier = %q, want prominent (she trusts the voter)", tiers["alice"])
+	if tiers["alice"] != "plain" {
+		t.Errorf("alice's tier = %q, want plain (she trusts the voter, but ticket 10's cross-camp gate keeps one camp's word below prominent)", tiers["alice"])
 	}
 	if tiers["bob"] != "hidden" {
 		t.Errorf("bob's tier = %q, want hidden (he trusts nobody involved)", tiers["bob"])

@@ -230,7 +230,22 @@ sections `sec:trust-calculation` / `sec:multi-dimensional-system` in
   (not shared) from rating/disagreement.go into community/bridge.go,
   pinned to drift loudly. Sim harness runs land under ticket 11.
 - [11-hyfsim-validation](issues/11-hyfsim-validation.md) — personas on
-  the SL engine; before/after figure.
+  the SL engine; before/after figure. **Resolved 2026-10-26** — fully
+  scripted scenarios (`@by:`/`@pk:` resolvers in `forcing.go`, world
+  post registry, `RawJSON` nil-guard bugfix) drive both engines via
+  the same run.yaml, the old binary built from jj `fc06866f` in
+  workspace `~/hyfsim-sl-old`. Astroturf ring: 0.250 → 0.793 with the
+  chorus fusing to (0.398, 0, 0.602) consensus; trusted dissenter:
+  0.103 → 0.416, BELOW base rate, d-mass 0.270 visible. Determinism
+  verified (bitwise rerun), degradation clause NOT invoked. Dissenter
+  semantics pinned: dissent-at-the-author is quality-0.1, agreement
+  −1 alone is "wrong claim, fine source". Scripted-mode physics
+  documented in the run.yaml headers (sweep pacing, accepted
+  friendships vs follows, 2s trust-share debounce before probes).
+  Figure + script + provenance in `validation/`; two factcheck
+  fixtures re-pinned under ticket 10's gate; the LLM overnight rerun
+  stays deferred to the user's post-stack lane. Sim harness branded
+  runs landed: `backend/runs/sl-{astroturf,dissenter}/run.yaml`.
 - [12-thesis-text-pass](issues/12-thesis-text-pass.md) — positioning,
   dependence limitation, future work, figure in.
 
