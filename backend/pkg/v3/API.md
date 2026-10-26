@@ -1919,6 +1919,7 @@ _None._
 |---|---|
 | `revision` | `repository.WikiRevision` |
 | `basis` | `string` |
+| `contestedWith` | `repository.WikiRevision` |
 | `published` | `bool` |
 | `changedSinceRead` | `bool` |
 | `lastReadRevisionId` | `string` |

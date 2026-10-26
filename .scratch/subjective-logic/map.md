@@ -178,6 +178,14 @@ sections `sec:trust-calculation` / `sec:multi-dimensional-system` in
   outweighs a whole repost season (+0.0446 vs +0.0429).
 - [07-wiki-synthesis-fusion](issues/07-wiki-synthesis-fusion.md) —
   discounted endorsements, rank by P, near-tie surfaces both.
+  **Resolved 2026-10-26** — trust-discounted unit testimony fused per
+  revision (Def 14.6 ⊕ Thm 12.2), rank by P, bases
+  trusted-endorsement/contested/newest with ContestedWith on the
+  wire; floor existential + raw net counts retired (strangers weigh
+  zero at any N; self word full); contested = belief-vs-belief split
+  within combined u OR two-horned conflict spanning the base rate —
+  never thinness; newest fallback skips net-debunked in mass space;
+  frontend chip follow-on = fact-checks issue 10.
 - [08-forgetting-operator](issues/08-forgetting-operator.md) —
   continuous decay of r, w (lazy decay ≡ per-row decay, cited to
   Eq 16.5-16.6).

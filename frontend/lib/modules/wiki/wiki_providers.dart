@@ -461,8 +461,10 @@ class WikiArticleState {
   final bool loading;
   final String? error;
 
-  /// Why the resolved revision is the viewer's current: "trusted-
-  /// endorsement", "global-endorsement", or "newest" (ADR 0034). Empty
+  /// Why the resolved revision is the viewer's current:
+  /// "trusted-endorsement", "contested", or "newest" (ADR 0034, ticket
+  /// 07 of the subjective-logic effort — the fused-endorsement ladder;
+  /// "global-endorsement" was the retired raw-net fallback). Empty
   /// when a pin chose the selection, no revision resolved, or the
   /// resolve op failed — never a fabricated basis.
   final String resolveBasis;
