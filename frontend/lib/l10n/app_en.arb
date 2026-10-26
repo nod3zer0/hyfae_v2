@@ -374,6 +374,27 @@
       }
     }
   },
+  "friendSplitThin": "No one in your circle has rated this yet",
+  "@friendSplitThin": {
+    "description": "Friend-split badge line when no friend of the reader has rated this post: the badge's uncertainty is near-total. Copy reports silence as silence - never frames it as indifference."
+  },
+  "friendSplitConsensus": "Your friends lean one way on this post",
+  "@friendSplitConsensus": {
+    "description": "Friend-split badge line when the friends who rated this post land overwhelmingly on one side. Says lean, not agree unanimously: the fused opinion can still carry a minority horn."
+  },
+  "friendSplitSplit": "Your friends disagree on this post",
+  "@friendSplitSplit": {
+    "description": "Friend-split badge line when trusted friends' ratings of this post conflict - both horns of the fused opinion are substantial. Reports the reader's own perception of conflict among named friends in the agreements list beside it; never a prediction."
+  },
+  "friendSplitDissenterApproves": "{count, plural, =1{One friend who usually disagrees with you agrees with you here} other{{count} friends who usually disagree with you agree with you here}}",
+  "@friendSplitDissenterApproves": {
+    "description": "Second line of the friend-split badge, shown only when the reader rated this post and friends whose co-rating history with the reader is mostly disagreement landed on the reader's side this time. Display flavor only - the disagreement statistic never weighs evidence.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "quoteDialogTitle": "Quote Post",
   "@quoteDialogTitle": {
     "description": "Title of the quote/repost bottom sheet."

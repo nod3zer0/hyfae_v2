@@ -1072,6 +1072,7 @@ _None._
 | Field | Type |
 |---|---|
 | `agreements` | `[]rating.FriendAgreement` |
+| `split` | `rating.FriendSplit` |
 
 ### rating.friendTrustOf
 

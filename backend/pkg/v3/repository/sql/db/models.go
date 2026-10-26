@@ -29,6 +29,14 @@ type CheckVote struct {
 	CreatedAt   int64
 }
 
+type CoRating struct {
+	RaterA    string
+	RaterB    string
+	PostID    string
+	Conflict  int64
+	CreatedAt int64
+}
+
 type CommunityNote struct {
 	PostID       string
 	AuthorPubkey string

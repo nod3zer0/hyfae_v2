@@ -205,7 +205,18 @@ sections `sec:trust-calculation` / `sec:multi-dimensional-system` in
   B-only caveat landed; hyfsim acceptance deferred to ticket 11.
 - [09-friends-split-and-dis-stat](issues/09-friends-split-and-dis-stat.md) —
   the `dis` table; dependence-discounted friend fusion; the split
-  badge; the legs table + prohibition.
+  badge; the legs table + prohibition. **Resolved 2026-10-26** —
+  `co_ratings` stores facts (refreshed on every rating ingest;
+  rebuild ≡ incremental, so wotbackfill repairs); `dis = (c+1)/(n+2)`
+  and `w = 1 − |2·dis − 1|` above the n = 5 floor are derived per
+  read, never stored. The fusion is the p.231 hybrid: count addition
+  over trust- × dependence-discounted voices — clone pair pinned
+  91/311 vs one voice 7/27 vs two 7/17. **Split is a balance ratio
+  (weaker/stronger horn ≥ 0.5), not an absolute floor** — an absolute
+  horn floor is unreachable at realistic trust (balanced P=0.7 pair:
+  b = d = 7/34). Badge in the thread view, NOT the compass
+  (anchoring); (self,·) flavor line only, never weight. 05/07
+  consumers not retrofitted — 10 wires in next.
 - [10-check-votes-across-the-divide](issues/10-check-votes-across-the-divide.md) —
   bridge-weighted check tallies; cross-camp prominent tier; author
   feedback state.

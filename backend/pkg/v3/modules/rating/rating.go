@@ -519,10 +519,37 @@ type FriendAgreement struct {
 	Trust        float64 `json:"trust"`
 }
 
+// FriendSplit is the per-post badge state beside the agreements list
+// (ticket 09): the reader's own perception of conflict among their
+// friends' real stated stances — fused with trust and dependence
+// discounts (disagreement.go) — read as one of three states. It
+// aggregates nobody's identity away into a prediction: every horn of
+// the fused opinion is traceable to the individually-attributed rows
+// in Agreements, which remain the primary surface.
+type FriendSplit struct {
+	// State is "split" (real conflicting testimony: both horns carry
+	// belief mass), "consensus" (one side dominant), or "thin"
+	// (nobody has spoken yet, or almost). Thresholds in
+	// disagreement.go.
+	State       string  `json:"state"`
+	Belief      float64 `json:"belief"`
+	Disbelief   float64 `json:"disbelief"`
+	Uncertainty float64 `json:"uncertainty"`
+	// DissentersApproving lists friends whose history says they
+	// usually disagree with SELF but who landed on self's side on this
+	// post — the (self, rater) legs' display flavor ("your usual
+	// dissenter approves this"). Display only, never a weight
+	// (decision 11's prohibition).
+	DissentersApproving []string `json:"dissentersApproving,omitempty"`
+}
+
 // FriendAgreementsResponse lists every direct friend who rated the post,
-// most-trusted first.
+// most-trusted first. Split is the fused badge state beside the list —
+// new computation beside it, not inside it (ADR 0009 holds for the
+// list exactly as before).
 type FriendAgreementsResponse struct {
 	Agreements []FriendAgreement `json:"agreements"`
+	Split      *FriendSplit      `json:"split,omitempty"`
 }
 
 // DisputesForPostRequest asks for one post's tag-repair disputes — the
@@ -614,6 +641,17 @@ func (r *Rating) handleGet(ctx context.Context, req GetRequest) (GetResponse, er
 // agreement on a post — ADR 0009: agreement is never derived or estimated
 // for anyone, only ever shown as the real value the person themselves
 // broadcast, ordered (never blended) by how much this node trusts them.
+//
+// The Split field beside the list is this node's OWN reading of where
+// its friends' testimony points (ticket 09): the same real stated
+// values, fused with trust and the co-rating dependence discount into
+// a badge the post view explains AGAINST the list — "these friends,
+// these stances". The ADR's prohibition is why the badge is a state of
+// the reader's perception rather than a number attributed to anyone:
+// it never derives, predicts, or speaks for a friend who did not
+// speak; the list stays untouched so a future reader cannot "improve"
+// the badge into a blend without touching the surface this comment
+// guarantees.
 func (r *Rating) handleFriendAgreements(ctx context.Context, req FriendAgreementsRequest) (FriendAgreementsResponse, error) {
 	st := r.snapshot()
 	post, err := st.notes.Get(ctx, req.PostID)
@@ -643,7 +681,39 @@ func (r *Rating) handleFriendAgreements(ctx context.Context, req FriendAgreement
 		}
 		return out[i].FriendPubkey < out[j].FriendPubkey
 	})
-	return FriendAgreementsResponse{Agreements: out}, nil
+
+	// The legs table read: every speaker's pair stats with every other
+	// speaker (dependence weights), and self's own stats with the
+	// speakers (the flavor leg — never a weight).
+	speakerStats := make(map[string]map[string]repository.CoRatingStat, len(out))
+	for _, s := range out {
+		stats, err := st.ratings.CoRatedStats(ctx, s.FriendPubkey)
+		if err != nil {
+			return FriendAgreementsResponse{}, fmt.Errorf("rating: co-rated stats of %q: %w", s.FriendPubkey, err)
+		}
+		byPartner := make(map[string]repository.CoRatingStat, len(stats))
+		for _, row := range stats {
+			byPartner[row.Partner] = row
+		}
+		speakerStats[s.FriendPubkey] = byPartner
+	}
+
+	fused := fusedFriendStatements(out, speakerStats)
+	b, d, u := fused.Opinion()
+	split := &FriendSplit{State: friendSplitState(b, d, u), Belief: b, Disbelief: d, Uncertainty: u}
+
+	if selfRating, err := st.ratings.Get(ctx, req.PostID, st.self); err == nil {
+		selfStats, err := st.ratings.CoRatedStats(ctx, st.self)
+		if err != nil {
+			return FriendAgreementsResponse{}, fmt.Errorf("rating: co-rated stats of self: %w", err)
+		}
+		byPartner := make(map[string]repository.CoRatingStat, len(selfStats))
+		for _, row := range selfStats {
+			byPartner[row.Partner] = row
+		}
+		split.DissentersApproving = usualDissentersApproving(out, byPartner, selfRating.Agreement, true)
+	}
+	return FriendAgreementsResponse{Agreements: out, Split: split}, nil
 }
 
 // handleDisputesForPost lists one post's tag-repair disputes, most

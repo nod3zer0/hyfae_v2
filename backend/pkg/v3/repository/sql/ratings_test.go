@@ -383,3 +383,124 @@ func TestRatings_AvgAgreementByTagAuthorGroupsPerTagPerAuthor(t *testing.T) {
 		t.Errorf("stranger's rows leaked into self's stance model: %+v", got["golang"])
 	}
 }
+
+// --- Ticket 09: the co-rating legs table ---
+
+// TestCoRatings_RefreshOnSaveCountsEachPostOnce pins the refresh
+// discipline: co-rating a post records the pair's fact once, with the
+// conflict flag derived from the two LATEST stances -- a re-rating
+// flips the conflict without double-counting the co-rating, and a
+// zero stance conflicts with nothing.
+func TestCoRatings_RefreshOnSaveCountsEachPostOnce(t *testing.T) {
+	store := openTestStore(t)
+	ctx := context.Background()
+
+	if err := store.Notes().Save(ctx, testNoteByAuthor("p1", "author", 100)); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Notes().Save(ctx, testNoteByAuthor("p2", "author", 200)); err != nil {
+		t.Fatal(err)
+	}
+	rate := func(post, rater string, agreement float64, ts int64) {
+		t.Helper()
+		if err := store.Ratings().Save(ctx, repository.Rating{
+			PostID: post, RaterPubkey: rater, AuthorPubkey: "author",
+			Agreement: agreement, Quality: 0.5, CreatedAt: ts,
+		}); err != nil {
+			t.Fatalf("Save(%s, %s): %v", post, rater, err)
+		}
+	}
+	statsFor := func(rater string) map[string]repository.CoRatingStat {
+		t.Helper()
+		rows, err := store.Ratings().CoRatedStats(ctx, rater)
+		if err != nil {
+			t.Fatalf("CoRatedStats(%s): %v", rater, err)
+		}
+		out := map[string]repository.CoRatingStat{}
+		for _, row := range rows {
+			out[row.Partner] = row
+		}
+		return out
+	}
+
+	// alice and bob co-rate p1 on the same side: one fact, no conflict.
+	rate("p1", "alice", 1, 100)
+	rate("p1", "bob", 1, 101)
+	if got := statsFor("alice")["bob"]; got.CoRated != 1 || got.Conflicts != 0 {
+		t.Fatalf("after co-rating p1: %+v, want 1 co-rated, 0 conflicts", got)
+	}
+
+	// Bob changes his mind on p1: the fact flips, the count does not grow.
+	rate("p1", "bob", -1, 150)
+	if got := statsFor("alice")["bob"]; got.CoRated != 1 || got.Conflicts != 1 {
+		t.Fatalf("after bob's re-rating: %+v, want still 1 co-rated, conflict flipped to 1", got)
+	}
+
+	// A neutral stance conflicts with nothing, whichever side holds it.
+	rate("p2", "alice", 0, 200)
+	rate("p2", "bob", -1, 201)
+	if got := statsFor("bob")["alice"]; got.CoRated != 2 || got.Conflicts != 1 {
+		t.Fatalf("after the neutral p2: %+v, want 2 co-rated, still 1 conflict", got)
+	}
+
+	// The pair is symmetric -- whichever leg the read plugs, same counts.
+	a, b := statsFor("alice")["bob"], statsFor("bob")["alice"]
+	if a.CoRated != b.CoRated || a.Conflicts != b.Conflicts {
+		t.Fatalf("pair not symmetric: from alice %+v, from bob %+v", a, b)
+	}
+	// A stranger to the pair has no rows.
+	if _, ok := statsFor("carol")["alice"]; ok {
+		t.Fatal("carol never co-rated: no row expected")
+	}
+}
+
+// TestCoRatings_RebuildEqualsIncremental is the derivability proof: the
+// legs table carries nothing the ratings table doesn't, so the one-shot
+// rebuild from ratings must reproduce exactly what continuous ingest
+// maintained.
+func TestCoRatings_RebuildEqualsIncremental(t *testing.T) {
+	store := openTestStore(t)
+	ctx := context.Background()
+
+	for _, p := range []string{"p1", "p2", "p3"} {
+		if err := store.Notes().Save(ctx, testNoteByAuthor(p, "author", 100)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rate := func(post, rater string, agreement float64, ts int64) {
+		t.Helper()
+		if err := store.Ratings().Save(ctx, repository.Rating{
+			PostID: post, RaterPubkey: rater, AuthorPubkey: "author",
+			Agreement: agreement, Quality: 0.5, CreatedAt: ts,
+		}); err != nil {
+			t.Fatalf("Save(%s, %s): %v", post, rater, err)
+		}
+	}
+	rate("p1", "alice", 1, 100)
+	rate("p1", "bob", -1, 101)
+	rate("p2", "alice", 1, 102)
+	rate("p2", "bob", 1, 103)
+	rate("p3", "carol", 1, 104)
+	rate("p3", "alice", -1, 105)
+	rate("p1", "carol", 0, 106)
+
+	beforeA, err := store.Ratings().CoRatedStats(ctx, "alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Ratings().RebuildCoRatings(ctx); err != nil {
+		t.Fatalf("RebuildCoRatings: %v", err)
+	}
+	afterA, err := store.Ratings().CoRatedStats(ctx, "alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(beforeA) != len(afterA) {
+		t.Fatalf("rebuild changed the pair count: before %v, after %v", beforeA, afterA)
+	}
+	for i := range beforeA {
+		if beforeA[i] != afterA[i] {
+			t.Errorf("rebuild drifted: before %+v, after %+v", beforeA[i], afterA[i])
+		}
+	}
+}

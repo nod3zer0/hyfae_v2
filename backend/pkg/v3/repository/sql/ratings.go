@@ -19,7 +19,7 @@ func (r *sqlRatingRepo) Save(ctx context.Context, rt repository.Rating) error {
 	if source == "" {
 		source = repository.RatingSourceCompass
 	}
-	return r.q.UpsertRating(ctx, db.UpsertRatingParams{
+	if err := r.q.UpsertRating(ctx, db.UpsertRatingParams{
 		PostID:        rt.PostID,
 		RaterPubkey:   rt.RaterPubkey,
 		AuthorPubkey:  rt.AuthorPubkey,
@@ -28,7 +28,52 @@ func (r *sqlRatingRepo) Save(ctx context.Context, rt repository.Rating) error {
 		CreatedAt:     rt.CreatedAt,
 		Source:        source,
 		SourceEventID: sql.NullString{String: rt.SourceEventID, Valid: rt.SourceEventID != ""},
+	}); err != nil {
+		return err
+	}
+	// Ticket 09's refresh-on-ingest discipline: the upsert above may
+	// have created a co-rating or flipped a pair's conflict on this
+	// post, and every consumer of the legs table reads it materialized,
+	// never recomputed.
+	return r.RefreshCoRater(ctx, rt.PostID, rt.RaterPubkey)
+}
+
+func (r *sqlRatingRepo) RefreshCoRater(ctx context.Context, postID, rater string) error {
+	if err := r.q.DeleteCoRatingsForPostRater(ctx, db.DeleteCoRatingsForPostRaterParams{
+		PostID: postID,
+		RaterA: rater,
+	}); err != nil {
+		return err
+	}
+	return r.q.InsertCoRatingsForPostRater(ctx, db.InsertCoRatingsForPostRaterParams{
+		PostID:      postID,
+		RaterPubkey: rater,
 	})
+}
+
+func (r *sqlRatingRepo) CoRatedStats(ctx context.Context, rater string) ([]repository.CoRatingStat, error) {
+	rows, err := r.q.CoRatedStats(ctx, rater)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]repository.CoRatingStat, 0, len(rows))
+	for _, row := range rows {
+		partner, _ := row.Partner.(string) // CASE over two TEXT columns
+		conflicts, _ := row.Conflicts.(int64)
+		out = append(out, repository.CoRatingStat{
+			Partner:   partner,
+			CoRated:   int(row.CoRated),
+			Conflicts: int(conflicts),
+		})
+	}
+	return out, nil
+}
+
+func (r *sqlRatingRepo) RebuildCoRatings(ctx context.Context) error {
+	if err := r.q.DeleteAllCoRatings(ctx); err != nil {
+		return err
+	}
+	return r.q.InsertAllCoRatings(ctx)
 }
 
 func (r *sqlRatingRepo) Get(ctx context.Context, postID, raterPubkey string) (repository.Rating, error) {

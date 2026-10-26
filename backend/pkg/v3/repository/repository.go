@@ -1027,6 +1027,27 @@ type RatingRepository interface {
 	// stated or implied.
 	HotRated(ctx context.Context, since int64, minCount, limit int) ([]EngagementCount, error)
 
+	// --- Co-rating facts (subjective-logic ticket 09's legs table) ---
+
+	// RefreshCoRater rewrites the co-rating fact rows for (post, rater)
+	// from the current ratings rows: Save calls it on every upsert, so a
+	// re-rating flips the pair's conflict on that post without
+	// double-counting the co-rating. Store-level, like Save itself —
+	// the discipline that keeps the legs table materialized beside the
+	// ratings, never stale.
+	RefreshCoRater(ctx context.Context, postID, rater string) error
+	// CoRatedStats returns, for every rater who has co-rated at least
+	// one post with rater, the pair's (co-rating count, sign-conflict
+	// count) — the legs the dependence discount (rater, rater), author
+	// feedback (author, rater) and display flavor (self, rater) each
+	// plug into ONE statistic. The dis() rate itself is derived in Go
+	// (Laplace-smoothed sign-conflict rate, ticket 01), never stored.
+	CoRatedStats(ctx context.Context, rater string) ([]CoRatingStat, error)
+	// RebuildCoRatings drops and re-derives the whole legs table from
+	// the ratings table — the one-shot repair path (backfill, drift),
+	// proof the facts carry no information ratings don't.
+	RebuildCoRatings(ctx context.Context) error
+
 	// --- Tag aliases (shelf-mentions) ---
 
 	// SaveAlias upserts one declarer's claim that the tag pair names the
@@ -1082,6 +1103,17 @@ type EndorserAlignment struct {
 type QualityPoint struct {
 	Quality   float64 `json:"quality"`
 	CreatedAt int64   `json:"createdAt"`
+}
+
+// CoRatingStat is one partner's row of the legs table read: the pair
+// (rater from the query, Partner) has co-rated CoRated posts, with
+// Conflicts of those putting their latest agreement stances on
+// strictly opposite sides of neutral. Counts only — smoothing and the
+// co-rating floor live with the consumer (rating.disIndependence).
+type CoRatingStat struct {
+	Partner   string `json:"partner"`
+	CoRated   int    `json:"coRated"`
+	Conflicts int    `json:"conflicts"`
 }
 
 // RatingHistoryItem is one row of a rater's own history, joined with

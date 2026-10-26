@@ -20,6 +20,7 @@ import '../../shared/providers/tag_counts_provider.dart';
 import '../../shared/engine_provider.dart';
 import '../trust/rating_service.dart';
 import '../profile/profile_service.dart';
+import 'widgets/friend_split_badge.dart';
 import 'widgets/tag_repair_sheet.dart';
 import 'widgets/twitter_post_card.dart';
 
@@ -518,6 +519,12 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
                 );
               },
             ),
+            // The friend-split badge (subjective-logic ticket 09): one
+            // quiet line under the post card reporting this reader's
+            // own perception of conflict among their friends' stated
+            // stances. Thread view, not the rating sheet - surfacing
+            // it mid-rating would anchor the very stance it reports.
+            FriendSplitBadge(postId: widget.postId),
             // The "not specified" reading (i18n ticket 03): the card's
             // language chip shows only a declared language, so the
             // thread view carries the unobtrusive counterpart — a

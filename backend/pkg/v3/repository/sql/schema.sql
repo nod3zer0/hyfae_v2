@@ -124,6 +124,32 @@ CREATE TABLE IF NOT EXISTS ratings (
 -- rater_pubkey-only or rater+author predicate.
 CREATE INDEX IF NOT EXISTS idx_ratings_rater_author ON ratings(rater_pubkey, author_pubkey);
 
+-- Ticket 09's legs table: one co-rating fact per (rater pair, post) --
+-- the shared organ every dependence-weighted consumer reads, differing
+-- only by which legs they plug (rater/rater -> dependence discount in
+-- fusion; author/rater -> author feedback; self/rater -> display flavor
+-- only, never evidence weights). Facts, not a statistic: the sign-
+-- conflict flag of the pair's LATEST agreement stances on this post.
+-- Refreshed on every rating save (Save rewrites the pair's rows for
+-- that post, so a re-rating flips the conflict without double-counting
+-- the co-rating) and fully derivable from ratings via RebuildCoRatings.
+-- rater_a < rater_b lexicographically -- the pair is symmetric.
+CREATE TABLE IF NOT EXISTS co_ratings (
+    rater_a    TEXT    NOT NULL,
+    rater_b    TEXT    NOT NULL,
+    post_id    TEXT    NOT NULL,
+    -- 1 when the two latest stances sit on strictly opposite sides of
+    -- neutral (a.agreement * b.agreement < 0); a 0 stance conflicts
+    -- with nothing.
+    conflict   INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (rater_a, rater_b, post_id)
+);
+
+-- CoRatedStats asks "rater X vs anyone", indexed from either leg.
+CREATE INDEX IF NOT EXISTS idx_co_ratings_a ON co_ratings(rater_a);
+CREATE INDEX IF NOT EXISTS idx_co_ratings_b ON co_ratings(rater_b);
+
 -- A post-to-post reference (shelf-mentions): the mentioning post names
 -- the mentioned post inline (plain, no-stance). One direction per edge.
 -- mentioning_id must NOT FK to notes with cascade delete: a mention

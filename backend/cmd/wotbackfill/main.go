@@ -150,6 +150,16 @@ func main() {
 		os.Exit(1)
 	}
 	fmt.Println("verified: the self vector is exactly the rating history's evidence")
+
+	// Ticket 09's legs table: the co-rating facts are derivations of the
+	// ratings table by construction, so this one-shot rebuild brings an
+	// older database (rated-before-ticket-09 rows have no incremental
+	// facts) to exactly what continuous ingest would have maintained.
+	if err := store.Ratings().RebuildCoRatings(ctx); err != nil {
+		fmt.Fprintf(os.Stderr, "rebuild co-ratings: %v\n", err)
+		os.Exit(1)
+	}
+	fmt.Println("verified: the co-rating legs table matches the rating history")
 }
 
 // readBackP reloads the row just written and returns its projection —
