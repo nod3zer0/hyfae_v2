@@ -103,8 +103,48 @@ context feature. This is the largest engineering chapter in the system.
   drift into claiming either.
 
 ## (d) Trust model between users, weighting moderation — **done**
+**Replaced 2026-10-26 by the subjective-logic effort** (`.scratch/subjective-logic/`,
+tickets 01–11 landed and validated, 12 = thesis text). The model below is the predecessor
+arithmetic, kept for the record; the landed model stores Dirichlet evidence counts, not
+scalars. One row per landed ticket:
+
+- **01** — `.scratch/subjective-logic/sources.md`: every operator the model uses, cited to
+  Jøsang by page (opinion ↔ counts Eq 3.11 p.28; cumulative fusion = count addition Thm 12.2
+  p.227; discounting Def 14.6 p.256; hybrid ABF/CBF p.231; forgetting Eq 16.5–16.8 pp.293-294),
+  the adopted parameter table (W=2 forced, E=4 pseudo-evidence, half-life 180 days, co-rating
+  floor n=5), and the verified Community Notes comparison.
+- **02** — `wot.Evidence{R, W}` everywhere; legacy scalar columns dropped; `cmd/wotbackfill`
+  replays the dev corpus (18 ratings → 926 axes, 0 mismatches) — derivability proven, not
+  argued.
+- **03** — `computeTag` is Def-14.6 discounting converted to counts fused by Thm-12.2
+  addition; **W1/W2/W3 retired** (boundedness structural: discounting never inflates counts);
+  a trusted dissenter keeps visible d-mass (P = 585/1282 pinned) — the weighted-average
+  formula recorded below is gone, not tuned.
+- **04** — `docs/adr/0038-trust-as-evidence-opinion-as-view.md`, the normative record.
+- **05** — flag tally = Def-14.6-discounted unit testimony count-fused per (post, value);
+  tiers are P vs 0.6 apply / 0.55 prompt; vote accrual is real (r, w) addition (agree+disagree
+  = honestly contested).
+- **06** — endorsement cap deleted: slope-damped lean (ceiling 0.6), per-source mass
+  (0.25 derived / 1.0 compass), fused A⊕B cell write; ring {r:0, w:2} → 0.25 with belief
+  exactly zero pinned.
+- **07** — wiki revision resolution = trust-discounted endorsement fusion; contested is a
+  verdict on the wire, never thinness.
+- **08** — forgetting: day-granular λ_d = 2^(−1/180), lazy ≡ per-row (proven to 1e-12),
+  unit-mass cell crosses absence at ≈ 598 days (pinned).
+- **09** — `co_ratings` legs table + `dis = (c+1)/(n+2)` at n≥5; dependence-discounted friend
+  fusion (a clone pair pinned at 91/311 vs one voice's 7/27); the friends-split badge in the
+  thread view.
+- **10** — bridge-weighted check tallies; prominent gated on a cross-camp supporter pair
+  (one camp's word tops at plain); author's `dissentersApproving` is display-only and the
+  (self, ·) prohibition is pinned experimentally.
+- **11** — hyfsim scripted before/after on both engine binaries, bit-identical on replay:
+  astroturf 0.250 → 0.793 (chorus fuses to b 0.398 / u 0.602), dissenter 0.103 → 0.416
+  (below base rate, d = 0.270 visible). Figure + script + provenance:
+  `.scratch/subjective-logic/validation/`.
+
 The assignment names the model's *role*, not its rules (spec.md §3 explains why that is
-deliberate while the design is still open). What exists:
+deliberate while the design is still open). What exists (predecessor arithmetic, superseded
+by the block above):
 
 - `backend/pkg/v3/wot/wot.go` + `backend/pkg/v3/modules/rating/rating.go` (1,001 lines,
   31 tests). Kind 8801 carries signed agreement ∈ [−1,1] and quality ∈ [0,1].
@@ -224,6 +264,16 @@ Engineering DP this is the cheapest quality signal available, and it is the part
 opponent can test in five minutes — in your favour.
 
 ## (g) Evaluation — **remaining** (the actual work of the writing semester)
+**Update 2026-10-26:** a measurement suite exists — `backend/pkg/hyfsim` runs real engines
+(one identity + database + trust view per persona, deterministic in-memory wire, action
+schema generated from the operation registry); two language-model-driven pilots (factcheck3,
+fame7) measured suppression, coverage, verdict divergence and long-run sanity on the
+predecessor arithmetic, and the paired scripted adversarial campaigns of ticket 11 measured
+both engines' arithmetic on identical configurations with bit-identical determinism. What
+remains: the population-scale re-run of the pilots under the evidence model (deferred to the
+user), and any human-subjects claim, which the design does not try to make. The chapter text
+reflects exactly this split.
+
 No measurement suite exists — zero `func Benchmark` in the backend, no eval/ or measurement/
 folders. This is normal: the evaluation is the one part of any thesis that is necessarily
 done while writing it. Raw material and harnesses that DO exist:

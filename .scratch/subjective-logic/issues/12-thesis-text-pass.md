@@ -1,7 +1,7 @@
 # 12 - Thesis pass: framing, limitations, future work, figure
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 01, 11 (drafts may flow earlier)
 
 Target: `diplomka/Fithesis4-diplomka/fi-pdflatex.tex`,
@@ -81,3 +81,79 @@ Every "SL" claim in the tex verified against a landed ticket's
 acceptance list; every cited formula carries a ticket-01 page ref;
 `jj log` shows this ticket's text change separable from code
 changes (writing lands in its own change).
+
+## Answer
+
+**Landed as one self-described change in the thesis repo (jj
+`zwylznut`, "thesis pass: evidence-model arithmetic landed +
+adversarial validation results"), separable by construction: it sits
+on top of the owner's own un-described working change, pdflatex +
+biber + pdflatex × 2 build clean, and Figure 4.2 renders (checked on
+the built page).** What the tex gained, against the ticket's five
+items:
+
+1. **§sec:trust-calculation** — the propagation equation had never
+   been updated past ticket 03: it still showed
+   `W1·t[a] + W2·W3·(weighted average)`. Now it is the landed
+   formula — `E = t ⊕ Σₙ M[n][a] ⊗ t[n]` — Def 14.6 (p.256)
+   discounting, Thm 12.2 (p.227) count-addition fusion, boundedness
+   structural, strangers contributing mostly-u, and the two-hop
+   rationale pinned to the book's own products-collapse table
+   (p.261). Every named operator in the section now carries its
+   ticket-01 page ref (opinion/triple Def 3.1 p.24, P Eq 3.2 p.24,
+   W=2 ↔ Beta(1,1) pp.27-28, fusion Thm 12.2, discounting Def
+   14.6, forgetting Eq 16.5–16.8 pp.293-294 incl. the landed
+   180-day half-life sentence). Also fixed en route: "subject
+   logic" typo; §sec:warning-system does not exist under that
+   label — the flag-tier text lives in §multi-layer-verification
+   and survives tickets 05/10 without contradiction (it speaks of
+   effects, not tally arithmetic, so it needed no edit).
+2. **Divergences**: agreement-never-fused ✓ (pre-existing, ADR
+   0009, untouched); cross-tag mean-of-P named as the free
+   modelling choice ✓ (pre-existing, untouched); heuristic
+   dependence ✓ — its paragraph now reads ticket 12's agreed shape:
+   event-level keying prevented by construction, opinion-level
+   dependence attenuated-not-eliminated, residual bounded by the
+   small direct-friend set, principled treatment open in the
+   literature (not only here), cited Def 12.5/12.7/p.231.
+3. **Limitations** (conclusion) — re-validation status corrected
+   (paired scripted campaigns executed; population-scale pilots not
+   re-measured), plus the dependence-residual sentence.
+4. **Future work** — the adversarial re-runs item replaced by the
+   honest remainder (the 50-persona LLM pilots under the new
+   engine); new windowed-decay item; the formal dependent-fusion
+   item carries the ticket-01 Community Notes comparison with its
+   proper citation (\cite{Wojcik2022BridgingAlgorithm}) — MF over
+   anonymous millions with hourly retrain and safeguard re-runs vs
+   a friend graph's one self-join disagreement rate, two priced
+   answers to correlated testimony — and the dissent-exposure
+   sentence kept with its reason.
+5. **Evaluation** — §sec:eval-adversarial went from
+   designed-but-pending to measured: campaigns described as
+   actually executed (trusted ring, quality-axis dissent), the
+   ticket-11 numbers (0.250→0.793; 0.103→0.416 below base rate;
+   splits 0.398/0/0.602 and 0.078/0.270/0.652), figure included at
+   `images/fig-before-after.pdf` with a caption that says exactly
+   what kind of evidence it is (fixed-input, deterministic,
+   real-engine — the clause's kind, determinism verified so the
+   clause itself never had to fire), and the threats bullet + eval
+   summary half-lines updated to match. The 50-persona re-run
+   stays promised, not hidden.
+
+**Housekeeping**: `evidence.md` got its dated row-block per ticket
+under (d) plus the (g) update (suite exists, what's still open);
+CONTEXT.md was checked — no "score is the mean" vocabulary survives;
+ADR 0038 was already cited in the implementation chapter and stays
+the normative record.
+
+**For the owner to review (draft status)**: the prose is in the
+thesis's voice but is this session's draft — wording review is the
+owner's pass before submission; the figure could be reproduced as
+inline pgfplots for font consistency (the matplotlib PDF at
+0.95\textwidth is what's shipped; its dataviz provenance and palette
+validation notes are in `validation/compare.py`); and one
+pre-existing 29pt float overflow in the appendix
+(`fig:verification-infographic`) was left alone as not-this-
+ticket's. The thesis repo's other workspace change
+(`okxpmmqr`, the owner's own tex + mermaid edits from 2026-10-25
+22:23) was left unnamed and untouched.

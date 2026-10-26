@@ -247,7 +247,20 @@ sections `sec:trust-calculation` / `sec:multi-dimensional-system` in
   stays deferred to the user's post-stack lane. Sim harness branded
   runs landed: `backend/runs/sl-{astroturf,dissenter}/run.yaml`.
 - [12-thesis-text-pass](issues/12-thesis-text-pass.md) — positioning,
-  dependence limitation, future work, figure in.
+  dependence limitation, future work, figure in. **Resolved
+  2026-10-26** — thesis-repo change `zwylznut` ("thesis pass:
+  evidence-model arithmetic landed + adversarial validation results"):
+  propagation equation rewritten to ticket 03's landed formula with
+  ticket-01 page refs on every named operator; dependence paragraph
+  carries the agreed attenuated-not-eliminated text; eval-adversarial +
+  threats + conclusion limitations updated from pending to measured
+  (ticket 11's numbers + Figure 4.2, clause named and not invoked);
+  future work gains the population re-run, windowed decay, and the
+  Community Notes comparison (Wojcik2022BridgingAlgorithm);
+  `evidence.md` row-block per landed ticket + (g) update. Builds clean
+  (pdflatex+biber×passes); pgfplots restyle + wording review left to
+  the owner. The effort is closed; the owner's two own-actions remain:
+  `cmd/wotbackfill` on the live DB and the LLM pilot rerun.
 
 ## Fog (deliberately not built here)
 
