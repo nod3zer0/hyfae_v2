@@ -18,7 +18,8 @@ import (
 	chunker "github.com/ipfs/boxo/chunker"
 	"github.com/ipfs/go-cid"
 
-	"nod3zer0/hyfae-v2/backend/pkg/chunking"
+		"nod3zer0/hyfae-v2/backend/pkg/blobfile"
+"nod3zer0/hyfae-v2/backend/pkg/chunking"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/media"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/engine/enginetest"
 )
@@ -55,7 +56,7 @@ func rawLeafCID(t *testing.T, sha256Hex string) string {
 
 func fileSHA256(t *testing.T, path string) string {
 	t.Helper()
-	data, err := os.ReadFile(path)
+	data, err := blobfile.ReadFile(path)
 	if err != nil {
 		t.Fatalf("read stored blob: %v", err)
 	}
@@ -194,7 +195,7 @@ func TestMedia_PutStoresTheWholeFileWithoutTheOldReadAll(t *testing.T) {
 	var put media.PutResponse
 	alice.handle(t, "put", media.PutRequest{FilePath: src}, &put)
 
-	stored, err := os.ReadFile(filepath.Join(alice.dir, "media", put.CID))
+	stored, err := blobfile.ReadFile(filepath.Join(alice.dir, "media", put.CID))
 	if err != nil {
 		t.Fatalf("stored blob: %v", err)
 	}
@@ -226,7 +227,7 @@ func TestMedia_GetByNamelessAttachmentIndexesItByTheChunkedRoot(t *testing.T) {
 			return "", err
 		}
 		path := filepath.Join(dir, "blob")
-		if err := os.WriteFile(path, data, 0o644); err != nil {
+		if err := blobfile.WriteFile(path, data); err != nil {
 			return "", err
 		}
 		return path, nil

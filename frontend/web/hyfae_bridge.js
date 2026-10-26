@@ -102,6 +102,7 @@ function stringifyNip07(result) {
   let eventSink = null;
   let pendingEvents = [];
   let sendSeq = 0;
+  let blobSeq = 0;
 
   // Ceiling on the pre-sink event buffer. The window it covers is real
   // but bounded (boot to onEvent attach); the cap is the backstop for
@@ -401,6 +402,31 @@ function stringifyNip07(result) {
           };
           w.addEventListener("message", onSent);
           w.postMessage({ t: "send", json: json, id: id });
+        });
+        return reply;
+      });
+    },
+
+    // The browser render path's byte door (ADR 0038): hy_read_blob's
+    // bytes for a resolved media path, correlated by id exactly like
+    // send() — the feed resolves N attachments concurrently, and an
+    // uncorrelated reply would hand one card another card's JPEG.
+    // The structured clone COPIES (no transfer list): the worker's Go
+    // runtime keeps serving and re-rendering from the same bytes, and
+    // there is no transferring wasm memory anyway. Null means miss —
+    // evicted, or a row that outlived its in-RAM bytes across a reload.
+    readBlob(path) {
+      return ensureWorker().then((w) => {
+        const id = ++blobSeq;
+        const reply = new Promise((resolve) => {
+          const onBytes = (e) => {
+            if (e.data && e.data.t === "blobBytes" && e.data.id === id) {
+              w.removeEventListener("message", onBytes);
+              resolve(e.data.bytes || null);
+            }
+          };
+          w.addEventListener("message", onBytes);
+          w.postMessage({ t: "readBlob", path: path, id: id });
         });
         return reply;
       });

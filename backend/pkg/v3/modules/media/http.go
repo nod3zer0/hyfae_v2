@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"os"
 	"time"
+
+	"nod3zer0/hyfae-v2/backend/pkg/blobfile"
 )
 
 // httpTimeout bounds one HTTP fetch attempt. Generous rather than tight:
@@ -60,17 +62,17 @@ func fetchToTemp(ctx context.Context, url string) (string, error) {
 		return "", fmt.Errorf("media: http %d for %s", resp.StatusCode, url)
 	}
 
-	f, err := os.CreateTemp("", "hyfae-media-*")
+	f, err := blobfile.CreateTemp("", "hyfae-media-*")
 	if err != nil {
 		return "", err
 	}
 	if _, err := io.Copy(f, resp.Body); err != nil {
 		f.Close()
-		os.Remove(f.Name())
+		blobfile.Remove(f.Name())
 		return "", err
 	}
 	if err := f.Close(); err != nil {
-		os.Remove(f.Name())
+		blobfile.Remove(f.Name())
 		return "", err
 	}
 	return f.Name(), nil

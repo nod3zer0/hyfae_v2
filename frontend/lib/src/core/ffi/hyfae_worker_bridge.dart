@@ -44,6 +44,15 @@ extension type HyfaeWorkerBridge._(JSObject _) implements JSObject {
   /// One hy_send_json round trip into the worker.
   external JSPromise<JSNumber> send(JSString json);
 
+  /// hy_read_blob inside the worker: the bytes behind a resolved media
+  /// path, which on this tier names a key in the Go runtime's blobfile
+  /// twin and nothing on any disk (ADR 0038). Resolves to a JS
+  /// Uint8Array, or null when the blob is not held — evicted, or a row
+  /// that outlived its in-RAM bytes across a reload. The engine's JSON
+  /// envelope has no binary arm, which is why this is its own correlated
+  /// message pair and not a media.get variant.
+  external JSPromise<JSAny?> readBlob(JSString path);
+
   /// hy_shutdown inside the worker.
   external JSPromise<JSAny?> shutdown();
 

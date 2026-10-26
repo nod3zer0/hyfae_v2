@@ -1,4 +1,4 @@
-.PHONY: all build clean copy android android-arm64 android-x86_64 android-copy wasm testbench docs resetdb model model-frontend
+.PHONY: all build clean copy android android-arm64 android-x86_64 android-copy wasm wasmtest testbench docs resetdb model model-frontend
 
 # Points at the NDK this machine actually has installed (see
 # ~/Android/Sdk/ndk/); override with NDK_ROOT=... if yours differs.
@@ -53,6 +53,28 @@ wasm:
 		-o ../frontend/web/hyfae.wasm ./cmd/hyfae_ffi
 	cp $$(go env GOROOT)/lib/wasm/wasm_exec.js ../frontend/web/wasm_exec.js
 
+# === Browser-tier tests (wasmtest) ===
+
+# Runs the packages whose behavior under GOOS=js is the browser tier's
+# contract through the actual wasm runtime — Node, via Go's own
+# wasm_exec_node.js. Node is a stand-in for the browser, not the real
+# thing (it backs os with the host disk, which is exactly the trap the
+# blobfile package doc warns about: no js test may assert through os),
+# but it is the only automated gate that executes the js build
+# constraints and the js twins' semantics at all. go test -c is
+# mandatory: the direct go test runner tries to fork/exec the wasm
+# binary on the host and dies with "exec format error" on this
+# toolchain.
+WASMTEST_PKGS = ./pkg/blobfile ./pkg/rtc ./pkg/v3/modules/media
+wasmtest:
+	@mkdir -p build/wasmtest
+	@for pkg in $(WASMTEST_PKGS); do \
+		name=$$(echo $$pkg | tr '/' '_'); \
+		echo "== js test $$pkg"; \
+		GOOS=js GOARCH=wasm go test -tags nop2p -c -o build/wasmtest/$$name.wasm $$pkg || exit 1; \
+		node $$(go env GOROOT)/lib/wasm/wasm_exec_node.js build/wasmtest/$$name.wasm || exit 1; \
+	done
+
 # === Testbench ===
 
 testbench:
@@ -73,7 +95,7 @@ resetdb:
 
 clean:
 	rm -f libhyfae.so libhyfae.h testbench-cli
-	rm -rf build/android
+	rm -rf build/android build/wasmtest
 
 # model converts the Model2Vec checkpoint into the .hyfm artifact the
 # embedding golden test loads and the native tier ships in a DataDir.

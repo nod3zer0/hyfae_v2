@@ -41,6 +41,7 @@ import (
 	"github.com/multiformats/go-multihash"
 	"github.com/nbd-wtf/go-nostr"
 
+	"nod3zer0/hyfae-v2/backend/pkg/blobfile"
 	"nod3zer0/hyfae-v2/backend/pkg/chunking"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
@@ -390,7 +391,7 @@ func (m *Media) handlePut(ctx context.Context, req PutRequest) (PutResponse, err
 	if req.FilePath == "" {
 		return PutResponse{}, fmt.Errorf("media: filePath is required")
 	}
-	src, err := os.Open(req.FilePath)
+	src, err := blobfile.Open(req.FilePath)
 	if err != nil {
 		return PutResponse{}, fmt.Errorf("media: read file: %w", err)
 	}
@@ -465,7 +466,7 @@ func (m *Media) handleGet(ctx context.Context, req GetRequest) (GetResponse, err
 			// like any other miss — the store row is not a promise. The
 			// orphaned file goes too: nothing else will ever claim it,
 			// and eviction walks rows, not the filesystem.
-			_ = os.Remove(blob.DataPath)
+			_ = blobfile.Remove(blob.DataPath)
 			_ = m.store.Delete(ctx, blob.CID)
 		} else {
 			_ = m.store.Touch(ctx, blob.CID, m.nowUnix())
@@ -508,15 +509,15 @@ func (m *Media) handleGet(ctx context.Context, req GetRequest) (GetResponse, err
 			continue
 		}
 		if err := m.verifyPath(path, req.SHA256); err != nil {
-			os.Remove(path) // wrong bytes; not even the temp copy stays
-			continue        // try the next source
+			blobfile.Remove(path) // wrong bytes; not even the temp copy stays
+			continue              // try the next source
 		}
 		stored, blobCID, size, err := m.adoptBlob(path, requestedCID)
 		// The source's copy is dead weight the moment the bytes are stored
 		// — successful or not, the temp file never outlives this iteration (a
 		// day of feed browsing otherwise strands a full copy of every fetched
 		// blob in the temp dir forever).
-		os.Remove(path)
+		blobfile.Remove(path)
 		if err != nil {
 			continue
 		}
@@ -544,7 +545,7 @@ func (m *Media) handleGet(ctx context.Context, req GetRequest) (GetResponse, err
 // the announced CID would miss and re-fetch a blob it already holds — the same
 // two-names-for-one-blob defect as ticket 04, one layer down.
 func (m *Media) adoptBlob(srcPath, requestedCID string) (storedPath, blobCID string, size int64, err error) {
-	f, err := os.Open(srcPath)
+	f, err := blobfile.Open(srcPath)
 	if err != nil {
 		return "", "", 0, err
 	}
@@ -644,7 +645,7 @@ func (m *Media) verifyPath(path, wantSHA256 string) error {
 	if wantSHA256 == "" {
 		return fmt.Errorf("media: verify with no expected sha256")
 	}
-	f, err := os.Open(path)
+	f, err := blobfile.Open(path)
 	if err != nil {
 		return err
 	}
@@ -672,21 +673,21 @@ func (m *Media) verifyPath(path, wantSHA256 string) error {
 // sha256 check would drop the row anyway.
 func (m *Media) storeBlob(cidStr string, src io.Reader) (string, error) {
 	dir := filepath.Join(m.dataDir, "media")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := blobfile.MkdirAll(dir); err != nil {
 		return "", fmt.Errorf("media: create store dir: %w", err)
 	}
 	path := filepath.Join(dir, cidStr)
-	f, err := os.Create(path)
+	f, err := blobfile.Create(path)
 	if err != nil {
 		return "", fmt.Errorf("media: write blob: %w", err)
 	}
 	if _, err := io.Copy(f, src); err != nil {
 		f.Close()
-		os.Remove(path)
+		blobfile.Remove(path)
 		return "", fmt.Errorf("media: write blob: %w", err)
 	}
 	if err := f.Close(); err != nil {
-		os.Remove(path)
+		blobfile.Remove(path)
 		return "", fmt.Errorf("media: write blob: %w", err)
 	}
 	return path, nil
@@ -714,7 +715,7 @@ func (m *Media) evictOverBudget(ctx context.Context) {
 		if held <= budget {
 			return
 		}
-		if err := os.Remove(b.DataPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+		if err := blobfile.Remove(b.DataPath); err != nil && !errors.Is(err, os.ErrNotExist) {
 			continue
 		}
 		_ = m.store.Delete(ctx, b.CID)

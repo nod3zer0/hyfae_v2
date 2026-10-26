@@ -17,10 +17,11 @@
 // Message protocol (JSON with a `t` type tag), mirrored by
 // web/hyfae_bridge.js on the main thread:
 //   main -> worker: {t:"init", password, createAccount, restore, sealedKey,
-//                    identityMode, pubkey, base} | {t:"send", json} |
-//                   {t:"writeModel", bytes} | {t:"modelStatus"} |
-//                   {t:"shutdown"}
-//   worker -> main: {t:"ready", status, newSealedKey, error} | {t:"sent", status} |
+//                    identityMode, pubkey, base} | {t:"send", json, id} |
+//                   {t:"readBlob", path, id} | {t:"writeModel", bytes} |
+//                   {t:"modelStatus"} | {t:"shutdown"}
+//   worker -> main: {t:"ready", status, newSealedKey, error} | {t:"sent", id, status} |
+//                 {t:"blobBytes", id, bytes} |
 //                 {t:"event", json} | {t:"error", message} | {t:"shutdownDone"} |
 //                 {t:"modelWritten"} | {t:"modelStatus", present}
 "use strict";
@@ -259,6 +260,31 @@ self.onmessage = async (e) => {
         if (status !== 0) {
           postMessage({ t: "error", message: "hy_send_json failed: " + status });
         }
+        break;
+      }
+      case "readBlob": {
+        // The byte door into the Go runtime's blob store (ADR 0038):
+        // a resolved media path names a key in the blobfile js twin's
+        // memory, and hy_read_blob answers its bytes — or null for a
+        // miss. Always replying is load-bearing, even when the export
+        // is missing (a stale hyfae.wasm predates it) or threw: the
+        // bridge correlates on this id, and the outer {t:"error"} is
+        // uncorrelated — a swallowed reply would hang that render's
+        // promise forever.
+        let bytes = null;
+        try {
+          if (typeof self.hy_read_blob === "function") {
+            bytes = self.hy_read_blob(msg.path);
+          }
+        } catch (err) {
+          console.warn("[hyfae] hy_read_blob failed:", err);
+          bytes = null;
+        }
+        postMessage({
+          t: "blobBytes",
+          id: msg.id,
+          bytes: bytes === undefined ? null : bytes,
+        });
         break;
       }
       case "nip07res": {

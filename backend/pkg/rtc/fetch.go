@@ -7,11 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"os"
 	"sync/atomic"
 	"time"
 
 	"github.com/pion/webrtc/v4"
+
+	"nod3zer0/hyfae-v2/backend/pkg/blobfile"
 )
 
 // maxFetchBytes is the fetch-side absolute ceiling: no server may name a
@@ -234,7 +235,7 @@ drain:
 
 	path, err := m.drainTransfer(ctx, fs, sha256sum)
 	if err != nil {
-		_ = os.Remove(path)
+		_ = blobfile.Remove(path)
 		m.emitEndTo(winner, h, sha256sum, EndFailed)
 		return "", err
 	}
@@ -253,7 +254,7 @@ drain:
 // byte more than it promised into our temp dir, let alone restate want
 // upward mid-flight.
 func (m *Manager) drainTransfer(ctx context.Context, fs *fetchSession, sha256sum string) (string, error) {
-	f, err := os.CreateTemp("", "hyfae-rtc-*")
+	f, err := blobfile.CreateTemp("", "hyfae-rtc-*")
 	if err != nil {
 		return "", err
 	}

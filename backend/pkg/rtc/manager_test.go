@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -107,6 +108,10 @@ func blob(n int) ([]byte, string) {
 // the bytes land hashed-correct in a temp file — ADR 0038's entire
 // native promise, minus only the relays themselves.
 func TestFetchServeLoopback(t *testing.T) {
+	if runtime.GOOS == "js" {
+		t.Skip("pion's js shim drives the browser's RTCPeerConnection and Node has none; " +
+			"wasmtest runs this package's logic minus real sessions on purpose")
+	}
 	data, sum := blob(300 << 10) // straddles ChunkSize: multi-frame transfer
 	p := newTestPair(t, map[string][]byte{sum: data}, nil)
 
@@ -154,6 +159,10 @@ func TestWhoHasReissueThenNoResponder(t *testing.T) {
 // on (ticket 01 asserted the same at the ladder gate; this covers the
 // tier-internal one).
 func TestLyingServerFailsHashGate(t *testing.T) {
+	if runtime.GOOS == "js" {
+		t.Skip("pion's js shim drives the browser's RTCPeerConnection and Node has none; " +
+			"wasmtest runs this package's logic minus real sessions on purpose")
+	}
 	_, sum := blob(64 << 10)
 	lie, _ := blob(64 << 10) // right size, wrong bytes, under the honest sha
 	p := newTestPair(t, map[string][]byte{sum: lie}, nil)

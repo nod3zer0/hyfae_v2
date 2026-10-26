@@ -1,3 +1,6 @@
+import 'dart:collection';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../engine_provider.dart';
@@ -5,6 +8,7 @@ import '../engine/engine_helper.dart';
 import '../models/post.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import '../../src/core/ffi/hyfae_engine.dart';
+import '../../src/core/ffi/media_bytes_seam.dart';
 
 /// The v3 media plane's Dart half (ticket 30): attachments are put through
 /// `media.put` (content-addressed store, returns cid + sha256) and folded
@@ -20,6 +24,24 @@ class MediaPlane {
   MediaPlane(this._engine);
 
   final HyfaeEngine _engine;
+
+  /// Bytes already read for a resolved attachment, by cid-or-sha,
+  /// evicted oldest-first at [resolvedMediaCacheMaxBytes]. This is not
+  /// a speedup: `MemoryImage` keys on byte identity and Uint8List has
+  /// no value equality, so handing out a fresh copy of the same blob
+  /// after a scroll recycle re-decodes it every single time. The memo
+  /// keeps one Uint8List instance per blob, which is what makes
+  /// Image.memory stable on this tier.
+  final LinkedHashMap<String, ResolvedMedia> _resolved =
+      LinkedHashMap<String, ResolvedMedia>();
+  int _resolvedBytes = 0;
+
+  /// The byte door behind a resolved path — seam-injected, overridable
+  /// in tests (on the VM the seam's native tier returns null, so the
+  /// web arms would otherwise have no automated coverage at all).
+  @visibleForTesting
+  static Future<Uint8List?> Function(String path) readMedia =
+      readResolvedMediaBytes;
 
   /// Stores one attached file and returns its attachment identity — the
   /// cid/sha256 pair a post's imeta tag carries. The file stays pinned
@@ -73,4 +95,42 @@ class MediaPlane {
       return null;
     }
   }
+
+  /// The renderable form of [resolve]: on the tiers where resolved
+  /// media is a file, the path alone; on the browser tier, the blob
+  /// bytes behind it (the path names a key in the Go runtime's memory,
+  /// which no Image.file can open). A resolved-but-unreadable blob
+  /// (evicted mid-flight, a dead key after a reload) is an honest
+  /// miss — null, the caller's placeholder — never a render attempt on
+  /// bytes that are not there.
+  Future<ResolvedMedia?> resolveRenderable(MediaAttachment attachment) async {
+    final String key =
+        attachment.cid ?? attachment.sha256 ?? attachment.url ?? '';
+    final ResolvedMedia? memo = _resolved[key];
+    if (memo != null) return memo;
+    final String? path = await resolve(attachment);
+    if (path == null) return null;
+    final Uint8List? bytes = await readMedia(path);
+    final ResolvedMedia media = ResolvedMedia(path: path, bytes: bytes);
+    if (bytes == null && media.path == null) return null;
+    _remember(key, media, bytes?.length ?? 0);
+    return media;
+  }
+
+  void _remember(String key, ResolvedMedia media, int size) {
+    _resolved[key] = media;
+    _resolvedBytes += size;
+    while (_resolvedBytes > resolvedMediaCacheMaxBytes &&
+        _resolved.length > 1) {
+      final ResolvedMedia? evicted = _resolved.remove(_resolved.keys.first);
+      _resolvedBytes -= evicted?.bytes?.length ?? 0;
+    }
+  }
 }
+
+/// The render memo's ceiling: ~32 MiB of attachment bytes — a few
+/// dozen feed images. Oldest-first eviction: the feed scrolls away
+/// what it showed last, and a re-read of an old blob costs one bridge
+/// round trip, while an unbounded memo costs an OOM the browser
+/// recovers from by killing the tab.
+const int resolvedMediaCacheMaxBytes = 32 << 20;

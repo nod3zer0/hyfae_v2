@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../shared/models/post.dart';
 import '../../shared/providers/media_provider.dart';
+import '../../src/core/ffi/media_bytes_seam.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/utils/media_downloader.dart';
 import '../../shared/widgets/feed_video_player.dart';
@@ -143,10 +144,11 @@ class _MediaPageState extends ConsumerState<_MediaPage> {
   // Resolved once, not per rebuild: swiping pages rebuilds the page
   // children, and a fresh FutureBuilder future would re-run the plane's
   // source walk (up to the 30 s HTTP tier) on every swipe.
-  late final Future<String?> _resolveFuture = Future<String?>(() async {
+  late final Future<ResolvedMedia?> _resolveFuture =
+      Future<ResolvedMedia?>(() async {
     final String? url = widget.media.url ?? widget.media.fallbackUrl;
     if (url != null) return null;
-    return ref.read(mediaPlaneProvider).resolve(widget.media);
+    return ref.read(mediaPlaneProvider).resolveRenderable(widget.media);
   });
 
   @override
@@ -182,7 +184,7 @@ class _MediaPageState extends ConsumerState<_MediaPage> {
 
     // No url: resolve through the media plane's fixed-priority source
     // walk (local store, P2P, HTTP hints) before giving up.
-    return FutureBuilder<String?>(
+    return FutureBuilder<ResolvedMedia?>(
       future: _resolveFuture,
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
@@ -190,16 +192,26 @@ class _MediaPageState extends ConsumerState<_MediaPage> {
             child: CircularProgressIndicator(color: HyfaeColors.accent),
           );
         }
-        final String? path = snapshot.data;
-        if (path == null) {
+        final ResolvedMedia? resolved = snapshot.data;
+        if (resolved == null) {
           return const Center(
             child: Icon(Icons.cloud_off_outlined,
                 color: HyfaeColors.textMuted, size: 40),
           );
         }
         if (media.isVideo) {
+          // Bytes with no file to name play only via a blob: URL the
+          // player cannot revoke — the recorded follow-up (same arm as
+          // the feed card), so this tier's video miss shows the same
+          // honest icon as any other miss.
+          if (resolved.bytes != null) {
+            return const Center(
+              child: Icon(Icons.cloud_off_outlined,
+                  color: HyfaeColors.textMuted, size: 40),
+            );
+          }
           return FeedVideoPlayer(
-            url: 'file://$path',
+            url: 'file://${resolved.path}',
             width: double.infinity,
             height: double.infinity,
           );
@@ -208,14 +220,25 @@ class _MediaPageState extends ConsumerState<_MediaPage> {
           minScale: 1,
           maxScale: 5,
           child: Center(
-            child: Image.file(
-              File(path),
-              fit: BoxFit.contain,
-              errorBuilder: (_, __, ___) => const Center(
-                child: Icon(Icons.broken_image_outlined,
-                    color: HyfaeColors.textMuted, size: 40),
-              ),
-            ),
+            // The browser tier resolves to bytes, not a path (ADR 0038
+            // byte door); native keeps reading the file directly.
+            child: resolved.bytes != null
+                ? Image.memory(
+                    resolved.bytes!,
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, __, ___) => const Center(
+                      child: Icon(Icons.broken_image_outlined,
+                          color: HyfaeColors.textMuted, size: 40),
+                    ),
+                  )
+                : Image.file(
+                    File(resolved.path!),
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, __, ___) => const Center(
+                      child: Icon(Icons.broken_image_outlined,
+                          color: HyfaeColors.textMuted, size: 40),
+                    ),
+                  ),
           ),
         );
       },

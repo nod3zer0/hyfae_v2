@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"nod3zer0/hyfae-v2/backend/pkg/blobfile"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/engine/enginetest"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/media"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
@@ -19,7 +20,7 @@ func seedBlob(t *testing.T, u *user, mod *media.Media, data []byte) (string, str
 	t.Helper()
 	fx := newFixture(t, string(data))
 	path := filepath.Join(u.dir, "blob.bin")
-	if err := os.WriteFile(path, data, 0o600); err != nil {
+	if err := blobfile.WriteFile(path, data); err != nil {
 		t.Fatalf("write blob: %v", err)
 	}
 	if err := u.store.Media().Put(context.Background(), repository.MediaBlob{
@@ -76,7 +77,7 @@ func TestOpenServeRotMeansDrop(t *testing.T) {
 
 	// Rot the file under the row: different content under an
 	// unchanged row - what a silent disk bit or truncated write looks like.
-	if err := os.WriteFile(path, []byte("rotten bytes, tampered in pla"), 0o600); err != nil {
+	if err := blobfile.WriteFile(path, []byte("rotten bytes, tampered in pla")); err != nil {
 		t.Fatalf("rot: %v", err)
 	}
 	fx := newFixture(t, "honest bytes")
@@ -84,7 +85,7 @@ func TestOpenServeRotMeansDrop(t *testing.T) {
 	if !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("corrupt serve: %v, want decline", err)
 	}
-	if _, statErr := os.Stat(path); statErr == nil {
+	if _, statErr := blobfile.Stat(path); statErr == nil {
 		t.Fatal("orphaned corrupt file survived the drop")
 	}
 	if _, err := u.store.Media().GetBySHA256(context.Background(), fx.SHA256); err == nil {

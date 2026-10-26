@@ -7,6 +7,8 @@ import (
 
 	"sync"
 	"time"
+
+	"nod3zer0/hyfae-v2/backend/pkg/blobfile"
 )
 
 // bitswapFetchTimeout bounds one whole-file Bitswap fetch through the
@@ -91,7 +93,7 @@ func (b *BitswapSource) Fetch(ctx context.Context, q FetchQuery) (string, error)
 // interrupted fetch's leftover is identifiable and the module's
 // read-and-remove cycle in handleGet still reaps it on the next cycle.
 func NewTempFilePath() (string, error) {
-	f, err := os.CreateTemp("", "media-bitswap-*")
+	f, err := blobfile.CreateTemp("", "media-bitswap-*")
 	if err != nil {
 		return "", fmt.Errorf("media: bitswap temp file: %w", err)
 	}

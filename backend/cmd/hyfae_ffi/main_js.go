@@ -23,6 +23,8 @@ import (
 	"sync"
 
 	"syscall/js"
+
+	"nod3zer0/hyfae-v2/backend/pkg/blobfile"
 )
 
 // eventQueue is the poll-side event buffer. Bounded: the frontend
@@ -123,6 +125,26 @@ func init() {
 		log.Println("Hyfae engine shutting down")
 		ShutdownEngine()
 		return 0
+	}))
+	// hy_read_blob is the render path's byte door, and deliberately not
+	// an EngineRequest: a media.get answer carries a path (store rows,
+	// IPC payloads, logs — it has to stay a string), while a browser
+	// "path" names a key in the blobfile twin's memory, and the only
+	// way to put those bytes in front of Image.memory is a direct read.
+	// A miss (never written, dropped by eviction, dead key after a
+	// reload) answers null — the same "not held" the native file plane
+	// answers with a failed open, and the Dart side's placeholder arm.
+	global.Set("hy_read_blob", js.FuncOf(func(_ js.Value, args []js.Value) any {
+		if len(args) == 0 {
+			return js.Null()
+		}
+		b, err := blobfile.ReadFile(args[0].String())
+		if err != nil {
+			return js.Null()
+		}
+		u8 := js.Global().Get("Uint8Array").New(len(b))
+		js.CopyBytesToJS(u8, b)
+		return u8
 	}))
 }
 

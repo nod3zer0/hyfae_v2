@@ -14,16 +14,19 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
 	"github.com/nbd-wtf/go-nostr"
 
+	"nod3zer0/hyfae-v2/backend/pkg/blobfile"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/engine"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/engine/enginetest"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/media"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
 )
 
@@ -120,7 +123,7 @@ func (u *user) handle(t *testing.T, op string, req, resp any) {
 func writeSourceFile(t *testing.T, dir, name string, data []byte) string {
 	t.Helper()
 	src := filepath.Join(dir, name)
-	if err := os.WriteFile(src, data, 0o644); err != nil {
+	if err := blobfile.WriteFile(src, data); err != nil {
 		t.Fatalf("write source file: %v", err)
 	}
 	return src
@@ -151,7 +154,7 @@ func TestMedia_PutStoresAndReturnsIdentity(t *testing.T) {
 	if !blob.Pinned {
 		t.Fatal("my own upload must be pinned, not cache")
 	}
-	data, err := os.ReadFile(blob.DataPath)
+	data, err := blobfile.ReadFile(blob.DataPath)
 	if err != nil {
 		t.Fatalf("blob bytes unreadable: %v", err)
 	}
@@ -179,7 +182,7 @@ func TestMedia_GetResolvesLocalFirst(t *testing.T) {
 	if got.SHA256 != fx.SHA256 {
 		t.Fatalf("sha256 = %s, want %s", got.SHA256, fx.SHA256)
 	}
-	data, err := os.ReadFile(got.Path)
+	data, err := blobfile.ReadFile(got.Path)
 	if err != nil || string(data) != string(fx.Bytes) {
 		t.Fatalf("get path bytes = %q (%v), want the original", data, err)
 	}
@@ -199,7 +202,7 @@ func TestMedia_GetFallsThroughSourcesInPriorityOrder(t *testing.T) {
 	bitswap := media.NewSourceFunc("bitswap", func(ctx context.Context, q media.FetchQuery) (string, error) {
 		calls = append(calls, "bitswap")
 		p := filepath.Join(t.TempDir(), "via-bitswap")
-		if err := os.WriteFile(p, fx.Bytes, 0o644); err != nil {
+		if err := blobfile.WriteFile(p, fx.Bytes); err != nil {
 			return "", err
 		}
 		return p, nil
@@ -235,7 +238,7 @@ func TestMedia_GetVerifiesSHA256(t *testing.T) {
 	// Liar serves the wrong bytes.
 	liar := media.NewSourceFunc("liar", func(ctx context.Context, q media.FetchQuery) (string, error) {
 		p := filepath.Join(t.TempDir(), "wrong")
-		if err := os.WriteFile(p, []byte("poisoned"), 0o644); err != nil {
+		if err := blobfile.WriteFile(p, []byte("poisoned")); err != nil {
 			return "", err
 		}
 		return p, nil
@@ -243,7 +246,7 @@ func TestMedia_GetVerifiesSHA256(t *testing.T) {
 	// Honest serves them second.
 	honest := media.NewSourceFunc("honest", func(ctx context.Context, q media.FetchQuery) (string, error) {
 		p := filepath.Join(t.TempDir(), "right")
-		if err := os.WriteFile(p, fx.Bytes, 0o644); err != nil {
+		if err := blobfile.WriteFile(p, fx.Bytes); err != nil {
 			return "", err
 		}
 		return p, nil
@@ -259,7 +262,7 @@ func TestMedia_GetVerifiesSHA256(t *testing.T) {
 	if got.Source != "honest" {
 		t.Fatalf("source = %q, want the honest source after the liar failed verification", got.Source)
 	}
-	data, _ := os.ReadFile(got.Path)
+	data, _ := blobfile.ReadFile(got.Path)
 	if string(data) != string(fx.Bytes) {
 		t.Fatalf("served bytes = %q, want the verified originals", data)
 	}
@@ -368,7 +371,7 @@ func TestMedia_PrecacheFetchesFeedAttachments(t *testing.T) {
 	srv := media.NewSourceFunc("mirror", func(ctx context.Context, q media.FetchQuery) (string, error) {
 		fetched = append(fetched, q.SHA256)
 		p := filepath.Join(t.TempDir(), "served")
-		if err := os.WriteFile(p, fx.Bytes, 0o644); err != nil {
+		if err := blobfile.WriteFile(p, fx.Bytes); err != nil {
 			return "", err
 		}
 		return p, nil
@@ -382,14 +385,34 @@ func TestMedia_PrecacheFetchesFeedAttachments(t *testing.T) {
 	net.Publish(context.Background(), *evt)
 
 	// The precache worker runs asynchronously; poll until it lands.
-	deadline := time.Now().Add(5 * time.Second)
+	// The generous budget is for GOOS=js/wasmtest runs, where the
+	// wasm engine boot and the first sqlite passes eat wall-clock that
+	// the native tier never pays; native's verdict is unchanged because
+	// the loop breaks the moment the fetch lands.
+	budget := 5 * time.Second
+	if runtime.GOOS == "js" {
+		budget = 30 * time.Second
+	}
+	deadline := time.Now().Add(budget)
 	for {
-		if len(fetched) == 1 {
+		if len(fetched) >= 1 {
 			break
 		}
 		if time.Now().After(deadline) {
 			t.Fatalf("precache never fetched the attachment (fetches: %v)", fetched)
 		}
+		// Re-publish each pass: the engine starts Run() in a
+		// goroutine, and the subscription handler documents that an
+		// event arriving before the queue exists is dropped without
+		// complaint ("worker not running; nothing to enqueue into").
+		// Natively the goroutine starts before the first delivery;
+		// under GOOS=js's cooperative scheduling it cannot start
+		// until this test yields, so the single publish above lands
+		// in that boot window deterministically. A live hub re-
+		// delivers feed events on the next sync for exactly this
+		// reason; riding the same rule keeps the assertion — a feed
+		// attachment gets precached — intact on both runtimes.
+		net.Publish(context.Background(), *evt)
 		time.Sleep(20 * time.Millisecond)
 	}
 
@@ -398,7 +421,23 @@ func TestMedia_PrecacheFetchesFeedAttachments(t *testing.T) {
 	// whole feed's media would be keep-forever). Locally servable either
 	// way; the eviction budget bounds it, the user's pin is the
 	// keep-forever act.
-	blob, err := alice.store.Media().GetBySHA256(context.Background(), fx.SHA256)
+	// Poll for the row rather than reading once: the loop above
+	// observed the SOURCE being called, which is one step before the
+	// worker verifies and stores. Natively that gap is microseconds
+	// and preemptive; under GOOS=js (wasmtest) the worker advances
+	// only when the test goroutine yields, so a single read after the
+	// break can land in the gap deterministically. The assertion is
+	// about the row, not about the read's timing.
+	var blob repository.MediaBlob
+	var err error
+	storeDeadline := time.Now().Add(budget)
+	for {
+		blob, err = alice.store.Media().GetBySHA256(context.Background(), fx.SHA256)
+		if err == nil || time.Now().After(storeDeadline) {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
 	if err != nil {
 		t.Fatalf("precached blob not in store: %v", err)
 	}
@@ -479,7 +518,7 @@ func TestMedia_HTTPSourceFetchesFromURL(t *testing.T) {
 	if got.Source != "http" {
 		t.Fatalf("source = %q, want http", got.Source)
 	}
-	data, err := os.ReadFile(got.Path)
+	data, err := blobfile.ReadFile(got.Path)
 	if err != nil || string(data) != string(fx.Bytes) {
 		t.Fatalf("bytes = %q (%v), want the originals", data, err)
 	}
@@ -513,7 +552,7 @@ func TestMedia_PutInvokesTheOnPutHook(t *testing.T) {
 	if gotCID != put.CID || gotSHA != put.SHA256 {
 		t.Fatalf("hook got (cid=%s sha=%s), put returned (cid=%s sha=%s)", gotCID, gotSHA, put.CID, put.SHA256)
 	}
-	data, err := os.ReadFile(gotPath)
+	data, err := blobfile.ReadFile(gotPath)
 	if err != nil || string(data) != string(fx.Bytes) {
 		t.Fatalf("hook path unreadable or wrong bytes: %v", err)
 	}

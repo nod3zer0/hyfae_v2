@@ -13,6 +13,7 @@ import '../../../shared/models/profile.dart';
 import '../../../shared/providers/post_editions_provider.dart';
 import '../../../shared/utils/npub.dart' as npub;
 import '../../../shared/providers/media_provider.dart';
+import '../../../src/core/ffi/media_bytes_seam.dart';
 import '../../../shared/engine_provider.dart';
 import '../../../shared/providers/blocked_tags_provider.dart';
 import '../../../shared/providers/pinned_tags_provider.dart';
@@ -1607,8 +1608,14 @@ class _PlaneResolvedMedia extends ConsumerStatefulWidget {
 }
 
 class _PlaneResolvedMediaState extends ConsumerState<_PlaneResolvedMedia> {
-  String? _resolvedPath;
+  ResolvedMedia? _media;
   bool _resolved = false;
+  // The didUpdateWidget guard below covers the recycled State that
+  // arrives BEFORE the answer; this counter covers the one that arrives
+  // after. On the native tier the gap was microseconds; on the browser
+  // tier a blob read is a real await, so discarding a stale answer is
+  // load-bearing, not hygiene.
+  int _generation = 0;
 
   @override
   void initState() {
@@ -1630,16 +1637,17 @@ class _PlaneResolvedMediaState extends ConsumerState<_PlaneResolvedMedia> {
   }
 
   Future<void> _resolve() async {
+    final int generation = ++_generation;
     setState(() {
       _resolved = false;
-      _resolvedPath = null;
+      _media = null;
     });
-    final String? path = await ref
+    final ResolvedMedia? media = await ref
         .read(mediaPlaneProvider)
-        .resolve(widget.media);
-    if (mounted) {
+        .resolveRenderable(widget.media);
+    if (mounted && generation == _generation) {
       setState(() {
-        _resolvedPath = path;
+        _media = media;
         _resolved = true;
       });
     }
@@ -1647,18 +1655,36 @@ class _PlaneResolvedMediaState extends ConsumerState<_PlaneResolvedMedia> {
 
   @override
   Widget build(BuildContext context) {
-    if (_resolvedPath != null) {
+    final ResolvedMedia? resolved = _media;
+    if (resolved != null) {
       if (widget.media.isVideo) {
         // The video player takes a url; a local resolved file plays from
-        // its file:// url.
+        // its file:// url. On the browser tier the resolved artifact is
+        // bytes with no file to name, and handing FeedVideoPlayer bytes
+        // means a blob: URL with a lifetime it cannot revoke — the
+        // recorded follow-up, so this arm shows the honest placeholder.
+        if (resolved.bytes != null) return _placeholder();
         return FeedVideoPlayer(
-          url: 'file://$_resolvedPath',
+          url: 'file://${resolved.path}',
           width: widget.width,
           height: widget.height ?? 300,
         );
       }
+      if (resolved.bytes != null) {
+        // The browser tier: verified bytes straight from the engine's
+        // store (ADR 0038's byte door). MemoryImage keys on byte
+        // identity, which is why MediaPlane hands out one memoized
+        // Uint8List per blob and scroll recycling never re-decodes.
+        return Image.memory(
+          resolved.bytes!,
+          fit: BoxFit.cover,
+          width: widget.width ?? double.infinity,
+          height: widget.height,
+          errorBuilder: (_, __, ___) => _placeholder(),
+        );
+      }
       return Image.file(
-        File(_resolvedPath!),
+        File(resolved.path!),
         fit: BoxFit.cover,
         width: widget.width ?? double.infinity,
         height: widget.height,

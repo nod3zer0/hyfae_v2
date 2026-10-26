@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 
+	"nod3zer0/hyfae-v2/backend/pkg/blobfile"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 )
 
@@ -40,7 +41,7 @@ func (m *Media) OpenServe(ctx context.Context, sha256sum string) (io.ReadCloser,
 	if err != nil {
 		return nil, 0, os.ErrNotExist
 	}
-	f, err := os.Open(blob.DataPath)
+	f, err := blobfile.Open(blob.DataPath)
 	if err != nil {
 		// Unreadable file under a live row: same verdict as a hash
 		// mismatch — drop and let the fetch path heal it.
@@ -73,6 +74,6 @@ func (m *Media) OpenServe(ctx context.Context, sha256sum string) (io.ReadCloser,
 // discovery. Errors are dropped like handleGet's — a row that will not
 // delete will equally not serve, and the next OpenServe tries again.
 func (m *Media) dropCorrupt(ctx context.Context, blob repository.MediaBlob) {
-	_ = os.Remove(blob.DataPath)
+	_ = blobfile.Remove(blob.DataPath)
 	_ = m.store.Delete(ctx, blob.CID)
 }

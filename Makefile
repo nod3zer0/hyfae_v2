@@ -56,6 +56,14 @@ testbuild: engines
 # ticket); the checks below are the agreed content either way.
 ci:
 	cd backend && go build ./... && go vet ./... && go test ./...
+	# Browser-tier gates: the js build constraints must keep compiling
+	# (vet catches dead code the linker would drop), and the packages
+	# whose js twins ARE the browser contract run under the wasm
+	# runtime itself (Node via wasm_exec_node.js - see backend
+	# Makefile's wasmtest comment for why -c + node, not go test).
+	cd backend && GOOS=js GOARCH=wasm go vet -tags nop2p ./pkg/blobfile ./pkg/rtc ./pkg/v3/modules/media ./cmd/hyfae_ffi
+	cd backend && GOOS=js GOARCH=wasm go build -tags nop2p ./cmd/hyfae_ffi
+	$(MAKE) -C backend wasmtest
 	# --no-fatal-infos: the tree carries one pre-existing analyzer INFO
 	# (library_private_types_in_public_api in hyfae_bindings.dart, the
 	# FFI callback typedef - correct FFI shape, not worth breaking the

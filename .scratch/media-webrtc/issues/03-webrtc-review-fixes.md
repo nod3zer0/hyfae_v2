@@ -1,8 +1,14 @@
 # 03 — pkg/rtc adversarial-review fixes
 
-Status: in progress (fixes land as their own jj change after the relayleg
-extraction; findings below verified line-by-line against source, not taken
-on the reviewer's word).
+Status: done 2026-10-26 — all ten fixes and the promise-wording landed as
+jj change pmykpqot (post-relayleg; findings were verified line-by-line
+against source, not taken on the reviewer's word). The deferred browser
+filesystem blocker below is resolved: change 9 landed pkg/blobfile and
+ticket 02's byte door. Two follow-up units were recorded, not absorbed:
+a network-package ctx unit for fireProfileFetch/Query-dialAll (the
+pre-existing flake section has the dump evidence), and a
+dependency-bump/tag-matrix widening unit for the three shapes that are
+broken at the pre-arc base (tag-matrix section).
 
 The reviewer ran ~20 probe tests against a scratch copy of `pkg/rtc`
 (clean verdicts on races, goroutine leaks, and the sha256 gate; the

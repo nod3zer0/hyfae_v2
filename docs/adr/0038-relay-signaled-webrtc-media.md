@@ -1,7 +1,9 @@
 # Relay-signaled WebRTC media
 
 Date: 2026-10-25
-Status: draft — implementation in progress, `.scratch/media-webrtc/`
+Status: accepted — landed 2026-10-26 across the native and browser
+tiers; the live two-tab browser acceptance is pending as a recorded manual
+check (`.scratch/media-webrtc/` ticket 02), not as an open design question.
 
 ## Context
 
@@ -149,6 +151,32 @@ coordination emits are routed through in the same push — the pre-flight
 fabric assertion proves the gap and the fix. The blob plane is the family's
 first member that could demonstrably reach a relay; making the rest of it
 do so is the same line of work.
+
+**The browser tier's file plane is the `pkg/blobfile` seam, because Go's
+browser syscalls have no filesystem.** Phase C's investigation step
+("what path does the WASM media tier use TODAY") resolved to: none —
+Go's `js/wasm` layer answers ENOSYS for every fs operation in a browser,
+so the media walk died at its first `os.CreateTemp` below every rung, and
+`OpenServe` could not reopen what a fetch had just written. The seam is
+one build-split pair under the module's existing path discipline: a
+native twin delegating to `os` verbatim (the native suite IS its
+specification) and a js twin keeping blob bytes in a process-lifetime map
+keyed by the same path strings — store rows, `GetResponse.Path` and CID
+filenames keep working; only what `open()` means differs. The js twin's
+honesty is bounded on purpose: blobs live as long as the tab, OPFS-backed
+rows name dead keys after a reload, and the module's existing corrupt-row
+posture (open fails → drop row → re-fetch heals) already answers exactly
+that as a miss. OPFS-backed blob files are the recorded follow-up. Bytes
+reach Flutter through one new export, `hy_read_blob(path) → Uint8Array |
+null` — deliberately beside the JSON `hy_*` envelope, not inside it,
+because JSON has no binary arm and megabytes of JPEG do not belong in
+base64; the Dart half is a conditional-import seam whose native tier is
+"the path is the artifact" and whose web tier feeds `Image.memory`.
+The gate that makes any of this testable is Node running the wasm
+binaries (`make -C backend wasmtest`), with its own recorded trap: under
+Node `os` is the real host disk, so the twin never delegates to `os` and
+no js test asserts a blob path through it — the suite grades the browser
+twin's contract, never Node's disk.
 
 ## Consequences
 

@@ -9,3 +9,6 @@ libhyfae.h
 *.db
 *.db-wal
 *.db-shm
+
+# make wasmtest output (js test binaries): regenerated per run
+/build/

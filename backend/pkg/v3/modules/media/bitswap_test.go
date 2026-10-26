@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"nod3zer0/hyfae-v2/backend/pkg/blobfile"
 )
 
 // The Bitswap source's own contract (lvp-finishing ticket 05): decline
@@ -30,7 +32,7 @@ func TestBitswapSource_DeclinesWithoutCIDOrHost(t *testing.T) {
 func TestBitswapSource_UsesTheWiredClosure(t *testing.T) {
 	b := &BitswapSource{}
 	want := filepath.Join(t.TempDir(), "via-swarm")
-	if err := os.WriteFile(want, []byte("bytes"), 0o644); err != nil {
+	if err := blobfile.WriteFile(want, []byte("bytes")); err != nil {
 		t.Fatalf("seed file: %v", err)
 	}
 
